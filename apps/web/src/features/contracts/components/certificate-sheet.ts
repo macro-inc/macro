@@ -88,7 +88,10 @@ export function certificateSheet(certificate: Certificate): CertificateSheet {
           label: t('contracts.certificateTokenId'),
           value: signer.tokenId ?? missing,
         },
-        { label: t('contracts.certificateIp'), value: missing },
+        {
+          label: t('contracts.certificateIp'),
+          value: signer.ipAddress ?? missing,
+        },
         {
           label: t('contracts.certificateUserAgent'),
           value: signer.userAgent ?? missing,

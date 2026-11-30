@@ -57,36 +57,54 @@ export type DocumentError =
   | { kind: 'not_pdf' }
   | { kind: 'unreadable' }
   | { kind: 'missing' }
+  /** The PDF is larger than a packet may hold. */
+  | { kind: 'too_large' }
   | { kind: 'storage_failed' };
 
 export type ContractsError =
   | PacketError
   | { kind: 'not_found' }
+  /** Too many requests in a short time; trying again later can work. */
+  | { kind: 'rate_limited' }
+  /** The input breaks a limit, such as a name that is too long. */
+  | { kind: 'invalid' }
   | { kind: 'storage_failed' };
 
 export type Viewer = PacketOwner & { email: string };
+
+/** Where the sender got a document, and what it was converted from. */
+export type DocumentOrigin = Pick<PacketDocument, 'source' | 'convertedFrom'>;
 
 /** What the Contracts workspace needs from its host. */
 export type ContractsContext = {
   viewer: Accessor<Viewer>;
   /** The current time, advancing so statuses such as Expired stay true. */
   now: Accessor<string>;
-  /**
-   * The stored packets could not be read. Nothing is shown and every change
-   * is refused, so whatever is stored is not replaced.
-   */
+  /** The packets are being loaded for the first time. */
+  loading: Accessor<boolean>;
+  /** The packets could not be loaded, so nothing is shown. */
   loadFailed: Accessor<boolean>;
   databases: Accessor<readonly ContractDatabase[]>;
+  /**
+   * Every packet. A drawn or uploaded signature can be missing its image
+   * until `loadPacket` has loaded that packet whole.
+   */
   packets: Accessor<readonly Packet[]>;
+  /**
+   * One packet whole, with every signature image. Call it when a packet is
+   * opened and before drawing its signatures; `packets` carries the loaded
+   * packet from then on.
+   */
+  loadPacket(packetId: string): ResultAsync<Packet, ContractsError>;
 
   createDatabase(name: string): ResultAsync<ContractDatabase, ContractsError>;
   /**
-   * Store a PDF and describe it. Other formats are refused. `source` says
+   * Store a PDF and describe it. Other formats are refused. `origin` says
    * where the sender got it; an upload unless told otherwise.
    */
   importDocument(
     file: File,
-    source?: PacketDocument['source']
+    origin?: DocumentOrigin
   ): ResultAsync<PacketDocument, DocumentError>;
   openDocument(documentId: string): ResultAsync<PdfDocument, DocumentError>;
   /** Forget an imported document that no packet ended up using. */
@@ -124,18 +142,28 @@ export type ContractsContext = {
    * Certificate of Completion.
    */
   executedPdf(request: ExecutedPdfRequest): ResultAsync<Blob, DocumentError>;
-  /** Whether every entry of the packet's audit log follows from the last. */
+  /**
+   * Whether every entry of the packet's audit log follows from the last.
+   * Rejects when the log could not be checked, which says nothing about it.
+   */
   verifyLog(packet: Packet): Promise<boolean>;
 
-  /** The link a recipient opens to sign. */
-  signingUrl(token: string): string;
+  /**
+   * A link the recipient can open to sign, for the sender to pass on or to
+   * sign with themselves. It is made on request and only for a signer whose
+   * turn it is.
+   */
+  signingLink(
+    packetId: string,
+    recipientId: string
+  ): ResultAsync<string, ContractsError>;
 
   /** Hand a file to the viewer to keep; resolves `false` if it was not saved. */
   saveFile(file: Blob, name: string): Promise<boolean>;
   /** Put text on the clipboard; resolves `false` when the browser refuses. */
   copyText(text: string): Promise<boolean>;
-  /** Show a signing link to the viewer, who is one of its signers. */
-  openSigning(token: string): void;
+  /** Open a link for the viewer, such as their own signing link. */
+  openUrl(url: string): void;
 };
 
 /**
@@ -146,14 +174,18 @@ export type ContractsContext = {
  */
 export type DocumentSource = Component<{
   disabled: boolean;
-  onFile: (file: File) => Promise<void>;
+  /** `convertedFrom` names the format the PDF was produced from, if any. */
+  onFile: (
+    file: File,
+    convertedFrom?: PacketDocument['convertedFrom']
+  ) => Promise<void>;
   onRejected: (name: string, reason: 'not_pdf' | 'unavailable') => void;
 }>;
 
 /** The packets and documents themselves, without the host's capabilities. */
 export type ContractsData = Omit<
   ContractsContext,
-  'copyText' | 'openSigning' | 'saveFile'
+  'copyText' | 'openUrl' | 'saveFile'
 >;
 
 const Context = createContext<ContractsContext>();
@@ -170,7 +202,12 @@ export type SigningSession =
   | { t: 'loading' }
   /** The link is unknown, used, voided, expired, or not yet this signer's turn. */
   | { t: 'unavailable' }
-  | { t: 'ready'; packet: Packet; recipient: Recipient };
+  | { t: 'ready'; packet: Packet; recipient: Recipient }
+  /**
+   * The link belongs to a party of a completed packet. They may read it, see
+   * its Certificate of Completion, and download it, but no longer sign.
+   */
+  | { t: 'completed'; packet: Packet; recipient: Recipient };
 
 /** What the public signing page needs. It never requires a Macro account. */
 export type SigningContext = {
@@ -180,7 +217,15 @@ export type SigningContext = {
   acceptDisclosure(): ResultAsync<void, ContractsError>;
   sign(input: SigningInput): ResultAsync<Packet, ContractsError>;
   decline(reason: string): ResultAsync<void, ContractsError>;
+  /** A completed packet as one PDF, ending in its certificate. */
+  executedPdf(request: ExecutedPdfRequest): ResultAsync<Blob, DocumentError>;
+
+  /** Hand a file to the reader to keep; resolves `false` if it was not saved. */
+  saveFile(file: Blob, name: string): Promise<boolean>;
 };
+
+/** What a signing link opens, without the host's capabilities. */
+export type SigningData = Omit<SigningContext, 'saveFile'>;
 
 const SigningContextValue = createContext<SigningContext>();
 export const SigningProvider = SigningContextValue.Provider;

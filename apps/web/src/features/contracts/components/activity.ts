@@ -33,5 +33,11 @@ export function describeEvent(event: CertificateEvent): string {
     .with('audit.status_overridden', () =>
       t('contracts.activityOverridden', { actor })
     )
+    .with('audit.link_issued', () =>
+      t('contracts.activityLinkIssued', { actor, name })
+    )
+    .with('audit.mail_undelivered', () =>
+      t('contracts.activityMailUndelivered', { name })
+    )
     .exhaustive();
 }

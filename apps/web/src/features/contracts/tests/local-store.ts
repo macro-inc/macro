@@ -117,7 +117,7 @@ export function fakeBrowser(options: { locks: boolean } = { locks: true }) {
         clock: () => now,
         newId: () => `id-${++ids}`,
         newToken: () => `token-${++ids}`.padEnd(16, '0'),
-        signingUrl: (token) => `https://app.example/sign/${token}`,
+        signingUrl: (token) => `https://app.example/sign#${token}`,
       });
     },
   };

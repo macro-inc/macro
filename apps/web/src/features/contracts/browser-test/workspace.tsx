@@ -58,8 +58,8 @@ function Fixture() {
           document.body.dataset.copied = text;
           return true;
         },
-        openSigning: (token) => {
-          document.body.dataset.opened = data.signingUrl(token);
+        openUrl: (url) => {
+          document.body.dataset.opened = url;
         },
       }}
     >

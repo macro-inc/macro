@@ -223,10 +223,15 @@ export function PacketPane(props: {
         <PacketSummary
           row={props.row}
           onOpenDocument={props.onOpenDocument}
-          onSign={actions.openSigning}
+          onSign={(recipient) =>
+            fireAndForget(
+              actions.openSigning(packet(), recipient),
+              'contracts.sign-now'
+            )
+          }
           onCopyLink={(recipient) =>
             fireAndForget(
-              actions.copySigningLink(recipient),
+              actions.copySigningLink(packet(), recipient),
               'contracts.copy-link'
             )
           }

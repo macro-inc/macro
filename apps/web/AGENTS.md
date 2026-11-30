@@ -833,9 +833,10 @@ controls. CI runs it when
 cut `Gantt.BarTitle` (or the label itself overflowing) counts as a cramped bar,
 so wrap a bar's title in it.
 
-Contracts (the real workspace and signing views over the browser-local store)
-has a backend-free regression: a packet from upload to certificate across two
-tabs, every status in a seeded database, and signing on a phone:
+Contracts (the real workspace and signing views over the browser-local stand-in
+for the contracts service) has a backend-free regression: a packet from upload
+to certificate across two tabs, every status in a seeded database, signing on
+a phone, and a party reading a completed packet on desktop and phone:
 `bunx playwright test --config src/features/contracts/browser-test/playwright.config.ts`.
 See `src/features/contracts/AGENTS.md`.
 

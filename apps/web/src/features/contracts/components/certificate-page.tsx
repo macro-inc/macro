@@ -67,7 +67,7 @@ function SignerCard(props: { signer: CertificateSigner }) {
           {props.signer.tokenId ?? missing()}
         </dd>
         <dt class="text-[#595959]">{t('contracts.certificateIp')}</dt>
-        <dd class="m-0">{missing()}</dd>
+        <dd class="m-0 truncate">{props.signer.ipAddress ?? missing()}</dd>
         <dt class="text-[#595959]">{t('contracts.certificateUserAgent')}</dt>
         <dd class="m-0 truncate">{props.signer.userAgent ?? missing()}</dd>
         <dt class="text-[#595959]">{t('contracts.certificateDisclosure')}</dt>

@@ -47,9 +47,13 @@ export type PacketDocument = {
   sha256: string;
 };
 
-/** An active signing link. A recipient without one cannot open the packet. */
+/** Active signing access. A recipient without it cannot open the packet. */
 export type RecipientAccess = {
-  token: string;
+  /**
+   * The link's secret. Only the browser-local test adapter keeps it on the
+   * packet; the server never sends it and mints a link on request.
+   */
+  token?: string;
   tokenId: string;
   issuedAt: string;
 };
@@ -70,6 +74,8 @@ export type Recipient = {
   signature?: AdoptedSignature;
   initials?: AdoptedSignature;
   userAgent?: string;
+  /** The network address they last acted from, as the server recorded it. */
+  ipAddress?: string;
 };
 
 /** A field's box as fractions of its page, matching PDF placeables. */
@@ -97,20 +103,26 @@ export type PacketField = {
 };
 
 /** Typed lifecycle events that routines consume, plus audit-only entries. */
-export type PacketEventType =
-  | 'contract.created'
-  | 'contract.sent'
-  | 'contract.viewed'
-  | 'contract.signed_by_recipient'
-  | 'contract.completed'
-  | 'contract.declined'
-  | 'contract.voided'
-  | 'contract.expired'
-  | 'audit.disclosure_accepted'
-  | 'audit.reminder_sent'
-  | 'audit.documents_replaced'
-  | 'audit.packets_merged'
-  | 'audit.status_overridden';
+export const PACKET_EVENT_TYPES = [
+  'contract.created',
+  'contract.sent',
+  'contract.viewed',
+  'contract.signed_by_recipient',
+  'contract.completed',
+  'contract.declined',
+  'contract.voided',
+  'contract.expired',
+  'audit.disclosure_accepted',
+  'audit.reminder_sent',
+  'audit.documents_replaced',
+  'audit.packets_merged',
+  'audit.status_overridden',
+  // The sender took a signing link for a signer other than themselves.
+  'audit.link_issued',
+  // Mail to the recipient could not be delivered.
+  'audit.mail_undelivered',
+] as const;
+export type PacketEventType = (typeof PACKET_EVENT_TYPES)[number];
 
 export type PacketEvent = {
   id: string;

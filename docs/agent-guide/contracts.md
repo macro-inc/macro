@@ -2,16 +2,17 @@
 
 Contracts is where a team prepares signing packets and tracks them to
 completion. The `enable-contracts` feature flag controls the `/app/contracts`
-route and the public signing page at `/app/sign/<token>`; without it
+route and the public signing page at `/app/sign#<secret>`; without it
 `/app/contracts` redirects to Home. The rail entry starts under **More** and can be moved onto
 the rail from Customize sidebar.
 
-Packets are stored in the browser for now, separately for each signed-in
-account: localStorage holds the packets and IndexedDB the PDF bytes, and a
-banner at the top of the workspace says so. No
-email is sent and a signing link opens only in the browser profile that
-created it. Open tabs stay in step, so a workspace tab updates when a signing
-tab finishes.
+Packets are stored on the server, per signed-in account, and Macro emails
+recipients: an invitation with a signing link when it is a signer's turn,
+reminders, and, once everyone has signed, a link to the completed packet for
+every party. Replies to that mail go to the sender. The workspace follows the
+server on its own: a signer's progress shows within about half a minute, or
+at once when the window is focused again. A packet removed in another tab (a
+deleted draft, a packet merged away) disappears when Contracts is reopened.
 
 ## Workspace
 
@@ -57,20 +58,29 @@ Its history stays readable in this packet's drawer under **History of
 out for signature, its signatures are cleared too and signers get new links.
 
 Reminders follow the packet's cadence on their own: once the cadence has
-passed since a pending signer was last contacted, the activity log records a
-reminder. That happens only while the sender has Contracts open in a tab; no
-email is sent.
+passed since a pending signer was last contacted, they are emailed again and
+the activity log records the reminder, whether or not the sender has
+Contracts open. **Resend reminder** emails the signers whose turn it is now.
 
 A signer whose turn it is shows **Copy signing link**; when that signer is the
-viewer it shows **Sign now**.
+viewer it shows **Sign now**. Both ask the server for a link at that moment:
+a packet carries no link of its own, so nothing is copied or opened if the
+request fails, and a notice says so. **Sign now** opens the viewer's link in a
+new tab. Copying a link for someone else adds "<sender> copied a signing link
+for <signer>" to the activity log and the certificate, so a signature made
+with it is not mistaken for one made from the signer's own mail. An email
+that could not be delivered shows there too, as "An email to <recipient>
+could not be delivered".
 
 ## New packet
 
 **New** (sidebar or header) opens a three-step flow.
 
 1. **Set up**: a title, one or more PDFs (**Upload PDF**, or **Choose from
-   Drive** to pick documents already in Macro; other formats are refused by
-   name), and recipients with a name, an email and a role (Needs to sign,
+   Drive** to pick PDFs and Word documents already in Macro; a Word document
+   is added as the PDF Drive made of it and shows "from DOCX", and other
+   formats are refused by name), and recipients with a name, an email and a
+   role (Needs to sign,
    Receives a copy). **I am also a signer** adds the viewer as the last
    signer. **Set signing order** on means each signer is invited after the one
    before them has signed; off invites everyone at once. Lives in, Expires
@@ -87,15 +97,20 @@ viewer it shows **Sign now**.
    one signature field. A signer with no signature field in one document is a
    warning, not a block.
 3. **Review and send**: a card with the documents, signers, databases and
-   field counts. **Send to <first signer>** sends the packet and opens its
-   drawer.
+   field counts. **Send to <first signer>** sends the packet, emails the
+   signers whose turn it is, and opens its drawer.
+
+**Upload PDF** takes PDFs only, up to 25 MB each; a `.docx` from disk is
+refused. Put it in Drive first and choose it from there.
 
 ## Signing page
 
-`/app/sign/<token>` needs no account. It lists the packet's documents with the
+`/app/sign#<secret>` needs no account; the link's secret is the part after
+`#`, which the browser keeps to itself. It lists the packet's documents with the
 fields left in each, shows progress in the header, and **Next field** scrolls
 to the next required field. **Sign here** opens Adopt your signature (Draw,
-Type in one of three faces, or Upload an image); on a phone it is a bottom
+Type in one of three faces, or Upload a PNG or JPEG image); on a phone it is
+a bottom
 sheet. Text fields are typed in place; the date, name and email are filled in
 at signing. The header counts required fields only. **Finish** enables once
 every required field is done and every document has opened; a document that
@@ -103,7 +118,14 @@ fails to load offers **Try again**. Finishing records consent to sign
 electronically, then the signature. **Other
 actions → Decline to sign** declines and closes every link. A link that was
 used, replaced, voided or expired, or whose turn has not come, shows "This
-signing link isn't active".
+signing link isn't active". The page stays on "Loading document…" while the
+server cannot be reached and opens once it can.
+
+The link each party is emailed when a packet completes opens the same page
+in a read-only state: the packet's title and completion date, every document
+with its signed fields filled in (tabs switch documents), **Certificate of
+Completion**, which opens the certificate in a dialog (a sheet on a phone),
+and **Download PDF**. There is nothing to sign, finish or decline.
 
 ## Certificate
 
@@ -113,15 +135,21 @@ user agent, disclosure and signing times and signature, the SHA-256 state
 digest before signing and after each signature, and the event log
 (`contract.created`, `contract.sent`, `contract.viewed`,
 `contract.signed_by_recipient`, `contract.completed`, and the audit entries).
-IP addresses read "Not recorded" until packets are stored on the server. A
-line above the page says whether the stored log still matches its hash chain
-("Audit log verified"). After a document is replaced, only the digests from
-the replacement on are listed.
+Each signer's IP address is the one the server saw them sign from; it reads
+"Not recorded" when there was none. A line above the page says whether the
+stored log still matches its hash chain ("Audit log verified"); the server
+checks it, and the line is absent when the check could not be made. After a
+document is replaced, only the digests from the replacement on are listed.
 
 ## Driving it without a backend
 
 `apps/web/src/features/contracts/browser-test/workspace.html` mounts the real
-workspace over the browser-local store; add `?seed=demo&now=2026-11-12T18:00:00.000Z`
-for a database with a packet in every status. `signing.html?token=<token>` is
-the signing page. The viewer in the fixture is a signer named Avery Lee;
-**Copy signing link** writes the link to `document.body.dataset.copied`.
+workspace over a browser-local stand-in for the server (localStorage and
+IndexedDB; no email is sent and links open only in that browser profile); add
+`?seed=demo&now=2026-11-12T18:00:00.000Z` for a database with a packet in
+every status. `signing.html#<token>` is the signing page (add `?now=` before the `#` to pin
+its clock too). The viewer in
+the fixture is a signer named Avery Lee; **Copy signing link** writes the link
+to `document.body.dataset.copied` and **Sign now** writes it to
+`document.body.dataset.opened`. A party's link to a completed packet there is
+`signing.html#completed.<packet id>.<recipient id>`.

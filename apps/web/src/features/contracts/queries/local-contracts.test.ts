@@ -8,10 +8,12 @@ import { fakeBrowser, TEST_STORAGE_KEY, VIEWER } from '../tests/local-store';
 import {
   ACME_DRAFT,
   ACME_FIELDS,
+  AVERY,
+  DANA,
   SARAH,
   TYPED_SIGNATURE,
 } from '../tests/packets';
-import { scopeForSigningToken } from './local-contracts';
+import { localCompletionToken } from './local-contracts';
 
 const EMPTY_SHEET: CertificateSheet = {
   title: '',
@@ -244,13 +246,77 @@ describe('createLocalContracts', () => {
     ).toEqual(['First', 'Second']);
   });
 
-  it('builds the signing link from the recipient token', async () => {
+  it('gives a signing link only to a signer whose turn it is', async () => {
     const contracts = open(fakeBrowser()).context(VIEWER);
     const sent = await sendAcme(contracts);
     const token = findRecipient(sent, SARAH)?.access?.token ?? '';
-    expect(contracts.signingUrl(token)).toBe(
-      `https://app.example/sign/${token}`
-    );
+
+    const link = await contracts.signingLink(sent.id, SARAH);
+    expect(link._unsafeUnwrap()).toBe(`https://app.example/sign#${token}`);
+    // A link taken for someone else goes on the record, once per link.
+    const issued = contracts
+      .packets()[0]
+      .events.filter((event) => event.type === 'audit.link_issued');
+    expect(issued).toMatchObject([{ actor: 'Avery Lee', recipientId: SARAH }]);
+
+    // Signing is in order: the second signer has no link yet.
+    const early = await contracts.signingLink(sent.id, AVERY);
+    expect(early._unsafeUnwrapErr()).toEqual({ kind: 'not_your_turn' });
+    const unknown = await contracts.signingLink('missing', SARAH);
+    expect(unknown._unsafeUnwrapErr()).toEqual({ kind: 'not_found' });
+  });
+
+  it('does not record the sender taking their own link', async () => {
+    const browser = fakeBrowser();
+    const contracts = open(browser).context(VIEWER);
+    const sent = await sendAcme(contracts);
+    const token = findRecipient(sent, SARAH)?.access?.token ?? '';
+    const signing = open(browser).signing(() => token);
+    (await signing.acceptDisclosure())._unsafeUnwrap();
+    (
+      await signing.sign({
+        ...TYPED_SIGNATURE,
+        values: { 'sarah-title': 'VP, Operations' },
+      })
+    )._unsafeUnwrap();
+
+    // It is now the sender's turn to countersign.
+    (await contracts.signingLink(sent.id, AVERY))._unsafeUnwrap();
+
+    const types = contracts.packets()[0].events.map((event) => event.type);
+    expect(types).not.toContain('audit.link_issued');
+  });
+
+  it('marks the sender by their address, whatever the draft says', async () => {
+    const contracts = open(fakeBrowser()).context(VIEWER);
+    const draft = (
+      await contracts.createDraft({
+        ...ACME_DRAFT,
+        recipients: ACME_DRAFT.recipients.map((recipient) => ({
+          ...recipient,
+          email: recipient.email.toUpperCase(),
+          isSender: !recipient.isSender,
+        })),
+      })
+    )._unsafeUnwrap();
+
+    expect(
+      draft.recipients.map((recipient) => [recipient.id, recipient.isSender])
+    ).toEqual([
+      [SARAH, false],
+      [AVERY, true],
+      [DANA, false],
+    ]);
+  });
+
+  it('loads a packet whole, and reports one that is not there', async () => {
+    const contracts = open(fakeBrowser()).context(VIEWER);
+    const sent = await sendAcme(contracts);
+
+    expect((await contracts.loadPacket(sent.id))._unsafeUnwrap()).toEqual(sent);
+    expect((await contracts.loadPacket('missing'))._unsafeUnwrapErr()).toEqual({
+      kind: 'not_found',
+    });
   });
 });
 
@@ -553,15 +619,31 @@ describe('signing', () => {
     expect(signing.session().t).toBe('ready');
   });
 
-  it('finds the account that issued a link, and none for an unknown one', async () => {
+  it('opens a completed packet for its parties, and for nobody before then', async () => {
     const browser = fakeBrowser();
-    const sent = await sendAcme(open(browser, 'owner').context(VIEWER));
-    const token = findRecipient(sent, SARAH)?.access?.token ?? '';
+    const workspace = open(browser).context(VIEWER);
+    const sent = await sendAcme(workspace);
+    // A party who only receives a copy holds a completion link too.
+    const party = open(browser).signing(() =>
+      localCompletionToken(sent.id, DANA)
+    );
+    expect(party.session()).toEqual({ t: 'unavailable' });
 
-    expect(scopeForSigningToken(browser.storage, token)).toBe('owner');
-    expect(
-      scopeForSigningToken(browser.storage, 'not-a-token')
-    ).toBeUndefined();
+    (await workspace.markSignedOffline(sent.id))._unsafeUnwrap();
+
+    const session = party.session();
+    expect(session.t === 'completed' && session.recipient.name).toBe(
+      'Dana Whitfield'
+    );
+    expect(session.t === 'completed' && session.packet.id).toBe(sent.id);
+    // Completed means read-only: the link signs nothing.
+    expect((await party.acceptDisclosure())._unsafeUnwrapErr()).toEqual({
+      kind: 'not_in_flight',
+    });
+    const stranger = open(browser).signing(() =>
+      localCompletionToken(sent.id, 'nobody')
+    );
+    expect(stranger.session()).toEqual({ t: 'unavailable' });
   });
 
   it('does not open a packet for an unknown token', () => {

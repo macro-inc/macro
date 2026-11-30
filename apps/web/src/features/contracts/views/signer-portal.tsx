@@ -5,12 +5,16 @@ import MacroLogo from '@icon/macro-logo.svg';
 import NextIcon from '@icon/system/regular/arrow-down.svg';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
+import DownloadIcon from '@icon/system/regular/download-simple.svg';
+import ShieldCheckIcon from '@icon/system/regular/shield-check.svg';
 import { Key } from '@solid-primitives/keyed';
 import { Button, confirmDialog, Dialog, Dropdown, Tabs } from '@ui';
 import { createSignal, For, Match, onMount, Show, Switch } from 'solid-js';
 import { AdoptSignature } from '../components/adopt-signature';
+import { CertificateViewer } from '../components/certificate-viewer';
 import { formatDayWithYear } from '../components/format';
 import { PdfPage } from '../components/pdf-page';
+import { SignedPages } from '../components/signed-pages';
 import { FilledField, SigningField } from '../components/signing-field';
 import { recipientTone } from '../components/tone';
 import { useSigningContext } from '../context/contracts-context';
@@ -23,6 +27,8 @@ import {
 } from '../core/packet';
 import { createPacketPdfs } from '../primitives/packet-pdfs';
 import { createSigningProgress } from '../primitives/signing-session';
+import { downloadPacketPdf } from './shared/download-packet-pdf';
+import { failureText } from './shared/failure-text';
 
 type Outcome = { t: 'signed'; completed: boolean } | { t: 'declined' };
 
@@ -104,7 +110,7 @@ function SigningDesk(props: {
       .andThen(() => signing.sign(input));
     setFinishing(false);
     if (result.isErr()) {
-      toast.failure(t('contracts.signFailed'));
+      toast.failure(failureText(result.error, t('contracts.signFailed')));
       return;
     }
     props.onOutcome({ t: 'signed', completed: !!result.value.completedAt });
@@ -121,7 +127,7 @@ function SigningDesk(props: {
 
     const result = await signing.decline('');
     if (result.isErr()) {
-      toast.failure(t('contracts.signFailed'));
+      toast.failure(failureText(result.error, t('contracts.signFailed')));
       return;
     }
     props.onOutcome({ t: 'declined' });
@@ -423,8 +429,105 @@ function SigningDesk(props: {
 }
 
 /**
- * The public signing page. A recipient opens it from their link, with no
- * Macro account, completes their fields, and finishes or declines.
+ * A completed packet, for one of its parties: every document as signed, its
+ * Certificate of Completion, and the whole packet as a PDF to keep.
+ */
+function CompletedPacket(props: { packet: Packet }) {
+  const signing = useSigningContext();
+  const pdfs = createPacketPdfs(signing.openDocument, () =>
+    props.packet.documents.map((document) => document.id)
+  );
+  const [documentId, setDocumentId] = createSignal(
+    props.packet.documents[0]?.id ?? ''
+  );
+  const [certificate, setCertificate] = createSignal(false);
+  const [downloading, setDownloading] = createSignal(false);
+
+  async function download() {
+    setDownloading(true);
+    await downloadPacketPdf(signing, props.packet);
+    setDownloading(false);
+  }
+
+  return (
+    <div class="@container/signing flex h-full min-h-0 flex-col bg-page text-ink">
+      <header class="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-edge-muted bg-panel px-4 py-2 @min-[640px]/signing:px-5">
+        <MacroLogo class="size-6 shrink-0" />
+        <div class="flex min-w-48 flex-1 flex-col leading-tight">
+          <h1 class="truncate text-[0.9375rem] font-semibold tracking-tight">
+            {props.packet.title}
+          </h1>
+          <span class="truncate text-xs text-ink-muted">
+            <Show
+              when={props.packet.completedAt}
+              fallback={t('contracts.completedPacket')}
+            >
+              {(completedAt) =>
+                t('contracts.completedPacketOn', {
+                  date: formatDayWithYear(completedAt()),
+                })
+              }
+            </Show>
+          </span>
+        </div>
+        <Button
+          variant="secondary"
+          size="md"
+          onClick={() => setCertificate(true)}
+        >
+          <ShieldCheckIcon class="size-3.5" />
+          {t('contracts.certificateTitle')}
+        </Button>
+        <Button
+          variant="primary"
+          size="md"
+          loading={downloading()}
+          onClick={() => fireAndForget(download(), 'contracts.download')}
+        >
+          <DownloadIcon class="size-3.5" />
+          {t('contracts.downloadPdf')}
+        </Button>
+      </header>
+
+      <main class="flex min-h-0 flex-1 flex-col items-center gap-3.5 overflow-auto px-3 pt-4 pb-7 @min-[640px]/signing:px-4">
+        <Show when={props.packet.documents.length > 1}>
+          <div class="w-full max-w-170">
+            <Tabs
+              aria-label={t('contracts.documentsInPacket')}
+              variant="pills"
+              wrap
+              options={props.packet.documents.map((document) => ({
+                value: document.id,
+                label: document.name,
+              }))}
+              value={documentId()}
+              onChange={setDocumentId}
+            />
+          </div>
+        </Show>
+        <SignedPages
+          packet={props.packet}
+          documentId={documentId()}
+          pdf={pdfs.pdf(documentId())}
+          failed={pdfs.failed().includes(documentId())}
+          outlined
+        />
+      </main>
+
+      <Show when={certificate()}>
+        <CertificateViewer
+          packet={props.packet}
+          onClose={() => setCertificate(false)}
+        />
+      </Show>
+    </div>
+  );
+}
+
+/**
+ * The public page a packet's link opens, with no Macro account. A signer
+ * whose turn it is completes their fields and finishes or declines; a party
+ * of a completed packet reads and downloads it.
  */
 export function SignerPortal() {
   const signing = useSigningContext();
@@ -436,6 +539,10 @@ export function SignerPortal() {
   const ready = () => {
     const session = signing.session();
     return session.t === 'ready' ? session : undefined;
+  };
+  const completed = () => {
+    const session = signing.session();
+    return session.t === 'completed' ? session : undefined;
   };
 
   return (
@@ -466,6 +573,9 @@ export function SignerPortal() {
             onOutcome={setOutcome}
           />
         )}
+      </Match>
+      <Match when={completed()}>
+        {(session) => <CompletedPacket packet={session().packet} />}
       </Match>
       <Match when={signing.session().t === 'loading'}>
         <p role="status" class="p-12 text-center text-sm text-ink-muted">

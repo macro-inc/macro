@@ -1,32 +1,21 @@
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { enableContracts } from '@core/constant/featureFlags';
-import { errAsync } from 'neverthrow';
+import { downloadFile } from '@filesystem/download';
 import { Show } from 'solid-js';
-import { createBrowserContractsForToken } from './browser-contracts';
 import {
-  type ContractsError,
   type SigningContext,
   SigningProvider,
 } from './context/contracts-context';
+import { createLinkSecret } from './primitives/link-secret';
+import { createAppSigning } from './queries/app-contracts';
 import { SignerPortal } from './views/signer-portal';
 
-const NO_ACTION = () => errAsync<never, ContractsError>({ kind: 'not_found' });
-
-/** A link no account in this browser issued: it opens nothing. */
-const UNKNOWN_LINK: SigningContext = {
-  session: () => ({ t: 'unavailable' }),
-  openDocument: () => errAsync({ kind: 'missing' }),
-  recordView: NO_ACTION,
-  acceptDisclosure: NO_ACTION,
-  sign: NO_ACTION,
-  decline: NO_ACTION,
-};
-
-function Signing(props: { token: string }) {
-  const signing =
-    createBrowserContractsForToken(props.token)?.signing(() => props.token) ??
-    UNKNOWN_LINK;
+function Signing(props: { secret: string }) {
+  const signing: SigningContext = {
+    ...createAppSigning(props.secret),
+    saveFile: async (file, name) => (await downloadFile(file, name)).saved,
+  };
   return (
     <SigningProvider value={signing}>
       <SignerPortal />
@@ -34,8 +23,12 @@ function Signing(props: { token: string }) {
   );
 }
 
-/** The public signing page for one recipient's link. No account is needed. */
-export function SigningPage(props: { token: string }) {
+/**
+ * The public page a packet's link opens: to sign, or to read a completed
+ * packet. No account is needed. The link's secret is the address's fragment.
+ */
+export function SigningPage() {
+  const secret = createLinkSecret();
   const flag = useFeatureFlag(enableContracts, {
     enabledWhenUnreachable: true,
   });
@@ -50,9 +43,17 @@ export function SigningPage(props: { token: string }) {
         </p>
       }
     >
-      {/* Keyed: another link opens its own sender's store. */}
-      <Show when={props.token} keyed>
-        {(token) => <Signing token={token} />}
+      {/* Keyed: another link opens its own session. */}
+      <Show
+        when={secret()}
+        keyed
+        fallback={
+          <p class="p-12 text-center text-sm text-ink-muted">
+            {t('contracts.signingUnavailable')}
+          </p>
+        }
+      >
+        {(link) => <Signing secret={link} />}
       </Show>
     </Show>
   );

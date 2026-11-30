@@ -30,10 +30,8 @@ export default {
   databaseNamePlaceholder: 'Partner Agreements',
   createDatabase: 'Create database',
 
-  localBanner:
-    'Preview: packets and signatures stay in this browser. No email is sent. Copy a signing link from a packet to try the signer’s side.',
-  localNotice:
-    'Preview: this packet stays in this browser and no email is sent.',
+  setUpNotice: 'Nothing is sent until you review the packet and send it.',
+  loadingPackets: 'Loading packets…',
   emptyTitle: 'No packets here yet',
   emptyBody:
     'A packet bundles one or more PDFs into a single signing flow. Add documents, choose who signs, then place their fields.',
@@ -71,15 +69,15 @@ export default {
   deleteDraftTitle: 'Delete “{{title}}”?',
   deleteDraftBody: 'This draft was never sent. Deleting it cannot be undone.',
   resendReminder: 'Resend reminder',
-  reminderRecorded: 'Reminder recorded',
-  reminderRecordedSubtext: 'No email is sent in this preview.',
+  reminderSent: 'Reminder emailed to the signers whose turn it is',
   recipientSignedOffline: 'Signed outside Macro',
   fieldKeysHint:
     'Arrow keys move the field. Shift with an arrow key resizes it.',
   reupload: 'Re-upload',
   reuploadWhich: 'Replace a document',
   replaceNamed: 'Replace {{name}}…',
-  documentReplaced: 'Document replaced. Signers start again from new links.',
+  documentReplaced:
+    'Document replaced. Signers were emailed new links and start again.',
   auditCertificate: 'Audit certificate',
   markSignedOffline: 'Mark signed offline',
   offlineTitle: 'Mark “{{title}}” as signed offline?',
@@ -90,9 +88,14 @@ export default {
   voidBody:
     'Every signing link stops working and signatures collected so far no longer count. This cannot be undone.',
   actionFailed: 'That didn’t work. Try again.',
+  rateLimited:
+    'Too many requests in a short time. Wait a minute, then try again.',
+  invalidInput:
+    'Something entered is too long or isn’t allowed. Shorten it and try again.',
+  packetLoadFailed: 'This packet couldn’t be loaded. Try again.',
   chooseFromDrive: 'Choose from Drive',
   driveHint:
-    'Pick PDFs you already have in Macro. Other formats can’t be signed yet.',
+    'Pick PDFs or Word documents you already have in Macro. A Word document is added as its PDF version; other formats can’t be signed yet.',
   driveSearch: 'Search your documents…',
   driveEmpty: 'No documents found',
   driveAdd: { one: 'Add {{count}} document', other: 'Add {{count}} documents' },
@@ -117,7 +120,7 @@ export default {
   placementNotSaved:
     'Your field placement couldn’t be saved. Open the draft and place the fields again.',
   loadFailed:
-    'The contracts stored in this browser can’t be read, so nothing is shown and nothing can be changed. They have been left as they are.',
+    'Your packets couldn’t be loaded. Check your connection; this page keeps trying.',
   replaceLosesSignature:
     'The revised document has no page for a signer’s signature field. Use a revision with the same pages, or void this packet and send a new one.',
   logVerified:
@@ -129,8 +132,10 @@ export default {
   documentsMissing: 'A document didn’t open. Open it and try again to finish.',
   uploadTooLarge: 'That image is too large. Choose one under 250 KB.',
   uploadUnreadable: 'That image couldn’t be read. Choose another.',
+  uploadWrongType: 'Choose a PNG or JPEG image.',
   linkCopied: 'Signing link for {{name}} copied',
   linkCopyFailed: 'Could not copy the signing link',
+  linkFailed: 'The signing link couldn’t be made. Try again.',
 
   documentPagesPdf: {
     one: '{{count}} page · PDF',
@@ -183,6 +188,8 @@ export default {
   activityDocumentsReplaced: '{{actor}} replaced a document',
   activityMerged: '{{actor}} merged “{{title}}” into this packet',
   activityOverridden: '{{actor}} marked the packet signed offline',
+  activityLinkIssued: '{{actor}} copied a signing link for {{name}}',
+  activityMailUndelivered: 'An email to {{name}} could not be delivered',
 
   stepSetUp: '1 · Set up',
   stepPlaceFields: '2 · Place fields',
@@ -194,8 +201,9 @@ export default {
   noDocuments:
     'Upload the PDFs to sign. They are signed together as one packet.',
   removeDocument: 'Remove {{name}}',
-  onlyPdf: 'Only PDF files can be signed',
   onlyPdfNamed: '{{name}} is not a PDF',
+  documentTooLargeNamed:
+    '{{name}} is too large. A packet takes PDFs of up to 25 MB.',
   documentUnreadable: 'This document could not be opened',
   documentUnreadableNamed: '{{name}} could not be opened',
   loadingDocument: 'Loading document…',
@@ -276,7 +284,8 @@ export default {
     other: 'Reminds every {{count}} days',
   },
   sent: 'Packet sent',
-  sentSubtext: 'Copy the signing link from the packet to share it.',
+  sentSubtext:
+    'Recipients are emailed a link to sign when it’s their turn. Replies go to you.',
   sendFailed: 'The packet could not be sent',
 
   sentYou: {
@@ -335,9 +344,11 @@ export default {
   adoptAndSign: 'Adopt and sign',
   signedTitle: 'You’re done',
   signedBodyCompleted:
-    'Everyone has signed. The sender has the completed packet and its audit certificate.',
+    'Everyone has signed. Each party is emailed a link to the completed packet and its Certificate of Completion.',
   signedBodyWaiting:
-    'Your signature is recorded. The packet is complete once everyone has signed.',
+    'Your signature is recorded. Once everyone has signed, you’ll be emailed a link to the completed packet.',
+  completedPacket: 'Completed',
+  completedPacketOn: 'Completed {{date}}',
   declinedTitle: 'You declined to sign',
   declinedBody: 'The sender has been told. You can close this page.',
   linkUnavailableTitle: 'This signing link isn’t active',

@@ -309,13 +309,15 @@ export function ActivityList(props: { events: CertificateEvent[] }) {
                 'bg-accent': event.type === 'contract.sent',
                 'bg-failure':
                   event.type === 'contract.declined' ||
-                  event.type === 'contract.voided',
+                  event.type === 'contract.voided' ||
+                  event.type === 'audit.mail_undelivered',
                 'bg-ink-placeholder':
                   event.type !== 'contract.signed_by_recipient' &&
                   event.type !== 'contract.completed' &&
                   event.type !== 'contract.sent' &&
                   event.type !== 'contract.declined' &&
-                  event.type !== 'contract.voided',
+                  event.type !== 'contract.voided' &&
+                  event.type !== 'audit.mail_undelivered',
               }}
             />
             <span class="min-w-0 flex-1 text-ink-muted">

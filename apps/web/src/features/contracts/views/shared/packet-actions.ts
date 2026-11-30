@@ -1,11 +1,10 @@
 import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import { confirmDialog } from '@ui';
-import { certificateSheet } from '../../components/certificate-sheet';
-import { formatDayWithYear } from '../../components/format';
 import type { ContractsContext } from '../../context/contracts-context';
-import { buildCertificate } from '../../core/certificate';
 import type { Packet, Recipient } from '../../core/packet';
+import { downloadPacketPdf } from './download-packet-pdf';
+import { documentFailureText, failureText } from './failure-text';
 
 /**
  * The things a sender can do to a packet, by name. Each view lists the ones
@@ -13,31 +12,37 @@ import type { Packet, Recipient } from '../../core/packet';
  */
 export function createPacketActions(context: ContractsContext) {
   return {
-    async copySigningLink(recipient: Recipient) {
-      if (!recipient.access) return;
-      const copied = await context.copyText(
-        context.signingUrl(recipient.access.token)
-      );
-      if (copied) {
+    /** Ask for a signer's link and put it on the clipboard. */
+    async copySigningLink(packet: Packet, recipient: Recipient) {
+      const link = await context.signingLink(packet.id, recipient.id);
+      if (link.isErr()) {
+        toast.failure(failureText(link.error, t('contracts.linkFailed')));
+        return;
+      }
+      if (await context.copyText(link.value)) {
         toast.success(t('contracts.linkCopied', { name: recipient.name }));
       } else {
         toast.failure(t('contracts.linkCopyFailed'));
       }
     },
 
-    openSigning(recipient: Recipient) {
-      if (recipient.access) context.openSigning(recipient.access.token);
+    /** Ask for the viewer's own signing link and open it. */
+    async openSigning(packet: Packet, recipient: Recipient) {
+      const link = await context.signingLink(packet.id, recipient.id);
+      if (link.isErr()) {
+        toast.failure(failureText(link.error, t('contracts.linkFailed')));
+        return;
+      }
+      context.openUrl(link.value);
     },
 
     async remind(packet: Packet) {
       const result = await context.remind(packet.id);
       if (result.isErr()) {
-        toast.failure(t('contracts.actionFailed'));
+        toast.failure(failureText(result.error));
         return;
       }
-      toast.success(t('contracts.reminderRecorded'), {
-        subtext: t('contracts.reminderRecordedSubtext'),
-      });
+      toast.success(t('contracts.reminderSent'));
     },
 
     async voidPacket(packet: Packet) {
@@ -50,7 +55,7 @@ export function createPacketActions(context: ContractsContext) {
       if (!confirmed) return;
 
       const result = await context.voidPacket(packet.id, '');
-      if (result.isErr()) toast.failure(t('contracts.actionFailed'));
+      if (result.isErr()) toast.failure(failureText(result.error));
     },
 
     async markSignedOffline(packet: Packet) {
@@ -62,7 +67,7 @@ export function createPacketActions(context: ContractsContext) {
       if (!confirmed) return;
 
       const result = await context.markSignedOffline(packet.id);
-      if (result.isErr()) toast.failure(t('contracts.actionFailed'));
+      if (result.isErr()) toast.failure(failureText(result.error));
     },
 
     async deleteDraft(packet: Packet) {
@@ -76,7 +81,7 @@ export function createPacketActions(context: ContractsContext) {
 
       const result = await context.deleteDraft(packet.id);
       if (result.isErr()) {
-        toast.failure(t('contracts.actionFailed'));
+        toast.failure(failureText(result.error));
         return false;
       }
       return true;
@@ -87,32 +92,20 @@ export function createPacketActions(context: ContractsContext) {
      * Certificate of Completion as the last pages.
      */
     async downloadPdf(packet: Packet) {
-      const pdf = await context.executedPdf({
-        packet,
-        sheet: certificateSheet(buildCertificate(packet)),
-        formatDate: formatDayWithYear,
-      });
-      if (pdf.isErr()) {
+      // The PDF prints every signature, so the packet is loaded whole first.
+      const whole = await context.loadPacket(packet.id);
+      if (whole.isErr()) {
         toast.failure(t('contracts.pdfFailed'));
         return;
       }
-      // A file name cannot hold path separators or the characters Windows
-      // reserves; the title is otherwise kept as written.
-      const name = `${packet.title.replace(/[\\/:*?"<>|]+/g, '-').trim()}.pdf`;
-      if (await context.saveFile(pdf.value, name)) {
-        toast.success(t('contracts.pdfDownloaded'));
-      }
+      await downloadPacketPdf(context, whole.value);
     },
 
     /** Swap one document for a revised PDF and tell signers to start over. */
     async replaceDocument(packet: Packet, documentId: string, file: File) {
       const imported = await context.importDocument(file);
       if (imported.isErr()) {
-        toast.failure(
-          imported.error.kind === 'not_pdf'
-            ? t('contracts.onlyPdf')
-            : t('contracts.documentUnreadable')
-        );
+        toast.failure(documentFailureText(imported.error, file.name));
         return;
       }
 
@@ -127,7 +120,7 @@ export function createPacketActions(context: ContractsContext) {
         toast.failure(
           result.error.kind === 'signature_field_lost'
             ? t('contracts.replaceLosesSignature')
-            : t('contracts.actionFailed')
+            : failureText(result.error)
         );
         return;
       }

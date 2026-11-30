@@ -12,6 +12,7 @@ import {
   DEFAULT_EXPIRATION_DAYS,
   DEFAULT_REMINDER_DAYS,
   type FieldBox,
+  findRecipient,
   type Packet,
   type PacketDocument,
   type PacketEvent,
@@ -355,6 +356,19 @@ function isBlank(mark: AdoptedSignature): boolean {
  * about 300 KB of image. A packet stores each signer's mark in full.
  */
 export const MAX_MARK_LENGTH = 400_000;
+
+/** The image formats a drawn or uploaded mark may be stored in. */
+const MARK_IMAGE_PREFIXES = [
+  'data:image/png;base64,',
+  'data:image/jpeg;base64,',
+];
+
+/** Whether a data URL is a PNG or JPEG with something in it. */
+export function isMarkImage(dataUrl: string): boolean {
+  return MARK_IMAGE_PREFIXES.some(
+    (prefix) => dataUrl.startsWith(prefix) && dataUrl.length > prefix.length
+  );
+}
 
 function isTooLarge(mark: AdoptedSignature): boolean {
   return mark.kind !== 'typed' && mark.dataUrl.length > MAX_MARK_LENGTH;
@@ -745,6 +759,37 @@ export function markSignedOffline(
       ...packet.events,
       event(context, 'audit.status_overridden', by, {
         note: 'Signed (Offline)',
+      }),
+    ],
+  });
+}
+
+/**
+ * Record that the sender took a signing link for a signer whose turn it is,
+ * so a signature that follows is never mistaken for one made from mail the
+ * signer received. The sender's own link is theirs to use and is not
+ * recorded; ask for that one without calling this.
+ */
+export function recordLinkIssued(
+  packet: Packet,
+  recipientId: string,
+  context: LifecycleContext
+): Result<Packet, PacketError> {
+  if (!isInFlight(packetStatus(packet, context.now))) {
+    return err({ kind: 'not_in_flight' });
+  }
+  const signer = findRecipient(packet, recipientId);
+  if (!signer) return err({ kind: 'unknown_recipient' });
+  if (!signer.access || signer.role !== 'signer') {
+    return err({ kind: 'not_your_turn' });
+  }
+
+  return ok({
+    ...packet,
+    events: [
+      ...packet.events,
+      event(context, 'audit.link_issued', packet.owner.name, {
+        recipientId,
       }),
     ],
   });

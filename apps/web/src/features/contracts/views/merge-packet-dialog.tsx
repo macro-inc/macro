@@ -9,6 +9,7 @@ import { useContractsContext } from '../context/contracts-context';
 import { canMerge } from '../core/lifecycle';
 import type { Packet } from '../core/packet';
 import { packetStatus } from '../core/status';
+import { failureText } from './shared/failure-text';
 
 /**
  * Fold another packet into this one, for a packet created by mistake instead
@@ -54,7 +55,7 @@ export function MergePacketDialog(props: {
       toast.failure(
         result.error.kind === 'cannot_send'
           ? t('contracts.mergeNeedsSignature')
-          : t('contracts.actionFailed')
+          : failureText(result.error)
       );
       return;
     }

@@ -11,8 +11,9 @@ type Chosen = { id: string; name: string };
 
 /**
  * Choose documents from Macro Drive for a packet. The picker lists the
- * viewer's documents; each chosen PDF is fetched and handed over as a file,
- * in the order chosen, and anything else is refused by name.
+ * viewer's documents; each chosen PDF, or Word document as the PDF Drive
+ * made of it, is fetched and handed over as a file, in the order chosen, and
+ * anything else is refused by name.
  */
 export const DriveDocumentSource: DocumentSource = (props) => {
   const [open, setOpen] = createSignal(false);
@@ -35,9 +36,12 @@ export const DriveDocumentSource: DocumentSource = (props) => {
     const files = await Promise.all(
       documents.map((document) => fetchDrivePdf(document.id))
     );
-    for (const [index, file] of files.entries()) {
-      if (file.isOk()) await props.onFile(file.value);
-      else props.onRejected(documents[index].name, file.error);
+    for (const [index, fetched] of files.entries()) {
+      if (fetched.isOk()) {
+        await props.onFile(fetched.value.file, fetched.value.convertedFrom);
+      } else {
+        props.onRejected(documents[index].name, fetched.error);
+      }
     }
     setAdding(false);
     close();

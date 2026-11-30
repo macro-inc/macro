@@ -3,7 +3,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { Button, RadioGroup, Tabs, TextField } from '@ui';
 import { ResultAsync } from 'neverthrow';
 import { createSignal, For, Match, Show, Switch } from 'solid-js';
-import { type Adoption, MAX_MARK_LENGTH } from '../core/lifecycle';
+import { type Adoption, isMarkImage, MAX_MARK_LENGTH } from '../core/lifecycle';
 import {
   type AdoptedSignature,
   SIGNATURE_STYLES,
@@ -87,6 +87,11 @@ export function AdoptSignature(props: {
     if (choice !== chosen) return;
     if (read.isErr()) {
       setUploadProblem(t('contracts.uploadUnreadable'));
+      return;
+    }
+    // A file picker can be made to offer any file; only these are stored.
+    if (!isMarkImage(read.value)) {
+      setUploadProblem(t('contracts.uploadWrongType'));
       return;
     }
     if (read.value.length > MAX_MARK_LENGTH) {

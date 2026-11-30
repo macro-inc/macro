@@ -9,6 +9,7 @@ import { blocksSending, placementProblems } from '../core/fields';
 import type { Packet } from '../core/packet';
 import { createPacketPdfs } from '../primitives/packet-pdfs';
 import { placementProblemText } from './place-fields';
+import { failureText } from './shared/failure-text';
 
 /** Step three of a new packet: one last look, then send. */
 export function ReviewDialog(props: {
@@ -38,7 +39,7 @@ export function ReviewDialog(props: {
     const result = await context.send(props.packet.id);
     setSending(false);
     if (result.isErr()) {
-      toast.failure(t('contracts.sendFailed'));
+      toast.failure(failureText(result.error, t('contracts.sendFailed')));
       return;
     }
     toast.success(t('contracts.sent'), { subtext: t('contracts.sentSubtext') });

@@ -5,6 +5,7 @@ import { ActionDialogShell, Button, Dialog, TextField } from '@ui';
 import { createSignal } from 'solid-js';
 import { useContractsContext } from '../context/contracts-context';
 import type { ContractDatabase } from '../core/database';
+import { failureText } from './shared/failure-text';
 
 export function NewDatabaseDialog(props: {
   onClose: () => void;
@@ -23,7 +24,7 @@ export function NewDatabaseDialog(props: {
     const result = await context.createDatabase(trimmed);
     setSaving(false);
     if (result.isErr()) {
-      toast.failure(t('contracts.actionFailed'));
+      toast.failure(failureText(result.error));
       return;
     }
     props.onCreated(result.value);

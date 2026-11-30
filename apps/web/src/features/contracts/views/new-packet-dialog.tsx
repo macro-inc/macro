@@ -18,8 +18,10 @@ import {
 import { createSignal, For, type JSX, onCleanup, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { match } from 'ts-pattern';
+import { v7 as uuidv7 } from 'uuid';
 import { toneVars } from '../components/tone';
 import {
+  type DocumentOrigin,
   type DocumentSource,
   useContractsContext,
 } from '../context/contracts-context';
@@ -28,6 +30,7 @@ import {
   createPacketDraft,
   type DraftProblem,
 } from '../primitives/packet-draft';
+import { documentFailureText, failureText } from './shared/failure-text';
 
 const EXPIRATION_CHOICES = [7, 14, 30, 60, 90];
 const REMINDER_CHOICES = [1, 3, 7];
@@ -89,7 +92,8 @@ export function NewPacketDialog(props: {
   const context = useContractsContext();
   const draft = createPacketDraft({
     databaseId: props.databaseId,
-    newId: () => crypto.randomUUID(),
+    // Recipients are stored with the packet under the ids they get here.
+    newId: uuidv7,
   });
   // Imports can overlap (several files, a picker and an upload at once);
   // the dialog is importing while any of them is still running.
@@ -104,8 +108,8 @@ export function NewPacketDialog(props: {
   });
 
   /** Store one file as a document of the packet, or say why it cannot be. */
-  async function addFile(file: File, source: PacketDocument['source']) {
-    const imported = await context.importDocument(file, source);
+  async function addFile(file: File, origin: DocumentOrigin) {
+    const imported = await context.importDocument(file, origin);
     if (imported.isOk() && closed) {
       // The dialog closed while this file was being stored: nothing will
       // use it, so it is not kept.
@@ -116,25 +120,26 @@ export function NewPacketDialog(props: {
       draft.addDocument(imported.value);
       return;
     }
-    toast.failure(
-      imported.error.kind === 'not_pdf'
-        ? t('contracts.onlyPdfNamed', { name: file.name })
-        : t('contracts.documentUnreadableNamed', { name: file.name })
-    );
+    toast.failure(documentFailureText(imported.error, file.name));
   }
 
   async function addFiles(files: FileList | null) {
     if (!files) return;
     setImports((count) => count + 1);
-    for (const file of Array.from(files)) await addFile(file, 'upload');
+    for (const file of Array.from(files)) {
+      await addFile(file, { source: 'upload' });
+    }
     setImports((count) => count - 1);
     fileInput.value = '';
   }
 
   /** A document chosen from where the sender already keeps it. */
-  async function addFromSource(file: File) {
+  async function addFromSource(
+    file: File,
+    convertedFrom?: PacketDocument['convertedFrom']
+  ) {
     setImports((count) => count + 1);
-    await addFile(file, 'drive');
+    await addFile(file, { source: 'drive', convertedFrom });
     setImports((count) => count - 1);
   }
 
@@ -163,7 +168,7 @@ export function NewPacketDialog(props: {
     const result = await context.createDraft(draft.toInput(context.viewer()));
     setCreating(false);
     if (result.isErr()) {
-      toast.failure(t('contracts.actionFailed'));
+      toast.failure(failureText(result.error));
       return;
     }
     props.onCreated(result.value);
@@ -620,7 +625,7 @@ export function NewPacketDialog(props: {
             >
               <Show
                 when={attempted() ? draft.problem() : undefined}
-                fallback={t('contracts.localNotice')}
+                fallback={t('contracts.setUpNotice')}
               >
                 {(problem) => problemText(problem())}
               </Show>

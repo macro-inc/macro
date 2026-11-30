@@ -34,7 +34,7 @@ export const sha256: Digest = async (text) =>
 
 export const SARAH = 'sarah';
 export const AVERY = 'avery';
-const DANA = 'dana';
+export const DANA = 'dana';
 
 export const ACME_DRAFT: DraftInput = {
   title: 'Acme MSA',

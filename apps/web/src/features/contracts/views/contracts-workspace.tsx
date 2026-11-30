@@ -1,7 +1,9 @@
 import { ViewShell, ViewSidebar } from '@app/components/view-shell';
 import { ListHeader } from '@app/components/view-shell/ListHeader';
+import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { ViewCreateButton } from '@app/components/view-shell/ViewCreateButton';
 import { t } from '@app/lib/i18n';
+import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
 import SignatureIcon from '@icon/system/regular/signature.svg';
 import { Button } from '@ui';
@@ -44,10 +46,14 @@ export function ContractsWorkspace(props: {
   documentSource?: DocumentSource;
 }) {
   const context = useContractsContext();
-  const [scope, setScope] = createSignal<ContractsScope>({
-    t: 'database',
-    databaseId: context.databases()[0]?.id ?? '',
-  });
+  const [chosenScope, setScope] = createSignal<ContractsScope>();
+  // Until the sender picks a list, the first database is open. The
+  // databases can arrive after the workspace mounts.
+  const scope = (): ContractsScope =>
+    chosenScope() ?? {
+      t: 'database',
+      databaseId: context.databases()[0]?.id ?? '',
+    };
   const [selectedId, setSelectedId] = createSignal<string>();
   const [placingId, setPlacingId] = createSignal<string>();
   const [overlay, setOverlay] = createSignal<Overlay>();
@@ -119,6 +125,27 @@ export function ContractsWorkspace(props: {
   const goTo = (next: ContractsScope) =>
     fireAndForget(changeScope(next), 'contracts.scope');
 
+  /** Open a packet's drawer, and start loading its signature images. */
+  function openPacket(packetId: string) {
+    setSelectedId(packetId);
+    fireAndForget(context.loadPacket(packetId), 'contracts.load-packet');
+  }
+
+  /**
+   * Open a view that draws signatures, once its packet is loaded whole: a
+   * list can leave signature images out.
+   */
+  async function showSigned(
+    next: Extract<Overlay, { t: 'certificate' | 'document' }>
+  ) {
+    const whole = await context.loadPacket(next.packetId);
+    if (whole.isErr()) {
+      toast.failure(t('contracts.packetLoadFailed'));
+      return;
+    }
+    setOverlay(next);
+  }
+
   return (
     <>
       <ViewShell.Root
@@ -150,7 +177,7 @@ export function ContractsWorkspace(props: {
                     <PlaceFields
                       packet={placing()}
                       onBack={() => {
-                        setSelectedId(id);
+                        openPacket(id);
                         setPlacingId(undefined);
                       }}
                       onReview={() => setOverlay({ t: 'review', packetId: id })}
@@ -175,20 +202,29 @@ export function ContractsWorkspace(props: {
               </ListHeader>
               <ViewShell.Content>
                 <div class="flex h-full flex-col gap-3 overflow-auto px-4 pb-4">
-                  <p class="shrink-0 rounded-lg bg-ink/5 px-3 py-2 text-xs text-ink-muted">
-                    {t('contracts.localBanner')}
-                  </p>
-                  <Show when={context.loadFailed()}>
-                    <p
-                      role="alert"
-                      class="shrink-0 rounded-lg bg-failure-bg px-3 py-2 text-sm text-failure-ink"
-                    >
-                      {t('contracts.loadFailed')}
-                    </p>
-                  </Show>
-                  <Show
-                    when={rows().length > 0}
-                    fallback={
+                  <Switch>
+                    <Match when={context.loading()}>
+                      <ListSkeleton.Root label={t('contracts.loadingPackets')}>
+                        <ListSkeleton.Row>
+                          <ListSkeleton.Bar class="h-3 w-56" />
+                        </ListSkeleton.Row>
+                        <ListSkeleton.Row>
+                          <ListSkeleton.Bar class="h-3 w-40" />
+                        </ListSkeleton.Row>
+                        <ListSkeleton.Row>
+                          <ListSkeleton.Bar class="h-3 w-48" />
+                        </ListSkeleton.Row>
+                      </ListSkeleton.Root>
+                    </Match>
+                    <Match when={context.loadFailed()}>
+                      <p
+                        role="alert"
+                        class="shrink-0 rounded-lg bg-failure-bg px-3 py-2 text-sm text-failure-ink"
+                      >
+                        {t('contracts.loadFailed')}
+                      </p>
+                    </Match>
+                    <Match when={rows().length === 0}>
                       <div class="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
                         <SignatureIcon class="size-6 text-ink-extra-muted" />
                         <h2 class="text-sm font-semibold">
@@ -204,15 +240,16 @@ export function ContractsWorkspace(props: {
                           {t('contracts.newPacket')}
                         </Button>
                       </div>
-                    }
-                  >
-                    <PacketTable
-                      rows={rows()}
-                      selectedId={selectedId()}
-                      onOpen={setSelectedId}
-                      onCreate={() => setOverlay({ t: 'new-packet' })}
-                    />
-                  </Show>
+                    </Match>
+                    <Match when={true}>
+                      <PacketTable
+                        rows={rows()}
+                        selectedId={selectedId()}
+                        onOpen={openPacket}
+                        onCreate={() => setOverlay({ t: 'new-packet' })}
+                      />
+                    </Match>
+                  </Switch>
                 </div>
               </ViewShell.Content>
             </Match>
@@ -232,14 +269,20 @@ export function ContractsWorkspace(props: {
                     onPlaceFields={setPlacingId}
                     onMerge={(packetId) => setOverlay({ t: 'merge', packetId })}
                     onCertificate={(packetId) =>
-                      setOverlay({ t: 'certificate', packetId })
+                      fireAndForget(
+                        showSigned({ t: 'certificate', packetId }),
+                        'contracts.certificate'
+                      )
                     }
                     onOpenDocument={(opened, documentId) =>
-                      setOverlay({
-                        t: 'document',
-                        packetId: opened.id,
-                        documentId,
-                      })
+                      fireAndForget(
+                        showSigned({
+                          t: 'document',
+                          packetId: opened.id,
+                          documentId,
+                        }),
+                        'contracts.view-document'
+                      )
                     }
                   />
                 )}
@@ -279,7 +322,7 @@ export function ContractsWorkspace(props: {
               onSent={(sent) => {
                 setOverlay(undefined);
                 setPlacingId(undefined);
-                setSelectedId(sent.id);
+                openPacket(sent.id);
               }}
             />
           )}
@@ -291,7 +334,7 @@ export function ContractsWorkspace(props: {
               onClose={() => setOverlay(undefined)}
               onMerged={(merged) => {
                 setOverlay(undefined);
-                setSelectedId(merged.id);
+                openPacket(merged.id);
               }}
             />
           )}

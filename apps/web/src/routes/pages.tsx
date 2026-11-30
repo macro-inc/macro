@@ -16,7 +16,6 @@ import { Button } from '@ui';
 import { onCleanup, onMount } from 'solid-js';
 import {
   bookingReceiptRoute,
-  contractSigningRoute,
   EMAIL_SIGNUP_CALLBACK_PATH,
   formRespondRoute,
   INBOX_LINK_CALLBACK_PATH,
@@ -121,8 +120,7 @@ const ContractSigningPage = lazy(async () => ({
 }));
 
 export function ContractSigningRoutePage() {
-  const params = useRouteParams(contractSigningRoute);
-  return <ContractSigningPage token={params.token} />;
+  return <ContractSigningPage />;
 }
 
 export function BookingReceiptRoutePage() {

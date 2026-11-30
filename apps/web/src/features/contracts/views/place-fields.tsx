@@ -18,6 +18,7 @@ import {
   Show,
   Switch,
 } from 'solid-js';
+import { v7 as uuidv7 } from 'uuid';
 import { FieldKindIcon, fieldKindLabel } from '../components/field-kind';
 import { PacketStatusPill } from '../components/packet-status-pill';
 import { PdfPage } from '../components/pdf-page';
@@ -40,6 +41,7 @@ import {
 } from '../core/packet';
 import { createPacketPdfs } from '../primitives/packet-pdfs';
 import { createPlacement } from '../primitives/placement';
+import { failureText } from './shared/failure-text';
 
 const FIELD_KIND_MIME = 'application/x-macro-contract-field';
 /** Where a field lands when its palette button is pressed, not dragged. */
@@ -101,7 +103,8 @@ export function PlaceFields(props: {
   const context = useContractsContext();
   const placement = createPlacement({
     packet: props.packet,
-    newId: () => crypto.randomUUID(),
+    // Fields are stored with the packet under the ids they get here.
+    newId: uuidv7,
   });
   const pdfs = createPacketPdfs(context.openDocument, () =>
     props.packet.documents.map((document) => document.id)
@@ -262,7 +265,7 @@ export function PlaceFields(props: {
       const result = await context.saveFields(packetId, placement.snapshot());
       if (result.isErr()) {
         setSaving(false);
-        toast.failure(t('contracts.actionFailed'));
+        toast.failure(failureText(result.error));
         return false;
       }
       saved = saving;

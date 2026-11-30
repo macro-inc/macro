@@ -105,10 +105,14 @@ export const formRespondRoute = defineRoute({
   externalSearch: '*',
 });
 
-/** A recipient's signing link, outside the split layout so signers skip login. */
+/**
+ * A recipient's signing link, outside the split layout so signers skip login.
+ * The link's secret is its fragment (`/sign#<secret>`), never part of the
+ * path or the query, so it reaches no server log.
+ */
 export const contractSigningRoute = defineRoute({
   id: 'contract-signing',
-  path: 'sign/:token',
+  path: 'sign',
   externalSearch: '*',
 });
 

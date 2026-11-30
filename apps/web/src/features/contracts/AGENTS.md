@@ -8,17 +8,32 @@ page, and the Certificate of Completion. Gated by `enable-contracts`.
 
 ## How it works
 
-Packets live in the browser for now. `queries/local-contracts.ts` runs the
+Packets live on the server: `crates/contracts`, behind the document storage
+service's `/contracts` routes, which also mails recipients their invitation,
+reminders and a link to the completed packet. `queries/server-contracts.ts`
+implements the two contracts in `context/` over those routes:
+`ContractsContext` for the workspace and `SigningContext` for a signing
+link. The transport is `lib/service-clients/service-storage/contracts.ts`
+(`storageServiceClient.contracts` for the sender, `.contractSigning` for the
+holder of a link); `queries/app-contracts.ts` gives the adapter the real
+client and the app's query client. Nothing above `queries/` knows where
+packets are stored.
+
+The workspace is one TanStack query. As it opens it reads the databases and
+every packet, page after page (at most 40 pages); from then on it asks the
+change feed (`/contracts/packets/changes?since=<asOf>`) every 30 seconds and
+when the window is focused, and puts the changed packets in place by id. A
+change made here writes the packet the server answers with into the query
+and reads nothing again. The workspace mounts once per confirmed sign-in
+(`PerSignIn` over `useQueryAccount`) and closes while a new login is being
+confirmed.
+
+`queries/local-contracts.ts` is the backend-free test double: it runs the
 lifecycle in `core/` against localStorage (packets) and IndexedDB (PDF bytes)
-and implements the two contracts in `context/`: `ContractsContext` for the
-workspace and `SigningContext` for a signing link. Each signed-in account has
-its own snapshot key and document store (`browser-contracts.ts`); a signing
-link finds the account that issued it by its token. The workspace mounts once
-per confirmed sign-in (`PerSignIn` over `useQueryAccount`): it closes while a
-new login is being confirmed, and a closed store refuses late writes. The signing engine will
-replace that adapter behind the same contracts; nothing above `queries/`
-knows where packets are stored. No email is sent: a sender copies a signing
-link from the packet drawer.
+behind the same two contracts. Unit tests and the browser fixture run the
+real views over it. `core/lifecycle.ts` mirrors
+`crates/contracts/src/domain/lifecycle.rs`; change them together, or the
+fixture stops showing what production does.
 
 ## Start here
 
@@ -31,8 +46,10 @@ link from the packet drawer.
   written with `block-pptx/core/pdf`. It receives the certificate as words
   (`components/certificate-sheet.ts`), so it knows no language.
 - `context/contracts-context.tsx`: what the views need from a host.
+- `queries/server-contracts.ts`: the production adapter, and
+  `queries/packet-schema.ts`, the zod shapes every response is read with.
 - `contracts.tsx` / `signing.tsx`: production wiring for `/contracts` and
-  `/sign/:token`.
+  `/sign#<secret>`.
 - `drive-document-source.tsx`: the app's Choose from Drive control, passed
   to the workspace as its `documentSource`. It is the only file here that
   reaches Drive; the fixture passes a stand-in.
@@ -45,24 +62,33 @@ link from the packet drawer.
 
 ## Recipes
 
-- Add a packet transition: `core/lifecycle.ts` (+ test) →
-  `context/contracts-context.tsx` → `queries/local-contracts.ts` → the view.
+- Add a packet transition: the server first (`crates/contracts/AGENTS.md`),
+  then `service-storage/contracts.ts` with the regenerated types →
+  `context/contracts-context.tsx` → `queries/server-contracts.ts` (+ test
+  over the fake client in `tests/server-store.ts`) → `core/lifecycle.ts`
+  (+ test) and `queries/local-contracts.ts` for the test double → the view.
 - Add a field kind: `core/packet.ts` `FIELD_KINDS` → `core/fields.ts` →
   `components/field-kind.tsx` → `components/signing-field.tsx` →
   `queries/packet-schema.ts`.
 - Add user-visible text: `lib/i18n/locales/en/contracts.ts`.
 
-- Add a packet operation to the store: wrap it in `traced` (`queries/traced.ts`)
-  with a static `contracts.<area>.<verb>` name and ids or counts only.
+- Add a packet operation to an adapter: wrap it in `traced`
+  (`queries/traced.ts`) with a static `contracts.<area>.<verb>` name, the
+  same in both adapters, and ids or counts only.
+- Tell the user why a change was refused: `views/shared/failure-text.ts`.
 
 ## Checks
 
 - `bun run test src/features/contracts`
+- `bun run test src/lib/service-clients/service-storage/contracts.test.ts`
+  for the transport: the signing header, upload parameters, refusals.
 - `bunx playwright test --config src/features/contracts/browser-test/playwright.config.ts`
-  drives the real views over the real local adapter: a packet from upload to
-  certificate across two tabs, every status in a seeded database, and signing
-  on a phone. `workspace.html?seed=demo&now=<ISO time>` shows the seeded
-  workspace.
+  drives the real views over the local adapter: a packet from upload to
+  certificate across two tabs, every status in a seeded database, signing on
+  a phone, and a party reading a completed packet.
+  `workspace.html?seed=demo&now=<ISO time>` shows the seeded workspace. No
+  browser test reaches the server; exercise the server adapter against a
+  local stack.
 
 ## Gotchas
 
@@ -71,10 +97,55 @@ link from the packet drawer.
 - Field text sizes are `cqw` of the page (`PdfPage` is the container), so a
   field keeps its proportions at any page width. Do not make a field wrapper a
   size container; `SignatureMark` carries its own.
-- Another tab can receive a change notice before its copy of localStorage has
-  caught up. `queries/change-feed.ts` follows the `storage` event as well;
-  keep both.
-- Every write goes through `mutate` in `queries/local-contracts.ts`: it reads
+- A list (the workspace's pages and the change feed) leaves drawn and
+  uploaded signature images out: the mark arrives with an empty `dataUrl`.
+  Call `loadPacket` when a packet is opened and before anything draws its
+  signatures (the document reader, the certificate, the PDF); the adapter
+  keeps the whole packet, so `packets()` carries the images from then on,
+  and reads a packet held whole again when a change brings a new signature.
+- A signing link is made on request (`signingLink`): the server keeps only a
+  hash of each secret, so a packet never carries one. `access` says whose
+  turn it is; `access.token` exists only in the local adapter. Every call
+  mints a new secret, and the earlier ones keep working.
+- A signing link is `/app/sign#<secret>`: the secret is the address's
+  fragment, which a browser sends to no server, so it is in no access log or
+  referrer. `primitives/link-secret.ts` reads it and follows `hashchange`.
+  Never build a link with the secret in a path or a query, the fixture's
+  included.
+- A link's secret goes to the server in the `x-macro-signing-link` header
+  and nowhere else: not a request URL, a query key, a span, or a log line.
+  The signing session's query is keyed by a random page id.
+- An uploaded document's name travels in the `x-macro-document-name` header,
+  percent-encoded, not in the query: a name can say what the document is.
+- The server decides `isSender` (the recipient whose address is the
+  sender's own) and ignores what a draft says; read it from the packet that
+  comes back. The local adapter does the same in `createDraft`.
+- A link the sender takes for another signer is recorded
+  (`audit.link_issued`); their own is not. Mail that bounced is recorded as
+  `audit.mail_undelivered`. A log entry of a kind this version does not know
+  is left out when a response is read (`wireEvents`), so add a new kind to
+  `PACKET_EVENT_TYPES` and `components/activity.ts` to show it.
+- A drawn or uploaded mark must be a PNG or JPEG data URL (`isMarkImage`);
+  the server refuses anything else as `invalid`.
+- The change feed does not report a packet removed elsewhere (a merge or a
+  deleted draft in another tab). The workspace reads everything once each
+  time it mounts; do not rely on a refresh to drop a packet.
+- A change writes into the workspace query only after stopping a refresh in
+  flight (`write` in `queries/server-contracts.ts`), which would otherwise
+  put the older packet back. The query reconciles by id, so views get store
+  proxies: read them, never clone or keep one as a snapshot.
+- A refused request is JSON `{ code, message, fieldIds? }`.
+  `toContractsError` maps every `ContractsErrorCode` to the feature's error
+  kinds; a code it lists nowhere fails to compile there.
+- A party's link to a completed packet opens the `completed` session: the
+  documents, the certificate and the PDF, and no signing. The local adapter
+  derives that link from the packet (`localCompletionToken`); the server
+  mails a secret.
+- Local adapter: another tab can receive a change notice before its copy of
+  localStorage has caught up. `queries/change-feed.ts` follows the `storage`
+  event as well; keep both.
+- Local adapter: every write goes through `mutate` in
+  `queries/local-contracts.ts`: it reads
   storage, changes, and stores inside one cross-tab lock
   (`queries/exclusive.ts`), redoes the change if storage moved before it
   could be stored (the only protection in a browser without Web Locks),
@@ -96,13 +167,15 @@ link from the packet drawer.
 - A `DocumentSource` hands over files one at a time and waits for each
   (`onFile` returns a promise); the dialog keeps Continue disabled until
   every hand-over has settled.
-- The store's clock records expiry and due reminders (`onSchedule`). A
+- The local store's clock records expiry and due reminders (`onSchedule`). A
   transition that returns its packet unchanged writes nothing, so the clock
-  is free when nothing is due. It runs only while a tab for that account is
-  open.
+  is free when nothing is due. On the server a worker does this, whether or
+  not anyone has Contracts open.
 - The audit chain shows consistency of the entries present, nothing more:
-  the browser holds the log and could rewrite it. Do not word UI or docs as
-  if it proved authenticity or completeness.
+  whoever holds the log could rewrite it. Do not word UI or docs as if it
+  proved authenticity or completeness. In production the server checks it
+  (`verifyLog` asks `audit-check`); a check that could not be made says
+  nothing, and the dialog then shows no verdict.
 - A placement store holds Solid proxies. Save `placement.snapshot()`, never
   the proxies: they cannot be cloned or compared across writes.
 - Iterate packets and fields with `Key` on their id, not `For`: every store
@@ -110,6 +183,11 @@ link from the packet drawer.
   being typed in.
 - Replacing a document clears every signature and issues new links
   (`replaceDocument`); a used, voided, or expired link opens nothing.
+- Ids the views make (recipients, fields) are stored by the server and must
+  be UUIDs: `uuid` v7.
+- A DOCX chosen from Drive is taken as the PDF Drive converted it to
+  (`queries/drive-file.ts`) and marked `convertedFrom: 'docx'`. A `.docx`
+  uploaded from disk is refused: nothing here converts one.
 - Key mounted views on a packet's id, not the packet object: every store
   write replaces the objects, and a view keyed on one remounts. `PlaceFields`
   must be keyed that way; its placement belongs to one packet.

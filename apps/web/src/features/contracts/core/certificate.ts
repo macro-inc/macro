@@ -15,6 +15,8 @@ export type CertificateSigner = {
   signerCount: number;
   signature?: AdoptedSignature;
   tokenId?: string;
+  /** The network address the signer acted from, where one was recorded. */
+  ipAddress?: string;
   userAgent?: string;
   disclosureAcceptedAt?: string;
   signedAt?: string;
@@ -139,6 +141,7 @@ export function buildCertificate(packet: Packet): Certificate {
       signerCount: signing.length,
       signature: signer.signature,
       tokenId: issued.get(signer.id),
+      ipAddress: signer.ipAddress,
       userAgent: signer.userAgent,
       disclosureAcceptedAt: signer.disclosureAcceptedAt,
       signedAt: signer.signedAt,

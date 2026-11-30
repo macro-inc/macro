@@ -367,6 +367,7 @@ export async function safeFetch<
 
         if (
           contentType.includes('application/octet-stream') ||
+          contentType.includes('application/pdf') ||
           contentType.startsWith('audio/') ||
           contentType.startsWith('image/') ||
           contentType.includes('text/calendar') ||

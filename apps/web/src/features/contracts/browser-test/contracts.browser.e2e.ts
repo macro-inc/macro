@@ -41,11 +41,22 @@ async function signEverything(signer: Page, title?: string) {
   ).toBeVisible();
 }
 
-/** The signing link of one recipient of a seeded packet. */
-async function seededToken(page: Page, title: string, recipientId: string) {
+/**
+ * Open the seeded workspace and wait until it shows: the fixture renders only
+ * after the seed is stored, so from then on storage holds every packet.
+ */
+async function openSeededWorkspace(page: Page) {
   await page.goto(`${FIXTURE}/workspace.html?seed=demo&now=${NOW}`, {
     waitUntil: 'networkidle',
   });
+  await expect(page.getByRole('table', { name: 'Packets' })).toBeVisible({
+    timeout: 30_000,
+  });
+}
+
+/** The signing link of one recipient of a seeded packet. */
+async function seededToken(page: Page, title: string, recipientId: string) {
+  await openSeededWorkspace(page);
   return page.evaluate(
     ([packetTitle, id]) => {
       const stored =
@@ -67,6 +78,29 @@ async function seededToken(page: Page, title: string, recipientId: string) {
   );
 }
 
+/**
+ * The link a party of a seeded, completed packet holds. The browser-local
+ * store derives it from the packet (`localCompletionToken`); the server
+ * mails each party a secret instead.
+ */
+async function completionLink(page: Page, title: string) {
+  await openSeededWorkspace(page);
+  const token = await page.evaluate((packetTitle) => {
+    const stored =
+      localStorage.getItem('macro:contracts:local:v1:fixture-viewer') ?? '{}';
+    const packets: {
+      id: string;
+      title: string;
+      recipients: { id: string }[];
+    }[] = JSON.parse(stored).packets ?? [];
+    const packet = packets.find((each) => each.title === packetTitle);
+    return packet
+      ? `completed.${packet.id}.${packet.recipients[0].id}`
+      : undefined;
+  }, title);
+  return `${FIXTURE}/signing.html?now=${NOW}#${token}`;
+}
+
 test.describe('contracts', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
@@ -75,7 +109,7 @@ test.describe('contracts', () => {
   }) => {
     const before = await seededToken(page, 'Northwind Order Form Q4', 'n1');
     await page.goto(
-      `${FIXTURE}/signing.html?token=${before?.access?.token}&now=${NOW}`,
+      `${FIXTURE}/signing.html?now=${NOW}#${before?.access?.token}`,
       { waitUntil: 'networkidle' }
     );
     await page.getByRole('button', { name: 'Next field' }).click();
@@ -211,6 +245,9 @@ test.describe('contracts', () => {
 
     // The outside signer opens their link in another tab and signs.
     await drawer.getByRole('button', { name: 'Copy signing link' }).click();
+    await expect(
+      page.getByText('Signing link for Sarah Chen copied')
+    ).toBeVisible();
     const link = await page.evaluate(() => document.body.dataset.copied ?? '');
     const signer = await context.newPage();
     await signer.goto(link, { waitUntil: 'networkidle' });
@@ -221,6 +258,9 @@ test.describe('contracts', () => {
     // The sender's workspace follows along without a reload.
     await expect(drawer.getByText('Partially Signed')).toBeVisible();
     await drawer.getByRole('button', { name: 'Sign now' }).click();
+    await expect
+      .poll(() => page.evaluate(() => document.body.dataset.opened ?? ''))
+      .not.toBe('');
     const own = await page.evaluate(() => document.body.dataset.opened ?? '');
     await signer.goto(own, { waitUntil: 'networkidle' });
     await signEverything(signer);
@@ -348,6 +388,43 @@ test.describe('contracts', () => {
     await expect(page.getByText('PDF downloaded')).toBeVisible();
   });
 
+  test('a party of a completed packet reads it, sees its certificate, and downloads it', async ({
+    page,
+  }) => {
+    await page.goto(await completionLink(page, 'Contoso Renewal 2027'), {
+      waitUntil: 'networkidle',
+    });
+
+    await expect(
+      page.getByRole('heading', { name: 'Contoso Renewal 2027' })
+    ).toBeVisible();
+    await expect(page.getByText('Completed Oct 29, 2026')).toBeVisible();
+    // The packet is read, not signed: nothing here finishes or declines.
+    await expect(page.getByRole('button', { name: 'Finish' })).toHaveCount(0);
+    await expect(
+      page.getByRole('button', { name: 'Other actions' })
+    ).toHaveCount(0);
+    // Every party's signature is printed where it was placed.
+    await expect(pdfPage(page, 2).getByRole('img').first()).toBeVisible();
+
+    await page
+      .getByRole('button', { name: 'Certificate of Completion' })
+      .click();
+    const certificate = page.getByRole('article', {
+      name: 'Certificate of Completion',
+    });
+    await expect(certificate.getByText('contract.completed')).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'Download PDF' }).click(),
+    ]);
+    expect(download.suggestedFilename()).toBe('Contoso Renewal 2027.pdf');
+    const file = await readFile(await download.path(), 'latin1');
+    expect(file.startsWith('%PDF-1.4')).toBe(true);
+  });
+
   test('a packet created by mistake merges into the one it should have been', async ({
     page,
   }) => {
@@ -400,7 +477,7 @@ test.describe('signing on a phone', () => {
     const token = (await seededToken(page, 'Northwind Order Form Q4', 'n1'))
       ?.access?.token;
 
-    await page.goto(`${FIXTURE}/signing.html?token=${token}&now=${NOW}`, {
+    await page.goto(`${FIXTURE}/signing.html?now=${NOW}#${token}`, {
       waitUntil: 'networkidle',
     });
     await expect(page.getByText('0 of 2 fields done')).toBeVisible();
@@ -418,6 +495,34 @@ test.describe('signing on a phone', () => {
     await page.getByRole('button', { name: 'Finish' }).tap();
     await expect(
       page.getByRole('heading', { name: 'You’re done' })
+    ).toBeVisible();
+  });
+
+  test('a party of a completed packet opens its certificate in a sheet', async ({
+    page,
+  }) => {
+    await page.goto(await completionLink(page, 'Contoso Renewal 2027'), {
+      waitUntil: 'networkidle',
+    });
+
+    // Both actions stay on screen at phone width.
+    const download = page.getByRole('button', { name: 'Download PDF' });
+    await expect(download).toBeInViewport();
+    const open = page.getByRole('button', {
+      name: 'Certificate of Completion',
+    });
+    await expect(open).toBeInViewport();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth
+      )
+    ).toBe(true);
+
+    await open.tap();
+    await expect(
+      page.getByRole('dialog').getByRole('article', {
+        name: 'Certificate of Completion',
+      })
     ).toBeVisible();
   });
 });

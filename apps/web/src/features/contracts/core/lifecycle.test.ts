@@ -17,6 +17,7 @@ import {
   markSignedOffline,
   mergePackets,
   nextReminderAt,
+  recordLinkIssued,
   recordView,
   remindIfDue,
   remindPending,
@@ -43,9 +44,9 @@ function sent(overrides: Parameters<typeof acmeDraft>[1] = {}) {
 }
 
 function token(packet: Packet, recipientId: string): string {
-  const access = findRecipient(packet, recipientId)?.access;
-  if (!access) throw new Error(`${recipientId} has no signing link`);
-  return access.token;
+  const secret = findRecipient(packet, recipientId)?.access?.token;
+  if (!secret) throw new Error(`${recipientId} has no signing link`);
+  return secret;
 }
 
 function eventTypes(packet: Packet): string[] {
@@ -321,6 +322,39 @@ describe('recordView', () => {
     expect(
       eventTypes(second).filter((type) => type === 'contract.viewed')
     ).toHaveLength(1);
+  });
+});
+
+describe('recordLinkIssued', () => {
+  it('records a link the sender took for the signer whose turn it is', () => {
+    const { context, packet } = sent();
+    const issued = recordLinkIssued(
+      packet,
+      SARAH,
+      context.at(SARAH_SIGNS_AT)
+    )._unsafeUnwrap();
+
+    expect(issued.events.at(-1)).toMatchObject({
+      type: 'audit.link_issued',
+      actor: 'Avery Lee',
+      recipientId: SARAH,
+      at: SARAH_SIGNS_AT,
+    });
+    // Taking a link changes nobody's access.
+    expect(issued.recipients).toEqual(packet.recipients);
+  });
+
+  it('refuses a signer whose turn has not come, a stranger, and a draft', () => {
+    const { context, packet } = sent();
+    expect(recordLinkIssued(packet, AVERY, context)._unsafeUnwrapErr()).toEqual(
+      { kind: 'not_your_turn' }
+    );
+    expect(
+      recordLinkIssued(packet, 'nobody', context)._unsafeUnwrapErr()
+    ).toEqual({ kind: 'unknown_recipient' });
+    expect(
+      recordLinkIssued(acmeDraft(context), SARAH, context)._unsafeUnwrapErr()
+    ).toEqual({ kind: 'not_in_flight' });
   });
 });
 

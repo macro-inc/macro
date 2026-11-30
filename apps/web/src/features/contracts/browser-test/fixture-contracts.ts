@@ -36,9 +36,10 @@ export function createFixtureContracts() {
     clock: () => pinned ?? new Date().toISOString(),
     newId: uuidv7,
     newToken: () => toHex(crypto.getRandomValues(new Uint8Array(32))),
-    // The pinned clock travels with the link, so both pages agree on the time.
+    // The pinned clock travels with the link, so both pages agree on the
+    // time. The secret is the fragment, as in a real link.
     signingUrl: (token) =>
-      `${location.origin}/src/features/contracts/browser-test/signing.html?token=${token}${pinned ? `&now=${encodeURIComponent(pinned)}` : ''}`,
+      `${location.origin}/src/features/contracts/browser-test/signing.html${pinned ? `?now=${encodeURIComponent(pinned)}` : ''}#${token}`,
   });
 }
 

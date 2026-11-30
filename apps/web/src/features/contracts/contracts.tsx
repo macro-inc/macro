@@ -6,7 +6,6 @@ import { writeClipboardData } from '@core/util/dataTransfer';
 import { openExternalUrl } from '@core/util/url';
 import { downloadFile } from '@filesystem/download';
 import { Show } from 'solid-js';
-import { createBrowserContracts } from './browser-contracts';
 import { PerSignIn } from './components/per-sign-in';
 import {
   type ContractsContext,
@@ -14,6 +13,7 @@ import {
   type Viewer,
 } from './context/contracts-context';
 import { DriveDocumentSource } from './drive-document-source';
+import { createAppContracts } from './queries/app-contracts';
 import { ContractsWorkspace } from './views/contracts-workspace';
 import { MobileContractsWorkspace } from './views/mobile/contracts-workspace';
 
@@ -26,13 +26,12 @@ function createAppContractsContext(userId: string): ContractsContext {
       email: id ? macroIdToEmail(id) : userId,
     };
   };
-  const data = createBrowserContracts(userId).context(viewer);
 
   return {
-    ...data,
+    ...createAppContracts(viewer),
     copyText: (text) => writeClipboardData({ 'text/plain': text }),
     saveFile: async (file, name) => (await downloadFile(file, name)).saved,
-    openSigning: (token) => openExternalUrl(data.signingUrl(token)),
+    openUrl: openExternalUrl,
   };
 }
 

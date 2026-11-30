@@ -1,13 +1,13 @@
 import { fireAndForget } from '@core/util/fireAndForget';
-import { err, errAsync, ok, Result, ResultAsync } from 'neverthrow';
+import { err, errAsync, ok, okAsync, Result, ResultAsync } from 'neverthrow';
 import { type Accessor, createSignal, onCleanup } from 'solid-js';
 import type {
   ContractsData,
   ContractsError,
   DocumentError,
-  ExecutedPdfRequest,
+  DocumentOrigin,
   PdfDocument,
-  SigningContext,
+  SigningData,
   SigningSession,
   Viewer,
 } from '../context/contracts-context';
@@ -20,12 +20,14 @@ import {
 import {
   acceptDisclosure,
   createDraft,
+  type DraftInput,
   declinePacket,
   expireIfDue,
   type LifecycleContext,
   markSignedOffline,
   mergePackets,
   type PacketError,
+  recordLinkIssued,
   recordView,
   remindIfDue,
   remindPending,
@@ -36,14 +38,17 @@ import {
   voidPacket,
 } from '../core/lifecycle';
 import {
+  findRecipient,
   type Packet,
   type PacketDocument,
+  type Recipient,
   recipientForToken,
 } from '../core/packet';
 import { isInFlight, packetStatus } from '../core/status';
 import type { ChangeFeed } from './change-feed';
 import type { DocumentBlobs } from './document-blobs';
 import type { ExecutedPdfInput } from './executed-pdf';
+import { drawPacketPdf } from './packet-pdf';
 import {
   type ContractsSnapshot,
   contractsSnapshotSchema,
@@ -61,6 +66,18 @@ const MAX_WRITE_ATTEMPTS = 5;
 /** Where one account's snapshot is kept in this browser. */
 export function localContractsStorageKey(scope: string): string {
   return `${STORAGE_KEY_PREFIX}${scope}`;
+}
+
+/**
+ * What a party's link to a completed packet ends in, in this store. The
+ * server mails each party a secret; a store with no mail derives the link
+ * from the packet, so a test can open it.
+ */
+export function localCompletionToken(
+  packetId: string,
+  recipientId: string
+): string {
+  return `completed.${packetId}.${recipientId}`;
 }
 
 type SnapshotStorage = Pick<Storage, 'getItem' | 'setItem'>;
@@ -90,7 +107,7 @@ export type LocalContractsDeps = {
 
 export type LocalContracts = {
   context(viewer: Accessor<Viewer>): ContractsData;
-  signing(token: Accessor<string>): SigningContext;
+  signing(token: Accessor<string>): SigningData;
 };
 
 type Transition = (
@@ -163,25 +180,18 @@ function writeStored(
 }
 
 /**
- * The scope of the account whose stored packets hold this signing token, so a
- * signing link opens without knowing who sent it.
+ * A draft with its sender marked as the server marks them: the recipient
+ * whose address is the sender's own, whatever the draft said.
  */
-export function scopeForSigningToken(
-  storage: Pick<Storage, 'length' | 'key' | 'getItem'>,
-  token: string
-): string | undefined {
-  for (let index = 0; index < storage.length; index++) {
-    const key = storage.key(index);
-    if (!key?.startsWith(STORAGE_KEY_PREFIX)) continue;
-
-    const stored = readStored(storage, key);
-    if (stored.t !== 'ok') continue;
-    const held = stored.snapshot.packets.some((packet) =>
-      recipientForToken(packet, token)
-    );
-    if (held) return key.slice(STORAGE_KEY_PREFIX.length);
-  }
-  return undefined;
+function asSentBy(input: DraftInput, sender: Viewer): DraftInput {
+  const own = sender.email.trim().toLowerCase();
+  return {
+    ...input,
+    recipients: input.recipients.map((recipient) => ({
+      ...recipient,
+      isSender: recipient.email.trim().toLowerCase() === own,
+    })),
+  };
 }
 
 function storageFailed(): ContractsError {
@@ -205,8 +215,9 @@ function referencedDocumentIds(snapshot: ContractsSnapshot): Set<string> {
 
 /**
  * Contracts kept entirely in this browser: packets in `storage`, document
- * bytes in `blobs`. It runs the same lifecycle the server engine will, so the
- * workspace and the signing page work end to end before that engine exists.
+ * bytes in `blobs`. It is the backend-free stand-in for the contracts
+ * service (`server-contracts.ts`): tests and the browser fixture run the real
+ * views over it, with the lifecycle in `core/` playing the server's part.
  * Nothing leaves the browser: no email is sent and links open only here.
  *
  * Create it under a Solid owner; it stops its clock and change feed on cleanup.
@@ -409,7 +420,7 @@ export function createLocalContracts(deps: LocalContractsDeps): LocalContracts {
 
   function storePdf(
     file: File,
-    source: PacketDocument['source'],
+    origin: DocumentOrigin,
     bytes: ArrayBuffer,
     pdf: PdfDocument
   ): ResultAsync<PacketDocument, DocumentError> {
@@ -431,7 +442,8 @@ export function createLocalContracts(deps: LocalContractsDeps): LocalContracts {
           id,
           name: file.name.replace(/\.pdf$/i, ''),
           pageCount: pdf.pageCount,
-          source,
+          source: origin.source,
+          ...(origin.convertedFrom && { convertedFrom: origin.convertedFrom }),
           sha256,
         };
       });
@@ -439,7 +451,7 @@ export function createLocalContracts(deps: LocalContractsDeps): LocalContracts {
 
   function importPdf(
     file: File,
-    source: PacketDocument['source']
+    origin: DocumentOrigin
   ): ResultAsync<PacketDocument, DocumentError> {
     return ResultAsync.fromPromise(file.arrayBuffer(), unreadable).andThen(
       (bytes) => {
@@ -450,7 +462,7 @@ export function createLocalContracts(deps: LocalContractsDeps): LocalContracts {
           return errAsync<PacketDocument, DocumentError>({ kind: 'not_pdf' });
         }
         return ResultAsync.fromPromise(deps.openPdf(bytes), unreadable).andThen(
-          (pdf) => storePdf(file, source, bytes, pdf)
+          (pdf) => storePdf(file, origin, bytes, pdf)
         );
       }
     );
@@ -460,9 +472,18 @@ export function createLocalContracts(deps: LocalContractsDeps): LocalContracts {
     return {
       viewer,
       now,
+      // What is stored is read as the store opens.
+      loading: () => false,
       loadFailed,
       databases: () => snapshot().databases,
       packets: () => snapshot().packets,
+      // Packets are stored whole, so the one held is the whole packet.
+      loadPacket: (packetId) => {
+        const held = snapshot().packets.find((each) => each.id === packetId);
+        return held
+          ? okAsync(held)
+          : errAsync<Packet, ContractsError>({ kind: 'not_found' });
+      },
 
       createDatabase: (name) =>
         mutate(async (current) => {
@@ -477,11 +498,14 @@ export function createLocalContracts(deps: LocalContractsDeps): LocalContracts {
           });
         }),
 
-      importDocument: (file, source = 'upload') =>
+      importDocument: (file, origin = { source: 'upload' }) =>
         traced(
           'contracts.document.import',
-          { 'document.size_bytes': file.size, 'document.source': source },
-          () => importPdf(file, source)
+          {
+            'document.size_bytes': file.size,
+            'document.source': origin.source,
+          },
+          () => importPdf(file, origin)
         ),
       openDocument,
       // Inside the lock, so it runs after a packet that is being stored with
@@ -501,7 +525,7 @@ export function createLocalContracts(deps: LocalContractsDeps): LocalContracts {
           },
           () =>
             writePacket(undefined, (_, lifecycleContext) =>
-              createDraft(input, lifecycleContext)
+              createDraft(asSentBy(input, viewer()), lifecycleContext)
             )
         ),
       saveFields: (packetId, fields) =>
@@ -573,13 +597,30 @@ export function createLocalContracts(deps: LocalContractsDeps): LocalContracts {
             'packet.id': request.packet.id,
             'packet.document_count': request.packet.documents.length,
           },
-          () => drawExecutedPdf(request)
+          () => drawPacketPdf(openDocument, deps.buildExecutedPdf, request)
         ),
 
       verifyLog: async (packet) =>
         (await firstBrokenEvent(packet.events, deps.digestText)) === undefined,
 
-      signingUrl: deps.signingUrl,
+      signingLink: (packetId, recipientId) =>
+        traced('contracts.packet.signing_link', { 'packet.id': packetId }, () =>
+          transition(packetId, (packet, lifecycleContext) => {
+            // The sender's own link is theirs to use; one taken for
+            // anyone else goes on the record.
+            if (findRecipient(packet, recipientId)?.isSender) {
+              return isInFlight(packetStatus(packet, lifecycleContext.now))
+                ? ok(packet)
+                : err({ kind: 'not_in_flight' });
+            }
+            return recordLinkIssued(packet, recipientId, lifecycleContext);
+          }).andThen((packet) => {
+            const token = findRecipient(packet, recipientId)?.access?.token;
+            return token
+              ? ok(deps.signingUrl(token))
+              : err<string, ContractsError>({ kind: 'not_your_turn' });
+          })
+        ),
     };
   }
 
@@ -638,26 +679,20 @@ export function createLocalContracts(deps: LocalContractsDeps): LocalContracts {
     );
   }
 
-  function drawExecutedPdf({
-    packet,
-    sheet,
-    formatDate,
-  }: ExecutedPdfRequest): ResultAsync<Blob, DocumentError> {
-    return ResultAsync.combine(
-      packet.documents.map((document) =>
-        openDocument(document.id).map((pdf) => ({ document, pdf }))
-      )
-    ).andThen((documents) =>
-      ResultAsync.fromPromise(
-        deps.buildExecutedPdf({ packet, documents, sheet, formatDate }),
-        unreadable
-      )
+  /** The party a completion link belongs to, once its packet is signed. */
+  function completedFor(packet: Packet, token: string): Recipient | undefined {
+    if (packetStatus(packet, now()) !== 'signed') return undefined;
+    return packet.recipients.find(
+      (recipient) => localCompletionToken(packet.id, recipient.id) === token
     );
   }
 
-  function signing(token: Accessor<string>): SigningContext {
+  function signing(token: Accessor<string>): SigningData {
     const session = (): SigningSession => {
       for (const packet of snapshot().packets) {
+        const party = completedFor(packet, token());
+        if (party) return { t: 'completed', packet, recipient: party };
+
         const recipient = recipientForToken(packet, token());
         if (!recipient) continue;
         if (!isInFlight(packetStatus(packet, now()))) break;
@@ -714,6 +749,15 @@ export function createLocalContracts(deps: LocalContractsDeps): LocalContracts {
           act((packet, signerToken, lifecycleContext) =>
             declinePacket(packet, signerToken, reason, lifecycleContext)
           ).map(() => undefined)
+        ),
+      executedPdf: (request) =>
+        traced(
+          'contracts.packet.export_pdf',
+          {
+            'packet.id': request.packet.id,
+            'packet.document_count': request.packet.documents.length,
+          },
+          () => drawPacketPdf(openDocument, deps.buildExecutedPdf, request)
         ),
     };
   }
