@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT user_id, create_key, provider_mailbox_id, address\n            FROM agent_mailboxes\n            WHERE user_id = $1\n            ",
+  "query": "\n            SELECT user_id, create_key, provider_mailbox_id, address, ready\n            FROM agent_mailboxes\n            WHERE user_id = $1\n            ",
   "describe": {
     "columns": [
       {
@@ -22,6 +22,11 @@
         "ordinal": 3,
         "name": "address",
         "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "ready",
+        "type_info": "Bool"
       }
     ],
     "parameters": {
@@ -33,8 +38,9 @@
       false,
       false,
       true,
-      true
+      true,
+      false
     ]
   },
-  "hash": "fe49c2ffce212375d9a664d09f87fcea99607eef9f773ed09b8c5d8bf011ad6d"
+  "hash": "6a458e938372f7c110b2473ce05de9eb19cb9b163417672b4a516bb471869d27"
 }

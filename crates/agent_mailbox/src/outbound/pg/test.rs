@@ -33,6 +33,25 @@ async fn insert_user(pool: &PgPool, id: &str, is_agent: bool) {
     .execute(pool)
     .await
     .unwrap();
+    if is_agent {
+        let team_id = Uuid::now_v7();
+        sqlx::query!(
+            "INSERT INTO team (id, name, owner_id) VALUES ($1, 'Agents', $2)",
+            team_id,
+            id,
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+        sqlx::query!(
+            "INSERT INTO team_agents (user_id, team_id, persona_seed) VALUES ($1, $2, '{}')",
+            id,
+            team_id,
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+    }
 }
 
 fn provisioned() -> ProvisionedMailbox {
@@ -119,7 +138,7 @@ async fn the_daily_cap_counts_each_key_once_within_24_hours(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn deleting_the_mailbox_deletes_its_sends_and_a_new_one_starts_fresh(pool: PgPool) {
+async fn a_row_is_deleted_only_as_it_was_read_and_takes_its_sends(pool: PgPool) {
     insert_user(&pool, ADA, true).await;
     let repository = PgAgentMailboxRepository::new(pool);
     repository
@@ -131,8 +150,20 @@ async fn deleting_the_mailbox_deletes_its_sends_and_a_new_one_starts_fresh(pool:
         .reserve_send(&ada(), Uuid::from_u128(10), 1, now)
         .await
         .unwrap();
+    repository
+        .record_created(&ada(), Uuid::from_u128(1), &provisioned())
+        .await
+        .unwrap();
 
-    repository.delete(&ada()).await.unwrap();
+    // Read before the create was recorded: the row changed, so it stays.
+    let stale = repository
+        .delete_unchanged(&ada(), Uuid::from_u128(1), None)
+        .await
+        .unwrap();
+    let deleted = repository
+        .delete_unchanged(&ada(), Uuid::from_u128(1), Some(&provisioned().id))
+        .await
+        .unwrap();
     let gone = repository.mailbox(&ada()).await.unwrap();
     repository
         .reserve(&ada(), Uuid::from_u128(2))
@@ -143,14 +174,50 @@ async fn deleting_the_mailbox_deletes_its_sends_and_a_new_one_starts_fresh(pool:
         .await
         .unwrap();
 
+    assert!(!stale);
+    assert!(deleted);
     assert_eq!(gone, None);
     assert_eq!(after, SendReservation::Proceed);
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn only_agent_accounts_have_a_name_in_the_directory(pool: PgPool) {
+async fn a_row_is_ready_only_once_its_mailbox_is_recorded(pool: PgPool) {
+    insert_user(&pool, ADA, true).await;
+    let repository = PgAgentMailboxRepository::new(pool);
+    repository
+        .reserve(&ada(), Uuid::from_u128(1))
+        .await
+        .unwrap();
+
+    let early = repository
+        .mark_ready(&ada(), Uuid::from_u128(1))
+        .await
+        .unwrap();
+    repository
+        .record_created(&ada(), Uuid::from_u128(1), &provisioned())
+        .await
+        .unwrap();
+    let ready = repository
+        .mark_ready(&ada(), Uuid::from_u128(1))
+        .await
+        .unwrap();
+
+    assert!(!early);
+    assert!(ready);
+    assert!(repository.mailbox(&ada()).await.unwrap().unwrap().ready);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn only_seated_agent_teammates_have_a_name_in_the_directory(pool: PgPool) {
     insert_user(&pool, ADA, true).await;
     insert_user(&pool, "macro|person@example.com", false).await;
+    insert_user(&pool, "macro|removed@agents.macro.invalid", false).await;
+    sqlx::query!(
+        r#"UPDATE "User" SET "isAgent" = TRUE WHERE id = 'macro|removed@agents.macro.invalid'"#
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     let directory = PgAgentDirectory::new(pool);
 
     let agent = directory.agent_name(&ada()).await.unwrap();
@@ -159,6 +226,12 @@ async fn only_agent_accounts_have_a_name_in_the_directory(pool: PgPool) {
         .await
         .unwrap();
 
+    let removed = directory
+        .agent_name(&MacroUserIdStr::parse_from_str("macro|removed@agents.macro.invalid").unwrap())
+        .await
+        .unwrap();
+
     assert_eq!(agent, Some("Ada".to_owned()));
     assert_eq!(person, None);
+    assert_eq!(removed, None, "an agent without a seat was removed");
 }

@@ -41,8 +41,10 @@ port. Design: `docs/design/agent-mailboxes.md`.
   takes a mailbox id; the service checks the mailbox the provider reports for
   every message it returns, since the one server key could read any mailbox.
 - Every create attempt uses the row's `create_key` as the provider idempotency
-  key; a release deletes the row, and a create that then can't record its
-  result deletes what it made. Keep both halves.
+  key and records the provider mailbox as soon as it exists. A release deletes
+  the row only as it read it (`delete_unchanged`) and goes round again if a
+  create recorded one meanwhile; a create that finds the row gone deletes what
+  it made. Keep both halves.
 - Provider idempotency keys come from `provider_key(mailbox, operation)`;
   never send the agent's key raw.
 - Provider content (headers, injection scores, webhooks) never authorizes anything.

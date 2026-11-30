@@ -122,17 +122,28 @@ pub trait AgentMailboxRepository: Send + Sync + 'static {
         mailbox: &ProvisionedMailbox,
     ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
 
+    /// Mark the row `create_key` made ready. False when that row is gone.
+    fn mark_ready(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        create_key: Uuid,
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+
     /// The agent's mailbox row, if any.
     fn mailbox(
         &self,
         agent: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<Option<AgentMailbox>, Self::Err>> + Send;
 
-    /// Delete the agent's mailbox row and its send count.
-    fn delete(
+    /// Delete the agent's row and its send count, only if it is still the row
+    /// `create_key` made with this provider mailbox (or none). False when it
+    /// changed or is gone.
+    fn delete_unchanged(
         &self,
         agent: &MacroUserIdStr<'_>,
-    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+        create_key: Uuid,
+        provider_mailbox: Option<&ProviderMailboxId>,
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
 
     /// Count a send under its key against `per_day` sends in the 24 hours
     /// before `now`. A key already counted proceeds without counting again.

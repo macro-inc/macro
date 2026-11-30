@@ -36,12 +36,15 @@ flowchart LR
 
 - **Made on first use.** The first time an agent account calls any mailbox
   route, the mailbox is created, named after the agent. Nothing provisions
-  ahead of time, and only agent accounts get one (`403 not_an_agent`).
+  ahead of time, and only a seated agent teammate (`"User"."isAgent"` with a
+  `team_agents` row) gets one (`403 not_an_agent`), so a removed agent, whose
+  account stays, can't get a new one.
 - **One row, one create key.** The agent's row is reserved first with a
   UUIDv7 create key, and every attempt creates under that key as the
-  provider's idempotency key, so concurrent first calls make one mailbox. A
-  row without a provider mailbox is one whose create hasn't been recorded; the
-  next call retries it under the same key.
+  provider's idempotency key, so concurrent first calls make one mailbox. The
+  provider's mailbox is recorded on the row as soon as it exists; the row is
+  `ready` once the hourly cap is set. Any step that fails is finished by the
+  agent's next call.
 - **One server key.** A single provider key, server-only, reaches every
   mailbox. No per-mailbox keys are minted or stored, so nothing needs KMS.
   Confinement is Macro's: the caller selects its own row, a message id reaches
@@ -54,8 +57,8 @@ flowchart LR
   with no one's approval. The provider caps each mailbox at 10 sends an hour
   (its guardrail, set at create); Macro counts 40 a day per mailbox. A send's
   idempotency key is counted once, so a retry is free, and the provider key is
-  derived from the mailbox's create key and the caller's key, so the provider
-  sends a retry once. The send and reply routes count as sends for a session
+  derived from the mailbox's create key, the kind of send and the caller's
+  key, so the provider sends a retry once. The send and reply routes count as sends for a session
   scoped to sending nothing.
 - **Send records.** One row per send key (`agent_mailbox_sends`): mailbox,
   key, time. No recipients, subjects or bodies. Rows older than two days are
@@ -82,8 +85,10 @@ flowchart LR
 - Deleting an account (`delete_user_data`) deletes its mailbox before the
   profile, and fails the deletion (to be retried) if that fails.
 - The release deletes the provider mailbox first, then the row, so a failure
-  leaves the row for a retry. A create still running when the row is deleted
-  finds its row gone when it records the result and deletes what it made.
+  leaves the row for a retry. It deletes the row only as it read it: a create
+  that recorded its mailbox in between makes it read again and delete that
+  too, and a create that finds the row gone deletes what it made.
+- The release route's parameter is `user_id`, so request spans redact it.
 
 ## Configuration
 
@@ -97,9 +102,20 @@ A deployment whose provider URL is not the provider's real API reports
 
 ## Known limits
 
-- A create the provider accepted but Macro failed to record is retried under
-  the same key only within the provider's 24-hour replay window; after that a
-  retry could make a second mailbox and leave the first behind.
+- A create the provider accepted but Macro failed to record (the database
+  failed in between) is found again by the next call only within the
+  provider's 24-hour replay window, and a release before that call leaves it
+  at the provider.
+- The replayed create carries the agent's current name; if the agent was
+  renamed in between and the provider refuses a changed replay, the next
+  calls fail until the row is deleted. If the name and its one suffixed form
+  are both taken, creating fails the same way.
+- A request already past authorization while its agent is removed can make a
+  new mailbox between the release and the seat's removal; nothing deletes it.
+- The first `GET` makes the mailbox, also in sessions scoped to make no
+  changes; it is idempotent and only ever the agent's own.
+- Account deletion waits on email_service: with a recorded mailbox and no
+  `DEADSIMPLE_API_KEY`, it fails until the key is back.
 - One server key can reach every agent's mailbox, so a bug in the service's
   confinement is not backstopped by the provider.
 

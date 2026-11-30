@@ -185,8 +185,9 @@ where
         .with_state(state)
 }
 
-/// The internal route: `DELETE /user/{agent_user_id}` deletes the agent's
-/// mailbox and its mail. Safe to repeat.
+/// The internal route: `DELETE /user/{user_id}` deletes the agent's
+/// mailbox and its mail. Safe to repeat. The parameter is named `user_id` so
+/// request spans redact it: it carries an email.
 pub fn internal_agent_mailbox_router<Service, Auth, State2>(
     state: AgentMailboxRouterState<Service, Auth>,
 ) -> Router<State2>
@@ -196,7 +197,7 @@ where
     State2: Send + Sync + 'static,
 {
     Router::new()
-        .route("/user/{agent_user_id}", delete(release::<Service, Auth>))
+        .route("/user/{user_id}", delete(release::<Service, Auth>))
         .with_state(state)
 }
 
@@ -346,18 +347,18 @@ pub async fn reply_to_message<Service: AgentMailboxUseCases, Auth: MacroAuthoriz
 #[utoipa::path(
     delete,
     tag = "Agent mailbox (internal)",
-    path = "/internal/agent-mailboxes/user/{agent_user_id}",
+    path = "/internal/agent-mailboxes/user/{user_id}",
     operation_id = "release_agent_mailbox",
-    params(("agent_user_id" = String, Path)),
+    params(("user_id" = String, Path)),
     responses((status = 204), (status = 503, body = AgentMailboxErrorBody, description = "The provider failed; retry"))
 )]
 #[tracing::instrument(err, skip_all)]
 pub async fn release<Service: AgentMailboxUseCases, Auth: MacroAuthorizationService>(
     _internal: MacroAuthorizationExtractor<Auth, InternalOnly>,
     State(state): State<AgentMailboxRouterState<Service, Auth>>,
-    Path(agent_user_id): Path<String>,
+    Path(user_id): Path<String>,
 ) -> Result<StatusCode, AgentMailboxHttpError> {
-    let agent = agent_path(&agent_user_id)?;
+    let agent = agent_path(&user_id)?;
     state.service.release(&agent).await?;
     Ok(StatusCode::NO_CONTENT)
 }

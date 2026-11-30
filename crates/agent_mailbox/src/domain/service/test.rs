@@ -24,6 +24,7 @@ struct ProviderState {
     sends: Vec<Uuid>,
     messages: Vec<MailMessage>,
     fail_delete: bool,
+    fail_guardrail: bool,
 }
 
 impl FakeProvider {
@@ -61,6 +62,9 @@ impl MailProvider for FakeProvider {
         _: &ProviderMailboxId,
         _: u32,
     ) -> Result<(), ProviderError> {
+        if self.lock().fail_guardrail {
+            return Err(ProviderError::Unavailable);
+        }
         Ok(())
     }
 
@@ -153,6 +157,7 @@ impl AgentMailboxRepository for FakeRepository {
                 agent: agent.clone().into_owned(),
                 create_key,
                 provider: None,
+                ready: false,
             });
         Ok(mailbox.clone())
     }
@@ -173,6 +178,21 @@ impl AgentMailboxRepository for FakeRepository {
         }
     }
 
+    async fn mark_ready(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        create_key: Uuid,
+    ) -> Result<bool, Self::Err> {
+        let mut state = self.state.lock().unwrap();
+        match state.mailboxes.get_mut(agent.as_ref()) {
+            Some(row) if row.create_key == create_key && row.provider.is_some() => {
+                row.ready = true;
+                Ok(true)
+            }
+            _ => Ok(false),
+        }
+    }
+
     async fn mailbox(&self, agent: &MacroUserIdStr<'_>) -> Result<Option<AgentMailbox>, Self::Err> {
         Ok(self
             .state
@@ -183,11 +203,22 @@ impl AgentMailboxRepository for FakeRepository {
             .cloned())
     }
 
-    async fn delete(&self, agent: &MacroUserIdStr<'_>) -> Result<(), Self::Err> {
+    async fn delete_unchanged(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        create_key: Uuid,
+        provider_mailbox: Option<&ProviderMailboxId>,
+    ) -> Result<bool, Self::Err> {
         let mut state = self.state.lock().unwrap();
-        state.mailboxes.remove(agent.as_ref());
-        state.sends.remove(agent.as_ref());
-        Ok(())
+        let unchanged = state.mailboxes.get(agent.as_ref()).is_some_and(|row| {
+            row.create_key == create_key
+                && row.provider.as_ref().map(|provisioned| &provisioned.id) == provider_mailbox
+        });
+        if unchanged {
+            state.mailboxes.remove(agent.as_ref());
+            state.sends.remove(agent.as_ref());
+        }
+        Ok(unchanged)
     }
 
     async fn reserve_send(
@@ -440,6 +471,26 @@ async fn a_failed_provider_delete_keeps_the_row_for_a_retry() {
             .mailboxes
             .is_empty()
     );
+}
+
+#[tokio::test]
+async fn a_mailbox_whose_cap_failed_is_finished_by_the_next_call_or_deleted_by_a_release() {
+    let service = service();
+    let ada = user("macro|ada@agents.macro.invalid");
+    let ben = user("macro|ben@agents.macro.invalid");
+    service.provider.lock().fail_guardrail = true;
+
+    let ada_failed = service.address(&ada).await;
+    let ben_failed = service.address(&ben).await;
+    service.provider.lock().fail_guardrail = false;
+    let ada_retried = service.address(&ada).await.unwrap();
+    service.release(&ben).await.unwrap();
+
+    assert!(matches!(ada_failed, Err(AgentMailboxError::Unavailable)));
+    assert!(matches!(ben_failed, Err(AgentMailboxError::Unavailable)));
+    assert_eq!(ada_retried.address, "ada-lovelace@example.net");
+    assert_eq!(service.provider.lock().created.len(), 2);
+    assert_eq!(service.provider.lock().deleted.len(), 1);
 }
 
 #[test]

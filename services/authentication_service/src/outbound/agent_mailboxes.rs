@@ -56,6 +56,9 @@ impl EmailServiceAgentMailboxes {
             .header(INTERNAL_API_KEY_HEADER, &self.internal_key)
             .send()
             .await
+            // The URL carries the agent's user id, an email: keep it out of
+            // the error, which is logged.
+            .map_err(reqwest::Error::without_url)
             .context("email_service unreachable")?;
 
         let status = response.status();

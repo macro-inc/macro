@@ -17,13 +17,18 @@ pub struct ProviderMessageId(pub String);
 
 /// A message id that is not one a provider would issue.
 #[derive(Debug, thiserror::Error)]
-#[error("a message id is 1 to 128 letters, digits, '.', '_', ':' or '-'")]
+#[error("a message id is 1 to 128 letters, digits, '.', '_', ':' or '-', with a letter or digit")]
 pub struct InvalidMessageId;
 
 impl ProviderMessageId {
     /// Accept a message id a caller passed, checking its shape.
     pub fn parse(value: &str) -> Result<Self, InvalidMessageId> {
-        if lazy_regex::regex_is_match!(r"\A[A-Za-z0-9._:-]{1,128}\z", value) {
+        // At least one letter or digit, so no id is `.` or `..`.
+        if lazy_regex::regex_is_match!(r"\A[A-Za-z0-9._:-]{1,128}\z", value)
+            && value
+                .chars()
+                .any(|character| character.is_ascii_alphanumeric())
+        {
             Ok(Self(value.to_owned()))
         } else {
             Err(InvalidMessageId)
@@ -117,7 +122,8 @@ impl LocalPart {
 }
 
 /// An agent's mailbox as Macro records it. A row without a provider mailbox
-/// is one whose create has not been recorded yet.
+/// is one whose create has not been recorded yet; one not ready still needs
+/// its hourly cap.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AgentMailbox {
     /// The agent's own Macro account, which alone may use the mailbox.
@@ -127,6 +133,8 @@ pub struct AgentMailbox {
     pub create_key: Uuid,
     /// The provider's mailbox and its address, once created.
     pub provider: Option<ProvisionedMailbox>,
+    /// Whether its hourly send cap is set and the agent can use it.
+    pub ready: bool,
 }
 
 /// A mailbox the provider created.

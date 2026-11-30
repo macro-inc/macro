@@ -93,6 +93,23 @@ async fn insert_agent(pool: &PgPool, id: &str, name: &str) {
     .execute(pool)
     .await
     .unwrap();
+    let team_id = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO team (id, name, owner_id) VALUES ($1, 'Agents', $2)",
+        team_id,
+        id,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "INSERT INTO team_agents (user_id, team_id, persona_seed) VALUES ($1, $2, '{}')",
+        id,
+        team_id,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
 }
 
 struct Stack {

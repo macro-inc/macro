@@ -46,6 +46,7 @@ struct MailboxRow {
     create_key: Uuid,
     provider_mailbox_id: Option<String>,
     address: Option<String>,
+    ready: bool,
 }
 
 impl TryFrom<MailboxRow> for AgentMailbox {
@@ -66,6 +67,7 @@ impl TryFrom<MailboxRow> for AgentMailbox {
             agent,
             create_key: row.create_key,
             provider,
+            ready: row.ready,
         })
     }
 }
@@ -95,7 +97,7 @@ impl AgentMailboxRepository for PgAgentMailboxRepository {
         let row = sqlx::query_as!(
             MailboxRow,
             r#"
-            SELECT user_id, create_key, provider_mailbox_id, address
+            SELECT user_id, create_key, provider_mailbox_id, address, ready
             FROM agent_mailboxes
             WHERE user_id = $1
             "#,
@@ -130,11 +132,31 @@ impl AgentMailboxRepository for PgAgentMailboxRepository {
     }
 
     #[tracing::instrument(skip_all, err)]
+    async fn mark_ready(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        create_key: Uuid,
+    ) -> Result<bool, Self::Err> {
+        let updated = sqlx::query!(
+            r#"
+            UPDATE agent_mailboxes
+            SET ready = TRUE
+            WHERE user_id = $1 AND create_key = $2 AND provider_mailbox_id IS NOT NULL
+            "#,
+            agent.as_ref(),
+            create_key,
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(updated.rows_affected() == 1)
+    }
+
+    #[tracing::instrument(skip_all, err)]
     async fn mailbox(&self, agent: &MacroUserIdStr<'_>) -> Result<Option<AgentMailbox>, Self::Err> {
         let row = sqlx::query_as!(
             MailboxRow,
             r#"
-            SELECT user_id, create_key, provider_mailbox_id, address
+            SELECT user_id, create_key, provider_mailbox_id, address, ready
             FROM agent_mailboxes
             WHERE user_id = $1
             "#,
@@ -146,14 +168,26 @@ impl AgentMailboxRepository for PgAgentMailboxRepository {
     }
 
     #[tracing::instrument(skip_all, err)]
-    async fn delete(&self, agent: &MacroUserIdStr<'_>) -> Result<(), Self::Err> {
-        sqlx::query!(
-            "DELETE FROM agent_mailboxes WHERE user_id = $1",
-            agent.as_ref()
+    async fn delete_unchanged(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        create_key: Uuid,
+        provider_mailbox: Option<&ProviderMailboxId>,
+    ) -> Result<bool, Self::Err> {
+        let deleted = sqlx::query!(
+            r#"
+            DELETE FROM agent_mailboxes
+            WHERE user_id = $1
+              AND create_key = $2
+              AND provider_mailbox_id IS NOT DISTINCT FROM $3
+            "#,
+            agent.as_ref(),
+            create_key,
+            provider_mailbox.map(|mailbox| mailbox.0.as_str()),
         )
         .execute(&self.pool)
         .await?;
-        Ok(())
+        Ok(deleted.rows_affected() == 1)
     }
 
     /// Counts under the mailbox row's lock, so concurrent sends never pass
@@ -236,7 +270,7 @@ impl AgentMailboxRepository for PgAgentMailboxRepository {
     }
 }
 
-/// Agent accounts, read from `"User"`.
+/// Seated agent teammates, read from `"User"` and `team_agents`.
 #[derive(Clone)]
 pub struct PgAgentDirectory {
     pool: PgPool,
@@ -256,9 +290,10 @@ impl AgentDirectory for PgAgentDirectory {
     async fn agent_name(&self, user: &MacroUserIdStr<'_>) -> Result<Option<String>, Self::Err> {
         let name = sqlx::query_scalar!(
             r#"
-            SELECT COALESCE(name, '') AS "name!"
-            FROM "User"
-            WHERE id = $1 AND "isAgent"
+            SELECT COALESCE(account.name, '') AS "name!"
+            FROM "User" AS account
+            JOIN team_agents AS seat ON seat.user_id = account.id
+            WHERE account.id = $1 AND account."isAgent"
             "#,
             user.as_ref()
         )

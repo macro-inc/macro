@@ -36,6 +36,9 @@ pub const MAX_PAGE_SIZE: u8 = 50;
 /// Longest display name, in characters.
 pub const MAX_DISPLAY_NAME_CHARS: usize = 64;
 
+/// How many times a release rereads a row a create changed under it.
+const RELEASE_ROUNDS: u8 = 3;
+
 /// Words a From display name may not contain, so an agent can't pass for
 /// Macro or a domain's administrator.
 const RESERVED_DISPLAY_WORDS: &[&str] = &[
@@ -120,22 +123,27 @@ where
 
     /// The agent's mailbox, created the first time it is asked for.
     ///
-    /// Safe to repeat and to race: the row is reserved first with one create
-    /// key, and every attempt creates under that key, so the provider makes
-    /// one mailbox however many requests arrive at once. A taken address is
-    /// retried once with a suffix derived from the same key.
+    /// Safe to repeat and to race. The row is reserved first with one create
+    /// key and every attempt creates under that key, so the provider makes
+    /// one mailbox however many requests arrive at once. The provider's
+    /// mailbox is recorded as soon as it exists, so a release from then on
+    /// deletes it; the row is ready once the hourly cap is set. A step that
+    /// fails is retried by the next call.
     #[tracing::instrument(name = "agent_mailbox.ensure", skip_all, fields(agent_mailbox.created), err)]
     async fn ensure(
         &self,
         agent: &MacroUserIdStr<'_>,
     ) -> Result<(AgentMailbox, ProvisionedMailbox), AgentMailboxError> {
         if let Some(mailbox) = self.repository.mailbox(agent).await.map_err(internal)?
+            && mailbox.ready
             && let Some(provisioned) = mailbox.provider.clone()
         {
             tracing::Span::current().record("agent_mailbox.created", false);
             return Ok((mailbox, provisioned));
         }
 
+        // Only a seated agent teammate gets a mailbox: a removed one keeps its
+        // account, and must not get a new mailbox nothing would delete.
         let name = self
             .directory
             .agent_name(agent)
@@ -147,25 +155,41 @@ where
             .reserve(agent, Uuid::now_v7())
             .await
             .map_err(internal)?;
-        let provisioned = self.create(&mailbox, &name).await?;
+
+        let provisioned = match mailbox.provider.clone() {
+            Some(provisioned) => provisioned,
+            None => {
+                let provisioned = self.create(&mailbox, &name).await?;
+                let recorded = self
+                    .repository
+                    .record_created(agent, mailbox.create_key, &provisioned)
+                    .await
+                    .map_err(internal)?;
+                if !recorded {
+                    // Released while the create ran: delete what it made, so
+                    // the release leaves nothing behind.
+                    self.provider
+                        .delete_mailbox(&provisioned.id)
+                        .await
+                        .map_err(provider_error)?;
+                    return Err(AgentMailboxError::NotAnAgent);
+                }
+                provisioned
+            }
+        };
+
         self.provider
             .limit_sends_per_hour(&provisioned.id, SENDS_PER_HOUR)
             .await
             .map_err(provider_error)?;
-
-        let recorded = self
+        // A release that ran meanwhile saw the recorded mailbox and deleted it.
+        let ready = self
             .repository
-            .record_created(agent, mailbox.create_key, &provisioned)
+            .mark_ready(agent, mailbox.create_key)
             .await
             .map_err(internal)?;
-        if !recorded {
-            // Released while the create ran: delete what it made, so the
-            // release leaves nothing behind.
-            self.provider
-                .delete_mailbox(&provisioned.id)
-                .await
-                .map_err(provider_error)?;
-            return Err(AgentMailboxError::NotFound);
+        if !ready {
+            return Err(AgentMailboxError::NotAnAgent);
         }
 
         tracing::Span::current().record("agent_mailbox.created", true);
@@ -309,7 +333,7 @@ where
             .send(
                 &provisioned.id,
                 &message,
-                provider_key(&mailbox, idempotency_key.as_bytes()),
+                provider_key(&mailbox, format!("send {idempotency_key}").as_bytes()),
             )
             .await
             .map_err(provider_error)
@@ -338,7 +362,7 @@ where
                 &provisioned.id,
                 message,
                 &reply,
-                provider_key(&mailbox, idempotency_key.as_bytes()),
+                provider_key(&mailbox, format!("reply {idempotency_key}").as_bytes()),
             )
             .await
             .map_err(provider_error)
@@ -363,25 +387,40 @@ where
     }
 
     /// Delete the agent's mailbox and its mail. Safe to repeat; an agent
-    /// without a mailbox is done. A create still running when this deletes
-    /// the row deletes its own mailbox when it finds the row gone.
+    /// without a mailbox is done.
+    ///
+    /// The row is deleted only as it was read, so a create that records its
+    /// provider mailbox in between makes this go round again and delete that
+    /// too; a create that finds the row gone deletes what it made. The
+    /// provider mailbox goes first, so a failure leaves the row for a retry.
     #[tracing::instrument(name = "agent_mailbox.release", skip_all, fields(agent_mailbox.had_mailbox), err)]
     pub async fn release(&self, agent: &MacroUserIdStr<'_>) -> Result<(), AgentMailboxError> {
-        let mailbox = self.repository.mailbox(agent).await.map_err(internal)?;
-        tracing::Span::current().record("agent_mailbox.had_mailbox", mailbox.is_some());
-        let Some(mailbox) = mailbox else {
-            return Ok(());
-        };
+        // A row's provider mailbox is recorded at most once, so this settles
+        // by the second round.
+        for _ in 0..RELEASE_ROUNDS {
+            let mailbox = self.repository.mailbox(agent).await.map_err(internal)?;
+            tracing::Span::current().record("agent_mailbox.had_mailbox", mailbox.is_some());
+            let Some(mailbox) = mailbox else {
+                return Ok(());
+            };
 
-        // The provider mailbox goes first: a failure leaves the row, so a
-        // retry finds it again.
-        if let Some(provisioned) = &mailbox.provider {
-            self.provider
-                .delete_mailbox(&provisioned.id)
+            let provider_mailbox = mailbox.provider.as_ref().map(|provisioned| &provisioned.id);
+            if let Some(provider_mailbox) = provider_mailbox {
+                self.provider
+                    .delete_mailbox(provider_mailbox)
+                    .await
+                    .map_err(provider_error)?;
+            }
+            let deleted = self
+                .repository
+                .delete_unchanged(agent, mailbox.create_key, provider_mailbox)
                 .await
-                .map_err(provider_error)?;
+                .map_err(internal)?;
+            if deleted {
+                return Ok(());
+            }
         }
-        self.repository.delete(agent).await.map_err(internal)
+        Err(AgentMailboxError::Unavailable)
     }
 }
 

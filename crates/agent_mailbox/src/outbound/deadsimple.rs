@@ -237,6 +237,12 @@ async fn failure(response: Response, operation: Operation) -> ProviderError {
         .unwrap_or_default();
     let error = match status {
         StatusCode::UNAUTHORIZED | StatusCode::PAYMENT_REQUIRED => ProviderError::NotConfigured,
+        StatusCode::FORBIDDEN
+            if operation == Operation::Send
+                && (code.contains("limit") || code.contains("quota")) =>
+        {
+            ProviderError::SendLimit
+        }
         StatusCode::FORBIDDEN if code.contains("limit") || code.contains("quota") => {
             ProviderError::Rejected
         }
