@@ -34,7 +34,8 @@ When you describe a search in the command menu (**Cmd-K**), Macro writes it into
 | `tag:finance` | Items with the tag Finance |
 | `inbox:ana@example.com` | Email in one of your connected inboxes |
 | `in:#launch` | Messages and calls in a channel you're in, or a direct message by the other person's name, such as `in:#"Ana Lima"` |
-| `from:ana` | Mail from Ana, as in [Search mail](#search-mail). With `type:channel` or `type:call`, who sent the message or spoke: `from:me` or an address |
+| `in:launch` | The channel named Launch, as `in:#launch` finds it, and mail with the label Launch. Mail's views, such as `in:inbox` and `in:sent`, stay views |
+| `from:ana@example.com` | What Ana sent: her messages in channels, what she said on calls, and mail from her. `from:me` finds what you sent, including mail from any of your inboxes. `from:ana`, a name rather than an address, finds mail from Ana, as in [Search mail](#search-mail) |
 | `"q3 plan"` | Containing the exact phrase "q3 plan" |
 
 The operators in [Search mail](#search-mail), such as `subject:lunch`, `is:unread`, `has:attachment`, and `newer_than:7d`, work here too, and keep the results to email.
@@ -45,8 +46,9 @@ A few details:
 - `assignee:` and `author:` take `me` or a full address, and `inbox:` takes the address of one of your inboxes. A bare name such as `assignee:ana` is left out of the search until you pick someone from the suggestions or type their full address.
 - Put a minus before a word or a quoted phrase to leave out the results that contain it: `budget -draft` finds items about the budget that don't mention "draft", and `-"team lunch"` leaves out the exact phrase. A minus inside a word, as in `e-mail`, is part of the word. A minus word on its own waits for a word to search for, unless the search is limited to email.
 - Quote a value that has a space in it: `tag:"team offsite"`, `in:#"team lunch"`. A tag or channel named only with an emoji works as typed, such as `tag:🔥`. Leave out double quotes that are part of a tag's or channel's name: `tag:"Q3 Plan"` finds a tag named Q3 "Plan", and `in:#"Launch beta"` a channel named Launch "beta".
-- Each operator keeps the results to the kinds of item it applies to. `status:` and `priority:` find tasks (or calls, for a call status), `tag:` finds items that can have tags, and `in:#` finds channels and calls.
-- A sender on its own, such as `type:channel from:me`, needs a word beside it. In a channel's find field, `from:me` alone steps through your messages there; see [Find in a channel](/product/channels#find-in-a-channel).
+- Each operator keeps the results to the kinds of item it applies to. `status:` and `priority:` find tasks (or calls, for a call status), `tag:` finds items that can have tags, `in:#` finds channels and calls, and `from:` finds messages, calls and mail. Beside `in:#launch`, `from:me` finds only your messages and calls in Launch.
+- `from:me OR from:ana@example.com` finds messages and calls by either of you, but no mail, since a mail search matches one sender.
+- A sender or an `in:` name on its own searches your mail: `from:me` alone lists mail you sent. With a channel, add a word to search its messages, such as `from:me in:#launch budget`. `in:launch` alone lists the channel named Launch, as `in:#launch` does. In a channel's find field, `from:me` alone steps through your messages there; see [Find in a channel](/product/channels#find-in-a-channel).
 - `@ana` finds items that mention Ana. `from:ana` finds what Ana sent.
 - Operator names are not case sensitive, so `Type:Task` works too.
 - An operator with a value it can't read, such as `type:tasks` or `priority:critical`, is searched as ordinary words.
@@ -57,7 +59,7 @@ Macro Mail's search field reads search operators, as Gmail does: a name, a colon
 
 | Operator | Finds mail |
 | --- | --- |
-| `from:ana` | From Ana, by the sender's name, or by a full address such as `from:ana@example.com` |
+| `from:ana` | From Ana, by the sender's name, or by a full address such as `from:ana@example.com`. `from:me` is mail you sent from any of your inboxes |
 | `to:ben` | Sent to Ben, in To, Cc or Bcc |
 | `cc:ben`, `bcc:ben` | With Ben in the Cc, or in the Bcc |
 | `subject:lunch` | With "lunch" in the subject |

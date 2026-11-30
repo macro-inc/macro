@@ -990,9 +990,8 @@ thread past the chat's right edge.
 `Cmd+F` in a channel (its message list or composer) opens the find bar at the
 top right of the messages. Its field is the Search field's editor
 (`ChannelFindField` over `SearchbarInput`, `variant="inline"`), read in a
-channel scope (`CHANNEL_FIND_SCOPE`): operators read as they do beside
-`type:channel` in the Search view, so `from:me` and `from:<address>` are drawn
-as operators, and the only rows offered are `from:`, `me` and people, and
+channel scope (`CHANNEL_FIND_SCOPE`): operators read as they do in the
+Search view, so `from:me` and `from:<address>` are drawn as operators, and the only rows offered are `from:`, `me` and people, and
 `From <person>` for a word of three letters or more that starts someone's
 name. Enter on an active row writes it; otherwise Enter submits, then steps to
 the next match (Shift+Enter the previous one), the arrows step when no row is
