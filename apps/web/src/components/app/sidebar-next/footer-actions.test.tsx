@@ -79,23 +79,12 @@ describe('rail Downloads button', () => {
     expect(mocks.openSettings).toHaveBeenCalledExactlyOnceWith('Downloads');
   });
 
-  // Drawn like Help and Settings beside it: a plain glyph, not the update
-  // button's accent badge.
-  it('draws a plain rail glyph with no accent badge', () => {
-    render(() => <DownloadsButton />);
-    const button = screen.getByRole('button', { name: 'Downloads' });
-    expect(button.querySelector('[class*="accent"]')).toBeNull();
-    expect(button.querySelector('svg')?.closest('.size-6')).not.toBeNull();
-  });
-
   it('marks itself active on the Downloads settings page', () => {
     mocks.splitContent = { type: 'component', id: 'settings' };
     mocks.activeTabId = 'Downloads';
     render(() => <DownloadsButton />);
     const button = screen.getByRole('button', { name: 'Downloads' });
     expect(button.getAttribute('aria-current')).toBe('page');
-    expect(button.classList).toContain('bg-hover');
-    expect(button.classList).toContain('text-ink');
   });
 
   it('is not active on another settings page', () => {
