@@ -2744,7 +2744,11 @@ const SUSPENDED_BODY: &str = r#"{"error":{"message":"Account acct-123 is suspend
 
 impl TurnEngine for SuspendedProviderEngine {
     fn supported_models(&self) -> &[&str] {
-        crate::testing::TEST_MODELS
+        &[
+            "anthropic/claude-sonnet-5-5",
+            "fireworks/deepseek-v4p1-flash-1017",
+            crate::domain::models::AUTO_MODEL,
+        ]
     }
 
     fn run_turn(
@@ -2768,36 +2772,51 @@ impl TurnEngine for SuspendedProviderEngine {
 
 /// A turn on Macro's key that the provider refuses because Macro's account
 /// is suspended tells the person the model is unavailable and to pick
-/// another, not the provider's text about Macro's account and billing.
+/// another, not the provider's text about Macro's account and billing. Only a
+/// model with a house name is named: Auto picks its model per turn, and a
+/// closed chat model's id is not a name.
 #[tokio::test]
 async fn a_turn_refused_for_macros_suspended_provider_account_says_the_model_is_unavailable() {
-    let (notifications, _config_options, response) = with_agent(
-        Arc::new(SuspendedProviderEngine),
-        async |connection, session| {
-            connection
-                .send_request(text_prompt(&session, "hello"))
-                .block_task()
-                .await
-        },
-    )
-    .await;
+    for (model, title) in [
+        (
+            "fireworks/deepseek-v4p1-flash-1017",
+            "DeepSeek V4.1 Flash is unavailable right now",
+        ),
+        (
+            "anthropic/claude-sonnet-5-5",
+            "This model is unavailable right now",
+        ),
+        (
+            crate::domain::models::AUTO_MODEL,
+            "This model is unavailable right now",
+        ),
+    ] {
+        let (notifications, _config_options, response) = with_admission(
+            Arc::new(SuspendedProviderEngine),
+            Arc::new(DisabledAiAdmissionService),
+            async |connection, session, state| {
+                state.set_model(model.to_owned());
+                connection
+                    .send_request(text_prompt(&session, "hello"))
+                    .block_task()
+                    .await
+            },
+        )
+        .await;
 
-    let error = response.expect_err("the turn fails");
-    let notice = FailureNotice::from_error_data(error.data.as_ref()).expect("a failure notice");
-    assert_eq!(notice.kind, FailureNoticeKind::ModelUnavailable);
-    assert!(
-        notice.title.ends_with("is unavailable right now"),
-        "{}",
-        notice.title
-    );
-    assert_eq!(notice.body, "Choose another model to continue.");
-    assert_eq!(error.message, notice.title);
-    let error = format!("{error:?}");
-    assert!(
-        !error.contains("acct-123") && !error.contains("billing"),
-        "{error}"
-    );
-    assert_eq!(spoken(&notifications), TURN_FAILED_REPLY);
+        let error = response.expect_err("the turn fails");
+        let notice = FailureNotice::from_error_data(error.data.as_ref()).expect("a failure notice");
+        assert_eq!(notice.kind, FailureNoticeKind::ModelUnavailable);
+        assert_eq!(notice.title, title, "{model}");
+        assert_eq!(notice.body, "Choose another model to continue.");
+        assert_eq!(error.message, notice.title);
+        let error = format!("{error:?}");
+        assert!(
+            !error.contains("acct-123") && !error.contains("billing"),
+            "{error}"
+        );
+        assert_eq!(spoken(&notifications), TURN_FAILED_REPLY);
+    }
 }
 
 /// An agent's own key being suspended is its owner's billing, not a model
@@ -2823,6 +2842,8 @@ async fn a_turn_on_an_agents_own_suspended_key_gets_no_model_unavailable_notice(
     .await;
 
     let error = recorded.out.1.expect_err("the turn fails");
+    // The engine ran and failed with the provider's refusal, not a key check.
+    assert!(format!("{:?}", error.data).contains("412"), "{error:?}");
     assert!(
         FailureNotice::from_error_data(error.data.as_ref()).is_none(),
         "{error:?}"

@@ -1076,8 +1076,13 @@ async fn run_turn(
             .data(serde_json::to_value(notice).expect("failure notice is serializable")));
     }
     // Kept for a failure notice: the request takes the model, and only a turn
-    // on Macro's key can be failed by Macro's provider account.
-    let model_name = super::models::display_name(super::models::resolve(&model)).to_owned();
+    // on Macro's key can be failed by Macro's provider account. Auto picks
+    // its model per turn, and closed chat models have no house name here, so
+    // those are not named rather than named wrongly or by their raw id.
+    let model_name = (model != super::models::AUTO_MODEL)
+        .then(|| super::models::display_name(&model))
+        .filter(|name| *name != model.as_str())
+        .map(str::to_owned);
     let on_macro_key = agent_key.is_none();
     let awaiting = Arc::new(AwaitingUser::default());
     let requester = user_input_requester(state, connection, acp_session_id.clone(), &awaiting);
@@ -1154,7 +1159,7 @@ async fn run_turn(
                     break;
                 }
                 if on_macro_key {
-                    notice = model_unavailable_notice(&error, &model_name);
+                    notice = model_unavailable_notice(&error, model_name.as_deref());
                 }
                 if genai_telemetry::content_withheld() {
                     failure = Some(WITHHELD_TURN_FAILURE.to_owned());
@@ -1236,17 +1241,27 @@ async fn run_turn(
 /// someone fixes billing, so the person is told to pick another model rather
 /// than shown a generic error. The provider's own text names Macro's account
 /// and its billing page, so none of it reaches them.
-fn model_unavailable_notice(error: &agent::AgentError, model_name: &str) -> Option<FailureNotice> {
+fn model_unavailable_notice(
+    error: &agent::AgentError,
+    model_name: Option<&str>,
+) -> Option<FailureNotice> {
     let completion = error.completion_error()?;
-    genai_telemetry::provider_account::account_unavailable(
+    let reason = genai_telemetry::provider_account::account_unavailable(
         completion
             .provider_response_status()
             .map(|status| status.as_u16()),
         completion.provider_response_body()?,
     )?;
+    let reason: &'static str = reason.into();
+    // The notice replaces the provider's text as the prompt's error; keep the
+    // reason on the turn's span so the session stays searchable by it.
+    tracing::warn!(reason, "turn failed: provider account unavailable");
     Some(FailureNotice {
         kind: FailureNoticeKind::ModelUnavailable,
-        title: format!("{model_name} is unavailable right now"),
+        title: format!(
+            "{} is unavailable right now",
+            model_name.unwrap_or("This model")
+        ),
         body: "Choose another model to continue.".to_owned(),
         link: None,
     })
