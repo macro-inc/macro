@@ -1,6 +1,7 @@
 import { useAnalytics } from '@app/lib/analytics/analytics-context';
 import type { OptimisticPostMessageAttachment } from '@channel/Input/message-payload';
 import { toast } from '@core/component/Toast/Toast';
+import { noteAppReviewMoment } from '@core/mobile/appReview';
 import type { DateValue } from '@core/util/date';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { markMessageSent } from '@core/util/message-send-motion';
@@ -528,12 +529,14 @@ export function useSendMessageMutation(
           if (messageReferencesCrmRecord(variables.message))
             fireAndForget(refreshCrmAssociatedSoupQueries(), 'messages');
 
-          if (variables.parent.type === 'channel')
+          if (variables.parent.type === 'channel') {
             analytics.track('channel_message_sent', {
               contentLength: variables.message.content?.length ?? 0,
               attachmentsLength: variables.message.attachments?.length ?? 0,
               isThreadReply: threadId !== undefined,
             });
+            noteAppReviewMoment('channel_message_sent');
+          }
           applyMessage(data, 'posted');
         },
         onError(error, vars, context) {

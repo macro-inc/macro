@@ -1,4 +1,5 @@
 import { analytics } from '@app/lib/analytics';
+import { noteAppReviewMoment } from '@core/mobile/appReview';
 import { Telemetry } from '@macro-inc/observability';
 import type { EmailSendAttemptFieldsFragment } from '@service-storage/graphql/generated/graphql';
 import { CombinedError } from '@urql/core';
@@ -95,6 +96,7 @@ export function recordEmailSend(
 export function trackEmailMessageSent(properties: { isReply: boolean }): void {
   try {
     analytics.track('email_message_sent', properties);
+    noteAppReviewMoment('email_sent');
   } catch (error) {
     Telemetry.error(error);
   }

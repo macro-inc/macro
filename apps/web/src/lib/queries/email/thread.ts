@@ -1,6 +1,7 @@
 import { useAnalytics } from '@app/lib/analytics/analytics-context';
 import { toast } from '@core/component/Toast/Toast';
 import { DEFAULT_THREAD_MESSAGES_LIMIT } from '@core/constant/pagination';
+import { noteAppReviewMoment } from '@core/mobile/appReview';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { catchToResult, throwOnErr } from '@core/util/result';
 import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.svg?component-solid';
@@ -369,6 +370,7 @@ export function useSendMessageMutation(
         onSuccess: (data, vars) => {
           try {
             analytics.track('email_message_sent');
+            noteAppReviewMoment('email_sent');
           } catch (error) {
             Telemetry.error(error);
           }
