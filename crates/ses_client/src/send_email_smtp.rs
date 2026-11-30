@@ -4,7 +4,7 @@
 use anyhow::{Context, Result};
 use lettre::message::Mailbox;
 use lettre::message::header::ContentType;
-use lettre::{Address, AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
+use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
 
 /// Send an HTML email over plaintext SMTP (no TLS/auth — Mailpit accepts any).
 pub async fn send_email_smtp(
@@ -12,15 +12,18 @@ pub async fn send_email_smtp(
     port: u16,
     from_email: &str,
     to_email: &str,
+    reply_to: Option<&str>,
     subject: &str,
     content: &str,
 ) -> Result<()> {
     let from = mailbox(from_email).context("parsing from address")?;
     let to = mailbox(to_email).context("parsing to address")?;
 
-    let email = Message::builder()
-        .from(from)
-        .to(to)
+    let mut builder = Message::builder().from(from).to(to);
+    if let Some(reply_to) = reply_to {
+        builder = builder.reply_to(mailbox(reply_to).context("parsing reply-to address")?);
+    }
+    let email = builder
         .subject(subject)
         .header(ContentType::TEXT_HTML)
         .body(content.to_string())
@@ -35,9 +38,7 @@ pub async fn send_email_smtp(
     Ok(())
 }
 
+/// A bare address, or an address with a display name (`Name <address>`).
 fn mailbox(email: &str) -> Result<Mailbox> {
-    let address: Address = email
-        .parse()
-        .with_context(|| format!("invalid email '{email}'"))?;
-    Ok(Mailbox::new(None, address))
+    email.parse().context("invalid email address")
 }
