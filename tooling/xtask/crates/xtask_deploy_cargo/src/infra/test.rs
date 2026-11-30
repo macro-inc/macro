@@ -177,3 +177,33 @@ fn a_dockerfile_under_a_stack_relative_image_path_resolves_from_the_stack() {
         ["infra/stacks/openbao/image/Dockerfile", "docker/Dockerfile"]
     );
 }
+
+/// A build context the scan cannot place would make it check a different
+/// Dockerfile than Pulumi builds, so only the repository root and a folder
+/// beside the stack file are accepted.
+#[test]
+fn an_image_path_outside_the_grammar_fails() {
+    for image_path in [
+        "path.join(__dirname, 'image')",
+        "`${__dirname}`",
+        "'image'",
+        "'../..'",
+        "context",
+    ] {
+        let stack = format!(
+            "new Image('a', {{\n  imagePath: {image_path},\n  dockerfile: 'docker/Dockerfile',\n}});\n"
+        );
+        let error = consumers("infra/stacks/x/index.ts", &stack).unwrap_err();
+        assert!(
+            error.contains("imagePath is not REPO_ROOT"),
+            "{image_path}: {error}"
+        );
+    }
+    for image_path in ["REPO_ROOT", "'../../..'", "\"../../..\""] {
+        let stack = format!(
+            "new Image('a', {{\n  imagePath: {image_path},\n  dockerfile: 'docker/Dockerfile',\n}});\n"
+        );
+        let found = consumers("infra/stacks/x/index.ts", &stack).unwrap();
+        assert_eq!(found[0].dockerfile, "docker/Dockerfile", "{image_path}");
+    }
+}

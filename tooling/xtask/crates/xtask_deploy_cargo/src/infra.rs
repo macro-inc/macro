@@ -4,7 +4,9 @@
 //! The grammar is deliberately strict. A stack file's `dockerfile:` values
 //! must be string literals (or `${REPO_ROOT}/<path>` templates), and each
 //! `buildArgs:` must be a key of the same object literal as its `dockerfile:`
-//! and hold only `NAME: 'literal'` entries. Anything else is an error, so no image build
+//! and hold only `NAME: 'literal'` entries. An `imagePath:` beside a
+//! `dockerfile:` must be `REPO_ROOT`, a literal path to the repository root,
+//! or `${__dirname}/<dir>`. Anything else is an error, so no image build
 //! can escape the check by being written differently.
 
 use std::collections::BTreeMap;
@@ -98,20 +100,40 @@ pub fn consumers(path: &str, text: &str) -> Result<Vec<Consumer>, String> {
             },
         ));
     }
-    // A build context of `${__dirname}/<dir>` makes the Dockerfile relative to
-    // that directory beside the stack file. Every other context is the
-    // repository root.
+    // The build context is the repository root (`REPO_ROOT`, or a literal
+    // relative path that climbs from the stack file to it) or a folder beside
+    // the stack file (`${__dirname}/<dir>`), which the Dockerfile is relative
+    // to. Anything else could name a different Dockerfile than Pulumi builds.
+    let stack = path.rsplit_once('/').map_or("", |(directory, _)| directory);
     for &(_, start, end) in keys.iter().filter(|&&(key, _, _)| key == "imagePath") {
         let object = owner(&objects, start);
         let Some((_, consumer)) = builds.iter_mut().find(|(owner, _)| Some(*owner) == object)
         else {
             continue;
         };
+        let value = &text[end..];
         if let Some((_, directory)) =
-            lazy_regex::regex_captures!(r#"^\s*`\$\{__dirname\}/([^`$]+)`\s*[,}]"#, &text[end..])
+            lazy_regex::regex_captures!(r#"^\s*`\$\{__dirname\}/([^`$]+)`\s*[,}]"#, value)
         {
-            let stack = path.rsplit_once('/').map_or("", |(directory, _)| directory);
             consumer.dockerfile = format!("{stack}/{directory}/{}", consumer.dockerfile);
+            continue;
+        }
+        if lazy_regex::regex_is_match!(r#"^\s*REPO_ROOT\s*[,}]"#, value) {
+            continue;
+        }
+        let climbs_to_root = lazy_regex::regex_captures!(
+            r#"^\s*(?:'((?:\.\./)*\.\.)'|"((?:\.\./)*\.\.)")\s*[,}]"#,
+            value
+        )
+        .is_some_and(|(_, single, double)| {
+            let relative = if single.is_empty() { double } else { single };
+            relative.split('/').count() == stack.split('/').count()
+        });
+        if !climbs_to_root {
+            return Err(format!(
+                "{}: imagePath is not REPO_ROOT, a literal path to the repository root, or `${{__dirname}}/<dir>`",
+                consumer.source
+            ));
         }
     }
     let mut bound = Vec::new();
