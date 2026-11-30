@@ -93,14 +93,28 @@ async fn walk(
             break;
         }
         let last_sort_ts = match sort {
-            CrmCompanyListSort::UpdatedAt => last.company.updated_at,
+            CrmCompanyListSort::UpdatedAt | CrmCompanyListSort::Name { .. } => {
+                last.company.updated_at
+            }
             CrmCompanyListSort::CreatedAt => last.company.created_at,
             CrmCompanyListSort::ViewedAt => last.viewed_at.unwrap_or_default(),
             CrmCompanyListSort::ViewedUpdated => last.viewed_at.unwrap_or(last.company.updated_at),
         };
+        // `SoupItem::name`: the trimmed name, else the primary domain.
+        let last_name = matches!(sort, CrmCompanyListSort::Name { .. })
+            .then(|| {
+                last.name
+                    .as_deref()
+                    .map(|name| name.trim_matches(' '))
+                    .filter(|name| !name.is_empty())
+                    .or(last.company.domains.first().map(|d| d.domain.as_str()))
+                    .map(str::to_owned)
+            })
+            .flatten();
         cursor = Some(CrmCompanySoupCursor {
             last_sort_ts,
             last_id: last.company.id,
+            last_name,
         });
     }
     Ok(seen)
@@ -444,6 +458,7 @@ async fn list_for_soup_paginates_past_cursor(pool: PgPool) -> anyhow::Result<()>
         cursor = Some(CrmCompanySoupCursor {
             last_sort_ts: last.company.updated_at,
             last_id: last.company.id,
+            last_name: None,
         });
         let exhausted = page.len() < 2;
         seen.extend(page_ids);
@@ -517,6 +532,7 @@ async fn list_for_soup_pagination_breaks_ties_on_id(pool: PgPool) -> anyhow::Res
         cursor = Some(CrmCompanySoupCursor {
             last_sort_ts: last.company.updated_at,
             last_id: last.company.id,
+            last_name: None,
         });
         let exhausted = page.len() < 2;
         seen.extend(page.iter().map(|c| c.company.id));
@@ -667,6 +683,7 @@ async fn list_for_soup_viewed_sorts_use_only_this_users_company_views(
             Some(CrmCompanySoupCursor {
                 last_sort_ts: ts(3, 0),
                 last_id: viewed_new,
+                last_name: None,
             }),
             1,
         )
@@ -729,6 +746,7 @@ async fn list_for_soup_viewed_updated_interleaves_views_and_interactions(
     let after_c1 = CrmCompanySoupCursor {
         last_sort_ts: ts(5, 0),
         last_id: c1,
+        last_name: None,
     };
     for (sort, cursor, limit, want) in [
         (
@@ -755,7 +773,7 @@ async fn list_for_soup_viewed_updated_interleaves_views_and_interactions(
                 .take(request_size)
                 .collect::<Vec<_>>();
             let page = repo
-                .list_companies_for_soup(&team, VIEWER, &subset, None, sort, cursor, limit)
+                .list_companies_for_soup(&team, VIEWER, &subset, None, sort, cursor.clone(), limit)
                 .await?;
             assert_eq!(
                 ids(&page),

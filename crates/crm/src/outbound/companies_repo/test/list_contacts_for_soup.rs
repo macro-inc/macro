@@ -176,12 +176,16 @@ async fn keyset_pages_never_repeat_or_skip_deduplicated_contacts(pool: PgPool) {
                 let Some(row) = page.last() else { break };
                 query.cursor = Some(CrmCompanySoupCursor {
                     last_id: row.contact.id,
+                    last_name: None,
                     last_sort_ts: match sort {
                         CrmCompanyListSort::CreatedAt => row.contact.first_interaction,
                         CrmCompanyListSort::UpdatedAt => row.contact.last_interaction,
                         CrmCompanyListSort::ViewedAt => row.viewed_at.unwrap_or_default(),
                         CrmCompanyListSort::ViewedUpdated => {
                             row.viewed_at.unwrap_or(row.contact.last_interaction)
+                        }
+                        CrmCompanyListSort::Name { .. } => {
+                            unreachable!("this walk reads timestamp sorts")
                         }
                     },
                 });
