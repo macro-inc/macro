@@ -298,6 +298,11 @@ impl<F: ForeignEntityService, R: GithubPullRequestRepository> GithubPullRequestS
         Ok(refreshed)
     }
 
+    #[tracing::instrument(err, skip(self))]
+    async fn is_stored(&self, github_key: &str) -> Result<bool, GithubPullRequestError> {
+        Ok(!self.stored_records(github_key).await?.is_empty())
+    }
+
     #[tracing::instrument(err, skip(self, receipt))]
     async fn get_pull_request(
         &self,

@@ -897,7 +897,12 @@ new GitHub PR with their session. Macro Internal MCP is hosted by the harness
 service at `/mcp/internal` on its egress listener, separately from workspace MCP.
 Cursor, sandbox, and macrod sessions receive session-scoped credentials; the
 model supplies only the URL. The tool records the link, not the GitHub PR itself,
-and returns the session's `/app/agent/<id>` URL.
+and returns the session's `/app/agent/<id>` URL. When the session has a task, the
+PR is linked to it. A minute later, if no webhook has stored the PR's record by
+then, Macro fetches the PR through the GitHub App installation on its repository
+and stores the same record a webhook would, when the session owner or one of their
+teams made that installation. The task's PR chip and its side panel then open the
+PR in Macro even when GitHub sends no webhook for it.
 Macro Internal MCP's server instructions ask coding agents to register PRs with
 it, to link the returned session URL in the PR description (the PR block reads
 that link as the PR's origin), to open them ready for review rather than as
