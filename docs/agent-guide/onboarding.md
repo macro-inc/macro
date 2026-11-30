@@ -36,9 +36,11 @@ accent color. You’ll connect your accounts and tools next." on the first step,
 instead of **Create your workspace** and its "invite teammates next". The rest of
 their setup is unchanged, and the team step stays skipped. A team the person
 created keeps the workspace copy. Onboarding reads the team list again when it
-opens (one read, shared with the team step), and the step waits for it, so a
-list cached before the join never shows the creation copy first. If that read
-fails, the cached list stands in, and with none the workspace copy shows.
+opens, and after a sign-in in place (one read, shared with the team step), and
+the step waits for it, so a list cached before the join never shows the
+creation copy first. If that read fails, or the device is offline, the
+workspace copy shows: a cached list never stands in, since it may predate the
+join or belong to another account. Back online, the welcome corrects itself.
 Signed-out `/app/signup` has no team yet and always shows the workspace copy.
 
 ## Team setup — `/app/onboarding`

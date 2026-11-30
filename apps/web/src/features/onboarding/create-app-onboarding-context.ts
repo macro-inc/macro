@@ -42,6 +42,7 @@ import {
   useCreateTeamWithInvitesMutation,
   userTeamsQueryOptions,
 } from '@queries/team/teams';
+import { getOwner, runWithOwner } from 'solid-js';
 import { match } from 'ts-pattern';
 import { applyWorkspaceAccent } from './apply-workspace-accent';
 import type {
@@ -184,7 +185,9 @@ export function createAppOnboardingContext(): OnboardingContext {
   // cache until creation settles, so the invite link waits for the real id.
   let createdTeam: Promise<string | undefined> | undefined;
   // One team list per onboarding entry, read again once: the team step shares
-  // the flow's, so it neither reads again nor waits on a second read.
+  // the flow's, so it neither reads again nor waits on a second read. It lives
+  // as long as the context, whichever step asks for it first.
+  const owner = getOwner();
   let entryTeams: ReturnType<typeof useOnboardingTeams> | undefined;
 
   const currentTeamId = async () =>
@@ -282,7 +285,8 @@ export function createAppOnboardingContext(): OnboardingContext {
     },
 
     createTeamDirectory: (input) => {
-      entryTeams ??= useOnboardingTeams();
+      entryTeams ??= runWithOwner(owner, useOnboardingTeams);
+      if (!entryTeams) throw new Error('Onboarding could not read its teams');
       const teams = entryTeams;
       const invites = useUserInvitesQuery();
       const suggestions = useTeamContacts(input.domain, input.ownEmail);
