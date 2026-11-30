@@ -677,8 +677,9 @@ async fn openai_responses_sends_the_system_prompt_as_the_first_input_item() {
     );
 }
 
-/// Sibling sessions send the same `tools` and the same leading system text,
-/// so the second reads the shared part back from the cache.
+/// Sibling sessions send the same `tools` and the same leading system text.
+/// gpt-6.2-sol caches only whole requests, so today a sibling reads none of
+/// it back; the identical prefix is what lets it if OpenAI caches mid-prompt.
 #[tokio::test]
 async fn openai_sibling_sessions_share_the_system_prompt_prefix() {
     let transport = ScriptedProvider::new([responses_text("one"), responses_text("two")]);
