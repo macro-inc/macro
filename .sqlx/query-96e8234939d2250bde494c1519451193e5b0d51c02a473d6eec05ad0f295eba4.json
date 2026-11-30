@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT r.id AS \"id!\", ea.access_level AS \"access_level!: AccessLevel\"\n        FROM database_rows r\n        JOIN database_tables t ON t.id = r.table_id\n        JOIN database_entities d ON d.database_id = t.database_id\n        JOIN entity_access ea ON ea.entity_id = d.database_id\n        WHERE r.id = ANY($1)\n        AND ea.entity_type = 'database'\n        AND ea.source_id = ANY($2)\n\n        UNION ALL\n\n        SELECT r.id, 'edit'::\"AccessLevel\"\n        FROM database_rows r\n        JOIN database_tables t ON t.id = r.table_id\n        JOIN forms f ON f.database_id = t.database_id\n        JOIN database_entities d ON d.database_id = f.database_id\n        JOIN entity_access ea ON ea.entity_id = f.id AND ea.entity_type = 'form'\n        WHERE r.id = ANY($1)\n        AND f.trashed_at IS NULL\n        AND ea.source_id = ANY($2)\n        AND ea.access_level IN ('edit', 'owner')\n\n        UNION ALL\n\n        SELECT r.id, 'view'::\"AccessLevel\"\n        FROM database_rows r\n        JOIN database_tables t ON t.id = r.table_id\n        JOIN forms f ON f.database_id = t.database_id\n        JOIN database_entities d ON d.database_id = f.database_id\n        JOIN entity_access ea ON ea.entity_id = f.id AND ea.entity_type = 'form'\n        WHERE r.id = ANY($1)\n        AND f.trashed_at IS NULL\n        AND f.responses_visible\n        AND ea.source_id = ANY($2)\n        AND ea.access_level = 'view'\n\n        UNION ALL\n\n        SELECT r.id,\n            CASE WHEN ea.access_level IN ('edit', 'owner') THEN 'edit' ELSE 'view' END::\"AccessLevel\"\n        FROM database_rows r\n        JOIN database_tables t ON t.id = r.table_id\n        JOIN artifacts a ON a.database_id = t.database_id\n        JOIN database_entities d ON d.database_id = a.database_id\n        JOIN \"Document\" doc ON doc.id = a.document_id\n        JOIN entity_access ea ON ea.entity_id::text = a.document_id AND ea.entity_type = 'document'\n        WHERE r.id = ANY($1)\n        AND doc.\"deletedAt\" IS NULL\n        AND ea.source_id = ANY($2)\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "access_level!: AccessLevel",
+        "type_info": {
+          "Custom": {
+            "name": "\"AccessLevel\"",
+            "kind": {
+              "Enum": [
+                "view",
+                "comment",
+                "edit",
+                "owner"
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "96e8234939d2250bde494c1519451193e5b0d51c02a473d6eec05ad0f295eba4"
+}

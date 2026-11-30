@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT a.document_id,\n            CASE WHEN bool_or(ea.access_level IN ('edit', 'owner')) THEN 'edit' ELSE 'view' END AS \"access_level!\"\n        FROM artifacts a\n        JOIN database_entities d ON d.database_id = a.database_id\n        JOIN \"Document\" doc ON doc.id = a.document_id\n        JOIN entity_access ea ON ea.entity_id::text = a.document_id AND ea.entity_type = 'document'\n        WHERE a.database_id = $1\n        AND doc.\"deletedAt\" IS NULL\n        AND ea.source_id = ANY($2)\n        GROUP BY a.document_id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "document_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "access_level!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "254ae75cb433b99c10e41e61b77258bef7ee76671c0657dfb1a6df7068f5d124"
+}
