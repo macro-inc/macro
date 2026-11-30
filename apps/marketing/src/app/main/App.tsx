@@ -184,6 +184,11 @@ const RoutePartners = lazy(() =>
     default: module.RoutePartners,
   }))
 );
+const RouteOfficialPartners = lazy(() =>
+  import('../routes/RouteOfficialPartners').then((module) => ({
+    default: module.RouteOfficialPartners,
+  }))
+);
 const RoutePartnerTerms = lazy(() =>
   import('../routes/RoutePartnerTerms').then((module) => ({
     default: module.RoutePartnerTerms,
@@ -374,6 +379,7 @@ export const App: Component<{
       {/* Partner program: the landing page and its full program terms. */}
       <Route path="/partners" component={RoutePartners} />
       <Route path="/partners/terms" component={RoutePartnerTerms} />
+      <Route path="/official-partners" component={RouteOfficialPartners} />
       {/* The retired phone email capture forwards old links to app signup. */}
       <Route path="/mobile-signup" component={RouteMobileSignupRedirect} />
       <Route path="/mobile-signup-sent" component={RouteMobileSignupRedirect} />

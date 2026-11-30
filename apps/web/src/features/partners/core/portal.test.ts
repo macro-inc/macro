@@ -9,6 +9,7 @@ import {
   draftTeam,
   inGoodStanding,
   isMacroStaff,
+  officialPartners,
   type Partner,
   referralFeeCents,
   seedPortal,
@@ -152,6 +153,28 @@ describe('partner portal rules', () => {
     expect(isMacroStaff('Staff@Macro.com')).toBe(true);
     expect(isMacroStaff('ada@northwind.example')).toBe(false);
     expect(isMacroStaff(`user@partners.${'macro.com'}`)).toBe(false);
+  });
+
+  it('publishes every partner to the directory without an email', () => {
+    const rows = officialPartners(seedPortal());
+    expect(rows).toEqual([
+      {
+        name: 'Ada Okonkwo',
+        organization: 'Northwind Studio',
+        status: 'accepted',
+      },
+      {
+        name: 'Sam Herrera',
+        organization: 'Harbor & Co',
+        status: 'applied',
+      },
+      {
+        name: 'Renee Cho',
+        organization: 'Lumen Advisory',
+        status: 'suspended',
+      },
+    ]);
+    expect(JSON.stringify(rows)).not.toContain('@');
   });
 
   it('keeps a team’s member count separate from how many people were referred', () => {

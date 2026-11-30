@@ -91,6 +91,7 @@ const STATIC_ROUTES = [
   '/tour',
   '/partners',
   '/partners/terms',
+  '/official-partners',
   '/mobile-signup',
   '/mobile-signup-sent',
 ];
@@ -131,6 +132,7 @@ const ROUTE_MODULES: Array<[RegExp, string]> = [
   [/^\/tour$/, 'src/features/marketing/views/SalesPage.tsx'],
   [/^\/partners$/, 'src/app/routes/RoutePartners.tsx'],
   [/^\/partners\/terms$/, 'src/app/routes/RoutePartnerTerms.tsx'],
+  [/^\/official-partners$/, 'src/app/routes/RouteOfficialPartners.tsx'],
   [/^\/mobile-signup(-sent)?$/, 'src/app/routes/RouteMobileSignupRedirect.tsx'],
   [/^\/posts$/, 'src/routes/posts/index.tsx'],
   [/^\/posts\/.+$/, 'src/routes/posts/PostPage.tsx'],
@@ -203,6 +205,7 @@ const ROUTE_LABELS: Record<string, string> = {
   '/tour': 'Macro tour',
   '/partners': 'Partner Program',
   '/partners/terms': 'Partner Program Terms',
+  '/official-partners': 'Official partners',
   '/mobile-signup': 'Start for free',
   '/mobile-signup-sent': 'Start for free',
 };

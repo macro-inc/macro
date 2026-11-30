@@ -36,5 +36,9 @@ replaces that browser copy with the built-in sample. Staff can choose
 Someone who is neither staff nor an accepted partner is sent Home. With the
 flag off, `/app/partners` also goes Home.
 
+The public site lists the same partners at `/official-partners`: name, company,
+and status. Adding, accepting, or suspending a partner updates that page in
+this browser. Email addresses are not shown. The page stays out of the sitemap.
+
 On a phone the list and the detail stack. Open a partner to fill the page, then
 **Back** returns to the list.

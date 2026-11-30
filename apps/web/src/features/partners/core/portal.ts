@@ -117,6 +117,21 @@ export function centsFromDollars(value: string): number | null | undefined {
   return Math.round(amount * 100);
 }
 
+/** A partner as shown on the public directory. Email stays off that page. */
+export type OfficialPartner = {
+  name: string;
+  organization: string;
+  status: PartnerStatus;
+};
+
+export function officialPartners(data: PortalData): OfficialPartner[] {
+  return data.partners.map((partner) => ({
+    name: partner.name,
+    organization: partner.organization,
+    status: partner.status,
+  }));
+}
+
 export function acceptedPartnerForEmail(
   data: PortalData,
   email: string | undefined

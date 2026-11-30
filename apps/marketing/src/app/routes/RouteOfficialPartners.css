@@ -1,0 +1,64 @@
+.product-page .official-partners {
+  width: min(872px, calc(100% - 48px));
+  margin: 8px auto 72px;
+  color: var(--color-ink);
+  font-family: 'Inter Variable', Inter, sans-serif;
+  font-size: 15px;
+  font-weight: 370;
+  line-height: 1.5;
+}
+
+.product-page .official-partners-empty,
+.product-page .official-partners-note {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: 17.5px;
+  font-weight: 355;
+  line-height: 1.65;
+  text-align: center;
+  text-wrap: pretty;
+}
+
+.product-page .official-partners-note {
+  margin-top: 28px;
+  font-size: 14px;
+}
+
+.product-page .official-partners-note a {
+  color: var(--color-ink);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--color-ink) 35%, transparent);
+  text-underline-offset: 0.2em;
+}
+
+.product-page .official-partners table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.product-page .official-partners th,
+.product-page .official-partners td {
+  padding: 14px 16px 14px 0;
+  border-bottom: 1px solid
+    color-mix(in srgb, var(--color-ink) 12%, transparent);
+  text-align: left;
+  vertical-align: baseline;
+}
+
+.product-page .official-partners thead th {
+  color: var(--color-ink-muted);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.product-page .official-partners tbody th {
+  font-weight: 500;
+}
+
+@media (max-width: 699px) {
+  .product-page .official-partners {
+    width: 100%;
+  }
+}

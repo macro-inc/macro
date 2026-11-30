@@ -4,6 +4,7 @@ import {
   draftReferral,
   draftSeat,
   draftTeam,
+  officialPartners,
   type PartnerStatus,
   type Payout,
   type PortalData,
@@ -16,6 +17,8 @@ import {
 } from '../core/portal';
 
 const STORAGE_KEY = 'macro:partner-portal:v1';
+/** Same host, including another port, so the marketing page can read it. */
+const OFFICIAL_PARTNERS_COOKIE = 'macro_official_partners';
 
 function isPortalData(value: unknown): value is PortalData {
   if (!value || typeof value !== 'object') return false;
@@ -104,12 +107,20 @@ function withGranted(data: PortalData): PortalData {
   return next;
 }
 
+function publishOfficialPartners(data: PortalData) {
+  if (typeof document === 'undefined') return;
+  const payload = encodeURIComponent(JSON.stringify(officialPartners(data)));
+  if (payload.length > 3800) return;
+  document.cookie = `${OFFICIAL_PARTNERS_COOKIE}=${payload}; Path=/; Max-Age=31536000; SameSite=Lax`;
+}
+
 function writeStored(data: PortalData) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
   } catch {
     // The in-memory copy still updates for this session.
   }
+  publishOfficialPartners(data);
 }
 
 const portal = createRoot(() => {
@@ -119,6 +130,7 @@ const portal = createRoot(() => {
     setData(next);
     writeStored(next);
   };
+  publishOfficialPartners(data());
   return { data, update };
 });
 

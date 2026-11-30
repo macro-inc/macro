@@ -384,6 +384,12 @@ export const RoutePartners: Component = () => {
         .partners-faq > section > div:last-child {
           max-width: none;
         }
+        .partners-directory-links {
+          display: flex;
+          flex-wrap: wrap;
+          justify-content: center;
+          gap: 8px 18px;
+        }
         .posts-shell .partners-terms-link {
           color: color-mix(in srgb, var(--c4) 70%, transparent);
           font-family: body, system-ui, sans-serif;
@@ -515,9 +521,14 @@ export const RoutePartners: Component = () => {
             <h2>Become a Macro partner.</h2>
           </div>
           <PartnerCtaBar />
-          <A href="/partners/terms" class="partners-terms-link">
-            Full partner program terms
-          </A>
+          <div class="partners-directory-links">
+            <A href="/official-partners" class="partners-terms-link">
+              Official partners
+            </A>
+            <A href="/partners/terms" class="partners-terms-link">
+              Full partner program terms
+            </A>
+          </div>
         </section>
       </div>
     </>
