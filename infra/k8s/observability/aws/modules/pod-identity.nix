@@ -46,7 +46,10 @@ let
     mimir = bucketAccess [ (newBucket "mimir") ];
 
     # As the host's Grafana: CloudWatch reads for the prod alert rules and
-    # dashboards (prod is us-east-1), and the team email contact point.
+    # dashboards (prod is us-east-1), and the team email contact point. Plus
+    # CloudWatch Logs Insights, read-only, for rules on logs that reach only
+    # CloudWatch Logs (Lambdas'): what Grafana's CloudWatch datasource needs
+    # to list log groups and fields, and run, read and stop queries.
     grafana = [
       {
         Effect = "Allow";
@@ -54,6 +57,12 @@ let
           "cloudwatch:ListMetrics"
           "cloudwatch:GetMetricData"
           "cloudwatch:GetMetricStatistics"
+          "logs:DescribeLogGroups"
+          "logs:GetLogGroupFields"
+          "logs:StartQuery"
+          "logs:StopQuery"
+          "logs:GetQueryResults"
+          "logs:GetLogEvents"
         ];
         Resource = "*";
         Condition.StringEquals."aws:RequestedRegion" = [

@@ -140,7 +140,9 @@ rec {
 
   grafanaDb = {
     identifier = "observability-grafana";
-    instanceClass = "db.t4g.micro";
+    # db.t4g.micro (1 GiB) left 126–183 MiB freeable and 30–35 MiB in swap
+    # in the week to 2026-11-30, with 900 alert instances keeping state.
+    instanceClass = "db.t4g.small";
     engineVersion = "17";
     storageGiB = 20;
     name = "grafana";
