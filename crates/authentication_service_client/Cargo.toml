@@ -5,8 +5,10 @@ publish = false
 version = "0.1.0"
 
 [dependencies]
+agent_correlation = { path = "../agent_correlation" }
 anyhow = { workspace = true }
 chrono = { workspace = true }
+macro_tower_layers = { path = "../macro_tower_layers" }
 model = { path = "../model" }
 reqwest = { workspace = true }
 serde = { workspace = true }

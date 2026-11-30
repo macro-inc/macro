@@ -1,4 +1,5 @@
 pub mod ai_billing;
+pub mod artifact_credential;
 pub mod delete_inbox_grant_user;
 pub mod error;
 pub mod github_access_token;

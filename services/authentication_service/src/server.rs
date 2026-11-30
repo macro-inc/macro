@@ -1000,6 +1000,13 @@ async fn run_server() -> anyhow::Result<()> {
         ),
     ));
 
+    let artifact_credentials = Arc::new(
+        crate::domain::artifact_credentials::ArtifactCredentialIssuer::new(
+            crate::outbound::token_subjects::PgTokenSubjects(db.clone()),
+            MacroApiTokenIssuer::new()?.to_string(),
+            macro_api_token_private_key.as_ref().to_string(),
+        ),
+    );
     let server_result = api::setup_and_serve(
         ApiContext {
             inbox_connections: Arc::new(email::domain::inbox_entitlement::InboxConnectionService(
@@ -1035,6 +1042,7 @@ async fn run_server() -> anyhow::Result<()> {
             account_link_state_key,
             jwt_args,
             authorization_state,
+            artifact_credentials,
             token_context: MacroApiTokenContext {
                 issuer: MacroApiTokenIssuer::new()?,
                 macro_api_token_private_key,

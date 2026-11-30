@@ -13,6 +13,10 @@ AI billing hooks, inbox-grant management), one module per endpoint group.
 - `src/github_access_token.rs`: the GitHub account link's state and token,
   and unlinking it on the user's behalf (`DELETE /link/github` with the
   acting-user header).
+- `src/artifact_credential.rs`: `issue_artifact_credential`, an artifact
+  page's short-lived credential for the person using it
+  (`POST /internal/artifact_credential`). The artifact domain calls it after
+  its own access check, with the scope the person's level gives.
 - `src/users.rs`, `src/google_access_token.rs`, `src/ai_billing.rs`,
   `src/unlink.rs`, `src/relocate_inbox_grant.rs`, `src/delete_inbox_grant_user.rs`:
   one file per endpoint group, each adding methods to `AuthServiceClient`.
@@ -27,7 +31,8 @@ AI billing hooks, inbox-grant management), one module per endpoint group.
 
 ## Boundaries
 
-- Depends on: `model` (shared types), `reqwest`.
+- Depends on: `model` (shared types), `agent_correlation` (`ArtifactScope`),
+  `macro_tower_layers` (trace headers), `reqwest`.
 - Used by: `email`, `google_token`, `ai_billing`, and other services that need
   internal user/auth operations from `authentication_service`.
 

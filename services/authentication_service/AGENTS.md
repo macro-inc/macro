@@ -29,7 +29,13 @@ key issuance, and account merge/link flows.
   billing (the `hosted_runtimes` team and internal routers, mounted with a
   `ComputerService` built here), and agent teammates (`crates/team_agents`
   at `/team_agents`, plus its internal enrollment route; computer-facing
-  addresses come from `outbound/agent_addresses.rs`).
+  addresses come from `outbound/agent_addresses.rs`), and signing artifact
+  pages' credentials (`domain/artifact_credentials.rs`, internal route
+  `POST /internal/artifact_credential`): a Macro API token for the viewer
+  that signs `artifact_id` and `artifact_view` or `artifact_use`, one to
+  fifteen minutes long. The caller checks access to the artifact and picks
+  the scope; this route signs only those scopes and only for an internal
+  caller, so the signing key stays here.
 - Not here: authorization/permission decisions on other entities →
   `crates/macro_authorization`; metered AI credits → `crates/ai_billing`;
   team lifecycle and seats → `crates/teams`; a person's interface language
