@@ -9,10 +9,25 @@
 # - Ported: `inputs` (each a query and the reducer that makes it one value per
 #   series), the `value` computed from them, and Datadog's `comparator`,
 #   `critical` and optional `warning`, `window` (the range the inputs read) and
-#   `delay` (Datadog's evaluation delay). `translation` says what differs from
-#   Datadog's query, `comparison` what running beside it has shown so far.
-#   A monitor split into several rules (per region, per instance) has an entry
-#   per `part`.
+#   `delay` (Datadog's evaluation delay). An input can read its own `window`,
+#   ending `endsBefore` seconds earlier (an anomaly band's history, a
+#   forecast's starting point). `translation` says what differs from Datadog's
+#   query, `comparison` what running beside it has shown so far. A monitor split
+#   into several rules (per region, per instance) has an entry per `part`. Its
+#   rules evaluate every `interval`, the file's unless the monitor sets one; a
+#   monitor with its own interval goes in a group of its own. `tagLabels` maps
+#   a tag in Datadog's name (`{{tablename.name}}`) to the series label that
+#   holds it. `noData = "KeepLast"` keeps a rule's state while its data is
+#   missing, as Datadog's `onMissingData: 'default'` does on an avg, min or max
+#   window (a sum window reads no data as zero), and keeps a missing series'
+#   state for a day of evaluations; there an input reduced by `sum` or `count`
+#   that has no points also leaves the value with none. `recovery` is
+#   Datadog's recovery window: a second value, which must also be back past
+#   `critical` before a firing rule resolves. `known` is 1 when Datadog would
+#   judge the window and 0 when it would skip it (its `requireFullWindow`):
+#   while it is 0 the rule keeps its state.
+# - Already a Grafana rule: `status = "in-grafana"`, the `grafanaRules` uids
+#   and the `reason` (where the rule lives and how it differs).
 # - Not ported: `status = "not-ported"` and the `reason`.
 #
 # MAPPING.md, rendered by the observability cluster's flake, lists them all.
@@ -81,16 +96,22 @@ let
           "CloudWatch ${region}: `${namespace} ${metricName} {${dims}} ${statistic}` per minute";
       };
     # A metric math expression (SEARCH and friends). Series are labelled
-    # `Series` only, by the name CloudWatch gives them.
+    # `Series` only, by the name CloudWatch gives them, or by `label`: a
+    # dynamic label such as `${PROP('Dim.TableName')}` (`''${` in a Nix
+    # string) names each series by a dimension.
     cloudwatchMath =
       {
         expression,
         region ? "us-east-1",
+        label ? null,
       }:
       {
         datasourceUid = "cloudwatch";
         model = {
           inherit expression region;
+        }
+        // lib.optionalAttrs (label != null) { inherit label; }
+        // {
           # Unused by an expression, but Grafana refuses a query without one.
           statistic = "Average";
           period = "60";
@@ -123,7 +144,95 @@ let
       };
   };
 
-  files = map (file: import file { inherit lib q; }) [
+  # Datadog's `forecast(…, 'linear', 1, interval='60m', history='1w')` read
+  # `hours` ahead: the least-squares line through a week of hourly points
+  # (`expression` gives them, a series per `label`), taken at its highest
+  # (`toward = "up"`, for `max(next_…)`) or lowest point between now and then,
+  # and moved toward the threshold by the points' standard deviation around
+  # the line, the edge of Datadog's one-deviation band. FILL(…, LINEAR) gives
+  # a missing hour the value between its neighbours, so the points stay an
+  # hour apart. For points x₁…xₙ, CloudWatch's RUNNING_SUM averages to
+  # Σ(n−i+1)·xᵢ / n, which with their mean and count gives the slope per hour,
+  # (6(n+1)·mean − 12·running) / ((n+1)(n−1)); the deviation around the line
+  # is the points' variance less slope²·(n²−1)/12.
+  linearForecast =
+    {
+      expression,
+      label,
+      hours,
+      toward,
+    }:
+    let
+      filled = "FILL(${expression}, LINEAR)";
+      points = q.cloudwatchMath {
+        expression = filled;
+        inherit label;
+      };
+      slope = "(6 * ($points + 1) * $mean - 12 * $running) / (($points + 1) * ($points - 1))";
+      # abs() keeps rounding on a perfectly straight week from going negative.
+      deviation = "abs($square - $mean * $mean - ${slope} * ${slope} * ($points * $points - 1) / 12) ** 0.5";
+    in
+    {
+      inputs = [
+        {
+          id = "points";
+          reducer = "count";
+          query = points;
+        }
+        {
+          id = "mean";
+          reducer = "mean";
+          query = points;
+        }
+        {
+          id = "running";
+          reducer = "mean";
+          query = q.cloudwatchMath {
+            expression = "RUNNING_SUM(${filled})";
+            inherit label;
+          };
+        }
+        {
+          id = "square";
+          reducer = "mean";
+          query = q.cloudwatchMath {
+            expression = "${filled}^2";
+            inherit label;
+          };
+        }
+        {
+          # LINEAR fills only between points; REPEAT also fills after the
+          # newest point, up to the range's last whole hour (neither fills
+          # before the oldest), so the difference is how many hours old the
+          # newest point is, to the hour.
+          id = "repeated";
+          reducer = "count";
+          query = q.cloudwatchMath {
+            expression = "FILL(${expression}, REPEAT)";
+            inherit label;
+          };
+        }
+      ];
+      # The line now (the week's mean sits (n−1)/2 hours before the newest
+      # point, which is `$repeated - $points` hours old), moved `hours` along
+      # it if it heads `toward` the threshold, then a deviation further that
+      # way.
+      value =
+        let
+          now = "($points - 1) / 2 + $repeated - $points";
+        in
+        if toward == "up" then
+          "$mean + ${slope} * (${now} + ${toString hours} * (${slope} > 0)) + ${deviation}"
+        else
+          "$mean + ${slope} * (${now} + ${toString hours} * (${slope} < 0)) - ${deviation}";
+      window = 604800;
+      # Datadog keeps a forecast's last state when its data stops, and a line
+      # needs two points.
+      noData = "KeepLast";
+      known = "$points >= 2";
+    };
+
+  files = map (file: import file { inherit lib q linearForecast; }) [
     ./computers.nix
     ./stripe-inbox.nix
     ./rds.nix
@@ -136,9 +245,23 @@ let
     ./ai-providers.nix
     ./firecracker.nix
     ./macrodb.nix
+    ./dynamodb.nix
+    ./opensearch.nix
+    ./redis.nix
+    ./queues.nix
   ];
 
   ported = monitor: (monitor.status or "ported") == "ported";
+
+  intervalOf = file: monitor: monitor.interval or file.interval;
+
+  # `monitors/rds.ts` → `Datadog rds`, and `Datadog rds every 5m` for its
+  # monitors that set their own interval.
+  groupName =
+    file: interval:
+    "Datadog ${lib.removeSuffix ".ts" (baseNameOf file.source)}${
+      lib.optionalString (interval != file.interval) " every ${interval}"
+    }";
 
   # Datadog's `{{tag.name}}` (the group's tag value) in a monitor name: `f`
   # gets the tag as a Grafana label name.
@@ -174,8 +297,11 @@ let
 
   # A window with no datapoints reduces to NaN, and a comparison with NaN is
   # NaN, which Grafana treats as firing; so each condition holds only for a
-  # number (alerting.nix, prodRulePairWith). Warning and critical are
-  # mutually exclusive bands, as Datadog's are.
+  # number (alerting.nix, prodRulePairWith). A KeepLast monitor's inputs
+  # reduce an empty window to no value instead, and math on no value is no
+  # value (Grafana checks that before `&&` short-circuits), so the condition
+  # has no value and the rule no data. Warning and critical are mutually
+  # exclusive bands, as Datadog's are.
   condition =
     monitor: severity:
     let
@@ -216,9 +342,44 @@ let
     file: monitor: severity:
     let
       delay = monitor.delay or 0;
-      value = monitor.value or ("$" + (builtins.head monitor.inputs).id);
+      keepLast = (monitor.noData or "OK") == "KeepLast";
+      # Grafana sums and counts an empty series to 0 even with dropNN, so a
+      # KeepLast monitor's sum and count inputs each get a mean beside them,
+      # which is no value for an empty window and leaves the value with none.
+      counted = builtins.filter (
+        input:
+        builtins.elem (input.reducer or "last") [
+          "sum"
+          "count"
+        ]
+      ) (lib.optionals keepLast monitor.inputs);
+      value =
+        let
+          given = monitor.value or ("$" + (builtins.head monitor.inputs).id);
+        in
+        if counted == [ ] then
+          given
+        else
+          lib.concatMapStrings (input: "0 * \$${input.id}_present + ") counted + "(${given})";
       part = lib.optionalString (monitor ? part) " (${monitor.part})";
+      past =
+        value:
+        "(is_number(${value}) && ${value} ${monitor.comparator} ${builtins.toJSON monitor.critical})";
+      # 2 when the rule should fire, 0 when it should resolve, and 1 when it
+      # should keep its state; the condition fires at 2 and resolves at 0.
+      # NaN (a forecast's line through one point) is never past a threshold,
+      # since math on NaN is NaN, which Grafana would read as firing.
+      fired =
+        if monitor ? recovery then "${past "$B"} + ${past "$R"}" else "2 * (${condition monitor severity})";
+      held =
+        if monitor ? known then "(${monitor.known}) * (${fired}) + 1 - (${monitor.known})" else fired;
     in
+    assert lib.assertMsg (
+      !(monitor ? recovery && monitor ? warning)
+    ) "${monitor.monitor}: a recovery value takes a critical threshold only";
+    assert lib.assertMsg (
+      !(monitor ? known) || keepLast
+    ) "${monitor.monitor}: `known` needs `noData = \"KeepLast\"`";
     {
       uid = uid monitor severity;
       title = "[SHADOW] ${templated (tag: "<${tag}>") monitor.name}${part} (${severity})";
@@ -237,7 +398,10 @@ let
         inherit (monitor) environment service;
       };
       annotations = {
-        summary = templated (tag: "{{ $labels.${tag} }}") monitor.name + part;
+        # A tag is the label of the same name unless `tagLabels` names the
+        # series label it became (`Series`, `DBInstanceIdentifier`).
+        summary =
+          templated (tag: "{{ $labels.${(monitor.tagLabels or { }).${tag} or tag} }}") monitor.name + part;
         description = "Shadow of Datadog monitor `${monitor.monitor}` (${monitor.route} in Datadog): it notifies, never pages, until it has fired when Datadog did. Value {{ $values.B.Value }}, fires ${threshold monitor severity}. ${monitor.translation}";
         datadog_source = sourceUrl file.source;
         mapping_url = mappingUrl;
@@ -249,10 +413,20 @@ let
         map (input: {
           refId = "${input.id}_query";
           inherit (input.query) datasourceUid;
-          relativeTimeRange = {
-            from = monitor.window + delay;
-            to = delay;
-          };
+          relativeTimeRange =
+            let
+              to = delay + (input.endsBefore or 0);
+              # Grafana moves CloudWatch's end up to the next whole minute
+              # (its `cloudWatchRoundUpEndTime`, on by default), so the range
+              # starts a minute later to read exactly the window: no extra
+              # point at the end, and an earlier window never reaches into
+              # the next one.
+              roundUp = if input.query.datasourceUid == "cloudwatch" then 60 else 0;
+            in
+            {
+              from = (input.window or monitor.window) + to - roundUp;
+              inherit to;
+            };
           model =
             input.query.model
             // {
@@ -265,30 +439,91 @@ let
         }) monitor.inputs
         ++ map (
           input:
-          expression input.id {
+          expression input.id (
+            {
+              type = "reduce";
+              expression = "${input.id}_query";
+              reducer = input.reducer or "last";
+            }
+            # An empty series (CloudWatch returns one, labelled, for a
+            # window without points) then reduces to no value rather than
+            # NaN, so the rule has no data for it and keeps its state.
+            // lib.optionalAttrs keepLast { settings.mode = "dropNN"; }
+          )
+        ) monitor.inputs
+        ++ map (
+          input:
+          expression "${input.id}_present" {
             type = "reduce";
             expression = "${input.id}_query";
-            reducer = input.reducer or "last";
+            reducer = "mean";
+            settings.mode = "dropNN";
           }
-        ) monitor.inputs
+        ) counted
         ++ [
           (expression "B" {
             type = "math";
             expression = value;
           })
-          (expression "C" {
-            type = "math";
-            expression = condition monitor severity;
-          })
-        ];
+        ]
+        ++ (
+          if monitor ? recovery || monitor ? known then
+            lib.optional (monitor ? recovery) (
+              expression "R" {
+                type = "math";
+                expression = monitor.recovery;
+              }
+            )
+            ++ [
+              # With a recovery value: 2 while both values are past the
+              # threshold, 0 once both are back, so the rule resolves only
+              # then, as Datadog's recovery window does. While `known` is 0,
+              # 1 whatever the values.
+              (expression "D" {
+                type = "math";
+                expression = held;
+              })
+              (expression "C" {
+                type = "threshold";
+                expression = "D";
+                conditions = [
+                  {
+                    evaluator = {
+                      type = "gt";
+                      params = [ 1.5 ];
+                    };
+                    unloadEvaluator = {
+                      type = "lt";
+                      params = [ 0.5 ];
+                    };
+                  }
+                ];
+              })
+            ]
+          else
+            [
+              (expression "C" {
+                type = "math";
+                expression = condition monitor severity;
+              })
+            ]
+        );
+    }
+    // lib.optionalAttrs keepLast {
+      missing_series_evals_to_resolve = evaluationsPerDay (intervalOf file monitor);
     };
 
   rulesOf = file: monitor: map (rule file monitor) (severities monitor);
+
+  # A day of evaluations at an interval of whole minutes (`5m`).
+  evaluationsPerDay = interval: 1440 / lib.toInt (lib.removeSuffix "m" interval);
 in
 {
   inherit
     files
     ported
+    intervalOf
+    groupName
     uid
     severities
     threshold
@@ -296,19 +531,25 @@ in
     sourceUrl
     ;
 
-  # Rule groups, one per Datadog source file, in their own folder.
+  # Rule groups, one per Datadog source file and interval, in their own folder.
   groups = lib.concatMap (
     file:
     let
-      rules = lib.concatMap (rulesOf file) (builtins.filter ported file.monitors);
+      monitors = builtins.filter ported file.monitors;
     in
-    lib.optional (rules != [ ]) {
-      orgId = 1;
-      # `monitors/rds.ts` → `Datadog rds`.
-      name = "Datadog ${lib.removeSuffix ".ts" (baseNameOf file.source)}";
-      folder = "Datadog shadow";
-      inherit (file) interval;
-      inherit rules;
-    }
+    lib.concatMap (
+      interval:
+      let
+        rules = lib.concatMap (rulesOf file) (
+          builtins.filter (monitor: intervalOf file monitor == interval) monitors
+        );
+      in
+      lib.optional (rules != [ ]) {
+        orgId = 1;
+        name = groupName file interval;
+        folder = "Datadog shadow";
+        inherit interval rules;
+      }
+    ) (lib.unique ([ file.interval ] ++ map (intervalOf file) monitors))
   ) files;
 }
