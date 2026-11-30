@@ -1,14 +1,252 @@
+import type { Woke } from '@macro-inc/muppet/core/agent';
 import { behavior } from '@macro-inc/muppet/core/behavior';
+import type { Source } from '@macro-inc/muppet/core/event';
+import type { Fired, Schedules } from '@macro-inc/muppet/utilities/schedules';
+import { isoText } from '@macro-inc/muppet/utilities/time';
+import type { Trace } from '../../agent/claude.ts';
 import { rescueTask, threadOf } from '../../capabilities/chat/prompt.ts';
-import type { LaterContext } from '../../capabilities/later/index.ts';
+import { actionOf } from '../../capabilities/heartbeat/schedules.ts';
+import {
+  deliver,
+  type LaterContext,
+  prefix,
+  quietPrefix,
+} from '../../capabilities/later/index.ts';
+import {
+  type Ending,
+  fallbackText,
+  finalOf,
+  lastActivity,
+  quietText,
+  type Record,
+  type Run,
+} from '../../capabilities/later/tasks.ts';
+import type { Log } from '../../context/log.ts';
+import { trackMaintenanceTask } from '../../context/runtime-maintenance.ts';
 import type { chatSources } from '../sources/chat.ts';
+import { millisecondsSince, recordOutcome, wakeOutcome } from './outcome.ts';
 
 /** What a rescue of an unanswered conversation is named. */
 const rescueLabel = 'answer a conversation a reply run left unanswered';
+/** A task's run, from its start to its end, in the trace of the hand-over that set it. */
+const taskSpan = 'agent.task';
+/** A check on a running task that may have gone quiet. */
+const quietSpan = 'agent.task.quiet_check';
+const laterLog = 'later';
 
-export const laterHandlers = (chat: ReturnType<typeof chatSources>) =>
-  behavior<LaterContext>()
+/** How long a running task may go without a sign of life before whoever waits is told. */
+export const quietAfter = Temporal.Duration.from({ minutes: 10 });
+/** How often a task that stays quiet is mentioned again. */
+export const quietAgain = Temporal.Duration.from({ minutes: 30 });
+/** A quiet check missed while the agent was down still runs when it is back: that is how a run lost to a restart is found. */
+const quietGrace = '7d';
+/** How long a finished task's record is kept. */
+const keepFinished = Temporal.Duration.from({ days: 7 });
+
+/** What the task handlers use of the context. */
+export type Running = Pick<LaterContext, 'tasks' | 'post' | 'clock'> & {
+  readonly schedules: Pick<Schedules, 'set' | 'remove'>;
+  readonly trace: Trace;
+  readonly log: Pick<Log, 'event'>;
+  /** The tasks whose runs are going in this process. A run on record as running, but not here, was lost to a restart. */
+  readonly running: Set<string>;
+};
+
+/** How a run ended, from what the agent reported. */
+export const endingOf = (woke: Woke): Ending => {
+  const { outcome, category } = wakeOutcome(woke);
+  if (outcome === 'done') return 'done';
+  return category === 'timed_out' ? 'timed_out' : 'failed';
+};
+
+/** A record of a task that ended longer ago than records are kept. */
+const finishedLongAgo = (record: Record, now: Temporal.Instant): boolean =>
+  record.run?.status === 'finished' &&
+  record.run.endedAt !== undefined &&
+  Temporal.Duration.compare(
+    now.since(Temporal.Instant.from(record.run.endedAt)),
+    keepFinished
+  ) > 0;
+
+const quietName = (taskId: string): string =>
+  `${quietPrefix}${taskId.slice(prefix.length)}`;
+const taskOfQuiet = (name: string): string =>
+  `${prefix}${name.slice(quietPrefix.length)}`;
+
+const scheduleQuietCheck = async (
+  { schedules, clock }: Pick<Running, 'schedules' | 'clock'>,
+  taskId: string,
+  after: Temporal.Duration
+): Promise<void> => {
+  const set = await schedules.set(quietName(taskId), {
+    at: isoText(clock.now().add(after)),
+    why: `whether task ${taskId} has gone quiet`,
+    grace: quietGrace,
+  });
+  if (set.kind === 'invalid') throw new Error(set.error);
+};
+
+/**
+ * Ends a task's record: its final word is the run's own if it gave one that
+ * got through; otherwise the agent's process says it for the run, so
+ * whoever asked is never left waiting on a run that is over. Then the
+ * task's schedules go, and old records with them.
+ */
+export const settle = async (
+  context: Running,
+  taskId: string,
+  ending: Ending
+): Promise<{
+  readonly final: 'reported' | 'fallback_posted' | 'fallback_failed' | 'none';
+}> => {
+  const { tasks, post, clock, schedules } = context;
+  const record = await tasks.read(taskId);
+  if (record === undefined) return { final: 'none' };
+  const final = finalOf(record);
+  const reported = final?.delivery.status === 'posted';
+  const fallback =
+    reported || record.task.channelId === undefined
+      ? undefined
+      : await deliver(
+          post,
+          record.task,
+          fallbackText(record.task.label, ending)
+        );
+  const run: Run = {
+    status: 'finished',
+    startedAt: record.run?.startedAt ?? isoText(clock.now()),
+    endedAt: isoText(clock.now()),
+    outcome: final?.outcome === 'failed' ? 'failed' : ending,
+    ...(fallback === undefined ? {} : { fallback }),
+  };
+  await tasks.saveRun(taskId, run);
+  await schedules.remove(taskId);
+  await schedules.remove(quietName(taskId));
+  for (const old of await tasks.all())
+    if (finishedLongAgo(old, clock.now())) await tasks.remove(old.task.id);
+  if (reported) return { final: 'reported' };
+  if (fallback === undefined) return { final: 'none' };
+  return {
+    final: fallback.status === 'posted' ? 'fallback_posted' : 'fallback_failed',
+  };
+};
+
+/**
+ * A task's run: on record as running, watched for going quiet, and settled
+ * however it ends.
+ */
+export const runTask = async (
+  context: Running & { readonly wake: (request: string) => Promise<Woke> },
+  fired: Fired,
+  text: string,
+  traceparent: string | undefined
+): Promise<void> => {
+  const { tasks, clock, trace, running } = context;
+  const taskId = fired.name;
+  const record = await tasks.read(taskId);
+  // Already over (a firing that came again after a restart): nothing to run.
+  if (record?.run?.status === 'finished') return;
+  running.add(taskId);
+  try {
+    await trace(
+      taskSpan,
+      async (span) => {
+        span.set('agent.task_id', taskId);
+        const late = millisecondsSince(fired.due, clock.now());
+        if (late !== undefined) span.set('agent.schedule.late_ms', late);
+        if (record !== undefined) {
+          await tasks.saveRun(taskId, {
+            status: 'running',
+            startedAt: isoText(clock.now()),
+          });
+          await scheduleQuietCheck(context, taskId, quietAfter);
+        }
+        const woke = await context
+          .wake(text)
+          .catch(
+            (error: unknown): Woke => ({ kind: 'failed', error: String(error) })
+          );
+        recordOutcome(span, 'agent.schedule', woke);
+        const { final } = await settle(context, taskId, endingOf(woke));
+        span.set('agent.task.final', final);
+        if (final === 'fallback_failed') span.fail?.('final_not_delivered');
+      },
+      traceparent
+    );
+  } finally {
+    running.delete(taskId);
+  }
+};
+
+/**
+ * A running task's quiet check: a run that is gone (lost to a restart) is
+ * settled; one that has shown no sign of life for a while is reported as
+ * quiet, so silence is never mistaken for work, and checked again later.
+ */
+export const checkQuiet = async (
+  context: Running,
+  name: string
+): Promise<'gone' | 'lost' | 'quiet' | 'active'> => {
+  const { tasks, post, clock, schedules, trace } = context;
+  const taskId = taskOfQuiet(name);
+  return trace(quietSpan, async (span) => {
+    span.set('agent.task_id', taskId);
+    const record = await tasks.read(taskId);
+    const verdict = await (async () => {
+      if (record?.run === undefined || record.run.status === 'finished') {
+        await schedules.remove(name);
+        return 'gone' as const;
+      }
+      if (!context.running.has(taskId)) {
+        await settle(context, taskId, 'lost');
+        return 'lost' as const;
+      }
+      const now = clock.now();
+      const since = lastActivity(record);
+      const quietFor = since === undefined ? undefined : now.since(since);
+      if (
+        quietFor === undefined ||
+        Temporal.Duration.compare(quietFor, quietAfter) < 0
+      ) {
+        await scheduleQuietCheck(
+          context,
+          taskId,
+          quietFor === undefined ? quietAfter : quietAfter.subtract(quietFor)
+        );
+        return 'active' as const;
+      }
+      const notice = await deliver(
+        post,
+        record.task,
+        quietText(record.task.label, Math.round(quietFor.total('minutes')))
+      );
+      span.set('agent.task.quiet_notice', notice.status);
+      await tasks.saveRun(taskId, {
+        ...record.run,
+        quietNoticeAt: isoText(now),
+      });
+      await scheduleQuietCheck(context, taskId, quietAgain);
+      return 'quiet' as const;
+    })();
+    span.set('agent.task.quiet_verdict', verdict);
+    return verdict;
+  });
+};
+
+export const laterHandlers = (
+  chat: ReturnType<typeof chatSources>,
+  clock: { readonly sources: { readonly schedules: Source<Fired> } }
+) =>
+  behavior<
+    LaterContext & {
+      readonly running: Set<string>;
+      readonly schedules: Pick<Schedules, 'set' | 'remove'>;
+      readonly trace: Trace;
+      readonly log: Log;
+    }
+  >()
     .use(chat)
+    .source({ schedules: clock.sources.schedules })
     // A reply run died before answering: a run of its own answers instead, so nobody is left waiting.
     .on(
       (sources) => sources.unanswered,
@@ -23,10 +261,44 @@ export const laterHandlers = (chat: ReturnType<typeof chatSources>) =>
         });
       }
     )
-    // Every wake knows what it has already handed itself, so it doesn't hand over the same task twice.
+    // Every wake knows what it has handed itself and where each stands, so
+    // it can say what is going on, and doesn't hand over the same task twice.
     .on(
       (sources) => sources.hooks.preWake,
       async ({ add }, { work }) => {
         add(`## Tasks you have handed yourself\n\n${await work.inFlight()}`);
+      }
+    )
+    // A task's turn, or a check on one that may have gone quiet. Neither
+    // waits for the run: other schedules fire while it works.
+    .on(
+      (sources) => sources.schedules,
+      async (fired, context) => {
+        const running: Running = context;
+        if (fired.name.startsWith(quietPrefix)) {
+          await checkQuiet(running, fired.name).catch((error: unknown) =>
+            context.log.event(laterLog, {
+              quiet_check: fired.name,
+              error: String(error),
+            })
+          );
+          return;
+        }
+        if (!fired.name.startsWith(prefix)) return;
+        const action = actionOf(fired, true);
+        if (action.kind !== 'wake') return;
+        void trackMaintenanceTask(() =>
+          runTask(
+            { ...running, wake: context.wake },
+            fired,
+            action.text,
+            action.traceparent
+          ).catch((error: unknown) =>
+            context.log.event(laterLog, {
+              task: fired.name,
+              error: String(error),
+            })
+          )
+        );
       }
     );
