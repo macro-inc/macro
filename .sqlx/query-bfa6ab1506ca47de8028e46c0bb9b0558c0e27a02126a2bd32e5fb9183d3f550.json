@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT COALESCE(name, '') AS \"name!\"\n            FROM \"User\"\n            WHERE id = $1 AND \"isAgent\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "bfa6ab1506ca47de8028e46c0bb9b0558c0e27a02126a2bd32e5fb9183d3f550"
+}
