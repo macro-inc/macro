@@ -236,7 +236,7 @@ alloy-ingest ── tap: spans and logs some metric reads, before sampling ─�
 - Cardinality: each replica writes its own series, so a metric has at most twice
   its label combinations. The widest labels are `tool` and, on the eight Outlook
   mailbox metrics, `link_id` (one per connected mailbox, by two flags). Mimir caps
-  any one metric at 20k series (`max_global_series_per_metric`), so a metric
+  any one metric at 50k series (`max_global_series_per_metric`), so a metric
   stops growing at its cap but several together can still fill the total: watch
   `cortex_ingester_memory_series` when a sender is added.
 

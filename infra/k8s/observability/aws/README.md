@@ -186,7 +186,7 @@ Multi-AZ database up to 20.
    and set up as "Cluster access" says:
    ```sh
    # kubeconfig as "Cluster access" says (people: --profile; automation: --role-arn)
-   kubectl get nodes -L topology.kubernetes.io/zone   # 3 Ready, one per zone
+   kubectl get nodes -L topology.kubernetes.io/zone   # 6 Ready, two per zone
    kubectl get pods -n kube-system                     # aws-node, kube-proxy, coredns, ebs-csi, pod identity agent Running
    nix run .#tofu -- main output
    ```

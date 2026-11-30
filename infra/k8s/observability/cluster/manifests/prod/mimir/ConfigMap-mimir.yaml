@@ -30,7 +30,7 @@ data:
       ingestion_burst_size: 750000
       ingestion_rate: 75000
       max_global_exemplars_per_user: 100000
-      max_global_series_per_metric: 40000
+      max_global_series_per_metric: 50000
       max_global_series_per_user: 450000
       otel_native_delta_ingestion: true
     memberlist:

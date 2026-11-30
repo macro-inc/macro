@@ -29,13 +29,14 @@ let
   # Spans wait this long for the rest of their trace. Sized with the load
   # tests in the README: memory grows with spans a second times
   # DECISION_WAIT, about 1.7 GiB a replica at 31k spans/s, so prod's busiest
-  # minute (57.5k) needs about 3.2 GiB under the limiter's soft limit
-  # (MEMORY_LIMIT - MEMORY_SPIKE).
+  # minute (57.5k) needs about 3.2 GiB, and 4.8 GiB on each of two while the
+  # third restarts, under the limiter's soft limit (MEMORY_LIMIT -
+  # MEMORY_SPIKE). NUM_TRACES holds that too.
   values = {
     DECISION_WAIT = "30s";
-    NUM_TRACES = "150000";
+    NUM_TRACES = "250000";
     SAMPLED_CACHE = "500000";
-    MEMORY_LIMIT = "5GiB";
+    MEMORY_LIMIT = "6GiB";
     MEMORY_SPIKE = "512MiB";
     MIMIR_PUSH = endpoints.mimir.push;
     TEMPO = endpoints.tempo.otlpGrpc;
@@ -119,7 +120,7 @@ in
               cpu = "500m";
               memory = "3584Mi";
             };
-            limits.memory = "6Gi";
+            limits.memory = "7Gi";
           };
         };
 

@@ -70,7 +70,7 @@ spec:
             timeoutSeconds: 1
           resources:
             limits:
-              memory: 6Gi
+              memory: 7Gi
             requests:
               cpu: 500m
               memory: 3584Mi
