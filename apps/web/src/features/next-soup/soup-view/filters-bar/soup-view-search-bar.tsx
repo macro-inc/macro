@@ -122,6 +122,7 @@ export function SoupSearchbar(props: SoupSearchbarProps) {
     queryFilters,
     provideOperatorLookup,
     tagFilter,
+    typedSearch,
   } = useSoupView();
   provideOperatorLookup(createSearchOperatorLookup(tagFilter));
   onCleanup(() => provideOperatorLookup(undefined));
@@ -172,14 +173,16 @@ export function SoupSearchbar(props: SoupSearchbarProps) {
       })
     );
   });
-  return (
+  // The field reads operators from its first render, so it mounts again if
+  // typed search turns on or off while it is open.
+  const field = (operators: boolean) => (
     <SearchbarInput
       {...props}
-      operators
-      floatingSuggestions
+      operators={operators}
+      floatingSuggestions={operators}
       bindings={searchBindings()}
       value={searchText()}
-      initialValue={initialValue}
+      initialValue={untrack(searchText)}
       onChange={setSearchText}
       onPauseChange={setSearchPaused}
       shortcut={hotkey.hotkey()}
@@ -187,6 +190,11 @@ export function SoupSearchbar(props: SoupSearchbarProps) {
         controls = value;
       }}
     />
+  );
+  return (
+    <Show when={typedSearch()} fallback={field(false)}>
+      {field(true)}
+    </Show>
   );
 }
 
@@ -311,11 +319,13 @@ export function SearchbarInput(
       return true;
     })
     .onTab(() => false)
-    .use(
-      searchOperatorHighlights(
-        () => props.bindings ?? [],
-        () => props.scope
-      )
+    .use((lex) =>
+      untrack(() => props.operators)
+        ? searchOperatorHighlights(
+            () => props.bindings ?? [],
+            () => props.scope
+          )(lex)
+        : () => {}
     )
     .use((lex) =>
       lex.registerCommand(
