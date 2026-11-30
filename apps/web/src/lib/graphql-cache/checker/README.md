@@ -50,7 +50,7 @@ Gecko does not freeze background pages, but the checker lets it, so a kept
 owner frozen without a word is covered too. The one-fault scenarios and the scripts with an owner frozen
 before its drain ends run once per browser. An owner that heard `freeze` joins
 anew when it thaws and tells its page the queue may be gone, since it cannot
-know what happened meanwhile; S3 excuses that tell on that page only.
+know what happened meanwhile; S3 excuses that one tell, on that page only.
 
 ## What a bound covers
 

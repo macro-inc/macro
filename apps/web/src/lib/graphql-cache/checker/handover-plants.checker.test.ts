@@ -194,6 +194,35 @@ describe('handover checker, on broken code', { timeout: 120_000 }, () => {
     );
   });
 
+  it('catches a needless reset told to a page that rejoined after freeze', async () => {
+    usePlant(() => {
+      const ready = CoordinatorCore.prototype.engineReady;
+      vi.spyOn(CoordinatorCore.prototype, 'engineReady').mockImplementation(
+        function (this: CoordinatorCore, proof) {
+          return ready.call(this, { ...proof, queue: 'reset' });
+        }
+      );
+    });
+    // The reset its rejoin tells is excused; the one after the engine's
+    // crash is not.
+    const { violations, cutShort } = await runScript(
+      [1],
+      [
+        { waitMs: 5_000 },
+        { kind: 'freeze', page: 'tab1' },
+        { waitMs: 2_000 },
+        { kind: 'thaw', page: 'tab1' },
+        { waitMs: 5_000 },
+        { kind: 'crash-engine', page: 'tab1' },
+        { waitMs: 15_000 },
+      ]
+    );
+    expect(cutShort).toBe(false);
+    expect(violations.map(({ symptom }) => symptom)).toContain(
+      'S3:told the queue was lost, which was kept'
+    );
+  });
+
   it('catches a copy that only lives until the engine that made it ends', async () => {
     usePlant(() => {
       const copy = vi.spyOn(DurableStorage.prototype, 'salvage');

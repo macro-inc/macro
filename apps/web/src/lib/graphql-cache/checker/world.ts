@@ -329,6 +329,12 @@ export class Page {
   reloadAskedAt: number | undefined;
   /** When its host said that some of the queue may be gone. */
   readonly queueResets: number[] = [];
+  /** Whether it heard `freeze` while it ran an engine and has not yet been
+   * told the reset its rejoin brings. */
+  rejoinPending = false;
+  /** Which of `queueResets` a rejoin after `freeze` told: the page cannot
+   * know what became of the queue while it was frozen. */
+  readonly rejoinResets = new Set<number>();
 
   constructor(
     private readonly world: World,
@@ -372,7 +378,10 @@ export class Page {
       })
     );
     host.onCacheGenerationChanged(({ queue }) => {
-      if (queue === 'reset') this.queueResets.push(this.world.sim.now);
+      if (queue !== 'reset') return;
+      if (this.rejoinPending) this.rejoinResets.add(this.queueResets.length);
+      this.rejoinPending = false;
+      this.queueResets.push(this.world.sim.now);
     });
     return host;
   }
@@ -743,9 +752,6 @@ export class World {
   quiet = false;
   /** The faults injected before the quiet phase, in order. */
   readonly injected: InjectedFault[] = [];
-  /** Pages that heard `freeze` while they ran an engine, and so let go of it
-   * and join anew when they thaw, like a page back from the bfcache. */
-  readonly rejoinedAfterFreeze = new Set<string>();
   /** Deliveries made out of order before the quiet phase. */
   reordered = 0;
 
@@ -1081,7 +1087,7 @@ export class World {
       fault.kind === 'freeze' &&
       browserOf(this.scenario) === 'chromium'
     )
-      this.rejoinedAfterFreeze.add(page.id);
+      page.rejoinPending = true;
     page?.context.note(fault.kind);
     if (
       page &&
