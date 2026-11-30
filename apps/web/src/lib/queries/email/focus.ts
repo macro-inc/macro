@@ -14,16 +14,10 @@ import {
   EmailFocusDocument,
   type EmailFocusQuery,
 } from '@service-storage/graphql/generated/graphql';
-import {
-  getGraphqlSoupClient,
-  mapGraphqlSoupItem,
-} from '@service-storage/graphql-soup';
+import { getGraphqlSoupClient } from '@service-storage/graphql-soup';
 import type { OperationResult } from '@urql/core';
 import { type Accessor, onCleanup } from 'solid-js';
-import {
-  isDisplayableSoupItem,
-  mapApiSoupItemToEntity,
-} from '../soup/transform-utils';
+import { graphqlSoupEntity } from '../soup/graphql/soup-entity';
 import { createVisibleRefresh } from '../visible-refresh';
 
 /** Days of mail the Focus list covers. */
@@ -38,10 +32,8 @@ export function mapEmailFocus(data: EmailFocusQuery): EmailEntity[] {
   for (const thread of data.user.emailFocus) {
     // Date rows by their latest message in either direction: the default
     // Inbox key would leave out the owner's own replies.
-    const item = mapGraphqlSoupItem(thread, { emailView: 'ALL' });
-    if (!item || !isDisplayableSoupItem(item)) continue;
-    const entity = mapApiSoupItemToEntity(item);
-    if (!isEmailEntity(entity) || !thread.focus) continue;
+    const entity = graphqlSoupEntity(thread, { emailView: 'ALL' });
+    if (!entity || !isEmailEntity(entity) || !thread.focus) continue;
     threads.push({
       ...entity,
       focus: {

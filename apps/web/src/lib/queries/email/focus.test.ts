@@ -32,11 +32,9 @@ vi.mock('@service-connection/websocket', async () => ({
 vi.mock('@entity', () => ({ isEmailEntity: () => true }));
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupClient: () => client,
-  mapGraphqlSoupItem: () => undefined,
 }));
-vi.mock('../soup/transform-utils', () => ({
-  isDisplayableSoupItem: () => false,
-  mapApiSoupItemToEntity: () => undefined,
+vi.mock('../soup/graphql/soup-entity', () => ({
+  graphqlSoupEntity: () => undefined,
 }));
 
 const reads: Operation[] = [];

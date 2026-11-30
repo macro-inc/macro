@@ -1423,7 +1423,7 @@ export function mapGraphqlProperties(
   }));
 }
 
-function mapDocumentSubType(subType: GraphqlSoupDocument['subType']) {
+export function mapDocumentSubType(subType: GraphqlSoupDocument['subType']) {
   if (!subType) return undefined;
   return match(subType)
     .with({ __typename: 'GraphqlTaskSubType' }, ({ isCompleted }) => ({
@@ -1458,7 +1458,7 @@ function mapChannelMessage(
   };
 }
 
-function normalizeChannelType(channelType: string) {
+export function normalizeChannelType(channelType: string) {
   return channelType.toLowerCase();
 }
 
@@ -2339,7 +2339,7 @@ export function mapGraphqlNotification(
   };
 }
 
-function mapGraphqlNotifications(
+export function mapGraphqlNotifications(
   notifications: GraphqlNotification[] | undefined
 ) {
   return notifications?.map(mapGraphqlNotification);

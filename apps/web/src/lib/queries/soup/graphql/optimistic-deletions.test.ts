@@ -60,9 +60,9 @@ function data(): SoupAstItemsData {
         nextCursor: null,
       },
     ],
-    itemsById: Object.fromEntries(
-      ['a', 'b', 'c'].map((id) => [id, { tag: 'document', data: { id } }])
-    ) as SoupAstItemsData['itemsById'],
+    entitiesById: Object.fromEntries(
+      ['a', 'b', 'c'].map((id) => [id, { type: 'document', id }])
+    ) as SoupAstItemsData['entitiesById'],
     oldestFetchedTimestamp: 123,
   };
 }
@@ -238,11 +238,11 @@ describe('GraphQL Soup pending delete projection', () => {
       totalCount: 8,
     });
     expect(filtered.groups?.[1]).toBe(original.groups?.[1]);
-    expect(Object.keys(filtered.itemsById!)).toEqual(['c']);
+    expect(Object.keys(filtered.entitiesById!)).toEqual(['c']);
     expect(filtered.oldestFetchedTimestamp).toBe(123);
     expect(original.entities).toHaveLength(3);
     expect(original.groups?.[0].itemIds).toEqual(['a', 'b']);
-    expect(Object.keys(original.itemsById!)).toEqual(['a', 'b', 'c']);
+    expect(Object.keys(original.entitiesById!)).toEqual(['a', 'b', 'c']);
     expect(withoutPendingGraphqlSoupDeletes(original, new Set())).toBe(
       original
     );
@@ -256,7 +256,7 @@ describe('GraphQL Soup pending delete projection', () => {
     );
     expect(filtered?.groups?.[0].itemIds).toEqual(['b']);
     expect(filtered?.groups?.[0].totalCount).toBe(9);
-    expect(Object.keys(filtered?.itemsById ?? {})).toEqual(['b', 'c']);
+    expect(Object.keys(filtered?.entitiesById ?? {})).toEqual(['b', 'c']);
   });
 
   it('keeps a channel visible when a document with the same ID is deleted', () => {
@@ -280,7 +280,7 @@ describe('GraphQL Soup pending delete projection', () => {
     const original = {
       ...data(),
       groups: undefined,
-      itemsById: undefined,
+      entitiesById: undefined,
       cachedMail: true,
     };
     const filtered = withoutPendingGraphqlSoupDeletes(

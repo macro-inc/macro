@@ -3,10 +3,7 @@ import {
   ChannelDetailSoupDocument,
   type ChannelDetailSoupQuery,
 } from '@service-storage/graphql/generated/graphql';
-import {
-  getGraphqlSoupClient,
-  mapGraphqlSoupPage,
-} from '@service-storage/graphql-soup';
+import { getGraphqlSoupClient } from '@service-storage/graphql-soup';
 import {
   type Client,
   makeOperation,
@@ -26,7 +23,7 @@ import {
   registerGraphqlSoupRevalidations,
 } from '../soup/graphql/active-queries';
 import { buildGraphqlEntitySoupInput } from '../soup/graphql/entity-input';
-import { mapApiSoupItemToEntity } from '../soup/transform-utils';
+import { graphqlSoupEntity } from '../soup/graphql/soup-entity';
 import { registerChannelNotificationRefresh } from './register-notification-refresh';
 
 /**
@@ -120,7 +117,11 @@ export function createChannelDetailQuery(
     }
     return value
       ? {
-          entities: mapGraphqlSoupPage(value).items.map(mapApiSoupItemToEntity),
+          // Every row the page returns, as the REST page mapping kept them.
+          entities: value.user.soup.items.flatMap((record) => {
+            const entity = graphqlSoupEntity(record, { includeHidden: true });
+            return entity ? [entity] : [];
+          }),
         }
       : undefined;
   });

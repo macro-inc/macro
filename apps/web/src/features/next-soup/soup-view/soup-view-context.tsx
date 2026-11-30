@@ -60,11 +60,13 @@ import { dateBucket } from '@app/features/next-soup/soup-view/group-by-date';
 import { INBOX_FILTER_ENTRY_KEY } from '@app/features/next-soup/soup-view/inbox-filter-controllers';
 import { SORT_CONFIGS } from '@app/features/next-soup/soup-view/sort-options';
 import {
+  createSoupViewEntityFilter,
   createSoupViewItemFilter,
   emailImportanceInsertFilter,
   entityMatchesReadFilter,
   type ReadFilter,
   type SoupViewItemFilterSnapshot,
+  type SoupViewMembership,
 } from '@app/features/next-soup/soup-view/soup-view-item-filter';
 import { useSoupFilterPersistence } from '@app/features/next-soup/use-soup-filter-persistence';
 import { deduplicateEntities } from '@app/features/next-soup/utils';
@@ -107,7 +109,6 @@ import type { SoupParams } from '@queries/soup/items';
 import { useSoupAstItemsQuery } from '@queries/soup/items';
 import { soupKeys } from '@queries/soup/keys';
 import { useIsTeamAdmin } from '@queries/team/teams';
-import type { SoupApiItem } from '@service-storage/generated/schemas';
 import { createLazyMemo } from '@solid-primitives/memo';
 import { makePersisted } from '@solid-primitives/storage';
 import {
@@ -177,13 +178,13 @@ type SoupViewInitializeOptions = {
   additionalEntities?: Accessor<EntityData[]>;
   /**
    * Extra gate applied to optimistic/websocket cache inserts on top of the
-   * active filters. The soup view's `itemFilter` reflects the active filters
+   * active filters. The soup view's filters reflect the active filters
    * (tab/search/tag), not the base query's scope, so a scoped view (e.g. a
    * folder's contents) passes this to reject inserts that fall outside its
    * scope — otherwise an entity created or opened elsewhere flashes into the
    * list until the server refetch corrects it.
    */
-  itemMembershipFilter?: (item: SoupApiItem) => boolean;
+  membership?: SoupViewMembership;
 };
 
 export type { ReadFilter };
@@ -369,7 +370,7 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     preferInitialFilters: props.preferInitialFilters,
     disableLocalSearch: props.disableLocalSearch,
     additionalEntities: props.additionalEntities,
-    itemMembershipFilter: props.itemMembershipFilter,
+    membership: props.membership,
     sortMethod: props.sortMethod,
     persistFilters: props.persistFilters,
   });
@@ -1071,7 +1072,7 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     userId: userId(),
     tagOptionIds: activeTagOptionIds(),
     tagFilterMode: activeTagFilterMode(),
-    membershipFilter: config().itemMembershipFilter,
+    membership: config().membership,
     testPredicates: soup.predicates.test,
     filterContext: getFilterContext(),
     readFilter: readFilter(),
@@ -1370,15 +1371,23 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     }
   );
 
+  // Group readers test every row against this filter: rebuild it only when
+  // the view's filter state changes, not on every query option read.
+  const groupEntityFilter = createMemo(() =>
+    createSoupViewEntityFilter(itemFilterSnapshot(activeListView()))
+  );
+
   const groupQueries = createGroupedSoupQueries({
     groupedPaging: () => itemsQuery.groupedPaging,
     initialPage: createMemo(() => {
       if (itemsSource().isPlaceholderData()) return;
 
-      const groups = itemsSource().data()?.groups;
-      const items = itemsSource().data()?.itemsById;
-      if (!groups || !items) return;
-      return { groups, items, cachedMail: itemsSource().data()?.cachedMail };
+      const data = itemsSource().data();
+      const groups = data?.groups;
+      const items = data?.itemsById;
+      const entitiesById = data?.entitiesById;
+      if (!groups || !(items || entitiesById)) return;
+      return { groups, items, entitiesById, cachedMail: data?.cachedMail };
     }),
     groupByField: serverGroupByField,
     soupParams,
@@ -1393,6 +1402,7 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
           itemFilter: createSoupViewItemFilter(itemFilterSnapshot(view)),
           insertFilter: emailImportanceInsertFilter(emailImportance),
         },
+        entityFilter: groupEntityFilter(),
       };
     },
   });

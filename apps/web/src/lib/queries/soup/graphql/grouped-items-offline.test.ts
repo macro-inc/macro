@@ -22,14 +22,16 @@ vi.mock('@queries/client', async () => {
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupCacheHost: () => undefined,
   getGraphqlSoupClient: mocks.client,
-  mapGraphqlSoupItem: (item: unknown) => item,
+}));
+vi.mock('./soup-entity', () => ({
+  graphqlSoupEntity: (record: unknown) => record,
+  graphqlSoupRecordHasRow: () => true,
+  graphqlSoupRecordListed: () => true,
+  graphqlSoupRecordProperties: () => undefined,
 }));
 vi.mock('./items', () => ({ createGraphqlSoupAstItemsQuery: mocks.local }));
 vi.mock('./active-queries', () => ({
   registerGraphqlSoupRevalidations: () => () => {},
-}));
-vi.mock('../transform-utils', () => ({
-  mapSoupPageToEntityList: (page: { items: unknown[] }) => page.items,
 }));
 vi.mock('../grouped/api', () => ({
   makeGroupComparator: () => () => 0,
