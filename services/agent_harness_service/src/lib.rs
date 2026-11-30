@@ -150,13 +150,19 @@ use cursor_api_key::cipher::{AwsKmsCiphertexts, KmsCursorApiKeyCipher};
 use cursor_cloud_agents::api::cursor_api_base_url;
 use entity_registry::OwnerGrantPolicy;
 use entity_registry_db_utils::OwnedEntityRegistrar;
+use foreign_entity::domain::service::ForeignEntityServiceImpl;
+use foreign_entity::outbound::pg_foreign_entity_repo::PgForeignEntityRepo;
 use github::domain::service::{
     InstallationTokenConfig, InstallationTokenService, ReachableRepositoriesService,
 };
+use github::outbound::connection_gateway_realtime::ConnectionGatewayGithubRealtime;
 use github::outbound::github_sync_client::GithubSyncClientImpl;
 use github::outbound::pg_github_sync_repo::PgGithubSyncRepo;
 use github::outbound::pull_request_diff::GithubPullRequestDiffClient;
-use github_pull_requests::domain::service::GithubPullRequestChangesetStore;
+use github_pull_requests::broker::BrokerGithubPullRequestPublisher;
+use github_pull_requests::domain::service::{
+    GithubPullRequestChangesetStore, GithubPullRequestServiceImpl,
+};
 use github_pull_requests::outbound::pg_github_pull_request_repo::PgGithubPullRequestRepo;
 use github_pull_requests::outbound::s3_patch_store::S3GithubPullRequestPatchStore;
 use harness_bindings::{PgHarnessBindings, PgHarnessPresence, RUNTIME_CONNECTION_RENEW_EVERY};
@@ -976,9 +982,20 @@ pub async fn run() -> anyhow::Result<()> {
             session_repo.clone(),
             task_directory,
             agent_harness::outbound::session_tasks::GithubTaskPullRequestLinker::new(
-                github::domain::service::PullRequestTaskLinkService::new(PgGithubSyncRepo::new(
-                    pool.clone(),
-                )),
+                github::domain::service::PullRequestTaskLinkService::new(
+                    InstallationTokenConfig {
+                        client_id: config.github_sync_app_client_id.clone(),
+                        private_key_pem: config.github_sync_app_pem_secret_key.as_ref().to_owned(),
+                    },
+                    PgGithubSyncRepo::new(pool.clone()),
+                    GithubSyncClientImpl::default(),
+                    GithubPullRequestServiceImpl::new(
+                        ForeignEntityServiceImpl::new(PgForeignEntityRepo::new(pool.clone())),
+                        PgGithubPullRequestRepo::new(pool.clone()),
+                    )
+                    .with_event_publisher(BrokerGithubPullRequestPublisher(broker.clone())),
+                    ConnectionGatewayGithubRealtime::new((*connection_gateway).clone()),
+                ),
             ),
             session_metadata_realtime.clone(),
             macro_service_urls::AppServiceUrl::new()?.as_ref(),
