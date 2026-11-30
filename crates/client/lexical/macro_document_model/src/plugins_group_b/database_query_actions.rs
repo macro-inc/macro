@@ -41,7 +41,7 @@ pub(super) fn decode(name: &str, json: &str, generation: u32) -> Result<Option<C
     }
     if name == SAVE.name() {
         let input: SaveInput = serde_json::from_str(json)?;
-        let data = crate::nodes::parse_database_query_data(&input.data)
+        let data = crate::nodes::validate_database_query_data(&input.data)
             .ok_or(Error::Invariant("database query save data"))?;
         return Ok(Some(Command::Extension(ExtensionCommand::new(
             &SAVE,

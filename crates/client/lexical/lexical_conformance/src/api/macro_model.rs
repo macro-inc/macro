@@ -332,6 +332,7 @@ pub(crate) fn call(
         )),
         "parseDatabaseQueryChart" => optional(parse_database_query_chart(first)),
         "parseDatabaseQueryData" => optional(parse_database_query_data(first)),
+        "validateDatabaseQueryData" => optional(validate_database_query_data(first)),
         "parseDatabaseQueryJson" => optional(parse_database_query_json(text()?)),
         "databaseQueryMarkdown" => Ok(json!(database_query_markdown(first)?)),
         "isReplyTargetData" => Ok(json!(is_reply_target_data(first))),

@@ -30,7 +30,7 @@ pub(super) fn import_node<T: ImportPolicy>(
             json.insert("awaitId".into(), crate::nanoid(tx, 21)?.into());
         }
         "database-query" => {
-            if parse_database_query_data(&Value::Object(json.clone())).is_none() {
+            if validate_database_query_data(&Value::Object(json.clone())).is_none() {
                 let node = tx.create(UnknownMentionNode {
                     name: Maybe::Value("Unavailable database question".into()),
                 })?;
@@ -143,7 +143,7 @@ pub(super) fn own_json(ty: &str, source: &SerializedNode) -> crate::ModelResult<
         }
         "custom-code" => null_default(&mut json, "previewEnabled", false.into()),
         "database-query" => {
-            let value = parse_database_query_data(&Value::Object(source.clone()))
+            let value = validate_database_query_data(&Value::Object(source.clone()))
                 .ok_or(Error::Invariant("Invalid database query"))?;
             json = serde_json::to_value(value)?
                 .as_object()
@@ -168,9 +168,7 @@ pub(super) fn own_json(ty: &str, source: &SerializedNode) -> crate::ModelResult<
             falsy_default(&mut json, "blockParams", Value::Object(Map::new()));
         }
         "equation" => {
-            if source.get("equation").is_none() {
-                json.insert("equation".into(), "".into());
-            }
+            null_default(&mut json, "equation", "".into());
             null_default(&mut json, "inline", false.into());
         }
         "image" | "video" => {

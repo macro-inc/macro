@@ -149,8 +149,9 @@ pub fn decode_html_entities(text: &str) -> String {
     }
     output
 }
-/// Validate database source fields, decode entities and normalize absent optional values.
-pub fn parse_database_query_data(value: &Value) -> Option<DatabaseQueryData> {
+/// Validate database source fields and normalize absent optional values, keeping
+/// title and prompt text literal, as saved node JSON is read.
+pub fn validate_database_query_data(value: &Value) -> Option<DatabaseQueryData> {
     let object = value.as_object()?;
     for name in ["databaseId", "tableId"] {
         if object.get(name).is_some_and(|v| !v.is_string()) {
@@ -179,12 +180,18 @@ pub fn parse_database_query_data(value: &Value) -> Option<DatabaseQueryData> {
     Some(DatabaseQueryData {
         database_id: data.database_id.filter(|s| !s.is_empty()),
         table_id: data.table_id.filter(|s| !s.is_empty()),
-        title: data
-            .title
-            .filter(|s| !s.is_empty())
-            .map(|s| decode_html_entities(&s)),
-        prompt: decode_html_entities(&data.prompt),
+        title: data.title.filter(|s| !s.is_empty()),
         chart,
+        ..data
+    })
+}
+/// Validate query data a model wrote, decoding the HTML entities models put in
+/// titles and prompts as they do in prose.
+pub fn parse_database_query_data(value: &Value) -> Option<DatabaseQueryData> {
+    let data = validate_database_query_data(value)?;
+    Some(DatabaseQueryData {
+        title: data.title.as_deref().map(decode_html_entities),
+        prompt: decode_html_entities(&data.prompt),
         ..data
     })
 }
