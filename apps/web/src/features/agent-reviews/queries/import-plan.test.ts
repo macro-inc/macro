@@ -209,3 +209,23 @@ it('decodes HubSpot pipelines, companies, contacts and deals', () => {
     ['d', 'deal'],
   ]);
 });
+
+it('decodes ClickUp tasks and its four group kinds as projects', () => {
+  const decoded = decodePlanEntries(
+    [
+      { ...row, id: 't', source: 'clickup', kind: 'clickup_task' },
+      { ...row, id: 'w', source: 'clickup', kind: 'clickup_workspace' },
+      { ...row, id: 's', source: 'clickup', kind: 'clickup_space' },
+      { ...row, id: 'f', source: 'clickup', kind: 'clickup_folder' },
+      { ...row, id: 'l', source: 'clickup', kind: 'clickup_list' },
+    ],
+    'review'
+  );
+  expect(decoded.map(({ id, kind }) => ({ id, kind }))).toEqual([
+    { id: 't', kind: 'task' },
+    { id: 'w', kind: 'project' },
+    { id: 's', kind: 'project' },
+    { id: 'f', kind: 'project' },
+    { id: 'l', kind: 'project' },
+  ]);
+});

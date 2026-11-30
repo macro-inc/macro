@@ -75,12 +75,17 @@ export function agentImportHandoff(
 ): AgentImportHandoff {
   if (provider.ledger === 'notion') return NOTION_WORKSPACE_HANDOFF;
   if (provider.ledger === 'hubspot') return HUBSPOT_HANDOFF;
-  if (provider.ledger === 'linear' || provider.ledger === 'jira') {
+  const trackerTool = match(provider.ledger)
+    .with('linear', () => 'ImportFromLinear')
+    .with('jira', () => 'ImportFromJira')
+    .with('clickup', () => 'ImportFromClickup')
+    .otherwise(() => null);
+  if (trackerTool) {
     return {
       input: `Import my ${provider.name} workspace into Macro.`,
       instructions: [
         `The user started this from Macro's import dialog and has just connected ${provider.name}.`,
-        `Use ImportFrom${provider.name} to plan their workspace, ask who should see it if required, and present the import review right away.`,
+        `Use ${trackerTool} to plan their workspace, ask who should see it if required, and present the import review right away.`,
         `Never recreate plan items with other tools, and never edit or delete anything in ${provider.name}.`,
       ].join(' '),
     };

@@ -56,7 +56,9 @@ export function decodePlanEntries(
   );
   return entities.flatMap((entity): ImportPlanEntry[] => {
     if (
-      !['notion', 'linear', 'jira', 'hubspot'].includes(entity.source) ||
+      !['notion', 'linear', 'jira', 'hubspot', 'clickup'].includes(
+        entity.source
+      ) ||
       entity.review_id !== reviewId
     )
       return [];
@@ -77,11 +79,15 @@ export function decodePlanEntries(
         parentId: entity.parent_id ?? null,
         kind: match(entity.kind)
           .with('data_source', () => 'database' as const)
-          .with('issue', 'jira_issue', () => 'task' as const)
+          .with('issue', 'jira_issue', 'clickup_task', () => 'task' as const)
           .with(
             'project',
             'jira_project',
             'jira_epic',
+            'clickup_workspace',
+            'clickup_space',
+            'clickup_folder',
+            'clickup_list',
             () => 'project' as const
           )
           .with('hubspot_pipeline', () => 'pipeline' as const)
