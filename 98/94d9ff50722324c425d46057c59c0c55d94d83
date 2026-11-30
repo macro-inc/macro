@@ -1,0 +1,55 @@
+crates/agent_inmem/src/outbound/manager/test.rs
+  s_95009923e76bdb::t_007d91de42761c 68-69,184,969-970,999-1000,1723-1724,1864-1865
+rules/ast-grep/rust-agent-session-funding-admits.yml
+  s_95009923e76bdb::t_6676e837b0f197 14-16
+crates/agent_inmem/src/outbound/manager.rs
+  s_95009923e76bdb::t_e20a2a81da0f0a 104,116
+crates/agent_inmem/src/domain/admission/test.rs
+  s_95009923e76bdb::t_3c4608810c1c46 42
+rules/ast-grep/rust-agent-session-runtimes-hold-no-admission.yml
+  s_95009923e76bdb::t_6676e837b0f197 4,11-13,15-16,19-20
+crates/agent_harness/src/domain/service/test/presentation.rs
+  s_95009923e76bdb::t_ecd223c782633f 84-85
+crates/agent_harness/src/domain/service/test.rs
+  s_95009923e76bdb::t_ecd223c782633f 85-92,617-618,702-703,3381-3382,3962-3963,4016-4017
+crates/agent_inmem/src/testing.rs
+  s_95009923e76bdb::t_3c4608810c1c46 27-34,38
+rules/ast-grep-tests/rust-session-funding-built-by-hosts-test.yml
+  s_95009923e76bdb::t_6676e837b0f197 1-11
+crates/agent_harness/src/domain/service/test/external_replies.rs
+  s_95009923e76bdb::t_ecd223c782633f 522
+crates/agent_harness/src/domain/service/test/quota.rs
+  s_95009923e76bdb::t_ecd223c782633f 853-854
+crates/agent_harness/src/domain/service/test/reattach.rs
+  s_95009923e76bdb::t_ecd223c782633f 322-323
+crates/agent_inmem/src/outbound/manager/test/summary.rs
+  s_95009923e76bdb::t_3c2a6da10b6c30 153-154
+crates/agent_harness/src/domain/service.rs
+  s_95009923e76bdb::t_e20a2a81da0f0a 372,670-672
+crates/agent_api_keys/src/domain/funding.rs
+  s_95009923e76bdb::t_e20a2a81da0f0a 15,28-31,46-55,123-124,130-135
+  s_95009923e76bdb::t_ae1bed9930e34f 136-137
+rules/ast-grep/rust-session-funding-built-by-hosts.yml
+  s_95009923e76bdb::t_6676e837b0f197 1-20
+  s_95009923e76bdb::t_0ece99e2a546dc 21-24
+crates/agent_api_keys/AGENTS.md
+  s_95009923e76bdb::t_119f6770eefd22 48-49,57-61
+crates/agent_api_keys/src/domain/service/test.rs
+  s_95009923e76bdb::t_a659bf8cb53482 235-252
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9894d9ff50722324c425d46057c59c0c55d94d83",
+  "prompts": {},
+  "sessions": {
+    "s_95009923e76bdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6829df14-ccca-4331-ac4a-7487be79f327",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
