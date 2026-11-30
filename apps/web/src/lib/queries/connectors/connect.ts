@@ -72,6 +72,12 @@ const CONFIRM_ATTEMPTS = 5;
 const RESUBSCRIBE_DELAY_MS = 3000;
 /** The longest wait between attempts to open a results stream that errors. */
 const RESUBSCRIBE_MAX_DELAY_MS = 60 * 1000;
+/**
+ * How long after the window returns to the front it asks the server. A
+ * consent tab that closes itself hands focus back as its result is on its
+ * way; the pushed result should settle first, since a check records again.
+ */
+const FOCUS_CHECK_GRACE_MS = 3000;
 
 const USER_INFO_HASH = hashKey(authKeys.userInfo.queryKey);
 
@@ -198,9 +204,9 @@ async function followStep(
  * Nothing here asks the server on a timer. A result may be missed while the
  * stream is down, and an app overlaid on another may report under a different
  * key, so the server is asked once (`checkOnce`) when the stream comes back,
- * when the window returns to the foreground (the native apps come back from
- * the system browser that way, as does a tab when its consent tab closes),
- * and when another key reports connected.
+ * when another key reports connected, and a moment after the window returns
+ * to the foreground (the native apps come back from the system browser that
+ * way, as does a tab when its consent tab closes) unless a result came first.
  *
  * The consent tab is never read for the outcome: only the server's result or
  * its answer to a check settles the connect. Once settled, `finishTab` retires
@@ -334,8 +340,15 @@ async function awaitConnectResult(
         stopStream = unsubscribe;
       };
 
+      // One pending check at most; a newer return to the front restarts it.
+      let focusCheck: ReturnType<typeof setTimeout> | undefined;
+      cleanups.push(() => clearTimeout(focusCheck));
+      const onFocus = () => {
+        clearTimeout(focusCheck);
+        focusCheck = setTimeout(check, FOCUS_CHECK_GRACE_MS);
+      };
       const onVisibility = () => {
-        if (document.visibilityState === 'visible') check();
+        if (document.visibilityState === 'visible') onFocus();
       };
 
       openStream();
@@ -346,10 +359,10 @@ async function awaitConnectResult(
           if (event.query.queryHash === USER_INFO_HASH) closeIfSignedOut();
         })
       );
-      window.addEventListener('focus', check);
+      window.addEventListener('focus', onFocus);
       document.addEventListener('visibilitychange', onVisibility);
       cleanups.push(() => {
-        window.removeEventListener('focus', check);
+        window.removeEventListener('focus', onFocus);
         document.removeEventListener('visibilitychange', onVisibility);
       });
       const deadline = setTimeout(() => {

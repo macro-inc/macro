@@ -382,13 +382,33 @@ describe('hearing how a page connect finished', () => {
     expect(await pending).toBe('closed');
   });
 
-  it('asks the server when the window comes back to the front', async () => {
+  it('asks the server a moment after the window comes back to the front', async () => {
     // The native apps return from the system browser this way.
     mocks.complete.mockResolvedValue(connector('app/linear'));
     const { pending } = await openPage();
     window.dispatchEvent(new Event('focus'));
+    await vi.advanceTimersByTimeAsync(2_999);
+    expect(mocks.complete).not.toHaveBeenCalled();
+    // A newer return to the front restarts the wait, still one check.
+    window.dispatchEvent(new Event('focus'));
+    await vi.advanceTimersByTimeAsync(2_999);
+    expect(mocks.complete).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
     expect(await pending).toBe('connected');
     expect(mocks.complete).toHaveBeenCalledOnce();
+    expectCleanedUp();
+  });
+
+  it('lets a result pushed just after the window returns settle without asking', async () => {
+    // A consent tab that closes itself hands focus back as its result comes.
+    mocks.fetchList.mockResolvedValue([connectorRow('app/linear')]);
+    const { pending } = await openPage();
+    window.dispatchEvent(new Event('focus'));
+    await vi.advanceTimersByTimeAsync(1_000);
+    send('app/linear', 'CONNECTED');
+    expect(await pending).toBe('connected');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(mocks.complete).not.toHaveBeenCalled();
     expectCleanedUp();
   });
 
@@ -399,6 +419,7 @@ describe('hearing how a page connect finished', () => {
       .spyOn(document, 'visibilityState', 'get')
       .mockReturnValue('visible');
     document.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(3_000);
     expect(await pending).toBe('connected');
     visibility.mockRestore();
   });
@@ -406,12 +427,13 @@ describe('hearing how a page connect finished', () => {
   it('stops when the consent tab was closed without connecting', async () => {
     const { pending } = await openPage();
     window.dispatchEvent(new Event('focus'));
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(3_000);
     // Still open: keep waiting.
     expect(mocks.complete).toHaveBeenCalledOnce();
 
     tab.closed = true;
     window.dispatchEvent(new Event('focus'));
+    await vi.advanceTimersByTimeAsync(3_000);
     expect(await pending).toBe('closed');
     // A closed tab is left alone.
     expect(tab.location.href).toBe('');
@@ -457,6 +479,7 @@ describe('hearing how a page connect finished', () => {
     expectCleanedUp();
     // Nothing is heard once it ends.
     window.dispatchEvent(new Event('focus'));
+    await vi.advanceTimersByTimeAsync(3_000);
     expect(mocks.complete).not.toHaveBeenCalled();
   });
 
