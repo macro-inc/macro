@@ -27,6 +27,7 @@ let
       comparator = ">=";
       critical = 85;
       warning = 70;
+      noData = "KeepLast";
     }
     // attrs;
 in

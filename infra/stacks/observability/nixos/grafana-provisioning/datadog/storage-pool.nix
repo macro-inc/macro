@@ -2,13 +2,15 @@
 { q, appMetrics, ... }:
 let
   # Waits recorded in the last minute, per series: the cumulative reading
-  # less the one a minute before (all of it for a series that is newer).
+  # less the one a minute before, or all of it for a series that is newer or
+  # restarted from 0 since (as search-freshness.nix's `counted`, and not
+  # `increase()` for the same reason).
   minute =
     suffix:
     let
       series = ''db_client_connection_wait_time_seconds_${suffix}{deployment_environment="prod", job="cloud-storage-service"}'';
     in
-    "(${series} - (${series} offset 1m or ${series} * 0))";
+    "((${series} - ${series} offset 1m) >= 0 or ${series})";
   pool = "db_client_connection_pool_name";
   # Each minute's longest wait per pool, as the upper bound of its highest
   # bucket; a minute without one is 0, as Datadog's `default_zero`.

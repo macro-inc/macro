@@ -37,7 +37,7 @@ let
   latency =
     quantile:
     q.prometheus "histogram_quantile(${quantile}, sum(increase(traces_spanmetrics_latency{${served graphql}}[30m])))";
-  spans = "The span metrics have an `endpoint` from https://github.com/macro-inc/macro/pull/12451 on, and prod spans don't reach the cluster yet (the services' Rust entrypoint sends their traces to Grafana in dev only), so no data until both.";
+  spans = "The span metrics break a service's spans down by `endpoint` (https://github.com/macro-inc/macro/pull/12451). Prod spans don't reach the cluster yet (the services' Rust entrypoint sends their traces to Grafana in dev only), so no data until they do.";
   # The four per-operation monitors read Datadog's resource for the
   # `graphql.execute` span, its `resource.name` attribute.
   perOperation =
@@ -50,7 +50,7 @@ let
       inherit monitor datadogId name;
       route = "notify";
       status = "not-ported";
-      reason = "Datadog groups the `graphql.execute` span by its resource, the `resource.name` cloud-storage-service sets on it (`graphql.<type>.<operationName>`, unauthenticated callers as `graphql.<type>.unauthenticated`). The span metrics name an internal span by its span name, so every operation is one series, `graphql.execute`. Porting needs the trace sampler to name an internal span's operation by its `resource.name` when it has one.";
+      reason = "Datadog groups the `graphql.execute` span by its resource, the `resource.name` cloud-storage-service sets on it (`graphql.<type>.<operationName>`, unauthenticated callers as `graphql.<type>.unauthenticated`). The span metrics count an internal span by its span name (the `endpoint` of `traces_operations_*`), so every operation is one series, `graphql.execute`. Porting needs the trace sampler's `operation` (`infra/k8s/observability/cluster/modules/sampler/dimensions.nix`) to take a span's `resource.name` when it has one.";
     };
 in
 {

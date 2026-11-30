@@ -52,6 +52,7 @@ in
       window = 300;
       comparator = ">";
       critical = 1;
+      noData = "KeepLast";
       translation = "Used over high-watermark memory per host, averaged over 5 minutes at one-minute steps, from the gauges agent-harness-service reports per host (`host` is the gauges' own attribute). ${appMetrics}";
     })
     (monitor {
@@ -82,6 +83,7 @@ in
       comparator = ">";
       critical = 2;
       warning = 1;
+      noData = "KeepLast";
       translation = "Restores from a golden image or a hibernation snapshot that succeeded, per host and source: each minute's p95 duration in seconds (Datadog divides its nanoseconds by 1e9), averaged over the minutes of the last 10 that had one. The derived metric reads the host agent's `firecracker_host.launch` spans, which reach the cluster's traces only once the host sends them there; no data until then. A p95 here is within a histogram bucket, Datadog's within 1%.";
     })
   ]

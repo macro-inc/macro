@@ -52,6 +52,7 @@ in
       window = 600;
       comparator = ">=";
       critical = 1;
+      noData = "KeepLast";
       translation = "Per syncing mailbox, each minute's oldest waiting message over 5 minutes old (capped at 1) less whether it imported any in the last 5 minutes (capped at 1), at its lowest over the minutes of the last 10 that have a reading: 1 means every reading had a message waiting over 5 minutes and nothing imported.${noProd}";
       comparison = "Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog. ${devAgrees}";
     })
@@ -68,6 +69,7 @@ in
       comparator = ">";
       critical = 1800;
       warning = 900;
+      noData = "KeepLast";
       translation = "Per mailbox, the longest a parked message still waits, at its highest of the last 5 minutes' readings.${noProd}";
       comparison = "Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog. ${devAgrees}";
     })

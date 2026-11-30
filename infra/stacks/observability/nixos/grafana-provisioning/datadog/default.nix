@@ -447,7 +447,38 @@ let
           "2 * (${condition monitor severity})";
       held =
         if monitor ? known then "(${monitor.known}) * (${fired}) + 1 - (${monitor.known})" else fired;
+      # An option the builder doesn't read would otherwise drop silently.
+      unknown = builtins.attrNames (
+        removeAttrs monitor [
+          "monitor"
+          "datadogId"
+          "route"
+          "name"
+          "environment"
+          "service"
+          "inputs"
+          "value"
+          "comparator"
+          "critical"
+          "warning"
+          "window"
+          "delay"
+          "translation"
+          "comparison"
+          "part"
+          "interval"
+          "tagLabels"
+          "noData"
+          "recovery"
+          "known"
+          "resolve"
+          "status"
+        ]
+      );
     in
+    assert lib.assertMsg (
+      unknown == [ ]
+    ) "${monitor.monitor}: the builder has no option ${lib.concatStringsSep ", " unknown}";
     assert lib.assertMsg (
       !(monitor ? recovery && monitor ? warning)
     ) "${monitor.monitor}: a recovery value takes a critical threshold only";
@@ -467,13 +498,16 @@ let
       # health shows in Grafana, and the comparison with Datadog catches it.
       execErrState = "KeepLast";
       isPaused = false;
-      labels = {
+      # A rule label overrides the series label of the same name, and
+      # Grafana tells alert instances apart by their merged labels, so a
+      # label the series carry (a `tagLabels` value) is left to them.
+      labels = removeAttrs {
         shadow = "datadog";
         datadog_monitor = monitor.monitor;
         datadog_route = monitor.route;
         inherit severity;
         inherit (monitor) environment service;
-      };
+      } (lib.attrValues (monitor.tagLabels or { }));
       annotations = {
         # A tag is the label of the same name unless `tagLabels` names the
         # series label it became (`Series`, `DBInstanceIdentifier`).

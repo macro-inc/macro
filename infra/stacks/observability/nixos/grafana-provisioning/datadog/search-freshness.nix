@@ -21,9 +21,11 @@ let
       statistic = "Maximum";
     };
   # Events counted by a cumulative counter in `range`: the newest reading
-  # less the one `range` before, or all of it for a series that is newer
-  # (a task's first event creates its series).
-  counted = selector: range: "(${selector} - (${selector} offset ${range} or ${selector} * 0))";
+  # less the one `range` before, or all of the newest for a series that is
+  # newer (a task's first event creates its series) or restarted from 0 since.
+  # Not `increase()`, which extrapolates to the range and drops the events
+  # up to a series' first reading, so it reads 0 for a task's first events.
+  counted = selector: range: "((${selector} - ${selector} offset ${range}) >= 0 or ${selector})";
   dropped = ''search_index_dropped_events_total{deployment_environment="prod"}'';
   failedItems = ''search_index_failed_bulk_items_total{deployment_environment="prod"}'';
   resets = ''kafka_consumer_offset_resets_total{deployment_environment="prod", job=~"search[-_]processing.*"}'';
@@ -81,7 +83,7 @@ in
       critical = 60;
       warning = 30;
       noData = "KeepLast";
-      translation = "The live lane's oldest pending record, its per-minute maximum over tasks, at its lowest over 5 minutes. ${laneOnly} `entity_type`, so one rule covers every live topic: it fires when Datadog's worst entity type would, as one alert.";
+      translation = "The live lane's oldest pending record, its per-minute maximum over tasks, at its lowest over 5 minutes. ${laneOnly} `entity_type`, so one rule covers every live topic, as one alert. Its lowest of the per-minute worst is at least each entity type's lowest, so it fires whenever Datadog's rule would for an entity type; it also fires when no one entity type stays behind for the 5 minutes but some entity type is behind each minute, which Datadog's doesn't.";
     })
     (monitor {
       monitor = "search-email-backlog";

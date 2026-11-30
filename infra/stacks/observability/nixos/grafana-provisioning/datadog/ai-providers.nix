@@ -23,8 +23,10 @@ let
       environment = "prod";
       service = "agent-harness-service";
       # Five-minute steps over a month: its own group, evaluated every five
-      # minutes.
+      # minutes. The query reads its month itself; the window only ends it
+      # at the evaluation.
       interval = "5m";
+      window = 300;
       inputs = [
         {
           id = "usd";

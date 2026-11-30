@@ -92,6 +92,7 @@ in
       window = 900;
       comparator = ">";
       critical = 75;
+      noData = "KeepLast";
       translation = "The service container's memory as a percentage of its own, at its highest over 15 minutes, per task (`Series` is the task id, the end of Datadog's `task_arn`). Container Insights' `ContainerMemoryUtilized` is memory in use without the page cache, where Datadog reads RSS: on 2026-11-30 the two tasks read 23.7% and 17.9% here against Datadog's 24.9% and 17.0%. Every family of the service matches, so a deploy keeps its tasks covered.";
       comparison = "Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog. Its query on Datadog, 2026-11-30 06:20 to 06:45 UTC, peaked at 24.9%: far from 75 in both.";
     })
