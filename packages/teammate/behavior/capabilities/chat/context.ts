@@ -106,8 +106,8 @@ export const chatContext = (
     }),
     // Read on every judgment, so the agent's tuning of the screen takes
     // effect without a restart. A file that is missing or no longer holds a
-    // screen throws, and the message falls back to "is the agent in this
-    // thread".
+    // screen throws; judge then falls back to "is the agent in this thread",
+    // and DMs and mentions never read it.
     relevanceScreen: async (): Promise<Screen> => {
       const text = await disk.read(screenPath);
       if (text === undefined) throw new Error(`no screen at ${screenPath}`);

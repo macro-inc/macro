@@ -37,12 +37,14 @@ fails isn't run.
   credentials, browser (a running Chromium's tab over CDP), Macro chat, failures, time,
   greeting (a new agent's first hello to its owner, from the agent's own prompt file)).
 - Not here: any particular agent's prompts, memory or product logic →
-  the agent's own repository, started from `../starter-agent`.
+  the agent's own repository, started from `../starter-agent`, running the
+  teammate package (`../teammate`).
 
 ## Boundaries
 
 - Depends on: `@macro-inc/sdk`, the Claude Agent SDK, TypeScript.
-- Used by: agents rendered from `../starter-agent` by `crates/agent_git`. In
+- Used by: `../teammate`, which agents rendered from `../starter-agent` by
+  `crates/agent_git` run. In
   the monorepo it resolves as the workspace package `@macro-inc/muppet`; an
   agent's image places it at `node_modules/@macro-inc/muppet` (TS source, no
   build).

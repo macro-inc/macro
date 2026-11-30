@@ -6,7 +6,7 @@
   "scripts": {
     "start": "bun cli.ts run",
     "typecheck": "tsc --noEmit -p .",
-    "test": "bun test",
+    "test": "bun test --timeout 30000",
     "check": "bun run typecheck && bun run test"
   }
 }

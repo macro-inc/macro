@@ -136,7 +136,8 @@ export const judge = async (
     readonly name: string;
     /** The conversation's recent messages, before this one. */
     readonly history: readonly Entry[];
-    readonly screen: Screen;
+    /** The screen, read only for a message that isn't a DM or a mention: one that can't be read counts as a failed screen. */
+    readonly screen: () => Promise<Screen>;
     readonly decide: (
       input: unknown,
       questions: Screen['questions']
@@ -158,6 +159,17 @@ export const judge = async (
       p: addressed,
       by: mentioned ? 'mention' : 'dm',
     };
+  const screenFailed = (): Verdict => {
+    const fallback = { fallback: 1 };
+    return inThread(history, me, entry.thread ?? entry.root)
+      ? { kind: 'relevant', mentioned, p: fallback, by: 'screen_failed' }
+      : { kind: 'irrelevant', p: fallback, by: 'screen_failed' };
+  };
+  const loaded = await screen().catch(async (error: unknown) => {
+    await failed(error);
+    return undefined;
+  });
+  if (loaded === undefined) return screenFailed();
   const ask = (recent: readonly Entry[]) =>
     decide(
       {
@@ -166,19 +178,14 @@ export const judge = async (
         recent_messages: recent,
         new_message: entry,
       },
-      screen.questions
+      loaded.questions
     );
   const p = await ask(history).catch(async (error: unknown) => {
     await failed(error);
     return ask(history.slice(-2)).catch(() => undefined);
   });
-  if (p === undefined) {
-    const fallback = { fallback: 1 };
-    return inThread(history, me, entry.thread ?? entry.root)
-      ? { kind: 'relevant', mentioned, p: fallback, by: 'screen_failed' }
-      : { kind: 'irrelevant', p: fallback, by: 'screen_failed' };
-  }
-  return isRelevant(p, screen)
+  if (p === undefined) return screenFailed();
+  return isRelevant(p, loaded)
     ? { kind: 'relevant', mentioned, p, by: 'screen' }
     : { kind: 'irrelevant', p, by: 'screen' };
 };

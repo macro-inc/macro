@@ -59,7 +59,7 @@ export const listen = async (
       me: await chat.me(),
       name: config.identity.name,
       history: recent,
-      screen: await relevanceScreen(),
+      screen: relevanceScreen,
       decide: chat.decide,
       failed: (error) => {
         span.set('chat.screen.retried', true);

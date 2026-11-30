@@ -48,7 +48,7 @@ const facts = (
   me,
   name: 'Pip',
   history,
-  screen,
+  screen: async () => screen,
   decide,
   failed: async () => undefined,
 });
@@ -86,6 +86,29 @@ test('a mention always reaches the agent: recorded, or only in the text', async 
     facts(never)
   );
   expect(tagged).toMatchObject({ kind: 'relevant', mentioned: true });
+});
+
+test('a screen the agent broke never costs a DM, and other messages fall back to the thread', async () => {
+  const failures: unknown[] = [];
+  const broken = {
+    ...facts(never),
+    screen: async () => {
+      throw new Error('threshold: too big');
+    },
+    failed: async (error: unknown) => {
+      failures.push(error);
+    },
+  };
+  expect(await judge(incoming({ dm: true }), broken)).toMatchObject({
+    kind: 'relevant',
+    by: 'dm',
+  });
+  expect(failures).toEqual([]);
+  expect(await judge(incoming({ text: 'hi all' }), broken)).toMatchObject({
+    kind: 'irrelevant',
+    by: 'screen_failed',
+  });
+  expect(String(failures[0])).toContain('threshold: too big');
 });
 
 test('a mention of someone else goes to the screen', async () => {
