@@ -207,6 +207,20 @@ those. Token counts, models, operations, outcomes, `error.type` and the
 `macro.genai.*` sizes stay. A new attribute that carries content belongs in its
 `ai_content` statements.
 
+It also replaces every email address with its SHA-256 (`emails`): in resource,
+scope, log, span, span event and metric datapoint attributes, log bodies, and
+scope, span and event names and status messages. User IDs are
+`macro|<address>`, so they become `macro|<hash>`; a user's logs and traces are
+found by hashing their address as written (`%40` for `@` hashes differently).
+The web app's `presence.user_ids` list becomes its JSON text. Any other map
+with an address in a nested list or map is flattened into `key.0`, `key.1.x`
+keys, every nested value of it; past Loki's 128 metadata entries a line or
+Mimir's 30 labels a series, that record is refused. A list or map body holding
+an address becomes its JSON text. What stays: addresses in map keys and byte
+values, a repeated key's earlier values (malformed OTLP), and logs and metrics
+pushed straight to Loki and Mimir through the edge (pod logs, the database
+collector), which skip ingest.
+
 ### Pinned exporter limits
 
 A small metadata preflight rejects runs that the upstream action cannot export
@@ -434,12 +448,14 @@ endpoints such as Tempo `/shutdown` and Loki `/flush`. New data-source features
 may need reviewed additions to the allowlist.
 
 Ingestion permits only POST: `/v1/logs`, `/v1/traces` and `/v1/metrics` with
-the bearer token, which Alloy checks, and `/api/v1/write` and
-`/loki/api/v1/push` with HTTP Basic. The token cannot query telemetry. Requests
-have an 8 MiB limit and a shared 100 requests/second limit with a 200-request
-burst. Only use this token in trusted server-side collectors, never browser or
-mobile clients. The token is shared; provision per-producer credentials before
-expanding beyond trusted internal services.
+the bearer token, which Alloy checks, `/awsfirehose/api/v1/push` with the token
+as the Amazon Data Firehose access key, which Alloy also checks, and
+`/api/v1/write` and `/loki/api/v1/push` with HTTP Basic. The token cannot query
+telemetry. Requests have an 8 MiB limit, and each edge replica allows 400
+requests/second with an 800-request burst. Only use this token in trusted
+server-side collectors, never browser or mobile clients. The token is shared;
+provision per-producer credentials before expanding beyond trusted internal
+services.
 
 ## First deployment
 
@@ -1042,6 +1058,15 @@ at most two concurrent copies; additional requests skip mirroring to bound
 aggregate buffering. Datadog's response remains
 the client response. `deploy-analytics-proxy-dev.yml` installs the token from
 Secrets Manager and deploys only the dev Worker.
+
+The dedicated macrod route at `/i/macrod/v1/logs` requires a verified
+harness assertion and rebuilds OTLP logs from a typed allowlist. It mirrors
+the rebuilt payload in dev using the same Grafana endpoint, token, and
+per-isolate concurrency cap as public OTLP. It acknowledges partial success
+and logs only the rejected count. The sender retries timeouts since the intake
+may have accepted the batch before the response was lost. Use the trigger
+`event_id` as the deduplication key for those retries. The route stays disabled
+without a configured public key map.
 
 The manually dispatched `export-datadog-observability.yml` reads live dashboard/monitor definitions into a
 seven-day GitHub artifact for the migration inventory. It never modifies Datadog. The current repository credentials return HTTP 403

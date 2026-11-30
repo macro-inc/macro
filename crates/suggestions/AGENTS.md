@@ -40,7 +40,11 @@ scheduler's spec.
   again, replacing both, at most 15 topics a generation) before a suggestion may
   carry its key. Suggesting a key again keeps its topic unless the new version
   names one, or null. Which topics
-  there are and what belongs to them is the session's call alone. A routine
+  there are and what belongs to them is the session's call alone: the brief
+  groups suggestions by the result they end at, not by a shared sender,
+  company or kind of work, and moves each open row of an earlier topic that
+  doesn't end at its result to the topic of the result it does, or to none,
+  retiring a key that stands for no result. A routine
   suggestion has none. `review` and the feed return the topics of the
   open suggestions they list (`review`, of its closed ones too), in the order
   those first appear, each with how many are open; a topic is never deleted but with its person, so the key keeps its
@@ -49,6 +53,13 @@ scheduler's spec.
   of the topic's suggestions became done or resolved after the topic was last
   named (taking that back brings it back), and while the person can't open its
   source, the message it names was deleted, or either can't be checked.
+- A suggestion may carry an `appearance` (`model_entity::EntityAppearance`,
+  `suggestion.appearance`): the icon and colour its generation session picked,
+  a Macro icon from the catalog and never an emoji (`check::appearance`).
+  Suggesting the same `dedupKey` without one keeps the stored one. A read
+  decodes it per row and drops one this version doesn't know (a newer icon
+  or colour, after a rollback), so it never fails the feed. A routine
+  suggestion has none of its own: the feed shows its drafted routine's.
 - A reply suggestion carries `waitingSince` and `from` (the sender's name,
   never an address): its email thread's newest message, or its channel
   message, unless the person sent it, read when a session writes it

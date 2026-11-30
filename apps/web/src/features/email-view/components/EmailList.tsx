@@ -74,6 +74,7 @@ import type { VirtualizerHandle } from 'virtua/solid';
 import { canMarkNotDone } from '../../next-soup/actions/can-mark-not-done';
 import { openEntityInSplitFromUnifiedList } from '../../next-soup/utils';
 import { canSearchEmailTab, isExcludedEmailFolder } from '../constants';
+import { emailListHandlesKeyEvent } from '../email-list-activation';
 import {
   type EmailListActivationMetadata,
   useEmailView,
@@ -421,11 +422,7 @@ export function EmailList(props: EmailListProps) {
       },
     },
     activation: {
-      shouldHandleKeyEvent: (event) =>
-        !(
-          event?.target instanceof Element &&
-          event.target.closest('button[data-reminder-action]')
-        ),
+      shouldHandleKeyEvent: emailListHandlesKeyEvent,
       createMetadata: (intent) => ({ newSplit: intent === 'alternate' }),
       alternateDescription: 'Open in new split',
     },

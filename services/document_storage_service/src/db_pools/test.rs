@@ -6,19 +6,34 @@ use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use super::{ProbeOutcome, connect_options, connection_wait, primary_limits, readonly_limits};
 
 #[test]
-fn reader_limits_are_set_apart_from_the_primary() {
+fn dev_primary_keeps_two_to_twenty_connections_per_task() {
     let primary = primary_limits(Environment::Develop);
+
+    assert_eq!((primary.min_connections, primary.max_connections), (2, 20));
+    assert_eq!(primary.acquire_timeout, Duration::from_secs(30));
+}
+
+#[test]
+fn dev_reader_keeps_two_to_twenty_connections_per_task() {
     let readonly = readonly_limits(Environment::Develop);
 
-    assert_eq!(
-        (primary.min_connections, primary.max_connections),
-        (25, 100)
-    );
     assert_eq!(
         (readonly.min_connections, readonly.max_connections),
         (2, 20)
     );
     assert_eq!(readonly.acquire_timeout, Duration::from_secs(30));
+}
+
+#[test]
+fn production_tasks_keep_ten_to_fifty_connections_per_pool() {
+    let primary = primary_limits(Environment::Production);
+    let readonly = readonly_limits(Environment::Production);
+
+    assert_eq!((primary.min_connections, primary.max_connections), (10, 50));
+    assert_eq!(
+        (readonly.min_connections, readonly.max_connections),
+        (10, 50)
+    );
 }
 
 #[test]
