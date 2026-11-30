@@ -1201,7 +1201,9 @@ pub struct DriveReport {
     pub documents: u32,
     /// Files (uploads, and Sheets and Slides exported), each becoming a file.
     pub files: u32,
-    /// Bytes of the files to download, as Drive lists them.
+    /// Bytes of the files to download, as Drive lists them. Exported as a
+    /// number: totals stay far below 2^53.
+    #[specta(type = f64)]
     pub bytes: u64,
     /// Items the Drive account sees outside My Drive (shared with the user
     /// but not added, or in shared drives): not imported.
@@ -1209,6 +1211,7 @@ pub struct DriveReport {
     /// Items already in Macro from an earlier import, left as they are.
     pub already_imported: u32,
     /// The largest file the import downloads, in bytes.
+    #[specta(type = f64)]
     pub file_limit: u64,
     /// What cannot be carried over, by kind.
     pub losses: Vec<DriveLossCount>,

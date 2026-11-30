@@ -787,6 +787,65 @@ export type DocumentTextPart = {
 };
 
 /**
+ * What a Drive item loses, or why it is not imported.
+ */
+export type DriveLoss = 'too_large' | 'unsupported_file_type' | 'unsupported_google_type' | 'shortcut';
+
+/**
+ * How many items lost one thing.
+ */
+export type DriveLossCount = {
+    /**
+     * Items affected.
+     */
+    count: number;
+    /**
+     * What was lost.
+     */
+    loss: DriveLoss;
+};
+
+/**
+ * What a Google Drive plan holds, for the review card.
+ */
+export type DriveReport = {
+    /**
+     * Items already in Macro from an earlier import, left as they are.
+     */
+    alreadyImported: number;
+    /**
+     * Bytes of the files to download, as Drive lists them. Exported as a
+     * number: totals stay far below 2^53.
+     */
+    bytes: number;
+    /**
+     * Google Docs, each becoming a markdown document.
+     */
+    documents: number;
+    /**
+     * The largest file the import downloads, in bytes.
+     */
+    fileLimit: number;
+    /**
+     * Files (uploads, and Sheets and Slides exported), each becoming a file.
+     */
+    files: number;
+    /**
+     * Folders, each becoming a Macro folder.
+     */
+    folders: number;
+    /**
+     * What cannot be carried over, by kind.
+     */
+    losses: Array<DriveLossCount>;
+    /**
+     * Items the Drive account sees outside My Drive (shared with the user
+     * but not added, or in shared drives): not imported.
+     */
+    outsideMyDrive: number;
+};
+
+/**
  * Schema definition for dynamic structured completions.
  */
 export type DynamicSchema = {
@@ -1235,7 +1294,7 @@ export type ImportEntity = {
  * kinds; a Notion database and a Notion page, or a Linear project and a
  * Linear issue, are tracked and deduplicated separately.
  */
-export type ImportKind = 'issue' | 'project' | 'document' | 'page' | 'database' | 'data_source' | 'row' | 'jira_issue' | 'jira_project' | 'jira_epic' | 'channel' | 'hubspot_pipeline' | 'hubspot_company' | 'hubspot_contact' | 'hubspot_deal';
+export type ImportKind = 'issue' | 'project' | 'document' | 'page' | 'database' | 'data_source' | 'row' | 'jira_issue' | 'jira_project' | 'jira_epic' | 'channel' | 'hubspot_pipeline' | 'hubspot_company' | 'hubspot_contact' | 'hubspot_deal' | 'drive_folder' | 'drive_document' | 'drive_file';
 
 /**
  * Body for importing one Notion page.
@@ -1302,7 +1361,7 @@ export type ImportRun = {
 /**
  * External systems items can be imported from.
  */
-export type ImportSource = 'linear' | 'jira' | 'notion' | 'slack' | 'hubspot';
+export type ImportSource = 'linear' | 'jira' | 'notion' | 'slack' | 'hubspot' | 'google_drive';
 
 /**
  * The full import aggregate for a user: discovery runs plus visible ledger
@@ -1583,6 +1642,7 @@ export type NotionImportReport = {
      * Pages written as documents.
      */
     documents: number;
+    drive?: null | DriveReport;
     /**
      * Why the run failed or what it could not finish, in text Macro wrote
      * (a canned reason, a reviewed object's title, or the sentence for its

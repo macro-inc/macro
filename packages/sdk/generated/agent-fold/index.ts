@@ -1254,7 +1254,9 @@ export type ImportWorkspace =
 /**  Jira projects, epics and issues. */
 "jira" |
 /**  HubSpot deal pipelines, companies, contacts and deals. */
-"hubspot";
+"hubspot" |
+/**  Google Drive folders, Docs and files. */
+"google_drive";
 
 /**  Review item state, shared with notification consumers. */
 export type ItemStatus =

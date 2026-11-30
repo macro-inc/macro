@@ -1044,7 +1044,13 @@ export type Code =
 /**
  * External systems items can be imported from.
  */
-export type ImportSource = 'linear' | 'jira' | 'notion' | 'slack' | 'hubspot';
+export type ImportSource =
+  | 'linear'
+  | 'jira'
+  | 'notion'
+  | 'slack'
+  | 'hubspot'
+  | 'google_drive';
 /**
  * Status values accepted by [`CreateImportEntity`].
  */
@@ -3750,7 +3756,10 @@ export type ImportKind =
   | 'hubspot_pipeline'
   | 'hubspot_company'
   | 'hubspot_contact'
-  | 'hubspot_deal';
+  | 'hubspot_deal'
+  | 'drive_folder'
+  | 'drive_document'
+  | 'drive_file';
 /**
  * The kind and severity of a user-visible change to a saved view.
  */
@@ -3810,6 +3819,14 @@ export type HubspotLoss =
   | 'merged_company'
   | 'merged_contact'
   | 'contact_without_company';
+/**
+ * What a Drive item loses, or why it is not imported.
+ */
+export type DriveLoss =
+  | 'too_large'
+  | 'unsupported_file_type'
+  | 'unsupported_google_type'
+  | 'shortcut';
 /**
  * Who a Notion workspace import shares what it writes with.
  */
@@ -11262,15 +11279,15 @@ export interface ToolAddedOptions {
   labels: string[];
 }
 /**
- * Import a connected HubSpot portal into the team's Macro CRM: deal pipelines become Sales pipelines with their stages, companies and contacts become CRM records, and deals become pipeline entries with stage, outcome, amount, close date and owner. Plan reads every company, contact and deal through the user's connected HubSpot account; nothing is written to HubSpot. Records belong to the team, so there is no sharing question. Present the plan immediately with PresentReview kind import, drafts [{source: hubspot}], even while it is running. Do not poll status or recreate records with other tools. Nothing is written until approval. Once the plan is ready, ask Should I kick it off? If the user says yes, approve it with DecideReview (a submit decision) using the review id. While it is still being planned, do not ask or approve: the user approves it on the card once it is ready. Status reports progress; cancel stops this import and keeps records already written.
+ * Import the user's connected Google Drive (My Drive) into their own Macro: folders become folders with the same nesting under one Google Drive folder, Google Docs become documents, Sheets and Slides become Excel and PowerPoint files, and uploaded files (PDFs, images, Office files) are copied byte for byte. Files over 50 MB, shortcuts, Forms and other Google types with nothing to import, and file types Macro cannot store are listed as skipped. Plan reads the Drive through the user's connected Google Drive account; nothing is written to Drive. Everything is imported privately for the user, so there is no sharing question. Present the plan immediately with PresentReview kind import, drafts [{source: google_drive}], even while it is running. Do not poll status or recreate files with other tools. Nothing is written until approval. Once the plan is ready, ask Should I kick it off? If the user says yes, approve it with DecideReview (a submit decision) using the review id. While it is still being planned, do not ask or approve: the user approves it on the card once it is ready. Status reports progress; cancel stops this import and keeps what was already written.
  */
-export interface ImportFromHubspot {
+export interface ImportFromGoogleDrive {
   action: NotionImportAction;
 }
 /**
- * Where a HubSpot import stands and what the agent should do next.
+ * Where a Google Drive import stands and what the agent should do next.
  */
-export interface HubspotImportResponse {
+export interface GoogleDriveImportResponse {
   report: NotionImportReport;
   /**
    * Guidance on presenting or approving the current plan.
@@ -11424,6 +11441,10 @@ export interface NotionImportReport {
    * A HubSpot plan's counts, owners and losses.
    */
   hubspot?: HubspotReport | null;
+  /**
+   * A Google Drive plan's counts, sizes and losses.
+   */
+  drive?: DriveReport | null;
 }
 /**
  * Details alongside the outcome on a Notion import card.
@@ -11728,6 +11749,71 @@ export interface HubspotLossCount {
    * Records affected.
    */
   count: number;
+}
+/**
+ * What a Google Drive plan holds, for the review card.
+ */
+export interface DriveReport {
+  /**
+   * Folders, each becoming a Macro folder.
+   */
+  folders: number;
+  /**
+   * Google Docs, each becoming a markdown document.
+   */
+  documents: number;
+  /**
+   * Files (uploads, and Sheets and Slides exported), each becoming a file.
+   */
+  files: number;
+  /**
+   * Bytes of the files to download, as Drive lists them. Exported as a
+   * number: totals stay far below 2^53.
+   */
+  bytes: number;
+  /**
+   * Items the Drive account sees outside My Drive (shared with the user
+   * but not added, or in shared drives): not imported.
+   */
+  outsideMyDrive: number;
+  /**
+   * Items already in Macro from an earlier import, left as they are.
+   */
+  alreadyImported: number;
+  /**
+   * The largest file the import downloads, in bytes.
+   */
+  fileLimit: number;
+  /**
+   * What cannot be carried over, by kind.
+   */
+  losses: DriveLossCount[];
+}
+/**
+ * How many items lost one thing.
+ */
+export interface DriveLossCount {
+  loss: DriveLoss;
+  /**
+   * Items affected.
+   */
+  count: number;
+}
+/**
+ * Import a connected HubSpot portal into the team's Macro CRM: deal pipelines become Sales pipelines with their stages, companies and contacts become CRM records, and deals become pipeline entries with stage, outcome, amount, close date and owner. Plan reads every company, contact and deal through the user's connected HubSpot account; nothing is written to HubSpot. Records belong to the team, so there is no sharing question. Present the plan immediately with PresentReview kind import, drafts [{source: hubspot}], even while it is running. Do not poll status or recreate records with other tools. Nothing is written until approval. Once the plan is ready, ask Should I kick it off? If the user says yes, approve it with DecideReview (a submit decision) using the review id. While it is still being planned, do not ask or approve: the user approves it on the card once it is ready. Status reports progress; cancel stops this import and keeps records already written.
+ */
+export interface ImportFromHubspot {
+  action: NotionImportAction;
+}
+/**
+ * Where a HubSpot import stands and what the agent should do next.
+ */
+export interface HubspotImportResponse {
+  report: NotionImportReport;
+  /**
+   * Guidance on presenting or approving the current plan.
+   */
+  message: string;
 }
 /**
  * Import Jira Cloud into Macro: issues become tasks, and projects and epics become Macro projects. Plan reads all sites visible through the user's connected Jira account; no source writes are possible. First plan without sharing unless the user already chose. If sharing is required, ask team, personal, or AI; users without a team get a personal import. Present the plan immediately with PresentReview kind import, drafts [{source: jira}], even while it is running. Do not poll status or recreate plan items with other tools. Nothing is written until approval. Once the plan is ready, ask Should I kick it off? If the user says yes, approve it with DecideReview (a submit decision) using the review id. While it is still being planned, do not ask or approve: the user approves it on the card once it is ready. Status reports progress; cancel stops this import and keeps completed copies.
