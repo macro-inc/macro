@@ -178,12 +178,19 @@ only, behind `enable-suggestions`.
   shows how it stands.
 - A row that waits or runs has no action button. Pressing it (anywhere but
   its own controls) opens `components/suggestion-dialog.tsx`: the app's
-  `Dialog` with the tile, title and summary, what a run
-  sends (first, since Run is the approval), what taking it up does (the run's
-  or chat's prompt, the routine's sentence and when-line, the reply's draft),
-  the items it is about (each opens it, `feed.openAbout`), how a run stands,
-  and its actions: a `primary` button for the main one and a "…" menu for the
-  rest. Every action closes the dialog first. Opening it takes nothing up.
+  `Dialog` with the tile, title and summary, then what taking it up makes as
+  one nested card: headed by what a run sends (since Run is the approval),
+  who a reply goes to (its thread beside it), "Opens a chat with" or when a
+  routine runs, over the run's or chat's prompt, the routine's sentence or the
+  reply's draft (scrolling inside the card in `Scroll` when long; a draft
+  with no text shows only the header), with how a run stands in its footer.
+  Then the items it is about (each opens it, `feed.openAbout`; the draft's
+  thread is left out, a cited message in it is not) and its actions: the destructive one (Dismiss, or Stop
+  the run and dismiss) as a `ghost` button on the left, the rest in a "…"
+  menu, and a `primary` button for the main one. Every action closes the
+  dialog first. Opening it takes nothing up. A done row, and a just-finished
+  run's, opens the same dialog, with what it left done in the card's footer
+  (a run's report, else the summary) and Open (`feed.open`) as its one action.
   The dialog has no Kobalte trigger, so on close (`onCloseAutoFocus`) the
   row's title takes focus, however the row was pressed, before the action
   runs, unless focus has already moved out of that dialog. Accept and Mark
@@ -210,8 +217,9 @@ only, behind `enable-suggestions`.
   can do; Open or Open draft for a to-do; Stop while a run is under way
   (`feed.stop`; the run's `stopping` flag reads "Stopping…" until the
   server opens it again). A settled row keeps its own controls (Undo, Edit
-  and the routine's switch, Open on a finished run), and pressing it opens
-  what it left (`feed.open`). Rows don't open in place.
+  and the routine's switch, Open on a finished run); pressing a marked-done
+  or turned-on row opens what it left (`feed.open`), and a done or finished
+  row opens its dialog. Rows don't open in place.
 - Marking done and turning a routine on each show a toast: Undo for the
   first, View routine (the saved routine, `savedRoutineId`) for the second.
 - Nothing on a row is loud: its controls are `secondary` or `ghost` buttons

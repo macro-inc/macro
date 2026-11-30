@@ -104,6 +104,23 @@ const IN_TOPICS: Suggestion[] = ALL.map((suggestion) => {
     : suggestion;
 });
 
+/** A saved draft with no text to show, whose suggestion cites one message in its thread. */
+const BARE_DRAFT: Suggestion = match(draftedReplySuggestion)
+  .returnType<Suggestion>()
+  .with({ kind: 'entity' }, (reply) => ({
+    ...reply,
+    draft: {
+      entityType: 'email_thread',
+      entityId: 'thread-1',
+      partId: 'draft-1',
+    },
+    about: [
+      { entityType: 'email_thread', entityId: 'thread-1' },
+      { entityType: 'email_thread', entityId: 'thread-1', partId: 'message-2' },
+    ],
+  }))
+  .otherwise((other) => other);
+
 /** Items by their ids, where the app would read their names and text. */
 const PARTS: SuggestionItemParts = {
   Source: (props) => {
@@ -159,6 +176,7 @@ function Fixture() {
       .with('empty', () => [])
       .with('done', () => [doneSuggestion])
       .with('topics', () => IN_TOPICS)
+      .with('bare-draft', () => [BARE_DRAFT])
       .otherwise(() => ALL)
   );
   const [failed, setFailed] = createSignal(scenario === 'error');
