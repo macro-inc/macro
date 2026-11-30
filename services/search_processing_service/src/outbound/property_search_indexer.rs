@@ -6,7 +6,7 @@ use rootcause::compat::anyhow1::IntoAnyhow as _;
 use sqlx::PgPool;
 
 use crate::EmailIndexer;
-use crate::domain::email_index::LeasePool;
+use crate::domain::email_index::{LeasePool, ThreadResume};
 use crate::domain::models::BackfillError;
 use crate::domain::ports::PropertyBackfillIndexer;
 use crate::process::properties::{PropertyRefreshError, process_entity_property_update};
@@ -43,6 +43,7 @@ impl PropertyBackfillIndexer for DirectPropertyBackfillIndexer {
             entity_id,
             entity_type,
             LeasePool::Bulk,
+            &ThreadResume::default(),
         )
         .await
         .map(|_refresh| ())
