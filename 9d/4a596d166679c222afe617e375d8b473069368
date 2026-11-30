@@ -1,0 +1,26 @@
+apps/web/src/features/block-pr/browser-test/pr-description.tsx
+  s_ea3061fdccc11b::t_32ac42953a0fe7 16
+apps/web/src/features/block-pr/util/githubImagesPlugin.ts
+  s_ea3061fdccc11b::t_e484ff07db2fa6 67
+apps/web/src/features/block-pr/component/PrDescription.tsx
+  s_ea3061fdccc11b::t_32ac42953a0fe7 13,20
+  s_ea3061fdccc11b::t_535274b5673fc2 11
+apps/web/src/features/block-pr/views/PrDetail.tsx
+  s_ea3061fdccc11b::t_32ac42953a0fe7 162
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9d4a596d166679c222afe617e375d8b473069368",
+  "prompts": {},
+  "sessions": {
+    "s_ea3061fdccc11b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b364c1ac-8df7-46ae-a956-55a5fd168958",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
