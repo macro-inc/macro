@@ -492,6 +492,9 @@ export function UniversalInputFixture(
   }
   const classifyDelay = Number(params.get('classify-delay') ?? 80);
   const extractDelay = Number(params.get('extract-delay') ?? 80);
+  const laterExtractDelay = Number(
+    params.get('later-extract-delay') ?? extractDelay
+  );
   const [classifications, setClassifications] = createSignal(0);
   const [extractions, setExtractions] = createSignal(0);
   let focus: (() => void) | undefined;
@@ -625,8 +628,9 @@ export function UniversalInputFixture(
       };
     },
     async extract(text, intent, revision) {
+      const delay = extractions() ? laterExtractDelay : extractDelay;
       setExtractions((count) => count + 1);
-      await new Promise((r) => setTimeout(r, extractDelay));
+      await new Promise((r) => setTimeout(r, delay));
       return {
         revision,
         intent,

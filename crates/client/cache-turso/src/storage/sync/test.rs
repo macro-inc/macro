@@ -80,3 +80,22 @@ fn lane_rows_and_members_persist_across_reopen_and_clear_with_the_cache() {
         assert!(storage.load_sync_members(&lanes).await.unwrap().is_empty());
     });
 }
+
+/// The templates send exactly the text the statements had when they were
+/// built as run-time strings, for every batch size a page can use.
+#[test]
+fn member_statements_keep_their_text() {
+    for size in 1..=64 {
+        let rows = vec!["(?, ?)"; size].join(", ");
+        assert_eq!(
+            member_insert(size).as_str(),
+            format!(
+                "INSERT INTO sync_members (lane, record_key) VALUES {rows} ON CONFLICT DO NOTHING"
+            )
+        );
+    }
+    assert_eq!(
+        member_index_info().as_str(),
+        format!("PRAGMA index_info('{}')", NAMED_INDEXES[0])
+    );
+}
