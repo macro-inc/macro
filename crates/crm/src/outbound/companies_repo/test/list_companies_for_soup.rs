@@ -10,11 +10,13 @@ use uuid::Uuid;
 
 const VIEWER: &str = "macro|viewer@example.com";
 const CRM_COMPANY: &str = "crm_company";
-const ALL_SORTS: [CrmCompanyListSort; 4] = [
+const ALL_SORTS: [CrmCompanyListSort; 6] = [
     CrmCompanyListSort::UpdatedAt,
     CrmCompanyListSort::CreatedAt,
     CrmCompanyListSort::ViewedAt,
     CrmCompanyListSort::ViewedUpdated,
+    CrmCompanyListSort::Name { ascending: true },
+    CrmCompanyListSort::Name { ascending: false },
 ];
 
 /// Whole hours, so the values survive `UserHistory`'s millisecond
@@ -898,5 +900,99 @@ async fn list_for_soup_explicit_ids_preserve_set_semantics_and_visibility(
             }
         }
     }
+    Ok(())
+}
+
+async fn set_custom_name(pool: &PgPool, company_id: Uuid, name: &str) -> sqlx::Result<()> {
+    sqlx::query("UPDATE crm_companies SET custom_name = $2 WHERE id = $1")
+        .bind(company_id)
+        .bind(name)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn name_sort_orders_companies_by_the_name_the_list_shows(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let team = Uuid::now_v7();
+    seed_team(&pool, team, VIEWER).await?;
+
+    // The primary domain's directory name.
+    let alpha = insert_company_at(&pool, team, "alpha.example", ts(1, 0), ts(1, 0)).await?;
+    sqlx::query("INSERT INTO crm_domain_directory (domain, name) VALUES ($1, $2)")
+        .bind("alpha.example")
+        .bind("Alpha Corp")
+        .execute(&pool)
+        .await?;
+    // A custom name wins over the domain.
+    let beta = insert_company_at(&pool, team, "zz.example", ts(1, 0), ts(1, 0)).await?;
+    set_custom_name(&pool, beta, "beta").await?;
+    // No name: the primary domain, not a later one.
+    let delta = insert_company_at(&pool, team, "delta.example", ts(1, 0), ts(1, 0)).await?;
+    sqlx::query(
+        "INSERT INTO crm_domains (company_id, team_id, domain, created_at)
+         VALUES ($1, $2, $3, now() + interval '1 day')",
+    )
+    .bind(delta)
+    .bind(team)
+    .bind("aaa.example")
+    .execute(&pool)
+    .await?;
+    // ICU's root order puts É with e; byte order would put it after z.
+    let eclair = insert_company_at(&pool, team, "x1.example", ts(1, 0), ts(1, 0)).await?;
+    set_custom_name(&pool, eclair, "Éclair").await?;
+    // Equal names: the newest interaction first in both directions.
+    let fox_old = insert_company_at(&pool, team, "x2.example", ts(2, 0), ts(2, 0)).await?;
+    set_custom_name(&pool, fox_old, "Foxtrot").await?;
+    let fox_new = insert_company_at(&pool, team, "x3.example", ts(3, 0), ts(3, 0)).await?;
+    set_custom_name(&pool, fox_new, "FOXTROT").await?;
+    // A blank name shows the domain.
+    let golf = insert_company_at(&pool, team, "golf.example", ts(1, 0), ts(1, 0)).await?;
+    set_custom_name(&pool, golf, "   ").await?;
+    // Nothing to show: last in both directions.
+    let unnamed = insert_company(&pool, team, true, &[]).await?;
+
+    let repo = CompaniesRepositoryImpl::new(pool);
+    let a_to_z = [alpha, beta, delta, eclair, fox_new, fox_old, golf, unnamed];
+    let z_to_a = [golf, fox_new, fox_old, eclair, delta, beta, alpha, unnamed];
+    for (ascending, want) in [(true, a_to_z), (false, z_to_a)] {
+        let sort = CrmCompanyListSort::Name { ascending };
+        // Every page size walks the same order, none repeated or skipped.
+        for limit in [1, 2, 3, 100] {
+            assert_eq!(walk(&repo, &team, sort, limit).await?, want, "{sort:?} limit {limit}");
+        }
+
+        // An explicit id list keeps the order.
+        let page = repo
+            .list_companies_for_soup(&team, VIEWER, &[unnamed, beta, alpha], None, sort, None, 100)
+            .await?;
+        let subset: Vec<Uuid> = want
+            .into_iter()
+            .filter(|id| [unnamed, beta, alpha].contains(id))
+            .collect();
+        assert_eq!(ids(&page), subset, "{sort:?} explicit ids");
+    }
+
+    // Rows still carry every domain, the primary first.
+    let page = repo
+        .list_companies_for_soup(
+            &team,
+            VIEWER,
+            &[delta],
+            None,
+            CrmCompanyListSort::Name { ascending: true },
+            None,
+            100,
+        )
+        .await?;
+    let domains: Vec<&str> = page[0]
+        .company
+        .domains
+        .iter()
+        .map(|domain| domain.domain.as_str())
+        .collect();
+    assert_eq!(domains, ["delta.example", "aaa.example"]);
     Ok(())
 }
