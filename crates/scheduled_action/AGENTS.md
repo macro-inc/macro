@@ -495,9 +495,13 @@ that listener is ready. Cancellation can stop the gate before startup finishes.
   a program with apps needs one. The owner must have each connected:
   `TargetValidation` checks on save and `RoutineSessions::prepare` checks
   again on every run, then adds them to an agent limited to selected apps.
-  A run that fails that check (`AppNotConnected`) reports the routine's app
-  names as `FinishedRoutineRun::apps_to_connect`, so its notification says
-  which to reconnect.
+  A run that check refuses fails with `RoutineAppsError` (`target_runner.rs`
+  maps the session's `AppNotConnected` and `AppsUnsupported`), which names
+  the routine's apps: its text is the run's history error, a manual run
+  answers 422 `RoutineAppsErrorBody` (`code` and `apps`, for the web's
+  toast), and a `NotConnected` one reports the names as
+  `FinishedRoutineRun::apps_to_connect`, so its notification says which to
+  reconnect. Saving and checking still answer the session's own message.
   The harness counts the grants connector dispatch would use: enabled rows,
   a Connect grant only where Macro Connect is configured, and for an owner
   on Connect alone only their Connect grants. An update that omits the key is rejected

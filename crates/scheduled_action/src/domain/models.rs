@@ -861,3 +861,62 @@ impl std::fmt::Display for OwnerNotUserError {
 }
 
 impl std::error::Error for OwnerNotUserError {}
+
+/// A run refused over the apps its routine requires. It names them, so the
+/// run's history and the person starting the run are told which to fix.
+/// Callers at the HTTP boundary map this to 422 with the apps.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum RoutineAppsError {
+    /// The owner hasn't connected every one of these apps.
+    #[error("{}", not_connected(.0))]
+    NotConnected(Vec<String>),
+    /// The routine's agent can't use apps added to a routine.
+    #[error("{}", unsupported(.0))]
+    Unsupported(Vec<String>),
+}
+
+impl RoutineAppsError {
+    /// The routine's apps by name, each once.
+    pub fn apps(&self) -> &[String] {
+        match self {
+            Self::NotConnected(apps) | Self::Unsupported(apps) => apps,
+        }
+    }
+}
+
+/// The agent session names no app, so every app the routine requires is
+/// named: when it requires one, that is the one to connect.
+fn not_connected(apps: &[String]) -> String {
+    match apps {
+        [] => {
+            "Connect every app this routine requires in Settings → Integrations, then run it again."
+                .to_owned()
+        }
+        [app] => format!(
+            "This routine needs {app} connected. Connect it in Settings → Integrations, then run it again."
+        ),
+        _ => format!(
+            "This routine needs {} connected. Connect any that aren't in Settings → Integrations, then run it again.",
+            app_list(apps)
+        ),
+    }
+}
+
+fn unsupported(apps: &[String]) -> String {
+    let apps = match apps {
+        [] => "its apps".to_owned(),
+        _ => app_list(apps),
+    };
+    format!(
+        "The agent this routine runs on can't use apps. Remove {apps} from the routine or pick another agent, then run it again."
+    )
+}
+
+/// "Linear", "Linear and Slack", "Linear, Notion and Slack".
+fn app_list(apps: &[String]) -> String {
+    match apps {
+        [] => String::new(),
+        [app] => app.clone(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    }
+}
