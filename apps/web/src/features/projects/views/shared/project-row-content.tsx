@@ -73,7 +73,7 @@ export function ProjectRowColumns(
       (property) => property.propertyDefinitionId === id
     ) ??
     props.definitions?.find((property) => property.propertyDefinitionId === id);
-  // The due date cell reads as the range and sets the start too.
+  // The due date cell reads as the range and opens the Due date's own picker.
   const context = usePropertiesContext();
   const projects = useProjectsContext();
   const startDateEnabled = () => projects.startDatesEnabled?.() ?? false;
