@@ -130,9 +130,14 @@ MCP catalog lacks any `mcp__macro_internal__` code tool fails
   before it, so a follow-up keeps the previous turn's entities.
 - `auto` is a picker entry, not a routable id: `RigTurnEngine` asks its
   `AutoModelSelector` (Jev through cognition's named decisions, 1 s budget) per turn and runs
-  Opus 5.5 (hard), GPT-6.2 Sol (mid) or Gemini 3.8 Flash (simple, and
+  Opus 5.5 (hard), GPT-6.2 Sol (mid) or Gemini 4 Hydrogen (simple, and
   whenever Jev is unavailable). Capability lookups go through
   `models::resolve`.
+- Gemini 4 Neon and Carbon appear in the paid catalog only when the
+  runtime has a dedicated client. The runtime requires complete private
+  same-model replay metadata for each prior assistant turn and rejects
+  compacted or incompatible histories. It skips compaction while either
+  model is selected.
 - Owners with the `auto-skills` flag route each turn's request to their skills
   (`skills::domain::selection`, Jev, 1 s). Loaded skills are appended to the
   user message that loaded them in the model's copy only, and remembered per

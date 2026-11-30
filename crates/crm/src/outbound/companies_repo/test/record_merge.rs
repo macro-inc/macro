@@ -684,6 +684,7 @@ async fn a_merge_moves_everything_that_names_the_merged_companies_to_the_one_tha
         ("records_merged", "system")
     );
     assert_eq!(details["merge_id"], json!(merge_id));
+    assert_eq!(details["record_type"], "company");
 
     // One activity entry on the survivor, with only the team-visible value.
     let (action, payload): (String, Value) = sqlx::query_as(
@@ -1935,6 +1936,16 @@ async fn a_contact_merge_moves_addresses_mailboxes_and_everything_naming_the_mer
         ],
         "keeping shares the merged contact's addresses, never the survivor"
     );
+    // Their history says people were merged, not companies.
+    let details: Value = sqlx::query_scalar(
+        "SELECT details FROM crm_email_policy_audit WHERE team_id = $1 AND user_id = $2 AND action = 'records_merged'",
+    )
+    .bind(world.team)
+    .bind(SHARER)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(details["record_type"], "contact");
     // The log keeps every changed row by its key, with its value before.
     let log: Vec<(String, String, Value, Value)> = sqlx::query_as(
         "SELECT owner, table_name, row_key, previous FROM crm_merge_changes WHERE merge_id = $1",

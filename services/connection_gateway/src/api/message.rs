@@ -14,7 +14,7 @@ use connection_gateway_models::{
 };
 use futures::future::try_join_all;
 use macro_authorization::{InternalOnly, MacroAuthorizationExtractor};
-use model_entity::Entity;
+use model_entity::{Entity, EntityType};
 
 pub fn router<S>(state: AppState) -> Router<S>
 where
@@ -87,7 +87,17 @@ pub async fn broadcast_message_handler(
             (status = 500, body=String),
         )
     )]
-#[tracing::instrument(skip(_internal_authorization, ctx))]
+// The body is message content and a user entity's id is an email: record
+// only the entity's type, a non-user entity's id, and the message's type.
+#[tracing::instrument(
+    skip_all,
+    fields(
+        entity_type = entity.entity_type.as_ref(),
+        entity_id = (entity.entity_type != EntityType::User).then_some(entity.entity_id.as_ref()),
+        message_type = %body.message_type,
+    ),
+    err(Debug)
+)]
 #[axum::debug_handler(state = AppState)]
 pub async fn send_message_handler(
     _internal_authorization: MacroAuthorizationExtractor<AuthorizationService, InternalOnly>,

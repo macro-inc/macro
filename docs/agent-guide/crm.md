@@ -116,10 +116,20 @@ Record-level **New task** also prefills the current record.
 
 Companies lists every visible company, grouped by Stage by default, with Owner,
 Revenue and Last Interaction columns. A Stage column is off by default; turn it
-on, or hide Owner or Revenue, under **Display options**. Its single-row desktop
-header matches Tasks: title, filter group, view-options group (sort, group,
-display options, and saved views), then the shared **New** menu and expandable
-Search. New has the same options as the sidebar.
+on, or hide Owner or Revenue, under **Display options**. The Customer and Last
+Interaction column headers sort: the first click sorts by name A to Z or by
+newest interaction, the next click reverses it, and the arrow turns up. Names
+are ordered on the server (case-insensitive, accents with their letter): a
+company's name, else its primary domain; one with neither comes last both
+ways. Reversing Last Interaction reorders only the rows already loaded. On
+touch the filter drawer's **Sort** section offers Last interaction, A to Z and
+Z to A. Its single-row desktop header matches Tasks: title, filter group,
+view-options group (group, display options, and saved views), then the shared
+**New** menu and expandable Search. New has the same options as the sidebar. A pane too narrow for those
+actions hides the view options, then shows **Visibility** as its icon alone,
+then hides Visibility, then the filters and last the title, before New or
+Search would leave the pane (People hides only Visibility's label, Visibility
+and the title); each comes back once there is room.
 The header Owner menu remains team-scoped. An active Owner chip can search paged
 personal contacts on desktop or phone, with No owner and unavailable saved IDs
 preserved as further pages load on scroll. Only changes
@@ -131,7 +141,10 @@ the same Soup query with only CRM contacts opted in (`crmf`). The server collaps
 duplicate full email addresses (case-insensitive) to one contact; contacts
 without an email never collapse. Hidden contacts
 and contacts under hidden companies are excluded by default. Columns are Person (name and
-email), Company and Last contacted (sortable). `Search people` matches name or
+email), Company and Last contacted. Person sorts by name (the contact's name,
+else its email; neither comes last) and Last contacted by date, both from the
+header like Companies; on touch the filter button opens a drawer with only its
+**Sort** section (Last contacted, A to Z, Z to A). `Search people` matches name or
 email on the server after a short typing pause, so results include contacts not
 yet scrolled into view. The desktop header has the title, shared **New** menu,
 and expandable Search; choose **Contact** from New. On touch, **New contact**
@@ -156,10 +169,15 @@ name or domain, which reaches past the recent companies; tick them). Then choose
 it, pipelines where it ends up with several entries (kept separate), values
 that differ (the kept company's win), what email sync does, and, when a
 teammate's email sharing names a merged company, Keep sharing the same mail or
-Stop sharing it (Keep is unavailable when it wouldn't fit). People under
+Stop sharing it (Keep is unavailable when it wouldn't fit); that teammate then
+gets one "Your CRM email sharing changed" row in Notifications, under Email,
+naming no company, count or person, which opens Settings → CRM. People under
 different companies with the same address block the merge, archived ones
 included. A review that changed before the confirm is fetched again with a
-notice. After the merge a toast offers Open, the merged companies' old links and
+notice; when the merge flag couldn't be read, the review stays open with a
+"try again" notice (or Try again, if the review itself hit it). The dialog
+closes as soon as the server has merged, and lists read again behind it. After
+the merge a toast offers Open, the merged companies' old links and
 chips open the company that stays, and its Activity section (side panel) shows
 one "merged … into this" entry with the team-visible values it dropped. The same
 merge is available through `POST /crm/merges/preview` then `POST /crm/merges`,
@@ -171,7 +189,8 @@ toolbar, Merge people (several selected) or Merge with… (one) in a row's menu,
 or a long-press on a phone. Merge with… searches the current team's people by
 name, address or company. The review lists the person's addresses after the merge (its primary
 first), what moves, pipelines, values that differ, email sync and teammates'
-sharing, as for companies. Someone under another company with a work address,
+sharing, as for companies; a teammate's notice and Sharing history then say
+people were merged. Someone under another company with a work address,
 or no address, blocks it; the block lists each of them with their company.
 After the merge a toast offers Open, and the merged people's old links open the
 person who stays. The routes take `recordType: "contact"`, and the SDK has
@@ -537,9 +556,16 @@ message conversation as a document's Discussion: threaded replies, reactions,
 attachments, and edit/delete from the message menu. `@` suggests the team's
 members and agents. A message's copied link is the record URL
 `/app/company/<uuid>?comment_id=<message>` (or `/app/contact/…`); opening it, or
-a CRM discussion notification, scrolls to and highlights that message. On
-desktop the record opens in Customers with the message in the pane search
-`sN.crm-record.commentId`, which the next record or list you open drops.
+a CRM discussion notification, scrolls to and highlights that message. The
+scroll waits until the header and the Pipelines cards above the Discussion have
+loaded, so cards that arrive late don't push the message out of view, and gives
+up if they take more than ten seconds. On desktop the record opens in Customers
+with the message in the pane search `sN.crm-record.commentId`, which the next
+record or list you open drops. On touch, a Customers record URL carrying that
+search opens the record's own page, which scrolls to the message the same way
+(on phones, a company's opens its Discussion sheet at it), and each new `seek`
+scrolls to it again. A merged record's old link does the same on the record
+that stays, also when another split already shows that record.
 Deleting a thread's first message deletes the thread.
 On phones, company Overview replaces inline Discussion with the shared newest-message
 card, avatar group, and View discussion action. Tap it to open a half-height Discussion
