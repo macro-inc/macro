@@ -46,6 +46,7 @@ const replyDone = (messageId = 'm1', replyId = 'r1'): Event => ({
   replyId,
 });
 const RESTORED: Event = { t: 'pagination-restored' };
+const POSITIONED: Event = { t: 'restore-positioned' };
 const ELAPSED: Event = { t: 'flash-elapsed' };
 const RESET: Event = { t: 'reset' };
 const release = (messageId = 'm1'): Event => ({ t: 'release', messageId });
@@ -201,6 +202,23 @@ describe('pagination-restored', () => {
   );
 });
 
+describe('restore-positioned', () => {
+  it.each<[string, State, Expected]>([
+    [
+      'promotes a history restore window while idle',
+      idle('m1'),
+      { state: idle('m1'), commands: [RESTORE('m1')] },
+    ],
+    ['has nothing to promote without a window', idle(), undefined],
+    [
+      'leaves a target that took over to its own ack',
+      targeting(ROOT, 'm1'),
+      undefined,
+    ],
+    ['is ignored while a target flashes', flashing(ROOT, 'm1'), undefined],
+  ])('%s', (_name, from, expected) => check(from, POSITIONED, expected));
+});
+
 describe('flash-elapsed', () => {
   it('releases the highlight and keeps the pagination anchor', () =>
     check(flashing(ROOT, 'm1'), ELAPSED, { state: idle('m1') }));
@@ -315,6 +333,13 @@ describe('selectors — the ChannelThread contract', () => {
 describe('initialState', () => {
   it('starts idle without a target', () =>
     expect(initialState({})).toEqual(idle()));
+
+  it('starts idle but loaded around a history restore, with nothing highlighted', () => {
+    const state = initialState({ restoreAround: 'm1' });
+    expect(state).toEqual(idle('m1'));
+    expect(activeTargetMessageId(state)).toBeUndefined();
+    expect(hasPendingElementScroll(state, true)).toBe(false);
+  });
 
   it('starts targeting and anchored on an initial target', () =>
     expect(initialState({ messageId: 'm1', replyId: 'r1' })).toEqual(

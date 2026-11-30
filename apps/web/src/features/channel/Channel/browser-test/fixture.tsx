@@ -20,13 +20,17 @@ const messages = Array.from({ length: 200 }, (_, index) => ({
   ).join(' '),
 }));
 const text = new Map(messages.map((message) => [message.id, message.text]));
-const keys = messages.map((message) => message.id);
+const allKeys = messages.map((message) => message.id);
 
 declare global {
   interface Window {
     setPaneWidth: (width: string) => void;
-    /** Reopens the channel from its last scroll snapshot, at the pane's width. */
-    reopenChannel: () => void;
+    /**
+     * Reopens the channel from its last scroll snapshot, at the pane's width,
+     * optionally with only messages `first` to `last` loaded (a window
+     * loaded around another message than the one the snapshot was taken in).
+     */
+    reopenChannel: (window?: { first: number; last: number }) => void;
   }
 }
 
@@ -35,11 +39,13 @@ function Fixture() {
   const [width, setWidth] = createSignal('100%');
   window.setPaneWidth = setWidth;
   const [open, setOpen] = createSignal(true);
+  const [keys, setKeys] = createSignal(allKeys);
   let snapshot: ThreadListScrollSnapshot | undefined;
   let initialPosition: ThreadListInitialPosition = { type: 'latest' };
-  window.reopenChannel = () => {
+  window.reopenChannel = (window) => {
     setOpen(false);
     if (snapshot) initialPosition = { type: 'restore', snapshot };
+    setKeys(window ? allKeys.slice(window.first, window.last + 1) : allKeys);
     setOpen(true);
   };
 
@@ -51,7 +57,7 @@ function Fixture() {
       >
         <Show when={open()}>
           <ThreadList
-            keys={() => keys}
+            keys={keys}
             initialPosition={initialPosition}
             onScroll={(_state, next) => {
               snapshot = next ?? snapshot;
