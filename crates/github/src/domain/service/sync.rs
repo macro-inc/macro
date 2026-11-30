@@ -597,7 +597,7 @@ impl<
                     .and_then(|repository| repository.get("id"))
                     .and_then(|value| value.as_u64()),
                 pull_number = event.pull_number(),
-                "no Macro team or user is associated with this GitHub App installation, so its pull request is not stored"
+                "no Macro team or user is associated with this GitHub App installation, so this event does not store its pull request"
             );
             return None;
         }
