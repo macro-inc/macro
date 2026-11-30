@@ -20,6 +20,10 @@ pub(crate) type ChannelSettings =
     notification::domain::channel_settings::ChannelNotificationSettingsService<
         notification::outbound::channel_settings::PgChannelNotificationSettingsRepository,
     >;
+pub(crate) type AgentSessionSettings =
+    notification::domain::agent_session_settings::AgentSessionNotificationSettingsService<
+        notification::outbound::agent_session_settings::PgAgentSessionNotificationSettingsRepository,
+    >;
 
 #[derive(Clone, FromRef)]
 pub struct ApiContext {
@@ -28,6 +32,7 @@ pub struct ApiContext {
     pub item_preferences: ItemPreferences,
     pub channel_settings: ChannelSettings,
     pub section_settings: SectionSettings,
+    pub agent_session_settings: AgentSessionSettings,
     pub db: PgPool,
     pub sns_client: Arc<sns_client::SNS>,
     pub config: Arc<Config>,
