@@ -1180,8 +1180,9 @@ describe('new routine', () => {
     const [page, top] = icons();
     expect(top?.outerHTML).toBe(page?.outerHTML);
     for (const glyph of [page, top]) {
+      // The icon's colour, or on the page its tile's.
       expect(
-        glyph?.closest<HTMLElement>('[data-slot="routine-icon"]')?.style.color
+        glyph?.closest<HTMLElement>('[style*="color:"]')?.style.color
       ).toBe('rgb(229, 72, 77)');
     }
     inputPrompt();

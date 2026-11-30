@@ -1200,10 +1200,9 @@ describe('routine icon', () => {
     return { page, top };
   }
 
-  /** The colour a glyph is drawn in. */
+  /** The colour a glyph is drawn in: its icon's, or its tile's on the page. */
   function tint(glyph: Element) {
-    return glyph.closest<HTMLElement>('[data-slot="routine-icon"]')?.style
-      .color;
+    return glyph.closest<HTMLElement>('[style*="color:"]')?.style.color;
   }
 
   it('shows its trigger’s icon in the header and the top bar when none is chosen', () => {

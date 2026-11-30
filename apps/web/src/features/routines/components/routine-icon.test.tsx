@@ -42,9 +42,7 @@ function tilePaint(root: ParentNode, within: string) {
   const tile = icon?.parentElement;
   if (!tile) throw new Error(`no routine tile in ${within}`);
   return {
-    tint: [...tile.classList]
-      .filter((name) => /^(text|bg)-/.test(name))
-      .sort(),
+    tint: [...tile.classList].filter((name) => /^(text|bg)-/.test(name)).sort(),
     color: tile.style.color,
   };
 }
