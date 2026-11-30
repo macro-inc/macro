@@ -20,15 +20,18 @@
 let
   by = "service";
   # How many standard deviations above the day's mean a service's `recent`
-  # value is (+1 keeps a flat day finite). `five` is the five-minute value
-  # per service. For a count, `total` is the day's sum, read once, and a
-  # window without a count is 0, also when the day has none at all; for a
-  # latency the day's values are averaged over the windows that have one,
-  # and a service without one has no band.
+  # value is. `five` is the five-minute value per service. For a count,
+  # `total` is the day's sum, read once, and a window without a count is 0,
+  # also when the day has none at all; for a latency the day's values are
+  # averaged over the windows that have one, and a service without one has
+  # no band. `floor` is added to the day's variance, in the signal's unit
+  # squared, so a flat day has a finite band: one event for a count, one
+  # millisecond (in seconds) for a latency.
   deviations =
     {
       five,
       total ? null,
+      floor ? "1",
     }:
     recent:
     let
@@ -43,7 +46,7 @@ let
           "avg_over_time(((${five}) ^ 2)[1d:5m] offset 30m)"
       );
     in
-    "(${recent} - on (${by}) ${mean}) / on (${by}) sqrt(clamp_min(${square} - on (${by}) ${mean} ^ 2, 0) + 1)";
+    "(${recent} - on (${by}) ${mean}) / on (${by}) sqrt(clamp_min(${square} - on (${by}) ${mean} ^ 2, 0) + ${floor})";
   # The lowest of the alert window's six five-minute values, when all six
   # have one, and the highest of the recovery window's three. A service
   # with a value in the last half hour always has an alert value: when one
@@ -158,10 +161,11 @@ in
           # The native histogram, or the fixed buckets the sampler wrote
           # before it, for a day that spans the change. A window without a
           # span has no p95 (NaN), which would make the day's mean NaN, so
-          # `>= 0` leaves it out.
+          # `>= 0` leaves it out. The spread is at least a millisecond.
           five = "(histogram_quantile(0.95, sum by (${by}) (increase(traces_spanmetrics_latency${served}[5m]))) >= 0 or histogram_quantile(0.95, sum by (le, ${by}) (increase(traces_spanmetrics_latency_bucket${served}[5m]))) >= 0)";
+          floor = "0.000001";
         };
-      translation = "${shape "each five-minute p95 server span duration, for cloud-storage-service and authentication-service"} The p95 is interpolated within the span metrics' native histogram buckets (https://github.com/macro-inc/macro/pull/12451; before it, fixed buckets doubling from 2 ms to 16 s), where Datadog's is within 1%; the band is in seconds. ${agile} ${noProdSpans}";
+      translation = "${shape "each five-minute p95 server span duration, for cloud-storage-service and authentication-service"} The p95 is interpolated within the span metrics' native histogram buckets (https://github.com/macro-inc/macro/pull/12451; before it, fixed buckets doubling from 2 ms to 16 s), where Datadog's is within 1%; the band is in seconds, its standard deviation at least 1 ms, so a flat day still has a band a few milliseconds wide. ${agile} ${noProdSpans}";
       comparison = "No prod series to compare yet; Datadog alerted 64 times across the two services in its last 15 days (2026-11-15 to 11-30).";
     })
     (band {
