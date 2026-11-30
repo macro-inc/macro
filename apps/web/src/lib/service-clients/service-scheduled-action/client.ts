@@ -9,7 +9,9 @@ import { ok, type Result } from 'neverthrow';
 import {
   type AI_USAGE_LIMIT_ERROR,
   aiUsageErrorResponseHandler,
+  readAiUsageLimitError,
 } from '../ai-usage-limit';
+import { type ROUTINE_APPS_ERROR, readRoutineAppsError } from './routine-apps';
 
 /** Draft failures the dialog words on its own, beside usage limits. */
 export type DraftErrorCode =
@@ -27,6 +29,19 @@ async function draftErrorResponseHandler(
     return { code: 'TIMEOUT', message: 'Request timed out' };
   }
   return aiUsageErrorResponseHandler(response);
+}
+
+/** Why a run didn't start: usage limits, and the routine's apps. */
+export type RunErrorCode =
+  | typeof AI_USAGE_LIMIT_ERROR
+  | typeof ROUTINE_APPS_ERROR;
+
+async function runErrorResponseHandler(response: Response) {
+  return (
+    (await readAiUsageLimitError(response)) ??
+    (await readRoutineAppsError(response)) ??
+    statusError(response.status)
+  );
 }
 
 /** Why a background draft didn't start, beside the blocking draft's reasons. */
@@ -76,6 +91,11 @@ import type {
   SuggestionFeed,
   UnusableKnob,
 } from './generated/schemas';
+
+import {
+  type ROUTINE_LIMIT_ERROR,
+  routineLimitErrorResponseHandler,
+} from './routine-limit';
 
 /** How `POST /suggestions/regenerate` answered. */
 export type RegenerateAnswer =
@@ -156,33 +176,39 @@ export const scheduledActionClient = {
     body: ActionConfiguration,
     options: { suggestionId?: string } = {}
   ) =>
-    scheduledActionFetch<ScheduledAction>(
+    fetchWithToken<ScheduledAction, typeof ROUTINE_LIMIT_ERROR>(
       options.suggestionId
-        ? `/scheduled-actions?${new URLSearchParams({ suggestion_id: options.suggestionId })}`
-        : '/scheduled-actions',
-      { method: 'POST', body: JSON.stringify(body) }
+        ? `${scheduledActionHost}/scheduled-actions?${new URLSearchParams({ suggestion_id: options.suggestionId })}`
+        : `${scheduledActionHost}/scheduled-actions`,
+      {
+        method: 'POST',
+        body: JSON.stringify(body),
+        errorResponseHandler: routineLimitErrorResponseHandler,
+      }
     ),
 
   updateSchedule: async (args: {
     scheduleId: string;
     body: ActionConfigurationUpdate;
   }) =>
-    scheduledActionFetch<ScheduledAction>(
-      `/scheduled-actions/${args.scheduleId}`,
+    fetchWithToken<ScheduledAction, typeof ROUTINE_LIMIT_ERROR>(
+      `${scheduledActionHost}/scheduled-actions/${args.scheduleId}`,
       {
         method: 'PUT',
         body: JSON.stringify(args.body),
+        errorResponseHandler: routineLimitErrorResponseHandler,
       }
     ),
 
   setEnabled: async (args: { scheduleId: string; enabled: boolean }) =>
-    scheduledActionFetch<ScheduledAction>(
-      `/scheduled-actions/${args.scheduleId}/enabled`,
+    fetchWithToken<ScheduledAction, typeof ROUTINE_LIMIT_ERROR>(
+      `${scheduledActionHost}/scheduled-actions/${args.scheduleId}/enabled`,
       {
         method: 'PUT',
         body: JSON.stringify({
           enabled: args.enabled,
         } satisfies SetScheduledActionEnabled),
+        errorResponseHandler: routineLimitErrorResponseHandler,
       }
     ),
 
@@ -195,9 +221,9 @@ export const scheduledActionClient = {
   },
 
   runNow: async (args: { scheduleId: string }) =>
-    fetchWithToken<InProgressExecution, typeof AI_USAGE_LIMIT_ERROR>(
+    fetchWithToken<InProgressExecution, RunErrorCode>(
       `${scheduledActionHost}/scheduled-actions/${args.scheduleId}/execute`,
-      { method: 'POST', errorResponseHandler: aiUsageErrorResponseHandler }
+      { method: 'POST', errorResponseHandler: runErrorResponseHandler }
     ),
 
   /** Stop the run in progress; with none running, nothing changes. */
@@ -307,9 +333,13 @@ export const scheduledActionClient = {
     }),
 
   activateTemplate: (args: { templateId: string; body: ActionConfiguration }) =>
-    scheduledActionFetch<ScheduledAction>(
-      `/scheduled-actions/${args.templateId}/template/activate`,
-      { method: 'POST', body: JSON.stringify(args.body) }
+    fetchWithToken<ScheduledAction, typeof ROUTINE_LIMIT_ERROR>(
+      `${scheduledActionHost}/scheduled-actions/${args.templateId}/template/activate`,
+      {
+        method: 'POST',
+        body: JSON.stringify(args.body),
+        errorResponseHandler: routineLimitErrorResponseHandler,
+      }
     ),
 
   /**

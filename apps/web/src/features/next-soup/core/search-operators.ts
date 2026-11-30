@@ -1,4 +1,8 @@
 import {
+  isPhraseQuote,
+  namesSomething,
+} from '@app/components/view-shell/search-terms';
+import {
   isUnfinishedEmailSearchOperator,
   readsAsEmailSearchOperator,
 } from '@app/features/email-view/search/email-search-operators';
@@ -73,6 +77,16 @@ export const SEARCH_OPERATOR_NAMES = [
 ] as const;
 
 export type SearchOperatorName = (typeof SEARCH_OPERATOR_NAMES)[number];
+
+/**
+ * A field that searches some kinds of item only, as find in a channel
+ * searches its messages: its operators read as they would beside a `type:`
+ * naming those kinds, and only `operators` are offered as they are typed.
+ */
+export type SearchOperatorScope = {
+  kinds: readonly SearchOperatorType[];
+  operators: readonly SearchOperatorName[];
+};
 
 /** `me`, or the user an address names. */
 export type SearchOperatorPerson = { me: true } | { me: false; userId: string };
@@ -228,12 +242,6 @@ const isOneOf = <T extends string>(
 
 const hasWord = (text: string) => /[\p{Alphabetic}\p{N}]/u.test(text);
 
-/** Quotes a phrase is typed with, as the service reads them. */
-const PHRASE_QUOTES = /["“”„]/;
-
-/** Whether `char` opens or closes a phrase, as the service reads it. */
-export const isPhraseQuote = (char: string) => PHRASE_QUOTES.test(char);
-
 /**
  * The query's terms as the service splits them: by whitespace outside
  * quotes, the quotes dropped.
@@ -248,7 +256,7 @@ export function splitSearchTerms(text: string): string[] {
     current = '';
   };
   for (const char of text) {
-    if (PHRASE_QUOTES.test(char)) inQuotes = !inQuotes;
+    if (isPhraseQuote(char)) inQuotes = !inQuotes;
     else if (/\s/.test(char) && !inQuotes) push();
     else current += char;
   }
@@ -287,7 +295,7 @@ function operator(
   const parsed = NAME_AND_VALUE.exec(term);
   if (!parsed) return undefined;
   const [, typedName = '', value = ''] = parsed;
-  if (!hasWord(value)) return undefined;
+  if (!namesSomething(value)) return undefined;
   const name = typedName.toLowerCase();
   if (!isOneOf(SEARCH_OPERATOR_NAMES, name)) return undefined;
   const lowered = value.toLowerCase();
@@ -313,7 +321,7 @@ function operator(
     )
     // `in:` without a `#` names a Mail view or label.
     .with('in', (): SearchOperatorValue | undefined =>
-      value.startsWith('#') && hasWord(value.slice(1))
+      value.startsWith('#') && namesSomething(value.slice(1))
         ? { kind: 'name', name: value.slice(1) }
         : undefined
     )
@@ -429,12 +437,14 @@ export type SearchOperators = {
  * Reads the operators out of `terms`. `reachesChannels` says whether the
  * search can reach channels or calls; `in:#` names channels only while the
  * other operators leave channels or calls to search too, and is otherwise a
- * Mail label.
+ * Mail label. A `scope` narrows the search as a `type:` naming its kinds
+ * would.
  */
 export function readSearchOperators(
   terms: readonly string[],
   reachesChannels = true,
-  bindings: readonly SearchOperatorBinding[] = []
+  bindings: readonly SearchOperatorBinding[] = [],
+  scope?: SearchOperatorScope
 ): SearchOperators {
   const read = entries(terms, bindings);
   const typeKinds = read.flatMap((entry) =>
@@ -442,9 +452,10 @@ export function readSearchOperators(
       ? [applies(entry.group)]
       : []
   );
+  const scoped = scope?.kinds.reduce((kinds, type) => kinds | KINDS[type], 0);
   const types =
-    typeKinds.length > 0
-      ? typeKinds.reduce((all, kinds) => all & kinds, ALL_KINDS)
+    typeKinds.length > 0 || scoped !== undefined
+      ? typeKinds.reduce((all, kinds) => all & kinds, scoped ?? ALL_KINDS)
       : undefined;
   // `from:` is the email operator unless `type:` leaves email out and names
   // channels or calls, whose senders and speakers it then names.
@@ -549,9 +560,22 @@ export type SearchQueryParts = {
   serviceText: string;
   /**
    * The words names are matched with, or empty when an operator narrows the
-   * search past what a name match can be checked against.
+   * search past what a name match can be checked against. Words a minus
+   * leaves out are not among them; they are `leftOutWords`.
    */
   nameText: string;
+  /**
+   * The words and phrases a minus leaves out (`draft` for `-draft`): a
+   * result whose name holds one is left out (`leavesOutName`), as the
+   * service leaves it out.
+   */
+  leftOutWords: string[];
+  /**
+   * Every word left is one a minus leaves out (`-draft`), which the service
+   * searches for only in email alone: the search waits for a word to look
+   * for, as it does while an operator is still being typed.
+   */
+  waitsForWord: boolean;
   read: SearchOperators;
   /** The operators holding a bound token, which the request carries by id. */
   bound: SearchOperators;
@@ -587,7 +611,7 @@ function finishedTokens(
   };
   for (let index = 0; index < text.length; index++) {
     const char = text[index] ?? '';
-    if (PHRASE_QUOTES.test(char)) inQuotes = !inQuotes;
+    if (isPhraseQuote(char)) inQuotes = !inQuotes;
     if (/\s/.test(char) && !inQuotes) close(index);
     else if (start < 0) start = index;
   }
@@ -634,11 +658,15 @@ function groupTermIndexes(
  * Mail's operators still being typed are left out only where email is
  * searched; elsewhere they are words, as on the service.
  */
-function readQuery(text: string, bindings: readonly SearchOperatorBinding[]) {
+function readQuery(
+  text: string,
+  bindings: readonly SearchOperatorBinding[],
+  scope: SearchOperatorScope | undefined
+) {
   const read = (tokens: QueryToken[]) => {
     const readable = readTokens(tokens);
     const terms = readable.map(({ term }) => term);
-    const operators = readSearchOperators(terms, true, bindings);
+    const operators = readSearchOperators(terms, true, bindings, scope);
     const searchesEmail = searchOperatorIndexes(operators).includes('email');
     return { tokens, readable, terms, read: operators, searchesEmail };
   };
@@ -653,20 +681,62 @@ function readQuery(text: string, bindings: readonly SearchOperatorBinding[]) {
   return finished.length === all.length ? first : read(finished);
 }
 
-/** Reads a Search query, as typed in its field, with the opener's bindings. */
+/**
+ * Whether `term` is a word a minus leaves out, as the service reads it: one
+ * minus before a word or quoted phrase (`-draft`), not inside a word
+ * (`e-mail`) or doubled (`--force`).
+ */
+const leavesOut = (term: string) =>
+  term.startsWith('-') && !term.startsWith('--') && hasWord(term.slice(1));
+
+/**
+ * Whether `name` holds one of `leftOutWords`, ignoring case, as the
+ * service's name searches match a word a minus leaves out.
+ */
+export function leavesOutName(
+  name: string,
+  leftOutWords: readonly string[]
+): boolean {
+  const lowered = name.toLowerCase();
+  return leftOutWords.some((word) => lowered.includes(word.toLowerCase()));
+}
+
+/**
+ * Reads a Search query, as typed in its field, with the opener's bindings,
+ * in the field's `scope` when it searches less than everything.
+ */
 export function searchQueryParts(
   text: string,
-  bindings: readonly SearchOperatorBinding[] = []
+  bindings: readonly SearchOperatorBinding[] = [],
+  scope?: SearchOperatorScope
 ): SearchQueryParts {
   const { tokens, readable, terms, read, searchesEmail } = readQuery(
     text,
-    bindings
+    bindings,
+    scope
   );
+  // The request carries one tag group by id, any or all of it. Bound tag
+  // groups it can't hold as one (a group of alternatives beside another)
+  // stay in the service's text, which reads every group by name. A token
+  // bound to two same-named tags is such a group too.
+  const boundTagGroups = read.groups.filter(
+    (group) => group.name === 'tag' && isBoundSearchOperatorGroup(group)
+  );
+  const alternatives = (group: SearchOperatorGroup) =>
+    group.values.reduce(
+      (count, value) => count + (value.kind === 'tags' ? value.tags.length : 1),
+      0
+    );
+  const tagsByName =
+    boundTagGroups.length > 1 &&
+    boundTagGroups.some((group) => alternatives(group) > 1);
+  const sentById = (group: SearchOperatorGroup) =>
+    isBoundSearchOperatorGroup(group) && !(tagsByName && group.name === 'tag');
   const boundTokens = new Set(
     groupTermIndexes(terms, read.groups)
       .filter((_, index) => {
         const group = read.groups[index];
-        return group !== undefined && isBoundSearchOperatorGroup(group);
+        return group !== undefined && sentById(group);
       })
       .flat()
       .map((index) => readable[index])
@@ -679,12 +749,16 @@ export function searchQueryParts(
       boundTokens.has(readable[index + 1]);
     if (token.term === OR && besideBound) boundTokens.add(token);
   });
-  const boundGroups = read.groups.filter(isBoundSearchOperatorGroup);
+  const boundGroups = read.groups.filter(sentById);
   // Mail's operators are conditions only where email is searched.
   const words = searchesEmail
     ? read.terms.filter((term) => !readsAsEmailSearchOperator(term))
     : read.terms;
   const onlyTypes = read.groups.every((group) => group.name === 'type');
+  const indexes = searchOperatorIndexes(read);
+  const searchesEmailAlone =
+    (searchesEmail && words.length < read.terms.length) ||
+    (indexes.length === 1 && indexes[0] === 'email');
   return {
     serviceText:
       read.terms.length > 0
@@ -694,7 +768,12 @@ export function searchQueryParts(
             .join(' ')
         : '',
     nameText:
-      onlyTypes && words.length === read.terms.length ? words.join(' ') : '',
+      onlyTypes && words.length === read.terms.length
+        ? words.filter((word) => !leavesOut(word)).join(' ')
+        : '',
+    leftOutWords: words.filter(leavesOut).map((word) => word.slice(1)),
+    waitsForWord:
+      words.length > 0 && words.every(leavesOut) && !searchesEmailAlone,
     read,
     bound: {
       terms: [],
@@ -719,9 +798,10 @@ export type SearchOperatorSpan = { start: number; end: number };
  */
 export function searchOperatorSpans(
   text: string,
-  bindings: readonly SearchOperatorBinding[] = []
+  bindings: readonly SearchOperatorBinding[] = [],
+  scope?: SearchOperatorScope
 ): SearchOperatorSpan[] {
-  const { readable, read, searchesEmail } = readQuery(text, bindings);
+  const { readable, read, searchesEmail } = readQuery(text, bindings, scope);
   // The words the operators leave, counted, so of two equal tokens only the
   // one read as an operator is drawn.
   const words = new Map<string, number>();

@@ -30,6 +30,22 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   `agent_harness`).
 - `src/model_providers/`: per-harness runtime adapters — `cursor.rs`,
   `macrod.rs`, `in_memory.rs`.
+- The paid Macro Gemini 4 catalog is off by default. Its startup inputs are
+  `ENABLE_GEMINI_4_MODELS` and `GOOGLE_GEMINI_FRONTIER_API_KEY`. Stage
+  `agent-harness-service/dev` before considering `agent-harness-service/prd`.
+  The service evaluates Carbon's December 1, 2026 UTC cutoff at startup.
+  A process started before the cutoff needs a restart afterward to offer
+  Carbon. Keep both models gated until persisted signature replay,
+  entitlement, and effective Developer API billing are verified in that
+  environment. The frontier runtime keeps native signatures outside the ACP
+  log and refuses inference while `rig::streaming` TRACE would log requests.
+- Gemini 4 uses the existing per-attempt `ai_usage_observation` journal and
+  session-level `ai_usage` recorder. The offline authorization fixture
+  injects activated mode for its test run. The pricing
+  seed is visible to the existing recorder through `ai_effective_pricing` on
+  subsequent writes after the migration commits. Verify each model, owner,
+  and prompt, candidate, and thought token evidence in the existing recorder
+  in dev first and then in production before enabling customer access.
 - `src/containers.rs`: Daytona sandbox lifecycle; local Docker opt-in.
 - `src/runtime_gauges.rs`: one task recording, every minute, what the process
   holds per session as OTel gauges (`ahs.harness.workers`,
@@ -285,7 +301,13 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   (`is_program_run`) and agent accounts, checks the rollout and the harness
   (`View` to watch, `Manage` to drive; `access.rs` adapts both, and people's
   names, to the domain's ports), limits tickets per person, and mints a
-  single-use 60 s ticket;
+  single-use 60 s ticket.
+  The existing `computer.screen.session` span records relay progress and a
+  bounded close reason. It joins the ticket trace and carries the browser's
+  journey and attempt number where supplied. The `computer.screen.tunnel`
+  child distinguishes relay and input and records the guest image when
+  resolved. The session records the local macrod connection epoch separately
+  when the runtime is registered on this replica.
   `GET /computers/{harness_id}/screen/ws?ticket=` redeems it and runs the
   socket (`socket.rs`): binary frames are raw RFB both ways, text frames JSON
   control (`takeOver`, `handBack`, `input`, `visibility`, `stop`; server
@@ -330,8 +352,10 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   this socket's unexpired drive; each send is bounded by the lease's end). A drive that ends in the middle of the guest's
   clipboard ends the socket rather than pass the rest. Xvnc is reached only by a `socat`
   tunnel over `tunnel.rs` `GuestExec` (the operator's `Fleet::exec`,
-  implemented in `computers.rs`): nothing before its ready line is media,
-  and a tunnel still running 2 s after its session closed is killed (on the
+  implemented in `computers.rs`). The Bash wrapper marks the helper pid
+  before it starts, and maps a refused loopback connection to a reserved
+  exit status. Only RFB bytes follow the marker on stdout. A tunnel still
+  running 2 s after its session closed is killed (on the
   computer tasks' tracker, only if the pid is still that socat). When
   media stops short, the operator says whether the computer runs, which
   picks `computerOff` or a named error (`tunnelFailed`, `sourceUnavailable`).
@@ -572,7 +596,7 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
 - One `ai_tools::ImportJobs` serves the whole process: session tools, public MCP, and `cognition::build` (the `/import/*` routes and the only stalled workspace-import sweeper, which adopts Notion, Linear and Jira runs) share it, and `run()` in `lib.rs` hands running imports over on shutdown (`ImportJobs::hand_over`).
 - The import service registers read-only Notion, Linear, Jira and HubSpot readers over the connectors' API connections, and HubSpot's CRM writer, wherever it is built (`cognition/server.rs` and `ai_tools::build_context`, which public MCP reuses). Authenticated `/import/workspaces/{source}` report and `/cancel` routes serve the shared review card; `/import/notion` remains for existing clients. Workspace tools stage reviewed plans; they never write upstream.
 - The agent approves a presented review after its account holder says yes in chat by submitting it with `DecideReview`: `Actions::session` reports the turn's prompter from `agent_session.turn_prompter`, and `approvable` refuses an import whose plan is not `ready` for that review.
-- Presenting an import review ties its plan to the review and the session (`attach_workspace_review`); the import then produces `import.planned` and `review.settled` for that session itself, in the run's transaction (`crates/import`).
+- Presenting an import review ties its plan to the review and the session (`attach_workspace_review`); the import then produces `import.planned` and `review.settled` for that session itself, in the run's transaction (`crates/import`). A run that is not planning or ready is refused before the review is saved (`ReviewActions::presentable`, from the run's report) and again when it is attached (`ImportError::RunNotReviewable`, answered as `CodeModeError::Unpresentable`, which dismisses the saved review); the agent is told why instead of an empty card being shown. `start_import` maps the write fence's refusal (`start_reviewed_write`) and a start that failed before anything changed (`ImportError::NotStarted`) to `CodeModeError::NotApprovable`; any later failure may have started the write, so it stays an unknown outcome.
 - The owner connecting an app a session asked for produces an `app.connected` event (`agent_harness::domain::app_connections`).
 
 The composition root wires `PgExternalReplyStore` into the harness and recovers
@@ -605,6 +629,14 @@ access. Lifecycle, runtime provider connections, billing, and memory stay owner-
 
 ## Configuration and lifecycle
 
+`POST /runtime/telemetry-assertion` (also under `/agent-harness`) uses the
+existing harness-only authorization policy. It signs 15-minute Ed25519
+assertions for the macrod log intake, using the active harness's computer
+binding when present. Without `MACROD_TELEMETRY_SIGNING_KEY`, the route is
+unmounted. Provision the matching Worker public key before activation.
+Set `MACROD_TELEMETRY_SIGNING_KEY` and `MACROD_TELEMETRY_SIGNING_KEY_ID` in one
+change. The service will not start with a key and a missing or invalid key ID.
+
 Computer fleets require `COMPUTERS_CONTROL_PLANE_ID` whenever `COMPUTERS_FLEET`
 is `firecracker` or `docker`. Omit the selector and fleet settings when no fleet is attached;
 `disabled`, blank and unknown selections are invalid. PostHog
@@ -618,6 +650,10 @@ must use distinct identities; replicas of one control plane share an identity.
 An enabled fleet also requires `COMPUTERS_IMAGE` and `COMPUTERS_AGENT_IMAGE`; how
 far each host is overcommitted is its own row's settings
 (`docs/runbooks/computer-overcommit.md`).
+The dev computer operator leases service-only runtime update requests and
+runs the fixed guest helper through the existing Firecracker mTLS identity.
+See the [rollout runbook](../../docs/runbooks/firecracker-computers-rollout.md).
+
 Firecracker additionally requires `COMPUTERS_FIRECRACKER_CLIENT_CERT` and
 `COMPUTERS_FIRECRACKER_CLIENT_KEY`, the mTLS identity every host agent trusts; each
 host's endpoint and pinned certificate are on its row. Docker additionally requires

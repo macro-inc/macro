@@ -6,6 +6,7 @@
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Telemetry } from '@macro-inc/observability';
 import { match } from 'ts-pattern';
+import type { CacheAuthority } from '../authority';
 import {
   cacheRequestStamp,
   isReadOnlyCacheRequest,
@@ -16,6 +17,7 @@ import type {
   CachePush,
   CacheRequest,
   CacheResponse,
+  CacheRevision,
   CacheRevisionResult,
   CalendarCommitCacheResult,
   CalendarRangeCacheResult,
@@ -41,12 +43,25 @@ import {
   isStorageTransactionRequest,
   operationCategoryForRequest,
 } from '../telemetry';
-import { cacheDatabaseIdentity } from './coordinator-protocol';
+import {
+  type CacheQueueState,
+  cacheDatabaseIdentity,
+} from './coordinator-protocol';
+import { OperationIndex, operationsOf } from './operation-order';
+import {
+  CacheSyncDriver,
+  type SyncAppliedWire,
+  type SyncEngine,
+  type SyncStep,
+  syncFailureKindOf,
+} from './sync-driver';
 import {
   type CacheEngine,
   type CacheEngineHydrationResult,
   type CacheOpenOutcome,
   type CacheOpenResult,
+  type CacheOpenSchemaChange,
+  type CacheQueueCrossing,
   type CacheWalCheckpoint,
   loadCacheWasm,
 } from './wasm-module';
@@ -64,6 +79,16 @@ const isStorageBusy = (error: unknown): boolean =>
   'cacheStorageBusy' in error &&
   error.cacheStorageBusy === true;
 
+/** An older WASM artifact carries no queue across a reset. */
+const queueAfterOpen = (
+  outcome: CacheOpenOutcome,
+  queue: CacheQueueCrossing | undefined
+): CacheQueueState => {
+  const crossing = queue?.outcome ?? 'none';
+  const untouched = outcome === 'opened-existing' && crossing === 'none';
+  return crossing === 'kept' || untouched ? 'preserved' : 'reset';
+};
+
 type PortLike = {
   postMessage(msg: unknown): void;
 };
@@ -73,13 +98,32 @@ type RequestWaiter = {
   reject: (error: unknown) => void;
 };
 
+/** One step of the worker's own streamed sync run, queued like a hydrate. */
+type SyncTask = {
+  kind: 'sync-task';
+  step: SyncStep;
+  run: (engine: CacheEngine) => Promise<unknown>;
+};
+
+/** A routed request, or a step of a sync run. */
+type QueuedWork = CacheRequest | SyncTask;
+
 type QueuedEngineRequest = {
-  request: CacheRequest;
+  request: QueuedWork;
   priority: number;
   readSignature?: string;
+  /** The operations it is about (`operationsOf`), which teardowns order. */
+  ops: readonly string[];
+  /** Its place in arrival order, for `OperationIndex`. */
+  seq: number;
   waiters: RequestWaiter[];
   /** When the first of its waiters arrived, on the core's monotonic clock. */
   enqueuedAt: number;
+  /** Changes no storage (`isReadOnlyCacheRequest`); a sync step never is. */
+  readOnly: boolean;
+  /** One storage transaction (`isStorageTransactionRequest`); a sync step
+   * reports its own writes. */
+  storageTransaction: boolean;
 };
 
 // A page gives up on a request after 10 s; reporting from 1 s shows what held
@@ -95,7 +139,10 @@ export interface CacheWorkerCoreOptions {
    * open. The failed request's response carries only the message. */
   onStorageBusy?: () => void;
   /** Reports the bounded open outcome to the coordinator transport. */
-  onInitializationOutcome?: (outcome: CacheOpenOutcome) => void;
+  onInitializationOutcome?: (
+    outcome: CacheOpenOutcome,
+    queue: CacheQueueState
+  ) => void;
   /**
    * Runs once WASM holds the database owner lock and before it touches OPFS;
    * opening proceeds when the returned promise resolves.
@@ -155,20 +202,23 @@ const USER_VISIBLE_READ_PRIORITY = 1;
 const TYPED_SEARCH_PRIORITY = 2;
 const CACHE_WRITE_PRIORITY = 3;
 
-/** Reads may reorder while they overlap, but never across lifecycle barriers. */
-function isOrderingBarrier(request: CacheRequest): boolean {
+/**
+ * Reads may reorder while they overlap, but never across lifecycle barriers.
+ * An operation's teardown orders only the requests about that operation
+ * (`operation-order.ts`).
+ */
+function isOrderingBarrier(request: QueuedWork): boolean {
   return (
     request.kind === 'current-authority' ||
     request.kind === 'transition-authority' ||
     request.kind === 'init' ||
     request.kind === 'current-storage-generation' ||
-    request.kind === 'teardown' ||
     request.kind === 'clear'
   );
 }
 
 /** A new engine or cleared storage: not even a typed search runs ahead. */
-function stopsTypedSearch(request: CacheRequest): boolean {
+function stopsTypedSearch(request: QueuedWork): boolean {
   return (
     request.kind === 'init' ||
     request.kind === 'clear' ||
@@ -177,7 +227,7 @@ function stopsTypedSearch(request: CacheRequest): boolean {
 }
 
 /** A change made on this device rather than a result from the network. */
-function isLocalChange(request: CacheRequest): boolean {
+function isLocalChange(request: QueuedWork): boolean {
   return (
     request.kind === 'enqueue-optimistic-mutation' ||
     request.kind === 'defer-optimistic-write' ||
@@ -186,10 +236,12 @@ function isLocalChange(request: CacheRequest): boolean {
   );
 }
 
-function isAuthoritativeWrite(request: CacheRequest): boolean {
+function isAuthoritativeWrite(request: QueuedWork): boolean {
   // A calendar commit records coverage for data written just before it, so it
-  // must never overtake that write or hydration.
+  // must never overtake that write or hydration. Sync writes are hydration:
+  // they keep arrival order with other writes.
   return (
+    request.kind === 'sync-task' ||
     request.kind === 'write' ||
     request.kind === 'hydrate' ||
     request.kind === 'people-update' ||
@@ -227,8 +279,12 @@ function revisionAdvancementCategory(
     .otherwise(() => undefined);
 }
 
-function requestPriority(request: CacheRequest): number {
-  if (request.kind === 'hydrate' || request.kind === 'people-update')
+function requestPriority(request: QueuedWork): number {
+  if (
+    request.kind === 'sync-task' ||
+    request.kind === 'hydrate' ||
+    request.kind === 'people-update'
+  )
     return BACKGROUND_HYDRATION_PRIORITY;
   if (isTypedSearch(request)) return TYPED_SEARCH_PRIORITY;
   if (request.kind === 'read') {
@@ -252,7 +308,7 @@ function requestPriority(request: CacheRequest): number {
 }
 
 /** Exact active-operation reads can share one denormalization/storage pass. */
-function readSignature(request: CacheRequest): string | undefined {
+function readSignature(request: QueuedWork): string | undefined {
   if (request.kind !== 'read' || request.opId === undefined) return;
   return JSON.stringify([
     request.generation ?? null,
@@ -271,6 +327,10 @@ export class CacheWorkerCore {
   private scope: string | undefined;
   /** Serializes engine calls while allowing safe read prioritization. */
   private readonly queue: QueuedEngineRequest[] = [];
+  private readonly operations = new OperationIndex<QueuedEngineRequest>();
+  /** The queued ordering barriers, in queue order. */
+  private readonly queuedBarriers: QueuedEngineRequest[] = [];
+  private nextSeq = 0;
   private running = false;
   /** Between two requests, while arrivals join the queue. */
   private yielding = false;
@@ -296,6 +356,12 @@ export class CacheWorkerCore {
     | { depth: number; oldestCreatedAtMs?: number }
     | undefined;
   private cancelQueueDiagnostics: (() => void) | undefined;
+  /** At most one streamed sync run per engine (one engine per database). */
+  private readonly sync = new CacheSyncDriver({
+    runTask: (task, step) => this.enqueueSyncTask(task, step),
+    publish: (applied) => this.publishSync(applied),
+    reportEngineError: (error) => this.reportResetRequired(error),
+  });
 
   constructor(private readonly options: CacheWorkerCoreOptions = {}) {
     this.telemetry = isolateCacheTelemetry(options.telemetry);
@@ -341,7 +407,7 @@ export class CacheWorkerCore {
 
     this.activeRequestHandlers += 1;
     try {
-      const envelope = (await this.enqueue(request)) as {
+      const envelope = (await this.admit(request)) as {
         result: unknown;
         authorityGeneration?: string;
       };
@@ -440,7 +506,16 @@ export class CacheWorkerCore {
     }
   }
 
-  /** Stops admission, drains every earlier request/response, then closes OPFS. */
+  /** Stops a streamed sync run without waiting; its reply is `aborted`. */
+  abortSync(): void {
+    this.sync.abort();
+  }
+
+  /**
+   * Stops admission, drains every earlier request/response, then closes OPFS.
+   * The runtime ends a sync run first (`abortSync`): its request would hold
+   * the drain until its stream ended.
+   */
   async drain(): Promise<void> {
     this.acceptingRequests = false;
     // A best-effort observation may never delay correctness teardown.
@@ -467,6 +542,11 @@ export class CacheWorkerCore {
     }
   }
 
+  /** Lets go of the lost writes the open reported, which pages now know of. */
+  async queueLossTold(): Promise<void> {
+    await this.engine?.queueLossTold?.();
+  }
+
   /**
    * The rows a typed search named rank with it, as the search is not answered
    * for the person waiting until they list. They may run before a network
@@ -475,33 +555,108 @@ export class CacheWorkerCore {
    * must show in rows read after it, so behind one of those a row read orders
    * like any other record read.
    */
-  private arrivalPriority(request: CacheRequest): number {
-    if (!isTypedSearchRowRead(request)) return requestPriority(request);
+  private arrivalPriority(request: QueuedWork): number {
+    if (request.kind === 'sync-task' || !isTypedSearchRowRead(request))
+      return requestPriority(request);
 
     return this.queue.some((queued) => isLocalChange(queued.request))
       ? NORMAL_READ_PRIORITY
       : TYPED_SEARCH_PRIORITY;
   }
 
-  private enqueue(request: CacheRequest): Promise<unknown> {
+  /**
+   * A sync run drives its own queued tasks, so its start and stop bypass the
+   * queue; every engine call they make goes through it.
+   */
+  private async admit(request: CacheRequest): Promise<unknown> {
+    if (request.kind === 'sync-start')
+      return { result: await this.sync.start(request.args, request.id) };
+    if (request.kind === 'sync-stop')
+      return { result: await this.sync.stop(request.run) };
+    return await this.enqueue(request);
+  }
+
+  private async enqueueSyncTask<T>(
+    task: (engine: SyncEngine) => Promise<T>,
+    step: SyncStep
+  ): Promise<T> {
+    return (await this.enqueue({ kind: 'sync-task', step, run: task })) as T;
+  }
+
+  /** Publishes one sync frame like the request it stands in for. */
+  /**
+   * Publishes a background write (`hydrate`, a sync page) and parses its
+   * revision in place. Only cache-only consumers opt into hydration: it does
+   * not invalidate foreground Soup queries or switch their authority
+   * mid-backfill. Identity changes remain ordinary cache resets for every
+   * subscriber.
+   */
+  private publishHydration(write: WriteResult): void {
+    write.revision = parseCacheRevision(write.revision);
+    if (write.reset) this.fanOut(write, true);
+    else if (write.revisionAdvanced) {
+      this.push({
+        kind: 'cache-hydrated',
+        revision: write.revision,
+        ...(write.searchChangedBuckets !== undefined
+          ? { searchChangedBuckets: write.searchChangedBuckets }
+          : {}),
+        ...(write.unchangedViews !== undefined
+          ? { unchangedViews: write.unchangedViews }
+          : {}),
+      });
+    }
+  }
+
+  private publishSync(applied: SyncAppliedWire): void {
+    match(applied)
+      .with({ kind: 'idle' }, { kind: 'recorded' }, () => undefined)
+      .with({ kind: 'hydrated' }, ({ write }) => this.publishHydration(write))
+      .with({ kind: 'deleted' }, (deleted) => {
+        // Like `delete-records`: a server-confirmed deletion.
+        this.fanOut(
+          {
+            revision: parseCacheRevision(deleted.revision),
+            revisionAdvanced: true,
+            changed: deleted.changed,
+            affectedOps: deleted.affectedOps,
+            reset: false,
+            revalidations: [],
+          },
+          true
+        );
+      })
+      .with({ kind: 'calendar' }, ({ write }) => {
+        write.revision = parseCacheRevision(write.revision);
+        this.fanOut(write, true);
+      })
+      .exhaustive(() => undefined);
+  }
+
+  private enqueue(request: QueuedWork): Promise<unknown> {
     return new Promise((resolve, reject) => {
       const priority = this.arrivalPriority(request);
       const signature = readSignature(request);
 
-      // Coalesce only within the current lifecycle segment. In particular, a
-      // remount after teardown must perform a fresh read to re-register deps.
-      if (signature !== undefined) {
-        let segmentStart = 0;
-        for (let i = this.queue.length - 1; i >= 0; i -= 1) {
-          const queued = this.queue[i];
-          if (queued && isOrderingBarrier(queued.request)) {
-            segmentStart = i + 1;
-            break;
-          }
-        }
-        const duplicate = this.queue
-          .slice(segmentStart)
-          .find((queued) => queued.readSignature === signature);
+      // Coalesce only within the current lifecycle segment, and never with a
+      // read queued before this operation's teardown: a remount must perform
+      // a fresh read to re-register deps. A signature names its operation, so
+      // a duplicate is among that operation's requests queued since the later
+      // of the two. (A signature holds the query text, so a map keyed by it
+      // would hash all of that text on every arrival.)
+      if (
+        signature !== undefined &&
+        request.kind === 'read' &&
+        request.opId !== undefined
+      ) {
+        const barrier = this.queuedBarriers[this.queuedBarriers.length - 1];
+        const teardown = this.operations.lastTeardownOf(request.opId);
+        const fence = Math.max(barrier?.seq ?? -1, teardown?.seq ?? -1);
+        const duplicate = this.operations.lastOf(
+          request.opId,
+          fence,
+          (queued) => queued.readSignature === signature
+        );
         if (duplicate) {
           duplicate.priority = Math.max(duplicate.priority, priority);
           duplicate.waiters.push({ resolve, reject });
@@ -510,15 +665,38 @@ export class CacheWorkerCore {
         }
       }
 
-      this.queue.push({
+      const queued: QueuedEngineRequest = {
         request,
         priority,
         readSignature: signature,
+        seq: this.nextSeq,
         waiters: [{ resolve, reject }],
         enqueuedAt: this.now(),
-      });
+        // A sync run's steps are about no operation a teardown removes.
+        ...(request.kind === 'sync-task'
+          ? { ops: [], readOnly: false, storageTransaction: false }
+          : {
+              ops: operationsOf(request),
+              readOnly: isReadOnlyCacheRequest(request.kind),
+              storageTransaction: isStorageTransactionRequest(request),
+            }),
+      };
+      this.nextSeq += 1;
+      this.queue.push(queued);
+      this.operations.add(queued);
+      if (isOrderingBarrier(request)) this.queuedBarriers.push(queued);
       this.collectArrivalsThenDrain();
     });
+  }
+
+  /** Takes the request at `index` out of the queue and the indexes over it. */
+  private dequeue(index: number): QueuedEngineRequest | undefined {
+    const [queued] = this.queue.splice(index, 1);
+    if (!queued) return undefined;
+    this.operations.remove(queued);
+    const barrier = this.queuedBarriers.indexOf(queued);
+    if (barrier !== -1) this.queuedBarriers.splice(barrier, 1);
+    return queued;
   }
 
   /**
@@ -534,47 +712,53 @@ export class CacheWorkerCore {
     );
     if (segmentEnd === -1) segmentEnd = this.queue.length;
 
-    const firstAuthoritativeWrite = this.queue
-      .slice(0, segmentEnd)
-      .findIndex((queued) => isAuthoritativeWrite(queued.request));
-    let index = 0;
-    if (segmentEnd > 0) {
-      for (let i = 1; i < segmentEnd; i += 1) {
-        const candidate = this.queue[i];
-        const selected = this.queue[index];
-        const preservesWriteOrder =
-          !candidate ||
-          !isAuthoritativeWrite(candidate.request) ||
-          i === firstAuthoritativeWrite;
-        if (
-          candidate &&
-          selected &&
-          preservesWriteOrder &&
-          candidate.priority > selected.priority
-        ) {
-          index = i;
-        }
+    let firstAuthoritativeWrite = -1;
+    for (let i = 0; i < segmentEnd && firstAuthoritativeWrite === -1; i += 1) {
+      const queued = this.queue[i];
+      if (queued && isAuthoritativeWrite(queued.request)) {
+        firstAuthoritativeWrite = i;
       }
     }
+    const pick = (
+      end: number,
+      priorityAt: (index: number) => number | undefined
+    ) => {
+      let index = 0;
+      let selected = priorityAt(0) ?? Number.NEGATIVE_INFINITY;
+      for (let i = 1; i < end; i += 1) {
+        const priority = priorityAt(i);
+        if (priority === undefined || priority <= selected) continue;
+        const candidate = this.queue[i];
+        // Authoritative writes keep their order: only the first can run.
+        if (
+          candidate &&
+          isAuthoritativeWrite(candidate.request) &&
+          i !== firstAuthoritativeWrite
+        ) {
+          continue;
+        }
+        index = i;
+        selected = priority;
+      }
+      return this.pickPastFences(index, selected, end);
+    };
 
-    index = this.pickPastFences(
-      index,
-      this.queue[index]?.priority ?? Number.NEGATIVE_INFINITY,
-      segmentEnd
-    );
+    let index = pick(segmentEnd, this.runnablePriority(segmentEnd, false));
+    const search = this.typedSearchBeforeTeardown(segmentEnd, pick);
+    if (search !== undefined) index = search;
 
-    const [queued] = this.queue.splice(index, 1);
+    const queued = this.dequeue(index);
     if (!queued) return;
     this.running = true;
     const startedAt = this.now();
     const queueDepth = this.queue.length;
-    void this.dispatch(queued.request)
+    void this.runQueued(queued.request)
       .then(
         async (result) => {
           this.recordSlowRequest(queued, startedAt, queueDepth);
           // Resolve the cache result before the bounded observation checkpoint.
           for (const waiter of queued.waiters) waiter.resolve(result);
-          if (isStorageTransactionRequest(queued.request)) {
+          if (queued.storageTransaction) {
             await this.refreshQueueDiagnostics(false);
           }
         },
@@ -585,9 +769,7 @@ export class CacheWorkerCore {
       )
       .finally(() => {
         this.running = false;
-        if (!isReadOnlyCacheRequest(queued.request.kind)) {
-          this.checkpointPending = true;
-        }
+        if (!queued.readOnly) this.checkpointPending = true;
         this.collectArrivalsThenDrain();
         this.scheduleIdleCheckpoint();
         this.resolveDrainWaitersIfIdle();
@@ -685,6 +867,8 @@ export class CacheWorkerCore {
   ): void {
     const finishedAt = this.now();
     if (finishedAt - queued.enqueuedAt < SLOW_REQUEST_MS) return;
+    // A sync run reports its own write time.
+    if (queued.request.kind === 'sync-task') return;
     this.telemetry.record({
       name: 'graphql_cache.slow_request',
       operationCategory: operationCategoryForRequest(queued.request),
@@ -698,8 +882,89 @@ export class CacheWorkerCore {
   }
 
   /**
+   * The priority each of the first `segmentEnd` queued requests runs at, for
+   * those an operation's teardown does not hold back: its own, or that of a
+   * request queued behind it that waits for it. A held-back request has none.
+   *
+   * Authoritative writes run in queue order, so one behind the first lends
+   * nothing (it can't run yet), and a request waiting on such a write lends
+   * to the first one instead. With `writesHeld` only reads run (a hydrate's
+   * commit waits), so a loan could only hurry what can't run: nothing lends.
+   */
+  private runnablePriority(
+    segmentEnd: number,
+    writesHeld: boolean
+  ): (index: number) => number | undefined {
+    const operations = this.operations;
+    // Without a teardown nothing waits for anything but the write order.
+    if (!operations.hasTeardowns) return (i) => this.queue[i]?.priority;
+
+    let firstWrite: QueuedEngineRequest | undefined;
+    if (!writesHeld) {
+      for (let i = 0; i < segmentEnd && firstWrite === undefined; i += 1) {
+        const queued = this.queue[i];
+        if (queued && isAuthoritativeWrite(queued.request)) firstWrite = queued;
+      }
+    }
+    const waitsOnWriteOrder = (queued: QueuedEngineRequest) =>
+      isAuthoritativeWrite(queued.request) && queued !== firstWrite;
+
+    const priorities: (number | undefined)[] = [];
+    const lent = new Map<QueuedEngineRequest, number>();
+    const roots = new Map<QueuedEngineRequest, QueuedEngineRequest>();
+    for (let i = 0; i < segmentEnd; i += 1) {
+      const queued = this.queue[i];
+      if (!queued) continue;
+      if (operations.blockerOf(queued) === undefined) {
+        priorities[i] = queued.priority;
+        continue;
+      }
+      if (writesHeld || waitsOnWriteOrder(queued)) continue;
+      let target = operations.rootOf(queued, roots);
+      if (waitsOnWriteOrder(target)) {
+        if (firstWrite === undefined) continue;
+        target = operations.rootOf(firstWrite, roots);
+      }
+      if (queued.priority > (lent.get(target) ?? target.priority))
+        lent.set(target, queued.priority);
+    }
+    return (i) => {
+      const own = priorities[i];
+      const queued = this.queue[i];
+      if (own === undefined || !queued) return own;
+      return Math.max(own, lent.get(queued) ?? own);
+    };
+  }
+
+  /**
+   * The typed search a picker ran when a teardown still ended the segment,
+   * if it picked one: that picker's choice over the requests queued before
+   * the first teardown, at their own priorities, then past the fences. A
+   * search keeps that lead over everything queued past a teardown, writes
+   * included, which now compete with it.
+   */
+  private typedSearchBeforeTeardown(
+    segmentEnd: number,
+    pick: (
+      end: number,
+      priorityAt: (index: number) => number | undefined
+    ) => number
+  ): number | undefined {
+    if (!this.operations.hasTeardowns) return undefined;
+    let firstTeardown = -1;
+    for (let i = 0; i < segmentEnd && firstTeardown === -1; i += 1) {
+      if (this.queue[i]?.request.kind === 'teardown') firstTeardown = i;
+    }
+    if (firstTeardown === -1) return undefined;
+    const index = pick(firstTeardown, (i) => this.queue[i]?.priority);
+    return this.queue[index]?.priority === TYPED_SEARCH_PRIORITY
+      ? index
+      : undefined;
+  }
+
+  /**
    * A typed search registers nothing and writes nothing, so the generation
-   * checks and operation teardowns that fence other reads do not order it.
+   * checks that fence other reads do not order it.
    * After an engine restart those fences sit between it and the head of the
    * replayed backlog. It can then run before a write queued ahead of it:
    * its rows are only older, and that write's cache change refreshes them.
@@ -742,24 +1007,35 @@ export class CacheWorkerCore {
       isOrderingBarrier(queued.request)
     );
     if (segmentEnd === -1) segmentEnd = this.queue.length;
-    let index = -1;
-    let priority = BACKGROUND_HYDRATION_PRIORITY;
-    for (let i = 0; i < segmentEnd; i += 1) {
-      const candidate = this.queue[i];
-      if (
-        candidate &&
-        !isAuthoritativeWrite(candidate.request) &&
-        candidate.priority > priority
-      ) {
-        index = i;
-        priority = candidate.priority;
+    const pick = (
+      end: number,
+      priorityAt: (index: number) => number | undefined
+    ) => {
+      let index = -1;
+      let priority = BACKGROUND_HYDRATION_PRIORITY;
+      for (let i = 0; i < end; i += 1) {
+        const candidatePriority = priorityAt(i);
+        if (candidatePriority === undefined || candidatePriority <= priority) {
+          continue;
+        }
+        const candidate = this.queue[i];
+        if (
+          candidate &&
+          !isAuthoritativeWrite(candidate.request) &&
+          // A teardown can't run here, and holds back only its own operation.
+          candidate.request.kind !== 'teardown'
+        ) {
+          index = i;
+          priority = candidatePriority;
+        }
       }
-    }
-    index = this.pickPastFences(index, priority, segmentEnd);
+      return this.pickPastFences(index, priority, end);
+    };
+    let index = pick(segmentEnd, this.runnablePriority(segmentEnd, true));
+    const search = this.typedSearchBeforeTeardown(segmentEnd, pick);
+    if (search !== undefined) index = search;
     const picked = this.queue[index];
-    return picked && isReadOnlyCacheRequest(picked.request.kind)
-      ? index
-      : undefined;
+    return picked?.readOnly ? index : undefined;
   }
 
   /**
@@ -785,13 +1061,13 @@ export class CacheWorkerCore {
         index !== undefined;
         index = this.pickReadBeforeHydrateCommit()
       ) {
-        const [queued] = this.queue.splice(index, 1);
+        const queued = this.dequeue(index);
         if (!queued) break;
         ran = true;
         const startedAt = this.now();
         const queueDepth = this.queue.length;
         try {
-          const result = await this.dispatch(queued.request);
+          const result = await this.runQueued(queued.request);
           this.recordSlowRequest(queued, startedAt, queueDepth);
           for (const waiter of queued.waiters) waiter.resolve(result);
         } catch (error) {
@@ -860,7 +1136,12 @@ export class CacheWorkerCore {
 
     // Nothing still on its way would be picked ahead of a typed search, and
     // it is the one request someone is waiting on.
-    if (this.queue.every((queued) => isTypedSearch(queued.request))) {
+    if (
+      this.queue.every(
+        (queued) =>
+          queued.request.kind !== 'sync-task' && isTypedSearch(queued.request)
+      )
+    ) {
       this.drainQueue();
       return;
     }
@@ -884,6 +1165,72 @@ export class CacheWorkerCore {
       this.yielding = false;
       this.drainQueue();
     }
+  }
+
+  private async runQueued(request: QueuedWork): Promise<unknown> {
+    return request.kind === 'sync-task'
+      ? await this.runSyncTask(request)
+      : await this.dispatch(request);
+  }
+
+  /**
+   * One step of a sync run. The engine fences the run itself: once the
+   * authority generation it began under changes (a clear, a permission
+   * transition, another account, including its own page's), its next write
+   * fails as `aborted`. Here `begin` and `apply` only keep the published
+   * authority current, reading it again after each write. The other steps
+   * write no records, and `finish` and `abort` must still end the engine's
+   * run when the authority cannot be read.
+   */
+  private async runSyncTask(task: SyncTask): Promise<unknown> {
+    const engine = this.requireEngine();
+    if (task.step !== 'begin' && task.step !== 'apply')
+      return await task.run(engine);
+
+    const authority = await engine.currentAuthority(this.scope!);
+    if (this.executingAuthority !== authority.generation)
+      this.push({ kind: 'authority-changed', authority });
+    this.executingAuthority = authority.generation;
+    if (task.step === 'begin') return await task.run(engine);
+
+    let result: unknown;
+    let after: CacheAuthority;
+    try {
+      result = await task.run(engine);
+      after = await engine.currentAuthority(this.scope!);
+    } catch (error) {
+      await this.publishFailedSyncWrite(engine, error);
+      this.executingAuthority = undefined;
+      throw error;
+    }
+    if (after.generation !== this.executingAuthority)
+      this.push({ kind: 'authority-changed', authority: after });
+    this.executingAuthority = after.generation;
+    return result;
+  }
+
+  /**
+   * A sync write that fails in the engine may have committed part of its
+   * work first (a page written before its lane state, the first chunks of a
+   * membership deletion, a whole page whose authority could not be read
+   * after), which its frame's publication never announces.
+   * Every open view refreshes from the engine's revision instead. Failures
+   * the engine marks (stream, aborted) wrote nothing.
+   */
+  private async publishFailedSyncWrite(
+    engine: CacheEngine,
+    error: unknown
+  ): Promise<void> {
+    if (syncFailureKindOf(error) !== undefined) return;
+    let revision: CacheRevision;
+    try {
+      revision = parseCacheRevision(await engine.currentRevision());
+    } catch {
+      // An engine that cannot answer is latched for replacement, which
+      // refreshes every view anyway.
+      return;
+    }
+    this.push({ kind: 'cache-changed', revision });
   }
 
   private async dispatch(request: CacheRequest): Promise<unknown> {
@@ -987,6 +1334,8 @@ export class CacheWorkerCore {
         );
         this.executingAuthority = result.authority.generation;
         if (result.changed) {
+          // The run's pages were fetched under the retired generation.
+          this.sync.abort();
           this.push({ kind: 'authority-changed', authority: result.authority });
           this.push({
             kind: 'ops-affected',
@@ -1111,20 +1460,7 @@ export class CacheWorkerCore {
       })
       .with({ kind: 'hydrate' }, async (request) => {
         const result = await this.hydrate(request);
-        result.revision = parseCacheRevision(result.revision);
-        // Only cache-only consumers opt into hydration. Do not invalidate
-        // foreground Soup queries or switch their authority mid-backfill.
-        // Identity changes remain ordinary cache resets for every subscriber.
-        if (result.reset) this.fanOut(result, true);
-        else if (result.revisionAdvanced) {
-          this.push({
-            kind: 'cache-hydrated',
-            revision: result.revision,
-            ...(result.searchChangedBuckets !== undefined
-              ? { searchChangedBuckets: result.searchChangedBuckets }
-              : {}),
-          });
-        }
+        this.publishHydration(result);
         const hydration: HydrationResult & Pick<WriteResult, 'reset'> =
           result.data === null
             ? { kind: 'void', revision: result.revision, reset: result.reset }
@@ -1342,12 +1678,21 @@ export class CacheWorkerCore {
         return null;
       })
       .with({ kind: 'clear' }, async () => {
+        // The run's saved state and pages belong to the cache being wiped.
+        this.sync.abort();
         const result: CacheRevisionResult = await this.requireEngine().clear();
         this.executingAuthority = undefined;
         const revision = parseCacheRevision(result.revision);
         this.push({ kind: 'cache-changed', revision, reset: true });
         return revision;
       })
+      .with({ kind: 'sync-fence' }, async (request) => {
+        await this.requireEngine().syncFence(request.keys);
+        return undefined;
+      })
+      .with({ kind: 'sync-start' }, { kind: 'sync-stop' }, () =>
+        Promise.reject(new Error('sync runs are not queued requests'))
+      )
       .exhaustive(() =>
         Promise.reject(new Error('Unknown cache worker request'))
       );
@@ -1527,6 +1872,8 @@ export class CacheWorkerCore {
         : undefined;
       try {
         let openOutcome: CacheOpenOutcome;
+        let schemaChange: CacheOpenSchemaChange | undefined;
+        let queue: CacheQueueCrossing | undefined;
         if (awaitStorageGrant && onOwnerLockBusy) {
           const open = this.options.recoveryOpen
             ? wasm.openCacheForRecoveryWithOutcome
@@ -1551,6 +1898,8 @@ export class CacheWorkerCore {
           );
           this.engine = opened.engine;
           openOutcome = opened.outcome;
+          schemaChange = opened.schemaChange;
+          queue = opened.queue;
         } else if (this.options.recoveryOpen) {
           if (wasm.openCacheForRecoveryWithOutcome) {
             const opened = await wasm.openCacheForRecoveryWithOutcome(
@@ -1560,6 +1909,8 @@ export class CacheWorkerCore {
             );
             this.engine = opened.engine;
             openOutcome = opened.outcome;
+            schemaChange = opened.schemaChange;
+            queue = opened.queue;
           } else {
             this.engine = await wasm.openCacheForRecovery(scope, hotCapacity);
             openOutcome = 'reset-storage-uncertain';
@@ -1572,6 +1923,8 @@ export class CacheWorkerCore {
           );
           this.engine = opened.engine;
           openOutcome = opened.outcome;
+          schemaChange = opened.schemaChange;
+          queue = opened.queue;
         } else {
           this.engine = await wasm.openCache(scope, hotCapacity);
           openOutcome = 'opened-existing';
@@ -1580,15 +1933,37 @@ export class CacheWorkerCore {
           // A stale artifact opened storage without asking the coordinator.
           throw new Error('cache WASM does not support the owner-lock grant');
         }
-        this.options.onInitializationOutcome?.(openOutcome);
+        this.options.onInitializationOutcome?.(
+          openOutcome,
+          queueAfterOpen(openOutcome, queue)
+        );
         this.telemetry.record({
           name: 'graphql_cache.schema_init',
           operationCategory: 'initialization',
           outcome: 'success',
           errorCode: 'none',
           openOutcome,
+          ...(schemaChange === undefined
+            ? {}
+            : {
+                schemaChange: schemaChange.change,
+                schemaResetReason: schemaChange.resetReason,
+                schemaChangedTypes: schemaChange.changedTypes,
+                schemaDroppedRecords: schemaChange.droppedRecords,
+                schemaIncompleteDocuments: schemaChange.incompleteDocuments,
+                schemaRetiredOverlays: schemaChange.retiredOverlays,
+                schemaAdoptMs: schemaChange.adoptMs,
+              }),
+          ...(queue && queue.outcome !== 'none'
+            ? {
+                queueOutcome: queue.outcome,
+                queueKept: queue.kept,
+                queueDropped: queue.dropped,
+              }
+            : {}),
           durationMs: this.now() - schemaStartedAt,
         });
+        this.recordQueueCrossing(openOutcome, queue);
         await this.refreshQueueDiagnostics(true);
       } catch (error) {
         this.telemetry.record({
@@ -1602,6 +1977,32 @@ export class CacheWorkerCore {
       }
     })();
     await this.initPromise;
+  }
+
+  /** One record per step of a wipe that carries the queue. */
+  private recordQueueCrossing(
+    openOutcome: CacheOpenOutcome,
+    queue: CacheQueueCrossing | undefined
+  ): void {
+    const steps = [
+      ['graphql_cache.queue_read', queue?.readMs],
+      ['graphql_cache.recovery_wipe', queue?.wipeMs],
+      ['graphql_cache.queue_import', queue?.importMs],
+    ] as const;
+    for (const [name, durationMs] of steps) {
+      if (durationMs === undefined) continue;
+      const failed =
+        name === 'graphql_cache.queue_read' && queue?.outcome === 'unreadable';
+      this.telemetry.record({
+        name,
+        operationCategory: 'initialization',
+        outcome: failed ? 'error' : 'success',
+        errorCode: failed ? 'integrity' : 'none',
+        openOutcome,
+        ...(queue ? { queueOutcome: queue.outcome } : {}),
+        durationMs,
+      });
+    }
   }
 
   private async openWhenOwnerLockIsFree(
@@ -1664,6 +2065,9 @@ export class CacheWorkerCore {
         revision: result.revision,
         ...(!result.reset && result.searchChangedBuckets !== undefined
           ? { searchChangedBuckets: result.searchChangedBuckets }
+          : {}),
+        ...(!result.reset && result.unchangedViews !== undefined
+          ? { unchangedViews: result.unchangedViews }
           : {}),
         ...(result.reset ? { reset: true } : {}),
       });

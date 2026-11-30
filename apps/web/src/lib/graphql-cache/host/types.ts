@@ -44,6 +44,7 @@ import type {
   SearchCachePage,
   WriteResult,
 } from '../protocol';
+import type { SyncHost } from '../sync-protocol';
 
 export interface CacheReadArgs {
   /** urql operation key; registers the op for re-execution when set. */
@@ -85,14 +86,22 @@ export interface CacheWriteArgs extends Omit<CacheReadArgs, 'priority'> {
   registerDependencies?: boolean;
   /** Opaque session tag; see protocol.ts `identity`. */
   identity?: string;
+  /**
+   * A query result nobody waits for. The native host refuses it with
+   * `CacheWriteSupersededError` when a mutation that committed after it was
+   * sent changed one of its records; other hosts ignore it.
+   */
+  background?: boolean;
 }
 
-export interface CacheHydrateArgs extends Omit<CacheWriteArgs, 'opKey'> {
+export interface CacheHydrateArgs
+  extends Omit<CacheWriteArgs, 'opKey' | 'background'> {
   /** Reject a response from another account or cleared database before writing. */
   hydrationScope?: HydrationScope;
 }
 
-export interface EnqueueOptimisticMutationArgs extends CacheWriteArgs {
+export interface EnqueueOptimisticMutationArgs
+  extends Omit<CacheWriteArgs, 'background'> {
   /** Caller-supplied RFC UUID used for explicit safe coalescing. */
   uuid: string;
   /** Opaque durable client correlation; never included in GraphQL variables. */
@@ -130,6 +139,9 @@ export type CacheChangeOptions = {
 /** Engine replacement is independent of whether durable cache data survived. */
 export type CacheGenerationChange = {
   storage: 'preserved' | 'reset';
+  /** Queued mutations can outlive the storage that queued them. Reset means
+   * that some may be gone and that transaction IDs may start over. */
+  queue: 'preserved' | 'reset';
 };
 
 export type AffectedOperationsListener = (
@@ -147,6 +159,14 @@ export interface CacheHost {
   /** True for the storage-free fallback when browser cache APIs are unsupported,
    * and while `paused`. */
   readonly disabled?: boolean;
+  /** Whether the cache engine is open now, and not `paused`. Writes made
+   * before it opens wait for it (while paused they are refused), so a reader
+   * that must see its write land last can check this. Absent on hosts that are
+   * always ready. */
+  isReady?(): boolean;
+  /** Settles once the engine is open, or once this host stops trying (fails
+   * or is disposed). Never rejects and never starts initialization. */
+  whenReady?(): Promise<void>;
   /** Nothing can open the database for now. The host keeps its subscriptions
    * and serves again, without being replaced, once something can. */
   readonly paused?: boolean;
@@ -165,6 +185,9 @@ export interface CacheHost {
   ): Promise<ReadRecordsByKeysResult>;
   /** Context-aware contact policy; absent on disabled/older host adapters. */
   readonly people?: PeopleCache;
+  /** The streamed cache sync (`sync-protocol.ts`); absent on hosts that
+   * cannot stream. */
+  readonly sync?: SyncHost;
   /** Searches the compact write-through materialized projection. Aborting
    * `signal` releases a search the caller has superseded. */
   search(

@@ -28,7 +28,6 @@ documents = { path = "../documents", default-features = false, features = [
   "ports",
 ] }
 entity_access = { path = "../entity_access" }
-entity_access_db_utils = { path = "../entity_access_db_utils" }
 anyhow = { workspace = true }
 axum = { workspace = true, features = ["ws"] }
 base64 = { workspace = true }
@@ -50,6 +49,9 @@ github = { path = "../github", default-features = false, features = [
   "outbound",
   "ports",
   "sync",
+] }
+github_pull_requests = { path = "../github_pull_requests", default-features = false, features = [
+  "ports",
 ] }
 feature_flags = { path = "../feature_flags" }
 jev = { path = "../jev" }

@@ -317,7 +317,7 @@ async fn calendar_capability_transition_schedules_once_and_failed_jobs_can_retry
     .await
     .unwrap();
     sqlx::query!(
-        "UPDATE calendar_sync_outbox SET published_at = now() WHERE backfill_job_id = $1",
+        "UPDATE calendar_sync_outbox SET published_at = now(), routine = true WHERE backfill_job_id = $1",
         failed_job
     )
     .execute(&pool)
@@ -343,15 +343,19 @@ async fn calendar_capability_transition_schedules_once_and_failed_jobs_can_retry
     .fetch_one(&pool)
     .await
     .unwrap();
-    let published_at = sqlx::query_scalar!(
-        "SELECT published_at FROM calendar_sync_outbox WHERE backfill_job_id = $1",
+    let outbox = sqlx::query!(
+        "SELECT published_at, routine FROM calendar_sync_outbox WHERE backfill_job_id = $1",
         failed_job
     )
     .fetch_one(&pool)
     .await
     .unwrap();
     assert_eq!(status, "pending");
-    assert!(published_at.is_none());
+    assert!(outbox.published_at.is_none());
+    assert!(
+        !outbox.routine,
+        "a retried import publishes ahead of routine re-syncs"
+    );
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -1109,6 +1113,18 @@ async fn completed_google_job_is_rearmed_and_reuses_calendar_sync_state(pool: Pg
             .await
             .unwrap(),
         1
+    );
+    let outbox = sqlx::query!(
+        "SELECT created_at, armed_at, routine FROM calendar_sync_outbox WHERE backfill_job_id = $1",
+        key.job_id,
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(outbox.routine, "a scheduled re-sync is routine");
+    assert!(
+        outbox.armed_at > outbox.created_at,
+        "the drain orders a re-armed row by when it was re-armed"
     );
     assert_eq!(
         repo.schedule_due_google_syncs(Utc::now() - Duration::minutes(5))

@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => {
     itemsOptionsEvaluated: vi.fn(),
     groupedOptionsEvaluated: vi.fn(),
     searchOptionsEvaluated: vi.fn(),
+    soupParams: undefined as (() => unknown) | undefined,
     view: 'home',
   };
 });
@@ -63,6 +64,7 @@ vi.mock('@queries/soup/grouped/create-grouped-soup-queries', () => ({
     args.groupByField();
     args.initialPage();
     args.soupParams();
+    mocks.soupParams = args.soupParams;
     args.soupBody();
     args.transport();
     mocks.groupedOptionsEvaluated(args.queryOptions());
@@ -228,6 +230,89 @@ describe('SoupViewContextProvider setup', () => {
       expect(view?.searchAwaitingInput()).toBe(true);
       view?.setSearchText('type:channel from:me launch');
       expect(view?.searchAwaitingInput()).toBe(false);
+    } finally {
+      mocks.view = 'home';
+    }
+  });
+
+  it('waits for a word in Search when every word is one a minus leaves out', () => {
+    mocks.view = 'search';
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    let view: ReturnType<typeof useSoupView> | undefined;
+    const Probe = () => {
+      view = useSoupView();
+      return null;
+    };
+    render(() => (
+      <QueryClientProvider client={client}>
+        <SoupViewContextProvider>
+          <Probe />
+        </SoupViewContextProvider>
+      </QueryClientProvider>
+    ));
+
+    try {
+      view?.initialize();
+      view?.provideOperatorLookup(() => NO_SEARCH_OPERATOR_NAMES);
+      // The service refuses minus words alone, and the feed can't leave
+      // anything out by a word.
+      view?.setSearchText('-draft');
+      expect(view?.searchAwaitingInput()).toBe(true);
+      view?.setSearchText('type:doc -draft');
+      expect(view?.searchAwaitingInput()).toBe(true);
+      view?.setSearchText('budget -draft');
+      expect(view?.searchAwaitingInput()).toBe(false);
+      // Mail's search runs on them alone.
+      view?.setSearchText('type:email -draft');
+      expect(view?.searchAwaitingInput()).toBe(false);
+    } finally {
+      mocks.view = 'home';
+    }
+  });
+
+  it('asks the server for names in the direction the viewer chose', () => {
+    mocks.view = 'companies';
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    let view: ReturnType<typeof useSoupView> | undefined;
+    const Probe = () => {
+      view = useSoupView();
+      return null;
+    };
+    render(() => (
+      <QueryClientProvider client={client}>
+        <SoupViewContextProvider>
+          <Probe />
+        </SoupViewContextProvider>
+      </QueryClientProvider>
+    ));
+
+    try {
+      view?.initialize();
+      view?.soup.sort.setAll(['name']);
+      expect(mocks.soupParams?.()).toEqual({
+        limit: 100,
+        sort_method: 'name',
+        sort_direction: 'asc',
+      });
+
+      view?.soup.sort.flip('name');
+      expect(mocks.soupParams?.()).toEqual({
+        limit: 100,
+        sort_method: 'name',
+        sort_direction: 'desc',
+      });
+
+      // Reversing a timestamp sort still only reorders the loaded rows.
+      view?.soup.sort.setAll(['updated_at']);
+      view?.soup.sort.flip('updated_at');
+      expect(mocks.soupParams?.()).toEqual({
+        limit: 100,
+        sort_method: 'updated_at',
+      });
     } finally {
       mocks.view = 'home';
     }

@@ -26,6 +26,7 @@ import {
   isValidCalendarCommitArgs,
   isValidCalendarRangeArgs,
   isValidNormalizedRecordKey,
+  isValidSyncStartArgs,
   isWorkerMessage,
   MAX_MAIL_THROUGH_ROWS,
   MAX_RECONCILIATION_BASELINE,
@@ -48,7 +49,7 @@ function isPeopleTraceparent(value: unknown): boolean {
 }
 
 /** Version of the topology envelope and routed cache RPC surface. */
-export const CACHE_COORDINATOR_PROTOCOL_VERSION = 18 as const;
+export const CACHE_COORDINATOR_PROTOCOL_VERSION = 19 as const;
 /**
  * Startup phases in order. The engine may touch storage only in
  * `opening-database`, which begins once it holds the database owner lock. It
@@ -79,6 +80,9 @@ export type EngineOpenOutcome =
   | 'reset-incompatible'
   | 'reset-corrupt'
   | 'reset-storage-uncertain';
+/** `preserved`: every mutation queued before an engine opened is still queued
+ * under its own ID, even if that engine's storage was reset. */
+export type CacheQueueState = 'preserved' | 'reset';
 export type EngineFatalCode = 'storage-reset-required' | 'runtime-failure';
 /** `storage-busy`: another context kept the database files open through the
  * engine's bounded wait. An open changed nothing; a wipe may have removed one
@@ -106,6 +110,8 @@ export type TabToCoordinatorEnvelope =
       /** When the page's app build was made, in ms since the epoch; 0 if
        * unstamped. A newer build takes the database over from an older one. */
       buildTime: number;
+      /** Of the coordinator name the page connected to; 0 if absent. */
+      generation?: number;
     }
   | {
       coordinatorVersion: typeof CACHE_COORDINATOR_PROTOCOL_VERSION;
@@ -213,6 +219,7 @@ export type CoordinatorToTabEnvelope =
       ownerEpoch: OwnerEpoch;
       /** Whether this engine reopened durable data or created/reset it. */
       openOutcome: EngineOpenOutcome;
+      queue: CacheQueueState;
     }
   | {
       coordinatorVersion: typeof CACHE_COORDINATOR_PROTOCOL_VERSION;
@@ -328,6 +335,7 @@ export type EngineToCoordinatorEnvelope =
       ownerLockClientId?: string;
       databaseActionProof: DatabaseActionProof;
       openOutcome: EngineOpenOutcome;
+      queue: CacheQueueState;
     }
   | {
       coordinatorVersion: typeof CACHE_COORDINATOR_PROTOCOL_VERSION;
@@ -457,6 +465,9 @@ const isEngineOpenOutcome = (value: unknown): value is EngineOpenOutcome =>
     'reset-corrupt',
     'reset-storage-uncertain',
   ].includes(value);
+
+const isCacheQueueState = (value: unknown): value is CacheQueueState =>
+  value === 'preserved' || value === 'reset';
 
 const isEngineFatalCode = (value: unknown): value is EngineFatalCode =>
   value === 'storage-reset-required' || value === 'runtime-failure';
@@ -977,11 +988,22 @@ export function isCacheRequest(value: unknown): value is CacheRequest {
       return hasOnlyKeys(value, ['id', 'kind', 'opId']) && isString(value.opId);
     case 'invalidate':
     case 'delete-records':
+    case 'sync-fence':
       return (
         hasOnlyKeys(value, ['id', 'kind', 'keys']) && isStringArray(value.keys)
       );
     case 'clear':
       return hasOnlyKeys(value, ['id', 'kind']);
+    case 'sync-stop':
+      return (
+        hasOnlyKeys(value, ['id', 'kind', 'run']) &&
+        isOptionalPositiveInteger(value.run)
+      );
+    case 'sync-start':
+      return (
+        hasOnlyKeys(value, ['id', 'kind', 'args']) &&
+        isValidSyncStartArgs(value.args)
+      );
     default:
       return false;
   }
@@ -1027,12 +1049,15 @@ export function validateTabToCoordinatorEnvelope(
           'visible',
           'hotCapacity',
           'buildTime',
+          'generation',
         ]) &&
         isNonEmptyString(value.scope) &&
         isNonEmptyString(value.livenessLockName) &&
         typeof value.visible === 'boolean' &&
         isOptionalPositiveInteger(value.hotCapacity) &&
-        isSafeNonNegativeInteger(value.buildTime)
+        isSafeNonNegativeInteger(value.buildTime) &&
+        (value.generation === undefined ||
+          isSafeNonNegativeInteger(value.generation))
       ) {
         return pass(value as TabToCoordinatorEnvelope);
       }
@@ -1255,9 +1280,11 @@ export function validateCoordinatorToTabEnvelope(
           'kind',
           'ownerEpoch',
           'openOutcome',
+          'queue',
         ]) &&
         isPositiveInteger(value.ownerEpoch) &&
-        isEngineOpenOutcome(value.openOutcome)
+        isEngineOpenOutcome(value.openOutcome) &&
+        isCacheQueueState(value.queue)
       ) {
         return pass(value as CoordinatorToTabEnvelope);
       }
@@ -1462,6 +1489,7 @@ export function validateEngineToCoordinatorEnvelope(
           'ownerLockClientId',
           'databaseActionProof',
           'openOutcome',
+          'queue',
         ]) &&
         isNonEmptyString(value.tabId) &&
         isPositiveInteger(value.ownerEpoch) &&
@@ -1470,7 +1498,8 @@ export function validateEngineToCoordinatorEnvelope(
         (value.ownerLockClientId === undefined ||
           isNonEmptyString(value.ownerLockClientId)) &&
         isDatabaseActionProof(value.databaseActionProof) &&
-        isEngineOpenOutcome(value.openOutcome)
+        isEngineOpenOutcome(value.openOutcome) &&
+        isCacheQueueState(value.queue)
       ) {
         return pass(value as EngineToCoordinatorEnvelope);
       }
@@ -1584,10 +1613,53 @@ const TAB_LIVENESS_LOCK_PREFIX = 'graphql-cache-tab:';
 export const tabLivenessLockName = (scope: string, tabId: string): string =>
   `${TAB_LIVENESS_LOCK_PREFIX}${scope}:${tabId}`;
 
+/**
+ * Which coordinator a page connects to. The pages of one build share one, under
+ * generation 0, unless its name stops answering: then they move to a new
+ * generation, which is a new SharedWorker name.
+ */
+export type CoordinatorIdentity = {
+  scope: string;
+  buildTime: number;
+  generation: number;
+};
+
+const coordinatorBuildName = ({
+  scope,
+  buildTime,
+}: Pick<CoordinatorIdentity, 'scope' | 'buildTime'>): string =>
+  `graphql-cache-coordinator:${scope}:${buildTime}`;
+
+export const coordinatorWorkerName = (identity: CoordinatorIdentity): string =>
+  identity.generation === 0
+    ? coordinatorBuildName(identity)
+    : `${coordinatorBuildName(identity)}:${identity.generation}`;
+
 /** Each coordinator has its own, so one that is gone never shares a name with
  * the one that replaced it. */
-export const coordinatorLivenessLockName = (coordinatorId: string): string =>
-  `graphql-cache-coordinator:${coordinatorId}`;
+export const coordinatorLivenessLockName = (
+  identity: CoordinatorIdentity,
+  coordinatorId: string
+): string =>
+  `${coordinatorBuildName(identity)}:${identity.generation}:${coordinatorId}`;
+
+/** The generation of the coordinator that `lockName` is the liveness lock of,
+ * if it is one of this scope and build. */
+export function generationFromCoordinatorLockName(
+  build: Pick<CoordinatorIdentity, 'scope' | 'buildTime'>,
+  lockName: string
+): number | undefined {
+  const prefix = `${coordinatorBuildName(build)}:`;
+  if (!lockName.startsWith(prefix)) return;
+  const generation = /^(\d+):./.exec(lockName.slice(prefix.length))?.[1];
+  return generation === undefined ? undefined : Number(generation);
+}
+
+/** Held by the page that is starting a new generation, so that the others wait
+ * for it and join. */
+export const newCoordinatorLockName = (
+  build: Pick<CoordinatorIdentity, 'scope' | 'buildTime'>
+): string => `${coordinatorBuildName(build)}:new`;
 
 /** The tab id in a liveness lock name for `scope`, if it is one. */
 export function tabIdFromLivenessLockName(
@@ -1609,7 +1681,7 @@ export function tabIdFromLivenessLockName(
 export const CACHE_STORAGE_VERSION = {
   schemaCompatibilityEpoch: 4,
   formatVersion: 4,
-  storageSchemaVersion: 12,
+  storageSchemaVersion: 14,
 } as const;
 
 /**

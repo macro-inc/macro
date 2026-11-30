@@ -13,9 +13,12 @@ use crate::domain::model::{
     SuggestionStatus, Waiting,
 };
 use crate::domain::ports::{FoundDraft, ReplyWaits};
+use crate::domain::topic::{NameTopic, TopicChange};
 use crate::outbound::pg_suggestion_repo::PgSuggestionRepo;
 
+mod appearance;
 pub(crate) mod runs;
+mod topics;
 
 pub(crate) const OWNER: &str = "macro|suggestions-owner@macro.com";
 const OTHER: &str = "macro|suggestions-other@macro.com";
@@ -31,6 +34,10 @@ pub(crate) fn user(id: &'static str) -> MacroUserIdStr<'static> {
 pub(crate) struct FakeAccess {
     denied: Mutex<HashSet<String>>,
     failing: Mutex<HashSet<String>>,
+    /// Parts since deleted.
+    deleted: Mutex<HashSet<String>>,
+    /// Items asked about, in order, a question for each.
+    asked: Mutex<Vec<String>>,
 }
 
 /// The access check couldn't answer.
@@ -42,6 +49,7 @@ impl SuggestionAccess for FakeAccess {
     type Err = AccessDown;
 
     async fn can_view(&self, _: &MacroUserIdStr<'_>, target: &Target) -> Result<bool, Self::Err> {
+        self.asked.lock().unwrap().push(target.entity_id.clone());
         if self.failing.lock().unwrap().contains(&target.entity_id) {
             return Err(AccessDown);
         }
@@ -49,7 +57,7 @@ impl SuggestionAccess for FakeAccess {
     }
 
     async fn is_part_of(&self, target: &Target, part: &str) -> Result<bool, Self::Err> {
-        Ok(part.starts_with(&target.entity_id))
+        Ok(part.starts_with(&target.entity_id) && !self.deleted.lock().unwrap().contains(part))
     }
 }
 
@@ -288,6 +296,8 @@ fn prompt_suggestion(key: &str, title: &str) -> NewSuggestion {
         summary: "Three supplier quotes arrived this week.".to_owned(),
         importance: 70,
         categories: vec![Category::SaveMoney, Category::SaveMoney],
+        topic: TopicChange::Keep,
+        appearance: None,
         about: vec![Target {
             entity_type: EntityType::EmailThread,
             entity_id: "thread-1".to_owned(),
@@ -309,6 +319,8 @@ pub(crate) fn entity_suggestion(key: &str) -> NewSuggestion {
         summary: "They asked for a headcount by Friday.".to_owned(),
         importance: 80,
         categories: vec![Category::Important],
+        topic: TopicChange::Keep,
+        appearance: None,
         about: vec![Target {
             entity_type: EntityType::EmailThread,
             entity_id: "thread-2".to_owned(),
@@ -1390,6 +1402,12 @@ async fn a_routine_card_follows_its_suggestion(pool: PgPool) {
             },
         ],
         when: "Mondays at 9:00 AM".to_owned(),
+        appearance: Some(model_entity::EntityAppearance {
+            icon: Some(model_entity::AppearanceIcon::Macro {
+                name: "calendar-blank".to_owned(),
+            }),
+            color: Some(model_entity::AppearanceColor::Teal),
+        }),
     };
     h.routines
         .texts
@@ -1407,6 +1425,8 @@ async fn a_routine_card_follows_its_suggestion(pool: PgPool) {
         .await
         .unwrap();
     let card = feed.suggestions[0].clone();
+    // Its look is its drafted routine's.
+    assert_eq!(card.appearance, text.appearance);
     assert_eq!(
         card.kind,
         SuggestionKind::Routine {

@@ -48,6 +48,8 @@ macro_env_var::maybe_env_vars!(
     /// PostHog project token for feature flags and public MCP analytics. When
     /// unset, both are off.
     pub struct PosthogApiKey;
+    /// PKCS#8 Ed25519 PEM for macrod operational log assertions.
+    pub struct MacrodTelemetrySigningKey;
     /// Regional PostHog ingestion origin; defaults to the US origin.
     pub struct PosthogHost;
     /// Dedicated KMS key for encrypted per-owner Codex OAuth state.
@@ -62,7 +64,15 @@ macro_env_var::maybe_env_vars!(
     /// empty: every call is a 503 `not_configured` and every solver run
     /// `notConfigured`.
     pub struct FireworkApiKey;
+    /// Dedicated Developer API credential for the Gemini 4 catalog.
+    pub struct GoogleGeminiFrontierApiKey;
 );
+
+impl std::fmt::Debug for MacrodTelemetrySigningKey {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("[REDACTED]")
+    }
+}
 
 /// The shortest idle timeout a deployment may set; see
 /// [`Config::agent_session_idle_timeout`].
@@ -72,6 +82,10 @@ pub const MIN_AGENT_SESSION_IDLE_TIMEOUT_SECS: u64 = 30;
 #[derive(macro_config::MacroConfig)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub struct Config {
+    /// PKCS#8 Ed25519 PEM signing key for macrod operational log assertions.
+    pub macrod_telemetry_signing_key: MacrodTelemetrySigningKey,
+    /// The Worker key ID that verifies macrod operational log assertions.
+    pub macrod_telemetry_signing_key_id: Option<String>,
     /// Optional TypeSafe key for Command K classification and for routing
     /// unmentioned thread replies to agents.
     pub typesafe_api_key: jev::outbound::TypesafeApiKey,
@@ -133,6 +147,9 @@ pub struct Config {
     /// In-plan AI allowance per Premium seat per period, in cents at provider
     /// cost. Mandatory; set in Doppler.
     pub ai_usage_included_allowance_cents: ai_billing::IncludedAllowanceCents,
+    /// In-plan AI allowance per Business seat per period, in cents at provider
+    /// cost. Mandatory; set in Doppler.
+    pub ai_usage_business_included_allowance_cents: ai_billing::IncludedAllowanceCents,
     /// In-plan AI allowance per Max seat per period, in cents at provider
     /// cost. Mandatory; set in Doppler.
     pub ai_usage_max_included_allowance_cents: ai_billing::IncludedAllowanceCents,
@@ -194,6 +211,11 @@ pub struct Config {
     pub firework_api_key: FireworkApiKey,
     /// CapSolver key for agent teammates' CAPTCHA solves; optional.
     pub capsolver_api_key: CapsolverApiKey,
+    /// Opt-in for the Gemini 4 catalog, pending replay and billing readiness.
+    #[macro_config_default(false)]
+    pub enable_gemini_4_models: bool,
+    /// Key for the catalog's dedicated Google Gemini client.
+    pub google_gemini_frontier_api_key: GoogleGeminiFrontierApiKey,
     /// Run sandboxes on the local Docker daemon instead of Daytona.
     ///
     /// Default off: a deployed harness must keep using Daytona even if this
@@ -287,6 +309,23 @@ pub struct Config {
 }
 
 impl Config {
+    /// Require an explicit opt-in and key in each deployed environment.
+    pub(crate) fn gemini_4_api_key(&self) -> Option<&str> {
+        if matches!(self.environment, Environment::Local) || !self.enable_gemini_4_models {
+            return None;
+        }
+        self.google_gemini_frontier_api_key
+            .value()
+            .filter(|key| !key.trim().is_empty())
+    }
+
+    /// Whether Carbon's seeded rate is in effect, after the Developer API promotion.
+    pub(crate) fn gemini_4_carbon_standard_rate_started(today: chrono::NaiveDate) -> bool {
+        const START: chrono::NaiveDate =
+            chrono::NaiveDate::from_ymd_opt(2026, 12, 1).expect("valid start date");
+        today >= START
+    }
+
     /// The AI pricing every billing component is composed with. Every value
     /// is validated when the configuration loads.
     pub fn ai_pricing(&self) -> ai_billing::AiPricing {
@@ -294,6 +333,7 @@ impl Config {
             ai_billing::PlanAllowances {
                 free: self.ai_usage_free_included_allowance_cents,
                 premium: self.ai_usage_included_allowance_cents,
+                business: self.ai_usage_business_included_allowance_cents,
                 max: self.ai_usage_max_included_allowance_cents,
             },
             self.ai_usage_overage_markup_percent,

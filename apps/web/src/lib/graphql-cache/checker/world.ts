@@ -56,6 +56,7 @@ export type CallOutcome = {
   /** Made by the quiet phase, to see whether the cache is back. */
   probe?: boolean;
   issuedAt: number;
+  issuedTick: number;
   settledAt?: number;
   result?: 'ok' | 'error';
   error?: unknown;
@@ -106,9 +107,12 @@ class Coordinator {
   router: CoordinatorRouter;
   /** Page-side ports of every connected page, for a restart. */
   readonly pagePorts: SimPort[] = [];
+  /** Hangs so far: an earlier one does not end a later one. */
+  private hangs = 0;
 
   constructor(
     private readonly world: World,
+    readonly name: string,
     readonly buildTime: number
   ) {
     this.context = this.boot();
@@ -127,7 +131,10 @@ class Coordinator {
   }
 
   private createRouter(): CoordinatorRouter {
-    return new CoordinatorRouter({ telemetry: NOOP_TELEMETRY });
+    return new CoordinatorRouter({
+      telemetry: NOOP_TELEMETRY,
+      endCoordinator: () => this.close(),
+    });
   }
 
   connect(): SimPort {
@@ -150,6 +157,22 @@ class Coordinator {
    * page to connect starts another. */
   crash(): void {
     this.world.sim.kill(this.context);
+  }
+
+  /** `SharedWorkerGlobalScope.close()`, as `crash` to everybody else. */
+  private close(): void {
+    this.crash();
+    this.world.forget(this);
+  }
+
+  /** It runs no code for a while, and keeps its locks. */
+  hang(): void {
+    const { context } = this;
+    const hang = ++this.hangs;
+    context.frozen = true;
+    this.world.sim.setTimeout(() => {
+      if (hang === this.hangs) context.frozen = false;
+    }, HANG_MS);
   }
 
   /** Safari reconnects live page ports to a fresh, empty worker global. */
@@ -271,6 +294,12 @@ export class Page {
   stops: string[] = [];
   /** Goes up each time the page's session ends. */
   session = 0;
+  /** The tick at which its session last began after another had ended. */
+  sessionTick = 0;
+  /** The tick at which it asked to reload for a newer build. */
+  reloadAskedAt: number | undefined;
+  /** When its host said that some of the queue may be gone. */
+  readonly queueResets: number[] = [];
 
   constructor(
     private readonly world: World,
@@ -300,6 +329,7 @@ export class Page {
         telemetry: NOOP_TELEMETRY,
         onSuperseded: () => {
           this.world.reloadRequests.push(this.id);
+          this.reloadAskedAt ??= this.world.sim.nextTick();
         },
         onUnavailable: (error) => {
           if (this.host !== host) return;
@@ -312,6 +342,9 @@ export class Page {
         },
       })
     );
+    host.onCacheGenerationChanged(({ queue }) => {
+      if (queue === 'reset') this.queueResets.push(this.world.sim.now);
+    });
     return host;
   }
 
@@ -389,6 +422,7 @@ export class Page {
       page: this.id,
       kind: 'read',
       issuedAt: this.world.sim.now,
+      issuedTick: this.world.sim.nextTick(),
       ...(probe ? { probe } : {}),
     };
     this.world.calls.push(call);
@@ -406,6 +440,7 @@ export class Page {
       kind: 'draft',
       uuid,
       issuedAt: this.world.sim.now,
+      issuedTick: this.world.sim.nextTick(),
       ...(probe ? { probe } : {}),
     };
     this.world.calls.push(call);
@@ -481,6 +516,7 @@ export class Page {
   /** The session ends (`disposeSessionClients`), and is back a second later. */
   expireSession(): void {
     this.session += 1;
+    this.sessionTick = this.world.sim.nextTick();
     this.recovery.reset();
     this.stops = [];
     this.cacheOff = false;
@@ -496,13 +532,16 @@ export class Page {
 /**
  * What can happen to the origin. `close` runs the page's `pagehide`; `kill`
  * ends it with no event, as a crash or a discarded tab does. `crash-process`
- * ends the coordinator its build runs along with it. `crash-engine` ends a
- * page's engine worker and tells nobody. `bfcache` navigates away with
- * the page kept, frozen, and `restore` comes back to it. `expire-session` signs
- * a page out for a second. `hold-owner-lock` has another context keep the
+ * ends the coordinator its build runs along with it, and `lose-coordinator` does
+ * too, and has its name answer nobody until every page of the build has closed,
+ * which is what Firefox does after some of those. `hang-coordinator` stops the
+ * coordinators for four minutes. `crash-engine` ends a page's engine worker and
+ * tells nobody. `bfcache` navigates away with the page kept, frozen, and
+ * `restore` comes back to it. `expire-session` signs a page out for a second. `hold-owner-lock` has another context keep the
  * database's lock for 5 s, `hold-files` has one keep its files open for 15 s
  * without the lock (as a terminated worker does while the browser closes
  * them), and `fail-open` makes the next open of the database fail.
+ * `corrupt-database` leaves the database unreadable until it is wiped.
  * `require-reset` has a page's engine find its open database broken, and
  * `fail-assets` and `stall-assets` fail the next engine's load or leave it
  * hanging.
@@ -515,6 +554,8 @@ export type FaultKind =
   | 'crash-engine'
   | 'restart-coordinator'
   | 'crash-process'
+  | 'lose-coordinator'
+  | 'hang-coordinator'
   | 'freeze'
   | 'thaw'
   | 'expire-session'
@@ -526,11 +567,14 @@ export type FaultKind =
   | 'bfcache'
   | 'restore'
   | 'fail-open'
+  | 'corrupt-database'
   | 'require-reset'
   | 'fail-assets'
   | 'stall-assets';
 
 export type Fault = { kind: FaultKind; page?: string };
+
+const HANG_MS = 4 * 60_000;
 
 /** A fault as violations name it: what it was, and whether it hit a page with
  * an engine. */
@@ -565,6 +609,8 @@ export class World {
   readonly pages: Page[] = [];
   /** By SharedWorker name, which has the scope and the build in it. */
   readonly coordinators = new Map<string, Coordinator>();
+  /** Names that answer nobody, with the build whose pages keep them so. */
+  private readonly lostNames = new Map<string, number>();
   readonly engines: EngineWorker[] = [];
   readonly calls: CallOutcome[] = [];
   readonly retirements: Retirement[] = [];
@@ -644,9 +690,7 @@ export class World {
         onerror: ((event: unknown) => unknown) | null = null;
         readonly port: SimPort;
         constructor(_url: URL, options?: WorkerOptions) {
-          this.port = world
-            .coordinator(options?.name ?? '', currentBuildTime())
-            .connect();
+          this.port = world.connect(options?.name ?? '', currentBuildTime());
         }
       }
     );
@@ -774,13 +818,19 @@ export class World {
     }
   }
 
-  coordinator(name: string, buildTime: number): Coordinator {
+  connect(name: string, buildTime: number): SimPort {
+    if (this.lostNames.has(name)) return new SimMessageChannel(this.sim).port1;
     let coordinator = this.coordinators.get(name);
     if (!coordinator) {
-      coordinator = new Coordinator(this, buildTime);
+      coordinator = new Coordinator(this, name, buildTime);
       this.coordinators.set(name, coordinator);
     }
-    return coordinator;
+    return coordinator.connect();
+  }
+
+  forget(coordinator: Coordinator): void {
+    if (this.coordinators.get(coordinator.name) === coordinator)
+      this.coordinators.delete(coordinator.name);
   }
 
   async openPage(buildTime: number): Promise<Page> {
@@ -810,12 +860,16 @@ export class World {
   faults(): Fault[] {
     const faults: Fault[] = [];
     for (const kind of this.scenario.faults) {
-      if (kind === 'restart-coordinator') {
+      if (kind === 'restart-coordinator' || kind === 'hang-coordinator') {
         if (this.coordinators.size > 0) faults.push({ kind });
         continue;
       }
       if (kind === 'fail-open') {
         if (this.storage.failNextOpens === 0) faults.push({ kind });
+        continue;
+      }
+      if (kind === 'corrupt-database') {
+        if (!this.database().unreadable) faults.push({ kind });
         continue;
       }
       if (kind === 'fail-assets' || kind === 'stall-assets') {
@@ -857,17 +911,19 @@ export class World {
         .with('crash-engine', () => this.enginesOf(page).length > 0)
         .with('require-reset', () => this.servingEnginesOf(page).length > 0)
         .with('close', () => !context.frozen)
-        .with('kill', 'crash-process', () => true)
+        .with('kill', 'crash-process', 'lose-coordinator', () => true)
         .with(
           'expire-session',
           () => page.host !== undefined && !context.frozen && !page.closing
         )
         .with(
           'restart-coordinator',
+          'hang-coordinator',
           'hold-owner-lock',
           'hold-files',
           'open-newer',
           'fail-open',
+          'corrupt-database',
           'fail-assets',
           'stall-assets',
           () => false
@@ -880,6 +936,11 @@ export class World {
     return this.engines.filter(
       (engine) => engine.context.parent === page.context && engine.context.alive
     );
+  }
+
+  /** The database pages open today. */
+  private database() {
+    return this.storage.database(getOrCreateCacheScope());
   }
 
   /** Those with a database open, and running. */
@@ -917,11 +978,18 @@ export class World {
         for (const coordinator of this.coordinators.values())
           coordinator.restart();
       })
+      .with('hang-coordinator', () => {
+        for (const coordinator of this.coordinators.values())
+          coordinator.hang();
+      })
       .with('hold-owner-lock', () => this.holdOwnerLock())
       .with('hold-files', () => this.holdFiles())
       .with('open-newer', () => this.openNewer())
       .with('fail-open', () => {
         this.storage.failNextOpens += 1;
+      })
+      .with('corrupt-database', () => {
+        this.database().unreadable = true;
       })
       .with('fail-assets', () => {
         this.storage.nextAssets = 'fail';
@@ -977,6 +1045,12 @@ export class World {
         this.endPage(page);
         this.crashCoordinator(page.context.buildTime);
       })
+      .with('lose-coordinator', () => {
+        page.closing = true;
+        this.loseNames(page.context.buildTime);
+        this.endPage(page);
+        this.crashCoordinator(page.context.buildTime);
+      })
       .with('expire-session', () => inPage(() => page.expireSession()))
       .otherwise((other) => {
         throw new Error(`${other} is not a page fault`);
@@ -991,9 +1065,20 @@ export class World {
     }
   }
 
+  private loseNames(buildTime: number): void {
+    for (const [name, coordinator] of this.coordinators)
+      if (coordinator.buildTime === buildTime)
+        this.lostNames.set(name, buildTime);
+  }
+
   private endPage(page: Page): void {
     for (const engine of this.enginesOf(page)) engine.terminate();
     this.sim.kill(page.context);
+    const { buildTime } = page.context;
+    if (this.livePages().some(({ context }) => context.buildTime === buildTime))
+      return;
+    for (const [name, build] of this.lostNames)
+      if (build === buildTime) this.lostNames.delete(name);
   }
 
   /** A page of a build newer than every open one. */
@@ -1111,8 +1196,8 @@ export class World {
         `${context.id}:${context.history}${context.alive ? '' : 'x'}${context.frozen ? 'f' : ''}`
     );
     const storage = [...this.storage.databases].map(
-      ([scope, { queue, wipes, openBy }]) =>
-        `${scope}:${queue.size}.${wipes}.${openBy ?? ''}`
+      ([scope, { queue, salvaged, wipes, openBy, ...is }]) =>
+        `${scope}:${queue.size}.${salvaged.size}.${wipes}.${openBy ?? ''}${is.incomplete}${is.unreadable}`
     );
     const state = [
       contexts.join(),
@@ -1122,6 +1207,7 @@ export class World {
       storage.join(),
       this.storage.failNextOpens,
       this.storage.nextAssets,
+      [...this.lostNames.keys()].join(),
       this.sim.timerSummary(),
     ].join('#');
     return createHash('sha1').update(state).digest('base64');

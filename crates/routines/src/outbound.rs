@@ -13,17 +13,17 @@ use serde_json::Value;
 use std::{sync::Arc, time::Duration};
 use uuid::Uuid;
 
+/// Rejection text past this is cut, so a proxy's error page cannot flood the
+/// tool result.
+const MAX_REASON_BYTES: usize = 300;
+
 /// The scheduler's rejection text, which names a safe cause such as a deleted
-/// agent. Bounded so a proxy's error page cannot flood the tool result.
+/// agent.
 async fn rejection_reason(mut response: reqwest::Response) -> String {
-    const MAX_REASON_BYTES: usize = 300;
-    let mut body = Vec::new();
-    while body.len() < MAX_REASON_BYTES {
-        match response.chunk().await {
-            Ok(Some(chunk)) => body.extend_from_slice(&chunk),
-            _ => break,
-        }
-    }
+    reason_text(&read_prefix(&mut response, MAX_REASON_BYTES).await)
+}
+
+fn reason_text(body: &[u8]) -> String {
     let reason = String::from_utf8_lossy(&body[..body.len().min(MAX_REASON_BYTES)]);
     let reason = reason.trim();
     if reason.is_empty() {
@@ -31,6 +31,20 @@ async fn rejection_reason(mut response: reqwest::Response) -> String {
     } else {
         reason.to_owned()
     }
+}
+
+/// At most `max` bytes of a rejection's body: a longer one is cut, not
+/// refused, and a failed read keeps what arrived.
+async fn read_prefix(response: &mut reqwest::Response, max: usize) -> Vec<u8> {
+    let mut body = Vec::new();
+    while body.len() < max {
+        match response.chunk().await {
+            Ok(Some(chunk)) => body.extend_from_slice(&chunk),
+            _ => break,
+        }
+    }
+    body.truncate(max);
+    body
 }
 
 /// Reusable client; internal credentials never come from model arguments.
@@ -97,43 +111,115 @@ impl RoutineClient {
         let mut response = request.send().await.context("Routine request failed. Check ListRoutines before retrying a creation; the write may have succeeded.")?;
         let status = response.status().as_u16();
         match status {
-            200..=299 => {
-                const MAX_RESPONSE_BYTES: usize = 2 * 1024 * 1024;
-                ensure!(
-                    response
-                        .content_length()
-                        .is_none_or(|length| length <= MAX_RESPONSE_BYTES as u64),
-                    "Routine response is too large."
-                );
-                let mut body = Vec::new();
-                while let Some(chunk) = response.chunk().await? {
-                    ensure!(
-                        body.len() + chunk.len() <= MAX_RESPONSE_BYTES,
-                        "Routine response is too large."
-                    );
-                    body.extend_from_slice(&chunk);
-                }
-                Ok(body)
-            }
+            200..=299 => read_bounded(&mut response, MAX_RESPONSE_BYTES).await,
             400 => bail!(
                 "Invalid routine ({}). Check the triggers and steps; select agents from ListAgents using their bot.botId.",
                 rejection_reason(response).await
             ),
-            422 => bail!(
-                "Invalid routine configuration, or a required app is not connected or unusable by the selected agent ({}). Ask the user to connect each app in requiredApps (DiscoverConnectors gives a link) or remove it.",
-                rejection_reason(response).await
-            ),
+            422 => {
+                let body = read_prefix(&mut response, MAX_REFUSAL_BYTES).await;
+                match serde_json::from_slice::<AppsRefusal>(&body) {
+                    Ok(AppsRefusal {
+                        error,
+                        code: AppsRefusalCode::AppsNotConnected,
+                    }) => bail!(
+                        "Routine not run: {error} Ask the user to connect the apps it names (DiscoverConnectors gives a link)."
+                    ),
+                    Ok(AppsRefusal {
+                        error,
+                        code: AppsRefusalCode::AppsUnsupported,
+                    }) => bail!(
+                        "Routine not run: {error} Ask the user whether to remove those apps from requiredApps or select an agent that can use apps."
+                    ),
+                    // A newer scheduler's refusal: its own words still explain it.
+                    Ok(AppsRefusal {
+                        error,
+                        code: AppsRefusalCode::Other,
+                    }) => bail!("Routine not run: {error} Tell the user."),
+                    Err(_) => bail!(
+                        "Invalid routine configuration, or a required app is not connected or unusable by the selected agent ({}). Ask the user to connect each app in requiredApps (DiscoverConnectors gives a link) or remove it.",
+                        reason_text(&body)
+                    ),
+                }
+            }
             401 | 403 | 404 => bail!(
                 "Routine or target is unavailable to this user ({}).",
                 rejection_reason(response).await
             ),
-            402 => bail!("The user's AI allowance is exhausted, so the routine cannot run now."),
+            402 => {
+                let body = read_bounded(&mut response, MAX_REFUSAL_BYTES)
+                    .await
+                    .unwrap_or_default();
+                match serde_json::from_slice::<PlanRefusal>(&body) {
+                    Ok(PlanRefusal {
+                        error,
+                        code: PlanRefusalCode::RoutineLimitReached,
+                    }) => bail!(
+                        "Routine not saved as active: {error} Tell the user. They can pause or delete routines they no longer need, or upgrade their plan. Do not pause or delete routines to make room unless they ask."
+                    ),
+                    Err(_) => bail!(
+                        "The user's AI allowance is exhausted, so the routine cannot run now."
+                    ),
+                }
+            }
             409 => bail!("Routine is running or changed. Read it again before editing."),
             _ => bail!(
                 "Routine service is unavailable. Check ListRoutines before retrying a creation."
             ),
         }
     }
+}
+
+const MAX_RESPONSE_BYTES: usize = 2 * 1024 * 1024;
+/// Refusal bodies are short; a longer one is not read.
+const MAX_REFUSAL_BYTES: usize = 16 * 1024;
+
+async fn read_bounded(response: &mut reqwest::Response, max: usize) -> Result<Vec<u8>> {
+    ensure!(
+        response
+            .content_length()
+            .is_none_or(|length| length <= max as u64),
+        "Routine response is too large."
+    );
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await? {
+        ensure!(
+            body.len() + chunk.len() <= max,
+            "Routine response is too large."
+        );
+        body.extend_from_slice(&chunk);
+    }
+    Ok(body)
+}
+
+/// A 402 the scheduler sends for a plan limit rather than an AI allowance.
+#[derive(Deserialize)]
+struct PlanRefusal {
+    error: String,
+    code: PlanRefusalCode,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum PlanRefusalCode {
+    RoutineLimitReached,
+}
+
+/// A 422 the scheduler sends for a run refused over its routine's apps;
+/// `error` names them. A save refused the same way answers plain text.
+#[derive(Deserialize)]
+struct AppsRefusal {
+    error: String,
+    code: AppsRefusalCode,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum AppsRefusalCode {
+    AppsNotConnected,
+    AppsUnsupported,
+    #[serde(other)]
+    Other,
 }
 #[derive(Deserialize)]
 struct WireRoutine {

@@ -17,6 +17,7 @@ import {
   type CoalescedCacheChange,
 } from './cache-change-batch';
 import type {
+  CacheQueueState,
   DatabaseAction,
   DatabaseActionProof,
   EngineOpenOutcome,
@@ -140,6 +141,7 @@ export type CoordinatorAction =
       kind: 'broadcast-engine-replaced';
       ownerEpoch: OwnerEpoch;
       openOutcome: EngineOpenOutcome;
+      queue: CacheQueueState;
     }
   | {
       kind: 'drop-stale-engine-message';
@@ -159,6 +161,7 @@ export type EngineReady = {
   ownerLockHeld: true;
   databaseActionProof: DatabaseActionProof;
   openOutcome: EngineOpenOutcome;
+  queue: CacheQueueState;
 };
 
 const proofFor = (outcome: EngineOpenOutcome): DatabaseActionProof =>
@@ -568,6 +571,7 @@ export class CoordinatorCore {
         kind: 'broadcast-engine-replaced',
         ownerEpoch: state.ownerEpoch,
         openOutcome: ready.openOutcome,
+        queue: ready.queue,
       });
     }
     if (this.supersedePending) {
@@ -608,7 +612,7 @@ export class CoordinatorCore {
 
     this.inFlight.delete(routeId);
     const actions = this.broadcastCacheChanges(
-      this.cacheChanges.requestCompleted(this.inFlight.size === 0)
+      this.cacheChanges.requestCompleted(this.repliesInFlight() === 0)
     );
     if (this.tabs.includes(request.tabId)) {
       actions.push({
@@ -631,7 +635,7 @@ export class CoordinatorCore {
     // Only the coordinator knows how much accepted work remains in transit.
     this.cacheChanges.add(push);
     if (
-      this.inFlight.size <= 1 ||
+      this.repliesInFlight() <= 1 ||
       (push.kind === 'cache-changed' && push.reset)
     ) {
       return this.broadcastCacheChanges(this.cacheChanges.flush());
@@ -867,10 +871,33 @@ export class CoordinatorCore {
       );
     }
 
+    const orphanedSync = [...this.inFlight.values()].find(
+      (inFlight) =>
+        inFlight.tabId === tabId && inFlight.request.kind === 'sync-start'
+    );
     const actions: CoordinatorAction[] = [{ kind: 'drop-tab', tabId }];
     this.removeTabRecord(tabId);
     this.retiringTabs.delete(tabId);
-    if (this.inFlight.size === 0) {
+    // A sync run writes until its stream ends; nobody is left to stop it or
+    // read its outcome, and the next leader's start would find it busy. The
+    // stop names that run, so a run the next leader started first goes on.
+    if (orphanedSync && state.kind === 'active') {
+      actions.push(
+        this.route(
+          {
+            tabId,
+            request: {
+              id: orphanedSync.request.id,
+              kind: 'sync-stop',
+              run: orphanedSync.routeId,
+            },
+            queuedAt: orphanedSync.queuedAt,
+          },
+          state
+        )
+      );
+    }
+    if (this.repliesInFlight() === 0) {
       actions.push(...this.broadcastCacheChanges(this.cacheChanges.flush()));
     }
     this.assertInvariants();
@@ -908,6 +935,18 @@ export class CoordinatorCore {
     );
     this.assertInvariants();
     return actions;
+  }
+
+  /**
+   * In-flight requests whose replies end a burst of cache work. A sync run
+   * stays in flight for its whole stream, so it never holds refresh hints.
+   */
+  private repliesInFlight(): number {
+    let count = 0;
+    for (const request of this.inFlight.values()) {
+      if (request.request.kind !== 'sync-start') count += 1;
+    }
+    return count;
   }
 
   resumeAfterLoss(): CoordinatorAction[] {
