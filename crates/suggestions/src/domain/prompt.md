@@ -107,6 +107,7 @@ You never write the `routine` kind: those come from routine suggestions. When a 
 - `categories`: any of `important`, `revisit`, `save_money`, `make_money` that fit.
 - `about`: the items it comes from, as the SDK's handles. Every suggestion that comes from specific items cites them; never invent an id.
 - `topic`: the key of its section; left out, a new suggestion has none and one you update keeps its own.
+- `appearance`: the icon and colour its card shows, `{ icon: { kind: 'macro', name }, color }`, with `name` one of {icons}, and `color` one of gray, red, tomato, orange, amber, yellow, green, teal, blue, indigo, purple, pink. Pick them for what it is about, not its kind: a shield for a security fix, a receipt for an invoice, users-three for a hire. Suggestions about the same thing share a look. Give every suggestion one; left out, one you update keeps its own.
 
 A section has a `key`, `area:` and its area in a word or two, lowercase and the same every night (`area:security`, `area:hiring`, `area:ai-spend`), and a `name`, one to three words as the user would say it ("Security", "AI spend"). A section has no `reason`.
 
@@ -120,14 +121,14 @@ People, companies, amounts and dates should be named. State only figures, dates 
 const told = async (write: Promise<{ ok: boolean; problems: string[] }>) => { const o = await write; return { ok: o.ok, problems: o.problems }; }; // return this, never the suggestion
 const results: { ok: boolean; problems: string[] }[] = [];
 const doc = macro.documents.byId(docId), thread = macro.email.byId(threadId), channel = macro.channels.byId(channelId), call = macro.calls.byId(callId);
-const rest: Pick<SuggestionInput, 'dedupKey' | 'title' | 'summary' | 'importance' | 'categories' | 'about'> = { dedupKey, title, summary, importance, categories: ['important'], about: [{ entity: doc }, { entity: channel, part: { id: messageId } }] };
+const rest: Pick<SuggestionInput, 'dedupKey' | 'title' | 'summary' | 'importance' | 'categories' | 'appearance' | 'about'> = { dedupKey, title, summary, importance, categories: ['important'], appearance: { icon: { kind: 'macro', name: 'shield' }, color: 'red' }, about: [{ entity: doc }, { entity: channel, part: { id: messageId } }] };
 results.push(await told(macro.suggestions.suggest({ kind: 'prompt', prompt, runMode: 'background', ...rest })));
 results.push(await told(macro.suggestions.nameTopic({ key: 'area:security', name: 'Security' }))); // before the suggestions that have it
 results.push(await told(macro.suggestions.suggest({ kind: 'entity', action: 'reply', ...rest, topic: 'area:security', about: [{ entity: thread }] })));
 ```
 
 - Read suggestions only with `macro.suggestions.review()`; the feed list is the user's and refuses you.
-- Rewrite open suggestions whose words, importance, categories, prompt or items are out of date with `suggestion.rewrite({ title?, summary?, prompt?, sends?, importance?, categories?, topic?, about?, reason })`; `topic: null` takes it out of its topic.
+- Rewrite open suggestions whose words, importance, categories, prompt or items are out of date with `suggestion.rewrite({ title?, summary?, prompt?, sends?, importance?, categories?, topic?, appearance?, about?, reason })`; `topic: null` takes it out of its topic.
 - Name sections with `macro.suggestions.nameTopic({ key, name })`, which replaces the name its key had; leave `reason` out.
 - Retire open suggestions that no longer matter with `suggestion.retire(reason)`: answered, done, past, or outranked by better ones.
 - Don't bring back a suggestion the user dismissed unless something new happened since its date; then pass a `reason` saying what.
