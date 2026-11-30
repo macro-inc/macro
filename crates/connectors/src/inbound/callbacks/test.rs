@@ -256,6 +256,15 @@ async fn the_consent_page_says_whether_it_connected() {
     assert!(failure.contains("did not finish"));
 }
 
+#[test]
+fn the_consent_status_is_traced_only_as_a_fixed_label() {
+    assert_eq!(consent_status(Some("connected")), "connected");
+    assert_eq!(consent_status(Some("error")), "error");
+    assert_eq!(consent_status(Some("alice@example.com")), "other");
+    assert_eq!(consent_status(Some("Connected")), "other");
+    assert_eq!(consent_status(None), "none");
+}
+
 /// The owner's result for `key`.
 fn result(key: ConnectorKey, outcome: ConnectOutcome, reason: Option<&str>) -> ConnectResult {
     ConnectResult {

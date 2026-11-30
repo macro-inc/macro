@@ -14,7 +14,8 @@ use crate::domain::models::ConnectorKey;
 use crate::domain::service::ConnectionManagementService;
 use crate::domain::sign_in::ServerSignInService;
 use crate::inbound::{
-    ConnectOutcome, ConnectorHook, REASON_NOT_RECORDED, ResultHook, ended_with, fire, report,
+    ConnectOutcome, ConnectorHook, REASON_NOT_RECORDED, ResultHook, ended_with, finish_recorded,
+    fire, report,
 };
 use axum::{
     Json, Router,
@@ -132,17 +133,13 @@ impl<G: ServerSignInService, S: ConnectionManagementService> CallbacksState<G, S
             .await
         {
             Ok(connector) => {
-                let keys = std::slice::from_ref(connector.key());
-                fire(self.on_connected.as_ref(), &consent.user, keys).await;
-                report(
+                finish_recorded(
+                    self.on_connected.as_ref(),
                     self.on_result.as_ref(),
                     &consent.user,
-                    keys,
-                    ConnectOutcome::Connected,
-                    None,
+                    &connector,
                 )
-                .await;
-                ConnectOutcome::Connected
+                .await
             }
             Err(error) => {
                 tracing::warn!(
@@ -362,6 +359,8 @@ struct ConsentCallbackQuery {
 
 /// The status Connect reports for a consent that made a connection.
 const STATUS_CONNECTED: &str = "connected";
+/// The status Connect reports for a consent that did not.
+const STATUS_ERROR: &str = "error";
 
 const CONSENT_CONNECTED: &str = "<!doctype html><meta charset=utf-8><title>Connected</title><p>Connected. You can close this window and return to Macro.</p><script>window.close()</script>";
 const CONSENT_FAILED: &str = "<!doctype html><meta charset=utf-8><title>Not connected</title><p>The connection did not finish. Close this window and try again in Macro.</p>";
@@ -376,7 +375,7 @@ const CONSENT_FAILED: &str = "<!doctype html><meta charset=utf-8><title>Not conn
 /// Without such an id it records nothing and only shows the page.
 #[tracing::instrument(
     skip_all,
-    fields(status = query.status.as_deref(), outcome = tracing::field::Empty)
+    fields(status = consent_status(query.status.as_deref()), outcome = tracing::field::Empty)
 )]
 async fn consent_callback<G, S>(
     State(state): State<CallbacksState<G, S>>,
@@ -408,6 +407,17 @@ where
     tracing::Span::current().record("outcome", tracing::field::debug(outcome));
 
     consent_page(outcome == ConnectOutcome::Connected)
+}
+
+/// What the consent callback's `status` says, as a fixed label to trace:
+/// the query is unauthenticated, so its own text is never recorded.
+fn consent_status(status: Option<&str>) -> &'static str {
+    match status {
+        Some(STATUS_CONNECTED) => STATUS_CONNECTED,
+        Some(STATUS_ERROR) => STATUS_ERROR,
+        Some(_) => "other",
+        None => "none",
+    }
 }
 
 /// The page that says whether the consent connected.

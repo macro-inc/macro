@@ -20,7 +20,7 @@ mod test_support;
 #[cfg(test)]
 mod test;
 
-use crate::domain::models::ConnectorKey;
+use crate::domain::models::{Connector, ConnectorKey, Status};
 use macro_user_id::user_id::MacroUserIdStr;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -94,6 +94,12 @@ const REASON_ACCESS_DENIED: &str = "access_denied";
 /// The reason code for a connect the vendor reported done that Macro could
 /// not record.
 const REASON_NOT_RECORDED: &str = "not_recorded";
+/// The reason code for a connect that recorded a connection the user has
+/// turned off.
+const REASON_DISABLED: &str = "disabled";
+/// The reason code for a connect that recorded a connection whose grant
+/// does not work.
+const REASON_NEEDS_REAUTH: &str = "needs_reauth";
 /// The longest vendor error code passed on as a reason.
 const MAX_REASON_LEN: usize = 40;
 
@@ -136,6 +142,34 @@ fn ended_with(code: Option<&str>) -> (ConnectOutcome, &str) {
         }
         _ => (ConnectOutcome::Failed, REASON_ERROR),
     }
+}
+
+/// How a connect that recorded `status` finished: connected only when the
+/// connection is usable, else failed, with the status as the reason.
+fn recorded(status: Status) -> (ConnectOutcome, Option<&'static str>) {
+    match status {
+        Status::Connected => (ConnectOutcome::Connected, None),
+        Status::Disabled => (ConnectOutcome::Failed, Some(REASON_DISABLED)),
+        Status::NeedsReauth => (ConnectOutcome::Failed, Some(REASON_NEEDS_REAUTH)),
+        Status::NotConnected => (ConnectOutcome::Failed, Some(REASON_NOT_RECORDED)),
+    }
+}
+
+/// Tell the hooks how a connect that recorded `connector` finished: the
+/// connected hook only when it is usable, the result hook either way.
+async fn finish_recorded(
+    on_connected: Option<&ConnectorHook>,
+    on_result: Option<&ResultHook>,
+    user: &MacroUserIdStr<'static>,
+    connector: &Connector,
+) -> ConnectOutcome {
+    let keys = std::slice::from_ref(connector.key());
+    let (outcome, reason) = recorded(connector.status());
+    if outcome == ConnectOutcome::Connected {
+        fire(on_connected, user, keys).await;
+    }
+    report(on_result, user, keys, outcome, reason).await;
+    outcome
 }
 
 /// Run `hook`, if any, for each of `keys`.

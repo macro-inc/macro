@@ -320,8 +320,9 @@ export class Sdk extends HeyApiClient {
     /**
      * Record the connection the user just finished making, once the connect
      * page or dialog is done. Answers 404 until it exists. A recorded app is
-     * reported to the result hook as connected; a server added by URL finishes
-     * on its OAuth callback, and this answers it as it stands.
+     * reported to the result hook as connected when it is usable, else as
+     * failed; a server added by URL finishes on its OAuth callback, and this
+     * answers it as it stands.
      */
     public completeConnectorConnect<ThrowOnError extends boolean = false>(options: Options<CompleteConnectorConnectData, ThrowOnError>): RequestResult<CompleteConnectorConnectResponses, CompleteConnectorConnectErrors, ThrowOnError> {
         return (options.client ?? this.client).post<CompleteConnectorConnectResponses, CompleteConnectorConnectErrors, ThrowOnError>({ url: '/connectors/{kind}/{id}/complete', ...options });

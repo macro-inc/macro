@@ -297,6 +297,48 @@ async fn completing_an_app_reports_it_connected() {
 }
 
 #[tokio::test]
+async fn completing_an_app_that_is_not_usable_reports_it_failed() {
+    let owner = user("owner");
+    for (connection, status, reason) in [
+        (
+            FakeConnection::app("linear").disabled(),
+            "disabled",
+            "disabled",
+        ),
+        (
+            FakeConnection::app("linear").needs_reauth(),
+            "needsReauth",
+            "needs_reauth",
+        ),
+    ] {
+        // An overlaid app finishes on its server's OAuth callback, so
+        // completing it records nothing and answers it as it stands.
+        let fake = FakeConnectors::new()
+            .with_overlay("linear", "https://mcp.linear.app/mcp")
+            .with_connection(&owner, connection);
+        let harness = harness(&fake);
+
+        let (code, body) = harness
+            .send("POST", "/connectors/app/linear/complete", "owner", None)
+            .await;
+
+        assert_eq!(code, StatusCode::OK, "{status}");
+        assert_eq!(body["status"], status);
+        assert!(harness.connected.lock().unwrap().is_empty(), "{status}");
+        assert_eq!(
+            *harness.results.lock().unwrap(),
+            [ConnectResult {
+                user: owner.clone(),
+                key: ConnectorKey::App(ConnectorId::parse("linear").unwrap()),
+                outcome: ConnectOutcome::Failed,
+                reason: Some(reason.to_owned()),
+            }],
+            "{status}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn completing_an_app_nobody_serves_is_not_found_and_tells_no_hook() {
     let harness = harness(&FakeConnectors::new());
 

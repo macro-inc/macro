@@ -61,3 +61,23 @@ fn vendor_text_never_becomes_a_reason() {
         );
     }
 }
+
+#[test]
+fn only_a_usable_connection_is_connected() {
+    assert_eq!(
+        recorded(Status::Connected),
+        (ConnectOutcome::Connected, None)
+    );
+    assert_eq!(
+        recorded(Status::Disabled),
+        (ConnectOutcome::Failed, Some("disabled"))
+    );
+    assert_eq!(
+        recorded(Status::NeedsReauth),
+        (ConnectOutcome::Failed, Some("needs_reauth"))
+    );
+    assert_eq!(
+        recorded(Status::NotConnected),
+        (ConnectOutcome::Failed, Some("not_recorded"))
+    );
+}

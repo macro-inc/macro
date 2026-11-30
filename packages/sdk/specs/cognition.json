@@ -1456,7 +1456,7 @@
     "/connectors/{kind}/{id}/complete": {
       "post": {
         "tags": ["connectors"],
-        "summary": "Record the connection the user just finished making, once the connect\npage or dialog is done. Answers 404 until it exists. A recorded app is\nreported to the result hook as connected; a server added by URL finishes\non its OAuth callback, and this answers it as it stands.",
+        "summary": "Record the connection the user just finished making, once the connect\npage or dialog is done. Answers 404 until it exists. A recorded app is\nreported to the result hook as connected when it is usable, else as\nfailed; a server added by URL finishes on its OAuth callback, and this\nanswers it as it stands.",
         "operationId": "complete_connector_connect",
         "parameters": [
           {
