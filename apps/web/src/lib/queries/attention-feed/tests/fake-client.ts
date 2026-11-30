@@ -26,6 +26,13 @@ export type FakeQuery = {
   variables: Record<string, unknown>;
   context: Partial<OperationContext>;
   resolve(data: unknown): void;
+  /** Answers with an error, as a read that failed. */
+  fail(message: string): void;
+  /**
+   * Shows `data` the way the normalized cache shows a network read, before
+   * it is stored; the cache keeps the previous page until `store` is called.
+   */
+  resolveUnstored(data: unknown): { store(): void };
 };
 
 export type FakeSubscription = {
@@ -78,6 +85,30 @@ export function createFakeAttentionFeedClient(
       resolve: (data) => {
         cached.set(variablesKey(variables), data);
         subject.next({ operation, data } as OperationResult<D, V>);
+      },
+      fail: (message) => {
+        subject.next({
+          operation,
+          error: new CombinedError({ graphQLErrors: [message] }),
+        } as OperationResult<D, V>);
+      },
+      resolveUnstored: (data) => {
+        let store = () => {};
+        const persistence = new Promise<undefined>((resolve) => {
+          store = () => {
+            cached.set(variablesKey(variables), data);
+            resolve(undefined);
+          };
+        });
+        subject.next({
+          operation,
+          data,
+          // The exchange's metadata (`normalizedCacheResultMetadata`).
+          extensions: {
+            __macroNormalizedCache: { source: 'live-network', persistence },
+          },
+        } as unknown as OperationResult<D, V>);
+        return { store };
       },
     });
     return subject.source;

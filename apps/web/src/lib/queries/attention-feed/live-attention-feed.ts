@@ -1,7 +1,8 @@
 import { fireAndForget } from '@core/util/fireAndForget';
+import { normalizedCacheResultMetadata } from '@graphql-cache/exchange/normalized-cache-exchange';
 import type { CacheHost } from '@graphql-cache/host/types';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
-import type { Client } from '@urql/core';
+import type { Client, OperationResult } from '@urql/core';
 import { type Accessor, createEffect, on, onCleanup } from 'solid-js';
 import {
   type AttentionFeedCachedQuery,
@@ -18,11 +19,68 @@ export const ATTENTION_FEED_RESUBSCRIBE_DELAY_MS = 3_000;
 /** Longest delay between attempts while the live stream keeps failing. */
 export const ATTENTION_FEED_MAX_RESUBSCRIBE_DELAY_MS = 60_000;
 
+/**
+ * Longest a change waits on a page read's cache write, or a read waits on a
+ * change being written, before going ahead: a cache that stopped answering
+ * must not hold the feed's network reads or its live changes.
+ */
+export const ATTENTION_FEED_CACHE_WAIT_MS = 5_000;
+
+/** Resolves when `work` settles, or after `ms`, whichever comes first. */
+async function settledWithin(work: Promise<unknown>, ms: number) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      work,
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * The cache writes of a feed's page reads. The cache shows a read before it
+ * has stored it, so a change placed in that gap would read the page the
+ * read replaced and write it back over the read. Give `observe` to the paged
+ * query's `onResult` and `stored` to the live feed's `pagesStored`.
+ */
+export function createPageWrites() {
+  const writing = new Set<Promise<unknown>>();
+  return {
+    observe(result: Pick<OperationResult, 'extensions'>) {
+      const metadata = normalizedCacheResultMetadata(result);
+      if (metadata?.source !== 'live-network' || !metadata.persistence) return;
+      // It never rejects.
+      const write = metadata.persistence;
+      writing.add(write);
+      fireAndForget(
+        (async () => {
+          try {
+            await write;
+          } finally {
+            writing.delete(write);
+          }
+        })(),
+        'attention-feed'
+      );
+    },
+    /** Resolves once every page read seen so far is stored. */
+    stored: async () => {
+      await Promise.all([...writing]);
+    },
+  };
+}
+
 /** The paged feed query a live feed writes changes into. */
 export type LiveAttentionFeedQuery = {
   /** The cursor each loaded page was read from. */
   readonly data: { readonly cursors: readonly (string | null)[] } | undefined;
   readonly isFetching: boolean;
+  /** Why the last read failed, if it did. */
+  readonly error?: unknown;
   refetch(options: { requestPolicy: 'network-only' }): Promise<unknown>;
 };
 
@@ -40,6 +98,8 @@ export type LiveAttentionFeedOptions<
   enabled: Accessor<boolean>;
   shape: AttentionFeedShape<Page, Entry, Patch>;
   query: LiveAttentionFeedQuery;
+  /** Resolves once the page reads shown so far are stored (`createPageWrites`). */
+  pagesStored?: () => Promise<void>;
   /** The cached page query and the variables of the page read at `cursor`. */
   pages: {
     cachedQuery: AttentionFeedCachedQuery;
@@ -91,14 +151,18 @@ export function createLiveAttentionFeed<
   // The batch being written. It read the pages before writing them back, so
   // a read that lands meanwhile would be overwritten with what it replaced.
   let writing: Promise<void> | undefined;
+  // Whether the last read landed, rather than failed.
+  let landed = false;
   const readUntilCurrent = async () => {
+    landed = false;
     try {
       do {
         readAgain = false;
-        await writing;
+        if (writing) await settledWithin(writing, ATTENTION_FEED_CACHE_WAIT_MS);
         await query.refetch({ requestPolicy: 'network-only' });
         options.onRefetched?.();
       } while (readAgain);
+      landed = query.error == null;
     } catch (error) {
       console.warn('Attention feed refresh failed', error);
     } finally {
@@ -114,6 +178,11 @@ export function createLiveAttentionFeed<
     reading = readUntilCurrent();
     return reading;
   };
+  /** Reads the feed again; true when the read landed rather than failed. */
+  const refetchLanded = async (): Promise<boolean> => {
+    await refetch();
+    return landed;
+  };
 
   // Batches are written in arrival order, and only between page reads, so a
   // read that started before a batch cannot land over it, and a read waits
@@ -127,12 +196,23 @@ export function createLiveAttentionFeed<
       }
     )
   );
+  const loadedPages = () => [...(query.data?.cursors ?? [])];
+  const samePages = (
+    a: readonly (string | null)[],
+    b: readonly (string | null)[]
+  ) => a.length === b.length && a.every((cursor, index) => cursor === b[index]);
   const writeBatch = async (
     host: Pick<CacheHost, 'readQuery' | 'writeQuery'>,
     batch: { patches: Patch[]; generation: string }
   ) => {
     try {
-      const pages = query.data?.cursors ?? [];
+      if (options.pagesStored) {
+        await settledWithin(
+          options.pagesStored(),
+          ATTENTION_FEED_CACHE_WAIT_MS
+        );
+      }
+      const pages = loadedPages();
       const placed = await writeAttentionFeedPatches(
         options.shape,
         host,
@@ -141,7 +221,15 @@ export function createLiveAttentionFeed<
         batch.patches,
         batch.generation
       );
-      if (!placed) fireAndForget(refetch(), surface);
+      if (!placed) {
+        fireAndForget(refetch(), surface);
+        return;
+      }
+      // A page loading meanwhile was read without the batch and may still
+      // hold what it removes: place it again once that page has landed.
+      if (query.isFetching || !samePages(pages, loadedPages())) {
+        pending.unshift(batch);
+      }
     } catch (error) {
       console.warn('Attention feed update failed', error);
       fireAndForget(refetch(), surface);
@@ -235,5 +323,5 @@ export function createLiveAttentionFeed<
     });
   });
 
-  return { refetch, applyPatches };
+  return { refetch, refetchLanded, applyPatches };
 }

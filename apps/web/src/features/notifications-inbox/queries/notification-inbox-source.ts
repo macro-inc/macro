@@ -3,7 +3,10 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import type { CacheHost } from '@graphql-cache/host/types';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import type { UnifiedNotification } from '@notifications/types';
-import { createLiveAttentionFeed } from '@queries/attention-feed/live-attention-feed';
+import {
+  createLiveAttentionFeed,
+  createPageWrites,
+} from '@queries/attention-feed/live-attention-feed';
 import {
   NotificationInboxDocument,
   type NotificationInboxQuery,
@@ -134,6 +137,7 @@ export function createNotificationInboxSource(
   const enabled = () =>
     options.enabled() && options.scope().rowTypes.length > 0;
 
+  const pageWrites = createPageWrites();
   const query = createUrqlInfiniteQuery<
     NotificationInboxQuery,
     NotificationInboxQueryVariables,
@@ -151,6 +155,7 @@ export function createNotificationInboxSource(
       enabled: enabled(),
       requestPolicy: 'cache-and-network',
       keepPreviousData: true,
+      onResult: pageWrites.observe,
       select: ({ pages, pageParams }) => ({
         groups: pages
           .flatMap((page) => page.user.notificationInbox.entries)
@@ -194,6 +199,7 @@ export function createNotificationInboxSource(
     enabled,
     shape: notificationInboxShape,
     query,
+    pagesStored: pageWrites.stored,
     pages: {
       cachedQuery: inboxCachedQuery,
       variables: (cursor) => inboxPageVariables(scopeInput(), cursor),

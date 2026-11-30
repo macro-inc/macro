@@ -1040,6 +1040,69 @@ describe('createNotificationInboxSource', () => {
     expect(watched.ever().size).toBe(0);
   });
 
+  it('places a live change in the page a read brought, not in the one it replaced, while the read is being stored', async () => {
+    vi.useFakeTimers();
+    const { fake, feed, rowIds } = await loaded();
+
+    const refreshing = feed.refresh();
+    await flush();
+    // doc-a has left the inbox. The cache shows the read before storing it.
+    const read = fake.queries.at(-1)?.resolveUnstored(inboxPage([docB]));
+    await refreshing;
+    await flush();
+    fake.subscriptions[0].next({
+      notificationInboxUpdates: [upsertedPatch(docC)],
+    });
+    await flush();
+    read?.store();
+    await flush();
+
+    expect(rowIds()).toEqual([
+      'document:doc-c#top_level',
+      'document:doc-b#top_level',
+    ]);
+  });
+
+  it('removes a group from a page that loaded while the removal was being written', async () => {
+    vi.useFakeTimers();
+    const { fake, feed, rowIds } = setup();
+    await flush();
+    fake.queries[0].resolve(inboxPage([docA, docB], 'cursor-2'));
+    await flush();
+    const older = inboxEntry({
+      docId: 'doc-old',
+      sortAt: '2026-02-01T10:01:00Z',
+      rows: [
+        { id: 'document:doc-old#top_level', latestAt: '2026-02-01T10:01:00Z' },
+      ],
+    });
+    // The cache is slow to answer the removal's read of the loaded pages.
+    let answerRead: () => void = () => {};
+    const readQuery = fake.host.readQuery.bind(fake.host);
+    fake.host.readQuery = async (args) => {
+      const read = await readQuery(args);
+      await new Promise<void>((resolve) => {
+        answerRead = resolve;
+      });
+      return read;
+    };
+
+    fake.subscriptions[0].next({
+      notificationInboxUpdates: [removedPatch('document:doc-old')],
+    });
+    await flush();
+    // The next page loads meanwhile, read before the server removed doc-old.
+    fireAndForget(feed.loadMore(), 'test');
+    await flush();
+    fake.queries.at(-1)?.resolve(inboxPage([older]));
+    await flush();
+    fake.host.readQuery = readQuery;
+    answerRead();
+    await flush();
+
+    expect(rowIds()).not.toContain('document:doc-old#top_level');
+  });
+
   it('hides the rows of a clear another device started, as soon as it hears of it', async () => {
     vi.useFakeTimers();
     const { fake, hintClear, rowIds } = await loaded({
