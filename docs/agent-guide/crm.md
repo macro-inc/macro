@@ -116,10 +116,16 @@ Record-level **New task** also prefills the current record.
 
 Companies lists every visible company, grouped by Stage by default, with Owner,
 Revenue and Last Interaction columns. A Stage column is off by default; turn it
-on, or hide Owner or Revenue, under **Display options**. Its single-row desktop
-header matches Tasks: title, filter group, view-options group (sort, group,
-display options, and saved views), then the shared **New** menu and expandable
-Search. New has the same options as the sidebar. A pane too narrow for those
+on, or hide Owner or Revenue, under **Display options**. The Customer and Last
+Interaction column headers sort: the first click sorts by name A to Z or by
+newest interaction, the next click reverses it, and the arrow turns up. Names
+are ordered on the server (case-insensitive, accents with their letter): a
+company's name, else its primary domain; one with neither comes last both
+ways. Reversing Last Interaction reorders only the rows already loaded. On
+touch the filter drawer's **Sort** section offers Last interaction, A to Z and
+Z to A. Its single-row desktop header matches Tasks: title, filter group,
+view-options group (group, display options, and saved views), then the shared
+**New** menu and expandable Search. New has the same options as the sidebar. A pane too narrow for those
 actions hides the view options, then shows **Visibility** as its icon alone,
 then hides Visibility, then the filters and last the title, before New or
 Search would leave the pane (People hides only Visibility's label, Visibility
@@ -135,7 +141,10 @@ the same Soup query with only CRM contacts opted in (`crmf`). The server collaps
 duplicate full email addresses (case-insensitive) to one contact; contacts
 without an email never collapse. Hidden contacts
 and contacts under hidden companies are excluded by default. Columns are Person (name and
-email), Company and Last contacted (sortable). `Search people` matches name or
+email), Company and Last contacted. Person sorts by name (the contact's name,
+else its email; neither comes last) and Last contacted by date, both from the
+header like Companies; on touch the filter button opens a drawer with only its
+**Sort** section (Last contacted, A to Z, Z to A). `Search people` matches name or
 email on the server after a short typing pause, so results include contacts not
 yet scrolled into view. The desktop header has the title, shared **New** menu,
 and expandable Search; choose **Contact** from New. On touch, **New contact**
