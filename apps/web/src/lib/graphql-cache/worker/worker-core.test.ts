@@ -4340,6 +4340,98 @@ describe('CacheWorkerCore', () => {
     }
   });
 
+  it('flushes a sync page an overdue flush ran before, while the stream waits for more', async () => {
+    const order: string[] = [];
+    const flushWal = vi.fn(async (): Promise<boolean> => {
+      order.push('flush');
+      return true;
+    });
+    let now = 0;
+    let pages = 0;
+    loadCacheWasmMock.mockResolvedValue({
+      openCache: vi.fn().mockResolvedValue({
+        ...walFlushEngine(order, flushWal),
+        syncBegin: vi.fn().mockResolvedValue('{"lanes":[]}'),
+        // One chunk carries two pages.
+        syncFeed: vi.fn().mockResolvedValue(2),
+        syncApplyNext: vi.fn(async () => {
+          pages += 1;
+          order.push(`sync-page-${pages}`);
+          // The first page takes the oldest unflushed write past 2 s, so
+          // the flush runs before the second page, not after it.
+          if (pages === 1) now = 2_100;
+          return {
+            kind: 'hydrated',
+            lane: 'tasks',
+            write: {
+              revision: String(pages + 1),
+              revisionAdvanced: true,
+              searchChangedBuckets: [],
+              changed: [],
+              affectedOps: [],
+              reset: false,
+              revalidations: [],
+            },
+          };
+        }),
+        syncFinish: vi.fn().mockResolvedValue({
+          ok: true,
+          result: { reason: 'complete', durationMs: 1, bytes: 3, lanes: [] },
+        }),
+        syncAbort: vi.fn(),
+      }),
+    });
+    // The stream sends that chunk and stays open: no later step runs.
+    let body!: ReadableStreamDefaultController<Uint8Array>;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            new ReadableStream<Uint8Array>({
+              start(controller) {
+                body = controller;
+                controller.enqueue(new TextEncoder().encode('{}\n'));
+              },
+            })
+          )
+      )
+    );
+    const delay = delayTimer();
+    const core = new CacheWorkerCore({
+      monotonicNow: () => now,
+      afterArrivedMessages: (resume) => queueMicrotask(resume),
+      afterDelay: delay.afterDelay,
+    });
+    const requests = walFlushRequests(core);
+    await openAndFlush(requests, delay, flushWal, order);
+    const port = { postMessage: vi.fn() };
+    const run = core.handleRequest(port, {
+      id: 100,
+      kind: 'sync-start',
+      args: {
+        url: 'https://api.example.test/items/soup/graphql/stream',
+        headers: {},
+        pass: 'first' as const,
+        queries: {},
+      },
+    });
+
+    try {
+      await vi.waitFor(() => expect(order).toContain('sync-page-2'));
+      await settle();
+      expect(order).toEqual(['sync-page-1', 'flush', 'sync-page-2']);
+      // The second page arms the quiet wait itself, and is flushed by it.
+      expect(delay.armed()).toEqual([250]);
+      delay.elapse();
+      await vi.waitFor(() => expect(order.at(-1)).toBe('flush'));
+    } finally {
+      body.close();
+      await run;
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('reports a WAL flush of 200 ms or more, and no faster one', async () => {
     const order: string[] = [];
     let now = 0;
