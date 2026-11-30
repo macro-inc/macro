@@ -42,7 +42,6 @@ model-error-response = { path = "../model-error-response", optional = true }
 model_owner = { path = "../model_owner" }
 models_permissions = { path = "../models_permissions" }
 serde = { workspace = true }
-serde_json = { workspace = true }
 sha2 = { workspace = true }
 sqlx = { workspace = true, optional = true }
 thiserror = { workspace = true }
