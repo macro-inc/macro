@@ -1563,7 +1563,8 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   reset, or a change that says `storage: 'reset'` (a page back from the
   back-forward cache or a freeze) runs a completed lane's pass again; a lane
   that restarts every run always runs. Paging after a stream that ran skips no
-  lane: the stream stopped short of some.
+  lane, since the stream stopped short of some, and what it completes counts
+  for no later run (a reset told meanwhile would not reach it).
 - Refresh the channel list's bounded unread and mention edges when opening a
   conversation, including an empty unread result after a read on another
   device. Include off-page favorites in unread presence without adding them to

@@ -454,6 +454,45 @@ describe('streamed cache sync', () => {
     }
   });
 
+  it('runs the lanes a fallback completed when the sync then pages from the start', async () => {
+    vi.useFakeTimers();
+    const [streaming, setStreaming] = createSignal(true);
+    featureFlagMocks.useFeatureFlag
+      .mockReset()
+      .mockImplementation((flag: { key: string }) => () => ({
+        enabled: flag.key === 'enable-streamed-cache-sync' ? streaming() : true,
+        payload: undefined,
+      }));
+    startSyncStream.mockResolvedValue(undefined);
+    const lanes = DEFAULT_SOUP_BACKFILL_LANES.filter(
+      (lane) => lane !== SHARED_EMAIL_FILTER_BACKFILL_LANE
+    );
+    const completedAt = () =>
+      lanes.map(
+        (lane) => loadSoupBackfillCheckpoint('user-1', lane).completedAt
+      );
+    const rendered = render(() => <BackfillRunner userId="user-1" />);
+    try {
+      await vi.advanceTimersByTimeAsync(60_000);
+      const first = completedAt();
+      expect(first.every((at) => at !== null)).toBe(true);
+
+      // What a fallback completes counts for no later run, so a reset told
+      // while it ran can't be undone by what it adds after.
+      setStreaming(false);
+      await vi.advanceTimersByTimeAsync(60_000);
+      const again = completedAt();
+      expect(
+        lanes
+          .filter((_lane, index) => again[index] === first[index])
+          .map((lane) => lane.checkpointId)
+      ).toEqual([]);
+    } finally {
+      rendered.unmount();
+      vi.useRealTimers();
+    }
+  });
+
   it('falls back to paging when the streamed sync itself fails', async () => {
     streamedSync(true);
     // A host answer the app's code cannot read throws inside the sync.
