@@ -259,7 +259,9 @@ list/board switches:
 `bunx playwright test --config src/features/reviews-view/browser-test/playwright.config.ts`.
 
 The universal input's search (operators written into **Search for**, unresolved
-people holding the search, typing in place) has a backend-free regression:
+people holding the search, typing in place, an edited **Search for** submitting
+at once with **Search Macro** or Cmd/Ctrl+Enter while extraction is slow) has a
+backend-free regression:
 `bunx playwright test --config src/features/universal-input/browser-test/playwright.config.ts global-search.browser.e2e.ts --project chromium`.
 
 Agent image attachments preserve external and inline image URLs; only configured
