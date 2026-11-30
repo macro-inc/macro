@@ -285,11 +285,20 @@ fn mutation_owners(
     Ok(owners)
 }
 
+#[cfg(all(test, not(target_arch = "wasm32")))]
+thread_local! {
+    /// Owner lookups on this thread, which tests read to pin how many a write
+    /// runs: each reads the sort index of every profile.
+    pub(super) static OWNER_LOOKUPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 async fn owners<S: DurableRead>(
     storage: &S,
     property: &EntityKey<'_>,
     definition: Uuid,
 ) -> Result<Vec<RecordKey>, ProjectionError<S::Error>> {
+    #[cfg(all(test, not(target_arch = "wasm32")))]
+    OWNER_LOOKUPS.with(|lookups| lookups.set(lookups.get() + 1));
     let mut result = Vec::new();
     for (profile, partitions, sort) in [
         (
@@ -359,8 +368,22 @@ pub(super) async fn prepare<S: DurableRead>(
     let updates = response.updates()?;
     let mut result: BTreeMap<RecordKey, Changes> = BTreeMap::new();
     let mut snapshot_children = BTreeSet::new();
+    // Every `properties` field lists its own entity's properties, so a
+    // property listed under any other entity (an initiative, an agent session)
+    // belongs to that entity, which has no index document to update. Looking
+    // its owner up in the index would find none, after walking the sort index.
+    let mut unindexed_children = BTreeSet::new();
     for (key, record) in updates {
         if !is_parent(key) {
+            if let Some(CacheValue::List(properties)) = record.fields.get("properties") {
+                unindexed_children.extend(properties.iter().filter_map(|v| {
+                    if let CacheValue::Ref(key) = v {
+                        Some(key.clone())
+                    } else {
+                        None
+                    }
+                }));
+            }
             continue;
         }
         if let Some(CacheValue::Bool(favorite)) = record.fields.get("isFavorited") {
@@ -403,6 +426,7 @@ pub(super) async fn prepare<S: DurableRead>(
         if !key.as_ref().starts_with("GraphqlProperty:")
             || !update.fields.contains_key("value")
             || snapshot_children.contains(key)
+            || (unindexed_children.contains(key) && !routed.contains_key(key))
         {
             continue;
         }
