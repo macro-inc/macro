@@ -20,8 +20,11 @@ preview, PR title/actions contribute to the existing PreviewFrame header;
 no second top bar is added, and responsive widths use the preview pane. The docked app
 sidebar keeps its normal collapse and expand behavior. The PR page has text-only
 **Overview** and **Changes** tabs, with GitHub addition/deletion totals on Changes
-when space allows and no Overview count. Switching tabs replaces the content
-in the same pane; it does not open a nested split.
+when space allows and no Overview count. Phone Changes never truncates its label:
+intrinsic CSS wrapping clips the entire counts accessory when space runs out,
+while its totals remain in the accessible name. Width and text-size changes
+reflow automatically; desktop band/slim-bar totals stay unchanged. Switching
+tabs replaces the content in the same pane; it does not open a nested split.
 Old `/app/pr/<foreignEntityId>` links still redirect into Reviews, and copied
 links use `/app/reviews/pr/<foreignEntityId>`.
 

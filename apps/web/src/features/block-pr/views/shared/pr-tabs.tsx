@@ -57,6 +57,7 @@ export function PrTabs(props: {
         {
           value: 'changes',
           label: t('prPage.changes'),
+          prioritizeLabel: props.fullWidth,
           accessory: (
             <Show
               when={

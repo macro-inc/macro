@@ -31,6 +31,8 @@ export type TabOption<T extends string> = {
   count?: number | string;
   /** Non-interactive metadata beside the label, hidden for icon-only tabs. */
   accessory?: JSX.Element;
+  /** Keep the full label; show count/accessory only when they fit beside it. */
+  prioritizeLabel?: boolean;
   /**
    * A small attention dot after the label; `violet` where what is new was
    * picked by AI, as the app's violet means.
@@ -275,15 +277,42 @@ function OptionContent<T extends string>(props: {
           </span>
         )}
       </Show>
-      <span class={cn('truncate', iconOnly() && 'sr-only')}>
-        {props.option.label}
-      </span>
-      <Show when={props.option.count !== undefined && !props.iconOnly}>
-        <span class="text-ink-extra-muted tabular-nums">
-          {props.option.count}
+      <Show
+        when={props.option.prioritizeLabel && !props.iconOnly}
+        fallback={
+          <>
+            <span class={cn('truncate', iconOnly() && 'sr-only')}>
+              {props.option.label}
+            </span>
+            <Show when={props.option.count !== undefined && !props.iconOnly}>
+              <span class="text-ink-extra-muted tabular-nums">
+                {props.option.count}
+              </span>
+            </Show>
+            <Show when={!props.iconOnly}>{props.option.accessory}</Show>
+          </>
+        }
+      >
+        {/* The hidden label reserves its intrinsic width and line height. The
+            overlaid flex row wraps metadata as one unit below the clipping edge,
+            without removing that metadata from the accessible name. */}
+        <span class="relative grid min-w-max flex-1 gap-[inherit]">
+          <span aria-hidden="true" class="invisible">
+            {props.option.label}
+          </span>
+          <span class="absolute inset-0 flex flex-wrap content-start justify-center gap-[inherit] overflow-hidden">
+            <span class="shrink-0">{props.option.label}</span>
+            <span class="inline-flex shrink-0 items-center gap-[inherit] empty:hidden">
+              <Show when={props.option.count !== undefined}>
+                <span class="text-ink-extra-muted tabular-nums">
+                  {props.option.count}
+                </span>
+              </Show>
+              {props.option.accessory}
+            </span>
+          </span>
         </span>
       </Show>
-      <Show when={!props.iconOnly}>{props.option.accessory}</Show>
       <Show when={props.option.dot && !iconOnly()}>
         <span
           aria-hidden="true"

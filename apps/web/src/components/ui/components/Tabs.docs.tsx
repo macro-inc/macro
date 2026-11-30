@@ -50,6 +50,33 @@ function CountsDemo() {
 }
 // #endregion
 
+// #region demo:label-priority
+function LabelPriorityDemo() {
+  const [value, setValue] = createSignal<'overview' | 'changes'>('overview');
+  return (
+    <div class="w-full max-w-sm resize-x overflow-auto">
+      <Tabs
+        aria-label="Pull request sections"
+        touch="pill"
+        size="lg"
+        fullWidth
+        options={[
+          { value: 'overview', label: 'Overview' },
+          {
+            value: 'changes',
+            label: 'Changes',
+            prioritizeLabel: true,
+            accessory: <span class="tabular-nums">+1234 −567</span>,
+          },
+        ]}
+        value={value()}
+        onChange={setValue}
+      />
+    </div>
+  );
+}
+// #endregion
+
 // #region demo:icon-only
 function IconOnlyDemo() {
   const [value, setValue] = createSignal<'messages' | 'files' | 'people'>(
@@ -270,6 +297,13 @@ export default defineDoc({
       title: 'Counts',
       description: 'Counts follow the label in muted figures.',
       render: CountsDemo,
+    },
+    {
+      id: 'label-priority',
+      title: 'Label before metadata',
+      description:
+        'Resize the frame: prioritizeLabel keeps the full label and clips the entire accessory when its intrinsic width no longer fits. The counts remain in the accessible name. Width and text-size changes need no JavaScript measurement.',
+      render: LabelPriorityDemo,
     },
     {
       id: 'icon-only',

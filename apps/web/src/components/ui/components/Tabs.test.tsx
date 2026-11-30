@@ -201,3 +201,37 @@ it('accepts a getter-only omitted ref without assigning into props', () => {
   };
   render(() => createComponent(Tabs, props));
 });
+
+it.each([false, true])(
+  'keeps label-priority metadata in the accessible name (touch: %s)',
+  (touch) => {
+    device.touch = touch;
+    stubResizeObserver();
+    const [value, setValue] = createSignal<'overview' | 'changes'>('overview');
+    const [totals, setTotals] = createSignal('+1234 −567');
+    render(() => (
+      <Tabs
+        aria-label="Pull request sections"
+        fullWidth
+        options={[
+          { value: 'overview', label: 'Overview' },
+          {
+            value: 'changes',
+            label: 'Changes',
+            prioritizeLabel: true,
+            accessory: <span>{totals()}</span>,
+          },
+        ]}
+        value={value()}
+        onChange={setValue}
+      />
+    ));
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Changes +1234 −567' }));
+    expect(value()).toBe('changes');
+    setTotals('+25 −2');
+    expect(
+      screen.getByRole('radio', { name: 'Changes +25 −2', checked: true })
+    ).toBeTruthy();
+  }
+);
