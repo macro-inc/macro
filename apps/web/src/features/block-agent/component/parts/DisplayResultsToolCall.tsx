@@ -42,7 +42,10 @@ export function DisplayResultsToolCall(props: {
             </Show>
           }
         >
-          <DashboardToolView view={props.view} pending={pending()} />
+          {/* Cards narrower than the transcript center in it. */}
+          <div class="w-full min-w-0 [&_[data-agent-card]]:mx-auto [&_[data-view-card]]:mx-auto">
+            <DashboardToolView view={props.view} pending={pending()} />
+          </div>
         </Suspense>
       </ErrorBoundary>
     </Show>
