@@ -50,36 +50,77 @@ let
     };
     # Datadog's quoted phrases (`"<phrase>"`, any of them) as the body of a
     # LogQL line filter regex: case-insensitive whole words in sequence, with
-    # any run of separators between them. A lone dot between word characters
-    # stays inside a word, as Datadog documents for its tokenizer, so
-    # `stripe.audit` is one word and `stripe audit` doesn't match it. This
-    # approximates Datadog's tokenizer for the separators the phrases and
-    # their log lines have; it isn't the tokenizer.
+    # any run of separators between them. Datadog's tokenizer keeps a lone
+    # dot inside a word between two letters or two digits (`stripe.audit`,
+    # `192.168.1.1`) and splits a word at any other (`5.stripe` is `5` and
+    # `stripe`). This approximates the tokenizer for the separators the
+    # phrases and their log lines have; it isn't the tokenizer.
     words =
       phrases:
       let
         word = "a-z0-9_";
-        strings = builtins.filter (part: builtins.isString part && part != "");
-        # A run of separators other than a lone dot.
-        between = "(?:[^${word}.]|[^${word}]{2,})";
-        # The start of the line, a separator other than a dot, or a dot after
-        # one; the end likewise.
-        before = ''(?:^|[^${word}.]|(?:^|[^${word}])\\.)'';
-        after = ''(?:$|[^${word}.]|\\.(?:$|[^${word}]))'';
-        # A phrase's words, each lone dot between word characters kept as
-        # a literal dot.
+        # The characters a lone dot joins to a neighbour of the same kind.
+        kind =
+          char:
+          if builtins.match "[A-Za-z]" char != null then
+            "a-z"
+          else if builtins.match "[0-9]" char != null then
+            "0-9"
+          else
+            null;
+        firstKind = text: kind (builtins.substring 0 1 text);
+        lastKind = text: kind (builtins.substring (builtins.stringLength text - 1) 1 text);
+        joins = left: right: lastKind left != null && lastKind left == firstKind right;
+        # A run of word characters and dots as Datadog's words.
         wordsOf =
-          text:
-          strings (
-            map (piece: builtins.concatStringsSep ''\\.'' (strings (builtins.split "\\." piece))) (
-              builtins.concatMap (run: strings (builtins.split "\\.\\.+" run)) (
-                strings (builtins.split "[^A-Za-z0-9_.]+" text)
-              )
+          run:
+          (builtins.foldl'
+            (
+              acc: part:
+              if builtins.isList part then
+                acc // { dots = builtins.head part; }
+              else if part == "" then
+                acc
+              else if acc.words != [ ] && acc.dots == "." && joins (lib.last acc.words) part then
+                {
+                  words = lib.init acc.words ++ [ "${lib.last acc.words}.${part}" ];
+                  dots = null;
+                }
+              else
+                {
+                  words = acc.words ++ [ part ];
+                  dots = null;
+                }
             )
-          );
-        phrase = text: builtins.concatStringsSep between (wordsOf text);
+            {
+              words = [ ];
+              dots = null;
+            }
+            (builtins.split "(\\.+)" run)
+          ).words;
+        escape = builtins.replaceStrings [ "." ] [ ''\\.'' ];
+        # The start of the line, a separator other than a dot, or a dot not
+        # after a character of the word's first kind; the end likewise.
+        before =
+          edge: if edge == null then "(?:^|[^${word}])" else ''(?:^|[^${word}.]|(?:^|[^${edge}])\\.)'';
+        after =
+          edge: if edge == null then "(?:$|[^${word}])" else ''(?:$|[^${word}.]|\\.(?:$|[^${edge}]))'';
+        # Separators between two words: any run, but a lone dot only where it
+        # doesn't join them.
+        between = left: right: if joins left right then "(?:[^${word}.]|[^${word}]{2,})" else "[^${word}]+";
+        phrase =
+          text:
+          let
+            words = builtins.concatMap wordsOf (
+              builtins.filter (part: builtins.isString part && part != "") (builtins.split "[^A-Za-z0-9_.]+" text)
+            );
+            joined = lib.concatImapStringsSep "" (
+              i: w: (if i == 1 then "" else between (builtins.elemAt words (i - 2)) w) + escape w
+            ) words;
+          in
+          "${before (firstKind (builtins.head words))}${joined}${after (lastKind (lib.last words))}";
       in
-      "(?i)${before}(?:${builtins.concatStringsSep "|" (map phrase phrases)})${after}";
+      "(?i)(?:${builtins.concatStringsSep "|" (map phrase phrases)})";
     prometheus = expr: {
       datasourceUid = "prometheus";
       model = {
