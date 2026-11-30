@@ -969,7 +969,8 @@ an unresolved one is written as typed (`from:Pat`) and holds the search, with
 “Choose a specific person or channel for Pat”, until **Search for** names
 someone (pick from its people suggestions or type an address). Editing **Search
 for** makes its text the search, operators included, and later predictions
-leave it as typed. A sender with no keyword (“search channels for messages from
+leave it as typed: an edited search asks for no extraction, so its results and
+submission never wait for one. A sender with no keyword (“search channels for messages from
 user@example.com”) waits for a word, since channel lists can't check senders;
 adding “about budget” searches for “budget” from them. Submitting opens Search
 on the same text.
@@ -977,8 +978,8 @@ on the same text.
 Sender-only message scopes and speaker-only call scopes keep their operators
 in **Search for** and request search text: channel/call browsing cannot enforce
 those message-level filters. No unfiltered browse results appear while keywords
-are required. **Search Macro** or **Cmd/Ctrl+Enter** opens Global Search on the
-same text, including when the Search view is already open. If extraction fails,
+are required. **Search Macro** or **Cmd/Ctrl+Enter** (in the main input or in
+**Search for**) opens Global Search on the same text, including when the Search view is already open. If extraction fails,
 results and submission pause until **Search for** is edited, so a provider
 failure cannot silently broaden the search.
 
