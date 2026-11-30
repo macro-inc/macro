@@ -1,5 +1,7 @@
+import type { ParamsState } from '@core/component/ParamsProvider';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import type { ParentProps } from 'solid-js';
+import { createStore } from 'solid-js/store';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ContactBlockAdapter } from './ContactBlockAdapter';
 
@@ -12,10 +14,17 @@ const entry = vi.hoisted(() => ({
   comment: undefined as string | undefined,
   link: { section: '' },
   setLink: vi.fn(),
+  record: { commentId: '', seek: '' },
 }));
 
 vi.mock('@app/lib/split-router', () => ({
-  createSearchParams: () => [entry.link, entry.setLink],
+  createSearchParams: (definition: { namespace: string }) =>
+    definition.namespace === 'crm-record'
+      ? [entry.record, vi.fn()]
+      : [entry.link, entry.setLink],
+}));
+vi.mock('@app/features/crm/crm-route', () => ({
+  crmRecordSearch: { namespace: 'crm-record' },
 }));
 
 vi.mock('@components/app/split-layout/layoutUtils', () => ({
@@ -77,11 +86,27 @@ vi.mock('@components/app/split-layout/components/SplitHeader', () => ({
   SplitHeaderRight: (props: ParentProps) => props.children,
 }));
 vi.mock('@core/block', () => ({ useBlockId: () => entry.blockId }));
-vi.mock('@core/component/ParamsProvider', () => ({
-  createParamsState: () => ({ navigate: entry.navigate }),
-  ParamsProvider: (props: ParentProps) => props.children,
-  useResolvedParam: () => () => entry.comment,
-}));
+vi.mock('@core/component/ParamsProvider', async (importOriginal) => {
+  const real =
+    await importOriginal<typeof import('@core/component/ParamsProvider')>();
+  return {
+    ...real,
+    createParamsState: () => {
+      const state = real.createParamsState();
+      return {
+        ...state,
+        navigate: (params: Record<string, string>) => {
+          entry.navigate(params);
+          state.navigate(params);
+        },
+      };
+    },
+    ParamsProvider: (props: ParentProps) => props.children,
+    // The block's own navigation, else the URL's bare `comment_id`.
+    useResolvedParam: (state: ParamsState, param: string) => () =>
+      state.getParam(param)() ?? entry.comment,
+  };
+});
 vi.mock('@core/orchestrator', () => ({ createMethodRegistration: vi.fn() }));
 vi.mock('@core/signal/load', () => ({ blockHandleSignal: { get: vi.fn() } }));
 vi.mock('@service-storage/crm-access-authority', () => ({
@@ -98,6 +123,43 @@ afterEach(() => {
   entry.comment = undefined;
   entry.link = { section: '' };
   entry.setLink.mockReset();
+  entry.record = { commentId: '', seek: '' };
+});
+
+it('shows the Discussion message a Customers record link names', () => {
+  // A phone opens the link on the contact's page with the link's search.
+  entry.record = { commentId: 'message-1', seek: 'seek-1' };
+  render(() => <ContactBlockAdapter />);
+  expect(entry.navigate).toHaveBeenCalledExactlyOnceWith({
+    comment_id: 'message-1',
+  });
+});
+
+it('scrolls to the message again for each new link to it', () => {
+  const [record, setRecord] = createStore({
+    commentId: 'message-1',
+    seek: 'seek-1',
+  });
+  entry.record = record;
+  render(() => <ContactBlockAdapter />);
+  setRecord({ seek: 'seek-2' });
+  expect(entry.navigate).toHaveBeenCalledTimes(2);
+  expect(entry.navigate).toHaveBeenLastCalledWith({ comment_id: 'message-1' });
+});
+
+it('opens the contact a merged one went into on the message its link names', () => {
+  entry.record = { commentId: 'message-1', seek: 'seek-1' };
+  render(() => <ContactBlockAdapter />);
+  fireEvent.click(screen.getByRole('button', { name: 'Merged' }));
+  expect(entry.replace).toHaveBeenCalledExactlyOnceWith({
+    next: {
+      type: 'contact',
+      id: 'contact-9',
+      state: { 'crm.recordSection:contact:contact-9': 'overview' },
+      params: { comment_id: 'message-1' },
+    },
+    mergeHistory: true,
+  });
 });
 
 it('shows the contact a merged one went into in place of it', () => {
