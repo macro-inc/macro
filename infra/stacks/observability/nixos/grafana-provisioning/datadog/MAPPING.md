@@ -14,7 +14,8 @@ Datadog monitors do, once its rules have fired when Datadog did.
 How a rule reads: each input is queried over its window, ending its delay
 before now (Datadog's evaluation delay), and reduced to one value per
 series; the value is computed from them, and the rule fires when it passes
-the threshold. Warning and critical are exclusive bands. No datapoints
+the threshold. Warning and critical are exclusive bands, except where a
+translation says the warning can fire while a critical holds. No datapoints
 never fires and resolves a firing rule, unless noted. Grafana ends a
 CloudWatch query on the next whole minute, so each CloudWatch input starts
 a minute later than its window says, to read exactly that window. Rule state history is in Loki,
@@ -32,7 +33,7 @@ runs every five or fifteen minutes is still replayed every minute, so live
 it can start up to its interval later. Live is the rule running in
 Grafana.
 
-Of 111 monitors, 82 are ported, 15 were Grafana rules already and 14 are not ported.
+Of 166 monitors, 127 are ported, 15 were Grafana rules already and 24 are not ported.
 
 | Monitor | Datadog | Route | Grafana |
 | --- | --- | --- | --- |
@@ -78,6 +79,7 @@ Of 111 monitors, 82 are ported, 15 were Grafana rules already and 14 are not por
 | `oauth-connection-flow-failing` | not deployed | notify | ported, 1 rule |
 | `oauth-client-credentials-rejected` | not deployed | notify | ported, 1 rule |
 | `ai-editing-requests-failing` | [22779855](https://us5.datadoghq.com/monitors/22779855) | notify | ported, 2 rules |
+| `ai-editing-worker-errors` | [22779854](https://us5.datadoghq.com/monitors/22779854) | notify | ported, 2 rules |
 | `macroai-error-logs` | [440085](https://us5.datadoghq.com/monitors/440085) | notify | not ported |
 | `macroapi-error-logs` | [440088](https://us5.datadoghq.com/monitors/440088) | notify | not ported |
 | `dss-errors-dev` | [1013923](https://us5.datadoghq.com/monitors/1013923) | silent | ported, 2 rules |
@@ -110,17 +112,70 @@ Of 111 monitors, 82 are ported, 15 were Grafana rules already and 14 are not por
 | `graphql-soup-alb-connections` | [23404583](https://us5.datadoghq.com/monitors/23404583) | notify | ported, 2 rules |
 | `graphql-soup-resolver-error-logs` | [23404573](https://us5.datadoghq.com/monitors/23404573) | notify | ported, 2 rules |
 | `graphql-soup-web-cache-logs` | [23404589](https://us5.datadoghq.com/monitors/23404589) | notify | ported, 2 rules |
+| `graphql-soup-latency-p50` | [23404569](https://us5.datadoghq.com/monitors/23404569) | notify | ported, 2 rules |
+| `graphql-soup-latency-p95` | [23404581](https://us5.datadoghq.com/monitors/23404581) | notify | ported, 2 rules |
+| `graphql-soup-error-spans` | [23404572](https://us5.datadoghq.com/monitors/23404572) | notify | ported, 2 rules |
+| `graphql-soup-operation-errors` | [23404574](https://us5.datadoghq.com/monitors/23404574) | notify | not ported |
+| `graphql-soup-operation-error-rate` | [23404582](https://us5.datadoghq.com/monitors/23404582) | notify | not ported |
+| `graphql-soup-operation-latency-p95` | [23404587](https://us5.datadoghq.com/monitors/23404587) | notify | not ported |
+| `graphql-soup-unauthenticated-mutations` | [23404588](https://us5.datadoghq.com/monitors/23404588) | notify | not ported |
+| `graphql-soup-request-volume` | [23404577](https://us5.datadoghq.com/monitors/23404577) | notify | ported, 2 rules |
+| `graphql-soup-websocket-surge` | [23404580](https://us5.datadoghq.com/monitors/23404580) | notify | ported, 2 rules |
 | `alb-low-healthy-hosts` | [16891631](https://us5.datadoghq.com/monitors/16891631) | page | ported, 2 rules |
 | `alb-non-200-responses` | [1062605](https://us5.datadoghq.com/monitors/1062605) | page | ported, 4 rules |
 | `alb-high-response-time` | [16891718](https://us5.datadoghq.com/monitors/16891718) | notify | ported, 2 rules |
 | `lambda-error-count` | [1065393](https://us5.datadoghq.com/monitors/1065393) | page | ported, 2 rules |
 | `document-text-extractor-prod` | [1291765](https://us5.datadoghq.com/monitors/1291765) | notify | ported, 2 rules |
 | `document-text-extractor-dev` | [1291772](https://us5.datadoghq.com/monitors/1291772) | silent | ported, 2 rules |
+| `ecs-high-cpu` | [1062688](https://us5.datadoghq.com/monitors/1062688) | notify | ported, 2 rules |
 | `web-app-source-errors-prod` | [1189349](https://us5.datadoghq.com/monitors/1189349) | page | not ported |
+| `web-app-errors-staging` | [1177082](https://us5.datadoghq.com/monitors/1177082) | silent | not ported |
 | `ai-provider-account-unavailable` | not deployed | page | ported, 1 rule |
+| `ai-editing-provider-account-unavailable` | not deployed | notify | ported, 1 rule |
+| `ai-fireworks-spend-nearing-cap` | not deployed | notify | ported, 2 rules |
+| `ai-fireworks-spend-reached-cap` | not deployed | notify | ported, 1 rule |
+| `agent-tool-failures` | not deployed | notify | ported, 2 rules |
+| `computer-fleet-capacity` | not deployed | notify | ported, 2 rules |
+| `computer-host-capacity` | not deployed | notify | ported, 2 rules |
 | `firecracker-golden-secret-refused` | not deployed | page | not ported |
 | `firecracker-host-memory` | not deployed | page | ported, 1 rule |
 | `firecracker-host-unhealthy` | not deployed | page | not ported |
+| `firecracker-golden-failures` | not deployed | notify | not ported |
+| `firecracker-reconcile-drift` | not deployed | notify | not ported |
+| `firecracker-restore-latency` | not deployed | notify | ported, 2 rules |
+| `firecracker-create-failures` | not deployed | notify | not ported |
+| `firecracker-hibernate-failures` | not deployed | notify | not ported |
+| `firecracker-wake-failures` | not deployed | notify | not ported |
+| `agent-runtime-reattach-dials` | not deployed | notify | ported, 1 rule |
+| `agent-runtime-reattach-sessions` | not deployed | notify | ported, 1 rule |
+| `agent-harness-runtime-starvation` | not deployed | notify | ported, 1 rule |
+| `agent-harness-task-memory` | not deployed | notify | ported, 1 rule |
+| `outlook-mailbox-stalled` | not deployed | notify | ported, 1 rule |
+| `outlook-message-parked-too-long` | not deployed | notify | ported, 2 rules |
+| `outlook-graph-throttling` | not deployed | notify | ported, 2 rules |
+| `outlook-token-failures` | not deployed | notify | ported, 2 rules |
+| `outlook-reauthorization-spike` | not deployed | notify | ported, 2 rules |
+| `outlook-persistence-errors` | not deployed | notify | ported, 2 rules |
+| `apm-server-error-anomaly` | [23404594](https://us5.datadoghq.com/monitors/23404594) | notify | ported, 1 rule |
+| `apm-internal-error-anomaly` | [23404595](https://us5.datadoghq.com/monitors/23404595) | notify | ported, 1 rule |
+| `apm-consumer-error-anomaly` | [23404597](https://us5.datadoghq.com/monitors/23404597) | notify | ported, 1 rule |
+| `apm-latency-anomaly` | [23404598](https://us5.datadoghq.com/monitors/23404598) | notify | ported, 1 rule |
+| `error-logs-anomaly` | [23404596](https://us5.datadoghq.com/monitors/23404596) | notify | ported, 1 rule |
+| `routine-suggestions-failures` | not deployed | notify | ported, 1 rule |
+| `search-live-backlog` | not deployed | notify | ported, 2 rules |
+| `search-email-backlog` | not deployed | notify | ported, 2 rules |
+| `search-email-near-retention` | not deployed | notify | ported, 2 rules |
+| `search-near-retention` | not deployed | notify | ported, 2 rules |
+| `search-indexer-silent` | not deployed | notify | ported, 1 rule |
+| `search-email-indexer-silent` | not deployed | notify | ported, 1 rule |
+| `search-dropped-events` | not deployed | notify | ported, 1 rule |
+| `search-offset-reset` | not deployed | notify | ported, 1 rule |
+| `search-failed-bulk-items` | not deployed | notify | ported, 1 rule |
+| `search-probe-late` | not deployed | notify | ported, 1 rule |
+| `search-probe-unseen` | not deployed | notify | ported, 1 rule |
+| `search-probe-prefix-unseen` | not deployed | notify | ported, 1 rule |
+| `search-probe-failing` | not deployed | notify | ported, 1 rule |
+| `storage-pool-wait` | not deployed | notify | ported, 2 rules |
 | `macrodb-free-storage-forecast` | [23404619](https://us5.datadoghq.com/monitors/23404619) | notify | ported, 1 rule |
 | `macrodb-primary-freeable-memory` | [23404625](https://us5.datadoghq.com/monitors/23404625) | notify | already a Grafana rule |
 | `macrodb-replica-freeable-memory` | [23404615](https://us5.datadoghq.com/monitors/23404615) | notify | already a Grafana rule |
@@ -134,6 +189,7 @@ Of 111 monitors, 82 are ported, 15 were Grafana rules already and 14 are not por
 | `macrodb-io-credits` | not deployed | notify | already a Grafana rule |
 | `macrodb-free-storage` | [23404616](https://us5.datadoghq.com/monitors/23404616) | notify | already a Grafana rule |
 | `macrodb-blocked-connections` | [23404623](https://us5.datadoghq.com/monitors/23404623) | page | not ported |
+| `macrodb-long-transactions` | [23404621](https://us5.datadoghq.com/monitors/23404621) | notify | ported, 2 rules |
 | `dynamodb-write-capacity` | [16917541](https://us5.datadoghq.com/monitors/16917541) | notify | ported, 4 rules |
 | `dynamodb-read-capacity` | [16917574](https://us5.datadoghq.com/monitors/16917574) | notify | ported, 4 rules |
 | `opensearch-storage-low` | [21836655](https://us5.datadoghq.com/monitors/21836655) | notify | ported, 2 rules |
@@ -159,7 +215,7 @@ Rule group `Datadog computers` (every 1m).
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
 
 - Rules: `dd-17d988283a01-crit` (critical, > 0)
-- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="prod"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:computer(?:[^a-z0-9_.]|[^a-z0-9_]{2,})billing(?:[^a-z0-9_.]|[^a-z0-9_]{2,})item(?:[^a-z0-9_.]|[^a-z0-9_]{2,})removal(?:[^a-z0-9_.]|[^a-z0-9_]{2,})abandoned)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" | detected_level="error" [1h]))`
+- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="prod"} |~ "(?i)(?:(?:^|[^a-z0-9_.]|(?:^|[^a-z])\\.)computer(?:[^a-z0-9_.]|[^a-z0-9_]{2,})billing(?:[^a-z0-9_.]|[^a-z0-9_]{2,})item(?:[^a-z0-9_.]|[^a-z0-9_]{2,})removal(?:[^a-z0-9_.]|[^a-z0-9_]{2,})abandoned(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z])))" | detected_level="error" [1h]))`
 - Value: `$lines`.
 - Translation: Datadog's log query in Loki. Prod logs reach Loki as each service's prod sending is turned on; until then this rule has no data.
 
@@ -170,7 +226,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
 
 - Rules: `dd-e3b51c4b8009-crit` (critical, > 0)
-- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="prod"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:computer(?:[^a-z0-9_.]|[^a-z0-9_]{2,})purchase(?:[^a-z0-9_.]|[^a-z0-9_]{2,})refund(?:[^a-z0-9_.]|[^a-z0-9_]{2,})abandoned)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" | detected_level="error" [1h]))`
+- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="prod"} |~ "(?i)(?:(?:^|[^a-z0-9_.]|(?:^|[^a-z])\\.)computer(?:[^a-z0-9_.]|[^a-z0-9_]{2,})purchase(?:[^a-z0-9_.]|[^a-z0-9_]{2,})refund(?:[^a-z0-9_.]|[^a-z0-9_]{2,})abandoned(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z])))" | detected_level="error" [1h]))`
 - Value: `$lines`.
 - Translation: Datadog's log query in Loki. Prod logs reach Loki as each service's prod sending is turned on; until then this rule has no data.
 
@@ -181,7 +237,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
 
 - Rules: `dd-97f742477089-crit` (critical, > 0)
-- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="prod"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:computer(?:[^a-z0-9_.]|[^a-z0-9_]{2,})purchase(?:[^a-z0-9_.]|[^a-z0-9_]{2,})refund(?:[^a-z0-9_.]|[^a-z0-9_]{2,})found(?:[^a-z0-9_.]|[^a-z0-9_]{2,})no(?:[^a-z0-9_.]|[^a-z0-9_]{2,})paid(?:[^a-z0-9_.]|[^a-z0-9_]{2,})purchase)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" | detected_level="error" [1h]))`
+- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="prod"} |~ "(?i)(?:(?:^|[^a-z0-9_.]|(?:^|[^a-z])\\.)computer(?:[^a-z0-9_.]|[^a-z0-9_]{2,})purchase(?:[^a-z0-9_.]|[^a-z0-9_]{2,})refund(?:[^a-z0-9_.]|[^a-z0-9_]{2,})found(?:[^a-z0-9_.]|[^a-z0-9_]{2,})no(?:[^a-z0-9_.]|[^a-z0-9_]{2,})paid(?:[^a-z0-9_.]|[^a-z0-9_]{2,})purchase(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z])))" | detected_level="error" [1h]))`
 - Value: `$lines`.
 - Translation: Datadog's log query in Loki. Prod logs reach Loki as each service's prod sending is turned on; until then this rule has no data.
 
@@ -192,7 +248,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
 
 - Rules: `dd-50b200295225-crit` (critical, > 0)
-- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="agent-harness-service", deployment_environment="prod"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:computer(?:[^a-z0-9_.]|[^a-z0-9_]{2,})needs(?:[^a-z0-9_.]|[^a-z0-9_]{2,})an(?:[^a-z0-9_.]|[^a-z0-9_]{2,})operator)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" | detected_level="error" [15m]))`
+- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="agent-harness-service", deployment_environment="prod"} |~ "(?i)(?:(?:^|[^a-z0-9_.]|(?:^|[^a-z])\\.)computer(?:[^a-z0-9_.]|[^a-z0-9_]{2,})needs(?:[^a-z0-9_.]|[^a-z0-9_]{2,})an(?:[^a-z0-9_.]|[^a-z0-9_]{2,})operator(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z])))" | detected_level="error" [15m]))`
 - Value: `$lines`.
 - Translation: Datadog's log query in Loki. Prod logs reach Loki as each service's prod sending is turned on; until then this rule has no data.
 
@@ -203,7 +259,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
 
 - Rules: `dd-85f096e8d2b4-crit` (critical, > 0)
-- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="prod"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:agent(?:[^a-z0-9_.]|[^a-z0-9_]{2,})invite(?:[^a-z0-9_.]|[^a-z0-9_]{2,})undo(?:[^a-z0-9_.]|[^a-z0-9_]{2,})abandoned)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" | detected_level="error" [1h]))`
+- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="prod"} |~ "(?i)(?:(?:^|[^a-z0-9_.]|(?:^|[^a-z])\\.)agent(?:[^a-z0-9_.]|[^a-z0-9_]{2,})invite(?:[^a-z0-9_.]|[^a-z0-9_]{2,})undo(?:[^a-z0-9_.]|[^a-z0-9_]{2,})abandoned(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z])))" | detected_level="error" [1h]))`
 - Value: `$lines`.
 - Translation: Datadog's log query in Loki. Prod logs reach Loki as each service's prod sending is turned on; until then this rule has no data.
 
@@ -214,7 +270,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
 
 - Rules: `dd-8c6a191970d6-crit` (critical, > 0)
-- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="dev"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:computer(?:[^a-z0-9_.]|[^a-z0-9_]{2,})billing(?:[^a-z0-9_.]|[^a-z0-9_]{2,})item(?:[^a-z0-9_.]|[^a-z0-9_]{2,})removal(?:[^a-z0-9_.]|[^a-z0-9_]{2,})abandoned)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" | detected_level="error" [1h]))`
+- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="dev"} |~ "(?i)(?:(?:^|[^a-z0-9_.]|(?:^|[^a-z])\\.)computer(?:[^a-z0-9_.]|[^a-z0-9_]{2,})billing(?:[^a-z0-9_.]|[^a-z0-9_]{2,})item(?:[^a-z0-9_.]|[^a-z0-9_]{2,})removal(?:[^a-z0-9_.]|[^a-z0-9_]{2,})abandoned(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z])))" | detected_level="error" [1h]))`
 - Value: `$lines`.
 - Translation: Datadog's log query in Loki, on dev's logs.
 
@@ -225,7 +281,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
 
 - Rules: `dd-d03642d943ce-crit` (critical, > 0)
-- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="dev"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:computer(?:[^a-z0-9_.]|[^a-z0-9_]{2,})purchase(?:[^a-z0-9_.]|[^a-z0-9_]{2,})refund(?:[^a-z0-9_.]|[^a-z0-9_]{2,})abandoned)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" | detected_level="error" [1h]))`
+- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="dev"} |~ "(?i)(?:(?:^|[^a-z0-9_.]|(?:^|[^a-z])\\.)computer(?:[^a-z0-9_.]|[^a-z0-9_]{2,})purchase(?:[^a-z0-9_.]|[^a-z0-9_]{2,})refund(?:[^a-z0-9_.]|[^a-z0-9_]{2,})abandoned(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z])))" | detected_level="error" [1h]))`
 - Value: `$lines`.
 - Translation: Datadog's log query in Loki, on dev's logs.
 
@@ -236,7 +292,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
 
 - Rules: `dd-7c08a86d3892-crit` (critical, > 0)
-- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="dev"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:computer(?:[^a-z0-9_.]|[^a-z0-9_]{2,})purchase(?:[^a-z0-9_.]|[^a-z0-9_]{2,})refund(?:[^a-z0-9_.]|[^a-z0-9_]{2,})found(?:[^a-z0-9_.]|[^a-z0-9_]{2,})no(?:[^a-z0-9_.]|[^a-z0-9_]{2,})paid(?:[^a-z0-9_.]|[^a-z0-9_]{2,})purchase)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" | detected_level="error" [1h]))`
+- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="dev"} |~ "(?i)(?:(?:^|[^a-z0-9_.]|(?:^|[^a-z])\\.)computer(?:[^a-z0-9_.]|[^a-z0-9_]{2,})purchase(?:[^a-z0-9_.]|[^a-z0-9_]{2,})refund(?:[^a-z0-9_.]|[^a-z0-9_]{2,})found(?:[^a-z0-9_.]|[^a-z0-9_]{2,})no(?:[^a-z0-9_.]|[^a-z0-9_]{2,})paid(?:[^a-z0-9_.]|[^a-z0-9_]{2,})purchase(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z])))" | detected_level="error" [1h]))`
 - Value: `$lines`.
 - Translation: Datadog's log query in Loki, on dev's logs.
 
@@ -247,7 +303,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
 
 - Rules: `dd-5c3822f8b830-crit` (critical, > 0)
-- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="dev"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:agent(?:[^a-z0-9_.]|[^a-z0-9_]{2,})invite(?:[^a-z0-9_.]|[^a-z0-9_]{2,})undo(?:[^a-z0-9_.]|[^a-z0-9_]{2,})abandoned)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" | detected_level="error" [1h]))`
+- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="dev"} |~ "(?i)(?:(?:^|[^a-z0-9_.]|(?:^|[^a-z])\\.)agent(?:[^a-z0-9_.]|[^a-z0-9_]{2,})invite(?:[^a-z0-9_.]|[^a-z0-9_]{2,})undo(?:[^a-z0-9_.]|[^a-z0-9_]{2,})abandoned(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z])))" | detected_level="error" [1h]))`
 - Value: `$lines`.
 - Translation: Datadog's log query in Loki, on dev's logs.
 
@@ -258,7 +314,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
 
 - Rules: `dd-8cfebb0bf580-crit` (critical, > 0)
-- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="agent-harness-service", deployment_environment="dev"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:computer(?:[^a-z0-9_.]|[^a-z0-9_]{2,})needs(?:[^a-z0-9_.]|[^a-z0-9_]{2,})an(?:[^a-z0-9_.]|[^a-z0-9_]{2,})operator)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" | detected_level="error" [15m]))`
+- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="agent-harness-service", deployment_environment="dev"} |~ "(?i)(?:(?:^|[^a-z0-9_.]|(?:^|[^a-z])\\.)computer(?:[^a-z0-9_.]|[^a-z0-9_]{2,})needs(?:[^a-z0-9_.]|[^a-z0-9_]{2,})an(?:[^a-z0-9_.]|[^a-z0-9_]{2,})operator(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z])))" | detected_level="error" [15m]))`
 - Value: `$lines`.
 - Translation: Datadog's log query in Loki, on dev's logs.
 
@@ -273,7 +329,7 @@ Rule groups `Datadog stripe-inbox` (every 1m), `Datadog stripe-inbox every 15m` 
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
 
 - Rules: `dd-614dae04bc76-crit` (critical, > 0)
-- `lines`: instant query. Loki: `sum by (consumer) (count_over_time({service_name="authentication-service", deployment_environment="prod"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:stripe(?:[^a-z0-9_.]|[^a-z0-9_]{2,})inbox(?:[^a-z0-9_.]|[^a-z0-9_]{2,})cursor(?:[^a-z0-9_.]|[^a-z0-9_]{2,})dead(?:[^a-z0-9_.]|[^a-z0-9_]{2,})lettered|stripe(?:[^a-z0-9_.]|[^a-z0-9_]{2,})inbox(?:[^a-z0-9_.]|[^a-z0-9_]{2,})dead(?:[^a-z0-9_.]|[^a-z0-9_]{2,})cursors)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))"| detected_level="error" [30m]))`
+- `lines`: instant query. Loki: `sum by (consumer) (count_over_time({service_name="authentication-service", deployment_environment="prod"} |~ "(?i)(?:(?:^|[^a-z0-9_.]|(?:^|[^a-z])\\.)stripe(?:[^a-z0-9_.]|[^a-z0-9_]{2,})inbox(?:[^a-z0-9_.]|[^a-z0-9_]{2,})cursor(?:[^a-z0-9_.]|[^a-z0-9_]{2,})dead(?:[^a-z0-9_.]|[^a-z0-9_]{2,})lettered(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z]))|(?:^|[^a-z0-9_.]|(?:^|[^a-z])\\.)stripe(?:[^a-z0-9_.]|[^a-z0-9_]{2,})inbox(?:[^a-z0-9_.]|[^a-z0-9_]{2,})dead(?:[^a-z0-9_.]|[^a-z0-9_]{2,})cursors(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z])))"| detected_level="error" [30m]))`
 - Value: `$lines`.
 - Translation: Datadog's log query in Loki, per `consumer`. Validated on dev's logs, where the same query finds `personal_plan` dead cursors and `computers` backlog lines. Prod logs reach Loki when authentication-service's prod sending is turned on; until then this rule has no data.
 
@@ -284,7 +340,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
 
 - Rules: `dd-65ae2dd3f88e-crit` (critical, > 5)
-- `lines`: instant query. Loki: `sum by (consumer) (count_over_time({service_name="authentication-service", deployment_environment="prod"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:stripe(?:[^a-z0-9_.]|[^a-z0-9_]{2,})inbox(?:[^a-z0-9_.]|[^a-z0-9_]{2,})backlog)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" [15m]))`
+- `lines`: instant query. Loki: `sum by (consumer) (count_over_time({service_name="authentication-service", deployment_environment="prod"} |~ "(?i)(?:(?:^|[^a-z0-9_.]|(?:^|[^a-z])\\.)stripe(?:[^a-z0-9_.]|[^a-z0-9_]{2,})inbox(?:[^a-z0-9_.]|[^a-z0-9_]{2,})backlog(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z])))" [15m]))`
 - Value: `$lines`.
 - Translation: Datadog's log query in Loki, per `consumer`. Validated on dev's logs, where the same query finds `personal_plan` dead cursors and `computers` backlog lines. Prod logs reach Loki when authentication-service's prod sending is turned on; until then this rule has no data.
 
@@ -295,7 +351,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
 
 - Rules: `dd-e2707c286ca3-crit` (critical, > 0)
-- `lines`: instant query. Loki: `sum by (consumer) (count_over_time({service_name="authentication-service", deployment_environment="dev"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:stripe(?:[^a-z0-9_.]|[^a-z0-9_]{2,})inbox(?:[^a-z0-9_.]|[^a-z0-9_]{2,})cursor(?:[^a-z0-9_.]|[^a-z0-9_]{2,})dead(?:[^a-z0-9_.]|[^a-z0-9_]{2,})lettered|stripe(?:[^a-z0-9_.]|[^a-z0-9_]{2,})inbox(?:[^a-z0-9_.]|[^a-z0-9_]{2,})dead(?:[^a-z0-9_.]|[^a-z0-9_]{2,})cursors)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))"| detected_level="error" [30m]))`
+- `lines`: instant query. Loki: `sum by (consumer) (count_over_time({service_name="authentication-service", deployment_environment="dev"} |~ "(?i)(?:(?:^|[^a-z0-9_.]|(?:^|[^a-z])\\.)stripe(?:[^a-z0-9_.]|[^a-z0-9_]{2,})inbox(?:[^a-z0-9_.]|[^a-z0-9_]{2,})cursor(?:[^a-z0-9_.]|[^a-z0-9_]{2,})dead(?:[^a-z0-9_.]|[^a-z0-9_]{2,})lettered(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z]))|(?:^|[^a-z0-9_.]|(?:^|[^a-z])\\.)stripe(?:[^a-z0-9_.]|[^a-z0-9_]{2,})inbox(?:[^a-z0-9_.]|[^a-z0-9_]{2,})dead(?:[^a-z0-9_.]|[^a-z0-9_]{2,})cursors(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z])))"| detected_level="error" [30m]))`
 - Value: `$lines`.
 - Translation: Datadog's log query in Loki, per `consumer`, on dev's logs.
 
@@ -306,7 +362,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
 
 - Rules: `dd-117feab292ec-crit` (critical, > 5)
-- `lines`: instant query. Loki: `sum by (consumer) (count_over_time({service_name="authentication-service", deployment_environment="dev"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:stripe(?:[^a-z0-9_.]|[^a-z0-9_]{2,})inbox(?:[^a-z0-9_.]|[^a-z0-9_]{2,})backlog)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" [15m]))`
+- `lines`: instant query. Loki: `sum by (consumer) (count_over_time({service_name="authentication-service", deployment_environment="dev"} |~ "(?i)(?:(?:^|[^a-z0-9_.]|(?:^|[^a-z])\\.)stripe(?:[^a-z0-9_.]|[^a-z0-9_]{2,})inbox(?:[^a-z0-9_.]|[^a-z0-9_]{2,})backlog(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z])))" [15m]))`
 - Value: `$lines`.
 - Translation: Datadog's log query in Loki, per `consumer`, on dev's logs.
 
@@ -317,7 +373,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
 
 - Rules: `dd-5b923d77b029-crit` (critical, > 0), in `Datadog stripe-inbox every 15m`
-- `lines`: instant query. Loki: `sum by (kind) (count_over_time({service_name="authentication-service", deployment_environment="prod"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:stripe(?:[^a-z0-9_.]|[^a-z0-9_]{2,})audit(?:[^a-z0-9_.]|[^a-z0-9_]{2,})mismatch)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" [1d]))`
+- `lines`: instant query. Loki: `sum by (kind) (count_over_time({service_name="authentication-service", deployment_environment="prod"} |~ "(?i)(?:(?:^|[^a-z0-9_.]|(?:^|[^a-z])\\.)stripe(?:[^a-z0-9_.]|[^a-z0-9_]{2,})audit(?:[^a-z0-9_.]|[^a-z0-9_]{2,})mismatch(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z])))" [1d]))`
 - Value: `$lines`.
 - Translation: Datadog's log query in Loki, per `kind`, once authentication-service's prod logs reach Loki. It evaluates every 15 minutes, not every minute, because each evaluation reads a day of the service's logs.
 
@@ -328,7 +384,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
 
 - Rules: `dd-615c62189261-crit` (critical, > 0), in `Datadog stripe-inbox every 15m`
-- `lines`: instant query. Loki: `sum by (kind) (count_over_time({service_name="authentication-service", deployment_environment="dev"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:stripe(?:[^a-z0-9_.]|[^a-z0-9_]{2,})audit(?:[^a-z0-9_.]|[^a-z0-9_]{2,})mismatch)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" [1d]))`
+- `lines`: instant query. Loki: `sum by (kind) (count_over_time({service_name="authentication-service", deployment_environment="dev"} |~ "(?i)(?:(?:^|[^a-z0-9_.]|(?:^|[^a-z])\\.)stripe(?:[^a-z0-9_.]|[^a-z0-9_]{2,})audit(?:[^a-z0-9_.]|[^a-z0-9_]{2,})mismatch(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z])))" [1d]))`
 - Value: `$lines`.
 - Translation: Datadog's log query in Loki, per `kind`, on dev's logs. It evaluates every 15 minutes, not every minute, because each evaluation reads a day of the service's logs.
 
@@ -516,7 +572,7 @@ Comparison: None yet: prod's cloud-storage-service logs aren't in Loki. Datadog 
 Comparison: None yet: prod's notification-service logs aren't in Loki. Datadog has no event for it in its last 15 days.
 
 - Rules: `dd-d7872aaaf4fd-crit` (critical, > 0)
-- `lines`: instant query. Loki: `sum(count_over_time({service_name="notification-service", deployment_environment="prod"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:failed(?:[^a-z0-9_.]|[^a-z0-9_]{2,})to(?:[^a-z0-9_.]|[^a-z0-9_]{2,})publish(?:[^a-z0-9_.]|[^a-z0-9_]{2,})notification(?:[^a-z0-9_.]|[^a-z0-9_]{2,})delete(?:[^a-z0-9_.]|[^a-z0-9_]{2,})realtime(?:[^a-z0-9_.]|[^a-z0-9_]{2,})update)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" [5m]))`
+- `lines`: instant query. Loki: `sum(count_over_time({service_name="notification-service", deployment_environment="prod"} |~ "(?i)(?:(?:^|[^a-z0-9_.]|(?:^|[^a-z])\\.)failed(?:[^a-z0-9_.]|[^a-z0-9_]{2,})to(?:[^a-z0-9_.]|[^a-z0-9_]{2,})publish(?:[^a-z0-9_.]|[^a-z0-9_]{2,})notification(?:[^a-z0-9_.]|[^a-z0-9_]{2,})delete(?:[^a-z0-9_.]|[^a-z0-9_]{2,})realtime(?:[^a-z0-9_.]|[^a-z0-9_]{2,})update(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z])))" [5m]))`
 - Value: `$lines`.
 - Translation: Datadog's log query in Loki. Datadog searches every service; this reads notification-service, which runs the events listener that logs it (and the only one in Datadog's last week). Prod logs reach Loki when notification-service's prod sending is turned on; until then this rule has no data.
 
@@ -560,7 +616,7 @@ Comparison: Replay on dev's logs, 2026-11-23 08:00 to 11-30 06:00 UTC: fired in 
 Comparison: Replay on dev's logs: both of Datadog's episodes in its last 15 days match to the minute (2026-11-22 08:37 to 08:42 and 11-25 03:38 to 03:43 UTC).
 
 - Rules: `dd-a58d09bd9b96-crit` (critical, > 0)
-- `lines`: instant query. Loki: `sum(count_over_time({service_name="notification-service", deployment_environment="dev"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:failed(?:[^a-z0-9_.]|[^a-z0-9_]{2,})to(?:[^a-z0-9_.]|[^a-z0-9_]{2,})publish(?:[^a-z0-9_.]|[^a-z0-9_]{2,})notification(?:[^a-z0-9_.]|[^a-z0-9_]{2,})delete(?:[^a-z0-9_.]|[^a-z0-9_]{2,})realtime(?:[^a-z0-9_.]|[^a-z0-9_]{2,})update)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" [5m]))`
+- `lines`: instant query. Loki: `sum(count_over_time({service_name="notification-service", deployment_environment="dev"} |~ "(?i)(?:(?:^|[^a-z0-9_.]|(?:^|[^a-z])\\.)failed(?:[^a-z0-9_.]|[^a-z0-9_]{2,})to(?:[^a-z0-9_.]|[^a-z0-9_]{2,})publish(?:[^a-z0-9_.]|[^a-z0-9_]{2,})notification(?:[^a-z0-9_.]|[^a-z0-9_]{2,})delete(?:[^a-z0-9_.]|[^a-z0-9_]{2,})realtime(?:[^a-z0-9_.]|[^a-z0-9_]{2,})update(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z])))" [5m]))`
 - Value: `$lines`.
 - Translation: Datadog's log query in Loki. Datadog searches every service; this reads notification-service, which runs the events listener that logs it (and the only one in Datadog's last week).
 
@@ -581,7 +637,7 @@ Rule group `Datadog calls` (every 1m).
 Comparison: None yet: prod's cloud-storage-service logs aren't in Loki. Datadog has no event for it in its last 15 days.
 
 - Rules: `dd-57f04b8c1095-crit` (critical, >= 1)
-- `failures`: instant query. Loki: `sum(count_over_time({service_name="cloud-storage-service", deployment_environment="prod"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:voip(?:[^a-z0-9_.]|[^a-z0-9_]{2,})push(?:[^a-z0-9_.]|[^a-z0-9_]{2,})SNS(?:[^a-z0-9_.]|[^a-z0-9_]{2,})delivery(?:[^a-z0-9_.]|[^a-z0-9_]{2,})failed)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" | error!~"(?s).*disabled.or.no.longer.exists.*" [1h]))`
+- `failures`: instant query. Loki: `sum(count_over_time({service_name="cloud-storage-service", deployment_environment="prod"} |~ "(?i)(?:(?:^|[^a-z0-9_.]|(?:^|[^a-z])\\.)voip(?:[^a-z0-9_.]|[^a-z0-9_]{2,})push(?:[^a-z0-9_.]|[^a-z0-9_]{2,})SNS(?:[^a-z0-9_.]|[^a-z0-9_]{2,})delivery(?:[^a-z0-9_.]|[^a-z0-9_]{2,})failed(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z])))" | error!~"(?s).*disabled.or.no.longer.exists.*" [1h]))`
 - Value: `$failures`.
 - Translation: Datadog's log query in Loki. Prod logs reach Loki when cloud-storage-service's prod sending is turned on; until then this rule has no data. Datadog found no such line in its last 15 days.
 
@@ -596,7 +652,7 @@ Rule groups `Datadog oauth` (every 1m), `Datadog oauth every 5m` (every 5m).
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
 
 - Rules: `dd-a73e88e8dd02-crit` (critical, >= 3)
-- `failures`: instant query. Loki: `sum(count_over_time({service_name="agent-harness-service", deployment_environment="prod"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:failed(?:[^a-z0-9_.]|[^a-z0-9_]{2,})to(?:[^a-z0-9_.]|[^a-z0-9_]{2,})read(?:[^a-z0-9_.]|[^a-z0-9_]{2,})linked(?:[^a-z0-9_.]|[^a-z0-9_]{2,})GitHub(?:[^a-z0-9_.]|[^a-z0-9_]{2,})token)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" | target=~"connectors.*" [15m]))`
+- `failures`: instant query. Loki: `sum(count_over_time({service_name="agent-harness-service", deployment_environment="prod"} |~ "(?i)(?:(?:^|[^a-z0-9_.]|(?:^|[^a-z])\\.)failed(?:[^a-z0-9_.]|[^a-z0-9_]{2,})to(?:[^a-z0-9_.]|[^a-z0-9_]{2,})read(?:[^a-z0-9_.]|[^a-z0-9_]{2,})linked(?:[^a-z0-9_.]|[^a-z0-9_]{2,})GitHub(?:[^a-z0-9_.]|[^a-z0-9_]{2,})token(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z])))" | target=~"connectors.*" [15m]))`
 - Value: `$failures`.
 - Translation: Datadog's log query in Loki, on agent-harness-service, which runs the connectors crate. Prod logs reach Loki when agent-harness-service's prod sending is turned on; until then this rule has no data.
 
@@ -607,7 +663,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
 
 - Rules: `dd-b419c45db36a-crit` (critical, >= 3), in `Datadog oauth every 5m`
-- `failures`: instant query. Loki: `sum(count_over_time({service_name="agent-harness-service", deployment_environment="prod"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:exchange_code_for_token(?:[^a-z0-9_.]|[^a-z0-9_]{2,})failed|MCP(?:[^a-z0-9_.]|[^a-z0-9_]{2,})OAuth(?:[^a-z0-9_.]|[^a-z0-9_]{2,})provider(?:[^a-z0-9_.]|[^a-z0-9_]{2,})rejected(?:[^a-z0-9_.]|[^a-z0-9_]{2,})authorization|Pipedream(?:[^a-z0-9_.]|[^a-z0-9_]{2,})connect(?:[^a-z0-9_.]|[^a-z0-9_]{2,})flow(?:[^a-z0-9_.]|[^a-z0-9_]{2,})failed)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" | target=~"connectors.*" | error!~"(?s).*(access_denied|user_cancelled|user_canceled).*" | reason!~"(?s).*(access_denied|user_cancelled|user_canceled).*" [1h]))`
+- `failures`: instant query. Loki: `sum(count_over_time({service_name="agent-harness-service", deployment_environment="prod"} |~ "(?i)(?:(?:^|[^a-z0-9_.]|(?:^|[^a-z])\\.)exchange_code_for_token(?:[^a-z0-9_.]|[^a-z0-9_]{2,})failed(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z]))|(?:^|[^a-z0-9_.]|(?:^|[^a-z])\\.)MCP(?:[^a-z0-9_.]|[^a-z0-9_]{2,})OAuth(?:[^a-z0-9_.]|[^a-z0-9_]{2,})provider(?:[^a-z0-9_.]|[^a-z0-9_]{2,})rejected(?:[^a-z0-9_.]|[^a-z0-9_]{2,})authorization(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z]))|(?:^|[^a-z0-9_.]|(?:^|[^a-z])\\.)Pipedream(?:[^a-z0-9_.]|[^a-z0-9_]{2,})connect(?:[^a-z0-9_.]|[^a-z0-9_]{2,})flow(?:[^a-z0-9_.]|[^a-z0-9_]{2,})failed(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z])))" | target=~"connectors.*" | error!~"(?s).*(access_denied|user_cancelled|user_canceled).*" | reason!~"(?s).*(access_denied|user_cancelled|user_canceled).*" [1h]))`
 - Value: `$failures`.
 - Translation: Datadog's log query in Loki, on agent-harness-service, which runs the connectors crate. It evaluates every five minutes, not every minute, because each evaluation reads an hour of the service's logs. Prod logs reach Loki when agent-harness-service's prod sending is turned on; until then this rule has no data.
 
@@ -633,9 +689,20 @@ Rule group `Datadog ai-editing` (every 1m).
 Comparison: None yet: the callers' prod logs aren't in Loki. Datadog has no event for it in its last 15 days.
 
 - Rules: `dd-7af294ae5122-crit` (critical, > 25), `dd-7af294ae5122-warn` (warning, > 12)
-- `failures`: instant query. Loki: `sum(count_over_time({service_name=~"document-cognition-service|cloud-storage-service", deployment_environment="prod"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:editing(?:[^a-z0-9_.]|[^a-z0-9_]{2,})worker(?:[^a-z0-9_.]|[^a-z0-9_]{2,})returned|editing(?:[^a-z0-9_.]|[^a-z0-9_]{2,})worker(?:[^a-z0-9_.]|[^a-z0-9_]{2,})request(?:[^a-z0-9_.]|[^a-z0-9_]{2,})failed)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" [1h]))`
+- `failures`: instant query. Loki: `sum(count_over_time({service_name=~"document-cognition-service|cloud-storage-service", deployment_environment="prod"} |~ "(?i)(?:(?:^|[^a-z0-9_.]|(?:^|[^a-z])\\.)editing(?:[^a-z0-9_.]|[^a-z0-9_]{2,})worker(?:[^a-z0-9_.]|[^a-z0-9_]{2,})returned(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z]))|(?:^|[^a-z0-9_.]|(?:^|[^a-z])\\.)editing(?:[^a-z0-9_.]|[^a-z0-9_]{2,})worker(?:[^a-z0-9_.]|[^a-z0-9_]{2,})request(?:[^a-z0-9_.]|[^a-z0-9_]{2,})failed(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z])))" [1h]))`
 - Value: `$failures`.
 - Translation: Datadog's log query in Loki, over both callers' logs. Prod logs reach Loki as each caller's prod sending is turned on; until then this rule has no data. Datadog found no such line in its last 15 days.
+
+### `ai-editing-worker-errors`
+
+[PROD] AI editing worker returning errors · Datadog [22779854](https://us5.datadoghq.com/monitors/22779854) · notifies in Datadog
+
+Comparison: On development, the 7 days to 2026-11-30: 1510 served requests in the last day here and 1524 in Datadog, and no failed one in either. Datadog has no event for it in its last 15 days.
+
+- Rules: `dd-731719ceade3-crit` (critical, > 50), `dd-731719ceade3-warn` (warning, > 20)
+- `percent`: instant query, 1m late. Mimir: `100 * sum(increase(traces_spanmetrics_calls_total{deployment_environment="production", service="ai-editing-worker", span_kind="SPAN_KIND_SERVER", status_code="STATUS_CODE_ERROR"}[1h])) / sum(increase(traces_spanmetrics_calls_total{deployment_environment="production", service="ai-editing-worker", span_kind="SPAN_KIND_SERVER"}[1h]))`
+- Value: `$percent`.
+- Translation: Failed served requests as a percentage of all of them over the hour, from the span metrics the cluster's trace sampler counts from every span (Datadog's `trace.http.server.request.errors` over `.hits`). An hour without requests, or with no failure since the sampler last restarted, has no value, which is OK. The worker's production spans don't reach the cluster yet; its development ones do.
 
 ## `monitors/logs.ts`
 
@@ -1030,7 +1097,7 @@ Comparison: Not compared yet.
 Comparison: None yet: prod's cloud-storage-service logs aren't in Loki. Datadog triggered 57 times and warned 172 times in its last 15 days (2026-11-15 to 11-30).
 
 - Rules: `dd-82fa3bf33c03-crit` (critical, > 50), `dd-82fa3bf33c03-warn` (warning, > 20)
-- `errors`: instant query. Loki: `sum by (graphql_resource) (count_over_time({service_name="cloud-storage-service", deployment_environment="prod"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:graphql(?:[^a-z0-9_.]|[^a-z0-9_]{2,})resolver(?:[^a-z0-9_.]|[^a-z0-9_]{2,})error)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" | detected_level="error" [15m]))`
+- `errors`: instant query. Loki: `sum by (graphql_resource) (count_over_time({service_name="cloud-storage-service", deployment_environment="prod"} |~ "(?i)(?:(?:^|[^a-z0-9_.]|(?:^|[^a-z])\\.)graphql(?:[^a-z0-9_.]|[^a-z0-9_]{2,})resolver(?:[^a-z0-9_.]|[^a-z0-9_]{2,})error(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z])))" | detected_level="error" [15m]))`
 - Value: `$errors`.
 - Translation: Datadog's log query in Loki, per `graphql_resource` (Datadog's `@graphql.resource`). Validated on dev's logs, where the same query finds resolver errors by operation. Prod logs reach Loki when cloud-storage-service's prod sending is turned on; until then this rule has no data.
 
@@ -1041,9 +1108,88 @@ Comparison: None yet: prod's cloud-storage-service logs aren't in Loki. Datadog 
 Comparison: None yet: prod browsers' logs aren't in Loki. Datadog has no event for it in its last 15 days.
 
 - Rules: `dd-2caa6f9b1f85-crit` (critical, > 150), `dd-2caa6f9b1f85-warn` (warning, > 75)
-- `errors`: instant query. Loki: `sum(count_over_time({service_name="web-app"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:graphql(?:[^a-z0-9_.]|[^a-z0-9_]{2,})cache)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" | detected_level="error" [15m]))`
+- `errors`: instant query. Loki: `sum(count_over_time({service_name="web-app"} |~ "(?i)(?:(?:^|[^a-z0-9_.]|(?:^|[^a-z])\\.)graphql(?:[^a-z0-9_.]|[^a-z0-9_]{2,})cache(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z])))" | detected_level="error" [15m]))`
 - Value: `$errors`.
 - Translation: Datadog's log query in Loki: the browser's logs in every environment, as Datadog's query has no `env`. Browsers send their logs to Loki only from development builds so far; prod browsers send to Datadog (330 matching lines in its last week). The rule reads `graphql-cache` as the two words in sequence with any separators between them but a lone dot (`graphql.cache` is one word to Datadog's tokenizer); whether Datadog also matches the words apart its last 15 days can't tell: no error line had them apart.
+
+### `graphql-soup-latency-p50`
+
+[PROD] GraphQL soup: median request latency high · Datadog [23404569](https://us5.datadoghq.com/monitors/23404569) · notifies in Datadog
+
+Comparison: None yet: no series per endpoint. Datadog has no event for it in its last 15 days (2026-11-15 to 11-30).
+
+- Rules: `dd-03df13bfbac3-crit` (critical, > 1), `dd-03df13bfbac3-warn` (warning, > 0.5)
+- `seconds`: instant query. Mimir: `histogram_quantile(0.5, sum(increase(traces_spanmetrics_latency{deployment_environment="prod", service="cloud-storage-service", span_kind="SPAN_KIND_SERVER", endpoint="POST /dss/items/soup/graphql"}[30m])))`
+- Value: `$seconds`.
+- Translation: The median duration of POST /dss/items/soup/graphql over 30 minutes, from the span metrics' latency histogram, which is exponential (within a few percent; Datadog's percentiles are within 1%). The span metrics break a service's spans down by `endpoint` (https://github.com/macro-inc/macro/pull/12451). Prod spans don't reach the cluster yet (the services' Rust entrypoint sends their traces to Grafana in dev only), so no data until they do.
+
+### `graphql-soup-latency-p95`
+
+[PROD] GraphQL soup: p95 request latency high · Datadog [23404581](https://us5.datadoghq.com/monitors/23404581) · notifies in Datadog
+
+Comparison: None yet: no series per endpoint. Datadog has no event for it in its last 15 days (2026-11-15 to 11-30).
+
+- Rules: `dd-fe3372925e28-crit` (critical, > 10), `dd-fe3372925e28-warn` (warning, > 8)
+- `seconds`: instant query. Mimir: `histogram_quantile(0.95, sum(increase(traces_spanmetrics_latency{deployment_environment="prod", service="cloud-storage-service", span_kind="SPAN_KIND_SERVER", endpoint="POST /dss/items/soup/graphql"}[30m])))`
+- Value: `$seconds`.
+- Translation: The same at p95. The span metrics break a service's spans down by `endpoint` (https://github.com/macro-inc/macro/pull/12451). Prod spans don't reach the cluster yet (the services' Rust entrypoint sends their traces to Grafana in dev only), so no data until they do.
+
+### `graphql-soup-error-spans`
+
+[PROD] GraphQL soup: request error spans high · Datadog [23404572](https://us5.datadoghq.com/monitors/23404572) · notifies in Datadog
+
+Comparison: Not per endpoint yet. Over all of cloud-storage-service's served requests on dev, the day to 2026-11-30 07:00 UTC, the span metrics count 32450 failed and Datadog 32278. Datadog has no event for it in its last 15 days (2026-11-15 to 11-30).
+
+- Rules: `dd-d21d564dba65-crit` (critical, > 40), `dd-d21d564dba65-warn` (warning, > 20)
+- `errors`: instant query. Mimir: `sum(increase(traces_spanmetrics_calls_total{deployment_environment="prod", service="cloud-storage-service", span_kind="SPAN_KIND_SERVER", endpoint="POST /dss/items/soup/graphql", status_code="STATUS_CODE_ERROR"}[15m]))`
+- Value: `$errors`.
+- Translation: Failed POST /dss/items/soup/graphql server spans in 15 minutes (Datadog's `trace.http.server.request.errors`). The span metrics break a service's spans down by `endpoint` (https://github.com/macro-inc/macro/pull/12451). Prod spans don't reach the cluster yet (the services' Rust entrypoint sends their traces to Grafana in dev only), so no data until they do.
+
+### `graphql-soup-operation-errors`
+
+[PROD] GraphQL soup: {{resource_name.name}} resolver errors high · Datadog [23404574](https://us5.datadoghq.com/monitors/23404574) · notifies in Datadog
+
+Not ported. Datadog groups the `graphql.execute` span by its resource, the `resource.name` cloud-storage-service sets on it (`graphql.<type>.<operationName>`, unauthenticated callers as `graphql.<type>.unauthenticated`). The span metrics count an internal span by its span name (the `endpoint` of `traces_operations_*`), so every operation is one series, `graphql.execute`. Porting needs the trace sampler's `operation` (`infra/k8s/observability/cluster/modules/sampler/dimensions.nix`) to take a span's `resource.name` when it has one.
+
+### `graphql-soup-operation-error-rate`
+
+[PROD] GraphQL soup: {{resource_name.name}} error rate high · Datadog [23404582](https://us5.datadoghq.com/monitors/23404582) · notifies in Datadog
+
+Not ported. Datadog groups the `graphql.execute` span by its resource, the `resource.name` cloud-storage-service sets on it (`graphql.<type>.<operationName>`, unauthenticated callers as `graphql.<type>.unauthenticated`). The span metrics count an internal span by its span name (the `endpoint` of `traces_operations_*`), so every operation is one series, `graphql.execute`. Porting needs the trace sampler's `operation` (`infra/k8s/observability/cluster/modules/sampler/dimensions.nix`) to take a span's `resource.name` when it has one.
+
+### `graphql-soup-operation-latency-p95`
+
+[PROD] GraphQL soup: {{resource_name.name}} p95 latency high · Datadog [23404587](https://us5.datadoghq.com/monitors/23404587) · notifies in Datadog
+
+Not ported. Datadog groups the `graphql.execute` span by its resource, the `resource.name` cloud-storage-service sets on it (`graphql.<type>.<operationName>`, unauthenticated callers as `graphql.<type>.unauthenticated`). The span metrics count an internal span by its span name (the `endpoint` of `traces_operations_*`), so every operation is one series, `graphql.execute`. Porting needs the trace sampler's `operation` (`infra/k8s/observability/cluster/modules/sampler/dimensions.nix`) to take a span's `resource.name` when it has one.
+
+### `graphql-soup-unauthenticated-mutations`
+
+[PROD] GraphQL soup: unauthenticated mutations · Datadog [23404588](https://us5.datadoghq.com/monitors/23404588) · notifies in Datadog
+
+Not ported. Datadog groups the `graphql.execute` span by its resource, the `resource.name` cloud-storage-service sets on it (`graphql.<type>.<operationName>`, unauthenticated callers as `graphql.<type>.unauthenticated`). The span metrics count an internal span by its span name (the `endpoint` of `traces_operations_*`), so every operation is one series, `graphql.execute`. Porting needs the trace sampler's `operation` (`infra/k8s/observability/cluster/modules/sampler/dimensions.nix`) to take a span's `resource.name` when it has one.
+
+### `graphql-soup-request-volume`
+
+[PROD] GraphQL soup: request volume surge · Datadog [23404577](https://us5.datadoghq.com/monitors/23404577) · notifies in Datadog
+
+Comparison: None yet: no series per endpoint. Datadog triggered 3 times and warned 4 times in its last 15 days (2026-11-15 to 11-30).
+
+- Rules: `dd-d31928940af2-crit` (critical, > 100000), `dd-d31928940af2-warn` (warning, > 75000)
+- `requests`: instant query. Mimir: `sum(increase(traces_spanmetrics_calls_total{deployment_environment="prod", service="cloud-storage-service", span_kind="SPAN_KIND_SERVER", endpoint="POST /dss/items/soup/graphql"}[15m]))`
+- Value: `$requests`; once firing, a rule resolves only when the value is no longer > 80000, or for warning > 60000, Datadog's recovery threshold.
+- Translation: POST /dss/items/soup/graphql requests in 15 minutes (Datadog's `trace.http.server.request.hits`), resolving only once back past Datadog's recovery thresholds. While the critical rule holds between its threshold and its recovery threshold, the warning rule fires too, where Datadog shows critical alone. The span metrics break a service's spans down by `endpoint` (https://github.com/macro-inc/macro/pull/12451). Prod spans don't reach the cluster yet (the services' Rust entrypoint sends their traces to Grafana in dev only), so no data until they do.
+
+### `graphql-soup-websocket-surge`
+
+[PROD] GraphQL soup: websocket upgrade surge · Datadog [23404580](https://us5.datadoghq.com/monitors/23404580) · notifies in Datadog
+
+Comparison: None yet: no series per endpoint. Datadog triggered 123 times and warned 376 times in its last 15 days (2026-11-15 to 11-30).
+
+- Rules: `dd-ad641053c4f1-crit` (critical, > 1800), `dd-ad641053c4f1-warn` (warning, > 1200)
+- `upgrades`: instant query. Mimir: `sum(increase(traces_spanmetrics_calls_total{deployment_environment="prod", service="cloud-storage-service", span_kind="SPAN_KIND_SERVER", endpoint="GET /dss/items/soup/graphql/ws"}[15m]))`
+- Value: `$upgrades`; once firing, a rule resolves only when the value is no longer > 1400, or for warning > 950, Datadog's recovery threshold.
+- Translation: Websocket upgrades (GET /dss/items/soup/graphql/ws) in 15 minutes, resolving only once back past Datadog's recovery thresholds. While the critical rule holds between its threshold and its recovery threshold, the warning rule fires too, where Datadog shows critical alone. The span metrics break a service's spans down by `endpoint` (https://github.com/macro-inc/macro/pull/12451). Prod spans don't reach the cluster yet (the services' Rust entrypoint sends their traces to Grafana in dev only), so no data until they do.
 
 ## `monitors/load-balancer.ts`
 
@@ -1150,6 +1296,17 @@ Comparison: Not compared yet.
 - Value: `$errors / $invocations * 100`.
 - Translation: Errors as a share of invocations over four hours. No invocations means no value, which is OK.
 
+### `ecs-high-cpu`
+
+[PROD] High cpu usage across ECS Clusters · Datadog [1062688](https://us5.datadoghq.com/monitors/1062688) · notifies in Datadog
+
+Comparison: Datadog, 2026-11-15 to 11-30: one warning, agent-harness-service-8410addf at 2026-11-18 18:57 to 18:58 UTC, as its new tasks started: Datadog's 10-second points reached 86.7, and its 5-minute average of a family seen for a minute is that minute. Container Insights' one-minute points of that family peaked at 40.9 then, so this rule doesn't warn there: it averages the start's minute out. Live: not yet run.
+
+- Rules: `dd-e2d21ead5b32-crit` (critical, > 90), `dd-e2d21ead5b32-warn` (warning, > 80)
+- `cpu`: mean over 5m. CloudWatch Metrics Insights us-east-1: `SELECT AVG(ContainerCpuUtilized) FROM SCHEMA("ECS/ContainerInsights", ClusterName, ContainerName, TaskDefinitionFamily) WHERE ClusterName = 'cloud-storage-cluster-prod' GROUP BY TaskDefinitionFamily`
+- Value: `$cpu / 10.24`.
+- Translation: Each task family's CPU, the mean over its tasks' containers (the service, the Datadog agent, the log router and, where Container Insights reports it, the Fargate supervisor) in percent of one vCPU, averaged over 5 minutes. Container Insights reports containers only in cloud-storage-cluster-prod: of Datadog's other two clusters, macro-cluster-prod runs one family (macro-gql-service, at most 10.6 in the 15 days to 2026-11-30) that this rule doesn't see, and macroai-cluster-prod-4cbe721 runs none. On 2026-11-30 06:40 UTC the families read within a point of Datadog's one-minute values (email-service-pubsub-workers 13.7 against 14.9, calendar-service 9.9 against 7.9 to 10.1).
+
 ## `monitors/rum.ts`
 
 No rule group: none of its monitors listed here is ported.
@@ -1160,9 +1317,15 @@ No rule group: none of its monitors listed here is ported.
 
 Not ported. It counts distinct RUM views with source errors against all views, and nothing in Grafana records browser views: the web app's telemetry has no RUM equivalent there. Datadog has no data for it either (the monitor shows No Data).
 
+### `web-app-errors-staging`
+
+[STAGING] Web-App Increased Error Count · Datadog [1177082](https://us5.datadoghq.com/monitors/1177082) · sends nothing in Datadog
+
+Not ported. It counts every browser error Datadog RUM collects on pages under staging.macro.com, which runs the production build. The web app's own telemetry in Loki has only the errors the app reports, with no page host to tell staging from production, and reaches the cluster from development builds only. Porting needs the browser's error records with their page host.
+
 ## `monitors/ai-providers.ts`
 
-Rule group `Datadog ai-providers` (every 1m).
+Rule groups `Datadog ai-providers` (every 1m), `Datadog ai-providers every 5m` (every 5m).
 
 ### `ai-provider-account-unavailable`
 
@@ -1174,6 +1337,80 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 - `unavailable`: instant query. Mimir: `sum by (provider, reason) (sum_over_time(macro_ai_provider_account_unavailable{deployment_environment="prod"}[5m]))`
 - Value: `$unavailable`.
 - Translation: The derived metric `macro_ai_provider_account_unavailable`, computed from the same log lines. On dev's it finds fireworks `suspended` (29 in a five-minute window this week). Prod logs reach it when agent-harness-service's prod sending is turned on.
+
+### `ai-editing-provider-account-unavailable`
+
+[PROD] AI provider account suspended or out of credit for AI editing · Datadog not deployed · notifies in Datadog
+
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
+
+- Rules: `dd-c7b0c4a89ed9-crit` (critical, >= 1)
+- `refused`: instant query. Mimir: `sum by (provider, reason) (sum_over_time(macro_ai_editing_provider_account_unavailable{deployment_environment="production"}[5m]))`
+- Value: `$refused`.
+- Translation: The derived metric of the same `ai.provider_account_unavailable` spans, per provider and reason; the editing worker's prod environment is `production`. The worker's spans reach the cluster from local and load-test runs only (two series in the week to 2026-11-30, both local), so no data until its prod spans do.
+
+### `ai-fireworks-spend-nearing-cap`
+
+[PROD] Fireworks spend nearing its monthly cap · Datadog not deployed · notifies in Datadog
+
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
+
+- Rules: `dd-dcb26020dbf6-crit` (critical, >= 24.0), `dd-dcb26020dbf6-warn` (warning, >= 15.0), in `Datadog ai-providers every 5m`
+- `usd`: instant query. Mimir: `sum_over_time((histogram_sum(sum(sum_over_time(macro_ai_usage_cost_usd{provider="fireworks"}[5m]))) and on () (month(vector(time() - 1)) == on () month(last_over_time(vector(time())[1m:1m] @ end()))))[31d:5m]) or vector(0)`
+- Value: `$usd`.
+- Translation: Datadog's `sum(current_1mo)` of the priced spend distribution, from the derived metric of the same `ai usage priced` log records: the sum of the costs logged since the 1st (UTC), every environment's, as the cap is per account. On 2026-11-30 Datadog had $7.95 this month for Fireworks ($7.84 of it prod), and here $0.02, as only dev and local logs reach the cluster; it reads prod's once agent-harness-service's prod logs do.
+
+### `ai-fireworks-spend-reached-cap`
+
+[PROD] Fireworks spend reached its monthly cap · Datadog not deployed · notifies in Datadog
+
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
+
+- Rules: `dd-472d43d4129e-crit` (critical, >= 30), in `Datadog ai-providers every 5m`
+- `usd`: instant query. Mimir: `sum_over_time((histogram_sum(sum(sum_over_time(macro_ai_usage_cost_usd{provider="fireworks"}[5m]))) and on () (month(vector(time() - 1)) == on () month(last_over_time(vector(time())[1m:1m] @ end()))))[31d:5m]) or vector(0)`
+- Value: `$usd`.
+- Translation: Datadog's `sum(current_1mo)` of the priced spend distribution, from the derived metric of the same `ai usage priced` log records: the sum of the costs logged since the 1st (UTC), every environment's, as the cap is per account. On 2026-11-30 Datadog had $7.95 this month for Fireworks ($7.84 of it prod), and here $0.02, as only dev and local logs reach the cluster; it reads prod's once agent-harness-service's prod logs do.
+
+## `monitors/agent-sessions.ts`
+
+Rule group `Datadog agent-sessions` (every 1m).
+
+### `agent-tool-failures`
+
+[PROD] Agent session tool calls failing (%) · Datadog not deployed · notifies in Datadog
+
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
+
+- Rules: `dd-f48646bbbeeb-crit` (critical, > 20), `dd-f48646bbbeeb-warn` (warning, > 14)
+- `failing`: instant query. Mimir: `100 * sum(sum_over_time(macro_agent_tool_errors{deployment_environment="prod"}[1h])) / sum(sum_over_time(macro_agent_tool_calls{deployment_environment="prod"}[1h]))`
+- Value: `$failing`.
+- Translation: Failed session tool calls as a percentage of all of them in an hour, from the derived metrics of the same `execute_tool` spans. An hour without a failure has no value, which is OK. No data until agent-harness-service's prod spans reach the cluster.
+
+## `monitors/computer-capacity.ts`
+
+Rule group `Datadog computer-capacity` (every 1m).
+
+### `computer-fleet-capacity`
+
+[PROD] Computer fleet nearly sold out · Datadog not deployed · notifies in Datadog
+
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
+
+- Rules: `dd-0d9576840571-crit` (critical, >= 85), `dd-0d9576840571-warn` (warning, >= 70)
+- `sold`: instant query. Mimir: `avg_over_time((100 * max (computer_capacity_allocated{deployment_environment="prod", scope="fleet", resource="sold_units"}) / max (computer_capacity_total{deployment_environment="prod", scope="fleet", resource="sold_units"}))[15m:1m])`
+- Value: `$sold`; no data keeps the last state, and a missing series keeps its state for a day.
+- Translation: Units computers hold as a percentage of the units the fleet can sell, averaged over 15 minutes at one-minute steps, from the gauges agent-harness-service's computer operator records. ECS services export their OpenTelemetry metrics only to the task's Datadog agent today (`init_otel_metrics` in `crates/macro_entrypoint`), so no dev or prod series reach the cluster until they send them to the task's telemetry sidecar too; Mimir has them from local stacks only.
+
+### `computer-host-capacity`
+
+[PROD] Computer host nearly sold out · Datadog not deployed · notifies in Datadog
+
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
+
+- Rules: `dd-0d3c88bd496c-crit` (critical, >= 85), `dd-0d3c88bd496c-warn` (warning, >= 70)
+- `sold`: instant query. Mimir: `avg_over_time((100 * max by (host_id, host) (computer_capacity_allocated{deployment_environment="prod", scope="host", resource="sold_units"}) / max by (host_id, host) (computer_capacity_total{deployment_environment="prod", scope="host", resource="sold_units"}))[15m:1m])`
+- Value: `$sold`; no data keeps the last state, and a missing series keeps its state for a day.
+- Translation: The same per host. ECS services export their OpenTelemetry metrics only to the task's Datadog agent today (`init_otel_metrics` in `crates/macro_entrypoint`), so no dev or prod series reach the cluster until they send them to the task's telemetry sidecar too; Mimir has them from local stacks only.
 
 ## `monitors/firecracker.ts`
 
@@ -1193,8 +1430,8 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 
 - Rules: `dd-8e0cdaa55797-crit` (critical, > 1)
 - `pressure`: instant query. Mimir: `avg_over_time((max by (host) (computer_host_memory_used_ratio{deployment_environment="prod"}) / min by (host) (computer_host_memory_high_watermark_ratio{deployment_environment="prod"}))[5m:1m])`
-- Value: `$pressure`.
-- Translation: Used over high-watermark memory per host, averaged over 5 minutes at one-minute steps, from the gauges agent-harness-service reports per host (`host` is the gauges' own attribute; in Mimir from local stacks). On ECS the telemetry sidecar sets `deployment.environment` on every datapoint (`infra/packages/resources/src/resources/ecs-telemetry.alloy`), so the series carry `deployment_environment` as dev's do today; the sidecar writes `dev` for now, and turning on prod sending sets it from the stack (https://github.com/macro-inc/macro/pull/12204). No data until agent-harness-service's prod sending is turned on.
+- Value: `$pressure`; no data keeps the last state, and a missing series keeps its state for a day.
+- Translation: Used over high-watermark memory per host, averaged over 5 minutes at one-minute steps, from the gauges agent-harness-service reports per host (`host` is the gauges' own attribute). ECS services export their OpenTelemetry metrics only to the task's Datadog agent today (`init_otel_metrics` in `crates/macro_entrypoint`), so no dev or prod series reach the cluster until they send them to the task's telemetry sidecar too; Mimir has them from local stacks only.
 
 ### `firecracker-host-unhealthy`
 
@@ -1202,9 +1439,410 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 
 Not ported. Reads the host agent's `firecracker_host.ready` gauge, which reaches only the host's Datadog agent; as for the golden secret refusals, port it once the host sends its metrics to the cluster with per-host labels. Datadog's query is the per-host minimum's maximum over 2 minutes, below 1, with a 5-minute no-data alert per host.
 
+### `firecracker-golden-failures`
+
+[PROD] Firecracker golden publication failed · Datadog not deployed · notifies in Datadog
+
+Not ported. Reads the host agent's `firecracker_host.golden.builds` counter (`outcome:failed`), which reaches only the host's Datadog agent; as for the golden secret refusals, port it once the host sends its metrics to the cluster with per-host labels.
+
+### `firecracker-reconcile-drift`
+
+[PROD] Firecracker reconcile drift persists · Datadog not deployed · notifies in Datadog
+
+Not ported. Reads the host agent's `firecracker_host.reconcile.drift` gauge, which reaches only the host's Datadog agent; as for the golden secret refusals, port it once the host sends its metrics to the cluster with per-host labels.
+
+### `firecracker-restore-latency`
+
+[PROD] Firecracker restore p95 slow · Datadog not deployed · notifies in Datadog
+
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
+
+- Rules: `dd-5eac4b981905-crit` (critical, > 2), `dd-5eac4b981905-warn` (warning, > 1)
+- `seconds`: instant query. Mimir: `avg_over_time(histogram_quantile(0.95, sum by (host, source) (sum_over_time(macro_firecracker_restore_duration_seconds{deployment_environment="prod"}[1m])))[10m:1m])`
+- Value: `$seconds`; no data keeps the last state, and a missing series keeps its state for a day.
+- Translation: Restores from a golden image or a hibernation snapshot that succeeded, per host and source: each minute's p95 duration in seconds (Datadog divides its nanoseconds by 1e9), averaged over the minutes of the last 10 that had one. The derived metric reads the host agent's `firecracker_host.launch` spans, which reach the cluster's traces only once the host sends them there; no data until then. A p95 here is within a histogram bucket, Datadog's within 1%.
+
+### `firecracker-create-failures`
+
+[PROD] Firecracker create failures · Datadog not deployed · notifies in Datadog
+
+Not ported. Reads the host agent's `firecracker_host.operation.failures` counter (`operation:create`), which reaches only the host's Datadog agent; as for the golden secret refusals, port it once the host sends its metrics to the cluster with per-host labels.
+
+### `firecracker-hibernate-failures`
+
+[PROD] Firecracker hibernate failures · Datadog not deployed · notifies in Datadog
+
+Not ported. Reads the host agent's `firecracker_host.operation.failures` counter (`operation:hibernate`), which reaches only the host's Datadog agent; as for the golden secret refusals, port it once the host sends its metrics to the cluster with per-host labels.
+
+### `firecracker-wake-failures`
+
+[PROD] Firecracker wake failures · Datadog not deployed · notifies in Datadog
+
+Not ported. Reads the host agent's `firecracker_host.operation.failures` counter (`operation:wake`), which reaches only the host's Datadog agent; as for the golden secret refusals, port it once the host sends its metrics to the cluster with per-host labels.
+
+## `monitors/harness-runtimes.ts`
+
+Rule group `Datadog harness-runtimes` (every 1m).
+
+### `agent-runtime-reattach-dials`
+
+[PROD] Agent runtime reattaching in a loop · Datadog not deployed · notifies in Datadog
+
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog, and Datadog has no series of the metric for dev or prod in the week to 2026-11-30. On dev the same query peaked at 3 that week.
+
+- Rules: `dd-98097ef090f6-crit` (critical, > 15)
+- `dials`: instant query. Mimir: `sum by (harness) (sum_over_time(macro_agent_harness_runtime_reattach{deployment_environment="prod"}[15m]))`
+- Value: `$dials`.
+- Translation: Reattach spans per `harness` in 15 minutes, from the derived metric of the same spans. No data until agent-harness-service's prod spans and logs reach the cluster.
+
+### `agent-runtime-reattach-sessions`
+
+[PROD] Agent runtime reattaching too many sessions · Datadog not deployed · notifies in Datadog
+
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
+
+- Rules: `dd-25f81cbdd7bb-crit` (critical, > 500)
+- `sessions`: instant query. Mimir: `histogram_sum(sum by (harness) (sum_over_time(macro_agent_harness_runtime_reattach_sessions{deployment_environment="prod"}[15m])))`
+- Value: `$sessions`.
+- Translation: Sessions the reattach spans of each `harness` carried, summed over 15 minutes (a distribution: its sum). No data until agent-harness-service's prod spans and logs reach the cluster.
+
+### `agent-harness-runtime-starvation`
+
+[PROD] Agent harness tokio runtime starving · Datadog not deployed · notifies in Datadog
+
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog. Its metric, on dev, 2026-11-25 22:00 to 11-30 05:45 UTC: 239 warnings here against Datadog's 264, the same 15-minute windows non-empty until 11-27 23:00 and the busiest one 17 here, 19 there. Datadog's prod peak that week was 242 in 15 minutes, under the threshold.
+
+- Rules: `dd-6b9a04e1b02a-crit` (critical, > 1000)
+- `warnings`: instant query. Mimir: `sum(sum_over_time(macro_agent_harness_runtime_starvation{deployment_environment="prod"}[15m]))`
+- Value: `$warnings`.
+- Translation: Starvation warnings logged in 15 minutes, from the derived metric of the same log lines. No data until agent-harness-service's prod spans and logs reach the cluster.
+
+### `agent-harness-task-memory`
+
+[PROD] Agent harness task memory near its limit · Datadog not deployed · notifies in Datadog
+
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog. Its query on Datadog, 2026-11-30 06:20 to 06:45 UTC, peaked at 24.9%: far from 75 in both.
+
+- Rules: `dd-abf538bdd45f-crit` (critical, > 75)
+- `used`: max over 15m. CloudWatch us-east-1: `SEARCH('{ECS/ContainerInsights,ClusterName,ContainerName,TaskDefinitionFamily,TaskId} MetricName="ContainerMemoryUtilized" ClusterName="cloud-storage-cluster-prod" ContainerName="service" TaskDefinitionFamily=agent-harness-service', 'Maximum', 60)`
+- `limit`: max over 15m. CloudWatch us-east-1: `SEARCH('{ECS/ContainerInsights,ClusterName,ContainerName,TaskDefinitionFamily,TaskId} MetricName="ContainerMemoryReserved" ClusterName="cloud-storage-cluster-prod" ContainerName="service" TaskDefinitionFamily=agent-harness-service', 'Maximum', 60)`
+- Value: `$used / $limit * 100`; no data keeps the last state, and a missing series keeps its state for a day.
+- Translation: The service container's memory as a percentage of its own, at its highest over 15 minutes, per task (`Series` is the task id, the end of Datadog's `task_arn`). Container Insights' `ContainerMemoryUtilized` is memory in use without the page cache, where Datadog reads RSS: on 2026-11-30 the two tasks read 23.7% and 17.9% here against Datadog's 24.9% and 17.0%. Every family of the service matches, so a deploy keeps its tasks covered.
+
+## `monitors/outlook-sync.ts`
+
+Rule group `Datadog outlook-sync` (every 1m).
+
+### `outlook-mailbox-stalled`
+
+[PROD] Outlook mailbox sync stalled · Datadog not deployed · notifies in Datadog
+
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog. The same query on dev, 2026-11-26 to 11-30, and Datadog's on its dev metrics never rose above 0, for the same three mailboxes.
+
+- Rules: `dd-2aa928dcb46e-crit` (critical, >= 1)
+- `stalled`: instant query. Mimir: `min_over_time((clamp_max(histogram_avg(sum by (link_id) (sum_over_time(macro_outlook_mailbox_oldest_waiting_seconds{deployment_environment="prod", sync_active="true", needs_reauth="false"}[1m]))) / 300, 1) - clamp_max(histogram_avg(sum by (link_id) (sum_over_time(macro_outlook_mailbox_imported_5m{deployment_environment="prod", sync_active="true", needs_reauth="false"}[1m]))), 1))[10m:1m])`
+- Value: `$stalled`; no data keeps the last state, and a missing series keeps its state for a day.
+- Translation: Per syncing mailbox, each minute's oldest waiting message over 5 minutes old (capped at 1) less whether it imported any in the last 5 minutes (capped at 1), at its lowest over the minutes of the last 10 that have a reading: 1 means every reading had a message waiting over 5 minutes and nothing imported. No data until email-service's prod logs and spans reach the cluster.
+
+### `outlook-message-parked-too-long`
+
+[PROD] Outlook message parked too long · Datadog not deployed · notifies in Datadog
+
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog. The same query on dev, 2026-11-26 to 11-30, and Datadog's on its dev metrics never rose above 0, for the same three mailboxes.
+
+- Rules: `dd-b396de001562-crit` (critical, > 1800), `dd-b396de001562-warn` (warning, > 900)
+- `seconds`: instant query. Mimir: `max_over_time(histogram_avg(sum by (link_id) (sum_over_time(macro_outlook_mailbox_parked_until_max_seconds{deployment_environment="prod"}[1m])))[5m:1m])`
+- Value: `$seconds`; no data keeps the last state, and a missing series keeps its state for a day.
+- Translation: Per mailbox, the longest a parked message still waits, at its highest of the last 5 minutes' readings. No data until email-service's prod logs and spans reach the cluster.
+
+### `outlook-graph-throttling`
+
+[PROD] Outlook Graph throttling mailbox sync · Datadog not deployed · notifies in Datadog
+
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
+
+- Rules: `dd-c1245281312a-crit` (critical, > 0.1), `dd-c1245281312a-warn` (warning, > 0.02)
+- `share`: instant query. Mimir: `histogram_count(sum(sum_over_time(macro_outlook_graph_request_seconds{deployment_environment="prod", outlook_throttle_origin="graph"}[15m]))) / (histogram_count(sum(sum_over_time(macro_outlook_graph_request_seconds{deployment_environment="prod", outlook_throttle_origin!="gate"}[15m]))) + 100)`
+- Value: `$share`.
+- Translation: Graph requests Graph throttled in 15 minutes over those not held by the mailbox gate plus 100, as Datadog sums each count over the window before dividing. No throttled request means no value, which is OK. No data until email-service's prod logs and spans reach the cluster.
+
+### `outlook-token-failures`
+
+[PROD] Outlook token lookups failing · Datadog not deployed · notifies in Datadog
+
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog, which has no series of the metric. On dev the same query peaked at 0.0135 in the week to 2026-11-30, past the warning threshold.
+
+- Rules: `dd-b06171b04665-crit` (critical, > 0.05), `dd-b06171b04665-warn` (warning, > 0.01)
+- `share`: instant query. Mimir: `sum(sum_over_time(macro_outlook_token_acquire{deployment_environment="prod", outlook_outcome="unavailable"}[1h])) / (sum(sum_over_time(macro_outlook_token_acquire{deployment_environment="prod"}[1h])) + 100)`
+- Value: `$share`.
+- Translation: Token lookups that found no token in an hour over all of them plus 100. No failed lookup means no value, which is OK. No data until email-service's prod logs and spans reach the cluster.
+
+### `outlook-reauthorization-spike`
+
+[PROD] Outlook mailboxes newly needing reauthorization · Datadog not deployed · notifies in Datadog
+
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
+
+- Rules: `dd-bece1d661e7b-crit` (critical, > 3), `dd-bece1d661e7b-warn` (warning, > 1)
+- `new`: instant query. Mimir: `(max_over_time(count(count by (link_id) (count_over_time(macro_outlook_mailbox_queued{deployment_environment="prod", needs_reauth="true"}[5m])))[10m:5m]) or vector(0)) - (max_over_time(count(count by (link_id) (count_over_time(macro_outlook_mailbox_queued{deployment_environment="prod", needs_reauth="true"}[5m])))[10m:5m] offset 1h) or vector(0))`
+- Value: `$new`.
+- Translation: Mailboxes needing reauthorization that reported health in a five-minute bucket, the most of the last 10 minutes' two buckets, less the same an hour earlier: Datadog's `change(max(last_10m),last_1h)` of `count_not_null`. No data until email-service's prod logs and spans reach the cluster.
+
+### `outlook-persistence-errors`
+
+[PROD] Outlook sync deferred on persistence errors · Datadog not deployed · notifies in Datadog
+
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
+
+- Rules: `dd-10a970d6d06b-crit` (critical, > 500), `dd-10a970d6d06b-warn` (warning, > 150)
+- `deferred`: instant query. Mimir: `sum(sum_over_time(macro_outlook_sync{deployment_environment="prod", outlook_defer_reason="persistence"}[15m]))`
+- Value: `$deferred`.
+- Translation: Outlook sync spans deferred for a persistence error in 15 minutes. No data until email-service's prod logs and spans reach the cluster.
+
+## `monitors/regressions.ts`
+
+Rule group `Datadog regressions every 5m` (every 5m).
+
+### `apm-server-error-anomaly`
+
+[PROD] HTTP server errors abnormally high · Datadog [23404594](https://us5.datadoghq.com/monitors/23404594) · notifies in Datadog
+
+Comparison: No prod series to compare yet; Datadog alerted 252 times across services in its last 15 days (2026-11-15 to 11-30). The counts agree: on dev, the day to 2026-11-30 07:00 UTC, 32450 failed server spans for cloud-storage-service here and 32278 in Datadog, 24872 and 24735 for authentication-service.
+
+- Rules: `dd-e87574c53e84-crit` (critical, >= 3), in `Datadog regressions every 5m`
+- `deviations`: instant query. Mimir: `(((min_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_SERVER", status_code="STATUS_CODE_ERROR"}[5m])))[30m:5m]) and on (service) count_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_SERVER", status_code="STATUS_CODE_ERROR"}[5m])))[30m:5m]) >= 6) or on (service) (max_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_SERVER", status_code="STATUS_CODE_ERROR"}[5m])))[30m:5m]) * 0)) - on (service) ((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_SERVER", status_code="STATUS_CODE_ERROR"}[1d] offset 30m)) / 288) or on (service) (((min_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_SERVER", status_code="STATUS_CODE_ERROR"}[5m])))[30m:5m]) and on (service) count_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_SERVER", status_code="STATUS_CODE_ERROR"}[5m])))[30m:5m]) >= 6) or on (service) (max_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_SERVER", status_code="STATUS_CODE_ERROR"}[5m])))[30m:5m]) * 0)) * 0))) / on (service) sqrt(clamp_min(((sum_over_time(((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_SERVER", status_code="STATUS_CODE_ERROR"}[5m]))) ^ 2)[1d:5m] offset 30m) / 288) or on (service) (((min_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_SERVER", status_code="STATUS_CODE_ERROR"}[5m])))[30m:5m]) and on (service) count_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_SERVER", status_code="STATUS_CODE_ERROR"}[5m])))[30m:5m]) >= 6) or on (service) (max_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_SERVER", status_code="STATUS_CODE_ERROR"}[5m])))[30m:5m]) * 0)) * 0)) - on (service) ((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_SERVER", status_code="STATUS_CODE_ERROR"}[1d] offset 30m)) / 288) or on (service) (((min_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_SERVER", status_code="STATUS_CODE_ERROR"}[5m])))[30m:5m]) and on (service) count_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_SERVER", status_code="STATUS_CODE_ERROR"}[5m])))[30m:5m]) >= 6) or on (service) (max_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_SERVER", status_code="STATUS_CODE_ERROR"}[5m])))[30m:5m]) * 0)) * 0)) ^ 2, 0) + 1)`
+- `recovery`: instant query. Mimir: `((max_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_SERVER", status_code="STATUS_CODE_ERROR"}[5m])))[15m:5m]) or on (service) (max_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_SERVER", status_code="STATUS_CODE_ERROR"}[5m])))[30m:5m]) * 0)) - on (service) ((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_SERVER", status_code="STATUS_CODE_ERROR"}[1d] offset 30m)) / 288) or on (service) ((max_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_SERVER", status_code="STATUS_CODE_ERROR"}[5m])))[15m:5m]) or on (service) (max_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_SERVER", status_code="STATUS_CODE_ERROR"}[5m])))[30m:5m]) * 0)) * 0))) / on (service) sqrt(clamp_min(((sum_over_time(((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_SERVER", status_code="STATUS_CODE_ERROR"}[5m]))) ^ 2)[1d:5m] offset 30m) / 288) or on (service) ((max_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_SERVER", status_code="STATUS_CODE_ERROR"}[5m])))[15m:5m]) or on (service) (max_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_SERVER", status_code="STATUS_CODE_ERROR"}[5m])))[30m:5m]) * 0)) * 0)) - on (service) ((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_SERVER", status_code="STATUS_CODE_ERROR"}[1d] offset 30m)) / 288) or on (service) ((max_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_SERVER", status_code="STATUS_CODE_ERROR"}[5m])))[15m:5m]) or on (service) (max_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_SERVER", status_code="STATUS_CODE_ERROR"}[5m])))[30m:5m]) * 0)) * 0)) ^ 2, 0) + 1)`
+- Value: `$deviations`; it fires only while `$recovery` is past the threshold too (no value there keeps the state), and once firing it resolves only when both are back.
+- Translation: Datadog's `anomalies(…, 'agile', 3)` on the count of failed server spans (Datadog's `trace.http.server.request.errors`) per service, with its whole 30-minute alert window above the band, as a band of 3 standard deviations around the service's mean over the day before the window, which each five-minute value of the window must clear. Once firing, it resolves only when none of the last three five-minute values is outside the band, Datadog's 15-minute recovery window. The span metrics count server spans of every protocol, where Datadog's counts HTTP ones. Datadog's agile model also follows the weekly and daily pattern and adjusts to level shifts, so it fires on less than this band does after a lasting rise. No data until the services' prod spans reach the cluster.
+
+### `apm-internal-error-anomaly`
+
+[PROD] Internal span errors abnormally high · Datadog [23404595](https://us5.datadoghq.com/monitors/23404595) · notifies in Datadog
+
+Comparison: No prod series to compare yet; Datadog alerted 208 times across services in its last 15 days (2026-11-15 to 11-30). On dev, the day to 2026-11-30 07:00 UTC, 84245 failed internal spans for cloud-storage-service here against Datadog's 9483, as Datadog counts top-level spans only.
+
+- Rules: `dd-41b7154859f6-crit` (critical, >= 3), in `Datadog regressions every 5m`
+- `deviations`: instant query. Mimir: `(((min_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_INTERNAL", status_code="STATUS_CODE_ERROR", service!="web-app"}[5m])))[30m:5m]) and on (service) count_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_INTERNAL", status_code="STATUS_CODE_ERROR", service!="web-app"}[5m])))[30m:5m]) >= 6) or on (service) (max_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_INTERNAL", status_code="STATUS_CODE_ERROR", service!="web-app"}[5m])))[30m:5m]) * 0)) - on (service) ((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_INTERNAL", status_code="STATUS_CODE_ERROR", service!="web-app"}[1d] offset 30m)) / 288) or on (service) (((min_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_INTERNAL", status_code="STATUS_CODE_ERROR", service!="web-app"}[5m])))[30m:5m]) and on (service) count_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_INTERNAL", status_code="STATUS_CODE_ERROR", service!="web-app"}[5m])))[30m:5m]) >= 6) or on (service) (max_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_INTERNAL", status_code="STATUS_CODE_ERROR", service!="web-app"}[5m])))[30m:5m]) * 0)) * 0))) / on (service) sqrt(clamp_min(((sum_over_time(((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_INTERNAL", status_code="STATUS_CODE_ERROR", service!="web-app"}[5m]))) ^ 2)[1d:5m] offset 30m) / 288) or on (service) (((min_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_INTERNAL", status_code="STATUS_CODE_ERROR", service!="web-app"}[5m])))[30m:5m]) and on (service) count_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_INTERNAL", status_code="STATUS_CODE_ERROR", service!="web-app"}[5m])))[30m:5m]) >= 6) or on (service) (max_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_INTERNAL", status_code="STATUS_CODE_ERROR", service!="web-app"}[5m])))[30m:5m]) * 0)) * 0)) - on (service) ((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_INTERNAL", status_code="STATUS_CODE_ERROR", service!="web-app"}[1d] offset 30m)) / 288) or on (service) (((min_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_INTERNAL", status_code="STATUS_CODE_ERROR", service!="web-app"}[5m])))[30m:5m]) and on (service) count_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_INTERNAL", status_code="STATUS_CODE_ERROR", service!="web-app"}[5m])))[30m:5m]) >= 6) or on (service) (max_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_INTERNAL", status_code="STATUS_CODE_ERROR", service!="web-app"}[5m])))[30m:5m]) * 0)) * 0)) ^ 2, 0) + 1)`
+- `recovery`: instant query. Mimir: `((max_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_INTERNAL", status_code="STATUS_CODE_ERROR", service!="web-app"}[5m])))[15m:5m]) or on (service) (max_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_INTERNAL", status_code="STATUS_CODE_ERROR", service!="web-app"}[5m])))[30m:5m]) * 0)) - on (service) ((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_INTERNAL", status_code="STATUS_CODE_ERROR", service!="web-app"}[1d] offset 30m)) / 288) or on (service) ((max_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_INTERNAL", status_code="STATUS_CODE_ERROR", service!="web-app"}[5m])))[15m:5m]) or on (service) (max_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_INTERNAL", status_code="STATUS_CODE_ERROR", service!="web-app"}[5m])))[30m:5m]) * 0)) * 0))) / on (service) sqrt(clamp_min(((sum_over_time(((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_INTERNAL", status_code="STATUS_CODE_ERROR", service!="web-app"}[5m]))) ^ 2)[1d:5m] offset 30m) / 288) or on (service) ((max_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_INTERNAL", status_code="STATUS_CODE_ERROR", service!="web-app"}[5m])))[15m:5m]) or on (service) (max_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_INTERNAL", status_code="STATUS_CODE_ERROR", service!="web-app"}[5m])))[30m:5m]) * 0)) * 0)) - on (service) ((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_INTERNAL", status_code="STATUS_CODE_ERROR", service!="web-app"}[1d] offset 30m)) / 288) or on (service) ((max_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_INTERNAL", status_code="STATUS_CODE_ERROR", service!="web-app"}[5m])))[15m:5m]) or on (service) (max_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_INTERNAL", status_code="STATUS_CODE_ERROR", service!="web-app"}[5m])))[30m:5m]) * 0)) * 0)) ^ 2, 0) + 1)`
+- Value: `$deviations`; it fires only while `$recovery` is past the threshold too (no value there keeps the state), and once firing it resolves only when both are back.
+- Translation: Datadog's `anomalies(…, 'agile', 3)` on the count of failed internal spans (Datadog's `trace.Internal.errors`), web-app excepted per service, with its whole 30-minute alert window above the band, as a band of 3 standard deviations around the service's mean over the day before the window, which each five-minute value of the window must clear. Once firing, it resolves only when none of the last three five-minute values is outside the band, Datadog's 15-minute recovery window. Datadog computes trace metrics from a service's top-level spans only, so it counts an internal span when it starts the service's part of a trace (a job, a worker round); the span metrics count every failed internal span, nested ones too, so their counts run several times higher and the band follows them. Datadog's agile model also follows the weekly and daily pattern and adjusts to level shifts, so it fires on less than this band does after a lasting rise. No data until the services' prod spans reach the cluster.
+
+### `apm-consumer-error-anomaly`
+
+[PROD] Queue consumer errors abnormally high · Datadog [23404597](https://us5.datadoghq.com/monitors/23404597) · notifies in Datadog
+
+Comparison: No prod series to compare yet; Datadog alerted once in its last 15 days (2026-11-15 to 11-30). On dev, the day to 2026-11-30 07:00 UTC, 210 failed consumer spans for agent-harness-service here and 215 in Datadog.
+
+- Rules: `dd-64b302602d6f-crit` (critical, >= 3), in `Datadog regressions every 5m`
+- `deviations`: instant query. Mimir: `(((min_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_CONSUMER", status_code="STATUS_CODE_ERROR"}[5m])))[30m:5m]) and on (service) count_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_CONSUMER", status_code="STATUS_CODE_ERROR"}[5m])))[30m:5m]) >= 6) or on (service) (max_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_CONSUMER", status_code="STATUS_CODE_ERROR"}[5m])))[30m:5m]) * 0)) - on (service) ((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_CONSUMER", status_code="STATUS_CODE_ERROR"}[1d] offset 30m)) / 288) or on (service) (((min_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_CONSUMER", status_code="STATUS_CODE_ERROR"}[5m])))[30m:5m]) and on (service) count_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_CONSUMER", status_code="STATUS_CODE_ERROR"}[5m])))[30m:5m]) >= 6) or on (service) (max_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_CONSUMER", status_code="STATUS_CODE_ERROR"}[5m])))[30m:5m]) * 0)) * 0))) / on (service) sqrt(clamp_min(((sum_over_time(((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_CONSUMER", status_code="STATUS_CODE_ERROR"}[5m]))) ^ 2)[1d:5m] offset 30m) / 288) or on (service) (((min_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_CONSUMER", status_code="STATUS_CODE_ERROR"}[5m])))[30m:5m]) and on (service) count_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_CONSUMER", status_code="STATUS_CODE_ERROR"}[5m])))[30m:5m]) >= 6) or on (service) (max_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_CONSUMER", status_code="STATUS_CODE_ERROR"}[5m])))[30m:5m]) * 0)) * 0)) - on (service) ((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_CONSUMER", status_code="STATUS_CODE_ERROR"}[1d] offset 30m)) / 288) or on (service) (((min_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_CONSUMER", status_code="STATUS_CODE_ERROR"}[5m])))[30m:5m]) and on (service) count_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_CONSUMER", status_code="STATUS_CODE_ERROR"}[5m])))[30m:5m]) >= 6) or on (service) (max_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_CONSUMER", status_code="STATUS_CODE_ERROR"}[5m])))[30m:5m]) * 0)) * 0)) ^ 2, 0) + 1)`
+- `recovery`: instant query. Mimir: `((max_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_CONSUMER", status_code="STATUS_CODE_ERROR"}[5m])))[15m:5m]) or on (service) (max_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_CONSUMER", status_code="STATUS_CODE_ERROR"}[5m])))[30m:5m]) * 0)) - on (service) ((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_CONSUMER", status_code="STATUS_CODE_ERROR"}[1d] offset 30m)) / 288) or on (service) ((max_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_CONSUMER", status_code="STATUS_CODE_ERROR"}[5m])))[15m:5m]) or on (service) (max_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_CONSUMER", status_code="STATUS_CODE_ERROR"}[5m])))[30m:5m]) * 0)) * 0))) / on (service) sqrt(clamp_min(((sum_over_time(((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_CONSUMER", status_code="STATUS_CODE_ERROR"}[5m]))) ^ 2)[1d:5m] offset 30m) / 288) or on (service) ((max_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_CONSUMER", status_code="STATUS_CODE_ERROR"}[5m])))[15m:5m]) or on (service) (max_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_CONSUMER", status_code="STATUS_CODE_ERROR"}[5m])))[30m:5m]) * 0)) * 0)) - on (service) ((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_CONSUMER", status_code="STATUS_CODE_ERROR"}[1d] offset 30m)) / 288) or on (service) ((max_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_CONSUMER", status_code="STATUS_CODE_ERROR"}[5m])))[15m:5m]) or on (service) (max_over_time((sum by (service) (increase(traces_spanmetrics_calls_total{deployment_environment="prod", span_kind="SPAN_KIND_CONSUMER", status_code="STATUS_CODE_ERROR"}[5m])))[30m:5m]) * 0)) * 0)) ^ 2, 0) + 1)`
+- Value: `$deviations`; it fires only while `$recovery` is past the threshold too (no value there keeps the state), and once firing it resolves only when both are back.
+- Translation: Datadog's `anomalies(…, 'agile', 3)` on the count of failed consumer spans (Datadog's `trace.Consumer.errors`) per service, with its whole 30-minute alert window above the band, as a band of 3 standard deviations around the service's mean over the day before the window, which each five-minute value of the window must clear. Once firing, it resolves only when none of the last three five-minute values is outside the band, Datadog's 15-minute recovery window. Datadog's agile model also follows the weekly and daily pattern and adjusts to level shifts, so it fires on less than this band does after a lasting rise. No data until the services' prod spans reach the cluster.
+
+### `apm-latency-anomaly`
+
+[PROD] HTTP latency abnormally high · Datadog [23404598](https://us5.datadoghq.com/monitors/23404598) · notifies in Datadog
+
+Comparison: No prod series to compare yet; Datadog alerted 64 times across the two services in its last 15 days (2026-11-15 to 11-30).
+
+- Rules: `dd-ee78460db3b5-crit` (critical, >= 3), in `Datadog regressions every 5m`
+- `deviations`: instant query. Mimir: `(((min_over_time(((histogram_quantile(0.95, sum by (service) (increase(traces_spanmetrics_latency{deployment_environment="prod", span_kind="SPAN_KIND_SERVER", service=~"cloud-storage-service|authentication-service"}[5m]))) >= 0 or histogram_quantile(0.95, sum by (le, service) (increase(traces_spanmetrics_latency_bucket{deployment_environment="prod", span_kind="SPAN_KIND_SERVER", service=~"cloud-storage-service|authentication-service"}[5m]))) >= 0))[30m:5m]) and on (service) count_over_time(((histogram_quantile(0.95, sum by (service) (increase(traces_spanmetrics_latency{deployment_environment="prod", span_kind="SPAN_KIND_SERVER", service=~"cloud-storage-service|authentication-service"}[5m]))) >= 0 or histogram_quantile(0.95, sum by (le, service) (increase(traces_spanmetrics_latency_bucket{deployment_environment="prod", span_kind="SPAN_KIND_SERVER", service=~"cloud-storage-service|authentication-service"}[5m]))) >= 0))[30m:5m]) >= 6) or on (service) (max_over_time(((histogram_quantile(0.95, sum by (service) (increase(traces_spanmetrics_latency{deployment_environment="prod", span_kind="SPAN_KIND_SERVER", service=~"cloud-storage-service|authentication-service"}[5m]))) >= 0 or histogram_quantile(0.95, sum by (le, service) (increase(traces_spanmetrics_latency_bucket{deployment_environment="prod", span_kind="SPAN_KIND_SERVER", service=~"cloud-storage-service|authentication-service"}[5m]))) >= 0))[30m:5m]) * 0)) - on (service) avg_over_time(((histogram_quantile(0.95, sum by (service) (increase(traces_spanmetrics_latency{deployment_environment="prod", span_kind="SPAN_KIND_SERVER", service=~"cloud-storage-service|authentication-service"}[5m]))) >= 0 or histogram_quantile(0.95, sum by (le, service) (increase(traces_spanmetrics_latency_bucket{deployment_environment="prod", span_kind="SPAN_KIND_SERVER", service=~"cloud-storage-service|authentication-service"}[5m]))) >= 0))[1d:5m] offset 30m)) / on (service) sqrt(clamp_min(avg_over_time((((histogram_quantile(0.95, sum by (service) (increase(traces_spanmetrics_latency{deployment_environment="prod", span_kind="SPAN_KIND_SERVER", service=~"cloud-storage-service|authentication-service"}[5m]))) >= 0 or histogram_quantile(0.95, sum by (le, service) (increase(traces_spanmetrics_latency_bucket{deployment_environment="prod", span_kind="SPAN_KIND_SERVER", service=~"cloud-storage-service|authentication-service"}[5m]))) >= 0)) ^ 2)[1d:5m] offset 30m) - on (service) avg_over_time(((histogram_quantile(0.95, sum by (service) (increase(traces_spanmetrics_latency{deployment_environment="prod", span_kind="SPAN_KIND_SERVER", service=~"cloud-storage-service|authentication-service"}[5m]))) >= 0 or histogram_quantile(0.95, sum by (le, service) (increase(traces_spanmetrics_latency_bucket{deployment_environment="prod", span_kind="SPAN_KIND_SERVER", service=~"cloud-storage-service|authentication-service"}[5m]))) >= 0))[1d:5m] offset 30m) ^ 2, 0) + 0.000001)`
+- `recovery`: instant query. Mimir: `(max_over_time(((histogram_quantile(0.95, sum by (service) (increase(traces_spanmetrics_latency{deployment_environment="prod", span_kind="SPAN_KIND_SERVER", service=~"cloud-storage-service|authentication-service"}[5m]))) >= 0 or histogram_quantile(0.95, sum by (le, service) (increase(traces_spanmetrics_latency_bucket{deployment_environment="prod", span_kind="SPAN_KIND_SERVER", service=~"cloud-storage-service|authentication-service"}[5m]))) >= 0))[15m:5m]) - on (service) avg_over_time(((histogram_quantile(0.95, sum by (service) (increase(traces_spanmetrics_latency{deployment_environment="prod", span_kind="SPAN_KIND_SERVER", service=~"cloud-storage-service|authentication-service"}[5m]))) >= 0 or histogram_quantile(0.95, sum by (le, service) (increase(traces_spanmetrics_latency_bucket{deployment_environment="prod", span_kind="SPAN_KIND_SERVER", service=~"cloud-storage-service|authentication-service"}[5m]))) >= 0))[1d:5m] offset 30m)) / on (service) sqrt(clamp_min(avg_over_time((((histogram_quantile(0.95, sum by (service) (increase(traces_spanmetrics_latency{deployment_environment="prod", span_kind="SPAN_KIND_SERVER", service=~"cloud-storage-service|authentication-service"}[5m]))) >= 0 or histogram_quantile(0.95, sum by (le, service) (increase(traces_spanmetrics_latency_bucket{deployment_environment="prod", span_kind="SPAN_KIND_SERVER", service=~"cloud-storage-service|authentication-service"}[5m]))) >= 0)) ^ 2)[1d:5m] offset 30m) - on (service) avg_over_time(((histogram_quantile(0.95, sum by (service) (increase(traces_spanmetrics_latency{deployment_environment="prod", span_kind="SPAN_KIND_SERVER", service=~"cloud-storage-service|authentication-service"}[5m]))) >= 0 or histogram_quantile(0.95, sum by (le, service) (increase(traces_spanmetrics_latency_bucket{deployment_environment="prod", span_kind="SPAN_KIND_SERVER", service=~"cloud-storage-service|authentication-service"}[5m]))) >= 0))[1d:5m] offset 30m) ^ 2, 0) + 0.000001)`
+- Value: `$deviations`; no data keeps the last state, and a missing series keeps its state for a day; it fires only while `$recovery` is past the threshold too (no value there keeps the state), and once firing it resolves only when both are back.
+- Translation: Datadog's `anomalies(…, 'agile', 3)` on each five-minute p95 server span duration, for cloud-storage-service and authentication-service per service, with its whole 30-minute alert window above the band, as a band of 3 standard deviations around the service's mean over the day before the window, which each five-minute value of the window must clear. Once firing, it resolves only when none of the last three five-minute values is outside the band, Datadog's 15-minute recovery window. The p95 is interpolated within the span metrics' native histogram buckets (https://github.com/macro-inc/macro/pull/12451; before it, fixed buckets doubling from 2 ms to 16 s), where Datadog's is within 1%; the band is in seconds, its standard deviation at least 1 ms, so a flat day still has a band a few milliseconds wide. Datadog's agile model also follows the weekly and daily pattern and adjusts to level shifts, so it fires on less than this band does after a lasting rise. No data until the services' prod spans reach the cluster.
+
+### `error-logs-anomaly`
+
+[PROD] Error logs abnormally high · Datadog [23404596](https://us5.datadoghq.com/monitors/23404596) · notifies in Datadog
+
+Comparison: Nothing to compare yet: Datadog's monitor was alerting on 2026-11-30 and the rule has no prod series. On dev's counts the same band fires when a quiet day turns busy, for as long as the day before stays quiet (cloud-storage-service 2026-11-28 21:42 to 11-29 00:27 UTC), and on 8 of dev's 13 services in the two days to 11-30.
+
+- Rules: `dd-27218e292621-crit` (critical, >= 3), in `Datadog regressions every 5m`
+- `deviations`: instant query. Mimir: `(((min_over_time((sum by (service) (sum_over_time(macro_logs_errors{deployment_environment="prod"}[5m])))[30m:5m]) and on (service) count_over_time((sum by (service) (sum_over_time(macro_logs_errors{deployment_environment="prod"}[5m])))[30m:5m]) >= 6) or on (service) (max_over_time((sum by (service) (sum_over_time(macro_logs_errors{deployment_environment="prod"}[5m])))[30m:5m]) * 0)) - on (service) ((sum by (service) (sum_over_time(macro_logs_errors{deployment_environment="prod"}[1d] offset 30m)) / 288) or on (service) (((min_over_time((sum by (service) (sum_over_time(macro_logs_errors{deployment_environment="prod"}[5m])))[30m:5m]) and on (service) count_over_time((sum by (service) (sum_over_time(macro_logs_errors{deployment_environment="prod"}[5m])))[30m:5m]) >= 6) or on (service) (max_over_time((sum by (service) (sum_over_time(macro_logs_errors{deployment_environment="prod"}[5m])))[30m:5m]) * 0)) * 0))) / on (service) sqrt(clamp_min(((sum_over_time(((sum by (service) (sum_over_time(macro_logs_errors{deployment_environment="prod"}[5m]))) ^ 2)[1d:5m] offset 30m) / 288) or on (service) (((min_over_time((sum by (service) (sum_over_time(macro_logs_errors{deployment_environment="prod"}[5m])))[30m:5m]) and on (service) count_over_time((sum by (service) (sum_over_time(macro_logs_errors{deployment_environment="prod"}[5m])))[30m:5m]) >= 6) or on (service) (max_over_time((sum by (service) (sum_over_time(macro_logs_errors{deployment_environment="prod"}[5m])))[30m:5m]) * 0)) * 0)) - on (service) ((sum by (service) (sum_over_time(macro_logs_errors{deployment_environment="prod"}[1d] offset 30m)) / 288) or on (service) (((min_over_time((sum by (service) (sum_over_time(macro_logs_errors{deployment_environment="prod"}[5m])))[30m:5m]) and on (service) count_over_time((sum by (service) (sum_over_time(macro_logs_errors{deployment_environment="prod"}[5m])))[30m:5m]) >= 6) or on (service) (max_over_time((sum by (service) (sum_over_time(macro_logs_errors{deployment_environment="prod"}[5m])))[30m:5m]) * 0)) * 0)) ^ 2, 0) + 1)`
+- `recovery`: instant query. Mimir: `((max_over_time((sum by (service) (sum_over_time(macro_logs_errors{deployment_environment="prod"}[5m])))[15m:5m]) or on (service) (max_over_time((sum by (service) (sum_over_time(macro_logs_errors{deployment_environment="prod"}[5m])))[30m:5m]) * 0)) - on (service) ((sum by (service) (sum_over_time(macro_logs_errors{deployment_environment="prod"}[1d] offset 30m)) / 288) or on (service) ((max_over_time((sum by (service) (sum_over_time(macro_logs_errors{deployment_environment="prod"}[5m])))[15m:5m]) or on (service) (max_over_time((sum by (service) (sum_over_time(macro_logs_errors{deployment_environment="prod"}[5m])))[30m:5m]) * 0)) * 0))) / on (service) sqrt(clamp_min(((sum_over_time(((sum by (service) (sum_over_time(macro_logs_errors{deployment_environment="prod"}[5m]))) ^ 2)[1d:5m] offset 30m) / 288) or on (service) ((max_over_time((sum by (service) (sum_over_time(macro_logs_errors{deployment_environment="prod"}[5m])))[15m:5m]) or on (service) (max_over_time((sum by (service) (sum_over_time(macro_logs_errors{deployment_environment="prod"}[5m])))[30m:5m]) * 0)) * 0)) - on (service) ((sum by (service) (sum_over_time(macro_logs_errors{deployment_environment="prod"}[1d] offset 30m)) / 288) or on (service) ((max_over_time((sum by (service) (sum_over_time(macro_logs_errors{deployment_environment="prod"}[5m])))[15m:5m]) or on (service) (max_over_time((sum by (service) (sum_over_time(macro_logs_errors{deployment_environment="prod"}[5m])))[30m:5m]) * 0)) * 0)) ^ 2, 0) + 1)`
+- Value: `$deviations`; it fires only while `$recovery` is past the threshold too (no value there keeps the state), and once firing it resolves only when both are back.
+- Translation: Datadog's `anomalies(…, 'agile', 3)` on the prod error log count per service, with its whole 30-minute alert window above the band, as a band of 3 standard deviations around the service's mean over the day before the window, which each five-minute value of the window must clear. Once firing, it resolves only when none of the last three five-minute values is outside the band, Datadog's 15-minute recovery window. `macro_logs_errors` is derived from the same log records (`status:error` as error level; `service` without the environment Datadog has in some names). Datadog's agile model also follows the weekly and daily pattern and adjusts to level shifts, so it fires on less than this band does after a lasting rise. No data until the services' prod logs reach the cluster.
+
+## `monitors/routine-suggestions.ts`
+
+Rule group `Datadog routine-suggestions` (every 1m).
+
+### `routine-suggestions-failures`
+
+[PROD] Routine suggestion generations failing · Datadog not deployed · notifies in Datadog
+
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
+
+- Rules: `dd-0f20e03456ca-crit` (critical, > 0.1)
+- `share`: instant query. Mimir: `sum(sum_over_time(macro_routine_suggestions_generation{deployment_environment="prod", outcome="failed"}[1h])) / (sum(sum_over_time(macro_routine_suggestions_generation{deployment_environment="prod", outcome!="cancelled"}[1h])) + 20)`
+- Value: `$share`.
+- Translation: Failed onboarding generations in an hour over those not cancelled plus 20, from the derived metric of agent-harness-service's `routine_suggestions.generated` log records. No failure means no value, which is OK. No data until agent-harness-service's prod logs reach the cluster; no environment logged a generation in the week to 2026-11-30.
+
+## `monitors/search-freshness.ts`
+
+Rule group `Datadog search-freshness` (every 1m).
+
+### `search-live-backlog`
+
+[PROD] Search indexing behind on live changes · Datadog not deployed · notifies in Datadog
+
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
+
+- Rules: `dd-13ad9e97e5bb-crit` (critical, > 60), `dd-13ad9e97e5bb-warn` (warning, > 30)
+- `seconds`: min over 5m. CloudWatch us-east-1: `Macro/SearchProcessing OldestPendingSeconds {Environment=prod, Lane=live} Maximum` per minute
+- Value: `$seconds`; no data keeps the last state, and a missing series keeps its state for a day.
+- Translation: The live lane's oldest pending record, its per-minute maximum over tasks, at its lowest over 5 minutes. CloudWatch's reading has the lane only, not Datadog's `entity_type`, so one rule covers every live topic, as one alert. Its lowest of the per-minute worst is at least each entity type's lowest, so it fires whenever Datadog's rule would for an entity type; it also fires when no one entity type stays behind for the 5 minutes but some entity type is behind each minute, which Datadog's doesn't.
+
+### `search-email-backlog`
+
+[PROD] Search indexing of email far behind · Datadog not deployed · notifies in Datadog
+
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
+
+- Rules: `dd-9d0ce31f9ae5-crit` (critical, > 24), `dd-9d0ce31f9ae5-warn` (warning, > 6)
+- `seconds`: min over 15m. CloudWatch us-east-1: `Macro/SearchProcessing OldestPendingSeconds {Environment=prod, Lane=email} Maximum` per minute
+- Value: `$seconds / 3600`; no data keeps the last state, and a missing series keeps its state for a day.
+- Translation: The email lane's oldest pending record in hours, its per-minute maximum over tasks, at its lowest over 15 minutes: Datadog's query on macro.email, whose only topic is the email lane.
+
+### `search-email-near-retention`
+
+[PROD] Search email backlog within a day of Kafka retention · Datadog not deployed · notifies in Datadog
+
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
+
+- Rules: `dd-f5b0f9dcd586-crit` (critical, > 6), `dd-f5b0f9dcd586-warn` (warning, > 5)
+- `seconds`: max over 5m. CloudWatch us-east-1: `Macro/SearchProcessing OldestPendingSeconds {Environment=prod, Lane=email} Maximum` per minute
+- Value: `$seconds / 86400`; no data keeps the last state, and a missing series keeps its state for a day.
+- Translation: The email lane's oldest pending record in days, at its highest over 5 minutes, as Datadog's query on macro.email.
+
+### `search-near-retention`
+
+[PROD] Search backlog within a day of Kafka retention · Datadog not deployed · notifies in Datadog
+
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
+
+- Rules: `dd-5ebe0c957177-crit` (critical, > 6), `dd-5ebe0c957177-warn` (warning, > 5)
+- `seconds`: max over 5m. CloudWatch us-east-1: `Macro/SearchProcessing OldestPendingSeconds {Environment=prod, Lane=live} Maximum` per minute
+- Value: `$seconds / 86400`; no data keeps the last state, and a missing series keeps its state for a day.
+- Translation: The live lane's oldest pending record in days, at its highest over 5 minutes. CloudWatch's reading has the lane only, not Datadog's `topic`, so it fires as one alert when Datadog's worst topic would.
+
+### `search-indexer-silent`
+
+[PROD] Search indexer reports no live backlog readings · Datadog not deployed · notifies in Datadog
+
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
+
+- Rules: `dd-6a214dfee318-crit` (critical, < 1)
+- `readings`: count over 10m. CloudWatch us-east-1: `Macro/SearchProcessing OldestPendingSeconds {Environment=prod, Lane=live} Maximum` per minute
+- Value: `$readings`; no data fires the critical rule.
+- Translation: Datadog alerts on no data for 10 minutes (its threshold, below 0, never holds); this counts the lane's CloudWatch readings in 10 minutes and fires on none, or when CloudWatch returns no series. Every task publishes a reading for each lane it owns partitions in, so a stopped lane has none.
+
+### `search-email-indexer-silent`
+
+[PROD] Search indexer reports no email backlog readings · Datadog not deployed · notifies in Datadog
+
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
+
+- Rules: `dd-432a2b727f69-crit` (critical, < 1)
+- `readings`: count over 10m. CloudWatch us-east-1: `Macro/SearchProcessing OldestPendingSeconds {Environment=prod, Lane=email} Maximum` per minute
+- Value: `$readings`; no data fires the critical rule.
+- Translation: Datadog alerts on no data for 10 minutes (its threshold, below 0, never holds); this counts the lane's CloudWatch readings in 10 minutes and fires on none, or when CloudWatch returns no series. Every task publishes a reading for each lane it owns partitions in, so a stopped lane has none.
+
+### `search-dropped-events`
+
+[PROD] Search events committed without reaching the index · Datadog not deployed · notifies in Datadog
+
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
+
+- Rules: `dd-edebff8a58f8-crit` (critical, > 0)
+- `events`: instant query. Mimir: `sum by (entity_type) (sum_over_time((((search_index_dropped_events_total{deployment_environment="prod"} + 0) - last_over_time(search_index_dropped_events_total{deployment_environment="prod"}[1h] offset 1m) unless ignoring () ((min_over_time(search_index_dropped_events_total{deployment_environment="prod"}[1m]) < last_over_time(search_index_dropped_events_total{deployment_environment="prod"}[1h] offset 1m)) or resets(search_index_dropped_events_total{deployment_environment="prod"}[1m]) > 0)) or (search_index_dropped_events_total{deployment_environment="prod"} + 0))[15m:1m]))`
+- Value: `$events`.
+- Translation: The counter's events in 15 minutes per `entity_type`. No data until search-processing-service sends its metrics to the cluster: ECS services export their OpenTelemetry metrics only to the task's Datadog agent today (`init_otel_metrics` in `crates/macro_entrypoint`), so no dev or prod series reach the cluster until they send them to the task's telemetry sidecar too; Mimir has them from local stacks only.
+
+### `search-offset-reset`
+
+[PROD] Search indexer reset a Kafka position after an error · Datadog not deployed · notifies in Datadog
+
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
+
+- Rules: `dd-a1bc62cc2ffb-crit` (critical, > 0)
+- `resets`: instant query. Mimir: `sum by (topic) (sum_over_time((((kafka_consumer_offset_resets_total{deployment_environment="prod", job=~"search[-_]processing.*"} + 0) - last_over_time(kafka_consumer_offset_resets_total{deployment_environment="prod", job=~"search[-_]processing.*"}[1h] offset 1m) unless ignoring () ((min_over_time(kafka_consumer_offset_resets_total{deployment_environment="prod", job=~"search[-_]processing.*"}[1m]) < last_over_time(kafka_consumer_offset_resets_total{deployment_environment="prod", job=~"search[-_]processing.*"}[1h] offset 1m)) or resets(kafka_consumer_offset_resets_total{deployment_environment="prod", job=~"search[-_]processing.*"}[1m]) > 0)) or (kafka_consumer_offset_resets_total{deployment_environment="prod", job=~"search[-_]processing.*"} + 0))[10m:1m]))`
+- Value: `$resets`.
+- Translation: The counter's resets in 10 minutes per `topic`, from search-processing-service's consumers (every consumer records it; `job` is the service). No data until search-processing-service sends its metrics to the cluster: ECS services export their OpenTelemetry metrics only to the task's Datadog agent today (`init_otel_metrics` in `crates/macro_entrypoint`), so no dev or prod series reach the cluster until they send them to the task's telemetry sidecar too; Mimir has them from local stacks only.
+
+### `search-failed-bulk-items`
+
+[PROD] Search bulk index writes keep failing items · Datadog not deployed · notifies in Datadog
+
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
+
+- Rules: `dd-a69aa8e6213c-crit` (critical, > 0)
+- `items`: instant query, 7m late. Mimir: `min_over_time((sum by (entity_type, failure) (sum_over_time((((search_index_failed_bulk_items_total{deployment_environment="prod"} + 0) - last_over_time(search_index_failed_bulk_items_total{deployment_environment="prod"}[1h] offset 1m) unless ignoring () ((min_over_time(search_index_failed_bulk_items_total{deployment_environment="prod"}[1m]) < last_over_time(search_index_failed_bulk_items_total{deployment_environment="prod"}[1h] offset 1m)) or resets(search_index_failed_bulk_items_total{deployment_environment="prod"}[1m]) > 0)) or (search_index_failed_bulk_items_total{deployment_environment="prod"} + 0))[5m:1m])))[30m:5m]) and on (entity_type, failure) count_over_time((sum by (entity_type, failure) (sum_over_time((((search_index_failed_bulk_items_total{deployment_environment="prod"} + 0) - last_over_time(search_index_failed_bulk_items_total{deployment_environment="prod"}[1h] offset 1m) unless ignoring () ((min_over_time(search_index_failed_bulk_items_total{deployment_environment="prod"}[1m]) < last_over_time(search_index_failed_bulk_items_total{deployment_environment="prod"}[1h] offset 1m)) or resets(search_index_failed_bulk_items_total{deployment_environment="prod"}[1m]) > 0)) or (search_index_failed_bulk_items_total{deployment_environment="prod"} + 0))[5m:1m])))[30m:5m]) == 6`
+- Value: `$items`.
+- Translation: Failed items per five-minute bucket per `entity_type` and `failure`, at their fewest over the half hour, 7 minutes late as Datadog evaluates it. A bucket without a reading counts as none, as Datadog's `default_zero` does: a group needs all six. No data until search-processing-service sends its metrics to the cluster: ECS services export their OpenTelemetry metrics only to the task's Datadog agent today (`init_otel_metrics` in `crates/macro_entrypoint`), so no dev or prod series reach the cluster until they send them to the task's telemetry sidecar too; Mimir has them from local stacks only.
+
+### `search-probe-late`
+
+[PROD] Search shows changes late end to end · Datadog not deployed · notifies in Datadog
+
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
+
+- Rules: `dd-986c534ffd48-crit` (critical, >= 3)
+- `rounds`: instant query. Mimir: `sum by (entity_type) (sum_over_time((((search_freshness_probe_rounds_total{deployment_environment="prod", operation!="crowded_prefix", outcome="late"} + 0) - last_over_time(search_freshness_probe_rounds_total{deployment_environment="prod", operation!="crowded_prefix", outcome="late"}[1h] offset 1m) unless ignoring () ((min_over_time(search_freshness_probe_rounds_total{deployment_environment="prod", operation!="crowded_prefix", outcome="late"}[1m]) < last_over_time(search_freshness_probe_rounds_total{deployment_environment="prod", operation!="crowded_prefix", outcome="late"}[1h] offset 1m)) or resets(search_freshness_probe_rounds_total{deployment_environment="prod", operation!="crowded_prefix", outcome="late"}[1m]) > 0)) or (search_freshness_probe_rounds_total{deployment_environment="prod", operation!="crowded_prefix", outcome="late"} + 0))[15m:1m]))`
+- Value: `$rounds`.
+- Translation: Late rotation rounds in 15 minutes per `entity_type`. No data until search-freshness-probe sends its metrics to the cluster: ECS services export their OpenTelemetry metrics only to the task's Datadog agent today (`init_otel_metrics` in `crates/macro_entrypoint`), so no dev or prod series reach the cluster until they send them to the task's telemetry sidecar too; Mimir has them from local stacks only. The probe doesn't run in prod yet either (`PROBE_RUNS_IN_PROD` in the Datadog source).
+
+### `search-probe-unseen`
+
+[PROD] Search never showed probe changes · Datadog not deployed · notifies in Datadog
+
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
+
+- Rules: `dd-f35ed92ef040-crit` (critical, >= 2)
+- `rounds`: instant query. Mimir: `sum by (entity_type) (sum_over_time((((search_freshness_probe_rounds_total{deployment_environment="prod", operation!="crowded_prefix", outcome="unseen"} + 0) - last_over_time(search_freshness_probe_rounds_total{deployment_environment="prod", operation!="crowded_prefix", outcome="unseen"}[1h] offset 1m) unless ignoring () ((min_over_time(search_freshness_probe_rounds_total{deployment_environment="prod", operation!="crowded_prefix", outcome="unseen"}[1m]) < last_over_time(search_freshness_probe_rounds_total{deployment_environment="prod", operation!="crowded_prefix", outcome="unseen"}[1h] offset 1m)) or resets(search_freshness_probe_rounds_total{deployment_environment="prod", operation!="crowded_prefix", outcome="unseen"}[1m]) > 0)) or (search_freshness_probe_rounds_total{deployment_environment="prod", operation!="crowded_prefix", outcome="unseen"} + 0))[30m:1m]))`
+- Value: `$rounds`.
+- Translation: Unseen rotation rounds in 30 minutes per `entity_type`. No data until search-freshness-probe sends its metrics to the cluster: ECS services export their OpenTelemetry metrics only to the task's Datadog agent today (`init_otel_metrics` in `crates/macro_entrypoint`), so no dev or prod series reach the cluster until they send them to the task's telemetry sidecar too; Mimir has them from local stacks only. The probe doesn't run in prod yet either (`PROBE_RUNS_IN_PROD` in the Datadog source).
+
+### `search-probe-prefix-unseen`
+
+[PROD] Search content prefix search drops matches · Datadog not deployed · notifies in Datadog
+
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
+
+- Rules: `dd-a7680b413536-crit` (critical, >= 2)
+- `rounds`: instant query. Mimir: `sum by (entity_type) (sum_over_time((((search_freshness_probe_rounds_total{deployment_environment="prod", operation="crowded_prefix", outcome="unseen"} + 0) - last_over_time(search_freshness_probe_rounds_total{deployment_environment="prod", operation="crowded_prefix", outcome="unseen"}[1h] offset 1m) unless ignoring () ((min_over_time(search_freshness_probe_rounds_total{deployment_environment="prod", operation="crowded_prefix", outcome="unseen"}[1m]) < last_over_time(search_freshness_probe_rounds_total{deployment_environment="prod", operation="crowded_prefix", outcome="unseen"}[1h] offset 1m)) or resets(search_freshness_probe_rounds_total{deployment_environment="prod", operation="crowded_prefix", outcome="unseen"}[1m]) > 0)) or (search_freshness_probe_rounds_total{deployment_environment="prod", operation="crowded_prefix", outcome="unseen"} + 0))[30m:1m]))`
+- Value: `$rounds`.
+- Translation: Unseen crowded-prefix rounds in 30 minutes per `entity_type`. No data until search-freshness-probe sends its metrics to the cluster: ECS services export their OpenTelemetry metrics only to the task's Datadog agent today (`init_otel_metrics` in `crates/macro_entrypoint`), so no dev or prod series reach the cluster until they send them to the task's telemetry sidecar too; Mimir has them from local stacks only. The probe doesn't run in prod yet either (`PROBE_RUNS_IN_PROD` in the Datadog source).
+
+### `search-probe-failing`
+
+[PROD] Search freshness probe cannot write or search · Datadog not deployed · notifies in Datadog
+
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
+
+- Rules: `dd-a78334e624b4-crit` (critical, > 0.5)
+- `share`: instant query. Mimir: `sum by (entity_type, operation) (sum_over_time((((search_freshness_probe_rounds_total{deployment_environment="prod", outcome!~"seen|late|unseen|fixture_missing"} + 0) - last_over_time(search_freshness_probe_rounds_total{deployment_environment="prod", outcome!~"seen|late|unseen|fixture_missing"}[1h] offset 1m) unless ignoring () ((min_over_time(search_freshness_probe_rounds_total{deployment_environment="prod", outcome!~"seen|late|unseen|fixture_missing"}[1m]) < last_over_time(search_freshness_probe_rounds_total{deployment_environment="prod", outcome!~"seen|late|unseen|fixture_missing"}[1h] offset 1m)) or resets(search_freshness_probe_rounds_total{deployment_environment="prod", outcome!~"seen|late|unseen|fixture_missing"}[1m]) > 0)) or (search_freshness_probe_rounds_total{deployment_environment="prod", outcome!~"seen|late|unseen|fixture_missing"} + 0))[15m:1m])) / sum by (entity_type, operation) (sum_over_time((((search_freshness_probe_rounds_total{deployment_environment="prod", outcome!="fixture_missing"} + 0) - last_over_time(search_freshness_probe_rounds_total{deployment_environment="prod", outcome!="fixture_missing"}[1h] offset 1m) unless ignoring () ((min_over_time(search_freshness_probe_rounds_total{deployment_environment="prod", outcome!="fixture_missing"}[1m]) < last_over_time(search_freshness_probe_rounds_total{deployment_environment="prod", outcome!="fixture_missing"}[1h] offset 1m)) or resets(search_freshness_probe_rounds_total{deployment_environment="prod", outcome!="fixture_missing"}[1m]) > 0)) or (search_freshness_probe_rounds_total{deployment_environment="prod", outcome!="fixture_missing"} + 0))[15m:1m]))`
+- Value: `$share`.
+- Translation: Failed rounds' share of the probed ones in 15 minutes per `entity_type` and `operation`. No data until search-freshness-probe sends its metrics to the cluster: ECS services export their OpenTelemetry metrics only to the task's Datadog agent today (`init_otel_metrics` in `crates/macro_entrypoint`), so no dev or prod series reach the cluster until they send them to the task's telemetry sidecar too; Mimir has them from local stacks only. The probe doesn't run in prod yet either (`PROBE_RUNS_IN_PROD` in the Datadog source).
+
+## `monitors/storage-pool.ts`
+
+Rule group `Datadog storage-pool` (every 1m).
+
+### `storage-pool-wait`
+
+[PROD] cloud-storage-service database pool waits long · Datadog not deployed · notifies in Datadog
+
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
+
+- Rules: `dd-8549e8045d2b-crit` (critical, > 5), `dd-8549e8045d2b-warn` (warning, > 0.5)
+- `seconds`: instant query. Mimir: `sum_over_time(((histogram_quantile(1, sum by (le, db_client_connection_pool_name) (((db_client_connection_wait_time_seconds_bucket{deployment_environment="prod", job="cloud-storage-service"} + 0) - last_over_time(db_client_connection_wait_time_seconds_bucket{deployment_environment="prod", job="cloud-storage-service"}[1h] offset 1m) unless ignoring (le) ((min_over_time(db_client_connection_wait_time_seconds_bucket{deployment_environment="prod", job="cloud-storage-service"}[1m]) < last_over_time(db_client_connection_wait_time_seconds_bucket{deployment_environment="prod", job="cloud-storage-service"}[1h] offset 1m)) or resets(db_client_connection_wait_time_seconds_bucket{deployment_environment="prod", job="cloud-storage-service"}[1m]) > 0 or (min_over_time(db_client_connection_wait_time_seconds_count{deployment_environment="prod", job="cloud-storage-service"}[1m]) < last_over_time(db_client_connection_wait_time_seconds_count{deployment_environment="prod", job="cloud-storage-service"}[1h] offset 1m)) or resets(db_client_connection_wait_time_seconds_count{deployment_environment="prod", job="cloud-storage-service"}[1m]) > 0)) or (db_client_connection_wait_time_seconds_bucket{deployment_environment="prod", job="cloud-storage-service"} + 0))) >= 0) or (sum by (db_client_connection_pool_name) (((db_client_connection_wait_time_seconds_count{deployment_environment="prod", job="cloud-storage-service"} + 0) - last_over_time(db_client_connection_wait_time_seconds_count{deployment_environment="prod", job="cloud-storage-service"}[1h] offset 1m) unless ignoring (le) ((min_over_time(db_client_connection_wait_time_seconds_bucket{deployment_environment="prod", job="cloud-storage-service"}[1m]) < last_over_time(db_client_connection_wait_time_seconds_bucket{deployment_environment="prod", job="cloud-storage-service"}[1h] offset 1m)) or resets(db_client_connection_wait_time_seconds_bucket{deployment_environment="prod", job="cloud-storage-service"}[1m]) > 0 or (min_over_time(db_client_connection_wait_time_seconds_count{deployment_environment="prod", job="cloud-storage-service"}[1m]) < last_over_time(db_client_connection_wait_time_seconds_count{deployment_environment="prod", job="cloud-storage-service"}[1h] offset 1m)) or resets(db_client_connection_wait_time_seconds_count{deployment_environment="prod", job="cloud-storage-service"}[1m]) > 0)) or (db_client_connection_wait_time_seconds_count{deployment_environment="prod", job="cloud-storage-service"} + 0)) * 0))[10m:1m]) / 10`
+- Value: `$seconds`.
+- Translation: Each minute's longest wait for a database connection per pool, in seconds, averaged over 10 minutes with a minute without a wait as 0. The histogram has buckets, not Datadog's exact maximum, so a minute's longest wait reads as the top of its bucket (0.6 s reads as 1 s): both thresholds are bucket bounds, so a minute is above one exactly when Datadog's is, but the average comes out higher and can fire sooner. No data until cloud-storage-service sends its metrics to the cluster: ECS services export their OpenTelemetry metrics only to the task's Datadog agent today (`init_otel_metrics` in `crates/macro_entrypoint`), so no dev or prod series reach the cluster until they send them to the task's telemetry sidecar too; Mimir has them from local stacks only.
+
 ## `monitors/macrodb.ts`
 
-Rule group `Datadog macrodb every 5m` (every 5m).
+Rule groups `Datadog macrodb every 5m` (every 5m), `Datadog macrodb` (every 1m).
 
 ### `macrodb-free-storage-forecast`
 
@@ -1292,6 +1930,17 @@ Already a Grafana rule: `macrodb-free-storage-crit`, `macrodb-free-storage-warn`
 [PROD] macro-db-prod connections blocked on locks · Datadog [23404623](https://us5.datadoghq.com/monitors/23404623) · pages in Datadog
 
 Not ported. Datadog Database Monitoring's blocked connections have no Grafana source yet. The Postgres collector (`nixos/database-collector/`) reads only the dev databases, and its exporter has no series for backends waiting on a lock (`pg_stat_activity_count` has no wait event). Porting needs a collector on macro-db-prod and its replica with a query counting `wait_event_type = 'Lock'` per instance.
+
+### `macrodb-long-transactions`
+
+[PROD] macro-db-prod long-running transaction · Datadog [23404621](https://us5.datadoghq.com/monitors/23404621) · notifies in Datadog
+
+Comparison: Nothing to compare yet: no prod series. Datadog has no series for dev; on macro-db-dev the same reading passed the 300 s warning twice in the week to 2026-11-30 (480 s at 11-23 22:16 and 858 s at 11-24 02:11 UTC) and never the 1500 s critical.
+
+- Rules: `dd-298f1b7625a8-crit` (critical, > 1500), `dd-298f1b7625a8-warn` (warning, > 300)
+- `seconds`: instant query. Mimir: `min_over_time(max by (db_instance) (pg_stat_activity_max_tx_duration{db_instance=~"macro-db-prod.*"})[5m:1m])`
+- Value: `$seconds`; no data keeps the last state, and a missing series keeps its state for a day.
+- Translation: The oldest open transaction per instance, in seconds, from the Postgres collector's `pg_stat_activity_max_tx_duration` (`now() - xact_start` over every backend, as Datadog's `xact_start_age`), its lowest one-minute reading in 5 minutes. Datadog's `host:macro-db-prod*` is the primary and its read replica. The collector (`nixos/database-collector/`) reads only the dev databases today, so no data until it reads macro-db-prod and its replica.
 
 ## `monitors/dynamodb.ts`
 

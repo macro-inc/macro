@@ -25,7 +25,9 @@
 #   Datadog's recovery window: a second value, which must also be back past
 #   `critical` before a firing rule resolves. `known` is 1 when Datadog would
 #   judge the window and 0 when it would skip it (its `requireFullWindow`):
-#   while it is 0 the rule keeps its state.
+#   while it is 0 the rule keeps its state. `resolve` holds Datadog's recovery
+#   thresholds (`criticalRecovery`, `warningRecovery`) per severity: a firing
+#   rule resolves only once the value is no longer past its severity's.
 # - Already a Grafana rule: `status = "in-grafana"`, the `grafanaRules` uids
 #   and the `reason` (where the rule lives and how it differs).
 # - Not ported: `status = "not-ported"` and the `reason`.
@@ -48,36 +50,77 @@ let
     };
     # Datadog's quoted phrases (`"<phrase>"`, any of them) as the body of a
     # LogQL line filter regex: case-insensitive whole words in sequence, with
-    # any run of separators between them. A lone dot between word characters
-    # stays inside a word, as Datadog documents for its tokenizer, so
-    # `stripe.audit` is one word and `stripe audit` doesn't match it. This
-    # approximates Datadog's tokenizer for the separators the phrases and
-    # their log lines have; it isn't the tokenizer.
+    # any run of separators between them. Datadog's tokenizer keeps a lone
+    # dot inside a word between two letters or two digits (`stripe.audit`,
+    # `192.168.1.1`) and splits a word at any other (`5.stripe` is `5` and
+    # `stripe`). This approximates the tokenizer for the separators the
+    # phrases and their log lines have; it isn't the tokenizer.
     words =
       phrases:
       let
         word = "a-z0-9_";
-        strings = builtins.filter (part: builtins.isString part && part != "");
-        # A run of separators other than a lone dot.
-        between = "(?:[^${word}.]|[^${word}]{2,})";
-        # The start of the line, a separator other than a dot, or a dot after
-        # one; the end likewise.
-        before = ''(?:^|[^${word}.]|(?:^|[^${word}])\\.)'';
-        after = ''(?:$|[^${word}.]|\\.(?:$|[^${word}]))'';
-        # A phrase's words, each lone dot between word characters kept as
-        # a literal dot.
+        # The characters a lone dot joins to a neighbour of the same kind.
+        kind =
+          char:
+          if builtins.match "[A-Za-z]" char != null then
+            "a-z"
+          else if builtins.match "[0-9]" char != null then
+            "0-9"
+          else
+            null;
+        firstKind = text: kind (builtins.substring 0 1 text);
+        lastKind = text: kind (builtins.substring (builtins.stringLength text - 1) 1 text);
+        joins = left: right: lastKind left != null && lastKind left == firstKind right;
+        # A run of word characters and dots as Datadog's words.
         wordsOf =
-          text:
-          strings (
-            map (piece: builtins.concatStringsSep ''\\.'' (strings (builtins.split "\\." piece))) (
-              builtins.concatMap (run: strings (builtins.split "\\.\\.+" run)) (
-                strings (builtins.split "[^A-Za-z0-9_.]+" text)
-              )
+          run:
+          (builtins.foldl'
+            (
+              acc: part:
+              if builtins.isList part then
+                acc // { dots = builtins.head part; }
+              else if part == "" then
+                acc
+              else if acc.words != [ ] && acc.dots == "." && joins (lib.last acc.words) part then
+                {
+                  words = lib.init acc.words ++ [ "${lib.last acc.words}.${part}" ];
+                  dots = null;
+                }
+              else
+                {
+                  words = acc.words ++ [ part ];
+                  dots = null;
+                }
             )
-          );
-        phrase = text: builtins.concatStringsSep between (wordsOf text);
+            {
+              words = [ ];
+              dots = null;
+            }
+            (builtins.split "(\\.+)" run)
+          ).words;
+        escape = builtins.replaceStrings [ "." ] [ ''\\.'' ];
+        # The start of the line, a separator other than a dot, or a dot not
+        # after a character of the word's first kind; the end likewise.
+        before =
+          edge: if edge == null then "(?:^|[^${word}])" else ''(?:^|[^${word}.]|(?:^|[^${edge}])\\.)'';
+        after =
+          edge: if edge == null then "(?:$|[^${word}])" else ''(?:$|[^${word}.]|\\.(?:$|[^${edge}]))'';
+        # Separators between two words: any run, but a lone dot only where it
+        # doesn't join them.
+        between = left: right: if joins left right then "(?:[^${word}.]|[^${word}]{2,})" else "[^${word}]+";
+        phrase =
+          text:
+          let
+            words = builtins.concatMap wordsOf (
+              builtins.filter (part: builtins.isString part && part != "") (builtins.split "[^A-Za-z0-9_.]+" text)
+            );
+            joined = lib.concatImapStringsSep "" (
+              i: w: (if i == 1 then "" else between (builtins.elemAt words (i - 2)) w) + escape w
+            ) words;
+          in
+          "${before (firstKind (builtins.head words))}${joined}${after (lastKind (lib.last words))}";
       in
-      "(?i)${before}(?:${builtins.concatStringsSep "|" (map phrase phrases)})${after}";
+      "(?i)(?:${builtins.concatStringsSep "|" (map phrase phrases)})";
     prometheus = expr: {
       datasourceUid = "prometheus";
       model = {
@@ -89,6 +132,36 @@ let
       };
       text = "Mimir: `${expr}`";
     };
+    # The events a cumulative counter recorded in the minute to each
+    # evaluation, exactly, per series. It is the reading less the series'
+    # last reading before the minute, up to an hour back, so a series that
+    # resumes after a gap counts nothing for the gap. It is the whole reading
+    # for a series without one before (a task's first events create it) or
+    # one that went down in the minute, from the reading before or between
+    # two samples: its task restarted from 0. The services export every
+    # minute, so a minute usually has one reading per series; when it has
+    # two (an export that drifts) and the task restarts between them, the
+    # events in the reading before the fall are lost, as are those between
+    # the last reading and the restart. A restart goes
+    # unseen when the first reading after it is already above the last one
+    # before. Not `increase()`, which extrapolates to its range and drops the
+    # events up to a series' first reading. `restarts`
+    # lists the counters whose fall means the series restarted, and
+    # `ignoring` the labels that tell them apart (a histogram's buckets and
+    # count restart together).
+    counterMinute =
+      {
+        selector,
+        restarts ? [ selector ],
+        ignoring ? [ ],
+      }:
+      let
+        before = counter: "last_over_time(${counter}[1h] offset 1m)";
+        fell = counter: "(min_over_time(${counter}[1m]) < ${before counter}) or resets(${counter}[1m]) > 0";
+        restarted = builtins.concatStringsSep " or " (map fell restarts);
+      in
+      # `+ 0` drops the metric name, so every minute has the same series.
+      "(((${selector} + 0) - ${before selector} unless ignoring (${builtins.concatStringsSep ", " ignoring}) (${restarted})) or (${selector} + 0))";
     # A metric by its dimensions: several values for one dimension give a
     # series per value, labelled with it.
     cloudwatch =
@@ -264,31 +337,55 @@ let
       known = "$points >= 2";
     };
 
-  files = map (file: import file { inherit lib q linearForecast; }) [
-    ./computers.nix
-    ./stripe-inbox.nix
-    ./harness-presence.nix
-    ./whatsapp-session.nix
-    ./notification-retention.nix
-    ./calls.nix
-    ./oauth.nix
-    ./ai-editing.nix
-    ./logs.nix
-    ./rds.nix
-    ./ses.nix
-    ./cache.nix
-    ./graphql-soup.nix
-    ./load-balancer.nix
-    ./compute.nix
-    ./rum.nix
-    ./ai-providers.nix
-    ./firecracker.nix
-    ./macrodb.nix
-    ./dynamodb.nix
-    ./opensearch.nix
-    ./redis.nix
-    ./queues.nix
-  ];
+  # Why a rule on a Rust service's own OpenTelemetry metrics has no data yet.
+  appMetrics = "ECS services export their OpenTelemetry metrics only to the task's Datadog agent today (`init_otel_metrics` in `crates/macro_entrypoint`), so no dev or prod series reach the cluster until they send them to the task's telemetry sidecar too; Mimir has them from local stacks only.";
+
+  files =
+    map
+      (
+        file:
+        import file {
+          inherit
+            lib
+            q
+            linearForecast
+            appMetrics
+            ;
+        }
+      )
+      [
+        ./computers.nix
+        ./stripe-inbox.nix
+        ./harness-presence.nix
+        ./whatsapp-session.nix
+        ./notification-retention.nix
+        ./calls.nix
+        ./oauth.nix
+        ./ai-editing.nix
+        ./logs.nix
+        ./rds.nix
+        ./ses.nix
+        ./cache.nix
+        ./graphql-soup.nix
+        ./load-balancer.nix
+        ./compute.nix
+        ./rum.nix
+        ./ai-providers.nix
+        ./agent-sessions.nix
+        ./computer-capacity.nix
+        ./firecracker.nix
+        ./harness-runtimes.nix
+        ./outlook-sync.nix
+        ./regressions.nix
+        ./routine-suggestions.nix
+        ./search-freshness.nix
+        ./storage-pool.nix
+        ./macrodb.nix
+        ./dynamodb.nix
+        ./opensearch.nix
+        ./redis.nix
+        ./queues.nix
+      ];
 
   ported = monitor: (monitor.status or "ported") == "ported";
 
@@ -355,6 +452,10 @@ let
     else
       "is_number($B) && $B ${cmp} ${builtins.toJSON monitor.warning} && $B ${negate.${cmp}} ${builtins.toJSON monitor.critical}";
 
+  # The monitor with a severity's threshold moved to its recovery threshold.
+  # The warning band keeps critical as its upper edge.
+  resolving = monitor: severity: monitor // { ${severity} = monitor.resolve.${severity}; };
+
   threshold =
     monitor: severity:
     "${monitor.comparator} ${
@@ -409,13 +510,52 @@ let
       # NaN (a forecast's line through one point) is never past a threshold,
       # since math on NaN is NaN, which Grafana would read as firing.
       fired =
-        if monitor ? recovery then "${past "$B"} + ${past "$R"}" else "2 * (${condition monitor severity})";
+        if monitor ? recovery then
+          "${past "$B"} + ${past "$R"}"
+        else if monitor ? resolve then
+          "(${condition monitor severity}) + (${condition (resolving monitor severity) severity})"
+        else
+          "2 * (${condition monitor severity})";
       held =
         if monitor ? known then "(${monitor.known}) * (${fired}) + 1 - (${monitor.known})" else fired;
+      # An option the builder doesn't read would otherwise drop silently.
+      unknown = builtins.attrNames (
+        removeAttrs monitor [
+          "monitor"
+          "datadogId"
+          "route"
+          "name"
+          "environment"
+          "service"
+          "inputs"
+          "value"
+          "comparator"
+          "critical"
+          "warning"
+          "window"
+          "delay"
+          "translation"
+          "comparison"
+          "part"
+          "interval"
+          "tagLabels"
+          "noData"
+          "recovery"
+          "known"
+          "resolve"
+          "status"
+        ]
+      );
     in
+    assert lib.assertMsg (
+      unknown == [ ]
+    ) "${monitor.monitor}: the builder has no option ${lib.concatStringsSep ", " unknown}";
     assert lib.assertMsg (
       !(monitor ? recovery && monitor ? warning)
     ) "${monitor.monitor}: a recovery value takes a critical threshold only";
+    assert lib.assertMsg (
+      !(monitor ? recovery && monitor ? resolve)
+    ) "${monitor.monitor}: a recovery value and recovery thresholds don't combine";
     assert lib.assertMsg (
       !(monitor ? known) || keepLast
     ) "${monitor.monitor}: `known` needs `noData = \"KeepLast\"`";
@@ -429,13 +569,16 @@ let
       # health shows in Grafana, and the comparison with Datadog catches it.
       execErrState = "KeepLast";
       isPaused = false;
-      labels = {
+      # A rule label overrides the series label of the same name, and
+      # Grafana tells alert instances apart by their merged labels, so a
+      # label the series carry (a `tagLabels` value) is left to them.
+      labels = removeAttrs {
         shadow = "datadog";
         datadog_monitor = monitor.monitor;
         datadog_route = monitor.route;
         inherit severity;
         inherit (monitor) environment service;
-      };
+      } (lib.attrValues (monitor.tagLabels or { }));
       annotations = {
         # A tag is the label of the same name unless `tagLabels` names the
         # series label it became (`Series`, `DBInstanceIdentifier`).
@@ -506,7 +649,7 @@ let
           })
         ]
         ++ (
-          if monitor ? recovery || monitor ? known then
+          if monitor ? recovery || monitor ? known || monitor ? resolve then
             lib.optional (monitor ? recovery) (
               expression "R" {
                 type = "math";
@@ -516,7 +659,9 @@ let
             ++ [
               # With a recovery value: 2 while both values are past the
               # threshold, 0 once both are back, so the rule resolves only
-              # then, as Datadog's recovery window does. While `known` is 0,
+              # then, as Datadog's recovery window does. With recovery
+              # thresholds: 2 past the threshold, 1 between it and its
+              # recovery threshold, 0 back past both. While `known` is 0,
               # 1 whatever the values.
               (expression "D" {
                 type = "math";

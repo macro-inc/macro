@@ -94,6 +94,13 @@ let
             "; it fires only while `${entry.recovery}` is past the threshold too (no value there keeps the state), and once firing it resolves only when both are back"
         }${
           lib.optionalString (entry ? known) "; while `${entry.known}` is false the rule keeps its state"
+        }${
+          lib.optionalString (entry ? resolve)
+            "; once firing, a rule resolves only when the value is no longer ${
+              lib.concatMapStringsSep ", or for warning " (
+                severity: "${entry.comparator} ${builtins.toJSON entry.resolve.${severity}}"
+              ) (datadog.severities entry)
+            }, Datadog's recovery threshold"
         }."
         "- Translation: ${entry.translation}"
       ]
@@ -181,7 +188,8 @@ in
   How a rule reads: each input is queried over its window, ending its delay
   before now (Datadog's evaluation delay), and reduced to one value per
   series; the value is computed from them, and the rule fires when it passes
-  the threshold. Warning and critical are exclusive bands. No datapoints
+  the threshold. Warning and critical are exclusive bands, except where a
+  translation says the warning can fire while a critical holds. No datapoints
   never fires and resolves a firing rule, unless noted. Grafana ends a
   CloudWatch query on the next whole minute, so each CloudWatch input starts
   a minute later than its window says, to read exactly that window. Rule state history is in Loki,
