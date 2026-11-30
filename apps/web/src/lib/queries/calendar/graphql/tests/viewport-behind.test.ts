@@ -69,7 +69,7 @@ describe('readCalendarViewport after the server showed newer data', () => {
     });
     expect(direct).toHaveBeenCalledOnce();
     expect(span.attributes).toMatchObject({
-      'calendar.read.source': 'rest',
+      'calendar.read.source': 'direct',
       'calendar.read.fallback_reason': 'behind',
       'calendar.read.catch_up': 'behind',
     });

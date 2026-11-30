@@ -19,7 +19,7 @@ export const AVAILABILITY_CALENDAR_MUTATION_KEY = [
 ] as const;
 
 /**
- * Cache-backed reads nest under the REST keys, so invalidations and the
+ * Cache-backed reads nest under the keys of reads without the cache, so invalidations and the
  * optimistic patches applied to `occurrences._def` reach both.
  */
 export const calendarKeys = createQueryKeys('calendar', {

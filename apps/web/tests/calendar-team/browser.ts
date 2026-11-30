@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
-import { chromium, expect } from '@playwright/test';
+import { chromium, expect, type Request } from '@playwright/test';
+import {
+  calendarOccurrencesAnswer,
+  isCalendarOccurrencesRead,
+} from '../../src/features/calendar/browser-test/graphql-occurrences';
 import { bootstrapResponses } from '../native/fixtures/bootstrap';
 import { USER_ID } from '../native/fixtures/mail';
 
@@ -103,6 +107,11 @@ const bobOutOfOffice = {
   ownerId: BOB,
   time: { kind: 'allDay', startDate: fixtureDate, endDate: nextDate },
 };
+// A calendar without the local cache reads its own occurrences over GraphQL;
+// the first sync still reads the REST listing.
+const isOwnOccurrencesRead = (path: string, request: Request) =>
+  path === '/dss/items/soup/graphql' && isCalendarOccurrencesRead(request);
+
 await page.route('**/*', async (route) => {
   const request = route.request();
   const url = new URL(request.url());
@@ -218,6 +227,8 @@ await page.route('**/*', async (route) => {
     if (body.title) ownPoint.event.title = body.title;
     return respond(ownPoint.event);
   }
+  if (isOwnOccurrencesRead(path, request))
+    return respond(calendarOccurrencesAnswer([ownPoint]));
   if (path === '/dss/calendar-events')
     return respond({
       items: [ownPoint],

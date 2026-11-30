@@ -110,7 +110,7 @@ describe('readCalendarViewport', () => {
     });
     expect(direct).toHaveBeenCalledWith(week, expect.any(AbortSignal));
     expect(span.attributes).toMatchObject({
-      'calendar.read.source': 'rest',
+      'calendar.read.source': 'direct',
       'calendar.read.fallback_reason': 'cache-error',
       'calendar.read.cache_error': 'owner-handoff-blocked',
       'cache_read.source': 'cache-error',

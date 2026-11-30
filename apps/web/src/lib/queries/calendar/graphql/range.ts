@@ -427,9 +427,9 @@ interface NotReady<T> {
 export type CalendarRangeRead =
   | { kind: 'range'; data: CalendarOccurrencesData }
   /**
-   * The cache may be older than what REST already showed or than a change it
-   * was told of. `older` is what it holds for a covered week, for when REST
-   * cannot answer either.
+   * The cache may be older than what the server already showed or than a
+   * change it was told of. `older` is what it holds for a covered week, for
+   * when the server cannot answer either.
    */
   | { kind: 'behind'; older?: CalendarOccurrencesData }
   | { kind: 'unsupported' }
@@ -441,7 +441,8 @@ type CalendarRangeAnswer = Extract<CalendarRangeCacheResult, { kind: 'range' }>;
 
 /**
  * A read brought as far forward as the cache can come: the range to answer
- * with, or `behind` with the newest range read, for when REST fails too.
+ * with, or `behind` with the newest range read, for when the direct read
+ * fails too.
  */
 type BroughtForward =
   | { kind: 'current'; range: CalendarRangeCacheResult }
@@ -544,12 +545,12 @@ async function catchUpBeforeAnswering(
 /**
  * Answers a viewport from the cache, fetching only spans never fetched and,
  * once per key, viewports whose cached occurrences cannot be read. When the
- * cache may be older than a REST answer already on screen or a change it was
+ * cache may be older than a direct answer already on screen or a change it was
  * told of, `sync` brings it forward first; a cache it cannot bring forward
  * answers `behind`. A week a pending write shaped answers from the cache
- * without catching up: REST cannot show the write, and its settle refreshes
- * the week. Read again, a week the write no longer shapes catches up as any
- * other does.
+ * without catching up: the server cannot show the write, and its settle
+ * refreshes the week. Read again, a week the write no longer shapes catches up
+ * as any other does.
  */
 export async function readCalendarRange(
   host: RangeHost,
@@ -698,9 +699,9 @@ async function readPendingWriteAgain(
 }
 
 /**
- * A read REST answers first, so it fetches nothing: a covered week keeps what
- * the cache holds in case REST fails, and a week with gaps keeps nothing. Once
- * `signal` aborts it selects no further page of that week.
+ * A read the server answers first, so it fetches nothing: a covered week keeps
+ * what the cache holds in case the server read fails, and a week with gaps
+ * keeps nothing. Once `signal` aborts it selects no further page of that week.
  */
 async function olderRange(
   host: Pick<CacheHost, 'readRecordsByKeys'>,

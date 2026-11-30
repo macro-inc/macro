@@ -1,10 +1,10 @@
 import type { CacheHost } from '@graphql-cache/index';
+import type { CalendarRangeInput } from '@service-storage/graphql/generated/graphql';
 import {
   onlineManager,
   QueryClient,
   QueryClientProvider,
 } from '@tanstack/solid-query';
-import { ok } from 'neverthrow';
 import { type Accessor, batch, createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,7 +13,10 @@ import {
   CalendarSyncController,
   setActiveCalendarSyncController,
 } from '../graphql/sync-controller';
-import { graphqlOccurrence } from '../graphql/tests/fixtures';
+import {
+  graphqlOccurrence,
+  graphqlOccurrencePage,
+} from '../graphql/tests/fixtures';
 import { useCalendarCache } from '../graphql/use-calendar-cache';
 import { calendarKeys } from '../keys';
 import { useCalendarOccurrencesQuery } from '../occurrences';
@@ -28,7 +31,7 @@ import {
 } from './handoff.test-helpers';
 
 const mocks = vi.hoisted(() => ({
-  listOccurrences: vi.fn(),
+  directPage: vi.fn(),
   listCalendars: vi.fn(),
   graphqlQuery: vi.fn(),
   deleteCalendarEvent: vi.fn(),
@@ -46,29 +49,19 @@ vi.mock('../graphql/flag', () => ({
   answeringGraphqlCalendarHost: () => undefined,
   markCalendarCacheUnsupported: vi.fn(),
 }));
-vi.mock('@service-storage/client', () => ({
-  storageServiceClient: { listCalendarOccurrences: mocks.listOccurrences },
-}));
-vi.mock('@service-email/client', () => ({
-  emailClient: {
-    listCalendars: mocks.listCalendars,
-    deleteCalendarEvent: mocks.deleteCalendarEvent,
-  },
-}));
-vi.mock('@service-storage/graphql-soup', () => ({
-  getGraphqlSoupClient: () => ({ query: mocks.graphqlQuery }),
-  subscribeGraphqlSoupReconnected: () => () => {},
-}));
-// For the mounted sync hook: no backfill, no create settlements, and a
-// server whose sync status reads ready.
-vi.mock('@core/cross-tab/tab-leader', () => ({
-  createTabLeaderSignal: () => () => false,
-}));
-vi.mock('../graphql/mutations', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../graphql/mutations')>()),
-  trackCalendarCreateSettlements: () => () => {},
-}));
-vi.mock('../graphql/network', () => ({
+vi.mock('../graphql/network', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../graphql/network')>()),
+  fetchUncached: async (
+    _document: unknown,
+    variables: { input: CalendarRangeInput },
+    signal?: AbortSignal
+  ) => ({
+    user: {
+      id: 'user-1',
+      calendarOccurrences: await mocks.directPage(variables.input, signal),
+    },
+  }),
+  // For the mounted sync hook: a server whose sync status reads ready.
   fetchCached: async () => ({
     user: {
       calendarOccurrences: {
@@ -80,6 +73,24 @@ vi.mock('../graphql/network', () => ({
       },
     },
   }),
+}));
+vi.mock('@service-email/client', () => ({
+  emailClient: {
+    listCalendars: mocks.listCalendars,
+    deleteCalendarEvent: mocks.deleteCalendarEvent,
+  },
+}));
+vi.mock('@service-storage/graphql-soup', () => ({
+  getGraphqlSoupClient: () => ({ query: mocks.graphqlQuery }),
+  subscribeGraphqlSoupReconnected: () => () => {},
+}));
+// For the mounted sync hook: no backfill and no create settlements.
+vi.mock('@core/cross-tab/tab-leader', () => ({
+  createTabLeaderSignal: () => () => false,
+}));
+vi.mock('../graphql/mutations', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../graphql/mutations')>()),
+  trackCalendarCreateSettlements: () => () => {},
 }));
 vi.mock('../../client', () => ({
   get queryClient() {
@@ -128,7 +139,7 @@ describe('a replaced cache host', () => {
     const fresh = makeHost();
     const [host, setHost] = createSignal<CacheHost | undefined>(starting);
     cacheHost = host;
-    mocks.listOccurrences.mockRejectedValue(new Error('offline'));
+    mocks.directPage.mockRejectedValue(new Error('offline'));
     onlineManager.setOnline(false);
     try {
       const query = renderHook(() =>
@@ -328,8 +339,8 @@ describe('a replaced cache host', () => {
     cacheHost = host;
     const keys = calendarKeys.occurrences('user-1', range);
     client.setQueryData(keys._ctx.graphql.queryKey, initialData);
-    mocks.listOccurrences.mockResolvedValue(
-      ok({ ...updatedData, hasMore: false, nextCursor: null })
+    mocks.directPage.mockResolvedValue(
+      graphqlOccurrencePage([updatedOccurrence])
     );
     try {
       const query = renderHook(() =>
@@ -375,8 +386,8 @@ describe('a replaced cache host', () => {
       const before = client.getQueriesData<typeof initialData>({
         queryKey: calendarKeys.occurrences._def,
       });
-      mocks.listOccurrences.mockResolvedValue(
-        ok({ ...updatedData, hasMore: false, nextCursor: null })
+      mocks.directPage.mockResolvedValue(
+        graphqlOccurrencePage([updatedOccurrence])
       );
       try {
         const query = renderHook(() =>
@@ -421,8 +432,8 @@ describe('a replaced cache host', () => {
     const fresh = makeHost();
     const [host, setHost] = createSignal<CacheHost | undefined>(undefined);
     cacheHost = host;
-    mocks.listOccurrences.mockResolvedValue(
-      ok({ ...initialData, hasMore: false, nextCursor: null })
+    mocks.directPage.mockResolvedValue(
+      graphqlOccurrencePage([graphqlOccurrence()])
     );
     try {
       const query = renderHook(() =>
@@ -435,14 +446,14 @@ describe('a replaced cache host', () => {
       failed.calendarRange.mockRejectedValueOnce(
         new Error('cache unavailable')
       );
-      mocks.listOccurrences.mockRejectedValueOnce(new Error('offline'));
+      mocks.directPage.mockRejectedValueOnce(new Error('offline'));
       setHost(failed.host);
       await vi.advanceTimersByTimeAsync(1);
       expect(query.isError).toBe(true);
 
       setHost(undefined);
-      mocks.listOccurrences.mockResolvedValue(
-        ok({ ...updatedData, hasMore: false, nextCursor: null })
+      mocks.directPage.mockResolvedValue(
+        graphqlOccurrencePage([updatedOccurrence])
       );
       await query.refetch();
       await vi.advanceTimersByTimeAsync(1);
@@ -471,8 +482,8 @@ describe('a replaced cache host', () => {
     } as unknown as CalendarSyncController);
     const keys = calendarKeys.occurrences('user-1', range);
     client.setQueryData(keys._ctx.graphql.queryKey, initialData);
-    mocks.listOccurrences.mockResolvedValue(
-      ok({ ...updatedData, hasMore: false, nextCursor: null })
+    mocks.directPage.mockResolvedValue(
+      graphqlOccurrencePage([updatedOccurrence])
     );
     try {
       const query = renderHook(() =>
@@ -492,7 +503,7 @@ describe('a replaced cache host', () => {
       await vi.advanceTimersByTimeAsync(1);
 
       expect({
-        requests: mocks.listOccurrences.mock.calls.length,
+        requests: mocks.directPage.mock.calls.length,
         title: query.data?.items[0]?.event.title,
       }).toEqual({ requests: 1, title: 'Updated' });
     } finally {
@@ -508,8 +519,8 @@ describe('a replaced cache host', () => {
     cacheHost = host;
     const keys = calendarKeys.occurrences('user-1', range);
     client.setQueryData(keys._ctx.graphql.queryKey, initialData);
-    mocks.listOccurrences.mockResolvedValue(
-      ok({ ...updatedData, hasMore: false, nextCursor: null })
+    mocks.directPage.mockResolvedValue(
+      graphqlOccurrencePage([updatedOccurrence])
     );
     const mount = () =>
       renderHook(() =>
@@ -551,8 +562,8 @@ describe('a replaced cache host', () => {
     // An older cache answer for the next week, from before this page read.
     const next = calendarKeys.occurrences('user-1', nextRange);
     client.setQueryData(next._ctx.graphql.queryKey, initialData);
-    mocks.listOccurrences.mockResolvedValue(
-      ok({ ...updatedData, hasMore: false, nextCursor: null })
+    mocks.directPage.mockResolvedValue(
+      graphqlOccurrencePage([updatedOccurrence])
     );
     try {
       const query = renderHook(() =>
@@ -614,8 +625,8 @@ describe('a replaced cache host', () => {
       if (answering) markCalendarCacheAnswered(fresh);
       const [host, setHost] = createSignal<CacheHost | undefined>(undefined);
       cacheHost = host;
-      mocks.listOccurrences.mockResolvedValue(
-        ok({ ...updatedData, hasMore: false, nextCursor: null })
+      mocks.directPage.mockResolvedValue(
+        graphqlOccurrencePage([updatedOccurrence])
       );
       // The delta brings the newer event into the cache.
       const catchUp = vi

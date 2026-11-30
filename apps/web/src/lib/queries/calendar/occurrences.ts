@@ -1,14 +1,13 @@
 import { fireAndForget } from '@core/util/fireAndForget';
-import { throwOnErr } from '@core/util/result';
 import { visibleStopwatch } from '@graphql-cache/host/visible-timeout';
 import type { CacheHost } from '@graphql-cache/index';
 import { Telemetry } from '@macro-inc/observability';
 import { queryClient } from '@queries/client';
 import { subscribeToVisibleCacheChanges } from '@queries/subscribe-to-visible-cache-changes';
-import { storageServiceClient } from '@service-storage/client';
 import type { CalendarOccurrenceItem } from '@service-storage/generated/schemas/calendarOccurrenceItem';
 import type { CalendarOccurrenceResponse } from '@service-storage/generated/schemas/calendarOccurrenceResponse';
 import { CalendarSyncStatus } from '@service-storage/generated/schemas/calendarSyncStatus';
+import { CalendarOccurrencesDocument } from '@service-storage/graphql/generated/graphql';
 import {
   hashKey,
   matchQuery,
@@ -25,9 +24,11 @@ import {
   markCalendarCacheUnsupported,
   useGraphqlCalendarHost,
 } from './graphql/flag';
+import { mapCalendarOccurrence, mapCalendarSyncStatus } from './graphql/map';
+import { fetchUncached } from './graphql/network';
 import {
   calendarCacheAnswered,
-  recordCalendarRestAnswer,
+  recordCalendarDirectAnswer,
 } from './graphql/readiness';
 import {
   activeCalendarSyncController,
@@ -37,6 +38,7 @@ import {
 import {
   type CalendarViewportRead,
   readCalendarViewport,
+  readFailureKind,
   startDirectRead,
 } from './graphql/viewport';
 import { type CalendarOccurrenceQueryRange, calendarKeys } from './keys';
@@ -86,47 +88,58 @@ export function createCalendarOccurrenceQueryRange(
 const occurrenceIdentity = (item: CalendarOccurrenceItem) =>
   JSON.stringify([item.event.id, item.occurrence.occurrenceKey]);
 
-/** Fetches and deduplicates every occurrence page for one viewport. */
+/**
+ * Reads and deduplicates every occurrence page of one viewport from the
+ * server's GraphQL calendar, without the cache.
+ */
 export async function fetchCalendarOccurrences(
   range: CalendarOccurrenceQueryRange,
   signal?: AbortSignal
 ): Promise<CalendarOccurrencesData> {
   const itemsById = new Map<string, CalendarOccurrenceItem>();
   const seenCursors = new Set<string>();
-  let cursor: string | undefined;
+  let after: string | undefined;
   let syncStatus: CalendarOccurrenceResponse['syncStatus'] =
     CalendarSyncStatus.ready;
 
-  do {
-    const page = await throwOnErr(() =>
-      storageServiceClient.listCalendarOccurrences({
-        ...range,
-        cursor,
-        limit: CALENDAR_OCCURRENCE_PAGE_SIZE,
-        signal,
-      })
-    );
+  for (;;) {
+    const page = (
+      await fetchUncached(
+        CalendarOccurrencesDocument,
+        {
+          input: {
+            start: range.start,
+            end: range.end,
+            startDate: range.startDate,
+            endDate: range.endDate,
+            first: CALENDAR_OCCURRENCE_PAGE_SIZE,
+            ...(after ? { after } : {}),
+          },
+        },
+        signal
+      )
+    ).user.calendarOccurrences;
 
-    if (page.syncStatus === CalendarSyncStatus.syncing) {
+    if (mapCalendarSyncStatus(page.syncStatus) === CalendarSyncStatus.syncing) {
       syncStatus = CalendarSyncStatus.syncing;
     }
 
-    for (const item of page.items) {
+    for (const node of page.nodes) {
+      const item = mapCalendarOccurrence(node);
       itemsById.set(occurrenceIdentity(item), item);
     }
 
-    if (!page.hasMore) break;
+    if (!page.hasNextPage) break;
 
-    const nextCursor = page.nextCursor ?? undefined;
-    if (!nextCursor || seenCursors.has(nextCursor)) {
+    if (!page.endCursor || seenCursors.has(page.endCursor)) {
       throw new Error(
         'Calendar occurrence pagination returned an invalid cursor'
       );
     }
 
-    seenCursors.add(nextCursor);
-    cursor = nextCursor;
-  } while (cursor);
+    seenCursors.add(page.endCursor);
+    after = page.endCursor;
+  }
 
   return {
     items: [...itemsById.values()],
@@ -135,13 +148,12 @@ export async function fetchCalendarOccurrences(
 }
 
 /**
- * A viewport read over REST while calendars do not read the cache, failed
- * after `DIRECT_READ_DEADLINE_MS` of visible time as a cache fallback is. The
- * read summary counts it with how long it took, the population a change of
- * this transport moves, or as a failed or timed-out direct read; a read the
- * query cancelled counts nothing.
+ * A viewport read from the server while calendars do not read the cache,
+ * failed after `DIRECT_READ_DEADLINE_MS` of visible time as a cache fallback
+ * is. The read summary counts it with how long it took, or as a failed or
+ * timed-out direct read; a read the query cancelled counts nothing.
  */
-async function fetchRestViewport(
+async function fetchDirectViewport(
   range: CalendarOccurrenceQueryRange,
   signal: AbortSignal
 ): Promise<CalendarOccurrencesData> {
@@ -173,13 +185,13 @@ async function fetchRestViewport(
     elapsedMs: performance.now() - startedAt,
   });
   // The cache taking over later seeds from this answer.
-  recordCalendarRestAnswer();
+  recordCalendarDirectAnswer();
   return data;
 }
 
 /**
- * Reads a viewport through the cache, from REST whenever the cache cannot
- * answer, and records which path answered on the calendar load's trace.
+ * Reads a viewport through the cache, from the server whenever the cache
+ * cannot answer, and records which path answered on the calendar load's trace.
  */
 async function readCachedCalendarOccurrences(
   host: CacheHost,
@@ -202,7 +214,13 @@ async function readCachedCalendarOccurrences(
         (error) => error
       );
       if (read.isErr()) {
-        if (!signal.aborted) span.error(read.error);
+        // The caller keeps the error; the span keeps its kind, never its
+        // message, which can carry what the server said.
+        if (!signal.aborted) {
+          const kind = readFailureKind(read.error);
+          span.setAttr('error.type', kind);
+          span.error(`Calendar viewport read failed: ${kind}`);
+        }
         throw read.error;
       }
       if (read.value.source === 'direct') {
@@ -210,7 +228,7 @@ async function readCachedCalendarOccurrences(
           markCalendarCacheUnsupported(host);
         // A cancelled read shows nothing the cache would have to catch up to.
         signal.throwIfAborted();
-        recordCalendarRestAnswer();
+        recordCalendarDirectAnswer();
       }
       return read.value;
     }
@@ -355,8 +373,8 @@ function calendarOccurrencesQueryOptions(
       // Covered viewports never touch the network, so offline reads run.
       networkMode: 'offlineFirst' as const,
       refetchOnWindowFocus: false,
-      // Read from REST while the cache was starting: poll like the REST
-      // path until the provider sync finishes.
+      // Read from the server while the cache was starting: poll like a read
+      // without the cache until the provider sync finishes.
       refetchInterval: (query: {
         state: { data: CalendarOccurrencesData | undefined };
       }) =>
@@ -380,7 +398,7 @@ function calendarOccurrencesQueryOptions(
         throw new Error('Calendar occurrence range is unavailable');
       }
 
-      return fetchRestViewport(range, signal);
+      return fetchDirectViewport(range, signal);
     },
     enabled,
     staleTime,
@@ -659,11 +677,11 @@ async function runDeltaForRefresh(
  * Refetches every mounted occurrence viewport. With calendar reads on the
  * cache, the delta runs first so the viewports see the change that prompted
  * the refresh rather than the cache from before it. A cache still starting
- * would hold the delta, so the viewports refetch without it, from REST; the
+ * would hold the delta, so the viewports refetch without it, from the server; the
  * first read the cache answers afterwards runs the delta before it. A delta
  * that fails, or is still running at the read deadline (a cache waiting on
  * another tab), does not hold the refetch: the change is noticed, so reads
- * wait for the delta or go to REST instead of answering from the older
+ * wait for the delta or read the server instead of answering from the older
  * cache. The refetch is skipped when `stillCurrent` turns false while the
  * delta runs.
  */
@@ -672,7 +690,7 @@ export async function invalidateCalendarOccurrences(
 ) {
   return Telemetry.span('calendar.occurrences_refresh', async (span) => {
     const controller = activeCalendarSyncController();
-    span.setAttr('calendar.transport', controller ? 'graphql' : 'rest');
+    span.setAttr('calendar.transport', controller ? 'graphql' : 'direct');
     controller?.noticeChange();
     if (controller?.answering()) {
       span.setAttr(
@@ -702,7 +720,7 @@ export async function syncCalendarOccurrences() {
   return Telemetry.span('calendar.occurrences_sync', async (parent) => {
     const controller = activeCalendarSyncController();
     await parent.span('calendar.occurrences_delta_sync', async (span) => {
-      span.setAttr('calendar.transport', controller ? 'graphql' : 'rest');
+      span.setAttr('calendar.transport', controller ? 'graphql' : 'direct');
       if (!controller) return;
       try {
         await controller.runDelta();

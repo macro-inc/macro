@@ -1,5 +1,6 @@
 import type { CacheHost, CalendarRangeCacheResult } from '@graphql-cache/index';
 import { parseCacheRevision } from '@graphql-cache/protocol';
+import type { CalendarRangeInput } from '@service-storage/graphql/generated/graphql';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { err } from 'neverthrow';
 import { type Accessor, createSignal } from 'solid-js';
@@ -26,7 +27,7 @@ import {
 } from './handoff.test-helpers';
 
 const mocks = vi.hoisted(() => ({
-  listOccurrences: vi.fn(),
+  directPage: vi.fn(),
   listCalendars: vi.fn(),
   graphqlQuery: vi.fn(),
   deleteCalendarEvent: vi.fn(),
@@ -44,29 +45,19 @@ vi.mock('../graphql/flag', () => ({
   answeringGraphqlCalendarHost: () => undefined,
   markCalendarCacheUnsupported: vi.fn(),
 }));
-vi.mock('@service-storage/client', () => ({
-  storageServiceClient: { listCalendarOccurrences: mocks.listOccurrences },
-}));
-vi.mock('@service-email/client', () => ({
-  emailClient: {
-    listCalendars: mocks.listCalendars,
-    deleteCalendarEvent: mocks.deleteCalendarEvent,
-  },
-}));
-vi.mock('@service-storage/graphql-soup', () => ({
-  getGraphqlSoupClient: () => ({ query: mocks.graphqlQuery }),
-  subscribeGraphqlSoupReconnected: () => () => {},
-}));
-// For the mounted sync hook: no backfill, no create settlements, and a
-// server whose sync status reads ready.
-vi.mock('@core/cross-tab/tab-leader', () => ({
-  createTabLeaderSignal: () => () => false,
-}));
-vi.mock('../graphql/mutations', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../graphql/mutations')>()),
-  trackCalendarCreateSettlements: () => () => {},
-}));
-vi.mock('../graphql/network', () => ({
+vi.mock('../graphql/network', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../graphql/network')>()),
+  fetchUncached: async (
+    _document: unknown,
+    variables: { input: CalendarRangeInput },
+    signal?: AbortSignal
+  ) => ({
+    user: {
+      id: 'user-1',
+      calendarOccurrences: await mocks.directPage(variables.input, signal),
+    },
+  }),
+  // For the mounted sync hook: a server whose sync status reads ready.
   fetchCached: async () => ({
     user: {
       calendarOccurrences: {
@@ -78,6 +69,24 @@ vi.mock('../graphql/network', () => ({
       },
     },
   }),
+}));
+vi.mock('@service-email/client', () => ({
+  emailClient: {
+    listCalendars: mocks.listCalendars,
+    deleteCalendarEvent: mocks.deleteCalendarEvent,
+  },
+}));
+vi.mock('@service-storage/graphql-soup', () => ({
+  getGraphqlSoupClient: () => ({ query: mocks.graphqlQuery }),
+  subscribeGraphqlSoupReconnected: () => () => {},
+}));
+// For the mounted sync hook: no backfill and no create settlements.
+vi.mock('@core/cross-tab/tab-leader', () => ({
+  createTabLeaderSignal: () => () => false,
+}));
+vi.mock('../graphql/mutations', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../graphql/mutations')>()),
+  trackCalendarCreateSettlements: () => () => {},
 }));
 vi.mock('../../client', () => ({
   get queryClient() {

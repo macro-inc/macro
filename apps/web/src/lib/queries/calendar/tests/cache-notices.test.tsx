@@ -1,11 +1,10 @@
 import type { CacheHost, CalendarRangeCacheResult } from '@graphql-cache/index';
 import { parseCacheRevision } from '@graphql-cache/protocol';
+import type { CalendarRangeInput } from '@service-storage/graphql/generated/graphql';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
-import { ok } from 'neverthrow';
 import { type Accessor, createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mapCalendarOccurrence } from '../graphql/map';
 import { markCalendarCacheAnswered } from '../graphql/readiness';
 import {
   type CalendarChangesPage,
@@ -13,7 +12,10 @@ import {
   MAX_DELTA_RETRIES,
   setActiveCalendarSyncController,
 } from '../graphql/sync-controller';
-import { graphqlOccurrence } from '../graphql/tests/fixtures';
+import {
+  graphqlOccurrence,
+  graphqlOccurrencePage,
+} from '../graphql/tests/fixtures';
 import { calendarKeys } from '../keys';
 import {
   snapshotOccurrenceViewports,
@@ -32,7 +34,7 @@ import {
 // change: how often, when, and from where.
 
 const mocks = vi.hoisted(() => ({
-  listOccurrences: vi.fn(),
+  directPage: vi.fn(),
 }));
 
 let cacheHost: Accessor<CacheHost | undefined>;
@@ -48,9 +50,6 @@ vi.mock('../graphql/flag', () => ({
   answeringGraphqlCalendarHost: () => undefined,
   markCalendarCacheUnsupported: vi.fn(),
 }));
-vi.mock('@service-storage/client', () => ({
-  storageServiceClient: { listCalendarOccurrences: mocks.listOccurrences },
-}));
 vi.mock('@service-email/client', () => ({
   emailClient: { listCalendars: vi.fn(), deleteCalendarEvent: vi.fn() },
 }));
@@ -65,7 +64,18 @@ vi.mock('../graphql/mutations', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../graphql/mutations')>()),
   trackCalendarCreateSettlements: () => () => {},
 }));
-vi.mock('../graphql/network', () => ({
+vi.mock('../graphql/network', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../graphql/network')>()),
+  fetchUncached: async (
+    _document: unknown,
+    variables: { input: CalendarRangeInput },
+    signal?: AbortSignal
+  ) => ({
+    user: {
+      id: 'user-1',
+      calendarOccurrences: await mocks.directPage(variables.input, signal),
+    },
+  }),
   fetchCached: async () => ({
     user: {
       calendarOccurrences: {
@@ -119,15 +129,8 @@ const NO_CHANGES: CalendarChangesPage = {
   resetRequired: false,
 } as unknown as CalendarChangesPage;
 
-/** The server's answer for the week, as REST pages it. */
-function restPage(records: Occurrence[]) {
-  return ok({
-    items: records.map(mapCalendarOccurrence),
-    syncStatus: 'ready',
-    hasMore: false,
-    nextCursor: null,
-  });
-}
+/** The server's direct answer for the week. */
+const serverPage = (records: Occurrence[]) => graphqlOccurrencePage(records);
 
 const wait = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -251,7 +254,7 @@ afterEach(() => {
   for (const controller of controllers) controller.dispose();
   controllers = [];
   setActiveCalendarSyncController(undefined);
-  mocks.listOccurrences.mockReset();
+  mocks.directPage.mockReset();
   visibility.mockRestore();
   vi.useRealTimers();
 });
@@ -269,9 +272,9 @@ describe('a cache change notice', () => {
       return NO_CHANGES;
     });
     behindController(host, fetchChanges);
-    mocks.listOccurrences.mockImplementation(async () => {
+    mocks.directPage.mockImplementation(async () => {
       await wait(100);
-      return restPage([updatedOccurrence]);
+      return serverPage([updatedOccurrence]);
     });
 
     const query = useWeek();
@@ -283,9 +286,9 @@ describe('a cache change notice', () => {
     // more would start another delta, whose commit would start the next.
     await vi.advanceTimersByTimeAsync(5_000);
     expect({
-      rest: mocks.listOccurrences.mock.calls.length,
+      direct: mocks.directPage.mock.calls.length,
       deltas: fetchChanges.mock.calls.length,
-    }).toEqual({ rest: 1, deltas: 1 });
+    }).toEqual({ direct: 1, deltas: 1 });
   });
 
   it('stops reading when the delta commits after the server answered the week', async () => {
@@ -300,22 +303,22 @@ describe('a cache change notice', () => {
       return NO_CHANGES;
     });
     behindController(host, fetchChanges);
-    mocks.listOccurrences.mockImplementation(async () => {
+    mocks.directPage.mockImplementation(async () => {
       await wait(100);
-      return restPage([updatedOccurrence]);
+      return serverPage([updatedOccurrence]);
     });
 
     const query = useWeek();
     await vi.advanceTimersByTimeAsync(2_400);
     expect(query.data).toEqual(updatedData);
 
-    // The delta read the server before the REST answer, so its commit, with
+    // The delta read the server before the direct answer, so its commit, with
     // no read out, finds the cache still behind the week on screen.
     await vi.advanceTimersByTimeAsync(8_000);
     expect({
-      rest: mocks.listOccurrences.mock.calls.length,
+      direct: mocks.directPage.mock.calls.length,
       deltas: fetchChanges.mock.calls.length,
-    }).toEqual({ rest: 1, deltas: 1 });
+    }).toEqual({ direct: 1, deltas: 1 });
   });
 
   it.each(['while it runs', 'after it ends'] as const)(
@@ -341,9 +344,9 @@ describe('a cache change notice', () => {
       }
       const fetchChanges = vi.fn(async () => NO_CHANGES);
       behindController(host, fetchChanges);
-      mocks.listOccurrences.mockImplementation(async () => {
+      mocks.directPage.mockImplementation(async () => {
         await wait(50);
-        return restPage([updatedOccurrence]);
+        return serverPage([updatedOccurrence]);
       });
 
       // The server answers past the read deadline. The cache's late range then
@@ -352,9 +355,9 @@ describe('a cache change notice', () => {
       await vi.advanceTimersByTimeAsync(1_550);
       expect({
         data: query.data,
-        rest: mocks.listOccurrences.mock.calls.length,
+        direct: mocks.directPage.mock.calls.length,
         deltas: fetchChanges.mock.calls.length,
-      }).toEqual({ data: updatedData, rest: 1, deltas: 1 });
+      }).toEqual({ data: updatedData, direct: 1, deltas: 1 });
 
       // The commit's notice reads the week again, and waits for the cache
       // however slowly it answers: a server answer would leave the cache behind
@@ -363,19 +366,19 @@ describe('a cache change notice', () => {
       // first may have read before its commit.
       await vi.advanceTimersByTimeAsync(7_000);
       expect({
-        rest: mocks.listOccurrences.mock.calls.length,
+        direct: mocks.directPage.mock.calls.length,
         deltas: fetchChanges.mock.calls.length,
         rangeReads,
       }).toEqual({
-        rest: 1,
+        direct: 1,
         deltas: 1,
         rangeReads: order === 'while it runs' ? 4 : 3,
       });
-      const settled = { rangeReads, rest: 1, deltas: 1 };
+      const settled = { rangeReads, direct: 1, deltas: 1 };
       await vi.advanceTimersByTimeAsync(10_000);
       expect({
         rangeReads,
-        rest: mocks.listOccurrences.mock.calls.length,
+        direct: mocks.directPage.mock.calls.length,
         deltas: fetchChanges.mock.calls.length,
       }).toEqual(settled);
     }
@@ -387,7 +390,7 @@ describe('a cache change notice', () => {
       records: [graphqlOccurrence()],
     });
     setActiveCalendarSyncController(caughtUpController(host));
-    mocks.listOccurrences.mockResolvedValue(restPage([updatedOccurrence]));
+    mocks.directPage.mockResolvedValue(serverPage([updatedOccurrence]));
 
     const query = useWeek();
     await vi.advanceTimersByTimeAsync(10);
@@ -399,12 +402,12 @@ describe('a cache change notice', () => {
     );
     notify();
     await vi.advanceTimersByTimeAsync(9_000);
-    expect(mocks.listOccurrences).not.toHaveBeenCalled();
+    expect(mocks.directPage).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1_100);
     expect({
       data: query.data,
-      rest: mocks.listOccurrences.mock.calls.length,
-    }).toEqual({ data: updatedData, rest: 1 });
+      direct: mocks.directPage.mock.calls.length,
+    }).toEqual({ data: updatedData, direct: 1 });
   });
 
   it('keeps waiting for the cache when the query retries a read for a change', async () => {
@@ -422,10 +425,10 @@ describe('a cache change notice', () => {
     client.setDefaultOptions({
       queries: { retry: (failures) => failures < 1, retryDelay: 1 },
     });
-    mocks.listOccurrences.mockRejectedValueOnce(
+    mocks.directPage.mockRejectedValueOnce(
       new TypeError('first server read refused')
     );
-    mocks.listOccurrences.mockResolvedValue(restPage([updatedOccurrence]));
+    mocks.directPage.mockResolvedValue(serverPage([updatedOccurrence]));
 
     const query = useWeek();
     await vi.advanceTimersByTimeAsync(10);
@@ -437,7 +440,7 @@ describe('a cache change notice', () => {
     await vi.advanceTimersByTimeAsync(1_100);
     expect({
       reads,
-      server: mocks.listOccurrences.mock.calls.length,
+      server: mocks.directPage.mock.calls.length,
     }).toEqual({ reads: 3, server: 1 });
     await vi.advanceTimersByTimeAsync(500);
     expect(query.data).toEqual(initialData);
@@ -463,13 +466,13 @@ describe('a cache change notice', () => {
     });
     const fetchChanges = vi.fn(async () => NO_CHANGES);
     behindController(host, fetchChanges);
-    mocks.listOccurrences.mockImplementation(async () => {
+    mocks.directPage.mockImplementation(async () => {
       if (failNextServer) {
         failNextServer = false;
         throw new TypeError('retryable server refusal');
       }
       await wait(50);
-      return restPage([updatedOccurrence]);
+      return serverPage([updatedOccurrence]);
     });
     // The app's query client retries once, after TanStack's default delay.
     client.setDefaultOptions({
@@ -480,13 +483,13 @@ describe('a cache change notice', () => {
     await vi.advanceTimersByTimeAsync(1_550);
     expect({
       data: query.data,
-      server: mocks.listOccurrences.mock.calls.length,
+      server: mocks.directPage.mock.calls.length,
       deltas: fetchChanges.mock.calls.length,
     }).toEqual({ data: updatedData, server: 2, deltas: 1 });
 
     await vi.advanceTimersByTimeAsync(10_000);
     expect({
-      server: mocks.listOccurrences.mock.calls.length,
+      server: mocks.directPage.mock.calls.length,
       deltas: fetchChanges.mock.calls.length,
     }).toEqual({ server: 2, deltas: 1 });
   });
@@ -499,7 +502,7 @@ describe('a cache change notice', () => {
     const controller = behindController(host, fetchChanges);
     // A delta that fails leaves the first read to the server.
     fetchChanges.mockRejectedValueOnce(new Error('delta refused'));
-    mocks.listOccurrences.mockResolvedValue(restPage([graphqlOccurrence()]));
+    mocks.directPage.mockResolvedValue(serverPage([graphqlOccurrence()]));
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
     try {
@@ -515,9 +518,9 @@ describe('a cache change notice', () => {
       await vi.advanceTimersByTimeAsync(600);
       expect({
         caughtUp: controller.caughtUp(),
-        rest: mocks.listOccurrences.mock.calls.length,
+        direct: mocks.directPage.mock.calls.length,
         data: query.data,
-      }).toEqual({ caughtUp: true, rest: 1, data: updatedData });
+      }).toEqual({ caughtUp: true, direct: 1, data: updatedData });
     } finally {
       warn.mockRestore();
     }
@@ -548,7 +551,7 @@ describe('a cache change notice', () => {
       await expect(controller.runDelta()).rejects.toThrow('delta refused');
     }
     // The server never deleted the event.
-    mocks.listOccurrences.mockResolvedValue(restPage([kept, restored]));
+    mocks.directPage.mockResolvedValue(serverPage([kept, restored]));
 
     try {
       const query = useWeek();
@@ -598,7 +601,7 @@ describe('a cache change notice', () => {
       // A write's refresh finds the cache behind, and the server answers.
       controller.noticeChange();
       fetchChanges.mockRejectedValueOnce(new Error('delta refused'));
-      mocks.listOccurrences.mockResolvedValue(restPage([updatedOccurrence]));
+      mocks.directPage.mockResolvedValue(serverPage([updatedOccurrence]));
       await client.invalidateQueries({ queryKey: weekKey() });
       await vi.advanceTimersByTimeAsync(1);
       expect(query.data).toEqual(updatedData);
@@ -613,8 +616,8 @@ describe('a cache change notice', () => {
       await vi.advanceTimersByTimeAsync(600);
       expect({
         title: query.data?.items[0]?.event.title,
-        rest: mocks.listOccurrences.mock.calls.length,
-      }).toEqual({ title: 'Pending edit from another tab', rest: 1 });
+        direct: mocks.directPage.mock.calls.length,
+      }).toEqual({ title: 'Pending edit from another tab', direct: 1 });
     } finally {
       warn.mockRestore();
     }
@@ -674,7 +677,7 @@ describe('a cache change notice', () => {
         },
       });
       setActiveCalendarSyncController(caughtUpController(host));
-      mocks.listOccurrences.mockResolvedValue(restPage([updatedOccurrence]));
+      mocks.directPage.mockResolvedValue(serverPage([updatedOccurrence]));
       const [enabled, setEnabled] = createSignal(false);
       const query = renderHook(() =>
         useCalendarOccurrencesQuery(
@@ -696,7 +699,7 @@ describe('a cache change notice', () => {
       await vi.advanceTimersByTimeAsync(1_100);
       expect({
         reads: vi.mocked(host.calendarRange).mock.calls.length,
-        server: mocks.listOccurrences.mock.calls.length,
+        server: mocks.directPage.mock.calls.length,
         data: query.data,
       }).toEqual({ reads: 1, server: 1, data: updatedData });
       await vi.advanceTimersByTimeAsync(500);
