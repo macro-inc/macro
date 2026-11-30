@@ -17,8 +17,8 @@ const REDIRECT_URI: &str = "https://localhost/app";
 
 #[tokio::test]
 #[ignore = "requires `just local-e2e-rust`"]
-async fn referral_waits_for_the_email_code_and_the_domain_team_for_acceptance()
--> anyhow::Result<()> {
+async fn referral_waits_for_the_email_code_and_the_domain_team_for_acceptance() -> anyhow::Result<()>
+{
     let config = LocalE2eConfig::load()?;
     let services = LocalE2eServices::from_config(&config)?;
     let auth = Auth {

@@ -37,7 +37,10 @@ impl IntoResponse for JoinTeamByDomainError {
     fn into_response(self) -> Response {
         let status = match self {
             JoinTeamByDomainError::NoDomainTeam => StatusCode::NOT_FOUND,
-            JoinTeamByDomainError::AlreadyInAnotherTeam => StatusCode::CONFLICT,
+            JoinTeamByDomainError::AlreadyInAnotherTeam
+            | JoinTeamByDomainError::JoinError(JoinTeamDirectlyError::AlreadyMember) => {
+                StatusCode::CONFLICT
+            }
             JoinTeamByDomainError::TeamError(e)
             | JoinTeamByDomainError::JoinError(JoinTeamDirectlyError::TeamError(e)) => {
                 return e.into_response();
