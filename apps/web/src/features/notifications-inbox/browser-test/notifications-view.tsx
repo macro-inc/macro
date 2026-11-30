@@ -254,7 +254,11 @@ const inboxContext: NotificationsInboxContext = {
   displayStorage: { read: () => null, write: () => {} },
 };
 
-const ROUTER = { href: () => '', panes: () => [] } as unknown as SplitRouter;
+const ROUTER = {
+  href: () => '',
+  panes: () => [],
+  entry: () => undefined,
+} as unknown as SplitRouter;
 
 function UndoButton() {
   const { undo } = useMutationUndoContext();
