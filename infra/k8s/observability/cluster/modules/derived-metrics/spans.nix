@@ -28,8 +28,12 @@ let
   notFailed = "status.code != STATUS_CODE_ERROR";
   failed = "status.code == STATUS_CODE_ERROR";
 
+  errors = (import ./errors.nix { inherit lib; }).spans;
+
   # Cheapest condition first: every span that reaches ingest is tested.
   selections = {
+    # Error tracking (errors.nix).
+    error_issue = errors.selection;
     agent_turn = [
       (named "agent.turn")
       (service "agent-harness-service")
@@ -287,11 +291,22 @@ let
 in
 {
   inherit selections;
+  inherit (errors)
+    tap
+    tapEvents
+    carry
+    prepare
+    ;
 
   # Tags (by label) whose value is free text: an agent harness may name a tool
   # call by the command it runs. What is no plain name becomes `other`. Datadog
   # keeps the text.
   openTags = [ "tool" ];
 
-  metrics = import ./define.nix { inherit lib; } definitions;
+  metrics = import ./define.nix { inherit lib; } (
+    definitions
+    // {
+      ${(import ./errors.nix { inherit lib; }).name} = errors.metric;
+    }
+  );
 }

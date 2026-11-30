@@ -331,8 +331,10 @@ impl TeamAgentStatus {
 /// minutes); this leaves ample room past that.
 pub const ORPHANED_INVITE_AFTER: chrono::Duration = chrono::Duration::minutes(10);
 
-/// Why an invite was refused or failed.
-#[derive(Debug, thiserror::Error)]
+/// Why an invite was refused or failed. Its snake_case variant name is the
+/// `outcome` traces record for a refused invite.
+#[derive(Debug, thiserror::Error, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
 pub enum TeamAgentError {
     /// The name is empty or too long.
     #[error("the name must be 1 to {MAX_NAME_CHARS} characters")]
