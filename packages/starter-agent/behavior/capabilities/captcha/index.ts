@@ -62,7 +62,7 @@ const nextStep = (result: SolveCaptchaResult): string => {
     return "The token is in the form, but the page hasn't reacted: submit the form, then check the page.";
   if (outcome === 'noChallenge') return 'No human check on this tab.';
   if (outcome === 'ownerDriving')
-    return 'Your owner is driving your screen. Leave it, desktop tools included, until they hand it back.';
+    return 'Your owner is driving your screen. Do not reach it another way (desktop tools included) until they hand it back, then look before acting.';
   if (outcome === 'busy') return 'Another solve is running. Wait for it.';
   if (outcome === 'browserUnavailable')
     return 'Your browser has no window or tab open: open the page in it, then try again.';

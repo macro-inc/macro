@@ -62,7 +62,7 @@ export const driverOf = (
 /** Why a browser step won't run, or undefined if it may. */
 export const refusal = (driver: Driver): string | undefined => {
   if (driver.kind === 'owner')
-    return 'your owner is driving your screen: leave it, desktop tools included, until they hand it back';
+    return 'your owner is driving your screen: do not retry or reach it another way (desktop tools included) until they hand it back, then look before acting';
   if (driver.kind === 'solver')
     return 'the CAPTCHA solver is using your browser: wait for solveCaptcha to finish';
   return undefined;

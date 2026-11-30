@@ -54,7 +54,7 @@ describe('driverOf', () => {
   test('browser steps refuse while anyone else drives', () => {
     expect(refusal({ kind: 'agent' })).toBeUndefined();
     expect(refusal({ kind: 'owner' })).toBe(
-      'your owner is driving your screen: leave it, desktop tools included, until they hand it back'
+      'your owner is driving your screen: do not retry or reach it another way (desktop tools included) until they hand it back, then look before acting'
     );
     expect(refusal({ kind: 'solver', solveId: 'solve-1' })).toBe(
       'the CAPTCHA solver is using your browser: wait for solveCaptcha to finish'
