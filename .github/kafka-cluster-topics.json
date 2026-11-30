@@ -19,6 +19,7 @@
   "macro.github_pull_requests",
   "macro.github_webhooks",
   "macro.initiatives",
+  "macro.integrations",
   "macro.mentions",
   "macro.messages",
   "macro.notifications",

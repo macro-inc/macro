@@ -110,4 +110,6 @@ topics! {
     MacroAgentMailTopic => "macro.agent_mail",
     /// Time logged on tasks: entries logged, edited and deleted, with the task's new total.
     MacroTimeEntriesTopic => "macro.time_entries",
+    /// Results of users' integration connects (connected, failed, rejected), keyed by user.
+    MacroIntegrationsTopic => "macro.integrations",
 }
