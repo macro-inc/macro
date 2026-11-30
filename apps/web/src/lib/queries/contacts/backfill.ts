@@ -335,7 +335,10 @@ export function useContactBackfill(
         try {
           const result = await Effect.runPromise(
             runContactBackfill(id, cache, {
-              refresh: requested !== processed.invalidation,
+              // A run of an earlier selection can finish after this one starts.
+              refresh:
+                processed.scope !== scope ||
+                requested !== processed.invalidation,
               lists,
               onProgress: (progress) => {
                 span.setAttr('contacts.sync_state', progress.kind);
