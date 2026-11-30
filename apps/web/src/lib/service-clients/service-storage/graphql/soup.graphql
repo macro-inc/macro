@@ -84,6 +84,14 @@ query MailAccounts {
 	}
 }
 
+# The viewer's inboxes as the cache holds them on `GraphqlUser:<id>`: what
+# MailAccounts writes and Mail's owned scope reads. Quick Access reads it
+# until the links read answers.
+fragment QuickAccessViewerInboxesFields on GraphqlUser {
+	id
+	emailLinks { id }
+}
+
 fragment MailPreviewFields on GraphqlMailPreviewMessage {
 	id
 	subject

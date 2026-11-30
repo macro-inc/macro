@@ -15,6 +15,7 @@ import {
   useDmActivityByUserId,
 } from '@core/context/channels';
 import { useEmailLinksContext } from '@core/context/emailLinks';
+import { deepEqual } from '@core/util/compareUtils';
 import type { DateValue } from '@core/util/date';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { preservePersonOrder } from '@core/util/ordered-window';
@@ -28,6 +29,10 @@ import type {
   SkillEntity,
   SnippetEntity,
 } from '@entity';
+import type {
+  EntityFilterOptions,
+  SearchDocumentWire,
+} from '@graphql-cache/index';
 import { useCachedGraphqlChannelsQuery } from '@queries/channel/channels';
 import { toChannelListItem } from '@queries/channel/directory-core';
 import {
@@ -38,8 +43,11 @@ import { createContactExclusions } from '@queries/contacts/exclusions';
 import { useContactDirectoryScope } from '@queries/contacts/use-directory';
 import { createLocalDraftSource } from '@queries/email/local-draft-source';
 import {
+  createViewerInboxes,
+  type EmailViewer,
   localDraftQuickAccessItems,
   materializeCachedEmailItems,
+  type ReadViewerInboxes,
 } from '@queries/email/quick-access';
 import { queryReadyGate } from '@queries/gate';
 import { materializeCachedGraphqlHistoryItems } from '@queries/history/graphql';
@@ -421,8 +429,22 @@ export function createQuickAccessValue(): QuickAccessContextValue {
   const dmActivityByUserId = createMemo(rawDmActivityByUserId, undefined, {
     equals: equalActivityMaps,
   });
-  const { links: emailLinks, isConnectedSecondaryInbox } =
-    useEmailLinksContext();
+  const {
+    links: emailLinks,
+    linkIds: emailLinkIds,
+    isConnectedSecondaryInbox,
+  } = useEmailLinksContext();
+  // Cached email lists only threads in the viewer's inboxes (until the links
+  // read answers, the ones the cache holds for them); the memo keeps its
+  // identity while the links query refetches the same set.
+  const emailViewer = createMemo(
+    (): EmailViewer => ({
+      userId: directoryScope().userId,
+      linkIds: emailLinkIds()?.toSorted(),
+    }),
+    undefined,
+    { equals: deepEqual }
+  );
   // Read reactively: if the session abandons its cache mid-session, Quick
   // Access falls back to the directory's in-memory pages instead of the dead
   // host. The memo keeps the subscription below until the host itself changes.
@@ -1229,6 +1251,11 @@ export function createQuickAccessValue(): QuickAccessContextValue {
       );
     }
     const [cacheRevision, setCacheRevision] = createSignal(0);
+    // Until the links read answers, one read of the cache's record of the
+    // viewer's inboxes serves every query of a revision.
+    const viewerInboxes: ReadViewerInboxes = projectionHost
+      ? createViewerInboxes(projectionHost)
+      : () => [];
     createEffect(() => {
       if (!projectionHost || cacheHost() !== projectionHost) return;
       // A list that stops reading the cache searches afresh when it starts
@@ -1256,7 +1283,11 @@ export function createQuickAccessValue(): QuickAccessContextValue {
             get buckets() {
               return projectedBuckets();
             },
-            revision: () => cacheRevision() + manualRefreshRevision(),
+            revision: () => {
+              // Inboxes loading or changing decide which cached threads list.
+              if (projectedBuckets().includes('email')) emailViewer();
+              return cacheRevision() + manualRefreshRevision();
+            },
             searchTerm: options.searchTerm,
             // An empty bucket list means "all" to the cache, not "none".
             enabled: () => projectedBuckets().length > 0 && readsCache(),
@@ -1275,13 +1306,18 @@ export function createQuickAccessValue(): QuickAccessContextValue {
                   channelIndex.buildDurationMs,
               };
             },
-            materialize: async (documents, query) => {
+            materialize: async (documents, query, signal) => {
               const rowHost = searchRowHost(projectionHost, query);
               const idOf = (recordKey: string) =>
                 recordKey.slice(recordKey.indexOf(':') + 1);
               const missing = documents.filter(
                 ({ recordKey }) => !itemCache.has(idOf(recordKey))
               );
+              // Like its rows, a typed search's inbox and share reads run
+              // with it; a browse's wait behind queued writes.
+              const rank: Pick<EntityFilterOptions, 'priority'> = query
+                ? { priority: 'typed-search' }
+                : {};
               const [
                 historyItems,
                 cachedChannelItems,
@@ -1294,7 +1330,22 @@ export function createQuickAccessValue(): QuickAccessContextValue {
                 materializeCachedGraphqlChannels(rowHost, documents),
                 materializeCachedGraphqlCrmCompanies(rowHost, missing),
                 materializeCachedGraphqlCrmContacts(rowHost, missing),
-                materializeCachedEmailItems(rowHost, documents),
+                materializeCachedEmailItems(
+                  {
+                    readRecordsByKeys: (args) =>
+                      rowHost.readRecordsByKeys(args),
+                    entityFilter: (args, options) =>
+                      projectionHost.entityFilter(args, options),
+                  },
+                  documents,
+                  // Its own read, which the other buckets never wait on.
+                  viewerInboxes(
+                    emailViewer(),
+                    cacheRevision() + manualRefreshRevision(),
+                    rank
+                  ),
+                  { signal, ...rank }
+                ),
                 materializeCachedGraphqlInitiatives(rowHost, documents),
               ]);
               const historyById = new Map(
@@ -1309,16 +1360,16 @@ export function createQuickAccessValue(): QuickAccessContextValue {
               const contactsById = new Map(
                 cachedContacts.map((contact) => [contact.id, contact])
               );
-              const emailsById = new Map(
-                cachedEmails.map((item) => [item.id, item])
-              );
               const initiativesById = new Map(
                 cachedInitiatives.map((initiative) => [
                   initiative.id,
                   initiative,
                 ])
               );
-              return documents.flatMap((document): QuickAccessItem[] => {
+              const rowOf = (
+                document: SearchDocumentWire,
+                emailsById: ReadonlyMap<string, QuickAccessItem>
+              ): QuickAccessItem[] => {
                 const id = idOf(document.recordKey);
                 if (document.bucket === 'email') {
                   const email = emailsById.get(id);
@@ -1398,7 +1449,28 @@ export function createQuickAccessValue(): QuickAccessContextValue {
                   ];
                 }
                 return [];
-              });
+              };
+              const rowsFor = (
+                emails: readonly QuickAccessItem[]
+              ): QuickAccessItem[] => {
+                const emailsById = new Map(
+                  emails.map((item) => [item.id, item])
+                );
+                return documents.flatMap((document) =>
+                  rowOf(document, emailsById)
+                );
+              };
+              // Shared threads join once the cache answers which they are;
+              // everything else lists without waiting for that read, and a
+              // thread it may list stays on screen until it answers.
+              const { items: ownEmails, withShared, pendingIds } = cachedEmails;
+              if (!withShared) return rowsFor(ownEmails);
+              const listWithShared = async () => rowsFor(await withShared);
+              return {
+                rows: rowsFor(ownEmails),
+                complete: listWithShared(),
+                pendingIds,
+              };
             },
           })
         : undefined;

@@ -878,8 +878,12 @@ export function isCacheRequest(value: unknown): value is CacheRequest {
           ? request.mail.through
           : undefined;
       return (
-        hasOnlyKeys(value, ['id', 'kind', 'request']) &&
+        hasOnlyKeys(value, ['id', 'kind', 'request', 'priority']) &&
         isRecord(request) &&
+        // A live query registers a view, so it never runs ahead of the fences.
+        (value.priority === undefined ||
+          (value.priority === 'typed-search' &&
+            request.liveQuery === undefined)) &&
         hasOnlyKeys(request, [
           'filters',
           'sortMethod',

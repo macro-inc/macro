@@ -115,6 +115,7 @@ import type {
   CacheReadArgs,
   CacheWriteArgs,
   EnqueueOptimisticMutationArgs,
+  EntityFilterOptions,
   InitialMutationClaimArgs,
   InspectQueryArgs,
   InspectQueryVariantsArgs,
@@ -1985,12 +1986,20 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
     },
 
     async entityFilter(
-      args: EntityFilterCacheArgs
+      args: EntityFilterCacheArgs,
+      options?: EntityFilterOptions
     ): Promise<EntityFilterCacheResult> {
-      return (await initializedRequest({
-        kind: 'entity-filter',
-        request: args,
-      })) as EntityFilterCacheResult;
+      return (await initializedRequest(
+        {
+          kind: 'entity-filter',
+          request: args,
+          ...(options?.priority && !args.liveQuery
+            ? { priority: options.priority }
+            : {}),
+        },
+        undefined,
+        options?.signal
+      )) as EntityFilterCacheResult;
     },
 
     async calendarRange(
