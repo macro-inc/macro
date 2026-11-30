@@ -192,3 +192,13 @@ it.each([
     );
   }
 );
+
+it('opens the step a lifecycle email links to when the app is opened on it', async () => {
+  window.history.replaceState(null, '', '/app/home?step=work');
+  render(() => <App />);
+
+  await waitFor(() => expect(window.location.pathname).toBe('/app/onboarding'));
+  const params = new URLSearchParams(window.location.search);
+  expect(params.get('step')).toBe('work');
+  expect(params.get('next')).toBeNull();
+});
