@@ -22,8 +22,8 @@ import { cn, EmptyStatePanel, Hotkey, type TabOption, Tabs } from '@ui';
 import { tourTarget } from '@ui/components/Tour';
 import {
   type Accessor,
-  createMemo,
   createEffect,
+  createMemo,
   createSignal,
   For,
   type JSX,

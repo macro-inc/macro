@@ -349,9 +349,6 @@ vi.mock('@ui', async () => ({
   Hotkey: () => null,
   EmptyStatePanel: () => null,
   Tooltip: () => null,
-  Button: (props: { children?: JSX.Element }) => (
-    <button type="button">{props.children}</button>
-  ),
   // The legacy rail's sections scroll inside this.
   Scroll: (props: {
     scrollRef: (element: HTMLDivElement) => void;
@@ -1545,6 +1542,7 @@ it('keeps a legacy rail row mounted and focused when its channel object changes'
   const live = { ...source, items: () => [row()] };
   render(() => (
     <ChannelsRail
+      localChannels={() => mocks.pool}
       sources={{
         ...sources,
         channels: live,
