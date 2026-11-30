@@ -1192,6 +1192,30 @@ describe('new routine', () => {
     await waitFor(() => expect(host.create).toHaveBeenCalledOnce());
     expect(host.create.mock.calls[0][0]).toMatchObject({ appearance: look });
   });
+
+  it('greys the header tile while Enabled is off, as the list shows it', async () => {
+    startRoutineDraft({
+      ...newRoutineDraft(undefined, {
+        defaultModel: 'claude-sonnet-4-6',
+        codeSteps: false,
+      }),
+      name: 'Bug triage',
+      appearance: { color: 'red' },
+    });
+    await mount();
+    const tile = () =>
+      screen
+        .getByLabelText('Routine name')
+        .closest('header')
+        ?.querySelector<HTMLElement>('[data-slot="routine-tile"]');
+    await waitFor(() => expect(tile()?.style.color).toBe('rgb(229, 72, 77)'));
+    const enabled = screen.getByRole('switch', { name: 'Enabled' });
+    fireEvent.click(enabled);
+    expect(tile()?.style.color).toBe('');
+    expect(tile()?.classList).toContain('text-ink-placeholder');
+    fireEvent.click(enabled);
+    expect(tile()?.style.color).toBe('rgb(229, 72, 77)');
+  });
 });
 
 describe('new routine drafting in the background', () => {
