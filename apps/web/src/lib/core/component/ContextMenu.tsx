@@ -145,8 +145,10 @@ export const MENU_ITEM_CLASS = `group rounded-lg w-full flex items-center gap-2 
 function MenuItemIcon(props: Pick<BaseMenuItemProps, 'icon' | 'iconClass'>) {
   const iconComponent = () =>
     typeof props.icon === 'function' ? props.icon : undefined;
+  const iconElement = () =>
+    typeof props.icon === 'function' ? undefined : props.icon;
   return (
-    <Switch fallback={props.icon}>
+    <Switch fallback={iconElement()}>
       <Match when={iconComponent() && isMobile()}>
         <Dynamic
           component={iconComponent()}
