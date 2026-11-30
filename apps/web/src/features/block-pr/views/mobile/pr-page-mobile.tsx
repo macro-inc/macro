@@ -3,6 +3,7 @@ import { useChanges } from '@app/features/changes/changes';
 import { t } from '@app/lib/i18n';
 import { useFlow } from '@app/observability/flow';
 import { FloatRegion } from '@components/app/mobile/float-regions/FloatRegion';
+import { useScrollDock } from '@components/app/mobile/float-regions/scroll-dock';
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
 import { MobileHeader } from '@components/app/mobile-header/mobile-header';
 import { useSplitHeaderScope } from '@components/app/SplitHeaderScope';
@@ -67,6 +68,11 @@ export function PrPageMobile(props: PrPageViewProps) {
     active: () => (layout.changesVisible() ? 'changes' : 'overview'),
     select: selectTab,
   });
+  const dock = useScrollDock(phone.scroller, {
+    active: isMobile,
+    blocked: () => state.sheet !== undefined || state.checksDialog,
+    programmatic: () => phone.restoring() || phone.moving(),
+  });
   const closeSheet = (sheet: PhoneSheet, open: boolean) => {
     if (!open && state.sheet === sheet) setState('sheet', undefined);
   };
@@ -77,6 +83,7 @@ export function PrPageMobile(props: PrPageViewProps) {
     flow.task('pr.navigate-file', async (span) => {
       const id = page()?.id;
       if (id) span.setAttr('pr.id', id);
+      dock.suppressProgrammaticScroll();
       setState('sheet', undefined);
       if (phone.moving()) phone.pager.cancel();
       await phone.select('changes');
@@ -186,6 +193,7 @@ export function PrPageMobile(props: PrPageViewProps) {
                 size="lg"
                 fullWidth
                 onSelect={(tab) => {
+                  dock.suppressProgrammaticScroll();
                   fireAndForget(phone.select(tab), 'pr-tab');
                 }}
               />
