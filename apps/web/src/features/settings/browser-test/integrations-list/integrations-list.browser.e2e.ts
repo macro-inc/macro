@@ -8,34 +8,50 @@ const READABLE_NAME = 120;
 type Layout = {
   table: number;
   headers: string[];
-  names: { name: string; shown: number; full: number }[];
+  names: { name: string; found: boolean; shown: number; full: number }[];
   overflowing: string[];
+  /** Rows whose cells don't fill the grid's columns or sit under their headers. */
+  misaligned: string[];
 };
 
 async function measure(page: Page): Promise<Layout> {
   const table = page.getByRole('table', { name: 'Integrations' });
   await expect(table.getByRole('row')).toHaveCount(NAMES.length + 1);
+  await page.evaluate(() => document.fonts.ready);
   return table.evaluate((element, names) => {
     const rows = [...element.querySelectorAll('[role=rowgroup] > [role=row]')];
+    const visible = (cell: Element) =>
+      cell instanceof HTMLElement && cell.offsetParent !== null;
+    const headers = [...element.querySelectorAll('[role=columnheader]')].filter(
+      (header) => visible(header) && !header.classList.contains('sr-only')
+    );
+    const left = (cell: Element) =>
+      Math.round(cell.getBoundingClientRect().left);
     return {
       table: element.getBoundingClientRect().width,
-      headers: [...element.querySelectorAll('[role=columnheader]')]
-        .filter(
-          (header) =>
-            header instanceof HTMLElement &&
-            header.offsetParent !== null &&
-            !header.classList.contains('sr-only')
-        )
-        .map((header) => header.textContent?.trim() ?? ''),
+      headers: headers.map((header) => header.textContent?.trim() ?? ''),
       names: names.map((name) => {
         const label = [...element.querySelectorAll('span')].find(
           (span) => span.textContent === name && span.children.length === 0
         );
         return {
           name,
+          found: label !== undefined,
           shown: label?.clientWidth ?? 0,
           full: label?.scrollWidth ?? 0,
         };
+      }),
+      misaligned: rows.flatMap((row) => {
+        const cells = [...row.querySelectorAll(':scope > [role=cell]')].filter(
+          visible
+        );
+        const columns = getComputedStyle(row)
+          .gridTemplateColumns.split(' ')
+          .filter(Boolean).length;
+        const aligned =
+          cells.length === columns &&
+          headers.every((header, index) => left(header) === left(cells[index]));
+        return aligned ? [] : [row.textContent ?? ''];
       }),
       overflowing: rows.flatMap((row) => {
         const edge = row.getBoundingClientRect().right;
@@ -51,12 +67,13 @@ async function measure(page: Page): Promise<Layout> {
 }
 
 function expectReadable(layout: Layout) {
-  for (const { name, shown, full } of layout.names)
-    expect(
-      shown,
-      `${name} in a ${Math.round(layout.table)}px list`
-    ).toBeGreaterThanOrEqual(Math.min(full, READABLE_NAME));
+  for (const { name, found, shown, full } of layout.names) {
+    const where = `${name} in a ${Math.round(layout.table)}px list`;
+    expect(found && full > 0, where).toBe(true);
+    expect(shown, where).toBeGreaterThanOrEqual(Math.min(full, READABLE_NAME));
+  }
   expect(layout.overflowing).toEqual([]);
+  expect(layout.misaligned).toEqual([]);
 }
 
 test.describe('desktop', () => {
