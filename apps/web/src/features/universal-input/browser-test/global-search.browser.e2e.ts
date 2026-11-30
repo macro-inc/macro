@@ -276,6 +276,46 @@ test('the arrows and Enter in Search for take its suggestion rows before the res
   await expect(query).toBeFocused();
 });
 
+test('ArrowDown past the last suggestion in Search for goes on to the results', async ({
+  page,
+}) => {
+  const dialog = await compose(page, 'search all my documents about Scope');
+  const results = dialog.getByRole('listbox', {
+    name: 'Search results',
+    exact: true,
+  });
+  await expect(results).toContainText('Scope guide');
+  const query = dialog.getByRole('textbox', {
+    name: 'Search for',
+    exact: true,
+  });
+  await query.click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' type:');
+  const rows = page.getByRole('listbox', {
+    name: 'Search operators',
+    exact: true,
+  });
+  await expect(rows.getByRole('option')).toHaveCount(8);
+
+  for (let press = 0; press < 8; press++) {
+    await page.keyboard.press('ArrowDown');
+  }
+  await expect(rows.getByRole('option', { selected: true })).toHaveText(
+    'type:calendar'
+  );
+  await expect(results.getByRole('option', { selected: true })).toHaveCount(
+    0
+  );
+
+  await page.keyboard.press('ArrowDown');
+  await expect(rows).toHaveCount(0);
+  await expect(results.getByRole('option', { selected: true })).toHaveText(
+    /Scope guide/
+  );
+  await expect(query).toBeFocused();
+});
+
 test('the shared global Search input keeps mention nodes when the host acknowledges the plain query', async ({
   page,
 }) => {
