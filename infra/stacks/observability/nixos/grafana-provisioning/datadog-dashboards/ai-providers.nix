@@ -5,9 +5,10 @@ let
   # Each point sums the step before it (at least an hour; a wider step
   # still covers every hour), so the month's first point (00:00 UTC on the
   # 1st) is last month's end: dropped.
-  hourlyFireworks = "${
+  # A step with no spend reads 0, so the running total is a line, not dots.
+  hourlyFireworks = "(${
     l.deltaHistSum "$__interval" "" "macro_ai_usage_cost_usd" fireworks
-  } and on () (day_of_month() > 1 or hour() > 0)";
+  } or on () vector(0)) and on () (day_of_month() > 1 or hour() > 0)";
   # Spend so far this calendar month, as Datadog's `cumsum` of hourly sums
   # over the monitor's month_to_date window. The dashboard is in UTC, so
   # `now/M` starts on the first at 00:00 UTC, when the cap resets.

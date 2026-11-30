@@ -449,7 +449,8 @@ rec {
               ];
             };
           }
-          // lib.optionalAttrs (spec ? min) { inherit (spec) min; }
+          # Bars are counts and sums: from zero, so their heights compare.
+          // lib.optionalAttrs (spec ? min || kind == "bars") { min = spec.min or 0; }
           // lib.optionalAttrs (spec ? thresholds) {
             thresholds = {
               mode = "absolute";
