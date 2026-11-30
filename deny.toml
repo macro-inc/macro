@@ -267,6 +267,7 @@ deny = [
     "scheduled_action",          # Admission span status tests only (dev-dependency)
     "search_processing_service", # Kafka consumer span tests only (dev-dependency)
     "search_service",            # Search-term redaction span tests only (dev-dependency)
+    "soup_sync_stream",          # Stream wait and error-status span field tests only (dev-dependency)
     "sync_service",              # Cloudflare/WASM tracing setup uses tracing-web
     "tracing-opentelemetry",     # OpenTelemetry integration requires tracing-subscriber
     "tracing-panic",             # External crate allowed to use tracing-subscriber

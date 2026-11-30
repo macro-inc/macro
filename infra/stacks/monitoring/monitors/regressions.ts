@@ -107,11 +107,14 @@ prodMonitor('apm-consumer-error-anomaly', {
   runbook: 'docs/runbooks/regressions.md#errors',
 });
 
+// The streamed cache sync's route holds its request open for the whole
+// stream (up to 5 minutes), so it is left out of the latency band; it has
+// its own monitors in soup-sync-stream.ts.
 prodMonitor('apm-latency-anomaly', {
   title: 'HTTP latency abnormally high',
   service: 'apm',
   query:
-    "avg(last_4h):anomalies(p95:trace.http.server.request{env:prod AND (service:cloud-storage-service OR service:authentication-service)} by {service}, 'agile', 3, direction='above', interval=300, alert_window='last_30m', count_default_zero='true') >= 1",
+    "avg(last_4h):anomalies(p95:trace.http.server.request{env:prod AND (service:cloud-storage-service OR service:authentication-service) AND NOT resource_name:post_/dss/items/soup/graphql/stream} by {service}, 'agile', 3, direction='above', interval=300, alert_window='last_30m', count_default_zero='true') >= 1",
   monitorThresholds: ANOMALY_THRESHOLDS,
   monitorThresholdWindows: ANOMALY_WINDOWS,
   pages: false,
