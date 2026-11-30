@@ -178,11 +178,12 @@ where
             if selects(&[VIEWER_PERMISSION_FIELD])
                 && let Ok(loader) = ctx.data::<EntityPermissionDataLoader<AR>>()
             {
-                let _ = loader
-                    .load_many(edges.iter().map(|edge| {
-                        model_entity::OwnedEntity::from(edge.permission_entity.clone())
-                    }))
-                    .await;
+                let _ =
+                    loader
+                        .load_many(edges.iter().map(|edge| {
+                            entity_kind::OwnedEntity::from(edge.permission_entity.clone())
+                        }))
+                        .await;
             }
         };
         let properties = async {
@@ -193,7 +194,7 @@ where
                     .load_many(
                         edges
                             .iter()
-                            .map(|edge| model_entity::OwnedEntity::from(edge.entity.clone())),
+                            .map(|edge| entity_kind::OwnedEntity::from(edge.entity.clone())),
                     )
                     .await;
             }

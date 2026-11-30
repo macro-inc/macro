@@ -4,9 +4,9 @@
 
 use std::collections::HashMap;
 
-use models_email::service::message::ParsedSearchMessage;
-use models_properties::EntityType;
+use email_types::service::message::ParsedSearchMessage;
 use properties::outbound::entity_properties_get_query::get_entity_properties_for_index_batch;
+use properties_types::EntityType;
 use rootcause::{Report, compat::IntoRootcause as _};
 use sqlx::PgPool;
 use uuid::Uuid;

@@ -111,7 +111,7 @@ pub fn appearance(
         Some(AppearanceIcon::Macro { name }) if appearance.validate().is_err() => {
             problems.push(format!(
                 "`appearance.icon` {name:?} is not a Macro icon; use one of: {}",
-                model_entity::macro_icon_names().join(", ")
+                entity_kind::macro_icon_names().join(", ")
             ));
             None
         }

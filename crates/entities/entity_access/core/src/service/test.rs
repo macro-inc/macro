@@ -1677,7 +1677,7 @@ async fn test_check_access_with_none_user_id_and_no_access() {
 
 // --- get_entity_permissions tests ---
 
-fn entity(entity_type: EntityType, entity_id: impl ToString) -> model_entity::Entity<'static> {
+fn entity(entity_type: EntityType, entity_id: impl ToString) -> entity_kind::Entity<'static> {
     entity_type.with_entity_string(entity_id.to_string())
 }
 

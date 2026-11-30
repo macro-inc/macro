@@ -722,7 +722,7 @@ pub trait EntityAccessService: Clone + Send + Sync + 'static {
         &'a self,
         user_id: &'a MacroUserId<Lowercase<'_>>,
         user_org_id: Option<i64>,
-        entities: &'a [model_entity::Entity<'_>],
+        entities: &'a [entity_kind::Entity<'_>],
     ) -> impl Future<Output = Vec<Result<EntityPermission, AccessError>>> + Send + 'a {
         async move {
             let mut permissions = Vec::with_capacity(entities.len());

@@ -19,15 +19,15 @@ use std::{
 use async_graphql::Context;
 use entity_access::domain::models::{EntityAccessReceipt, MemberTeamRole};
 use item_filters::ast::EntityFilterAst;
-use models_pagination::{
+use pagination_types::{
     CursorVal, Identify, PaginateOn as _, PaginatedOpaqueCursor, SimpleSortMethod, SortOn,
     TypeEraseCursor as _,
 };
-use models_soup::item::SoupItem;
 use soup::domain::{
     models::{SoupErr, SoupProjectionHydration, SoupQuery, SoupRequest, SoupSortDirection},
     ports::{SoupOutput, SoupService},
 };
+use soup_types::item::SoupItem;
 
 use tokio::time::Instant;
 use tracing::{Instrument as _, field::Empty};

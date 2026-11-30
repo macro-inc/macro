@@ -4,9 +4,8 @@ use chrono::{DateTime, TimeZone, Utc};
 use email::domain::models::{PreviewView, PreviewViewStandardLabel};
 use macro_user_id::user_id::MacroUserIdStr;
 use model_owner::Owner;
-use models_pagination::{Base64Str, Cursor, CursorWithValAndFilter, Paginated, PaginatedCursor};
-use models_properties::service::property_definition_with_options::PropertyDefinitionWithOptions;
-use models_soup::document::SoupDocument;
+use pagination_types::{Base64Str, Cursor, CursorWithValAndFilter, Paginated, PaginatedCursor};
+use properties_types::service::property_definition_with_options::PropertyDefinitionWithOptions;
 use soup::domain::{
     models::{
         EnrichedSoupItem, GroupedSortRequest, IntoSoupReqAst, SoupDocumentServerFacts, SoupErr,
@@ -14,6 +13,7 @@ use soup::domain::{
     },
     ports::SoupOutput,
 };
+use soup_types::document::SoupDocument;
 use uuid::Uuid;
 
 use super::*;

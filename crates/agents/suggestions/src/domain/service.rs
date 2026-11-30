@@ -210,7 +210,7 @@ where
         type Shown<'a> = (
             Uuid,
             &'a mut Option<RoutineText>,
-            &'a mut Option<model_entity::EntityAppearance>,
+            &'a mut Option<entity_kind::EntityAppearance>,
         );
         let routines: Vec<Shown<'_>> = suggestions
             .into_iter()

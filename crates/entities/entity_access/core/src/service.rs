@@ -175,7 +175,7 @@ where
     async fn batch_settled_permissions(
         &self,
         user_id: &MacroUserId<Lowercase<'_>>,
-        entities: &[model_entity::Entity<'_>],
+        entities: &[entity_kind::Entity<'_>],
     ) -> Vec<Option<Result<EntityPermission, AccessError>>> {
         let document_ids = entities
             .iter()
@@ -934,7 +934,7 @@ where
         &self,
         user_id: &MacroUserId<Lowercase<'_>>,
         user_org_id: Option<i64>,
-        entities: &[model_entity::Entity<'_>],
+        entities: &[entity_kind::Entity<'_>],
     ) -> Vec<Result<EntityPermission, AccessError>> {
         let settled = self.batch_settled_permissions(user_id, entities).await;
         // Owned ids, so the lookups below borrow nothing from `entities`.

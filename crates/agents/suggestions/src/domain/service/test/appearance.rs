@@ -1,6 +1,6 @@
 //! Appearance: the icon and colour a session picks for a suggestion.
 
-use model_entity::{AppearanceColor, AppearanceIcon, EntityAppearance};
+use entity_kind::{AppearanceColor, AppearanceIcon, EntityAppearance};
 
 use super::*;
 

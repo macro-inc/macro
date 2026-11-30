@@ -1402,11 +1402,11 @@ async fn a_routine_card_follows_its_suggestion(pool: PgPool) {
             },
         ],
         when: "Mondays at 9:00 AM".to_owned(),
-        appearance: Some(model_entity::EntityAppearance {
-            icon: Some(model_entity::AppearanceIcon::Macro {
+        appearance: Some(entity_kind::EntityAppearance {
+            icon: Some(entity_kind::AppearanceIcon::Macro {
                 name: "calendar-blank".to_owned(),
             }),
-            color: Some(model_entity::AppearanceColor::Teal),
+            color: Some(entity_kind::AppearanceColor::Teal),
         }),
     };
     h.routines
