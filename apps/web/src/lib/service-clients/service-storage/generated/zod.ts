@@ -1272,6 +1272,690 @@ export const createAnchorResponse = zod
   );
 
 /**
+ * @summary Create an artifact with its first version. Link sharing starts off.
+ */
+export const createArtifactBody = zod
+  .object({
+    declares: zod
+      .object({
+        database: zod
+          .uuid()
+          .nullish()
+          .describe("The artifact's own database, when it keeps data."),
+        modelCalls: zod
+          .boolean()
+          .optional()
+          .describe(
+            'Whether the page asks for model calls billed to the owner.'
+          ),
+        props: zod
+          .record(
+            zod.string(),
+            zod
+              .union([
+                zod
+                  .object({
+                    type: zod.enum(['string']),
+                  })
+                  .describe('Free text.'),
+                zod
+                  .object({
+                    type: zod.enum(['number']),
+                  })
+                  .describe('A number.'),
+                zod
+                  .object({
+                    type: zod.enum(['boolean']),
+                  })
+                  .describe('True or false.'),
+                zod
+                  .object({
+                    entity_type: zod
+                      .string()
+                      .describe(
+                        'The entity type, as Macro names it (`project`, `document`, …).'
+                      ),
+                    type: zod.enum(['entity']),
+                  })
+                  .describe(
+                    'A Macro entity, such as a project, chosen by whoever embeds it.'
+                  ),
+              ])
+              .describe(
+                'The type of a property a host sets when it embeds the artifact.'
+              )
+          )
+          .optional()
+          .describe('Typed inputs set by whoever embeds the artifact.'),
+        shared: zod
+          .array(zod.string())
+          .optional()
+          .describe(
+            'Names of the reads the owner shares with everyone who can open it.'
+          ),
+      })
+      .optional()
+      .describe(
+        "What a version declares to Macro before its page runs. It never lists the\ncalls the page makes: those run as the viewer and are limited by the\nviewer's level, not by a declaration."
+      ),
+    files: zod
+      .array(
+        zod
+          .object({
+            contentBase64: zod
+              .string()
+              .nullish()
+              .describe("The file's bytes, base64. Give this or `sha256`."),
+            path: zod.string().describe('Relative path, `\/`-separated.'),
+            sha256: zod
+              .string()
+              .nullish()
+              .describe(
+                'The SHA-256 of bytes an earlier version stores, to reuse them.'
+              ),
+          })
+          .describe(
+            'One file of a save: its bytes, or the hash of bytes an earlier version of\nthis artifact stores.'
+          )
+      )
+      .describe('Every file of the version, `index.html` included.'),
+    message: zod.string().nullish().describe('What changed.'),
+    runtime: zod
+      .union([
+        zod.null(),
+        zod
+          .enum(['1'])
+          .describe(
+            'The runtime contract a version pins. The serving edge injects the stub\nfor exactly this contract, so a page keeps the runtime it was written for\nafter a newer one ships.'
+          ),
+      ])
+      .optional(),
+    scenes: zod
+      .array(
+        zod
+          .object({
+            id: zod.string().describe('Slug, unique within the version.'),
+            path: zod.string().describe('The HTML file the scene opens.'),
+            title: zod
+              .string()
+              .describe('What a person sees in the scene picker.'),
+          })
+          .describe(
+            'A named entry point into a version: a page a host can open on its own,\nsuch as one screen of a flow.'
+          )
+      )
+      .optional()
+      .describe('Entry points other than `index.html`.'),
+  })
+  .describe('The page a save describes.')
+  .and(
+    zod.object({
+      name: zod.string().describe("The artifact's name."),
+      projectId: zod.uuid().nullish().describe('The folder to file it in.'),
+    })
+  )
+  .describe('`POST \/artifacts`.');
+
+/**
+ * @summary The artifact and the version it serves.
+ */
+export const getArtifactParams = zod.object({
+  document_id: zod.string().describe('The artifact document'),
+});
+
+export const getArtifactResponseCurrentFilesSizeMin = 0;
+
+export const getArtifactResponseCurrentNumberMin = 0;
+
+export const getArtifactResponse = zod
+  .object({
+    current: zod
+      .object({
+        createdAt: zod.iso.datetime({}).describe('When.'),
+        declares: zod
+          .object({
+            database: zod
+              .uuid()
+              .nullish()
+              .describe("The artifact's own database, when it keeps data."),
+            modelCalls: zod
+              .boolean()
+              .optional()
+              .describe(
+                'Whether the page asks for model calls billed to the owner.'
+              ),
+            props: zod
+              .record(
+                zod.string(),
+                zod
+                  .union([
+                    zod
+                      .object({
+                        type: zod.enum(['string']),
+                      })
+                      .describe('Free text.'),
+                    zod
+                      .object({
+                        type: zod.enum(['number']),
+                      })
+                      .describe('A number.'),
+                    zod
+                      .object({
+                        type: zod.enum(['boolean']),
+                      })
+                      .describe('True or false.'),
+                    zod
+                      .object({
+                        entity_type: zod
+                          .string()
+                          .describe(
+                            'The entity type, as Macro names it (`project`, `document`, …).'
+                          ),
+                        type: zod.enum(['entity']),
+                      })
+                      .describe(
+                        'A Macro entity, such as a project, chosen by whoever embeds it.'
+                      ),
+                  ])
+                  .describe(
+                    'The type of a property a host sets when it embeds the artifact.'
+                  )
+              )
+              .optional()
+              .describe('Typed inputs set by whoever embeds the artifact.'),
+            shared: zod
+              .array(zod.string())
+              .optional()
+              .describe(
+                'Names of the reads the owner shares with everyone who can open it.'
+              ),
+          })
+          .describe(
+            "What a version declares to Macro before its page runs. It never lists the\ncalls the page makes: those run as the viewer and are limited by the\nviewer's level, not by a declaration."
+          ),
+        files: zod
+          .record(
+            zod.string(),
+            zod
+              .object({
+                contentType: zod
+                  .string()
+                  .describe(
+                    'The content type it is served with, chosen from its extension.'
+                  ),
+                sha256: zod
+                  .string()
+                  .describe('Lowercase hex SHA-256 of the bytes.'),
+                size: zod
+                  .number()
+                  .min(getArtifactResponseCurrentFilesSizeMin)
+                  .describe('Size in bytes.'),
+              })
+              .describe(
+                'One stored file of a version. The bytes live once per artifact, under\ntheir SHA-256, so a file unchanged across versions is stored once.'
+              )
+          )
+          .describe('Path → stored file.'),
+        message: zod.string().nullish().describe('What changed.'),
+        number: zod.number().min(getArtifactResponseCurrentNumberMin),
+        publisher: zod
+          .object({
+            botId: zod
+              .uuid()
+              .nullish()
+              .describe('The bot that saved it for them.'),
+            userId: zod.string().describe('The person.'),
+          })
+          .describe('Who saved a version.'),
+        runtime: zod
+          .enum(['1'])
+          .describe(
+            'The runtime contract a version pins. The serving edge injects the stub\nfor exactly this contract, so a page keeps the runtime it was written for\nafter a newer one ships.'
+          ),
+        scenes: zod
+          .array(
+            zod
+              .object({
+                id: zod.string().describe('Slug, unique within the version.'),
+                path: zod.string().describe('The HTML file the scene opens.'),
+                title: zod
+                  .string()
+                  .describe('What a person sees in the scene picker.'),
+              })
+              .describe(
+                'A named entry point into a version: a page a host can open on its own,\nsuch as one screen of a flow.'
+              )
+          )
+          .describe('Entry points other than `index.html`.'),
+      })
+      .describe('A version with its file table.'),
+    documentId: zod.string().describe('The artifact document.'),
+    name: zod.string().describe('Its name.'),
+  })
+  .describe('An artifact and the version it serves.');
+
+/**
+ * @summary The artifact's versions, newest first.
+ */
+export const listArtifactVersionsParams = zod.object({
+  document_id: zod.string().describe('The artifact document'),
+});
+
+export const listArtifactVersionsResponseVersionsItemFileCountMin = 0;
+
+export const listArtifactVersionsResponseVersionsItemNumberMin = 0;
+
+export const listArtifactVersionsResponseVersionsItemTotalSizeMin = 0;
+
+export const listArtifactVersionsResponse = zod
+  .object({
+    versions: zod
+      .array(
+        zod
+          .object({
+            createdAt: zod.iso.datetime({}).describe('When.'),
+            fileCount: zod
+              .number()
+              .min(listArtifactVersionsResponseVersionsItemFileCountMin)
+              .describe('How many files it holds.'),
+            message: zod.string().nullish().describe('What changed.'),
+            number: zod
+              .number()
+              .min(listArtifactVersionsResponseVersionsItemNumberMin),
+            publisher: zod
+              .object({
+                botId: zod
+                  .uuid()
+                  .nullish()
+                  .describe('The bot that saved it for them.'),
+                userId: zod.string().describe('The person.'),
+              })
+              .describe('Who saved a version.'),
+            totalSize: zod
+              .number()
+              .min(listArtifactVersionsResponseVersionsItemTotalSizeMin)
+              .describe('Their total size in bytes.'),
+          })
+          .describe('A version in the history.')
+      )
+      .describe('Newest first.'),
+  })
+  .describe('`GET \/artifacts\/{document_id}\/versions`.');
+
+/**
+ * @summary Save a new version, live at once. Needs edit access.
+ */
+export const publishArtifactVersionParams = zod.object({
+  document_id: zod.string().describe('The artifact document'),
+});
+
+export const publishArtifactVersionBodyBaseVersionMin = 0;
+
+export const publishArtifactVersionBody = zod
+  .object({
+    declares: zod
+      .object({
+        database: zod
+          .uuid()
+          .nullish()
+          .describe("The artifact's own database, when it keeps data."),
+        modelCalls: zod
+          .boolean()
+          .optional()
+          .describe(
+            'Whether the page asks for model calls billed to the owner.'
+          ),
+        props: zod
+          .record(
+            zod.string(),
+            zod
+              .union([
+                zod
+                  .object({
+                    type: zod.enum(['string']),
+                  })
+                  .describe('Free text.'),
+                zod
+                  .object({
+                    type: zod.enum(['number']),
+                  })
+                  .describe('A number.'),
+                zod
+                  .object({
+                    type: zod.enum(['boolean']),
+                  })
+                  .describe('True or false.'),
+                zod
+                  .object({
+                    entity_type: zod
+                      .string()
+                      .describe(
+                        'The entity type, as Macro names it (`project`, `document`, …).'
+                      ),
+                    type: zod.enum(['entity']),
+                  })
+                  .describe(
+                    'A Macro entity, such as a project, chosen by whoever embeds it.'
+                  ),
+              ])
+              .describe(
+                'The type of a property a host sets when it embeds the artifact.'
+              )
+          )
+          .optional()
+          .describe('Typed inputs set by whoever embeds the artifact.'),
+        shared: zod
+          .array(zod.string())
+          .optional()
+          .describe(
+            'Names of the reads the owner shares with everyone who can open it.'
+          ),
+      })
+      .optional()
+      .describe(
+        "What a version declares to Macro before its page runs. It never lists the\ncalls the page makes: those run as the viewer and are limited by the\nviewer's level, not by a declaration."
+      ),
+    files: zod
+      .array(
+        zod
+          .object({
+            contentBase64: zod
+              .string()
+              .nullish()
+              .describe("The file's bytes, base64. Give this or `sha256`."),
+            path: zod.string().describe('Relative path, `\/`-separated.'),
+            sha256: zod
+              .string()
+              .nullish()
+              .describe(
+                'The SHA-256 of bytes an earlier version stores, to reuse them.'
+              ),
+          })
+          .describe(
+            'One file of a save: its bytes, or the hash of bytes an earlier version of\nthis artifact stores.'
+          )
+      )
+      .describe('Every file of the version, `index.html` included.'),
+    message: zod.string().nullish().describe('What changed.'),
+    runtime: zod
+      .union([
+        zod.null(),
+        zod
+          .enum(['1'])
+          .describe(
+            'The runtime contract a version pins. The serving edge injects the stub\nfor exactly this contract, so a page keeps the runtime it was written for\nafter a newer one ships.'
+          ),
+      ])
+      .optional(),
+    scenes: zod
+      .array(
+        zod
+          .object({
+            id: zod.string().describe('Slug, unique within the version.'),
+            path: zod.string().describe('The HTML file the scene opens.'),
+            title: zod
+              .string()
+              .describe('What a person sees in the scene picker.'),
+          })
+          .describe(
+            'A named entry point into a version: a page a host can open on its own,\nsuch as one screen of a flow.'
+          )
+      )
+      .optional()
+      .describe('Entry points other than `index.html`.'),
+  })
+  .describe('The page a save describes.')
+  .and(
+    zod.object({
+      baseVersion: zod.number().min(publishArtifactVersionBodyBaseVersionMin),
+    })
+  )
+  .describe('`POST \/artifacts\/{document_id}\/versions`.');
+
+/**
+ * @summary One version's file table.
+ */
+export const getArtifactVersionPathNumberMin = 0;
+
+export const getArtifactVersionParams = zod.object({
+  document_id: zod.string().describe('The artifact document'),
+  number: zod
+    .number()
+    .min(getArtifactVersionPathNumberMin)
+    .describe('The version number'),
+});
+
+export const getArtifactVersionResponseFilesSizeMin = 0;
+
+export const getArtifactVersionResponseNumberMin = 0;
+
+export const getArtifactVersionResponse = zod
+  .object({
+    createdAt: zod.iso.datetime({}).describe('When.'),
+    declares: zod
+      .object({
+        database: zod
+          .uuid()
+          .nullish()
+          .describe("The artifact's own database, when it keeps data."),
+        modelCalls: zod
+          .boolean()
+          .optional()
+          .describe(
+            'Whether the page asks for model calls billed to the owner.'
+          ),
+        props: zod
+          .record(
+            zod.string(),
+            zod
+              .union([
+                zod
+                  .object({
+                    type: zod.enum(['string']),
+                  })
+                  .describe('Free text.'),
+                zod
+                  .object({
+                    type: zod.enum(['number']),
+                  })
+                  .describe('A number.'),
+                zod
+                  .object({
+                    type: zod.enum(['boolean']),
+                  })
+                  .describe('True or false.'),
+                zod
+                  .object({
+                    entity_type: zod
+                      .string()
+                      .describe(
+                        'The entity type, as Macro names it (`project`, `document`, …).'
+                      ),
+                    type: zod.enum(['entity']),
+                  })
+                  .describe(
+                    'A Macro entity, such as a project, chosen by whoever embeds it.'
+                  ),
+              ])
+              .describe(
+                'The type of a property a host sets when it embeds the artifact.'
+              )
+          )
+          .optional()
+          .describe('Typed inputs set by whoever embeds the artifact.'),
+        shared: zod
+          .array(zod.string())
+          .optional()
+          .describe(
+            'Names of the reads the owner shares with everyone who can open it.'
+          ),
+      })
+      .describe(
+        "What a version declares to Macro before its page runs. It never lists the\ncalls the page makes: those run as the viewer and are limited by the\nviewer's level, not by a declaration."
+      ),
+    files: zod
+      .record(
+        zod.string(),
+        zod
+          .object({
+            contentType: zod
+              .string()
+              .describe(
+                'The content type it is served with, chosen from its extension.'
+              ),
+            sha256: zod
+              .string()
+              .describe('Lowercase hex SHA-256 of the bytes.'),
+            size: zod
+              .number()
+              .min(getArtifactVersionResponseFilesSizeMin)
+              .describe('Size in bytes.'),
+          })
+          .describe(
+            'One stored file of a version. The bytes live once per artifact, under\ntheir SHA-256, so a file unchanged across versions is stored once.'
+          )
+      )
+      .describe('Path → stored file.'),
+    message: zod.string().nullish().describe('What changed.'),
+    number: zod.number().min(getArtifactVersionResponseNumberMin),
+    publisher: zod
+      .object({
+        botId: zod.uuid().nullish().describe('The bot that saved it for them.'),
+        userId: zod.string().describe('The person.'),
+      })
+      .describe('Who saved a version.'),
+    runtime: zod
+      .enum(['1'])
+      .describe(
+        'The runtime contract a version pins. The serving edge injects the stub\nfor exactly this contract, so a page keeps the runtime it was written for\nafter a newer one ships.'
+      ),
+    scenes: zod
+      .array(
+        zod
+          .object({
+            id: zod.string().describe('Slug, unique within the version.'),
+            path: zod.string().describe('The HTML file the scene opens.'),
+            title: zod
+              .string()
+              .describe('What a person sees in the scene picker.'),
+          })
+          .describe(
+            'A named entry point into a version: a page a host can open on its own,\nsuch as one screen of a flow.'
+          )
+      )
+      .describe('Entry points other than `index.html`.'),
+  })
+  .describe('A version with its file table.');
+
+/**
+ * @summary Every file of a version with its bytes, so an agent can read back the
+source it will change.
+ */
+export const getArtifactVersionFilesPathNumberMin = 0;
+
+export const getArtifactVersionFilesParams = zod.object({
+  document_id: zod.string().describe('The artifact document'),
+  number: zod
+    .number()
+    .min(getArtifactVersionFilesPathNumberMin)
+    .describe('The version number'),
+});
+
+export const getArtifactVersionFilesResponseFilesItemSizeMin = 0;
+
+export const getArtifactVersionFilesResponseVersionMin = 0;
+
+export const getArtifactVersionFilesResponse = zod
+  .object({
+    files: zod
+      .array(
+        zod
+          .object({
+            contentBase64: zod.string().describe('Its bytes, base64.'),
+            contentType: zod
+              .string()
+              .describe('The content type it is served with.'),
+            path: zod.string().describe('Its path.'),
+            sha256: zod.string().describe('Lowercase hex SHA-256.'),
+            size: zod
+              .number()
+              .min(getArtifactVersionFilesResponseFilesItemSizeMin)
+              .describe('Size in bytes.'),
+          })
+          .describe('One file read back.')
+      )
+      .describe('Every file, by path.'),
+    version: zod.number().min(getArtifactVersionFilesResponseVersionMin),
+  })
+  .describe('`GET \/artifacts\/{document_id}\/versions\/{number}\/files`.');
+
+/**
+ * @summary Save an old version again as the newest. Needs edit access.
+ */
+export const restoreArtifactVersionPathNumberMin = 0;
+
+export const restoreArtifactVersionParams = zod.object({
+  document_id: zod.string().describe('The artifact document'),
+  number: zod
+    .number()
+    .min(restoreArtifactVersionPathNumberMin)
+    .describe('The version to restore'),
+});
+
+export const restoreArtifactVersionBodyBaseVersionMin = 0;
+
+export const restoreArtifactVersionBody = zod
+  .object({
+    baseVersion: zod.number().min(restoreArtifactVersionBodyBaseVersionMin),
+    message: zod
+      .string()
+      .nullish()
+      .describe(
+        'What the restore says in the history; \"Restored version N\" when\nomitted.'
+      ),
+  })
+  .describe('`POST \/artifacts\/{document_id}\/versions\/{number}\/restore`.');
+
+/**
+ * @summary A frame URL and a content token for the caller to see a version. The
+token lasts minutes; the frame asks again before it expires.
+ */
+export const viewArtifactParams = zod.object({
+  document_id: zod.string().describe('The artifact document'),
+});
+
+export const viewArtifactBodyVersionMinTwo = 0;
+
+export const viewArtifactBody = zod
+  .object({
+    scene: zod
+      .string()
+      .nullish()
+      .describe('The scene to open; `index.html` when omitted.'),
+    version: zod
+      .union([zod.null(), zod.number().min(viewArtifactBodyVersionMinTwo)])
+      .optional(),
+  })
+  .describe('`POST \/artifacts\/{document_id}\/view`.');
+
+export const viewArtifactResponseVersionMin = 0;
+
+export const viewArtifactResponse = zod
+  .object({
+    expiresAt: zod.iso.datetime({}).describe('When the token stops working.'),
+    frameUrl: zod.string().describe('The frame document to embed.'),
+    pageUrl: zod
+      .string()
+      .describe('The page the frame loads, carrying the token.'),
+    scene: zod.string().nullish().describe('The scene opened.'),
+    token: zod
+      .string()
+      .describe('The content token, to renew in place before `expiresAt`.'),
+    version: zod.number().min(viewArtifactResponseVersionMin),
+  })
+  .describe('What a host needs to show a version.');
+
+/**
  * @summary Handler for `GET /bots`: the bots the caller can manage.
  */
 export const listBotsResponseItem = zod
@@ -28123,6 +28807,7 @@ export const editDocumentBody = zod
                     'md',
                     'spreadsheet',
                     'canvas',
+                    'artifact',
                     'coffee',
                     'cson',
                     'iced',
@@ -83900,6 +84585,7 @@ export const uploadFolderHandlerBody = zod.object({
                 'md',
                 'spreadsheet',
                 'canvas',
+                'artifact',
                 'coffee',
                 'cson',
                 'iced',
@@ -84406,6 +85092,7 @@ export const uploadFolderHandlerResponse = zod.object({
                     'md',
                     'spreadsheet',
                     'canvas',
+                    'artifact',
                     'coffee',
                     'cson',
                     'iced',

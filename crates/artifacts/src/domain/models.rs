@@ -14,7 +14,11 @@ pub type VersionNumber = u32;
 /// for exactly this contract, so a page keeps the runtime it was written for
 /// after a newer one ships.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[cfg_attr(
+    feature = "inbound",
+    derive(utoipa::ToSchema),
+    schema(as = ArtifactRuntimeVersion)
+)]
 pub enum RuntimeVersion {
     /// The first contract: `window.macro` with the theme and the frame's
     /// message channel.
@@ -43,7 +47,11 @@ impl RuntimeVersion {
 /// One stored file of a version. The bytes live once per artifact, under
 /// their SHA-256, so a file unchanged across versions is stored once.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[cfg_attr(
+    feature = "inbound",
+    derive(utoipa::ToSchema),
+    schema(as = ArtifactStoredFile)
+)]
 #[serde(rename_all = "camelCase")]
 pub struct StoredFile {
     /// Lowercase hex SHA-256 of the bytes.
@@ -57,7 +65,11 @@ pub struct StoredFile {
 /// A named entry point into a version: a page a host can open on its own,
 /// such as one screen of a flow.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[cfg_attr(
+    feature = "inbound",
+    derive(utoipa::ToSchema),
+    schema(as = ArtifactScene)
+)]
 #[serde(rename_all = "camelCase")]
 pub struct Scene {
     /// Slug, unique within the version.
@@ -70,7 +82,11 @@ pub struct Scene {
 
 /// The type of a property a host sets when it embeds the artifact.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[cfg_attr(
+    feature = "inbound",
+    derive(utoipa::ToSchema),
+    schema(as = ArtifactPropDeclaration)
+)]
 #[serde(
     tag = "type",
     rename_all = "snake_case",
@@ -94,7 +110,11 @@ pub enum PropDeclaration {
 /// calls the page makes: those run as the viewer and are limited by the
 /// viewer's level, not by a declaration.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[cfg_attr(
+    feature = "inbound",
+    derive(utoipa::ToSchema),
+    schema(as = ArtifactDeclares)
+)]
 #[serde(rename_all = "camelCase")]
 pub struct Declares {
     /// Typed inputs set by whoever embeds the artifact.
