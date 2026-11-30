@@ -196,8 +196,20 @@ it.each([
       tag: 'channel_message_send',
       content: {
         messageId: 'message',
-        channelName: 'Ada, Grace',
+        channelName: 'Ada',
         channelType: 'directMessage',
+      },
+    },
+    undefined,
+  ],
+  [
+    'an unnamed group chat',
+    {
+      tag: 'channel_message_send',
+      content: {
+        messageId: 'message',
+        channelName: 'Ada, Grace, Viewer',
+        channelType: 'private',
       },
     },
     undefined,

@@ -1,20 +1,24 @@
+import type { EntityData } from '@entity';
 import type { UnifiedNotification } from '@notifications/types';
 import { expect, it } from 'vitest';
 import type { NotificationInboxRow } from '../context/notifications-inbox-context';
 import { previewTargetFor } from './inbox-preview-target';
 
-function mention(id: string, channelName: string): UnifiedNotification {
+function message(
+  channelName: string,
+  channelType: 'team' | 'directMessage'
+): UnifiedNotification {
   return {
-    id,
+    id: 'notification-1',
     entity_type: 'channel',
     entity_id: 'channel-1',
-    notification_event_type: 'channel_mention',
+    notification_event_type: 'channel_message_send',
     notification_metadata: {
-      tag: 'channel_mention',
+      tag: 'channel_message_send',
       content: {
         channelName,
-        channelType: 'team',
-        messageId: `${id}-message`,
+        channelType,
+        messageId: 'message-1',
         messageContent: 'Synthetic message',
       },
     },
@@ -25,34 +29,57 @@ function mention(id: string, channelName: string): UnifiedNotification {
   };
 }
 
-it('names a previewed channel as the notification it shows names the channel', () => {
-  const newest = mention('newest', 'customer-feedback');
-  const older = mention('older', 'customer-notes');
-  const row: NotificationInboxRow = {
-    id: 'channel:channel-1',
-    type: 'channel_mention',
+function row(
+  entity: EntityData,
+  notification: UnifiedNotification
+): NotificationInboxRow {
+  return {
+    id: `row:${entity.id}`,
+    type: 'channel_messages',
     alsoListedAs: [],
     revision: 'rev-1',
-    latestAt: 2,
+    latestAt: 1,
     unseen: true,
-    count: 2,
+    count: 1,
     actions: [{ kind: 'open' }],
-    content: {
-      entity: {
-        type: 'channel',
-        id: 'channel-1',
-        name: 'customer-feedback',
-        ownerId: 'owner',
-        channelType: 'team',
-      },
-      notifications: [newest, older],
-    },
+    content: { entity, notifications: [notification] },
   };
+}
 
-  expect(previewTargetFor(row)).toMatchObject({
+it("names a previewed direct message as its row does, for the reader's side", () => {
+  const dm = row(
+    {
+      type: 'channel',
+      id: 'channel-1',
+      name: 'Ada',
+      ownerId: 'owner',
+      channelType: 'direct_message',
+    },
+    message('Viewer', 'directMessage')
+  );
+  expect(previewTargetFor(dm)).toMatchObject({
+    blockType: 'channel',
+    blockId: 'channel-1',
+    fallbackName: 'Ada',
+  });
+});
+
+it("names a previewed thread's channel as its notification does", () => {
+  const thread = row(
+    {
+      type: 'channel_thread',
+      id: 'root-1',
+      name: 'Thread title',
+      ownerId: 'owner',
+      channelId: 'channel-1',
+      messageId: 'root-1',
+      threadId: 'root-1',
+    } as EntityData,
+    message('customer-feedback', 'team')
+  );
+  expect(previewTargetFor(thread)).toMatchObject({
     blockType: 'channel',
     blockId: 'channel-1',
     fallbackName: 'customer-feedback',
   });
-  expect(previewTargetFor(row, older)?.fallbackName).toBe('customer-notes');
 });

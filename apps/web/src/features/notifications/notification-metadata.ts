@@ -1,5 +1,6 @@
 import { providerIdentity } from '@app/features/external-chat/providers/identity';
 import { t } from '@app/lib/i18n';
+import { isNamedForPeople } from '@channel/group-chat-name';
 import type { AgentProvider } from '@service-notification/generated/schemas';
 import { format } from 'date-fns';
 import { match, P } from 'ts-pattern';
@@ -253,12 +254,19 @@ export function getNotificationTargetName(
 
 /**
  * The name of the channel a notification opens, as the notification names it,
- * for the channel's title until its directory record loads. A direct message
- * gets none from a stored name: the viewer calls it by the other person.
+ * for the channel's title until its directory record loads. Only a name
+ * someone chose counts: a direct message's or an unnamed group's is named
+ * after its people for the sender, the reader among them, while the reader
+ * sees it named after the others.
  */
 export function getNotificationChannelName(
   n: UnifiedNotification
 ): string | undefined {
+  const name = notifiedChannelName(n);
+  return name && !isNamedForPeople(name) ? name : undefined;
+}
+
+function notifiedChannelName(n: UnifiedNotification): string | undefined {
   const m = n.notification_metadata;
   return match(m)
     .with(
