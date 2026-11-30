@@ -501,7 +501,9 @@ that listener is ready. Cancellation can stop the gate before startup finishes.
   answers 422 `RoutineAppsErrorBody` (`code` and `apps`, for the web's
   toast), and a `NotConnected` one reports the names as
   `FinishedRoutineRun::apps_to_connect`, so its notification says which to
-  reconnect. Saving and checking still answer the session's own message.
+  reconnect. The dispatchers log only its `kind()` and app count: the names
+  are the owner's configuration. Saving and checking still answer the
+  session's own message.
   The harness counts the grants connector dispatch would use: enabled rows,
   a Connect grant only where Macro Connect is configured, and for an owner
   on Connect alone only their Connect grants. An update that omits the key is rejected

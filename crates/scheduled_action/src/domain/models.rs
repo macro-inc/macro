@@ -882,6 +882,15 @@ impl RoutineAppsError {
             Self::NotConnected(apps) | Self::Unsupported(apps) => apps,
         }
     }
+
+    /// Which refusal, for logs. The names are the routine's configuration,
+    /// shown to its owner, so logs carry this and the count instead.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::NotConnected(_) => "apps_not_connected",
+            Self::Unsupported(_) => "apps_unsupported",
+        }
+    }
 }
 
 /// The agent session names no app, so every app the routine requires is
