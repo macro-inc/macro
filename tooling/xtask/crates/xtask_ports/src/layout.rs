@@ -126,6 +126,9 @@ pub enum Port {
     /// The model emulator's control API, where a test scripts the assistant's
     /// model.
     ModelEmulator = 8482,
+    /// The CapSolver emulator's control API, where a test scripts CAPTCHA
+    /// outcomes.
+    CapsolverEmulator = 8483,
 }
 
 impl Port {

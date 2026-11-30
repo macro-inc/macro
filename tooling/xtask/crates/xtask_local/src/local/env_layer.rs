@@ -229,6 +229,14 @@ pub fn resolve(
         env.extend(super::model_emulator::env());
     }
 
+    // A local stack with no real CapSolver key runs the CapSolver emulator in
+    // CapSolver's place. Decided last, on the env the services will see, so
+    // a key from Doppler, `--env-file` or the process env keeps real
+    // CapSolver.
+    if super::capsolver_emulator::stands_in(mode, &env) {
+        env.extend(super::capsolver_emulator::env());
+    }
+
     // Remote-AWS modes (dev): pin ENVIRONMENT/project, strip any leaked local
     // endpoints, and resolve the developer's real AWS credentials (incl. session
     // token) over the dev_personal placeholders — the process-env layer can't add

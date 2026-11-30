@@ -11,6 +11,7 @@ use anyhow::{Context, Result, bail};
 use serde_json::Value;
 
 use super::build::{BinariesDir, runtime_image_tag};
+use super::capsolver_emulator;
 use super::computers::{Computers, Fleet};
 use super::google_emulator;
 use super::instance::Port;
@@ -166,6 +167,18 @@ fn local_compose_flavor(
             Some(_) => {}
         }
     }
+    if sidecars.capsolver_emulator {
+        match services.get(capsolver_emulator::SERVICE) {
+            None => failures.push(
+                "capsolver_emulator sidecar is absent although no real CapSolver key is configured"
+                    .into(),
+            ),
+            Some(node) if !has_app_out_mount(node) => {
+                failures.push("capsolver_emulator is missing the /app/out bind mount".into());
+            }
+            Some(_) => {}
+        }
+    }
     if sidecars.gmail_forwarder {
         match services.get("gmail_forwarder") {
             None => failures.push(
@@ -195,6 +208,7 @@ fn local_compose_flavor(
             (sidecars.gmail_emulator, " + gmail_emulator"),
             (sidecars.outlook_emulator, " + outlook_emulator"),
             (sidecars.model_emulator, " + model_emulator"),
+            (sidecars.capsolver_emulator, " + capsolver_emulator"),
             (sidecars.gmail_forwarder, " + gmail_forwarder"),
         ]
         .iter()

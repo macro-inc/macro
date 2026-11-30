@@ -309,6 +309,24 @@ emulator, not by a model provider. Image generation does not go through it.
 
 With a real Gemini key in the environment the emulator does not start.
 
+### CAPTCHA solving without CapSolver
+
+A stack whose environment names no real CapSolver key (`CAPSOLVER_API_KEY`
+absent, blank, or the `BootStubEnv` placeholder) starts the CapSolver emulator
+(`crates/capsolver_emulator`) as the `capsolver_emulator` service, and
+`OVERRIDE_CAPSOLVER_API_URL` points the agent harness's CAPTCHA gateway at it
+(`xtask_local`'s `capsolver_emulator.rs`). No task reaches CapSolver.
+
+- Every task is answered `ready` with an `emulated-token-<taskId>` token
+  until an outcome is scripted for its site key:
+  `PUT /_emulator/outcomes/{siteKey}` with `{"outcome": "..."}`.
+- The control API is at the `capsolver_emulator` port, `http://localhost:8483`
+  on the default instance and the window's port on a named one
+  (`docker compose port capsolver_emulator 8080`). `GET /_emulator/tasks`
+  lists what the harness sent. See the crate's `AGENTS.md`.
+
+With a real CapSolver key in the environment the emulator does not start.
+
 ### Recover an existing instance without resetting data
 
 `just run_local --detach --instance <name>` brings an existing instance back up over
