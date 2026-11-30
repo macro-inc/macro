@@ -1,4 +1,5 @@
 import { setGlobalSplitManager } from '@app/signal/splitLayout';
+import { channelFallbackNameFromState } from '@block-channel/utils/link';
 import { createMobilePaneStack } from '@components/app/split-layout/mobile/createMobilePaneStack';
 import { createRoutedSplitLayout } from '@components/app/split-layout/tests/fixtures';
 import { toast } from '@core/component/Toast/Toast';
@@ -162,6 +163,73 @@ it.each([
     release();
     await openNotification(notification, layout);
     expect(createBlockInstance).toHaveBeenCalledOnce();
+  }
+);
+
+it.each([
+  [
+    'a mention in a team channel',
+    {
+      tag: 'channel_mention',
+      content: {
+        messageId: 'message',
+        channelName: 'customer-feedback',
+        channelType: 'team',
+      },
+    },
+    'customer-feedback',
+  ],
+  [
+    'an invite to a channel',
+    {
+      tag: 'channel_invite',
+      content: {
+        invitedBy: 'macro|sender@example.com',
+        channelName: 'customer-feedback',
+      },
+    },
+    'customer-feedback',
+  ],
+  [
+    'a direct message',
+    {
+      tag: 'channel_message_send',
+      content: {
+        messageId: 'message',
+        channelName: 'Ada, Grace',
+        channelType: 'directMessage',
+      },
+    },
+    undefined,
+  ],
+] as const)(
+  'keeps the name %s gives its channel for the phone split it opens',
+  async (_, metadata, name) => {
+    const orchestrator = {
+      createBlockInstance: () => ({
+        element: undefined,
+        dispose: vi.fn(),
+        detach: vi.fn(),
+      }),
+      getBlockHandle: async () => ({ goToLocationFromParams: vi.fn() }),
+    } as unknown as BlockOrchestrator;
+    const layout = createRoot((dispose) => {
+      onTestFinished(dispose);
+      return createRoutedSplitLayout(orchestrator, '/home', true);
+    });
+    const notification = {
+      id: 'notification',
+      entity_id: 'channel',
+      entity_type: 'channel',
+      notification_metadata: metadata,
+    } as unknown as UnifiedNotification;
+
+    const result = await openNotification(notification, layout);
+
+    expect(result.isOk()).toBe(true);
+    const split = layout.getSplitByContent('channel', 'channel');
+    expect(split).toBeDefined();
+    expect(channelFallbackNameFromState(split?.currentEntryState())).toBe(name);
   }
 );
 

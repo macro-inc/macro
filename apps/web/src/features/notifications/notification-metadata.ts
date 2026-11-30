@@ -251,6 +251,44 @@ export function getNotificationTargetName(
   );
 }
 
+/**
+ * The name of the channel a notification opens, as the notification names it,
+ * for the channel's title until its directory record loads. A direct message
+ * gets none from a stored name: the viewer calls it by the other person.
+ */
+export function getNotificationChannelName(
+  n: UnifiedNotification
+): string | undefined {
+  const m = n.notification_metadata;
+  return match(m)
+    .with(
+      {
+        tag: P.union(
+          'channel_mention',
+          'channel_message_send',
+          'channel_message_reaction',
+          'channel_message_reply',
+          'document_mention',
+          'channel_access_requested'
+        ),
+      },
+      (m) =>
+        m.content.channelType === 'directMessage'
+          ? undefined
+          : m.content.channelName || undefined
+    )
+    .with({ tag: 'channel_invite' }, (m) =>
+      m.content.isDirectMessage ? undefined : m.content.channelName || undefined
+    )
+    .with({ tag: 'call_started' }, (m) => m.content.channel_name || undefined)
+    .with({ tag: 'ping' }, (m) =>
+      n.entity_type === 'channel'
+        ? m.content.entityName || undefined
+        : undefined
+    )
+    .otherwise(() => undefined);
+}
+
 export function getNotificationContent(
   n: UnifiedNotification
 ): string | undefined {

@@ -3,6 +3,7 @@ import { globalSplitManager } from '@app/signal/splitLayout';
 import type { SplitHandle } from '@components/app/split-layout/layoutManager';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { openNotification } from '@notifications';
+import { getNotificationChannelName } from '@notifications/notification-metadata';
 import type { UnifiedNotification } from '@notifications/types';
 import type { NotificationInboxRow } from './context/notifications-inbox-context';
 import { agentTurnParams } from './primitives/notification-location';
@@ -119,12 +120,14 @@ export function openNotificationInSplit(
     (row.content.entity.type === 'harness' || row.content.entity.type === 'team'
       ? row.content.notifications[0]
       : undefined);
+  const [newest] = row.content.notifications;
   fireAndForget(
     notification
       ? openStackNotification(row, notification, options)
       : openEntityInSplitFromUnifiedList(rowEntity(row), {
           openInNewSplit: options.newSplit,
           splitHandle: options.splitHandle,
+          channelFallbackName: newest && getNotificationChannelName(newest),
         }),
     'notifications-inbox'
   );

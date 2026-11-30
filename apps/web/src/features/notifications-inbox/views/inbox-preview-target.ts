@@ -4,6 +4,7 @@ import {
   previewBlockTarget,
 } from '@components/app/previewTarget';
 import type { EntityData } from '@entity';
+import { getNotificationChannelName } from '@notifications/notification-metadata';
 import type { UnifiedNotification } from '@notifications/types';
 import type { NotificationInboxRow } from '../context/notifications-inbox-context';
 import {
@@ -47,7 +48,8 @@ export const calendarSelection = (
 /**
  * What the preview shows for a row or one of its notifications; undefined when
  * it has no inline preview. An agent's notification opens at its turn, and a
- * company or contact at its comment.
+ * company or contact at its comment. A channel is named as its notification
+ * names it until the channel loads.
  */
 export const previewTargetFor = (
   row: NotificationInboxRow,
@@ -55,9 +57,17 @@ export const previewTargetFor = (
 ) => {
   const entity = previewSelection(rowEntity(row, notification));
   if (!entity) return undefined;
+  const shown = notification ?? row.content.notifications[0];
   const target = previewBlockTarget(entity);
   const params =
-    (notification && agentTurnParams(notification)) ??
-    crmCommentParams(notification ?? row.content.notifications[0]);
-  return params ? { ...target, params } : target;
+    (notification && agentTurnParams(notification)) ?? crmCommentParams(shown);
+  const fallbackName =
+    target.blockType === 'channel' && shown
+      ? getNotificationChannelName(shown)
+      : undefined;
+  return {
+    ...target,
+    ...(params && { params }),
+    ...(fallbackName && { fallbackName }),
+  };
 };
