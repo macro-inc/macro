@@ -239,7 +239,9 @@ the phone sheet, empty until set: each row's **Add** opens its company or
 contact picker, and the first pick saves the property. They are the first list
 rows, above Subtasks, Depends On and Relevant Docs, and offer no remove action
 until they hold a value; removing a set row brings the empty row back. Neither
-is pinned below the title by default. A member denied CRM access sees neither.
+is pinned below the title by default. Signed-out viewers and members denied CRM
+access get neither empty row; a value already set still shows, like any other
+property.
 Enter activates a pill or any other document control holding focus, including one
 that gets focus back when its picker or menu closes, however it closed. After a
 mouse click on a control, Enter still moves to the editor. Tab reaches an editable

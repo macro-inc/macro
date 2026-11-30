@@ -19,6 +19,7 @@ import { Wordcount } from '@core/component/LexicalMarkdown/component/status/Word
 import { Notifications } from '@core/component/Notifications';
 import { References } from '@core/component/References';
 import { USE_MACRO_PR_SUMMARY_BLOCK } from '@core/constant/featureFlags';
+import { useIsAuthenticated } from '@core/context/user';
 import type { Entity } from '@core/types';
 import type { DateValue } from '@core/util/date';
 import { openExternalUrl } from '@core/util/url';
@@ -45,7 +46,10 @@ import { useMarkdownDocument } from '../../context/markdown-document-context';
 import { createPinnedProperties } from '../../primitives/create-pinned-properties';
 import { useMarkdownName } from '../MarkdownNameProvider';
 import { TaskDuplicateMatchesSidePanelSection } from '../TaskDuplicateMatches';
-import { taskDefaultProperties } from './task-default-properties';
+import {
+  TASK_CRM_PROPERTY_ORDER,
+  taskDefaultProperties,
+} from './task-default-properties';
 
 /** Registers markdown panel sections and shared metadata. */
 export function MarkdownSidePanelSections() {
@@ -182,7 +186,12 @@ function PropertiesSectionContent(props: {
 
   const entityType: PropertiesEntityType = props.isTask ? 'TASK' : 'DOCUMENT';
   const startDateEnabled = useStartDateEnabled();
+  const isAuthenticated = useIsAuthenticated();
   const pairsStartAndDue = () => props.isTask && startDateEnabled();
+  const propertyOrder = () => {
+    if (!props.isTask) return PINNED_ORDER;
+    return pairsStartAndDue() ? TASK_ORDER_WITH_DATES : TASK_ORDER;
+  };
 
   const defaultTitlePropertyDefinitionIds = () =>
     props.isTask
@@ -207,9 +216,7 @@ function PropertiesSectionContent(props: {
       }
       pinnedPropertyIds={pins.ids}
       defaultTitlePropertyDefinitionIds={defaultTitlePropertyDefinitionIds}
-      pinnedPropertyDefinitionOrder={
-        pairsStartAndDue() ? PINNED_ORDER_WITH_DATES : PINNED_ORDER
-      }
+      pinnedPropertyDefinitionOrder={propertyOrder()}
       pairStartAndDue={pairsStartAndDue}
       onPropertyPinned={mdData.editor ? pins.pin : undefined}
       onPropertyUnpinned={pins.unpin}
@@ -217,7 +224,12 @@ function PropertiesSectionContent(props: {
       renderSection={props.renderSection}
       // A task joins a project through its Project property, edited like the others.
       defaultProperties={() =>
-        props.isTask ? taskDefaultProperties(pairsStartAndDue()) : []
+        props.isTask
+          ? taskDefaultProperties({
+              withStartDate: pairsStartAndDue(),
+              signedIn: isAuthenticated() === true,
+            })
+          : []
       }
     />
   );
@@ -225,15 +237,12 @@ function PropertiesSectionContent(props: {
 
 // Side-panel ordering: Status, Priority, Assignees pinned to the top so the
 // most-frequently scanned task properties always sit in the same place; the
-// remaining properties keep their incoming order below. Companies and Contacts
-// lead the list rows, so setting one doesn't move its row.
+// remaining properties keep their incoming order below.
 const PINNED_ORDER: readonly string[] = [
   SYSTEM_PROPERTY_IDS.STATUS,
   SYSTEM_PROPERTY_IDS.PRIORITY,
   SYSTEM_PROPERTY_IDS.ASSIGNEES,
   SYSTEM_PROPERTY_IDS.PROJECT,
-  SYSTEM_PROPERTY_IDS.COMPANIES,
-  SYSTEM_PROPERTY_IDS.CONTACTS,
 ];
 
 // With start dates, Start Date sits right above the Due Date it begins.
@@ -241,6 +250,16 @@ const PINNED_ORDER_WITH_DATES: readonly string[] = [
   ...PINNED_ORDER,
   SYSTEM_PROPERTY_IDS.START_DATE,
   SYSTEM_PROPERTY_IDS.DUE_DATE,
+];
+
+const TASK_ORDER: readonly string[] = [
+  ...PINNED_ORDER,
+  ...TASK_CRM_PROPERTY_ORDER,
+];
+
+const TASK_ORDER_WITH_DATES: readonly string[] = [
+  ...PINNED_ORDER_WITH_DATES,
+  ...TASK_CRM_PROPERTY_ORDER,
 ];
 
 // ─────────────────────────────────────────────────────────────────────────────

@@ -1,16 +1,26 @@
 import { EntityPropertiesSection } from '@app/features/property/side-panel/properties';
 import type { usePropertiesContext } from '@property/context/PropertiesContext';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
-import type { Property } from '@property/types';
-import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import type { EntityProperty, Property } from '@property/types';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@solidjs/testing-library';
 import { createSignal, type JSX } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { taskDefaultProperties } from './task-default-properties';
+import {
+  TASK_CRM_PROPERTY_ORDER,
+  taskDefaultProperties,
+} from './task-default-properties';
 
 type PropertiesContext = ReturnType<typeof usePropertiesContext>;
 const mocks = vi.hoisted(() => ({
   context: undefined as unknown as PropertiesContext,
   crmAccess: (() => true) as () => boolean,
+  properties: (() => []) as () => Property[],
   save: vi.fn(),
 }));
 
@@ -52,7 +62,7 @@ vi.mock('@property/editor/hooks/useAllProperties', () => ({
 }));
 vi.mock('@property/hooks', () => ({
   useEntityProperties: () => ({
-    properties: () => [],
+    properties: () => mocks.properties(),
     isLoading: () => false,
     error: () => undefined,
     refetch: vi.fn(),
@@ -139,20 +149,49 @@ vi.mock('@property', async () => {
   };
 });
 
-function renderTaskPanel() {
+function renderTaskPanel(signedIn = true) {
   render(() => (
     <EntityPropertiesSection
       entityId="task-1"
       entityType="TASK"
       canEdit
       showTags={false}
-      defaultProperties={() => taskDefaultProperties(false)}
+      defaultProperties={() =>
+        taskDefaultProperties({ withStartDate: false, signedIn })
+      }
+      pinnedPropertyDefinitionOrder={TASK_CRM_PROPERTY_ORDER}
     />
   ));
 }
 
+function collection(
+  definitionId: string,
+  displayName: string,
+  value: EntityProperty['value'] = null
+): EntityProperty {
+  return {
+    propertyId: `instance-${displayName}`,
+    propertyDefinitionId: definitionId,
+    displayName,
+    valueType: 'ENTITY',
+    specificEntityType: null,
+    isMultiSelect: true,
+    value,
+    owner: { scope: 'system' },
+    createdAt: new Date(0),
+    updatedAt: new Date(0),
+  };
+}
+
+function rowNames() {
+  return screen
+    .getAllByRole('group', { hidden: true })
+    .map((group) => group.getAttribute('aria-label'));
+}
+
 beforeEach(() => {
   mocks.crmAccess = () => true;
+  mocks.properties = () => [];
   mocks.save.mockReset().mockResolvedValue(undefined);
 });
 afterEach(cleanup);
@@ -169,6 +208,14 @@ it('shows no Companies or Contacts rows to a member without CRM access, and show
   setCrmAccess(true);
   expect(screen.getByRole('group', { name: 'Companies' })).toBeTruthy();
   expect(screen.getByRole('group', { name: 'Contacts' })).toBeTruthy();
+});
+
+it('shows no Companies or Contacts rows to a signed-out viewer', () => {
+  renderTaskPanel(false);
+
+  expect(screen.getByText('Project')).toBeTruthy();
+  expect(screen.queryByRole('group', { name: 'Companies' })).toBeNull();
+  expect(screen.queryByRole('group', { name: 'Contacts' })).toBeNull();
 });
 
 it('shows empty Companies and Contacts rows that cannot be removed before they hold a value', () => {
@@ -212,4 +259,45 @@ it('writes the Companies property when a company is picked from its empty row', 
     refs: [{ entity_id: 'company-1', entity_type: 'COMPANY' }],
   });
   expect(await screen.findByText('Northwind')).toBeTruthy();
+});
+
+it('keeps Companies and Contacts above the other list rows, and swaps a placeholder for the saved row in place', () => {
+  const [properties, setProperties] = createSignal<Property[]>([
+    collection(SYSTEM_PROPERTY_IDS.DEPENDS_ON, 'Depends On'),
+    collection(SYSTEM_PROPERTY_IDS.SUBTASKS, 'Subtasks'),
+  ]);
+  mocks.properties = properties;
+  renderTaskPanel();
+
+  expect(rowNames()).toEqual([
+    'Companies',
+    'Contacts',
+    'Depends On',
+    'Subtasks',
+  ]);
+  const companies = screen.getByRole('group', { name: 'Companies' });
+
+  setProperties([
+    ...properties(),
+    collection(SYSTEM_PROPERTY_IDS.COMPANIES, 'Companies', [
+      { entity_id: 'company-1', entity_type: 'COMPANY' },
+    ]),
+  ]);
+
+  expect(rowNames()).toEqual([
+    'Companies',
+    'Contacts',
+    'Depends On',
+    'Subtasks',
+  ]);
+  expect(screen.getByRole('group', { name: 'Companies' })).toBe(companies);
+  expect(screen.getByText('Northwind')).toBeTruthy();
+  const removeAction = { name: 'Remove from entity', hidden: true };
+  expect(within(companies).getByRole('button', removeAction)).toBeTruthy();
+  expect(
+    within(screen.getByRole('group', { name: 'Contacts' })).queryByRole(
+      'button',
+      removeAction
+    )
+  ).toBeNull();
 });
