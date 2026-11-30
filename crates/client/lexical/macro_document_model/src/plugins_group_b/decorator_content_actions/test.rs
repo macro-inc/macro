@@ -320,7 +320,7 @@ fn card_converts_to_a_paragraph_mention_using_the_real_clock_and_optional_select
     Ok(())
 }
 #[test]
-fn card_height_data_box_and_database_location_keep_source_tags() -> Result<(), Error> {
+fn card_height_box_and_database_location_keep_source_tags() -> Result<(), Error> {
     let mut editor = editor();
     let card = seed_card(&mut editor)?;
     let (_, height) = editor.dispatch(&card_command(
@@ -333,20 +333,6 @@ fn card_height_data_box_and_database_location_keep_source_tags() -> Result<(), E
     let node = view.get_or_err::<DocumentCardNode>(card)?;
     assert_eq!(node.preview_box[0], PreviewDim::Str("100%".into()));
     assert_eq!(node.preview_box[1], PreviewDim::Str("52%".into()));
-    let (_, data) = editor.dispatch(&card_command(
-        card.key(),
-        "preview-data",
-        serde_json::json!({"data":{"view":{"x":3,"y":-2,"scale":1.25}}}),
-    )?)?;
-    assert!(data.tags.contains(&UpdateTag::HistoryMerge));
-    assert_eq!(
-        editor
-            .state()
-            .view()
-            .get_or_err::<DocumentCardNode>(card)?
-            .preview_data,
-        Maybe::Value(serde_json::json!({"view":{"x":3,"y":-2,"scale":1.25}}))
-    );
     let (_, box_commit) = editor.dispatch(&card_command(
         card.key(),
         "preview-box",
@@ -372,11 +358,6 @@ fn stale_card_background_callbacks_retain_their_update_tags_without_mutating_wro
         (
             "preview-height",
             serde_json::json!({"height":"100px"}),
-            UpdateTag::HistoryMerge,
-        ),
-        (
-            "preview-data",
-            serde_json::json!({"data":{"view":{"x":1,"y":2,"scale":1}}}),
             UpdateTag::HistoryMerge,
         ),
         (

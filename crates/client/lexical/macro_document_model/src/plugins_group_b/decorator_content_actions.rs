@@ -60,10 +60,6 @@ enum CardAction {
         key: u32,
         height: String,
     },
-    PreviewData {
-        key: u32,
-        data: serde_json::Value,
-    },
     BlockParams {
         key: u32,
         params: IndexMap<String, String>,
@@ -76,7 +72,6 @@ impl CardAction {
             | Self::ToMention { key, .. }
             | Self::PreviewBox { key, .. }
             | Self::PreviewHeight { key, .. }
-            | Self::PreviewData { key, .. }
             | Self::BlockParams { key, .. } => *key,
         }
     }
@@ -222,9 +217,7 @@ impl Plugin for DocumentMentionActions {
         };
         if let Some(update) = command.payload(&CARD) {
             match update.action {
-                CardAction::PreviewHeight { .. } | CardAction::PreviewData { .. } => {
-                    tx.add_tag(UpdateTag::HistoryMerge)
-                }
+                CardAction::PreviewHeight { .. } => tx.add_tag(UpdateTag::HistoryMerge),
                 CardAction::BlockParams { .. } => tx.add_tag(UpdateTag::SkipDomSelection),
                 _ => {}
             }
@@ -247,9 +240,6 @@ impl Plugin for DocumentMentionActions {
                 CardAction::PreviewHeight { height, .. } => {
                     tx.get_mut::<DocumentCardNode>(card)?.preview_box[1] =
                         PreviewDim::Str(height.clone());
-                }
-                CardAction::PreviewData { data, .. } => {
-                    tx.get_mut::<DocumentCardNode>(card)?.preview_data = Maybe::Value(data.clone());
                 }
                 CardAction::BlockParams { params, .. } => {
                     tx.get_mut::<DocumentCardNode>(card)?.block_params = params.clone();
