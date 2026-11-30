@@ -864,6 +864,40 @@ describe('createNotificationInboxSource', () => {
     expect(rowIds()).toContain('document:doc-a#task');
   });
 
+  it('shows what an undo restored when its reply and hint are lost and the first read of the clear fails', async () => {
+    vi.useFakeTimers();
+    let reads = 0;
+    const { fake, feed, rowIds } = await loaded({
+      ClearNotificationInbox: {
+        clearNotificationInbox: { clear: wireClear('DONE') },
+      },
+      UndoNotificationInboxClear: () => Promise.reject(new Error('offline')),
+      NotificationInboxClears: () => {
+        reads += 1;
+        // Nothing at work when the inbox opens; then the read fails.
+        if (reads === 1) return { user: { notificationInboxClears: [] } };
+        if (reads === 2) return Promise.reject(new Error('offline'));
+        return {
+          user: {
+            notificationInboxClears: [wireClear('UNDONE', { revision: 4 })],
+          },
+        };
+      },
+    });
+    const cleared = await feed.clear({ rowTypes: ['task'], unreadOnly: false });
+    fake.queries.at(-1)?.resolve(inboxPage([docA, docB]));
+    await flush();
+
+    // The server finished the undo, but its reply and hint are lost.
+    await expect(cleared.undo()).rejects.toThrow();
+    await flush();
+    expect(rowIds()).not.toContain('document:doc-a#task');
+
+    await vi.advanceTimersByTimeAsync(2_000);
+    await flush();
+    expect(rowIds()).toContain('document:doc-a#task');
+  });
+
   it('shows what an undo restored when its reply is lost after the server finished it', async () => {
     vi.useFakeTimers();
     let failUndo: (error: Error) => void = () => {};

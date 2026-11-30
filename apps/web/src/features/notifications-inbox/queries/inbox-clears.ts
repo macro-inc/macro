@@ -15,7 +15,10 @@ import {
 } from '../core/inbox-clear';
 import { readInboxClears } from './notification-inbox-mutations';
 
-/** How often a clear still at work is read again, in case a hint was missed. */
+/**
+ * How often a clear still at work, or one waited on, is read again, in case a
+ * hint was missed.
+ */
 const CLEAR_POLL_MS = 2_000;
 /**
  * How often a visible inbox asks which clears are at work, in case the hint
@@ -96,10 +99,14 @@ export function createInboxClears(options: InboxClearsOptions) {
     }
   };
 
+  // A clear someone waits on is read too: a read that failed, with the
+  // hint missed, would otherwise leave it waiting for good.
   const readRunning = () => {
-    for (const clear of running()) {
-      fireAndForget(read(clear.id), 'notifications-inbox');
-    }
+    const ids = new Set([
+      ...running().map((clear) => clear.id),
+      ...waiting.keys(),
+    ]);
+    for (const id of ids) fireAndForget(read(id), 'notifications-inbox');
   };
 
   createEffect(
