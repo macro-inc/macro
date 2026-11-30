@@ -1,3 +1,4 @@
+import { PhoneInlineContent } from '@components/app/mobile/PhoneInlineContent';
 import { type ParentProps, Show } from 'solid-js';
 import { usePhoneComposerMenu } from '../../../context/phone-composer-menu-context';
 import { PhoneMenuPage } from './PhoneMenuPage';
@@ -19,7 +20,7 @@ export function PhoneMenu(
       <Show when={opened()}>
         <Show
           when={page()}
-          fallback={<div class="pb-2 pl-[42px] pr-3">{props.children}</div>}
+          fallback={<PhoneInlineContent>{props.children}</PhoneInlineContent>}
         >
           <PhoneMenuPage title={props.title} done={props.done}>
             {props.children}

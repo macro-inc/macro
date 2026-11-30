@@ -24,6 +24,8 @@ Shared calendar rendering, event editing, preferences, and occurrence presentati
 | `primitives/create-calendar-panel-placement.ts` | Floating/pinned geometry and drag telemetry. |
 | `primitives/create-agenda-paging.ts` | Bounded Agenda windows and scroll anchors. |
 | `../calendar-view/views/mobile/month-bars.tsx` | Phone Month rendering and day-sheet focus. |
+| `../../components/date-time-range/DesktopCalendarTime.tsx` / `PhoneClockControls.tsx` | Shared event and availability clock controls. |
+| `availability/time-settings.tsx` | The availability field desktop/phone composition boundary. |
 | `components/composer/create-calendar-event-form-controller.ts` | Draft validation and field updates. |
 | `hooks/use-event-editor.ts` | Save and conference-replacement transport. |
 
@@ -33,6 +35,7 @@ Shared calendar rendering, event editing, preferences, and occurrence presentati
 - Reuse `../../lib/queries/calendar/`; never add a parallel event cache.
 - Keep Agenda on the navigation contract, never a FullCalendar view.
 - Keep Agenda route and in-window loading on shared ListSkeleton parts with the loaded heading and event-row geometry; keep empty days separate.
+- Reuse the drawer's shared PhoneInline parts for phone settings choices and the shared clock controls for every availability time field.
 - Use semantic colors, shared type scales, and standard control props; group related content with container gap/padding.
 - Share date/time arithmetic and parsing through `../../components/date-time-range/`; pass clock preferences from hosts.
 - Keep one composer model/context; share desktop fields and footer between the normal and agent composers while preserving agent review and phone composition.
@@ -53,7 +56,7 @@ Shared calendar rendering, event editing, preferences, and occurrence presentati
 - Cap desktop/agent descriptions with the shared Scroll area, leaving short content at natural height and phone description composition unchanged.
 - Request recurring edit scope from the Save dropdown, including native form submission; preserve the supported `this_event`/`all` save path and single-occurrence restrictions.
 - Keep eligible invitation forwarding as a labelled footer-leading action, separate from Save/Cancel and event-detail header icons.
-- Keep native momentum on the virtual track; sample the live viewport without writing scrollLeft during movement.
+- Keep native momentum on the virtual track; sample without writing scrollLeft during movement, and correct desktop fractional rests only after motion is quiet.
 - Finish the previous target and advance immediately on rapid period presses; use native smooth scrolling for a single press.
 - Navigate from known locator dates before loading occurrences, refine Agenda to the resolved occurrence day, and keep skeletons/errors inside the destination page.
 - Disable wheel snapping during controlled alignment until the virtual destination rows are mounted.

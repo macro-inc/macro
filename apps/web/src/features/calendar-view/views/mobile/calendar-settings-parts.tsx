@@ -1,6 +1,9 @@
-import { SettingsSelect } from '@app/features/settings/components/settings-select';
+import { PhoneInlineChoice } from '@components/app/mobile/PhoneInlineChoice';
+import { PhoneInlineContent } from '@components/app/mobile/PhoneInlineContent';
+import { PhoneInlineTrigger } from '@components/app/mobile/PhoneInlineTrigger';
 import { ToggleSwitch } from '@ui';
 import type { JSX } from 'solid-js';
+import { createUniqueId, For, Show } from 'solid-js';
 
 export function CalendarSettingsGroup(props: {
   title: string;
@@ -49,13 +52,61 @@ export function CalendarSettingsSwitch(props: {
 export function CalendarSettingsSelect(props: {
   label: string;
   value?: string;
-  options: { id: string; name: string }[];
+  options: { id: string; name: string; description?: string }[];
   disabled?: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   onChange: (value: string) => void;
 }) {
+  const id = createUniqueId();
+  let trigger: HTMLButtonElement | undefined;
+  const close = () => {
+    props.onOpenChange(false);
+    trigger?.focus({ preventScroll: true });
+  };
   return (
-    <CalendarSettingsRow label={props.label}>
-      <SettingsSelect {...props} class="min-w-0 max-w-[55%]" />
-    </CalendarSettingsRow>
+    <div
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || !props.open) return;
+        event.preventDefault();
+        event.stopPropagation();
+        close();
+      }}
+    >
+      <PhoneInlineTrigger
+        title={props.label}
+        showLabel
+        value={
+          <span class="text-ink-muted">
+            {props.options.find((option) => option.id === props.value)?.name ??
+              '…'}
+          </span>
+        }
+        opened={props.open && !props.disabled}
+        controls={id}
+        disabled={props.disabled}
+        onClick={(button) => {
+          trigger = button;
+          props.onOpenChange(!props.open);
+        }}
+      />
+      <Show when={props.open && !props.disabled}>
+        <PhoneInlineContent id={id}>
+          <For each={props.options}>
+            {(option) => (
+              <PhoneInlineChoice
+                label={option.name}
+                detail={option.description}
+                selected={option.id === props.value}
+                onChoose={() => {
+                  props.onChange(option.id);
+                  close();
+                }}
+              />
+            )}
+          </For>
+        </PhoneInlineContent>
+      </Show>
+    </div>
   );
 }

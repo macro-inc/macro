@@ -35,6 +35,8 @@ calendar account metadata and other conferencing providers keep their original U
 - Desktop trackpads and phone swipes use the same native horizontal scroll track.
   Seven stable slots recycle during movement, and the month/year heading follows
   the page under the viewport centre each frame. Phone snap stops are one page.
+  Desktop wheel and mouse gestures that stop between pages align to the nearest
+  page only after motion is quiet; phone swipes retain native mandatory snapping.
 - The first button or keyboard period command scrolls smoothly; rapid presses finish
   the preceding target and advance immediately. After 300ms without presses, a
   single press animates again. Event drag/resize locks horizontal paging.
@@ -532,8 +534,10 @@ failing`, under the `scheduling.busy_time` span, carry `calendar_id`,
 The standalone Calendar view has a left navigation sidebar. The `New` menu
 above the mini calendar offers `Event`, feature-gated `Call`, and `Booking link`.
 An icon-only shortcut in the `Upcoming events` header opens the
-availability dialog. Start/end time selectors and a weekend switch sit above
-copy ranges that wrap on narrow screens. The dialog checks all ranges using one
+availability dialog. Start/end times reuse the event composer's time selectors:
+editable clock options on desktop and inline clock wheels on phone. The weekend
+switch sits above copy ranges that wrap on narrow screens. The dialog checks
+all ranges using one
 calendar-occurrence query; ranges without free time are disabled, show an X
 instead of the copy icon, and retain a reason tooltip that can receive keyboard
 focus.
@@ -581,9 +585,11 @@ tutorials, and connection promotions remain desktop-only sidebar content.
 Settings stays in a fixed rounded group below the scrolling drawer list. Both
 scroll edges use the shared fades. Settings opens `/app/calendar/settings`, with
 Back and title islands and Display, Accounts, Availability, and Preferences groups.
-It reuses the existing preference stores and mutations; desktop settings remain
-unchanged. Busy calendars is a page within Settings and Back returns to the main
-Settings page. Back from Settings returns to the previous Calendar period. Its
+It reuses the existing preference stores and mutations. Week start, time format,
+and teammate-sharing choices expand inline below their field, not in popovers
+or separate sheets. Availability times use the same inline clock wheels as the
+new-event drawer. Busy calendars remains a page within Settings; Back returns to
+the main Settings page. Back from Settings returns to the previous Calendar period. Its
 native `view-calendar-settings` route also supports direct links without treating
 settings as a calendar period. On desktop, inline previews retain their host's chrome.
 

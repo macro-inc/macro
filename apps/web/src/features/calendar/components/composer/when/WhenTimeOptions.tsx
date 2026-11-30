@@ -16,6 +16,7 @@ export function WhenTimeOptions(props: {
   highlightedId?: string;
   onChoose: (option: TimeOption) => void;
   ref: (element: HTMLDivElement) => void;
+  optionId: (option: TimeOption) => string;
 }) {
   const dayLabel = (offset: number) => {
     const date = parseLocalDate(props.date.slice(0, 10));
@@ -45,6 +46,7 @@ export function WhenTimeOptions(props: {
               </div>
             </Show>
             <Dropdown.ItemFrame
+              id={props.optionId(option)}
               role="option"
               aria-selected={option.id === props.selectedId}
               data-highlighted={

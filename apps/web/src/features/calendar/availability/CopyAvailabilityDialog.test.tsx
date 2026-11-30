@@ -9,6 +9,7 @@ import {
   screen,
   waitFor,
 } from '@solidjs/testing-library';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { AvailabilityRangeKey } from './availability';
 import { CopyAvailabilityDialog } from './CopyAvailabilityDialog';
@@ -21,6 +22,15 @@ const mocks = vi.hoisted(() => ({
   writeClipboardData: vi.fn(),
   failure: vi.fn(),
   alert: vi.fn(),
+  setStartTime: vi.fn(),
+  setEndTime: vi.fn(),
+  touch: false,
+  startTime: '09:00',
+  timeFormat: '12-hour',
+}));
+
+vi.mock('@core/mobile/isTouchDevice', () => ({
+  isTouchDevice: () => mocks.touch,
 }));
 
 vi.mock('./use-availability-ranges', () => ({
@@ -34,15 +44,15 @@ vi.mock('./use-availability-ranges', () => ({
 vi.mock('./settings', () => ({
   useAvailabilitySettings: () => ({
     settings: () => ({
-      startTime: '09:00',
+      startTime: mocks.startTime,
       endTime: '18:00',
       excludeWeekends: true,
     }),
-    setStartTime: vi.fn(),
-    setEndTime: vi.fn(),
+    setStartTime: mocks.setStartTime,
+    setEndTime: mocks.setEndTime,
     setExcludeWeekends: vi.fn(),
   }),
-  getPersistedCalendarTimeFormat: () => '12-hour',
+  getPersistedCalendarTimeFormat: () => mocks.timeFormat,
 }));
 vi.mock('@core/util/dataTransfer', () => ({
   writeClipboardData: mocks.writeClipboardData,
@@ -62,6 +72,9 @@ const availableDay = {
 };
 
 beforeEach(() => {
+  mocks.touch = false;
+  mocks.startTime = '09:00';
+  mocks.timeFormat = '12-hour';
   vi.stubGlobal('scrollTo', vi.fn());
   mocks.days.mockReturnValue({
     today: [availableDay],
@@ -219,4 +232,54 @@ it('offers retry when loading availability fails', () => {
   );
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
   expect(mocks.retry).toHaveBeenCalledOnce();
+});
+
+it('uses the shared desktop clock and rejects times outside availability bounds', async () => {
+  render(() => <CopyAvailabilityDialog open onOpenChange={vi.fn()} />);
+  const start = screen.getByRole<HTMLInputElement>('combobox', {
+    name: 'Start time',
+  });
+  await userEvent.click(start);
+  await userEvent.keyboard('5:00am{Enter}');
+  expect(mocks.setStartTime).not.toHaveBeenCalled();
+  expect(start.value).toBe('9:00');
+});
+
+it('retains an off-step saved clock value when the desktop field opens', async () => {
+  mocks.startTime = '09:07';
+  mocks.timeFormat = '24-hour';
+  render(() => <CopyAvailabilityDialog open onOpenChange={vi.fn()} />);
+  const start = screen.getByRole<HTMLInputElement>('combobox', {
+    name: 'Start time',
+  });
+  expect(start.value).toBe('09:07');
+  await userEvent.click(start);
+  expect(
+    screen.getByRole('option', { name: '09:07' }).getAttribute('aria-selected')
+  ).toBe('true');
+  expect(mocks.setStartTime).not.toHaveBeenCalled();
+});
+
+it('uses inline phone wheels for both availability endpoints', () => {
+  mocks.touch = true;
+  render(() => <CopyAvailabilityDialog open onOpenChange={vi.fn()} />);
+  const start = screen.getByRole('button', { name: 'Start time' });
+  const end = screen.getByRole('button', { name: 'End time' });
+  fireEvent.click(start);
+  fireEvent.keyDown(screen.getByRole('spinbutton', { name: 'Hour' }), {
+    key: 'Home',
+  });
+  expect(mocks.setStartTime).toHaveBeenCalledWith('06:00');
+  fireEvent.click(end);
+  expect(start.getAttribute('aria-expanded')).toBe('false');
+  expect(screen.getAllByRole('spinbutton', { name: 'Hour' })).toHaveLength(1);
+  fireEvent.keyDown(screen.getByRole('spinbutton', { name: 'Hour' }), {
+    key: 'Home',
+  });
+  expect(mocks.setEndTime).toHaveBeenCalledWith('12:00');
+  fireEvent.keyDown(screen.getByRole('spinbutton', { name: 'Hour' }), {
+    key: 'Escape',
+  });
+  expect(end.getAttribute('aria-expanded')).toBe('false');
+  expect(document.activeElement).toBe(end);
 });
