@@ -293,6 +293,8 @@ pub enum ActionPolicyError {
     EventManagementDisabled,
     #[error("email label triggers are not enabled")]
     EmailLabelsDisabled,
+    #[error("routine webhooks are not enabled")]
+    WebhooksDisabled,
     #[error("trigger conditions are not enabled")]
     ConditionsDisabled,
     #[error("connect GitHub before enabling a GitHub trigger")]

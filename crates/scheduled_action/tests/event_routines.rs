@@ -249,6 +249,13 @@ impl scheduled_action::domain::event_rollout::EventRoutineRollout for Everyone {
     ) -> Result<bool, rootcause::Report> {
         Ok(true)
     }
+
+    async fn webhooks_enabled_for(
+        &self,
+        _: &MacroUserIdStr<'_>,
+    ) -> Result<bool, rootcause::Report> {
+        Ok(true)
+    }
 }
 
 struct Harness {

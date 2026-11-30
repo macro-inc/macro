@@ -519,6 +519,10 @@ impl crate::domain::event_rollout::EventRoutineRollout for EmailLabelsOff {
     async fn email_labels_enabled_for(&self, _user: &MacroUserIdStr<'_>) -> Result<bool, Report> {
         Ok(false)
     }
+
+    async fn webhooks_enabled_for(&self, _user: &MacroUserIdStr<'_>) -> Result<bool, Report> {
+        Ok(true)
+    }
 }
 
 impl crate::domain::event_rollout::EventRoutineRollout for Rollout {
@@ -528,6 +532,10 @@ impl crate::domain::event_rollout::EventRoutineRollout for Rollout {
     }
 
     async fn email_labels_enabled_for(&self, user: &MacroUserIdStr<'_>) -> Result<bool, Report> {
+        self.enabled_for(user).await
+    }
+
+    async fn webhooks_enabled_for(&self, user: &MacroUserIdStr<'_>) -> Result<bool, Report> {
         self.enabled_for(user).await
     }
 }

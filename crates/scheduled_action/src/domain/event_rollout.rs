@@ -1,10 +1,13 @@
 //! Who may use event triggers, decided per routine owner by a PostHog flag.
+//! A webhook trigger is saved under the webhook rollout instead.
 
 use std::future::Future;
 
 use feature_flags::FeatureFlags;
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
+
+use super::webhook_rollout::ROUTINE_WEBHOOKS_FLAG;
 
 #[cfg(test)]
 mod test;
@@ -29,6 +32,13 @@ pub trait EventRoutineRollout: Send + Sync + 'static {
         &self,
         user: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<bool, Report>> + Send;
+
+    /// Whether a user may add a webhook trigger to a routine: the
+    /// [`ROUTINE_WEBHOOKS_FLAG`] every webhook route follows.
+    fn webhooks_enabled_for(
+        &self,
+        user: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<bool, Report>> + Send;
 }
 
 /// Composition without flags: event triggers are off for everyone.
@@ -41,6 +51,10 @@ impl EventRoutineRollout for EventRoutinesOff {
     }
 
     async fn email_labels_enabled_for(&self, _user: &MacroUserIdStr<'_>) -> Result<bool, Report> {
+        Ok(false)
+    }
+
+    async fn webhooks_enabled_for(&self, _user: &MacroUserIdStr<'_>) -> Result<bool, Report> {
         Ok(false)
     }
 }
@@ -82,6 +96,15 @@ impl<F: FeatureFlags + 'static> EventRoutineRollout for FlaggedEventRoutines<F> 
             None => self.email_labels_without_flag,
         })
     }
+
+    #[tracing::instrument(name = "routine.webhooks_flag", err, skip_all)]
+    async fn webhooks_enabled_for(&self, user: &MacroUserIdStr<'_>) -> Result<bool, Report> {
+        Ok(self
+            .flags
+            .load(user)
+            .await?
+            .is_enabled(ROUTINE_WEBHOOKS_FLAG))
+    }
 }
 
 /// A deployment without a flag source keeps event triggers off.
@@ -96,6 +119,13 @@ impl<R: EventRoutineRollout> EventRoutineRollout for Option<R> {
     async fn email_labels_enabled_for(&self, user: &MacroUserIdStr<'_>) -> Result<bool, Report> {
         match self {
             Some(rollout) => rollout.email_labels_enabled_for(user).await,
+            None => Ok(false),
+        }
+    }
+
+    async fn webhooks_enabled_for(&self, user: &MacroUserIdStr<'_>) -> Result<bool, Report> {
+        match self {
+            Some(rollout) => rollout.webhooks_enabled_for(user).await,
             None => Ok(false),
         }
     }

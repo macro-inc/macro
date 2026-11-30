@@ -385,7 +385,12 @@ each run.
   webhook with a `webhook` event filter (alone in its filter, no ids, an
   optional `match` on the body as JSON and the usual AI `condition`); it
   needs no event rollout when it watches nothing else
-  (`EventFilters::needs_rollout`). Its owner mints the URL, signed in as
+  (`EventFilters::needs_rollout`), but adding it needs the owner's
+  `enable-routine-webhooks` (`check_webhook_saving`, 400 `WebhooksDisabled`
+  on create, check and update), so code from before webhooks, which can't
+  decode the filter, reads every routine until the flag is on; a routine
+  that already watches its webhook keeps it through edits when the flag is
+  off. Its owner mints the URL, signed in as
   themselves (`managing_caller`: never an API token, an agent's code, a
   routine's run or a bot), through `GET`/`POST`/`DELETE
   /scheduled-actions/{id}/webhook`; the secret (`mrw_` + 256 random bits) is
@@ -481,7 +486,8 @@ each run.
   (`FlaggedEventRoutines::with_email_labels_without_flag`). Webhooks follow
   their own flag (see `src/domain/webhook.rs` above), not these: a webhook
   trigger saves without them when the filters watch nothing else, and its
-  runs dispatch without them.
+  runs dispatch without them. `EventRoutineRollout::webhooks_enabled_for`
+  reads the webhook flag for saving.
 - Not here: the target being run (an agent turn, a routine's tool logic) →
   `crates/agent_session`, `ai_tools`; Jev condition evaluation → `crates/jev`.
 
