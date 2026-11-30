@@ -136,10 +136,7 @@ for (const mobile of [false, true]) {
           // Exercise the ordinary manual path instead of changing product DNS policy.
           await page
             .getByRole('dialog')
-            .getByRole('button', {
-              name: 'Other email (IMAP / SMTP)',
-              exact: true,
-            })
+            .getByRole('button', { name: /^Other email \(IMAP \/ SMTP\)/ })
             .click();
           const dialog = page.getByRole('dialog');
           await fillLabCredentials(dialog, email, true);
