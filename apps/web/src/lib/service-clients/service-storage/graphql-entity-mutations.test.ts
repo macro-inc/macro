@@ -437,6 +437,7 @@ describe('moveGraphqlEntity', () => {
       effects: [rendered],
       effectsIncomplete: true,
       effectsResolved: false,
+      cacheEffectsApplied: false,
       queued: false,
       listsReadAgain: false,
     });

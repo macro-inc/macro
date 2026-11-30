@@ -39,7 +39,8 @@ import { getEntityGraphqlClient, getGraphqlCacheHost } from './graphql-soup';
  * reply. `queued` says the cache queued the write with its
  * revalidations, which it reads once the write commits. `listsReadAgain` says the
  * client's exchange read every mounted list again, each successfully, before
- * the write settled (no live cache).
+ * the write settled (no live cache). `cacheEffectsApplied` positively confirms
+ * a direct write reached the cache, including any returned tombstones.
  * Never retry a failed/ambiguous GraphQL write through the REST transport. */
 function mutateEntities<Data, Variables extends AnyVariables>(
   operation: string,
@@ -184,6 +185,7 @@ async function sendEntityMutations<Data, Variables extends AnyVariables>(
       ),
       effectsIncomplete: true as const,
       effectsResolved: false,
+      cacheEffectsApplied: false,
       queued: false,
       listsReadAgain,
     };
@@ -196,6 +198,9 @@ async function sendEntityMutations<Data, Variables extends AnyVariables>(
   return {
     results,
     effectsResolved: !cacheRejected,
+    cacheEffectsApplied:
+      metadata?.source === 'live-network' &&
+      metadata.cacheEffectsApplied === true,
     queued: optimisticMutationDispositionOf(result)?.kind === 'queued',
     listsReadAgain,
   };

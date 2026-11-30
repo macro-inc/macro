@@ -4,15 +4,17 @@ import {
   networkRevalidated,
   networkRevalidationIncomplete,
 } from '@graphql-cache/exchange/network-revalidation-exchange';
+import { normalizedCacheResultMetadata } from '@graphql-cache/exchange/normalized-cache-exchange';
 import { optimisticMutationDispositionOf } from '@graphql-cache/exchange/optimistic';
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { type Span, Telemetry } from '@macro-inc/observability';
 import type { Client, OperationResult } from '@urql/core';
 import { revalidateNotificationReaders } from '../../queries/notification/revalidation';
-import { refreshActiveGraphqlSoupQueries } from '../../queries/soup/graphql/active-queries';
 import {
   getChannelListRevalidations,
   revalidateChannelLists,
 } from '../../queries/soup/graphql/channel-list-revalidation';
+import { recoverActiveGraphqlSoupQueries } from '../../queries/soup/graphql/recover-queries';
 import {
   type NotificationEntityInput,
   type NotificationUpdateOperation,
@@ -69,7 +71,10 @@ function readAgainAfterFailedReread(
 ): void {
   span.setAttr('revalidation.fallback', true);
   fireAndForget(
-    Promise.allSettled([refreshActiveGraphqlSoupQueries(), ...reads]),
+    Promise.allSettled([
+      recoverActiveGraphqlSoupQueries({ trace: span }),
+      ...reads,
+    ]),
     'notification-write'
   );
 }
@@ -99,6 +104,15 @@ function recordOutcome(
   ) {
     span.setAttr('notification.changed_count', changed);
   }
+}
+
+/** Direct writes report when the server committed but the cache rejected the rows. */
+function notificationCacheWriteFailed(result: OperationResult): boolean {
+  const metadata = normalizedCacheResultMetadata(result);
+  return (
+    metadata?.source === 'live-network' &&
+    metadata.cacheEffectsApplied === false
+  );
 }
 
 /** Authoritative rows returned after an entity-scoped notification write. */
@@ -137,6 +151,7 @@ export async function executeGraphqlUpdateNotifications(
     if (args.notificationIds.length === 1)
       span.setAttr('notification.id', args.notificationIds[0]);
     // Its request, queue attempt and the exchange's rereads join this trace.
+    const generation = cacheSessionGeneration.capture();
     const result = await client
       .mutation(UpdateNotificationsDocument, variables, {
         optimisticMutation: {
@@ -146,12 +161,15 @@ export async function executeGraphqlUpdateNotifications(
       })
       .toPromise();
     recordOutcome(span, result, result.data?.updateNotifications.length);
+    if (!cacheSessionGeneration.isCurrent(generation)) return result;
 
     // Without the normalized exchange there is no durable revalidation runner;
     // the client's own exchange may already have read the lists again. With a
     // disabled host the queue commits the write but leaves the reads to that
     // exchange, so a read it could not finish is done here.
-    if (!result.error && networkRevalidationIncomplete(result)) {
+    if (!result.error && notificationCacheWriteFailed(result)) {
+      readAgainAfterFailedReread(span, [revalidateNotificationReaders(client)]);
+    } else if (!result.error && networkRevalidationIncomplete(result)) {
       readAgainAfterFailedReread(span, [revalidateChannelLists(client)]);
     } else if (
       !result.error &&
@@ -195,6 +213,7 @@ export async function executeGraphqlUpdateNotificationsForEntities(
       span.setAttr('entity.id', String(first.entityId));
       span.setAttr('entity.type', first.entityType);
     }
+    const generation = cacheSessionGeneration.capture();
     const result = await client
       .mutation(UpdateNotificationsForEntityDocument, variables, {
         [TRACE_PARENT_CONTEXT_KEY]: span,
@@ -205,9 +224,14 @@ export async function executeGraphqlUpdateNotificationsForEntities(
       result,
       result.data?.updateNotificationsForEntity.length
     );
+    if (!cacheSessionGeneration.isCurrent(generation)) return result;
     // Without the cache the client's exchange already read every mounted
     // query again before the write settled.
-    if (!result.error && networkRevalidationIncomplete(result)) {
+    if (
+      !result.error &&
+      (networkRevalidationIncomplete(result) ||
+        notificationCacheWriteFailed(result))
+    ) {
       // The saved page requests are read again too: a grouped list rebuilds
       // its continuations only from them without the cache.
       readAgainAfterFailedReread(span, [revalidateNotificationReaders(client)]);

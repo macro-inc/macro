@@ -1,4 +1,5 @@
 import { fireAndForget } from '@core/util/fireAndForget';
+import { isTransientRequestError } from '@core/util/request-error';
 import { catchToResult } from '@core/util/result';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { Telemetry, type TraceContext } from '@macro-inc/observability';
@@ -25,18 +26,36 @@ import {
   updateGraphqlEntitySharePolicy,
 } from '@service-storage/graphql-entity-mutations';
 import { getGraphqlCacheHost } from '@service-storage/graphql-soup';
+import { CombinedError } from '@urql/core';
 import { match } from 'ts-pattern';
 import {
   getUnmaintainedGraphqlSoupRevalidations,
   refreshActiveGraphqlSoupQueries,
 } from '../soup/graphql/active-queries';
 import { soupEntityKey } from '../soup/graphql/entity-input';
-import { prepareGraphqlSoupRestore } from '../soup/graphql/optimistic-deletions';
+import {
+  prepareGraphqlSoupRestore,
+  soupOperationTime,
+} from '../soup/graphql/optimistic-deletions';
 import { soupItemKey } from '../soup/graphql/reconciliation';
 import {
   publishGraphqlFolderEffects,
   refreshActiveGraphqlFoldersQueries,
 } from './graphql-folders';
+
+type EntityWriteResult = {
+  effectsResolved: boolean;
+  listsReadAgain: boolean;
+};
+
+async function confirmListRefresh(read: Promise<void>): Promise<boolean> {
+  try {
+    await read;
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /** Reads again the lists a committed write left stale. Without a live cache
  * the client's exchange reads every mounted list before the write settles;
@@ -47,18 +66,86 @@ import {
  * stale. A failed read must not turn a committed write into a retryable
  * failure. */
 function refreshAfterWrite(
-  result: { effectsResolved: boolean; listsReadAgain: boolean },
+  result: EntityWriteResult,
   trace?: TraceContext
+): void;
+function refreshAfterWrite(
+  result: EntityWriteResult,
+  trace: TraceContext | undefined,
+  strict: true
+): Promise<boolean>;
+function refreshAfterWrite(
+  result: EntityWriteResult,
+  trace?: TraceContext,
+  strict = false
 ) {
-  if (result.listsReadAgain) return;
+  if (result.listsReadAgain) return strict ? Promise.resolve(true) : undefined;
   const unmaintainedOnly =
     result.effectsResolved && getGraphqlCacheHost() !== undefined;
-  fireAndForget(
-    refreshActiveGraphqlSoupQueries({
-      unmaintainedOnly,
-      ...(trace ? { trace } : {}),
-    }),
-    'entity-mutation'
+  const refresh = refreshActiveGraphqlSoupQueries({
+    unmaintainedOnly,
+    ...(strict ? { throwOnError: true } : {}),
+    ...(trace ? { trace } : {}),
+  });
+  if (strict) return confirmListRefresh(refresh);
+  fireAndForget(refresh, 'entity-mutation');
+}
+
+export type OnSoupDeletion = {
+  onDispatched: (dispatchedAt: number) => void;
+  onAcknowledged: (acknowledgement: Promise<boolean>) => void;
+};
+
+async function deleteEntity(
+  entity: EntityRefInput,
+  write: typeof trashGraphqlEntity,
+  onDeletion: OnSoupDeletion | undefined
+) {
+  const generation = cacheSessionGeneration.capture();
+  const host = onDeletion ? getGraphqlCacheHost() : undefined;
+  let result: Awaited<ReturnType<typeof write>>;
+  try {
+    onDeletion?.onDispatched(soupOperationTime());
+    result = await write(entity);
+  } catch (error) {
+    if (
+      host &&
+      getGraphqlCacheHost() === host &&
+      cacheSessionGeneration.isCurrent(generation) &&
+      error instanceof CombinedError &&
+      isTransientRequestError(error)
+    ) {
+      // The server may have trashed the item and its descendants before the
+      // response was lost. Restore the failed overlay and read for recovery.
+      refreshAfterWrite({ effectsResolved: false, listsReadAgain: false });
+    }
+    throw error;
+  }
+  if (!cacheSessionGeneration.isCurrent(generation)) {
+    onDeletion?.onAcknowledged(Promise.resolve(false));
+    return;
+  }
+  if (!onDeletion) {
+    refreshAfterWrite(result);
+    return;
+  }
+  const key = soupEntityKey(entity);
+  const hasTombstone =
+    result.cacheEffectsApplied &&
+    result.effects.some(
+      (effect) =>
+        effect.__typename === 'GraphqlCacheDeletion' &&
+        `${effect.graphqlTypeName}:${effect.entityId}` === key
+    );
+  if (hasTombstone) {
+    // Raw list snapshots gate release separately. A failed reread of an
+    // unrelated unmaintained list must not veto this tombstone.
+    refreshAfterWrite(result);
+    onDeletion.onAcknowledged(Promise.resolve(true));
+    return;
+  }
+  onDeletion.onAcknowledged(
+    refreshAfterWrite({ ...result, effectsResolved: false }, undefined, true)
   );
 }
 
@@ -135,25 +222,73 @@ export async function moveEntities(
   return result.results;
 }
 
-export async function trashEntity(entity: EntityRefInput) {
-  refreshAfterWrite(await trashGraphqlEntity(entity));
+export function trashEntity(
+  entity: EntityRefInput,
+  onDeletion?: OnSoupDeletion
+) {
+  return deleteEntity(entity, trashGraphqlEntity, onDeletion);
+}
+
+/** A restore can also update the enclosing folder. Only the target and its
+ * restored subtree can supersede previous delete intents. */
+function restoredEntityKeys(
+  entity: EntityRefInput,
+  effects: Awaited<ReturnType<typeof restoreGraphqlEntity>>['effects']
+): string[] {
+  const key = soupEntityKey(entity);
+  if (!key) return [];
+  if (entity.type !== 'PROJECT') return [key];
+
+  const leaves = new Set<string>();
+  const children = new Map<string, { key: string; projectId: string }[]>();
+  for (const effect of effects) {
+    if (effect.__typename !== 'SoupUpdated') continue;
+    const item = effect.item;
+    if (
+      item.__typename === 'GraphqlSoupDocument' ||
+      item.__typename === 'GraphqlSoupChat'
+    ) {
+      // A folder restore returns only restored documents and chats. Their
+      // intermediate folder may be missing from a partial effects response.
+      if (!item.deletedAt) leaves.add(soupItemKey(item));
+      continue;
+    }
+    if (
+      item.__typename !== 'GraphqlSoupProject' ||
+      !item.parentId ||
+      item.deletedAt
+    )
+      continue;
+    const child = { key: soupItemKey(item), projectId: item.id };
+    const siblings = children.get(item.parentId);
+    if (siblings) siblings.push(child);
+    else children.set(item.parentId, [child]);
+  }
+
+  const restored = new Set([key]);
+  const projects = [String(entity.id)];
+  for (const projectId of projects) {
+    for (const child of children.get(projectId) ?? []) {
+      if (restored.has(child.key)) continue;
+      restored.add(child.key);
+      projects.push(child.projectId);
+    }
+  }
+  return [...restored, ...leaves];
 }
 
 export async function restoreEntity(entity: EntityRefInput) {
   const confirmRestore = prepareGraphqlSoupRestore();
   const result = await restoreGraphqlEntity(entity);
-  const restoredKey = soupEntityKey(entity);
-  confirmRestore([
-    ...(restoredKey ? [restoredKey] : []),
-    ...result.effects.flatMap((effect) =>
-      effect.__typename === 'SoupUpdated' ? [soupItemKey(effect.item)] : []
-    ),
-  ]);
+  confirmRestore(restoredEntityKeys(entity, result.effects));
   refreshAfterWrite(result);
 }
 
-export async function permanentlyDeleteEntity(entity: EntityRefInput) {
-  refreshAfterWrite(await permanentlyDeleteGraphqlEntity(entity));
+export function permanentlyDeleteEntity(
+  entity: EntityRefInput,
+  onDeletion?: OnSoupDeletion
+) {
+  return deleteEntity(entity, permanentlyDeleteGraphqlEntity, onDeletion);
 }
 
 export async function duplicateEntity(

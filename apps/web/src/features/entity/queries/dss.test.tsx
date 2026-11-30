@@ -107,6 +107,8 @@ import {
   GRAPHQL_SOUP_DELETE_MUTATION_KEY,
   GRAPHQL_SOUP_DELETE_RETENTION_MS,
   type GraphqlSoupDeleteContext,
+  prepareGraphqlSoupRestore,
+  soupOperationTime,
   usePendingGraphqlSoupDeleteKeys,
 } from '@queries/soup/graphql/optimistic-deletions';
 import { databasesKeys, formsKeys } from '@queries/storage/keys';
@@ -576,10 +578,13 @@ describe('bulk delete GraphQL optimism', () => {
         entity('failed-auto', 'routine'),
       ])
     ).rejects.toBeInstanceOf(BulkDeleteFailure);
-    expect(mocks.deleteCallGraphql).toHaveBeenCalledWith({
-      type: 'CALL',
-      id: 'deleted-call',
-    });
+    expect(mocks.deleteCallGraphql).toHaveBeenCalledWith(
+      { type: 'CALL', id: 'deleted-call' },
+      {
+        onDispatched: expect.any(Function),
+        onAcknowledged: expect.any(Function),
+      }
+    );
     expect(invalidate).toHaveBeenCalledWith({ queryKey: callKeys._def });
     expect(invalidate).toHaveBeenCalledWith({
       queryKey: scheduledActionKeys.list.queryKey,
@@ -628,7 +633,7 @@ describe('bulk delete GraphQL optimism', () => {
     const { mutation } = mount();
     await expect(
       mutation.mutateAsync([entity('folder-1', 'project')])
-    ).resolves.toEqual([true]);
+    ).resolves.toMatchObject({ results: [true] });
     // Its databases and forms return to the root on the server.
     expect(invalidate).toHaveBeenCalledWith({
       queryKey: databasesKeys.list.queryKey,
@@ -642,7 +647,7 @@ describe('bulk delete GraphQL optimism', () => {
     const { mutation } = mount();
     await expect(
       mutation.mutateAsync([entity('db-1', 'database')])
-    ).resolves.toEqual([true]);
+    ).resolves.toMatchObject({ results: [true] });
     expect(mocks.trashDatabase).toHaveBeenCalledWith(
       mocks.graphqlClient,
       'db-1'
@@ -715,9 +720,16 @@ describe('bulk delete GraphQL optimism', () => {
     expect(mocks.deleteItem).toHaveBeenCalledTimes(2);
     expect(mocks.refresh).not.toHaveBeenCalled();
     network.resolve(true);
-    await expect(result).resolves.toEqual([true, true]);
+    await expect(result).resolves.toMatchObject({ results: [true, true] });
     await vi.waitFor(() => expect(mutation.isPending).toBe(false));
-    expect(mocks.refresh).toHaveBeenCalledWith({ throwOnError: true });
+    expect(mocks.refresh).toHaveBeenCalledWith({
+      refreshed: expect.any(WeakMap),
+      throwOnError: true,
+      where: expect.any(Function),
+    });
+    const { where } = mocks.refresh.mock.calls[0][0];
+    expect(where({ params: { sort_method: 'viewed_at' } })).toBe(true);
+    expect(where({ params: { sort_method: 'updated_at' } })).toBe(false);
     expect([...pendingKeys()]).toEqual([
       'GraphqlSoupDocument:task-1',
       'GraphqlSoupDocument:task-2',
@@ -726,12 +738,10 @@ describe('bulk delete GraphQL optimism', () => {
     await vi.waitFor(() => expect(pendingKeys().size).toBe(0));
   });
 
-  it('restores failed deletions even while revalidation is still pending', async () => {
+  it('restores a failed delete without a success acknowledgement', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const network = deferred<boolean>();
-    const refreshed = deferred<void>();
     mocks.deleteItem.mockReturnValue(network.promise);
-    mocks.refresh.mockReturnValue(refreshed.promise);
     const { mutation, pendingKeys } = mount();
     const error = new Error('delete failed');
     const result = expect(
@@ -741,14 +751,65 @@ describe('bulk delete GraphQL optimism', () => {
       expect(pendingKeys().has('GraphqlSoupDocument:task')).toBe(true)
     );
     network.reject(error);
-    await vi.waitFor(() => expect(mocks.refresh).toHaveBeenCalledOnce());
+    await result;
+    expect(mocks.refresh).not.toHaveBeenCalled();
     expect(mocks.rollbackSoup).toHaveBeenCalledOnce();
     expect(mocks.rollbackSearch).toHaveBeenCalledOnce();
     expect(mocks.failure).toHaveBeenCalledWith('Failed to delete items');
     expect(pendingKeys().has('GraphqlSoupDocument:task')).toBe(false);
-    await result;
-    refreshed.resolve();
     await vi.waitFor(() => expect(pendingKeys().size).toBe(0));
+  });
+
+  it('hands a confirmed GraphQL delete off to its write receipt without another list read', async () => {
+    const receipt = deferred<boolean>();
+    mocks.deleteItem.mockImplementation(async (_entity, acknowledge) => {
+      acknowledge?.onAcknowledged(receipt.promise);
+      return true;
+    });
+    const { mutation, pendingKeys } = mount();
+    await mutation.mutateAsync([entity('task')]);
+    expect([...pendingKeys()]).toEqual(['GraphqlSoupDocument:task']);
+    receipt.resolve(true);
+    expect(mocks.refresh).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(pendingKeys().size).toBe(0));
+  });
+
+  it('orders same-tab restores against each dispatch while other bulk deletes are pending', async () => {
+    const waitingForAccess = deferred<void>();
+    const sibling = deferred<void>();
+    mocks.deleteItem.mockImplementation(async ({ id }, acknowledge) => {
+      if (id === 'waiting') await waitingForAccess.promise;
+      acknowledge.onDispatched(soupOperationTime());
+      if (id === 'sibling') await sibling.promise;
+      acknowledge.onAcknowledged(Promise.resolve(false));
+      return true;
+    });
+    const { mutation, pendingKeys } = mount();
+    const request = mutation.mutateAsync([
+      entity('restored'),
+      entity('waiting'),
+      entity('sibling'),
+    ]);
+    await vi.waitFor(() => expect(mocks.deleteItem).toHaveBeenCalledTimes(3));
+    const confirmRestore = prepareGraphqlSoupRestore();
+    confirmRestore([
+      'GraphqlSoupDocument:restored',
+      'GraphqlSoupDocument:waiting',
+    ]);
+    try {
+      expect([...pendingKeys()]).toEqual([
+        'GraphqlSoupDocument:waiting',
+        'GraphqlSoupDocument:sibling',
+      ]);
+    } finally {
+      waitingForAccess.resolve();
+      sibling.resolve();
+      await request;
+    }
+    expect([...pendingKeys()]).toEqual([
+      'GraphqlSoupDocument:waiting',
+      'GraphqlSoupDocument:sibling',
+    ]);
   });
 
   it('revalidates partial boolean failures without treating every item as deleted', async () => {
@@ -1051,12 +1112,15 @@ describe('channel deletion', () => {
 
     await expect(
       mutation.mutateAsync([entity('channel-id', 'channel')])
-    ).resolves.toEqual([true]);
+    ).resolves.toMatchObject({ results: [true] });
 
-    expect(mocks.deleteCallGraphql).toHaveBeenCalledWith({
-      type: 'CHANNEL',
-      id: 'channel-id',
-    });
+    expect(mocks.deleteCallGraphql).toHaveBeenCalledWith(
+      { type: 'CHANNEL', id: 'channel-id' },
+      {
+        onDispatched: expect.any(Function),
+        onAcknowledged: expect.any(Function),
+      }
+    );
     expect(invalidate).toHaveBeenCalledWith(
       expect.objectContaining({ queryKey: channelKeys._def })
     );

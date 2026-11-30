@@ -1,10 +1,12 @@
 import { analytics } from '@app/lib/analytics';
 import { catchToResult } from '@core/util/result';
+import { queryAccountSession } from '@queries/auth/account-scope';
 import { removeHistoryItem } from '@queries/history/history';
 import { duplicateDatabase } from '@queries/storage/databases';
 import { getDeletedTree } from '@queries/storage/deleted';
 import {
   duplicateEntity,
+  type OnSoupDeletion,
   permanentlyDeleteEntity,
   restoreEntity,
   trashEntity,
@@ -92,13 +94,15 @@ export async function setFileType(args: {
   return true;
 }
 
-export async function deleteItem(args: {
-  itemType: ItemType;
-  id: string;
-}): Promise<boolean> {
+export async function deleteItem(
+  args: { itemType: ItemType; id: string },
+  onGraphqlDeletion?: OnSoupDeletion
+): Promise<boolean> {
   const { itemType, id } = args;
 
+  const session = queryAccountSession();
   const accessLevel = await getItemAccessLevel({ itemType, id });
+  if (session !== queryAccountSession()) return false;
 
   if (accessLevel === 'owner') {
     if (
@@ -108,7 +112,7 @@ export async function deleteItem(args: {
     )
       return false;
     const result = await catchToResult(() =>
-      trashEntity({ type: ENTITY_TYPES[itemType], id })
+      trashEntity({ type: ENTITY_TYPES[itemType], id }, onGraphqlDeletion)
     );
     if (result.isErr()) {
       return false;

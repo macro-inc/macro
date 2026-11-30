@@ -6,6 +6,7 @@ import {
 /** Document-storage mutations used by entity surfaces. */
 
 import { databaseEntityMessage } from '@app/features/database/core/write-failure';
+import { NIL_UUID } from '@app/features/next-soup/filters/filter-store';
 import { scheduledActionKeys } from '@app/features/routines/queries/keys';
 import { analytics } from '@app/lib/analytics';
 import { trashDatabase } from '@block-database/queries/trash-database';
@@ -43,12 +44,14 @@ import {
   GRAPHQL_SOUP_DELETE_MUTATION_KEY,
   GRAPHQL_SOUP_DELETE_RETENTION_MS,
 } from '@queries/soup/graphql/optimistic-deletions';
+import { recoverActiveGraphqlSoupQueries } from '@queries/soup/graphql/recover-queries';
 import { soupKeys } from '@queries/soup/keys';
 import { ownTouchStamp } from '@queries/soup/normalized-cache/own-touch';
 import { duplicateDatabase } from '@queries/storage/databases';
 import {
   duplicateEntities,
   moveEntities,
+  type OnSoupDeletion,
   permanentlyDeleteEntity,
 } from '@queries/storage/entity-mutations';
 import { databasesKeys, formsKeys } from '@queries/storage/keys';
@@ -61,7 +64,12 @@ import {
   getGraphqlCacheHost,
 } from '@service-storage/graphql-soup';
 import { refetchResources } from '@service-storage/util/refetchResources';
-import { onlineManager, useMutation } from '@tanstack/solid-query';
+import {
+  type MutationFunctionContext,
+  onlineManager,
+  useMutation,
+  useQueryClient,
+} from '@tanstack/solid-query';
 import { batch } from 'solid-js';
 import { type EntityData, getEntityProjectId } from '../types/entity';
 import { BulkDeleteFailure } from './bulk-delete-result';
@@ -153,8 +161,9 @@ function invalidateDeletedDssItems(
 async function settleDssDeletes(
   entities: EntityData[],
   deletions: Promise<boolean>[],
-  writer: QueryAccount | undefined
-): Promise<boolean[]> {
+  writer: QueryAccount | undefined,
+  acknowledgements: Map<string, Promise<boolean>>
+) {
   const outcomes = await Promise.allSettled(deletions);
   const results = outcomes.map(
     (outcome) => outcome.status === 'fulfilled' && outcome.value
@@ -172,9 +181,36 @@ async function settleDssDeletes(
   const failure = outcomes.find((outcome) => outcome.status === 'rejected');
   if (results.some((success) => !success)) {
     if (failure && !results.some(Boolean)) throw failure.reason;
-    throw new BulkDeleteFailure(entities, results, failure?.reason);
+    throw new BulkDeleteFailure(
+      entities,
+      results,
+      failure?.reason,
+      acknowledgements
+    );
   }
-  return results;
+  return { results, acknowledgements };
+}
+
+function isHistoryList(body: object): boolean {
+  const params = 'params' in body ? body.params : undefined;
+  if (typeof params !== 'object' || params === null) return false;
+  const sort = 'sort_method' in params ? params.sort_method : undefined;
+  return (
+    sort === undefined || sort === 'viewed_at' || sort === 'viewed_updated'
+  );
+}
+
+function excludesAllAgentSessions(filter: unknown): boolean {
+  if (typeof filter !== 'object' || filter === null) return false;
+  if ('&' in filter && Array.isArray(filter['&']))
+    return filter['&'].some(excludesAllAgentSessions);
+  const literal = 'l' in filter ? filter.l : undefined;
+  return (
+    typeof literal === 'object' &&
+    literal !== null &&
+    'id' in literal &&
+    literal.id === NIL_UUID
+  );
 }
 
 function removeDssEntityCaches(entities: EntityData[]) {
@@ -197,6 +233,7 @@ function removeDssEntityCaches(entities: EntityData[]) {
 }
 
 export function createBulkDeleteDssItemsMutation() {
+  const mutationClient = useQueryClient();
   const isDeletable = (entity: EntityData) => {
     const type = entity.type;
     return (
@@ -210,30 +247,54 @@ export function createBulkDeleteDssItemsMutation() {
       type === 'database'
     );
   };
-  const isCurrentContext = (context: unknown) =>
-    queryClient
+  const isCurrentContext = (context: { accountSession: number }) =>
+    context.accountSession === queryAccountSession() &&
+    mutationClient
       .getMutationCache()
       .getAll()
       .some((mutation) => mutation.state.context === context);
+  // TanStack passes the same function context to onMutate and mutationFn.
+  const overlays = new WeakMap<
+    MutationFunctionContext,
+    ReturnType<typeof createGraphqlSoupDeletion>
+  >();
   return useMutation(() => ({
     mutationKey: GRAPHQL_SOUP_DELETE_MUTATION_KEY,
     gcTime: GRAPHQL_SOUP_DELETE_RETENTION_MS,
-    mutationFn: async (entities: EntityData[]) => {
+    meta: { accountSession: queryAccountSession() },
+    mutationFn: async (entities: EntityData[], context) => {
+      if (context.meta?.accountSession !== queryAccountSession())
+        throw new QueryAccountChangedError();
       // The sign-in that deletes: a deletion settling after another sign-in
       // holds nothing in its directory.
       const writer = currentQueryAccount();
       const deletable = entities.filter(isDeletable);
+      const acknowledgements = new Map<string, Promise<boolean>>();
+      const overlay = overlays.get(context);
       const deletions = deletable.map(async (e) => {
+        const key = soupEntityKey(e);
+        const acknowledge: OnSoupDeletion | undefined = key
+          ? {
+              onDispatched: (at) => overlay?.markDispatched(key, at),
+              onAcknowledged: (ready) => acknowledgements.set(key, ready),
+            }
+          : undefined;
         if (e.type === 'agent_session') {
           await deleteAgentSession(e.id);
           return true;
         }
         if (e.type === 'channel') {
-          await permanentlyDeleteEntity({ type: 'CHANNEL', id: e.id });
+          await permanentlyDeleteEntity(
+            { type: 'CHANNEL', id: e.id },
+            acknowledge
+          );
           return true;
         }
         if (e.type === 'call') {
-          await permanentlyDeleteEntity({ type: 'CALL', id: e.id });
+          await permanentlyDeleteEntity(
+            { type: 'CALL', id: e.id },
+            acknowledge
+          );
           return true;
         }
         if (e.type === 'routine') {
@@ -252,43 +313,76 @@ export function createBulkDeleteDssItemsMutation() {
           );
           return true;
         }
-        return deleteItem({ id: e.id, itemType: e.type });
+        return deleteItem({ id: e.id, itemType: e.type }, acknowledge);
       });
-      return settleDssDeletes(deletable, deletions, writer);
+      return settleDssDeletes(deletable, deletions, writer, acknowledgements);
     },
-    onMutate: async (entities: EntityData[]) => {
+    onMutate: async (entities: EntityData[], context) => {
+      if (context.meta?.accountSession !== queryAccountSession())
+        throw new QueryAccountChangedError();
       const deletable = entities.filter(isDeletable);
       const { keys, ...snapshots } = removeDssEntityCaches(deletable);
+      const graphqlDeletion = createGraphqlSoupDeletion(
+        [...keys],
+        mutationClient
+      );
+      overlays.set(context, graphqlDeletion);
       return {
         ...snapshots,
-        graphqlDeletion: createGraphqlSoupDeletion([...keys]),
+        accountSession: queryAccountSession(),
+        graphqlDeletion,
       };
     },
-    onSettled: (results, error, entities, context) => {
-      if (!context?.graphqlDeletion) return;
+    onSettled: (outcome, error, entities, context) => {
+      if (!context) return;
+      const { graphqlDeletion: deletion, accountSession } = context;
       // Logout/cache clearing can outlive an in-flight API call. Do not
       // repopulate session-local tombstones after their mutation was cleared.
       if (!isCurrentContext(context)) {
-        context.graphqlDeletion.release();
+        deletion.release();
         return;
       }
-      const outcomes =
-        error instanceof BulkDeleteFailure ? error.results : results;
+      const result = error instanceof BulkDeleteFailure ? error : outcome;
       const deletedKeys = entities
         .filter(isDeletable)
         .flatMap((entity, index) => {
           const key = soupEntityKey(entity);
-          return outcomes?.[index] === true && key ? [key] : [];
+          return result?.results[index] === true && key ? [key] : [];
         });
-      // API completion closes the mutation; display state survives it and
-      // independently retries revalidation. Failed keys are restored now.
-      context.graphqlDeletion.settle(deletedKeys);
+      const acknowledgements = new Map(result?.acknowledgements);
+      const legacyKeys = deletedKeys.filter(
+        (key) => !acknowledgements.has(key)
+      );
+      const historyOnlyKeys = new Set(
+        legacyKeys.filter((key) => !key.startsWith('GraphqlSoupAgentSession:'))
+      );
+      if (legacyKeys.length > 0) {
+        // History removals and agent-session deletes have no GraphQL result
+        // for the exchange to apply or revalidate. Share one read for them.
+        const hasAgentSessionDeletes = legacyKeys.length > historyOnlyKeys.size;
+        const ready = recoverActiveGraphqlSoupQueries({
+          isPending: () =>
+            accountSession === queryAccountSession() &&
+            legacyKeys.some((key) => deletion.keys().includes(key)),
+          where: (body) =>
+            typeof body === 'object' &&
+            body !== null &&
+            ((hasAgentSessionDeletes &&
+              'asf' in body &&
+              !!body.asf &&
+              !excludesAllAgentSessions(body.asf)) ||
+              (historyOnlyKeys.size > 0 && isHistoryList(body))),
+        });
+        for (const key of legacyKeys) acknowledgements.set(key, ready);
+      }
+      deletion.settle(deletedKeys, acknowledgements, historyOnlyKeys);
     },
     onError: (error, entities, context) => {
       if (context && !isCurrentContext(context)) {
         context.graphqlDeletion.release();
         return;
       }
+      if (error instanceof QueryAccountChangedError) return;
       const partialFailure =
         error instanceof BulkDeleteFailure && error.deletedEntities.length > 0;
       if (partialFailure) {

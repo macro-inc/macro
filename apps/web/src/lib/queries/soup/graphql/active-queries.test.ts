@@ -1,4 +1,5 @@
 import type { QueryRevalidation } from '@graphql-cache/exchange/optimistic';
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import { queryClient } from '@queries/client';
 import { type Client, gql } from '@urql/core';
@@ -12,6 +13,7 @@ import {
   registerActiveGraphqlSoupQuery,
   registerGraphqlSoupRevalidations,
 } from './active-queries';
+import { recoverActiveGraphqlSoupQueries } from './recover-queries';
 
 vi.mock('@queries/client', async () => {
   const { QueryClient } = await import('@tanstack/solid-query');
@@ -25,6 +27,112 @@ function register(query: Parameters<typeof registerActiveGraphqlSoupQuery>[0]) {
 }
 
 describe('active GraphQL Soup queries', () => {
+  it('acknowledges the scope actually dispatched when recovery queued behind a read', async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const earlier = Promise.withResolvers<void>();
+    const wrongScope = Promise.withResolvers<void>();
+    let scope = 'original';
+    const dispatched: string[] = [];
+    register({
+      isEnabled: () => true,
+      body: () => ({ scope }),
+      refresh: async () => {
+        dispatched.push(scope);
+        if (dispatched.length === 1) await earlier.promise;
+        if (dispatched.length === 2) await wrongScope.promise;
+      },
+    });
+    const initial = refreshActiveGraphqlSoupQueries();
+    const ready = recoverActiveGraphqlSoupQueries();
+    scope = 'changed';
+    earlier.resolve();
+    await initial;
+    await vi.advanceTimersByTimeAsync(0);
+    expect(dispatched).toEqual(['original', 'changed']);
+
+    scope = 'original';
+    wrongScope.resolve();
+    await vi.advanceTimersByTimeAsync(1000);
+    await expect(ready).resolves.toBe(true);
+    expect(dispatched).toEqual(['original', 'changed', 'original']);
+  });
+
+  it('credits recovery for a shared follow-up queued by a best-effort read', async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const earlier = Promise.withResolvers<void>();
+    const refresh = vi.fn(async () => {}).mockReturnValueOnce(earlier.promise);
+    register({ isEnabled: () => true, refresh });
+    const initial = refreshActiveGraphqlSoupQueries();
+    const followUp = refreshActiveGraphqlSoupQueries();
+    const ready = recoverActiveGraphqlSoupQueries();
+    earlier.resolve();
+    await Promise.all([initial, followUp]);
+    await vi.advanceTimersByTimeAsync(1000);
+    await expect(ready).resolves.toBe(true);
+    expect(refresh).toHaveBeenCalledTimes(2);
+  });
+
+  it('retries failed readers and includes newly enabled readers without rereading successes', async () => {
+    vi.useFakeTimers();
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => {});
+    onTestFinished(() => {
+      consoleError.mockRestore();
+      vi.useRealTimers();
+    });
+    const successful = vi.fn(async () => {});
+    const retried = vi
+      .fn(async () => {})
+      .mockRejectedValueOnce(new Error('offline'));
+    const newlyEnabled = vi.fn(async () => {});
+    const changed = vi.fn(async () => {});
+    let enabled = false;
+    let scope = 'original';
+    register({ isEnabled: () => true, refresh: successful });
+    register({ isEnabled: () => true, refresh: retried });
+    register({ isEnabled: () => enabled, refresh: newlyEnabled });
+    register({
+      isEnabled: () => true,
+      refresh: changed,
+      body: () => ({ scope }),
+    });
+    const ready = recoverActiveGraphqlSoupQueries();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(successful).toHaveBeenCalledOnce();
+    expect(newlyEnabled).not.toHaveBeenCalled();
+    expect(changed).toHaveBeenCalledOnce();
+
+    enabled = true;
+    scope = 'changed';
+    await vi.advanceTimersByTimeAsync(1000);
+    await expect(ready).resolves.toBe(true);
+    expect(successful).toHaveBeenCalledOnce();
+    expect(retried).toHaveBeenCalledTimes(2);
+    expect(newlyEnabled).toHaveBeenCalledOnce();
+    expect(changed).toHaveBeenCalledTimes(2);
+  });
+
+  it('drops a recovery read queued by a retired session', async () => {
+    const pending = Promise.withResolvers<void>();
+    const refresh = vi.fn(() => pending.promise);
+    register({ isEnabled: () => true, refresh });
+    const first = refreshActiveGraphqlSoupQueries();
+    const second = expect(
+      refreshActiveGraphqlSoupQueries({ throwOnError: true })
+    ).rejects.toThrow('revalidation did not succeed');
+    await cacheSessionGeneration.transition(async () => {});
+    pending.resolve();
+    await Promise.all([first, second]);
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
   it('snapshots and deduplicates live descriptors, excluding disabled and unmounted readers', () => {
     const document = gql`query Soup($input: SoupInput!) { soup(input: $input) { nextCursor } }`;
     const initial = { document, variables: { input: { initial: {} } } };

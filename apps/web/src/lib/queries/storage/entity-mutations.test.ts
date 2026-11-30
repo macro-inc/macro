@@ -32,8 +32,12 @@ vi.mock('@queries/client', async () => {
 });
 
 import { UpdateEntitySharePoliciesDocument } from '@service-storage/graphql/generated/graphql';
+import { authKeys } from '../auth/keys';
 import { queryClient } from '../client';
-import { createGraphqlSoupDeletion } from '../soup/graphql/optimistic-deletions';
+import {
+  createGraphqlSoupDeletion,
+  soupOperationTime,
+} from '../soup/graphql/optimistic-deletions';
 
 const UNMAINTAINED = [{ document: 'unmaintained-list', variables: {} }];
 
@@ -117,6 +121,100 @@ it('reads only the lists the cache cannot keep current after a write', async () 
   expect(mocks.refresh).toHaveBeenCalledExactlyOnceWith({
     unmaintainedOnly: true,
   });
+});
+
+it('uses the accepted tombstone and reads only unmaintained lists', async () => {
+  mocks.mutation.mockReturnValue({
+    toPromise: async () => ({
+      ...(await trashed([
+        {
+          __typename: 'GraphqlCacheDeletion',
+          graphqlTypeName: 'GraphqlSoupDocument',
+          entityId: 'entity',
+        },
+      ]).toPromise()),
+      extensions: {
+        __macroNormalizedCache: {
+          source: 'live-network',
+          cacheEffectsApplied: true,
+        },
+      },
+    }),
+  });
+  const acknowledge = vi.fn<(ready: Promise<boolean>) => void>();
+  await trashEntity(
+    { type: 'DOCUMENT', id: 'entity' },
+    { onAcknowledged: acknowledge, onDispatched: vi.fn() }
+  );
+  expect(acknowledge).toHaveBeenCalledOnce();
+  await expect(acknowledge.mock.calls[0]?.[0]).resolves.toBe(true);
+  expect(mocks.refresh).toHaveBeenCalledExactlyOnceWith({
+    unmaintainedOnly: true,
+  });
+});
+
+it('uses the completed uncached exchange read as the deletion acknowledgement', async () => {
+  mocks.host.mockReturnValue(undefined);
+  mocks.readAgain.mockReturnValue(true);
+  mocks.mutation.mockReturnValue(trashed([]));
+  const acknowledge = vi.fn<(ready: Promise<boolean>) => void>();
+  await trashEntity(
+    { type: 'DOCUMENT', id: 'entity' },
+    { onAcknowledged: acknowledge, onDispatched: vi.fn() }
+  );
+  expect(acknowledge).toHaveBeenCalledOnce();
+  await expect(acknowledge.mock.calls[0]?.[0]).resolves.toBe(true);
+  expect(mocks.refresh).not.toHaveBeenCalled();
+});
+
+it('keeps a deletion unacknowledged when both cache effects and recovery fail', async () => {
+  mocks.mutation.mockReturnValue(trashed([]));
+  mocks.refresh.mockRejectedValue(new Error('list read failed'));
+  const acknowledge = vi.fn<(ready: Promise<boolean>) => void>();
+  await trashEntity(
+    { type: 'DOCUMENT', id: 'entity' },
+    { onAcknowledged: acknowledge, onDispatched: vi.fn() }
+  );
+  expect(acknowledge).toHaveBeenCalledOnce();
+  await expect(acknowledge.mock.calls[0]?.[0]).resolves.toBe(false);
+  expect(mocks.refresh).toHaveBeenCalledExactlyOnceWith({
+    unmaintainedOnly: false,
+    throwOnError: true,
+  });
+});
+
+it('recovers a delete whose transport lost the server reply without retrying the write', async () => {
+  const error = new CombinedError({
+    networkError: new Error('connection lost'),
+  });
+  mocks.mutation.mockReturnValue({ toPromise: async () => ({ error }) });
+  const acknowledge = vi.fn();
+  await expect(
+    trashEntity(
+      { type: 'PROJECT', id: 'entity' },
+      { onAcknowledged: acknowledge, onDispatched: vi.fn() }
+    )
+  ).rejects.toBe(error);
+  expect(acknowledge).not.toHaveBeenCalled();
+  expect(mocks.mutation).toHaveBeenCalledOnce();
+  expect(mocks.refresh).toHaveBeenCalledExactlyOnceWith({
+    unmaintainedOnly: false,
+  });
+});
+
+it('leaves recovery to the uncached exchange when a delete reply is lost', async () => {
+  mocks.host.mockReturnValue(undefined);
+  const error = new CombinedError({
+    networkError: new Error('connection lost'),
+  });
+  mocks.mutation.mockReturnValue({ toPromise: async () => ({ error }) });
+  await expect(
+    trashEntity(
+      { type: 'PROJECT', id: 'entity' },
+      { onAcknowledged: vi.fn(), onDispatched: vi.fn() }
+    )
+  ).rejects.toBe(error);
+  expect(mocks.refresh).not.toHaveBeenCalled();
 });
 
 it('leaves the lists to the client when its exchange read them all', async () => {
@@ -567,6 +665,124 @@ it.each([true, false])(
   }
 );
 
+it.each([
+  {
+    description: 'chat',
+    entity: { type: 'CHAT' as const, id: 'chat' },
+    items: [{ __typename: 'GraphqlSoupChat', id: 'chat', projectId: 'parent' }],
+    restoredKeys: ['GraphqlSoupChat:chat'],
+  },
+  {
+    description: 'folder',
+    entity: { type: 'PROJECT' as const, id: 'folder' },
+    items: [
+      {
+        __typename: 'GraphqlSoupDocument',
+        id: 'nested-document',
+        projectId: 'nested-folder',
+      },
+      {
+        __typename: 'GraphqlSoupProject',
+        id: 'nested-folder',
+        parentId: 'folder',
+      },
+      { __typename: 'GraphqlSoupProject', id: 'folder', parentId: 'parent' },
+    ],
+    restoredKeys: [
+      'GraphqlSoupProject:folder',
+      'GraphqlSoupProject:nested-folder',
+      'GraphqlSoupDocument:nested-document',
+    ],
+  },
+  {
+    description: 'folder with an omitted intermediate folder',
+    entity: { type: 'PROJECT' as const, id: 'folder' },
+    effectsError: new CombinedError({
+      graphQLErrors: [
+        {
+          message: 'A changed item could not be read back',
+          path: ['restoreEntities', 'results', 0, 'effects'],
+        },
+      ],
+    }),
+    items: [
+      {
+        __typename: 'GraphqlSoupDocument',
+        id: 'nested-document',
+        projectId: 'missing-folder',
+      },
+      {
+        __typename: 'GraphqlSoupChat',
+        id: 'nested-chat',
+        projectId: 'missing-folder',
+      },
+      { __typename: 'GraphqlSoupProject', id: 'folder', parentId: 'parent' },
+    ],
+    restoredKeys: [
+      'GraphqlSoupProject:folder',
+      'GraphqlSoupDocument:nested-document',
+      'GraphqlSoupChat:nested-chat',
+    ],
+  },
+])(
+  'publishes only restored identities for a sibling-tab $description restore',
+  async ({ entity, items, restoredKeys, effectsError }) => {
+    queryClient.setQueryData(authKeys.userInfo.queryKey, {
+      id: 'viewer',
+      authenticated: true,
+    });
+    const parentKey = 'GraphqlSoupProject:parent';
+    const parent = createGraphqlSoupDeletion([parentKey]);
+    const restored = createGraphqlSoupDeletion(restoredKeys);
+    const dispatchedAt = soupOperationTime();
+    parent.markDispatched(parentKey, dispatchedAt);
+    for (const key of restoredKeys) restored.markDispatched(key, dispatchedAt);
+    const peer = new BroadcastChannel('macro:soup-restore');
+    const send = peer.postMessage.bind(peer);
+    const broadcast = vi
+      .spyOn(BroadcastChannel.prototype, 'postMessage')
+      .mockImplementation(send);
+    mocks.readAgain.mockReturnValue(Boolean(effectsError));
+    mocks.mutation.mockReturnValue({
+      toPromise: async () => ({
+        error: effectsError,
+        data: {
+          restoreEntities: {
+            results: [
+              {
+                __typename: 'GraphqlMutationSuccess',
+                effects: [
+                  {
+                    __typename: 'SoupUpdated',
+                    item: { __typename: 'GraphqlSoupProject', id: 'parent' },
+                  },
+                  ...items.map((item) => ({ __typename: 'SoupUpdated', item })),
+                ],
+              },
+            ],
+          },
+        },
+      }),
+    });
+    try {
+      await restoreEntity(entity);
+      expect(broadcast).toHaveBeenCalledExactlyOnceWith({
+        viewerId: 'viewer',
+        startedAt: expect.any(Number),
+        keys: restoredKeys,
+      });
+      await vi.waitFor(() => expect(restored.keys()).toEqual([]));
+      expect(parent.keys()).toEqual([parentKey]);
+      if (effectsError) expect(mocks.refresh).not.toHaveBeenCalled();
+    } finally {
+      broadcast.mockRestore();
+      peer.close();
+      parent.release();
+      restored.release();
+    }
+  }
+);
+
 it('shows a confirmed restore immediately while retaining unrelated and newer deletes', async () => {
   mocks.refresh.mockReturnValue(new Promise<void>(() => {}));
   const earlier = createGraphqlSoupDeletion([
@@ -574,6 +790,8 @@ it('shows a confirmed restore immediately while retaining unrelated and newer de
     'GraphqlSoupDocument:sibling',
     'GraphqlSoupChat:restored',
   ]);
+  for (const key of earlier.keys())
+    earlier.markDispatched(key, soupOperationTime());
   earlier.settle(earlier.keys());
   let finish!: () => void;
   const network = new Promise<void>((resolve) => {
@@ -603,6 +821,7 @@ it('shows a confirmed restore immediately while retaining unrelated and newer de
   });
   const restore = restoreEntity({ type: 'DOCUMENT', id: 'restored' });
   const newer = createGraphqlSoupDeletion(['GraphqlSoupDocument:restored']);
+  newer.markDispatched('GraphqlSoupDocument:restored', soupOperationTime());
   newer.settle(['GraphqlSoupDocument:restored']);
   try {
     finish();
@@ -625,6 +844,8 @@ it('shows the restored rows the server returned when another could not be read b
     'GraphqlSoupDocument:child',
     'GraphqlSoupDocument:unreadable',
   ]);
+  const dispatchedAt = soupOperationTime();
+  for (const key of deletion.keys()) deletion.markDispatched(key, dispatchedAt);
   deletion.settle(deletion.keys());
   mocks.mutation.mockReturnValue({
     toPromise: async () => ({
@@ -667,6 +888,7 @@ it('shows the restored rows the server returned when another could not be read b
 it('keeps prior deletion markers when the server refuses restoration', async () => {
   mocks.refresh.mockReturnValue(new Promise<void>(() => {}));
   const deletion = createGraphqlSoupDeletion(['GraphqlSoupDocument:deleted']);
+  deletion.markDispatched('GraphqlSoupDocument:deleted', soupOperationTime());
   deletion.settle(['GraphqlSoupDocument:deleted']);
   mocks.mutation.mockReturnValue({
     toPromise: async () => ({
