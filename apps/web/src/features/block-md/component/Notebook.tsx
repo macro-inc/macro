@@ -40,6 +40,7 @@ import { markdownWideMode } from '../wide-mode';
 import { DocumentDiscussion } from './DocumentDiscussion';
 import { InlineTaskGithubPullRequests } from './InlineTaskGithubPullRequests';
 import { InlineTaskProperties } from './InlineTaskProperties';
+import { InlineTaskTimeLogged } from './InlineTaskTimeLogged';
 import { useMarkdownName } from './MarkdownNameProvider';
 import {
   MARKDOWN_OUTLINE_INSET,
@@ -283,25 +284,6 @@ export function Notebook(props: {
     );
   });
 
-  // The document shares its split scope with the view hosting it, and views
-  // like Drive bind Tab there to cycle their tabs, which closes the document.
-  // This override eclipses those commands while the document is mounted:
-  // Tab is left to the editors (title to body, list indent) and to native
-  // focus order.
-  createEffect(() => {
-    const currentScopeId = scopeId();
-    if (!currentScopeId) return;
-    untrack(() =>
-      registerHotkey({
-        hotkey: ['tab', 'shift+tab'],
-        scopeId: currentScopeId,
-        description: 'Move focus within document',
-        keyDownHandler: () => false,
-        hide: true,
-      })
-    );
-  });
-
   // Register markdown formatting commands on the block scope so they appear in
   // Cmd+K, but only when the editor has focus (not just the block container).
   const [editorHasFocus, setEditorHasFocus] = createSignal(false);
@@ -455,6 +437,7 @@ export function Notebook(props: {
         <SkillDescriptionField />
         <div class="mb-6 flex flex-row flex-wrap items-center gap-2 text-sm empty:hidden">
           <InlineTaskProperties />
+          <InlineTaskTimeLogged />
           <InlineTaskGithubPullRequests />
           <TaskDuplicateMatchPill />
         </div>

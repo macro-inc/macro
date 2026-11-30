@@ -41,3 +41,13 @@ While both TypeScript and Rust node implementations ship, update them together
 when changing serialized fields, import/export rules or model behavior.
 Regenerate the synthetic corpus (`docs/design/lexical-port/S4-tests.md`) with `bun packages/lexical-conformance/corpus/synthetic.ts`
 and require `just lexical-fixtures --check` for either node path.
+
+## Tag writes the person did not make
+
+A decorator or plugin that writes on its own (saving a size it measured, a URL
+it resolved, data it loaded) tags the update with `BACKGROUND_UPDATE_TAGS` from
+`@macro-inc/lexical-core` and writes only when the value changed, never just
+because it mounted. Lexical keeps a blurred editor's selection, and an untagged
+update writes it back into the page, which pulls focus out of whatever the
+person is typing in (a composer in another split) whenever a collaborator's edit
+remounts the decorator.

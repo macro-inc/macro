@@ -87,7 +87,6 @@ export function createNativeDocumentCardContext(
       | 'to-mention'
       | 'preview-box'
       | 'preview-height'
-      | 'preview-data'
       | 'block-params',
     data: Record<string, JsonValue> = {},
     after?: (handled: boolean) => void
@@ -96,11 +95,7 @@ export function createNativeDocumentCardContext(
     const index = key(sourceKey);
     if (!v || index === undefined) return;
     const payload = { key: index, action, ...data };
-    if (
-      action === 'preview-height' ||
-      action === 'preview-data' ||
-      action === 'preview-box'
-    ) {
+    if (action === 'preview-height' || action === 'preview-box') {
       dispatchApplicationCommandIfSessionEdit(
         v,
         'group-b.document-card',
@@ -161,24 +156,6 @@ export function createNativeDocumentCardContext(
       setPreviewHeight(sourceKey, height) {
         edit(sourceKey, 'preview-height', { height }, (handled) => {
           if (handled && current()) options.layoutChanged?.();
-        });
-      },
-      setCanvasLocation(sourceKey, location) {
-        const v = current();
-        const index = key(sourceKey);
-        if (!v || index === undefined) return;
-        const focused = v.root.ownerDocument.activeElement;
-        const restoreFocus =
-          focused instanceof HTMLElement &&
-          v.getElementByKey(index)?.contains(focused);
-        edit(sourceKey, 'preview-data', { data: { view: location } }, () => {
-          if (
-            current() &&
-            restoreFocus &&
-            focused instanceof HTMLElement &&
-            focused.isConnected
-          )
-            focused.focus({ preventScroll: true });
         });
       },
       setPreviewBox: (sourceKey, box) =>

@@ -3,6 +3,7 @@ import {
   $isDiffNode,
   $isEquationNode,
   $isImageNode,
+  BACKGROUND_UPDATE_TAGS,
 } from '@macro-inc/lexical-core';
 import {
   $createNodeSelection,
@@ -149,7 +150,7 @@ export function createLexicalDecoratorHost(
       upgradeUrl(key, url) {
         wrapper?.editor.update(() => $upgradeDSSMediaUrl(key, url, 'image'), {
           discrete: true,
-          tag: 'historic',
+          tag: BACKGROUND_UPDATE_TAGS,
         });
       },
       subscribeUploads(key, callbacks) {

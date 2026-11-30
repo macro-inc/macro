@@ -49,8 +49,10 @@ import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component
 import { toast } from '@core/component/Toast/Toast';
 import { ENABLE_CALLS } from '@core/constant/featureFlags';
 import {
+  knownLastView,
   useChannel,
-  useChannelActivity,
+  useChannelDirectory,
+  useChannelLastViewed,
   useChannelName,
   useChannelType,
 } from '@core/context/channels';
@@ -118,6 +120,7 @@ import {
   type InputSnapshot,
 } from '../Input';
 import { ChannelInputContainer } from '../Input/ChannelInputContainer';
+import { hasStoredDraft } from '../Input/stored-draft';
 import { hasSendableInputContent } from '../Input/utils/sendable-content';
 import {
   decodeSystemActivityRow,
@@ -149,6 +152,7 @@ import {
 } from './create-target-message-controller';
 import { DirectMessageEmptyState } from './DirectMessageEmptyState';
 import { buildChannelMessageListMeta } from './message-list-meta';
+import { replyTargetStorage } from './reply-target-storage';
 import { ScrollToBottomOverlay } from './ScrollToBottomOverlay';
 import {
   ThreadList,
@@ -211,6 +215,16 @@ export type ChannelHandle = {
 /** A composer that stays where it is, for a surface with no floating chrome. */
 function InPlaceRegion(props: ParentProps) {
   return <>{props.children}</>;
+}
+
+/** Where a channel's reply binding is kept. A call's panel keeps its binding to the call's thread instead. */
+function channelReplyTargetStorage(
+  channelId: string,
+  inCallPanel: boolean,
+  hasReplyDraft: (threadId: string) => boolean
+) {
+  if (inCallPanel) return undefined;
+  return replyTargetStorage(channelId, hasReplyDraft);
 }
 
 export function Channel(props: ChannelProps) {
@@ -334,9 +348,6 @@ export function Channel(props: ChannelProps) {
     channelId: props.channelId,
     ready: () =>
       !callPanel && !isTouchDevice() && threadListNavigation() !== undefined,
-    unread: unread.notifications,
-    unreadStatus: unread.notificationsStatus,
-    retryUnread: unread.retryNotifications,
     pane: threadListContainerEl,
     goToMessage: (threadId, replyId) => goToMessage(threadId, replyId),
   });
@@ -346,25 +357,28 @@ export function Channel(props: ChannelProps) {
     id: props.channelId,
   }));
 
-  const activity = useChannelActivity(props.channelId);
+  const channel = useChannel(props.channelId);
+  const directory = useChannelDirectory();
+  const lastViewed = useChannelLastViewed(props.channelId);
 
   // One view on entry, after the first page and away from the open's own
-  // requests, and one on leaving. The channel remounts per id, so cleanup
-  // covers every way out of it.
+  // requests, and one on leaving. The entry view also waits for the view
+  // before it, so what's new is marked from that one. The channel remounts per
+  // id, so cleanup covers every way out of it.
   let entryViewRecorded = false;
   createEffect(
     on(
-      () => queryReadyGate(messagesQuery),
+      () => queryReadyGate(messagesQuery) && lastViewed().status !== 'pending',
       (loaded) => {
         // The panel hides what's new in the channel, so it hasn't been seen.
         if (callPanel || !loaded || entryViewRecorded) return;
         entryViewRecorded = true;
-        recordChannelViewWhenIdle(props.channelId);
+        recordChannelViewWhenIdle(props.channelId, directory);
       }
     )
   );
   onCleanup(() => {
-    if (!callPanel) recordChannelViewWhenIdle(props.channelId);
+    if (!callPanel) recordChannelViewWhenIdle(props.channelId, directory);
   });
 
   // Rows newer than the call are the channel's, not the call's.
@@ -422,8 +436,18 @@ export function Channel(props: ChannelProps) {
     callPanel.onViewChannel();
   };
 
+  // A reply's draft is stored by thread, under the same key in both input
+  // modes; an open reply comes back with it when the channel opens again.
+  const hasReplyDraft = (threadId: string) =>
+    hasStoredDraft({ channelId: `channel:${props.channelId}`, threadId });
+
   const unifiedInput = createUnifiedInputManager({
     initialReplyTarget: props.initialMessagesStateSnapshot?.replyTarget,
+    storage: channelReplyTargetStorage(
+      props.channelId,
+      !!callPanel,
+      hasReplyDraft
+    ),
     defaultThreadId: callPanel?.rootId,
     // Clear any highlight left by tapping the reply flag's navigate action.
     onReplyThreadReleased: (threadId) => releaseSelectionAndTarget(threadId),
@@ -440,7 +464,11 @@ export function Channel(props: ChannelProps) {
   };
 
   const threadManager = createThreadManager(
-    props.initialMessagesStateSnapshot?.threads
+    props.initialMessagesStateSnapshot?.threads,
+    {
+      hasReplyDraft: (threadId) =>
+        !usesUnifiedInput() && hasReplyDraft(threadId),
+    }
   );
   if (callPanel) {
     threadManager.getOrCreateThreadState(callPanel.rootId).setIsExpanded(true);
@@ -479,7 +507,7 @@ export function Channel(props: ChannelProps) {
   });
 
   const activityTracker = createActivityTracker({
-    lastViewedAt: () => activity()?.viewed_at,
+    lastViewedAt: () => knownLastView(lastViewed()),
     userId,
   });
 
@@ -508,7 +536,6 @@ export function Channel(props: ChannelProps) {
   });
 
   const channelName = useChannelName(props.channelId);
-  const channel = useChannel(props.channelId);
   const channelType = useChannelType(props.channelId);
   const { popoverSplit } = useSplitLayout();
 
@@ -517,7 +544,7 @@ export function Channel(props: ChannelProps) {
   const inputPlaceholderName = () => {
     const name = channelName();
     if (!name) return undefined;
-    if (channel()?.agent_dm) return name;
+    if (channel()?.agentDm) return name;
     if (channelType() === ChannelTypeEnum.Private && isNamedForPeople(name)) {
       return groupChatName(name);
     }
@@ -528,7 +555,7 @@ export function Channel(props: ChannelProps) {
 
   const inputPlaceholder = () => {
     const name = inputPlaceholderName();
-    if (channel()?.agent_dm) return `Message ${name ?? 'agent'}`;
+    if (channel()?.agentDm) return `Message ${name ?? 'agent'}`;
     return name ? `Type @ to share with ${name}` : 'Type @ to share';
   };
 
@@ -567,7 +594,10 @@ export function Channel(props: ChannelProps) {
   ) => {
     const threadId = message.thread_id ?? message.id;
     const state = threadManager.getOrCreateThreadState(threadId);
-    const beforeSnapshot = state.replyInputState();
+    // An open reply box holds a draft it restored from storage without
+    // reporting it, so ask the box first; the quote goes above that draft.
+    const beforeSnapshot =
+      state.replyInputHandle?.()?.snapshot() ?? state.replyInputState();
     const nextSnapshot: InputSnapshot = {
       value: buildReplyTargetValue({
         channelId: props.channelId,
@@ -893,7 +923,7 @@ export function Channel(props: ChannelProps) {
     <AgentConversationsProvider
       channelId={props.channelId}
       // Only an agent DM has a conversing agent so far.
-      hasAgents={!!channel()?.agent_dm}
+      hasAgents={!!channel()?.agentDm}
     >
       <EntityLoadGate
         result={messagesLoadResult}
@@ -940,7 +970,7 @@ export function Channel(props: ChannelProps) {
                           when={
                             messagesQuery.isSuccess &&
                             channelType() === ChannelTypeEnum.DirectMessage &&
-                            !channel()?.agent_dm
+                            !channel()?.agentDm
                           }
                         >
                           <DirectMessageEmptyState />
@@ -950,12 +980,7 @@ export function Channel(props: ChannelProps) {
                       <div
                         class={cn(
                           'relative flex-1 min-h-0',
-                          callPanel && '[container-type:size]',
-                          // Contains layout, so only while its checks may show.
-                          !callPanel &&
-                            !isTouchDevice() &&
-                            notificationGutter.flagOn() &&
-                            '@container/channel-pane'
+                          callPanel && '[container-type:size]'
                         )}
                         ref={setThreadListContainerEl}
                       >
@@ -1088,11 +1113,8 @@ export function Channel(props: ChannelProps) {
                                                 />
                                               }
                                               hideTriggeredBy={
-                                                !!channel()?.agent_dm
+                                                !!channel()?.agentDm
                                               }
-                                              gutter={notificationGutter.threadGutter(
-                                                item.id
-                                              )}
                                               data={m}
                                               parent={() => ({
                                                 type: 'channel',
@@ -1339,6 +1361,9 @@ export function Channel(props: ChannelProps) {
                                     .reply_count ?? 0) > 0
                                 }
                                 plain={isDefaultCallThread()}
+                                // A call's thread stays as the call chat
+                                // was: dictation only.
+                                voiceMemos={!isDefaultCallThread()}
                                 placeholder={
                                   isDefaultCallThread()
                                     ? t('calls.messageThisCall')
@@ -1364,12 +1389,13 @@ export function Channel(props: ChannelProps) {
                                 agent: editing and thread replies stay open. */}
                             <AgentDmComposer
                               channelId={props.channelId}
-                              botId={channel()?.agent_dm?.bot_id}
+                              botId={channel()?.agentDm?.botId}
                             >
                               <ChannelInput
                                 autofocus={props.autofocus}
                                 onEscape={focusMessageList}
                                 collapsible
+                                features={{ voiceMemos: true }}
                                 input={{
                                   mode: 'channel',
                                   id: `channel-input-${props.channelId}`,

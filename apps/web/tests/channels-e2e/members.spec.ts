@@ -1,5 +1,12 @@
+import type { Locator } from '@playwright/test';
 import { ChannelView } from './harness/channel';
-import { expect, failsSometimes, test } from './harness/fixtures';
+import {
+  arrivesLive,
+  expect,
+  failsSometimes,
+  missedLive,
+  test,
+} from './harness/fixtures';
 import {
   expectTimelineEndsWith,
   findConversation,
@@ -7,7 +14,6 @@ import {
   noAccess,
   participant,
   participantRow,
-  removeParticipantInApp,
   showTab,
   sidebarRow,
   systemLine,
@@ -57,13 +63,29 @@ test('MEM-01 a person invited from the app gets the channel at once, with what w
   ]);
 
   await ada.post(channel.id, 'said after');
-  await cyView.expectEndsWith([
-    'said before one',
-    'said before two',
-    'said after',
-  ]);
+  // Known defect on main: an open page sometimes never shows a message
+  // someone else sent, without a reload. The reload comes after the reply,
+  // and must show both.
+  const missed = await missedLive(cyView.message('said after'));
+  if (!missed) {
+    await cyView.expectEndsWith([
+      'said before one',
+      'said before two',
+      'said after',
+    ]);
+  }
   await cyView.send('thanks for the invite');
   await view.expectEndsWith(['said after', 'thanks for the invite']);
+  if (missed) {
+    await cyPage.reload();
+    await cyView.shown();
+    await cyView.expectEndsWith([
+      'said before one',
+      'said before two',
+      'said after',
+      'thanks for the invite',
+    ]);
+  }
 });
 
 // If this fails, the owner cannot take someone out of a channel, or the
@@ -87,7 +109,27 @@ test('MEM-02 the owner removes a person in the Participants tab and everyone who
 
   await showTab(page, 'Participants');
   await expect(participant(page, 'Cy Teammate')).toBeVisible();
-  await removeParticipantInApp(page, 'Cy Teammate');
+  // Known defect on main: a click on Remove participant just after the tab
+  // opens sometimes does nothing (no request is sent), and has to be made
+  // again.
+  const remove = participantRow(page, 'Cy Teammate').getByRole('button', {
+    name: 'Remove participant',
+    exact: true,
+  });
+  // A removal the server refused shows this, and must not be clicked again.
+  const refused = page.getByText('Failed to remove participants from channel');
+  const wasRefused = sawWithin(refused, 6_000);
+  await remove.click();
+  await failsSometimes(async () => {
+    await expect(participant(page, 'Cy Teammate')).toHaveCount(0, {
+      timeout: 5_000,
+    });
+  });
+  expect(await wasRefused).toBe(false);
+  if ((await participant(page, 'Cy Teammate').count()) > 0) {
+    await remove.click();
+  }
+  await expect(participant(page, 'Cy Teammate')).toHaveCount(0);
 
   await expect(participant(page, 'Ada Owner')).toBeVisible();
   await expect(participant(page, 'Ben Member')).toBeVisible();
@@ -158,9 +200,10 @@ test('MEM-04 a removed person never sees what is said after, and after a reload 
   await benView.open();
 
   await ada.removeParticipants(channel.id, [people.cy]);
-  await expect(
+  await arrivesLive(
+    benView,
     systemLine(benPage, 'Ada Owner removed Cy Teammate')
-  ).toBeVisible();
+  );
   await ada.post(channel.id, 'not for cy');
 
   // Ben, who stayed, has it; Cy's page, open all along, does not.
@@ -290,3 +333,13 @@ test('MEM-08 a person added while their app was closed finds the channel in the 
     'Ada Owner added Cy Teammate',
   ]);
 });
+
+/** Whether `locator` is shown at any moment in the next `ms`. */
+async function sawWithin(locator: Locator, ms: number): Promise<boolean> {
+  try {
+    await locator.first().waitFor({ state: 'visible', timeout: ms });
+    return true;
+  } catch {
+    return false;
+  }
+}

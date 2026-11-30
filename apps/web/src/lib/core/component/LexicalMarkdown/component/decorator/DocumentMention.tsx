@@ -40,7 +40,7 @@ import { useDatabaseDetailQuery } from '@queries/storage/databases';
 import { useFormDetailQuery } from '@queries/storage/forms';
 import { useSystemSkillsQuery } from '@queries/storage/system-skills';
 import { createCallback } from '@solid-primitives/rootless';
-import { Button, Tooltip } from '@ui';
+import { Button, cn, Tooltip } from '@ui';
 import type { EditorThemeClasses } from 'lexical';
 import type { Accessor, JSX } from 'solid-js';
 import {
@@ -86,13 +86,21 @@ export function shouldUseFallbackForRecentMention(
   );
 }
 
-function MentionContainer(props: {
+/** A mention's face: an icon and an underlined name, as chips in text show. */
+export function MentionContainer(props: {
   icon: JSX.Element;
   text: JSX.Element;
   collapsed?: boolean;
+  /** Cut the name to one line. An email's name is a whole subject. */
+  singleLine?: boolean;
 }) {
   return (
-    <span class="pointer-events-auto">
+    <span
+      class={cn(
+        'pointer-events-auto',
+        props.singleLine && 'inline-block max-w-full truncate align-bottom'
+      )}
+    >
       <span class="relative top-[0.125em] size-[1em] inline-flex mx-[0.25em]">
         {props.icon}
       </span>
@@ -251,6 +259,7 @@ export function InlinePreview(props: {
                 </span>
               }
               collapsed={props.collapsed}
+              singleLine={props.blockName === 'email'}
             />
           }
         >
@@ -298,6 +307,7 @@ export function InlinePreview(props: {
                 </span>
               }
               collapsed={props.collapsed}
+              singleLine={props.blockName === 'email'}
             />
           }
         >
@@ -376,6 +386,7 @@ export function InlinePreview(props: {
                   </span>
                 }
                 collapsed={props.collapsed}
+                singleLine={props.blockName === 'email'}
               />
             }
           >
@@ -940,6 +951,7 @@ export function DocumentMentionStatic(props: DocumentMentionProps) {
         </Show>
       }
       collapsed={props.collapsed}
+      singleLine={props.blockName === 'email'}
       text={
         <span
           data-document-mention="true"

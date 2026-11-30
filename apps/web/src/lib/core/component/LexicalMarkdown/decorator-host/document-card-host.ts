@@ -23,10 +23,6 @@ export interface DocumentCardHost {
   remove(key: string): void;
   convertToMention(key: string, selectEnd?: boolean): void;
   setPreviewHeight(key: string, height: string): void;
-  setCanvasLocation(
-    key: string,
-    location: { x: number; y: number; scale: number }
-  ): void;
   setPreviewBox(key: string, box: PreviewBox): void;
   setBlockParams(key: string, params: Record<string, string>): void;
   observeBlockParams(

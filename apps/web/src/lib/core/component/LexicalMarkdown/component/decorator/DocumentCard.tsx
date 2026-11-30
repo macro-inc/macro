@@ -165,11 +165,7 @@ export function DocumentCard(props: DocumentCardProps) {
           when={props.blockName === 'form' && pollBodyHeight(props.previewData)}
         >
           {(height) => (
-            <Card
-              variant="filled"
-              depth={2}
-              class="my-2 overflow-hidden rounded-xl"
-            >
+            <Card variant="raised" depth={2} class="my-2 overflow-hidden">
               <PollCardPlaceholder
                 name={props.documentName}
                 bodyHeight={height()}
@@ -228,22 +224,15 @@ function DocumentCardInner(props: DocumentCardProps) {
   const resizePreview = (height: string) =>
     host.setPreviewHeight(props.key, height);
 
-  const previewContext = createMemo<
-    Partial<PreviewState & { showDraftSelectorButton: boolean }>
-  >(() => {
-    return {
-      onChangePreviewHeight: (h: string) => resizePreview(h),
-      showDraftSelectorButton: true,
-      canvas: {
-        onLocationChange: (location) =>
-          host.setCanvasLocation(props.key, location),
-      },
-    };
-  });
+  const previewContext: PreviewState = {
+    onChangePreviewHeight: resizePreview,
+    showDraftSelectorButton: true,
+  };
 
-  const previewData = () => {
+  const initialPreviewParams = () => {
     const data = props.previewData;
-    if (data && 'view' in data) {
+    // Legacy camera data is an initial position for this preview.
+    if (data && typeof data === 'object' && 'view' in data) {
       return { view: data.view };
     }
     return {};
@@ -310,8 +299,8 @@ function DocumentCardInner(props: DocumentCardProps) {
         resolveBlockAlias(verifyBlockName(props.blockName)),
         i.id,
         {
-          params: previewData(),
-          nested: { parentContext: previewContext() },
+          params: initialPreviewParams(),
+          nested: { parentContext: previewContext },
         }
       );
       if (!preview) return;
@@ -592,7 +581,7 @@ function DocumentCardInner(props: DocumentCardProps) {
 
   return (
     <Card
-      variant="filled"
+      variant="raised"
       depth={2}
       ref={(el) => {
         setContainerRef(el);
@@ -600,10 +589,8 @@ function DocumentCardInner(props: DocumentCardProps) {
       }}
       contentEditable={false}
       class={cn(
-        'my-2 rounded-xl no-select-children select-none overflow-hidden',
-        isSelectedAsNode() &&
-          !channelMessageId() &&
-          'border-[color-mix(in_oklch,var(--color-edge)_80%,var(--color-ink))] ring-2 ring-edge-muted',
+        'my-2 no-select-children select-none overflow-hidden',
+        isSelectedAsNode() && !channelMessageId() && 'outline-4 outline-edge',
         resizable() && 'resize-y shrink-0 min-h-80'
       )}
       style={{

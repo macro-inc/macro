@@ -74,32 +74,6 @@ export function createLexicalDocumentCardHost(
         dispatchInternalLayoutShift(editor()!);
       });
     },
-    setCanvasLocation(key, location) {
-      const current = editor();
-      if (!current) return;
-      const focused = document.activeElement;
-      const restoreFocus =
-        focused instanceof HTMLElement &&
-        current.getElementByKey(key)?.contains(focused);
-      current.update(
-        () => {
-          $addUpdateTag(HISTORY_MERGE_TAG);
-          const node = $getNodeByKey(key);
-          if (!$isDocumentCardNode(node)) return;
-          node.setPreviewData({ view: location });
-        },
-        {
-          onUpdate: () => {
-            if (
-              restoreFocus &&
-              focused instanceof HTMLElement &&
-              focused.isConnected
-            )
-              focused.focus({ preventScroll: true });
-          },
-        }
-      );
-    },
     setPreviewBox(key, box) {
       editor()?.update(() => {
         const node = $getNodeByKey(key);

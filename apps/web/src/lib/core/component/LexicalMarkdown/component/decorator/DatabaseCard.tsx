@@ -1,5 +1,6 @@
 import { DatabaseCardSkeleton } from '@app/features/block-database/component/DatabaseCardSkeleton';
 import { lazy } from '@core/util/lazy';
+import { Card } from '@ui';
 import { createSignal, onCleanup, Show, Suspense, useContext } from 'solid-js';
 import { LexicalWrapperContext } from '../../context/LexicalWrapperContext';
 import { createLexicalDocumentCardHost } from '../../decorator-host/lexical-document-card';
@@ -38,9 +39,9 @@ export function DatabaseCard(props: DocumentCardProps) {
     host.convertToMention(props.key, true);
   };
   const placeholder = () => (
-    <div class="my-2 rounded-lg border border-edge-muted px-3 py-2 text-sm text-ink-muted">
+    <Card variant="raised" class="my-2 px-3 py-2 text-sm text-ink-muted">
       {props.documentName || 'Database'}
-    </div>
+    </Card>
   );
   return (
     <Show when={!host.skipPreviewFetch} fallback={placeholder()}>

@@ -1,3 +1,4 @@
+import { DialogClosesOnNavigation } from '@components/app/mobile/close-on-navigation';
 import { internalDrag } from '@core/directive/internalDragState';
 
 false && internalDrag;
@@ -202,7 +203,10 @@ export function MarkdownImage(props: MarkdownImageProps) {
   const persistScale = debounce((value: number) => {
     host.image.persistScale(props.key, value);
   }, 60);
-  createEffect(on(scale, persistScale));
+  // Only a resize saves the scale. Saving on mount would write in every
+  // editor showing the picture, including one that lost focus to another
+  // split, and that write moves focus back into the document.
+  createEffect(on(scale, persistScale, { defer: true }));
   createEffect(() => {
     if (!interactable()) {
       persistScale.clear();
@@ -217,6 +221,7 @@ export function MarkdownImage(props: MarkdownImageProps) {
 
   return (
     <Dialog open={viewerOpen()} onOpenChange={setViewerOpen}>
+      <DialogClosesOnNavigation />
       <div
         ref={containerRef}
         class={cn(

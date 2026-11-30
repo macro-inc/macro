@@ -77,18 +77,18 @@ function createScope(
 
 describe('setupQueryPersistence', () => {
   it('allowlists persisted channel query families', () => {
-    expect(shouldPersistChannelQuery(channelKeys.listChannels._def)).toBe(
+    expect(shouldPersistChannelQuery(channelKeys.directory._def)).toBe(false);
+    expect(shouldPersistChannelQuery(['channel', 'directory', ''])).toBe(false);
+    // The REST list and activity reads are gone; what they saved is pruned.
+    expect(shouldPersistChannelQuery(['channel', 'listChannels', 'v'])).toBe(
       false
     );
-    expect(
-      shouldPersistChannelQuery(channelKeys.listChannels(undefined).queryKey)
-    ).toBe(false);
-    expect(shouldPersistChannelQuery(channelKeys.activity._def)).toBe(false);
+    expect(shouldPersistChannelQuery(['channel', 'activity', 'v'])).toBe(false);
     expect(shouldPersistChannelQuery(channelKeys.withID('a').queryKey)).toBe(
       false
     );
     expect(
-      shouldPersistChannelQuery(channelKeys.listChannels('viewer').queryKey)
+      shouldPersistChannelQuery(channelKeys.directory('viewer').queryKey)
     ).toBe(true);
     expect(
       shouldPersistChannelQuery(
@@ -227,13 +227,13 @@ describe('setupQueryPersistence', () => {
     queryClient.setQueryData(messageQueryKey, { value: 'skip' });
     expect(store.set).not.toHaveBeenCalled();
 
-    queryClient.setQueryData(channelKeys.listChannels('viewer').queryKey, {
+    queryClient.setQueryData(channelKeys.directory('viewer').queryKey, {
       value: 'persist',
     });
     expect(store.set).toHaveBeenCalledTimes(1);
     expect(
       (store.set.mock.calls[0]![0] as PersistedQueryEntry).queryKey
-    ).toEqual(channelKeys.listChannels('viewer').queryKey);
+    ).toEqual(channelKeys.directory('viewer').queryKey);
   });
 
   it('restores query data from store on added event', async () => {
@@ -480,7 +480,7 @@ describe('setupQueryPersistence', () => {
     queryClient.clear();
   });
 
-  it('does not persist shared or editable name values, including legacy unscoped keys', () => {
+  it('does not persist shared name values or unscoped own-name keys', () => {
     const scopes = createQueryPersistenceScopes('test');
     const keys = [
       authKeys.userName(
@@ -489,12 +489,20 @@ describe('setupQueryPersistence', () => {
         2,
         'macro|person@example.com'
       ).queryKey,
-      authKeys.userNameSelf('macro|viewer@example.com', 1).queryKey,
+      authKeys.userNameSelf('', -1).queryKey,
       ['auth', 'userName', 'macro|person@example.com'],
       ['auth', 'userNameSelf'],
     ];
     for (const key of keys)
       expect(scopes.some((scope) => scope.shouldPersist(key))).toBe(false);
+  });
+
+  // An offline relaunch would otherwise show Account settings' name fields
+  // empty, as if the user had no name.
+  it('persists the viewer-scoped own name on native', () => {
+    const scopes = createQueryPersistenceScopes('test');
+    const key = authKeys.userNameSelf('macro|viewer@example.com', 0).queryKey;
+    expect(scopes.some((scope) => scope.shouldPersist(key))).toBe(true);
   });
 
   it('configures only native user-info persistence without an expiry', () => {

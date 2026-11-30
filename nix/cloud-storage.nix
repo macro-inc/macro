@@ -73,7 +73,7 @@
       # `crates/agent_harness/container/ensure_ready.sh` survives the prune;
       # `.ttf` and `.xml` for the fonts and preset shape definitions that
       # `crates/pptx_engine` embeds with `include_bytes!`; `.graphql` for the
-      # `static_assets/schema.graphql` that `cache-core`'s build script reads;
+      # `static_assets/schema.graphql` that `cache-schema`'s build script reads;
       # `.jsonl` for the recorded sessions `agent_fold` tests embed; `.mjs`
       # for the Deno bootstrap and timer shims; `.lua` for the Redis scripts
       # `crates/rate_limit` embeds;
@@ -153,14 +153,35 @@
       # pruned sources; only changes when a manifest or the lock changes.
       deployDummySrc = craneLib.mkDummySrc { inherit src; };
 
-      # Dependency-only builds compile registry crates against the
-      # [patch.crates-io] crates under vendor/ (loro against the patched
-      # loro-internal), so those must keep their real sources, not stubs.
+      # The [patch.crates-io] crates kept under vendor/, read from the root
+      # manifest so a new one is covered without touching this file, plus the
+      # path crates they depend on (loro-internal's test helper).
+      vendoredPatchDirs =
+        builtins.filter (dir: pkgs.lib.hasPrefix "vendor/" dir) (
+          map (patch: patch.path or "") (
+            builtins.attrValues ((builtins.fromTOML (builtins.readFile ../Cargo.toml)).patch.crates-io or { })
+          )
+        )
+        ++ [ "vendor/loro-test-utils" ];
+      isVendoredPatch =
+        rel:
+        rel == "vendor"
+        || builtins.any (dir: rel == dir || pkgs.lib.hasPrefix (dir + "/") rel) vendoredPatchDirs;
+      vendoredPatchesSrc = pkgs.lib.cleanSourceWith {
+        src = ../.;
+        name = "cloud-storage-vendored-patches";
+        filter = path: _type: isVendoredPatch (pkgs.lib.removePrefix ((toString ../.) + "/") (toString path));
+      };
+
+      # What every buildDepsOnly compiles: mkDummySrc stubs every path crate,
+      # the patched ones under vendor/ too, and crates.io crates compile
+      # against those (sqlx-macros-core uses sqlx-postgres's items), so they
+      # keep their real sources. Only the vendored crates, not rootDepsSrc,
+      # so a .sqlx or asset change leaves the deps artifacts cached.
       depsDummySrc = pkgs.runCommand "cloud-storage-deps-dummy-src" { } ''
         cp -rT ${deployDummySrc} $out
         chmod -R +w $out
-        rm -rf $out/vendor
-        cp -rT ${rootDepsSrc}/vendor $out/vendor
+        cp -rfT ${vendoredPatchesSrc} $out
       '';
 
       # Real sources of one workspace crate dir, same filter as the full tree
@@ -196,14 +217,7 @@
           || (pkgs.lib.hasPrefix ".sqlx/" rel)
           || (rel == "static_assets")
           || (pkgs.lib.hasPrefix "static_assets/" rel)
-          || (rel == "vendor")
-          || (pkgs.lib.any (directory: rel == directory || pkgs.lib.hasPrefix "${directory}/" rel) [
-            "vendor/utoipa-swagger-ui"
-            "vendor/chrono-tz"
-            "vendor/regress"
-            "vendor/loro-editor"
-            "vendor/loro-test-utils"
-          ])
+          || (isVendoredPatch rel)
           || (
             type == "regular"
             && !(pkgs.lib.hasInfix "/" rel)
@@ -347,6 +361,7 @@
       cargoArtifacts = craneLib.buildDepsOnly (
         commonArgs
         // {
+          dummySrc = depsDummySrc;
           cargoExtraArgs = "--locked --all-features";
         }
       );
@@ -632,6 +647,7 @@
       deployCargoArtifacts = craneLib.buildDepsOnly (
         commonArgs
         // {
+          dummySrc = depsDummySrc;
           pname = "cloud-storage-deploy-deps";
           doCheck = false;
           # buildDepsOnly runs a cargo check in buildPhase by default; keep this
@@ -697,6 +713,7 @@
       guestCargoArtifacts = craneLib.buildDepsOnly (
         commonArgs
         // {
+          dummySrc = depsDummySrc;
           pname = "macro-box-guest-deps";
           doCheck = false;
           cargoCheckCommand = "true";
@@ -979,6 +996,7 @@
       lambdaDeployCargoArtifacts = craneLib.buildDepsOnly (
         lambdaCommonArgs
         // {
+          dummySrc = depsDummySrc;
           pname = "cloud-storage-lambda-deps";
           doCheck = false;
           # buildDepsOnly runs a cargo check in buildPhase by default; keep this
@@ -1268,19 +1286,32 @@
       checks = {
         code-mode-assets = codeModeAssets;
         # Deploy builds compile [patch.crates-io] crates from the pruned
-        # source, so their real code (not mkDummySrc's stubs) must be there.
-        pruned-deploy-src-vendored-patches = pkgs.runCommand "cloud-storage-pruned-vendored-patches" { } ''
-          pruned_src=${prunedDeploySrc "service-agent-harness-service" "agent_harness_service"}
-          grep -q "fn write_embed_code" "$pruned_src/vendor/utoipa-swagger-ui/build.rs"
-          grep -q "pub struct Regex" "$pruned_src/vendor/regress/src/api.rs"
-          grep -q "pub mod oplog" "$pruned_src/vendor/loro-editor/loro-internal/src/lib.rs"
-          grep -q "fn update_many" "$pruned_src/vendor/loro-editor/loro-internal/src/container/richtext/tracker/id_to_cursor.rs"
-          test -f "$pruned_src/vendor/loro-test-utils/Cargo.toml"
-          grep -q "IANA_TZDB_VERSION" "$pruned_src/vendor/chrono-tz/src/prebuilt/directory.rs"
-          # Dependency-only builds compile loro against the real patched loro-internal.
-          grep -q "pub mod handler" "${depsDummySrc}/vendor/loro-editor/loro-internal/src/lib.rs"
-          touch $out
-        '';
+        # source, and deps-only builds from their dummy source, so their real
+        # code (not mkDummySrc's stubs) must be in both. Each vendored crate
+        # is compared whole, in a pruned source and every deps-only source, so
+        # a new one or a new buildDepsOnly without depsDummySrc fails here,
+        # not in a deploy.
+        pruned-deploy-src-vendored-patches =
+          pkgs.runCommand "cloud-storage-pruned-vendored-patches"
+            { nativeBuildInputs = [ pkgs.diffutils ]; }
+            ''
+              ${pkgs.lib.concatMapStrings
+                (
+                  built:
+                  pkgs.lib.concatMapStrings (dir: ''
+                    diff -r ${vendoredPatchesSrc}/${dir} ${built}/${dir}
+                  '') vendoredPatchDirs
+                )
+                [
+                  (prunedDeploySrc "service-agent-harness-service" "agent_harness_service")
+                  cargoArtifacts.src
+                  deployCargoArtifacts.src
+                  lambdaDeployCargoArtifacts.src
+                  guestCargoArtifacts.src
+                ]
+              }
+              touch $out
+            '';
         pruned-deploy-src-starter-agent =
           pkgs.runCommand "cloud-storage-pruned-starter-agent" { nativeBuildInputs = [ pkgs.diffutils ]; }
             ''

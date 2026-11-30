@@ -1,5 +1,5 @@
 import { mergeRegister } from '@lexical/utils';
-import { $isVideoNode } from '@macro-inc/lexical-core';
+import { $isVideoNode, BACKGROUND_UPDATE_TAGS } from '@macro-inc/lexical-core';
 import {
   $createNodeSelection,
   $getNodeByKey,
@@ -78,7 +78,7 @@ export function useVideoHost(supplied?: VideoHost): VideoHost {
       upgradeUrl(key, url) {
         editor()?.update(() => $upgradeDSSMediaUrl(key, url, 'video'), {
           discrete: true,
-          tag: 'historic',
+          tag: BACKGROUND_UPDATE_TAGS,
         });
       },
       subscribeUploads(key, callbacks) {

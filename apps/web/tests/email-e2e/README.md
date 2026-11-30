@@ -51,8 +51,11 @@ the app's disconnected paths.
   (`apps/web/dist`, or `EMAIL_E2E_DIST`) and proxies `/email` and `/dss` to
   that test's services, signing each request as the test's user with the
   services' internal headers. There is no authentication service: the few
-  `/auth` calls the app needs at startup are answered there, and `front.stub`
-  answers more. The bundle's own files reach the page from the test process
+  `/auth` calls the app needs at startup are answered there. The connector
+  list and catalog reads (`GET /cognition/connectors` and
+  `GET /cognition/connectors/catalog`) return an empty list and catalog page,
+  since the stack has no connector service. `front.stub` answers more.
+  The bundle's own files reach the page from the test process
   (a route in the fixture answers with what the front would send), not over
   the network.
 - The bundle is built by `just apps/web/build-email-e2e`: every service on the
@@ -102,6 +105,16 @@ test('a reply goes out in the thread', async ({ page, mailbox }) => {
   `lapseGrant` (`harness/ways-elsewhere.ts`) revokes the grant at the
   emulator. Setting `needs_reauth` with `stack.sql` alone lasts only until the
   services get a token for the inbox from a provider that still grants it.
+- The app fills its cache in the background with the streamed cache sync
+  (`POST /dss/items/soup/graphql/stream`, from the cache worker; on in this
+  development build) or, when that is off or refused, the paged backfill's
+  `…Backfill` GraphQL requests. A test that waits for, holds or fails that
+  fill covers both: `catchUpFinished`, `cacheFilled` and
+  `full-stack-notifications.spec.ts`'s `backfilled` accept either (a stream
+  counts for a page only if it ended after the page last navigated), the
+  front records each sync stream (`front.syncStreams`, `streamedSyncListed`),
+  and `front.hold` and `front.stub` hold or fail the stream, which
+  `page.route` may not see.
 - Failures of what the app depends on: `stack.failNextServiceRequest`,
   `stack.refuseQueueSends`, emulator faults, and Playwright's `page.route`.
 - Mark what the test covers: `did('AL-171')` where it performs an action of

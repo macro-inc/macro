@@ -4,6 +4,7 @@ import type { Connect, Plugin } from 'vite';
 
 const PREFIX = '/@macro-sourcemap/';
 const LINKED_RESPONSE = Symbol.for('macro.dev-external-sourcemaps.response');
+const SOURCE_MAP_MARKER = 'sourceMappingURL=';
 /** Maps are content-addressed, so this bounds memory, not correctness. */
 const MAX_MAPS = 20_000;
 
@@ -72,48 +73,30 @@ function linkInlineMaps(res: ServerResponse, store: (map: Buffer) => string) {
         : Buffer.isBuffer(body)
           ? body.toString('utf8')
           : undefined;
-    const map = text === undefined ? undefined : inlineMap(text);
-    if (!text || !map) return end.apply(this, args as Parameters<typeof end>);
-    const url = store(Buffer.from(map.base64, 'base64'));
-    const linked = `${text.slice(0, map.start)}\n${map.comment}${url}${map.close}`;
+    if (text === undefined)
+      return end.apply(this, args as Parameters<typeof end>);
+    // Inspect only the final map trailer. Running a capturing regex over a large
+    // generated module or its inline map can exhaust the regexp engine's stack.
+    const marker = text.lastIndexOf(SOURCE_MAP_MARKER);
+    const start = marker - '\n//# '.length;
+    const comment = text.slice(start, marker);
+    if (marker < 0 || (comment !== '\n//# ' && comment !== '\n/*# '))
+      return end.apply(this, args as Parameters<typeof end>);
+    let tail = text.slice(marker + SOURCE_MAP_MARKER.length).trimEnd();
+    const close = tail.endsWith(' */') ? ' */' : '';
+    if (close) tail = tail.slice(0, -close.length);
+    const prefix = tail.startsWith(
+      'data:application/json;charset=utf-8;base64,'
+    )
+      ? 'data:application/json;charset=utf-8;base64,'
+      : 'data:application/json;base64,';
+    if (!tail.startsWith(prefix))
+      return end.apply(this, args as Parameters<typeof end>);
+    const base64 = tail.slice(prefix.length);
+    if (!base64 || /[^A-Za-z0-9+/=]/.test(base64))
+      return end.apply(this, args as Parameters<typeof end>);
+    const url = store(Buffer.from(base64, 'base64'));
+    const linked = `${text.slice(0, start)}${comment}${SOURCE_MAP_MARKER}${url}${close}`;
     return endWith.call(this, linked);
   } as typeof end;
-}
-
-/** Scan only the terminal map comment without a regexp over a multi-MB module. */
-function inlineMap(text: string) {
-  const js = '\n//# sourceMappingURL=';
-  const css = '\n/*# sourceMappingURL=';
-  const start = Math.max(text.lastIndexOf(js), text.lastIndexOf(css));
-  if (start < 0) return;
-  const isCSS = text.startsWith(css, start);
-  const marker = isCSS ? css : js;
-  let value = text.slice(start + marker.length).trimEnd();
-  const close = isCSS ? ' */' : '';
-  if (isCSS) {
-    if (!value.endsWith(close)) return;
-    value = value.slice(0, -close.length);
-  }
-  const prefix = 'data:application/json;';
-  if (!value.startsWith(prefix)) return;
-  value = value.slice(prefix.length);
-  if (value.startsWith('charset=utf-8;')) value = value.slice(14);
-  if (!value.startsWith('base64,')) return;
-  const base64 = value.slice(7);
-  if (!base64.length) return;
-  for (let index = 0; index < base64.length; index++) {
-    const code = base64.charCodeAt(index);
-    if (
-      !(
-        (code >= 65 && code <= 90) ||
-        (code >= 97 && code <= 122) ||
-        (code >= 48 && code <= 57) ||
-        code === 43 ||
-        code === 47 ||
-        code === 61
-      )
-    )
-      return;
-  }
-  return { start, comment: marker.slice(1), base64, close };
 }

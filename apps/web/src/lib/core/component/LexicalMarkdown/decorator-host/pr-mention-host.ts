@@ -1,8 +1,6 @@
 import {
   $isPullRequestMentionNode,
-  HISTORIC_TAG,
-  SKIP_DOM_SELECTION_TAG,
-  SKIP_SCROLL_INTO_VIEW_TAG,
+  BACKGROUND_UPDATE_TAGS,
 } from '@macro-inc/lexical-core';
 import {
   $getNodeByKey,
@@ -54,11 +52,7 @@ export function usePullRequestMentionHost(
           }
         },
         {
-          tag: [
-            HISTORIC_TAG,
-            SKIP_DOM_SELECTION_TAG,
-            SKIP_SCROLL_INTO_VIEW_TAG,
-          ],
+          tag: BACKGROUND_UPDATE_TAGS,
           discrete: true,
         }
       );

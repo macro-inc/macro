@@ -36,6 +36,16 @@ sequence and user metadata support crash adoption without wiping legacy rows.
 Foreign-user data is retained only for TTL cleanup, never replayed or adopted.
 `visible()` awaits Tauri replay recovery before admitting the native signal.
 
+Browser health telemetry randomly samples 5% of engines. A sampled engine
+reports up to four `collab.snapshot.export` observations, at least one minute
+apart, with a coarse elapsed bucket and the outcome of the local Loro export.
+Snapshot store and WAL latency are outside that measurement. At owner stop,
+`collab.engine.window` reports the elapsed window, writable local Loro batches
+per minute (including zero), and bucketed reconnect and running-reset counts.
+The window includes reset time and covers engines whose owner calls stop.
+WAL delivery can be diagnosed with the existing `wal.delivery_outage` signal,
+which recovers after a server ACK and successful local delivery marking.
+
 Run `bun run test`, `bun run type-check`, and
 `bun scripts/generate-session-schema.ts --check` from this directory. The session
 suite initializes the real optimized WASM, so build it first using
