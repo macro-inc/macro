@@ -181,7 +181,10 @@ let
       };
       annotations = { inherit summary description; };
     };
-  lost = "{{ printf \"%.0f\" $values.B.Value }} in the last 10 minutes";
+  # A rule with no series yet (noDataState OK) still expands its
+  # annotations, without $values.B: guard what can't take nil.
+  lost = "{{ with $values.B }}{{ printf \"%.0f\" .Value }}{{ end }} in the last 10 minutes";
+  share = "{{ with $values.B }}{{ humanizePercentage .Value }}{{ end }}";
   # What the counters `sels` (one metric name each) gained in ten minutes,
   # per `by`: the sum of what each series gained in each 15 s step, half
   # the 30 s scrape interval, so each step sees at most one new scrape and a
@@ -401,7 +404,7 @@ let
           expr = "(${sum "samples_failed"} + ${sum "histograms_failed"}) / (${sum "samples"} + ${sum "histograms"})";
           threshold = 0.3;
           for = "15m";
-          summary = "{{ humanizePercentage $values.B.Value }} of {{ $labels.pod }}'s span metrics were in failed writes to Mimir in the last 10 minutes.";
+          summary = "${share} of {{ $labels.pod }}'s span metrics were in failed writes to Mimir in the last 10 minutes.";
           description = "Mimir answered the sampler's remote write (prometheus.remote_write.mimir) with errors it won't retry, for more of it than out-of-order exemplars explain: a limit (see the Mimir discarding alert), labels it refuses, or a broken write path. The sampler drops those batches, so span-metric dashboards and SLOs have gaps.";
         }
       )
@@ -419,7 +422,7 @@ let
           # in the four days to 2026-11-30.
           expr = "${sum "send_failed"} / (${sum "sent"} + ${sum "send_failed"})";
           threshold = 0.1;
-          summary = "{{ humanizePercentage $values.B.Value }} of {{ $labels.pod }}'s log records were in failed sends to Loki in the last 10 minutes.";
+          summary = "${share} of {{ $labels.pod }}'s log records were in failed sends to Loki in the last 10 minutes.";
           description = "Ingest gave up sending those batches to Loki (otelcol.exporter.otlphttp.loki): Loki down or out of reach past the retries (those logs are lost), or answering 400 (Loki stored the rest of each batch, and its discarding alert counts what it refused).";
         }
       )
@@ -429,7 +432,7 @@ let
         # Normally under 40 s.
         expr = ''max by (pod, component_id) (prometheus_remote_storage_highest_timestamp_in_seconds{job="observability/alloy"}) - max by (pod, component_id) (prometheus_remote_storage_queue_highest_sent_timestamp_seconds{job="observability/alloy"})'';
         threshold = 300;
-        summary = "{{ $labels.pod }}'s {{ $labels.component_id }} is {{ printf \"%.0f\" $values.B.Value }} s behind.";
+        summary = "{{ $labels.pod }}'s {{ $labels.component_id }} is {{ with $values.B }}{{ printf \"%.0f\" .Value }}{{ end }} s behind.";
         description = "The newest sample it sent to Mimir is more than five minutes older than the newest it has: it is retrying or its queue is backed up, and what it can't send in time is lost. For the samplers this is the span metrics.";
       })
     ];
