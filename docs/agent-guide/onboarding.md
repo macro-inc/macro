@@ -35,13 +35,15 @@ invite link, or a domain join) sees **Welcome to &lt;team name&gt;** and "Choose
 accent color. You’ll connect your accounts and tools next." on the first step,
 instead of **Create your workspace** and its "invite teammates next". The rest of
 their setup is unchanged, and the team step stays skipped. A team the person
-created keeps the workspace copy. Onboarding reads the team list again when it
-opens, and after a sign-in in place (one read, shared with the team step), and
-the step waits for it, so a list cached before the join never shows the
-creation copy first. If that read fails, or the device is offline, the
-workspace copy shows: a cached list never stands in, since it may predate the
-join or belong to another account. Back online, the welcome corrects itself.
-Signed-out `/app/signup` has no team yet and always shows the workspace copy.
+created keeps the workspace copy. Onboarding reads the team list from the
+server when it opens, in a query of its own keyed by that entry, the account
+and the sign-in (one read, shared with the team step), and the step waits for
+it, so a list cached before the join, or another account's, never shows. If
+that read fails, or the device is offline, the step says **Welcome to Macro**
+with the teammate subtitle, promising neither a team nor a workspace; back
+online, it reads again and corrects itself. A team created or joined on the
+team step joins that list once it succeeds. Signed-out `/app/signup` has no
+team yet and always shows the workspace copy.
 
 ## Team setup — `/app/onboarding`
 
