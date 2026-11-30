@@ -21,10 +21,10 @@
 # `token=`, JWTs), URLs, UUIDs, emails, hex ids, numbers, quoted single words.
 # At most 160 characters. It is a label, so free text the rules miss (a name
 # in an error) is stored as Loki and Tempo already store it; alerts leave it
-# out. Mimir caps each metric at 50k series (`max_global_series_per_metric`),
-# so a message the rules miss stops at that for the raw metric and each of its
-# three recording rules; they keep at most 2000 issues (counts) and 5000
-# (sightings) a round, and an alert fires past 10k raw series.
+# out. The recording rules remember at most 5000 issues (see `rules`), and
+# Mimir caps the raw metric at 50k series (`max_global_series_per_metric`), so
+# a message the normalisation misses stops there; an alert fires when the raw
+# metric has had 10k series in an hour, or the remembered issues near full.
 #
 # spans.nix and logs.nix take `selections`, `metrics` and the statements below
 # into their definitions; alloy.nix runs them:
@@ -120,7 +120,7 @@ let
         "\${1} <redacted>"
       ]
       [
-        "(?i)([a-z0-9_-]*(?:token|secret|passw(?:or)?d|api[_-]?key|access[_-]?key|private[_-]?key|session|sid|credential)[a-z0-9_-]*[\\\"']?\\\\s*[:=]\\\\s*)(\\\"[^\\\"]*\\\"?|'[^']*'?|[^\\\\s,;\\\"'&}]+)"
+        "(?i)([a-z0-9_-]*(?:token|secret|passw(?:or)?d|api[_-]?key|access[_-]?key|private[_-]?key|session|sid|credential)[a-z0-9_-]*[\\\"']?\\\\s*[:=]\\\\s*)(\\\"(?:[^\\\"\\\\\\\\]|\\\\\\\\.)*\\\"?|'(?:[^'\\\\\\\\]|\\\\\\\\.)*'?|[^\\\\s,;\\\"'&}]+)"
         "\${1}<redacted>"
       ]
       [
@@ -339,14 +339,16 @@ in
   #   in seconds. Each reads its own last value back, so it carries on while
   #   the issue is quiet; an issue quiet for 30 days is forgotten (and is new
   #   again). If the ruler stops for an hour, first sightings restart.
-  #   `first_seen` keeps the issues `last_seen` keeps.
   # - `started`: when the rules began counting; the new-issue alert waits a
   #   day, since every issue is new at first.
   #
-  # Each rule keeps at most a few thousand issues at a time: the busiest in
-  # counts, the latest seen in sightings. Over hours the issues kept can
-  # change, so the series each metric can make are bounded by Mimir's
-  # per-metric cap, like any metric's; these keep the usual case small.
+  # All three keep only remembered issues: prod remembers at most 4000, every
+  # other environment together 1000. An issue is remembered from its first
+  # event while there is room, and until it is forgotten; once full, new issues
+  # wait for room (an alert in error-tracking.nix says so at 90%). The set
+  # changes only as issues are forgotten, so each recording metric holds about
+  # that many series however many messages the normalisation misses; the raw
+  # metric stops at Mimir's per-metric cap.
   rules =
     let
       events = "macro_error_tracking_events";
@@ -354,41 +356,60 @@ in
       lastSeen = "macro:error_tracking_issue:last_seen_timestamp_seconds";
       firstSeen = "macro:error_tracking_issue:first_seen_timestamp_seconds";
       started = "macro:error_tracking:started_timestamp_seconds";
-      seenNow = "max without (instance, job) (timestamp(${events}))";
-      counted = "2000";
-      remembered = "5000";
+      on = "on (deployment_environment, issue)";
+      partitions = [
+        {
+          env = ''deployment_environment="prod"'';
+          size = "4000";
+        }
+        {
+          env = ''deployment_environment!="prod"'';
+          size = "1000";
+        }
+      ];
+      # Each issue in a partition's set and when it was last seen: the issues
+      # seen in the last 30 days, then this round's new ones while there's
+      # room. Every rule evaluates it, so all three keep the same issues
+      # without reading each other's round.
+      remembered =
+        { env, size }:
+        let
+          now = "max without (instance, job) (timestamp(${events}{${env}}))";
+          kept = "(max_over_time(${lastSeen}{${env}}[1h]) > time() - 30 * 86400)";
+          room = "scalar(${size} - (count(${kept}) or vector(0)))";
+        in
+        "((${now} and ${on} ${kept}) or ${kept} or topk(${room}, ${now} unless ${on} ${kept}))";
+      forEach = f: map f partitions;
     in
     [
       {
         name = "error_tracking_counts";
         interval = "5m";
-        rules = [
-          {
-            record = sum5m;
-            expr = "topk(${counted}, sum without (instance, job) (sum_over_time(${events}[5m])))";
-          }
-        ];
+        rules = forEach (p: {
+          record = sum5m;
+          expr = "sum without (instance, job) (sum_over_time(${events}{${p.env}}[5m])) and ${on} ${remembered p}";
+        });
       }
       {
         name = "error_tracking_issues";
         interval = "1m";
-        rules = [
-          {
+        rules =
+          forEach (p: {
             record = lastSeen;
-            expr = "topk(${remembered}, ${seenNow} or (max_over_time(${lastSeen}[1h]) > time() - 30 * 86400))";
-          }
-          {
+            expr = remembered p;
+          })
+          # Carried only while the issue's last sighting before this round is
+          # within 30 days, so a returning forgotten issue starts again.
+          ++ forEach (p: {
             record = firstSeen;
-            # Carried only while the issue's last sighting before this round
-            # is within 30 days, so a returning forgotten issue starts again,
-            # and only for the issues `last_seen` kept in its last rounds.
-            expr = "(last_over_time(${firstSeen}[1h]) and (max_over_time(${lastSeen}[1h] offset 1m) > time() - 30 * 86400) and on (deployment_environment, issue) last_over_time(${lastSeen}[6m])) or min without (instance, job) (timestamp(${events}))";
-          }
-          {
-            record = started;
-            expr = "min_over_time(${started}[1h]) or vector(time())";
-          }
-        ];
+            expr = "((last_over_time(${firstSeen}{${p.env}}[1h]) and (max_over_time(${lastSeen}{${p.env}}[1h] offset 1m) > time() - 30 * 86400)) or min without (instance, job) (timestamp(${events}{${p.env}}))) and ${on} ${remembered p}";
+          })
+          ++ [
+            {
+              record = started;
+              expr = "min_over_time(${started}[1h]) or vector(time())";
+            }
+          ];
       }
     ];
 }

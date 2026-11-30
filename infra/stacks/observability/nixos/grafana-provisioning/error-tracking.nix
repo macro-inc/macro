@@ -538,7 +538,7 @@ let
         title = "New error issue";
         summary = "New error in {{ $labels.service }}, issue {{ $labels.issue }}";
         description = "First seen in the last 15 minutes, and not in the 30 days before. Quiet for the first day the rules run, when every issue is new.";
-        expr = noText "(last_over_time(${firstSeen}{${f}}[5m]) > time() - 900) and on () (time() - min(last_over_time(${started}[5m])) > 86400)";
+        expr = noText "(last_over_time(${firstSeen}{${f}}[10m]) > time() - 900) and on () (time() - min(last_over_time(${started}[10m])) > 86400)";
       })
       (rule {
         inherit env;
@@ -550,7 +550,7 @@ let
           let
             recent = "sum_over_time(${sum5m}{${f}}[15m])";
           in
-          noText "(${recent} >= 50) > 4 * (sum_over_time(${sum5m}{${f}}[1d] offset 15m) / 96 or ${recent} * 0) and (last_over_time(${firstSeen}{${f}}[5m]) < time() - 86400)";
+          noText "(${recent} >= 50) > 4 * (sum_over_time(${sum5m}{${f}}[1d] offset 15m) / 96 or ${recent} * 0) and (last_over_time(${firstSeen}{${f}}[10m]) < time() - 86400)";
       })
     ];
   # An alert's labels reach GoAlert: the issue id and its dashboard link stand
@@ -558,16 +558,18 @@ let
   noText = expr: "max by (deployment_environment, service, issue) (${expr})";
 
   # Messages the normalisation misses (an id it doesn't know) make an issue
-  # per event. Each error-tracking metric stops at Mimir's per-metric cap
-  # (50k); this says so long before, at a fifth of it.
+  # per event. The raw metric stops at Mimir's per-metric cap (50k) and the
+  # recording rules remember at most 4000 prod issues and 1000 others
+  # (derived-metrics/errors.nix); this says so at a fifth of the one and 90%
+  # of the others, counting series written in the last hour, not only now.
   series = rule {
     env = "prod";
     kind = "series";
     issue = false;
-    title = "Error tracking series growing";
-    summary = "{{ $values.B.Value }} error-tracking series: messages may carry an id the normalisation misses";
-    description = "More than 10000 series of `macro_error_tracking_events`, in every environment. The busiest issues on the dashboard show which messages need a rule in derived-metrics/errors.nix.";
-    expr = "count(macro_error_tracking_events) > 10000";
+    title = "Error tracking near its series bounds";
+    summary = "Error tracking near its series bounds: messages may carry an id the normalisation misses";
+    description = "`macro_error_tracking_events` had more than 10000 series in the last hour, or the remembered issues passed 90% (3600 prod, 900 other environments); once full, new issues wait for room. The busiest issues on the dashboard show which messages need a rule in derived-metrics/errors.nix.";
+    expr = "(count(last_over_time(macro_error_tracking_events[1h])) > 10000) or (count(${lastSeen}{deployment_environment=\"prod\"}) > 3600) or (count(${lastSeen}{deployment_environment!=\"prod\"}) > 900)";
   };
 in
 {
