@@ -517,7 +517,15 @@ element from a long-pressable row's owner down to its surface draws WebKit's
 tap highlight. `long-press-tap.browser.e2e.ts` long-presses a row of Mail's
 phone list (the real context menu and action drawer), dismisses the drawer and
 taps other rows, recording every press marker change: only the tapped row is
-ever pressed.
+ever pressed. `swipe-row-reflow.browser.e2e.ts` turns a phone holding
+`SwipableRow`s of channel-message-shaped content from landscape to portrait
+and back, in Chromium and WebKit (`phone-webkit`, which needs
+`bunx playwright install webkit`): each row grows with its rewrapped message
+and clips none of it, and a row still folds away and slides open again over
+frames. Give the row's surface `min-height: 0` only from the start of its fold
+until it has unfolded again: WebKit keeps a grid item with a zero minimum at
+its old height when the row narrows, which cut the author line and last lines
+off channel messages on iPhones.
 
 CRM creation has backend-free desktop/phone coverage for name-only companies,
 personal-email contacts, contacts added by name alone, explicit company selection,
