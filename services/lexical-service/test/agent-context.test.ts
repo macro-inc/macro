@@ -263,6 +263,20 @@ describe('agent-context request schema', () => {
     }
   });
 
+  it('accepts a webhook firing with an empty content type, as Rust does', () => {
+    const parsed = agentContextRequest.safeParse({
+      promptMarkdown: 'please fix',
+      trigger: {
+        ...webhookRoutineWire,
+        firing: {
+          type: 'event',
+          event: { event: 'webhook', body: '{}', content_type: '' },
+        },
+      },
+    });
+    expect(parsed.success).toBe(true);
+  });
+
   it('still accepts the legacy conversation fields on their own', () => {
     const parsed = agentContextRequest.safeParse({
       promptMarkdown: 'please fix',
