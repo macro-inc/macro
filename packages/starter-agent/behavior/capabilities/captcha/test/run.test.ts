@@ -95,7 +95,7 @@ test('a run the owner cut short by taking the screen answers ownerDriving', asyn
   );
   expect(answer).toEqual({
     outcome: 'ownerDriving',
-    next: 'Your owner is driving your screen. Wait until they hand it back.',
+    next: 'Your owner is driving your screen. Leave it, desktop tools included, until they hand it back.',
   });
   expect(
     fixture.seen
