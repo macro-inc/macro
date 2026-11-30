@@ -553,8 +553,8 @@ widths with
 `bunx playwright test --config src/features/settings/browser-test/native-app/playwright.config.ts`
 from `apps/web`.
 
-The sidebar rail's **Downloads** button (a download glyph in the same accent
-circle as the update button, without its comet) opens this page; Shift-click
+The sidebar rail's **Downloads** button (a plain download glyph like Help, so
+it doesn't read as the update button's accent badge) opens this page; Shift-click
 opens it in a new split. It shows wherever the page exists, except in the
 desktop app, which is already installed and keeps the page in Settings only.
 

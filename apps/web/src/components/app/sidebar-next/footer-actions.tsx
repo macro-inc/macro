@@ -65,7 +65,7 @@ export const DownloadsButton = () => {
         variant="ghost"
         size="icon-md"
         class={cn(
-          'size-10 cursor-default rounded-xl',
+          'size-10 shrink-0 cursor-default rounded-xl',
           isActive() && 'bg-hover text-ink'
         )}
         tooltip={{ content: t('nav.downloads'), placement: 'right' }}

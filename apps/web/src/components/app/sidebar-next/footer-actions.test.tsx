@@ -72,7 +72,8 @@ describe('rail Downloads button', () => {
   it('is a plain glyph, not the update badge', () => {
     render(() => <DownloadsButton />);
     const button = screen.getByRole('button', { name: 'Downloads' });
-    expect(button.querySelector('.bg-accent-bg')).toBeNull();
+    expect(button.children).toHaveLength(1);
+    expect(button.firstElementChild?.tagName.toLowerCase()).toBe('svg');
   });
 
   it('opens the Downloads settings page in a browser', () => {
