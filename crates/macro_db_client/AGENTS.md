@@ -60,6 +60,15 @@ foreign key: the contacts worker removes them on account deletion.
 Firecracker teammate. Unfinished rows hold the computer and keep the
 presigned download URL, which is cleared when an outcome is written.
 
+`contract_packet_entities`, `contract_databases`, `contract_documents`,
+`contract_signing_tokens`, and `contract_outbox` (migration `20261130211340`)
+belong to `crates/contracts`. A packet is one JSON aggregate in `state`;
+`due_at` only schedules the worker. Deleting a packet cascades its signing
+tokens and unsent mail and detaches its documents, whose rows and files the
+contracts worker then deletes. `contract_documents.user_id` has no foreign key
+for that reason: deleting a user cascades their packets, and the worker removes
+the detached documents with their files.
+
 ## Boundaries
 
 - Depends on: `entity_access_db_utils`, `entity_registry_db_utils`,

@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT id, state\n            FROM contract_packet_entities\n            WHERE user_id = $1\n              AND id < COALESCE($2::uuid, 'ffffffff-ffff-ffff-ffff-ffffffffffff')\n            ORDER BY id DESC\n            LIMIT $3\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "state",
+        "type_info": "Jsonb"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "191bd19fa35842a8326e9c569d1ad1401772d4efe0dedcdac78f1671b4515cf8"
+}

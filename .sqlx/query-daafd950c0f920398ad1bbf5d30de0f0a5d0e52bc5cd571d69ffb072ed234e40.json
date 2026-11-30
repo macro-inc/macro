@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO contract_outbox (id, packet_id, message)\n        SELECT mail.id, $1, mail.message\n        FROM unnest($2::uuid[], $3::jsonb[]) AS mail(id, message)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "JsonbArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "daafd950c0f920398ad1bbf5d30de0f0a5d0e52bc5cd571d69ffb072ed234e40"
+}

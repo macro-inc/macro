@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE contract_documents SET packet_id = NULL WHERE packet_id = $1 AND id <> ALL($2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "77c3b0c5ff8bdca92fc427c854786bcac7f5823aadddd39d43988f1240507980"
+}

@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE contract_outbox\n            SET attempts = attempts + 1,\n                next_attempt_at = now() + make_interval(mins => LEAST(power(2, attempts)::int, 360))\n            WHERE id IN (\n                SELECT id\n                FROM contract_outbox\n                WHERE next_attempt_at <= now()\n                ORDER BY next_attempt_at\n                LIMIT $1\n                FOR UPDATE SKIP LOCKED\n            )\n            RETURNING id, packet_id, message, attempts\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "packet_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "message",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 3,
+        "name": "attempts",
+        "type_info": "Int2"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "6ea39decaff99b3c7aa09efd432bce388e2313033a2af3f971c12313e1027c18"
+}

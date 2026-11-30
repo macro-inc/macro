@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO contract_databases (id, user_id, name, color)\n            SELECT $1, $2, $3, $4\n            WHERE (SELECT count(*) FROM contract_databases WHERE user_id = $2) < $5\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cf7b7ac260fceb0717c56cca1b5fe1c2a902f606686e421cfbb5ff0ab8b06d28"
+}
