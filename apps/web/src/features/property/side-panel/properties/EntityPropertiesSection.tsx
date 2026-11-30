@@ -209,6 +209,17 @@ export function EntityPropertiesSection(props: EntityPropertiesSectionProps) {
       ])
   );
 
+  // A default placeholder has no assignment to remove; it stays until set.
+  const isDefaultPlaceholder = (property: Property) =>
+    isPendingProperty(property) &&
+    (props.defaultProperties?.() ?? []).some(
+      (placeholder) =>
+        placeholder.propertyDefinitionId === property.propertyDefinitionId
+    );
+  const canRemoveFromEntity = (property: Property) =>
+    !defaultPinnedDefinitionIds().has(property.propertyDefinitionId) &&
+    !isDefaultPlaceholder(property);
+
   const titlePinnedIds = () =>
     resolvePinnedPropertyIds(
       mergedProperties(),
@@ -393,21 +404,7 @@ export function EntityPropertiesSection(props: EntityPropertiesSectionProps) {
                   property={property()}
                   otherDateEnd={() => otherDateEnd(property())}
                   saveOtherDateEnd={(end, value) => saveOne(end, value)}
-                  canRemoveFromEntity={
-                    !defaultPinnedDefinitionIds().has(
-                      property().propertyDefinitionId
-                    ) &&
-                    !(
-                      isPendingProperty(property()) &&
-                      props
-                        .defaultProperties?.()
-                        .some(
-                          (placeholder) =>
-                            placeholder.propertyDefinitionId ===
-                            property().propertyDefinitionId
-                        )
-                    )
-                  }
+                  canRemoveFromEntity={canRemoveFromEntity(property())}
                   canPinPendingProperty={props
                     .defaultTitlePropertyDefinitionIds?.()
                     .includes(property().propertyDefinitionId)}
@@ -446,11 +443,7 @@ export function EntityPropertiesSection(props: EntityPropertiesSectionProps) {
                       <PropertyRowActions.Provider
                         saving={saving}
                         onRefresh={refetch}
-                        canRemoveFromEntity={
-                          !defaultPinnedDefinitionIds().has(
-                            property().propertyDefinitionId
-                          )
-                        }
+                        canRemoveFromEntity={canRemoveFromEntity(property())}
                         property={property()}
                         onRemovePendingProperty={removePendingProperty}
                         onPropertyPinned={

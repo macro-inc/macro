@@ -23,10 +23,6 @@ import type { Entity } from '@core/types';
 import type { DateValue } from '@core/util/date';
 import { openExternalUrl } from '@core/util/url';
 import { useSplitNavigationHandler } from '@core/util/useSplitNavigationHandler';
-import {
-  buildStartDateDefaultProperty,
-  buildTaskProjectDefaultProperty,
-} from '@entity/extractors-property';
 import { useOpenEntityNotifications } from '@notifications';
 import {
   getBuiltinPropertyIds,
@@ -49,6 +45,7 @@ import { useMarkdownDocument } from '../../context/markdown-document-context';
 import { createPinnedProperties } from '../../primitives/create-pinned-properties';
 import { useMarkdownName } from '../MarkdownNameProvider';
 import { TaskDuplicateMatchesSidePanelSection } from '../TaskDuplicateMatches';
+import { taskDefaultProperties } from './task-default-properties';
 
 /** Registers markdown panel sections and shared metadata. */
 export function MarkdownSidePanelSections() {
@@ -219,25 +216,24 @@ function PropertiesSectionContent(props: {
       showTags={false}
       renderSection={props.renderSection}
       // A task joins a project through its Project property, edited like the others.
-      defaultProperties={() => {
-        if (!props.isTask) return [];
-        const project = buildTaskProjectDefaultProperty();
-        return pairsStartAndDue()
-          ? [project, buildStartDateDefaultProperty()]
-          : [project];
-      }}
+      defaultProperties={() =>
+        props.isTask ? taskDefaultProperties(pairsStartAndDue()) : []
+      }
     />
   );
 }
 
 // Side-panel ordering: Status, Priority, Assignees pinned to the top so the
 // most-frequently scanned task properties always sit in the same place; the
-// remaining properties keep their incoming order below.
+// remaining properties keep their incoming order below. Companies and Contacts
+// lead the list rows, so setting one doesn't move its row.
 const PINNED_ORDER: readonly string[] = [
   SYSTEM_PROPERTY_IDS.STATUS,
   SYSTEM_PROPERTY_IDS.PRIORITY,
   SYSTEM_PROPERTY_IDS.ASSIGNEES,
   SYSTEM_PROPERTY_IDS.PROJECT,
+  SYSTEM_PROPERTY_IDS.COMPANIES,
+  SYSTEM_PROPERTY_IDS.CONTACTS,
 ];
 
 // With start dates, Start Date sits right above the Due Date it begins.
