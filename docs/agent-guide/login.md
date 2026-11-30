@@ -323,7 +323,8 @@ For a safe local walkthrough with simulated connections and billing, use the rea
 view fixture documented in `apps/web/src/features/onboarding/browser-test/README.md`;
 `/?view=flow&theme=cream` forces its cream preview without changing account settings.
 
-The steps are workspace color, feature interests, security, work Google account,
+The steps are workspace color (titled **Welcome to <team name>** for someone
+who joined a team; see [onboarding](onboarding.md#welcome--apponboarding)), feature interests, security, work Google account,
 personal Google account, tools, team, and plan selection. Color selection forks
 the default Macro Light or Macro Dark theme for the current mode and pins the
 custom accent palette; it does not modify a built-in theme. Cream mode hides

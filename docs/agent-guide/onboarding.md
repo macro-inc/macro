@@ -28,6 +28,18 @@ The button uses the same completion and retry path as finishing normally.
 Deployed builds keep **Bypass** restricted to `@macro.com` accounts; other
 accounts still follow the existing onboarding flow.
 
+## Welcome — `/app/onboarding`
+
+Someone who already belongs to a team they don't own (an accepted invite, an
+invite link, or a domain join) sees **Welcome to <team name>** and "Choose your
+accent color. You’ll connect your accounts and tools next." on the first step,
+instead of **Create your workspace** and its "invite teammates next". The rest of
+their setup is unchanged, and the team step stays skipped. A team the person
+created keeps the workspace copy. The step waits for a team list confirmed with
+the server after onboarding opens, so a list cached before the join never shows
+the creation copy first; if that read fails, the workspace copy shows.
+Signed-out `/app/signup` has no team yet and always shows the workspace copy.
+
 ## Team setup — `/app/onboarding`
 
 When the server suggests a team domain, the create form pre-adds up to six
