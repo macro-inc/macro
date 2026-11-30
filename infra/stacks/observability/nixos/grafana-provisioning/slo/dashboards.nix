@@ -635,12 +635,18 @@ let
   ) services;
   deploysY = budgetY + 1 + (builtins.length services + perRow - 1) / perRow * tileH;
 
-  # Successful deploy jobs from CI telemetry: "Deploy Production Release" is
-  # prod, "Deploy on Push" dev. A deploy job's last part starts with "Deploy"
-  # ("Deploy Cloud Storage Services / Deploy contacts-service", "Deploy Web
-  # App / Deploy", "Deploy Website / Build and Deploy Website"). What it
-  # deployed is the name after it, or else the called workflow's name.
-  deploysQuery = ''{service_name="ci-telemetry"} | event="job" | conclusion="success" | workflow=~"Deploy on Push|Deploy Production Release" | job=~"(.* / )?(Build and )?Deploy( [^/]*)?" | label_format last=`{{ regexReplaceAll "^.* / " .job "" }}` | label_format env=`{{ if eq .workflow "Deploy Production Release" }}prod{{ else }}dev{{ end }}`, stack=`{{ if and (hasPrefix "Deploy " .last) (not (hasPrefix "Deploy to " .last)) }}{{ trimPrefix "Deploy " .last }}{{ else }}{{ regexReplaceAll "^(Deploy )?(.*) / .*$" .job "''${2}" }}{{ end }}`'';
+  # Every service's deploys, as the service pages mark them (apm/deploys.nix):
+  # `deployed` is the service name spans carry, `env` the short spelling of
+  # its environment (prod or dev), and `span_env` the one its spans carry:
+  # the Cloudflare workers send production or development, the web app
+  # prod or development (VITE_OTEL_ENV in .github/workflows/build_web_app.yml).
+  deploysQuery =
+    (import ../apm/deploys.nix { inherit lib; }).logql {
+      service = ".+";
+      env = "";
+    }
+    + " | label_format env=`{{ regexReplaceAll \" .*\" .environments \"\" }}`"
+    + ", span_env=`{{ if or (hasSuffix \"/ Deploy to Cloudflare\" .job) (and (hasPrefix \"Deploy Web App\" .job) (eq .workflow \"Deploy on Push\")) }}{{ regexReplaceAll \"^.* \" .environments \"\" }}{{ else }}{{ regexReplaceAll \" .*\" .environments \"\" }}{{ end }}`";
   deploysTable = {
     type = "table";
     title = "Deploys";
@@ -676,22 +682,24 @@ let
           includeByName = {
             Time = true;
             env = true;
-            stack = true;
+            deployed = true;
             job = true;
             head_sha = true;
             run_id = true;
+            span_env = true;
           };
           indexByName = {
             Time = 0;
             env = 1;
-            stack = 2;
+            deployed = 2;
             job = 3;
             head_sha = 4;
             run_id = 5;
+            span_env = 6;
           };
           renameByName = {
             env = "Environment";
-            stack = "Deployed";
+            deployed = "Deployed";
             job = "Job";
             head_sha = "Commit";
             run_id = "Run";
@@ -705,6 +713,28 @@ let
         cellOptions.type = "auto";
       };
       overrides = [
+        {
+          matcher = {
+            id = "byName";
+            options = "Deployed";
+          };
+          properties = [
+            (prop "links" [
+              {
+                title = "Service page";
+                url = "/d/apm-service?var-env=\${__data.fields.span_env}&var-service=\${__value.raw}&\${__url_time_range}";
+              }
+            ])
+          ];
+        }
+        {
+          # Only the Deployed column's link reads it.
+          matcher = {
+            id = "byName";
+            options = "span_env";
+          };
+          properties = [ (prop "custom.hidden" true) ];
+        }
         {
           matcher = {
             id = "byName";
