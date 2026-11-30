@@ -1585,7 +1585,10 @@ can run a routine again.
 is on, whatever `enable-event-routines` says. The server checks the same flag
 for the routine's owner on every webhook route and delivery, so it follows
 PostHog in development too (`VITE_ENABLE_ROUTINE_WEBHOOKS` overrides only the
-web app: the menu and the URL panel, never the server's answers). While it is off, a saved webhook trigger's panel reads **Webhooks
+web app: the menu and the URL panel, never the server's answers). While the
+server's flag is off, saving a routine that newly watches its webhook fails
+with **routine webhooks are not enabled**; one that already watches it saves.
+While it is off, a saved webhook trigger's panel reads **Webhooks
 aren’t available on your account yet, so this trigger doesn’t run. You can
 still remove it.** A saved webhook trigger
 reads **Webhook received at its URL**, where **its URL** reopens its panel;
