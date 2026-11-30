@@ -8,6 +8,7 @@ import {
   checkpoints,
   clippedHeaderControls,
   expectAccountInitials,
+  expectAccountName,
   expectRows,
   nativeHttpReachable,
   selectTab,
@@ -66,6 +67,8 @@ const env = {
 const children: ReturnType<typeof Bun.spawn>[] = [];
 let browser: Browser | undefined;
 const fixture = startFixtureServer(18090, matrixMode);
+/** Window widths at which Companies' header must keep every control in view. */
+const COMPANIES_WIDTHS = [520, 480, 440, 400, 360, 320];
 const timeoutMs = matrixMode ? 90 * 60_000 : 240_000;
 // Bound even a wedged WebDriver request or shutdown. The shell owns namespace
 // and profile cleanup, so forced exit cannot leave an app or fixture listening.
@@ -172,6 +175,9 @@ try {
       VITE_ENABLE_BEARER_TOKEN_AUTH: 'true',
       LOCAL_JWT: 'fixture-only',
       VITE_ENABLE_GRAPHQL_BACKFILL: 'true',
+      // The fixture serves no sync stream, so the app pages as production
+      // does with the flag off.
+      VITE_ENABLE_STREAMED_CACHE_SYNC: 'false',
       VITE_ENABLE_AUTO_UPDATE_UI: 'false',
     }
   );
@@ -360,19 +366,106 @@ try {
   console.log(
     'PASS: Tasks header fits 520px to 400px windows and restores its controls'
   );
+
+  // Drive's header gives up Sort, then Filter, never New or Search, as the
+  // window narrows, and shows them again once there is room.
+  await browser.$('[data-sidebar-next-item="documents"]').click();
+  await browser
+    .$('[aria-label="Search Drive"]')
+    .waitForDisplayed({ timeout: 30_000 });
+  for (const width of [440, 400, 360, 340, 320]) {
+    await browser.setWindowSize(width, 900);
+    await expectHeaderFits(
+      browser,
+      'Search Drive',
+      `narrow-drive-header-${width}`,
+      `${width}px`
+    );
+    for (const kept of ['^="New file or folder"', '="Search Drive"'])
+      assert(
+        await browser.$(`button[aria-label${kept}]`).isDisplayed(),
+        `Drive header at ${width}px shows no button[aria-label${kept}]`
+      );
+  }
+  await browser.setWindowSize(windowSize.width, windowSize.height);
+  for (const restored of ['Filter files', 'Sort files'])
+    await browser
+      .$(`button[aria-label="${restored}"]`)
+      .waitForDisplayed({ timeout: 5000 });
+  await expectHeaderFits(
+    browser,
+    'Search Drive',
+    'restored-drive-header',
+    'the restored window'
+  );
+  console.log(
+    'PASS: Drive header fits 440px to 320px windows and restores its controls'
+  );
   await browser.$('button[aria-label="Email"]').click();
   await browser
     .$('[aria-label="Search email"]')
     .waitForDisplayed({ timeout: 30_000 });
 
-  // Calendar's header wraps its controls onto a second row in a narrow pane;
-  // Search events must stay inside it there too, and off New when it wraps
-  // onto a row of its own (360px and narrower), as must the controls that
-  // wrap after it (320px), with Search closed and open.
-  await browser.$('[data-sidebar-next-item="calendar"]').click();
+  // Companies' header gives up its view options, Visibility's label,
+  // Visibility, its filters and then its title, never Create or Search, as
+  // the window narrows, and shows them again once there is room.
+  // A WebDriver click on this rail item leaves Email open here; the
+  // element's own click (keyboard-style activation) navigates.
+  await browser.execute(() =>
+    document
+      .querySelector<HTMLElement>('[data-sidebar-next-item="companies"]')
+      ?.click()
+  );
   await browser
-    .$('button[aria-label="Search events"]')
+    .$('[aria-label="Search companies"]')
     .waitForDisplayed({ timeout: 30_000 });
+  for (const width of COMPANIES_WIDTHS) {
+    await browser.setWindowSize(width, 900);
+    await expectHeaderFits(
+      browser,
+      'Search companies',
+      `narrow-companies-header-${width}`,
+      `${width}px`
+    );
+    for (const kept of ['Create CRM record', 'Search companies'])
+      assert(
+        await browser.$(`button[aria-label="${kept}"]`).isDisplayed(),
+        `Companies header at ${width}px shows no ${kept}`
+      );
+  }
+  await browser.setWindowSize(windowSize.width, windowSize.height);
+  for (const restored of ['Display options', 'Filter'])
+    await browser
+      .$(`button[aria-label="${restored}"]`)
+      .waitForDisplayed({ timeout: 5000 });
+  await expectHeaderFits(
+    browser,
+    'Search companies',
+    'restored-companies-header',
+    'the restored window'
+  );
+  console.log(
+    `PASS: Companies header fits ${COMPANIES_WIDTHS.join(', ')}px windows and restores its controls`
+  );
+  await browser.$('button[aria-label="Email"]').click();
+  await browser
+    .$('[aria-label="Search email"]')
+    .waitForDisplayed({ timeout: 30_000 });
+
+  // Calendar's header shows Search events as a field in a wide pane and as a
+  // button in a narrow one, where it wraps its controls onto a second row;
+  // Search must stay inside it there too, and off New when it wraps onto a
+  // row of its own (360px and narrower), as must the controls that wrap after
+  // it (320px), with Search closed and open.
+  const calendarSearchField = '[data-view-shell-top-bar] input[type="search"]';
+  await browser.$('[data-sidebar-next-item="calendar"]').click();
+  await browser.$(calendarSearchField).waitForDisplayed({ timeout: 30_000 });
+  await expectHeaderFits(
+    browser,
+    'Search events',
+    'calendar-header',
+    'the default window'
+  );
   for (const width of [440, 400, 360, 320]) {
     await browser.setWindowSize(width, 900);
     await expectHeaderFits(
@@ -384,7 +477,7 @@ try {
     if (width > 360) continue;
     // Open on its own row, Search leaves the controls above it in view.
     await browser.$('button[aria-label="Search events"]').click();
-    await browser.$('input[placeholder="Search events"]').waitForDisplayed();
+    await browser.$(calendarSearchField).waitForDisplayed();
     await expectHeaderFits(
       browser,
       'Search events',
@@ -533,6 +626,10 @@ try {
     // The restored identity keeps the user's name, so the avatar keeps its
     // initials instead of falling back to the email's first letter.
     await expectAccountInitials(browser, 'OF');
+    // Settings > Account shows the same known name, not empty fields.
+    const settings = browser.$('[data-sidebar-next-item="settings"]');
+    await settings.execute((element) => element.click());
+    await expectAccountName(browser, { first: 'Offline', last: 'Fixture' });
     console.log('PASS: offline reload keeps the account name');
   } else {
     console.log(

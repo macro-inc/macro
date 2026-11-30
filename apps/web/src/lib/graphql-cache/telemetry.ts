@@ -54,6 +54,9 @@ export const CACHE_OPERATION_CATEGORIES = [
   'lifecycle',
   'storage',
   'navigation',
+  // A streamed sync run and its stop: a request that lasts as long as its
+  // stream, kept out of the write and lifecycle numbers.
+  'sync',
   'unknown',
 ] as const;
 export type CacheOperationCategory =
@@ -80,6 +83,26 @@ export const CACHE_OPEN_OUTCOMES = [
   'reset-storage-uncertain',
 ] as const;
 export type CacheOpenOutcome = (typeof CACHE_OPEN_OUTCOMES)[number];
+
+/** What opening a cache with this build's GraphQL schema did to its records:
+ * nothing, a compatible change, dropping the changed types, or a reset. */
+export const CACHE_SCHEMA_CHANGES = [
+  'unchanged',
+  'compatible',
+  'types',
+  'reset',
+] as const;
+export type CacheSchemaChange = (typeof CACHE_SCHEMA_CHANGES)[number];
+
+/** Why a schema change dropped every record. */
+export const CACHE_SCHEMA_RESET_REASONS = [
+  'unreadable',
+  'roots',
+  'invalid',
+  'failed',
+] as const;
+export type CacheSchemaResetReason =
+  (typeof CACHE_SCHEMA_RESET_REASONS)[number];
 
 /** What became of the mutations a wiped database queued: `none` without any,
  * `kept` with every one queued under its own ID, `partial` with some lost or
@@ -164,6 +187,8 @@ export const CACHE_OWNER_EVENTS = [
   'navigation-departure',
   'coordinator-restarted',
   'startup-unanswered',
+  'coordinator-renamed',
+  'coordinator-replaced',
   'abrupt-loss',
   'replacement',
   'multiple-owner-detected',
@@ -281,6 +306,9 @@ const CACHE_REQUEST_KINDS: Readonly<Record<CacheRequest['kind'], true>> = {
   'current-authority': true,
   'transition-authority': true,
   'inspect-mutations': true,
+  'sync-start': true,
+  'sync-stop': true,
+  'sync-fence': true,
 };
 
 export type CacheTelemetryObservation = {
@@ -297,6 +325,15 @@ export type CacheTelemetryObservation = {
   unavailableReason?: CacheUnavailableReason;
   persistence?: 'granted' | 'denied' | 'unknown';
   openOutcome?: CacheOpenOutcome;
+  /** The open's schema change (`graphql_cache.schema_init`). */
+  schemaChange?: CacheSchemaChange;
+  schemaResetReason?: CacheSchemaResetReason;
+  schemaChangedTypes?: number;
+  schemaDroppedRecords?: number;
+  schemaIncompleteDocuments?: number;
+  schemaRetiredOverlays?: number;
+  /** How long the open spent bringing its records to the schema. */
+  schemaAdoptMs?: number;
   queueOutcome?: CacheQueueOutcome;
   queueKept?: number;
   queueDropped?: number;
@@ -415,6 +452,33 @@ function sanitizeObservation(
     ...(input.openOutcome !== undefined &&
     CACHE_OPEN_OUTCOMES.includes(input.openOutcome)
       ? { openOutcome: input.openOutcome }
+      : {}),
+    ...(input.schemaChange !== undefined &&
+    CACHE_SCHEMA_CHANGES.includes(input.schemaChange)
+      ? { schemaChange: input.schemaChange }
+      : {}),
+    ...(input.schemaResetReason !== undefined &&
+    CACHE_SCHEMA_RESET_REASONS.includes(input.schemaResetReason)
+      ? { schemaResetReason: input.schemaResetReason }
+      : {}),
+    ...(boundedNumber(input.schemaChangedTypes) !== undefined
+      ? { schemaChangedTypes: boundedNumber(input.schemaChangedTypes) }
+      : {}),
+    ...(boundedNumber(input.schemaDroppedRecords) !== undefined
+      ? { schemaDroppedRecords: boundedNumber(input.schemaDroppedRecords) }
+      : {}),
+    ...(boundedNumber(input.schemaIncompleteDocuments) !== undefined
+      ? {
+          schemaIncompleteDocuments: boundedNumber(
+            input.schemaIncompleteDocuments
+          ),
+        }
+      : {}),
+    ...(boundedNumber(input.schemaRetiredOverlays) !== undefined
+      ? { schemaRetiredOverlays: boundedNumber(input.schemaRetiredOverlays) }
+      : {}),
+    ...(boundedNumber(input.schemaAdoptMs, 3_600_000) !== undefined
+      ? { schemaAdoptMs: boundedNumber(input.schemaAdoptMs, 3_600_000) }
       : {}),
     ...(input.queueOutcome !== undefined &&
     CACHE_QUEUE_OUTCOMES.includes(input.queueOutcome)
@@ -711,7 +775,12 @@ export function operationCategoryForRequest(
       'inspect-query-variants',
       () => 'inspection' as const
     )
-    .with('invalidate', 'delete-records', () => 'invalidation' as const)
+    .with(
+      'invalidate',
+      'delete-records',
+      'sync-fence',
+      () => 'invalidation' as const
+    )
     .with(
       'teardown',
       'clear',
@@ -721,6 +790,7 @@ export function operationCategoryForRequest(
       'inspect-mutations',
       () => 'lifecycle' as const
     )
+    .with('sync-start', 'sync-stop', () => 'sync' as const)
     .exhaustive(() => 'lifecycle' as const);
 }
 
@@ -902,6 +972,13 @@ export function isCacheTelemetryObservation(
       'unavailableReason',
       'persistence',
       'openOutcome',
+      'schemaChange',
+      'schemaResetReason',
+      'schemaChangedTypes',
+      'schemaDroppedRecords',
+      'schemaIncompleteDocuments',
+      'schemaRetiredOverlays',
+      'schemaAdoptMs',
       'queueOutcome',
       'queueKept',
       'queueDropped',

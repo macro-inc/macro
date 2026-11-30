@@ -1,0 +1,38 @@
+import { SearchbarInput } from '@app/features/next-soup/soup-view/filters-bar/soup-view-search-bar';
+import { useFindBarField } from '@core/component/FindBar';
+import type { EditorControls } from '@core/component/LexicalMarkdown/builder/types';
+import { $selectAll } from 'lexical';
+import { onCleanup } from 'solid-js';
+import { CHANNEL_FIND_SCOPE } from './channel-find-query';
+
+/**
+ * The channel find bar's field: the Search field's editor, drawing and
+ * offering `from:` as the Search view does, with the find bar's keys.
+ */
+export function ChannelFindField() {
+  const { controller, keys } = useFindBarField();
+  onCleanup(() => controller.setInputEl(undefined));
+  const connect = (controls: EditorControls) => {
+    const lexical = controls.getLexical();
+    controller.setInputEl({
+      focus: () => controls.focus(),
+      select: () => lexical.update(() => $selectAll()),
+      contains: (node) => !!node && !!lexical.getRootElement()?.contains(node),
+    });
+  };
+  return (
+    <SearchbarInput
+      variant="inline"
+      operators
+      scope={CHANNEL_FIND_SCOPE}
+      keys={keys}
+      autoFocus
+      placeholder="Find"
+      label="Find"
+      value={controller.query()}
+      initialValue={controller.query()}
+      onChange={controller.setQuery}
+      onConnect={connect}
+    />
+  );
+}

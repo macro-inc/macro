@@ -675,7 +675,7 @@ export type CrmDiscussionReason = 'mention' | 'reply' | 'owner';
 /**
  * Why someone's CRM email sharing rules changed without them.
  */
-export type CrmEmailSharingChangeReason = 'companies_merged';
+export type CrmEmailSharingChangeReason = 'companies_merged' | 'contacts_merged';
 
 /**
  * Metadata for a notice that the recipient's CRM email sharing rules

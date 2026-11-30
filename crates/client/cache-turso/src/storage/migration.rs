@@ -42,10 +42,20 @@ pub(super) struct StorageUpgradeStep {
 /// Registered steps, oldest first, contiguous, and ending at the current
 /// version. Bumping [`STORAGE_SCHEMA_VERSION`] needs a step here; clearing the
 /// list instead declares that every older file is reset.
-const STEPS: &[StorageUpgradeStep] = &[StorageUpgradeStep {
-    from: 11,
-    apply: &upgrade_11_to_12,
-}];
+const STEPS: &[StorageUpgradeStep] = &[
+    StorageUpgradeStep {
+        from: 11,
+        apply: &upgrade_11_to_12,
+    },
+    StorageUpgradeStep {
+        from: 12,
+        apply: &upgrade_12_to_13,
+    },
+    StorageUpgradeStep {
+        from: 13,
+        apply: &upgrade_13_to_14,
+    },
+];
 
 const _: () = assert!(
     steps_reach_current_version(),
@@ -162,6 +172,36 @@ fn upgrade_11_to_12(connection: &Db) -> Result<(), TursoStorageError> {
     Ok(())
 }
 
+/// Storage 13 stores the GraphQL schema the records were written under. The
+/// step leaves the table empty: adopting the build's schema after the open
+/// sorts the records against the schema that wrote them
+/// (`storage/schema_store.rs`).
+pub(super) const UPGRADE_12_TO_13: [&str; 1] = [
+    "CREATE TABLE cache_schema (slot INTEGER PRIMARY KEY, hash TEXT NOT NULL, incoming_hash TEXT NOT NULL, artifact BLOB NOT NULL)",
+];
+
+fn upgrade_12_to_13(connection: &Db) -> Result<(), TursoStorageError> {
+    for sql in UPGRADE_12_TO_13 {
+        driver::execute(connection, sql, Vec::new())?;
+    }
+    Ok(())
+}
+
+/// Storage 14 adds the streamed sync's lane state and lane membership, empty:
+/// a file's records stay, and the sync's first run fills both.
+pub(super) const UPGRADE_13_TO_14: [&str; 3] = [
+    "CREATE TABLE sync_lanes (id TEXT PRIMARY KEY, state TEXT NOT NULL)",
+    "CREATE TABLE sync_members (lane TEXT NOT NULL, record_key TEXT NOT NULL, PRIMARY KEY (lane, record_key))",
+    "CREATE INDEX sync_members_record_key_idx ON sync_members(record_key)",
+];
+
+fn upgrade_13_to_14(connection: &Db) -> Result<(), TursoStorageError> {
+    for sql in UPGRADE_13_TO_14 {
+        driver::execute(connection, sql, Vec::new())?;
+    }
+    Ok(())
+}
+
 /// Hooks that stop an upgrade between steps, for tests and the differential
 /// fuzzer. Not part of the production build.
 #[cfg(any(test, feature = "migration-test-hooks"))]
@@ -195,9 +235,27 @@ pub mod test_hooks {
         ];
     }
 
+    /// Rewrites a database of this build as the last storage 12 build left
+    /// it: the inverse of the 12 to 14 steps.
+    pub fn rewrite_as_storage_12(storage: &mut TursoStorage) -> Result<(), TursoStorageError> {
+        storage.require_healthy()?;
+        let connection = storage.connection();
+        storage.latch_result(driver::write_transaction(&connection, || {
+            for sql in [
+                "DROP TABLE sync_members",
+                "DROP TABLE sync_lanes",
+                "DROP TABLE cache_schema",
+                "UPDATE meta SET value = '12' WHERE key = 'storage_schema_version'",
+            ] {
+                driver::execute(&connection, sql, Vec::new())?;
+            }
+            Ok(())
+        }))
+    }
+
     /// Rewrites a database of this build as the last storage 11 build left
     /// it, so a test can open it as a file an older build left behind: the
-    /// inverse of the 11 to 12 step, plus every part of
+    /// inverse of the 11 to 13 steps, plus every part of
     /// [`Storage11DerivedState`], so opening the rewrite rebuilds all three, as
     /// opening a real storage 11 file does. Page compaction then finds pages
     /// already in the newer shape, so the rewrite costs a lower bound of a real
@@ -207,6 +265,9 @@ pub mod test_hooks {
         let connection = storage.connection();
         storage.latch_result(driver::write_transaction(&connection, || {
             for sql in [
+                "DROP TABLE sync_members",
+                "DROP TABLE sync_lanes",
+                "DROP TABLE cache_schema",
                 "DROP INDEX records_contacts_cover_idx",
                 "DROP INDEX search_documents_browse_idx",
                 "CREATE INDEX search_documents_browse_idx ON search_documents(profile, bucket, timestamp_ms DESC, __typename, id)",
@@ -216,6 +277,23 @@ pub mod test_hooks {
             }
             for part in Storage11DerivedState::ALL {
                 rewind(&connection, part)?;
+            }
+            Ok(())
+        }))
+    }
+
+    /// Rewrites a database of this build as the last storage 13 build left
+    /// it: the inverse of the 13 to 14 step.
+    pub fn rewrite_as_storage_13(storage: &mut TursoStorage) -> Result<(), TursoStorageError> {
+        storage.require_healthy()?;
+        let connection = storage.connection();
+        storage.latch_result(driver::write_transaction(&connection, || {
+            for sql in [
+                "DROP TABLE sync_members",
+                "DROP TABLE sync_lanes",
+                "UPDATE meta SET value = '13' WHERE key = 'storage_schema_version'",
+            ] {
+                driver::execute(&connection, sql, Vec::new())?;
             }
             Ok(())
         }))
@@ -278,6 +356,22 @@ pub mod test_hooks {
             )?;
             Ok(())
         }))
+    }
+
+    thread_local! {
+        static CORRUPT_ADOPTION: Cell<bool> = const { Cell::new(false) };
+    }
+
+    /// Makes the next schema adoption on this thread fail as one in a
+    /// corrupt file does, so the caller must replace the file. Only other
+    /// crates' tests and this crate's use it.
+    #[cfg(any(test, feature = "migration-test-hooks"))]
+    pub fn corrupt_next_adoption() {
+        CORRUPT_ADOPTION.with(|corrupt| corrupt.set(true));
+    }
+
+    pub(crate) fn take_corrupt_adoption() -> bool {
+        CORRUPT_ADOPTION.with(|corrupt| corrupt.replace(false))
     }
 
     thread_local! {
