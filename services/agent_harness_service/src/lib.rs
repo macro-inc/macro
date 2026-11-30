@@ -279,6 +279,8 @@ pub async fn run() -> anyhow::Result<()> {
         .resolve_remote_secrets(Environment::new_or_prod(), &secrets)
         .await
         .context("failed to resolve agent harness service secrets")?;
+    // Both CAPTCHA keys are required and non-blank: solving is never off.
+    config.validate_captcha_keys()?;
     let computer_fleet = config.computer_fleet()?;
     let non_user_owners = config.non_user_owners()?;
     let bot_id = BotId::new_from_uuid(config.harness_bot_id);
@@ -1550,8 +1552,6 @@ pub async fn run() -> anyhow::Result<()> {
         rollout: brain_rollout.clone(),
         admission: admission.clone(),
     };
-    // Both keys are required and non-blank: solving is never off.
-    config.validate_captcha_keys()?;
     let capsolver = captcha_gateway::Capsolver::new(
         config.capsolver_api_key.as_ref(),
         macro_service_urls::CapsolverApiUrl::new()?.as_str(),

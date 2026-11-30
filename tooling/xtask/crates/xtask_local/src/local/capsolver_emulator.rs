@@ -36,12 +36,16 @@ pub fn stands_in(mode: Mode, env: &BTreeMap<String, String>) -> bool {
 }
 
 /// The service URL override that sends the harness's CapSolver requests to
-/// the emulator.
+/// the emulator, and the placeholder key in place of a blank one, since the
+/// harness refuses to start without a key.
 pub fn env() -> BTreeMap<String, String> {
-    BTreeMap::from([(
-        "OVERRIDE_CAPSOLVER_API_URL".to_string(),
-        format!("http://{HOST}:{CONTAINER_PORT}"),
-    )])
+    BTreeMap::from([
+        (
+            "OVERRIDE_CAPSOLVER_API_URL".to_string(),
+            format!("http://{HOST}:{CONTAINER_PORT}"),
+        ),
+        (API_KEY_VAR.to_string(), PLACEHOLDER_API_KEY.to_string()),
+    ])
 }
 
 /// The emulator's command line inside the runtime image.

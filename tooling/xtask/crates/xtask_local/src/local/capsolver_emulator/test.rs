@@ -20,6 +20,7 @@ fn the_harness_is_sent_to_the_emulator_on_the_services_network() {
         env()["OVERRIDE_CAPSOLVER_API_URL"],
         "http://capsolver-emulator:8080"
     );
+    assert_eq!(env()["CAPSOLVER_API_KEY"], "local-capsolver-key");
 
     let instance = Instance::derive(Some("agent-a"), Some(20_000)).unwrap();
     assert_eq!(
