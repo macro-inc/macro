@@ -292,7 +292,19 @@ let
     ];
   };
 
-  panel = x: y: w: h: p: p // { gridPos = { inherit x y w h; }; };
+  panel =
+    x: y: w: h: p:
+    p
+    // {
+      gridPos = {
+        inherit
+          x
+          y
+          w
+          h
+          ;
+      };
+    };
   row = y: title: {
     type = "row";
     inherit title;
@@ -338,7 +350,9 @@ let
     (row 27 "Selected issue: $issue_message")
     (panel 0 28 24 6 (
       bars "Events of the selected issue" "Per step." [
-        (target "A" "{{source}} {{operation}}" "sum by (source, operation) (sum_over_time(${sum5m}{${selected}}[$__interval]))")
+        (target "A" "{{source}} {{operation}}"
+          "sum by (source, operation) (sum_over_time(${sum5m}{${selected}}[$__interval]))"
+        )
       ]
     ))
     (panel 0 34 12 12 logs)
@@ -396,8 +410,13 @@ let
           };
         }
       )
-      (variable "service" "Service" ''label_values(${sum5m}{deployment_environment="$env"}, service)'' // all)
-      (variable "source" "Source" ''label_values(${sum5m}{deployment_environment="$env"}, source)'' // all)
+      (
+        variable "service" "Service" ''label_values(${sum5m}{deployment_environment="$env"}, service)''
+        // all
+      )
+      (
+        variable "source" "Source" ''label_values(${sum5m}{deployment_environment="$env"}, source)'' // all
+      )
       {
         name = "text";
         label = "Message contains";

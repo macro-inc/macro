@@ -52,8 +52,7 @@ let
         values:
         "not (${
           lib.concatMapStringsSep " or " (
-            v:
-            "${env "deployment.environment"} == \"${v}\" or ${env "deployment.environment.name"} == \"${v}\""
+            v: "${env "deployment.environment"} == \"${v}\" or ${env "deployment.environment.name"} == \"${v}\""
           ) values
         })";
     in
@@ -94,7 +93,9 @@ let
   normalise =
     selected:
     let
-      on = target: pattern: replacement: ''replace_pattern(${target}, "${pattern}", "${replacement}") where ${selected} and ${target} != nil'';
+      on =
+        target: pattern: replacement:
+        ''replace_pattern(${target}, "${pattern}", "${replacement}") where ${selected} and ${target} != nil'';
     in
     map (pair: on message (builtins.elemAt pair 0) (builtins.elemAt pair 1)) [
       # The first line only: Rust's error chains continue on the next.
@@ -175,9 +176,9 @@ let
       ''set(${a "issue"}, Substring(SHA1(Concat([${a "source"}, resource.attributes["service.name"], ${a "operation"}, ${a "type"}, ${message}], "|")), 0, 12)) where ${selected}''
     ];
 
-  tags = lib.genAttrs [ "source" "operation" "error_type" "message" "search" "issue" ] (
-    tag: [ (key (if tag == "error_type" then "type" else tag)) ]
-  );
+  tags = lib.genAttrs [ "source" "operation" "error_type" "message" "search" "issue" ] (tag: [
+    (key (if tag == "error_type" then "type" else tag))
+  ]);
 
   metric = select: {
     inherit select;
