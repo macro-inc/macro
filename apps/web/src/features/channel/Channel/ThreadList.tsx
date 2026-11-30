@@ -31,6 +31,7 @@ import {
 import { NEAR_BOTTOM_THRESHOLD } from './constants';
 import { createScrollCompensation } from './create-scroll-compensation';
 import { createScrollLifecycle } from './create-scroll-lifecycle';
+import { pickScrollAnchor } from './scroll-anchor';
 
 type ScrollAlignment = NonNullable<ScrollToOptions['align']>;
 type ScrollToFn = NonNullable<
@@ -73,8 +74,8 @@ export type ThreadListScrollSnapshot = {
   measurements?: VirtualItem[];
   isNearBottom: boolean;
   /**
-   * The first visible anchorable row and its top's distance from the
-   * scroller's top. A restore puts this row back at that distance, even in a
+   * The first visible anchorable row (or, with none visible, the nearest
+   * one) and its top's distance from the scroller's top. A restore puts this row back at that distance, even in a
    * window loaded differently from the one the snapshot was taken in.
    */
   anchor?: { key: string; offset: number };
@@ -124,7 +125,7 @@ type ThreadListProps = {
   preserveReflowGap?: boolean;
   /**
    * Rows a restore can find again; a snapshot anchors on the first visible
-   * one. Defaults to every row.
+   * one, or the nearest when none is visible. Defaults to every row.
    */
   anchorable?: (key: string) => boolean;
 };
@@ -785,18 +786,23 @@ export function ThreadList(props: ThreadListProps) {
           : 0;
     }
     previousScrollOffset = distanceFromTop;
+    const viewport = {
+      top: distanceFromTop + insets().start - shortListOffset(),
+      bottom:
+        distanceFromTop + el.clientHeight - insets().end - shortListOffset(),
+    };
     const visibleRows = virtualizer
       .getVirtualItems()
       .filter(
-        (item) =>
-          item.end + shortListOffset() > distanceFromTop + insets().start &&
-          item.start + shortListOffset() <
-            distanceFromTop + el.clientHeight - insets().end
+        (item) => item.end > viewport.top && item.start < viewport.bottom
       );
     const firstVisible = visibleRows.at(0);
     const lastVisible = visibleRows.at(-1);
-    const anchorRow = visibleRows.find(
-      (item) => props.anchorable?.(String(item.key)) ?? true
+    const anchorRow = pickScrollAnchor(
+      visibleRows,
+      () => virtualizer.measurementsCache,
+      viewport,
+      (key) => props.anchorable?.(key) ?? true
     );
     const state: ThreadListScrollState = {
       didInitialScroll: lifecycle.isReady(),
