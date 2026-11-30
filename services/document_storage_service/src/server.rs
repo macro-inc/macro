@@ -2031,7 +2031,7 @@ async fn run_server() -> anyhow::Result<()> {
         documents: Arc::new(artifact_documents),
         access_service: entity_access_service.clone(),
         authorization_state: authorization_state.clone(),
-        non_user_owners: non_user_owners.clone(),
+        non_user_owners,
     };
     // Forms' ids are their surfaces' ids, so the public surface API asks the
     // forms domain which ids are taken.

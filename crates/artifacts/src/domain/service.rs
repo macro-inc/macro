@@ -31,6 +31,9 @@ use crate::domain::token::{ContentTokens, Viewer};
 /// are immutable, so a cached manifest is never stale.
 const MANIFEST_CACHE_SIZE: usize = 1024;
 
+/// Version manifests by artifact and number.
+type ManifestCache = lru::LruCache<(String, VersionNumber), Arc<ArtifactVersion>>;
+
 /// The artifact service over its ports.
 pub struct ArtifactService<Versions, Objects, Documents, Rollout> {
     versions: Versions,
@@ -39,7 +42,7 @@ pub struct ArtifactService<Versions, Objects, Documents, Rollout> {
     rollout: Rollout,
     tokens: ContentTokens,
     origins: ContentOrigins,
-    manifests: Arc<Mutex<lru::LruCache<(String, VersionNumber), Arc<ArtifactVersion>>>>,
+    manifests: Arc<Mutex<ManifestCache>>,
 }
 
 impl<Versions, Objects, Documents, Rollout> ArtifactService<Versions, Objects, Documents, Rollout>
