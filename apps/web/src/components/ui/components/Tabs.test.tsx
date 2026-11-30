@@ -202,15 +202,28 @@ it('accepts a getter-only omitted ref without assigning into props', () => {
   render(() => createComponent(Tabs, props));
 });
 
-it.each([false, true])(
-  'keeps label-priority metadata in the accessible name (touch: %s)',
-  (touch) => {
-    device.touch = touch;
+it.each([
+  undefined,
+  'pill',
+  'inset',
+  'segmented',
+  'pills',
+  'grouped',
+  'track',
+] as const)(
+  'keeps label-priority metadata accessible without expanding outer controls (%s)',
+  (treatment) => {
+    device.touch = treatment !== undefined && treatment !== 'track';
+    const display =
+      treatment === 'track'
+        ? { variant: 'track' as const }
+        : { touch: treatment };
     stubResizeObserver();
     const [value, setValue] = createSignal<'overview' | 'changes'>('overview');
     const [totals, setTotals] = createSignal('+1234 −567');
     render(() => (
       <Tabs
+        {...display}
         aria-label="Pull request sections"
         fullWidth
         options={[
@@ -219,6 +232,7 @@ it.each([false, true])(
             value: 'changes',
             label: 'Changes',
             prioritizeLabel: true,
+            tooltip: 'File changes',
             accessory: <span>{totals()}</span>,
           },
         ]}
@@ -227,7 +241,14 @@ it.each([false, true])(
       />
     ));
 
-    fireEvent.click(screen.getByRole('radio', { name: 'Changes +1234 −567' }));
+    const control = screen.getByRole('radio', { name: 'Changes +1234 −567' });
+    expect(control.closest('.min-w-max')).toBeNull();
+    expect(
+      control.parentElement
+        ?.querySelector('.invisible')
+        ?.parentElement?.classList.contains('min-w-max')
+    ).toBe(true);
+    fireEvent.click(control);
     expect(value()).toBe('changes');
     setTotals('+25 −2');
     expect(
