@@ -1,6 +1,7 @@
 import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { createBrowserChangesActions } from '@app/features/changes/browser-host';
 import { ChangesProvider } from '@app/features/changes/changes';
+import { createPaneViewState } from '@app/features/changes/pane-view-state';
 import {
   ChatWithAgentIcon,
   openChatWithAgent,
@@ -8,6 +9,7 @@ import {
 import { t } from '@app/lib/i18n';
 import { TraceFlow, useFlow, usePending } from '@app/observability/flow';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
+import { useMaybePreviewPanel } from '@components/app/PreviewPanel';
 import { SidePanel } from '@components/app/side-panel';
 import { SplitFileMenu } from '@components/app/split-layout/components/SplitFileMenu';
 import { useSplitLayout } from '@components/app/split-layout/layout';
@@ -67,13 +69,19 @@ function PrFileMenu(props: {
   );
 }
 
-function PrPageSource(props: { foreignEntityId: string; hosted?: boolean }) {
+function PrPageSource(props: {
+  foreignEntityId: string;
+  hosted?: boolean;
+  onBack?: () => void;
+}) {
   const source = usePrPageContext(
     () => props.foreignEntityId,
     confirmMergePullRequest,
     useUserId()
   );
   const splitLayout = useSplitLayout();
+  const preview = useMaybePreviewPanel();
+  const changesView = createPaneViewState(isTouchDevice() ? 'replace' : 'push');
   const notificationSource = useGlobalNotificationSource();
   const { openShare, ShareModal } = usePrShare(
     () => props.foreignEntityId,
@@ -94,6 +102,9 @@ function PrPageSource(props: { foreignEntityId: string; hosted?: boolean }) {
   const viewProps = {
     get hosted() {
       return props.hosted;
+    },
+    get onBack() {
+      return props.onBack ?? preview?.returnToList();
     },
     share: () => {
       if (source.detail?.()) openShare();
@@ -144,7 +155,10 @@ function PrPageSource(props: { foreignEntityId: string; hosted?: boolean }) {
           entity={{ type: 'foreign_entity', id: props.foreignEntityId }}
         />
       </Show>
-      <ChangesProvider context={{ source: source.changesSource, host }}>
+      <ChangesProvider
+        context={{ source: source.changesSource, host }}
+        view={changesView}
+      >
         <SidePanel.Root persistKey={`pr:${props.foreignEntityId}`}>
           <Show when={isTouchDevice()} fallback={<PrPageView {...viewProps} />}>
             <PrPageMobile {...viewProps} />
@@ -156,7 +170,11 @@ function PrPageSource(props: { foreignEntityId: string; hosted?: boolean }) {
 }
 
 /** Standalone, Reviews-hosted, and legacy block hosts share this production boundary. */
-export function PrPage(props: { foreignEntityId: string; hosted?: boolean }) {
+export function PrPage(props: {
+  foreignEntityId: string;
+  hosted?: boolean;
+  onBack?: () => void;
+}) {
   return (
     <Suspense
       fallback={

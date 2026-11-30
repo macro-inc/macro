@@ -15,7 +15,9 @@ For now, PR mentions (in messages, documents and Magic Chips) and an agent
 session's PR chip open the pull request on GitHub, not this view: a new tab on
 the web, the system browser in the desktop app. Reviews still opens it here.
 
-Macro-linked GitHub pull requests open inside the Reviews shell. The docked app
+Macro-linked GitHub pull requests open inside the Reviews shell. In Home's
+preview, PR title/actions contribute to the existing PreviewFrame header;
+no second top bar is added, and responsive widths use the preview pane. The docked app
 sidebar keeps its normal collapse and expand behavior. The PR page has text-only
 **Overview** and **Changes** tabs, with GitHub addition/deletion totals on Changes
 when space allows and no Overview count. Switching tabs replaces the content
@@ -35,12 +37,16 @@ C1 checks-only dialog, 640px wide and fitted to content up to the smaller of
 fixed while state groups scroll. Failed runs lead with a failure tint; Passed
 starts folded in All while checks fail or run, and opens by default when all pass.
 Selecting a state filter immediately opens its group. Group headers toggle
-expansion. Filters show their own empty row. Neutral/skipped runs remain under
+expansion. Every filter shows one centered muted empty line when empty,
+including No checks in All; the title icon also opens an empty PR's overlay. Neutral/skipped runs remain under
 Other in All and never count as passes. Filter-tab running icons stay static;
-check-row running icons retain their animation. Available durations and GitHub
+check-row running icons retain their animation. Both use the stronger semantic
+ink track for contrast across page, inset, overlay and tinted surfaces. Available durations and GitHub
 run links appear; workflow names are omitted because stored runs lack them.
-Phones use the C1 MobileDrawer: equal-width tabs, group cards, 44px rows, and a
-passed/total summary. No-check pages expose no View all checks action.
+Phones use native half/full MobileDrawer snap points: checks starts near half
+height and drags to full height. FixedContent fitSnapPoint keeps the scrolling
+list inside the visible snap area, below equal-width tabs, group cards and
+44px rows. Empty filters, including zero-check PRs, use the same single-line states.
 
 The pills show the author, opened date when known, a GitHub link, branch names,
 linked tasks, and GitHub labels. The GitHub link retains its number and external
@@ -53,9 +59,12 @@ desktop with 16px icons/avatars, and 36px on touch with 20px icons/avatars. Icon
 insets are concentric, text ends have 12px/14px breathing room, and internal gaps
 are 6px. Main values use ink, secondary values muted ink, and feedback uses overlays.
 Only a copy-only branch pill shows a copy icon; popover branches copy inside their
-popover. Touch keeps the same frame rather than a translucent fill.
+popover. Phone branch sheets use touch-height whole-row copy actions with
+labels, mono names and CopyFeedback, shared drawer groups and 16px gaps.
+Touch pills keep the same frame rather than a translucent fill.
 GitHub labels keep the standard label-pill styling at the same 28px desktop/36px
-touch height, text size, gap and text-end padding as the other header pills. Compare states in the
+touch height and text size as the other header pills, preserving their own dot
+layout and padding. Compare states in the
 [PR component gallery](/app/debug/ui?ui=pr-page).
 Optional backend data stays hidden until available; missing dates or reviewers
 are never guessed.
@@ -68,8 +77,11 @@ Escape or the toggle closes it. Its transient open state is independent of
 the remembered docked-column choice. On phones, the Info island
 opens Details in a drawer. The drawer reuses the same checks, reviewer, stack,
 label, and linked-work lists with touch-size rows. Missing sections stay hidden.
-Details section headers use unmodified sidebar spacing and caret behavior, with
-neutral CountBadge counts except Reviewer progress. Container inset variables align titles with row content.
+Details headings use sidebar carets/insets with plain muted progress at the
+right and +/- totals for Files, without badges. Section gaps are 20px.
+Phone Details uses MobileDrawer labels/sections, 16px group gaps and a roomy
+handle, without hairlines. View all checks transitions the same Details drawer
+to checks, with Back to Details instead of stacking a second drawer.
 Reviewer sections use Trial D: observed approved/total progress, compact or touch
 rows, and a state icon immediately after each truncated name. Rows sort by changes
 requested, approved, commented, requested, and dismissed, then by name. The icon's
@@ -93,7 +105,11 @@ All breakpoints use the PR pane, not the browser window.
 Overview shows the GitHub Markdown description, then collapsible **Discussion**
 and the merge box. Long bodies collapse behind **Show more**. GitHub-hosted
 description and comment images use the shared Markdown image handling. **Hide
-bots** removes bot comments while preserving human replies. A human reply from
+bots** removes bot comments while preserving human replies. If that empties
+Discussion, the plural hidden-bot count and **Show** action appear; **Show**
+disables Hide bots. A genuinely empty feed shows **No comments yet**.
+Phone description/discussion identities use larger touch avatars and name text.
+A human reply from
 a bot-rooted thread shows a reply arrow, 16px avatar, bot name, and truncated
 root excerpt on one line. Clicking reveals an indented root quote above the reply;
 clicking again collapses it, without extra nesting lines. Submitted reviews show their available state, including compact
@@ -102,10 +118,10 @@ reference. Suggested-change fences render as display-only suggestion blocks.
 
 The M2 merge box uses the standard raised Card surface and slots without its
 outline or internal divider lines, retaining the canonical ambient shadow.
-Checks sit one Layer depth above the merge card, with 6px gutters and radius.
+Checks use the app's filled Card two Layer depths above the merge card, with 6px gutters and radius; Card owns the surface.
 It keeps one headline, available conflicting paths,
-up to four checks ordered failing/running/passed, and shared Badge requirements
-with Merge in its footer. When all checks finish without failures, one **All checks passed**
+up to four checks ordered failing/running/passed, and only the available
+Merge when ready switch and Merge button aligned right in its footer. When all checks finish without failures, one **All checks passed**
 summary row replaces the list and opens the full checks dialog, including when
 runs are skipped or neutral. Failed or unfinished checks retain the list;
 zero checks has no section. C1 still distinguishes Other runs from real passes.
@@ -117,9 +133,12 @@ gets no positive No conflicts chip. Approval requirements and conflicting paths
 remain hidden when absent, rather than inferred from other data.
 
 Header actions navigate to Changes, follow available GitHub run/review/conflict
-links, or use the existing Ready for review action. View all checks opens C1.
+links, or use the existing Ready for review action. View all checks opens C1
+from a shared Button row with a list-checks icon aligned to check names; the
+successful summary uses the same geometry and its success icon.
 The lead icon/avatar aligns to the heading's first line while action pills center
-against the text. Footer badges wrap at narrow widths. Merge uses the existing
+against the text. The controls-only footer is identical on phone, using the
+same M2 component/tokens with touch sizing. Merge uses the existing
 success Button when eligible, or secondary with the app's normal disabled treatment.
 The page's menu and Merge buttons share readiness. Confirmation rechecks requirements,
 PR identity, and account before allowing the existing merge operation. Existing
@@ -143,21 +162,22 @@ This PR-specific composition does not change the agent-session Changes pane.
 One bg-panel page scroller serves Overview and Changes. The content and complete
 diff region stay on the opaque page background below the band, with page content
 marked as panel Layer depth 1. Each file has one rounded, borderless container
-one Layer depth above the page, with spacing between files; its header and diff
+two Layer depths above the page, with spacing between files; its header and diff
 share that depth's solid surface. The sticky header stays inside the file
 container. The title band scrolls naturally;
 the top bar stays visible and tabs pin.
 The diff toolbar, file headers, and docked tree stick to that same page
-scroller, not an inner diff scroller. The toolbar keeps Unified/Split visible,
-with Split disabled below 802px instead of hiding the control. At 400px and
-below, the shared Dropdown menu contains the layout choices and grouped
-collapse/expand-all and refresh actions. At every width, file cards reach both
+scroller, not an inner diff scroller. Unified/Split stays directly visible at
+720px and above; below 720px the layout is Unified only. At 400px and below,
+More keeps only grouped collapse/expand-all and refresh actions, not layout choices. At every width, file cards reach both
 edges of their available container, while toolbar gutters remain. Each file header
 shows its name before its directory, status, addition/deletion totals, copy-path
 action, and stored review-comment count. Clicking non-interactive header space
 expands or collapses the file; buttons, checkboxes, and links keep their own actions. Folder rows use
 one leading icon and a whole-row toggle, with a passive trailing caret showing
-expanded or collapsed state, never a second disclosure button.
+expanded or collapsed state, never a second disclosure button. The passive
+caret reserves its space and appears on row hover or keyboard focus-visible,
+remaining visible on touch.
 Sticky file headers are opaque; the file-tree header matches the toolbar
 background. Changes does not add a back button.
 New captures expand files with at most 40 changed lines; explicit collapse
@@ -181,8 +201,14 @@ at 96px. The same strip applies at 900px. In minimum-width panes, the left
 cluster can scroll horizontally rather than shrink or lose counts, keeping the
 right action fixed. At 400px the toolbar menu rules still
 apply. Phones retain their islands and pinned touch tabs without a desktop
-strip. Each tab restores its page scroll position, and phone diff content clears
-the bottom island. The GitHub pill uses the filled-circle mark; Tabs retain only
+strip. The phone root reserves its measured safe-area/header inset on an opaque
+surface, and nested content resets that consumed inset. A standard Back control
+returns directly to the owning list, Details is circular, and pills/tabs/content
+use the normal page gutter rather than desktop's title-text inset. An empty accessory contribution suppresses the floating New action.
+Phone tabs replace route search without adding Back steps; desktop and agent
+sessions retain their existing history. Home and Reviews explicitly return to
+their own lists, preserving the Reviews scope. Each tab restores its page scroll
+position, and phone diff content clears the bottom island. The GitHub pill uses the filled-circle mark; Tabs retain only
 their shared keyboard focus-visible treatment.
 
 ## Unavailable review capabilities

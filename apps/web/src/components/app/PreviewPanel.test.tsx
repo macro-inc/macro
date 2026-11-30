@@ -53,6 +53,9 @@ function setup(initial: PreviewBlockTarget, entity?: PreviewPanelSelection) {
           <span data-testid="block">{id}</span>
           <span data-testid="selection">{preview?.previewEntity()?.id}</span>
           <input aria-label="Message draft" />
+          <button onClick={() => preview?.returnToList()?.()}>
+            Return to list
+          </button>
         </div>
       );
     },
@@ -67,6 +70,7 @@ function setup(initial: PreviewBlockTarget, entity?: PreviewPanelSelection) {
     getBlockHandle,
   } as unknown as PreviewPanelProps['orchestrator'];
   const onFocusOut = vi.fn();
+  const onReturnToList = vi.fn();
   const view = render(() => (
     <PreviewPanel
       target={target()}
@@ -75,6 +79,7 @@ function setup(initial: PreviewBlockTarget, entity?: PreviewPanelSelection) {
       orchestrator={orchestrator}
       splitPanelContext={{} as PreviewPanelProps['splitPanelContext']}
       onFocusOut={onFocusOut}
+      onReturnToList={onReturnToList}
     />
   ));
   return {
@@ -86,6 +91,7 @@ function setup(initial: PreviewBlockTarget, entity?: PreviewPanelSelection) {
     createBlockInstance,
     getBlockHandle,
     onFocusOut,
+    onReturnToList,
   };
 }
 
@@ -100,6 +106,12 @@ const channel = (
 });
 
 describe('preview block navigation', () => {
+  it('returns directly to the owning list through the preview capability', () => {
+    const view = setup(channel('channel-1'));
+    fireEvent.click(view.getByRole('button', { name: 'Return to list' }));
+    expect(view.onReturnToList).toHaveBeenCalledTimes(1);
+    expect(view.getBlockHandle).toHaveBeenCalledTimes(1);
+  });
   it('does not relocate or remount when the same target arrives as a fresh object', async () => {
     const view = setup(channel('channel-1', { channel_message_id: 'm-1' }));
     await flush();

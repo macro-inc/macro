@@ -24,6 +24,11 @@ agent-session layout. `browser-host.ts` provides clipboard, external navigation,
 and notifications explicitly at production boundaries; the generic provider has
 no implicit browser actions.
 
+`createPaneViewState()` preserves route-owned open/close history by default.
+A host can pass `createPaneViewState('replace')` to `ChangesProvider.view` for
+in-page tabs without Back steps; phone PRs opt in, while desktop and agent
+sessions retain the default. Non-route-owned previews remain local.
+
 Give each host a stable `scopeKey` (for example, `pr:<foreign-entity-id>`) to isolate
 persisted layout, collapse state, and notes. The optional `agent` capability enables
 inline note creation and sending. The optional `canHaveChanges` accessor hides all

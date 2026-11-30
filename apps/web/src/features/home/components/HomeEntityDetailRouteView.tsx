@@ -503,6 +503,7 @@ export function HomeEntityDetailRouteView() {
           orchestrator={orchestrator}
           splitPanelContext={panel}
           headerLeading={<HomeReturnBreadcrumb onReturn={closePreview} />}
+          onReturnToList={closePreview}
         />
       </Match>
     </Switch>

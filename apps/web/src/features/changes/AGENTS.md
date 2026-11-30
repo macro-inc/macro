@@ -20,6 +20,7 @@
 - Keep host scope keys stable so layout, collapse choices, and notes stay isolated.
 - Preserve displayed patches and diff owners through pane exit and layout changes.
 - Do not infer missing GitHub totals from captured patch totals.
+- Preserve createPaneViewState's push-history default; only hosts opting into in-page tabs, such as phone PRs, pass replace.
 - Read `README.md` before changing animation or drawer lifetime boundaries.
 
 ## Checks

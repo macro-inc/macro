@@ -240,6 +240,7 @@ function HomeDetailRouteContent() {
             orchestrator={orchestrator}
             splitPanelContext={panel}
             headerLeading={<HomeReturnBreadcrumb onReturn={closePreview} />}
+            onReturnToList={closePreview}
           />
         }
       >

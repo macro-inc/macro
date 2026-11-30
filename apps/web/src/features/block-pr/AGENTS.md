@@ -17,8 +17,10 @@ for reference; the routed page uses the redesigned composition.
 - `views/pr-slim-bar.tsx`: desktop Slim bar D and the shared band tab row.
 - `primitives/create-pr-page-layout.ts`: measured docking mode and saved Details preference.
 - `views/shared/pr-page.docs.tsx`: isolated component-state examples in the UI gallery.
+- `views/mobile/pr-details-drawer.tsx` and `pr-branch-sheet-content.tsx`: canonical phone sheets and nested checks navigation.
 - `pr-checks-dialog.tsx`: checks-overlay state and desktop/touch switch; its views share grouped check rows and filters.
 - `primitives/pr-merge-state.ts`: M2 blocker priority, viewer-role selection, and stored review metadata.
+- `primitives/create-pr-checks-view.ts`: shared checks filtering/expansion for overlays and in-drawer navigation.
 - `views/shared/pr-merge-box.tsx` and `pr-reviewers.tsx`: M2 and Trial D compositions.
 - `data/queries.ts`: stored PR detail adapter.
 - `data/pr-changes.ts`: storage changeset and patch adapter.
@@ -44,24 +46,29 @@ for reference; the routed page uses the redesigned composition.
   chrome in each consumer.
 - Keep the lifecycle status icon independent of checks/review band tint.
 - Anchor floating Details to its toggle and keep its transient state separate from the docked Overview preference.
-- Open title and View all checks actions in C1: content-fitted 640px dialog or MobileDrawer, fixed title/tabs, grouped state filters, and a scrolling body; keep Details checks pending-first and capped at five rows.
+- Open title and View all checks actions in C1: a content-fitted 640px desktop dialog or phone drawer starting at the native half-height snap and expandable to full height. Keep fixed title/tabs and a scrolling list; center one translated empty line for every filter, including zero checks. Details checks stay pending-first and capped at five rows.
 - Keep the normal top bar visible; use Slim bar D after the measured title/pill boundary, never directional hide/reveal.
 - Use one page scroller and background for Overview and Changes; mark its content with panel Layer depth={1}, then raise nested surfaces relatively. Keep toolbars, file headers and the tree sticky against that scroller.
 - Size title/actions with real DOM flex wrappers; desktop HeaderIsland returns a fragment and drops layout classes.
 - Keep C1 check rows 36px on desktop and 44px in the sheet; keep filter icons static and row icons animated, fold Passed in All while checks fail or run, open the selected state group immediately, and keep skipped/neutral checks under Other without counting them as passes.
-- Compose M2 from standard raised Card slots, Badge statuses, CheckStateIcon and existing Buttons; retain its canonical ambient shadow without outlines/rules. Inset checks with 6px gutters/radius inside Layer offset={1} on bg-surface. Preserve first-line lead/footer and hide unavailable data. Summarize nonempty completed checks without failures, including skipped/neutral runs; unfinished or failed checks retain the list.
+- Compose the same M2 from raised Card slots, CheckStateIcon and existing Buttons on desktop and phone; retain ambient shadow without outlines/rules. Nest checks in a borderless filled Card at offset={2} with 6px gutters/radius. Summarize completed nonblocking checks, including skipped/neutral. Keep only available merge-when-ready and Merge controls in the right-aligned footer; retain information in header/list.
 - Prioritize draft, conflicts, failed checks, requested changes, pending reviews, then running checks; let unknown mergeability and zero checks pass when no known requirement blocks.
 - Apply the page readiness guard to the header menu and Merge buttons, and recheck requirements, target, and account after confirmation; retain the legacy checks-only policy for other hosts.
 - Use Trial D's 30px/44px rows, 20px avatars, adjacent fixed icon slot, translated accessible state labels, and right-side tooltip; sort by state then name and show observed approved/total progress.
 - Confine status fades to the measured title/pills/tabs band and its opaque pinned strip; keep the top bar untinted and all content below opaque.
-- Group PR sections with spacing, typography and surfaces, not structural borders; retain only control/pill, app panel, overlay and floating review-island outlines. Give each PR file one rounded borderless Layer-relative bg-surface container for its opaque sticky header and diff, preserving shared agent-session defaults through PR-only fileOffset. Raise nested suggestion/comment surfaces relative to their enclosing Layer.
+- Group PR sections with spacing, typography and surfaces, not structural borders; retain only control/pill, app panel, overlay and floating review-island outlines. Give each PR file one rounded borderless Layer-relative bg-surface container for its opaque sticky header and diff, using the filled Card at fileOffset={2} and preserving shared agent-session defaults. Raise nested suggestion/comment surfaces relative to their enclosing Layer.
 - Reuse SidePanel.HeaderActionsOutlet, ShareTrigger, and SidePanel.Toggle in the standard right-aligned header group; keep titles/icons single-line and non-shrinking respectively.
 - Keep full-size mounted Tabs with Changes totals at the left of desktop's 48px D strip, followed by an icon-sm scroll-to-top Button; show the available lifecycle action at the right. Hide strip metadata and merged/unavailable lifecycle actions, switch instantly, and respect reduced motion when scrolling.
 - Use the accepted FE-66 Layer-depth-2 chip frame at 28px desktop/36px touch with 16px/20px icons and concentric insets; match GitHub label-pill height/text without overriding its dot positioning or internal padding, and show the pill copy icon only for copy-only branches.
-- Keep Discussion collapsible and show an avatar/name/excerpt context line above hidden-bot replies; expand the full root as an indented quote without nesting rails.
-- Keep Unified/Split visible with Split disabled below 802px, use grouped Dropdown controls at 400px, and let diff cards span their full container at every width.
-- Opt PR file headers into whole-header collapse without intercepting nested actions; give folder rows one whole-row toggle and a passive trailing state caret, preserving shared defaults.
-- Use unmodified CollapsibleSection spacing/carets and row-aligned inset variables, with neutral CountBadge section counts except Trial D's textual progress; keep only shared keyboard focus-visible styling on Tabs.
+- Keep Discussion collapsible and show expandable hidden-bot root context without nesting rails. If Hide bots empties the feed, show the plural hidden count and a Show action that disables filtering; a genuinely empty feed shows only No comments yet.
+- Keep Unified/Split directly visible from 720px of PR pane width; show Unified only below it and never put layout selection in More. Keep grouped collapse/refresh actions at 400px and full-container file cards.
+- Opt PR file headers into whole-header collapse without intercepting actions; use whole-row folder toggles with a passive trailing caret on hover/focus-visible, always visible on touch, preserving agent-session disclosure defaults.
+- In inline previews, contribute PR title/actions through SplitHeaderScope instead of adding a second top-bar row; retain the normal split top bar and pane-owned width rules.
+- Keep running-check tracks on contrasting semantic ink in both motion states; compose View all checks and the successful summary as aligned 32px/44px shared Button rows.
+- Use sidebar CollapsibleSection carets/insets with plain muted right-side progress/totals, not badges; reduce Details section gaps to 20px. Keep shared keyboard focus-visible styling on Tabs.
+- Reserve the measured mobile header/safe-area inset on an opaque page root and reset the consumed inset for content. Keep explicit list Back, circular Details, normal page-gutter content and an always-mounted accessory region to suppress New; use canonical Details/branch drawer groups at 16px gaps with roomy Handle padding.
+- Keep phone Details-to-checks navigation in the same MobileDrawer Root with Back to Details; use native [0, 0.5, 1] snap points and FixedContent fitSnapPoint, not custom drag code. Use touch-size conversation identities and whole-row branch copying with CopyFeedback.
+- Supply explicit Home/Reviews list-return callbacks and use replace-only Changes layout history on phone; preserve desktop and agent-session push defaults.
 - Preserve GitHub Markdown normalization, image handling, thread grouping,
   notification reads, sharing, and existing action confirmations.
 

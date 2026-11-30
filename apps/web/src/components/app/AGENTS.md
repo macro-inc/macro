@@ -19,6 +19,10 @@ Keep `SidePanel.Layout`'s shared dock width unchanged unless a host passes
 The shared floating panel remains 320px with the shared 12px inset; PR-owned
 floating Details uses an anchored popover instead.
 
+## Inline previews
+
+Pass PreviewPanel's onReturnToList capability from the owning list; details use
+that callback instead of interpreting local tab/search history as navigation.
 ## Checks
 
 From `apps/web`:
