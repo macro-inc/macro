@@ -47,6 +47,14 @@ pub(crate) trait ServerAuthorization: Send + Sync {
         state: &str,
     ) -> Result<(MacroUserIdStr<'static>, ServerUrl), rootcause::Report>;
 
+    /// Drop the sign-in `state` started, which the authorization server ended
+    /// without a code. Answers whose sign-in it was and the server's address,
+    /// or `None` for a state that is unknown, already used or expired.
+    async fn abandon(
+        &self,
+        state: &str,
+    ) -> Result<Option<(MacroUserIdStr<'static>, ServerUrl)>, rootcause::Report>;
+
     /// Macro's public OAuth client metadata document, which authorization
     /// servers fetch by the client id URL.
     fn client_metadata(&self) -> serde_json::Value;
@@ -75,6 +83,12 @@ pub trait ServerSignInService: Send + Sync + 'static {
         state: &str,
     ) -> impl Future<Output = Result<SignedIn>> + Send;
 
+    /// End the sign-in `state` started, which the authorization server
+    /// refused, naming what it was for. `None` when the state names no
+    /// sign-in in flight.
+    fn abandon_sign_in(&self, state: &str)
+    -> impl Future<Output = Result<Option<SignedIn>>> + Send;
+
     /// Macro's public OAuth client metadata document.
     fn client_metadata(&self) -> serde_json::Value;
 }
@@ -99,10 +113,9 @@ impl ServerSignIns {
     }
 }
 
-impl ServerSignInService for ServerSignIns {
-    #[tracing::instrument(name = "connectors.complete_sign_in", skip_all, err, fields(connectors = tracing::field::Empty))]
-    async fn complete_sign_in(&self, code: &str, state: &str) -> Result<SignedIn> {
-        let (user, url) = self.authorization.complete(code, state).await?;
+impl ServerSignIns {
+    /// A sign-in to `url` named the way the rules name it.
+    async fn named(&self, user: MacroUserIdStr<'static>, url: ServerUrl) -> Result<SignedIn> {
         let overlays = self.overlays.read().await?;
         let mut keys: Vec<ConnectorKey> = overlays
             .apps_at(&url)
@@ -112,9 +125,27 @@ impl ServerSignInService for ServerSignIns {
         if keys.is_empty() {
             keys.push(ConnectorKey::Server(url));
         }
-        tracing::Span::current().record("connectors", keys.len());
 
         Ok(SignedIn { user, keys })
+    }
+}
+
+impl ServerSignInService for ServerSignIns {
+    #[tracing::instrument(name = "connectors.complete_sign_in", skip_all, err, fields(connectors = tracing::field::Empty))]
+    async fn complete_sign_in(&self, code: &str, state: &str) -> Result<SignedIn> {
+        let (user, url) = self.authorization.complete(code, state).await?;
+        let signed_in = self.named(user, url).await?;
+        tracing::Span::current().record("connectors", signed_in.keys.len());
+
+        Ok(signed_in)
+    }
+
+    #[tracing::instrument(name = "connectors.abandon_sign_in", skip_all, err)]
+    async fn abandon_sign_in(&self, state: &str) -> Result<Option<SignedIn>> {
+        match self.authorization.abandon(state).await? {
+            Some((user, url)) => Ok(Some(self.named(user, url).await?)),
+            None => Ok(None),
+        }
     }
 
     fn client_metadata(&self) -> serde_json::Value {

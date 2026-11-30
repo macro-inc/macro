@@ -29,6 +29,20 @@ impl OAuthClient for FakeOAuth {
             enabled: true,
         })
     }
+
+    async fn abandon_authorization(
+        &self,
+        state: &str,
+    ) -> anyhow::Result<Option<(MacroUserIdStr<'static>, String)>> {
+        Ok((state == "a-state").then(|| {
+            (
+                MacroUserIdStr::parse_from_str("macro|signer@example.com")
+                    .unwrap()
+                    .into_owned(),
+                "https://mcp.example.com/mcp/".to_owned(),
+            )
+        }))
+    }
 }
 
 fn sign_in() -> OAuthSignIn<FakeOAuth> {
@@ -48,6 +62,20 @@ async fn completion_answers_the_signer_and_the_normalized_server() {
         url,
         ServerUrl::parse("https://mcp.example.com/mcp").unwrap()
     );
+}
+
+#[tokio::test]
+async fn an_abandoned_flow_answers_the_signer_and_the_normalized_server() {
+    let abandoned = sign_in().abandon("a-state").await.unwrap();
+    let unknown = sign_in().abandon("forged").await.unwrap();
+
+    let (user, url) = abandoned.unwrap();
+    assert_eq!(user.to_string(), "macro|signer@example.com");
+    assert_eq!(
+        url,
+        ServerUrl::parse("https://mcp.example.com/mcp").unwrap()
+    );
+    assert!(unknown.is_none());
 }
 
 #[tokio::test]

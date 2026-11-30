@@ -27,6 +27,20 @@ impl ServerAuthorization for FakeAuthorization {
         ))
     }
 
+    async fn abandon(
+        &self,
+        state: &str,
+    ) -> Result<Option<(MacroUserIdStr<'static>, ServerUrl)>, rootcause::Report> {
+        Ok((state == "a-state").then(|| {
+            (
+                MacroUserIdStr::parse_from_str("macro|signer@example.com")
+                    .unwrap()
+                    .into_owned(),
+                ServerUrl::parse(self.url).unwrap(),
+            )
+        }))
+    }
+
     fn client_metadata(&self) -> serde_json::Value {
         serde_json::json!({"client_id": "https://macro.test/client"})
     }
@@ -88,4 +102,17 @@ fn the_metadata_document_comes_from_the_client() {
         sign_ins("https://mcp.example.com/mcp").client_metadata()["client_id"],
         "https://macro.test/client"
     );
+}
+
+#[tokio::test]
+async fn an_abandoned_sign_in_is_named_like_a_finished_one() {
+    let sign_ins = sign_ins("https://mcp.atlassian.com/v1/mcp/");
+
+    let abandoned = sign_ins.abandon_sign_in("a-state").await.unwrap().unwrap();
+    let unknown = sign_ins.abandon_sign_in("forged").await.unwrap();
+
+    assert_eq!(abandoned.user().to_string(), "macro|signer@example.com");
+    let apps: Vec<String> = abandoned.keys().iter().map(ToString::to_string).collect();
+    assert_eq!(apps, ["confluence", "jira"]);
+    assert!(unknown.is_none());
 }

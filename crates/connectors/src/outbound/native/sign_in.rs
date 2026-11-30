@@ -47,6 +47,22 @@ impl<O: OAuthClient> ServerAuthorization for OAuthSignIn<O> {
         Ok((record.user_id, url))
     }
 
+    async fn abandon(
+        &self,
+        state: &str,
+    ) -> Result<Option<(MacroUserIdStr<'static>, ServerUrl)>, Report> {
+        let Some((user, url)) = self
+            .oauth
+            .abandon_authorization(state)
+            .await
+            .into_rootcause()?
+        else {
+            return Ok(None);
+        };
+
+        Ok(Some((user, ServerUrl::parse(&url)?)))
+    }
+
     fn client_metadata(&self) -> serde_json::Value {
         self.metadata.clone()
     }

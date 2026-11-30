@@ -7,6 +7,7 @@
 //! the service walks every source in one list (`Arc<dyn Source>`).
 
 use crate::domain::catalog::Overlays;
+use crate::domain::consent::PendingConsent;
 use crate::domain::models::{
     AddedBy, ApiRequest, ApiResponse, ConnectStep, ConnectorId, ConnectorKey, ServerUrl, Surfaces,
     Upstream,
@@ -245,6 +246,23 @@ pub(crate) trait MacroConnectEnabledFlagReader: Send + Sync + 'static {
 pub(crate) trait OverlayCatalog: Send + Sync + 'static {
     /// Every overlaid app with its server.
     fn overlays(&self) -> impl Future<Output = Result<Overlays, rootcause::Report>> + Send;
+}
+
+/// Where Connect consents in flight wait for their callback, by one-time id.
+/// Entries expire on their own after a few minutes.
+///
+/// Object-safe (`#[async_trait]`): [`PendingConsents`] holds it as
+/// `Arc<dyn PendingConsentStore>` so its type names no adapter.
+///
+/// [`PendingConsents`]: crate::domain::consent::PendingConsents
+#[async_trait::async_trait]
+pub(crate) trait PendingConsentStore: Send + Sync {
+    /// Keep `consent` under `id`.
+    async fn save(&self, id: &str, consent: &PendingConsent) -> Result<(), rootcause::Report>;
+
+    /// The consent under `id`, removed in the same step so it is taken at
+    /// most once; `None` once taken or expired.
+    async fn take(&self, id: &str) -> Result<Option<PendingConsent>, rootcause::Report>;
 }
 
 /// Adding servers by URL. Only the native source holds them.

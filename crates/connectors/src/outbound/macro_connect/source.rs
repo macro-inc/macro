@@ -1,6 +1,7 @@
 //! Macro Connect as a [`Source`].
 
 use crate::domain::catalog;
+use crate::domain::consent::PendingConsents;
 use crate::domain::models::{
     ApiRequest, ApiResponse, ConnectStep, ConnectorId, ConnectorKey, Surfaces, Upstream,
 };
@@ -71,19 +72,24 @@ pub(crate) struct ConnectSource {
     /// Revokes a Pipedream grant a completed Connect connection replaced;
     /// `None` where Pipedream is not configured.
     pipedream_grants: Option<Arc<dyn RevokeGrant>>,
+    /// Who started each consent in flight, for the consent callback.
+    consents: PendingConsents,
 }
 
 impl ConnectSource {
-    /// A source over `vendor` and the Connect rows of `repo`.
+    /// A source over `vendor` and the Connect rows of `repo`, remembering
+    /// the consents it starts in `consents`.
     pub(crate) fn new(
         vendor: Arc<dyn ConnectVendor>,
         repo: HostedRepo,
         pipedream_grants: Option<Arc<dyn RevokeGrant>>,
+        consents: PendingConsents,
     ) -> Self {
         Self {
             vendor,
             repo,
             pipedream_grants,
+            consents,
         }
     }
 
@@ -191,7 +197,8 @@ impl Source for ConnectSource {
         self.repo.holders(&catalog::slugs_of(app)).await
     }
 
-    /// Connect's consent page for the app.
+    /// Connect's consent page for the app, which returns the browser to
+    /// the consent callback with a one-time id naming this connect.
     #[tracing::instrument(skip(self, user), fields(key = %key), err)]
     async fn start_connect(
         &self,
@@ -204,9 +211,10 @@ impl Source for ConnectSource {
             .await?
             .ok_or_else(|| refusal(SourceRefusal::Unsupported(key.clone())))?;
 
+        let pending = self.consents.begin(user, app).await?;
         let url = self
             .vendor
-            .connect_url(user, &entry.id, app.as_str())
+            .connect_url(user, &entry.id, app.as_str(), pending.as_str())
             .await?;
         Ok(ConnectStep::OpenUrl(url))
     }

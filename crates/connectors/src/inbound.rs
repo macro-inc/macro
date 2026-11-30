@@ -54,6 +54,90 @@ pub fn each_of(hooks: Vec<ConnectorHook>) -> ConnectorHook {
     })
 }
 
+/// How a user's connect finished.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConnectOutcome {
+    /// The connection is recorded and counts for the user.
+    Connected,
+    /// The flow ended without a usable connection: recording it or the
+    /// exchange failed, or the vendor reported an error.
+    Failed,
+    /// The user or the vendor declined the authorization.
+    Rejected,
+}
+
+/// How a user's connect of an app or server finished, as hosts' result
+/// hooks receive it (e.g. to tell the user's open apps). It never says which
+/// source holds the connection.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ConnectResult {
+    /// Whose connect it was.
+    pub user: MacroUserIdStr<'static>,
+    /// The app or server.
+    pub key: ConnectorKey,
+    /// How it finished.
+    pub outcome: ConnectOutcome,
+    /// A short machine code for a failure or rejection (`access_denied`),
+    /// never vendor text.
+    pub reason: Option<String>,
+}
+
+/// A host's reaction to a [`ConnectResult`]. It runs before the request
+/// answers, so it must be quick or spawn.
+pub type ResultHook =
+    Arc<dyn Fn(ConnectResult) -> Pin<Box<dyn Future<Output = ()> + Send>> + Send + Sync>;
+
+/// The reason code for a connect that did not finish.
+const REASON_ERROR: &str = "error";
+/// The reason code for a declined authorization.
+const REASON_ACCESS_DENIED: &str = "access_denied";
+/// The reason code for a connect the vendor reported done that Macro could
+/// not record.
+const REASON_NOT_RECORDED: &str = "not_recorded";
+/// The longest vendor error code passed on as a reason.
+const MAX_REASON_LEN: usize = 40;
+
+/// Run `hook`, if any, for each of `keys`, all with `outcome` and `reason`.
+async fn report(
+    hook: Option<&ResultHook>,
+    user: &MacroUserIdStr<'static>,
+    keys: &[ConnectorKey],
+    outcome: ConnectOutcome,
+    reason: Option<&str>,
+) {
+    let Some(hook) = hook else {
+        return;
+    };
+    for key in keys {
+        hook(ConnectResult {
+            user: user.clone(),
+            key: key.clone(),
+            outcome,
+            reason: reason.map(str::to_owned),
+        })
+        .await;
+    }
+}
+
+/// How a vendor's error code ends a connect: a declined authorization is
+/// rejected, anything else failed. The code is passed on only when it is a
+/// short `snake_case` word, so no vendor text reaches a hook.
+fn ended_with(code: Option<&str>) -> (ConnectOutcome, &str) {
+    match code {
+        Some("denied" | REASON_ACCESS_DENIED) => (ConnectOutcome::Rejected, REASON_ACCESS_DENIED),
+        Some(code)
+            if !code.is_empty()
+                && code.len() <= MAX_REASON_LEN
+                && code
+                    .bytes()
+                    .all(|byte| byte.is_ascii_lowercase() || byte == b'_') =>
+        {
+            (ConnectOutcome::Failed, code)
+        }
+        _ => (ConnectOutcome::Failed, REASON_ERROR),
+    }
+}
+
 /// Run `hook`, if any, for each of `keys`.
 async fn fire(hook: Option<&ConnectorHook>, user: &MacroUserIdStr<'static>, keys: &[ConnectorKey]) {
     let Some(hook) = hook else {

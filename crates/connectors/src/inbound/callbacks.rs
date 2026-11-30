@@ -4,11 +4,18 @@
 //!
 //! Their paths are registered with third parties, so they never change.
 //! None is authenticated as a user: the OAuth callback trusts only its
-//! one-time state, the consent page records nothing, and the webhook checks
-//! a shared secret.
+//! one-time state, the consent page only its one-time consent id (and then
+//! only to pick which connect to check with Connect), and the webhook checks
+//! a shared secret. The OAuth callback and the consent page record what
+//! they finish and tell the hosts' hooks how it ended.
 
+use crate::domain::consent::{PendingConsent, PendingConsents};
+use crate::domain::models::ConnectorKey;
+use crate::domain::service::ConnectionManagementService;
 use crate::domain::sign_in::ServerSignInService;
-use crate::inbound::{ConnectorHook, fire};
+use crate::inbound::{
+    ConnectOutcome, ConnectorHook, REASON_NOT_RECORDED, ResultHook, ended_with, fire, report,
+};
 use axum::{
     Json, Router,
     extract::{Query, State},
@@ -34,47 +41,141 @@ pub const CONSENT_CALLBACK_PATH: &str = "/pipedream/mcp/connect/callback";
 pub const WEBHOOK_PATH: &str = "/pipedream/mcp/webhook";
 
 /// What the callback routes run on.
-pub struct CallbacksState<G> {
+pub struct CallbacksState<G, S> {
     sign_ins: Arc<G>,
+    connections: Arc<S>,
+    consents: PendingConsents,
     on_connected: Option<ConnectorHook>,
+    on_result: Option<ResultHook>,
 }
 
-impl<G> Clone for CallbacksState<G> {
+impl<G, S> Clone for CallbacksState<G, S> {
     fn clone(&self) -> Self {
         Self {
             sign_ins: self.sign_ins.clone(),
+            connections: self.connections.clone(),
+            consents: self.consents.clone(),
             on_connected: self.on_connected.clone(),
+            on_result: self.on_result.clone(),
         }
     }
 }
 
-impl<G: ServerSignInService> CallbacksState<G> {
-    /// The callbacks over the server sign-ins.
-    pub fn new(sign_ins: G) -> Self {
+impl<G: ServerSignInService, S: ConnectionManagementService> CallbacksState<G, S> {
+    /// The callbacks over the server sign-ins, and the connection services
+    /// that record a Connect consent found in `consents`.
+    pub fn new(sign_ins: G, connections: S, consents: PendingConsents) -> Self {
         Self {
             sign_ins: Arc::new(sign_ins),
+            connections: Arc::new(connections),
+            consents,
             on_connected: None,
+            on_result: None,
         }
     }
 
-    /// Run `hook` for what each finished sign-in connected.
+    /// Run `hook` for what each finished sign-in or consent connected.
     pub fn with_connected_hook(mut self, hook: ConnectorHook) -> Self {
         self.on_connected = Some(hook);
         self
+    }
+
+    /// Tell `hook` how each sign-in or consent that can be traced to its
+    /// user finished: connected, failed or rejected.
+    pub fn with_result_hook(mut self, hook: ResultHook) -> Self {
+        self.on_result = Some(hook);
+        self
+    }
+
+    /// Report a sign-in the authorization server refused with `code`, when
+    /// `csrf_state` still names one in flight. The flow is over either way,
+    /// so its state is dropped.
+    async fn report_refused_sign_in(&self, code: &str, csrf_state: &str) {
+        let signed_in = match self.sign_ins.abandon_sign_in(csrf_state).await {
+            Ok(Some(signed_in)) => signed_in,
+            Ok(None) => return,
+            Err(error) => {
+                tracing::warn!(error = ?error, "could not end a refused MCP server sign-in");
+                return;
+            }
+        };
+        let (outcome, reason) = ended_with(Some(code));
+        report(
+            self.on_result.as_ref(),
+            signed_in.user(),
+            signed_in.keys(),
+            outcome,
+            Some(reason),
+        )
+        .await;
+    }
+
+    /// The consent `pending` names, at most once. A missing, unknown or
+    /// expired id, or a store that cannot be read, names none.
+    async fn take_consent(&self, pending: Option<&str>) -> Option<PendingConsent> {
+        self.consents
+            .take(pending?)
+            .await
+            .inspect_err(
+                |error| tracing::warn!(error = ?error, "could not read a pending Connect consent"),
+            )
+            .ok()
+            .flatten()
+    }
+
+    /// Record the connection Connect says `consent` made. Connect's own API
+    /// is the proof: the service records it only when Connect lists it.
+    async fn record_consent(&self, consent: PendingConsent) -> ConnectOutcome {
+        match self
+            .connections
+            .complete_connect(&consent.user, &consent.app)
+            .await
+        {
+            Ok(connector) => {
+                let keys = std::slice::from_ref(connector.key());
+                fire(self.on_connected.as_ref(), &consent.user, keys).await;
+                report(
+                    self.on_result.as_ref(),
+                    &consent.user,
+                    keys,
+                    ConnectOutcome::Connected,
+                    None,
+                )
+                .await;
+                ConnectOutcome::Connected
+            }
+            Err(error) => {
+                tracing::warn!(
+                    error = ?error,
+                    connector.app = %consent.app,
+                    "could not record a connection Connect reported"
+                );
+                report(
+                    self.on_result.as_ref(),
+                    &consent.user,
+                    &[ConnectorKey::App(consent.app)],
+                    ConnectOutcome::Failed,
+                    Some(REASON_NOT_RECORDED),
+                )
+                .await;
+                ConnectOutcome::Failed
+            }
+        }
     }
 }
 
 /// The OAuth callback, the client metadata document and the Connect consent
 /// page. Mount outside authentication.
-pub fn callbacks_router<G, Global>(state: CallbacksState<G>) -> Router<Global>
+pub fn callbacks_router<G, S, Global>(state: CallbacksState<G, S>) -> Router<Global>
 where
     G: ServerSignInService,
+    S: ConnectionManagementService,
     Global: Send + Sync,
 {
     Router::new()
-        .route(OAUTH_CALLBACK_PATH, get(oauth_callback::<G>))
-        .route(CLIENT_METADATA_PATH, get(client_metadata::<G>))
-        .route(CONSENT_CALLBACK_PATH, get(consent_callback))
+        .route(OAUTH_CALLBACK_PATH, get(oauth_callback::<G, S>))
+        .route(CLIENT_METADATA_PATH, get(client_metadata::<G, S>))
+        .route(CONSENT_CALLBACK_PATH, get(consent_callback::<G, S>))
         .with_state(state)
 }
 
@@ -177,12 +278,30 @@ fn callback_code(params: OAuthCallbackParams) -> Result<(String, String), Callba
 )]
 /// Finish signing in to a server by URL: the authorization server redirects
 /// the browser here with a code or an error.
+///
+/// A finished sign-in is reported connected, and a refusal whose state still
+/// names a sign-in in flight is reported rejected or failed for that user.
+/// A failed exchange is reported to no one: the exchange consumes the state
+/// before it fails, and its error does not say whose sign-in it was.
 #[tracing::instrument(skip_all, err)]
-pub async fn oauth_callback<G: ServerSignInService>(
-    State(state): State<CallbacksState<G>>,
+pub async fn oauth_callback<G, S>(
+    State(state): State<CallbacksState<G, S>>,
     Query(params): Query<OAuthCallbackParams>,
-) -> Result<&'static str, CallbackError> {
-    let (code, csrf_state) = callback_code(params)?;
+) -> Result<&'static str, CallbackError>
+where
+    G: ServerSignInService,
+    S: ConnectionManagementService,
+{
+    let refused = params.error.clone().zip(params.state.clone());
+    let (code, csrf_state) = match callback_code(params) {
+        Ok(redirect) => redirect,
+        Err(error) => {
+            if let Some((code, csrf_state)) = refused {
+                state.report_refused_sign_in(&code, &csrf_state).await;
+            }
+            return Err(error);
+        }
+    };
     let signed_in = state
         .sign_ins
         .complete_sign_in(&code, &csrf_state)
@@ -195,6 +314,14 @@ pub async fn oauth_callback<G: ServerSignInService>(
         state.on_connected.as_ref(),
         signed_in.user(),
         signed_in.keys(),
+    )
+    .await;
+    report(
+        state.on_result.as_ref(),
+        signed_in.user(),
+        signed_in.keys(),
+        ConnectOutcome::Connected,
+        None,
     )
     .await;
 
@@ -211,31 +338,84 @@ pub async fn oauth_callback<G: ServerSignInService>(
     )
 )]
 /// Macro's public OAuth Client ID Metadata Document.
-pub async fn client_metadata<G: ServerSignInService>(
-    State(state): State<CallbacksState<G>>,
-) -> Json<serde_json::Value> {
+pub async fn client_metadata<G, S>(
+    State(state): State<CallbacksState<G, S>>,
+) -> Json<serde_json::Value>
+where
+    G: ServerSignInService,
+    S: ConnectionManagementService,
+{
     Json(state.sign_ins.client_metadata())
 }
 
-/// Query Macro Connect appends to the consent callback.
-#[derive(Debug, Deserialize)]
+/// Query on the consent callback: Macro's own `pending` id (and
+/// `app_slug`), with what Macro Connect appends.
+#[derive(Deserialize)]
 struct ConsentCallbackQuery {
     /// `connected` or `error`.
     status: Option<String>,
+    /// The one-time id naming whose connect this was. Never logged.
+    pending: Option<String>,
+    /// Connect's error code on `error`, e.g. `denied`.
+    reason: Option<String>,
 }
+
+/// The status Connect reports for a consent that made a connection.
+const STATUS_CONNECTED: &str = "connected";
 
 const CONSENT_CONNECTED: &str = "<!doctype html><meta charset=utf-8><title>Connected</title><p>Connected. You can close this window and return to Macro.</p><script>window.close()</script>";
 const CONSENT_FAILED: &str = "<!doctype html><meta charset=utf-8><title>Not connected</title><p>The connection did not finish. Close this window and try again in Macro.</p>";
 
-/// The page Connect sends the browser to after consent. It records nothing:
-/// the app, polling `POST /connectors/{kind}/{id}/complete`, records the
-/// connection once Connect confirms it, so nothing in this unauthenticated
-/// request is trusted.
-#[tracing::instrument(skip_all, fields(status = query.status.as_deref()))]
-async fn consent_callback(Query(query): Query<ConsentCallbackQuery>) -> Html<&'static str> {
-    Html(match query.status.as_deref() {
-        Some("connected") => CONSENT_CONNECTED,
-        _ => CONSENT_FAILED,
+/// The page Connect sends the browser to after consent.
+///
+/// When its `pending` id names a connect in flight (once: the id is taken),
+/// the connect is finished here: on `connected` the connection is recorded,
+/// which Connect's own API must confirm, and the connected hook runs as on
+/// `POST /connectors/{kind}/{id}/complete`; either way the result hook hears
+/// how it ended. Nothing else in this unauthenticated request is trusted.
+/// Without such an id it records nothing and only shows the page.
+#[tracing::instrument(
+    skip_all,
+    fields(status = query.status.as_deref(), outcome = tracing::field::Empty)
+)]
+async fn consent_callback<G, S>(
+    State(state): State<CallbacksState<G, S>>,
+    Query(query): Query<ConsentCallbackQuery>,
+) -> Html<&'static str>
+where
+    G: ServerSignInService,
+    S: ConnectionManagementService,
+{
+    let connected = query.status.as_deref() == Some(STATUS_CONNECTED);
+    let Some(consent) = state.take_consent(query.pending.as_deref()).await else {
+        return consent_page(connected);
+    };
+
+    let outcome = if connected {
+        state.record_consent(consent).await
+    } else {
+        let (outcome, reason) = ended_with(query.reason.as_deref());
+        report(
+            state.on_result.as_ref(),
+            &consent.user,
+            &[ConnectorKey::App(consent.app)],
+            outcome,
+            Some(reason),
+        )
+        .await;
+        outcome
+    };
+    tracing::Span::current().record("outcome", tracing::field::debug(outcome));
+
+    consent_page(outcome == ConnectOutcome::Connected)
+}
+
+/// The page that says whether the consent connected.
+fn consent_page(connected: bool) -> Html<&'static str> {
+    Html(if connected {
+        CONSENT_CONNECTED
+    } else {
+        CONSENT_FAILED
     })
 }
 

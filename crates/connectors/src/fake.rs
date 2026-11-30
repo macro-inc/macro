@@ -9,17 +9,19 @@
 
 use crate::composition::ConnectorCatalog;
 use crate::domain::catalog::Overlays;
+use crate::domain::consent::{PendingConsent, PendingConsents};
 use crate::domain::discovery::Catalog;
 use crate::domain::models::{ApiResponse, ConnectorId, ConnectorKey, ServerUrl, Surfaces};
 use crate::domain::ports::{
-    GrantState, MacroConnectEnabledFlagReader, OverlayCatalog, Source, SourceKind,
+    GrantState, MacroConnectEnabledFlagReader, OverlayCatalog, PendingConsentStore, Source,
+    SourceKind,
 };
 use crate::domain::service::Connectors;
 use crate::outbound::app_directory::NoAppDirectory;
 use macro_user_id::user_id::MacroUserIdStr;
 use source::{FakeRow, FakeSource, FakeStore, SharedStore, lock};
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 pub use source::{ApiCall, Responder};
 
@@ -382,5 +384,33 @@ pub(crate) struct FakeOverlays(pub(crate) Overlays);
 impl OverlayCatalog for FakeOverlays {
     async fn overlays(&self) -> Result<Overlays, rootcause::Report> {
         Ok(self.0.clone())
+    }
+}
+
+/// Connect consents in flight, kept in memory and never expiring.
+pub fn pending_consents() -> PendingConsents {
+    PendingConsents::new(Arc::new(MemoryConsentStore::default()))
+}
+
+/// [`PendingConsentStore`] in memory.
+#[derive(Default)]
+pub(crate) struct MemoryConsentStore(Mutex<HashMap<String, PendingConsent>>);
+
+#[async_trait::async_trait]
+impl PendingConsentStore for MemoryConsentStore {
+    async fn save(&self, id: &str, consent: &PendingConsent) -> Result<(), rootcause::Report> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(id.to_owned(), consent.clone());
+        Ok(())
+    }
+
+    async fn take(&self, id: &str) -> Result<Option<PendingConsent>, rootcause::Report> {
+        Ok(self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(id))
     }
 }
