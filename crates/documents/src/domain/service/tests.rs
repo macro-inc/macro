@@ -16,6 +16,7 @@ use crate::domain::ports::{DocumentContentEventService, MockDocumentRepo};
 
 use super::*;
 
+mod artifacts;
 mod sync_content;
 mod upload_ready;
 
