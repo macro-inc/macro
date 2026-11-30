@@ -53,6 +53,12 @@ export type SyncFallback =
   | { fallback: 'defect' };
 
 /**
+ * Why the leader pages instead of streaming: the streamed sync flag is off,
+ * or the streamed sync handed over (`SyncFallback`).
+ */
+export type PagedSyncReason = { fallback: 'flag_off' } | SyncFallback;
+
+/**
  * A host that cannot stream, or a server that refuses this client's stream,
  * leaves it unable to stream however often it asks: the paged backfill takes
  * over instead of retrying. Network errors, 5xx, 401, 408 and a busy server
