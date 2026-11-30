@@ -6,6 +6,7 @@ import {
 import type { PolymorphicProps } from '@kobalte/core/polymorphic';
 import {
   type ComponentProps,
+  createMemo,
   For,
   type JSX,
   Show,
@@ -240,7 +241,10 @@ export function Button<T extends ValidComponent = 'button'>(
   ]);
   const variant = () => local.variant ?? 'primary';
   const size = () => local.size ?? 'md';
-  const unavailable = () => !!(local.disabled || local.loading);
+  // Memoized under the component: activation handlers read it outside any
+  // root, where a derived prop getter (Kobalte triggers pass one) would
+  // create a computation that is never disposed.
+  const unavailable = createMemo(() => !!(local.disabled || local.loading));
   const activation = createButtonActivation(unavailable, local);
   const tabIndexProps = () => {
     if (unavailable()) return { tabIndex: -1 };
