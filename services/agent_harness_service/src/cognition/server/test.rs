@@ -15,11 +15,12 @@ use serde_json::Value;
 use std::sync::Arc;
 use tower::ServiceExt as _;
 
+/// ClickUp is imported through its REST API, so a Pipedream ClickUp
+/// connection (which provides it) offers Import.
 #[tokio::test]
-async fn connected_clickup_reports_import_available_through_mcp() {
+async fn connected_clickup_reports_import_available_through_its_api() {
     let owner = MacroUserIdStr::try_from_email("owner@example.com").unwrap();
     let (connectors, catalog) = FakeConnectors::new()
-        .with_overlay("clickup", "https://mcp.clickup.com/mcp")
         .with_connection(&owner, FakeConnection::app("clickup").named("ClickUp"))
         .build_with_empty_catalog();
     let auth = MacroAuthorizationServiceImpl::new(
@@ -55,6 +56,6 @@ async fn connected_clickup_reports_import_available_through_mcp() {
     let clickup = rows.iter().find(|row| row["key"] == "app/clickup").unwrap();
     assert_eq!(clickup["status"], "connected");
     assert_eq!(clickup["mcp"], true);
-    assert_eq!(clickup["api"], false);
+    assert_eq!(clickup["api"], true);
     assert_eq!(clickup["importAvailable"], true);
 }
