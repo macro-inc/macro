@@ -426,6 +426,15 @@ fn a_sync_page_waits_for_the_next_flush_and_a_power_loss_rewinds_its_lane_with_i
     assert_eq!(flushes.load(Ordering::SeqCst), opened + 1);
     sync_page(&mut storage, "Document:2", "page-2");
     assert_eq!(flushes.load(Ordering::SeqCst), opened + 1);
+    assert_eq!(
+        sync_state(&storage, &["Document:1", "Document:2"]),
+        (
+            vec!["page-2".to_owned()],
+            vec!["Document:1".to_owned(), "Document:2".to_owned()],
+            vec![true, true]
+        ),
+        "page 2 landed before the power went"
+    );
 
     // The power goes: the lane is back at page 1 with page 1's records and
     // members, and page 2 is gone whole, so the sync resumes at page 2.
@@ -450,9 +459,21 @@ fn a_failed_flush_after_a_sync_page_resets_and_a_power_loss_keeps_its_lane_with_
     sync_page(&mut storage, "Document:1", "page-1");
     block_on(storage.enqueue_mutation(queued("Before"))).unwrap();
     sync_page(&mut storage, "Document:2", "page-2");
+    assert_eq!(
+        sync_state(&storage, &["Document:1", "Document:2"]),
+        (
+            vec!["page-2".to_owned()],
+            vec!["Document:1".to_owned(), "Document:2".to_owned()],
+            vec![true, true]
+        ),
+        "page 2 landed before the flush failed"
+    );
 
-    // The next durable write's flush fails: its outcome is uncertain, and
-    // the storage latches the reset, refusing sync reads and writes too.
+    // The next flush fails, here the one a durable write makes before it
+    // answers: its outcome is uncertain, and the storage latches the reset,
+    // refusing sync reads and writes too. (The worker's deferred flush, which
+    // only the browser's OPFS session makes, latches through the same
+    // `latch_result`.)
     storage.set_wal_flush(Arc::new(|| Err(())));
     let error = block_on(storage.enqueue_mutation(queued("Queued"))).unwrap_err();
     assert!(matches!(
