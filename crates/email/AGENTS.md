@@ -386,6 +386,10 @@ tools — hexagonal, heavily feature-gated.
   Synced Macro drafts in junk/trash must not advance All Mail timestamps.
   Filtered and unfiltered All Mail share the dynamic builder and its per-inbox
   ordered, limited scans; do not add a separate whole-mailbox sort.
+- A preview read with a CRM scope tag (`crm_scope`) matches only the scope's
+  records: `get_email_thread_previews_impl` ANDs the scope's any-direction tree
+  into the query (`item_filters::ast::email::require_crm_scope`) whatever tree
+  came with the tag. Keep that step ahead of every use of the tag.
 - A CRM record's Team view (team-scoped All Mail with one OR-tree of addresses)
   reads through `TeamRead` (`dynamic/query/team_scope.rs`): threads stream in
   page order from the record's address superset or from each contributing
