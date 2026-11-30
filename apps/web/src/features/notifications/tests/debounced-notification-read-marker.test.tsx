@@ -224,4 +224,23 @@ describe('read markers in a pane an agent opened', () => {
 
     expect(mocks.markThread).toHaveBeenCalledOnce();
   });
+
+  it('keep the read-on-open choice the thread opened with', () => {
+    const arrivals = createAgentArrivals();
+    const view = render(() =>
+      inAgentPane(arrivals, () => (
+        <EmailReadMarker
+          notificationSource={source}
+          threadId="thread"
+          debounceTime={0}
+        />
+      ))
+    );
+    dispose = view.unmount;
+    mocks.markReadOnOpen = false;
+
+    arrivals.release('pane-1' as PaneId);
+
+    expect(mocks.markThread).toHaveBeenCalledOnce();
+  });
 });
