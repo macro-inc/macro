@@ -28,6 +28,8 @@ const mocks = vi.hoisted(() => ({
   accountId: (() => 'owner') as Accessor<string>,
   authenticated: (() => true) as Accessor<boolean>,
   fullText: vi.fn(),
+  categoryFullText: vi.fn(),
+  typedSearch: true,
   fullTextItems: [] as EntityData[],
   fullTextData: (() => []) as Accessor<EntityData[]>,
   fullTextLoading: (() => false) as Accessor<boolean>,
@@ -61,6 +63,9 @@ vi.mock('@app/lib/analytics/posthog', () => ({
 }));
 vi.mock('../../universal-input/use-universal-input', () => ({
   useUniversalInputEnabled: () => () => false,
+}));
+vi.mock('./use-typed-search', () => ({
+  useTypedSearch: () => () => mocks.typedSearch,
 }));
 vi.mock('@app/features/crm/record-adapter', () => ({
   useCrmContactDiscovery: vi.fn(),
@@ -204,21 +209,32 @@ vi.mock('../queries/entity-search', () => ({
     },
   }),
 }));
-vi.mock('../queries/mobile-full-text-search', () => ({
-  createMobileFullTextSearch: (...args: unknown[]) => {
-    mocks.fullText(...args);
-    return {
-      data: () => mocks.fullTextData(),
-      isLoading: () => mocks.fullTextLoading(),
-      isSettling: () => mocks.fullTextSettling(),
-      error: () => mocks.fullTextError(),
-      hasNextPage: () => mocks.hasMore,
-      isFetchingNextPage: () => mocks.loadingMore,
-      fetchNextPage: mocks.fetchNextPage,
-    };
-  },
-}));
+vi.mock('../queries/mobile-full-text-search', () => {
+  const results = () => ({
+    data: () => mocks.fullTextData(),
+    isLoading: () => mocks.fullTextLoading(),
+    isSettling: () => mocks.fullTextSettling(),
+    error: () => mocks.fullTextError(),
+    hasNextPage: () => mocks.hasMore,
+    isFetchingNextPage: () => mocks.loadingMore,
+    fetchNextPage: mocks.fetchNextPage,
+  });
+  return {
+    createMobileFullTextSearch: (...args: unknown[]) => {
+      mocks.fullText(...args);
+      return results();
+    },
+    createMobileCategoryFullTextSearch: (
+      text: () => string,
+      category: () => string
+    ) => {
+      mocks.categoryFullText({ text: text(), category: category() });
+      return results();
+    },
+  };
+});
 beforeEach(() => {
+  mocks.typedSearch = true;
   mocks.accountId = () => 'owner';
   mocks.authenticated = () => true;
   const [active, setActive] = createSignal(true);
@@ -1036,6 +1052,37 @@ it('narrows name results with type: and lists other operators as full text', () 
   SearchState.setQuery('assignee:me teo');
   expect(mocks.fullText).toHaveBeenCalled();
   expect(screen.queryByText(/Search full text for/)).toBeNull();
+});
+
+it('picks a category with its pills and searches the words as typed without typed search', () => {
+  mocks.typedSearch = false;
+  render(() => <MobileSearchResults />);
+  expect(screen.getByLabelText('Search filters')).toBeTruthy();
+  expect(screen.queryByLabelText('Search with')).toBeNull();
+
+  SearchState.setQuery('type:task teo');
+  expect(mocks.entitySearch.at(-1)).toEqual({
+    query: 'type:task teo',
+    category: 'all',
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Tasks' }));
+  expect(mocks.entitySearch.at(-1)).toEqual({
+    query: 'type:task teo',
+    category: 'tasks',
+  });
+
+  fireEvent.click(screen.getByText(/Search full text for/));
+  expect(mocks.categoryFullText).toHaveBeenCalledWith({
+    text: 'type:task teo',
+    category: 'tasks',
+  });
+  expect(mocks.fullText).not.toHaveBeenCalled();
+});
+
+it('offers operator starters, not category pills, with typed search', () => {
+  render(() => <MobileSearchResults />);
+  expect(screen.getByLabelText('Search with')).toBeTruthy();
+  expect(screen.queryByLabelText('Search filters')).toBeNull();
 });
 
 it('loads another name page near the end without a persistent paging bar', async () => {

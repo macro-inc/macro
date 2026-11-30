@@ -20,10 +20,11 @@ import { lazyNamed } from '@core/util/lazyNamed';
 import InfoIcon from '@icon/system/regular/info.svg';
 import XIcon from '@icon/system/regular/x.svg';
 import { createElementSize } from '@solid-primitives/resize-observer';
-import { CommandMenuSearchInput } from '@ui';
+import { CommandMenuSearchInput, cn } from '@ui';
 import { createEffect, createSignal, on, Show, Suspense } from 'solid-js';
 import { useUniversalInputEnabled } from '../../universal-input/use-universal-input';
 import { SearchState } from './mobileSearchState';
+import { useTypedSearch } from './use-typed-search';
 
 /** The field's text with the operators the search reads marked, to draw. */
 function operatorParts(
@@ -60,6 +61,7 @@ export function MobileSearchInput() {
   const [shown, setShown] = createSignal(SearchState.query());
   const [tipsOpen, setTipsOpen] = createSignal(false);
   createEffect(on(SearchState.query, setShown));
+  const typedSearch = useTypedSearch();
 
   const foregroundView = useForegroundMobileView();
   const navigate = useMobileNavNavigate();
@@ -132,12 +134,14 @@ export function MobileSearchInput() {
       >
         {/* Operators (`type:task`) are drawn as tokens behind the text. */}
         <div class="relative flex min-w-0 flex-1">
-          <SearchOperatorOverlay
-            multiline
-            parts={operatorParts(shown(), SearchState.session().bindings())}
-            input={() => inputRef}
-            class="py-1.5 text-base text-ink"
-          />
+          <Show when={typedSearch()}>
+            <SearchOperatorOverlay
+              multiline
+              parts={operatorParts(shown(), SearchState.session().bindings())}
+              input={() => inputRef}
+              class="py-1.5 text-base text-ink"
+            />
+          </Show>
           <CommandMenuSearchInput
             as="textarea"
             ref={inputRef}
@@ -150,7 +154,10 @@ export function MobileSearchInput() {
             readOnly={sending()}
             aria-busy={sending()}
             enterkeyhint="enter"
-            class="min-h-9 max-h-32 py-1.5 text-base text-transparent caret-ink"
+            class={cn(
+              'min-h-9 max-h-32 py-1.5 text-base',
+              typedSearch() ? 'text-transparent caret-ink' : 'text-ink'
+            )}
             placeholder={t('commandMenu.mobileSearchPlaceholder')}
             value={SearchState.query()}
             // Blurring never ends the session — the keyboard drops but search
@@ -165,7 +172,7 @@ export function MobileSearchInput() {
           />
         </div>
         {/* The empty field offers its tips beside the X, as Mail's does. */}
-        <Show when={!shown().trim()}>
+        <Show when={typedSearch() && !shown().trim()}>
           <button
             type="button"
             class="flex size-9 shrink-0 items-center justify-center rounded-full text-ink-muted"

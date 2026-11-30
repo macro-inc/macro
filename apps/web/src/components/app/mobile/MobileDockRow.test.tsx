@@ -33,6 +33,9 @@ vi.mock('@core/context/user', () => ({
 vi.mock('@app/features/universal-input/use-universal-input', () => ({
   useUniversalInputEnabled: () => () => false,
 }));
+vi.mock('@app/features/command/mobile/use-typed-search', () => ({
+  useTypedSearch: () => () => true,
+}));
 vi.mock('@core/constant/SettingsState', () => ({
   useSettingsState: () => ({ settingsOpen: () => false, toggleSettings }),
 }));
