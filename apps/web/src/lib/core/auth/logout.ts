@@ -22,6 +22,7 @@ import {
   settledSendAttempt,
 } from '@queries/email/send-queue';
 import { resetGraphqlSoupDoneSession } from '@queries/soup/graphql/done-session';
+import { clearSyncDebug } from '@queries/soup/sync/sync-debug';
 import { clearDocumentQueryCache } from '@queries/storage/document-cache';
 import { clearOfflineDocumentContexts } from '@queries/storage/documentLoad/offline-context-runtime';
 import { authServiceClient } from '@service-auth/client';
@@ -60,6 +61,7 @@ export function clearLocalAuthSession(
   return clearRegisteredCaches(async (clearCaches) => {
     const diagnosticsCleared = clearNativeDiagnostics();
     clearPipedreamCallbacks();
+    clearSyncDebug();
     document.cookie =
       'login=false; expires=Thu, 01 Jan 1970 00:00:00 UTC; max-age=0; path=/; SameSite=Lax';
     setEmailOutboxSession(undefined);

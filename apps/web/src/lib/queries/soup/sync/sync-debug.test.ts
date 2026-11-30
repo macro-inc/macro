@@ -1,10 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  clearSyncDebug,
+  recordSyncDebug,
+  recordSyncDebugRun,
   reduceSyncDebug,
+  SYNC_DEBUG_SESSIONS,
   SYNC_DEBUG_STREAMS,
   type SyncDebugEvent,
   type SyncDebugState,
+  syncDebug,
 } from './sync-debug';
+import { readSyncDebugHistory } from './sync-debug-history';
 
 /** The state after `events`, each at its time. */
 function replay(
@@ -17,10 +23,15 @@ function replay(
   );
 }
 
+const iso = (at: number) => new Date(at).toISOString();
+
 const started: (readonly [SyncDebugEvent, number])[] = [
   [{ type: 'run', run: 1, streamed: true, calendar: true }, 1_000],
   [{ type: 'session', session: 's1' }, 1_000],
-  [{ type: 'pass_start', session: 's1', pass: 'first' }, 1_000],
+  [
+    { type: 'pass_start', session: 's1', pass: 'first', startedAt: iso(900) },
+    1_000,
+  ],
 ];
 
 describe('reduceSyncDebug', () => {
@@ -90,7 +101,8 @@ describe('reduceSyncDebug', () => {
 
     const pass = state?.passes.first;
     expect(pass?.streams).toBe(2);
-    expect(pass?.planKnown).toBe(false);
+    // The pass's own start, which its streams send as `completedSince`.
+    expect(pass?.startedAt).toBe(900);
     expect(pass?.lanes).toEqual([
       {
         id: 'tasks',
@@ -177,7 +189,6 @@ describe('reduceSyncDebug', () => {
       ['tasks', 'done', 0],
       ['email-shared', 'skipped', 3],
     ]);
-    expect(state?.passes.first?.planKnown).toBe(true);
   });
 
   it('completes a pass, and reports all synced once the second pass completes', () => {
@@ -246,7 +257,15 @@ describe('reduceSyncDebug', () => {
 
     const allSynced = replay(
       [
-        [{ type: 'pass_start', session: 's1', pass: 'second' }, 4_000],
+        [
+          {
+            type: 'pass_start',
+            session: 's1',
+            pass: 'second',
+            startedAt: iso(3_900),
+          },
+          4_000,
+        ],
         [
           {
             type: 'pass_end',
@@ -260,7 +279,7 @@ describe('reduceSyncDebug', () => {
       firstDone
     );
 
-    expect(allSynced?.passes.second?.startedAt).toBe(4_000);
+    expect(allSynced?.passes.second?.startedAt).toBe(3_900);
     expect(allSynced?.syncedAt).toBe(9_000);
   });
 
@@ -294,11 +313,19 @@ describe('reduceSyncDebug', () => {
       ],
       [{ type: 'wait', session: 's1', wait: 'resume', ms: 60_000 }, 3_000],
       [{ type: 'resumed', session: 's1', by: 'online' }, 10_000],
-      [{ type: 'pass_start', session: 's1', pass: 'first' }, 10_000],
+      [
+        {
+          type: 'pass_start',
+          session: 's1',
+          pass: 'first',
+          startedAt: iso(900),
+        },
+        10_000,
+      ],
     ]);
 
     expect(state?.passes.first?.ended).toBeUndefined();
-    expect(state?.passes.first?.startedAt).toBe(1_000);
+    expect(state?.passes.first?.startedAt).toBe(900);
     expect(state?.passes.first?.lanes.map((lane) => lane.id)).toEqual([
       'tasks',
     ]);
@@ -408,6 +435,7 @@ describe('reduceSyncDebug', () => {
       resumes: 0,
       passes: {},
       streams: [],
+      earlier: [],
       paged: { startedAt: 3_000 },
       activity: undefined,
     });
@@ -440,5 +468,128 @@ describe('reduceSyncDebug', () => {
     expect(state?.streams[0]?.index).toBe(10);
     expect(state?.streams[49]?.index).toBe(59);
     expect(state?.streams[0]?.durationMs).toBe(1_010);
+  });
+});
+
+describe('stored history', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    clearSyncDebug();
+  });
+
+  const streamEnd = (session: string, index: number): SyncDebugEvent => ({
+    type: 'stream_end',
+    session,
+    pass: 'first',
+    index,
+    startedAt: 1_000,
+    outcome: { ok: false, failure: { kind: 'stalled' } },
+  });
+
+  it('survives a reload, numbering sessions on and keeping the last streams', async () => {
+    const run = recordSyncDebugRun('user-1', true, true);
+    recordSyncDebug({ type: 'session', session: 's1' });
+    recordSyncDebug({
+      type: 'pass_start',
+      session: 's1',
+      pass: 'first',
+      startedAt: iso(1_000),
+    });
+    for (let index = 0; index < 60; index += 1)
+      recordSyncDebug(streamEnd('s1', index));
+    recordSyncDebug({ type: 'interrupted', run });
+
+    const stored = readSyncDebugHistory('user-1');
+    expect(stored?.streams).toHaveLength(SYNC_DEBUG_STREAMS);
+    expect(stored?.streams[0]).toMatchObject({ session: 1, index: 10 });
+    expect(stored?.sessions).toEqual([
+      {
+        number: 1,
+        startedAt: expect.any(Number),
+        mode: 'streamed',
+        calendar: true,
+        session: 's1',
+        passes: { first: { startedAt: 1_000 } },
+        interruptedAt: expect.any(Number),
+      },
+    ]);
+
+    // A reloaded page starts with nothing in memory.
+    vi.resetModules();
+    const reloaded = await import('./sync-debug');
+    expect(reloaded.syncDebug()).toBeUndefined();
+    expect(reloaded.recordSyncDebugRun('user-1', true, true)).toBe(2);
+    expect(reloaded.syncDebug()?.earlier.map((s) => s.number)).toEqual([1]);
+    expect(reloaded.syncDebug()?.streams).toHaveLength(SYNC_DEBUG_STREAMS);
+
+    reloaded.recordSyncDebug({ type: 'session', session: 's2' });
+    reloaded.recordSyncDebug(streamEnd('s2', 0));
+    const streams = reloaded.syncDebug()?.streams ?? [];
+    expect(streams.at(-1)).toMatchObject({ session: 2, index: 0 });
+    expect(streams[0]).toMatchObject({ session: 1, index: 11 });
+    expect(
+      readSyncDebugHistory('user-1')?.sessions.map((s) => s.number)
+    ).toEqual([1, 2]);
+  });
+
+  it(`keeps the last ${SYNC_DEBUG_SESSIONS} sessions`, () => {
+    for (let index = 0; index < 25; index += 1)
+      recordSyncDebugRun('user-1', false, false);
+
+    expect(
+      readSyncDebugHistory('user-1')?.sessions.map((s) => s.number)
+    ).toEqual(Array.from({ length: 20 }, (_, index) => index + 6));
+  });
+
+  it('keeps one user’s history, and none after sign-out', () => {
+    recordSyncDebugRun('user-1', true, true);
+    expect(readSyncDebugHistory('user-2')).toBeUndefined();
+
+    expect(recordSyncDebugRun('user-2', true, true)).toBe(1);
+    expect(syncDebug()?.earlier).toEqual([]);
+    expect(readSyncDebugHistory('user-1')).toBeUndefined();
+
+    clearSyncDebug();
+    expect(syncDebug()).toBeUndefined();
+    expect(readSyncDebugHistory('user-2')).toBeUndefined();
+    // What the stopping sync records afterwards is dropped, not stored.
+    recordSyncDebug({ type: 'interrupted', run: 1 });
+    expect(syncDebug()).toBeUndefined();
+    expect(readSyncDebugHistory('user-2')).toBeUndefined();
+  });
+
+  it('records without browser storage', () => {
+    const fail = () => {
+      throw new Error('storage unavailable');
+    };
+    const getItem = vi.spyOn(Storage.prototype, 'getItem');
+    const setItem = vi.spyOn(Storage.prototype, 'setItem');
+    getItem.mockImplementation(fail);
+    setItem.mockImplementation(fail);
+    try {
+      expect(recordSyncDebugRun('user-1', true, true)).toBe(1);
+      recordSyncDebug({ type: 'session', session: 's1' });
+      recordSyncDebug(streamEnd('s1', 0));
+      expect(syncDebug()?.streams).toHaveLength(1);
+      // The next session in this page is still numbered on.
+      expect(recordSyncDebugRun('user-1', true, true)).toBe(2);
+    } finally {
+      getItem.mockRestore();
+      setItem.mockRestore();
+    }
+  });
+
+  it('ignores a stored history it cannot read', () => {
+    localStorage.setItem(
+      'macro:cache-sync-debug',
+      JSON.stringify({
+        version: 1,
+        user: 'user-1',
+        sessions: [{ number: 'one' }],
+        streams: [],
+      })
+    );
+    expect(readSyncDebugHistory('user-1')).toBeUndefined();
+    expect(recordSyncDebugRun('user-1', true, true)).toBe(1);
   });
 });

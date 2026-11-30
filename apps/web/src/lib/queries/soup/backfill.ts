@@ -1178,6 +1178,7 @@ export function runCacheSync(
 ): Effect.Effect<void> {
   return Effect.suspend(() => {
     const run = recordSyncDebugRun(
+      userId,
       streamed !== undefined,
       streamed?.calendar ?? false
     );
