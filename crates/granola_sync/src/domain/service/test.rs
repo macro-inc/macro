@@ -235,6 +235,11 @@ impl SyncRepository for FakeRepo {
                 backfill.attempts = 0;
                 backfill.handled.clear();
             }
+            BackfillStep::RestartListing => {
+                backfill.cursor = None;
+                backfill.attempts = 0;
+                backfill.handled.clear();
+            }
             BackfillStep::Done { .. } | BackfillStep::GaveUp(_) => {
                 backfill.done = true;
                 backfill.attempts = 0;
@@ -928,6 +933,36 @@ async fn a_repeated_listing_cursor_fails_the_page_then_gives_up() {
         vec![BackfillStep::GaveUp(GiveUpReason::RepeatedCursor)]
     );
 }
+
+#[tokio::test]
+async fn a_saved_cursor_that_keeps_failing_restarts_the_backfill() {
+    let mut responses = vec![
+        (
+            400,
+            json!({"code": "VALIDATION_ERROR", "details": [{"field": "cursor", "issue": "Invalid cursor"}]})
+        );
+        BACKFILL_PAGE_ATTEMPTS as usize
+    ];
+    responses.push(page(&[], None));
+    let (granola, _, service) = scripted(responses);
+    service.repo.backfill.lock().unwrap().cursor = Some("expired".into());
+
+    for _ in 0..=BACKFILL_PAGE_ATTEMPTS {
+        assert!(service.backfill().await.unwrap());
+    }
+
+    assert!(service.repo.backfill.lock().unwrap().done);
+    assert!(!service.backfill().await.unwrap());
+    let calls = granola.api_calls();
+    assert!(
+        calls[..BACKFILL_PAGE_ATTEMPTS as usize]
+            .iter()
+            .all(|call| call.url.ends_with("&cursor=expired"))
+    );
+    assert!(calls.last().unwrap().url.ends_with("/notes?page_size=10"));
+}
+
+mod telemetry;
 
 fn next(cursor: &str, skipped: Vec<SkippedNote>) -> BackfillStep {
     BackfillStep::Next {

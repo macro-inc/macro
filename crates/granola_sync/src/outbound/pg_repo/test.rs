@@ -346,7 +346,18 @@ async fn backfill_pages_are_leased_resumed_and_restarted_on_connect(pool: PgPool
     assert_eq!(retry.cursor.as_deref(), Some("page-2"));
     assert_eq!(retry.attempts, 2);
 
-    repo.finish_backfill(&retry, BackfillStep::Done { skipped: vec![] })
+    repo.mark_backfilled(&retry, &NoteId("not_aaaaaaaaaaaaaa".into()))
+        .await
+        .unwrap();
+    repo.finish_backfill(&retry, BackfillStep::RestartListing)
+        .await
+        .unwrap();
+    let from_start = repo.claim_backfill().await.unwrap().unwrap();
+    assert_eq!(from_start.cursor, None);
+    assert_eq!(from_start.attempts, 1);
+    assert!(from_start.handled.is_empty());
+
+    repo.finish_backfill(&from_start, BackfillStep::Done { skipped: vec![] })
         .await
         .unwrap();
     assert!(repo.claim_backfill().await.unwrap().is_none());

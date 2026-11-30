@@ -316,6 +316,9 @@ impl SyncRepository for PgSyncRepository {
                 finished.page_over = true;
                 finished.skipped = skipped;
             }
+            BackfillStep::RestartListing => {
+                finished.page_over = true;
+            }
             BackfillStep::Done { skipped } => {
                 finished.done = true;
                 finished.page_over = true;
@@ -347,7 +350,7 @@ impl SyncRepository for PgSyncRepository {
         }
         sqlx::query!(
             r#"UPDATE granola_sync_connections SET
-                backfill_cursor = COALESCE($3, backfill_cursor),
+                backfill_cursor = CASE WHEN $7 AND NOT $4 THEN $3 ELSE backfill_cursor END,
                 backfill_completed_at = CASE WHEN $4 THEN now() ELSE NULL END,
                 backfill_attempts = CASE WHEN $6 THEN backfill_attempts - 1
                     WHEN $5::double precision IS NULL THEN 0 ELSE backfill_attempts END,

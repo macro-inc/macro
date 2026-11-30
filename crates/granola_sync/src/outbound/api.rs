@@ -227,7 +227,12 @@ impl<S: ApiConnectionsService> Granola for GranolaApi<S> {
                 path.push('?');
                 path.push_str(&query);
             }
-            let Some(page) = self.request(&handle, Method::GET, &path, None).await? else {
+            let response = self.send(&handle, Method::GET, &path, None).await?;
+            // Workspace admins can disable transcript access independently of notes.
+            if cursor.is_none() && response.status == 403 && response.body["code"] == "FORBIDDEN" {
+                break;
+            }
+            let Some(page) = checked(response)? else {
                 if cursor.is_some() {
                     return Err(rootcause::report!(
                         "Granola transcript disappeared during pagination"

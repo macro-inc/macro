@@ -205,6 +205,20 @@ async fn failed_later_pages_never_commit_partial_transcripts() {
 }
 
 #[tokio::test]
+async fn disabled_transcript_access_still_imports_a_meeting() {
+    let (_, adapter) = adapter(vec![
+        (200, meeting_json()),
+        (403, json!({"code": "FORBIDDEN"})),
+    ]);
+    let meeting = adapter
+        .meeting(&connection(), &NoteId("not_123456789abcde".into()))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(meeting.transcript.is_none());
+}
+
+#[tokio::test]
 async fn absent_transcript_still_imports_a_meeting() {
     let (_, adapter) = adapter(vec![(200, meeting_json()), (404, Value::Null)]);
     let meeting = adapter

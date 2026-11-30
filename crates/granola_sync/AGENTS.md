@@ -34,7 +34,9 @@ its outcome; notes it did not reach fail that attempt. A failed page retries
 from its saved cursor with backoff; after `BACKFILL_PAGE_ATTEMPTS` the notes
 that still fail are skipped so history is not blocked, each logged and kept
 by ID and `SkipReason` in `backfill_skipped` (the newest 1000). A listing that keeps repeating
-its cursor ends the backfill (`backfill_gave_up`). A 429 (`RateLimited`) is not a failure: the page stops, waits for
+its cursor ends the backfill (`backfill_gave_up`). A saved cursor whose listing
+keeps failing restarts from the first page after the last attempt. A 429
+(`RateLimited`) is not a failure: the page stops, waits for
 Granola's `Retry-After` (a minute without one) and keeps its attempt; a
 deferred page keeps it too. Restarting sync (a connect) starts the backfill over.
 
@@ -75,6 +77,7 @@ deferred page keeps it too. Restarting sync (a connect) starts the backfill over
   at 500 ms (two or more requests each).
 - History depth is unbounded: a workspace-scope key backfills every note the
   workspace shares with it. Keep `enable-granola-backfill` targeted.
+- When workspace admins disable API transcript access, imports still include the note summary.
 - An imported call starts at its first transcript segment, else its calendar
   event's scheduled start, else the note's creation time.
 - Sync is off for users on Macro Connect: Connect holds Granola as MCP only, so

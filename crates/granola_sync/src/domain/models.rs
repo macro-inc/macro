@@ -175,6 +175,8 @@ pub enum BackfillStep {
     Done { skipped: Vec<SkippedNote> },
     /// The backfill cannot continue; stop it for good.
     GaveUp(GiveUpReason),
+    /// The saved cursor no longer works; start a new listing.
+    RestartListing,
     /// The page failed; retry it after a backoff from its saved cursor.
     Retry,
     /// Granola rate-limited the page; retry it after this wait without

@@ -25,6 +25,16 @@ const BACKFILL_NOTE_PACING: std::time::Duration = std::time::Duration::from_mill
 /// a page always records its outcome and its attempt.
 pub(crate) const BACKFILL_PAGE_BUDGET: std::time::Duration = std::time::Duration::from_secs(120);
 
+fn listing_failure_step(job: &BackfillJob) -> BackfillStep {
+    tracing::Span::current().record("otel.status_code", "ERROR");
+    if job.cursor.is_some() && job.attempts >= BACKFILL_PAGE_ATTEMPTS {
+        tracing::warn!("Granola's saved cursor kept failing; restarting the listing");
+        BackfillStep::RestartListing
+    } else {
+        BackfillStep::Retry
+    }
+}
+
 fn rate_limited(error: &rootcause::Report) -> bool {
     error.downcast_current_context::<RateLimited>().is_some()
 }
@@ -202,8 +212,9 @@ impl<R: SyncRepository, G: Granola, A: Accounts, V: DeliveryVerifier> Service<R,
     /// Import one listed page and decide where the backfill goes next.
     /// Notes are fetched with the same adapter and mapper as webhook
     /// deliveries, so both paths import a note identically. Each note is
-    /// imported as soon as it is fetched; a retried page imports them again,
-    /// which the call import's upsert on namespace and note ID makes a no-op.
+    /// imported as soon as it is fetched. Page retries skip handled notes.
+    /// If the listing restarts, the upsert on namespace and note ID keeps
+    /// previously imported notes from duplicating.
     async fn backfill_page(&self, job: &BackfillJob) -> Result<BackfillStep> {
         match self.backfill_rollout.enabled(&job.connection.user_id).await {
             Ok(true) => {}
@@ -226,16 +237,20 @@ impl<R: SyncRepository, G: Granola, A: Accounts, V: DeliveryVerifier> Service<R,
         let page = match listed {
             Err(_) => {
                 span.record("out_of_time", true);
-                return Ok(BackfillStep::Retry);
+                return Ok(listing_failure_step(job));
             }
             Ok(Ok(page)) => page,
             Ok(Err(error)) if rate_limited(&error) => {
                 return Ok(BackfillStep::Throttled(throttle_wait(&error)));
             }
-            Ok(Err(error)) => return Err(error),
+            Ok(Err(error)) => {
+                tracing::warn!(error = ?error, "Granola backfill could not list notes");
+                return Ok(listing_failure_step(job));
+            }
         };
         if page.next.is_some() && page.next == job.cursor {
             if job.attempts >= BACKFILL_PAGE_ATTEMPTS {
+                span.record("otel.status_code", "ERROR");
                 tracing::warn!("Granola kept repeating a listing cursor; giving up the backfill");
                 return Ok(BackfillStep::GaveUp(GiveUpReason::RepeatedCursor));
             }
@@ -257,9 +272,14 @@ impl<R: SyncRepository, G: Granola, A: Accounts, V: DeliveryVerifier> Service<R,
                 continue;
             }
             tokio::time::sleep(BACKFILL_NOTE_PACING).await;
-            let fetched =
-                tokio::time::timeout_at(deadline, self.granola.meeting(&job.connection, &note.id))
-                    .await;
+            let fetched = tokio::time::timeout_at(
+                deadline,
+                self.granola.meeting(&job.connection, &note.id),
+            )
+            .instrument(
+                tracing::info_span!("granola.backfill_fetch_note", note_id = %note.id.as_ref()),
+            )
+            .await;
             let Ok(fetched) = fetched else {
                 // Out of time: the notes not reached fail this attempt; the
                 // next one resumes after the notes already handled.
@@ -280,7 +300,12 @@ impl<R: SyncRepository, G: Granola, A: Accounts, V: DeliveryVerifier> Service<R,
                     if !self.still_current(job).await? {
                         return Ok(BackfillStep::Retry);
                     }
-                    match self.calls.ingest(meeting).await {
+                    match self
+                        .calls
+                        .ingest(meeting)
+                        .instrument(tracing::info_span!("granola.backfill_ingest_note", note_id = %note.id.as_ref()))
+                        .await
+                    {
                         Ok(_) => {
                             imported += 1;
                             self.repo.mark_backfilled(job, &note.id).await?;
@@ -317,6 +342,9 @@ impl<R: SyncRepository, G: Granola, A: Accounts, V: DeliveryVerifier> Service<R,
         span.record("missing", missing);
         span.record("imported", imported);
         span.record("failed", failures.len());
+        if !failures.is_empty() {
+            span.record("otel.status_code", "ERROR");
+        }
 
         if let Some(wait) = throttled {
             return Ok(BackfillStep::Throttled(wait));
@@ -499,10 +527,12 @@ impl<R: SyncRepository, G: Granola, A: Accounts, V: DeliveryVerifier> SyncServic
             already_handled = tracing::field::Empty,
             skipped = tracing::field::Empty,
             step = tracing::field::Empty,
+            otel.status_code = tracing::field::Empty,
         );
         let step = match self.backfill_page(&job).instrument(span.clone()).await {
             Ok(step) => step,
             Err(error) => {
+                span.record("otel.status_code", "ERROR");
                 tracing::warn!(parent: &span, error = ?error, "Granola backfill page will retry");
                 BackfillStep::Retry
             }
@@ -511,12 +541,19 @@ impl<R: SyncRepository, G: Granola, A: Accounts, V: DeliveryVerifier> SyncServic
             BackfillStep::Next { .. } => "next",
             BackfillStep::Done { .. } => "done",
             BackfillStep::GaveUp(_) => "gave_up",
+            BackfillStep::RestartListing => "restart_listing",
             BackfillStep::Retry => "retry",
             BackfillStep::Throttled(_) => "throttled",
             BackfillStep::Deferred => "deferred",
         };
         span.record("step", outcome);
-        self.repo.finish_backfill(&job, step).await?;
+        self.repo
+            .finish_backfill(&job, step)
+            .instrument(span.clone())
+            .await
+            .inspect_err(|_| {
+                span.record("otel.status_code", "ERROR");
+            })?;
         Ok(true)
     }
 }
