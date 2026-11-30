@@ -522,9 +522,9 @@ computer is primary and listed first, with that installer's system
 requirement under the row. On a Mac the two Mac installers sit side by side:
 the one Chromium's architecture hint names is primary, and otherwise Apple
 silicon is, with "Not sure? Apple menu → About This Mac shows your chip." under
-the row. On a computer with no installer (Windows, ChromeOS) all three are
-secondary, the Mac ones as **Download for Mac (Apple silicon)** and **Download
-for Mac (Intel)**, under "Available for macOS and Linux." The links are the
+the row. Off a Mac the Mac buttons read **Download for Mac (Apple silicon)**
+and **Download for Mac (Intel)**; on a computer with no installer (Windows,
+ChromeOS) all three are secondary under "Available for macOS and Linux." The links are the
 website's stable installer links, `https://macro.com/download/mac`,
 `/download/mac-intel` and `/download/linux` (the same ones as the marketing
 `/download` page), which redirect to the current release's installers. The
