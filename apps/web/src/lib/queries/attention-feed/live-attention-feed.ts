@@ -22,7 +22,8 @@ export const ATTENTION_FEED_MAX_RESUBSCRIBE_DELAY_MS = 60_000;
 /**
  * Longest a live change waits for the feed's page reads to be stored, or a
  * read waits for a change being written. A change that waited this long is
- * placed after the feed is read again; a read goes ahead.
+ * placed after the feed is read again; a read goes ahead, and is repeated once
+ * the change is written.
  */
 export const ATTENTION_FEED_PAGE_WRITE_WAIT_MS = 10_000;
 
@@ -237,6 +238,9 @@ export function createLiveAttentionFeed<
   let writing: Promise<void> | undefined;
   // Whether the last read landed, rather than failed.
   let landed = false;
+  // Whether a read went ahead of a batch still being written, which can then
+  // write back pages from before that read.
+  let overtaken = false;
   const readUntilCurrent = async () => {
     landed = false;
     const mark = options.pageWrites?.mark();
@@ -244,8 +248,11 @@ export function createLiveAttentionFeed<
       do {
         readAgain = false;
         // A cache that stopped answering must not hold the read for good.
-        if (writing) {
-          await settlesWithin(writing, ATTENTION_FEED_PAGE_WRITE_WAIT_MS);
+        if (
+          writing &&
+          !(await settlesWithin(writing, ATTENTION_FEED_PAGE_WRITE_WAIT_MS))
+        ) {
+          overtaken = true;
         }
         await query.refetch({ requestPolicy: 'network-only' });
         options.onRefetched?.();
@@ -350,6 +357,13 @@ export function createLiveAttentionFeed<
       await writing;
     } finally {
       writing = undefined;
+    }
+    // Read again over what the late batch wrote back; the read places the
+    // rest once it lands.
+    if (overtaken) {
+      overtaken = false;
+      fireAndForget(refetch(), surface);
+      return;
     }
     await writePending();
   }

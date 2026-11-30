@@ -320,11 +320,16 @@ describe('createNotificationInboxSource: live changes', () => {
     ]);
   });
 
-  it('reads the inbox even while a live change is stuck being written', async () => {
+  it('reads the inbox while a live change is stuck being written, and again once it is written', async () => {
     vi.useFakeTimers();
-    const { fake, feed } = await loaded();
-    // The cache takes the change's write and never answers.
-    fake.host.writeQuery = () => new Promise(() => {});
+    const { fake, feed, rowIds } = await loaded();
+    const write = fake.host.writeQuery;
+    let release = () => {};
+    // The cache takes the change's write and answers only much later.
+    fake.host.writeQuery = (...args: Parameters<typeof write>) =>
+      new Promise<Awaited<ReturnType<typeof write>>>((resolve) => {
+        release = () => resolve(write(...args));
+      });
     fake.subscriptions[0].next({
       notificationInboxUpdates: [upsertedPatch(docC)],
     });
@@ -333,7 +338,22 @@ describe('createNotificationInboxSource: live changes', () => {
 
     fireAndForget(feed.refresh(), 'test');
     await vi.advanceTimersByTimeAsync(10_000);
-
     expect(fake.queries.length).toBe(reads + 1);
+    // Another device cleared doc A meanwhile.
+    fake.queries[reads].resolve(inboxPage([docC, docB]));
+    await flush();
+    expect(rowIds()).not.toContain('document:doc-a#top_level');
+
+    // The late write puts back the pages it read before that read, so the
+    // inbox is read again.
+    release();
+    await flush();
+    expect(fake.queries.length).toBe(reads + 2);
+    fake.queries[reads + 1].resolve(inboxPage([docC, docB]));
+    await flush();
+    expect(rowIds()).toEqual([
+      'document:doc-c#top_level',
+      'document:doc-b#top_level',
+    ]);
   });
 });
