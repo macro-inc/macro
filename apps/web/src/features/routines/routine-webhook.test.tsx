@@ -16,6 +16,37 @@ const client = vi.hoisted(() => ({
 vi.mock('@service-scheduled-action/client', () => ({
   scheduledActionClient: client,
 }));
+const interactions = vi.hoisted(
+  () =>
+    [] as {
+      name: string;
+      attributes: unknown;
+      runs: number;
+      ended: boolean;
+    }[]
+);
+vi.mock('@app/observability/flow', () => ({
+  beginInteraction: (name: string, options: { attributes?: unknown } = {}) => {
+    const record = {
+      name,
+      attributes: options.attributes,
+      runs: 0,
+      ended: false,
+    };
+    interactions.push(record);
+    return {
+      span: {
+        run: <T,>(work: () => T) => {
+          record.runs += 1;
+          return work();
+        },
+      },
+      end: () => {
+        record.ended = true;
+      },
+    };
+  },
+}));
 vi.mock('@queries/client', async () => {
   const { QueryClient } = await import('@tanstack/solid-query');
   return {
@@ -42,6 +73,7 @@ function mount() {
 }
 
 afterEach(() => {
+  interactions.length = 0;
   queryClient.clear();
   for (const fn of Object.values(client)) fn.mockReset();
 });
@@ -169,4 +201,43 @@ it('keeps the URL on screen when a refetch fails', async () => {
 
   await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy());
   expect(screen.getByRole('button', { name: 'Delete URL' })).toBeTruthy();
+});
+
+it('traces a URL change from its click until it settles, after its panel closed too', async () => {
+  client.getWebhook.mockResolvedValue(ok({ webhook: WEBHOOK }));
+  client.removeWebhook.mockResolvedValue(ok(undefined));
+  let answer: (value: unknown) => void = () => {};
+  client.mintWebhook.mockReturnValue(
+    new Promise((resolve) => {
+      answer = resolve;
+    })
+  );
+  const panel = mount();
+
+  fireEvent.click(await screen.findByRole('button', { name: 'New URL' }));
+  // The request starts a microtask later, inside the click's interaction.
+  await waitFor(() =>
+    expect(interactions).toEqual([
+      {
+        name: 'routine.webhook.create_url',
+        attributes: { 'routine.id': 'routine' },
+        runs: 1,
+        ended: false,
+      },
+    ])
+  );
+  panel.unmount();
+  answer(err([{ code: 'INTERNAL', message: '' }]));
+  await waitFor(() => expect(interactions[0]?.ended).toBe(true));
+
+  mount();
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete URL' }));
+  await waitFor(() =>
+    expect(interactions[1]).toEqual({
+      name: 'routine.webhook.delete_url',
+      attributes: { 'routine.id': 'routine' },
+      runs: 1,
+      ended: true,
+    })
+  );
 });

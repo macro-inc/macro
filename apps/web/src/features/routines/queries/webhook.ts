@@ -1,5 +1,6 @@
+import { beginInteraction, type Interaction } from '@app/observability/flow';
 import { throwOnErr } from '@core/util/result';
-import { Telemetry, type TraceContext } from '@macro-inc/observability';
+import { Telemetry } from '@macro-inc/observability';
 import { queryClient } from '@queries/client';
 import { queryReadyGate } from '@queries/gate';
 import { scheduledActionClient } from '@service-scheduled-action/client';
@@ -15,10 +16,21 @@ import { scheduledActionKeys } from './keys';
 type Minted = MintedWebhookResponse & { scheduleId: string };
 
 /**
- * A URL change and the trace context of the click that asked for it, taken
- * before the mutation's awaits, so its span joins that interaction.
+ * A URL change and the interaction of the click that asked for it, begun
+ * before the mutation's awaits: the request's span is its child, and the
+ * interaction ends when the mutation settles.
  */
-type WebhookChange = { scheduleId: string; parent: TraceContext };
+type WebhookChange = { scheduleId: string; interaction: Interaction };
+
+function clicked(name: string, scheduleId: string): Interaction {
+  return beginInteraction(name, { attributes: { 'routine.id': scheduleId } });
+}
+
+const endInteraction = (
+  _result: unknown,
+  _error: unknown,
+  { interaction }: WebhookChange
+) => interaction.end();
 
 /** The routine's URL without its secret; `null` when it has none. */
 async function fetchWebhook(scheduleId: string): Promise<WebhookInfo | null> {
@@ -50,9 +62,9 @@ async function setWebhook(scheduleId: string, webhook: WebhookInfo | null) {
 
 async function mintWebhook({
   scheduleId,
-  parent,
+  interaction,
 }: WebhookChange): Promise<Minted> {
-  return parent.run(() =>
+  return interaction.span.run(() =>
     Telemetry.span('routine.webhook.create', async (span) => {
       span.setAttr('routine.id', scheduleId);
       const minted = await throwOnErr(() =>
@@ -68,8 +80,8 @@ async function mintWebhook({
   );
 }
 
-async function removeWebhook({ scheduleId, parent }: WebhookChange) {
-  return parent.run(() =>
+async function removeWebhook({ scheduleId, interaction }: WebhookChange) {
+  return interaction.span.run(() =>
     Telemetry.span('routine.webhook.delete', async (span) => {
       span.setAttr('routine.id', scheduleId);
       await throwOnErr(() => scheduledActionClient.removeWebhook(scheduleId));
@@ -97,8 +109,17 @@ export function createRoutineWebhook(
   // (`gcTime: 0`, reset).
   const [minted, setMinted] = createSignal<Minted>();
   let closed = 0;
-  const create = useMutation(() => ({ mutationFn: mintWebhook, gcTime: 0 }));
-  const remove = useMutation(() => ({ mutationFn: removeWebhook }));
+  // The mutation's own `onSettled` runs even when the panel unmounts first,
+  // unlike a callback passed to `mutate`, so the interaction always ends.
+  const create = useMutation(() => ({
+    mutationFn: mintWebhook,
+    onSettled: endInteraction,
+    gcTime: 0,
+  }));
+  const remove = useMutation(() => ({
+    mutationFn: removeWebhook,
+    onSettled: endInteraction,
+  }));
   return () => {
     const id = scheduleId();
     const fresh = minted();
@@ -122,7 +143,10 @@ export function createRoutineWebhook(
         if (!id) return;
         const asked = closed;
         create.mutate(
-          { scheduleId: id, parent: Telemetry.captureContext() },
+          {
+            scheduleId: id,
+            interaction: clicked('routine.webhook.create_url', id),
+          },
           {
             onSuccess: (fresh) => {
               if (asked === closed) setMinted(fresh);
@@ -134,7 +158,10 @@ export function createRoutineWebhook(
       remove: () => {
         if (!id) return;
         remove.mutate(
-          { scheduleId: id, parent: Telemetry.captureContext() },
+          {
+            scheduleId: id,
+            interaction: clicked('routine.webhook.delete_url', id),
+          },
           { onSuccess: () => setMinted(undefined) }
         );
       },
