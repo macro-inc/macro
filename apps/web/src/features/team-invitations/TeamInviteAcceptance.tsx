@@ -1,5 +1,6 @@
 import { getDisplayName, tryMacroId } from '@core/user';
 import { useUserInfo } from '@queries/auth';
+import { queryReadyGate } from '@queries/gate';
 import {
   useJoinTeamMutation,
   useRejectInvitationMutation,
@@ -43,16 +44,20 @@ export function TeamInviteAcceptance() {
 
   const invitesQuery = useUserInvitesQuery();
 
+  // Queries are read only once they have data: reading a pending query's data
+  // suspends the page frame, which shows the app's background behind it.
   const invite = createMemo(() => {
     const id = inviteId();
-    if (!id || !invitesQuery.data?.invites) return undefined;
+    if (!id || !queryReadyGate(invitesQuery)) return undefined;
     return invitesQuery.data.invites.find((inv) => inv.id === id);
   });
 
   const teamId = createMemo(() => invite()?.team_id ?? '');
   const teamQuery = useTeamQuery(teamId);
 
-  const teamName = createMemo(() => teamQuery.data?.team.name);
+  const teamName = createMemo(() =>
+    queryReadyGate(teamQuery) ? teamQuery.data?.team.name : undefined
+  );
 
   // If the invite is gone but the user already belongs to a team (e.g. a
   // domain auto-join consumed the invite between clicking the link and
@@ -62,7 +67,11 @@ export function TeamInviteAcceptance() {
   const currentTeamQuery = useCurrentTeamQuery(
     () => !!userInfo()?.authenticated && invitesQuery.isSuccess && !invite()
   );
-  const currentTeamName = createMemo(() => currentTeamQuery.data?.team.name);
+  const currentTeamName = createMemo(() =>
+    queryReadyGate(currentTeamQuery)
+      ? currentTeamQuery.data?.team.name
+      : undefined
+  );
 
   const joinMutation = useJoinTeamMutation({
     onSuccess: () => {
