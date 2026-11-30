@@ -369,13 +369,19 @@ about 1 KB each, sent from a pod through the ALB), ran on six nodes with two
 ingest replicas. Over its ten minutes ingest accepted 58,000 spans a second on
 average, with nothing refused, dropped too early or discarded by Tempo. Each
 sampler held up to 42,000 traces in 3.3 GiB at most; the busiest node reached
-8.8 of 14 GiB. One ingest replica took 44,000 spans a second on 1.9 cores, and
-0.004% of spans timed out at the client after 15 s, so ingest now runs one
-replica per zone. On three nodes the same test ran one out of memory at 45,000.
+8.8 of 14 GiB. One ingest replica took 44,000 spans a second on 1.9 cores, so
+ingest now runs one replica per zone. On three nodes the same test ran one out
+of memory at 45,000.
 
-Watch `otelcol_processor_tail_sampling_*` and `otelcol_exporter_*_failed_*`
-(`job="observability/alloy"`): a trace dropped too early means `NUM_TRACES` is
-too small, and refused spans mean the memory limit is reached.
+In both runs, two ingest replicas and then three, a few requests got no answer
+within the client's 15 s: 0.004% and 0.007% of spans, in bursts of two
+requests, with `499`s in the edges' logs (one edge in the first run, both in
+the second) and nothing refused or failing behind them. Balancing ingest didn't change it, and the cause isn't known. OTLP
+senders retry a timeout.
+
+The "Observability cluster" alerts (below) fire on a trace dropped too early
+(`NUM_TRACES` too small), refused spans (a memory limit reached) and failed
+exports.
 
 The edge and the query gateway are the full host's nginx rules, ported by
 hand; Alloy ingest runs the host stack's `nixos/ingest.alloy` with the
@@ -396,14 +402,29 @@ healthy. Before the switch no listener rule uses the edge's target groups, so
 the ALB never checks them and a gated pod would never become ready.
 
 **Notifications.** Only one Grafana may notify, and until the switch that
-is the host's. `macro.grafana.notify = false` (`env/prod.nix`) mutes every
+was the host's. `macro.grafana.notify = false` (`env/prod.nix`) mutes every
 notification route, so rules evaluate and show state here but nothing reaches
 GoAlert, SNS or anyone. The one exception is the watchdog: an always-firing
 rule that pings a GoAlert heartbeat monitor every two minutes, so GoAlert pages if
-this Grafana, its alerting or its path to GoAlert stops. The switch sets
-`notify = true`. The cluster's own rules are the "Observability cluster"
-group in `modules/grafana.nix` (today: Tempo compaction stalled), routed to
-GoAlert notify. Datadog's monitors run beside Datadog as shadow rules (folder
+this Grafana, its alerting or its path to GoAlert stops. The switch set
+`notify = true`, and prod has it on. The cluster's own rules are the
+"Observability cluster" group in `modules/grafana.nix`, sent to GoAlert notify
+(they never page): Tempo compaction stalled for an hour, and data lost or
+refused, each counted over the last ten minutes and firing once it lasts five
+(fifteen for the samplers' span-metric writes). Lost or refused means Mimir,
+Loki or Tempo discarding (series and rate limits; Loki above 100 refusals, each
+replica counting the lines it refuses, and Tempo's per-trace size limit
+above 200,000 spans in ten minutes, since senders' old lines and dev senders'
+large traces come daily), the sampler
+dropping traces too early, Alloy refusing, Alloy's exports failing, its remote
+write over five minutes behind, or a share of batches failing: over 10% of
+ingest's log records sent to Loki, or over 30% of the samplers' span metrics
+written to Mimir. Those two count by share because Loki and Mimir answer 400
+to a batch with one bad line or out-of-order exemplar and keep the rest, while
+Alloy counts the whole batch as failed. Losses are summed scrape by scrape,
+so a counter created at its first loss, or restarted under the same pod name,
+counts in full.
+Datadog's monitors run beside Datadog as shadow rules (folder
 `Datadog shadow`, label `shadow=datadog`, the host stack's
 `grafana-provisioning/datadog/MAPPING.md`): they route to GoAlert notify and
 never page, even critical ones, until the paging moves over group by group.
