@@ -570,7 +570,7 @@ exports[`actual OFF HTML paste of exported custom-code:full:export 1`] = `
 exports[`actual OFF HTML paste of exported database-query:full:export 1`] = `
 {
   "handled": true,
-  "html": "<div data-database-query="true">Open &amp; ready</div>",
+  "html": "<div data-database-query="true">Open &amp;amp; ready</div>",
   "model": {
     "root": {
       "children": [
@@ -581,7 +581,7 @@ exports[`actual OFF HTML paste of exported database-query:full:export 1`] = `
               "format": 0,
               "mode": "normal",
               "style": "",
-              "text": "Open & ready",
+              "text": "Open &amp; ready",
               "type": "text",
               "version": 1,
             },
@@ -602,7 +602,7 @@ exports[`actual OFF HTML paste of exported database-query:full:export 1`] = `
       "version": 1,
     },
   },
-  "plain": "Open & ready",
+  "plain": "Open &amp; ready",
   "prevented": true,
 }
 `;

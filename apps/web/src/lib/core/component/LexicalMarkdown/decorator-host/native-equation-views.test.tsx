@@ -95,10 +95,16 @@ test('the stored model applies Source import defaults to a missing equation and 
   }
 });
 
-test('a stored null equation stays rejected, as Source hands it to KaTeX, which throws for a non-string', () => {
-  expect(() => mount([{ equation: null, inline: false }]).close()).toThrow(
-    'Invalid native equation props'
-  );
+test('a stored null equation imports as an empty one, as Source does', () => {
+  const mounted = mount([{ equation: null, inline: false }]);
+  try {
+    expect(
+      mounted.received.map(({ equation, inline }) => ({ equation, inline }))
+    ).toEqual([{ equation: '', inline: false }]);
+    expect(mounted.fixture.root.textContent).toContain('sibling stays');
+  } finally {
+    mounted.close();
+  }
 });
 
 test('wrong value types are refused by the stored model before any projection', () => {
