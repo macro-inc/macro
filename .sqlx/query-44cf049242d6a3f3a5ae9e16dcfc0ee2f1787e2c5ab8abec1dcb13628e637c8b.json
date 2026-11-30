@@ -1,0 +1,58 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                number,\n                message,\n                user_id,\n                bot_id,\n                created_at,\n                (SELECT count(*) FROM jsonb_each(files)) AS \"file_count!\",\n                (\n                    SELECT coalesce(sum((file.value ->> 'size')::bigint), 0)::bigint\n                    FROM jsonb_each(files) AS file\n                ) AS \"total_size!\"\n            FROM artifact_versions\n            WHERE document_id = $1\n            ORDER BY number DESC\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "number",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 1,
+        "name": "message",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "user_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "bot_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 4,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 5,
+        "name": "file_count!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 6,
+        "name": "total_size!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      true,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "44cf049242d6a3f3a5ae9e16dcfc0ee2f1787e2c5ab8abec1dcb13628e637c8b"
+}
