@@ -46,7 +46,7 @@ const scrollReady = () =>
   screen.getByTestId('discussion').getAttribute('data-scroll-ready');
 
 describe('record Discussion sections', () => {
-  it('scroll a contact to its linked message once the header and Pipelines card have loaded', () => {
+  it("holds a contact's linked-message scroll until the header and Pipelines card have loaded", () => {
     const [headerReady, setHeaderReady] = createSignal(false);
     const [cardsLoading, setCardsLoading] = createSignal(true);
     entry.cardsLoading = cardsLoading;
@@ -65,7 +65,7 @@ describe('record Discussion sections', () => {
     expect(scrollReady()).toBe('true');
   });
 
-  it('scroll a company to its linked message once the header and Pipelines card have loaded', () => {
+  it("holds a company's linked-message scroll until the header and Pipelines card have loaded", () => {
     const [headerReady, setHeaderReady] = createSignal(false);
     const [cardsLoading, setCardsLoading] = createSignal(true);
     entry.cardsLoading = cardsLoading;

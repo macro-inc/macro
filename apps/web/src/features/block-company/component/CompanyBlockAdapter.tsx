@@ -53,14 +53,16 @@ export function CompanyBlockAdapter(props: CrmRecordBlockProps) {
     // entry, which is when entry state is otherwise captured.
     panel.handle.captureEntryState();
   };
-  const openMerged = useOpenMergedRecord((survivor) =>
-    panel.handle.replace({
-      next: mergedRecordBlockContent(survivor, {
-        section: section(),
-        commentId: shownComment(),
+  const openMerged = useOpenMergedRecord(
+    (survivor) =>
+      panel.handle.replace({
+        next: mergedRecordBlockContent(survivor, {
+          section: section(),
+          commentId: shownComment(),
+        }),
+        mergeHistory: true,
       }),
-      mergeHistory: true,
-    })
+    shownComment
   );
   createMethodRegistration(blockHandleSignal.get, {
     goToLocationFromParams: params.navigate,

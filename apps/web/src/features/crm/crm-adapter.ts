@@ -280,7 +280,7 @@ export function createAppCrmContext(): CrmContext {
         record,
         'cache-first'
       );
-      return () => entries.pending() && !entries.failed();
+      return entries.pending;
     },
     createAddToPipeline: (record) =>
       createAddToPipelineSource(

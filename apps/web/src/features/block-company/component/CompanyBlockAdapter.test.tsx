@@ -147,6 +147,16 @@ it('scrolls to the message again for each new link to it', () => {
   expect(entry.navigate).toHaveBeenLastCalledWith({ comment_id: 'message-1' });
 });
 
+it('shows the message an in-place open hands it once when its link names it too', () => {
+  // The company that stays mounts with the message it was handed and the
+  // link's search.
+  entry.record = { commentId: 'message-1', seek: 'seek-1' };
+  render(() => <CompanyBlockAdapter comment_id="message-1" />);
+  expect(entry.navigate).toHaveBeenCalledExactlyOnceWith({
+    comment_id: 'message-1',
+  });
+});
+
 it('opens the company a merged one went into on the message its link names', () => {
   entry.record = { commentId: 'message-1', seek: 'seek-1' };
   render(() => <CompanyBlockAdapter />);

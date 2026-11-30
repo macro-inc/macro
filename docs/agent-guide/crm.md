@@ -544,11 +544,13 @@ members and agents. A message's copied link is the record URL
 a CRM discussion notification, scrolls to and highlights that message. The
 scroll waits until the header and the Pipelines cards above the Discussion have
 loaded, so cards that arrive late don't push the message out of view, and gives
-up if they take more than ten seconds. On desktop the record opens in Customers with the message in the pane search
-`sN.crm-record.commentId`, which the next record or list you open drops. On
-touch, a Customers record URL carrying that search opens the record's own page,
-which scrolls to the message the same way (a company's opens its Discussion
-sheet at it), and each new `seek` scrolls to it again.
+up if they take more than ten seconds. On desktop the record opens in Customers
+with the message in the pane search `sN.crm-record.commentId`, which the next
+record or list you open drops. On touch, a Customers record URL carrying that
+search opens the record's own page, which scrolls to the message the same way
+(on phones, a company's opens its Discussion sheet at it), and each new `seek`
+scrolls to it again. A merged record's old link does the same on the record
+that stays, also when another split already shows that record.
 Deleting a thread's first message deletes the thread.
 On phones, company Overview replaces inline Discussion with the shared newest-message
 card, avatar group, and View discussion action. Tap it to open a half-height Discussion
