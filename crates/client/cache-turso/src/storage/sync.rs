@@ -44,13 +44,9 @@ fn write_lane(
     )?;
     // A page's members go in a few multi-row statements (`insert_batches`
     // sizes), not one per key; a key already a member stays as it is.
-    let member = crate::sql!("({placeholders})", placeholders = Sql::placeholders(2));
     let mut members = members.iter();
     for size in insert_batches(members.len()) {
-        let mut sql = Sql::new();
-        sql.push("INSERT INTO sync_members (lane, record_key) VALUES ")
-            .push(Sql::repeat(&member, size, ", "))
-            .push(" ON CONFLICT DO NOTHING");
+        let sql = member_insert(size);
         let values = members
             .by_ref()
             .take(size)
@@ -59,6 +55,21 @@ fn write_lane(
         driver::execute(connection, &sql, values)?;
     }
     Ok(())
+}
+
+/// One statement inserting `size` members, each `(lane, record_key)`.
+fn member_insert(size: usize) -> Sql {
+    let member = crate::sql!("({placeholders})", placeholders = Sql::placeholders(2));
+    let mut sql = Sql::new();
+    sql.push("INSERT INTO sync_members (lane, record_key) VALUES ")
+        .push(Sql::repeat(&member, size, ", "))
+        .push(" ON CONFLICT DO NOTHING");
+    sql
+}
+
+/// Reads the columns of `sync_members`' record-key index.
+fn member_index_info() -> Sql {
+    crate::sql!("PRAGMA index_info('{index}')", index = NAMED_INDEXES[0])
 }
 
 /// Drops deleted records from every lane's members, inside the caller's
@@ -137,12 +148,8 @@ fn validate_member_indexes(connection: &Db) -> Result<(), TursoStorageError> {
         return Err(compatibility());
     }
     validate_primary_index(connection, primary, &[(0, "lane"), (1, "record_key")])?;
-    let columns = driver::query(
-        connection,
-        &crate::sql!("PRAGMA index_info('{index}')", index = NAMED_INDEXES[0]),
-        Vec::new(),
-    )
-    .map_err(TursoStorageError::initialization)?;
+    let columns = driver::query(connection, &member_index_info(), Vec::new())
+        .map_err(TursoStorageError::initialization)?;
     match columns.as_slice() {
         [column]
             if column.len() == 3
