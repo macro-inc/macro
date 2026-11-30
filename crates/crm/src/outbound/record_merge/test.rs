@@ -15,8 +15,8 @@ use macro_user_id::user_id::MacroUserIdStr;
 
 use super::{FlaggedMerge, SharingNotices, names_any, retargeted};
 use crate::domain::record_merge::MERGE_FLAG;
-use crate::domain::record_merge::{MergeError, MergeRecordType};
 use crate::domain::record_merge::service::{MergeGate, MergeNotices};
+use crate::domain::record_merge::{MergeError, MergeRecordType};
 
 #[test]
 fn a_cell_names_the_survivor_once_and_keeps_other_references() {
@@ -84,7 +84,10 @@ async fn a_sharing_notice_is_filed_under_the_team_for_its_member_alone() {
         json!({ "entity_type": "team", "entity_id": team.to_string() }),
         "the inbox lists team notices; a user-filed one never shows"
     );
-    assert_eq!(sent[0]["req"]["recipient_ids"], json!(["macro|member@example.com"]));
+    assert_eq!(
+        sent[0]["req"]["recipient_ids"],
+        json!(["macro|member@example.com"])
+    );
     assert_eq!(
         sent[0]["req"]["notification"]["content"],
         json!({ "teamId": team.to_string(), "reason": "companies_merged" })
@@ -97,11 +100,17 @@ async fn the_merge_gate_tells_an_unread_flag_from_an_off_one() {
     let mut flags = FakeFeatureFlags::default();
     flags.set(
         user("on"),
-        Ok(FlagSnapshot::new([(MERGE_FLAG.to_string(), FlagValue::Boolean(true))])),
+        Ok(FlagSnapshot::new([(
+            MERGE_FLAG.to_string(),
+            FlagValue::Boolean(true),
+        )])),
     );
     flags.set(
         user("off"),
-        Ok(FlagSnapshot::new([(MERGE_FLAG.to_string(), FlagValue::Boolean(false))])),
+        Ok(FlagSnapshot::new([(
+            MERGE_FLAG.to_string(),
+            FlagValue::Boolean(false),
+        )])),
     );
     flags.set(user("timed-out"), Err("transport timed out".to_string()));
     let gate = FlaggedMerge(flags);

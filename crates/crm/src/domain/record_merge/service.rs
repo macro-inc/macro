@@ -8,8 +8,7 @@ use models_properties::EntityType as PropertyEntityType;
 use uuid::Uuid;
 
 use super::{
-    MergeCommand, MergeError, MergeOutcome, MergePreview, MergeRecordType, MergeScope,
-    MergeTargets,
+    MergeCommand, MergeError, MergeOutcome, MergePreview, MergeRecordType, MergeScope, MergeTargets,
 };
 use crate::domain::auth::{CrmMemberAccess, CrmTeamReceipt};
 
