@@ -1179,6 +1179,9 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   Settings → Integrations: one searchable list row per integration, styled like
   the Drive/Tasks lists, custom MCP servers then connected ones first,
   described by what each does in Macro; preserve `agent-connections` and `team-connections` as aliases for existing links.
+  Its columns follow the list's width, not the window's; the backend-free
+  desktop/phone regression for names staying readable in a split is
+  `bunx playwright test --config src/features/settings/browser-test/integrations-list/playwright.config.ts`.
 - Keep Macro computers (`features/settings/computers`) team-only. Gate purchase
   and Claude account surfaces with `useMacroComputersRollout`
   (`@queries/computers/computers`: the backend's `enable-macro-computers` plus
