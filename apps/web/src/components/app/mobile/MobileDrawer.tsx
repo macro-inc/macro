@@ -200,7 +200,7 @@ function MobileDrawerFixedContent(
         }}
         class={cn(
           'portal-scope',
-          'fixed! inset-x-2 bottom-2 z-modal mobile-sheet glass flex flex-col h-(--drawer-h) max-h-[min(var(--drawer-max-h),calc(100dvh-var(--safe-top,0px)-16px))] min-h-0 overflow-hidden data-transitioning:duration-200 ease-out motion-reduce:transition-none',
+          'portal-scope fixed! left-[calc(var(--safe-left,0px)+8px)] right-[calc(var(--safe-right,0px)+8px)] bottom-2 z-modal mobile-sheet glass flex flex-col h-(--drawer-h) max-h-[min(var(--drawer-max-h),calc(100dvh-var(--safe-top,0px)-16px))] min-h-0 overflow-hidden data-transitioning:duration-200 ease-out motion-reduce:transition-none',
           local.fitSnapPoint
             ? 'data-transitioning:transition-[transform,padding-bottom]'
             : 'data-transitioning:transition-transform',

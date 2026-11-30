@@ -23,6 +23,15 @@ floating Details uses an anchored popover instead.
 
 Pass PreviewPanel's onReturnToList capability from the owning list; details use
 that callback instead of interpreting local tab/search history as navigation.
+
+## Mobile detail headers
+
+Collection details without an existing SplitHeaderScope create a pane-owned
+scope so the floating header contributes its measured height to the content inset.
+MobileHeader.Back prefers an explicit callback, then the owning collection's
+return-to-list action, then ordinary split history. Do not decode parent list
+search state in a detail route.
+
 ## Checks
 
 From `apps/web`:

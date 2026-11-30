@@ -1,7 +1,14 @@
-import { cleanup, render, screen, within } from '@solidjs/testing-library';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@solidjs/testing-library';
 import { createSignal, Show } from 'solid-js';
 import { createMutable } from 'solid-js/store';
 import { afterEach, expect, it, vi } from 'vitest';
+import { ViewShellReturnToListContext } from '../../view-shell/view-shell-context';
 import { SplitHeaderScope, useSplitHeaderScope } from '../SplitHeaderScope';
 import { SplitHeaderLeft } from '../split-layout/components/SplitHeader';
 import {
@@ -82,4 +89,46 @@ it('lands in the bar of the pane that hosts it and leaves the split’s header a
 
   setMobileView(false);
   expect(hosted.textContent).toBe('Breadcrumbs');
+});
+
+it('returns to the owning list without a supplied Back handler or split history', () => {
+  const back = vi.fn();
+  const goBack = vi.fn();
+  const panel = {
+    handle: {
+      content: () => ({ type: 'component', id: 'reviews' }),
+      canGoBack: () => false,
+      goBack,
+    },
+  } as unknown as SplitPanelContextType;
+  render(() => (
+    <SplitPanelContext.Provider value={panel}>
+      <ViewShellReturnToListContext.Provider value={() => back}>
+        <MobileHeader.Back />
+      </ViewShellReturnToListContext.Provider>
+    </SplitPanelContext.Provider>
+  ));
+  const button = screen.getByRole('button');
+  expect(button.hasAttribute('disabled')).toBe(false);
+  fireEvent.click(button);
+  expect(back).toHaveBeenCalledOnce();
+  expect(goBack).not.toHaveBeenCalled();
+});
+
+it('retains split history when no list owns Back', () => {
+  const goBack = vi.fn();
+  const panel = {
+    handle: {
+      content: () => ({ type: 'component', id: 'reviews' }),
+      canGoBack: () => true,
+      goBack,
+    },
+  } as unknown as SplitPanelContextType;
+  render(() => (
+    <SplitPanelContext.Provider value={panel}>
+      <MobileHeader.Back />
+    </SplitPanelContext.Provider>
+  ));
+  fireEvent.click(screen.getByRole('button'));
+  expect(goBack).toHaveBeenCalledOnce();
 });
