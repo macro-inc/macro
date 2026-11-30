@@ -1224,5 +1224,3 @@ async fn an_agent_still_without_a_computer_long_after_its_invite_failed() {
 
     assert_eq!(listed.agents[0].status, TeamAgentStatus::Failed);
 }
-
-mod telemetry;

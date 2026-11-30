@@ -19,9 +19,6 @@ const INITIAL_AUTHOR_NAME: &str = "Macro";
 const INITIAL_AUTHOR_EMAIL: &str = "agents@macro.com";
 const INITIAL_COMMIT_MESSAGE: &str = "Initial workspace";
 
-#[cfg(test)]
-mod test;
-
 /// Errors from [`BareRepoStore`].
 #[derive(Debug, thiserror::Error)]
 pub enum BareRepoStoreError {

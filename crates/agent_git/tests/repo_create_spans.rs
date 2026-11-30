@@ -1,4 +1,13 @@
-use super::*;
+//! The spans of a repo create, in their own test binary: `tracing` caches
+//! each span callsite's interest per process, so a test elsewhere in the
+//! lib suite reaching these callsites with no subscriber first would hide
+//! them from this test's subscriber.
+
+use agent_git::domain::ports::RepoStore as _;
+use agent_git::domain::template::RenderedFile;
+use agent_git::outbound::bare_repo_store::BareRepoStore;
+use agent_git::outbound::repo_directories::RepoDirectories;
+use macro_user_id::user_id::MacroUserIdStr;
 use opentelemetry::trace::TracerProvider as _;
 use opentelemetry_sdk::trace::{InMemorySpanExporter, SdkTracerProvider};
 use tracing::instrument::WithSubscriber as _;
