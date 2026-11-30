@@ -436,7 +436,7 @@ let
   spansTable = {
     type = "table";
     title = "From server spans: $env";
-    description = "Each service's objectives measured from its server spans with an HTTP status (Mimir traces_spanmetrics_*) over the dashboard's time range. Prod's alert rules read the load balancer until prod sends traces (alertSource in slo/objectives.nix). Empty until span metrics carry http_response_status_code.";
+    description = "Each service's objectives measured from its server spans with an HTTP status (Mimir traces_spanmetrics_*) over the dashboard's time range. Prod's alert rules read the load balancer until prod sends traces (alertSource in slo/objectives.nix).";
     datasource = prometheus;
     gridPos = {
       x = 0;
