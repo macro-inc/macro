@@ -91,6 +91,36 @@ let
       };
       text = "Mimir: `${expr}`";
     };
+    # The events a cumulative counter recorded in the minute to each
+    # evaluation, exactly, per series. It is the reading less the series'
+    # last reading before the minute, up to an hour back, so a series that
+    # resumes after a gap counts nothing for the gap. It is the whole reading
+    # for a series without one before (a task's first events create it) or
+    # one that went down in the minute, from the reading before or between
+    # two samples: its task restarted from 0. The services export every
+    # minute, so a minute usually has one reading per series; when it has
+    # two (an export that drifts) and the task restarts between them, the
+    # events in the reading before the fall are lost, as are those between
+    # the last reading and the restart. A restart goes
+    # unseen when the first reading after it is already above the last one
+    # before. Not `increase()`, which extrapolates to its range and drops the
+    # events up to a series' first reading. `restarts`
+    # lists the counters whose fall means the series restarted, and
+    # `ignoring` the labels that tell them apart (a histogram's buckets and
+    # count restart together).
+    counterMinute =
+      {
+        selector,
+        restarts ? [ selector ],
+        ignoring ? [ ],
+      }:
+      let
+        before = counter: "last_over_time(${counter}[1h] offset 1m)";
+        fell = counter: "(min_over_time(${counter}[1m]) < ${before counter}) or resets(${counter}[1m]) > 0";
+        restarted = builtins.concatStringsSep " or " (map fell restarts);
+      in
+      # `+ 0` drops the metric name, so every minute has the same series.
+      "(((${selector} + 0) - ${before selector} unless ignoring (${builtins.concatStringsSep ", " ignoring}) (${restarted})) or (${selector} + 0))";
     # A metric by its dimensions: several values for one dimension give a
     # series per value, labelled with it.
     cloudwatch =

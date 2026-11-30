@@ -21,17 +21,9 @@ let
       statistic = "Maximum";
     };
   # Events counted by a cumulative counter in `range`: the sum of its
-  # one-minute steps (the services export every minute), each the reading
-  # less the one a minute before, or the whole reading where there is none
-  # before (a task's first event creates its series) or it went down (the
-  # task restarted from 0). A series that stops within the range keeps its
-  # steps until then. Not `increase()`, which extrapolates to the range and
-  # drops the events up to a series' first reading, so it reads 0 for a
-  # task's first events; like it, a restart loses the events between the
-  # last reading and the restart.
-  counted =
-    selector: range:
-    "(sum_over_time((((${selector} - ${selector} offset 1m) >= 0) or ${selector})[${range}:1m]))";
+  # minutes (`q.counterMinute`; the services export every minute). A series
+  # that stops within the range keeps its minutes until then.
+  counted = selector: range: "(sum_over_time(${q.counterMinute { inherit selector; }}[${range}:1m]))";
   dropped = ''search_index_dropped_events_total{deployment_environment="prod"}'';
   failedItems = ''search_index_failed_bulk_items_total{deployment_environment="prod"}'';
   resets = ''kafka_consumer_offset_resets_total{deployment_environment="prod", job=~"search[-_]processing.*"}'';

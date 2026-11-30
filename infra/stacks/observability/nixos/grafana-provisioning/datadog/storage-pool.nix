@@ -1,22 +1,25 @@
 # infra/stacks/monitoring/monitors/storage-pool.ts
 { q, appMetrics, ... }:
 let
-  # Waits recorded in the last minute, per series: the cumulative reading
-  # less the one a minute before, or all of it for a series that is newer
-  # or restarted from 0 since (as search-freshness.nix's `counted`, and not
-  # `increase()` for the same reason). A series restarted when its count or
-  # any of its buckets went down, and then every one of its buckets takes its
-  # whole reading, so the buckets stay cumulative. A restart goes unseen only
-  # when every bucket is back above its old reading within the minute.
+  # Waits recorded in the last minute, per series (`q.counterMinute`). A
+  # series restarted when its count or any of its buckets went down, and
+  # then every one of its buckets takes its whole reading, so the buckets
+  # stay cumulative.
   minute =
     suffix:
     let
       series =
         name:
         ''db_client_connection_wait_time_seconds_${name}{deployment_environment="prod", job="cloud-storage-service"}'';
-      step = name: "(${series name} - ${series name} offset 1m)";
     in
-    "(((${step suffix} unless ignoring (le) ${step "bucket"} < 0) unless ignoring (le) ${step "count"} < 0) or ${series suffix})";
+    q.counterMinute {
+      selector = series suffix;
+      restarts = [
+        (series "bucket")
+        (series "count")
+      ];
+      ignoring = [ "le" ];
+    };
   pool = "db_client_connection_pool_name";
   # Each minute's longest wait per pool, as the upper bound of its highest
   # bucket; a minute without one is 0, as Datadog's `default_zero`.

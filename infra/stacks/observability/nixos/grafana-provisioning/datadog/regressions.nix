@@ -6,9 +6,10 @@
 # reads a five-minute window without a count as 0, so for counts the day's
 # mean and spread count those windows as 0 (a service with no count all day
 # has a mean and spread of 0), and a window without a count keeps the alert
-# window under the band. Once firing, a rule resolves only when none of the
-# last three five-minute values is outside the band, Datadog's 15-minute
-# recovery window.
+# window under the band; a window without a latency does too. Once firing,
+# a rule resolves only when none of the last three five-minute values is
+# outside the band, Datadog's 15-minute recovery window; a latency rule
+# whose recovery window has no value keeps its state.
 #
 # The span counts and latencies come from the span metrics the cluster's
 # trace sampler computes from every span before it samples
@@ -44,24 +45,27 @@ let
     in
     "(${recent} - on (${by}) ${mean}) / on (${by}) sqrt(clamp_min(${square} - on (${by}) ${mean} ^ 2, 0) + 1)";
   # The lowest of the alert window's six five-minute values, when all six
-  # have one, and the highest of the recovery window's three. For a count,
-  # a window without one is 0, so a service with a count in the last half
-  # hour always has both values: a quiet window lowers the alert value to
-  # the band's bottom rather than dropping the service, which would leave
-  # the recovery value without its pair and the rule without a state.
+  # have one, and the highest of the recovery window's three. A service
+  # with a value in the last half hour always has an alert value: when one
+  # of the six windows has none, it is 0, under the band, so the alert
+  # window isn't all outside it, rather than no value, which would leave the
+  # recovery value without its pair and the rule without a state. For a
+  # count a window without one is also 0 in the recovery window, as
+  # Datadog's `count_default_zero`; a latency's recovery window without a
+  # value has none, and the rule keeps its state.
   window =
     signal:
     let
       lowest = "(min_over_time((${signal.five})[30m:5m]) and on (${by}) count_over_time((${signal.five})[30m:5m]) >= 6)";
     in
-    if signal ? total then "(${lowest} or on (${by}) ${anyZero signal})" else lowest;
+    "(${lowest} or on (${by}) ${anyZero signal})";
   recovering =
     signal:
     let
       highest = "max_over_time((${signal.five})[15m:5m])";
     in
     if signal ? total then "(${highest} or on (${by}) ${anyZero signal})" else highest;
-  # 0 for each service with a count in the last half hour.
+  # 0 for each service with a value in the last half hour.
   anyZero = signal: "(max_over_time((${signal.five})[30m:5m]) * 0)";
   # Span counts per service over a range, from a selector's counter.
   spans =
