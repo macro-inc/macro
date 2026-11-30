@@ -1,6 +1,7 @@
 import { browserModule } from '../../capabilities/browser/index.ts';
 import { captchaModule } from '../../capabilities/captcha/index.ts';
 import type { Guard } from '../guard.ts';
+import { browserDevtools } from './browser.ts';
 import { desktopSetup } from './desktop-setup.ts';
 import { ghIdentityGuard } from './gh-identity.ts';
 import { gitIdentityGuard } from './git-identity.ts';
@@ -20,4 +21,6 @@ export const guards: readonly Guard[] = [
     ),
   }),
   desktopSetup,
+  // After reply-run, whose reason is the one a reply run needs.
+  browserDevtools,
 ];
