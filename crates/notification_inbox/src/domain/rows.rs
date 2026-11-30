@@ -620,6 +620,9 @@ fn also_listed_as(
             vec![InboxRowType::ChannelThread]
         }
         InboxRowType::DiscussionMention => vec![InboxRowType::DiscussionMessages],
+        // Clients filter it as mail, by the kind every server knows, so a
+        // client never names the newer kind to a server without it.
+        InboxRowType::CrmEmailSharingChanged => vec![InboxRowType::Email],
         InboxRowType::PullRequest | InboxRowType::Agent
             if shown.iter().any(|notification| {
                 matches!(

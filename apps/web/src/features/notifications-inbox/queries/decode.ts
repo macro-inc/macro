@@ -99,7 +99,8 @@ const toGraphqlRowTypes = (type: InboxRowType): NotificationInboxRowType[] => {
   return [
     match(type)
       .with('agent', () => 'AGENT' as const)
-      .with('email', () => 'EMAIL' as const)
+      // Also listed as email, so an older server is never sent its own kind.
+      .with('email', 'email_sharing_changed', () => 'EMAIL' as const)
       .with('channel_mention', () => 'CHANNEL_MENTION' as const)
       .with('channel_messages', () => 'CHANNEL_MESSAGES' as const)
       .with('channel_thread', () => 'CHANNEL_THREAD' as const)
@@ -112,7 +113,6 @@ const toGraphqlRowTypes = (type: InboxRowType): NotificationInboxRowType[] => {
       .with('calendar_join_request', () => 'CALENDAR_JOIN_REQUEST' as const)
       .with('access_granted', () => 'ACCESS_GRANTED' as const)
       .with('access_removed', () => 'ACCESS_REMOVED' as const)
-      .with('email_sharing_changed', () => 'CRM_EMAIL_SHARING_CHANGED' as const)
       .exhaustive(() => {
         throw new Error(`Unknown inbox row type: ${type}`);
       }),

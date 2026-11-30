@@ -615,6 +615,7 @@ fn a_team_stacks_its_crm_email_sharing_notices_on_one_row_beside_its_requests() 
         listed[1].actions,
         vec![action(InboxRowActionKind::Open, None, None)]
     );
+    assert_eq!(listed[1].also_listed_as, vec![InboxRowType::Email]);
 }
 
 fn calendar_reminder(id: u128, ends_minute: u32) -> FeedNotification {
