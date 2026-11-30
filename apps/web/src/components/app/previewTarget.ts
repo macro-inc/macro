@@ -70,6 +70,8 @@ export type PreviewBlockTarget = {
   blockId: string;
   aliasContext: BlockAliasContext | undefined;
   params?: BlockComponentProps[BlockName];
+  /** Name shown until the block's own data names it. */
+  fallbackName?: string;
 };
 
 const documentCommentParams = (document: DocumentPreviewSelection) =>

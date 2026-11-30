@@ -766,8 +766,16 @@ series into colored groups by a column, or stack bars and areas into a total. Th
 answer's display menu offers the formats supported by its data; **View data** opens
 the underlying result table. Hovering a bar, point, or slice shows a tip with its
 label and value. Categories draw as horizontal bars, and dates draw on a time axis;
-rows without a date are left off that axis with a note saying how many. Missing
-values remain empty, and an unavailable chart falls back to the table with an
+rows without a date are left off that axis with a note saying how many. When
+column or line-category labels would print over each other, the axis labels every
+nth one, and the tip still names each point. Columns too crowded for each bar to
+keep a pixel draw bars at least a pixel wide, stacked as wider columns are, and
+the tip lists the values of the column under the pointer, eight at most and then
+how many more. A chart whose values
+are all zero keeps a 0 to 1 scale. A line over a few days ticks each day once,
+labelling the first day at its first point when that falls after midnight and
+leaves its label room.
+Missing values remain empty, and an unavailable chart falls back to the table with an
 explanation. Charts copied
 into documents stay live: only their query and chart settings are saved, never a
 copy of the reader's results. **Insert answer** saves a new answer. In a document,

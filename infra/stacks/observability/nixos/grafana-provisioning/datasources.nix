@@ -29,7 +29,8 @@
         timeInterval = "30s";
         exemplarTraceIdDestinations = [
           {
-            name = "traceID";
+            # The sampler's span metrics name the exemplar label `trace_id`.
+            name = "trace_id";
             datasourceUid = "tempo";
           }
         ];

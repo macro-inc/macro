@@ -19,12 +19,16 @@ async fn domain_errors_map_to_safe_statuses() {
     let body = response.into_body().collect().await.unwrap().to_bytes();
     let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(body["message"], "identity provider not found");
-    assert_eq!(
-        map_domain_error(MicrosoftAuthError::TooManyAttempts)
-            .into_response()
-            .status(),
-        StatusCode::TOO_MANY_REQUESTS
-    );
+
+    let retry_at = chrono::DateTime::parse_from_rfc3339("2026-11-30T16:12:00Z")
+        .unwrap()
+        .to_utc();
+    let response =
+        map_domain_error(MicrosoftAuthError::TooManyAttempts { retry_at }).into_response();
+    assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(body["retry_at"], "2026-11-30T16:12:00Z");
 }
 
 #[test]

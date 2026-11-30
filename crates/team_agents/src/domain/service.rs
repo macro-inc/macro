@@ -218,6 +218,13 @@ enum Prepared {
     Repeat(TeamAgentRecord),
 }
 
+/// The agent an invite answers with, and whether this request made it.
+enum InviteOutcome {
+    Created(TeamAgent),
+    /// A repeat of an invite the same purchase key already made.
+    Repeated(TeamAgent),
+}
+
 /// What a failed invite must take back, newest first.
 #[derive(Default)]
 struct Undo {
@@ -238,6 +245,7 @@ where
     Creators: agent_credentials::AgentCreators + 'static,
     Flags: FeatureFlags + 'static,
 {
+    #[tracing::instrument(name = "team_agents.ensure_enabled", skip_all, err)]
     async fn ensure_enabled(&self, caller: &MacroUserIdStr<'_>) -> Result<(), TeamAgentError> {
         ensure_enabled(self.flags.as_ref(), caller).await
     }
@@ -257,6 +265,11 @@ where
             .ok_or(TeamAgentError::NotFound)
     }
 
+    #[tracing::instrument(
+        name = "team_agents.invite.undo",
+        skip_all,
+        fields(repo = undo.repo, joined_team = undo.joined_team)
+    )]
     async fn undo(&self, receipt: EntityAccessReceipt<AdminTeamRole>, undo: Undo) {
         let Some(agent) = &undo.account else {
             return;
@@ -410,6 +423,70 @@ where
         Ok(Prepared::New(user_id, seed))
     }
 
+    /// The invite behind [`TeamAgentService::create`], which records its outcome.
+    async fn invite(
+        &self,
+        receipt: EntityAccessReceipt<AdminTeamRole>,
+        request: CreateTeamAgent,
+    ) -> Result<InviteOutcome, TeamAgentError> {
+        let created_by = acting_user(&receipt)?;
+        self.ensure_enabled(&created_by).await?;
+        let request = validate(request)?;
+        let team_id = team_id(&receipt)?;
+        // A buyer the computers rollout doesn't include is refused before an
+        // account, seat or repository exists to take back.
+        self.computers.require_purchase_rollout(&created_by).await?;
+
+        let mut undo = Undo::default();
+        let (user_id, seed) = match self
+            .prepare(&receipt, &created_by, &request, &mut undo)
+            .await
+        {
+            Ok(Prepared::New(user_id, seed)) => (user_id, seed),
+            Ok(Prepared::Repeat(record)) => {
+                return self
+                    .repeated_invite(record)
+                    .await
+                    .map(InviteOutcome::Repeated);
+            }
+            Err(error) => {
+                self.undo(receipt, undo).await;
+                return Err(error);
+            }
+        };
+
+        let purchase = ComputerPurchase {
+            purchase_key: request.purchase_key.clone(),
+            team_id,
+            created_by: created_by.clone(),
+            agent: user_id.clone(),
+            size: request.size,
+            name: request.name.clone(),
+        };
+        let computer_id = match self.computers.purchase(purchase).await {
+            Ok(computer_id) => computer_id,
+            Err(error) => {
+                // A refused or failed purchase charged nothing (hosted_runtimes
+                // keeps an unknown outcome as a pending computer instead).
+                self.undo(receipt, undo).await;
+                return Err(error);
+            }
+        };
+        tracing::Span::current().record("computer_id", tracing::field::display(computer_id));
+
+        Ok(InviteOutcome::Created(TeamAgent {
+            user_id,
+            team_id,
+            name: seed.name,
+            job_description: seed.job_description,
+            personality: seed.personality,
+            created_by: Some(created_by),
+            computer_id: Some(computer_id),
+            status: TeamAgentStatus::Provisioning,
+            created_at: chrono::Utc::now(),
+        }))
+    }
+
     /// A repeat of an invite (a double click, or a retry after a lost
     /// answer) answers with the agent the first request made, and changes
     /// nothing: the first request owns the setup and its undo. Until that
@@ -475,7 +552,7 @@ where
     #[tracing::instrument(
         name = "team_agents.create",
         skip_all,
-        fields(team_id = %receipt.entity().entity_id, agent_user_id = tracing::field::Empty, computer_id = tracing::field::Empty),
+        fields(team_id = %receipt.entity().entity_id, agent_user_id = tracing::field::Empty, computer_id = tracing::field::Empty, outcome = tracing::field::Empty),
         err
     )]
     async fn create(
@@ -483,56 +560,18 @@ where
         receipt: EntityAccessReceipt<AdminTeamRole>,
         request: CreateTeamAgent,
     ) -> Result<TeamAgent, TeamAgentError> {
-        let created_by = acting_user(&receipt)?;
-        self.ensure_enabled(&created_by).await?;
-        let request = validate(request)?;
-        let team_id = team_id(&receipt)?;
-        // A buyer the computers rollout doesn't include is refused before an
-        // account, seat or repository exists to take back.
-        self.computers.require_purchase_rollout(&created_by).await?;
-
-        let mut undo = Undo::default();
-        let (user_id, seed) = match self
-            .prepare(&receipt, &created_by, &request, &mut undo)
-            .await
-        {
-            Ok(Prepared::New(user_id, seed)) => (user_id, seed),
-            Ok(Prepared::Repeat(record)) => return self.repeated_invite(record).await,
-            Err(error) => {
-                self.undo(receipt, undo).await;
-                return Err(error);
-            }
+        // `created`, `repeated`, or the refusal's kind (`no_room`,
+        // `payment_declined`, `repo_unavailable`, ...), so a slow or failed
+        // invite can be filtered without logs.
+        let created = self.invite(receipt, request).await;
+        let outcome = match &created {
+            Ok(InviteOutcome::Created(_)) => "created",
+            Ok(InviteOutcome::Repeated(_)) => "repeated",
+            Err(error) => error.into(),
         };
-
-        let purchase = ComputerPurchase {
-            purchase_key: request.purchase_key.clone(),
-            team_id,
-            created_by: created_by.clone(),
-            agent: user_id.clone(),
-            size: request.size,
-            name: request.name.clone(),
-        };
-        let computer_id = match self.computers.purchase(purchase).await {
-            Ok(computer_id) => computer_id,
-            Err(error) => {
-                // A refused or failed purchase charged nothing (hosted_runtimes
-                // keeps an unknown outcome as a pending computer instead).
-                self.undo(receipt, undo).await;
-                return Err(error);
-            }
-        };
-        tracing::Span::current().record("computer_id", tracing::field::display(computer_id));
-
-        Ok(TeamAgent {
-            user_id,
-            team_id,
-            name: seed.name,
-            job_description: seed.job_description,
-            personality: seed.personality,
-            created_by: Some(created_by),
-            computer_id: Some(computer_id),
-            status: TeamAgentStatus::Provisioning,
-            created_at: chrono::Utc::now(),
+        tracing::Span::current().record("outcome", outcome);
+        created.map(|outcome| match outcome {
+            InviteOutcome::Created(agent) | InviteOutcome::Repeated(agent) => agent,
         })
     }
 

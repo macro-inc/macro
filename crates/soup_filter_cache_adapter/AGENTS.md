@@ -16,6 +16,12 @@ understand. Runs both natively (Tauri) and compiled to wasm (web).
 - `src/live_query.rs`: reactive query registration/re-evaluation.
 - `src/permissions.rs`: CRM snapshot retirement shared by native and browser owners. Retire on proven denial or loss/change of the prior team scope; first allowed/team-less proofs and same-team regrants preserve snapshots, while account changes use the engine reset. Trace retirement phases and scanned/retired counts. Derive property-owner sidecars from already-normalized responses through `response_property_owners` and commit them in the response transaction; skip traversal when no properties are selected. Track property ownership from each field's own arguments; keep independently owned properties and received notification history. Retire copied optimism and persist rebased link updates without deleting authored commands, fresh query revalidations, identity bindings, unrelated projection shadows, or legacy draft attachment recovery. Classify optimism before removing retired CRM owner sidecars, and retain independent owner associations. The ignored full-retirement measurement covers large normalized/projection/property sets with pending commands.
 - Return a resumed retirement's transition to the host so every client can discard the old generation, including when recovery was triggered by an ordinary cache read.
+- `src/host_projections.rs`: composition both cache hosts share: the
+  account-reuse rule (`reuses_stored_identity`), server-deletion projections,
+  and `SoupSyncHooks<C: SyncClock>`, the streamed sync's hooks in both hosts
+  (a page composes like hydration through `write_passes`). A sync page never
+  switches the account, so the sync path needs no host step before a switch
+  (the browser's `salvage::forget`).
 - `src/direct_patch.rs`, `src/notifications.rs`: optimistic local mutation
   and notification projection updates applied without a server round-trip.
 - `src/channels.rs`, `src/database_rows.rs`, `src/mail.rs`, `src/properties.rs`:
@@ -29,6 +35,7 @@ understand. Runs both natively (Tauri) and compiled to wasm (web).
   thread the page left out, but an archive whose Undo is queued keeps its row.
   At most 500 local matches are checked per write; later full snapshots
   restore completeness.
+- `src/projection_inputs.rs`: every stored field the projections read, by type (each kind module's `INPUTS`), which both hosts pass to `TursoStorage::adopt_schema`, so removing a field changes only the record types whose documents read it (`cache_core::schema_change`). The `a_field_no_input_names_never_changes_*` tests fail when a projection reads a field its list leaves out.
 - `src/mail/retention.rs`: retain same-query server rows while local facts are
   incomplete, reject proven nonmembers, and preserve the indexed cursor.
 
@@ -44,6 +51,8 @@ understand. Runs both natively (Tauri) and compiled to wasm (web).
 
 - Depends on: `cache-core`, `item_filter_index`, `predicate_index`,
   `graphql_soup_filter_input`, `soup_filter_projection` (no-default-features).
+  Tests also use `soup_sync_stream` (native only) to check its lane queries
+  against `backfill_requirements`.
 - Used by: `apps/web/tauri/graphql_cache_plugin` (native) and
   `crates/client/cache-wasm` (wasm, web).
 
@@ -51,11 +60,13 @@ understand. Runs both natively (Tauri) and compiled to wasm (web).
 
 - Add a filterable/projectable field: `item_filter_index`/`predicate_index`
   (if the vocabulary is new) → `soup_filter_projection` (wire encoding) →
-  the matching `src/<kind>.rs` here (projection + optimistic patch).
+  the matching `src/<kind>.rs` here (projection + optimistic patch), and the
+  field in that kind's `INPUTS` (`src/projection_inputs.rs`).
 
 ## Checks
 
 - `cargo test -p soup-filter-cache-adapter` (`SQLX_OFFLINE` unset).
+- `CACHE_SCHEMA_DB=<storage-12 or 13 bench database> cargo test --release -p soup-filter-cache-adapter --lib schema_change_cost_on_a_retained_cache -- --ignored --nocapture`: time each schema change tier, with CPU and run-queue wait, against a physical reset, on copies of the database (`CACHE_SCHEMA_CASE` filters cases, `CACHE_SCHEMA_RUNS` sets runs, `CACHE_SCHEMA_OUT` keeps the storage-13 copy for the browser test in `cache-wasm`).
 
 ## Gotchas
 
@@ -86,6 +97,10 @@ understand. Runs both natively (Tauri) and compiled to wasm (web).
   through `Engine::pass_reads` and keeps what it read for the write that
   follows, which reuses it only while `Storage::write_position` holds still.
 
+- What a page must hold (`backfill_requirements`) is chosen by operation
+  name, and the streamed sync's server names its lane operations: change a
+  name or a rule only together with `soup_sync_stream::LANE_QUERIES`, keeping
+  names native apps already shipped rely on.
 - This crate must stay wasm-compatible — no `sqlx`, no native-only crates in
   default features; native-only test fixtures live under
   `[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]`.
