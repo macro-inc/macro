@@ -33,6 +33,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`graphql_soup`](graphql_soup/AGENTS.md) | Backs the Soup feature (the app's unified entity search/home surface): the soup-domain GraphQL wrapper types. |
 | `graphql_soup_filter_input` |  |
 | [`graphql_work_feed`](graphql_work_feed/AGENTS.md) | Belongs to the work feed feature: a viewer's aggregated feed of tasks and items needing attention. |
+| [`soup_sync_stream`](soup_sync_stream/AGENTS.md) | Server half of the streamed cache sync for Soup: each pass's lanes, their planning, the paged lane loop, turns and the NDJSON wire format. |
 
 ## Recipes
 

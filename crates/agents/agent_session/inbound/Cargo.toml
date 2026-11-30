@@ -57,6 +57,7 @@ macro_user_id = { workspace = true, features = ["schema"] }
 macro_uuid = { workspace = true }
 messages = { workspace = true, default-features = true, features = ["ports", "schema"] }
 model_owner = { workspace = true }
+nom = { workspace = true }
 permissions_types = { workspace = true }
 schemars = { workspace = true, optional = true }
 serde = { workspace = true }

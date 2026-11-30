@@ -3,35 +3,9 @@
 // account left without an inbox, and what the app asked the authentication
 // service when it started a connection.
 
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import type { Mailbox } from './fixtures';
 import { emulatorUrl } from './journeys';
-
-/** Checks the complete prefilled guest list in the desktop event composer. */
-export async function expectEventGuests(
-  page: Page,
-  composer: Locator,
-  addresses: string[]
-): Promise<void> {
-  const guestList = addresses.join(', ');
-  const summaryText = page.getByText(guestList, { exact: true });
-  const summary = composer.getByRole('button').filter({ has: summaryText });
-  await expect(summary.getByText(guestList, { exact: true })).toBeVisible();
-  await summary.click();
-
-  const guests = composer.getByRole('button', { name: 'Guests', exact: true });
-  await expect(guests.getByText(guestList, { exact: true })).toBeVisible();
-  await guests.click();
-
-  const picker = page.getByRole('dialog', { name: 'Guests', exact: true });
-  const selected = picker
-    .locator('[data-entity-index]')
-    .filter({ has: page.locator('[data-checked]') });
-  await expect(selected).toHaveCount(addresses.length);
-  for (const address of addresses) {
-    await expect(selected.getByText(address, { exact: true })).toBeVisible();
-  }
-}
 
 /** The universal input only offers its fields for a text this long. */
 export const REQUEST =

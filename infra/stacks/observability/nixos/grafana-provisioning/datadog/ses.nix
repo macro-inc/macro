@@ -27,6 +27,7 @@ in
   monitors = [
     (monitor {
       monitor = "ses-complaint-rate";
+      noData = "KeepLast";
       datadogId = 4178105;
       name = "[SES] Complaint Rate Increasing";
       inputs = [ (ses "Reputation.ComplaintRate" "Average") ];
@@ -36,6 +37,7 @@ in
     })
     (monitor {
       monitor = "ses-bounce-rate";
+      noData = "KeepLast";
       datadogId = 1333601;
       name = "[SES] Bounce Rate Increasing";
       inputs = [ (ses "Reputation.BounceRate" "Average") ];

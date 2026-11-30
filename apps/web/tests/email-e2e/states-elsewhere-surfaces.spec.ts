@@ -74,7 +74,7 @@ for (const provider of PROVIDERS) {
     test.use({ provider });
 
     // When this fails, a calendar with no events no longer says why it is
-    // empty: the setup status over the grid is gone, or names another state
+    // empty: the setup status above the grid is gone, or names another state
     // than the inbox is in (a lapsed grant read as a calendar never granted);
     // or Home, with no inbox left, no longer invites to connect email.
     test('the calendar says what its setup lacks as the inbox loses its calendar, and Home asks to connect email once no inbox is left', async ({

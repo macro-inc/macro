@@ -88,6 +88,7 @@ impl Harness {
             importance: 50,
             categories: Vec::new(),
             topic: None,
+            appearance: None,
             about,
             prompt: match kind {
                 NewKind::Prompt { .. } => Some("Draft the reply.".to_owned()),

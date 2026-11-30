@@ -12,11 +12,11 @@ import {
   relayUploads,
   routeDraftId,
 } from './harness/drafts';
+import { guestSummary } from './harness/event-composer';
 import { expect, type Mailbox, test } from './harness/fixtures';
 import { sentMessages } from './harness/send';
 import { openComposer, sentCopy } from './harness/ways-compose1';
 import { send } from './harness/ways-compose2';
-import { expectEventGuests } from './harness/ways-elsewhere';
 import {
   clock,
   morningIn,
@@ -208,5 +208,5 @@ test('Escape leaves the subject, and b then opens an event with the subject and 
   await expect(composer.getByRole('textbox', { name: 'Title' })).toHaveValue(
     'Harbour lunch'
   );
-  await expectEventGuests(page, composer, [GRACE]);
+  await expect(guestSummary(composer, [GRACE])).toBeVisible();
 });

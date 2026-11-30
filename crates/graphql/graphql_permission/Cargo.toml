@@ -9,7 +9,6 @@ async-graphql = { workspace = true, features = ["dataloader"] }
 entity_access = { workspace = true, features = [
   "ports",
 ] }
-futures = { workspace = true }
 macro_user_id = { workspace = true }
 entity_kind = { workspace = true }
 rootcause = { workspace = true }

@@ -26,7 +26,7 @@ async function turnCalendarOff(mailbox: Mailbox) {
   );
 }
 
-/** The action in the setup status above the calendar grid. */
+/** The button of the calendar's setup status, above the grid. */
 function setupButton(page: Page, name: string) {
   return calendarSetup(page).getByRole('button', { name, exact: true });
 }
@@ -77,7 +77,7 @@ for (const provider of PROVIDERS) {
 }
 
 test.describe('the calendar setup status, with a Gmail inbox', () => {
-  // When this fails, the button the calendar shows above the grid does
+  // When this fails, the button the calendar shows above an empty grid does
   // not start the connection its state calls for: nothing is asked of the
   // provider, calendar access is asked for a second inbox instead of the one
   // that lacks it, or a reconnection leaves the mail permission out.

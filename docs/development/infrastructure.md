@@ -164,7 +164,8 @@ local resources.
 
 | Trigger | What runs |
 | --- | --- |
-| Push to `main` | `deploy_on_push.yml`: builds nix binaries and Lambdas, runs migrations on the in-VPC runner, then `pulumi up` on dev for every service in `.github/services-config.json` |
+| Push to `main` | `deploy_on_push.yml`: builds nix binaries and Lambdas, runs migrations on the in-VPC [`db-migrator` runner](../runbooks/db-migrator-runner.md), then `pulumi up` on dev for every service in `.github/services-config.json` |
+| A `Deploy on Push` run ends, and every quarter of an hour | `dev-deploy-alert.yml`: tells Macro Alerts when Dev stops deploying ([below](#when-a-dev-deploy-alert-fires)) |
 | Published GitHub release | `release-production.yml`: the same flow against prod, then workers, website, and web app; once the web app is deployed, `ios-app-store-publish.yml` releases the held iOS App Store version |
 | Pull request touching a mapped stack | `pulumi_preview_pr.yml` previews against dev and comments; `code_check_infra.yml` runs Biome and `tsc` |
 | Manual | `deploy-pulumi-stack.yml`, `deploy-service-generic.yml`, `migrate-macro-db.yml` |
@@ -184,8 +185,11 @@ Namespace [versions repeated uploads](https://namespace.so/docs/architecture/sto
 so a lost finalization response can leave duplicate, identical expiring versions;
 this is content-safe repetition, not exactly-once publication. Each path has one
 build-job producer and the archive must remain immutable while it uploads.
-Both deploy-all and single-service workflows use this helper. Download paths and
-build/deployment failure gates remain attempt-scoped.
+Both deploy-all and single-service workflows use this helper. A deploy job
+downloads the newest attempt's upload, from its own attempt back to the first:
+"Re-run failed jobs" keeps the builds that passed earlier, and their uploads
+stay under the attempt that built them. Only a "not found" answer moves to an
+older attempt; any other download error fails the job.
 
 - Only stacks listed in `services-config.json` deploy automatically. `gateway`,
   `macrodb`, `doppler-projects`, `monitoring`, `observability`, `openbao` and a
@@ -213,6 +217,44 @@ build/deployment failure gates remain attempt-scoped.
 - `continueBeforeSteadyState` means a green deploy job does not prove old tasks
   stopped. The circuit breaker rolls back failed deployments; otherwise roll
   forward or redeploy an older ref.
+
+### When a Dev deploy alert fires
+
+`dev-deploy-alert.yml` (`xtask_workflows`' `dev_deploy_alert.rs`) posts to the
+Macro Alerts channel when Dev stops deploying, and `✅ Resolved` when it
+deploys again. It runs when a `Deploy on Push` run ends and every quarter of an
+hour, and posts only when Dev's state differs from what the channel was last
+told, so a failure posts once however many runs fail after it. Dev is failing
+when:
+
+- the newest deploy run that ended failed, ran out of time, failed to start,
+  or was cancelled after its jobs started: by hand, by the deploy's own
+  migration runner watchdog (20 minutes without a `db-migrator` runner), or
+  by `cancel_stuck_cloud_storage_deploys.yml` (90 minutes after the push);
+- a job of a run still going waited an hour for a runner (until that run
+  ends);
+- or the oldest commit on `main` Dev does not run was pushed three hours ago,
+  which also catches runs that never start or end and a disabled workflow.
+
+A push replaced by a newer one while it waited ends cancelled before any job
+started; it is read past and posts nothing. `✅ Resolved` waits for a run that
+deploys after the alert, so a failed run re-run clears nothing while it goes.
+The job runs on GitHub's own runner, apart from the deploys' Namespace and
+`db-migrator` runners, and its summary says why it posted or did not.
+
+What to do:
+
+- **Failed jobs**: open the run and fix forward on `main`, or, when the
+  failure was flaky or outside the code (a full database, an outage), re-run
+  the failed jobs once it is fixed. The deploys reuse the builds that passed;
+  after 24 hours those uploads have expired, so re-run all jobs instead.
+- **Stuck waiting for a runner** or **cancelled while waiting**: the alert
+  names the runner label. `db-migrator` is the self-hosted in-VPC runner the
+  migrations run on, since they must reach the databases: follow the
+  [`db-migrator` runner runbook](../runbooks/db-migrator-runner.md). A
+  `namespace-profile-*` label means Namespace has no runner to give.
+- **Not deployed for hours**: check that `Deploy on Push` is enabled and
+  whether a run is stuck in its queue.
 
 ## Legacy patterns not to copy
 

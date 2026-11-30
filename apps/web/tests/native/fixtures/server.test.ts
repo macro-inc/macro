@@ -1,6 +1,8 @@
 import { afterEach, expect, test } from 'bun:test';
 import { type DocumentNode, type ExecutionResult, print, visit } from 'graphql';
 import {
+  CalendarChangesDocument,
+  type CalendarChangesQuery,
   ChannelDirectoryPageDocument,
   ChannelUnreadPresenceDocument,
   type ChannelUnreadPresenceQuery,
@@ -587,6 +589,30 @@ test('the startup running-timer read finds no timer', async () => {
   expect(timeTracking?.id).toBe(USER_ID);
   expect(timeTracking?.runningTimer).toBeNull();
   expect(Number.isNaN(Date.parse(timeTracking?.serverNow ?? ''))).toBe(false);
+  expect(server.requests.filter((request) => request.error)).toEqual([]);
+});
+
+test('the calendar delta read reports no changes and no linked calendar', async () => {
+  server = startFixtureServer();
+  const response = await fetch(`${server.origin}/dss/items/soup/graphql`, {
+    method: 'POST',
+    body: JSON.stringify({
+      query: transportQuery(CalendarChangesDocument),
+      operationName: 'CalendarChanges',
+      variables: { input: { since: [] } },
+    }),
+  });
+  const result: ExecutionResult<CalendarChangesQuery> = await response.json();
+  expect(result.errors).toBeUndefined();
+  expect(result.data?.user.calendarChanges).toEqual({
+    events: [],
+    deletedEventIds: [],
+    calendars: [],
+    deletedCalendarIds: [],
+    newWatermark: [],
+    hasMore: false,
+    resetRequired: false,
+  });
   expect(server.requests.filter((request) => request.error)).toEqual([]);
 });
 

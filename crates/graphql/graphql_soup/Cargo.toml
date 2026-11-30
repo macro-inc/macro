@@ -41,11 +41,12 @@ soup = { workspace = true, features = ["ports"] }
 soup-filter-projection = { workspace = true, default-features = true }
 soup_realtime_core = { workspace = true }
 thiserror = { workspace = true }
-tokio = { workspace = true }
+tokio = { workspace = true, features = ["time"] }
 tracing = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
 
 [dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
 model_owner = { workspace = true }
 properties_types = { workspace = true }

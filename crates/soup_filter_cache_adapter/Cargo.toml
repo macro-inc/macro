@@ -10,6 +10,7 @@ chrono = { workspace = true }
 graphql_soup_filter_input = { workspace = true }
 indexmap = { workspace = true }
 item-filter-index = { workspace = true }
+maybe_send = { workspace = true }
 predicate-index = { workspace = true }
 serde_json = { workspace = true }
 serde = { workspace = true }
@@ -21,4 +22,5 @@ uuid = { workspace = true }
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 cache-turso = { workspace = true }
 pollster = { workspace = true }
+soup_sync_stream = { workspace = true }
 tempfile = { workspace = true }

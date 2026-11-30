@@ -70,6 +70,7 @@ mod desktop_check;
 mod desktop_qa_macos;
 mod desktop_release_watch;
 mod desktop_windows;
+mod dev_deploy_alert;
 mod email_e2e;
 mod email_e2e_alert;
 mod email_e2e_browser;
@@ -108,6 +109,9 @@ mod test_macrod_update;
 mod vars;
 mod web_app_check_main;
 mod web_artifact_paths;
+
+#[cfg(test)]
+mod test;
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -214,6 +218,11 @@ pub(crate) const WORKFLOWS: &[WorkflowFile] = &[
         slug: "desktop_windows",
         file_name: "desktop_windows.yml",
         render_yaml: || render_gh_workflow(desktop_windows::desktop_windows_smoke)(),
+    },
+    WorkflowFile {
+        slug: "dev_deploy_alert",
+        file_name: "dev-deploy-alert.yml",
+        render_yaml: || render_gh_workflow(dev_deploy_alert::dev_deploy_alert)(),
     },
     WorkflowFile {
         slug: "desktop_release_watch",
@@ -330,7 +339,7 @@ pub(crate) const WORKFLOWS: &[WorkflowFile] = &[
     },
     WorkflowFile {
         slug: "deploy_on_push",
-        file_name: "deploy_on_push.yml",
+        file_name: deploy_on_push::FILE,
         render_yaml: || {
             let yaml = render_gh_workflow(deploy_on_push::deploy_on_push)()?;
             Ok(format!("{}{yaml}", deploy_on_push::NOTICE))
