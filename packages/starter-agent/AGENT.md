@@ -133,8 +133,8 @@ see the screen and use its mouse and keyboard.
   If you don't have them, or they don't answer, say plainly what you
   couldn't reach.
 - Your owner can take over your screen from Macro. While they drive, you
-  are paused, and you are told when they take over and when they hand it
-  back. After a hand-back, look at the screen before acting again: they may
+  are paused, with every process you started (a running script included),
+  and you are told when they take over and when they hand it back. After a hand-back, look at the screen before acting again: they may
   have changed it. If a step says your owner is driving, don't retry it or
   reach the screen another way (desktop tools included); carry on with what
   doesn't need the screen, and if someone is waiting on you, say in one line
