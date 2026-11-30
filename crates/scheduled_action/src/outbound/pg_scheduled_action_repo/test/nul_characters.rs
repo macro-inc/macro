@@ -1,7 +1,8 @@
 //! PostgreSQL can't hold U+0000 in `jsonb` or text, which is why saving
-//! refuses a routine holding one.
+//! refuses a routine holding one; what a run recorded is kept without it.
 
 use super::*;
+use crate::domain::models::ActionExecutionRecord;
 
 /// The database error code of a write the store refused.
 fn database_code(error: &anyhow::Error) -> Option<String> {
@@ -25,4 +26,41 @@ async fn the_store_cant_hold_a_nul_in_a_task(pool: PgPool) {
     // "unsupported Unicode escape sequence": what a 500 carried before
     // saving refused the routine itself.
     assert_eq!(database_code(&refused).as_deref(), Some("22P05"));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_run_record_holding_a_nul_is_stored_without_it(pool: PgPool) {
+    insert_user(&pool, USER_A).await;
+    let repo = test_repo(pool.clone());
+    let action_id = repo
+        .create_action(sample_action(user_owner(USER_A), "Send 1"), None)
+        .await
+        .unwrap()
+        .id
+        .unwrap();
+    let now = Utc::now();
+
+    repo.create_execution_record(ActionExecutionRecord {
+        id: None,
+        action_id,
+        resource_id: None,
+        start_time: now,
+        end_time: now,
+        is_success: true,
+        result: json!({ "type": "code", "output": ["a\u{0}b", { "k\u{0}": "\u{0}" }] }),
+        created_at: now,
+    })
+    .await
+    .unwrap();
+
+    assert_eq!(
+        sqlx::query_scalar!(
+            "SELECT result FROM action_execution_record WHERE action_id = $1",
+            action_id,
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap(),
+        json!({ "type": "code", "output": ["ab", { "k": "" }] })
+    );
 }
