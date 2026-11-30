@@ -49,6 +49,10 @@ The [README](README.md) has the application list, bootstrap and contract with
 - Add or change a derived metric: `modules/derived-metrics/spans.nix` or `logs.nix`, then render
   (also writes `MAPPING.md`). While Datadog still has it, change
   `infra/stacks/monitoring` with it.
+- Add a Mimir recording rule: a rule file (namespace) in
+  `macro.backends.mimir.ruleNamespaces`, set from the module that owns the series;
+  `nix run .#validate` checks it with promtool. Alert rules go in the host stack's
+  `grafana-provisioning/`, never here.
 - Change an edge or query-gateway rule: `modules/edge.nix`.
 - Port a Datadog monitor: the host stack's `grafana-provisioning/datadog/`
   (recipe in `infra/stacks/observability/AGENTS.md`); render writes its
