@@ -66,12 +66,12 @@ function desktopCaptureConstraints(sourceId: string): MediaStreamConstraints {
       mandatory: {
         chromeMediaSource: 'desktop',
         chromeMediaSourceId: sourceId,
-        // Without a size cap Chromium captures Retina displays at native
-        // pixels (up to 5K), which the 1080p screen share encoding can't
-        // carry and which loads the CPU enough to degrade the camera too.
-        // Matches what LiveKit asks the browser picker for.
+        // Without a cap Chromium captures well above the 1080p the screen
+        // share is encoded at, spending its bitrate and CPU on pixels that get
+        // scaled away. Capping the long side, not a 16:9 box, keeps portrait
+        // displays and tall windows at full height.
         maxWidth: 1920,
-        maxHeight: 1080,
+        maxHeight: 1920,
         maxFrameRate: 30,
       },
     },

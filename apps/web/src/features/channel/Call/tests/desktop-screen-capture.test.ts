@@ -7,7 +7,7 @@ const { captureScreenSource } = await import('../desktop-screen-capture');
 afterEach(() => vi.unstubAllGlobals());
 
 describe('captureScreenSource', () => {
-  it('caps the capture at 1080p30 instead of the display size', async () => {
+  it('caps the long side of the capture at 1920 pixels and 30 fps', async () => {
     const track = { kind: 'video' } as MediaStreamTrack;
     const getUserMedia = vi.fn(async () => ({ getVideoTracks: () => [track] }));
     vi.stubGlobal('navigator', { mediaDevices: { getUserMedia } });
@@ -20,7 +20,7 @@ describe('captureScreenSource', () => {
           chromeMediaSource: 'desktop',
           chromeMediaSourceId: 'screen:1:0',
           maxWidth: 1920,
-          maxHeight: 1080,
+          maxHeight: 1920,
           maxFrameRate: 30,
         },
       },

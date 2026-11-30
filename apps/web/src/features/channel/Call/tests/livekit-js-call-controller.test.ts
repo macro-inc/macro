@@ -48,6 +48,7 @@ vi.mock('../call-audio-receiver-stats', () => ({
   startReceiverStatsSampling: () => () => undefined,
 }));
 
+const { ScreenSharePresets } = await import('livekit-client');
 const { createLivekitJsCallController } = await import(
   '../LivekitJsCallController'
 );
@@ -130,10 +131,7 @@ describe('livekit call controller prejoin tracks', () => {
       expect.objectContaining({
         dynacast: true,
         publishDefaults: expect.objectContaining({
-          screenShareEncoding: expect.objectContaining({
-            maxBitrate: 5_000_000,
-            maxFramerate: 30,
-          }),
+          screenShareEncoding: ScreenSharePresets.h1080fps30.encoding,
         }),
       })
     );
