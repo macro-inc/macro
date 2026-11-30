@@ -10,6 +10,26 @@
 
 use std::fmt;
 
+use gh_workflow::expr::typed::{Str, github};
+
+use crate::workflows::{deploy_web_app, vars};
+
+/// The web deploy and its build share a cache tag. The GitHub context in the
+/// reusable build identifies the calling workflow, so only direct dispatches
+/// of Deploy Web App receive priority.
+pub(super) fn web_app_deploy() -> String {
+    let priority = github()
+        .event_name()
+        .eq("workflow_dispatch")
+        .and(github().workflow().eq(deploy_web_app::NAME))
+        .then_else::<Str>(";job.priority=1", "");
+
+    format!(
+        "{}{priority}",
+        Runner::Mid.with_cache_tag(vars::WEB_CI_CACHE_TAG)
+    )
+}
+
 /// The in-VPC self-hosted runner with network access to RDS. Jobs here must not
 /// build anything. Build on Namespace and pass the runner prebuilt tools.
 pub const DB_MIGRATOR: &str = "db-migrator";

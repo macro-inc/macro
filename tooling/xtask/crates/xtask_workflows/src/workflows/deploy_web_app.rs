@@ -21,12 +21,14 @@ use crate::workflows::actions::{
 use crate::workflows::build_web_app::environment;
 use crate::workflows::{build_web_app, runners, steps, vars};
 
+pub(super) const NAME: &str = "Deploy Web App";
+
 /// The job that calls [`build_web_app`], unless the caller already built.
 pub(crate) const BUILD: JobHandle<()> = JobHandle::new("build", ());
 
 /// Build the workflow.
 pub fn deploy_web_app() -> Workflow {
-    Workflow::new("Deploy Web App")
+    Workflow::new(NAME)
         .on(Event::default()
             .workflow_dispatch(
                 WorkflowDispatch::default()
@@ -122,7 +124,7 @@ fn deploy() -> Job {
                     .or(BUILD.result().eq("skipped")),
             ),
         )
-        .runs_on(runners::Runner::Mid.with_cache_tag(vars::WEB_CI_CACHE_TAG))
+        .runs_on(runners::web_app_deploy())
         .add_env(("CI", "true"))
         .add_step(build_web_app::checkout().zizmor_ignore(
             ZizmorRule::Artipacked,
