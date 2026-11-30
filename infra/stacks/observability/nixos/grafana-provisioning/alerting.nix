@@ -11,6 +11,8 @@ let
   datadog = import ./datadog { inherit lib; };
   # Service level objectives' burn-rate rules (slo/default.nix).
   slo = import ./slo { inherit lib; };
+  # Error tracking's new-issue and spike rules, in shadow (error-tracking.nix).
+  errorTracking = import ./error-tracking.nix { inherit lib; };
   # A mute timing that covers all time: a route with it sends nothing.
   muteAlways = "always";
   # Reduce query A to one value per series (B), then compare it (C).
@@ -395,7 +397,8 @@ in
         rules = focusRules;
       }
     ]
-    ++ datadog.groups;
+    ++ datadog.groups
+    ++ [ errorTracking.group ];
     # Grafana keeps a provisioned rule removed from its file until told to
     # delete it; deleting a rule that is already gone does nothing.
     # The Datadog dev migration rules are Datadog shadows now: dd-1291772 is

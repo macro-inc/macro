@@ -115,6 +115,12 @@ in
         dashboard = dashboard ./apm/service.nix;
       }
     ])
+    (provider "macro-errors" [
+      {
+        name = "error-tracking.json";
+        dashboard = (import ./error-tracking.nix { inherit lib; }).dashboard;
+      }
+    ])
     (provider "macro" [
       {
         name = "dev.json";

@@ -226,6 +226,19 @@ alloy-ingest ── tap: spans and logs some metric reads, before sampling ─�
 - [`modules/derived-metrics/MAPPING.md`](modules/derived-metrics/MAPPING.md)
   (generated) says what each Datadog metric and tag is called in Mimir and how
   to translate a query. Read it before porting a monitor.
+- Error tracking (`errors.nix`) is one more metric, `macro.error_tracking.events`:
+  every error span and error-or-worse log record of a backend service (not the
+  browser, local stacks or CI), labelled by issue: service, operation (route,
+  queue, span name, or the logging module), error type and the message's first
+  line with its values (numbers, ids, URLs, emails, quoted words) replaced, at
+  most 160 characters. `issue` is a hash of those. Mimir's ruler records each
+  issue's 5-minute counts and when it was first and last seen (rule namespace
+  `errors`); Grafana's "Error tracking" dashboard and two shadow alerts per
+  environment (a new issue, a spiking one) read them
+  (`infra/stacks/observability/nixos/grafana-provisioning/error-tracking.nix`).
+  A message is a label: what the normalisation misses makes series, until the
+  metric's 20k cap. An error that fails several nested spans is an issue per
+  span.
 - Not Loki's ruler: a rule would read every service's logs each minute, and a
   quantile of logs can't be summed over time.
 - Not Tempo's metrics generator: it sees only the traces the sampler keeps and
@@ -237,7 +250,10 @@ alloy-ingest ── tap: spans and logs some metric reads, before sampling ─�
   host's memory limit to make up for it; look here first if it refuses data. The
   tap forwards only the attributes the metrics read, and of those only strings
   (cut at 256 bytes), numbers and booleans, without events or links, and only the
-  known phrases of a log's body, so no prompt or response text.
+  known phrases of a log's body, so no prompt or response text. Error tracking
+  is the exception: of a backend service's error spans and error-or-worse log
+  records it also forwards the status message, the exception events' type and
+  message, and the body.
 - Every 30 s each replica writes one delta sample per series that had any,
   stored as it comes (`otel_native_delta_ingestion` in Mimir, experimental): no
   counter resets, no first increment lost, a series that fires once a day counts.

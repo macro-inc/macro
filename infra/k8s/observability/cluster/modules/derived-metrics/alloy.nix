@@ -28,10 +28,14 @@ let
       openTags,
       metrics,
       messages ? { },
+      tap ? [ ],
+      tapEvents ? [ ],
+      carry ? [ ],
+      prepare ? [ ],
       ...
     }:
     rec {
-      inherit metrics;
+      inherit metrics tap tapEvents;
       selected = name: all selections.${name};
       conditions =
         m:
@@ -77,7 +81,7 @@ let
           sources = lib.filter isAttribute (
             lib.concatMap (m: lib.concatLists (lib.attrValues m.tags)) metrics
           );
-          kept = lib.unique (values ++ sources ++ mentioned);
+          kept = lib.unique (values ++ sources ++ mentioned ++ carry);
         in
         [ "keep_keys(attributes, [${lib.concatMapStringsSep ", " (key: ''"${key}"'') kept}])" ]
         # A map, a list or bytes are no value a definition reads, and
@@ -91,7 +95,8 @@ let
       # Numbers as numbers (many are sent as strings) and tags as Datadog has
       # them.
       statements =
-        map (
+        prepare
+        ++ map (
           key: "set(${attr key}, Double(${attr key})) where ${attr key} != nil and not IsBool(${attr key})"
         ) values
         ++ lib.concatMap tagStatements tags
@@ -202,7 +207,8 @@ in
       error_mode = "ignore"
       traces {
         span      = [${raw spans.unselected}]
-        spanevent = [`true`]
+        // Only an error span's exceptions, which error tracking reads.
+        spanevent = [${raw ''not (name == "exception" and span.status.code == STATUS_CODE_ERROR)''}]
       }
       logs {
         log_record = [${raw logs.unselected}]
@@ -224,10 +230,15 @@ in
         statements = [`keep_keys(attributes, [])`]
       }
       trace_statements {
+        context    = "spanevent"
+        statements = ${list (spans.tapEvents ++ [ "keep_keys(attributes, [])" ])}
+      }
+      trace_statements {
         context    = "span"
         statements = ${
           list (
-            spans.keep
+            spans.tap
+            ++ spans.keep
             ++ [
               ''set(status.message, "")''
               ''set(trace_state, "")''
@@ -246,7 +257,7 @@ in
       }
       log_statements {
         context    = "log"
-        statements = ${list (logs.keep ++ logs.bodies)}
+        statements = ${list (logs.tap ++ logs.keep ++ logs.bodies)}
       }
       output {
         traces = [otelcol.exporter.otlp.derived.input]
