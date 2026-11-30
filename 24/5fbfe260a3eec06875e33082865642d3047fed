@@ -1,0 +1,49 @@
+crates/messages/src/domain/events.rs
+  s_640e2d53988580::t_30238f4d88afc6 118-121
+crates/messages/src/outbound/broker.rs
+  s_640e2d53988580::t_a5eae65cd1f32f 181
+crates/scheduled_action/src/domain/event_trigger/test.rs
+  s_ea3061fdccc11b::t_84bf7e5ce1d04e 151-187
+crates/webhook/src/domain/ingestion/test.rs
+  s_640e2d53988580::t_8066f5b8e8d328 888
+services/search_processing_service/src/inbound/kafka_consumer/test.rs
+  s_640e2d53988580::t_068b9a5c5ec79b 901
+crates/scheduled_action/AGENTS.md
+  s_121c9dceb020da::t_d474b4769a3d89 577-584
+crates/scheduled_action/src/domain/event_trigger.rs
+  s_121c9dceb020da::t_031108efe1e177 1167-1187,1246-1248,1315
+packages/sdk/src/entities/routines/namespace.ts
+  s_121c9dceb020da::t_2f1f77689cd90b 53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "245fbfe260a3eec06875e33082865642d3047fed",
+  "prompts": {},
+  "sessions": {
+    "s_121c9dceb020da": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "75bf7602-ce24-4880-92c2-f7859172a314",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_640e2d53988580": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "75395bf6-31de-4de6-9456-788582e7d6b2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_ea3061fdccc11b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b364c1ac-8df7-46ae-a956-55a5fd168958",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
