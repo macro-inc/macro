@@ -152,6 +152,34 @@ export const SCENARIOS: CheckedScenario[] = [
   },
 ];
 
+/** Browsers that freeze a page without a word: WebKit drains a lone hidden
+ * owner after a second, Gecko keeps it. */
+const SILENT_TWINS: [Browser, string[]][] = [
+  [
+    'webkit',
+    [
+      'one tab, one fault',
+      'two tabs, one fault',
+      'an older and a newer tab, one fault',
+    ],
+  ],
+  ['gecko', ['one tab, one fault', 'two tabs, one fault']],
+];
+SCENARIOS.push(
+  ...SILENT_TWINS.flatMap(([browser, names]) =>
+    SCENARIOS.filter(({ scenario }) => names.includes(scenario.name)).map(
+      (checked) => ({
+        ...checked,
+        scenario: {
+          ...checked.scenario,
+          name: `${checked.scenario.name}, in ${browser}`,
+          browser,
+        },
+      })
+    )
+  )
+);
+
 export type ScriptedScenario = {
   name: string;
   pages: number[];
@@ -670,3 +698,16 @@ export const SCRIPTS: ScriptedScenario[] = [
     script: [...repeat(6, [{ kind: 'fail-open' }]), { waitMs: 120_000 }],
   },
 ];
+
+// An owner frozen without a word before its drain ends keeps its engine's lock.
+SCRIPTS.push(
+  ...(['webkit', 'gecko'] as const).flatMap((browser) =>
+    SCRIPTS.filter(({ name }) =>
+      name.includes('frozen before its drain ends')
+    ).map((scripted) => ({
+      ...scripted,
+      name: `${scripted.name}, in ${browser}`,
+      browser,
+    }))
+  )
+);

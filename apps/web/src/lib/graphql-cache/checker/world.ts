@@ -157,10 +157,12 @@ class Coordinator {
     return new CoordinatorRouter({
       telemetry: NOOP_TELEMETRY,
       endCoordinator: () => this.close(),
-      // WebKit's pages keep the default: drained a second after hiding.
-      ...(browserOf(this.world.scenario) === 'webkit'
-        ? {}
-        : { hiddenIdleMs: HIDDEN_OWNER_IDLE_MS }),
+      // WebKit's pages drain a second after hiding, as `keepsHiddenOwners`
+      // decides from the browser's navigator.
+      hiddenIdleMs:
+        browserOf(this.world.scenario) === 'webkit'
+          ? 1_000
+          : HIDDEN_OWNER_IDLE_MS,
     });
   }
 
@@ -741,6 +743,9 @@ export class World {
   quiet = false;
   /** The faults injected before the quiet phase, in order. */
   readonly injected: InjectedFault[] = [];
+  /** Pages that heard `freeze` while they ran an engine, and so let go of it
+   * and join anew when they thaw, like a page back from the bfcache. */
+  readonly rejoinedAfterFreeze = new Set<string>();
   /** Deliveries made out of order before the quiet phase. */
   reordered = 0;
 
@@ -1071,6 +1076,12 @@ export class World {
     const owner = page !== undefined && this.enginesOf(page).length > 0;
     if (!this.quiet)
       this.injected.push(owner ? `${fault.kind} owner` : fault.kind);
+    if (
+      owner &&
+      fault.kind === 'freeze' &&
+      browserOf(this.scenario) === 'chromium'
+    )
+      this.rejoinedAfterFreeze.add(page.id);
     page?.context.note(fault.kind);
     if (
       page &&
@@ -1135,9 +1146,9 @@ export class World {
         await announce('freeze');
         setFrozen(true);
       })
-      .with('thaw', () => {
+      .with('thaw', async () => {
         setFrozen(false);
-        announce('resume');
+        await announce('resume');
       })
       .with('bfcache', async () => {
         inPage(() => page.enterBfcache());
@@ -1145,9 +1156,9 @@ export class World {
         await announce('freeze');
         setFrozen(true);
       })
-      .with('restore', () => {
+      .with('restore', async () => {
         setFrozen(false);
-        announce('resume');
+        await announce('resume');
         inPage(() => page.leaveBfcache());
       })
       .with('crash-engine', () => {
