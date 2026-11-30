@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            count(*) AS \"depth!\",\n            COALESCE(floor(extract(epoch FROM now() - min(armed_at))), 0)::bigint AS \"oldest_armed_seconds!\"\n        FROM calendar_sync_outbox\n        WHERE published_at IS NULL\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "depth!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "oldest_armed_seconds!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "78d14b4fdf8b283f829cab5a53c44ec365326319e162cec3b6ce8a8c130f8a78"
+}

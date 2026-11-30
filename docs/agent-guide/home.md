@@ -335,43 +335,56 @@ that waits or runs), **To do** (the person's own mail and documents),
 (finished in the last day). Under them, **Routines** links **Ideas** (a dot
 when a routine was proposed since the last visit) and **Your routines**, both
 opening Agents → Routines. The page shows the chosen list under its name and
-the date as rows, each 56px: a tile tinted by kind, a title,
-and one line, cut where the row ends (hover shows the rest). Today groups the
-rows that share a topic (a customer, an event, a project) when two or more do:
-each group has the topic's name and, when there is one, a line saying why it
-matters now, and the rest come last under **Everything else**. The sidebar's
-**Topics** lists the same topics with how many of their rows wait; choosing one
-shows its rows alone (`sN.forYou.topic`; one that groups nothing shows Today), and
-tiles are tinted by topic instead of kind. With no such topic, Today is one flat list. The other lists are always
-flat. A row's age sits
-on the right; pointing at the row or focusing in it swaps the age for its
-buttons: ✓ (mark done, where taking it up finishes it), ✕ (dismiss) and the
-row's action. **Run** starts a background run at once (a run that posts or
-sends something says so at the start of its line); the row reads
-"Running…" with **Stop**, which stops the run and keeps the suggestion
-("Stopping…" until the server opens it again). A finished run stays in place
-for the visit with a green check, the one line its run reported, and
-**Open**, which opens its session; a failed run turns red with **Retry**.
-**Open chat** opens the composer with a prompt typed, unsent, and pressing a
-run's text puts its prompt there without starting it. **Turn on** saves a
+the date as rows, each 56px: a tile with the icon and colour the generation
+picked (else the kind's), a title that stands out, and one light line, cut
+where the row ends (hover shows the rest). Today sorts its rows into
+sections, areas of the person's work such as Security or Hiring, one row or
+more: the rows in none come first with no heading, then each section under
+its name. The sidebar's **Topics** lists the same sections with
+how many of their rows wait; choosing one shows its rows alone
+(`sN.forYou.topic`; one that groups nothing shows Today). With no section,
+Today is one flat list. The other lists are always flat.
+
+A row that waits or runs has no action button: its age sits on the right,
+and pointing at the row or focusing in it swaps the age for a **…** menu.
+Pressing the row opens a dialog with its title and
+summary, what a run sends, what taking it up does (the prompt, the routine's
+sentence and when it runs, the drafted reply), the items it is about (each
+opens), and its actions: the main one as a button and the rest in its own
+**…** menu, the same ones the row's menu holds. Only the dialog offers the
+main one, beside what a run sends. Every action closes the dialog. The main action is **Run**, **Open chat**, **Turn on**, **Retry**,
+**Open** or **Open draft**, or **Stop** while a run is under way; the menus
+add a look where there is one (**Edit in chat**, **Open session**, **Review
+routine**), **Mark done** where taking it up finishes it, and **Dismiss**
+(**Stop the run and dismiss** while it runs).
+
+**Run** starts a background run at once (a run that posts or sends something
+says so at the start of its line, and first in the dialog); the row reads
+"Running…", and **Stop** stops the run and keeps the suggestion ("Stopping…"
+until the server opens it again). A finished run stays in place for the
+visit with a green check, the one line its run reported, and **Open**, which
+opens its session; a failed run turns red, and its dialog offers **Retry**.
+**Open chat** opens the composer with a prompt typed, unsent, and **Edit in
+chat** puts a run's prompt there without starting it. **Turn on** saves a
 routine switched on in one click: the row reads "<name> is on" with a green
 dot and when it runs, **Edit** and its switch, and a toast offers **View
-routine**. Switched off there, it reads "<name> is off" with a grey dot. A To do row names the item it is about, who wrote, whether a
-reply is drafted, and how long it has waited; pressing its text, or **Open**
-/ **Open draft**, opens the item. A reply stays open until the person
-replies on its thread, however often it is opened, and has no ✓. **Open
+routine**. Switched off there, it reads "<name> is off" with a grey dot. A
+To do row names the item it is about, who wrote, whether a reply is drafted,
+and how long it has waited. A reply stays open until the person replies on
+its thread, however often it is opened, and has no **Mark done**. **Open
 draft** opens the thread with the draft in its reply composer and a footer
 under it that reads **Drafted by Macro**, links what else the suggestion
 cites, and offers **Rewrite**, which opens the agent composer with the thread
-mentioned and the request typed, unsent. ✓ strikes the row through, "Done
-just now · Stays here until you leave this page" (the Done list already
-holds it), with **Undo** on the row and in a **Marked done** toast. With nothing waiting in Today, the page reads
-**You’re all caught up** (the date line adds "Nothing needs you right now")
-with **See what’s done** and **Browse routines**. ✕ dismisses at once and
-leaves the row in place with **Undo** for the visit (a routine idea has no
-Undo: the server can't bring it back); Undo restores the suggestion, which
-the server allows for a few minutes. Dismissing a running
-suggestion stops its run, and restoring it brings it back open, not running.
+mentioned and the request typed, unsent. **Mark done** strikes the row
+through, "Done just now · Stays here until you leave this page" (the Done
+list already holds it), with **Undo** on the row and in a **Marked done**
+toast. With nothing waiting in Today, the page reads **You’re all caught up**
+(the date line adds "Nothing needs you right now") with **See what’s done**
+and **Browse routines**. **Dismiss** dismisses at once and leaves the row in
+place with **Undo** for the visit (a routine idea has no Undo: the server
+can't bring it back); Undo restores the suggestion, which the server allows
+for a few minutes. Dismissing a running suggestion stops its run, and
+restoring it brings it back open, not running.
 **Refresh** in the top bar asks for a fresh run, at most once an hour; while
 one runs it reads "Looking for suggestions", and during the cooldown
 "Available at" a time.

@@ -28,6 +28,10 @@ data:
           protocols:
             grpc:
               endpoint: 0.0.0.0:4317
+              keepalive:
+                server_parameters:
+                  max_connection_age: 5m
+                  max_connection_age_grace: 1m
               max_recv_msg_size_mib: 16
             http:
               endpoint: 0.0.0.0:4318

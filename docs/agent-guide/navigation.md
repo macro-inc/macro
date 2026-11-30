@@ -289,7 +289,7 @@ successfully rather than hashing the empty JavaScript placeholder.
 | `/app/companies/pipeline/<uuid>` | Customers on a pipeline; `/<company-or-contact>/<uuid>` after it opens a record from the pipeline. `/app/pipeline/<uuid>` redirects here |
 | `/app/companies/<company-or-contact>/<uuid>/<tasks-emails-calls-or-databases>/<item-id>` | Customers with the selected item inline; the section determines its type, with no redundant typed URL fallback. The same suffix works under a pipeline; workspace activity and record Files/overview notes retain type metadata |
 | `/app/activity` | Activity heatmap + feed |
-| `/app/for-you` | For you: the person’s suggestions in lists, Today, To do, Suggestions (work Macro can do) and Done, chosen in its sidebar (`sN.forYou.view`), or one topic’s rows (`sN.forYou.topic=<key>`, which replaces the list; one that groups nothing shows Today) (`enable-suggestions`, desktop only); redirects to Home when the flag is off or on touch. `sN.forYou.suggestion=<id>` scrolls to that suggestion |
+| `/app/for-you` | For you: the person’s suggestions in lists, Today, To do, Suggestions (work Macro can do) and Done, chosen in its sidebar (`sN.forYou.view`), or one section’s rows (`sN.forYou.topic=<key>`, which replaces the list; one that groups nothing shows Today) (`enable-suggestions`, desktop only); redirects to Home when the flag is off or on touch. `sN.forYou.suggestion=<id>` scrolls to that suggestion |
 | `/app/notifications` | Unified Notifications view (`enable-unified-notifications`); redirects to Home when the flag is off |
 | `/app/notifications/calendar/<month-or-week-or-day>` | Notifications with a calendar notification's event open in the Calendar beside the list; the event uses `sN.calendar.*` |
 | `/app/calendar/<month-or-week-or-day>` | Calendar; the focused event, its occurrence, and the locator range use `sN.calendar.*` |
@@ -969,7 +969,8 @@ an unresolved one is written as typed (`from:Pat`) and holds the search, with
 “Choose a specific person or channel for Pat”, until **Search for** names
 someone (pick from its people suggestions or type an address). Editing **Search
 for** makes its text the search, operators included, and later predictions
-leave it as typed. A sender with no keyword (“search channels for messages from
+leave it as typed: an edited search asks for no extraction, so its results and
+submission never wait for one. A sender with no keyword (“search channels for messages from
 user@example.com”) waits for a word, since channel lists can't check senders;
 adding “about budget” searches for “budget” from them. Submitting opens Search
 on the same text.
@@ -977,8 +978,8 @@ on the same text.
 Sender-only message scopes and speaker-only call scopes keep their operators
 in **Search for** and request search text: channel/call browsing cannot enforce
 those message-level filters. No unfiltered browse results appear while keywords
-are required. **Search Macro** or **Cmd/Ctrl+Enter** opens Global Search on the
-same text, including when the Search view is already open. If extraction fails,
+are required. **Search Macro** or **Cmd/Ctrl+Enter** (in the main input or in
+**Search for**) opens Global Search on the same text, including when the Search view is already open. If extraction fails,
 results and submission pause until **Search for** is edited, so a provider
 failure cannot silently broaden the search.
 
@@ -2226,7 +2227,10 @@ the share at tablet width and then narrow the window. In the drawer, the title
 row ends in Share, the selected items sit under it, and the To box wraps its
 chips, followed by `Send As Group Message`, an `Access:` row, and the message.
 Focus starts in `To: Email or group`, which lists people and every channel and
-group chat except DMs, whatever its size. With two or more people and no channel,
+group chat except DMs, whatever its size. Check typing there with thousands of
+groups: the text keeps up with the keys, and the people already listed who
+still match it stay listed until the contact read for it lands, while no other
+person shows before then. With two or more people and no channel,
 `Send As Group Message` is on and sends one group message; turned off, each
 person gets their own message. The access selector at the end of the To row
 (the `Access:` row on phones) sets the access level for items you own. It
