@@ -1,23 +1,25 @@
 # How the agent is built
 
 The agent is Claude, woken by events, built on the muppet library
-(`@macro-inc/muppet`, in `node_modules`). Its charter is
+(`@macro-inc/muppet`). What it does is this package, `@macro-inc/teammate`;
+both are in its repository's `node_modules`. Its charter is
 `behavior/prompt/charter.ts` around the owner's `AGENT.md`; this file is how
 the code is laid out and the rules it keeps.
 
-Never modify muppet. Read it; write only here.
+Never modify muppet or this package from an agent's repository: they are
+updated with its computer. An agent extends itself with capabilities of its
+own (below).
 
 ## The shape
 
 Muppet's `DESIGN.md` (in `~/muppet`) is the model: behavior is declarative
 TypeScript, state is data, and the two never mix.
 
+This package:
+
 ```
 index.ts                       builds the real context, the agent and the behavior
-cli.ts, bin/agent              run the agent, or call any function from a shell
-agent.json                     who it is in Macro, who owns it, the name it commits under
-AGENT.md                       the owner's standing instructions, part of the charter
-secrets.enc.json, .sops.yaml   a self-hosted agent's credentials (SOPS, age); hosted ones come from enrollment
+cli.ts                         run the agent, or call any function from a shell (the repository's bin/agent)
 behavior/
   index.ts                     the whole behavior, composed from the areas
   context/                     the one place IO happens: disk, clock, shell, credentials, Macro, the relay
@@ -25,7 +27,18 @@ behavior/
   events/sources/<area>.ts     where events come from
   events/handlers/<area>.ts    what happens when one fires
   prompt/                      the charter (`charter.ts`, `charter/*.md`) and `fill`
-  capabilities/<area>/     what the agent can do, its prompts (`*.md`), and all of the area's logic
+  capabilities/<area>/         what the agent can do, its prompts (`*.md`), and all of the area's logic
+```
+
+An agent's repository (rendered from `packages/starter-agent`):
+
+```
+cli.ts, bin/agent              this package's cli.ts
+agent.json                     who it is in Macro, who owns it, the name it commits under
+AGENT.md                       the owner's standing instructions, part of the charter
+config/                        data it reads: screen.json (tuned by the agent), persona.json (from the invite)
+capabilities/<name>/index.ts   its own capabilities, exporting `capability`, in its catalog beside these
+secrets.enc.json, .sops.yaml   a self-hosted agent's credentials (SOPS, age); hosted ones come from enrollment
 state/
   memory/<owner>/              committed: what the agent knows, and its durable records
   private/<owner>/             committed: people, their messages, screenshots
@@ -111,6 +124,14 @@ internals:
 Long-lived children (a call's voice session, the share browser) are processes the agent starts through `shell.start`, running
 `bin/agent <capability>`; they are recorded in `state/run/<owner>/` so a
 restart can find them.
+
+## An agent's own capability
+
+`capabilities/<name>/index.ts` in the agent's repository exports `capability`,
+a `module(...)` like an area's, whose functions take `Context` (from
+`behavior/index.ts`) first. `index.ts` loads them at start
+(`behavior/context/own.ts`) and adds them to the catalog; one that exports no
+module fails the boot. They keep the same rules as this package's code.
 
 ## Rules (from muppet's STYLE.md, and the agent's own lessons)
 

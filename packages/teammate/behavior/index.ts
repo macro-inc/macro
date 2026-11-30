@@ -5,6 +5,7 @@
  */
 import type { Agent } from '@macro-inc/muppet/core/agent';
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
+import type { Module } from '@macro-inc/muppet/core/capability';
 import type { Script as ScriptOf } from '@macro-inc/muppet/core/code';
 import { fileStore, scheduling } from '@macro-inc/muppet/utilities/schedules';
 import { type Wakes, wakes as wakeRegistry } from './agent/wakes.ts';
@@ -59,6 +60,8 @@ export const assistant = (
   agent: Agent,
   /** How areas other than the wake run Claude Code: as a wake does. */
   claude: PeopleClaude,
+  /** The agent's own capabilities, from its repository (`context/own.ts`). */
+  own: readonly Module[],
   /** Restarts the agent onto code that landed; none outside a supervisor. */
   restart?: () => Promise<void>,
   /** Which wake ran for which event: the agent's process passes the one its agent reports to. */
@@ -142,13 +145,21 @@ export const assistant = (
         Base & LaterContext & PeopleContext & ChatContext & SecretsNeeds
       >([showIdentity, showTasks, showPeople, noteAccess])
     );
-  functionNames = Object.values(built.capabilities).flatMap((capability) =>
+  // The agent's own capabilities join the catalog beside the package's.
+  const withOwn = own.reduce(
+    (behavior, capability) => behavior.capability(capability),
+    built
+  );
+  functionNames = Object.values(withOwn.capabilities).flatMap((capability) =>
     capability.kind === 'module' ? Object.keys(capability.functions) : []
   );
-  return built;
+  return withOwn;
 };
 
 export type Assistant = ReturnType<typeof assistant>;
 
+/** The agent's context: what every capability function, the package's or its own, is given first. */
+export type Context = ContextOf<Assistant>;
+
 /** What a script's `main` is given: every script annotates it with this, so `context` is the agent's. */
-export type Script = ScriptOf<ContextOf<Assistant>>;
+export type Script = ScriptOf<Context>;

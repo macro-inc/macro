@@ -17,5 +17,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["cli.ts", "test"]
+  "include": ["cli.ts", "capabilities", "test"]
 }

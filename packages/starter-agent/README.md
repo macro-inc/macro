@@ -124,6 +124,8 @@ the same messages.
     AGENT.md                       the owner's standing instructions, part of every run's charter
     agent.json                     who it is in Macro, who owns it, the name it commits under
     config/screen.json             the relevance screen, which the agent tunes
+    config/persona.json            what the invite said about it (job, personality), as data
+    capabilities/<name>/index.ts   capabilities it wrote for itself, in its catalog beside the package's
     secrets.enc.json, .sops.yaml   credentials, encrypted with SOPS (age)
     state/
       memory/<owner>/              committed: what it knows

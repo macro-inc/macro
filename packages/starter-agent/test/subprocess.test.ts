@@ -75,6 +75,20 @@ beforeAll(async () => {
   if (installed === undefined)
     throw new Error('no @macro-inc/teammate installed');
   await symlink(installed, join(workspace, 'node_modules'));
+  // One capability of the agent's own, as it would write one.
+  await Bun.write(
+    join(workspace, 'capabilities', 'hello', 'index.ts'),
+    [
+      "import { module } from '@macro-inc/muppet/core/capability';",
+      "import type { Context } from '@macro-inc/teammate/behavior/index.ts';",
+      '',
+      '/** Greets someone, as the agent. */',
+      'export const hello = async (context: Context, { name }: { readonly name: string }) =>',
+      '  `hello ${name}, from ${context.config.identity.name}`;',
+      '',
+      "export const capability = module({ name: 'hello', summary: 'Says hello.', file: import.meta.path, functions: { hello } });",
+    ].join('\n')
+  );
   await Bun.write(
     join(workspace, settingsFile),
     await Bun.file(settingsSource(packageRoot)).text()
@@ -140,6 +154,7 @@ test(
         '    webApp: (await context.macro()).webAppUrl,',
         '    names: await context.credentials.names(),',
         "    inEnvironment: JSON.stringify(Reflect.get(Reflect.get(globalThis, 'process'), 'env')).includes('mak_real'),",
+        `    greeting: await (await import(${JSON.stringify(join(workspace, 'capabilities', 'hello', 'index.ts'))})).hello(context, { name: 'Ada' }),`,
         '  };',
         '}',
       ].join('\n')
@@ -152,6 +167,7 @@ test(
         webApp: 'http://localhost:3005',
         names: ['MACRO_API_KEY', 'MACRO_GATEWAY'],
         inEnvironment: false,
+        greeting: 'hello Ada, from Agent',
       },
     });
     expect(executed.logs).toContain('credentials stay with the agent');
@@ -172,12 +188,32 @@ const cli = async (env: Record<string, string>, ...args: string[]) => {
       env: { PATH: process.env.PATH ?? '', ...env },
     }
   );
-  const [stderr, code] = await Promise.all([
+  const [stdout, stderr, code] = await Promise.all([
+    new Response(child.stdout).text(),
     new Response(child.stderr).text(),
     child.exited,
   ]);
-  return { code, stderr };
+  return { code, stdout, stderr };
 };
+
+test("the agent's own capabilities are in its catalog beside the package's", async () => {
+  const credentials = join(workspace, 'catalog.env');
+  await Bun.write(
+    credentials,
+    'MACRO_API_KEY="mak_real"\nMACRO_GATEWAY="https://gateway.example.com"\n'
+  );
+  const listed = await cli(
+    {
+      AGENT_WORKSPACE: workspace,
+      MUPPET_CREDENTIALS_FILE: credentials,
+      MUPPET_MCP_SERVERS_JSON: '{}',
+    },
+    'list'
+  );
+  expect(listed).toMatchObject({ code: 0 });
+  expect(listed.stdout).toContain('hello (module): Says hello.');
+  expect(listed.stdout).toContain('chat (module)');
+});
 
 test('a missing variable, or a credential file it can’t read, exits 78 and says which', async () => {
   expect(await cli({}, 'list')).toMatchObject({

@@ -17,9 +17,13 @@ package's `AGENTS.md` and `PROMPTS.md` before changing what it does.
    present. Until then it uses the configured name in `agent.json` if present
    and asks its owner about the rest. Never write a personality into the
    charter or the code.
-2. `config/screen.json` is the relevance screen the agent tunes.
-3. Its memory is `state/memory/`: `shared/notes.md` first.
-4. `package.json`'s `teammate` is the package version this repository was
+2. `config/screen.json` is the relevance screen the agent tunes;
+   `config/persona.json`, when present, is what its owner said about it at
+   invite (data the teammate package words until it writes its identity).
+3. `capabilities/` holds the capabilities it wrote for itself (see its
+   README): they join the package's in its catalog.
+4. Its memory is `state/memory/`: `shared/notes.md` first.
+5. `package.json`'s `teammate` is the package version this repository was
    made for.
 
 ## Capabilities

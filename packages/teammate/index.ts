@@ -31,6 +31,7 @@ import { browserPorts } from './behavior/capabilities/browser/context.ts';
 import { restarter } from './behavior/capabilities/heartbeat/restart.ts';
 import { childEnvironment, claude } from './behavior/context/children.ts';
 import { base as makeBase } from './behavior/context/index.ts';
+import { ownCapabilities } from './behavior/context/own.ts';
 import { timedOut } from './behavior/context/shell.ts';
 import {
   type Configured,
@@ -275,6 +276,12 @@ export const assistant = makeAgent(
     sandbox: claudeSandbox,
     spend,
   },
+  await ownCapabilities({
+    root: base.config.root,
+    join: base.join,
+    disk: base.disk,
+    load: (path) => import(path),
+  }),
   restart,
   wakeIds
 );
