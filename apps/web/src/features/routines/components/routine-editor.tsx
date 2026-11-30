@@ -172,7 +172,8 @@ export function RoutineEditor(props: {
     const first = props.draft.triggers?.[0];
     return first ? triggerKind(first) : undefined;
   };
-  // The top bar draws the same icon as the page's header tile.
+  // The top bar draws the header tile's glyph, in the chosen colour or the
+  // bar's ink, as breadcrumbs draw other items' icons.
   const icon = (size: string) => (
     <RoutineIcon
       appearance={props.appearance}

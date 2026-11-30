@@ -125,6 +125,8 @@ export function RoutineListRow(props: {
           <RoutineIcon
             appearance={props.row.appearance}
             trigger={props.row.whenKind}
+            // Off, it drops its colour, as its card's and page's tiles do.
+            inheritColor={!props.row.enabled}
             class="size-4 text-ink-muted"
           />
           <span class="flex min-w-0 flex-col">

@@ -1180,10 +1180,11 @@ describe('new routine', () => {
     const [page, top] = icons();
     expect(top?.outerHTML).toBe(page?.outerHTML);
     for (const glyph of [page, top]) {
-      // The icon's colour, or on the page its tile's.
-      expect(
-        glyph?.closest<HTMLElement>('[style*="color:"]')?.style.color
-      ).toBe('rgb(229, 72, 77)');
+      // The colour its tile on the page is drawn in, else its own.
+      const painted =
+        glyph?.closest<HTMLElement>('[data-slot="routine-tile"]') ??
+        glyph?.closest<HTMLElement>('[data-slot="routine-icon"]');
+      expect(painted?.style.color).toBe('rgb(229, 72, 77)');
     }
     inputPrompt();
     await addScheduled();

@@ -61,10 +61,9 @@ type Case = {
 };
 
 /** How a routine's tile is painted: its tint classes and its colour. */
-function tilePaint(root: ParentNode, within: string) {
-  const icon = root.querySelector(`${within} [data-slot="routine-icon"]`);
-  const tile = icon?.parentElement;
-  if (!tile) throw new Error(`no routine tile in ${within}`);
+function tilePaint(root: ParentNode) {
+  const tile = root.querySelector<HTMLElement>('[data-slot="routine-tile"]');
+  if (!tile) throw new Error('no routine tile');
   return {
     tint: [...tile.classList].filter((name) => /^(text|bg)-/.test(name)).sort(),
     color: tile.style.color,
@@ -96,7 +95,7 @@ function cardTile(c: Case) {
       onToggle={() => {}}
     />
   ));
-  const paint = tilePaint(container, '');
+  const paint = tilePaint(container);
   unmount();
   return paint;
 }
@@ -114,7 +113,7 @@ function pageTile(c: Case) {
       steps={<div />}
     />
   ));
-  const paint = tilePaint(container, 'header');
+  const paint = tilePaint(container);
   unmount();
   return paint;
 }
@@ -183,7 +182,7 @@ describe('routine tile', () => {
       'header [data-slot="routine-icon"]'
     );
     expect(icon?.style.color).toBe('');
-    expect(tilePaint(container, 'header').color).toBe('');
+    expect(tilePaint(container).color).toBe('');
     unmount();
   });
 });
