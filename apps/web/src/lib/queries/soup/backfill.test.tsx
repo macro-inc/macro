@@ -1260,6 +1260,35 @@ describe('runSoupBackfills', () => {
     }
   );
 
+  it('runs the lanes another user completed when the tab signs in as them', async () => {
+    vi.useFakeTimers();
+    graphqlMocks.hydrateGraphqlSoup.mockResolvedValue({ nextCursor: null });
+    const calls = () => graphqlMocks.hydrateGraphqlSoup.mock.calls.length;
+    const pageLoad = async (userId: string) => {
+      const before = calls();
+      const loaded = render(() => <BackfillRunner userId={userId} />);
+      await vi.advanceTimersByTimeAsync(60_000);
+      loaded.unmount();
+      return calls() - before;
+    };
+    // Earlier page loads completed every lane for user-2 in this storage; what
+    // a page load then sends is what signing in as user-2 must send.
+    await pageLoad('user-2');
+    const reload = await pageLoad('user-2');
+    expect(reload).toBeGreaterThan(0);
+    const [userId, setUserId] = createSignal('user-1');
+    const rendered = render(() => <BackfillRunner userId={userId()} />);
+    try {
+      await vi.advanceTimersByTimeAsync(60_000);
+      const before = calls();
+      setUserId('user-2');
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(calls() - before).toBe(reload);
+    } finally {
+      rendered.unmount();
+    }
+  });
+
   it('starts an interrupted channel pass again at its first page', async () => {
     const completedAt = '2026-09-01T00:00:00.000Z';
     localStorage.setItem(
