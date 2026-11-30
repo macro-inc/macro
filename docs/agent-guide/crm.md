@@ -543,7 +543,10 @@ members and agents. A message's copied link is the record URL
 `/app/company/<uuid>?comment_id=<message>` (or `/app/contact/…`); opening it, or
 a CRM discussion notification, scrolls to and highlights that message. On
 desktop the record opens in Customers with the message in the pane search
-`sN.crm-record.commentId`, which the next record or list you open drops.
+`sN.crm-record.commentId`, which the next record or list you open drops. On
+touch, a Customers record URL carrying that search opens the record's own page,
+which scrolls to the message the same way (a company's opens its Discussion
+sheet at it), and each new `seek` scrolls to it again.
 Deleting a thread's first message deletes the thread.
 On phones, company Overview replaces inline Discussion with the shared newest-message
 card, avatar group, and View discussion action. Tap it to open a half-height Discussion
