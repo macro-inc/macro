@@ -1,0 +1,42 @@
+# import_asana
+
+## What it is
+
+Read-only Asana workspace inventory over Asana's REST API, through the user's
+Pipedream Asana connection. Used by the reviewed workspace importer in
+`crates/import` (`ImportFromAsana`).
+
+## Start here
+
+- `import_tracker::domain::model`: the re-exported typed inventory and read port.
+- `src/outbound/client.rs`: the closed `AsanaRead` enum, pagination and the
+  mapping into the tracker inventory.
+- `src/outbound/client/fixtures/`: response fixtures, each naming the
+  developers.asana.com reference page its shape comes from.
+
+## Boundaries
+
+Provider adapters read only. Planning, authorization, approval and writes to
+Macro belong to `import`; credentials belong to `connectors`.
+
+## Checks
+
+- `cargo test -p import_asana`
+
+## Gotchas
+
+Never accept arbitrary request paths from callers: every read is an
+`AsanaRead` GET on `https://app.asana.com/api/1.0`, with `limit=100` and only
+the `opt_fields` the mapping uses. Pagination follows `next_page.offset` to the
+end and rejects an offset that repeats instead of truncating a workspace.
+Asana gids are global, so ids are not namespaced by workspace.
+
+Mapping: teams (or the workspace, for a project without a team) and projects
+are groups; tasks and subtasks are issues; the section of a task's home
+project is its status and `completed` its status category; comment stories are
+comments; tags are labels; the assignee's email comes from the workspace's
+user list. A task in several projects is imported once, under the project
+with the smallest gid. Custom field values, dependencies, attachments and tasks
+in no project are not imported; the inventory warns with counts only.
+Asana only works here while `asana` is not in `mcp_overlays`: an overlaid app
+gives no API access, so the reader reports it as not connected.
