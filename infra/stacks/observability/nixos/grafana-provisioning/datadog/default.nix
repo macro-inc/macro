@@ -20,8 +20,9 @@
 #   holds it. `noData = "KeepLast"` keeps a rule's state while its data is
 #   missing, as Datadog's `onMissingData: 'default'` does on an avg, min or max
 #   window (a sum window reads no data as zero), and keeps a missing series'
-#   state for a day of evaluations. `keepFiringFor` is Datadog's recovery
-#   window.
+#   state for a day of evaluations. `recovery` is Datadog's recovery window: a
+#   second value, which must also be back past `critical` before a firing rule
+#   resolves.
 # - Already a Grafana rule: `status = "in-grafana"`, the `grafanaRules` uids
 #   and the `reason` (where the rule lives and how it differs).
 # - Not ported: `status = "not-ported"` and the `reason`.
@@ -196,15 +197,31 @@ let
             inherit label;
           };
         }
+        {
+          # LINEAR fills only between points; REPEAT also fills after the
+          # newest point, up to the range's last whole hour (neither fills
+          # before the oldest), so the difference is how many hours old the
+          # newest point is, to the hour.
+          id = "repeated";
+          reducer = "count";
+          query = q.cloudwatchMath {
+            expression = "FILL(${expression}, REPEAT)";
+            inherit label;
+          };
+        }
       ];
-      # The line at the newest point (the week's mean sits at its middle,
-      # (n−1)/2 hours earlier), moved `hours` along it if it heads `toward`
-      # the threshold, then a deviation further that way.
+      # The line now (the week's mean sits (n−1)/2 hours before the newest
+      # point, which is `$repeated - $points` hours old), moved `hours` along
+      # it if it heads `toward` the threshold, then a deviation further that
+      # way.
       value =
+        let
+          now = "($points - 1) / 2 + $repeated - $points";
+        in
         if toward == "up" then
-          "$mean + ${slope} * (($points - 1) / 2 + ${toString hours} * (${slope} > 0)) + ${deviation}"
+          "$mean + ${slope} * (${now} + ${toString hours} * (${slope} > 0)) + ${deviation}"
         else
-          "$mean + ${slope} * (($points - 1) / 2 + ${toString hours} * (${slope} < 0)) - ${deviation}";
+          "$mean + ${slope} * (${now} + ${toString hours} * (${slope} < 0)) - ${deviation}";
       window = 604800;
       # Datadog keeps a forecast's last state when its data stops.
       noData = "KeepLast";
@@ -275,8 +292,11 @@ let
 
   # A window with no datapoints reduces to NaN, and a comparison with NaN is
   # NaN, which Grafana treats as firing; so each condition holds only for a
-  # number (alerting.nix, prodRulePairWith). Warning and critical are
-  # mutually exclusive bands, as Datadog's are.
+  # number (alerting.nix, prodRulePairWith). A KeepLast monitor's inputs
+  # reduce an empty window to no value instead, and math on no value is no
+  # value (Grafana checks that before `&&` short-circuits), so the condition
+  # has no value and the rule no data. Warning and critical are mutually
+  # exclusive bands, as Datadog's are.
   condition =
     monitor: severity:
     let
@@ -319,7 +339,11 @@ let
       delay = monitor.delay or 0;
       value = monitor.value or ("$" + (builtins.head monitor.inputs).id);
       part = lib.optionalString (monitor ? part) " (${monitor.part})";
+      keepLast = (monitor.noData or "OK") == "KeepLast";
     in
+    assert lib.assertMsg (
+      !(monitor ? recovery && monitor ? warning)
+    ) "${monitor.monitor}: a recovery value takes a critical threshold only";
     {
       uid = uid monitor severity;
       title = "[SHADOW] ${templated (tag: "<${tag}>") monitor.name}${part} (${severity})";
@@ -379,25 +403,65 @@ let
         }) monitor.inputs
         ++ map (
           input:
-          expression input.id {
-            type = "reduce";
-            expression = "${input.id}_query";
-            reducer = input.reducer or "last";
-          }
+          expression input.id (
+            {
+              type = "reduce";
+              expression = "${input.id}_query";
+              reducer = input.reducer or "last";
+            }
+            # An empty series (CloudWatch returns one, labelled, for a
+            # window without points) then reduces to no value rather than
+            # NaN, so the rule has no data for it and keeps its state.
+            // lib.optionalAttrs keepLast { settings.mode = "dropNN"; }
+          )
         ) monitor.inputs
         ++ [
           (expression "B" {
             type = "math";
             expression = value;
           })
-          (expression "C" {
-            type = "math";
-            expression = condition monitor severity;
-          })
-        ];
+        ]
+        ++ (
+          if monitor ? recovery then
+            [
+              (expression "R" {
+                type = "math";
+                expression = monitor.recovery;
+              })
+              # 2 while the alert value is past the threshold, 0 once the
+              # recovery value is back too: the rule fires at 2 and
+              # resolves only at 0, as Datadog's recovery window does.
+              (expression "D" {
+                type = "math";
+                expression = "($B ${monitor.comparator} ${builtins.toJSON monitor.critical}) + ($R ${monitor.comparator} ${builtins.toJSON monitor.critical})";
+              })
+              (expression "C" {
+                type = "threshold";
+                expression = "D";
+                conditions = [
+                  {
+                    evaluator = {
+                      type = "gt";
+                      params = [ 1.5 ];
+                    };
+                    unloadEvaluator = {
+                      type = "lt";
+                      params = [ 0.5 ];
+                    };
+                  }
+                ];
+              })
+            ]
+          else
+            [
+              (expression "C" {
+                type = "math";
+                expression = condition monitor severity;
+              })
+            ]
+        );
     }
-    // lib.optionalAttrs (monitor ? keepFiringFor) { inherit (monitor) keepFiringFor; }
-    // lib.optionalAttrs ((monitor.noData or "OK") == "KeepLast") {
+    // lib.optionalAttrs keepLast {
       missing_series_evals_to_resolve = evaluationsPerDay (intervalOf file monitor);
     };
 

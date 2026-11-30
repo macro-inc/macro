@@ -91,8 +91,8 @@ let
           .${entry.noData or "OK"}
         }${
           lib.optionalString (
-            entry ? keepFiringFor
-          ) "; it keeps firing for ${entry.keepFiringFor} after the value clears"
+            entry ? recovery
+          ) "; once firing, it resolves only when `${entry.recovery}` is back too"
         }."
         "- Translation: ${entry.translation}"
       ]

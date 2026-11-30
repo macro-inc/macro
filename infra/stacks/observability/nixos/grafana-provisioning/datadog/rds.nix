@@ -204,20 +204,27 @@ in
           endsBefore = 3600;
           query = q.cloudwatchMath (connections "^2");
         }
+        {
+          # Datadog's 15-minute recovery window.
+          id = "peak";
+          reducer = "max";
+          window = 900;
+          query = q.cloudwatchMath (connections "");
+        }
       ];
       # How many standard deviations of the day before the last hour the
       # hour's lowest point is above that day's mean (+1 keeps a flat day
       # finite).
       value = "($recent - $mean) / (($square - $mean * $mean + 1) ** 0.5)";
+      # The same for the last 15 minutes' highest point: the rule resolves
+      # once no point of those 15 minutes is outside the band.
+      recovery = "($peak - $mean) / (($square - $mean * $mean + 1) ** 0.5)";
       window = 3600;
       delay = 900;
       comparator = ">=";
       critical = 2;
       noData = "KeepLast";
-      # Datadog's recovery window: it resolves once 15 minutes pass with no
-      # point outside the band.
-      keepFiringFor = "15m";
-      translation = "Datadog's `anomalies(…, 'basic', 2)` with 99% of its one-hour alert window above the band, as a band of 2 standard deviations around the mean of the day before the hour, which every five-minute point of the hour that has data must clear (Datadog's `requireFullWindow` is off too). It keeps firing for 15 minutes after the hour last cleared the band, for Datadog's 15-minute recovery window; Datadog also holds it while a point in those 15 minutes is still outside the band. `name:*-prod` is macro-db-prod and fusionauthdb-prod. Datadog's basic model follows a rolling window rather than a fixed day, so the two disagree near the band's edge.";
+      translation = "Datadog's `anomalies(…, 'basic', 2)` with 99% of its one-hour alert window above the band, as a band of 2 standard deviations around the mean of the day before the hour, which every five-minute point of the hour that has data must clear (Datadog's `requireFullWindow` is off too). Once firing, it resolves when no point of the last 15 minutes is outside the band, Datadog's 15-minute recovery window. `name:*-prod` is macro-db-prod and fusionauthdb-prod. Datadog's basic model follows a rolling window rather than a fixed day, so the two disagree near the band's edge.";
     }
     {
       monitor = "macrodb-low-burst-balance";

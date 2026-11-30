@@ -79,7 +79,7 @@ let
           value = "($tables + $indexes) / ${toString (lib.toInt count + 1)} / 3600";
           translation = "${what} per second over the hour, per table listed in dynamodb.nix with ${
             if count == "1" then "an index" else "${count} indexes"
-          }: Datadog averages a table's series with its indexes', so these read (table + indexes) / ${toString (lib.toInt count + 1)}. CloudWatch's minute sums over the hour / 3600 give Datadog's per-second units. A listed table that loses its index has no `indexes` series and drops out of both parts until the list is updated (an index reports every minute, zeros included, while it exists).";
+          }: Datadog averages a table's series with its indexes', so these read (table + indexes) / ${toString (lib.toInt count + 1)}. CloudWatch's minute sums over the hour / 3600 give Datadog's per-second units. A listed table that loses its index has no `indexes` series and drops out of both parts until the list is updated (an index reports every minute, zeros included, while it exists); one that gains another is still divided by ${toString (lib.toInt count + 1)}, above Datadog's value, until its count is updated.";
         };
     in
     lib.mapAttrsToList withIndexes byCount
@@ -100,7 +100,7 @@ let
             }
           ];
           value = "$tables / 3600";
-          translation = "${what} per second over the hour, per table not listed in dynamodb.nix as having an index, every other table as Datadog's `{*}`. A table that gains an index reads here undivided, above Datadog's value, until it is listed; the two parts never both hold a table.";
+          translation = "${what} per second over the hour, per table not listed in dynamodb.nix as having an index, every other table as Datadog's `{*}`. A table that gains an index reads its own series alone here, not Datadog's average of it with the index, until it is listed; the two parts never both hold a table.";
         }
       )
     ];
