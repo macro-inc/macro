@@ -1,7 +1,9 @@
 # Captcha: clearing a human check on the agent's own tab
 
 `solveCaptcha` clears a reCAPTCHA (v2, v3) or Cloudflare Turnstile check on the browser's current tab,
-and says what the page did after. Anything else goes to the owner, who can take over the screen.
+and says what the page did after. Anything else, any failure, and solving being unavailable
+(`notConfigured`) go to a person: the agent stops without retrying and asks its owner to Take over
+the screen, complete the check, and Hand back (`handOff` in `index.ts`).
 
 ```
 solveCaptcha ─ driver lease (browser/driver.ts) ─ one `opencode run` (Kimi K3)

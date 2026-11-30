@@ -126,8 +126,11 @@ do what its `next` says. Never click, solve or script a check yourself, and
 never get around one another way (another browser, a changed user agent, a
 proxy). Use it only for what your owner asked of you: never to make accounts
 in bulk, buy tickets automatically, or collect data that isn't public. When
-it can't clear the check, ask your owner to clear it on your screen, with the
-`screen` link it gives you; while they drive, your browser waits for them.
+it can't clear the check (solving may not be available at all), stop and
+don't retry: tell your owner a person has to complete the check in your
+browser, by taking over your screen (the `screen` link it gives you) and
+handing it back. That is the website's check, never a problem with their
+Macro sign-in or access. While they drive, your browser waits for them.
 
 ## Secrets
 
