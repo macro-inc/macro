@@ -209,6 +209,8 @@ function nextTaskViaMessage(): Promise<void> {
 }
 
 type ActiveRun = {
+  /** The id its `sync-start` reached the engine with, when it had one. */
+  run: number | undefined;
   controller: AbortController;
   finished: Promise<void>;
 };
@@ -399,11 +401,13 @@ export class CacheSyncDriver {
     return this.active !== undefined;
   }
 
-  async start(args: SyncStartArgs): Promise<SyncRunOutcome> {
+  /** Runs one stream; `run` names it for a `stop` that names its run. */
+  async start(args: SyncStartArgs, run?: number): Promise<SyncRunOutcome> {
     if (this.active) return { ok: false, failure: { kind: 'busy' } };
     const controller = new AbortController();
     let finish!: () => void;
     this.active = {
+      run,
       controller,
       finished: new Promise<void>((resolve) => {
         finish = resolve;
@@ -417,10 +421,14 @@ export class CacheSyncDriver {
     }
   }
 
-  /** Stops the run in progress and resolves once it has stopped. */
-  async stop(): Promise<void> {
+  /**
+   * Stops the run in progress and resolves once it has stopped. With `run`,
+   * only when that is the run in progress.
+   */
+  async stop(run?: number): Promise<void> {
     const active = this.active;
     if (!active) return;
+    if (run !== undefined && active.run !== run) return;
     active.controller.abort();
     await active.finished;
   }

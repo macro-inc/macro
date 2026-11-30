@@ -520,7 +520,16 @@ details for tasks and documents and email message pages
 (`email-content`). The first stream asks for 20 pages; each later one for as
 many as the previous stream's rate says fit 15 s and 32 MiB (10 to 2,000
 pages), and a stream still running after 30 s is stopped, keeping its written
-pages (`SECOND_PASS_STREAM` in `apps/web/src/lib/queries/soup/sync/policy.ts`).
+pages, from which the next is sized (`SECOND_PASS_STREAM` and
+`nextSecondPassStream` in `apps/web/src/lib/queries/soup/sync/policy.ts`).
+The 30 s box bounds how long a stream's writes compete with the app, not
+server waits: after a stream it stopped before its first page (a wait for a
+turn, a slow statement), the next asks for as many pages and is not stopped.
+A calendar window is fetched whole each stream, so after a stream that ended
+inside one having completed no lane, the next asks for at least twice the
+pages and is not stopped. Three streams in a row that end early without
+writing a page stop the pass (`no_pages`), which waits and resumes like a
+stream out of retries (see [App](#app)).
 
 A completed lane runs again on later passes with "changed since its
 watermark", less a 10-minute overlap; membership lanes, channels and shared email run in full every
@@ -532,25 +541,31 @@ The `channels` lane selects every field the channel directory reads
 (`ChannelDirectoryFields`), since a record missing one is left out of it. The
 directory (`queries/channel/directory.ts`) reads only the paged channel
 lane's checkpoint, whichever way the cache was filled: the leader keeps it
-from the stream (`sync/channel-checkpoint.ts`). While a first-pass stream
-runs and `channels` is not done, it touches the checkpoint when the stream
-starts and every 10 s, so other tabs see progress and the directory's 30 s
-stall rule does not fire; when a stream result reports `channels` done
-(a failed stream's partial result included) it completes the checkpoint with
-the pass's client start time, if the storage generation is still the one the
-stream began against; after three failures of the lane in a pass it marks it
-failed. Without progress for 30 s the directory pages the network itself, as
-for a stalled paged lane.
+from the stream (`sync/channel-checkpoint.ts`). While the first pass runs
+and `channels` is not done, it touches the checkpoint when each stream starts
+and every 10 s, through busy waits, retry backoff and lane pauses too, so
+other tabs see progress and the directory's 30 s stall rule does not fire;
+touching ends when the sync stops to wait for a resume or falls back to
+paging. When a stream result reports `channels` done (a failed stream's
+partial result included), or a first-pass stream succeeds without `channels`
+though it did not skip it (the server leaves out a lane done since the pass
+began, so the result that reported it done was lost), it completes the
+checkpoint with the pass's client start time, if the storage generation is
+still the one the stream began against; after three failures of the lane in a
+pass it marks it failed. Without progress for 30 s the directory pages the
+network itself, as for a stalled paged lane.
 
 ## App
 
 `useSoupBackfills` (`apps/web/src/lib/queries/soup/backfill.ts`) starts
-nothing until the remote flag `enable-streamed-cache-sync` has loaded. Then
-the leader tab runs the streamed sync (`sync/stream.ts`) when the flag is on
-and the cache host can stream (`CacheHost.sync`), and the paged backfill as
-before otherwise (a paged run first stops any native run a reloaded webview
-left). The calendar flag is read when the sync starts; a change restarts a
-streaming sync. The streamed sync gives way to the paged backfill for the
+nothing until the remote flag `enable-streamed-cache-sync` has loaded, and,
+when it is on, the calendar flag too (either can be set locally, and a local
+value never loads). Then the leader tab runs the streamed sync
+(`sync/stream.ts`) when the flag is on and the cache host can stream
+(`CacheHost.sync`), and the paged backfill as before otherwise (a paged run
+first stops any native run a reloaded webview left, waiting up to 5 s for it
+to finish its page). The calendar flag is read when the sync starts; a change
+restarts a streaming sync. The streamed sync gives way to the paged backfill for the
 rest of that sync (`SyncFallback`, `fallbackFor` in `sync/stream.ts`) when:
 
 - the host cannot stream (`host_unsupported`: a native build older than the
@@ -562,7 +577,8 @@ rest of that sync (`SyncFallback`, `fallbackFor` in `sync/stream.ts`) when:
 - the sync stopped three times in a row (`repeated_stops`), whatever the
   failure, a 5xx included;
 - the server has been busy (409, 429, 503) for more than 5 minutes, or its
-  `Retry-After` would carry the wait past that (`busy_too_long`).
+  `Retry-After` would carry the wait past that (`busy_too_long`);
+- the app's own sync code failed (`defect`, logged through `Telemetry.error`).
 
 The next sync trigger (a reload, a flag, user or leader change) tries the
 stream again.
@@ -587,15 +603,22 @@ waits for the foreground or the network. The pause covers a server that was
 unreachable while the device stayed online, which raises no event. A resumed
 sync skips a pass it already completed, so a stop in the second pass resumes
 the second pass, and it keeps the stopped pass's start and its lanes' failure
-counts. The stop count resets once a stream succeeds. This holds for every
-failure, a run its host stopped included (`aborted`: a parked browser engine,
-a suspended native app), until the fallback rules above send the sync to
-paging.
+counts. A pass whose streams end early without writing a page three times in
+a row stops the same way (`no_pages`). The stop count resets once a stream
+completes or writes a page (a failed or stopped stream's partial result
+included). This holds for every failure, a run its host stopped included
+(`aborted`: a parked browser engine, a suspended native app), until the
+fallback rules above send the sync to paging.
 
 A run is never left without an owner: a tab that leaves with a `sync-start`
-in flight has the coordinator send its `sync-stop`, a start that a stop
-overtook while it waited for admission is never sent, and the native host
-stops its run when the start call itself fails.
+in flight has the coordinator send a `sync-stop` naming that run (the engine
+ignores it when another run holds the engine, such as the next leader's
+that arrived first), a start that a stop
+overtook while it waited for admission (the browser worker) or for the
+native cache to open (the native host) is never sent, and the native host
+stops its run when the start call itself fails. A native stop that returns
+while a start sent before it is still unsettled is sent once more, since the
+plugin may have received the start after the stop.
 
 ### Telemetry
 
@@ -604,10 +627,12 @@ stops its run when the start call itself fails.
 - Each pass is a `graphql_cache.sync.pass` span opened when the pass starts,
   with its streams as children: `cache.sync_mode=streamed`, outcome
   (`complete`, `interrupted` when the app stopped it, `aborted` when the host
-  did, `fallback` with `cache.sync_fallback_reason` and, for
-  `server_refused`, `cache.sync_refused_status`, or the failure it gave up on:
-  `stalled` for a connection that went silent). Only `http`, `stream`,
-  `stalled` and `write` are errors. A run that follows a stop carries
+  did, `no_pages` when its streams kept ending without a page, `defect` when
+  the app's own sync code failed, `fallback` with
+  `cache.sync_fallback_reason` and, for `server_refused`,
+  `cache.sync_refused_status`, or the failure it gave up on: `stalled` for a
+  connection that went silent). Only `http`, `stream`, `stalled`, `write` and
+  `defect` are errors. A run that follows a stop carries
   `cache.sync_resumes` and `cache.sync_resumed_by` (`online`, `foreground` or
   `timer`). It carries the pass's streams, busy answers (409, 429, 503, and
   the engine's `busy`), stopped and failed streams, bytes, pages, items, write

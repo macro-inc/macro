@@ -879,13 +879,18 @@ export class CoordinatorCore {
     this.removeTabRecord(tabId);
     this.retiringTabs.delete(tabId);
     // A sync run writes until its stream ends; nobody is left to stop it or
-    // read its outcome, and the next leader's start would find it busy.
+    // read its outcome, and the next leader's start would find it busy. The
+    // stop names that run, so a run the next leader started first goes on.
     if (orphanedSync && state.kind === 'active') {
       actions.push(
         this.route(
           {
             tabId,
-            request: { id: orphanedSync.request.id, kind: 'sync-stop' },
+            request: {
+              id: orphanedSync.request.id,
+              kind: 'sync-stop',
+              run: orphanedSync.routeId,
+            },
             queuedAt: orphanedSync.queuedAt,
           },
           state

@@ -336,13 +336,43 @@ describe('streamed cache sync', () => {
 
   it('stops a host run left from an earlier page before paging', async () => {
     streamedSync(false);
-    syncCacheHost.sync.stop.mockClear();
+    const stopped = Promise.withResolvers<void>();
+    syncCacheHost.sync.stop.mockClear().mockReturnValueOnce(stopped.promise);
     const rendered = render(() => <BackfillRunner userId="user-1" />);
 
     await vi.waitFor(() =>
+      expect(syncCacheHost.sync.stop).toHaveBeenCalledOnce()
+    );
+    // The run writes its current page before it stops; paging waits for it.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(graphqlMocks.hydrateGraphqlSoup).not.toHaveBeenCalled();
+    stopped.resolve();
+    await vi.waitFor(() =>
       expect(graphqlMocks.hydrateGraphqlSoup).toHaveBeenCalled()
     );
-    expect(syncCacheHost.sync.stop).toHaveBeenCalledOnce();
+    rendered.unmount();
+  });
+
+  it('waits for the calendar flag before streaming, though the sync flag is set locally', async () => {
+    const [calendar, setCalendar] = createSignal({
+      enabled: false,
+      payload: undefined,
+      loading: true,
+    });
+    featureFlagMocks.useFeatureFlag
+      .mockReset()
+      .mockImplementation((requested: { key: string }) =>
+        requested.key === 'enable-graphql-calendar'
+          ? calendar
+          : () => ({ enabled: true, payload: undefined, loading: false })
+      );
+    const rendered = render(() => <BackfillRunner userId="user-1" />);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(startSyncStream).not.toHaveBeenCalled();
+
+    setCalendar({ enabled: true, payload: undefined, loading: false });
+    await vi.waitFor(() => expect(startSyncStream).toHaveBeenCalledOnce());
+    expect(startSyncStream.mock.calls[0]?.[1]).toHaveProperty('calendar');
     rendered.unmount();
   });
 
@@ -385,6 +415,26 @@ describe('streamed cache sync', () => {
     const run = anonymousSpans('graphql_cache.backfill.run')[0];
     expect(run?.get('cache.sync_mode')).toBe('paged_fallback');
     expect(run?.get('cache.sync_fallback_reason')).toBe('host_unsupported');
+  });
+
+  it('falls back to paging when the streamed sync itself fails', async () => {
+    streamedSync(true);
+    // A host answer the app's code cannot read throws inside the sync.
+    startSyncStream.mockResolvedValue(undefined);
+    const rendered = render(() => <BackfillRunner userId="user-1" />);
+
+    await vi.waitFor(() =>
+      expect(graphqlMocks.hydrateGraphqlSoup).toHaveBeenCalled()
+    );
+    rendered.unmount();
+    await vi.waitFor(() =>
+      expect(anonymousSpans('graphql_cache.backfill.run')).toHaveLength(1)
+    );
+    expect(
+      anonymousSpans('graphql_cache.backfill.run')[0]?.get(
+        'cache.sync_fallback_reason'
+      )
+    ).toBe('defect');
   });
 });
 

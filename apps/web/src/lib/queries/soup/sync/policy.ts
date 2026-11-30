@@ -48,7 +48,9 @@ export type SyncFallback =
   /** The sync stopped after its retries this many times in a row. */
   | { fallback: 'repeated_stops' }
   /** The server stayed busy longer than the sync waits. */
-  | { fallback: 'busy_too_long' };
+  | { fallback: 'busy_too_long' }
+  /** The streamed sync's own code failed (a defect, not a stream failure). */
+  | { fallback: 'defect' };
 
 /**
  * A host that cannot stream, or a server that refuses this client's stream,
@@ -69,9 +71,10 @@ export function fallbackFor(failure: SyncFailure): SyncFallback | undefined {
  * or 7 s. Each stream asks for as many pages as the previous one's rate says
  * fit `targetMs` and `maxBytes` (decoded response bytes), within
  * `minPages`..`maxPages`, and is stopped at `stopAfterMs` whatever it asked
- * for. Every page is still one write at hydration priority, so foreground
- * reads go first during a stream; the pause between streams leaves the
- * network and the cache idle for a moment.
+ * for (`nextSecondPassStream` says when it is not). Every page is still one
+ * write at hydration priority, so foreground reads go first during a stream;
+ * the pause between streams leaves the network and the cache idle for a
+ * moment.
  */
 export const SECOND_PASS_STREAM = {
   targetMs: 15_000,
@@ -83,27 +86,86 @@ export const SECOND_PASS_STREAM = {
 } as const;
 
 /** Pages the first second-pass stream asks for (no rate known yet). */
-const SECOND_PASS_MAX_PAGES = 20;
+const SECOND_PASS_FIRST_PAGES = 20;
 
 /**
- * Pages the next second-pass stream asks for, from the previous stream's
- * pages, duration and bytes. With no stream yet it asks for
- * `SECOND_PASS_MAX_PAGES`; after a stream stopped at `stopAfterMs` (no
- * `result`) it asks for half the previous size.
+ * A second-pass stream, as the next one is sized from: the pages it asked
+ * for, whether the time box (`stopAfterMs`) stopped it, and what it wrote
+ * (its result, or a stopped stream's partial one; absent when the host
+ * reported none).
  */
-export function nextSecondPassPages(
-  previous: { pages: number; result?: SyncRunResult } | undefined
-): number {
-  const { minPages, maxPages, targetMs, maxBytes } = SECOND_PASS_STREAM;
-  if (!previous) return SECOND_PASS_MAX_PAGES;
+export type SecondPassStream = {
+  pages: number;
+  boxed: boolean;
+  written?: SyncRunResult;
+};
+
+/** What the next second-pass stream asks for, and when the app stops it
+ * (`undefined`: never). */
+export type SecondPassPlan = {
+  maxPages: number;
+  stopAfterMs: number | undefined;
+};
+
+/** Pages `result` wrote, over all its lanes. */
+export const pagesWritten = (result: SyncRunResult | undefined): number =>
+  result?.lanes.reduce((sum, lane) => sum + lane.pages, 0) ?? 0;
+
+/**
+ * Whether `result` ended inside a lane that cannot resume, having completed
+ * none: a calendar window is fetched whole each stream, so a stream too
+ * short for it starts it over every time.
+ */
+function restartsWholeLane(result: SyncRunResult): boolean {
+  if (result.lanes.some((lane) => lane.done)) return false;
+  return result.lanes.some(
+    (lane) =>
+      !lane.done && lane.error === undefined && lane.id.startsWith('calendar-')
+  );
+}
+
+/**
+ * The next second-pass stream, from the previous one:
+ *
+ * - none yet: `SECOND_PASS_FIRST_PAGES`, time-boxed;
+ * - it wrote no page: as many pages again. When the time box stopped it, the
+ *   next one is not boxed: it waited on the server (a turn, a slow
+ *   statement), and the box bounds how long a stream's writes compete with
+ *   the app, not server waits;
+ * - it ended inside a lane that cannot resume, having completed none
+ *   (`restartsWholeLane`): at least twice the pages, not boxed, so the lane
+ *   can finish;
+ * - otherwise its rate (pages over time and bytes, a stopped stream's
+ *   partial result included), time-boxed.
+ */
+export function nextSecondPassStream(
+  previous: SecondPassStream | undefined
+): SecondPassPlan {
+  const { minPages, maxPages, targetMs, maxBytes, stopAfterMs } =
+    SECOND_PASS_STREAM;
+  if (!previous) return { maxPages: SECOND_PASS_FIRST_PAGES, stopAfterMs };
   const clamp = (pages: number) =>
     Math.min(maxPages, Math.max(minPages, Math.floor(pages)));
-  const { result } = previous;
-  if (!result) return clamp(previous.pages / 2);
-  const pages = result.lanes.reduce((sum, lane) => sum + lane.pages, 0);
-  if (pages === 0 || result.durationMs <= 0) return clamp(previous.pages);
-  const byTime = (pages / result.durationMs) * targetMs;
+  const { written } = previous;
+  const pages = pagesWritten(written);
+  if (!written || pages === 0) {
+    return {
+      maxPages: clamp(previous.pages),
+      stopAfterMs: previous.boxed ? undefined : stopAfterMs,
+    };
+  }
+  if (written.durationMs <= 0)
+    return { maxPages: clamp(previous.pages), stopAfterMs };
+
+  const byTime = (pages / written.durationMs) * targetMs;
   const byBytes =
-    result.bytes > 0 ? (pages / result.bytes) * maxBytes : Infinity;
-  return clamp(Math.min(byTime, byBytes));
+    written.bytes > 0 ? (pages / written.bytes) * maxBytes : Infinity;
+  const byRate = Math.min(byTime, byBytes);
+  if (restartsWholeLane(written)) {
+    return {
+      maxPages: clamp(Math.max(byRate, previous.pages * 2)),
+      stopAfterMs: undefined,
+    };
+  }
+  return { maxPages: clamp(byRate), stopAfterMs };
 }

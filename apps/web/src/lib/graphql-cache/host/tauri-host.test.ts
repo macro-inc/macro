@@ -2055,6 +2055,64 @@ describe('createTauriCacheHost', () => {
       }
     });
 
+    it('never sends a start that a stop overtook while the cache opened', async () => {
+      const opened = Promise.withResolvers<null>();
+      invokeMock.mockImplementation((command: string) =>
+        command === 'graphql_cache_init_with_schema'
+          ? opened.promise
+          : Promise.resolve(null)
+      );
+      const host = createTauriCacheHost({ scope: 'sync-start-overtaken' });
+      try {
+        const outcome = host.sync!.start(syncArgs);
+        const stopped = host.sync!.stop();
+        opened.resolve(null);
+        await expect(outcome).resolves.toEqual({
+          ok: false,
+          failure: { kind: 'aborted' },
+        });
+        await stopped;
+        expect(invokeMock).not.toHaveBeenCalledWith(
+          'graphql_cache_sync_start',
+          expect.anything()
+        );
+      } finally {
+        host.dispose();
+      }
+    });
+
+    it('stops again when a start sent before the stop is still unsettled', async () => {
+      const run = Promise.withResolvers<SyncRunOutcome>();
+      invokeMock.mockImplementation((command: string) =>
+        command === 'graphql_cache_sync_start'
+          ? run.promise
+          : Promise.resolve(null)
+      );
+      const host = createTauriCacheHost({ scope: 'sync-start-in-flight' });
+      const stops = () =>
+        invokeMock.mock.calls.filter(
+          ([command]) => command === 'graphql_cache_sync_stop'
+        ).length;
+      try {
+        const outcome = host.sync!.start(syncArgs);
+        await vi.waitFor(() =>
+          expect(invokeMock).toHaveBeenCalledWith('graphql_cache_sync_start', {
+            args: syncArgs,
+          })
+        );
+        // The stop may have reached the plugin before the start registered.
+        await host.sync!.stop();
+        expect(stops()).toBe(2);
+        run.resolve(completed);
+        await outcome;
+        // With no start in flight, one stop is all it sends.
+        await host.sync!.stop();
+        expect(stops()).toBe(3);
+      } finally {
+        host.dispose();
+      }
+    });
+
     it('asks an older native build without the sync fence only once', async () => {
       invokeMock.mockImplementation((command: string) =>
         command === 'graphql_cache_sync_fence'

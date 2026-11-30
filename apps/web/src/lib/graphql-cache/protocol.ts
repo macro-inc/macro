@@ -1065,8 +1065,13 @@ export type CacheRequest = {
    * Replies with a `SyncRunOutcome` when the run ends; never replayed.
    */
   | { kind: 'sync-start'; args: SyncStartArgs }
-  /** Stops the run in progress, if any, after its current write. */
-  | { kind: 'sync-stop' }
+  /**
+   * Stops the run in progress, if any, after its current write. With `run`
+   * (the id its `sync-start` reached the engine with), only when that is the
+   * run in progress: the coordinator's stop for a lost tab's run must not
+   * stop a run another tab started since.
+   */
+  | { kind: 'sync-stop'; run?: number }
   | { kind: 'sync-fence'; keys: string[] }
 );
 

@@ -350,24 +350,28 @@ it('flushes when the last waiting caller leaves without waiting for its discarde
 it('stops the sync run of a tab that is lost', () => {
   const { core, routes } = resume([]);
   core.registerTab('b');
-  core.request('b', {
-    id: 7,
-    kind: 'sync-start',
-    args: {
-      url: 'https://dss.example/items/soup/graphql/stream',
-      headers: {},
-      pass: 'first',
-      queries: {},
-    },
-  });
+  const start = core
+    .request('b', {
+      id: 7,
+      kind: 'sync-start',
+      args: {
+        url: 'https://dss.example/items/soup/graphql/stream',
+        headers: {},
+        pass: 'first',
+        queries: {},
+      },
+    })
+    .find((action) => action.kind === 'route-request');
+  if (start?.kind !== 'route-request') throw new Error('no start routed');
   expect(routes).toEqual([]);
   const stop = core
     .tabLost('b')
     .find((action) => action.kind === 'route-request');
+  // It names the lost tab's run, so it cannot stop a run started since.
   expect(stop).toMatchObject({
     kind: 'route-request',
     ownerTabId: 'a',
-    request: { kind: 'sync-stop' },
+    request: { kind: 'sync-stop', run: start.routeId },
   });
   if (stop?.kind !== 'route-request') throw new Error('no stop routed');
   // Its reply reaches no tab.

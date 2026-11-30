@@ -15,8 +15,9 @@
  *
  * What a span says of its stream or pass:
  * - `cache.sync_outcome`: `complete`, `maxPages`, `deadline` (the server ended
- *   the stream early), a failure kind, or for a pass `interrupted` or
- *   `fallback`.
+ *   the stream early), a failure kind, or for a pass `interrupted`,
+ *   `fallback`, `no_pages` (its streams kept ending without a page) or
+ *   `defect` (the app's own sync code failed).
  * - `cache.sync_stop`: who stopped it, when it was stopped rather than failed:
  *   `timebox` (the second pass's own 30 s limit), `interrupt` (the app: a
  *   user, leadership, flag or cache change), `host` (the cache host: an
@@ -26,8 +27,8 @@
  *   app's own code).
  * - `cache.sync_fallback_reason` on a pass that handed over to paging, with
  *   `cache.sync_refused_status` when the server refused the stream.
- * Only failures are errors: a stop, a busy answer, a refusal and a fallback
- * are not.
+ * Only failures and defects are errors: a stop, a busy answer, a refusal and
+ * a fallback are not.
  *
  * Attributes are counts, durations, fixed classes and catalog lane ids. Lane
  * errors and failure messages never leave this module. A failure to record
@@ -47,12 +48,16 @@ export type SyncStop = 'timebox' | 'interrupt' | 'host';
 
 /**
  * How a pass ended: `complete`, stopped by the app (`interrupted`), handed to
- * the paged backfill (`fallback`), or the failure it gave up on.
+ * the paged backfill (`fallback`), stopped because its streams kept ending
+ * without writing a page (`no_pages`), ended by a defect in the app's own
+ * sync code (`defect`, which then pages), or the failure it gave up on.
  */
 export type SyncPassOutcome =
   | 'complete'
   | 'interrupted'
   | 'fallback'
+  | 'no_pages'
+  | 'defect'
   | SyncFailure['kind'];
 
 export type SyncPassTrace = {
@@ -177,7 +182,10 @@ export function traceSyncPass(
         span.setAttr('cache.sync_items', totals.items);
         span.setAttr('cache.sync_write_ms', totals.writeMs);
         span.setAttr('cache.sync_failed_lanes', totals.laneFailures);
-        if ((FAILURE_KINDS as readonly string[]).includes(outcome))
+        if (
+          outcome === 'defect' ||
+          (FAILURE_KINDS as readonly string[]).includes(outcome)
+        )
           span.error(outcome);
         span.end();
       });
