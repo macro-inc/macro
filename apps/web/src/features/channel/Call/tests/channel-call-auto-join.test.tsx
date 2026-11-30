@@ -149,7 +149,10 @@ it('retains same-session retries without leaking a failure to another waiting ro
 
   // Joining through another control must replace this room's retained error.
   setConnected('replacement-call');
+  setError(null);
   expect(screen.getByTestId('live-call')).toBeTruthy();
+  setConnected(null);
+  expect(screen.getByRole('button', { name: 'Join call' })).toBeTruthy();
   call.connectedCallId = () => null;
 });
 

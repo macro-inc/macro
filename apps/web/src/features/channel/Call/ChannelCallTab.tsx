@@ -10,9 +10,11 @@ import { useActiveCallQuery, useLiveCallRecordQuery } from '@queries/call/call';
 import { Button } from '@ui';
 import {
   type Accessor,
+  createEffect,
   createMemo,
   createSignal,
   Match,
+  on,
   Show,
   Switch,
 } from 'solid-js';
@@ -146,6 +148,14 @@ export function ChannelCallTab(props: {
   const isInSelectedCall = () =>
     call.isInThisChannel() &&
     (!props.callId || call.callCtx.activeCallId() === props.callId);
+
+  // Another control can connect this session; retire failures at that media transition.
+  createEffect(
+    on(isInSelectedCall, (connected) => {
+      if (connected) setFailedJoin(undefined);
+    })
+  );
+
   const joinError = () => {
     if (isInSelectedCall()) return null;
     const sessionError = call.joinError();
@@ -165,7 +175,6 @@ export function ChannelCallTab(props: {
         callId ? { kind: 'join', callId } : undefined
       );
       if (callId === props.callId && isInSelectedCall()) {
-        setFailedJoin(undefined);
         setActiveTab(getCallJoinTab());
       }
     } catch (error) {
