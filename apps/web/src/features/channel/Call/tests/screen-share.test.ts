@@ -58,10 +58,10 @@ describe('startScreenShare', () => {
     const options = { audio: false };
 
     await expect(startScreenShare(room, span, options)).resolves.toBe('shared');
-    expect(localParticipant.setScreenShareEnabled).toHaveBeenCalledWith(
-      true,
-      options
-    );
+    expect(localParticipant.setScreenShareEnabled).toHaveBeenCalledWith(true, {
+      ...options,
+      contentHint: 'detail',
+    });
     expect(native.pick).not.toHaveBeenCalled();
   });
 
@@ -77,6 +77,7 @@ describe('startScreenShare', () => {
     expect(localParticipant.publishTrack).toHaveBeenCalledWith(track, {
       source: 'screen_share',
     });
+    expect(track.contentHint).toBe('detail');
   });
 
   it('opens nothing when the picker is dismissed', async () => {

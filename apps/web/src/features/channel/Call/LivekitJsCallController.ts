@@ -8,6 +8,7 @@ import {
   type RemoteParticipant,
   Room,
   RoomEvent,
+  ScreenSharePresets,
   Track,
 } from 'livekit-client';
 import { batch } from 'solid-js';
@@ -247,11 +248,17 @@ export function createLivekitJsCallController(
       audioOutput: preferences?.speakerDeviceId
         ? { deviceId: preferences.speakerDeviceId }
         : undefined,
+      // Stop encoding simulcast layers nobody is subscribed to, so the
+      // encoder's CPU goes to the layers people actually watch.
+      dynacast: true,
       publishDefaults: {
         // Noise-suppressed audio has a near-silent noise floor, which makes
         // Opus DTX (on by default) misread quiet speech onsets as silence and
         // clip them. Always-on frames cost little at speech bitrates.
         dtx: false,
+        // LiveKit's default (1080p15 at 2.5 Mbps) blurs text and drops half
+        // the captured frames even when bandwidth is plentiful.
+        screenShareEncoding: ScreenSharePresets.h1080fps30.encoding,
       },
     });
     attachRoomListeners(targetRoom, {

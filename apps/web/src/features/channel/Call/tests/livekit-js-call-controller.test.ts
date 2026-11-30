@@ -37,6 +37,11 @@ vi.mock('livekit-client', () => ({
       'ActiveSpeakersChanged',
     ].map((event) => [event, event.charAt(0).toLowerCase() + event.slice(1)])
   ),
+  ScreenSharePresets: {
+    h1080fps30: {
+      encoding: { maxBitrate: 5_000_000, maxFramerate: 30, priority: 'medium' },
+    },
+  },
   Track: { Source: { ScreenShare: 'screen_share', Microphone: 'microphone' } },
 }));
 vi.mock('../call-audio-receiver-stats', () => ({
@@ -119,6 +124,17 @@ describe('livekit call controller prejoin tracks', () => {
         audioCaptureDefaults: { deviceId: { exact: 'mic-2' } },
         videoCaptureDefaults: { deviceId: { exact: 'camera-2' } },
         audioOutput: { deviceId: 'speaker-2' },
+      })
+    );
+    expect(roomOptions).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        dynacast: true,
+        publishDefaults: expect.objectContaining({
+          screenShareEncoding: expect.objectContaining({
+            maxBitrate: 5_000_000,
+            maxFramerate: 30,
+          }),
+        }),
       })
     );
     expect(setInitialMediaState).toHaveBeenCalledWith(preferences);
