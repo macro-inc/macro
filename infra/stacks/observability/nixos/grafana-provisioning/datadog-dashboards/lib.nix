@@ -859,12 +859,14 @@ rec {
 
   # Span metrics (sampler's spanmetrics connector, every span before
   # sampling): cumulative counters, one series per sampler replica.
+  # Latency is a native histogram; the classic `_bucket` series it replaced
+  # answers only for ranges before the switch.
   spanCalls =
     window: by: selector:
     "sum by (${by}) (increase(traces_spanmetrics_calls_total{${selector}}[${window}]))";
   spanQuantile =
     q: window: by: selector:
-    "histogram_quantile(${q}, sum by (le, ${by}) (rate(traces_spanmetrics_latency_bucket{${selector}}[${window}])))";
+    "histogram_quantile(${q}, sum by (${by}) (rate(traces_spanmetrics_latency{${selector}}[${window}]))) or histogram_quantile(${q}, sum by (le, ${by}) (rate(traces_spanmetrics_latency_bucket{${selector}}[${window}])))";
 
   # Derived distributions are native histograms of delta samples.
   # Rounded to a thousandth: a bucket of zero readings reads as 1e-128.

@@ -1,6 +1,9 @@
 { lib, l }:
 let
   env = ''deployment_environment="$env"'';
+  # The AI editing worker names its environments in full (`production`,
+  # `development`), so `prod` and `dev` match as prefixes.
+  workerEnv = ''deployment_environment=~"$env.*"'';
   fireworks = ''provider="fireworks"'';
   # Each point sums the step before it (at least an hour; a wider step
   # still covers every hour), so the month's first point (00:00 UTC on the
@@ -85,11 +88,12 @@ in
           kind = "bars";
           description = "The same refusals, counted from AI editing's `ai.provider_account_unavailable` spans.";
           links = [
-            (l.traces "Refusal spans" ''{resource.deployment.environment="$env" && name="ai.provider_account_unavailable"}'')
+            (l.traces "Refusal spans" ''{resource.deployment.environment=~"$env.*" && name="ai.provider_account_unavailable"}'')
           ];
           targets = [
             (l.prom "{{provider}} {{reason}}" (
-              l.deltaSum "$__interval" "provider, reason" "macro_ai_editing_provider_account_unavailable" env
+              l.deltaSum "$__interval" "provider, reason" "macro_ai_editing_provider_account_unavailable"
+                workerEnv
             ))
           ];
           interval = "5m";
@@ -98,7 +102,7 @@ in
           status = {
             data = "none";
             fidelity = "same";
-            note = "Datadog filters `env:production`; this follows the dashboard's environment. No AI-editing refusal has been seen in dev.";
+            note = "Datadog filters `env:production`; this follows the dashboard's environment, matching the worker's full names (`production`, `development`) by prefix. No AI-editing refusal has been seen in dev.";
           };
         }
       ];
