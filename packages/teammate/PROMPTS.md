@@ -1,17 +1,23 @@
 # Teammate prompts
 
-Status: **go given for parts 2+3; building as a stack of PRs.**
+The spec's home is the team-shared Macro document "Spec: Teammate package
+and prompts" (https://macro.com/app/md/01a22e85-6085-7bbd-934a-0de1ed64fbe5);
+this copy follows it.
+
+Status: **stack open, all four merge together** (no merges by workers).
 
 | PR | Branch | What | State |
 |---|---|---|---|
-| 1 (#12547) | `wolf/teammate-prompts` | prompt prose into `.md` beside each capability (`fill`), charter composed around an owner-only `AGENT.md`, wake sections in a fixed order, snapshots of every prompt; text byte-identical | open |
-| 2 | `wolf/teammate-package` | `packages/teammate` (`@macro-inc/teammate` 0.1.0): all product code, prompts and tests move in; the repo keeps `cli.ts`, `bin/`, `AGENT.md`, `agent.json`, `config/screen.json` (now repo data the agent tunes); muppet's framework prose moves later | in progress |
-| 3 | `wolf/teammate-thin-repo` | Create writes `config/persona.json` (job, personality) only, worded by the identity area; a teammate's own capabilities in `capabilities/`; charter says what is the agent's | in review, merges with 2 |
+| 1 (#12547) | `wolf/teammate-prompts` | prompt prose into `.md` beside each capability (`fill`), charter composed around an owner-only `AGENT.md`, wake sections in a fixed order, snapshots of every prompt; text byte-identical | open, CI |
+| 2 (#12559) | `wolf/teammate-package` | `packages/teammate` (`@macro-inc/teammate` 0.1.0): all product code, prompts and tests; the repo keeps `cli.ts`, `bin/`, `AGENT.md`, `agent.json`, `config/screen.json` (repo data the agent tunes; a broken one never drops a DM) | open, CI |
+| 2b (#12560) | `wolf/teammate-runtime` | runtime image installs and places `@macro-inc/teammate`; CI checks `packages/teammate` (release worker's commits) | open, CI |
+| 3 (#12561) | `wolf/teammate-thin-repo` | Create writes `config/persona.json` (job, personality) as data, worded by the identity area; a teammate's own capabilities in `capabilities/`; charter says what is the agent's | open, CI |
 | 4 | next | agreed wording fixes (part 2 list), each as a snapshot diff | todo |
-| — | follow-ups | screen notices out of the gateway; desktop MCP declared by the agent; prose → code checks | listed |
+| — | follow-ups | screen notices out of the gateway; desktop MCP declared by the agent; prose → code checks; repo `teammate` version vs runtime check; optional: own capabilities out of the key-holding process | listed |
 
+Open decision: an agent's own capabilities run in its key-holding process, the same trust as when it edited its whole repository; `land` is their gate.
 
-Bead mac-goz5.11 · branch `wolf/teammate-prompts`. Sizes are rough: words ×
+Bead mac-goz5.11. Code-side copy: `packages/teammate/PROMPTS.md`. Sizes are rough: words ×
 1.35 ≈ tokens.
 
 ## Part 1 — what the model reads today
