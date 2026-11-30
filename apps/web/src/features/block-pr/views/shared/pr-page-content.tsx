@@ -102,6 +102,10 @@ export function PrPageContent(props: {
         <div ref={setTabs} class="sticky top-[var(--pr-header-inset,0px)] z-20">
           {props.tabs(scrolled, scrollToTop)}
         </div>
+        <div
+          aria-hidden="true"
+          class="h-0 not-touch:@min-[720px]/pr-page:h-1 not-touch:@min-[1224px]/pr-page:h-2 not-touch:@min-[1441px]/pr-page:h-3"
+        />
         <Layer depth={1}>
           <div
             class={cn(

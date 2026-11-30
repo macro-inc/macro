@@ -237,7 +237,7 @@ export function PrBranchPill(
             {...rest}
             type="button"
             class={cn(
-              'inline-flex h-7 min-w-0 max-w-full items-center gap-1.5 rounded-full border border-edge-button bg-control not-touch:elevated pl-1.25 text-xs text-ink not-touch:hover:overlay-hover active:overlay-active touch:h-9 touch:pl-1.75 touch:text-sm',
+              'inline-flex h-7 min-w-0 max-w-full items-center gap-1.5 rounded-full border border-edge-button bg-control not-touch:elevated pl-1.5 text-xs text-ink not-touch:hover:overlay-hover active:overlay-active touch:h-9 touch:pl-2 touch:text-sm',
               props.page.baseIsDefault
                 ? 'pr-1.25 touch:pr-1.75'
                 : 'pr-2.75 touch:pr-3.25',

@@ -4,12 +4,8 @@ import { useChanges } from '@app/features/changes/changes';
 import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { GithubLabelPills } from '@entity/components/GithubLabelPill';
-import {
-  CheckStateIcon,
-  checkDurationText,
-} from '@entity/composed/list-entity/foreign';
-import ArrowSquareOut from '@icon/system/regular/arrow-square-out.svg';
 import ArrowsClockwise from '@icon/system/regular/arrows-clockwise.svg';
+import CaretRight from '@icon/system/regular/caret-right.svg';
 import Chat from '@icon/system/regular/chat.svg';
 import { Button, cn } from '@ui';
 import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
@@ -19,13 +15,13 @@ import { PrPriorityIcon } from '../../component/PrLinks';
 import { PrStatusIcon } from '../../component/PrStatus';
 import { usePrPage } from '../../context/pr-page-context';
 import type { PrPageReadModel } from '../../context/pr-page-read-model';
-import { checkOutcome } from '../../data/checks';
 import { PrChecksDialog } from '../../pr-checks-dialog';
 import {
   type PrListDensity,
   prFileCommentCounts,
   prVisibleChecks,
 } from '../../primitives/pr-page-state';
+import { PrCheckRunRow } from './pr-check-run-row';
 import { PrReviewerSection } from './pr-reviewers';
 
 type PrChecksDialogState = { open: boolean; trigger?: HTMLButtonElement };
@@ -119,40 +115,11 @@ export function PrChecksList(props: {
           </Show>
         }
       >
-        {(check) => {
-          const state = () => {
-            const outcome = checkOutcome(check);
-            if (outcome === 'failed') return 'failure';
-            if (outcome === 'passed') return 'success';
-            if (outcome === 'pending') return 'running';
-            return 'skipped';
-          };
-          return (
-            <PrListRow
-              density={props.density}
-              class={cn(
-                'rounded-lg px-2 not-touch:hover:bg-hover has-focus-visible:bg-hover focus-visible:bg-hover',
-                props.spacious && 'min-h-9 gap-3 px-3 touch:min-h-11'
-              )}
-            >
-              <CheckStateIcon state={state()} circle size="md" />
-              <span class="min-w-0 flex-1 truncate">{check.name}</span>
-              <span class="text-xs text-ink-muted">
-                {checkDurationText(check, Date.now())}
-              </span>
-              <Show when={check.url}>
-                {(url) => (
-                  <a
-                    href={url()}
-                    target="_blank"
-                    rel="noreferrer"
-                    aria-label={check.name}
-                    class="inline-flex size-6 shrink-0 items-center justify-center touch:size-11"
-                  >
-                    <ArrowSquareOut class="size-3.5 text-ink-muted" />
-                  </a>
-                )}
-              </Show>
+        {(check) => (
+          <PrCheckRunRow
+            check={check}
+            density={props.density === 'touch' ? 'touch' : 'compact'}
+            actions={
               <Show when={actions.rerunChecks.available()}>
                 <Button
                   size="icon-sm"
@@ -168,9 +135,9 @@ export function PrChecksList(props: {
                   <ArrowsClockwise class="size-4" />
                 </Button>
               </Show>
-            </PrListRow>
-          );
-        }}
+            }
+          />
+        )}
       </For>
       <Show when={checks().length > 0 || !!props.onViewAll}>
         <PrListRow
@@ -193,6 +160,7 @@ export function PrChecksList(props: {
             });
           }}
         >
+          <CaretRight class="size-4 shrink-0" />
           {t('prPage.viewAllChecks')}
         </PrListRow>
       </Show>

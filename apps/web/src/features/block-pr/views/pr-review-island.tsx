@@ -7,6 +7,7 @@ import { Button, ToggleSwitch } from '@ui';
 import { Show } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { usePrPage } from '../context/pr-page-context';
+import { prDiffTooLarge } from '../primitives/pr-diff-state';
 import { prReviewIslandVisible } from '../primitives/pr-page-state';
 import { PrFileList } from './shared/pr-details';
 import {
@@ -34,10 +35,10 @@ export function PrReviewIsland(props: { insetRight?: number }) {
   const openFile = usePrFileSelection();
   return (
     <Show
-      when={prReviewIslandVisible(
-        layout.changesVisible(),
-        model.files().length
-      )}
+      when={
+        !prDiffTooLarge(model.changeset()) &&
+        prReviewIslandVisible(layout.changesVisible(), model.files().length)
+      }
     >
       <div
         class="pointer-events-none absolute inset-x-0 bottom-4 flex justify-center px-3"

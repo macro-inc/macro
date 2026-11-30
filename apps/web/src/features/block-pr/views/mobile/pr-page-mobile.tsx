@@ -17,6 +17,7 @@ import { createStore } from 'solid-js/store';
 import { PrStatusIcon } from '../../component/PrStatus';
 import { usePrPage } from '../../context/pr-page-context';
 import { PrChecksDialog } from '../../pr-checks-dialog';
+import { prDiffTooLarge } from '../../primitives/pr-diff-state';
 import {
   prLifecycleStatus,
   prReviewIslandVisible,
@@ -229,10 +230,10 @@ export function PrPageMobile(props: PrPageViewProps) {
       </div>
       <FloatRegion region="accessory">
         <Show
-          when={prReviewIslandVisible(
-            layout.changesVisible(),
-            model.files().length
-          )}
+          when={
+            !prDiffTooLarge(model.changeset()) &&
+            prReviewIslandVisible(layout.changesVisible(), model.files().length)
+          }
         >
           <div class="flex justify-end px-(--mobile-chrome-gutter)">
             <div class="island pointer-events-auto flex items-center gap-1 rounded-full p-1">

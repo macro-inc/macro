@@ -160,6 +160,7 @@ export default {
   filterFiles: 'Filter files',
   diffControls: 'Diff controls',
   loadChangesError: 'Could not load changes',
+  diffTooLarge: 'Diff too large to show',
   noChanges: 'No changes',
   location: 'Pull request location',
   copyPath: 'Copy file path',

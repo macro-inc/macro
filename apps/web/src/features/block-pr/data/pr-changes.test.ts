@@ -1,11 +1,17 @@
 import { parsePatch } from '@app/components/diff-view/model/patch';
+import { ChangesProvider, useChanges } from '@app/features/changes/changes';
 import { changesState } from '@app/features/changes/core/changeset';
+import { mockChangeset } from '@app/features/changes/tests/mock-context';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { fireEvent, within } from '@solidjs/testing-library';
 import { Tabs } from '@ui';
-import { createComponent, createSignal } from 'solid-js';
+import { createComponent, createRoot, createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PrPageProvider } from '../context/pr-page-context';
+import { createPrStickyToolbar } from '../primitives/create-pr-sticky-toolbar';
+import { prDiffFileUrl, prDiffTooLarge } from '../primitives/pr-diff-state';
+import { PrChangesView } from '../views/shared/pr-changes';
 import { PrChangesSkeleton } from '../views/shared/pr-changes-skeleton';
 import {
   canStartPrPageSwipe,
@@ -62,6 +68,201 @@ describe('decodePrChanges', () => {
       kind: 'not_ready',
       message: 'This pull request is too large to load here.',
     });
+  });
+});
+
+it('paints the toolbar only at its measured sticky top, not the page strip threshold', () => {
+  const scroller = document.createElement('div');
+  const toolbar = document.createElement('div');
+  scroller.dataset.prPinned = 'true';
+  toolbar.style.position = 'sticky';
+  toolbar.style.top = '48px';
+  scroller.append(toolbar);
+  document.body.append(scroller);
+  let top = 300;
+  Object.defineProperty(scroller, 'clientTop', { value: 2 });
+  scroller.getBoundingClientRect = () => new DOMRect(0, 100, 400, 600);
+  toolbar.getBoundingClientRect = () => new DOMRect(0, top, 400, 48);
+  const root = createRoot((dispose) => ({
+    dispose,
+    stuck: createPrStickyToolbar(
+      () => toolbar,
+      () => scroller
+    ),
+  }));
+  try {
+    expect(root.stuck()).toBe(false);
+    scroller.scrollTop = 9999;
+    scroller.dispatchEvent(new Event('scroll'));
+    expect(root.stuck()).toBe(false);
+    top = 150;
+    scroller.dispatchEvent(new Event('scroll'));
+    expect(root.stuck()).toBe(true);
+    toolbar.style.top = '104px';
+    window.dispatchEvent(new Event('resize'));
+    expect(root.stuck()).toBe(false);
+    top = 206;
+    window.dispatchEvent(new Event('resize'));
+    expect(root.stuck()).toBe(true);
+    root.dispose();
+    top = 300;
+    scroller.dispatchEvent(new Event('scroll'));
+    expect(root.stuck()).toBe(true);
+  } finally {
+    root.dispose();
+    scroller.remove();
+  }
+});
+
+describe('PR size-budget omissions', () => {
+  it('uses explicit omission metadata rather than byte size, a missing patch, or binary content', () => {
+    const capture = mockChangeset();
+    expect(prDiffTooLarge(undefined)).toBe(false);
+    expect(
+      prDiffTooLarge({ ...capture, patchBytes: Number.MAX_SAFE_INTEGER })
+    ).toBe(false);
+    expect(prDiffTooLarge({ ...capture, patchBytes: 0, truncated: true })).toBe(
+      false
+    );
+    const omitted = capture.files.map((file) => ({
+      ...file,
+      patchOmitted: true,
+    }));
+    expect(prDiffTooLarge({ ...capture, files: omitted })).toBe(false);
+    expect(
+      prDiffTooLarge({ ...capture, truncated: true, files: omitted })
+    ).toBe(true);
+    expect(
+      prDiffTooLarge({
+        ...capture,
+        truncated: true,
+        files: [omitted[0], capture.files[1]],
+      })
+    ).toBe(false);
+    expect(
+      prDiffTooLarge({
+        ...capture,
+        truncated: true,
+        files: [{ ...omitted[0], binary: true }],
+      })
+    ).toBe(false);
+    expect(
+      prDiffTooLarge({
+        ...capture,
+        truncated: true,
+        files: [omitted[0], { ...omitted[1], binary: true }],
+      })
+    ).toBe(false);
+    expect(prDiffTooLarge({ ...capture, truncated: true, files: [] })).toBe(
+      true
+    );
+  });
+
+  it('keeps retry and loading before displaying a known whole-capture omission', () => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+    const source = createSamplePrPage();
+    const sample = source.changesSource.summary();
+    if (!sample?.changeset) throw new Error('Missing sample capture');
+    const capture = sample.changeset;
+    const [status, setStatus] = createSignal<'error' | 'pending' | 'success'>(
+      'error'
+    );
+    const retry = vi.fn(() => {
+      setStatus('pending');
+    });
+    const changesSource = {
+      ...source.changesSource,
+      summary: () => ({
+        ...sample,
+        changeset: {
+          ...capture,
+          truncated: true,
+          files: capture.files.map((file) => ({ ...file, patchOmitted: true })),
+        },
+      }),
+      patch: () => ({
+        text: () => (status() === 'success' ? '' : undefined),
+        status,
+        retry,
+      }),
+    };
+    const container = document.createElement('div');
+    document.body.append(container);
+    const dispose = render(
+      () =>
+        createComponent(PrPageProvider, {
+          value: { ...source, changesSource },
+          get children() {
+            return createComponent(ChangesProvider, {
+              context: {
+                source: changesSource,
+                host: {
+                  scopeKey: () => undefined,
+                  pullRequestUrl: () => undefined,
+                  copyText: async () => true,
+                  openExternal: () => {},
+                  notify: () => {},
+                },
+              },
+              get children() {
+                useChanges().layout.open();
+                return createComponent(PrChangesView, {});
+              },
+            });
+          },
+        }),
+      container
+    );
+    try {
+      const retryButton = within(container).getByRole('button', {
+        name: 'Retry',
+      });
+      retryButton.click();
+      expect(retry).toHaveBeenCalledTimes(1);
+      expect(within(container).getByRole('status')).toBeTruthy();
+      expect(
+        within(container).queryByText('Diff too large to show')
+      ).toBeNull();
+      setStatus('success');
+      expect(
+        within(container).getByText('Diff too large to show')
+      ).toBeTruthy();
+      expect(
+        within(container).queryByRole('button', { name: 'Retry' })
+      ).toBeNull();
+    } finally {
+      dispose();
+      container.remove();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('opens the captured head or deleted-file base and preserves encoded paths', () => {
+    const capture = mockChangeset({
+      repository: 'https://github.com/example-org/example-repo',
+      head: { sha: 'head123' },
+      base: { sha: 'base123' },
+    });
+    const file = { ...capture.files[0], path: 'src/new name#.ts' };
+    expect(prDiffFileUrl(capture, file)).toBe(
+      'https://github.com/example-org/example-repo/blob/head123/src/new%20name%23.ts'
+    );
+    expect(prDiffFileUrl(capture, { ...file, kind: 'deleted' })).toBe(
+      'https://github.com/example-org/example-repo/blob/base123/src/new%20name%23.ts'
+    );
+    const url = 'https://github.com/example-org/example-repo/pull/1';
+    expect(prDiffFileUrl(undefined, file, url)).toBe(url);
+    expect(prDiffFileUrl({ ...capture, head: {} }, file, url)).toBe(url);
+    expect(
+      prDiffFileUrl({ ...capture, repository: undefined }, file)
+    ).toBeUndefined();
   });
 });
 

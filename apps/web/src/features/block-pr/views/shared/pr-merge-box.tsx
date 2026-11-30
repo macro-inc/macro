@@ -8,18 +8,18 @@ import {
 } from '@entity/composed/list-entity/foreign';
 import WarningCircle from '@icon/system/fill/warning-circle-fill.svg';
 import ArrowSquareOut from '@icon/system/regular/arrow-square-out.svg';
+import CaretRight from '@icon/system/regular/caret-right.svg';
 import GitMerge from '@icon/system/regular/git-merge.svg';
-import ListChecks from '@icon/system/regular/list-checks.svg';
 import { Button, type ButtonSize, Card, Item, ToggleSwitch } from '@ui';
 import { createMemo, For, Match, Show, Switch } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { PrStatusIcon } from '../../component/PrStatus';
 import { usePrPage } from '../../context/pr-page-context';
 import type { PrPageReadModel } from '../../context/pr-page-read-model';
-import { checkOutcome } from '../../data/checks';
 import { PrChecksDialog } from '../../pr-checks-dialog';
 import { prMergeState, prPageReviewers } from '../../primitives/pr-merge-state';
 import { prPageReadyToMerge } from '../../primitives/pr-page-state';
+import { PrCheckRunRow } from './pr-check-run-row';
 import { PrGithubAvatar } from './pr-header';
 
 export function PrMergeBox(props: { page: PrPageReadModel }) {
@@ -174,7 +174,8 @@ export function PrMergeBox(props: { page: PrPageReadModel }) {
     <Show when={props.page.pullRequest.status === 'open'}>
       <Card
         variant="raised"
-        class="overflow-hidden not-touch:shadow-(--elevation-ambient-shadow)! after:hidden touch:border-0"
+        offset={2}
+        class="overflow-hidden bg-surface not-touch:shadow-(--elevation-ambient-shadow)! after:hidden touch:border-0"
       >
         <Card.Header class="flex-row items-center gap-3 text-sm leading-5">
           <span
@@ -279,59 +280,17 @@ export function PrMergeBox(props: { page: PrPageReadModel }) {
         </Show>
         <Show when={checks().length}>
           <div class="p-1.5">
-            <Card variant="filled" offset={2} class="rounded-md border-0">
+            <div class="rounded-md bg-inset">
               <Card.Body>
                 <Show when={!allChecksPassed()}>
                   <For each={visibleChecks()}>
-                    {(check) => {
-                      const outcome = () => checkOutcome(check);
-                      const icon = () =>
-                        (
-                          ({
-                            failed: 'failure',
-                            pending: 'running',
-                            passed: 'success',
-                            other: 'skipped',
-                          }) as const
-                        )[outcome()];
-                      const duration = () =>
-                        checkDurationText(check, Date.now());
-                      return (
-                        <div class="flex h-8 min-w-0 items-center gap-2 touch:h-11">
-                          <CheckStateIcon state={icon()} circle size="md" />
-                          <span
-                            class="min-w-0 flex-1 truncate text-sm text-ink-muted"
-                            title={check.name}
-                          >
-                            {check.name}
-                          </span>
-                          <Show when={duration()}>
-                            {(text) => (
-                              <span class="shrink-0 text-xs text-ink-extra-muted tabular-nums">
-                                {text()}
-                              </span>
-                            )}
-                          </Show>
-                          <Show when={check.url}>
-                            {(url) => (
-                              <Button
-                                as="a"
-                                href={url()}
-                                target="_blank"
-                                rel="noreferrer"
-                                size="icon-xs"
-                                variant="ghost"
-                                aria-label={t('prPage.openCheckRun', {
-                                  name: check.name,
-                                })}
-                              >
-                                <ArrowSquareOut class="size-3" />
-                              </Button>
-                            )}
-                          </Show>
-                        </div>
-                      );
-                    }}
+                    {(check) => (
+                      <PrCheckRunRow
+                        check={check}
+                        density="merge"
+                        class="-mx-2"
+                      />
+                    )}
                   </For>
                 </Show>
                 {/* Offset the shared Button's 8px padding and 1px border to align icon/name columns. */}
@@ -348,7 +307,7 @@ export function PrMergeBox(props: { page: PrPageReadModel }) {
                   >
                     <Show
                       when={allChecksPassed()}
-                      fallback={<ListChecks class="size-4 shrink-0" />}
+                      fallback={<CaretRight class="size-4 shrink-0" />}
                     >
                       <CheckStateIcon state="success" circle size="md" />
                     </Show>
@@ -360,7 +319,7 @@ export function PrMergeBox(props: { page: PrPageReadModel }) {
                   </Button>
                 </div>
               </Card.Body>
-            </Card>
+            </div>
           </div>
         </Show>
         <Card.Footer class="justify-end border-0">

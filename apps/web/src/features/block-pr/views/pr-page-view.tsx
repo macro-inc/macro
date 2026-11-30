@@ -38,6 +38,7 @@ export function PrPageView(props: PrPageViewProps) {
     floatingDetails,
     dockedDetails,
     dockedPresent,
+    animateDetails,
     finishDockedExit,
   } = createPrPageLayout(layout.changesVisible, sidePanel);
   const [scroller, setScroller] = createSignal<HTMLDivElement>();
@@ -129,7 +130,7 @@ export function PrPageView(props: PrPageViewProps) {
         scrollerRef={setScroller}
         page={page()}
         header={
-          <div class="relative flex flex-col gap-4 px-6 pb-3 pt-5 @max-[719px]/pr-page:px-4">
+          <div class="relative flex flex-col gap-4 px-6 pb-3 pt-5 @max-[719px]/pr-page:px-4 @min-[720px]/pr-page:pt-6 @min-[1224px]/pr-page:pt-7 @min-[1441px]/pr-page:pt-8">
             <Show
               when={page()}
               fallback={
@@ -225,11 +226,19 @@ export function PrPageView(props: PrPageViewProps) {
               }}
             >
               <Transition
-                appear
-                enterActiveClass="transition-[opacity,translate] duration-120 ease-out motion-reduce:duration-0"
+                appear={animateDetails()}
+                enterActiveClass={
+                  animateDetails()
+                    ? 'transition-[opacity,translate] duration-120 ease-out motion-reduce:duration-0'
+                    : 'transition-none'
+                }
                 enterClass="opacity-0 translate-x-full"
                 enterToClass="opacity-100 translate-x-0"
-                exitActiveClass="transition-[opacity,translate] duration-70 ease-out motion-reduce:duration-0"
+                exitActiveClass={
+                  animateDetails()
+                    ? 'transition-[opacity,translate] duration-70 ease-out motion-reduce:duration-0'
+                    : 'transition-none'
+                }
                 exitClass="opacity-100 translate-x-0"
                 exitToClass="opacity-0 translate-x-full"
                 onAfterExit={finishDockedExit}

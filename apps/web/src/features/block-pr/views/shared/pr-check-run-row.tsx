@@ -1,0 +1,102 @@
+import {
+  CheckStateIcon,
+  checkDurationText,
+} from '@entity/composed/list-entity/foreign';
+import type { GithubPullRequestCheckRun } from '@service-storage/generated/schemas';
+import { mergeRefs } from '@solid-primitives/refs';
+import { cn, Tooltip } from '@ui';
+import { type JSX, Show, splitProps } from 'solid-js';
+import { Dynamic } from 'solid-js/web';
+import { checkOutcome } from '../../data/checks';
+
+type PrCheckTargetProps = JSX.HTMLAttributes<HTMLElement> &
+  Pick<JSX.AnchorHTMLAttributes<HTMLAnchorElement>, 'href' | 'target' | 'rel'>;
+
+/** Tooltip's polymorphic target remains a noninteractive row when no URL exists. */
+function PrCheckTarget(props: PrCheckTargetProps) {
+  const [local, rest] = splitProps(props, ['href', 'children', 'ref']);
+  return (
+    <Dynamic
+      component={local.href ? 'a' : 'div'}
+      ref={mergeRefs(local.ref)}
+      href={local.href}
+      {...rest}
+    >
+      {local.children}
+    </Dynamic>
+  );
+}
+
+/** The check owns one external link; optional mutation buttons remain siblings. */
+export function PrCheckRunRow(props: {
+  check: GithubPullRequestCheckRun;
+  density: 'compact' | 'merge' | 'dialog' | 'touch';
+  actions?: JSX.Element;
+  class?: string;
+}) {
+  const state = () => {
+    const outcome = checkOutcome(props.check);
+    if (outcome === 'failed') return 'failure';
+    if (outcome === 'pending') return 'running';
+    if (outcome === 'passed') return 'success';
+    return 'skipped';
+  };
+  const duration = () => checkDurationText(props.check, Date.now());
+  let name: HTMLSpanElement | undefined;
+  return (
+    <div
+      data-check-id={props.check.id}
+      class={cn(
+        'flex min-w-0 shrink-0 items-center',
+        props.density === 'compact' && 'h-7.5 touch:h-11',
+        props.density === 'merge' && 'h-8 touch:h-11',
+        props.density === 'dialog' && 'h-9 touch:h-11',
+        props.density === 'touch' && 'h-11',
+        props.class
+      )}
+    >
+      <Tooltip.Root measureTarget={() => name}>
+        <Tooltip.Trigger
+          as={PrCheckTarget}
+          href={props.check.url || undefined}
+          target={props.check.url ? '_blank' : undefined}
+          rel={props.check.url ? 'noreferrer' : undefined}
+          tabIndex={props.check.url ? undefined : -1}
+          data-press-surface={props.check.url ? '' : undefined}
+          class={cn(
+            'flex h-full min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left',
+            props.density === 'dialog' && 'gap-2.5',
+            props.density === 'touch' && 'gap-3 rounded-[1.25rem] px-3',
+            props.check.url &&
+              'not-touch:hover:overlay-hover not-touch:active:overlay-active focus-visible:outline-2 focus-visible:outline-edge-focus'
+          )}
+        >
+          <CheckStateIcon
+            state={state()}
+            circle
+            size={props.density === 'touch' ? 'lg' : 'md'}
+          />
+          <span
+            ref={(element) => {
+              name = element;
+            }}
+            class="min-w-0 flex-1 truncate text-sm text-ink-muted"
+          >
+            {props.check.name}
+          </span>
+          <Show when={duration()}>
+            {(value) => (
+              <span class="shrink-0 text-xs text-ink-extra-muted tabular-nums">
+                {value()}
+              </span>
+            )}
+          </Show>
+        </Tooltip.Trigger>
+        <Tooltip.Portal>
+          <Tooltip.Content>{props.check.name}</Tooltip.Content>
+        </Tooltip.Portal>
+      </Tooltip.Root>
+      {props.actions}
+    </div>
+  );
+}

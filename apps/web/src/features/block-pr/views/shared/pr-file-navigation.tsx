@@ -9,6 +9,7 @@ import File from '@icon/system/regular/file.svg';
 import { Button, CountBadge } from '@ui';
 import { type JSX, Show } from 'solid-js';
 import { usePrPage } from '../../context/pr-page-context';
+import { prDiffTooLarge } from '../../primitives/pr-diff-state';
 import {
   prAdjacentFile,
   prAdjacentUnviewedFile,
@@ -114,10 +115,10 @@ export function PrPhoneReviewIslandContent(props: {
     ) + 1;
   return (
     <Show
-      when={prReviewIslandVisible(
-        layout.changesVisible(),
-        model.files().length
-      )}
+      when={
+        !prDiffTooLarge(model.changeset()) &&
+        prReviewIslandVisible(layout.changesVisible(), model.files().length)
+      }
     >
       <PrFileNavigation
         onFile={props.onFile}

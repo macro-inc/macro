@@ -600,6 +600,12 @@ describe('C1 grouped checks', () => {
         expect(
           dialog.querySelector('[data-check-id="501"] a')?.getAttribute('href')
         ).toBe(checks[0].url);
+        const failedLink = dialog.querySelector<HTMLAnchorElement>(
+          '[data-check-id="501"] a'
+        );
+        expect(failedLink?.textContent).toContain('Failed run');
+        expect(failedLink?.target).toBe('_blank');
+        expect(failedLink?.querySelector('button')).toBeNull();
         expect(
           dialog.querySelector('[data-check-id="501"]')?.textContent
         ).toContain('1m 0s');

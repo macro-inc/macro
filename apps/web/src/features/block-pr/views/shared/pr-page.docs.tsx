@@ -2,7 +2,7 @@ import { createBrowserChangesActions } from '@app/features/changes/browser-host'
 import { ChangesProvider, useChanges } from '@app/features/changes/changes';
 import { defineDoc } from '@app/features/ui-gallery/types';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { Button, Layer } from '@ui';
+import { Button, Layer, Tabs } from '@ui';
 import { createMemo, createSignal, For, type JSX } from 'solid-js';
 import { PrPageProvider } from '../../context/pr-page-context';
 import type { PrPageReadModel } from '../../context/pr-page-read-model';
@@ -43,14 +43,41 @@ function SamplePreview(props: {
   scenario?: PrSampleScenario;
   change?: PageChange;
   reviewWrites?: boolean;
+  omittedPatches?: 'none' | 'partial' | 'all';
   children: (page: () => PrPageReadModel) => JSX.Element;
 }) {
   const source = createSamplePrPage(props.scenario ?? 'open');
   const { copyText } = createBrowserChangesActions();
+  const changesSource = {
+    ...source.changesSource,
+    summary: () => {
+      const summary = source.changesSource.summary();
+      if (
+        !summary?.changeset ||
+        !props.omittedPatches ||
+        props.omittedPatches === 'none'
+      )
+        return summary;
+      return {
+        ...summary,
+        changeset: {
+          ...summary.changeset,
+          truncated: true,
+          files: summary.changeset.files.map((file, index) => ({
+            ...file,
+            patchOmitted: props.omittedPatches === 'all' || index === 0,
+          })),
+        },
+      };
+    },
+  };
   const page = createMemo(() => {
     const current = source.page();
     if (!current) throw new Error('PR gallery requires a sample page');
-    const modified = props.change ? props.change(current) : current;
+    const modified = {
+      ...(props.change ? props.change(current) : current),
+      changes: changesSource,
+    };
     return props.reviewWrites === false
       ? { ...modified, viewedFiles: undefined }
       : modified;
@@ -65,6 +92,7 @@ function SamplePreview(props: {
       value={{
         ...source,
         page,
+        changesSource,
         actions:
           props.reviewWrites === false
             ? {
@@ -83,7 +111,7 @@ function SamplePreview(props: {
     >
       <ChangesProvider
         context={{
-          source: source.changesSource,
+          source: changesSource,
           host: {
             scopeKey: () => undefined,
             pullRequestUrl: () => undefined,
@@ -631,7 +659,7 @@ function NoLinesDemo() {
             page={page()}
             scrollerRef={() => undefined}
             header={
-              <div class="flex flex-col gap-3 px-6 py-5">
+              <div class="flex flex-col gap-3 px-6 pb-5 pt-5 @min-[720px]/pr-page:pt-6 @min-[1224px]/pr-page:pt-7 @min-[1441px]/pr-page:pt-8">
                 <PrTitleRow page={page()} onChecks={() => undefined} />
                 <PrMetadataPills
                   page={page()}
@@ -670,22 +698,37 @@ function NoLinesDemo() {
 // #endregion
 // #region demo:changes
 function ChangesDemo() {
+  const [omitted, setOmitted] = createSignal<'none' | 'partial' | 'all'>(
+    'none'
+  );
   return (
-    <SamplePreview scenario="file-progress">
-      {() => {
-        const { layout } = useChanges();
-        const [scroller, setScroller] = createSignal<HTMLDivElement>();
-        layout.open();
-        return (
-          <div class="relative h-[40rem] w-full [--pr-page-height:40rem] [--pr-tabs-height:0px]">
-            <div ref={setScroller} class="h-full overflow-y-auto">
-              <PrChangesView scroller={scroller()} />
+    <div class="flex w-full flex-col gap-3">
+      <Tabs
+        aria-label="Captured diff availability"
+        value={omitted()}
+        onChange={setOmitted}
+        options={[
+          { value: 'none', label: 'Complete diff' },
+          { value: 'partial', label: 'File too large' },
+          { value: 'all', label: 'PR diff too large' },
+        ]}
+      />
+      <SamplePreview scenario="file-progress" omittedPatches={omitted()}>
+        {() => {
+          const { layout } = useChanges();
+          const [scroller, setScroller] = createSignal<HTMLDivElement>();
+          layout.open();
+          return (
+            <div class="relative h-[40rem] w-full [--pr-page-height:40rem] [--pr-tabs-height:0px]">
+              <div ref={setScroller} class="h-full overflow-y-auto">
+                <PrChangesView scroller={scroller()} />
+              </div>
+              <PrReviewIsland />
             </div>
-            <PrReviewIsland />
-          </div>
-        );
-      }}
-    </SamplePreview>
+          );
+        }}
+      </SamplePreview>
+    </div>
   );
 }
 // #endregion

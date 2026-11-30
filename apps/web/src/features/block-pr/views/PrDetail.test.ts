@@ -657,22 +657,28 @@ describe('PR status strip D', () => {
         dispose,
         layout: createPrPageLayout(changes, {
           isOpen: () => !overlay() && wideOpen(),
+          isOverlayMode: overlay,
           setIsOverlayMode: setOverlay,
         }),
       }));
       try {
         expect(overlay()).toBe(false);
         expect(root.layout.dockedDetails()).toBe(true);
+        expect(root.layout.animateDetails()).toBe(false);
         setChanges(true);
         expect(overlay()).toBe(true);
         expect(root.layout.dockedDetails()).toBe(false);
+        expect(root.layout.animateDetails()).toBe(false);
         setChanges(false);
         expect(root.layout.dockedDetails()).toBe(true);
+        expect(root.layout.animateDetails()).toBe(false);
         setWideOpen(false);
+        expect(root.layout.animateDetails()).toBe(!reduced);
         expect(root.layout.dockedPresent()).toBe(!reduced);
         root.layout.finishDockedExit();
         expect(root.layout.dockedPresent()).toBe(false);
         setWideOpen(true);
+        expect(root.layout.animateDetails()).toBe(!reduced);
         expect(root.layout.dockedPresent()).toBe(true);
         // A stale exit completion cannot remove a panel reopened mid-slide.
         root.layout.finishDockedExit();
@@ -682,6 +688,7 @@ describe('PR status strip D', () => {
         expect(overlay()).toBe(true);
         setWidth(1440);
         expect(overlay()).toBe(false);
+        expect(root.layout.animateDetails()).toBe(false);
         expect(root.layout.dockedDetails()).toBe(false);
       } finally {
         root.dispose();

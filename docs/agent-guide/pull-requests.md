@@ -83,8 +83,9 @@ header toggle remembers whether the column is shown without moving the text's
 left edge. Below that width, and always on Changes, the toggle opens the floating
 Details popover anchored below its toggle instead of at the window edge.
 Escape or the toggle closes it. Docked and floating Details reuse the app's
-side-panel enter/exit motion and reduced-motion policy. Dock space remains
-reserved through exit; the capped conversation width does not jump when released.
+side-panel enter/exit motion only for user toggles, including docked keyboard
+toggles, with reduced-motion support. Tab or docking-mode switches show/hide it
+instantly. Dock space remains reserved through a toggle exit so content does not jump.
 The transient floating state remains independent of the remembered docked choice. On phones, the Info island
 opens Details in a drawer. The drawer reuses the same checks, reviewer, stack,
 label, and linked-work lists with touch-size rows. Missing sections stay hidden.
@@ -111,6 +112,7 @@ stays untinted. The scrolling page tint spans both columns and reaches the conte
 through transparent layout wrappers; the frame and real nested file/Card surfaces
 keep their own opaque fills.
 All breakpoints use the PR pane, not the browser window.
+Desktop band spacing scales with the PR container: title padding is pt-5 below 720px, then pt-6/7/8 at 720/1224/1441. Below-tab flow space increases from h-0 to h-1/2/3 at those same widths, outside the measured 48px sticky row. Activation still measures the real title/pills; the gradient remains 450px and phone spacing is unchanged.
 
 ## Overview
 
@@ -120,7 +122,7 @@ description and comment images use the shared Markdown image handling. **Hide
 bots** removes bot comments while preserving human replies. If that empties
 Discussion, the plural hidden-bot count and **Show** action appear; **Show**
 disables Hide bots. A genuinely empty feed shows **No comments yet**.
-Phone description/discussion identities use larger touch avatars and name text.
+Desktop description/discussion authors match channel messages: text-sm/font-medium and the shared 32px --user-icon-width avatar token. Phone identity sizing remains unchanged.
 A human reply from
 a bot-rooted thread shows a reply arrow, 16px avatar, bot name, and truncated
 root excerpt on one line. Clicking reveals an indented root quote above the reply;
@@ -128,9 +130,10 @@ clicking again collapses it, without extra nesting lines. Submitted reviews show
 body-free events. Stored review comments retain their thread grouping and file
 reference. Suggested-change fences render as display-only suggestion blocks.
 
-The M2 merge box uses the standard raised Card surface and slots without its
-outline or internal divider lines, retaining the canonical ambient shadow.
-Checks use the app's filled Card two Layer depths above the merge card, with 6px gutters and radius; Card owns the surface.
+The M2 merge box uses the standard raised Card slots without an outline or
+internal divider lines, retaining the canonical ambient shadow. Its main
+surface sits two Layer depths above the page (depth 3), and its checks use
+bg-inset at that same depth, with 6px outer gutters and radius, not another raised Layer.
 It keeps one headline, available conflicting paths,
 up to four checks ordered failing/running/passed, and only the available
 Merge when ready switch and Merge button aligned right in its footer. When all checks finish without failures, one **All checks passed**
@@ -144,10 +147,12 @@ and zero checks do not block an otherwise eligible merge; unknown branch status
 gets no positive No conflicts chip. Approval requirements and conflicting paths
 remain hidden when absent, rather than inferred from other data.
 
-Header actions navigate to Changes, follow available GitHub run/review/conflict
-links, or use the existing Ready for review action. View all checks opens C1
-from a shared Button row with a list-checks icon aligned to check names; the
-successful summary uses the same geometry and its success icon.
+Header actions navigate to Changes or follow available GitHub run/review/conflict
+links. Every check row links to its known check URL in a new tab, without a
+separate trailing link control; rerun buttons stay outside the link. Missing-URL
+rows stay noninteractive, and failed checks have no special row background.
+View all checks opens C1 from a shared Button row with the system caret-right;
+the successful summary keeps the same geometry and its success icon.
 The lead icon/avatar aligns to the heading's first line while action pills center
 against the text. The controls-only footer is identical on phone, using the
 same M2 component/tokens with touch sizing. Merge uses the existing
@@ -201,10 +206,12 @@ radii as loaded diffs. App ListSkeleton parts preview icon/name/count header
 slots and varied diff lines on desktop, phone and unloaded swipe destinations.
 Sticky file headers retain their file container's own solid surface. The tree
 header stays transparent. The toolbar is transparent at rest and takes only the
-page Layer's plain solid surface while sticky on desktop and phone, never the
-status gradient. Changes does not add a back button.
+page Layer's plain solid surface when its measured top equals the computed
+sticky inset in its real scrollport, independent of slim-strip state. It never
+uses a status gradient. Changes does not add a back button.
 New captures expand files with at most 40 changed lines; explicit collapse
 choices for that capture take precedence.
+A file whose capture explicitly marks patchOmitted shows the translated Diff too large to show notice inside its card, with Open on GitHub when a destination exists. A truncated capture with every file explicitly text-omitted, or an empty capture with an explicit global truncation flag, replaces the list with the same notice and omits file-jump controls. Mixed binary/text captures keep their file cards, and patch errors retain Retry before any omission notice. Partial captures keep their available file diffs. Byte counts and an unloaded/missing patch alone never imply this state; binary, rename-only, loading and request failures keep their distinct behavior. Server-provided not-ready explanations remain visible without guessing a size classification. File links use captured head SHA, or base SHA for deleted files, and fall back only to a known PR URL.
 
 The top bar does not auto-hide in either tab. After the measured title and pills
 scroll out (typically about 86px), desktop's band tab row becomes Slim bar D:
@@ -215,7 +222,7 @@ show **Ready for review**, and closed PRs show **Reopen**, only when their actio
 is available. Merged PRs have no right-end action. The strip has no lifecycle
 icon, PR number, title, checks trigger, or stack pill.
 
-The row remains 48px tall on its opaque status tint, without a bottom divider.
+The row remains 48px tall on its opaque status tint, without a bottom divider. The transparent-strip experiment retains this frozen slice: JavaScript-driven external gradients cannot guarantee native asynchronous-scroll synchronization on the supported browser baseline. Phone pinned tabs retain their current slice too.
 It switches instantly without moving, resizing or dimming its controls. Scroll
 to top targets the same page scroller smoothly, or instantly with reduced motion.
 Details and the file tree start below the strip. Under the persistent top bar,

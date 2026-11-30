@@ -134,11 +134,16 @@ export function PrTimelineComment(props: {
   return (
     <article class="flex min-w-0 items-start gap-3 py-3">
       <Show when={props.comment.authorLogin}>
-        {(login) => <PrGithubAvatar login={login()} class="touch:size-8" />}
+        {(login) => (
+          <PrGithubAvatar
+            login={login()}
+            class="not-touch:size-(--user-icon-width) touch:size-8"
+          />
+        )}
       </Show>
       <div class="flex min-w-0 flex-1 flex-col gap-2">
         <div class="flex min-w-0 flex-wrap items-center gap-2 text-xs text-ink-muted">
-          <span class="font-medium text-ink touch:text-sm">
+          <span class="text-sm font-medium text-ink">
             {props.comment.authorLogin}
           </span>
           <Switch>
@@ -292,8 +297,11 @@ export function PrDescription(props: { page: PrPageReadModel }) {
         <Show when={props.page.pullRequest.authorLogin}>
           {(login) => (
             <div class="flex items-center gap-2 text-xs text-ink-muted">
-              <PrGithubAvatar login={login()} class="touch:size-8" />
-              <span class="font-medium text-ink touch:text-sm">{login()}</span>
+              <PrGithubAvatar
+                login={login()}
+                class="not-touch:size-(--user-icon-width) touch:size-8"
+              />
+              <span class="text-sm font-medium text-ink">{login()}</span>
               <PrOpenedDate value={props.page.githubCreatedAt} opened />
             </div>
           )}

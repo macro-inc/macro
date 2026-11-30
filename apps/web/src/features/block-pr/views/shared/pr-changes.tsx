@@ -28,12 +28,15 @@ import { buildFileTree, visibleNodes } from '@ui/utils/file-tree';
 import { createMemo, createSignal, Match, Show, Switch } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { usePrPage } from '../../context/pr-page-context';
+import { createPrStickyToolbar } from '../../primitives/create-pr-sticky-toolbar';
+import { prDiffFileUrl, prDiffTooLarge } from '../../primitives/pr-diff-state';
 import {
   prCommentHasInlineAnchor,
   prFileCommentCounts,
 } from '../../primitives/pr-page-state';
 import { prPageDiffThreads } from '../../primitives/pr-page-timeline';
 import { PrChangesSkeleton } from './pr-changes-skeleton';
+import { PrDiffUnavailable } from './pr-diff-unavailable';
 import { PrTimelineComment } from './pr-timeline';
 
 type PrTreeState = {
@@ -58,10 +61,14 @@ export function PrChangesView(props: {
     if (props.onFile) props.onFile(path);
     else review.activate(path);
   };
+  const [toolbar, setToolbar] = createSignal<HTMLDivElement>();
+  const toolbarStuck = createPrStickyToolbar(toolbar, () => props.scroller);
   const [root, setRoot] = createSignal<HTMLDivElement>();
   const [width, setWidth] = createSignal(0);
   createResizeObserver(root, (entries) => setWidth(entries.width));
-  const docked = () => (props.showTree ?? true) && width() >= 1162;
+  const treeAvailable = () =>
+    (props.showTree ?? true) && !prDiffTooLarge(model.changeset());
+  const docked = () => treeAvailable() && width() >= 1162;
   const canSplit = () => (props.showDiffStyle ?? true) && width() >= 720;
   const effectiveDiffStyle = () => (canSplit() ? diffStyle() : 'unified');
   const selectDiffStyle = (value: string) => {
@@ -75,6 +82,10 @@ export function PrChangesView(props: {
     popover: false,
     closedFolders: [],
   });
+  const notReady = () => {
+    const state = model.state();
+    return state.kind === 'not_ready' ? state : undefined;
+  };
   const storedComments = createMemo(() => page()?.comments ?? []);
   const pendingComments = createMemo(() => page()?.pendingComments ?? []);
   const timeline = createMemo(() => page()?.timeline ?? []);
@@ -373,7 +384,12 @@ export function PrChangesView(props: {
       >
         <div data-pr-diff class="flex min-w-0 flex-1 flex-col">
           <div
-            class="sticky z-10 flex h-12 shrink-0 items-center gap-2 px-4 group-data-[pr-pinned=true]/pr-scroll:bg-surface touch:px-(--mobile-chrome-gutter) not-touch:@min-[720px]/pr-changes:pl-[58px] not-touch:@min-[720px]/pr-changes:pr-6"
+            ref={setToolbar}
+            data-pr-toolbar-stuck={toolbarStuck()}
+            class={cn(
+              'sticky z-10 flex h-12 shrink-0 items-center gap-2 px-4 touch:px-(--mobile-chrome-gutter) not-touch:@min-[720px]/pr-changes:pl-[58px] not-touch:@min-[720px]/pr-changes:pr-6',
+              toolbarStuck() && 'bg-surface'
+            )}
             style={{
               top: 'var(--pr-tabs-offset, var(--pr-tabs-height, 0px))',
             }}
@@ -443,7 +459,7 @@ export function PrChangesView(props: {
                 </Dropdown.Content>
               </Dropdown>
             </div>
-            <Show when={props.showTree ?? true}>
+            <Show when={treeAvailable()}>
               <Popover.Root
                 open={!docked() && tree.popover}
                 onOpenChange={(open) => setTree('popover', open)}
@@ -506,6 +522,16 @@ export function PrChangesView(props: {
               </div>
             </Match>
             <Match
+              when={
+                model.patch() !== undefined && prDiffTooLarge(model.changeset())
+              }
+            >
+              <PrDiffUnavailable
+                reason={t('prPage.diffTooLarge')}
+                url={page()?.pullRequest.url ?? context.host.pullRequestUrl()}
+              />
+            </Match>
+            <Match
               when={model.patch() !== undefined && model.files().length > 0}
             >
               <DiffView.Stack
@@ -517,6 +543,18 @@ export function PrChangesView(props: {
                 fileOffset={2}
                 fileVariant="filled"
                 collapseOnHeaderClick
+                renderNote={(entry) =>
+                  entry.file.patchOmitted && !entry.file.binary ? (
+                    <PrDiffUnavailable
+                      reason={t('prPage.diffTooLarge')}
+                      url={prDiffFileUrl(
+                        model.changeset(),
+                        entry.file,
+                        page()?.pullRequest.url ?? context.host.pullRequestUrl()
+                      )}
+                    />
+                  ) : undefined
+                }
                 hunkSeparators="metadata"
                 unsafeCSS="[data-separator] { background: rgb(from var(--color-accent) r g b / 0.1); color: var(--color-ink); }"
                 footer={(entry) => (
@@ -602,6 +640,14 @@ export function PrChangesView(props: {
                 selection={comments.selection}
                 onSelectLines={comments.onSelectLines}
               />
+            </Match>
+            <Match when={notReady()}>
+              {(state) => (
+                <PrDiffUnavailable
+                  reason={state().message}
+                  url={page()?.pullRequest.url ?? context.host.pullRequestUrl()}
+                />
+              )}
             </Match>
             <Match
               when={
