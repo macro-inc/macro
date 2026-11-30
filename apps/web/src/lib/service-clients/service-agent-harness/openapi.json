@@ -132,7 +132,19 @@
             "description": "Harness is not visible to caller"
           },
           "409": {
-            "description": "Macrod machine or Cursor account is not connected"
+            "description": "Macrod machine or Cursor account is not connected (plain text), or the provider refused the connected credential (JSON)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CredentialRejectedResponse"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "502": {
             "description": "Provider probe failed"
@@ -481,7 +493,19 @@
             "description": "Harness is not visible to caller"
           },
           "409": {
-            "description": "Macrod machine or Cursor account is not connected"
+            "description": "Macrod machine or Cursor account is not connected (plain text), or the provider refused the connected credential (JSON)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CredentialRejectedResponse"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "502": {
             "description": "Provider probe failed"
@@ -1133,7 +1157,7 @@
     "/agent-sessions/{session_id}/activity": {
       "get": {
         "tags": ["agent-sessions"],
-        "summary": "Read activity using the same visibility capability as the session transcript.",
+        "summary": "Read session-visible activity after filtering CRM rows for the requester.",
         "operationId": "get_agent_session_activity",
         "parameters": [
           {
@@ -3409,7 +3433,7 @@
     "/agent-sessions/{session_id}/tool-approvals/{approval_id}": {
       "post": {
         "tags": ["agent-sessions"],
-        "summary": "Answer a tool call the agent made in a turn somebody other than the\nsession's owner prompted. Approve and deny are the owner's; cancel is\nanyone's with edit access.",
+        "summary": "Answer a tool call the agent made in a turn somebody other than the\nsession's owner prompted. Approve and deny are the owner's; cancel is\nanyone's with edit access. Agent runs may deny or cancel, but never approve.",
         "operationId": "answer_agent_session_tool_approval",
         "parameters": [
           {
@@ -3465,7 +3489,7 @@
             }
           },
           "403": {
-            "description": "Not the owner, for approve or deny; or no edit access",
+            "description": "Agent run approving, not the owner for approve or deny, or no edit access",
             "content": {
               "text/plain": {
                 "schema": {
@@ -3787,6 +3811,58 @@
         ]
       }
     },
+    "/computers/{harness_id}/screen/tickets": {
+      "post": {
+        "tags": ["computers"],
+        "summary": "Issue a ticket to watch, or drive, a computer's screen.",
+        "operationId": "create_computer_screen_ticket",
+        "parameters": [
+          {
+            "name": "harness_id",
+            "in": "path",
+            "description": "Harness ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreenTicketRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreenTicket"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "429": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/harnesses/{harness_id}/claude-mode": {
       "get": {
         "tags": ["computers"],
@@ -3854,25 +3930,84 @@
             }
           },
           "400": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeSignInError"
+                }
+              }
+            }
           },
           "403": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeSignInError"
+                }
+              }
+            }
           },
           "404": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeSignInError"
+                }
+              }
+            }
           },
           "409": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeSignInError"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeSignInError"
+                }
+              }
+            }
           },
           "422": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeSignInError"
+                }
+              }
+            }
           },
           "503": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeSignInError"
+                }
+              }
+            }
           },
           "504": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeSignInError"
+                }
+              }
+            }
           }
         }
       }
@@ -3915,25 +4050,84 @@
             }
           },
           "400": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeSignInError"
+                }
+              }
+            }
           },
           "403": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeSignInError"
+                }
+              }
+            }
           },
           "404": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeSignInError"
+                }
+              }
+            }
           },
           "409": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeSignInError"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeSignInError"
+                }
+              }
+            }
           },
           "422": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeSignInError"
+                }
+              }
+            }
           },
           "503": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeSignInError"
+                }
+              }
+            }
           },
           "504": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeSignInError"
+                }
+              }
+            }
           }
         }
       }
@@ -5869,6 +6063,28 @@
           }
         }
       },
+      "ClaudeSignInError": {
+        "type": "object",
+        "description": "A failed computer route's body.",
+        "required": ["message"],
+        "properties": {
+          "code": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SignInRecoveryCode",
+                "description": "Set when the failure has a specific way out."
+              }
+            ]
+          },
+          "message": {
+            "type": "string",
+            "description": "Safe to show, but not to branch on."
+          }
+        }
+      },
       "ClaudeSignInStarted": {
         "type": "object",
         "description": "`POST /harnesses/{harness_id}/claude-sign-in` answer.",
@@ -5970,30 +6186,19 @@
       "ConnectMcpServerResponse": {
         "type": "object",
         "description": "Response from [`ConnectMcpServer`].",
-        "required": [
-          "url",
-          "serverName",
-          "alreadyConnected",
-          "authenticated",
-          "enabled",
-          "summary"
-        ],
+        "required": ["url", "serverName", "status", "enabled", "summary"],
         "properties": {
-          "alreadyConnected": {
-            "type": "boolean",
-            "description": "Whether the user already had this server before the call."
-          },
-          "authenticated": {
-            "type": "boolean",
-            "description": "Whether the server holds the user's sign-in."
-          },
           "enabled": {
             "type": "boolean",
-            "description": "Whether the server's tools are turned on."
+            "description": "Whether its tools are turned on."
           },
           "serverName": {
             "type": "string",
-            "description": "The server's display name."
+            "description": "The connector's display name."
+          },
+          "status": {
+            "$ref": "#/components/schemas/ConnectorStatus",
+            "description": "Where the user stands with it."
           },
           "summary": {
             "type": "string",
@@ -6001,7 +6206,7 @@
           },
           "url": {
             "type": "string",
-            "description": "The server's URL."
+            "description": "The server's URL, normalized."
           }
         }
       },
@@ -6105,6 +6310,11 @@
             "description": "Apps whose tools could not be listed."
           }
         }
+      },
+      "ConnectorStatus": {
+        "type": "string",
+        "description": "Where a user stands with an app or server.",
+        "enum": ["connected", "disabled", "needsReauth", "notConnected"]
       },
       "ConnectorTool": {
         "type": "object",
@@ -6347,6 +6557,21 @@
           }
         }
       },
+      "CredentialRejectedResponse": {
+        "type": "object",
+        "description": "Error body for a provider that refused the caller's connected credential.\n\nJSON rather than the plain text other failures answer with, so a client\ncan tell this 409 from a disconnected runtime and show `message` as is.",
+        "required": ["code", "message"],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Always [`Self::CODE`]."
+          },
+          "message": {
+            "type": "string",
+            "description": "What to tell the caller, e.g. which kind of key to reconnect with."
+          }
+        }
+      },
       "DecisionVia": {
         "type": "string",
         "description": "Surface of a review decision.",
@@ -6496,7 +6721,7 @@
               },
               "connected": {
                 "type": "boolean",
-                "description": "Whether this caller has an enabled connection. For an app that\nconnects through its own MCP server, that connection is checked\nthere, not in Pipedream."
+                "description": "Whether this caller's connection to the app is usable now."
               },
               "operation": {
                 "type": "string",
@@ -6800,7 +7025,7 @@
           },
           "source": {
             "type": "string",
-            "description": "The submitted JavaScript module."
+            "description": "The submitted TypeScript module."
           },
           "status": {
             "$ref": "#/components/schemas/ExecutionStatus",
@@ -8113,6 +8338,48 @@
           }
         }
       },
+      "ScreenTicket": {
+        "type": "object",
+        "description": "A single-use screen ticket.",
+        "required": ["ticket", "expiresAt", "url"],
+        "properties": {
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it stops working, a minute after it was issued."
+          },
+          "ticket": {
+            "type": "string",
+            "description": "The ticket, for the socket's `ticket` query parameter. Works once."
+          },
+          "url": {
+            "type": "string",
+            "description": "The socket's path under the agent harness service."
+          }
+        }
+      },
+      "ScreenTicketRequest": {
+        "type": "object",
+        "description": "`POST /computers/{harness_id}/screen/tickets` body.",
+        "required": ["transport", "surface", "mode"],
+        "properties": {
+          "mode": {
+            "type": "string",
+            "description": "`view` (watch) or `drive` (watch, and take over when free).",
+            "example": "view"
+          },
+          "surface": {
+            "type": "string",
+            "description": "What to show: `desktop`.",
+            "example": "desktop"
+          },
+          "transport": {
+            "type": "string",
+            "description": "How the screen reaches the browser.",
+            "example": "vnc"
+          }
+        }
+      },
       "SearchSuggestions": {
         "oneOf": [
           {
@@ -8495,6 +8762,18 @@
             ]
           }
         }
+      },
+      "SignInRecoveryCode": {
+        "type": "string",
+        "description": "How the user recovers from a failed Claude sign-in. The web dialog\nchooses its way out from this, never from the message.",
+        "enum": [
+          "invalid_code",
+          "malformed_code",
+          "sign_in_expired",
+          "computer_unreachable",
+          "computer_busy",
+          "rollout_disabled"
+        ]
       },
       "StartFreshAgentConversationRequest": {
         "type": "object",

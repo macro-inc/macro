@@ -10,10 +10,18 @@ import {
   type ParsedDuration,
   parsedDurationToMilliseconds,
 } from './dateSearch/dateParser';
-import { fuzzyScoreCommaSpaceSeparated } from './fuzzy';
-import { nameMatchQuality, normalizeNameText } from './name-match-score';
+import {
+  ANY_SCRIPT_FUZZY_OPTIONS,
+  fuzzyScoreCommaSpaceSeparated,
+} from './fuzzy';
+import {
+  type NameQuery,
+  nameMatchQuality,
+  nameQuery,
+  normalizeNameText,
+} from './name-match-score';
 
-const fuzzyEligibility = new uFuzzy({});
+const fuzzyEligibility = new uFuzzy(ANY_SCRIPT_FUZZY_OPTIONS);
 
 interface FuzzyFilterResult<T> {
   original: T;
@@ -195,6 +203,9 @@ function containsEveryTerm(normalizedText: string, term: string): boolean {
     .every((word) => normalizedText.includes(word));
 }
 
+/** The `nameMatchRank` of a name that starts with the query; higher ranks match more closely. */
+export const NAME_STARTS_WITH_QUERY_RANK = 1;
+
 function calculateNameMatchRank(
   normalizedName: string,
   term: string,
@@ -207,7 +218,7 @@ function calculateNameMatchRank(
   const namesOnePerson = isPerson && !normalizedName.includes(',');
   if (namesOnePerson && normalizedName.split(/\s+/)[0] === term) return 3;
 
-  if (normalizedName.startsWith(term)) return 1;
+  if (normalizedName.startsWith(term)) return NAME_STARTS_WITH_QUERY_RANK;
   return 0;
 }
 
@@ -222,7 +233,7 @@ function filterNameMatches<T>(
   items: T[],
   getName: NameFn<T>,
   getDisplayName: NameFn<T>,
-  query: string,
+  query: NameQuery,
   gapPenaltyWeight: number,
   startBonusDecay: number
 ): FuzzyFilterResult<T>[] {
@@ -363,7 +374,9 @@ export function createFreshSearch<T>({
 }: CreateFreshSearchArgs<T>) {
   return (items: T[], query: string): FreshSortResult<T>[] => {
     const finalConfig = { ...DEFAULT_CONFIG, ...config };
-    const trimmedQuery = normalizeNameText(query);
+    // Prepared once: each row would otherwise normalize the query again.
+    const prepared = nameQuery(query);
+    const trimmedQuery = prepared.term;
     const term = trimmedQuery;
     const getNameMatchRank = (item: T) => {
       const name = normalizeNameText(getDisplayName(item));
@@ -424,7 +437,7 @@ export function createFreshSearch<T>({
       eligible,
       getName,
       getDisplayName,
-      trimmedQuery,
+      prepared,
       finalConfig.gapPenaltyWeight,
       finalConfig.startBonusDecay
     );

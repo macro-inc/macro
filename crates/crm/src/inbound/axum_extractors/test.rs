@@ -36,24 +36,24 @@ use crate::{
         auth::{CrmCompanyReceipt, CrmContactReceipt, CrmTeamReceipt},
         companies_repo::{CrmCompanyListSort, CrmCompanySoupCursor},
         model::{
-            CrmCompanyForSoup, CrmCompanyWithContacts, CrmContact, CrmError, CrmScopePrecheck,
-            DepopulateContactOutcome,
+            CrmCompanyForSoup, CrmCompanyWithContacts, CrmContact, CrmContactDetail, CrmError,
+            CrmScopePrecheck, DepopulateContactOutcome,
         },
         service::CrmService,
     },
     inbound::axum_router::CrmRouterState,
 };
 
-const USER_ID: &str = "macro|user@example.com";
+pub(crate) const USER_ID: &str = "macro|user@example.com";
 const INTERNAL_USER_ID: &str = "macro|acting@example.com";
-const VALID_TOKEN: &str = "valid";
-const INTERNAL_KEY: &str = "valid-internal-key";
+pub(crate) const VALID_TOKEN: &str = "valid";
+pub(crate) const INTERNAL_KEY: &str = "valid-internal-key";
 const COMPANY_ID: &str = "11111111-1111-4111-8111-111111111111";
 const CONTACT_ID: &str = "22222222-2222-4222-8222-222222222222";
-const TEAM_ID: &str = "55555555-5555-4555-8555-555555555555";
+pub(crate) const TEAM_ID: &str = "55555555-5555-4555-8555-555555555555";
 
 #[derive(Clone, Default)]
-struct FakeJwtValidator;
+pub(crate) struct FakeJwtValidator;
 
 impl JwtValidator for FakeJwtValidator {
     fn validate_credential(
@@ -66,6 +66,7 @@ impl JwtValidator for FakeJwtValidator {
                 identity: ValidatedIdentity {
                     agent_id: None,
                     agent_via: None,
+                    routine_id: None,
                     user_id: USER_ID.to_string(),
                     fusion_user_id: "test-fusion-user".to_string(),
                     organization_id: None,
@@ -93,17 +94,33 @@ struct EntityAccessCall {
 }
 
 #[derive(Clone)]
-struct FakeEntityAccessService {
+pub(crate) struct FakeEntityAccessService {
     result: PermissionResult,
     calls: Arc<Mutex<Vec<EntityAccessCall>>>,
+    /// A company merged away, and the company it was merged into.
+    merged: Option<(Uuid, Uuid)>,
+    /// A contact merged away, and the contact it was merged into.
+    merged_contact: Option<(Uuid, Uuid)>,
 }
 
 impl FakeEntityAccessService {
-    fn with_access_level(access_level: AccessLevel) -> Self {
+    pub(crate) fn with_access_level(access_level: AccessLevel) -> Self {
         Self {
             result: PermissionResult::Allowed(EntityPermission::AccessLevel { access_level }),
             calls: Arc::new(Mutex::new(Vec::new())),
+            merged: None,
+            merged_contact: None,
         }
+    }
+
+    pub(crate) fn with_merged_company(mut self, retired_id: Uuid, survivor_id: Uuid) -> Self {
+        self.merged = Some((retired_id, survivor_id));
+        self
+    }
+
+    fn with_merged_contact(mut self, retired_id: Uuid, survivor_id: Uuid) -> Self {
+        self.merged_contact = Some((retired_id, survivor_id));
+        self
     }
 
     fn calls(&self) -> Vec<EntityAccessCall> {
@@ -201,6 +218,20 @@ impl EntityAccessService for FakeEntityAccessService {
         }
     }
 
+    async fn merged_crm_company_ids(
+        &self,
+        _company_ids: &[Uuid],
+    ) -> Result<std::collections::HashMap<Uuid, Uuid>, AccessError> {
+        Ok(self.merged.into_iter().collect())
+    }
+
+    async fn merged_crm_contact_ids(
+        &self,
+        _contact_ids: &[Uuid],
+    ) -> Result<std::collections::HashMap<Uuid, Uuid>, AccessError> {
+        Ok(self.merged_contact.into_iter().collect())
+    }
+
     async fn get_users_by_entity(
         &self,
         _entity_id: &str,
@@ -235,6 +266,23 @@ impl EntityAccessService for FakeEntityAccessService {
 struct FakeCrmService;
 
 impl crate::domain::email_privacy::EmailPrivacyService for FakeCrmService {
+    async fn email_consent(
+        &self,
+        _: &CrmTeamReceipt<MemberTeamRole>,
+    ) -> Result<crate::domain::email_privacy::EmailContributionConsent, CrmError> {
+        panic!("unexpected email_consent call")
+    }
+
+    async fn excluded_email_threads(
+        &self,
+        _: &crate::domain::auth::CrmTeamReceipt<entity_access::domain::models::MemberTeamRole>,
+        _: Option<uuid::Uuid>,
+        _: Option<uuid::Uuid>,
+    ) -> Result<crate::domain::email_privacy::ExcludedEmailThreads, crate::domain::model::CrmError>
+    {
+        panic!("unexpected excluded_email_threads call")
+    }
+
     async fn contribution_mailbox(
         &self,
         _: Uuid,
@@ -260,6 +308,10 @@ impl crate::domain::email_privacy::EmailPrivacyService for FakeCrmService {
 }
 
 impl CrmService for FakeCrmService {
+    async fn current_member_access(&self, _: &str) -> Result<Option<(uuid::Uuid, bool)>, CrmError> {
+        Ok(None)
+    }
+
     async fn list_contacts_for_soup(
         &self,
         _user_id: &str,
@@ -280,6 +332,17 @@ impl CrmService for FakeCrmService {
         _record: crate::domain::association::CrmAssociation,
     ) -> Result<crate::domain::association::CrmRecordAssociation, CrmError> {
         panic!("unexpected resolve_association call")
+    }
+
+    async fn activity_property_edges(
+        &self,
+        _user_id: &str,
+        _access: Option<
+            &crate::domain::auth::CrmTeamReceipt<entity_access::domain::models::MemberTeamRole>,
+        >,
+        _entity_types: &[models_properties::EntityType],
+    ) -> Result<Vec<crate::domain::association::CrmActivityEdge>, CrmError> {
+        panic!("unexpected activity_property_edges call")
     }
 
     async fn populate_contact(
@@ -410,6 +473,26 @@ impl CrmService for FakeCrmService {
         Err(CrmError::ContactNotFoundForTeam)
     }
 
+    async fn add_company_domain(
+        &self,
+        _access: &crate::domain::auth::CrmCompanyReceipt<
+            entity_access::domain::models::EditAccessLevel,
+        >,
+        _domain: &str,
+    ) -> Result<crate::domain::model::CrmCompanyWithContacts, CrmError> {
+        Err(CrmError::CompanyNotFoundForTeam)
+    }
+
+    async fn remove_company_domain(
+        &self,
+        _access: &crate::domain::auth::CrmCompanyReceipt<
+            entity_access::domain::models::EditAccessLevel,
+        >,
+        _domain: &str,
+    ) -> Result<crate::domain::model::CrmCompanyWithContacts, CrmError> {
+        Err(CrmError::CompanyNotFoundForTeam)
+    }
+
     async fn unlink_contact_company(
         &self,
         _access: &crate::domain::auth::CrmContactReceipt<
@@ -437,7 +520,7 @@ impl CrmService for FakeCrmService {
 
     async fn crm_scope_precheck(
         &self,
-        _team_id: &Uuid,
+        _access: &CrmTeamReceipt<MemberTeamRole>,
         _domains: &[String],
         _addresses: &[String],
     ) -> Result<CrmScopePrecheck, CrmError> {
@@ -464,10 +547,18 @@ impl CrmService for FakeCrmService {
         panic!("unexpected list_contacts_for_company call")
     }
 
+    async fn list_company_contacts_page(
+        &self,
+        _access: &CrmCompanyReceipt<ViewAccessLevel>,
+        _query: crate::domain::model::CrmCompanyContactsQuery,
+    ) -> Result<crate::domain::model::CrmCompanyContactsPage, CrmError> {
+        panic!("unexpected list_company_contacts_page call")
+    }
+
     async fn get_contact_for_team(
         &self,
         _access: &CrmContactReceipt<ViewAccessLevel>,
-    ) -> Result<Option<CrmContact>, CrmError> {
+    ) -> Result<Option<CrmContactDetail>, CrmError> {
         panic!("unexpected get_contact_for_team call")
     }
 
@@ -488,11 +579,29 @@ impl CrmService for FakeCrmService {
         panic!("unexpected get_contact_by_email call")
     }
 
+    async fn get_company_by_domain(
+        &self,
+        _access: &CrmTeamReceipt<MemberTeamRole>,
+        _domain: &str,
+    ) -> Result<Option<CrmCompanyWithContacts>, CrmError> {
+        panic!("unexpected get_company_by_domain call")
+    }
+
     async fn get_company_for_team(
         &self,
         _access: &CrmCompanyReceipt<ViewAccessLevel>,
+        _include_contacts: bool,
     ) -> Result<Option<CrmCompanyWithContacts>, CrmError> {
         panic!("unexpected get_company_for_team call")
+    }
+
+    async fn preview_records(
+        &self,
+        _user_id: &str,
+        _company_ids: &[uuid::Uuid],
+        _contact_ids: &[uuid::Uuid],
+    ) -> Result<crate::domain::previews::CrmPreviews, CrmError> {
+        panic!("unexpected preview_records call")
     }
 
     async fn get_team_settings(
@@ -606,7 +715,7 @@ fn test_router(
     (router, entity_access, crm_service)
 }
 
-fn uuid(value: &str) -> Uuid {
+pub(crate) fn uuid(value: &str) -> Uuid {
     Uuid::parse_str(value).expect("test UUID should be valid")
 }
 
@@ -675,6 +784,43 @@ async fn valid_company_and_contact_receipts_contain_the_entity_and_owning_team()
             },
         ]
     );
+}
+
+#[tokio::test]
+async fn the_receipt_for_a_merged_company_is_for_the_company_it_was_merged_into() {
+    let retired_id = Uuid::now_v7();
+    let access = FakeEntityAccessService::with_access_level(AccessLevel::Edit)
+        .with_merged_company(retired_id, uuid(COMPANY_ID));
+    let (router, access, _crm) = test_router(access);
+
+    let (status, body) = send(
+        &router,
+        bearer_request(&format!("/companies/{retired_id}"), VALID_TOKEN),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["entity_id"], COMPANY_ID);
+    assert_eq!(access.calls()[0].entity_id, COMPANY_ID);
+}
+
+#[tokio::test]
+async fn the_receipt_for_a_merged_contact_is_for_the_contact_it_was_merged_into() {
+    let retired_id = Uuid::now_v7();
+    let access = FakeEntityAccessService::with_access_level(AccessLevel::Edit)
+        .with_merged_contact(retired_id, uuid(CONTACT_ID));
+    let (router, access, _crm) = test_router(access);
+
+    let (status, body) = send(
+        &router,
+        bearer_request(&format!("/contacts/{retired_id}"), VALID_TOKEN),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["entity_id"], CONTACT_ID);
+    assert_eq!(body["entity_type"], EntityType::CrmContact.to_string());
+    assert_eq!(access.calls()[0].entity_id, CONTACT_ID);
 }
 
 #[tokio::test]
@@ -891,17 +1037,6 @@ async fn contact_mutation_http_contract_covers_addresses_and_company_links(
         );
     }
     assert_eq!(
-        edit.clone()
-            .oneshot(request(
-                contact.id,
-                "company",
-                json!({"companyId": company.company.id})
-            ))
-            .await?
-            .status(),
-        StatusCode::BAD_REQUEST
-    );
-    assert_eq!(
         router(AccessLevel::View)
             .oneshot(request(
                 contact.id,
@@ -981,23 +1116,33 @@ async fn contact_mutation_http_contract_covers_addresses_and_company_links(
             .status(),
         StatusCode::UNAUTHORIZED
     );
-    assert_eq!(
-        edit.clone()
-            .oneshot(request(
-                contact.id,
-                "company",
-                json!({"companyId": company.company.id})
-            ))
-            .await?
-            .status(),
-        StatusCode::BAD_REQUEST
-    );
+    // A work address without a company takes a first company, and cannot
+    // then switch to another.
+    let other = repo
+        .create_company_for_team(&team, None, "Other company", Utc::now())
+        .await?;
+    for (destination, status) in [
+        (company.company.id, StatusCode::OK),
+        (other.company.id, StatusCode::BAD_REQUEST),
+    ] {
+        assert_eq!(
+            edit.clone()
+                .oneshot(request(
+                    contact.id,
+                    "company",
+                    json!({"companyId": destination})
+                ))
+                .await?
+                .status(),
+            status
+        );
+    }
     let persisted = repo
         .get_contact_for_team(&team, &contact.id, true)
         .await?
         .unwrap();
     assert_eq!(persisted.email.as_deref(), Some("contact@example.com"));
-    assert_eq!(persisted.company_id, None);
+    assert_eq!(persisted.company_id, Some(company.company.id));
     let blank = repo
         .create_contact_for_team(&team, None, "Second", Utc::now())
         .await?;
@@ -1049,5 +1194,128 @@ async fn contact_mutation_http_contract_covers_addresses_and_company_links(
     assert_eq!(response.status(), StatusCode::OK);
     let body: Value = serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await?)?;
     assert_eq!(body["companyId"], Value::Null);
+    Ok(())
+}
+
+#[sqlx::test(migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS")]
+async fn contact_detail_http_contract_carries_the_company_summary(
+    pool: sqlx::PgPool,
+) -> anyhow::Result<()> {
+    use crate::domain::{companies_repo::CompaniesRepository, service::CrmServiceImpl};
+    use crate::inbound::axum_router::get_contact;
+    use crate::outbound::{
+        companies_repo::CompaniesRepositoryImpl, no_op_resolver::NoOpCompanyMetadataResolver,
+    };
+    let team = uuid(TEAM_ID);
+    let user = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES ($1, $2, $2, $3)",
+        user,
+        USER_ID,
+        format!("stripe_{user}")
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO \"User\" (id, email, macro_user_id) VALUES ($1, $1, $2)",
+        USER_ID,
+        user
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO team (id, name, owner_id) VALUES ($1, 'Test team', $2)",
+        team,
+        USER_ID
+    )
+    .execute(&pool)
+    .await?;
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let loose = repo
+        .create_contact_for_team(&team, None, "Loose", Utc::now())
+        .await?;
+    let company = repo
+        .create_company_for_team(&team, Some("example.com"), "Example company", Utc::now())
+        .await?;
+    let filed = repo
+        .create_contact_for_company(
+            &team,
+            &company.company.id,
+            Some("filed@example.com"),
+            "Filed",
+            Utc::now(),
+            true,
+        )
+        .await?;
+    repo.set_company_hidden(&team, &company.company.id, true)
+        .await?;
+    // Hiding cascades to the contact; clear its own flag so only the
+    // company's keeps it from a member.
+    sqlx::query!(
+        "UPDATE crm_contacts SET hidden = FALSE WHERE id = $1",
+        filed.id
+    )
+    .execute(&pool)
+    .await?;
+    let service = Arc::new(CrmServiceImpl::new(repo, NoOpCompanyMetadataResolver));
+    // Edit maps to an admin's team role in the fake, View to a member's.
+    let get = |level, id: Uuid| {
+        let authorization = MacroAuthorizationServiceImpl::new(
+            FakeJwtValidator,
+            InternalAuthConfig {
+                api_key: INTERNAL_KEY.to_string(),
+                default_user_id: None,
+            },
+            macro_authorization::NoBotAuthorizer,
+            macro_authorization::NoUserApiKeyAuthorizer,
+        );
+        Router::new()
+            .route(
+                "/contacts/{contact_id}",
+                get(get_contact::handler::<_, (), _, _>),
+            )
+            .with_state(CrmRouterState {
+                service: service.clone(),
+                stage_service: Arc::new(()),
+                entity_access_service: Arc::new(FakeEntityAccessService::with_access_level(level)),
+                authorization_state: MacroAuthorizationState::new(Arc::new(authorization)),
+            })
+            .oneshot(
+                Request::get(format!("/contacts/{id}"))
+                    .header(header::AUTHORIZATION, format!("Bearer {VALID_TOKEN}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+    };
+    let body = |response: axum::response::Response| async move {
+        anyhow::Ok(serde_json::from_slice::<Value>(
+            &to_bytes(response.into_body(), usize::MAX).await?,
+        )?)
+    };
+
+    let response = get(AccessLevel::View, loose.id).await?;
+    assert_eq!(response.status(), StatusCode::OK);
+    let loose_body = body(response).await?;
+    assert_eq!(loose_body["id"], loose.id.to_string());
+    assert_eq!(loose_body.get("company"), Some(&Value::Null));
+
+    let response = get(AccessLevel::Edit, filed.id).await?;
+    assert_eq!(response.status(), StatusCode::OK);
+    let filed_body = body(response).await?;
+    assert_eq!(filed_body["companyId"], company.company.id.to_string());
+    assert_eq!(
+        filed_body["company"],
+        json!({
+            "id": company.company.id,
+            "name": "Example company",
+            "domain": "example.com",
+            "hidden": true,
+        })
+    );
+
+    assert_eq!(
+        get(AccessLevel::View, filed.id).await?.status(),
+        StatusCode::NOT_FOUND
+    );
     Ok(())
 }

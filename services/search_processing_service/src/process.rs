@@ -7,6 +7,8 @@ pub(crate) mod document;
 pub(crate) mod email;
 pub(crate) mod project;
 pub(crate) mod properties;
+#[cfg(test)]
+mod test_support;
 mod user;
 pub mod worker;
 
@@ -14,7 +16,11 @@ use anyhow::Context;
 use sqs_client::search::SearchQueueMessage;
 use uuid::Uuid;
 
-use crate::process::context::SearchProcessingContext;
+use crate::{
+    domain::email_index::{EmailWriter, LeasePool},
+    process::context::SearchProcessingContext,
+};
+use rootcause::compat::anyhow1::IntoAnyhow as _;
 
 /// Processes a message from the search text extractor queue.
 /// If the processing  is successful, the message is deleted.
@@ -31,7 +37,7 @@ pub async fn process_message(
         serde_json::from_str(message_str).context("failed to deserialize message")?;
 
     tracing::trace!(
-        search_extractor_message=?search_extractor_message,
+        operation = %search_extractor_message.operation(),
         "received search extractor message"
     );
 
@@ -68,14 +74,15 @@ pub async fn process_message(
                         .context("failed to parse thread_id as UUID")
                 })
                 .collect::<anyhow::Result<Vec<_>>>()?;
-            email::upsert::process_upsert_thread_batch_message(
-                &ctx.opensearch_client,
-                &ctx.db,
-                &thread_ids,
-                &message.macro_user_id,
-                message.index_override.as_deref(),
-            )
-            .await?;
+            ctx.email_indexer
+                .reconcile_threads(
+                    &thread_ids,
+                    message.index_override.as_deref(),
+                    EmailWriter::Bulk,
+                    LeasePool::Bulk,
+                )
+                .await
+                .into_anyhow()?;
         }
         SearchQueueMessage::ExtractDocumentText(message) => {
             document::process_extract_text_message(
@@ -149,6 +156,22 @@ pub async fn process_message(
                     "calendar search is disabled; not indexing calendar event"
                 );
             }
+        }
+        #[cfg(feature = "processing")]
+        SearchQueueMessage::ReplayBrokerEvent(replay) => {
+            use crate::inbound::kafka_consumer::{ReplayDone, replay_broker_event};
+            let receive_count = sqs_worker::receive_count(message).unwrap_or(1);
+            if replay_broker_event(&ctx.broker_events, &replay, receive_count).await
+                == ReplayDone::Redeliver
+            {
+                // Left on the queue, which delivers it again or dead-letters
+                // it; the replay already logged why.
+                return Ok(());
+            }
+        }
+        #[cfg(not(feature = "processing"))]
+        SearchQueueMessage::ReplayBrokerEvent(_) => {
+            anyhow::bail!("this build does not process broker events")
         }
     }
 

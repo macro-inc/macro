@@ -1,14 +1,16 @@
-import { openAgentsPage } from '@app/features/agents-view/primitives/open-page';
+import { useOpenAgentDm } from '@app/features/agent-dms/open-agent-dm';
 import { requestCreateAgent } from '@app/features/settings/agentSettingsState';
 import { t } from '@app/lib/i18n';
-import { useSplitLayout } from '@components/app/split-layout/layout';
 import { toast } from '@core/component/Toast/Toast';
+import { ENABLE_AGENT_DMS } from '@core/constant/featureFlags';
 import { useSettingsState } from '@core/constant/SettingsState';
 import { isMobile } from '@core/mobile/isMobile';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { thrownResultErrorHasCode } from '@core/util/result';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
 import MinusIcon from '@icon/system/regular/minus.svg';
+import { type Span, Telemetry } from '@macro-inc/observability';
 import {
   type AgentWithHarnessId,
   invalidateAgents,
@@ -23,9 +25,10 @@ import {
 import { invalidateHarnesses } from '@queries/harnesses/harnesses';
 import type { ClaudeMode } from '@service-agent-harness/generated/schemas';
 import type { ComputerStatus } from '@service-auth/computers';
-import { ActionDialogShell, Button, cn, Input, Spinner } from '@ui';
+import { ActionDialogShell, Button, cn, Input, Spinner, Tabs } from '@ui';
 import {
   createEffect,
+  createSignal,
   createUniqueId,
   For,
   type JSX,
@@ -34,14 +37,14 @@ import {
   Show,
   Switch,
 } from 'solid-js';
-import { match } from 'ts-pattern';
-import { ChoiceRow } from '../../primitives';
-import { SetupProgressList } from '../components/setup-progress-list';
+import { match, P } from 'ts-pattern';
+import { SetupProgressHeader } from '../components/setup-progress-header';
 import {
   computerFailureMessage,
   isProvisioning,
 } from '../core/computer-display';
 import {
+  currentSetupStage,
   type SignInPlan,
   setupSettled,
   setupStages,
@@ -88,10 +91,29 @@ function stepLabel(step: SetupStepId): string {
 }
 
 /**
- * Buy computer → Configure agent → Bring your AI → Create agent: done steps carry a
- * check, the current one is in ink, and a step the choice skips is struck.
+ * How the step bar marks Bring your AI: as an ordinary step, skipped (Macro's
+ * Claude chosen up front), or done on Macro credits (the sign-in was opened,
+ * then Use Macro credits instead).
  */
-export function StepHeader(props: { step: SetupStepId; skipsClaude: boolean }) {
+export type ClaudeStepMark = 'step' | 'skipped' | 'credits';
+
+export function claudeStepMark(
+  choice: ClaudeMode | undefined,
+  signInVisited: boolean
+): ClaudeStepMark {
+  if (choice !== 'macro_credits') return 'step';
+  return signInVisited ? 'credits' : 'skipped';
+}
+
+/**
+ * Buy computer → Configure agent → Bring your AI → Create agent: done steps
+ * carry a check, the current one is in ink, and a step the choice skips is
+ * muted with a dash.
+ */
+export function StepHeader(props: {
+  step: SetupStepId;
+  claude: ClaudeStepMark;
+}) {
   const current = () => STEP_ORDER.indexOf(props.step);
   return (
     <ol
@@ -101,7 +123,9 @@ export function StepHeader(props: { step: SetupStepId; skipsClaude: boolean }) {
       <For each={STEP_ORDER}>
         {(step, index) => {
           // Skipped, not cancelled: muted with a dash, never struck through.
-          const skipped = () => step === 'claude' && props.skipsClaude;
+          const skipped = () => step === 'claude' && props.claude === 'skipped';
+          const onCredits = () =>
+            step === 'claude' && props.claude === 'credits';
           const done = () => index() < current() && !skipped();
           const active = () => index() === current();
           return (
@@ -147,9 +171,13 @@ export function StepHeader(props: { step: SetupStepId; skipsClaude: boolean }) {
               <span>
                 {stepLabel(step)}
                 {/* Phones keep the short label; the word stays for assistive tech. */}
-                <Show when={skipped()}>
+                <Show when={skipped() || onCredits()}>
                   <span class={isMobile() ? 'sr-only' : undefined}>
-                    {` · ${t('computers.skippedStep')}`}
+                    {` · ${t(
+                      skipped()
+                        ? 'computers.skippedStep'
+                        : 'computers.creditsStep'
+                    )}`}
                   </span>
                 </Show>
               </span>
@@ -168,6 +196,21 @@ export function DisabledReason(props: { children: JSX.Element }) {
       {props.children}
     </p>
   );
+}
+
+/** How long one finishing step may take before setup says it stopped. */
+const FINISH_STEP_TIMEOUT_MS = 20_000;
+
+/** The steps that finish setup once the computer is up, in order. */
+type FinishStep = 'rename' | 'claude_sign_out' | 'complete_setup' | 'refresh';
+
+/** `work`, or a rejection once `ms` pass without an answer. */
+function withinDeadline<Value>(work: Promise<Value>, ms: number) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`timed out after ${ms} ms`)), ms);
+  });
+  return Promise.race([work, deadline]).finally(() => clearTimeout(timer));
 }
 
 /**
@@ -195,6 +238,12 @@ export function ComputerSetupSteps(props: {
    * that agent, so the last step offers that instead of a new agent.
    */
   selectsForAgent?: boolean;
+  /** An agent teammate's computer: no agent is tried or created on it. */
+  teamAgentComputer?: boolean;
+  /** Bring your AI was opened, so choosing credits there completes it. */
+  signInVisited?: boolean;
+  /** Show the step bar; `false` in the stepless buy, which goes to Ready. */
+  steps?: boolean;
 }) {
   const nameId = createUniqueId();
   const agents = useAgentsQuery();
@@ -202,7 +251,6 @@ export function ComputerSetupSteps(props: {
   const signOut = useClaudeSignOutMutation();
   const completeSetup = useCompleteComputerSetupMutation();
   const retry = useRetryComputerMutation();
-  const layout = useSplitLayout();
   const settings = useSettingsState();
 
   const up = () => computerConnected(props.computer, props.connected);
@@ -243,17 +291,65 @@ export function ComputerSetupSteps(props: {
   };
 
   // Finish once the computer is up: rename, then Claude, then setup-complete.
-  // With the user's own account, the sign-in step completes it instead.
+  // With the user's own account, the sign-in step completes it instead. Each
+  // step has a deadline; one that fails or runs out stops here with Try
+  // again, instead of leaving the dialog waiting.
+  // Why the last attempt stopped, while it is the latest (boxed, so even a
+  // falsy thrown value counts as a failure); and whether one is running, so
+  // Retry shows it tried.
+  const [finishError, setFinishError] = createSignal<{ error: unknown }>();
+  const finishFailed = () => !!finishError();
+  // A caller without manage rights stays without them: Retry can't help.
+  const finishRetryable = () =>
+    !thrownResultErrorHasCode(finishError()?.error, 'FORBIDDEN');
+  const [finishing, setFinishing] = createSignal(false);
+  // A deadline stops the wait, not the request: Retry can send a step again
+  // while the first is still in flight. Each step is idempotent (the same
+  // name, an already signed-out Claude, setup already complete), so a repeat
+  // changes nothing.
+  const finishStep = (
+    span: Span,
+    step: FinishStep,
+    run: () => Promise<unknown>
+  ) => {
+    span.setAttr('setup.finish.step', step);
+    return span.span(`computers.setup.finish.${step}`, () =>
+      withinDeadline(run(), FINISH_STEP_TIMEOUT_MS)
+    );
+  };
   const finish = async () => {
     const current = agent();
     const id = harnessId();
-    if (!current || !id || done()) return;
-    await rename(current);
-    if (props.choice === 'macro_credits') await signOut.mutateAsync(id);
-    await completeSetup.mutateAsync(props.computer.id);
-    await invalidateHarnesses();
+    if (finishing() || !current || !id || done()) return;
+    setFinishing(true);
+    await Telemetry.span('computers.setup.finish', async (span) => {
+      span.setAttr('computer.id', props.computer.id);
+      span.setAttr('setup.claude_mode', props.choice ?? 'undecided');
+      try {
+        await finishStep(span, 'rename', () => rename(current));
+        if (props.choice === 'macro_credits')
+          await finishStep(span, 'claude_sign_out', () =>
+            signOut.mutateAsync(id)
+          );
+        await finishStep(span, 'complete_setup', () =>
+          completeSetup.mutateAsync(props.computer.id)
+        );
+        // Refresh first, so the row behind no longer offers Sign in with
+        // Claude.
+        await finishStep(span, 'refresh', () => invalidateHarnesses());
+        span.setAttr('setup.finish.outcome', 'done');
+        setFinishError(undefined);
+        setFinishing(false);
+      } catch (error) {
+        span.setAttr('setup.finish.outcome', 'failed');
+        span.error(error);
+        // Free before Retry shows, so it can start the next attempt.
+        setFinishError({ error });
+        setFinishing(false);
+      }
+    });
   };
-  let finishing = false;
+  const runFinish = () => fireAndForget(finish(), 'computer-setup');
   createEffect(() => {
     if (
       props.step !== 'ready' ||
@@ -261,29 +357,15 @@ export function ComputerSetupSteps(props: {
       !up() ||
       !agent() ||
       done() ||
-      finishing
+      finishFailed()
     )
       return;
-    finishing = true;
-    fireAndForget(
-      (async () => {
-        try {
-          await finish();
-        } finally {
-          finishing = false;
-        }
-      })(),
-      'computer-setup'
-    );
+    runFinish();
   });
 
-  const signedIn = async () => {
-    const current = agent();
-    if (current) await rename(current);
-    await completeSetup.mutateAsync(props.computer.id);
-    // Refresh first, so the row behind no longer offers Sign in with Claude.
-    await invalidateHarnesses();
+  const signedIn = () => {
     props.onStep('ready');
+    runFinish();
   };
 
   const useCreditsInstead = () => {
@@ -291,24 +373,25 @@ export function ComputerSetupSteps(props: {
     props.onStep('ready');
   };
 
-  // A disabled Continue always says what it waits for.
-  const continueBlockedBy = (): string | undefined => {
-    if (!agentName().trim()) return t('computers.nameAgentToContinue');
-    if (!props.choice) return t('computers.chooseClaudeToContinue');
-    return undefined;
-  };
+  // Both fields sit just above Continue, so it needs no line saying why.
+  const canContinue = () => !!agentName().trim() && !!props.choice;
 
   const continueFromAgent = () => {
     props.onStep(props.choice === 'own_account' ? 'claude' : 'ready');
   };
 
-  // Try it: a new conversation in Code with this computer's agent selected.
-  const tryIt = () => {
-    const botId = props.computer.defaultAgentId;
+  // The conversation with the agent just set up, in its DM. Without agent
+  // DMs, Ready ends on Done.
+  const agentDm = ENABLE_AGENT_DMS ? useOpenAgentDm() : undefined;
+  const chat = (open: NonNullable<typeof agentDm>) => {
+    const botId = agent()?.bot.id;
+    if (!botId) return;
     props.onClose();
-    if (isMobile()) settings.closeSettings();
-    openAgentsPage(layout, 'new', botId ? { composerAgentId: botId } : {});
+    fireAndForget(open.open(botId), 'computer-setup');
   };
+  // Ready with nothing to open: Done is the one action.
+  const endsOnDone = () =>
+    done() && !agentDm && !props.selectsForAgent && !props.teamAgentComputer;
 
   // The create form, with this computer chosen under Where it runs. The tab
   // switches first, so the Agents page there takes the request.
@@ -340,23 +423,27 @@ export function ComputerSetupSteps(props: {
       .with('macro_credits', () => 'skipped')
       .with(undefined, () => 'undecided')
       .exhaustive();
+  const [progressExpanded, setProgressExpanded] = createSignal(false);
   const header = (): JSX.Element => (
-    <div class="flex flex-col gap-4">
-      <StepHeader
-        step={props.step}
-        skipsClaude={props.choice === 'macro_credits'}
-      />
-      <Show when={showProgress()}>
-        <SetupProgressList
-          computer={props.computer}
-          signIn={signInPlan()}
-          connected={props.connected}
-          signedIn={done()}
-          onRetry={() => fireAndForget(retrySetup(), 'computer-setup')}
-          retrying={retry.isPending}
-        />
-      </Show>
-    </div>
+    <SetupProgressHeader
+      steps={
+        props.steps === false ? undefined : (
+          <StepHeader
+            step={props.step}
+            claude={claudeStepMark(props.choice, props.signInVisited ?? false)}
+          />
+        )
+      }
+      computer={props.computer}
+      signIn={signInPlan()}
+      connected={props.connected}
+      signedIn={done()}
+      showProgress={showProgress()}
+      expanded={progressExpanded()}
+      onExpandedChange={setProgressExpanded}
+      onRetry={() => fireAndForget(retrySetup(), 'computer-setup')}
+      retrying={retry.isPending}
+    />
   );
 
   // Failed, or stuck until someone acts: setup is not moving on its own.
@@ -367,11 +454,13 @@ export function ComputerSetupSteps(props: {
   // The stage the computer is on, for "Preparing sign-in… starting up · 0:42".
   const elapsed = useSetupElapsed(() => props.computer);
   const currentStage = () =>
-    setupStages(props.computer, {
-      signIn: 'needed',
-      connected: props.connected,
-      signedIn: done(),
-    }).find((stage) => stage.state === 'current' || stage.state === 'failed');
+    currentSetupStage(
+      setupStages(props.computer, {
+        signIn: 'needed',
+        connected: props.connected,
+        signedIn: done(),
+      })
+    );
 
   return (
     <Switch>
@@ -382,9 +471,6 @@ export function ComputerSetupSteps(props: {
             <ActionDialogShell.Title>
               {t('computers.setupAgentTitle')}
             </ActionDialogShell.Title>
-            <ActionDialogShell.Description>
-              {t('computers.setupAgentBody')}
-            </ActionDialogShell.Description>
           </ActionDialogShell.Header>
           <div class="flex flex-col gap-2">
             <label for={nameId} class="text-sm leading-5 text-ink-muted">
@@ -397,27 +483,31 @@ export function ComputerSetupSteps(props: {
               onInput={(event) => props.onName(event.currentTarget.value)}
             />
           </div>
-          <fieldset class="flex flex-col gap-2">
-            <legend class="mb-2 text-sm leading-5 text-ink-muted">
+          <div class="flex flex-col gap-2">
+            <span aria-hidden="true" class="text-sm leading-5 text-ink-muted">
               {t('computers.claudeChoice')}
-            </legend>
-            <ChoiceRow
-              name="computer-claude-choice"
-              value="own_account"
-              checked={props.choice === 'own_account'}
-              title={t('computers.claudeOwnChoice')}
-              description={t('computers.claudeOwnChoiceHint')}
-              onChange={() => props.onChoice('own_account')}
+            </span>
+            {/* Each option's hint is its description and desktop tooltip. */}
+            <Tabs
+              aria-label={t('computers.claudeChoice')}
+              fullWidth
+              touch="segmented"
+              options={[
+                {
+                  value: 'own_account',
+                  label: t('computers.claudeOwnChoice'),
+                  tooltip: t('computers.claudeOwnChoiceHint'),
+                },
+                {
+                  value: 'macro_credits',
+                  label: t('computers.claudeCreditsChoice'),
+                  tooltip: t('computers.claudeCreditsChoiceHint'),
+                },
+              ]}
+              value={props.choice}
+              onChange={props.onChoice}
             />
-            <ChoiceRow
-              name="computer-claude-choice"
-              value="macro_credits"
-              checked={props.choice === 'macro_credits'}
-              title={t('computers.claudeCreditsChoice')}
-              description={t('computers.claudeCreditsChoiceHint')}
-              onChange={() => props.onChoice('macro_credits')}
-            />
-          </fieldset>
+          </div>
         </ActionDialogShell.Body>
         <ActionDialogShell.Footer>
           <Button type="button" variant="ghost" onClick={props.onClose}>
@@ -426,14 +516,11 @@ export function ComputerSetupSteps(props: {
           <Button
             type="button"
             variant="primary"
-            disabled={!!continueBlockedBy()}
+            disabled={!canContinue()}
             onClick={continueFromAgent}
           >
             {t('computers.continue')}
           </Button>
-          <Show when={continueBlockedBy()}>
-            {(reason) => <DisabledReason>{reason()}</DisabledReason>}
-          </Show>
         </ActionDialogShell.Footer>
       </Match>
       <Match when={props.step === 'claude' && up() && harnessId()}>
@@ -443,8 +530,16 @@ export function ComputerSetupSteps(props: {
             entry="computer_setup"
             header={header()}
             title={t('computers.signInToClaude')}
-            onSignedIn={() => fireAndForget(signedIn(), 'computer-setup')}
-            onUseCredits={useCreditsInstead}
+            onSignedIn={(closed) => {
+              // Closed meanwhile: nothing on screen says it worked.
+              if (closed) toast.success(t('computers.claudeSignedIn'));
+              signedIn();
+            }}
+            footnote={t('computers.claudeSharedAccount')}
+            secondary={{
+              label: t('computers.claudeUseCreditsInstead'),
+              onClick: useCreditsInstead,
+            }}
           />
         )}
       </Match>
@@ -477,16 +572,17 @@ export function ComputerSetupSteps(props: {
             <p class="text-sm text-ink-muted">
               {t('computers.setupContinuesInBackground')}
             </p>
+            {/* No sign-in can happen until setup is retried. */}
+            <p class="text-sm text-ink-muted">
+              {t('computers.claudeSharedAccount')}
+            </p>
           </Show>
-          <p class="text-sm text-ink-muted">
-            {t('computers.claudeSharedAccount')}
-          </p>
         </ActionDialogShell.Body>
         <ActionDialogShell.Footer>
           <Button type="button" variant="ghost" onClick={props.onClose}>
             {t('common.close')}
           </Button>
-          {/* Choosing Macro's Claude cannot finish a computer that is not up. */}
+          {/* Choosing Macro credits cannot finish a computer that is not up. */}
           <Show when={!setupStopped()}>
             <Button
               type="button"
@@ -503,58 +599,112 @@ export function ComputerSetupSteps(props: {
           {header()}
           <ActionDialogShell.Header>
             <ActionDialogShell.Title>
-              {done()
-                ? t('computers.setupDoneTitle', { agent: agentName() })
-                : t('computers.almostReady')}
+              {match([done(), finishFailed()] as const)
+                .with([true, P.boolean], () =>
+                  t('computers.setupDoneTitle', { agent: agentName() })
+                )
+                .with([false, true], () =>
+                  t('computers.finishFailedTitle', { agent: agentName() })
+                )
+                .with([false, false], () =>
+                  t('computers.settingUpAgentTitle', { agent: agentName() })
+                )
+                .exhaustive()}
             </ActionDialogShell.Title>
             <ActionDialogShell.Description>
-              {done()
-                ? t(
+              {match([done(), finishFailed()] as const)
+                .with([true, P.boolean], () =>
+                  t(
                     props.selectsForAgent
-                      ? 'computers.setupDoneBodyForAgent'
-                      : 'computers.setupDoneBody',
-                    {
-                      agent: agentName(),
-                      computer: props.computer.name,
-                    }
+                      ? 'computers.setupReadyBodyForAgent'
+                      : 'computers.setupReadyBody',
+                    { agent: agentName(), computer: props.computer.name }
                   )
-                : t('computers.almostReadyBody', {
-                    computer: props.computer.name,
-                  })}
+                )
+                .with([false, true], () =>
+                  computerFailureMessage(
+                    finishError()?.error,
+                    t('computers.finishFailedBody', {
+                      computer: props.computer.name,
+                    })
+                  )
+                )
+                .with([false, false], () => t('computers.settingUpAgentBody'))
+                .exhaustive()}
             </ActionDialogShell.Description>
           </ActionDialogShell.Header>
-          <Show when={!done()}>
-            <p class="text-sm text-ink-muted">
-              {t('computers.setupContinuesInBackground')}
-            </p>
+          <Show
+            when={done() && !props.teamAgentComputer && !props.selectsForAgent}
+          >
+            <div>
+              <Button
+                type="button"
+                variant="link"
+                size="sm"
+                class="px-0"
+                onClick={createAgentHere}
+              >
+                {t('computers.addAnotherAgent')}
+              </Button>
+            </div>
           </Show>
         </ActionDialogShell.Body>
-        {/* Three actions do not fit one phone row: stack them, Try it on top. */}
+        {/* One action: the agent's chat once it is ready, Try again when a
+            finishing step failed, and the wait on the button until then. */}
         <ActionDialogShell.Footer class="touch:flex-col-reverse touch:items-stretch">
-          <Button type="button" variant="ghost" onClick={props.onClose}>
-            {t('computers.done')}
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={!done()}
-            onClick={createAgentHere}
-          >
-            {props.selectsForAgent
-              ? t('computers.useForThisAgent')
-              : t('computers.createAgentHere')}
-          </Button>
-          <Button
-            type="button"
-            variant="primary"
-            disabled={!done()}
-            onClick={tryIt}
-          >
-            {t('computers.tryIt')}
-          </Button>
-          <Show when={!done()}>
-            <DisabledReason>{t('computers.tryItAfterSetup')}</DisabledReason>
+          <Show when={!endsOnDone()}>
+            <Button type="button" variant="ghost" onClick={props.onClose}>
+              {done() ? t('computers.done') : t('common.close')}
+            </Button>
           </Show>
+          <Switch>
+            <Match when={props.teamAgentComputer || setupStopped()}>
+              {null}
+            </Match>
+            <Match when={finishFailed() && !done() && finishRetryable()}>
+              <Button
+                type="button"
+                variant="primary"
+                disabled={finishing()}
+                aria-busy={finishing() || undefined}
+                onClick={runFinish}
+              >
+                <Show when={finishing()} fallback={t('computers.retry')}>
+                  <Spinner size="sm" decorative />
+                  {t('computers.retrying')}
+                </Show>
+              </Button>
+            </Match>
+            <Match when={finishFailed() && !done()}>{null}</Match>
+            <Match when={!done()}>
+              <Button type="button" variant="primary" disabled aria-busy>
+                <Spinner size="sm" decorative />
+                <span role="status">{t('computers.settingUpAgent')}</span>
+              </Button>
+            </Match>
+            <Match when={props.selectsForAgent}>
+              <Button type="button" variant="primary" onClick={createAgentHere}>
+                {t('computers.useForThisAgent')}
+              </Button>
+            </Match>
+            <Match when={done() && agentDm}>
+              {(open) => (
+                <Button
+                  type="button"
+                  variant="primary"
+                  disabled={open().pending()}
+                  onClick={() => chat(open())}
+                >
+                  {t('computers.chatWithAgent', { agent: agentName() })}
+                </Button>
+              )}
+            </Match>
+            <Match when={endsOnDone()}>
+              <Button type="button" variant="primary" onClick={props.onClose}>
+                {t('computers.done')}
+              </Button>
+            </Match>
+          </Switch>
         </ActionDialogShell.Footer>
       </Match>
     </Switch>

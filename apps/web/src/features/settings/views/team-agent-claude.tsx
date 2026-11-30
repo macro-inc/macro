@@ -1,23 +1,28 @@
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
-import { enableMacroComputers } from '@core/constant/featureFlags';
 import { fireAndForget } from '@core/util/fireAndForget';
+import type { ClaudeSignInEntry } from '@queries/computers/claude';
 import {
   useClaudeModeQuery,
   useClaudeSignOutMutation,
 } from '@queries/computers/claude';
+import { useMacroComputersRollout } from '@queries/computers/computers';
 import { useHarnessesQuery } from '@queries/harnesses/harnesses';
 import type { TeamAgent } from '@service-auth/team-agents';
 import { confirmDialog } from '@ui';
-import { createSignal, Show } from 'solid-js';
+import { createEffect, createSignal, Show } from 'solid-js';
 import { TeamAgentClaudeStatus } from '../components/team-agent-claude-status';
-import { ClaudeSignInDialog } from '../computers/views/claude-sign-in-dialog';
+import { computerFailureMessage } from '../computers/core/computer-display';
 import {
   agentClaudeMode,
   agentClaudeState,
   agentComputerHarness,
 } from '../core/team-agent-claude';
+import {
+  agentClaudeRequest,
+  consumeAgentClaudeRequest,
+} from '../primitives/team-agent-claude-request';
+import { AgentClaudeDialog } from './agent-claude-step';
 
 /**
  * An agent teammate's Claude on its row in Members: sign its computer in to
@@ -27,7 +32,7 @@ import {
  * everyone else.
  */
 export function TeamAgentClaude(props: { agent: TeamAgent }) {
-  const computers = useFeatureFlag(enableMacroComputers);
+  const computers = useMacroComputersRollout();
   const harnesses = useHarnessesQuery();
   const harness = () => {
     if (!computers().enabled) return undefined;
@@ -43,20 +48,36 @@ export function TeamAgentClaude(props: { agent: TeamAgent }) {
     harness()?.claude_mode === 'own_account' ? harnessId() : undefined
   );
   const signOut = useClaudeSignOutMutation();
-  const [signingIn, setSigningIn] = createSignal(false);
+  // Where Connect Claude plan was opened from, while it is open.
+  const [signingIn, setSigningIn] = createSignal<ClaudeSignInEntry>();
+
+  // The agent's ready notification asks for Connect Claude plan; it opens once
+  // the computer's runtime is listed as connected and the viewer's own.
+  createEffect(() => {
+    const request = agentClaudeRequest();
+    if (!request || request.agentUserId !== props.agent.userId) return;
+    if (!harness()?.connected) return;
+    consumeAgentClaudeRequest(request.id);
+    setSigningIn('notification');
+  });
 
   const useCredits = async (id: string) => {
     const name = props.agent.name;
     const confirmed = await confirmDialog({
       title: t('teamAgents.useCreditsTitle', { name }),
       body: t('teamAgents.useCreditsBody', { name }),
-      confirmLabel: t('teamAgents.useCredits'),
+      confirmLabel: t('computers.claudeSwitchToCredits'),
     });
     if (!confirmed) return;
     try {
       await signOut.mutateAsync(id);
-    } catch {
-      toast.failure(t('teamAgents.useCreditsFailed', { name }));
+    } catch (error) {
+      toast.failure(
+        computerFailureMessage(
+          error,
+          t('teamAgents.useCreditsFailed', { name })
+        )
+      );
     }
   };
 
@@ -74,17 +95,20 @@ export function TeamAgentClaude(props: { agent: TeamAgent }) {
             )}
             connected={!!harness()?.connected}
             pending={signOut.isPending}
-            onSignIn={() => setSigningIn(true)}
+            onSignIn={() => setSigningIn('team_agent_row')}
             onUseCredits={() =>
               fireAndForget(useCredits(id()), 'team-agent.claude')
             }
           />
           <Show when={signingIn()}>
-            <ClaudeSignInDialog
-              harnessId={id()}
-              entry="team_agent_row"
-              onClose={() => setSigningIn(false)}
-            />
+            {(entry) => (
+              <AgentClaudeDialog
+                agent={props.agent}
+                harnessId={id()}
+                entry={entry()}
+                onClose={() => setSigningIn(undefined)}
+              />
+            )}
           </Show>
         </>
       )}

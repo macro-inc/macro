@@ -1,6 +1,7 @@
 // The channel input's modules import each other; evaluating `Input` before
 // either lazy screen below is the order the app's entry gives them.
 import '@channel/Input/Input';
+import { applyTheme } from '@app/features/theme/utils/themeUtils';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { queryClient } from '@queries/client';
@@ -9,25 +10,29 @@ import { render } from 'solid-js/web';
 import '@fontsource-variable/inter';
 import '../../../../index.css';
 import { ToastRegion } from '@core/component/Toast/ToastRegion';
+import { lazy } from '@core/util/lazy';
 import { Route, Router } from '@solidjs/router';
 import { Layer } from '@ui/components/Layer';
-import { ErrorBoundary, lazy, Match, Switch } from 'solid-js';
+import { createSignal, ErrorBoundary, Match, Switch } from 'solid-js';
 import { SettingsPage } from '../../primitives';
+import { GetComputerEntry } from '../views/get-computer-entry';
 import { MacroComputers } from '../views/MacroComputers';
 import {
-  agentsPageOpened,
+  agentDmOpened,
   harnesses,
   settingsOpened,
 } from './stubs/fixture-state';
 
+// `?theme=dark|light` for screenshots; unset keeps the fixture's default.
+const theme = new URLSearchParams(location.search).get('theme');
+if (theme) applyTheme(theme === 'dark' ? 'Macro Dark' : 'Macro Light');
+
 // The fixture uses the same touch variant switch as the app entry point.
 document.documentElement.dataset.touchDevice = String(isTouchDevice());
 
-// Loaded once Try it or Create agent leaves the dialog, as the app does.
-const Composer = lazy(() => import('./composer'));
+// Loaded once Add another agent leaves the dialog, as the app does.
 const AgentSettings = lazy(() => import('./agent-settings'));
-// Both are large module graphs; start loading them while the flow runs.
-fireAndForget(Composer.preload(), 'computers-fixture');
+// A large module graph; start loading it while the flow runs.
 fireAndForget(AgentSettings.preload(), 'computers-fixture');
 
 // A computer setup notification arriving, as the realtime feed delivers it.
@@ -51,6 +56,8 @@ window.computerFixture.notify = async (content) => {
 };
 
 function Fixture() {
+  // Machines owns the buy flow's open state, as Harness does.
+  const [buying, setBuying] = createSignal(false);
   return (
     <QueryClientProvider client={queryClient}>
       <Layer>
@@ -60,16 +67,25 @@ function Fixture() {
               title="Machines"
               description="Providers and machines your agents can run on."
             >
-              <MacroComputers harnesses={harnesses()} />
+              <GetComputerEntry onGet={() => setBuying(true)} />
+              <MacroComputers
+                // The guided variant stays reachable for its own tests.
+                afterPurchase={
+                  new URLSearchParams(location.search).get('after') === 'guided'
+                    ? 'guided'
+                    : 'ready'
+                }
+                harnesses={harnesses()}
+                buying={buying()}
+                onBuyingChange={setBuying}
+              />
             </SettingsPage>
           }
         >
-          <Match when={agentsPageOpened()}>
-            {/* A failure shows its message, so a test reports it. No Suspense:
-                the screens show as soon as they load. */}
-            <ErrorBoundary fallback={(error) => <pre>{String(error)}</pre>}>
-              <Composer />
-            </ErrorBoundary>
+          <Match when={agentDmOpened()}>
+            {(botId) => (
+              <section aria-label="Direct message">DM with {botId()}</section>
+            )}
           </Match>
           <Match when={settingsOpened() === 'Agents'}>
             {/* A failure shows its message, so a test reports it. No Suspense:

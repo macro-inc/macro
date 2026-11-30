@@ -1,8 +1,11 @@
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
+import {
+  useOpenAgentScreen,
+  useOpenAgentScreenInPlace,
+} from '@app/features/agent-screen/screen-user-action';
 import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
-import { enableMacroComputers } from '@core/constant/featureFlags';
 import { useSettingsState } from '@core/constant/SettingsState';
+import { isMobile } from '@core/mobile/isMobile';
 import { fireAndForget } from '@core/util/fireAndForget';
 import HardDrivesIcon from '@icon/system/regular/hard-drives.svg';
 import { useAgentsQuery } from '@queries/agents/agents';
@@ -12,7 +15,8 @@ import {
 } from '@queries/computers/claude';
 import {
   useCancelComputerMutation,
-  useComputerOffersQuery,
+  useComputerUsageQuery,
+  useMacroComputersRollout,
   useReleaseComputerMutation,
   useRestoreComputerMutation,
   useRetryComputerMutation,
@@ -20,15 +24,16 @@ import {
   useUndoCancelComputerMutation,
 } from '@queries/computers/computers';
 import { useIsTeamAdmin } from '@queries/team/teams';
-import type { ComputerStatus, SizeOffer } from '@service-auth/computers';
+import type {
+  ComputerStatus,
+  ComputerUsage,
+  SizeOffer,
+} from '@service-auth/computers';
 import type { Harness as RegisteredHarness } from '@service-storage/client';
 import { Button, confirmDialog } from '@ui';
 import { createEffect, createSignal, For, on, Show } from 'solid-js';
 import { match } from 'ts-pattern';
-import {
-  MachineCardError,
-  MachineRow,
-} from '../../components/connected-runtimes-section';
+import { MachineCardError } from '../../components/connected-runtimes-section';
 import { HarnessIcon } from '../../integration-ui';
 import { IntegrationRow, SettingsCard } from '../../primitives';
 import type { ComputerMenuItem } from '../components/computer-actions-menu';
@@ -46,29 +51,15 @@ import {
   type OffersFailure,
   offersFailure,
 } from '../core/computer-display';
+import { hasReadings } from '../core/computer-usage';
 import {
   computerSetupRequest,
   consumeComputerSetupRequest,
 } from '../primitives/setup-request';
 import { useTeamComputers } from '../primitives/team-computers';
 import { ClaudeSignInDialog } from './claude-sign-in-dialog';
-import { ComputerBuyFlow } from './computer-buy-flow';
+import { type AfterPurchase, ComputerBuyFlow } from './computer-buy-flow';
 import type { SetupStepId } from './computer-setup-dialog';
-
-/** Opens Billing, where a trialing team ends its trial or a team subscribes. */
-function BillingButton() {
-  const settings = useSettingsState();
-  return (
-    <Button
-      type="button"
-      variant="secondary"
-      size="sm"
-      onClick={() => settings.openSettings('Billing')}
-    >
-      {t('computers.trialBillingAction')}
-    </Button>
-  );
-}
 
 /**
  * The offers failed for a reason Billing settles: a trial, or no paid plan.
@@ -145,6 +136,7 @@ export function GetComputerRow(props: {
 /** One computer's row, with its Claude state and the actions the viewer has. */
 function ManagedComputerRow(props: {
   computer: ComputerStatus;
+  usage?: ComputerUsage;
   harness?: RegisteredHarness;
   canManage: boolean;
   canManageClaude: boolean;
@@ -154,13 +146,16 @@ function ManagedComputerRow(props: {
   onSignIn: () => void;
   onRelease: () => void;
 }) {
-  const rollout = useFeatureFlag(enableMacroComputers);
+  const rollout = useMacroComputersRollout();
   const mode = useClaudeModeQuery(() =>
     rollout().enabled && props.canManageClaude
       ? (props.computer.harnessId ?? undefined)
       : undefined
   );
   const power = useSetComputerPowerMutation();
+  const openScreen = useOpenAgentScreen();
+  const openScreenInPlace = useOpenAgentScreenInPlace();
+  const { closeSettings } = useSettingsState();
   const cancel = useCancelComputerMutation();
   const undoCancel = useUndoCancelComputerMutation();
   const restore = useRestoreComputerMutation();
@@ -188,7 +183,15 @@ function ManagedComputerRow(props: {
     return state.kind === 'account' && state.expired;
   };
 
+  const failed = () => props.computer.status === 'failed';
   const primary = (): ComputerPrimaryAction | undefined => {
+    // A failed setup only moves again once it is retried.
+    if (failed() && props.canManage)
+      return {
+        label: t('computers.retrySetup'),
+        disabled: retry.isPending,
+        onClick: () => run(retrySetup()),
+      };
     if (setupIncomplete()) {
       if (!props.canFinishSetup) return undefined;
       return {
@@ -340,7 +343,27 @@ function ManagedComputerRow(props: {
     const canPower =
       canTogglePower(computer) &&
       (computer.poweredOn || computer.billing !== 'ended');
-    if (props.canManage && computer.status === 'failed') {
+    // Any team member may watch a running computer's screen.
+    const harnessId = computer.harnessId;
+    if (harnessId && computer.poweredOn) {
+      items.push({
+        label: t('agentScreen.viewScreen'),
+        icon: 'screen',
+        onSelect: () => {
+          // Phones show Settings as a sheet over the page: close it and open
+          // the screen there. Elsewhere the screen takes Settings' split, so
+          // it is in front and Back returns to Machines.
+          if (isMobile()) {
+            closeSettings();
+            openScreen(harnessId);
+            return;
+          }
+          openScreenInPlace(harnessId);
+        },
+      });
+    }
+    // Retry setup is the row's action; the menu keeps the rest.
+    if (props.canManage && computer.status === 'failed' && !primary()) {
       items.push({
         label: t('computers.retry'),
         icon: 'retry',
@@ -399,6 +422,11 @@ function ManagedComputerRow(props: {
       claude={claude()}
       primary={primary()}
       menu={menu()}
+      usage={
+        props.computer.poweredOn && props.usage && hasReadings(props.usage)
+          ? props.usage
+          : undefined
+      }
       harness={props.harness?.access === 'owner' ? props.harness : undefined}
     />
   );
@@ -411,16 +439,26 @@ function ManagedComputerRow(props: {
  */
 export function MacroComputers(props: {
   harnesses: readonly RegisteredHarness[];
+  /** Get a computer, at the top of Machines, opened the buy flow. */
+  buying: boolean;
+  onBuyingChange: (buying: boolean) => void;
+  /** Where Buy goes once the computer is up; `close` unless given. */
+  afterPurchase?: AfterPurchase;
 }) {
   const isAdmin = useIsTeamAdmin();
-  const { enabled, canPurchase, computers, failed } = useTeamComputers();
-  // Runs as soon as the buy row shows, so the dialog opens with the sizes.
-  const offers = useComputerOffersQuery(() => canPurchase() && isAdmin());
+  const { enabled, computers, failed } = useTeamComputers();
   const release = useReleaseComputerMutation();
   const agents = useAgentsQuery();
-  const planBlock = () => offersBlockedByPlan(offers);
-
-  const [buying, setBuying] = createSignal(false);
+  const usage = useComputerUsageQuery(
+    () => enabled() && computers().length > 0
+  );
+  // The rows never wait on usage: a pending or failed read shows none.
+  const usageOf = (computer: ComputerStatus) =>
+    usage.isPending
+      ? undefined
+      : usage.data?.find((entry) => entry.computerId === computer.id);
+  const buying = () => props.buying;
+  const setBuying = (value: boolean) => props.onBuyingChange(value);
   const [settingUp, setSettingUp] = createSignal<string>();
   // Set when a setup notification reopens the flow: it lands on Bring your AI.
   const [resumeAt, setResumeAt] =
@@ -446,9 +484,6 @@ export function MacroComputers(props: {
   // The computer's team owner and admins own its harness, not its buyer.
   const canManageClaude = (computer: ComputerStatus) =>
     harnessFor(computer)?.access === 'owner';
-
-  const fromPriceLine = () =>
-    fromPriceText(offers.isSuccess ? offers.data : undefined, 'inline');
 
   const releaseNow = async (computer: ComputerStatus, typedName: string) => {
     setReleaseError(undefined);
@@ -485,11 +520,7 @@ export function MacroComputers(props: {
 
   return (
     <Show when={enabled()}>
-      <Show
-        when={
-          computers().length > 0 || failed() || (canPurchase() && isAdmin())
-        }
-      >
+      <Show when={computers().length > 0 || failed()}>
         <div data-settings-target="macro-computer">
           <h2 class="mb-3 px-6 text-sm font-semibold text-ink">
             {t('computers.title')}
@@ -499,6 +530,7 @@ export function MacroComputers(props: {
               {(computer) => (
                 <ManagedComputerRow
                   computer={computer}
+                  usage={usageOf(computer)}
                   harness={harnessFor(computer)}
                   canManage={isAdmin()}
                   canManageClaude={canManageClaude(computer)}
@@ -515,29 +547,6 @@ export function MacroComputers(props: {
                 />
               )}
             </For>
-            <Show when={canPurchase() && isAdmin()}>
-              <MachineRow
-                name={t('computers.getComputer')}
-                meta={
-                  planBlock()?.message ??
-                  [t('computers.getComputerLine'), fromPriceLine()]
-                    .filter(Boolean)
-                    .join(' · ')
-                }
-                actions={
-                  <Show when={!planBlock()} fallback={<BillingButton />}>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => setBuying(true)}
-                    >
-                      {t('computers.getComputerAction')}
-                    </Button>
-                  </Show>
-                }
-              />
-            </Show>
             <Show when={failed()}>
               <MachineCardError>{t('computers.loadFailed')}</MachineCardError>
             </Show>
@@ -549,6 +558,7 @@ export function MacroComputers(props: {
           here reopens where its setup left off. */}
       <ComputerBuyFlow
         open={buying() || !!settingUp()}
+        afterPurchase={props.afterPurchase}
         computerId={settingUp()}
         resumeStep={resumeAt()}
         onClose={() => {

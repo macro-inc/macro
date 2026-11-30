@@ -37,6 +37,8 @@ mod saved_queries;
 mod schema_ops;
 mod sharing;
 #[cfg(feature = "gateway")]
+mod storage_reads;
+#[cfg(feature = "gateway")]
 mod tables;
 #[cfg(feature = "gateway")]
 mod team_share;
@@ -204,13 +206,16 @@ async fn fixture(pool: &PgPool) -> (PgDatabasesRepo<PropertiesPgRepo>, Table, Uu
 
     let database = repo
         .create_database(
+            models_databases::DatabaseId::new(),
             &CreateDatabase {
                 name: "Summer Offsite".to_string(),
                 owner_id: user(),
                 acting_bot: None,
+                first_table: None,
             },
             FirstTable {
-                name: "Table 1",
+                ids: None,
+                name: "Table 1".into(),
                 title_column: "Name",
             },
         )
@@ -250,13 +255,16 @@ async fn a_new_database_starts_with_a_title_column_that_infers_its_type(pool: Pg
     let repo = PgDatabasesRepo::new(pool.clone(), PropertiesPgRepo::new(pool.clone()));
     let database = repo
         .create_database(
+            models_databases::DatabaseId::new(),
             &CreateDatabase {
                 name: "Hiring".to_string(),
                 owner_id: user(),
                 acting_bot: None,
+                first_table: None,
             },
             FirstTable {
-                name: "Table 1",
+                ids: None,
+                name: "Table 1".into(),
                 title_column: "Name",
             },
         )

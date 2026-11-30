@@ -21,6 +21,8 @@ const TEAM_BETA_OWNER: &str = "macro|multi@team.com";
 
 mod agent_session_parent;
 mod channel_call_chat;
+mod documents_access;
+mod pipelines_access;
 mod telemetry;
 
 fn user_id(value: &str) -> MacroUserIdStr<'static> {

@@ -16,18 +16,20 @@ pub use metadata::{
     CalendarEventJoinRequestMetadata, CalendarEventReminderMetadata, CallStartedMetadata,
     ChannelAccessRequestedMetadata, ChannelInviteMetadata, ChannelMentionMetadata,
     ChannelMessageReactionMetadata, ChannelMessageSendMetadata, ChannelReplyMetadata, ChannelType,
-    ColleagueJoinedMacro, CommentedOnDocumentMetadata, CommonChannelMetadata,
+    ColleagueJoinedMacro, CommentedOnDocumentMetadata, CommonChannelMetadata, ComputerSetupAgent,
     ComputerSetupMetadata, ComputerSetupOutcome, CrmDiscussionMetadata, CrmDiscussionReason,
-    DocumentMentionMetadata, EntityAccessGrantedMetadata, EntityAccessRequestedMetadata,
-    ExternalChatMessageMetadata, GithubPrCheckRun, GithubPrCheckRunState, GithubPrComment,
-    GithubPrCommentKind, GithubPrEventAction, GithubPrEventStatus, GithubPrMention,
-    GithubPrMentionLocation, GithubPrNotificationCommon, GithubPrReview, GithubPrReviewState,
-    GithubPrStatusChanged, GithubReviewRequested, InboxReauthRequiredMetadata,
-    InitiativeDiscussionMetadata, InitiativeDiscussionReason, InviteToTeamMetadata, InviteePlan,
-    ItemSharedMetadata, MentionedInDocumentCommentMetadata, NewEmailMetadata,
-    NotificationDocumentSubType, NotificationTitle, ReminderMetadata,
-    RepliedToDocumentCommentThreadMetadata, RequestedAccessLevel, RoutineRunFinishedMetadata,
-    RoutineRunOutcome, RuntimeAccessRemovedMetadata, StoppedAgent, TaskAssignedMetadata,
+    CrmEmailSharingChangeReason, CrmEmailSharingChangedMetadata, DocumentMentionMetadata,
+    EntityAccessGrantedMetadata, EntityAccessRequestedMetadata, ExternalChatMessageMetadata,
+    GithubPrCheckRun, GithubPrCheckRunState, GithubPrComment, GithubPrCommentKind,
+    GithubPrEventAction, GithubPrEventStatus, GithubPrMention, GithubPrMentionLocation,
+    GithubPrNotificationCommon, GithubPrReview, GithubPrReviewState, GithubPrStatusChanged,
+    GithubReviewRequested, InboxReauthRequiredMetadata, InitiativeDiscussionMetadata,
+    InitiativeDiscussionReason, InviteToTeamMetadata, InviteePlan, ItemSharedMetadata,
+    MentionedInDocumentCommentMetadata, NewEmailMetadata, NotificationDocumentSubType,
+    NotificationTitle, PasswordAccessRequestedMetadata, PingAgent, PingMessage, PingMetadata,
+    ReminderMetadata, RepliedToDocumentCommentThreadMetadata, RequestedAccessLevel,
+    RoutineRunFinishedMetadata, RoutineRunOutcome, RuntimeAccessRemovedMetadata, StoppedAgent,
+    TaskAssignedMetadata,
 };
 pub use unsubscribe::UserUnsubscribe;
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -108,8 +110,9 @@ impl DeviceEndpoint {
 /// If those two strings ever diverge, deserialization fails at runtime.
 /// This macro prevents that by asserting the invariant at compile time.
 ///
-/// Accepts a standard enum definition and emits it unchanged, then generates
-/// `const` assertions that verify two properties for every `Variant(MetadataType)`:
+/// Accepts a standard enum definition and emits it unchanged with an
+/// `EVENT_TYPES` list of every variant's `TYPE_NAME`, then generates `const`
+/// assertions that verify two properties for every `Variant(MetadataType)`:
 ///
 /// 1. `MetadataType` implements [`Notification`](::notification::domain::models::Notification).
 /// 2. `MetadataType::TYPE_NAME` equals the variant name converted to `snake_case`
@@ -134,6 +137,13 @@ macro_rules! define_notif_event {
                 $(#[$variant_meta])*
                 $Variant($(#[$field_meta])* $Ty),
             )+
+        }
+
+        impl $Name {
+            /// The event type name of every variant, as stored on its notifications.
+            pub const EVENT_TYPES: &'static [&'static str] = &[
+                $(<$Ty as ::notification::domain::models::Notification>::TYPE_NAME,)+
+            ];
         }
 
         // Compile-time assertions:
@@ -226,6 +236,9 @@ define_notif_event!(
         /// A linked inbox's grant died and must be reconnected.
         InboxReauthRequired(InboxReauthRequiredMetadata),
 
+        /// A teammate's action changed the user's CRM email sharing rules.
+        CrmEmailSharingChanged(CrmEmailSharingChangedMetadata),
+
         /// A user was invited to a team.
         InviteToTeam(InviteToTeamMetadata),
 
@@ -284,6 +297,8 @@ define_notif_event!(
 
         /// Someone asked to join a channel the user participates in.
         ChannelAccessRequested(ChannelAccessRequestedMetadata),
+        /// An agent asked for access to a vault item the user manages.
+        PasswordAccessRequested(PasswordAccessRequestedMetadata),
         /// One of the user's routines finished a run, successfully or not.
         RoutineRunFinished(RoutineRunFinishedMetadata),
 
@@ -293,6 +308,10 @@ define_notif_event!(
         /// A Macro computer the user bought finished first-time setup, or
         /// could not be set up.
         ComputerSetup(ComputerSetupMetadata),
+
+        /// Someone, usually agent code through the SDK, sent the user a
+        /// notification they wrote.
+        Ping(PingMetadata),
         /// A runtime's owner removed the user's access to it, and agents of
         /// theirs living there stopped.
         RuntimeAccessRemoved(RuntimeAccessRemovedMetadata),
@@ -327,6 +346,7 @@ impl NotificationTitle for NotifEvent {
             }
             NotifEvent::ChannelMessageReaction(m) => m.format_title(sender_id),
             NotifEvent::CalendarEventJoinRequest(m) => m.format_title(sender_id),
+            NotifEvent::PasswordAccessRequested(m) => m.format_title(sender_id),
             NotifEvent::ChannelMessageReply(channel_reply_metadata) => {
                 channel_reply_metadata.format_title(sender_id)
             }
@@ -335,6 +355,7 @@ impl NotificationTitle for NotifEvent {
             }
             NotifEvent::NewEmail(new_email_metadata) => new_email_metadata.format_title(sender_id),
             NotifEvent::InboxReauthRequired(m) => m.format_title(sender_id),
+            NotifEvent::CrmEmailSharingChanged(m) => m.format_title(sender_id),
             NotifEvent::InviteToTeam(_) => Err(report!("not implemented")),
             NotifEvent::TaskAssigned(task_assigned_metadata) => {
                 task_assigned_metadata.format_title(sender_id)
@@ -369,6 +390,7 @@ impl NotificationTitle for NotifEvent {
             NotifEvent::RoutineRunFinished(m) => m.format_title(sender_id),
             NotifEvent::AgentSignInExpiry(m) => m.format_title(sender_id),
             NotifEvent::ComputerSetup(m) => m.format_title(sender_id),
+            NotifEvent::Ping(m) => m.format_title(sender_id),
             NotifEvent::RuntimeAccessRemoved(m) => m.format_title(sender_id),
             NotifEvent::AgentSessionWaitingForInput(m) => m.format_title(sender_id),
             NotifEvent::AgentSessionMentioned(m) => m.format_title(sender_id),
@@ -402,6 +424,7 @@ impl NotificationTitle for NotifEvent {
             }
             NotifEvent::ChannelMessageReaction(m) => m.format_body(sender_id),
             NotifEvent::CalendarEventJoinRequest(m) => m.format_body(sender_id),
+            NotifEvent::PasswordAccessRequested(m) => m.format_body(sender_id),
             NotifEvent::ChannelMessageReply(channel_reply_metadata) => {
                 channel_reply_metadata.format_body(sender_id)
             }
@@ -410,6 +433,7 @@ impl NotificationTitle for NotifEvent {
             }
             NotifEvent::NewEmail(new_email_metadata) => new_email_metadata.format_body(sender_id),
             NotifEvent::InboxReauthRequired(m) => m.format_body(sender_id),
+            NotifEvent::CrmEmailSharingChanged(m) => m.format_body(sender_id),
             NotifEvent::InviteToTeam(_) => Err(report!("not implemented")),
             NotifEvent::TaskAssigned(task_assigned_metadata) => {
                 task_assigned_metadata.format_body(sender_id)
@@ -442,6 +466,7 @@ impl NotificationTitle for NotifEvent {
             NotifEvent::RoutineRunFinished(m) => m.format_body(sender_id),
             NotifEvent::AgentSignInExpiry(m) => m.format_body(sender_id),
             NotifEvent::ComputerSetup(m) => m.format_body(sender_id),
+            NotifEvent::Ping(m) => m.format_body(sender_id),
             NotifEvent::RuntimeAccessRemoved(m) => m.format_body(sender_id),
             NotifEvent::AgentSessionWaitingForInput(m) => m.format_body(sender_id),
             NotifEvent::AgentSessionMentioned(m) => m.format_body(sender_id),

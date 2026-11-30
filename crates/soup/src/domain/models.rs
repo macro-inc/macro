@@ -6,7 +6,9 @@ pub mod sort;
 pub use sort::{DynamicSort, DynamicSortValue};
 
 #[cfg(feature = "ports")]
-mod exclusions;
+mod channel_directory;
+#[cfg(feature = "ports")]
+pub(crate) mod exclusions;
 
 #[cfg(all(test, feature = "ports"))]
 mod test;
@@ -202,6 +204,20 @@ pub enum SoupQuery<T> {
 }
 
 impl<T> SoupQuery<T> {
+    /// The timestamp sort and the filter of a [`SoupQuery::Simple`] query,
+    /// which its cursors carry; `None` for any other sort.
+    pub fn simple_sort(&self) -> Option<(SimpleSortMethod, &T)> {
+        match self {
+            SoupQuery::Simple(SimpleQueryInner(query)) => {
+                Some((*query.sort_method(), query.filter()))
+            }
+            SoupQuery::Frecency(_)
+            | SoupQuery::Touched(_)
+            | SoupQuery::Notified(_)
+            | SoupQuery::Property(_) => None,
+        }
+    }
+
     pub(crate) fn map<F, U>(self, f: F) -> SoupQuery<U>
     where
         F: FnOnce(T) -> U,
@@ -462,6 +478,45 @@ impl<T> SoupRequest<T> {
     }
 }
 
+/// The largest page a channel directory read may ask for.
+pub const CHANNEL_DIRECTORY_PAGE_LIMIT: u16 = 100;
+
+#[cfg(feature = "ports")]
+impl SoupRequest<EntityFilterAst> {
+    /// Whether this is a channel directory page: an initial page or a
+    /// continuation of a timestamp-sorted Soup, newest first, at most
+    /// [`CHANNEL_DIRECTORY_PAGE_LIMIT`] items, with channel threads left out
+    /// and a channel filter the request bounds (`channel_directory::bounded`).
+    /// It carries no `favorites_only: true`, which Soup turns into the ids of
+    /// every favorite, and no CRM association of any kind (company, contact
+    /// or activity), whether the request's association or a `CrmAssociated`
+    /// literal anywhere in its document filter, under NOT too. Soup resolves
+    /// each such record before any source query, reading a company's or a
+    /// contact's references through the channel repository; it rewrites a
+    /// document literal into the record's document ids, and the request's
+    /// association also restricts every source to the record's entities,
+    /// the channel filter to as many channel ids as the record holds. A CRM
+    /// email scope is a separate field the email leg reads, and stays
+    /// allowed. Only such a page may read its channels from the primary
+    /// database, where its channel query is the REST channel list's joined
+    /// query or, for named ids whose filter tests participation without
+    /// requiring it, the named read those ids bound.
+    ///
+    /// Newest first because the channel query fetches descending and an
+    /// ascending page reverses that slice, so its next page would read nearly
+    /// the same rows again.
+    pub fn is_channel_directory_page(&self) -> bool {
+        let filter = self.cursor.filter();
+        self.limit <= CHANNEL_DIRECTORY_PAGE_LIMIT
+            && self.sort_direction == SoupSortDirection::Desc
+            && matches!(self.cursor, SoupQuery::Simple(_))
+            && filter.favorites_only != Some(true)
+            && filter.crm_associations().is_empty()
+            && exclusions::channel_thread(Some(filter))
+            && channel_directory::bounded(filter.channel_filter.as_deref())
+    }
+}
+
 #[cfg(feature = "ports")]
 impl SoupRequest<Option<EntityFilterAst>> {
     /// take the parts of the [SoupRequest] that are only relevant to email
@@ -630,7 +685,8 @@ impl SoupRequest<Option<EntityFilterAst>> {
     }
 
     /// Returns `None` (skipping the CRM sub-request) for no-team users,
-    /// Frecency cursors, or a malformed team-receipt uuid.
+    /// Frecency cursors, a malformed team-receipt uuid, or a company filter
+    /// pinned to the nil id.
     pub(crate) fn build_crm_company_request(
         &self,
         team_receipt: &Option<EntityAccessReceipt<MemberTeamRole>>,
@@ -696,6 +752,17 @@ impl SoupRequest<Option<EntityFilterAst>> {
             // set. Skip the CRM sub-request rather than over-include.
             return None;
         }
+        // The CRM query matches `id = ANY(ids)` when ids are given, so ids that
+        // are all nil match no company. Read the extract rather than the tree:
+        // it flattens `And` into the id list, and the skip must answer exactly
+        // what the query would have. A request for hidden companies must still
+        // reach the CRM service's admin check.
+        if extract.hidden != Some(true)
+            && !extract.ids.is_empty()
+            && extract.ids.iter().all(Uuid::is_nil)
+        {
+            return None;
+        }
 
         Some(GetCrmCompaniesRequest {
             access,
@@ -704,9 +771,9 @@ impl SoupRequest<Option<EntityFilterAst>> {
             hidden: extract.hidden,
             sort,
             cursor,
-            // Match the soup paginator's bounds so the CRM layer doesn't
-            // overfetch on an oversized client limit.
-            limit: self.limit.clamp(20, 500) as i64,
+            // At least the paginator's smallest useful page; the inbound
+            // adapters already bound the page size.
+            limit: i64::from(self.limit.max(20)),
         })
     }
 
@@ -1024,6 +1091,10 @@ pub struct AttentionCandidateRequest<'a> {
     pub crm: bool,
     /// Restrict the feed to these candidate keys, for recomputing known items.
     pub only: Option<&'a [Entity<'static>]>,
+    /// Treat every `only` key as if a notification about it were pending now:
+    /// asks whether a new notification would be listed, before it exists.
+    /// Meaningful only with `only` and without own work.
+    pub assume_attention: bool,
 }
 
 /// One attention feed candidate and the timestamps of its two reasons.
@@ -1070,6 +1141,8 @@ pub struct AttentionSoupRequest {
     pub after: Option<AttentionPagePosition>,
     /// Restrict the feed to these candidate keys, for recomputing known items.
     pub only: Option<Vec<Entity<'static>>>,
+    /// See [`AttentionCandidateRequest::assume_attention`].
+    pub assume_attention: bool,
 }
 
 /// One hydrated attention feed item and its reason timestamps.
@@ -1172,7 +1245,8 @@ fn map_properties_to_call(expr: &Expr<PropertiesLiteral>) -> Expr<CallLiteral> {
     }
 }
 
-/// An entity whose Companies or Contacts property names a CRM record.
+/// An entity whose Companies or Contacts property names a CRM record, or a
+/// task whose custom entity property does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CrmPropertyEdge {
     /// The entity type the property row is stored under.

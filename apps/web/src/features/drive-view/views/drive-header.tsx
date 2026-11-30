@@ -1,8 +1,6 @@
 import {
   ListSortDropdown,
   useViewControlHotkeys,
-  ViewShell,
-  ViewSidebar,
 } from '@app/components/view-shell';
 import {
   ListHeader,
@@ -11,14 +9,17 @@ import {
 import { HeaderActionGroup } from '@components/app/HeaderActionGroup';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
-import { Show, Suspense } from 'solid-js';
+import { createLabelCollapse } from '@core/signal/create-label-collapse';
+import { cn } from '@ui';
+import { createSignal, Show, Suspense } from 'solid-js';
 import { DriveBreadcrumbsOutlet } from '../components/DriveBreadcrumbs';
 import { useDriveView } from '../context/drive-context';
 import { DRIVE_SORT_OPTIONS } from '../core/types';
 import { DriveCreateMenu } from '../drive-create-menu';
 import { DriveFilterMenu } from './drive-filter-menu';
-import { DriveFolderPath } from './drive-folder-hierarchy';
-import { DriveMobileTabs } from './drive-mobile-tabs';
+
+/** What the header gives up, in order, when its actions would overflow it. */
+const HEADER_COLLAPSE_ORDER = ['viewOptions', 'filters'] as const;
 
 export function DriveHeader() {
   const { state } = useDriveView();
@@ -32,6 +33,13 @@ export function DriveHeader() {
   const panel = useSplitPanelOrThrow();
 
   let focusSearch: (() => void) | undefined;
+  // A narrow pane (the desktop window has no minimum width) hides Sort, then
+  // Filter, rather than push New and Search past the header's edge. Each
+  // comes back once there is room.
+  const [actions, setActions] = createSignal<HTMLDivElement>();
+  const collapsed = createLabelCollapse(actions, () => HEADER_COLLAPSE_ORDER, {
+    watchContent: true,
+  });
 
   useViewControlHotkeys({
     scopeId: panel.splitHotkeyScope,
@@ -50,19 +58,22 @@ export function DriveHeader() {
   });
 
   return (
-    <Show
-      when={isTouchDevice()}
-      fallback={
-        <ListHeader
-          title={<DriveBreadcrumbsOutlet aria-label="Drive location" />}
-        >
+    <Show when={!isTouchDevice()}>
+      <ListHeader
+        actionsRef={setActions}
+        title={<DriveBreadcrumbsOutlet aria-label="Drive location" />}
+      >
+        {/* Wrappers the header's row keeps, so hiding a group never adds or removes a child. */}
+        <div class={cn('contents', collapsed('filters') && 'hidden')}>
           <Show when={state.value().location.kind === 'tab'}>
             <HeaderActionGroup label="File filters" size="md">
               <Suspense>
-                <DriveFilterMenu grouped size="icon-md" />
+                <DriveFilterMenu grouped hidden={collapsed('filters')} />
               </Suspense>
             </HeaderActionGroup>
           </Show>
+        </div>
+        <div class={cn('contents', collapsed('viewOptions') && 'hidden')}>
           <Show when={!isRecent()}>
             <HeaderActionGroup label="File view options" size="md">
               <ListSortDropdown
@@ -75,39 +86,21 @@ export function DriveHeader() {
               />
             </HeaderActionGroup>
           </Show>
-          <DriveCreateMenu presentation="toolbar" />
-          <Show when={!state.projectId()}>
-            <ListHeaderSearch
-              label="Search Drive"
-              placeholder="Search files"
-              value={state.value().search}
-              onValueChange={state.setSearch}
-              registerFocus={(focus) => {
-                focusSearch = focus;
-              }}
-            />
-          </Show>
-        </ListHeader>
-      }
-    >
-      <ViewShell.TopBar>
-        <ViewSidebar.Title
-          caret={false}
-          class="hidden @max-[720px]/view-shell:flex"
-        >
-          Drive
-        </ViewSidebar.Title>
-        <DriveBreadcrumbsOutlet
-          aria-label="Drive location"
-          class="@max-[720px]/view-shell:hidden"
-        />
-      </ViewShell.TopBar>
-      <ViewShell.Header>
-        <div class="flex min-w-0 flex-col gap-1">
-          <DriveMobileTabs />
-          <DriveFolderPath />
         </div>
-      </ViewShell.Header>
+        <DriveCreateMenu presentation="toolbar" />
+        <Show when={!state.projectId()}>
+          <ListHeaderSearch
+            label="Search Drive"
+            placeholder="Search files"
+            value={state.value().search}
+            focusResults={() => panel.panelRef()?.focus()}
+            onValueChange={state.setSearch}
+            registerFocus={(focus) => {
+              focusSearch = focus;
+            }}
+          />
+        </Show>
+      </ListHeader>
     </Show>
   );
 }

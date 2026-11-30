@@ -4,9 +4,13 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@solidjs/testing-library';
-import { createSignal } from 'solid-js';
+import userEvent from '@testing-library/user-event';
+import { createEditor, type LexicalEditor } from 'lexical';
+import { type ComponentProps, onCleanup, onMount } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { buildAgentRoster } from '../agents-view/core/roster';
 import type { StartConversation } from '../agents-view/views/NewChatPage';
 import { HomeAgentComposer } from './home-agent-composer';
 
@@ -14,11 +18,10 @@ const mocks = vi.hoisted(() => ({
   start: vi.fn(() => 'pending-session'),
   replace: vi.fn(),
   openStartedSession: vi.fn(),
-  buildPrompt: vi.fn(),
-  failure: vi.fn(),
-  pendingDraft: () => null as string | null,
-  setPendingDraft: (_: string | null) => {},
   onStart: undefined as ((start: StartConversation) => void) | undefined,
+  editor: undefined as LexicalEditor | undefined,
+  realPage: false,
+  initialModel: 'chat-default',
 }));
 vi.mock('@app/features/block-agent/context/pending-session', () => ({
   startPendingSession: mocks.start,
@@ -28,46 +31,176 @@ vi.mock('./home-view-context', () => ({
 }));
 vi.mock('@core/context/user', () => ({
   useUserId: () => () => 'viewer-1',
+  useHasPermission: () => () => false,
 }));
 vi.mock('@components/app/split-layout/layoutUtils', () => ({
   useSplitPanelOrThrow: () => ({ handle: { replace: mocks.replace } }),
-}));
-vi.mock('@core/component/AI/context', () => ({
-  useChatInputContext: () => ({
-    pendingDraft: () => mocks.pendingDraft(),
-    setPendingDraft: (value: string | null) => mocks.setPendingDraft(value),
-    attachments: { attached: () => [], setAttached: vi.fn() },
-  }),
 }));
 vi.mock('@core/constant/SettingsState', () => ({
   useSettingsState: () => ({ openSettings: vi.fn() }),
 }));
 vi.mock('@core/hotkey/hotkeys', () => ({ registerHotkey: vi.fn() }));
-vi.mock('@core/component/Toast/Toast', () => ({
-  toast: { failure: mocks.failure },
-}));
 vi.mock('../agents-view/queries/agent-roster-source', () => ({
   createAgentRosterSource: () => ({
-    roster: () => [],
+    roster: () =>
+      buildAgentRoster({
+        agents: [],
+        runtimes: [],
+        cursorConnected: true,
+        cursorNeedsConnection: false,
+        macroDefaultModel: mocks.initialModel,
+        cursorDefaultModel: 'cursor-default',
+      }),
     loading: () => false,
     availabilityLoading: () => false,
   }),
 }));
-vi.mock('@app/features/agents-view/queries/composer-prompt', () => ({
-  buildAgentPrompt: mocks.buildPrompt,
+vi.mock('../agents-view/views/NewChatPage', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('../agents-view/views/NewChatPage')>();
+  return {
+    ...actual,
+    NewChatPage: (props: ComponentProps<typeof actual.NewChatPage>) => {
+      if (mocks.realPage) return <actual.NewChatPage {...props} />;
+      mocks.onStart = props.onStart;
+      return (
+        <input
+          aria-label="Shared draft"
+          value={props.draft}
+          onInput={(e) => props.onDraftChange?.(e.currentTarget.value)}
+        />
+      );
+    },
+  };
+});
+vi.mock('@queries/agent-session/warm', () => ({
+  useWarmAgentSessionQuery: vi.fn(),
 }));
-vi.mock('../agents-view/views/NewChatPage', () => ({
-  NewChatPage: (props: {
-    draft: string;
-    onDraftChange: (value: string) => void;
-    onStart: (start: StartConversation) => void;
-  }) => {
-    mocks.onStart = props.onStart;
+
+vi.mock('@app/lib/analytics/posthog', () => ({
+  useFeatureFlag: () => () => ({ enabled: false, loading: false }),
+}));
+vi.mock('@core/mobile/isTouchDevice', () => ({ isTouchDevice: () => false }));
+vi.mock('@core/util/upload', () => ({ uploadFile: vi.fn() }));
+vi.mock('@channel/Input', async () => ({
+  ...(await import('../channel/Input/attachment-tracker')),
+  uploadInputAttachments: vi.fn(),
+}));
+vi.mock('@queries/connectors', () => ({
+  useConnectors: () => ({
+    list: () => [],
+    ready: () => true,
+    error: () => false,
+    retry: vi.fn(),
+  }),
+}));
+vi.mock('@app/features/block-agent/context/recent-agent-selections', () => ({
+  createRecentAgentSelections: () => ({ ids: () => [], remember: vi.fn() }),
+}));
+vi.mock('../agents-view/primitives/recent-repositories', () => ({
+  createRecentRepositories: () => ({ urls: () => [], remember: vi.fn() }),
+}));
+vi.mock('../agents-view/primitives/preferred-inmem-model', () => ({
+  createPreferredInmemModel: () => ({
+    model: () => undefined,
+    remember: vi.fn(),
+  }),
+}));
+vi.mock('../agents-view/queries/reachable-repositories', () => ({
+  createReachableRepositories: () => ({
+    repositories: () => [],
+    loading: () => false,
+    error: () => false,
+    retry: vi.fn(),
+  }),
+}));
+vi.mock('../agents-view/queries/repository-branches', () => ({
+  createRepositoryBranches: () => ({
+    branches: () => [],
+    loading: () => false,
+    error: () => false,
+    retry: vi.fn(),
+  }),
+}));
+vi.mock('@queries/auth/ai-billing', () => ({
+  useAiBillingSummaryQuery: () => ({ isSuccess: true, data: { tier: 'max' } }),
+}));
+vi.mock('@queries/agents/capabilities', () => ({
+  useAgentCapabilitiesQuery: () => ({
+    isSuccess: true,
+    isFetching: false,
+    data: { configOptions: [] },
+  }),
+}));
+vi.mock('@queries/agents/models', () => ({
+  useAgentModelsQuery: () => ({
+    isSuccess: true,
+    isPending: false,
+    isError: false,
+    data: {
+      status: 'available',
+      currentModel: mocks.initialModel,
+      models: [
+        { id: 'auto', name: 'Auto' },
+        { id: 'chat-default', name: 'Chat Default' },
+        { id: 'claude-sonnet-4', name: 'Sonnet 4' },
+      ],
+    },
+  }),
+}));
+vi.mock(
+  '@core/component/LexicalMarkdown/builder/MarkdownConfigBuilder',
+  () => ({
+    buildConfig: () => {
+      const lexical = createEditor();
+      mocks.editor = lexical;
+      let markdown = '';
+      const builder = {
+        lexical,
+        buildHandle: () => ({ lexical }),
+        withAppLinkResolver: () => builder,
+        namespace: () => builder,
+        withMentions: () => builder,
+        withEmojis: () => builder,
+        withLinks: () => builder,
+        withHistory: () => builder,
+        withCode: () => builder,
+        withRestoreFocus: () => builder,
+        withFilePaste: () => builder,
+        withSkills: () => builder,
+        onEnter: () => builder,
+        onFocusLeave: () => builder,
+        onChange: () => builder,
+        controls: {
+          getMarkdown: () => markdown,
+          setMarkdown: (value: string) => {
+            markdown = value;
+          },
+          clear: () => {
+            markdown = '';
+          },
+          focus: () => lexical.getRootElement()?.focus(),
+        },
+      };
+      return builder;
+    },
+  })
+);
+vi.mock('@core/component/LexicalMarkdown/builder/MarkdownShell', () => ({
+  MarkdownShell: (props: { ariaLabel?: string; onConnect?: () => void }) => {
+    let root: HTMLDivElement | undefined;
+    const editor = mocks.editor;
+    onMount(() => {
+      editor?.setRootElement(root ?? null);
+      props.onConnect?.();
+    });
+    onCleanup(() => editor?.setRootElement(null));
     return (
-      <input
-        aria-label="Shared draft"
-        value={props.draft}
-        onInput={(e) => props.onDraftChange(e.currentTarget.value)}
+      <div
+        ref={root}
+        contentEditable
+        role="textbox"
+        aria-label={props.ariaLabel}
       />
     );
   },
@@ -76,9 +209,8 @@ vi.mock('../agents-view/views/NewChatPage', () => ({
 beforeEach(() => {
   localStorage.clear();
   vi.clearAllMocks();
-  const [pendingDraft, setPendingDraft] = createSignal<string | null>(null);
-  mocks.pendingDraft = pendingDraft;
-  mocks.setPendingDraft = setPendingDraft;
+  mocks.realPage = false;
+  mocks.initialModel = 'chat-default';
 });
 afterEach(cleanup);
 
@@ -101,37 +233,6 @@ it('opens the new session inside Home', () => {
   // The session opens in Home's detail pane instead of replacing Home.
   expect(mocks.openStartedSession).toHaveBeenCalledWith('pending-session');
   expect(mocks.replace).not.toHaveBeenCalled();
-});
-
-it('puts suggested context into the shared draft', async () => {
-  mocks.buildPrompt.mockResolvedValue('Suggested task with context');
-  render(() => <HomeAgentComposer />);
-  mocks.setPendingDraft('Suggested task');
-  await waitFor(() =>
-    expect((screen.getByRole('textbox') as HTMLInputElement).value).toBe(
-      'Suggested task with context'
-    )
-  );
-  expect(mocks.pendingDraft()).toBeNull();
-});
-
-it('does not replace a newer typed draft when suggested context resolves late', async () => {
-  let resolve!: (value: string) => void;
-  mocks.buildPrompt.mockReturnValue(
-    new Promise<string>((done) => {
-      resolve = done;
-    })
-  );
-  render(() => <HomeAgentComposer />);
-  mocks.setPendingDraft('Suggested task');
-  fireEvent.input(screen.getByRole('textbox'), {
-    target: { value: 'My new task' },
-  });
-  resolve('Late suggestion');
-  await Promise.resolve();
-  expect((screen.getByRole('textbox') as HTMLInputElement).value).toBe(
-    'My new task'
-  );
 });
 
 it('restores Home text after visiting an agent session and returning', () => {
@@ -157,29 +258,75 @@ it('keeps a cleared Home draft empty on the next visit', () => {
   expect((screen.getByRole('textbox') as HTMLInputElement).value).toBe('');
 });
 
-it('ignores suggested context that finishes after leaving Home', async () => {
-  let resolve!: (value: string) => void;
-  mocks.buildPrompt.mockReturnValue(
-    new Promise<string>((done) => {
-      resolve = done;
-    })
-  );
-  const first = render(() => <HomeAgentComposer />);
-  mocks.setPendingDraft('Suggested task');
-  first.unmount();
-  const second = render(() => <HomeAgentComposer />);
-  fireEvent.input(screen.getByRole('textbox'), {
-    target: { value: 'Newer Home draft' },
-  });
-  second.unmount();
-  resolve('Old suggestion');
-  await Promise.resolve();
-  render(() => <HomeAgentComposer />);
-  expect((screen.getByRole('textbox') as HTMLInputElement).value).toBe(
-    'Newer Home draft'
-  );
-});
-
-vi.mock('@queries/agent-session/warm', () => ({
-  useWarmAgentSessionQuery: vi.fn(),
-}));
+// Keep the real host, composer, selector, and focus scope in the regression.
+it.each(['chat-default', 'auto'])(
+  'keeps the Home model menu open while searching and reopening from %s',
+  async (initialModel) => {
+    mocks.initialModel = initialModel;
+    mocks.realPage = true;
+    const user = userEvent.setup();
+    const styles = document.createElement('style');
+    styles.textContent =
+      '[role="menu"] { animation-name: none; transition-duration: 0s; }';
+    document.head.append(styles);
+    vi.stubGlobal('scrollTo', vi.fn());
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+    const originalScrollTo = Element.prototype.scrollTo;
+    Element.prototype.scrollTo = vi.fn();
+    try {
+      render(() => <HomeAgentComposer />);
+      const editor = screen.getByRole('textbox', { name: 'Message the agent' });
+      editor.focus();
+      const trigger = screen.getByRole('button', {
+        name: 'Choose an agent or model',
+      });
+      await user.click(trigger);
+      const card = await screen.findByRole('dialog');
+      if (initialModel !== 'auto') {
+        await user.click(
+          within(card).getByRole('button', { name: 'Chat Default' })
+        );
+      }
+      const search = await screen.findByRole('textbox', {
+        name: 'Search agents and models',
+      });
+      await waitFor(() => expect(document.activeElement).toBe(search));
+      await user.type(search, 'Sonnet');
+      expect(screen.getByRole('button', { name: 'Sonnet 4' })).toBeTruthy();
+      expect(screen.getByRole('dialog')).toBe(card);
+      expect(document.activeElement).toBe(search);
+      await user.click(trigger);
+      await waitFor(() =>
+        expect(trigger.getAttribute('aria-expanded')).toBe('false')
+      );
+      await user.click(trigger);
+      await waitFor(() =>
+        expect(trigger.getAttribute('aria-expanded')).toBe('true')
+      );
+      expect(await screen.findByRole('dialog')).toBeTruthy();
+      expect(editor.isConnected).toBe(true);
+      if (initialModel === 'auto') {
+        expect(
+          screen.getByRole('textbox', { name: 'Search agents and models' })
+        ).toBeTruthy();
+      } else {
+        expect(
+          within(screen.getByRole('dialog')).getByRole('button', {
+            name: 'Chat Default',
+          })
+        ).toBeTruthy();
+      }
+    } finally {
+      Element.prototype.scrollTo = originalScrollTo;
+      styles.remove();
+      vi.unstubAllGlobals();
+    }
+  }
+);

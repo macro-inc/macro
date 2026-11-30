@@ -1,6 +1,6 @@
 import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { t } from '@app/lib/i18n';
-import type { ComputerStatus } from '@service-auth/computers';
+import type { ComputerStatus, ComputerUsage } from '@service-auth/computers';
 import type { Harness as RegisteredHarness } from '@service-storage/client';
 import { Button } from '@ui';
 import { type JSX, Show } from 'solid-js';
@@ -13,11 +13,13 @@ import {
   formatComputerDate,
   isProvisioning,
 } from '../core/computer-display';
+import { setupFailureReason } from '../core/setup-progress';
 import { useSetupElapsed } from '../primitives/setup-elapsed';
 import {
   ComputerActionsMenu,
   type ComputerMenuItem,
 } from './computer-actions-menu';
+import { ComputerUsageLine } from './computer-usage';
 
 /** How Claude Code on the computer is paid for, as the row shows it. */
 export type ComputerClaudeState =
@@ -32,6 +34,7 @@ export type ComputerClaudeState =
 export type ComputerPrimaryAction = {
   label: string;
   onClick: () => void;
+  disabled?: boolean;
 };
 
 function claudeText(claude: ComputerClaudeState): string | undefined {
@@ -59,6 +62,11 @@ function ComputerSubtitle(props: {
       return [status().label, status().detail, elapsed()]
         .filter(Boolean)
         .join(' · ');
+    // A failed setup says why, in the server's words when it sends them.
+    if (props.computer.status === 'failed') {
+      const reason = setupFailureReason(props.computer);
+      return reason ? t('computers.failedBecause', { reason }) : status().label;
+    }
     if (status().tone !== 'success') return status().label;
     return claudeText(props.claude);
   };
@@ -101,6 +109,8 @@ export function ComputerRow(props: {
   claude: ComputerClaudeState;
   primary?: ComputerPrimaryAction;
   menu: readonly ComputerMenuItem[];
+  /** Its CPU and memory over the last day, once it has run. */
+  usage?: ComputerUsage;
   /** Adds the runtime's Don't ask before acting to the menu. */
   harness?: RegisteredHarness;
 }): JSX.Element {
@@ -121,6 +131,14 @@ export function ComputerRow(props: {
       meta={
         <ComputerSubtitle computer={props.computer} claude={props.claude} />
       }
+      detail={
+        <Show when={props.usage}>
+          {(usage) => (
+            <ComputerUsageLine computer={props.computer} usage={usage()} />
+          )}
+        </Show>
+      }
+      inlineActions={!props.primary}
       actions={
         <>
           <Show when={props.primary}>
@@ -129,6 +147,7 @@ export function ComputerRow(props: {
                 type="button"
                 variant="secondary"
                 size="sm"
+                disabled={primary().disabled}
                 onClick={primary().onClick}
               >
                 {primary().label}

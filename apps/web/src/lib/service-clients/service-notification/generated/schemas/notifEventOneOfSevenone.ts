@@ -4,16 +4,15 @@
  * notification_service
  * OpenAPI spec version: 0.1.0
  */
-import type { ComputerSetupMetadata } from './computerSetupMetadata';
+
 import type { NotifEventOneOfSevenoneTag } from './notifEventOneOfSevenoneTag';
+import type { RoutineRunFinishedMetadata } from './routineRunFinishedMetadata';
 
 /**
- * A Macro computer the user bought finished first-time setup, or
-could not be set up.
+ * One of the user's routines finished a run, successfully or not.
  */
 export type NotifEventOneOfSevenone = {
-  /** A Macro computer the user bought finished first-time setup, or
-could not be set up. */
-  content: ComputerSetupMetadata;
+  /** One of the user's routines finished a run, successfully or not. */
+  content: RoutineRunFinishedMetadata;
   tag: NotifEventOneOfSevenoneTag;
 };

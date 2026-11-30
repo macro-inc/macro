@@ -6,6 +6,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { Tab } from '@macro-inc/muppet/utilities/browser';
 import {
   asTab,
   chromium,
@@ -21,6 +22,13 @@ const port = 9437;
 let profile = '';
 let running: Running | undefined;
 let browser: Browser | undefined;
+
+/** The area's step ports over one real tab, with nobody else driving. */
+const on = (tab: Tab) => ({
+  driver: async () => ({ kind: 'agent' as const }),
+  withTab: <Value>(use: (tab: Tab) => Promise<Value>) => use(tab),
+  trace: passthrough,
+});
 
 beforeAll(async () => {
   if (!available) return;
@@ -45,17 +53,13 @@ test.skipIf(!available)(
         <input id="user"><input id="password" type="password">
         <button>Sign in</button>
       </form>`);
-    const tab = asTab(page);
-    const trace = passthrough;
-    await step(
-      { tab, trace },
-      { kind: 'type', selector: '#user', text: 'ada' }
-    );
-    await step({ tab, trace }, { kind: 'click', text: 'Sign in' });
-    const read = await step({ tab, trace }, { kind: 'read' });
+    const tab = on(asTab(page));
+    await step(tab, { kind: 'type', selector: '#user', text: 'ada' });
+    await step(tab, { kind: 'click', text: 'Sign in' });
+    const read = await step(tab, { kind: 'read' });
     expect(read.text).toContain('Hi ada');
     const shot = join(profile, 'page.png');
-    await step({ tab, trace }, { kind: 'screenshot', path: shot });
+    await step(tab, { kind: 'screenshot', path: shot });
     expect([...(await Bun.file(shot).bytes()).subarray(1, 4)]).toEqual([
       0x50, 0x4e, 0x47,
     ]);
@@ -73,10 +77,7 @@ test.skipIf(!available)(
     await page.setContent('<input id="password" type="password">');
     // What copySecret does on the computer with xclip, done here by the page.
     await page.evaluate("navigator.clipboard.writeText('s3cret-value')");
-    await step(
-      { tab: asTab(page), trace: passthrough },
-      { kind: 'paste', selector: '#password' }
-    );
+    await step(on(asTab(page)), { kind: 'paste', selector: '#password' });
     expect(await page.inputValue('#password')).toBe('s3cret-value');
   }
 );

@@ -143,8 +143,20 @@ export function startFixtureServer(port = 0, filterMatrix = false) {
         input.initial.filters.documentFilter?.literal?.id !== fixtureId(0);
       return { items: coreLane ? core : [], nextCursor: null };
     }
+    // One-shot previews (quick-access skills, snippets, initiatives, recently
+    // viewed): the fixture user owns and has viewed nothing. Mail views come
+    // only from the Soup and backfill operations above.
+    if (operation === 'SoupPreviewPage') {
+      if (input.initial?.emailView)
+        throw new Error('SoupPreviewPage does not serve Mail views');
+      return { items: [], nextCursor: null };
+    }
     if (
       operation === 'SoupNotifications' ||
+      operation === 'HomeUnreadPresence' ||
+      // The fixture user is in no channels.
+      operation === 'SoupChannelDirectoryBackfill' ||
+      operation === 'ChannelDirectoryPage' ||
       (operation === 'ChannelUnreadPresence' && excludesMail(input))
     )
       return { items: [], nextCursor: null };
@@ -214,8 +226,29 @@ export function startFixtureServer(port = 0, filterMatrix = false) {
               syncStatus: 'READY',
               watermark: [],
             },
+            // No linked calendar: the delta the sync controller runs from an
+            // empty watermark changes nothing and asks for no reset.
+            calendarChanges: {
+              events: [],
+              deletedEventIds: [],
+              calendars: [],
+              deletedCalendarIds: [],
+              newWatermark: [],
+              hasMore: false,
+              resetRequired: false,
+            },
             workFeed: { entries: [], nextCursor: null, nextPosition: null },
+            // The fixture user has no tasks to group.
+            groupSoup: { bins: [] },
             contacts: { nodes: [], nextCursor: null },
+            // The property catalog: the fixture user defines no properties.
+            propertyDefinitions: [],
+            tagSets: [],
+            timeTracking: {
+              id: USER_ID,
+              runningTimer: null,
+              serverNow: new Date().toISOString(),
+            },
             favorites: ({ filter }: { filter?: FavoritesFilterInput | null }) =>
               (corpus ?? [])
                 .filter(

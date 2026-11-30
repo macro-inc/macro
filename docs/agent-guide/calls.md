@@ -4,9 +4,8 @@
 
 The Calls list starts with the Calls `TutorialRow` (from `features/video-tutorials`) once that video is in its catalog; it sits outside the virtualized rows.
 
-On desktop a collapsible sidebar starts with the shared outlined `New` button,
-with `Search calls` immediately left of collapse. Search reveals its field above
-New. The sidebar also holds
+Above 720px on desktop, a collapsible sidebar starts with the shared outlined `New` button;
+`Search calls` is in the list header. The sidebar also holds
 the views `All` / `Missed` / `Unattended`, a `Type` section (`Internal` /
 `External`; External means at least one guest without a Macro account joined),
 a `Channels` section listing channels seen in loaded calls, and `Tags`. Choosing
@@ -14,10 +13,11 @@ a type, channel, or tag shows only that one; choosing it again clears it. These
 refinements carry across the three views. The desktop header uses one row:
 title, an outlined filter group, a view-options group, `New`, and an expandable
 Search icon. Command-F expands and focuses search; Close or Escape clears it
-and restores the icon. Phones keep pill tabs and the header search.
-With `enable-quick-calls` enabled, `New call` opens a menu with `Start an instant
-call`, `Call a channel or contact`, and `Manage call links`; without the flag it
-opens the recipient picker directly. `Start an instant call` opens `/app/meet/new`
+and restores the icon. Touch keeps pill tabs and the header search. Above 720px on touch, the Calls
+list stays left of an empty or selected call preview, and Show sidebar opens
+view/filter navigation in a sheet. Ordinary selections remain in the preview.
+`New call` opens a menu with `Start an instant
+call`, `Call a channel or contact`, and `Manage call links`. `Start an instant call` opens `/app/meet/new`
 without creating a meeting, the same setup reached from `New Call` beside
 Calendar's `New event` or `Create` → `Call` (`C C`). Scheduled calls are created
 through Calendar and can be shared with people who do not have a Macro account.
@@ -29,6 +29,35 @@ The channel/contact option opens the recipient picker. Starting a channel call
 connects the creator without waiting for recording, transcription, or recipient
 notification delivery. Verify that a second participant still receives the ring
 and can join, and that leaving immediately does not leave a recording running.
+Join actions target the selected live call ID. If that session ends, Join and
+recovery show an ended-call error instead of starting another session. Leaving
+while others remain and then joining keeps the same call history entry; after
+the last participant leaves, use Start call or Call again to start a new entry.
+Check a stale incoming notification and a disconnect during permission setup:
+neither may create or join a replacement call. These joins work for signed-in
+human sessions with `enable-programmatic-calls` off as well as on.
+
+Channel navigation uses `open_call_tab=<callId>` to show a selected call's
+waiting room without joining, and `open_call_tab=true` to return to its call tab.
+The waiting room retains that session across channel history restoration and
+failed joins, including on native. A failure stays with its selected session;
+opening another waiting room does not show the earlier failure. An already-joined
+return keeps the native live-surface behavior.
+A refused Join distinguishes another connecting or active call from an ended session.
+Explicit Join uses `join_call=<callId>` for a selected call,
+`join_call=true` to look up a live session without creating one, and
+`join_call=start` only for an explicit new-call action. Each join intent is consumed
+once. A retry retains the original call ID, including after a Start request
+allocated a session but media connection failed. If Start timed out before its
+response arrived, Retry waits for that request instead of sending another Start.
+If the response was lost, Retry only looks up and joins an existing call.
+Native token skipping also requires the selected session to match the native call.
+The `call.join` trace records the intent, source, session ID, and outcome.
+Its `call.lookup` and `call.token` phases share the trace with the HTTP request;
+media connection also runs in that trace. No RTC tokens are recorded.
+The desktop Chat sidebar also lists active channel/DM and quick calls above
+its conversation sections; see [Chat's Live section](channels.md#live-calls-above-the-desktop-sections)
+for joining, dismissing rings, ordering, and touch behavior.
 Recordings, transcriptions
 and summaries appear here; empty state notes "Calls are available to agents."
 
@@ -41,12 +70,41 @@ in a second Calls view. Old copied `/app/call/<callId>` links redirect to the Ca
 detail without losing the transcript target. Existing `/app/drive/call/<callId>`
 links still work. A failed load shows Retry.
 
+The phone floating call pill returns to the media owner's call surface, even
+when its channel is already open. Browser calls select the live `Call` tab
+without joining again; native iOS and Android calls expand their native call
+drawer. The phone pill stays hidden on its own channel, where the composer
+banner offers `Return to call`. Away from that channel, its left action fills
+the pill's inner height with equal top and bottom insets.
+
+### Playback and audio settings
+
+Open **Audio settings** with the caret beside the microphone on desktop or
+phone. The phone opens the shared drawer with microphone selection, noise
+suppression, and Speaker selection only when `HTMLMediaElement.setSinkId` is
+available. iOS Safari/WebKit does not expose that output-routing API: use the
+device's system sound controls instead. Native channel calls use their own
+Speaker/output controls in the call drawer.
+
+For per-person playback volume, use the speaker button on a remote participant's
+tile. Desktop opens the existing vertical slider; supported phone browsers open
+a horizontal slider in a drawer. Moving it changes only local playback, never
+the participant's microphone. iOS Safari ignores media-element volume writes,
+and native calls own their audio, so neither shows this browser slider. Check
+0%, an intermediate value, and 100%, plus closing/reopening and leaving the call.
+
+Call join/leave chimes are separate: **Settings → Notifications → Sounds → Call
+sounds** remains available on phones and desktop. These cues are supported in
+browser calls, not native CallKit sessions, as described below.
+
 ### Join and leave sounds
 
 Browser calls play a clear two-note ascending chime when you or another
 participant joins, and a descending chime when someone deliberately leaves.
 Both last under half a second. Joining an occupied call plays only your own
 join chime. Reconnects and recovery rejoins stay silent.
+Cues arriving within 1.5 seconds share one sound, including rapid leave/rejoin
+cycles. Suppressed announcements are remembered, not queued for later playback.
 
 **Settings → Notifications → Sounds → Call sounds** is on by default, independent
 of the notification-sounds switch. Join and Leave preview buttons play the fixed
@@ -54,7 +112,9 @@ cues. The shared volume slider and quiet-hours schedule apply. Guest browser
 calls use the default settings because they have no signed-in device profile.
 
 Call cues follow the speaker selected in the call controls; notification sounds
-and settings previews still use the system-default output. Mouse, touch, Enter,
+and settings previews still use the system-default output. Outside a call, or
+with no speaker selected, cues play without taking the device's audio session,
+so music or podcasts from other apps keep playing on iPhone. Mouse, touch, Enter,
 and Space activation unlock audio, including when enabling sounds. A browser
 that cannot resume audio promptly drops the cue rather than replaying it on a
 later click.
@@ -65,6 +125,21 @@ are best-effort: crashes, abrupt tab closure, legacy clients, and native CallKit
 sessions do not announce departures or joins. Native channel calls need a bridge
 extension before they can send or play these cues. Do not infer a leave from a
 missing participant, because recovery uses the same RTC removal events.
+
+Incoming channel-call ringing keeps its original 30-second deadline when duplicate
+start events arrive. Expiry, answer, decline, and end resolutions silence every
+tab and prevent delayed starts from restarting that ring, including answers on
+another device. Resolved calls also reject late system notifications, including
+notifications waiting for a caller name. Late starts cannot restore an ended call
+to the active-call cache; answered or declined calls can still remain active.
+Ring coordination owns the deadline and joined-state checks;
+the audio loop only repeats the phrase while that ownership remains active.
+`call.sound.play` traces record the cue kind and count; incoming rings also carry
+the opaque call ID, a scheduled outcome, and the audio-context state. Scheduling
+a ring does not prove audible playback, especially while the context is suspended.
+Remote participation playback nests `call.sound.play` and
+`audio.cue.play` under the presence receive span. The audio span distinguishes
+scheduled playback from audio that was not ready.
 
 To verify, join one browser call from two participants. Check each self join,
 the first participant hearing the second join, and both sides of a deliberate
@@ -181,8 +256,10 @@ contain only the call ID and tab kind, never transcript or message contents.
 
 ### Imported Granola meetings
 
-Adding Granola in **Settings → Agent connections** (Pipedream Connect, Granola
-Business or Enterprise API key) is the only setup; there are no sync controls.
+Adding Granola in **Settings → Integrations** (Granola Business or Enterprise
+API key) is the only setup; there are no sync controls. Sync needs a
+connection that provides Granola's API; one that does not (Macro Connect holds
+Granola as tools only) reads **Connected · Meetings don't sync**.
 Within about 30 seconds the backend registers a Granola webhook at the widest
 scope the key allows, and removing or disabling the connection stops sync. Notes
 whose first summary is generated, edited, or shared after that are imported as
@@ -207,10 +284,14 @@ Open call returns to the existing meeting/channel route. More offers
 only after explicit selection and reports success or failure. More stays available
 when copying is its only action. The grouped dropdown opens below More and aligns
 to its right edge. Away from the channel's Call tab, the desktop player
-starts bottom-right, follows the speaker and gives screen sharing priority.
-Speaker changes wait 650ms to ignore brief gaps, then crossfade over 200ms. Screen
-shares and participant departures update immediately. Reduced motion skips both
-the hold and the fade; outgoing controls stop accepting input during a transition.
+starts bottom-right and keeps the pinned participant or screen, regardless of
+Layout. A pinned participant keeps their camera/avatar even while sharing;
+your own camera pin survives other participants leaving the call.
+Unpinning or losing the pinned source immediately restores the default selection:
+screen share, speaker, camera, then first participant. Without a pin, speaker
+changes wait 650ms to ignore brief gaps, then crossfade over 200ms. Screen shares
+and participant departures update immediately. Reduced motion skips both the hold
+and the fade; outgoing controls stop accepting input during a transition.
 Drag its header freely within the window. The nearest corner glows faintly within
 120px, strengthening until both edges reach the 24px snap range. This
 edge-anchored success gradient previews the snap, fading
@@ -230,9 +311,10 @@ rather than collapsing to a thin row. Channel and standalone
 calls navigate and leave through their existing session owner; standalone calls
 do not depend on the quick-call feed loading first.
 
-The desktop Chat sidebar has no separate Live section. Live calls are marked
-on their conversation rows with a waveform and elapsed time. Your current call
-uses the waveform as its channel icon and shows live participant avatars.
+The desktop Chat sidebar also marks live calls on their conversation rows
+with a waveform and elapsed time, in addition to its separate Live section.
+Your current call uses the waveform as its channel icon and shows live
+participant avatars.
 Ringing conversations keep their existing Answer and Decline actions; these
 use the real incoming-call signal rather than treating every active call as ringing.
 
@@ -776,8 +858,9 @@ While a call is live, the controls bar instead has a **Call sharing** dropdown w
 **Team sharing** and **Private** options. Each option explains the resulting team
 access under its name; choosing the current option does not save again. Controls
 are disabled while connecting or saving. Team sharing is canonical **view** access
-(the same `Team access` model documents and AI chats use), enabled by default for
-channel calls. Any participant with edit access can change it, and other
+(the same `Team access` model documents and AI chats use). Calls in DMs and private
+channels start **Private**; calls in team and public channels start with team
+sharing. Any participant with edit access can change it, and other
 participants see it update live. When the call ends, **Team sharing** lets the
 creator's team open the recorded call, read the transcript and AI summary, and find
 it under Calls and in search; **Private** grants no automatic team access.

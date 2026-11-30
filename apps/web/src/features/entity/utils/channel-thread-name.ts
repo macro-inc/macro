@@ -1,3 +1,4 @@
+import { UNKNOWN_CHANNEL_NAME } from '@channel/group-chat-name';
 import { channelThreadRootId } from '@notifications/channel-thread-root';
 import type { ChannelThreadEntity } from '../types/entity';
 import type { WithNotification } from '../types/notification';
@@ -38,5 +39,5 @@ export function getChannelThreadName(
     if (name) return name;
   }
 
-  return 'Unknown channel';
+  return UNKNOWN_CHANNEL_NAME;
 }

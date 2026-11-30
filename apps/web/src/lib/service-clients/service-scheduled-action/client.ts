@@ -4,8 +4,8 @@ import {
   fetchWithToken,
 } from '@core/util/fetchWithToken';
 import type { ObjectLike, ResultError } from '@core/util/result';
-import type { SafeFetchInit } from '@core/util/safeFetch';
-import type { Result } from 'neverthrow';
+import { type SafeFetchInit, statusError } from '@core/util/safeFetch';
+import { ok, type Result } from 'neverthrow';
 import {
   type AI_USAGE_LIMIT_ERROR,
   aiUsageErrorResponseHandler,
@@ -41,7 +41,18 @@ async function draftJobErrorResponseHandler(
   return draftErrorResponseHandler(response);
 }
 
+import {
+  getAcceptSuggestionUrl,
+  getDismissSuggestionUrl,
+  getGetSuggestionGenerationUrl,
+  getListSuggestionsUrl,
+  getRecordSuggestionsViewedUrl,
+  getRegenerateSuggestionsUrl,
+  getRestoreSuggestionUrl,
+  getStopSuggestionRunUrl,
+} from './generated/client';
 import type {
+  AcceptSuggestionRequest,
   ActionConfiguration,
   ActionConfigurationUpdate,
   CatalogEntry,
@@ -50,7 +61,9 @@ import type {
   DraftJob,
   DraftRoutineRequest,
   ExecutionRecordResponse,
+  GenerationOverview,
   InProgressExecution,
+  RegenerationCooldown,
   RoutineSuggestions,
   RoutineTemplate,
   ScheduledAction,
@@ -58,7 +71,22 @@ import type {
   SetScheduledActionEnabled,
   ShareRoutineTemplate,
   StartDraftJobRequest,
+  Suggestion,
+  SuggestionChanged,
+  SuggestionFeed,
+  UnusableKnob,
 } from './generated/schemas';
+
+import {
+  type ROUTINE_LIMIT_ERROR,
+  routineLimitErrorResponseHandler,
+} from './routine-limit';
+
+/** How `POST /suggestions/regenerate` answered. */
+export type RegenerateAnswer =
+  | { kind: 'started' }
+  | { kind: 'running' }
+  | { kind: 'cooldown'; availableAt: string };
 
 const scheduledActionHost: string = SERVER_HOSTS['scheduled-action'];
 
@@ -133,33 +161,39 @@ export const scheduledActionClient = {
     body: ActionConfiguration,
     options: { suggestionId?: string } = {}
   ) =>
-    scheduledActionFetch<ScheduledAction>(
+    fetchWithToken<ScheduledAction, typeof ROUTINE_LIMIT_ERROR>(
       options.suggestionId
-        ? `/scheduled-actions?${new URLSearchParams({ suggestion_id: options.suggestionId })}`
-        : '/scheduled-actions',
-      { method: 'POST', body: JSON.stringify(body) }
+        ? `${scheduledActionHost}/scheduled-actions?${new URLSearchParams({ suggestion_id: options.suggestionId })}`
+        : `${scheduledActionHost}/scheduled-actions`,
+      {
+        method: 'POST',
+        body: JSON.stringify(body),
+        errorResponseHandler: routineLimitErrorResponseHandler,
+      }
     ),
 
   updateSchedule: async (args: {
     scheduleId: string;
     body: ActionConfigurationUpdate;
   }) =>
-    scheduledActionFetch<ScheduledAction>(
-      `/scheduled-actions/${args.scheduleId}`,
+    fetchWithToken<ScheduledAction, typeof ROUTINE_LIMIT_ERROR>(
+      `${scheduledActionHost}/scheduled-actions/${args.scheduleId}`,
       {
         method: 'PUT',
         body: JSON.stringify(args.body),
+        errorResponseHandler: routineLimitErrorResponseHandler,
       }
     ),
 
   setEnabled: async (args: { scheduleId: string; enabled: boolean }) =>
-    scheduledActionFetch<ScheduledAction>(
-      `/scheduled-actions/${args.scheduleId}/enabled`,
+    fetchWithToken<ScheduledAction, typeof ROUTINE_LIMIT_ERROR>(
+      `${scheduledActionHost}/scheduled-actions/${args.scheduleId}/enabled`,
       {
         method: 'PUT',
         body: JSON.stringify({
           enabled: args.enabled,
         } satisfies SetScheduledActionEnabled),
+        errorResponseHandler: routineLimitErrorResponseHandler,
       }
     ),
 
@@ -176,6 +210,12 @@ export const scheduledActionClient = {
       `${scheduledActionHost}/scheduled-actions/${args.scheduleId}/execute`,
       { method: 'POST', errorResponseHandler: aiUsageErrorResponseHandler }
     ),
+
+  /** Stop the run in progress; with none running, nothing changes. */
+  stopRun: async (args: { scheduleId: string }) =>
+    scheduledActionFetch(`/scheduled-actions/${args.scheduleId}/stop`, {
+      method: 'POST',
+    }),
 
   listHistory: async (args: { scheduleId: string }) =>
     scheduledActionFetch<ExecutionRecordResponse[]>(
@@ -253,6 +293,13 @@ export const scheduledActionClient = {
       { method: 'GET' }
     ),
 
+  /** The routine's entity knobs whose item its owner can't use now. */
+  listUnusableItems: async (args: { scheduleId: string }) =>
+    scheduledActionFetch<UnusableKnob[]>(
+      `/scheduled-actions/${args.scheduleId}/unusable-items`,
+      { method: 'GET' }
+    ),
+
   getTemplate: (scheduleId: string) =>
     scheduledActionFetch<RoutineTemplate>(
       `/scheduled-actions/${scheduleId}/template`,
@@ -271,8 +318,116 @@ export const scheduledActionClient = {
     }),
 
   activateTemplate: (args: { templateId: string; body: ActionConfiguration }) =>
-    scheduledActionFetch<ScheduledAction>(
-      `/scheduled-actions/${args.templateId}/template/activate`,
-      { method: 'POST', body: JSON.stringify(args.body) }
+    fetchWithToken<ScheduledAction, typeof ROUTINE_LIMIT_ERROR>(
+      `${scheduledActionHost}/scheduled-actions/${args.templateId}/template/activate`,
+      {
+        method: 'POST',
+        body: JSON.stringify(args.body),
+        errorResponseHandler: routineLimitErrorResponseHandler,
+      }
     ),
+
+  /**
+   * The caller's feed of suggestions. `timezone` is the IANA zone they are
+   * in. With `limit`, only that many open ones, best first, and no done ones.
+   */
+  listSuggestions: (args: { timezone: string; limit?: number }) =>
+    scheduledActionFetch<SuggestionFeed>(getListSuggestionsUrl(args), {
+      method: 'GET',
+    }),
+
+  /** Take an suggestion up; a background prompt suggestion starts running. */
+  /**
+   * `changed` is the suggestion as it is now, when it was rewritten since the caller
+   * read it: nothing was taken up.
+   */
+  acceptSuggestion: async (args: {
+    suggestionId: string;
+    body: AcceptSuggestionRequest;
+  }): Promise<
+    Result<{ changed?: Suggestion }, ResultError<FetchWithTokenErrorCode>[]>
+  > => {
+    let changed: SuggestionChanged | undefined;
+    const result = await fetchWithToken<{}>(
+      `${scheduledActionHost}${getAcceptSuggestionUrl(args.suggestionId)}`,
+      {
+        method: 'POST',
+        body: JSON.stringify(args.body),
+        errorResponseHandler: async (response) => {
+          if (response.status === 409) {
+            changed = await response.clone().json();
+          }
+
+          return statusError(response.status);
+        },
+      }
+    );
+    if (changed) return ok({ changed: changed.suggestion });
+
+    return result.map(() => ({}));
+  },
+
+  /** Whether a generation is running, and when a refresh may be asked for. */
+  suggestionGeneration: () =>
+    scheduledActionFetch<GenerationOverview>(getGetSuggestionGenerationUrl(), {
+      method: 'GET',
+    }),
+
+  /**
+   * Ask for a fresh run of suggestions. `running` and `cooldown` are the two
+   * refusals: one is under way, or one was asked for within the hour.
+   */
+  regenerateSuggestions: async (args: {
+    timezone: string;
+  }): Promise<
+    Result<RegenerateAnswer, ResultError<FetchWithTokenErrorCode>[]>
+  > => {
+    let refusal: RegenerateAnswer | undefined;
+    const result = await fetchWithToken<{}>(
+      `${scheduledActionHost}${getRegenerateSuggestionsUrl(args)}`,
+      {
+        method: 'POST',
+        errorResponseHandler: async (response) => {
+          if (response.status === 409) refusal = { kind: 'running' };
+          if (response.status === 429) {
+            const body: RegenerationCooldown = await response.clone().json();
+            refusal = { kind: 'cooldown', availableAt: body.availableAt };
+          }
+
+          return statusError(response.status);
+        },
+      }
+    );
+    if (refusal) return ok(refusal);
+
+    return result.map(() => ({ kind: 'started' }));
+  },
+
+  /** Turn a suggestion down; one whose run is under way has it stopped. */
+  dismissSuggestion: (args: { suggestionId: string }) =>
+    scheduledActionFetch(getDismissSuggestionUrl(args.suggestionId), {
+      method: 'POST',
+    }),
+
+  /** Take back the caller's own dismissal, within a few minutes of it. */
+  restoreSuggestion: (args: { suggestionId: string }) =>
+    scheduledActionFetch(getRestoreSuggestionUrl(args.suggestionId), {
+      method: 'POST',
+    }),
+
+  /** Stop a suggestion's run and keep the suggestion: it is open again once the run stops. */
+  stopSuggestionRun: (args: { suggestionId: string }) =>
+    scheduledActionFetch(getStopSuggestionRunUrl(args.suggestionId), {
+      method: 'POST',
+    }),
+
+  /**
+   * The caller looked at their feed: what is proposed after this is new.
+   * `keepalive` lets the call outlive a page that is closing.
+   */
+  recordSuggestionsViewed: (args: { keepalive?: boolean }) =>
+    scheduledActionFetch(getRecordSuggestionsViewedUrl(), {
+      method: 'POST',
+      keepalive: args.keepalive,
+    }),
 };

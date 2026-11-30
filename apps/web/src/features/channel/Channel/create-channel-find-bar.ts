@@ -12,10 +12,7 @@ import {
 import { queryClient } from '@queries/client';
 import { threadRepliesQueryOptions } from '@queries/messages/thread-replies';
 import { messageTimelineQueryOptions } from '@queries/messages/timeline';
-import {
-  useSearchChannelQuery,
-  validateSearchServiceText,
-} from '@queries/soup/search';
+import { useSearchChannelQuery } from '@queries/soup/search';
 import { ChannelSortTimestamp } from '@service-search/generated/models';
 import {
   type Accessor,
@@ -24,6 +21,7 @@ import {
   createSelector,
 } from 'solid-js';
 import type { SearchHighlightTermsLookup } from '../Message/context';
+import { readChannelFindQuery } from './channel-find-query';
 
 const FIND_BAR_PAGE_SIZE = 50;
 const FIND_BAR_PREFETCH_THRESHOLD = 10;
@@ -32,6 +30,8 @@ const FIND_BAR_MESSAGES_PREFETCH_LOOKAHEAD = 2;
 
 type CreateChannelFindBarOptions = {
   channelId: Accessor<string>;
+  /** Who `from:me` names. */
+  viewerId: Accessor<string | undefined>;
   goToMessage: (messageId: string, replyId?: string) => void;
   clearSelection: () => void;
   isMessageLoaded: (messageId: string) => boolean;
@@ -54,29 +54,35 @@ export function createChannelFindBar(
       // Channel-only search with thread sort so results paginate monotonically
       // through the channel's thread list (replies cluster with their parent
       // thread instead of jumping around when sorted strictly by message_id).
+      const findQuery = createMemo(() =>
+        readChannelFindQuery(submittedQuery(), options.viewerId())
+      );
       const searchQuery = useSearchChannelQuery(
         () => {
-          const query = submittedQuery();
+          const read = findQuery();
+          const words = read.kind === 'search' ? read.words : '';
+          const senderIds = read.kind === 'search' ? read.senderIds : [];
           // Exact (phrase) match once more than one word is typed so the query
           // matches the literal phrase; partial (prefix) match for a single
           // word so it still behaves like find-as-you-type.
-          const isMultiWord = query.trim().split(/\s+/).length > 1;
+          const isMultiWord = words.trim().split(/\s+/).length > 1;
           return {
             params: { page_size: FIND_BAR_PAGE_SIZE },
             body: {
               match_type: isMultiWord ? 'exact' : 'partial',
-              query,
+              query: words,
               search_on: 'content',
               channel_ids: [options.channelId()],
+              ...(senderIds.length > 0 ? { sender_ids: senderIds } : {}),
               sort: ChannelSortTimestamp.thread,
             },
           };
         },
-        () => ({ enabled: isOpen() && submittedQuery().length > 0 })
+        () => ({ enabled: isOpen() && findQuery().kind === 'search' })
       );
 
       const results = createMemo<WithSearch<ChannelMessageEntity>[]>(() => {
-        if (!submittedQuery()) return [];
+        if (findQuery().kind === 'nothing') return [];
         if (searchQuery.isPlaceholderData) return [];
         if (!searchQuery.isSuccess) return [];
         const data = searchQuery.data;
@@ -106,7 +112,7 @@ export function createChannelFindBar(
       });
 
       const totalCount = createMemo<number | undefined>(() => {
-        if (!submittedQuery()) return undefined;
+        if (findQuery().kind === 'nothing') return undefined;
         if (searchQuery.isPlaceholderData) return undefined;
         if (!searchQuery.isSuccess) return undefined;
         return searchQuery.data?.totalCount;
@@ -190,7 +196,6 @@ export function createChannelFindBar(
         results,
         totalCount,
         isFetching: () => searchQuery.isFetching,
-        validateText: validateSearchServiceText,
         // Only wrap past the most recent result once every page is loaded —
         // otherwise wrapping would jump to a "last" result that isn't truly
         // the global oldest hit.

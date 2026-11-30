@@ -93,6 +93,7 @@ pub(super) async fn guests(pool: &PgPool) -> Guests {
             name: "Offsite".into(),
             owner_id: viewer().user_id,
             acting_bot: None,
+            first_table: None,
         })
         .await
         .unwrap();
@@ -466,6 +467,7 @@ async fn a_refused_op_leaves_nothing_of_its_batch_behind(pool: PgPool) {
             name: "Elsewhere".into(),
             owner_id: viewer().user_id,
             acting_bot: None,
+            first_table: None,
         })
         .await
         .unwrap();
@@ -946,6 +948,8 @@ async fn a_shared_property_is_editable_by_its_owner_alone(pool: PgPool) {
             vec![],
         )
         .await
+        .unwrap()
+        .into_created()
         .unwrap();
     let theirs = properties
         .create_property_definition(
@@ -957,6 +961,8 @@ async fn a_shared_property_is_editable_by_its_owner_alone(pool: PgPool) {
             vec![],
         )
         .await
+        .unwrap()
+        .into_created()
         .unwrap();
 
     let editable = PgDefinitionStore::new(pool.clone(), properties)

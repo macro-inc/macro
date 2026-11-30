@@ -10,8 +10,8 @@ use agent_harness::inbound::app_connections::{self, AppConnectedRequest};
 use agent_harness::inbound::capability_discovery;
 use agent_harness::inbound::mode_choice::{self, AgentModeChoiceRequest, AgentModeChoiceResponse};
 use agent_harness::inbound::model_load::{
-    self, AgentModelDto, AgentModelsStatusDto, LoadAgentModelsRequest, LoadAgentModelsResponse,
-    ModelHarnessDto,
+    self, AgentModelDto, AgentModelsStatusDto, CredentialRejectedResponse, LoadAgentModelsRequest,
+    LoadAgentModelsResponse, ModelHarnessDto,
 };
 use agent_harness::inbound::repositories::{
     self, AgentRepositoriesResponse, AgentRepositoryBranchesResponse, AgentRepositoryDto,
@@ -140,6 +140,7 @@ impl Modify for SecurityAddon {
         crate::computers::claude::claude_sign_in_complete_handler,
         crate::computers::claude::claude_sign_out_handler,
         crate::computers::claude::claude_mode_handler,
+        crate::computers::screen::ticket_handler,
     ),
     components(schemas(
         team_agents::domain::voice::Voice,
@@ -196,6 +197,7 @@ impl Modify for SecurityAddon {
         WorkRegistrationResponse,
         LoadAgentModelsRequest,
         LoadAgentModelsResponse,
+        CredentialRejectedResponse,
         AgentModelDto,
         AgentModelsStatusDto,
         ModelHarnessDto,
@@ -220,10 +222,14 @@ impl Modify for SecurityAddon {
         ToolApprovalAnswerDto,
         ToolApprovalStatusDto,
         crate::computers::claude::ClaudeSignInStarted,
+        crate::computers::claude::ClaudeSignInError,
+        crate::computers::claude::SignInRecoveryCode,
         crate::computers::claude::ClaudeSignInComplete,
         crate::computers::claude::ClaudeSignedIn,
         crate::computers::claude::ClaudeModeResponse,
         crate::computers::claude::ClaudeAccountStatus,
+        crate::computers::screen::ScreenTicketRequest,
+        crate::computers::screen::ScreenTicket,
     )),
     tags(
         (name = "agent-sessions", description = "Agent sessions"),

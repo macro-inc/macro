@@ -1,7 +1,7 @@
 import { whenSplitManagerReady } from '@app/signal/splitLayout';
 import { registerPushRegistrationLifecycle } from '@core/auth/push-registration-lifecycle';
 import { ENABLE_CALLKIT } from '@core/constant/featureFlags';
-import { useChannelsContext } from '@core/context/channels';
+import { loadedChannel, useChannelDirectory } from '@core/context/channels';
 import { isPlatform } from '@core/util/platform';
 import { useUserNames } from '@queries/auth';
 import { invalidateActiveCallQueries } from '@queries/call/call';
@@ -237,7 +237,8 @@ const DUPLICATE_ANSWERED_CALL_WINDOW_MS = 2_000;
 
 async function joinChannelCallWhenReady(
   channelId: string,
-  nativeMedia = false
+  nativeMedia = false,
+  callId?: string
 ): Promise<void> {
   console.info('[callkit] waiting for split manager before joining', {
     channelId,
@@ -268,7 +269,7 @@ async function joinChannelCallWhenReady(
     });
     return openChannelCallTab(channelId);
   }
-  return joinChannelCall(channelId);
+  return joinChannelCall(channelId, { kind: 'join', callId });
 }
 
 /**
@@ -410,7 +411,7 @@ export function useCallKitSetup() {
       });
       markNativeCallActivity();
       nativeCall.setBootstrapChannelId(channelId);
-      joinChannelCallWhenReady(channelId, nativeMedia).catch((err) =>
+      joinChannelCallWhenReady(channelId, nativeMedia, callId).catch((err) =>
         console.error('[callkit] joinChannelCallWhenReady failed', err)
       );
     };
@@ -666,13 +667,13 @@ export async function syncNativeCallStateAfterLeave(
 
 function useCallKitNativeMetadataSync() {
   const nativeCall = useNativeCallState();
-  const channelsCtx = useChannelsContext();
+  const directory = useChannelDirectory();
 
   const channelMetadata = createMemo((): NativeCallChannelMetadata | null => {
     const channelId = nativeCall.activeChannelId();
     if (!channelId) return null;
 
-    const listedChannel = channelsCtx.channelsById()[channelId];
+    const listedChannel = loadedChannel(directory.lookup(channelId));
     if (listedChannel) {
       return {
         channelId,

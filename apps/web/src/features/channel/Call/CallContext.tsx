@@ -1,5 +1,5 @@
 import { analytics } from '@app/lib/analytics';
-import { useChannelsContext } from '@core/context/channels';
+import { loadedChannel, useChannelDirectory } from '@core/context/channels';
 import { useUserId } from '@core/context/user';
 import {
   type BackgroundEffect,
@@ -14,6 +14,7 @@ import {
   fetchActiveCall,
   invalidateActiveCallQueries,
   requestCallToken,
+  requestStartCallToken,
   useLeaveCallMutation,
 } from '@queries/call/call';
 import { makePersisted } from '@solid-primitives/storage';
@@ -65,6 +66,7 @@ import {
   useMaybeNativeCallState,
 } from './native-call-state';
 import { createCallMediaPermissions } from './primitives/call-media-permissions';
+import { createCallPin } from './primitives/create-call-pin';
 import { ScreenShareError } from './screen-share-error';
 import {
   isNativeCallEnabled,
@@ -412,6 +414,8 @@ export type CallState = {
   activeChannelId: () => string | null;
   /** Call ID of the active call (from CallTokenResponse) */
   activeCallId: () => string | null;
+  /** Call-owned focus shared by the stage and mini-player. */
+  pin: ReturnType<typeof createCallPin<RemoteParticipant>>;
   /** Remote participants in the call */
   remoteParticipants: () => Map<string, RemoteParticipant>;
   /** Incremented when track subscription/mute state changes */
@@ -509,7 +513,7 @@ export function useCallContextOptional(): CallState | undefined {
  * and all readonly call state. Returns reactive state + mutation actions.
  */
 function createCallState() {
-  const channels = useChannelsContext();
+  const channelDirectory = useChannelDirectory();
   const userId = useUserId();
   const leaveMutation = useLeaveCallMutation();
   const nativeCall = useMaybeNativeCallState();
@@ -1752,10 +1756,12 @@ function createCallState() {
     shouldRequestToken: callSession.shouldRequestToken,
     prepareToken: prepareNativeCallJoin,
     requestToken: requestCallToken,
+    startCall: requestStartCallToken,
     connect: (token, source) =>
       callSession.connectWithToken(token, {
         channelTitle: token.channelId
-          ? (channels.channelsById()[token.channelId]?.name ?? null)
+          ? (loadedChannel(channelDirectory.lookup(token.channelId))?.name ??
+            null)
           : null,
         recovery: source === 'auto_rejoin' || source === 'restore',
       }),
@@ -1883,6 +1889,26 @@ function createCallState() {
     isInCall: currentIsInCall,
     activeChannelId: currentActiveChannelId,
     activeCallId: currentActiveCallId,
+    pin: createCallPin({
+      callId: currentActiveCallId,
+      participants: () =>
+        Array.from(store.remoteParticipants.values()).filter((p) => !p.isAgent),
+      screens: () => {
+        store.trackVersion;
+        return Array.from(store.remoteParticipants.values()).filter((p) => {
+          if (p.isAgent) return false;
+          const publication = p.getTrackPublication(
+            LK_TRACK_SOURCE.ScreenShare
+          );
+          return (
+            !!publication?.track &&
+            publication.isSubscribed &&
+            !publication.isMuted
+          );
+        });
+      },
+      screenSharing: () => store.isScreenSharing,
+    }),
     remoteParticipants: () => store.remoteParticipants,
     trackVersion: () => store.trackVersion,
     isLocalSpeaking: () => {

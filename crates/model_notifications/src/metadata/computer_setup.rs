@@ -1,4 +1,5 @@
-//! Notification sent to a Macro computer's buyer when its first setup ends.
+//! Notification sent to a Macro computer's buyer when its first setup ends;
+//! for an agent teammate's computer, that is the agent's inviter.
 use super::*;
 
 /// How a computer's first setup ended.
@@ -12,7 +13,23 @@ pub enum ComputerSetupOutcome {
         /// Why, in the words the computer's status shows.
         #[serde(rename = "failureReason")]
         failure_reason: String,
+        /// Setup gave up a second time, so the computer was released and its
+        /// purchase refunded (and an agent teammate taken back): there is
+        /// nothing to retry.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        released: bool,
     },
+}
+
+/// The agent teammate a computer was bought for, so its inviter hears about
+/// the agent rather than the machine.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ComputerSetupAgent {
+    /// The agent's Macro user id, to open a DM with it.
+    pub user_id: String,
+    /// The agent's name.
+    pub name: String,
 }
 
 /// A team's Macro computer finished first-time setup, or could not be set
@@ -26,6 +43,9 @@ pub struct ComputerSetupMetadata {
     pub harness_id: Option<Uuid>,
     /// The computer's name when the notice was sent.
     pub computer_name: String,
+    /// The agent teammate the computer runs; absent for a plain computer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<ComputerSetupAgent>,
     /// Ready, or why setup failed.
     pub outcome: ComputerSetupOutcome,
 }
@@ -36,6 +56,14 @@ impl Notification for ComputerSetupMetadata {
 
 impl NotificationTitle for ComputerSetupMetadata {
     fn format_title(&self, _sender_id: Option<MacroUserIdStr<'_>>) -> Result<String, Report> {
+        if let Some(agent) = &self.agent {
+            return Ok(match &self.outcome {
+                ComputerSetupOutcome::Ready => format!("{} is ready", agent.name),
+                ComputerSetupOutcome::Failed { .. } => {
+                    format!("{} couldn't be set up", agent.name)
+                }
+            });
+        }
         Ok(match &self.outcome {
             ComputerSetupOutcome::Ready => {
                 "Your computer is ready: connect your AI and finish setup".to_owned()
@@ -47,14 +75,38 @@ impl NotificationTitle for ComputerSetupMetadata {
     }
 
     fn format_body(&self, _sender_id: Option<MacroUserIdStr<'_>>) -> Result<String, Report> {
+        if let Some(agent) = &self.agent {
+            return Ok(match &self.outcome {
+                ComputerSetupOutcome::Ready => format!("Message {} to get started.", agent.name),
+                ComputerSetupOutcome::Failed {
+                    failure_reason,
+                    released: true,
+                } => format!(
+                    "{failure_reason} We refunded its computer and removed {}; you can add the agent again.",
+                    agent.name
+                ),
+                ComputerSetupOutcome::Failed {
+                    failure_reason,
+                    released: false,
+                } => format!(
+                    "{failure_reason} Retry from {}'s row in Members.",
+                    agent.name
+                ),
+            });
+        }
         Ok(match &self.outcome {
             ComputerSetupOutcome::Ready => format!(
                 "{} is up. Bring your AI, then create an agent on it.",
                 self.computer_name
             ),
-            ComputerSetupOutcome::Failed { failure_reason } => {
-                format!("{failure_reason} Retry from the setup flow.")
-            }
+            ComputerSetupOutcome::Failed {
+                failure_reason,
+                released: true,
+            } => format!("{failure_reason} We released it and refunded the purchase."),
+            ComputerSetupOutcome::Failed {
+                failure_reason,
+                released: false,
+            } => format!("{failure_reason} Retry from the setup flow."),
         })
     }
 }

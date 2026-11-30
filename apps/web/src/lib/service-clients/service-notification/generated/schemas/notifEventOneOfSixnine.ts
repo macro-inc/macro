@@ -4,16 +4,15 @@
  * notification_service
  * OpenAPI spec version: 0.1.0
  */
-import type { AgentSignInExpiryMetadata } from './agentSignInExpiryMetadata';
+
 import type { NotifEventOneOfSixnineTag } from './notifEventOneOfSixnineTag';
+import type { PasswordAccessRequestedMetadata } from './passwordAccessRequestedMetadata';
 
 /**
- * An agent's sign-in on one of the team's Macro computers is about
-to expire, expired, or was rejected.
+ * An agent asked for access to a vault item the user manages.
  */
 export type NotifEventOneOfSixnine = {
-  /** An agent's sign-in on one of the team's Macro computers is about
-to expire, expired, or was rejected. */
-  content: AgentSignInExpiryMetadata;
+  /** An agent asked for access to a vault item the user manages. */
+  content: PasswordAccessRequestedMetadata;
   tag: NotifEventOneOfSixnineTag;
 };

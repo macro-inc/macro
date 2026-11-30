@@ -239,6 +239,7 @@ impl<Directory: CodingAgentDirectory, Sessions: RoutineSessions, Updates: Coding
                 .sessions
                 .prepare(PrepareRoutineSession {
                     billing: Default::default(),
+                    instructions: None,
                     selection: ValidateRoutineSession {
                         owner: command.user_id.clone(),
                         bot_id,
@@ -271,6 +272,7 @@ impl<Directory: CodingAgentDirectory, Sessions: RoutineSessions, Updates: Coding
                     // Dispatch moves onto the trigger topic separately, and
                     // takes its context from there.
                     context: None,
+                    withhold_content: false,
                 })
                 .await
                 .map_err(failed)?;

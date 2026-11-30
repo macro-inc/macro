@@ -40,7 +40,9 @@ pub mod local_env;
 pub mod localstack;
 pub mod mailpit;
 pub mod microsoft_emulator;
+pub mod model_emulator;
 pub mod opensearch;
+pub mod passwords_vault;
 pub mod portmap;
 pub mod proxy;
 pub mod resources;
@@ -285,7 +287,7 @@ pub(crate) fn bring_up(
     }
     let frontend_lane = (!stage.is_dry_run() && (plan.static_bundle || plan.vite)).then(|| {
         let instance = instance.clone();
-        let stage = stage.background();
+        let stage = stage.background(telemetry::FRONTEND_LANE);
         let static_bundle = plan.static_bundle;
         std::thread::spawn(move || {
             if static_bundle {
@@ -528,6 +530,9 @@ pub(crate) fn bring_up(
     }
     if let Some(handle) = frontend_lane {
         join_frontend("Preparing frontend dependencies (background)", handle)?;
+    }
+    if mode.spec().runs_local_infra && !stage.is_dry_run() {
+        passwords_vault::provision_teams(stage, instance)?;
     }
 
     if !stage.is_dry_run() {
@@ -1172,7 +1177,7 @@ fn bring_up_infra(
             fa.arg(microsoft_emulator::SERVICE);
         }
         fa.arg("fusionauth");
-        let stage = stage.background();
+        let stage = stage.background(telemetry::FUSIONAUTH_LANE);
         std::thread::spawn(move || stage.run("Starting FusionAuth", &mut fa))
     });
     // LocalStack is ready within seconds, long before OpenSearch: poll its API
@@ -1183,7 +1188,7 @@ fn bring_up_infra(
     let (infra_done, infra_done_rx) = std::sync::mpsc::channel::<()>();
     let localstack_lane = {
         let instance = instance.clone();
-        let stage = stage.background();
+        let stage = stage.background(telemetry::LOCALSTACK_LANE);
         std::thread::spawn(move || {
             let health = format!(
                 "http://localhost:{}/_localstack/health",
@@ -1869,11 +1874,7 @@ pub fn runtime_image_only(force: bool) -> Result<()> {
 /// `cargo x gen-compose`.
 pub fn gen_compose_only(args: &cli::ComposeArgs) -> Result<()> {
     let instance = Instance::resolve(args.instance.instance.as_deref(), args.instance.port_base)?;
-    let computers = computers::Computers::new(
-        Mode::Local,
-        args.computers.fleet(computers::Fleet::Docker),
-        &instance,
-    );
+    let computers = computers::Computers::new(Mode::Local, args.computers.fleet(), &instance);
     let target = arch::detect()?;
     let binaries = build::BinariesDir::TargetDir(workspace_root().join(target.debug_dir()));
     // No env is resolved here, so the sidecars are those of a stack without

@@ -10,8 +10,8 @@ import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { useHasPaidAccess } from '@core/auth/license';
 import { defaultModelForPlan } from '@core/component/AI/constant';
 import {
-  enableRoutineCodeSteps,
   enableRoutineSuggestions,
+  enableSuggestions,
 } from '@core/constant/featureFlags';
 import { SERVER_HOSTS } from '@core/constant/servers';
 import { useUserId } from '@core/context/user';
@@ -51,24 +51,38 @@ type DraftedSuggestion = Extract<RoutineSuggestion, { kind: 'routine' }>;
 export function useRoutineSuggestionsEnabled(): () => boolean {
   const userId = useUserId();
   const suggestions = useFeatureFlag(enableRoutineSuggestions);
-  // Suggestions are built on code-step routines and ship with them.
-  const codeSteps = useFeatureFlag(enableRoutineCodeSteps);
-  return () =>
-    userId() !== undefined && suggestions().enabled && codeSteps().enabled;
+  return () => userId() !== undefined && suggestions().enabled;
+}
+
+/**
+ * Suggestions of either kind are on for this person, so connecting an inbox
+ * starts their onboarding generation, whether or not the flow has a routines
+ * step.
+ */
+export function useSuggestionGenerationEnabled(): () => boolean {
+  const routines = useRoutineSuggestionsEnabled();
+  const userId = useUserId();
+  const suggestions = useFeatureFlag(enableSuggestions);
+
+  return () => routines() || (userId() !== undefined && suggestions().enabled);
 }
 
 /**
  * Starts the person's onboarding generation (their suggestions and routine
  * suggestions, as each is on for them); later calls change nothing on the
- * server. The suggestions read right after seed the step's list.
+ * server.
  */
-export async function generateRoutineSuggestions(timezone: string) {
+export async function startSuggestionGeneration(timezone: string) {
   await throwOnErr(() =>
     fetchWithToken<GenerationStarted>(
       `${SCHEDULED_ACTION_HOST}${getStartSuggestionGenerationUrl({ timezone })}`,
       { method: 'POST' }
     )
   );
+}
+
+/** The routine suggestions as they stand, to seed the routines step's list. */
+export async function seedRoutineSuggestions() {
   const answer = await fetchSuggestions();
   queryClient.setQueryData(onboardingRoutineKeys.suggestions.queryKey, answer);
   return answer;
@@ -137,7 +151,6 @@ export function createAppRoutinesStep(): RoutinesStepSource {
   const enabled = useRoutineSuggestionsEnabled();
   const query = useQuery(() => routineSuggestionsQueryOptions(enabled()));
   const catalog = useRoutineCatalog();
-  const codeSteps = useFeatureFlag(enableRoutineCodeSteps);
   const hasPaidAccess = useHasPaidAccess();
   const ensureTagSet = useEnsureTagSetMutation();
   const entryFor = (key: string) =>
@@ -155,7 +168,7 @@ export function createAppRoutinesStep(): RoutinesStepSource {
         { ...createEmptyDraft(model), triggers: [], steps: [], enabled: true },
         {
           target: { kind: 'model', model },
-          codeSteps: codeSteps().enabled,
+          codeSteps: true,
         }
       ),
     };

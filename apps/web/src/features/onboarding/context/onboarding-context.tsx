@@ -1,6 +1,7 @@
 import type { PaidPlanTier } from '@app/features/paywall/plans';
 import type { AppEvents } from '@app/lib/analytics/app-events';
 import type { AiPlanCatalog } from '@service-auth/ai-billing-types';
+import type { BillingInterval } from '@service-auth/generated/schemas/billingInterval';
 import type { GtmInviteOffer } from '@service-auth/generated/schemas/gtmInviteOffer';
 import type {
   RoutineSuggestion,
@@ -69,8 +70,7 @@ export type ToolConnectionState =
   | 'error'
   | 'available'
   | 'disabled'
-  | 'connected'
-  | 'account-linked';
+  | 'connected';
 export type ConnectedToolsSource = {
   connected: Accessor<ReadonlySet<string>>;
   state(slug: string): ToolConnectionState;
@@ -174,7 +174,11 @@ export type OnboardingContext = {
     retry(): void;
   };
   /** The hosted checkout URL; rejects with a message fit to show. */
-  startCheckout(tier: PaidPlanTier, terms: CheckoutTerms): Promise<string>;
+  startCheckout(
+    tier: PaidPlanTier,
+    terms: CheckoutTerms,
+    interval: BillingInterval
+  ): Promise<string>;
   /**
    * Marks onboarding and the tutorial done and confirms the server agrees.
    * `skipped` records that the user left without going through the steps.
@@ -183,10 +187,15 @@ export type OnboardingContext = {
   /** Routine suggestions are on: the flow ends with the routines step. */
   routineSuggestionsEnabled: Accessor<boolean>;
   /**
-   * Starts AI suggesting routines from the inbox just connected, in this
-   * browser's time zone. The server runs it once per person.
+   * Suggestions of either kind are on (the person's suggestions, or routine
+   * suggestions): connecting an inbox starts their first generation.
    */
-  generateRoutineSuggestions(): void;
+  suggestionGenerationEnabled: Accessor<boolean>;
+  /**
+   * Starts the person's first generation from the inbox just connected, in
+   * this browser's time zone. The server runs it once per person.
+   */
+  startSuggestionGeneration(): void;
   createRoutinesStep(): RoutinesStepSource;
   /** Finishes a tutorial flag left behind by a completed onboarding record. */
   repairTutorial(): Promise<void>;

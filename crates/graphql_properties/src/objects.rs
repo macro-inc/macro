@@ -1,10 +1,10 @@
-use async_graphql::{Context, Enum, ID, Object, SimpleObject, Union, dataloader::DataLoader};
+use async_graphql::{Context, Enum, ID, Object, SimpleObject, Union};
 use graphql_common::GraphqlPropertyEntityType;
 use models_properties::service::{
     entity_property_with_definition::EntityPropertyWithDefinition, property_value::PropertyValue,
 };
 
-use crate::loaders::{EntityPropertiesLoader, EntityPropertyReader};
+use crate::loaders::{EntityPropertiesDataLoader, EntityPropertyReader};
 
 /// A property definition's supported value type.
 #[derive(Enum, Clone, Copy, PartialEq, Eq)]
@@ -57,7 +57,7 @@ pub async fn load_entity_properties<R>(
 where
     R: EntityPropertyReader,
 {
-    let loader = ctx.data::<DataLoader<EntityPropertiesLoader<R>>>()?;
+    let loader = ctx.data::<EntityPropertiesDataLoader<R>>()?;
     let properties = loader
         .load_one(model_entity::OwnedEntity::from(entity))
         .await
@@ -170,11 +170,15 @@ pub struct GraphqlStringPropertyValue {
     value: String,
 }
 
-/// A date-time property value.
+/// A date property value.
 #[derive(SimpleObject)]
 pub struct GraphqlDatePropertyValue {
-    /// The stored date-time formatted as RFC 3339.
+    /// The stored instant formatted as RFC 3339.
     value: String,
+    /// Whether its time of day was set. Without one the value stands for a
+    /// whole day, shown as the day its instant falls on in the viewer's time
+    /// zone.
+    has_time: bool,
 }
 
 /// A date-range property value.
@@ -219,7 +223,8 @@ impl GraphqlPropertyValue {
                 value: value.clone(),
             }),
             PropertyValue::Date(value) => Self::Date(GraphqlDatePropertyValue {
-                value: value.to_rfc3339(),
+                value: value.at().to_rfc3339(),
+                has_time: value.has_time(),
             }),
             PropertyValue::DateRange(range) => Self::DateRange(GraphqlDateRangePropertyValue {
                 start: range.start().to_rfc3339(),

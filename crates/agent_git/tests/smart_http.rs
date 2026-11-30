@@ -6,13 +6,13 @@ use std::process::Output;
 use std::sync::Arc;
 
 use agent_git::client::AgentGitClient;
-use agent_git::domain::models::RepoLimits;
+use agent_git::domain::models::{GitProcessLimits, RepoLimits};
 use agent_git::domain::ports::{PushRateLimiter, RepoRepository};
 use agent_git::domain::service::{AgentGitAdapters, AgentGitServiceImpl};
 use agent_git::domain::template::WORKSPACE_TEMPLATE;
 use agent_git::inbound::http::{AgentGitRouterState, agent_git_router};
 use agent_git::outbound::bare_repo_store::BareRepoStore;
-use agent_git::outbound::git_http_backend::GitHttpBackend;
+use agent_git::outbound::git_http_backend::{GIT_REQUEST_DEADLINE, GitHttpBackend};
 use agent_git::outbound::pg_repo_repository::PgRepoRepository;
 use agent_git::outbound::push_rate_limiter::PgPushRateLimiter;
 use agent_git::outbound::repo_directories::RepoDirectories;
@@ -86,6 +86,13 @@ impl feature_flags::FeatureFlags for Rollout {
 
 async fn start_server(pool: PgPool, storage_root: &Path, max_repo_size_bytes: u64) -> String {
     let directories = RepoDirectories::new(storage_root.to_path_buf());
+    let mut creators = agent_credentials::FakeAgentCreators::default();
+    for agent in ["macro|agent-a@example.com", "macro|agent-b@example.com"] {
+        creators.set(
+            MacroUserIdStr::try_from(agent.to_owned()).unwrap(),
+            MacroUserIdStr::try_from("macro|admin@example.com".to_owned()).unwrap(),
+        );
+    }
     let service = AgentGitServiceImpl::new(
         AgentGitAdapters {
             repos: PgRepoRepository::new(pool.clone()),
@@ -94,11 +101,17 @@ async fn start_server(pool: PgPool, storage_root: &Path, max_repo_size_bytes: u6
                 pool.clone(),
             )),
             limiter: PgPushRateLimiter::new(pool.clone(), 30),
-            backend: GitHttpBackend::new(directories, tokio_util::task::TaskTracker::new()),
+            backend: GitHttpBackend::new(
+                directories,
+                tokio_util::task::TaskTracker::new(),
+                GIT_REQUEST_DEADLINE,
+            ),
+            creators,
             flags: Some(Rollout),
         },
         RepoLimits {
             max_repo_size_bytes,
+            git: GitProcessLimits::default(),
         },
         WORKSPACE_TEMPLATE,
     );

@@ -6,9 +6,11 @@ import type {
 import { makeAddTagAction } from '@app/features/next-soup/actions';
 import { createFolderRowDropTarget } from '@app/features/next-soup/actions/folder-drop-zone';
 import type { MarkDoneDelegate } from '@app/features/next-soup/actions/mark-done-delegate';
+import { clearRowPress } from '@components/app/mobile/rowPress';
 import {
   ContextMenuContent,
   ContextMenuTrigger,
+  dismissContextMenu,
 } from '@core/component/ContextMenu';
 import { touchHandler } from '@core/directive/touchHandler';
 import { isMobile } from '@core/mobile/isMobile';
@@ -71,6 +73,15 @@ export const SoupEntityContextMenu: FlowComponent<
 > = (props) => {
   const drawerManager = useSoupEntityActionDrawer();
   const [menuPosition, setMenuPosition] = createSignal<SoupEntityMenuAnchor>();
+  const [open, setOpen] = createSignal(false);
+  let trigger: HTMLElement | undefined;
+  const changeOpen = (value: boolean) => {
+    // A touch long press opens this menu too (tablets); it ends the row's
+    // press, and so does the menu closing.
+    if (trigger) clearRowPress(trigger);
+    setOpen(value);
+    props.onOpenChange?.(value);
+  };
 
   const menuEntities = () =>
     getSoupMenuEntities(props.entity, props.selectedEntities());
@@ -136,10 +147,11 @@ export const SoupEntityContextMenu: FlowComponent<
         </div>
       </Match>
       <Match when={true}>
-        <ContextMenu onOpenChange={props.onOpenChange}>
+        <ContextMenu onOpenChange={changeOpen}>
           <ContextMenuTrigger
             as={props.as}
             ref={(element: HTMLElement) => {
+              trigger = element;
               tagDropTarget?.ref(element);
               folderDropTarget?.ref(element);
             }}
@@ -162,6 +174,9 @@ export const SoupEntityContextMenu: FlowComponent<
                   entities={menuEntities()}
                   list={props.list}
                   viewContext={props.viewContext}
+                  onActionComplete={() => {
+                    if (open()) dismissContextMenu();
+                  }}
                   onSetProject={pickers.openProjectPicker}
                   onEditTags={pickers.openTagPicker()}
                   extraItems={props.extraItems}

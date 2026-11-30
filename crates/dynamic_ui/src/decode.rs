@@ -2,14 +2,15 @@
 //! belongs there, never what the view holds, since it is logged with the
 //! failed call.
 
-use crate::View;
+use crate::chart::chart_problem;
+use crate::{View, Widget};
 use lazy_regex::{regex_captures, regex_is_match};
 use serde_json::Value;
 
 /// The view, or what the renderer would reject in it, with its place in the
 /// view.
 pub fn decode_view(view: &Value) -> Result<View, String> {
-    serde_path_to_error::deserialize(view).map_err(|error| {
+    let decoded: View = serde_path_to_error::deserialize(view).map_err(|error| {
         let place = match error.path().to_string().as_str() {
             "." => "view".to_owned(),
             path => format!("view.{path}"),
@@ -18,7 +19,25 @@ pub fn decode_view(view: &Value) -> Result<View, String> {
             "{place} {}",
             without_content(&error.into_inner().to_string())
         )
-    })
+    })?;
+    widgets_problem(&decoded.widgets, "view.widgets").map_or(Ok(decoded), Err)
+}
+
+/// What the renderer would reject in widgets whose parts each decode: a
+/// chart's labels and series checked against each other.
+fn widgets_problem(widgets: &[Widget], place: &str) -> Option<String> {
+    widgets
+        .iter()
+        .enumerate()
+        .find_map(|(index, widget)| match widget {
+            Widget::Chart { labels, series, .. } => {
+                chart_problem(labels, series).map(|problem| format!("{place}[{index}] {problem}"))
+            }
+            Widget::Container { children, .. } => {
+                widgets_problem(children, &format!("{place}[{index}].children"))
+            }
+            _ => None,
+        })
 }
 
 /// What serde says is wrong, with the value it found left out. Serde quotes
@@ -64,6 +83,7 @@ fn expected_name(expected: &str) -> &str {
     match expected {
         "a sequence" => "an array",
         "u8" | "u16" | "u32" | "u64" | "usize" => "a whole number",
+        "f64" => "a number",
         "a boolean" => "true or false",
         other => other,
     }

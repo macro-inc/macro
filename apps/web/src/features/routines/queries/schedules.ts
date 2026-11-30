@@ -1,5 +1,6 @@
 import { removeAcceptedSuggestion } from '@app/features/routine-suggestions/queries/routine-suggestions';
 import { analytics } from '@app/lib/analytics';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { throwOnErr } from '@core/util/result';
 import { queryClient } from '@queries/client';
 import { type MutationCallbacks, withCallbacks } from '@queries/utils';
@@ -16,6 +17,7 @@ import {
   useMutation,
   useQuery,
 } from '@tanstack/solid-query';
+import { ResultAsync } from 'neverthrow';
 import type { Accessor } from 'solid-js';
 import { scheduledActionKeys } from './keys';
 import { routineTargetKind } from './routine-draft';
@@ -78,7 +80,11 @@ function fetchSchedules() {
   return throwOnErr(async () => await scheduledActionClient.listSchedules());
 }
 
-export function useSchedulesQuery(enabled: Accessor<boolean>) {
+/** Passive navigation observers reuse cached data without refreshing on every drawer open. */
+export function useSchedulesQuery(
+  enabled: Accessor<boolean>,
+  refreshOnMount = true
+) {
   return useQuery(() => ({
     queryKey: scheduledActionKeys.list.queryKey,
     enabled: enabled(),
@@ -86,6 +92,7 @@ export function useSchedulesQuery(enabled: Accessor<boolean>) {
     placeholderData: keepPreviousData,
     reconcile: 'id',
     ...QUERY_REFETCH_BEHAVIOR,
+    refetchOnMount: refreshOnMount ? 'always' : false,
   }));
 }
 
@@ -144,6 +151,38 @@ export function useCodeUpgradesQuery(
   return useQuery(() => codeUpgradesQueryOptions(scheduleId(), enabled()));
 }
 
+// Cached past unmount; closes over the resolved schedule id only.
+function unusableItemsQueryOptions(
+  scheduleId: string | null | undefined,
+  enabled: boolean
+) {
+  return queryOptions({
+    queryKey: scheduledActionKeys.unusableItems({
+      scheduleId: scheduleId ?? '__none__',
+    }).queryKey,
+    enabled: enabled && Boolean(scheduleId),
+    queryFn: async () =>
+      throwOnErr(
+        async () =>
+          await scheduledActionClient.listUnusableItems({
+            scheduleId: scheduleId!,
+          })
+      ),
+    ...QUERY_REFETCH_BEHAVIOR,
+  });
+}
+
+/**
+ * The routine's knobs whose picked item its owner can't use now: deleted,
+ * trashed or out of their reach. Back from another tab, it checks again.
+ */
+export function useUnusableItemsQuery(
+  scheduleId: Accessor<string | null | undefined>,
+  enabled: Accessor<boolean>
+) {
+  return useQuery(() => unusableItemsQueryOptions(scheduleId(), enabled()));
+}
+
 function fetchSubRoutines() {
   return throwOnErr(async () => await scheduledActionClient.listSubRoutines());
 }
@@ -167,6 +206,23 @@ export function useChildrenQuery(
   enabled: Accessor<boolean>
 ) {
   return useQuery(() => childrenQueryOptions(scheduleId(), enabled()));
+}
+
+/**
+ * Read a routine's children now, as a delete would remove them: fresh, and
+ * failing at once, offline too, rather than retrying while the confirmation
+ * is open.
+ */
+export function fetchChildren(scheduleId: string) {
+  return ResultAsync.fromPromise(
+    queryClient.fetchQuery({
+      ...childrenQueryOptions(scheduleId, true),
+      staleTime: 0,
+      retry: false,
+      networkMode: 'always',
+    }),
+    (error) => error
+  );
 }
 
 /** Every active routine another routine's run created. */
@@ -194,6 +250,10 @@ export function invalidateSchedules() {
     }),
     queryClient.invalidateQueries({
       queryKey: scheduledActionKeys.detail._def,
+    }),
+    // A save may have repicked one, or picked one its owner can't use.
+    queryClient.invalidateQueries({
+      queryKey: scheduledActionKeys.unusableItems._def,
     }),
   ]);
 }
@@ -420,6 +480,33 @@ export function useRunScheduleNowMutation(
             trigger: 'manual',
             targetKind: schedule && routineTargetKind(schedule),
           });
+        },
+      },
+      callbacks
+    ),
+  }));
+}
+
+/**
+ * Stop a routine's run in progress. The run ends on the server shortly
+ * after; its end and the released claim arrive through the scheduled-action
+ * websocket sync, like a run's start, so success refetches nothing.
+ */
+export function useStopRoutineRunMutation(
+  callbacks?: MutationCallbacks<void, Error, { scheduleId: string }>
+) {
+  return useMutation(() => ({
+    mutationFn: async ({ scheduleId }: { scheduleId: string }) =>
+      throwOnErr(
+        async () => await scheduledActionClient.stopRun({ scheduleId })
+      ),
+    ...withCallbacks(
+      {
+        // A run stopped before it was announced sends no end over the
+        // websocket; reread the lists so its released claim shows. Not
+        // awaited: the stop is done once the server took it.
+        onSuccess: () => {
+          fireAndForget(invalidateSchedules(), 'routines');
         },
       },
       callbacks

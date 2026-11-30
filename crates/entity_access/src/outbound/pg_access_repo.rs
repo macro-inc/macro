@@ -3,6 +3,9 @@
 pub(crate) mod queries;
 
 pub use queries::agent_session_access::accessible_session_ids;
+pub use queries::email_thread_shares::{
+    SharedEmailThread, project_email_threads, project_shared_email_threads, shared_email_threads,
+};
 pub use queries::{SourceIds, get_team_scope_source_ids, get_user_source_ids};
 
 #[cfg(test)]
@@ -12,7 +15,7 @@ use crate::domain::telemetry::{record_source_ids, span_count};
 use crate::domain::{
     models::{
         AccessError, AccessLevel, AgentSessionParent, BotId, CallChannelInfo, ChannelRoleResult,
-        CrmEntityAccess, EntityType, UserTeamInfo,
+        CrmEntityAccess, EntityAudience, EntityType, UserTeamInfo,
     },
     ports::AccessRepository,
 };
@@ -20,8 +23,13 @@ use bot_id::BotIdStr;
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId, user_id::MacroUserIdStr};
 use sqlx::PgPool;
+use std::collections::HashMap;
 use std::sync::Arc;
 use uuid::Uuid;
+
+/// Most documents one batched access statement checks. A project's tasks are
+/// checked together; this bounds the work and the id arrays of each statement.
+const DOCUMENTS_PER_ACCESS_STATEMENT: usize = 1_000;
 
 /// PostgreSQL-backed implementation of [`AccessRepository`].
 ///
@@ -114,6 +122,62 @@ impl AccessRepository for PgAccessRepository {
             user_id,
         )
         .await?)
+    }
+
+    #[tracing::instrument(
+        err,
+        skip_all,
+        fields(document_count = document_ids.len(), source_id_count = tracing::field::Empty)
+    )]
+    async fn get_documents_access(
+        &self,
+        document_ids: &[String],
+        user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> Result<HashMap<String, AccessLevel>, AccessError> {
+        let mut levels = HashMap::with_capacity(document_ids.len());
+        if document_ids.is_empty() {
+            return Ok(levels);
+        }
+        let source_ids = user_source_ids(&self.pool, Some(user_id)).await?;
+        // The ids `get_document_access` would parse as UUIDs share one
+        // statement per batch; the rest take its legacy path, one at a time.
+        let mut by_uuid: HashMap<Uuid, Vec<&String>> = HashMap::new();
+        let mut legacy = Vec::new();
+        for document_id in document_ids {
+            match document_id.parse::<Uuid>() {
+                Ok(id) => by_uuid.entry(id).or_default().push(document_id),
+                Err(_) => legacy.push(document_id),
+            }
+        }
+        let mut uuids: Vec<Uuid> = by_uuid.keys().copied().collect();
+        uuids.sort_unstable();
+        for batch in uuids.chunks(DOCUMENTS_PER_ACCESS_STATEMENT) {
+            let found = queries::document_access::get_documents_access(
+                &self.pool,
+                batch,
+                &source_ids,
+                user_id,
+            )
+            .await?;
+            for (id, level) in found {
+                for document_id in by_uuid.get(&id).into_iter().flatten() {
+                    levels.insert((*document_id).clone(), level);
+                }
+            }
+        }
+        for document_id in legacy {
+            if let Some(level) = queries::document_access::get_legacy_document_access(
+                &self.pool,
+                document_id,
+                &source_ids,
+                Some(user_id),
+            )
+            .await?
+            {
+                levels.insert(document_id.clone(), level);
+            }
+        }
+        Ok(levels)
     }
 
     #[tracing::instrument(err, skip(self, user_id), fields(source_id_count = tracing::field::Empty))]
@@ -344,7 +408,10 @@ impl AccessRepository for PgAccessRepository {
         let id = id
             .parse::<Uuid>()
             .map_err(|_| AccessError::BadRequest("Invalid pipeline ID"))?;
-        let sources = user_source_ids(&self.pool, user_id).await?;
+        let sources =
+            queries::pipeline_access::user_sources(&self.pool, user_id.map(|user| user.as_ref()))
+                .await?;
+        record_source_ids(sources.0.len());
         Ok(queries::pipeline_access::get_pipeline_access(&self.pool, id, &sources).await?)
     }
 
@@ -353,8 +420,25 @@ impl AccessRepository for PgAccessRepository {
         &self,
         user_id: &MacroUserId<Lowercase<'_>>,
     ) -> Result<Vec<(Uuid, AccessLevel)>, AccessError> {
-        let sources = user_source_ids(&self.pool, Some(user_id)).await?;
+        let sources =
+            queries::pipeline_access::user_sources(&self.pool, Some(user_id.as_ref())).await?;
+        record_source_ids(sources.0.len());
         Ok(queries::pipeline_access::list_pipeline_access(&self.pool, &sources).await?)
+    }
+
+    #[tracing::instrument(err, skip_all, fields(pipeline_count = span_count(ids.len()), source_id_count = tracing::field::Empty))]
+    async fn get_pipelines_access(
+        &self,
+        ids: &[Uuid],
+        user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> Result<HashMap<Uuid, AccessLevel>, AccessError> {
+        if ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let sources =
+            queries::pipeline_access::user_sources(&self.pool, Some(user_id.as_ref())).await?;
+        record_source_ids(sources.0.len());
+        Ok(queries::pipeline_access::get_pipelines_access(&self.pool, ids, &sources).await?)
     }
 
     #[tracing::instrument(err, skip(self, user_id), fields(source_id_count = tracing::field::Empty))]
@@ -766,6 +850,18 @@ impl AccessRepository for PgAccessRepository {
         .await?)
     }
 
+    #[tracing::instrument(skip_all, err)]
+    async fn visible_crm_entities(
+        &self,
+        user: &MacroUserId<Lowercase<'_>>,
+        entities: &[(EntityType, String)],
+    ) -> Result<std::collections::HashSet<(EntityType, String)>, AccessError> {
+        Ok(
+            queries::crm_batch_access::visible_entities(&self.pool, user.as_ref(), entities)
+                .await?,
+        )
+    }
+
     #[tracing::instrument(err, skip(self, user_id))]
     async fn get_crm_company_access(
         &self,
@@ -780,6 +876,28 @@ impl AccessRepository for PgAccessRepository {
         };
         Ok(
             queries::crm_company_access::get_crm_company_access(&self.pool, &company_uuid, user_id)
+                .await?,
+        )
+    }
+
+    #[tracing::instrument(err, skip_all)]
+    async fn get_merged_crm_company_ids(
+        &self,
+        company_ids: &[Uuid],
+    ) -> Result<std::collections::HashMap<Uuid, Uuid>, AccessError> {
+        Ok(
+            queries::crm_company_access::get_merged_crm_company_ids(&self.pool, company_ids)
+                .await?,
+        )
+    }
+
+    #[tracing::instrument(err, skip_all)]
+    async fn get_merged_crm_contact_ids(
+        &self,
+        contact_ids: &[Uuid],
+    ) -> Result<std::collections::HashMap<Uuid, Uuid>, AccessError> {
+        Ok(
+            queries::crm_contact_access::get_merged_crm_contact_ids(&self.pool, contact_ids)
                 .await?,
         )
     }
@@ -838,6 +956,17 @@ impl AccessRepository for PgAccessRepository {
         entity_id: &uuid::Uuid,
         entity_type: EntityType,
     ) -> Result<Vec<MacroUserIdStr<'static>>, AccessError> {
+        if entity_type == EntityType::CrmPipeline {
+            return Ok(queries::entity_audiences::get_entity_audiences(
+                &self.pool,
+                &[*entity_id],
+                entity_type,
+            )
+            .await?
+            .into_iter()
+            .flat_map(|audience| audience.users)
+            .collect());
+        }
         if matches!(entity_type, EntityType::CrmCompany | EntityType::CrmContact) {
             return queries::crm_entity_users::get_crm_entity_users(
                 &self.pool,
@@ -850,6 +979,17 @@ impl AccessRepository for PgAccessRepository {
         queries::get_entity_users(&self.pool, entity_id, entity_type)
             .await
             .map_err(anyhow_access_error)
+    }
+
+    #[tracing::instrument(err, skip(self, entity_ids), fields(entity_count = entity_ids.len()))]
+    async fn get_entity_grant_audiences(
+        &self,
+        entity_ids: &[Uuid],
+        entity_type: EntityType,
+    ) -> Result<Vec<EntityAudience>, AccessError> {
+        queries::entity_audiences::get_entity_audiences(&self.pool, entity_ids, entity_type)
+            .await
+            .map_err(AccessError::from)
     }
 
     #[tracing::instrument(err, skip(self))]
@@ -881,6 +1021,16 @@ impl AccessRepository for PgAccessRepository {
         channel_id: &Uuid,
     ) -> Result<Vec<MacroUserIdStr<'static>>, AccessError> {
         queries::channel_users::get_channel_users(&self.pool, channel_id)
+            .await
+            .map_err(AccessError::from)
+    }
+
+    #[tracing::instrument(err, skip(self))]
+    async fn get_current_channel_users(
+        &self,
+        channel_id: &Uuid,
+    ) -> Result<Vec<MacroUserIdStr<'static>>, AccessError> {
+        queries::channel_users::read_channel_users(&self.pool, channel_id)
             .await
             .map_err(AccessError::from)
     }

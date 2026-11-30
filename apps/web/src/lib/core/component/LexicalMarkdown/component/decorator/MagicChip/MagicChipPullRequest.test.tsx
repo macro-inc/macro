@@ -1,11 +1,19 @@
 /** @vitest-environment jsdom */
+
+import { openExternalUrl } from '@core/util/url';
 import { authKeys } from '@queries/auth/keys';
 import { queryClient } from '@queries/client';
 import { initSoupNormalizer } from '@queries/soup/normalized-cache/normalizer';
 import { handlePullRequestUpdated } from '@queries/storage/pr-mention-sync';
 import { storageServiceClient } from '@service-storage/client';
 import type { ForeignEntity } from '@service-storage/generated/schemas';
-import { cleanup, render, screen, waitFor } from '@solidjs/testing-library';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@solidjs/testing-library';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { err } from 'neverthrow';
 import { Suspense } from 'solid-js';
@@ -28,9 +36,9 @@ vi.mock('@queries/client', async () => {
 vi.mock('@service-storage/client', () => ({
   storageServiceClient: { getForeignEntityBySource: vi.fn() },
 }));
-const openWithSplit = vi.fn();
-vi.mock('@components/app/split-layout/layout', () => ({
-  useSplitLayout: () => ({ openWithSplit }),
+vi.mock('@core/util/url', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  openExternalUrl: vi.fn(),
 }));
 
 let stopNormalizer: () => void;
@@ -83,7 +91,7 @@ it('hides merge on a draft or when CI is not passing', async () => {
   await handlePullRequestUpdated(entity);
   await waitFor(() =>
     expect(
-      screen.getByRole('button', { name: '#6369 · Fix reply state' })
+      screen.getByRole('link', { name: '#6369 · Fix reply state' })
     ).toBeTruthy()
   );
   expect(
@@ -101,7 +109,7 @@ it('hides merge on a draft or when CI is not passing', async () => {
   });
   await waitFor(() =>
     expect(
-      screen.getByRole('button', { name: '#6369 · Checks still running' })
+      screen.getByRole('link', { name: '#6369 · Checks still running' })
     ).toBeTruthy()
   );
   expect(
@@ -184,7 +192,7 @@ it('keeps an already mounted chip current through late sync and merge', async ()
   await handlePullRequestUpdated(entity);
   await vi.advanceTimersByTimeAsync(1);
   expect(
-    screen.getByRole('button', { name: '#6369 · Fix reply state' })
+    screen.getByRole('link', { name: '#6369 · Fix reply state' })
   ).toBeTruthy();
   expect(screen.getByLabelText('42 lines added')).toBeTruthy();
   expect(screen.getByLabelText('0 lines deleted')).toBeTruthy();
@@ -207,10 +215,16 @@ it('keeps an already mounted chip current through late sync and merge', async ()
   expect(
     screen.queryByRole('button', { name: 'Merge pull request #6369' })
   ).toBeNull();
-  screen.getByRole('button', { name: '#6369 · Fix reply state' }).click();
-  expect(openWithSplit).toHaveBeenCalledWith(
-    { type: 'pr', id: entity.id },
-    expect.any(Object)
+  const chip = screen.getByRole('link', { name: '#6369 · Fix reply state' });
+  expect(chip.getAttribute('href')).toBe(
+    'https://github.com/macro-inc/macro/pull/6369'
+  );
+  expect(chip.getAttribute('rel')).toBe('noopener noreferrer');
+  fireEvent.click(chip, { metaKey: true });
+  expect(openExternalUrl).not.toHaveBeenCalled();
+  chip.click();
+  expect(openExternalUrl).toHaveBeenCalledWith(
+    'https://github.com/macro-inc/macro/pull/6369'
   );
   rendered.unmount();
   const calls = lookup.mock.calls.length;

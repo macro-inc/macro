@@ -12,10 +12,10 @@ use crate::domain::model::{
     InviteUsersToTeamError, JoinTeamByInviteLinkError, JoinTeamByInviteLinkOutcome,
     JoinTeamDirectlyError, JoinTeamError, ManageTeamInviteLinkError, PatchTeamCrmSettingsResponse,
     PatchTeamRequest, RemoveTeamInviteError, RemoveUserFromAllTeamsError, RemoveUserFromTeamError,
-    RestorePermissionsForTeamMembersError, RevokePermissionsForTeamMembersError, SeatPlan,
-    SetTeamMemberPlanError, Team, TeamError, TeamInvite, TeamInviteDetails, TeamInviteLinkTeam,
-    TeamInviteLinkToken, TeamMember, TeamMembers, TeamPlan, TeamRole, TeamWithMembers,
-    ToggleAutoJoinDomainError,
+    RemovedTeamMember, RestorePermissionsForTeamMembersError, RevokePermissionsForTeamMembersError,
+    SeatPlan, SetTeamMemberPlanError, Team, TeamError, TeamInvite, TeamInviteDetails,
+    TeamInviteLinkTeam, TeamInviteLinkToken, TeamMember, TeamMembers, TeamPlan, TeamRole,
+    TeamWithMembers, ToggleAutoJoinDomainError, UserTeamSeat,
 };
 use crate::domain::owned_entity_cleanup::ClearedTeam;
 
@@ -28,6 +28,13 @@ pub trait TeamRepository: Clone + Send + Sync + 'static {
         team_id: &uuid::Uuid,
         user_id: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<bool, TeamError>> + Send;
+
+    /// The user's seat on a team that bills seats (enterprise, or paying with
+    /// an active subscription), without loading the rest of the team's roster.
+    fn get_user_billed_seat(
+        &self,
+        user_id: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<Option<UserTeamSeat>, TeamError>> + Send;
 
     /// Gets the stripe customer id for a user
     fn get_stripe_customer_id(
@@ -124,7 +131,7 @@ pub trait TeamRepository: Clone + Send + Sync + 'static {
         &self,
         team_id: &uuid::Uuid,
         user_id: &MacroUserIdStr<'_>,
-    ) -> impl Future<Output = Result<TeamMember<'static>, RemoveUserFromTeamError>> + Send;
+    ) -> impl Future<Output = Result<RemovedTeamMember<'static>, RemoveUserFromTeamError>> + Send;
 
     ///Gets a team invite by id
     fn get_team_invite_by_id(
@@ -183,10 +190,10 @@ pub trait TeamRepository: Clone + Send + Sync + 'static {
     ) -> impl Future<Output = Result<(), TeamError>> + Send;
 
     /// Rolls back a previously removed team member, restoring whether its
-    /// seat was included.
+    /// seat was included and its stored CRM preference.
     fn rollback_remove_user_from_team(
         &self,
-        removed_member: &TeamMember<'_>,
+        removed_member: &RemovedTeamMember<'_>,
         seat_included: bool,
     ) -> impl Future<Output = Result<(), TeamError>> + Send;
 
@@ -268,6 +275,16 @@ pub trait TeamRepository: Clone + Send + Sync + 'static {
         team_id: &uuid::Uuid,
         user_id: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<TeamMember<'_>, TeamError>> + Send;
+
+    /// Atomically recheck the administrator and target's current roles while
+    /// changing only the target's CRM access. Refuse denying admins or owners.
+    fn set_member_crm_access(
+        &self,
+        team_id: uuid::Uuid,
+        actor: &MacroUserIdStr<'_>,
+        member: &MacroUserIdStr<'_>,
+        enabled: bool,
+    ) -> impl Future<Output = Result<(), TeamError>> + Send;
 
     /// Patches the role of the provided user id for the team
     fn patch_team_user_role(
@@ -529,6 +546,13 @@ pub trait TeamService: Clone + Send + Sync + 'static {
         team_id: &uuid::Uuid,
     ) -> impl Future<Output = Result<bool, TeamError>> + Send;
 
+    /// The team's current subscription id.
+    /// NOTE: this is not exposed via axum and is meant for internal usage within stripe webhook only.
+    fn team_subscription_id(
+        &self,
+        team_id: &uuid::Uuid,
+    ) -> impl Future<Output = Result<Option<stripe::SubscriptionId>, TeamError>> + Send;
+
     /// Patches the team subscription id
     /// NOTE: this is not exposed via axum and is meant for internal usage within stripe webhook only.
     fn patch_team_subscription_id(
@@ -654,6 +678,16 @@ pub trait TeamService: Clone + Send + Sync + 'static {
         &self,
         entity_access_receipt: EntityAccessReceipt<AdminTeamRole>,
         agent_user_id: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<(), RemoveUserFromTeamError>> + Send;
+
+    /// [`Self::remove_team_agent`] without an admin's receipt, for the agent
+    /// teammates domain taking back an agent whose computer was released
+    /// after failing its first start. `removed_by` is who invited it.
+    fn take_back_team_agent(
+        &self,
+        team_id: uuid::Uuid,
+        agent_user_id: &MacroUserIdStr<'_>,
+        removed_by: MacroUserIdStr<'static>,
     ) -> impl Future<Output = Result<(), RemoveUserFromTeamError>> + Send;
 }
 

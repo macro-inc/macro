@@ -11,6 +11,10 @@ import {
   untrack,
 } from 'solid-js';
 import { createStore, produce, reconcile } from 'solid-js/store';
+import {
+  bumpRowVersion,
+  unwrapStoreProxy,
+} from '../../../graphql-cache/exchange/live-query';
 import type { RecordSelection } from '../../../graphql-cache/exchange/record-selection';
 import type { CacheHost } from '../../../graphql-cache/host/types';
 import {
@@ -41,6 +45,8 @@ export type LiveQuerySnapshot<T> = {
   records: readonly LiveQueryRow<T>[];
   retainedKeys: readonly string[];
   optimistic: boolean;
+  /** Baseline keys that this predicate snapshot was evaluated against. */
+  baselineKeys?: ReadonlySet<string>;
 };
 
 type LiveQueryHost = Pick<
@@ -54,6 +60,10 @@ export type PredicateQueryStatus =
   | 'ready'
   | 'unsupported'
   | 'error';
+
+// A busy or stale cache must release cache-first readers to network hydration.
+const MAX_STALE_READS = 3;
+
 /**
  * Binds one cache-engine maintained view for `createSoupLiveQuery`. Owns
  * subscription, coalescing, generation recovery, and keyed Solid rows.
@@ -86,11 +96,20 @@ export function createPredicateQuery<T extends object>(options: {
         return;
       }
       const id = crypto.randomUUID();
+      const baselineKeys: ReadonlySet<string> = new Set(
+        request.source.baseline.map((entry) => entry.key)
+      );
       const [rows, setRows] = createStore<Record<string, LiveQueryRow<T>>>({});
+      const touchRowVersion = (recordKey: string) => {
+        const row = rows[recordKey];
+        if (!row) return;
+        bumpRowVersion(unwrapStoreProxy(row.record));
+      };
       let keys: readonly string[] = [];
       let orderedRows: readonly LiveQueryRow<T>[] = [];
       let since: CacheRevision | undefined;
       let latest: CacheRevision | undefined;
+      let observationId: string | undefined;
       let epoch = 0;
       let active = true;
       let running = false;
@@ -108,9 +127,11 @@ export function createPredicateQuery<T extends object>(options: {
       });
       setStatus('loading');
 
+      let retryTimer: ReturnType<typeof setTimeout> | undefined;
       const run = async () => {
         if (running || !active) return;
         running = true;
+        let staleReads = 0;
         try {
           while (pending && active) {
             pending = false;
@@ -120,13 +141,18 @@ export function createPredicateQuery<T extends object>(options: {
             let upserts = 0;
             let patches = 0;
             let removed = 0;
+            let retries = 0;
             const startedAt = performance.now();
             try {
               const result = await host.entityFilter(args());
-              if (!active || epoch !== observedEpoch) continue;
+              if (!active || epoch !== observedEpoch) {
+                staleReads = 0;
+                continue;
+              }
               if (result.kind !== 'live-query') {
                 outcome = 'unsupported';
                 unsupported = true;
+                observationId = undefined;
                 pending = false;
                 setStatus('unsupported');
                 continue;
@@ -136,9 +162,26 @@ export function createPredicateQuery<T extends object>(options: {
               removed = result.removed.length;
               const revision = parseCacheRevision(result.revision);
               if (latest !== undefined && BigInt(revision) < BigInt(latest)) {
+                staleReads += 1;
+                if (staleReads >= MAX_STALE_READS) {
+                  // Preserve an invalidation that arrived during this read, but
+                  // yield before starting another bounded attempt.
+                  if (pending) {
+                    retryTimer = setTimeout(() => {
+                      retryTimer = undefined;
+                      deferral.request();
+                    }, 0);
+                  }
+                  pending = false;
+                  throw new Error(
+                    'Cache predicate repeatedly returned a stale revision'
+                  );
+                }
+                retries = 1;
                 pending = true;
                 continue;
               }
+              staleReads = 0;
               if (result.reset && result.keys === undefined)
                 throw new Error('live query reset omitted its keys');
               // Check row envelopes and patch bases before updating reactive state.
@@ -162,8 +205,12 @@ export function createPredicateQuery<T extends object>(options: {
                     result.reset ||
                     result.keys !== undefined ||
                     result.removed.length > 0;
-                  if (result.reset) setRows(reconcile({}));
-                  for (const key of result.removed) setRows(key, undefined!);
+                  if (result.reset) {
+                    setRows(reconcile({}));
+                  }
+                  for (const key of result.removed) {
+                    setRows(key, undefined!);
+                  }
                   for (const row of result.upserts) {
                     if (!rows[row.recordKey]) orderChanged = true;
                     setRows(
@@ -173,6 +220,7 @@ export function createPredicateQuery<T extends object>(options: {
                         merge: true,
                       })
                     );
+                    touchRowVersion(row.recordKey);
                   }
                   for (const patch of result.patches) {
                     setRows(
@@ -196,6 +244,7 @@ export function createPredicateQuery<T extends object>(options: {
                         row.identity = patch.identity;
                       })
                     );
+                    touchRowVersion(patch.recordKey);
                   }
                   if (result.keys !== undefined) keys = result.keys;
                   if (orderChanged)
@@ -203,12 +252,14 @@ export function createPredicateQuery<T extends object>(options: {
                       rows[key] ? [rows[key]] : []
                     );
                   since = revision;
+                  observationId = result.observationId;
                   setData({
                     revision,
                     keys,
                     records: orderedRows,
                     retainedKeys: result.retainedKeys,
                     optimistic: result.optimistic,
+                    baselineKeys,
                   });
                   setError(undefined);
                   setStatus('ready');
@@ -216,8 +267,12 @@ export function createPredicateQuery<T extends object>(options: {
               );
               outcome = 'success';
             } catch (cause) {
-              if (!active || epoch !== observedEpoch) continue;
+              if (!active || epoch !== observedEpoch) {
+                staleReads = 0;
+                continue;
+              }
               outcome = 'error';
+              observationId = undefined;
               setError(() => cause);
               setStatus('error');
             } finally {
@@ -227,6 +282,7 @@ export function createPredicateQuery<T extends object>(options: {
                 upserts,
                 patches,
                 removed,
+                retries,
                 error: outcome === 'error',
                 discarded: outcome === 'discarded',
                 incomplete: outcome === 'unsupported',
@@ -238,6 +294,8 @@ export function createPredicateQuery<T extends object>(options: {
         }
       };
       const refresh = () => {
+        clearTimeout(retryTimer);
+        retryTimer = undefined;
         if (unsupported) return;
         pending = true;
         if (!running) runPromise = run();
@@ -247,7 +305,17 @@ export function createPredicateQuery<T extends object>(options: {
       // instead of reading on each revision; initial and explicit reads still run.
       const deferral = createHiddenDeferral(refresh);
       const unsubscribeChanges = host.onCacheChanged(
-        (revision) => {
+        (revision, changes) => {
+          if (
+            !running &&
+            !pending &&
+            observationId !== undefined &&
+            changes?.unchangedViews?.includes(observationId)
+          ) {
+            latest = revision;
+            return;
+          }
+          observationId = undefined;
           latest = revision;
           deferral.request();
         },
@@ -258,6 +326,7 @@ export function createPredicateQuery<T extends object>(options: {
         unsupported = false;
         since = undefined;
         latest = undefined;
+        observationId = undefined;
         batch(() => {
           setData(undefined);
           setStatus('loading');
@@ -267,6 +336,7 @@ export function createPredicateQuery<T extends object>(options: {
       refresh();
       onCleanup(() => {
         active = false;
+        clearTimeout(retryTimer);
         deferral.dispose();
         unsubscribeChanges();
         unsubscribeGeneration();

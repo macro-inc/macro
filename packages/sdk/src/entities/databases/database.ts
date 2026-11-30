@@ -192,6 +192,7 @@ function typeLabel(type: ColumnType): string {
   return match(type)
     .with({ type: 'text' }, () => 'Text')
     .with({ type: 'number' }, () => 'Number')
+    .with({ type: 'percentage' }, () => 'Percentage')
     .with({ type: 'boolean' }, () => 'Checkbox')
     .with({ type: 'date' }, () => 'Date')
     .with({ type: 'date_range' }, () => 'Time range')
@@ -246,6 +247,17 @@ function soleResult<
     );
   return result;
 }
+
+/** What a new database is called, and its first table. */
+export type CreateDatabaseOptions = {
+  /** The database's name. */
+  name: string;
+  /**
+   * The name of the table the database starts with; "Table 1" when omitted.
+   * Name it when you are about to fill a table, and build into it.
+   */
+  firstTable?: string;
+};
 
 /**
  * A Macro database: a named collection of tables, owned and shared as one
@@ -303,13 +315,15 @@ export class Database extends MacroEntity<DatabaseDetail> {
     return new Database(client, id);
   }
 
-  /** Create a database owned by the caller. */
+  /** Create a database owned by the caller; see {@link CreateDatabaseOptions}. */
   static async create(
     client: MacroClient,
-    options: { name: string },
+    options: CreateDatabaseOptions,
   ): Promise<Database> {
     const record = unwrap(
-      await client.storage.createDatabase({ body: { name: options.name } }),
+      await client.storage.createDatabase({
+        body: { name: options.name, firstTable: options.firstTable },
+      }),
     );
     return new Database(client, record.id);
   }
@@ -357,8 +371,8 @@ export class Database extends MacroEntity<DatabaseDetail> {
 
   /**
    * Save a `SELECT` as a live question and get its answer's block. Answer
-   * a question about the data, or a request for a chart, with this: run the
-   * SQL with {@link query} first, then save exactly that SQL. The server
+   * a question about the data, or a request for a chart of it, with this:
+   * run the SQL with {@link query} first, then save exactly that SQL. The server
    * refuses anything but one `SELECT` that compiles here, and chart columns
    * the `SELECT` does not return. Put {@link SavedQuery.toBlock} in a
    * document verbatim; it re-runs for whoever views it, with their
@@ -640,7 +654,8 @@ export class Database extends MacroEntity<DatabaseDetail> {
 
   /**
    * Create a webhook that inserts rows into `table`, writing with the
-   * caller's access. POST a JSON object (one row) or an array of objects to
+   * caller's access; refused to an agent's program (ExecuteCode, a routine),
+   * so there ask the user to create one in Macro. POST a JSON object (one row) or an array of objects to
    * `/databases/webhooks/{token}` on the storage service; keys name columns.
    * The token is the whole credential and is answered only here.
    *

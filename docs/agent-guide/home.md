@@ -4,19 +4,26 @@
 
 Touch devices render the Inbox as **Notifications**: a floating Signal/Noise
 pill strip with a leading filter drawer (Status and Type), pull-to-refresh,
-and swipe-left to mark done. On touch, Signal is a pure notification feed — the viewer's own
+and swipe-left to mark done. A swiped row folds away, divider and all, before
+it leaves; a row the feed keeps (the viewer's own work) unfolds again once the
+done settles. The touch list shows no Undo for a done. On touch, Signal is a pure notification feed — the viewer's own
 touched-by-me recents are not merged in; that merge is desktop Home's Signal
 only, so sent mail and AI chats without notifications appear only on desktop.
 Access requests, grants and removals on a paired machine appear as rows about
 that machine; opening one goes to Settings → Machines with the machine pointed out.
 Signal, including its empty state, starts with the Home tutorial entry (from `features/video-tutorials`) once that video is in its catalog: a `TutorialSidebarItem` in the desktop rail; touch devices show none. It sits outside the virtualized rows, so list keyboard focus skips it.
 
-On a cold launch, notification transport follows the GraphQL Soup flag reactively:
-if the flag arrives after REST starts, the GraphQL notification query must actually
-start too. Verify a reload with delayed flags retains non-email notifications once
-loading settles, including when the list itself uses REST (notified-at sorting).
-Email alone is not sufficient verification: its inbox membership does not require
-the global notification feed.
+At 720px or narrower on touch, Notifications fills the pane with floating
+Signal/Noise pills and opens items as standalone pages. Above 720px, including
+unfolded Duo, the notification list docks on the left with the selected item's
+preview on the right, using Chat's width check. Collapse sits beside the
+Notifications title; the leading preview control restores the list. The Home
+composer remains desktop-only. Restored detail URLs stay inline when wide and
+redirect to standalone pages when folded.
+
+Drag existing email threads, documents, tasks, channels, Drive items or projects
+onto the Home composer to add mention context without moving the items. See
+[AI composer item drops](ai-chat.md#add-existing-items-by-dragging).
 
 Check live Home recency with two accounts: leave the recipient on Home without
 opening the conversation, then send a DM from the other account. The row should
@@ -45,10 +52,20 @@ Noise-only email activity. Each entity appears once, ordered by its latest
 notification or own action. On desktop, the funnel button to the right of **Home**
 opens **Filter Home**.
 
-With the GraphQL Soup flag on, desktop Signal reads
+Desktop Signal reads
 the server work feed (`user.workFeed` plus the `workFeedUpdates` subscription)
-instead of merging sources in the browser; Noise, search, and touch devices keep
-the merged feed. Verify these against a backend that serves the work feed: a
+instead of merging sources in the browser; Noise and touch devices keep
+the merged feed.
+
+Typing in **Search Home** there filters the feed first: every loaded Home row
+whose name matches the query is listed, in Home's order, whatever its type or
+age, followed by the search service's hits (content matches in mail, documents,
+tasks and chats that pass Home's notification filters). The Watch tutorial row
+is hidden while the field has text. Rows on feed pages that have not loaded
+yet, and a row whose only match is its sender or body, are found only if the
+search service returns them. To check, type a word from the title of a row of
+each type further down the list (an agent session, a task older than two
+weeks, a channel, a project): each must appear. Verify these against a backend that serves the work feed: a
 document you edited with no notifications appears read and offers no **Mark Done**.
 What an agent session does for you is the session's work, not yours: a task or
 document it creates stays out of Home unless a notification brings it in, and
@@ -165,35 +182,23 @@ preview; alternate activation and Shift-click open a split.
 On desktop, before selecting a row, the main pane shows a centered single-line chat
 composer under “What should we get done in Macro?”. Attachment, text, model, and
 send controls share one row; longer prompts expand the input as needed.
-Home uses the shared app font and composer theme tokens; suggestion text and
-hover states use the same semantic colors as other app surfaces.
+Home uses the shared app font and composer theme tokens; hover states use the same semantic colors as other app surfaces.
 Type in “Type @ to reference / for skills”, use the attachment button for
 attachments and the model menu to choose a model, then press Enter or Send to
 create and open an AI chat. If chat creation fails, the submitted text and attachments
 are restored, including before a chat-limit paywall opens. With agents disabled,
-the input stays 32px above the vertical center as suggestions load. With agents
-enabled, the composer uses the same topbar offset and 24/64 padding as the
-Agents new-conversation page so the two inputs share a baseline; suggestions
-still load below it without moving the input. Up to three cached AI
-suggestions appear below the
-composer, using the existing fast/smart recommendation projections. Compact rows
-use one line: reason — Phosphor icon and item name, followed by Open, all at the same font size. Clicking a
-suggestion fills the input and replaces its context attachments without sending;
-the Open action opens its source item in a new split, preserving the editor type
-for tasks, skills, snippets, and other documents. Suggestion loading/errors
-are isolated from the input. If generation stalls for 45 seconds, the shimmer
-is replaced with a retry action; a late result still appears automatically.
-Generation status updates do not extend that deadline. Retry starts a fresh
-45-second wait. Free users get suggestions from the free-tier model; if the
-plan refuses the request (403), the row says suggestions are unavailable and
-offers no retry. Shift+Enter adds a line. Selecting a Home row replaces
-the composer with its preview. Home uses the shared 256px sidebar and collapses
+the input stays 32px above the vertical center. With agents enabled, the
+composer uses the same topbar offset and 24/64 padding as the Agents
+new-conversation page so the two inputs share a baseline. With
+`enable-suggestions` on, today and the top priorities appear below the
+composer; otherwise the space below it is empty. Shift+Enter adds a line. Selecting a Home row replaces
+the composer with its preview. Desktop Home uses the shared 256px sidebar and collapses
 navigation below 720px. The hamburger or `Cmd+.` opens the full feed as a
 slide-over. Activating a row or **New chat** closes that overlay to show content;
 arrow-key browsing keeps it open. Preview headers start with **Home >**. Clicking
 **Home** clears the preview and returns to the starting pane without changing
-sidebar visibility. Use the hamburger to reopen the feed. Mobile continues to
-show the activity list alone.
+sidebar visibility. Use the hamburger to reopen the feed. Narrow touch shows
+the notification feed alone; wide touch keeps the feed beside its preview.
 
 Project rows, including unread discussion notifications, open the project Overview
 inside Home on desktop. The preview keeps the Home return breadcrumb, project
@@ -206,7 +211,7 @@ project row, switching tabs, returning Home, and reopening the same comment.
 Desktop previews use the same header controls as their standalone views, with
 the **Home >** return breadcrumb added. Calendar shares its date, search,
 navigation, view, and New controls; email shares its action, navigation, AI/task,
-and Share groups. Touch previews retain their existing compact headers.
+and Share groups. Touch previews and standalone pages retain their compact headers.
 
 Conversation breadcrumbs preserve identity: human DMs show the other participant's
 avatar, agent DMs show the persona avatar, and named channels show their picture
@@ -221,7 +226,20 @@ the details toggle, including tasks, snippets, skills, canvases, PDFs, images,
 code, and videos. Share uses the selected item's permissions and updates when
 switching items; copied links point to the entity rather than the Home feed.
 
+Markdown previews (documents, tasks, snippets, skills) register the same entity
+commands as their standalone pages, so Cmd+K lists **Copy link**, **Copy ID**
+and, for tasks, **Copy branch name** while the preview has focus. They live in
+the preview's own hotkey scope; with focus on the feed, the list's commands act
+on the focused row. Verify with the cursor in the preview's body.
+
 AI chat, agent, and channel message bodies use 15px text, including thread replies.
+Home uses the same unified agent/model selector as the Agents workspace. Switch
+from Auto to Chat or Code to show it. The menu includes custom agents, advertised
+models, Reasoning effort, and supported Speed choices; Auto hides those controls.
+Opening or dismissing the selector preserves Home's separate unsent draft and
+attachments. The saved model, per-model effort, and speed keep their existing
+preference ownership. Inline and standalone agent sessions use that selector too,
+with session-owned changes rather than new-chat preferences.
 Desktop AI chats, agents, and channel composers share Home's rounded composer
 surface: a muted dark fill or a white light-mode surface with a soft shadow,
 15px input text, and circular controls. Composer geometry is scaled to 15/16
@@ -299,3 +317,75 @@ On phones, shared confirmations (including Remove Member and Cancel Invitation)
 use a glass sheet with a title, description, Close confirmation button, and
 side-by-side cancel and confirm actions. Pending actions disable both buttons
 and prevent dismissal; canceling leaves the underlying data unchanged.
+
+## Suggestions on Home
+
+With `enable-suggestions` on (desktop only), the idle pane shows, below the composer:
+
+- **Today**: the day's timed events across working hours (8am to 8pm) as
+  neutral chips with a thin line at now; a chip opens the event in Calendar.
+  It needs the calendar to be on.
+- **Your top priorities**: the five most important open suggestions, as the
+  server ranks them. A row opens For you with that suggestion first; **All in
+  For you** opens the page.
+
+For you has a sidebar of lists, each with its count: **Today** (everything
+that waits or runs), **To do** (the person's own mail and documents),
+**Suggestions** (work Macro can do: runs, chats and routines) and **Done**
+(finished in the last day). Under them, **Routines** links **Ideas** (a dot
+when a routine was proposed since the last visit) and **Your routines**, both
+opening Agents → Routines. The page shows the chosen list under its name and
+the date as rows, each 56px: a tile with the icon and colour the generation
+picked (else the kind's), a title that stands out, and one light line, cut
+where the row ends (hover shows the rest). Today sorts its rows into
+sections, areas of the person's work such as Security or Hiring, one row or
+more: the rows in none come first with no heading, then each section under
+its name. The sidebar's **Topics** lists the same sections with
+how many of their rows wait; choosing one shows its rows alone
+(`sN.forYou.topic`; one that groups nothing shows Today). With no section,
+Today is one flat list. The other lists are always flat.
+
+A row that waits or runs has no action button: its age sits on the right,
+and pointing at the row or focusing in it swaps the age for a **…** menu.
+Pressing the row opens a dialog with its title and
+summary, what a run sends, what taking it up does (the prompt, the routine's
+sentence and when it runs, the drafted reply), the items it is about (each
+opens), and its actions: the main one as a button and the rest in its own
+**…** menu, the same ones the row's menu holds. Only the dialog offers the
+main one, beside what a run sends. Every action closes the dialog. The main action is **Run**, **Open chat**, **Turn on**, **Retry**,
+**Open** or **Open draft**, or **Stop** while a run is under way; the menus
+add a look where there is one (**Edit in chat**, **Open session**, **Review
+routine**), **Mark done** where taking it up finishes it, and **Dismiss**
+(**Stop the run and dismiss** while it runs).
+
+**Run** starts a background run at once (a run that posts or sends something
+says so at the start of its line, and first in the dialog); the row reads
+"Running…", and **Stop** stops the run and keeps the suggestion ("Stopping…"
+until the server opens it again). A finished run stays in place for the
+visit with a green check, the one line its run reported, and **Open**, which
+opens its session; a failed run turns red, and its dialog offers **Retry**.
+**Open chat** opens the composer with a prompt typed, unsent, and **Edit in
+chat** puts a run's prompt there without starting it. **Turn on** saves a
+routine switched on in one click: the row reads "<name> is on" with a green
+dot and when it runs, **Edit** and its switch, and a toast offers **View
+routine**. Switched off there, it reads "<name> is off" with a grey dot. A
+To do row names the item it is about, who wrote, whether a reply is drafted,
+and how long it has waited. A reply stays open until the person replies on
+its thread, however often it is opened, and has no **Mark done**. **Open
+draft** opens the thread with the draft in its reply composer and a footer
+under it that reads **Drafted by Macro**, links what else the suggestion
+cites, and offers **Rewrite**, which opens the agent composer with the thread
+mentioned and the request typed, unsent. **Mark done** strikes the row
+through, "Done just now · Stays here until you leave this page" (the Done
+list already holds it), with **Undo** on the row and in a **Marked done**
+toast. With nothing waiting in Today, the page reads **You’re all caught up**
+(the date line adds "Nothing needs you right now") with **See what’s done**
+and **Browse routines**. **Dismiss** dismisses at once and leaves the row in
+place with **Undo** for the visit (a routine idea has no Undo: the server
+can't bring it back); Undo restores the suggestion, which the server allows
+for a few minutes. Dismissing a running suggestion stops its run, and
+restoring it brings it back open, not running.
+**Refresh** in the top bar asks for a fresh run, at most once an hour; while
+one runs it reads "Looking for suggestions", and during the cooldown
+"Available at" a time.
+
