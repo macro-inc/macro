@@ -163,10 +163,14 @@
           )
         )
         ++ [ "vendor/loro-test-utils" ];
+      # A patch's own tree and the folders above it (vendor/loro-editor for
+      # vendor/loro-editor/loro-internal), which the source filter must keep
+      # to descend into it.
       isVendoredPatch =
         rel:
-        rel == "vendor"
-        || builtins.any (dir: rel == dir || pkgs.lib.hasPrefix (dir + "/") rel) vendoredPatchDirs;
+        builtins.any (
+          dir: rel == dir || pkgs.lib.hasPrefix (dir + "/") rel || pkgs.lib.hasPrefix (rel + "/") dir
+        ) vendoredPatchDirs;
       vendoredPatchesSrc = pkgs.lib.cleanSourceWith {
         src = ../.;
         name = "cloud-storage-vendored-patches";
