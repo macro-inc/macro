@@ -15,17 +15,25 @@
 # while Datadog still has them.
 { lib }:
 let
-  service = name: ''resource.attributes["service.name"] == "${name}"'';
+  ottl = import ./ottl.nix;
+  inherit (ottl)
+    attr
+    present
+    is
+    isNot
+    service
+    same
+    ;
   named = name: ''name == "${name}"'';
-  attr = key: ''attributes["${key}"]'';
-  present = key: "${attr key} != nil";
-  is = key: value: ''${attr key} == "${value}"'';
-  isNot = key: value: ''${attr key} != "${value}"'';
   notFailed = "status.code != STATUS_CODE_ERROR";
   failed = "status.code == STATUS_CODE_ERROR";
 
+  errors = (import ./errors.nix { inherit lib; }).spans;
+
   # Cheapest condition first: every span that reaches ingest is tested.
   selections = {
+    # Error tracking (errors.nix).
+    error_issue = errors.selection;
     agent_turn = [
       (named "agent.turn")
       (service "agent-harness-service")
@@ -57,13 +65,14 @@ let
     outlook_sync = [ ''IsMatch(name, "^outlook[.]sync[.]")'' ];
     outlook_graph = [ (present "outlook.throttle_origin") ];
     outlook_token = [ (present "outlook.token_cache") ];
+    # A model call by any service, inside an agent session or not.
+    model_call = [ (is "gen_ai.operation.name" "chat") ];
     web_perf = [
       (is "macro.sampling.class" "perf")
       (service "web-app")
     ];
   };
 
-  same = key: { ${key} = [ key ]; };
   statusCode."http.status_code" = [
     "http.response.status_code"
     "http.status_code"
@@ -92,6 +101,22 @@ let
     inherit value;
     tags.provider = [ "gen_ai.provider.name" ];
   };
+  # Datadog's LLM Observability metrics (`ml_obs.*`), for model calls only: its
+  # `span_kind:llm`.
+  modelCall =
+    args:
+    {
+      select = "model_call";
+      tags = {
+        service = [ "service.name" ];
+        model_name = [
+          "gen_ai.response.model"
+          "gen_ai.request.model"
+        ];
+        model_provider = [ "gen_ai.provider.name" ];
+      };
+    }
+    // args;
   tool =
     args:
     {
@@ -129,6 +154,21 @@ let
     "macro.agent.chat.input_tokens" = chat "gen_ai.usage.input_tokens";
     "macro.agent.chat.cache_read_tokens" = chat "gen_ai.usage.cache_read.input_tokens";
     "macro.agent.chat.cache_write_tokens" = chat "gen_ai.usage.cache_creation.input_tokens";
+
+    "ml_obs.span.duration" = modelCall { value = "duration"; };
+    "ml_obs.span.error" = modelCall { where = [ failed ]; };
+    "ml_obs.span.llm.input.tokens" = modelCall { value = "gen_ai.usage.input_tokens"; };
+    "ml_obs.span.llm.input.cache_read.tokens" = modelCall {
+      value = "gen_ai.usage.cache_read.input_tokens";
+    };
+    "ml_obs.span.llm.input.cache_write.tokens" = modelCall {
+      value = "gen_ai.usage.cache_creation.input_tokens";
+    };
+    "ml_obs.span.llm.output.tokens" = modelCall { value = "gen_ai.usage.output_tokens"; };
+    # Not in Datadog.
+    "macro.genai.chat.time_to_first_chunk_ms" = modelCall {
+      value = "macro.genai.chat.time_to_first_chunk_ms";
+    };
 
     "macro.agent.tool.calls" = tool { };
     "macro.agent.tool.errors" = tool { where = [ failed ]; };
@@ -248,48 +288,25 @@ let
       lib.nameValuePair "macro.agent.chat.prompt.${part}.bytes" (chat "macro.genai.prompt.${part}.bytes")
     ) promptParts
   );
-
-  names = import ./names.nix { inherit lib; };
 in
 {
   inherit selections;
+  inherit (errors)
+    tap
+    tapEvents
+    carry
+    prepare
+    ;
 
   # Tags (by label) whose value is free text: an agent harness may name a tool
   # call by the command it runs. What is no plain name becomes `other`. Datadog
   # keeps the text.
   openTags = [ "tool" ];
 
-  metrics = lib.mapAttrsToList (
-    name: definition:
-    let
-      metric = {
-        inherit name;
-        where = [ ];
-        value = null;
-        tags = { };
-      }
-      // definition;
-      tags = {
-        env = [
-          "deployment.environment"
-          "deployment.environment.name"
-        ];
-      }
-      // metric.tags;
-    in
-    metric
+  metrics = import ./define.nix { inherit lib; } (
+    definitions
     // {
-      inherit tags;
-      metric = names.metric name + lib.optionalString (metric.value == "duration") "_seconds";
-      kind = if metric.value == null then "count" else "distribution";
-      unit =
-        if metric.value == "duration" then
-          "seconds (Datadog: nanoseconds)"
-        else if metric.value == null then
-          "spans"
-        else
-          "as the attribute";
-      labels = lib.mapAttrs (tag: _: names.label tag) tags;
+      ${(import ./errors.nix { inherit lib; }).name} = errors.metric;
     }
-  ) definitions;
+  );
 }

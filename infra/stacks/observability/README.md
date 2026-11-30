@@ -207,6 +207,20 @@ those. Token counts, models, operations, outcomes, `error.type` and the
 `macro.genai.*` sizes stay. A new attribute that carries content belongs in its
 `ai_content` statements.
 
+It also replaces every email address with its SHA-256 (`emails`): in resource,
+scope, log, span, span event and metric datapoint attributes, log bodies, and
+scope, span and event names and status messages. User IDs are
+`macro|<address>`, so they become `macro|<hash>`; a user's logs and traces are
+found by hashing their address as written (`%40` for `@` hashes differently).
+The web app's `presence.user_ids` list becomes its JSON text. Any other map
+with an address in a nested list or map is flattened into `key.0`, `key.1.x`
+keys, every nested value of it; past Loki's 128 metadata entries a line or
+Mimir's 30 labels a series, that record is refused. A list or map body holding
+an address becomes its JSON text. What stays: addresses in map keys and byte
+values, a repeated key's earlier values (malformed OTLP), and logs and metrics
+pushed straight to Loki and Mimir through the edge (pod logs, the database
+collector), which skip ingest.
+
 ### Pinned exporter limits
 
 A small metadata preflight rejects runs that the upstream action cannot export
@@ -434,12 +448,14 @@ endpoints such as Tempo `/shutdown` and Loki `/flush`. New data-source features
 may need reviewed additions to the allowlist.
 
 Ingestion permits only POST: `/v1/logs`, `/v1/traces` and `/v1/metrics` with
-the bearer token, which Alloy checks, and `/api/v1/write` and
-`/loki/api/v1/push` with HTTP Basic. The token cannot query telemetry. Requests
-have an 8 MiB limit and a shared 100 requests/second limit with a 200-request
-burst. Only use this token in trusted server-side collectors, never browser or
-mobile clients. The token is shared; provision per-producer credentials before
-expanding beyond trusted internal services.
+the bearer token, which Alloy checks, `/awsfirehose/api/v1/push` with the token
+as the Amazon Data Firehose access key, which Alloy also checks, and
+`/api/v1/write` and `/loki/api/v1/push` with HTTP Basic. The token cannot query
+telemetry. Requests have an 8 MiB limit, and each edge replica allows 400
+requests/second with an 800-request burst. Only use this token in trusted
+server-side collectors, never browser or mobile clients. The token is shared;
+provision per-producer credentials before expanding beyond trusted internal
+services.
 
 ## First deployment
 
@@ -784,20 +800,23 @@ Drilldown apps. The service selector discovers names from dev logs; a service
 that emits only traces or metrics can be found in the corresponding Drilldown.
 
 Loki enables pattern ingestion, log-level detection, and volume queries. Tempo's
-metrics generator enables TraceQL metrics, span metrics, and service graphs, and
-writes the generated metrics to Mimir. They describe
-received spans, so sampling and missing instrumentation can prevent parity with
+metrics generator enables TraceQL metrics, of the traces sampling keeps. Span
+metrics and service graphs come from the sampler, which counts every received
+span before dropping any and writes them to Mimir. Missing instrumentation, and
+the senders that sample before ingest, can prevent parity with
 Datadog request counts. Span names remain in Tempo rather than becoming unbounded
-Prometheus labels. Generated series are capped at 50,000; monitor
-`tempo_metrics_generator_registry_series_limited_total` and local-block discards
-before expanding ingestion. The cluster's README covers how these backends run.
+Prometheus labels. Monitor local-block discards before expanding ingestion. The
+cluster's README covers how these backends run and what sampling keeps.
 
 Tempo spans link to the service's logs in a time window and its generated metrics;
 logs carrying an OTLP trace ID link back to the trace. FireLens logs do not always
 carry trace IDs, so service/time correlation is not a claim of exact trace-to-log
 matching. Service graph edges require correctly related client/server spans.
-Profiles, production/full database-query parity, RUM/session replay, and complete
-Datadog dashboard/monitor migration remain separate coverage work.
+Profiles, production/full database-query parity and RUM/session replay remain
+separate coverage work. Datadog's dashboards are ported to
+`nixos/grafana-provisioning/datadog-dashboards/` (tag `from-datadog`); its
+`MAPPING.md` says, panel by panel, which show prod data and what each still
+waits on.
 
 ### Provisioned dashboards and alerts
 
@@ -833,6 +852,28 @@ CloudWatch database/Lambda dashboard. CloudWatch reads native metrics in Virgini
 it does not replicate their history to Ohio, so these panels depend on Virginia
 remaining available. These are not a replacement for Datadog database query monitoring, RUM, or anomaly
 models.
+
+`nixos/grafana-provisioning/aws/` provisions the `AWS` folder: CloudWatch
+dashboards for prod and dev in place of Datadog's AWS integration views, from
+`AWS overview` (`/d/aws-overview`) down to ECS, load balancers, Lambda, SQS,
+MSK, RDS and RDS Proxy, ElastiCache, DynamoDB, OpenSearch, CloudFront and S3,
+and API Gateway, WAF, SES, SNS, Firehose and NAT. Every panel is a CloudWatch
+`SEARCH`, so a new service, queue, function or table appears without an edit.
+A free-text `Filter` narrows every panel, and an `Environment` selector picks
+prod or dev from the resources' names. CloudFront distribution and websocket
+API ids are opaque, so `aws/edge.nix` and `aws/messaging.nix` list them by
+environment; a new one shows only under `all` until it is added there. A
+resource whose name has no separate `prod` or `dev` token (many older S3
+buckets) also shows only under `all`. WAF, SES, SNS, Firehose and NAT panels
+are account-wide.
+CloudWatch bills each metric a `SEARCH` returns on every load, so detail rows
+start collapsed and the dashboards don't auto-refresh. Stopped-task reasons are
+not CloudWatch metrics and are not shown.
+
+`nixos/grafana-provisioning/agents-dashboard.nix` ("AI and agents") shows model
+calls, agent turns, the prompt cache and tools from the cluster's derived
+metrics (its `modules/derived-metrics/MAPPING.md`), in place of Datadog's LLM
+Observability view.
 
 `nixos/grafana-provisioning/prod-alerts.nix` lists the prod CloudWatch alerts:
 macrodb memory, swap, load, CPU, connections, replica lag, read latency and
@@ -1037,6 +1078,15 @@ at most two concurrent copies; additional requests skip mirroring to bound
 aggregate buffering. Datadog's response remains
 the client response. `deploy-analytics-proxy-dev.yml` installs the token from
 Secrets Manager and deploys only the dev Worker.
+
+The dedicated macrod route at `/i/macrod/v1/logs` requires a verified
+harness assertion and rebuilds OTLP logs from a typed allowlist. It mirrors
+the rebuilt payload in dev using the same Grafana endpoint, token, and
+per-isolate concurrency cap as public OTLP. It acknowledges partial success
+and logs only the rejected count. The sender retries timeouts since the intake
+may have accepted the batch before the response was lost. Use the trigger
+`event_id` as the deduplication key for those retries. The route stays disabled
+without a configured public key map.
 
 The manually dispatched `export-datadog-observability.yml` reads live dashboard/monitor definitions into a
 seven-day GitHub artifact for the migration inventory. It never modifies Datadog. The current repository credentials return HTTP 403

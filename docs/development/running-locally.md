@@ -105,7 +105,8 @@ fetch maps while DevTools is open. On a slow link this is the difference between
 ~100 MB and ~13 MB per load. Trust the CA rather than clicking through the
 certificate warning: Chrome caches nothing from a site with a certificate error.
 `MACRO_DEV_COMPRESSION=false` and `MACRO_DEV_INLINE_SOURCEMAPS=true` restore
-Vite's defaults.
+Vite's defaults. Source-map extraction inspects only the final map trailer,
+so multi-megabyte generated modules and dependency maps remain safe to serve.
 
 ## Run the local stack
 
@@ -293,7 +294,7 @@ environment the stack is started from) starts
 the model emulator (`crates/model_emulator`) as the `model_emulator` service,
 and `OVERRIDE_GOOGLE_GENERATIVE_AI_API_URL` points the agent harness's Gemini
 client at it (`xtask_local`'s `model_emulator.rs`). A new local user is on
-the free plan, whose model is Gemini Flash, so the assistant's turns are answered by the
+the free plan, whose model is Gemini 4 Hydrogen, so the assistant's turns are answered by the
 emulator, not by a model provider. Image generation does not go through it.
 
 - Every message is answered `OK.` until a script says otherwise. Add one with

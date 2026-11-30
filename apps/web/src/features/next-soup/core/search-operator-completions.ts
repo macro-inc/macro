@@ -1,13 +1,17 @@
+import {
+  isPhraseQuote,
+  nameAsTyped,
+} from '@app/components/view-shell/search-terms';
 import { foldName } from '@core/util/name-match-score';
 import { match } from 'ts-pattern';
 import {
-  isPhraseQuote,
   SEARCH_OPERATOR_CALL_STATUSES,
   SEARCH_OPERATOR_NAMES,
   SEARCH_OPERATOR_PRIORITIES,
   SEARCH_OPERATOR_TASK_STATUSES,
   SEARCH_OPERATOR_TYPES,
   type SearchOperatorName,
+  type SearchOperatorScope,
 } from './search-operators';
 
 /**
@@ -145,7 +149,8 @@ const listed = (
 /** The rows for the operator being typed at the end of `text`. */
 export function searchOperatorCompletions(
   text: string,
-  values: SearchOperatorValues
+  values: SearchOperatorValues,
+  scope?: SearchOperatorScope
 ): SearchOperatorCompletion[] {
   const typing = searchOperatorBeingTyped(text);
   if (!typing) return [];
@@ -223,12 +228,12 @@ export function searchOperatorCompletions(
       .with('assignee', 'author', 'from', people)
       .with('tag', () =>
         values.tags
-          .filter((tag) => startsWith(tag, value))
+          .filter((tag) => startsWith(nameAsTyped(tag), value))
           .map(
             (tag): SearchOperatorCompletion => ({
               kind: 'tag',
               text: tag,
-              insert: `tag:${asValue(tag)}`,
+              insert: `tag:${asValue(nameAsTyped(tag))}`,
             })
           )
       )
@@ -247,17 +252,25 @@ export function searchOperatorCompletions(
         if (value !== '' && !value.startsWith('#')) return [];
         const typedName = value.slice(1);
         return values.channels
-          .filter((channel) => startsWith(channel, typedName))
+          .filter((channel) => startsWith(nameAsTyped(channel), typedName))
           .map(
             (channel): SearchOperatorCompletion => ({
               kind: 'channel',
               text: channel,
-              insert: `in:#${asValue(channel)}`,
+              insert: `in:#${asValue(nameAsTyped(channel))}`,
             })
           );
       })
       .exhaustive();
   })();
   const token = searchTokenAtEnd(text) ?? '';
-  return rows.filter((row) => row.insert !== token).slice(0, MAX_ROWS);
+  // A field with a scope offers only the operators it applies.
+  const offered = (row: SearchOperatorCompletion) =>
+    !scope ||
+    scope.operators.some((name) =>
+      row.insert.toLowerCase().startsWith(`${name}:`)
+    );
+  return rows
+    .filter((row) => row.insert !== token && offered(row))
+    .slice(0, MAX_ROWS);
 }

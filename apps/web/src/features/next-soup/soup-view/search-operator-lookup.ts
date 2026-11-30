@@ -1,3 +1,4 @@
+import { nameAsTyped } from '@app/components/view-shell/search-terms';
 import type { SearchOperatorLookup } from '@app/features/next-soup/core/search-operator-filters';
 import { useQuickAccess } from '@core/context/quickAccess';
 import { useUserId } from '@core/context/user';
@@ -31,7 +32,8 @@ export function createSearchOperatorLookup(
         const wanted = name.toLowerCase();
         return tags.flatMap((option) => {
           const propertyId = tagSets.get(option.id);
-          return option.label.toLowerCase() === wanted && propertyId
+          return nameAsTyped(option.label).toLowerCase() === wanted &&
+            propertyId
             ? [{ propertyId, optionId: option.id }]
             : [];
         });
@@ -43,7 +45,9 @@ export function createSearchOperatorLookup(
       channels: (name) => {
         const wanted = name.toLowerCase();
         return named
-          .filter((channel) => channel.data.name.toLowerCase() === wanted)
+          .filter(
+            (channel) => nameAsTyped(channel.data.name).toLowerCase() === wanted
+          )
           .map((channel) => channel.id);
       },
     };

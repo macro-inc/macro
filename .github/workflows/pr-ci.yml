@@ -18,12 +18,14 @@ jobs:
       pull-requests: write
       statuses: write
     outputs:
+      analytics_proxy: ${{ steps.filter.outputs.analytics_proxy }}
       infra: ${{ steps.filter.outputs.infra }}
       conventions: ${{ steps.filter.outputs.conventions }}
       cargo_deny: ${{ steps.filter.outputs.cargo_deny }}
       workspace_dependencies: ${{ steps.filter.outputs.workspace_dependencies }}
       generated_workflows: ${{ steps.filter.outputs.generated_workflows }}
       node_modules_nix: ${{ steps.filter.outputs.node_modules_nix }}
+      deploy_nix_sources: ${{ steps.filter.outputs.deploy_nix_sources }}
       tauri_lockfiles: ${{ steps.filter.outputs.tauri_lockfiles }}
       desktop: ${{ steps.filter.outputs.desktop }}
       sdk: ${{ steps.filter.outputs.sdk }}
@@ -484,6 +486,9 @@ jobs:
         uses: dorny/paths-filter@d1c1ffe0248fe513906c8e24db8ea791d46f8590
         with:
           filters: |
+            analytics_proxy:
+              - 'services/analytics-proxy/**'
+              - '.github/workflows/code_check_analytics_proxy.yml'
             infra:
               - 'infra/**'
               - 'flake.nix'
@@ -545,6 +550,16 @@ jobs:
               - 'flake.nix'
               - 'flake.lock'
               - '.github/workflows/check_node_modules_nix.yml'
+            deploy_nix_sources:
+              - 'vendor/**'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - '.github/workspace-dep-closures.json'
+              - 'nix/**'
+              - 'nix-support/**'
+              - 'flake.nix'
+              - 'flake.lock'
+              - '.github/workflows/check_deploy_nix_sources.yml'
             tauri_lockfiles:
               - 'apps/web/tauri/**'
               - 'crates/**/Cargo.toml'
@@ -636,6 +651,12 @@ jobs:
     name: Web App
     uses: ./.github/workflows/web-app-check-main.yml
     secrets: inherit
+  analytics-proxy:
+    needs:
+      - start
+    if: needs.start.outputs.analytics_proxy == 'true'
+    name: Analytics Proxy
+    uses: ./.github/workflows/code_check_analytics_proxy.yml
   infra:
     needs:
       - start
@@ -677,6 +698,13 @@ jobs:
     if: needs.start.outputs.node_modules_nix == 'true'
     name: node_modules nix
     uses: ./.github/workflows/check_node_modules_nix.yml
+    secrets: inherit
+  deploy-nix-sources:
+    needs:
+      - start
+    if: needs.start.outputs.deploy_nix_sources == 'true'
+    name: Deploy nix sources
+    uses: ./.github/workflows/check_deploy_nix_sources.yml
     secrets: inherit
   tauri-lockfiles:
     needs:
@@ -739,12 +767,14 @@ jobs:
       - start
       - cloud-storage
       - web-app
+      - analytics-proxy
       - infra
       - conventions
       - cargo-deny
       - workspace-dependencies
       - generated-workflows
       - node-modules-nix
+      - deploy-nix-sources
       - tauri-lockfiles
       - desktop
       - sdk

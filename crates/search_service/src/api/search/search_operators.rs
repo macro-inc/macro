@@ -27,6 +27,7 @@ use system_properties::{PriorityOption, StatusOption, SystemPropertyKey};
 use uuid::Uuid;
 
 use super::email_operators::name_and_value;
+use super::terms::names_something;
 use crate::api::search::simple::SearchError;
 use crate::domain::operator_names::{NamedIds, TypedNames};
 
@@ -253,7 +254,7 @@ fn priority(value: &str) -> Option<PriorityOption> {
 /// The operator `term` names, if it is one with a valid value.
 fn operator(term: &str) -> Option<(Name, Value)> {
     let (name, value) = name_and_value(term).ok()?;
-    if !value.chars().any(char::is_alphanumeric) {
+    if !names_something(value) {
         return None;
     }
     let lowered = value.to_lowercase();
@@ -279,7 +280,7 @@ fn operator(term: &str) -> Option<(Name, Value)> {
         // `in:` without a `#` names a Mail view or label.
         Name::Channel => {
             let channel = value.strip_prefix('#')?;
-            if !channel.chars().any(char::is_alphanumeric) {
+            if !names_something(channel) {
                 return None;
             }
             Value::Name(channel.to_string())

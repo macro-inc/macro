@@ -3,8 +3,10 @@
 # the others keep theirs. Services not named share `other`.
 #
 # A trace is charged to the service of its root span, so a noisy service never
-# spends the budget of one it calls. One whose root never arrived is charged to
-# every service in it.
+# spends the budget of one it calls; with two roots, to both. One whose root
+# never arrived is charged to every named service in it, from a budget of half
+# the size that only such traces use. A trace can match two policies (an error
+# that is also in the tenth) and is then kept by either.
 { lib }:
 { replicas }:
 let
@@ -28,6 +30,9 @@ let
       cloud-storage-service = 2000;
       connection-gateway = 2000;
       other = 500;
+      # Each of a developer machine's services (below): one failing in a loop
+      # sends as much as the rest of dev.
+      local = 200;
     };
     # Every perf trace (the browser samples the users) and Outlook trace.
     perf = 1000;
@@ -37,6 +42,7 @@ let
   # Every service that has a budget of its own in each group.
   services = [
     "agent-harness-service"
+    "ai-editing-worker"
     "authentication-service"
     "calendar-service"
     "github-actions"
@@ -46,16 +52,38 @@ let
     "convert-service"
     "email-focus-worker"
     "email-service"
+    "gitai-service"
     "notification-service"
+    "search-freshness-probe"
     "search-processing-service"
     "static-file-service"
     "sync-service"
     "web-app"
+    "whatsapp-session-service"
   ];
+  # What local stacks call theirs. They have a budget in `nonProd` only.
+  localServices = [
+    "agent_harness_service"
+    "authentication_service"
+    "calendar_service"
+    "connection_gateway_service"
+    "contacts_service"
+    "document_storage_service"
+    "document_upload_finalizer_local_worker"
+    "email_service"
+    "image_proxy_service"
+    "notification_service"
+    "pubsub_workers"
+    "search_processing_service"
+    "static_file_service"
+    "unfurl_service"
+    "whatsapp_session_service"
+  ];
+  named = services ++ localServices;
 
   rootKey = "macro.sampling.root";
   service = ''resource.attributes["service.name"]'';
-  isListed = ''IsMatch(${service}, "^(${lib.concatStringsSep "|" services})$")'';
+  isListed = ''IsMatch(${service}, "^(${lib.concatStringsSep "|" named})$")'';
   # Dev, CI and local stacks name their environment, on the resource or
   # (Cloudflare workers) on the span; anything that doesn't is sampled like prod.
   isNonProd = ''(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))'';
@@ -84,15 +112,33 @@ let
     }'';
   # Some span of the trace.
   any = name: text: sub name "ottl_condition" (ottl text);
-  # Some span (or, inverted, no span) with one of these values. `and` takes no
-  # `not` policy, so "none" is an inverted string match.
-  values =
-    key: wanted: invert:
-    sub (if invert then "none" else "some") "string_attribute" ''
+  # Some span with one of these values.
+  some =
+    key: wanted:
+    sub "some" "string_attribute" ''
       string_attribute {
         key = "${key}"
         values = ${builtins.toJSON wanted}
-        invert_match = ${lib.boolToString invert}
+      }'';
+  # No span with one. `and` takes no `not` policy, so it is an inverted match.
+  none =
+    key: wanted:
+    sub "none" "string_attribute" ''
+      string_attribute {
+        key = "${key}"
+        values = ${builtins.toJSON wanted}
+        invert_match = true
+      }'';
+  # No span with a value at all.
+  absent =
+    key:
+    sub "absent" "string_attribute" ''
+      string_attribute {
+        key = "${key}"
+        values = [".+"]
+        enabled_regex_matching = true
+        cache_max_size = 100
+        invert_match = true
       }'';
   probabilistic = sub "tenth" "probabilistic" "  probabilistic { sampling_percentage = 10 }";
   # Last, so only a trace the others keep is charged. The burst admits a whole
@@ -117,31 +163,37 @@ let
   # sampler.alloy names the root span's service in `rootKey`, `other` for one
   # not listed.
   perService =
-    group: parts:
-    map (
-      s:
-      policy "${group}-${s}" (
-        [
-          (any "has" ''${service} == "${s}"'')
-          (values rootKey (lib.filter (o: o != s) services ++ [ "other" ]) true)
-        ]
-        ++ parts
-        ++ [ (limit (budgets.${group}.${s} or budgets.${group}.other)) ]
-      )
-    ) services
+    {
+      group,
+      own ? services,
+    }:
+    parts:
+    let
+      budget =
+        s:
+        budgets.${group}.${s}
+          or (if lib.elem s localServices then budgets.${group}.local else budgets.${group}.other);
+      rooted =
+        s: roots: policy "${group}-${s}" ([ (some rootKey roots) ] ++ parts ++ [ (limit (budget s)) ]);
+      rootless =
+        s: which:
+        policy "${group}-${s}-rootless" (
+          [
+            which
+            (absent rootKey)
+          ]
+          ++ parts
+          ++ [ (limit (budget s / 2)) ]
+        );
+    in
+    map (s: rooted s [ s ]) own
+    ++ map (
+      s: rootless s (any "has" ''(${service} == "${s}" or attributes["service.name"] == "${s}")'')
+    ) own
     ++ [
-      (policy "${group}-other" (
-        [ (values rootKey [ "other" ] false) ] ++ parts ++ [ (limit budgets.${group}.other) ]
-      ))
-      # No root and no listed service.
-      (policy "${group}-rootless" (
-        [
-          (values rootKey (services ++ [ "other" ]) true)
-          (values "service.name" services true)
-        ]
-        ++ parts
-        ++ [ (limit budgets.${group}.other) ]
-      ))
+      (rooted "other" (lib.subtractLists own named ++ [ "other" ]))
+      # No root and no named service.
+      (rootless "other" (none "service.name" own))
     ];
 in
 {
@@ -150,7 +202,9 @@ in
     ''set(attributes["${rootKey}"], ${service}) where IsRootSpan() and ${isListed}''
   ];
   policies = lib.concatStrings (
-    perService "important" [ (any "match" "${isProd} and (${isError} or ${isSlowRequest})") ]
+    perService { group = "important"; } [
+      (any "match" "${isProd} and (${isError} or ${isSlowRequest})")
+    ]
     ++ [
       (policy "perf" [
         (any "match" isPerf)
@@ -161,10 +215,13 @@ in
         (limit budgets.outlook)
       ])
     ]
-    ++ perService "tenth" [
+    ++ perService { group = "tenth"; } [
       (any "match" isProd)
       probabilistic
     ]
-    ++ perService "nonProd" [ (any "match" isNonProd) ]
+    ++ perService {
+      group = "nonProd";
+      own = named;
+    } [ (any "match" isNonProd) ]
   );
 }

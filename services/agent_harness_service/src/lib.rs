@@ -38,6 +38,7 @@ mod fireworks_gateway;
 mod harness_bindings;
 mod internal_mcp;
 mod model_providers;
+mod operational_telemetry;
 mod permission_policy;
 mod preview;
 mod public_mcp;
@@ -2153,7 +2154,7 @@ pub async fn run() -> anyhow::Result<()> {
         authorization: MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
     });
     let gateway_state = RuntimeGatewayState::new(
-        runtimes,
+        Arc::clone(&runtimes),
         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
     );
     // Served to the app by `POST /agent-mode-choice` for the composer's Auto mode.
@@ -2341,6 +2342,10 @@ pub async fn run() -> anyhow::Result<()> {
                 computer_tasks.clone(),
             )),
             waker: Arc::clone(operator) as _,
+            macrod_connection: {
+                let runtimes = Arc::clone(&runtimes);
+                Arc::new(move |harness| runtimes.connection_of(harness))
+            },
             medias: computers::screen::ScreenMedias {
                 vnc: Arc::new(computers::screen::media::VncMedia),
             },
@@ -2350,6 +2355,14 @@ pub async fn run() -> anyhow::Result<()> {
             )),
         })
     });
+    let operational_telemetry = operational_telemetry::router(
+        config.macrod_telemetry_signing_key.value(),
+        config.macrod_telemetry_signing_key_id.as_deref(),
+        config.environment,
+        PgHarnessRepo::new(pool.clone()),
+        MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+    )
+    .context("invalid macrod telemetry assertion configuration")?;
     let http_shutdown = service_shutdown.clone();
     let http = tokio::spawn(async move {
         if let Err(error) = api::setup_and_serve(
@@ -2389,6 +2402,7 @@ pub async fn run() -> anyhow::Result<()> {
             .with_app_connections(app_connections)
             .with_code_executions(code_executions)
             .with_notifications(notification_ingress)
+            .with_operational_telemetry(operational_telemetry)
             .with_cognition(cognition_router)
             .with_universal_input(
                 universal_input::inbound::axum_router::axum_router(

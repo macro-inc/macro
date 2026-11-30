@@ -1,13 +1,17 @@
 import type { ChannelTargetRequest } from '@channel/Channel/ChannelSurface';
 import { cleanup, render } from '@solidjs/testing-library';
 import { createStore } from 'solid-js/store';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { NewChannelBlockAdapter } from './NewChannelBlockAdapter';
 
 const state = vi.hoisted(() => ({
   search: {} as { messageId: string; threadId: string; seek: string },
   navigate: (_params: Record<string, unknown>) => {},
   latest: () => {},
+  snapshot: (): { activeTab?: string; prejoinCallId?: string } => ({}),
+  persisted: undefined as
+    | { activeTab?: string; prejoinCallId?: string }
+    | undefined,
 }));
 vi.mock('@app/lib/split-router', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@app/lib/split-router')>()),
@@ -50,8 +54,14 @@ vi.mock('@components/app/split-layout/layoutUtils', () => ({
   useSplitPanelOrThrow: () => ({
     splitHotkeyScope: 'split',
     handle: {
-      currentEntryState: () => undefined,
-      registerEntryStateCaptor: () => () => {},
+      currentEntryState: () => ({ 'channel.state': state.persisted }),
+      registerEntryStateCaptor: (
+        _key: string,
+        capture: typeof state.snapshot
+      ) => {
+        state.snapshot = capture;
+        return () => {};
+      },
     },
   }),
 }));
@@ -102,11 +112,14 @@ vi.mock('@channel/Channel/ChannelSurface', () => ({
   ),
   ChannelMessages: () => null,
 }));
+beforeEach(() => {
+  state.persisted = undefined;
+});
 afterEach(cleanup);
 
-function setup() {
+function setup(messageId = 'route-message') {
   const [search, setSearch] = createStore({
-    messageId: 'route-message',
+    messageId,
     threadId: '',
     seek: 'first',
   });
@@ -154,3 +167,25 @@ it.each(['message', 'latest'] as const)(
     expect(target()).toBeUndefined();
   }
 );
+
+it('keeps the selected waiting-room session in channel navigation state', () => {
+  setup();
+  const callId = '01991b2a-f4e0-7000-a000-111111111111';
+  state.navigate({ open_call_tab: callId });
+  expect(state.snapshot()).toMatchObject({
+    activeTab: 'call',
+    prejoinCallId: callId,
+  });
+
+  const snapshot = state.snapshot();
+  cleanup();
+  state.persisted = snapshot;
+  setup('');
+  expect(state.snapshot()).toMatchObject({
+    activeTab: 'call',
+    prejoinCallId: callId,
+  });
+
+  state.navigate({ open_call_tab: 'true' });
+  expect(state.snapshot().prejoinCallId).toBeUndefined();
+});

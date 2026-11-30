@@ -1097,6 +1097,11 @@ pub(crate) struct ApiContext {
     pub graphql_primary_channel_soup: graphql_soup::PrimaryChannelSoup<
         <DssGraphqlSoupSchema as complete_graph::SoupSchemaService>::Service,
     >,
+    /// The Soup lists on the sync stream's own replica connections, for
+    /// stream pages only.
+    pub graphql_sync_stream_soup: graphql_soup::SyncStreamSoup<
+        <DssGraphqlSoupSchema as complete_graph::SoupSchemaService>::Service,
+    >,
     pub graphql_soup_item_loader: graphql_soup::SoupItemDataLoader,
     pub databases_state: DssDatabasesState,
     pub sql_state: DssSqlState,
@@ -1145,6 +1150,13 @@ pub(crate) struct ApiContext {
     pub call_state: DssCallState,
     pub call_webhook_state: DssCallWebhookState,
     pub call_public_rate_limiter: DssWebhookRateLimiter,
+    /// Redis counters behind each user's streamed sync budget, over one
+    /// shared connection: every stream page charges it.
+    pub sync_stream_budget: rate_limit::RedisRateLimitAdapter<redis::aio::ConnectionManager>,
+    /// The operator's switch that turns the streamed sync off.
+    pub sync_stream_switch: std::sync::Arc<
+        crate::api::graphql_soup::stream::switch::SyncStreamSwitch<PostHogFeatureFlags>,
+    >,
     pub webhook_state: DssWebhookState,
     pub sse_stream_state: DssSseStreamState,
     pub call_internal_state: DssCallInternalState,
@@ -1169,10 +1181,14 @@ impl From<&ApiContext> for PropertiesHandlerState {
             ctx.entity_access_service.clone(),
             ctx.authorization_state.clone(),
         )
-        .with_managed_team_definitions([
-            crm::domain::stages::CRM_TEAM_STAGE_DEFINITION_NAME.to_string(),
-        ])
+        .with_managed_team_definitions(managed_team_property_definitions())
     }
+}
+
+/// Team property definitions another feature manages from its own settings,
+/// which the generic property writes (REST and GraphQL) refuse.
+pub(crate) fn managed_team_property_definitions() -> [String; 1] {
+    [crm::domain::stages::CRM_TEAM_STAGE_DEFINITION_NAME.to_string()]
 }
 
 impl FromRef<ApiContext> for PropertiesHandlerState {
