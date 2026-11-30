@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   setPostLoginRedirect: vi.fn(),
   toastFailure: vi.fn(),
   syncLoginStorage: vi.fn(),
+  finishAppSignups: vi.fn(),
   reloadHolds: 0,
 }));
 
@@ -70,6 +71,9 @@ vi.mock('@queries/auth/user-info', () => ({
 }));
 vi.mock('@service-auth/client', () => ({
   authServiceClient: { sessionLogin: mocks.sessionLogin },
+}));
+vi.mock('./primitives/app-signup', () => ({
+  finishAppSignups: mocks.finishAppSignups,
 }));
 
 import { useSsoLogin } from './useSsoLogin';
@@ -315,6 +319,8 @@ describe('useSsoLogin', () => {
       mocks.invalidateAllAfterLogin.mock.invocationCallOrder[0]
     );
     expect(mocks.reloadHolds).toBe(0);
+    // Signing in ends any sign-up the app sent to the browser.
+    expect(mocks.finishAppSignups).toHaveBeenCalledOnce();
   });
 
   it('leaves no login hint when the native session code is not redeemed', async () => {
@@ -327,6 +333,7 @@ describe('useSsoLogin', () => {
 
     expect(mocks.syncLoginStorage).not.toHaveBeenCalled();
     expect(mocks.invalidateAllAfterLogin).not.toHaveBeenCalled();
+    expect(mocks.finishAppSignups).not.toHaveBeenCalled();
     expect(mocks.toastFailure).toHaveBeenCalledWith(
       'Sign-in failed. Please try again.'
     );

@@ -22,6 +22,7 @@ import { authServiceClient } from '@service-auth/client';
 import { useLocation } from '@solidjs/router';
 import { DEVELOPMENT_PROXY_PREFIX } from '../../lib/core/constant/developmentProxy';
 import { desktopAuthCallbackUrl } from './core/post-auth-target';
+import { finishAppSignups } from './primitives/app-signup';
 
 /**
  * Run the hosted flow in the system browser and return through the `macro://`
@@ -100,6 +101,9 @@ async function nativeSsoLogin(
   // identity rather than show sign-in, so leave the hint now instead of
   // waiting for the identity refetch below to write it.
   syncLoginStorage(true);
+  // This sign-in ends any sign-up the app sent to the browser: an old Open
+  // Macro link must not replace it, and reloads may resume.
+  finishAppSignups();
   // Reset token state only after the session cookies have actually
   // changed — resetting before sessionLogin opens a window where a
   // visibility-triggered refresh re-latches under the new generation.

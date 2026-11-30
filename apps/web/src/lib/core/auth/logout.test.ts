@@ -11,7 +11,7 @@ import { setEmailOutboxSession } from '@queries/email/outbox-session';
 import { notificationKeys } from '@queries/notification/keys';
 import { graphqlSoupKeys } from '@queries/soup/graphql/keys';
 import { isCancelledError, QueryClient } from '@tanstack/solid-query';
-import { ok } from 'neverthrow';
+import { err, ok } from 'neverthrow';
 import { createRoot } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -103,7 +103,29 @@ import { readEmailSendIntents } from '@queries/email/send-queue';
 import { authServiceClient } from '@service-auth/client';
 import { setGraphqlSoupSessionActive } from '@service-storage/graphql-soup';
 import { confirmDialog } from '@ui';
-import { clearLocalAuthSession, useLogout } from './logout';
+import { clearLocalAuthSession, endSessionInPlace, useLogout } from './logout';
+
+describe('ending the session in place', () => {
+  it('clears the local session once the server has ended it', async () => {
+    client.current = new QueryClient();
+    vi.mocked(syncLoginStorage).mockClear();
+    vi.mocked(authServiceClient.logout).mockResolvedValueOnce(ok({}));
+
+    expect(await endSessionInPlace()).toBe(true);
+    expect(syncLoginStorage).toHaveBeenCalledWith(false);
+    client.current.clear();
+  });
+
+  it('keeps the local session when the server could not end it', async () => {
+    vi.mocked(syncLoginStorage).mockClear();
+    vi.mocked(authServiceClient.logout).mockResolvedValueOnce(
+      err([{ code: 'NETWORK_ERROR', message: 'offline' }])
+    );
+
+    expect(await endSessionInPlace()).toBe(false);
+    expect(syncLoginStorage).not.toHaveBeenCalled();
+  });
+});
 
 describe('logout GraphQL session teardown', () => {
   it('ends the GraphQL session only after the cache wipe', async () => {

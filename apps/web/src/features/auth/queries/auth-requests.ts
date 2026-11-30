@@ -3,6 +3,8 @@ import {
   metaClickHeaders,
 } from '@app/lib/analytics/metaClickIds';
 import { SERVER_HOSTS } from '@core/constant/servers';
+import { syncLoginStorage } from '@core/util/cookies';
+import { isPlatform } from '@core/util/platform';
 import { platformFetch } from '@core/util/platformFetch';
 import { Telemetry } from '@macro-inc/observability';
 import { authServiceClient } from '@service-auth/client';
@@ -87,6 +89,15 @@ export async function sendEmailCode(input: {
     sso.searchParams.set('login_hint', email);
     if (referral_code) sso.searchParams.set('referral_code', referral_code);
     appendMetaClickIds(sso);
+    if (isPlatform('web')) {
+      // Return to this page, as the Google and Microsoft buttons do, not to
+      // the default `macro.com/app`: another origin loses this tab's state
+      // (a sign-up the native app is waiting on), and the native apps claim
+      // that link. The callback sets only HttpOnly cookies, so leave the
+      // login hint now or the return load shows sign-in again.
+      sso.searchParams.set('original_url', window.location.href);
+      syncLoginStorage(true);
+    }
     window.location.href = sso.toString();
     return { t: 'redirected' };
   }
@@ -123,16 +134,23 @@ export async function exchangeSessionCode(token: string): Promise<boolean> {
 
 /**
  * Redeems the session code a browser sign-up handed back to the app, with
- * the verifier the app kept for it. The span carries the handoff id the
- * browser's spans carry, never the code or the verifier.
+ * the verifier the app kept for it. Without one (another install, or the
+ * sign-up expired or was finished) the code cannot sign in, and the span
+ * says so. The span carries the handoff id the browser's spans carry, never
+ * the code or the verifier.
  */
 export function exchangeAppSignupCode(input: {
   token: string;
   handoffId: string;
-  verifier: string;
+  verifier: string | undefined;
 }): Promise<boolean> {
   return Telemetry.span('auth.app_handoff.redeem', async (span) => {
     span.setAttr('auth.app_handoff.id', input.handoffId);
+    if (input.verifier === undefined) {
+      span.setAttr('auth.app_handoff.outcome', 'missing_verifier');
+      console.error('No verifier for the app sign-up code');
+      return false;
+    }
     const result = await authServiceClient.sessionLoginVerified({
       sessionCode: input.token,
       verifier: input.verifier,

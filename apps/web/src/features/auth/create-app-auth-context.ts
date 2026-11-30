@@ -58,6 +58,10 @@ export function createAppAuthContext(): AuthContext {
   };
 
   const completeLogin = async () => {
+    // Any sign-in ends the sign-ups this app sent to the browser: forget
+    // their verifiers, so an old Open Macro link cannot replace this session,
+    // and allow reloads again.
+    finishAppSignups();
     // Reset token state only after the session cookies have changed; resetting
     // earlier lets a visibility-triggered refresh re-latch the old generation.
     unsetTokenPromise();
@@ -91,22 +95,16 @@ export function createAppAuthContext(): AuthContext {
     redeemSessionToken: async (token, appHandoffId) => {
       // A code a browser sign-up handed back redeems only with the verifier
       // this app kept when it started that sign-up. Without it (another
-      // install, or the sign-up was forgotten) the code cannot sign in.
-      let redeemed: boolean;
-      if (appHandoffId) {
-        const verifier = appSignupVerifier(appHandoffId);
-        redeemed =
-          verifier !== undefined &&
-          (await exchangeAppSignupCode({
+      // install, the sign-up expired, or another sign-in finished it) the
+      // code cannot sign in.
+      const redeemed = appHandoffId
+        ? await exchangeAppSignupCode({
             token,
             handoffId: appHandoffId,
-            verifier,
-          }));
-      } else {
-        redeemed = await exchangeSessionCode(token);
-      }
+            verifier: appSignupVerifier(appHandoffId),
+          })
+        : await exchangeSessionCode(token);
       if (!redeemed) return false;
-      if (appHandoffId) finishAppSignups();
       // The cookies are HttpOnly or in the native jar: leave the hint now,
       // or a reload before the identity refetch shows sign-in again.
       syncLoginStorage(true);
