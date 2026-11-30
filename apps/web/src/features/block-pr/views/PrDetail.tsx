@@ -34,7 +34,7 @@ import {
   Scroll,
   Tooltip,
 } from '@ui';
-import { type Accessor, createMemo, Show, Suspense } from 'solid-js';
+import { type Accessor, Show, Suspense } from 'solid-js';
 import { confirmMergePullRequest } from '../component/MergePullRequestButton';
 import { PrChangesProvider } from '../component/PrChanges';
 import { PrDescription } from '../component/PrDescription';

@@ -9,7 +9,9 @@ import { createMemo, onCleanup, Show } from 'solid-js';
 import { githubImagesPlugin } from '../util/githubImagesPlugin';
 
 /** The PR description, rendered from its GitHub Markdown. */
-export function PrDescription(props: { pullRequest?: GithubPullRequestWithDetails }) {
+export function PrDescription(props: {
+  pullRequest?: GithubPullRequestWithDetails;
+}) {
   const description = createMemo(() => {
     const raw = props.pullRequest?.description;
     if (!raw) return null;
