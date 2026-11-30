@@ -61,7 +61,7 @@ const buttonStyles = createVariants(
       ),
       value: cn(
         buttonFrames.value,
-        'px-2.5 not-touch:not-data-disabled:hover:bg-button-secondary-hover not-data-disabled:active:bg-button-secondary-hover popup-open:ring-[1.5px] popup-open:ring-accent aria-expanded:ring-[1.5px] aria-expanded:ring-accent',
+        'px-2.5 not-touch:not-data-disabled:hover:bg-button-secondary-hover not-data-disabled:active:bg-button-secondary-hover keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted keyboard:popup-open:ring-[1.5px] keyboard:popup-open:ring-accent',
         buttonPressedStyles
       ),
       accent: cn(
@@ -88,7 +88,7 @@ const buttonStyles = createVariants(
       ),
       row: cn(
         buttonFrames.row,
-        'not-touch:not-data-disabled:hover:bg-button-tertiary-hover not-data-disabled:active:bg-button-tertiary-pressed popup-open:bg-button-tertiary-pressed aria-expanded:ring-[1.5px] aria-expanded:ring-accent',
+        'not-touch:not-data-disabled:hover:bg-button-tertiary-hover keyboard:not-data-disabled:focus-visible:bg-button-tertiary-hover not-data-disabled:active:bg-button-tertiary-pressed popup-open:bg-button-tertiary-pressed',
         buttonPressedStyles
       ),
       danger: cn(
