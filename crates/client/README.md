@@ -263,20 +263,23 @@ A run keeps one `LaneRun` per declared lane (its `LaneDeclaration`, the
 document the request sent for its operation, its status and counts) and the
 lanes' saved state, read once when it begins (a row that does not decode is
 treated as absent). It applies frames only to the cache it began against (its
-`RunBasis`): `clear`, an account reset or `external_reset` renews the
-engine's reset epoch, a permission transition the authority generation, and
-the run's next frame fails as `SyncStreamError::Superseded`, which hosts
+`RunBasis`): `clear`, an account reset, `external_reset` or a permission
+transition that retires records renews the engine's reset epoch, any
+permission transition the authority generation, and the run's next frame fails as `SyncStreamError::Superseded`, which hosts
 report as `aborted`. A sync page never switches the account: a page for
 another account than the bound one supersedes the run, and a page for an
-unbound cache binds it. A page the cache cannot write (an item without an
-id, a document or response that does not normalize) refuses its lane: the
+unbound cache binds it. A page the cache cannot write (no `data.user.id`, an
+item without an id, a document or response that does not normalize) refuses
+its lane: the
 lane's later frames are skipped and its saved state resumes it next run. A
 lane's `laneError` (the server sends no failed page) fails it the same way.
 
 Records a confirmed edit wrote are fenced (`SyncFence`): from the first run
-on, every run leaves them as they are until a run that began after the edit
-completes, so a page read from a replica that lags the edit never writes the
-old state back.
+on, the run in progress and a run begun within 60 s of the edit leave them as
+they are until a run that began after the edit completes, so a page read
+ahead or from a replica that lags the edit never writes the old state back.
+A run begun later is not held, so it cannot skip a newer change for good:
+the catch-up overlap (10 minutes) reaches back past the edit.
 
 The engine stays I/O-free: both hosts use
 `soup_filter_cache_adapter::host_projections::SoupSyncHooks`, which composes
@@ -286,8 +289,8 @@ a server deletion, with the host's clocks. Hydrate lanes declared with
 delivered keys as lane members; a completed membership listing deletes unlisted
 members like a server deletion, and when the lane declares `refetch` and it
 lists a record no scope lane delivered (created before the scope lanes'
-latest watermark, or at a time the page does not give), clears those lanes' watermarks (once
-all of them completed a pass) and reports `refetch` on the run result, so the
+latest watermark, or at a time the page does not give), clears those lanes' watermarks and
+resume points (once all of them completed a pass) and reports `refetch` on the run result, so the
 host runs the pass again and fetches them whole; calendar lanes that complete
 commit their coverage with the lowest per-link watermark. Lane state and
 members live in `sync_lanes` / `sync_members` (storage schema 14). `clear`,

@@ -339,6 +339,10 @@ impl<S: PredicateIndexStorage + crate::store::SyncStorage> Engine<S> {
                 .await
                 .map_err(EngineError::Storage)?;
             self.authority = std::sync::OnceLock::from(Some(authority.clone()));
+            // A running sync read its pages under the old access and holds the
+            // lane state just forgotten: it must write neither, even one begun
+            // before the cache had an authority, which would adopt this one.
+            self.reset_epoch = Uuid::now_v7();
         } else {
             self.store_authority(&authority).await?;
         }

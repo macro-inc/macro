@@ -8,16 +8,19 @@
 //! [`RunBasis`]): `sync_apply_next` fails with [`SyncStreamError::Superseded`]
 //! once a clear, a reset or an authority transition (another account, a
 //! permission change) renewed the engine's reset epoch or authority
-//! generation. Every host gets the same rule. A sync page never switches the
-//! cache's account: a page for another account than the one the cache is
-//! bound to ends the run as superseded (it is from a stale run), and a page
-//! for a cache bound to none binds it. So a sync write never resets the
-//! cache, and hosts need no step before an account switch on this path.
+//! generation; a transition that retires records renews the reset epoch, so
+//! even a run begun before the cache had an authority stops. Every host gets
+//! the same rule. A sync page never switches the cache's account: a page for
+//! another account than the one the cache is bound to ends the run as
+//! superseded (it is from a stale run), and a page for a cache bound to none
+//! binds it. So a sync write never resets the cache, and hosts need no step
+//! before an account switch on this path.
 //!
 //! A page can be read on the server before an edit and applied after the
 //! edit's confirmation (the host reads ahead while the cache writes, and a
-//! replica can lag the edit), so runs leave alone the records a confirmed
-//! edit wrote until a run that began after the edit completes ([`SyncFence`]).
+//! replica can lag the edit), so the run in progress and a run begun within a
+//! minute of the edit leave alone the records a confirmed edit wrote, until a
+//! run that began after the edit completes ([`SyncFence`]).
 //!
 //! `page_write` writes hydrate and calendar pages, `membership` completes
 //! membership listings, `fence` keeps edited records.
@@ -63,7 +66,7 @@ pub struct SyncPageWrite<'a> {
     /// Page `data`.
     pub data: &'a Json,
     /// `data.user.id`, the write's session identity.
-    pub identity: Option<&'a str>,
+    pub identity: &'a str,
     /// The lane's operation, parsed once per run.
     pub operation: &'a Operation,
     /// The page normalized once (`normalize` of the lane query, variables and
@@ -194,8 +197,8 @@ pub enum SyncApplied {
 struct PageContent {
     variables: Map<String, Json>,
     data: Json,
-    /// `data.user.id`.
-    identity: Option<String>,
+    /// `data.user.id`: the account the page was read for.
+    identity: String,
     item_count: u64,
     /// Item keys; none for calendar lanes, which list no records.
     keys: Vec<EntityKey<'static>>,
@@ -224,11 +227,16 @@ fn read_page(
     let Some(data) = response.data else {
         return Err("page has no data".to_owned());
     };
-    let identity = data
+    // Without the account a page was read for, the cache cannot tell a
+    // stale run's page from its own.
+    let Some(identity) = data
         .get("user")
         .and_then(|user| user.get("id"))
         .and_then(Json::as_str)
-        .map(str::to_owned);
+        .map(str::to_owned)
+    else {
+        return Err("page has no data.user.id".to_owned());
+    };
     let Some(items) = page_items(&data, declaration.paging) else {
         return Err("page lacks its paging fields".to_owned());
     };
@@ -329,10 +337,9 @@ impl<S: SyncStorage> Engine<S> {
     /// it is from a stale run, which must neither reset the cache to it nor
     /// list members against it. A cache bound to none takes the page's
     /// account when the page is written.
-    async fn admit_page(&mut self, identity: Option<&str>) -> Result<(), SyncStateError<S::Error>> {
-        if let Some(observed) = identity
-            && let Some(bound) = self.current_identity().await?
-            && bound != observed
+    async fn admit_page(&mut self, identity: &str) -> Result<(), SyncStateError<S::Error>> {
+        if let Some(bound) = self.current_identity().await?
+            && bound != identity
         {
             return Err(SyncStreamError::Superseded.into());
         }
@@ -436,7 +443,7 @@ where
                 return Ok(SyncApplied::Recorded);
             }
         };
-        self.admit_page(page.identity.as_deref()).await?;
+        self.admit_page(&page.identity).await?;
         if let SyncLaneKind::Membership { .. } = declaration.kind {
             let lane = run.lane_mut(lane_id)?;
             lane.pages += 1;

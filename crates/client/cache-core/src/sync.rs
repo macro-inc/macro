@@ -65,6 +65,9 @@ pub enum SyncLaneKind {
         /// Record each page's keys as members of this lane: a membership
         /// listing names it in its `scopes`. The server decides, from every
         /// listing of either pass; one run's declarations cannot tell.
+        /// Absent from a server older than the field: recording more members
+        /// than a listing reads costs only rows.
+        #[serde(default = "absent_means_true")]
         members: bool,
     },
     /// Collect IDs only; on completion delete members of `scopes` not listed.
@@ -75,7 +78,9 @@ pub enum SyncLaneKind {
         /// back to fetch it whole ([`SyncRunResult::refetch`]), unless it
         /// was created after their earliest watermark: their next catch-up
         /// brings it. `false` when every scope is listed whole every run,
-        /// so the next run's listing brings the record anyway.
+        /// so the next run's listing brings the record anyway. Absent from a
+        /// server older than the field: every listing refetched then.
+        #[serde(default = "absent_means_true")]
         refetch: bool,
     },
     /// Write every page; on completion commit `coverage` with the lowest watermark.
@@ -83,6 +88,12 @@ pub enum SyncLaneKind {
         /// Spans the lane's pages fully cover.
         coverage: Vec<CalendarSpan>,
     },
+}
+
+/// The value of a lane kind's flag a server older than the flag leaves out:
+/// what every lane did before it.
+fn absent_means_true() -> bool {
+    true
 }
 
 /// A lane the stream runs, as its `lane` line declares it before anything

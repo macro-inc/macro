@@ -173,6 +173,34 @@ fn a_page_without_a_checkpoint_decodes() {
 }
 
 #[test]
+fn a_lane_line_from_a_server_without_the_kind_flags_keeps_the_old_behaviour() {
+    let mut run = run();
+    run.push_bytes(
+        b"{\"type\":\"lane\",\"lane\":\"tasks\",\"operationName\":\"Q\",\"paging\":\"soup\",\"kind\":{\"kind\":\"hydrate\"},\"passStartedAt\":\"2026-11-01T00:00:00.000Z\"}\n\
+          {\"type\":\"lane\",\"lane\":\"tasks-ids\",\"operationName\":\"Q\",\"paging\":\"soup\",\"kind\":{\"kind\":\"membership\",\"scopes\":[\"tasks\"]},\"passStartedAt\":\"2026-11-01T00:00:00.000Z\"}\n",
+    )
+    .unwrap();
+    let kinds = run
+        .pending
+        .iter()
+        .map(|frame| match frame {
+            SyncFrame::Lane(declaration) => declaration.kind.clone(),
+            other => panic!("expected a lane line, got {other:?}"),
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        kinds,
+        [
+            SyncLaneKind::Hydrate { members: true },
+            SyncLaneKind::Membership {
+                scopes: vec!["tasks".to_owned()],
+                refetch: true,
+            },
+        ]
+    );
+}
+
+#[test]
 fn malformed_frames_and_unterminated_streams_are_stream_errors() {
     // A known line type must still have its fields; only unknown types skip.
     for line in [
@@ -181,7 +209,6 @@ fn malformed_frames_and_unterminated_streams_are_stream_errors() {
         b"{\"lane\":\"tasks\"}\n",
         b"{\"type\":\"lane\",\"lane\":\"tasks\",\"query\":\"query Q { user { id } }\",\"paging\":\"grouped\",\"kind\":{\"kind\":\"hydrate\",\"members\":true},\"passStartedAt\":\"x\"}\n",
         b"{\"type\":\"lane\",\"lane\":\"tasks\",\"query\":\"query Q { user { id } }\",\"paging\":\"soup\",\"kind\":{\"kind\":\"hydrate\",\"members\":true}}\n",
-        b"{\"type\":\"lane\",\"lane\":\"tasks\",\"operationName\":\"Q\",\"paging\":\"soup\",\"kind\":{\"kind\":\"hydrate\"},\"passStartedAt\":\"x\"}\n",
     ] {
         let mut run = run();
         assert!(matches!(

@@ -162,6 +162,39 @@ fn a_run_begun_before_the_cache_had_an_authority_adopts_its_first() {
 }
 
 #[test]
+fn a_run_begun_before_the_cache_had_an_authority_stops_at_one_that_retires_records() {
+    block_on(async {
+        let mut engine = Engine::new(InMemoryStorage::new());
+        let mut run = start(&mut engine, &tasks_plan()).await;
+        run_stream(
+            &mut engine,
+            &mut run,
+            &ndjson(&[soup_page("tasks", 0, &[2], Some("c1"))]),
+        )
+        .await
+        .unwrap();
+
+        // The first authority arrives with a denial that retires records.
+        let first = engine.current_authority("session").await.unwrap();
+        engine
+            .begin_authority_transition("session", first.generation, "denied".into(), true)
+            .await
+            .unwrap();
+        superseded(
+            run_stream(
+                &mut engine,
+                &mut run,
+                &ndjson(&[soup_page("tasks", 1, &[3], None), lane_done("tasks", 2, 2)]),
+            )
+            .await,
+        );
+        assert_eq!(present(&engine, &[task_key(3)]).await, [false]);
+        // The lane state the retirement forgot stays forgotten.
+        assert!(engine.sync_lane_states().await.unwrap().is_empty());
+    });
+}
+
+#[test]
 fn a_run_begun_after_a_clear_applies() {
     block_on(async {
         let mut engine = Engine::new(InMemoryStorage::new());

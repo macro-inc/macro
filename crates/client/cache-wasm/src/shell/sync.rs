@@ -130,9 +130,11 @@ impl CacheEngine {
         })
     }
 
-    /// Keeps a sync run begun before now from writing these records back:
-    /// the app changed them outside the cache's writes (an edit made through
-    /// REST). Does nothing when no run is in progress.
+    /// Keeps sync runs from writing these records back: the app changed them
+    /// outside the cache's writes (an edit made through REST). Holds the run
+    /// in progress and a run that begins shortly after, until a run begun
+    /// after the fence completes; also between runs, and does nothing only
+    /// before the session's first run (`Engine::fence_sync_records`).
     #[wasm_bindgen(js_name = syncFence)]
     pub fn sync_fence(&self, keys: Vec<String>) -> js_sys::Promise {
         let state = self.state.clone();

@@ -519,8 +519,9 @@ pub struct Engine<S: Storage> {
     /// What the last projection passes read, for the write that follows.
     kept_reads: Option<pass_reads::KeptReads>,
     /// Renewed whenever the cache's contents stop being the ones a sync run
-    /// began against (`clear`, an account reset, `external_reset`); a run
-    /// begun under another epoch applies nothing more.
+    /// began against (`clear`, an account reset, `external_reset`, a
+    /// permission transition that retires records); a run begun under
+    /// another epoch applies nothing more.
     reset_epoch: Uuid,
     /// Records server-confirmed edits wrote, which sync pages leave as they
     /// are until a run begun after them completes (see [`sync::SyncFence`]).

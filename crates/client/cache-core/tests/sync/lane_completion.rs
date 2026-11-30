@@ -158,6 +158,52 @@ fn a_listed_record_no_scope_lane_delivered_makes_the_scopes_run_whole_again() {
 }
 
 #[test]
+fn a_scope_lane_in_the_middle_of_a_catch_up_starts_whole_after_a_refetch() {
+    block_on(async {
+        let mut engine = Engine::new(InMemoryStorage::new());
+        let mut run = start(&mut engine, &tasks_and_ids()).await;
+        let stream = ndjson(&[
+            soup_page("tasks", 0, &[1], None),
+            lane_done("tasks", 1, 1),
+            ids_page("tasks-ids", &[1]),
+            lane_done("tasks-ids", 1, 1),
+            end("complete"),
+        ]);
+        run_stream(&mut engine, &mut run, &stream).await.unwrap();
+
+        // The catch-up writes a page and then fails, so the lane keeps its
+        // resume point; the listing names task 2, shared meanwhile.
+        let mut catch_up = tasks_and_ids();
+        catch_up.lanes[0]["passStartedAt"] = json!("2026-11-02T00:00:00.000Z");
+        let mut run = start(&mut engine, &catch_up).await;
+        let stream = ndjson(&[
+            soup_page("tasks", 0, &[1], Some("c1")),
+            json!({"type": "laneError", "lane": "tasks", "message": "timed out"}),
+            ids_page("tasks-ids", &[1, 2]),
+            lane_done("tasks-ids", 1, 2),
+            end("complete"),
+        ]);
+        run_stream(&mut engine, &mut run, &stream).await.unwrap();
+        assert!(run.finish(0.0).unwrap().refetch);
+        let tasks = lane_state(&engine, "tasks").await;
+        assert_eq!(
+            (
+                tasks.watermark,
+                tasks.completed_at,
+                tasks.resume,
+                tasks.pass_started_at
+            ),
+            (None, None, None, None)
+        );
+
+        // The next run starts the lane whole instead of resuming the catch-up.
+        let run = engine.sync_begin(&tasks_and_ids().args, 0.0).await.unwrap();
+        let lanes = run.request_body()["lanes"].as_array().unwrap().clone();
+        assert!(lanes.iter().any(|lane| *lane == json!({"id": "tasks"})));
+    });
+}
+
+#[test]
 fn a_listing_of_scopes_listed_whole_every_run_never_sends_them_back() {
     block_on(async {
         let mut engine = Engine::new(InMemoryStorage::new());

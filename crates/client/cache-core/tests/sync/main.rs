@@ -763,7 +763,14 @@ fn a_page_the_cache_cannot_write_fails_its_lane_only() {
             .remove("id");
         let mut failed = soup_page("tasks", 1, &[2], None);
         failed["response"]["errors"] = json!([{"message": "denied"}]);
+        // Without its account the page cannot be told from a stale run's.
+        let mut anonymous = soup_page("tasks", 1, &[2], None);
+        anonymous["response"]["data"]["user"]
+            .as_object_mut()
+            .unwrap()
+            .remove("id");
         for (unwritable, reason) in [
+            (anonymous, "page has no data.user.id"),
             (unpaged, "page lacks its paging fields"),
             (keyless, "page has an item without __typename or id"),
             (failed, "page returned GraphQL errors"),
