@@ -45,7 +45,7 @@ import {
   trace,
   traceparentVariable,
 } from './behavior/context/telemetry.ts';
-import { assistant as makeAgent } from './behavior/index.ts';
+import { type Assistant, assistant as makeAgent } from './behavior/index.ts';
 
 const wakesLog = 'wakes';
 const budgetOwner = 'budget';
@@ -266,22 +266,33 @@ export const agent = authorized({
   authority: base.authority,
 });
 
-// An appraisal of people runs Claude Code as a wake does, on the same ledger.
-export const assistant = makeAgent(
-  base,
-  agent,
-  {
-    executable: claude,
-    environment: claudeEnvironment,
-    sandbox: claudeSandbox,
-    spend,
-  },
-  await ownCapabilities({
-    root: base.config.root,
-    join: base.join,
-    disk: base.disk,
-    load: (path) => import(path),
-  }),
-  restart,
-  wakeIds
-);
+let assembled: Promise<Assistant> | undefined;
+
+/**
+ * The behavior, with the agent's own capabilities, built once per process
+ * and only by a command that needs it: `guard` never loads the agent's own
+ * code, so a broken capability can't weaken the guards. An appraisal of
+ * people runs Claude Code as a wake does, on the same ledger.
+ */
+export const assistant = (): Promise<Assistant> => {
+  assembled ??= (async () =>
+    makeAgent(
+      base,
+      agent,
+      {
+        executable: claude,
+        environment: claudeEnvironment,
+        sandbox: claudeSandbox,
+        spend,
+      },
+      await ownCapabilities({
+        root: base.config.root,
+        join: base.join,
+        disk: base.disk,
+        load: (path) => import(path),
+      }),
+      restart,
+      wakeIds
+    ))();
+  return assembled;
+};

@@ -4,7 +4,7 @@
  * exporting `capability`, a muppet `module(...)` whose functions take the
  * agent's context (`Context` from the package's `behavior/index.ts`).
  */
-import type { Module } from '@macro-inc/muppet/core/capability';
+import type { Catalog, Module } from '@macro-inc/muppet/core/capability';
 import type { Disk } from './disk.ts';
 
 const capabilitiesDirectory = 'capabilities';
@@ -59,4 +59,34 @@ export const ownCapabilities = async ({
     found.push(exported);
   }
   return found;
+};
+
+/**
+ * The agent's own capabilities, if none takes a name the catalog already
+ * has: a taken capability name would replace the package's module, and a
+ * taken function name would hide one, so either refuses to start instead.
+ */
+export const unclaimed = (
+  catalog: Catalog,
+  own: readonly Module[]
+): readonly Module[] => {
+  const names = new Set(Object.keys(catalog));
+  const functions = new Set(
+    Object.values(catalog).flatMap((capability) =>
+      capability.kind === 'module' ? Object.keys(capability.functions) : []
+    )
+  );
+  for (const capability of own) {
+    if (names.has(capability.name))
+      throw new Error(`capability ${capability.name}: the name is taken`);
+    names.add(capability.name);
+    for (const name of Object.keys(capability.functions)) {
+      if (functions.has(name))
+        throw new Error(
+          `capability ${capability.name}: function ${name} is taken`
+        );
+      functions.add(name);
+    }
+  }
+  return own;
 };

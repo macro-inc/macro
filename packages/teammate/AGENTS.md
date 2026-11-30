@@ -6,7 +6,8 @@
 package (`version` in `package.json`, semver). Its capabilities, their prompts,
 the charter, the composer, the guards and the Claude brain. An agent's own
 repository (rendered from `../starter-agent`) is who it is: `agent.json`,
-`AGENT.md` (standing instructions), `config/`, its memory, and the `teammate`
+`AGENT.md` (standing instructions), `config/`, its own `capabilities/`
+(loaded by `behavior/context/own.ts`), its memory, and the `teammate`
 version it was made for. The repository's `cli.ts` imports this package's.
 
 ## Start here

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { module } from '@macro-inc/muppet/core/capability';
-import { ownCapabilities } from '../own.ts';
+import { ownCapabilities, unclaimed } from '../own.ts';
 
 const join = (...parts: readonly string[]) => parts.join('/');
 
@@ -46,4 +46,31 @@ test('a repository without any has none', async () => {
       },
     })
   ).toEqual([]);
+});
+
+test('one that takes a name already in the catalog refuses to start', () => {
+  const chat = module({
+    name: 'chat',
+    summary: 'Talks in Macro.',
+    file: '/teammate/chat.ts',
+    functions: { postMessage: async () => undefined },
+  });
+  const weather = module({
+    name: 'weather',
+    summary: 'Looks up the weather.',
+    file: '/repo/capabilities/weather/index.ts',
+    functions: { forecast: async () => 'sunny' },
+  });
+  expect(unclaimed({ chat }, [weather])).toEqual([weather]);
+  expect(() => unclaimed({ chat }, [{ ...weather, name: 'chat' }])).toThrow(
+    'capability chat: the name is taken'
+  );
+  expect(() =>
+    unclaimed({ chat }, [
+      { ...weather, functions: { postMessage: async () => undefined } },
+    ])
+  ).toThrow('capability weather: function postMessage is taken');
+  expect(() => unclaimed({ chat }, [weather, weather])).toThrow(
+    'capability weather: the name is taken'
+  );
 });

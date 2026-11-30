@@ -129,9 +129,12 @@ restart can find them.
 
 `capabilities/<name>/index.ts` in the agent's repository exports `capability`,
 a `module(...)` like an area's, whose functions take `Context` (from
-`behavior/index.ts`) first. `index.ts` loads them at start
-(`behavior/context/own.ts`) and adds them to the catalog; one that exports no
-module fails the boot. They keep the same rules as this package's code.
+`behavior/index.ts`) first. `index.ts` loads them when a command first needs
+the behavior (`behavior/context/own.ts`; never for `guard`) and adds them to
+the catalog. One that exports no module, or takes a name the catalog already
+has, fails the boot and every command but `guard`. They run in the agent's
+own process, as the agent's code always has: `land` is their gate, and they
+keep the same rules as this package's code.
 
 ## Rules (from muppet's STYLE.md, and the agent's own lessons)
 

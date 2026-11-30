@@ -39,6 +39,7 @@ import {
 import { toolsContext } from './capabilities/tools/context.ts';
 import { toolsCapabilities } from './capabilities/tools/index.ts';
 import type { Base } from './context/index.ts';
+import { unclaimed } from './context/own.ts';
 import { callsHandlers } from './events/handlers/calls.ts';
 import { chatHandlers } from './events/handlers/chat.ts';
 import { failureHandlers } from './events/handlers/failures.ts';
@@ -146,7 +147,7 @@ export const assistant = (
       >([showIdentity, showTasks, showPeople, noteAccess])
     );
   // The agent's own capabilities join the catalog beside the package's.
-  const withOwn = own.reduce(
+  const withOwn = unclaimed(built.capabilities, own).reduce(
     (behavior, capability) => behavior.capability(capability),
     built
   );

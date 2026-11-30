@@ -71,6 +71,9 @@ pub enum RenderError {
     /// The settings example is not a JSON object.
     #[error("the template's settings example is invalid: {0}")]
     InvalidSettingsExample(#[from] serde_json::Error),
+    /// The invite's description could not be written as JSON.
+    #[error("the persona could not be written: {0}")]
+    Persona(serde_json::Error),
 }
 
 /// The example settings the template ships; rendered into `agent.json`.
@@ -139,7 +142,10 @@ impl WorkspaceTemplate {
         if let Some(persona) = PersonaFile::of(seed) {
             files.push(RenderedFile {
                 path: PERSONA_PATH,
-                contents: format!("{}\n", serde_json::to_string_pretty(&persona)?),
+                contents: format!(
+                    "{}\n",
+                    serde_json::to_string_pretty(&persona).map_err(RenderError::Persona)?
+                ),
                 executable: false,
             });
         }
