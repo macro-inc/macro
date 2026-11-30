@@ -126,13 +126,14 @@ load once, from its source identity with fresh credentials. This includes direct
 binary reads outside active TanStack queries. It does not replay an old presigned
 URL, reload an already-open editor, or retry indefinitely through further changes.
 
-Before deleting snapshots, the owner durably records the new policy and marks
-retirement incomplete. Interrupted retirement resumes before returning cached
-content. Initial allowed/team-less proofs preserve legacy offline data and the
-existing generation. A proven denial or a change of team retires CRM records,
-derived mail/database-row families, protected properties, mixed query lists and
-projection-only orphans. This conservative cleanup can remove independently
-accessible mail or database data; fresh authorized reads restore it. Normalized
+A proven denial or a change of team clears the owner's normalized cache as an
+account change does, in the same transaction that records the new policy:
+every record, list, projection and Quick Access row goes, so independently
+accessible mail, documents or database data come back through fresh authorized
+reads. Queued writes stay, without their copied responses. A cleanup an earlier
+build began and an interruption left is finished the same way before cached
+content is returned. Initial allowed/team-less proofs preserve legacy offline
+data and the existing generation. Normalized
 email-thread storage and native-mobile Soup persistence remain available until
 proven denial. The legacy TanStack `email-threads` scope remains disabled, as on
 main; it is retained only to remove snapshots saved by earlier versions.
@@ -154,11 +155,10 @@ before that discard. A confirmed local settlement retry retains the original
 request generation; a fresh HTTP attempt captures a new one. A mutation waits
 only for its affected publications, so an unrelated read cannot hold its notice.
 
-Malformed persisted mutation entries can prevent retirement from completing.
-The durable marker stays incomplete and owner commands retry cleanup and fail
-until the queue is repaired. Existing queue hydration also rejects these
-entries. Isolating their copied snapshots without losing authored metadata is a
-separate recovery improvement; retirement does not delete authored commands.
+A queued write whose copied response can no longer be read does not stop a
+denial: the clear retires that copy like every other, without reading the rest
+of the entry, and keeps the write. Outside a denial, queue hydration still
+rejects such an entry.
 
 CRM routes initially show loading. A failed initial proof ends in the existing
 retry state after at most one network/stale-generation retry; the second network
