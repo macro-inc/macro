@@ -89,7 +89,7 @@ fn a_run_writes_every_page_natively_and_publishes_it_like_hydration() {
         ]
     );
 
-    let state = block_on(handle.sync_lane_states());
+    let state = block_on(handle.sync_lane_states()).unwrap();
     assert_eq!(state.len(), 1);
     assert_eq!((state[0].pages, state[0].items), (2, 3));
     assert_eq!(state[0].watermark.as_deref(), Some(PASS));

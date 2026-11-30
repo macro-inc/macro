@@ -2136,6 +2136,38 @@ describe('createTauriCacheHost', () => {
       }
     });
 
+    it('reads saved lane state, and says when an older native build cannot', async () => {
+      const lanes = [
+        {
+          id: 'tasks',
+          resume: null,
+          pages: 2,
+          items: 40,
+          passStartedAt: '2026-11-02T11:00:00.000Z',
+          completedAt: '2026-11-02T11:00:04.000Z',
+          watermark: '2026-11-02T11:00:00.000Z',
+        },
+      ];
+      let missing = false;
+      invokeMock.mockImplementation((command: string) => {
+        if (command !== 'graphql_cache_sync_lanes')
+          return Promise.resolve(null);
+        return missing
+          ? Promise.reject(
+              new Error('Command graphql_cache_sync_lanes not found')
+            )
+          : Promise.resolve(lanes);
+      });
+      const host = createTauriCacheHost({ scope: 'sync-lanes' });
+      try {
+        await expect(host.sync!.lanes()).resolves.toEqual(lanes);
+        missing = true;
+        await expect(host.sync!.lanes()).resolves.toBeUndefined();
+      } finally {
+        host.dispose();
+      }
+    });
+
     it('has no run to stop when the native cache failed to start', async () => {
       invokeMock.mockImplementation((command: string) =>
         command === 'graphql_cache_init_with_schema'

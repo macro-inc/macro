@@ -148,6 +148,21 @@ impl CacheEngine {
         })
     }
 
+    /// Resolves to every lane's saved state (`SyncLaneState[]`), as the next
+    /// run's request sends it, for the app's sync debug view. It only reads:
+    /// the run in progress keeps its place, and this call, like any engine
+    /// call, runs between the run's frames.
+    #[wasm_bindgen(js_name = syncLanes)]
+    pub fn sync_lanes(&self) -> js_sys::Promise {
+        let state = self.state.clone();
+        future_to_promise(async move {
+            let mut state = state.lock().await;
+            state.ensure_callable()?;
+            let lanes = state.engine_mut()?.sync_lane_states().await;
+            to_js(&state.engine_result(lanes)?)
+        })
+    }
+
     /// Decodes response bytes into pending frames and resolves to how many
     /// are pending. Never writes. A line that does not decode rejects as a
     /// `stream` failure of class `decode`.

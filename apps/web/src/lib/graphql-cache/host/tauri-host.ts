@@ -57,7 +57,11 @@ import {
   validateCacheSearchArgs,
   validateRecordSelectionKeys,
 } from '../protocol';
-import type { SyncRunOutcome, SyncStartArgs } from '../sync-protocol';
+import type {
+  SyncLaneState,
+  SyncRunOutcome,
+  SyncStartArgs,
+} from '../sync-protocol';
 import { emitNativeSchemaInit, type NativeSchemaInit } from '../telemetry-otel';
 import { CacheWriteSupersededError, isNativeWriteSuperseded } from './errors';
 import type {
@@ -136,6 +140,7 @@ const INSPECT_MUTATIONS_COMMAND = 'graphql_cache_inspect_mutations';
 const SYNC_START_COMMAND = 'graphql_cache_sync_start';
 const SYNC_STOP_COMMAND = 'graphql_cache_sync_stop';
 const SYNC_FENCE_COMMAND = 'graphql_cache_sync_fence';
+const SYNC_LANES_COMMAND = 'graphql_cache_sync_lanes';
 
 const INIT_COMMAND = 'graphql_cache_init_with_schema';
 const ABANDON_COMMAND = 'graphql_cache_abandon';
@@ -1318,6 +1323,19 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
           // the records back.
           if (isMissingCommand(error, SYNC_FENCE_COMMAND))
             syncFenceUnavailable = true;
+        }
+      },
+
+      // Invoked without `request`'s IPC span: the debug view polls it every
+      // second, and nothing else reads it.
+      async lanes(): Promise<SyncLaneState[] | undefined> {
+        await ready;
+        try {
+          return await invoke<SyncLaneState[]>(SYNC_LANES_COMMAND);
+        } catch (error) {
+          // A native build older than the read cannot report lane state.
+          if (isMissingCommand(error, SYNC_LANES_COMMAND)) return undefined;
+          throw error;
         }
       },
     },
