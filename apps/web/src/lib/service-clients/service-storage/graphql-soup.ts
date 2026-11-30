@@ -1217,12 +1217,24 @@ export function getGraphqlSoupClient(): Client {
       captureCachedSoupConnection = () => {
         const connection = socketConnection;
         const subscription = subscriptionsLifecycle.soupSubscription();
-        if (!connection || !subscription || lifetime.signal.aborted)
+        // Updates must already reach the cache when the write starts and
+        // keep reaching it: a subscription the server may not have
+        // registered yet, or one whose update the cache failed to take,
+        // can miss the write's push.
+        const liveSince = subscriptionsLifecycle.updatesLiveSince();
+        if (
+          !connection ||
+          !subscription ||
+          liveSince === undefined ||
+          liveSince > Date.now() ||
+          lifetime.signal.aborted
+        )
           return undefined;
         return () =>
           !lifetime.signal.aborted &&
           socketConnection === connection &&
-          subscriptionsLifecycle.soupSubscription() === subscription;
+          subscriptionsLifecycle.soupSubscription() === subscription &&
+          subscriptionsLifecycle.updatesLiveSince() === liveSince;
       };
       websocketClient = graphqlWsClient;
       const mutationQueueTelemetry = createMutationQueueTelemetry({

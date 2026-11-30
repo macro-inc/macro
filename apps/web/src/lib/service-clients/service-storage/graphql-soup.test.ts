@@ -403,6 +403,7 @@ const mocks = vi.hoisted(() => {
   const socketConnected = vi.fn();
   const socketClosed = vi.fn();
   const updatesLiveSince = vi.fn((): number | undefined => undefined);
+  const soupSubscription = vi.fn((): object | undefined => undefined);
   // The `on` handlers of each graphql-ws client the page created.
   const websocketHandlers: Array<{
     connected?: (socket: unknown) => void;
@@ -459,6 +460,7 @@ const mocks = vi.hoisted(() => {
     socketConnected,
     socketClosed,
     updatesLiveSince,
+    soupSubscription,
     websocketHandlers,
     initializeCrmCacheOwner: vi.fn(async () => {}),
     cachedQuery: vi.fn(),
@@ -669,7 +671,7 @@ vi.mock('./graphql-soup-websocket', () => ({
     socketConnected: mocks.socketConnected,
     socketClosed: mocks.socketClosed,
     updatesLiveSince: mocks.updatesLiveSince,
-    soupSubscription: () => undefined,
+    soupSubscription: mocks.soupSubscription,
     dispose: vi.fn(() => mocks.recordSubscriptionDisposal()),
   }),
 }));
@@ -2524,6 +2526,36 @@ describe('GraphQL Soup browser cache session gate', () => {
     mocks.updatesLiveSince.mockReturnValue(1_000);
     expect(soup.graphqlSoupCacheUpdatesLiveSince()).toBe(1_000);
     mocks.updatesLiveSince.mockReset();
+  });
+
+  it('trusts a write to the Soup push only while updates reach the cache throughout', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(10_000);
+    mocks.soupSubscription.mockReturnValue({});
+    try {
+      const soup = await import('./graphql-soup');
+      soup.getGraphqlSoupClient();
+      mocks.websocketHandlers.at(-1)?.connected?.({});
+
+      // Not live, or the server may not have registered the subscription.
+      mocks.updatesLiveSince.mockReturnValue(undefined);
+      expect(soup.captureGraphqlSoupUpdateConnection()).toBeUndefined();
+      mocks.updatesLiveSince.mockReturnValue(12_000);
+      expect(soup.captureGraphqlSoupUpdateConnection()).toBeUndefined();
+
+      mocks.updatesLiveSince.mockReturnValue(9_000);
+      const steady = soup.captureGraphqlSoupUpdateConnection();
+      expect(steady?.()).toBe(true);
+
+      // The cache failed to take an update during the write.
+      const missed = soup.captureGraphqlSoupUpdateConnection();
+      mocks.updatesLiveSince.mockReturnValue(15_000);
+      expect(missed?.()).toBe(false);
+    } finally {
+      mocks.soupSubscription.mockReset();
+      mocks.updatesLiveSince.mockReset();
+      vi.useRealTimers();
+    }
   });
 
   it('records a cache that stays off, once, and goes on trying', async () => {
