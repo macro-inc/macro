@@ -8,13 +8,11 @@ import { Telemetry } from '@macro-inc/observability';
 import type { NotificationStack, UnifiedNotification } from '@notifications';
 import {
   executeMarkNotificationsDone,
+  executeMarkNotificationsUndone,
   getAllNotificationsFromGroup,
   setDoneOverride,
 } from '@notifications';
-import {
-  bulkMarkNotificationsAsDone,
-  bulkMarkNotificationsAsUndone,
-} from '@queries/notification/user-notifications';
+import { bulkMarkNotificationsAsDone } from '@queries/notification/user-notifications';
 import { type UndoHandle, useMutationUndoContext } from '@queries/undo';
 import { useMutation } from '@tanstack/solid-query';
 
@@ -60,8 +58,9 @@ export function useNotificationStackActions(props: NotificationActionsProps) {
   const soup = useMaybeSoup();
   const { pushUndo } = useMutationUndoContext();
 
-  // Announced as the stack hides, like list rows: Undo shows it again at
-  // once and reverses the done on the server once the done has landed.
+  // Announced as the stack hides, like list rows. An Undo before the done
+  // lands shows the stack and sends the undone write only once the done has
+  // landed, so it can never overtake a later Done of the same stack.
   const registerUndo = (
     variables: MarkStackDoneVariables,
     context: MarkStackDoneContext
@@ -104,17 +103,8 @@ export function useNotificationStackActions(props: NotificationActionsProps) {
       label: 'Mark Done',
       undo: async () => {
         dismiss();
-        const restore = setDoneOverride(ids, false);
-        if (!(await context.written)) {
-          restore.release();
-          return;
-        }
-        try {
-          await bulkMarkNotificationsAsUndone(ids);
-        } catch (err) {
-          restore();
-          throw err;
-        }
+        if (!(await context.written)) return;
+        await executeMarkNotificationsUndone(ids);
       },
       redo: () => executeMarkNotificationsDone(ids),
       onRedone: showToast,

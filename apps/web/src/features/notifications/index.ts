@@ -24,6 +24,7 @@ export { getDocumentCommentNotification } from './document-comment-notification'
 export {
   createEffectOnEntityTypeNotification,
   executeMarkNotificationsDone,
+  executeMarkNotificationsUndone,
   isDocumentCommentNotification,
   markNotificationForEntityIdAsRead,
   markNotificationsForEntityAsDone,

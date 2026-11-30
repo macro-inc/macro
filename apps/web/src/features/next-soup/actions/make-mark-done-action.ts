@@ -335,10 +335,6 @@ export const makeMarkDoneAction = (options: MakeMarkDoneOptions) => {
   ) => {
     const firstEntityId = variables.entities[0]?.id;
     const count = variables.entities.length;
-    const message =
-      count > 1
-        ? t('entityActions.toastMarkedDoneCount', { count })
-        : t('entityActions.toastMarkedDone');
     let toastId: number | undefined;
     let disposed = false;
     const dismiss = () => {
@@ -346,6 +342,10 @@ export const makeMarkDoneAction = (options: MakeMarkDoneOptions) => {
     };
     const showToast = () => {
       if (variables.silent || disposed) return;
+      const message =
+        count > 1
+          ? t('entityActions.toastMarkedDoneCount', { count })
+          : t('entityActions.toastMarkedDone');
       toastId = showMarkedDoneToast(message, handle);
     };
     const stackHandle = pushUndo({

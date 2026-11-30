@@ -33,12 +33,12 @@ vi.mock(
 );
 vi.mock('@notifications', () => ({
   executeMarkNotificationsDone: vi.fn(async () => {}),
+  executeMarkNotificationsUndone: mocks.undone,
   getAllNotificationsFromGroup: () => [{ id: 'n1' }, { id: 'n2' }],
   setDoneOverride: mocks.override,
 }));
 vi.mock('@queries/notification/user-notifications', () => ({
   bulkMarkNotificationsAsDone: mocks.done,
-  bulkMarkNotificationsAsUndone: mocks.undone,
 }));
 
 import { useNotificationStackActions } from './notification-actions';
@@ -106,7 +106,7 @@ describe('useNotificationStackActions', () => {
     expect(mocks.toast.success).toHaveBeenCalledOnce();
   });
 
-  it('shows the stack on an early Undo and reverses the done once it lands', async () => {
+  it('takes the notice down on an early Undo and reverses the done once it lands', async () => {
     let land!: () => void;
     mocks.done.mockReturnValueOnce(
       new Promise<void>((resolve) => {
@@ -118,14 +118,13 @@ describe('useNotificationStackActions', () => {
     await vi.waitFor(() => expect(undo.canUndo()).toBe(true));
 
     const reversal = undo.undo();
-    expect(mocks.override).toHaveBeenLastCalledWith(['n1', 'n2'], false);
     expect(mocks.toast.dismiss).toHaveBeenCalledWith(7);
     expect(mocks.undone).not.toHaveBeenCalled();
 
     land();
     await reversal;
     expect(mocks.undone).toHaveBeenCalledExactlyOnceWith(['n1', 'n2']);
-    expect(mocks.override.mock.results[1].value).not.toHaveBeenCalled();
+    expect(mocks.override.mock.results[0].value).not.toHaveBeenCalled();
     expect(undo.canRedo()).toBe(true);
   });
 
@@ -155,11 +154,6 @@ describe('useNotificationStackActions', () => {
       expect(mocks.undone).not.toHaveBeenCalled();
       expect(undo.canUndo()).toBe(false);
       expect(undo.canRedo()).toBe(false);
-      if (requestUndo) {
-        expect(
-          mocks.override.mock.results[1].value.release
-        ).toHaveBeenCalledOnce();
-      }
     }
   );
 });
