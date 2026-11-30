@@ -145,10 +145,11 @@ let
 in
 {
   options.macro.backends.mimir.ruleNamespaces = lib.mkOption {
-    # A name is a ConfigMap key and a file name: no dots, slashes or colons.
+    # A name is a ConfigMap key (at most 253 characters, with `.yaml`) and a
+    # file name: no dots, slashes or colons.
     type = lib.types.addCheck (lib.types.attrsOf (lib.types.listOf lib.types.attrs)) (
       namespaces:
-      lib.all (name: builtins.match "[a-z][a-z0-9_-]*" name != null) (lib.attrNames namespaces)
+      lib.all (name: builtins.match "[a-z][a-z0-9_-]{0,62}" name != null) (lib.attrNames namespaces)
     );
     default = { };
     example = {
