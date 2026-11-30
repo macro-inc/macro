@@ -417,3 +417,12 @@ types may join a pipeline twice (companies, as separate deals). An add whose
 answer was lost refetches the rows and warns instead of retrying. The
 backend-free desktop/phone regression is
 `bunx playwright test --config src/features/crm/browser-test/playwright.config.ts add-to-pipeline.browser.e2e.ts`.
+
+A record's Discussion (`views/contact-discussion-section.tsx`,
+`company-discussion-section.tsx`) holds a linked message's scroll
+(`EntityDiscussion`'s `scrollReady`) until the header has its record and the
+Pipelines card has answered, read through
+`CrmContext.createPipelineEntriesLoading`: the card's own query, cache-first
+like the Add to pipeline menu's, so it sends no request of its own. Cards that
+arrive after the messages would otherwise push a message already counted as
+in view below the fold.
