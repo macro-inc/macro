@@ -1,0 +1,34 @@
+crates/complete_graph/src/integration/test.rs
+  s_07164a0275c968::t_83b9c390a05339 1-84,92-94
+  s_07164a0275c968::t_6b15c5fe0d5892 85-91
+crates/complete_graph/Cargo.toml
+  s_07164a0275c968::t_b6fb969f4d40a1 49
+crates/complete_graph/src/integration.rs
+  s_07164a0275c968::t_b6fb969f4d40a1 1-78,83-86,93-95
+  s_07164a0275c968::t_6b15c5fe0d5892 79-82,87-92
+crates/complete_graph/src/schema.rs
+  s_07164a0275c968::t_b6fb969f4d40a1 7,162-163,172,507
+crates/complete_graph/AGENTS.md
+  s_07164a0275c968::t_11d3c99854117b 150-151
+crates/complete_graph/src/lib.rs
+  s_07164a0275c968::t_ef229d5a514069 86
+  s_07164a0275c968::t_b6fb969f4d40a1 12-13
+static_assets/schema.graphql
+  s_07164a0275c968::t_1167f3070095d5 664-665,12139-12174
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0a876f4f1d7ea3446740d82111f9144b4e2fd7d6",
+  "prompts": {},
+  "sessions": {
+    "s_07164a0275c968": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c0e39f79-847c-4608-a02f-29d0187bc68b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
