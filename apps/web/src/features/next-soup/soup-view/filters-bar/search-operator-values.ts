@@ -19,20 +19,13 @@ export type SearchOperatorPersonTyping = Accessor<string | undefined>;
 export function createSearchOperatorValues(
   person: SearchOperatorPersonTyping
 ): Accessor<SearchOperatorValues> {
-  const namesPerson = () => person() !== undefined;
-  const recipients = useContactRecipientSource({
-    search: () => person() ?? '',
-    enabled: namesPerson,
-    selfId: () => undefined,
-    senderDomain: () => undefined,
-    includeSelf: () => false,
-  });
+  const people = createSearchPeople(person);
   const tags = createTagOptions().options;
   const linksQuery = useMailAccountsQuery();
   const channels = useQuickAccess().useList('channel', 'dm').items;
 
   return createMemo(() => ({
-    people: namesPerson() ? toEmailSearchPeople(recipients.items()) : [],
+    people: people(),
     tags: tags().map((tag) => tag.label),
     inboxes: (queryReadyGate(linksQuery) ? linksQuery.data.links : []).map(
       (link) => link.email_address
@@ -41,4 +34,33 @@ export function createSearchOperatorValues(
       .map((channel) => channel.data.name)
       .filter((name): name is string => Boolean(name)),
   }));
+}
+
+/**
+ * The values a field that names only people offers, as find in a channel
+ * offers `from:`: people as the Search field finds them, and nothing else.
+ */
+export function createSearchPeopleValues(
+  person: SearchOperatorPersonTyping
+): Accessor<SearchOperatorValues> {
+  const people = createSearchPeople(person);
+  return createMemo(() => ({
+    people: people(),
+    tags: [],
+    inboxes: [],
+    channels: [],
+  }));
+}
+
+/** People as the composer's recipient picker finds and ranks them. */
+function createSearchPeople(person: SearchOperatorPersonTyping) {
+  const namesPerson = () => person() !== undefined;
+  const recipients = useContactRecipientSource({
+    search: () => person() ?? '',
+    enabled: namesPerson,
+    selfId: () => undefined,
+    senderDomain: () => undefined,
+    includeSelf: () => false,
+  });
+  return () => (namesPerson() ? toEmailSearchPeople(recipients.items()) : []);
 }

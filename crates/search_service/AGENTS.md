@@ -263,6 +263,12 @@ per-entity-type search plus a unified search across them — mounted into
   no operators. The web Search field waits for a word while every word is a
   minus word, and leaves local name matches that hold one out
   (`apps/web/src/features/next-soup/core/search-operators.ts`).
+- Find in a channel reads `from:` in the web app and sends its people as
+  `/search/channel`'s `sender_ids`. With `sender_ids` the endpoint needs no
+  query (`channel_search_terms`), and its builder opts in with
+  `ChannelMessageQueryBuilder::lists_senders_alone` to a filter-only query
+  over the requested channel ids (`ids_only`). Unified search does not opt
+  in: a sender there still needs a word.
 - The typed conditions that are not thread states run in OpenSearch: text
   matches, labels and tags (`labels` terms or the nested tag filter, each name
   resolved for the caller in Postgres; a required name naming nothing matches
