@@ -44,11 +44,24 @@ const FORM_SEMI_JOIN: &str = r#"row_database.database_id IN (
                 )"#;
 
 /// Databases the viewer reaches through a grant on the live artifact they
-/// belong to. The artifact's link share grants nothing here. Correlated, not
-/// a set like the arms above: the set is every artifact the viewer can open,
-/// read through all their document grants, while a page filtered to one
-/// table checks one artifact.
-const ARTIFACT_SEMI_JOIN: &str = r#"EXISTS (
+/// belong to; the artifact's link share grants nothing here. As a set, like
+/// the arms above: every artifact the viewer can open, read through all their
+/// document grants, which a page over every table needs so the planner can
+/// hash the arms instead of probing per database.
+const ARTIFACT_SEMI_JOIN: &str = r#"row_database.database_id IN (
+                    SELECT a.database_id
+                    FROM artifacts a
+                    JOIN "Document" doc ON doc.id = a.document_id
+                    JOIN entity_access ea ON ea.entity_id::text = a.document_id AND ea.entity_type = 'document'
+                    JOIN user_source_ids us ON us.source_id = ea.source_id
+                    WHERE a.database_id IS NOT NULL
+                    AND doc."deletedAt" IS NULL
+                )"#;
+
+/// The same arm, correlated: checks the one artifact of each database read.
+/// Only for a page the filter pins to named tables or rows, where building
+/// the whole set above costs more than the page.
+const ARTIFACT_EXISTS: &str = r#"EXISTS (
                     SELECT 1
                     FROM artifacts a
                     JOIN "Document" doc ON doc.id = a.document_id
@@ -58,9 +71,22 @@ const ARTIFACT_SEMI_JOIN: &str = r#"EXISTS (
                     AND doc."deletedAt" IS NULL
                 )"#;
 
+/// Whether every row `filter` admits names a table or a row: true for a
+/// table or row literal, for a conjunction with one such side, and for a
+/// disjunction whose sides both pin.
+fn pins_rows(filter: &Expr<DatabaseRowLiteral>) -> bool {
+    match filter {
+        Expr::Literal(DatabaseRowLiteral::TableId(_) | DatabaseRowLiteral::Id(_)) => true,
+        Expr::And(left, right) => pins_rows(left) || pins_rows(right),
+        Expr::Or(left, right) => pins_rows(left) && pins_rows(right),
+        Expr::Not(_) | Expr::Literal(DatabaseRowLiteral::Include) => false,
+    }
+}
+
 /// Rows are never viewed on their own: `ViewedAt` sorts them last and `ViewedUpdated`
 /// uses `updated_at`, matching [`models_soup::item::SoupItem`]'s cursor.
 pub(super) fn database_row_top_clause(
+    filter: Option<&Expr<DatabaseRowLiteral>>,
     sort: SimpleSortMethod,
     grouped: bool,
     property_sort: bool,
@@ -89,6 +115,10 @@ pub(super) fn database_row_top_clause(
         WHERE row_database.trashed_at IS NULL AND ({} OR {} OR {})"#,
         access_semi_join("row_database.database_id::text", "database"),
         FORM_SEMI_JOIN,
-        ARTIFACT_SEMI_JOIN,
+        if filter.is_some_and(pins_rows) {
+            ARTIFACT_EXISTS
+        } else {
+            ARTIFACT_SEMI_JOIN
+        },
     )
 }

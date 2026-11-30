@@ -495,6 +495,20 @@ async fn grant_the_stranger_a_crm_form(
     .unwrap();
 }
 
+/// The stranger's rows over every table, in a page the filter does not pin
+/// to one table.
+async fn stranger_includes(pool: &PgPool) -> Vec<Uuid> {
+    page(
+        pool,
+        stranger(),
+        rows_of(Some(Expr::val(DatabaseRowLiteral::Include))),
+    )
+    .await
+    .iter()
+    .map(Identify::id)
+    .collect()
+}
+
 async fn stranger_reads(pool: &PgPool) -> (Vec<Uuid>, Vec<Uuid>) {
     let listed = page(
         pool,
@@ -659,6 +673,16 @@ async fn an_artifact_viewer_reads_the_rows_of_its_database(pool: PgPool) {
         stranger_reads(&pool).await,
         (vec![DEAL_3, DEAL_2, DEAL_1], vec![DEAL_2, DEAL_1])
     );
+    assert_eq!(
+        stranger_includes(&pool).await,
+        vec![
+            NOTE,
+            Uuid::from_u128(0x70000000_0000_0000_0000_000000000004),
+            DEAL_3,
+            DEAL_2,
+            DEAL_1,
+        ]
+    );
 }
 
 #[sqlx::test(fixtures("test/database_rows.sql"), migrator = "MACRO_DB_MIGRATIONS")]
@@ -666,6 +690,7 @@ async fn a_trashed_artifact_owner_reads_no_rows(pool: PgPool) {
     grant_the_stranger_a_crm_artifact(&pool, Some("owner"), true).await;
 
     assert_eq!(stranger_reads(&pool).await, (Vec::new(), Vec::new()));
+    assert_eq!(stranger_includes(&pool).await, vec![NOTE]);
 }
 
 #[sqlx::test(fixtures("test/database_rows.sql"), migrator = "MACRO_DB_MIGRATIONS")]
@@ -673,4 +698,5 @@ async fn an_artifact_link_reads_no_rows(pool: PgPool) {
     grant_the_stranger_a_crm_artifact(&pool, None, false).await;
 
     assert_eq!(stranger_reads(&pool).await, (Vec::new(), Vec::new()));
+    assert_eq!(stranger_includes(&pool).await, vec![NOTE]);
 }
