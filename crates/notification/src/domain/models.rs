@@ -60,19 +60,21 @@ pub struct MobilePushRecipients {
 /// A setting that turns off mobile push for one kind of notification while
 /// its inbox item and desktop delivery continue. Users opt out by disabling
 /// its type name like any other notification type.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+///
+/// Queued requests carry it, so deploy notification consumers before any
+/// producer that sends a new variant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, strum::IntoStaticStr)]
+#[serde(rename_all = "kebab-case")]
+#[strum(serialize_all = "kebab-case")]
 pub enum MobilePushPreference {
     /// WhatsApp chat messages, which the WhatsApp app on the phone already alerts.
-    #[serde(rename = "whatsapp-mobile-notification")]
-    WhatsAppMobile,
+    WhatsappMobileNotification,
 }
 
 impl MobilePushPreference {
     /// The notification type users disable to opt out.
-    pub const fn type_name(self) -> &'static str {
-        match self {
-            Self::WhatsAppMobile => "whatsapp-mobile-notification",
-        }
+    pub fn type_name(self) -> &'static str {
+        self.into()
     }
 }
 

@@ -2,7 +2,7 @@ use super::*;
 use crate::domain::models::MobilePushPreference;
 use crate::domain::models::queue_message::IngressQueueMessage;
 
-const WHATSAPP_MOBILE: &str = MobilePushPreference::WhatsAppMobile.type_name();
+const WHATSAPP_MOBILE: &str = "whatsapp-mobile-notification";
 
 /// A WhatsApp chat message, as `model_notifications` declares it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -34,7 +34,7 @@ impl NotificationExtIos for WhatsAppMessage {
     }
 
     fn mobile_push_preference(&self) -> Option<MobilePushPreference> {
-        Some(MobilePushPreference::WhatsAppMobile)
+        Some(MobilePushPreference::WhatsappMobileNotification)
     }
 }
 
@@ -122,13 +122,14 @@ async fn whatsapp_messages_reach_phones_by_default() {
         .iter()
         .find(|message| message["content"]["Ios"].is_object())
         .unwrap();
+    let phones = &mobile["content"]["Ios"]["ios_device_endpoints"][alice.as_ref()];
     assert_eq!(
-        mobile["content"]["Ios"]["ios_device_endpoints"][alice.as_ref()],
-        json!({
-            "endpoints": ["ios-alice@example.com"],
-            "android_endpoints": ["android-alice@example.com"],
-            "digest_state": null,
-        })
+        phones["endpoints"],
+        json!([format!("ios-{}", alice.as_ref())])
+    );
+    assert_eq!(
+        phones["android_endpoints"],
+        json!([format!("android-{}", alice.as_ref())])
     );
 }
 

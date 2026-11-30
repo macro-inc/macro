@@ -1984,10 +1984,10 @@ fn whatsapp_messages_follow_the_whatsapp_on_mobile_setting() {
     };
     assert_eq!(
         message.mobile_push_preference(),
-        Some(MobilePushPreference::WhatsAppMobile)
+        Some(MobilePushPreference::WhatsappMobileNotification)
     );
     assert_eq!(
-        MobilePushPreference::WhatsAppMobile.type_name(),
+        MobilePushPreference::WhatsappMobileNotification.type_name(),
         "whatsapp-mobile-notification"
     );
 }

@@ -137,8 +137,9 @@ through the same service.
   `MobilePushPreference` (WhatsApp chat messages: `whatsapp-mobile-notification`)
   skips mobile push, iOS and Android alike, for recipients who disabled that
   type; ingress drops them from the push targets only, so the inbox row and
-  desktop delivery are unchanged. The preference type must stay in the
-  service's `BLOCKABLE_NOTIFICATIONS` and the web
+  desktop delivery are unchanged. Like `mobile_push_exclusions`, a dropped
+  push also drops its email digest fallback. The preference type must stay in
+  the service's `BLOCKABLE_NOTIFICATIONS` and the web
   `notification-event-catalog.ts`.
 
 - `user_notification` carries copies of its notification's `event_item_type`,

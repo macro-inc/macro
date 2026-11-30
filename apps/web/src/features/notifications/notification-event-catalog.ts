@@ -12,7 +12,7 @@ export const EMAIL_DIGEST_NOTIFICATION_TYPE =
 /**
  * Turned off, WhatsApp messages stop pushing to the Macro mobile app. Desktop
  * notifications and the Inbox are unchanged. Matches the backend's
- * `MobilePushPreference::WhatsAppMobile`.
+ * `MobilePushPreference::WhatsappMobileNotification`.
  */
 export const WHATSAPP_MOBILE_NOTIFICATION_TYPE =
   'whatsapp-mobile-notification' as const;

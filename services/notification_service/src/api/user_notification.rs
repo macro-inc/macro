@@ -33,7 +33,7 @@ use crate::api::context::AuthorizationService;
 pub(crate) static BLOCKABLE_NOTIFICATIONS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
     HashSet::from([
         EmailDigestNotification::TYPE_NAME,
-        MobilePushPreference::WhatsAppMobile.type_name(),
+        MobilePushPreference::WhatsappMobileNotification.type_name(),
         model_notifications::ColleagueJoinedMacro::TYPE_NAME,
         NewEmailMetadata::TYPE_NAME,
         AiResponseMetadata::TYPE_NAME,

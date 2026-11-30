@@ -2169,7 +2169,7 @@ impl NotificationExtIos for ExternalChatMessageMetadata {
     fn mobile_push_preference(&self) -> Option<MobilePushPreference> {
         match self.provider {
             model_entity::ExternalChatProvider::WhatsApp => {
-                Some(MobilePushPreference::WhatsAppMobile)
+                Some(MobilePushPreference::WhatsappMobileNotification)
             }
         }
     }
