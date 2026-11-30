@@ -2,8 +2,11 @@ import { expect, type Page, test } from '@playwright/test';
 
 const NAMES = ['Gmail', 'Outlook', 'Slack', 'Claude Code, Codex, and ChatGPT'];
 
-/** A name narrower than this shows whole; a longer one keeps this much. */
-const READABLE_NAME = 120;
+/**
+ * A name narrower than this shows whole; a longer one keeps this much, the 6rem
+ * it keeps before its badges wrap under it.
+ */
+const READABLE_NAME = 96;
 
 type Layout = {
   table: number;

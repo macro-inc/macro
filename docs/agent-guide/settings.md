@@ -868,8 +868,8 @@ Calendar), Status, and the row's actions. There is one row per integration; cust
 servers come first, then integrations in use (connected, off, or needing
 attention), then the rest, then the app catalog. The columns follow the list's
 width, so the name keeps room in a split: below an 860px list Category hides;
-below 640px Status hides too, its dot moves beside the name, and the name's
-badges wrap under it instead of truncating it.
+below 640px Status hides too and its dot moves beside the name. A name's badges
+wrap under it whenever it would otherwise show less than 6rem.
 
 - **Gmail** and **Outlook**: one row each; connected accounts appear as the
   description. **Connect** (or **Add account** with multi-inbox) starts that

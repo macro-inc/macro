@@ -200,16 +200,13 @@ export function IntegrationListRow(props: {
           {props.icon}
         </span>
         <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-          {/* Narrow rows, and rows with a badge, wrap instead of truncating the name away. */}
-          <div
-            class={cn(
-              'flex min-w-0 flex-wrap items-center gap-2 gap-y-1',
-              !props.badge && '@[640px]/integrations:flex-nowrap'
-            )}
-          >
+          {/* The name lines up as 6rem at most (its own width if shorter), so
+              the badges wrap under it once it would show less than that, and
+              it then grows to its full width or the room left. */}
+          <div class="flex min-w-0 flex-wrap items-center gap-2 gap-y-1">
             <span
               class={cn(
-                'min-w-0 truncate font-medium',
+                'min-w-0 max-w-max grow basis-24 truncate font-medium',
                 props.muted ? 'text-ink-muted' : 'text-ink'
               )}
             >
