@@ -21,7 +21,7 @@ use super::models::{
     TeamAgentError, TeamAgentInvite, TeamAgentRecord, TeamAgentStatus, TeamAgents,
 };
 use super::ports::{
-    AgentApiKeys, AgentReadyNotices, AgentRepos, Computers, EnrollmentEnvironment,
+    AgentApiKeys, AgentMailboxes, AgentReadyNotices, AgentRepos, Computers, EnrollmentEnvironment,
     TeamAgentRepository, TeamAgentService, TeamMembership,
 };
 use super::voice::AgentVoice;
@@ -65,6 +65,7 @@ pub struct TeamAgentServiceImpl<
     Creators,
     Flags,
     Notices,
+    Mailboxes,
 > {
     repository: Repository,
     membership: Membership,
@@ -76,11 +77,23 @@ pub struct TeamAgentServiceImpl<
     flags: Option<Flags>,
     /// Tells an agent's inviter when the agent first comes online.
     notices: Notices,
+    /// The agent's email mailbox, deleted when the agent is removed.
+    mailboxes: Mailboxes,
     environment: Box<dyn EnrollmentEnvironment>,
 }
 
-impl<Repository, Membership, ApiKeys, Repos, Computer, Creators, Flags, Notices>
-    TeamAgentServiceImpl<Repository, Membership, ApiKeys, Repos, Computer, Creators, Flags, Notices>
+impl<Repository, Membership, ApiKeys, Repos, Computer, Creators, Flags, Notices, Mailboxes>
+    TeamAgentServiceImpl<
+        Repository,
+        Membership,
+        ApiKeys,
+        Repos,
+        Computer,
+        Creators,
+        Flags,
+        Notices,
+        Mailboxes,
+    >
 {
     /// Build the service. Without `flags`, agent teammates stay off.
     #[expect(
@@ -96,6 +109,7 @@ impl<Repository, Membership, ApiKeys, Repos, Computer, Creators, Flags, Notices>
         creators: Creators,
         flags: Option<Flags>,
         notices: Notices,
+        mailboxes: Mailboxes,
         environment: impl EnrollmentEnvironment,
     ) -> Self {
         Self {
@@ -107,6 +121,7 @@ impl<Repository, Membership, ApiKeys, Repos, Computer, Creators, Flags, Notices>
             creators,
             flags,
             notices,
+            mailboxes,
             environment: Box::new(environment),
         }
     }
@@ -226,8 +241,18 @@ struct Undo {
     repo: bool,
 }
 
-impl<Repository, Membership, ApiKeys, Repos, Computer, Creators, Flags, Notices>
-    TeamAgentServiceImpl<Repository, Membership, ApiKeys, Repos, Computer, Creators, Flags, Notices>
+impl<Repository, Membership, ApiKeys, Repos, Computer, Creators, Flags, Notices, Mailboxes>
+    TeamAgentServiceImpl<
+        Repository,
+        Membership,
+        ApiKeys,
+        Repos,
+        Computer,
+        Creators,
+        Flags,
+        Notices,
+        Mailboxes,
+    >
 where
     Repository: TeamAgentRepository,
     Membership: TeamMembership,
@@ -237,6 +262,7 @@ where
     Notices: AgentReadyNotices,
     Creators: agent_credentials::AgentCreators + 'static,
     Flags: FeatureFlags + 'static,
+    Mailboxes: AgentMailboxes,
 {
     async fn ensure_enabled(&self, caller: &MacroUserIdStr<'_>) -> Result<(), TeamAgentError> {
         ensure_enabled(self.flags.as_ref(), caller).await
@@ -284,6 +310,21 @@ where
             });
     }
 
+    /// Delete the agent's email mailbox and its mail, best effort: removing
+    /// the agent goes on if email_service fails, and the failure is on the
+    /// span and in the log. A re-added agent gets a fresh mailbox.
+    #[tracing::instrument(name = "team_agents.release_mailbox", skip_all, fields(outcome))]
+    async fn release_mailbox(&self, agent: &MacroUserIdStr<'_>) {
+        let outcome = match self.mailboxes.release(agent).await {
+            Ok(()) => "released",
+            Err(error) => {
+                tracing::warn!(error = ?error, "could not delete a removed agent's mailbox");
+                "failed"
+            }
+        };
+        tracing::Span::current().record("outcome", outcome);
+    }
+
     /// Take back an agent whose computer was released after failing its
     /// first start, as removing it does but with no admin and no computer to
     /// release (the lifecycle released it): revoke its keys, delete its repository, take it off the
@@ -312,6 +353,7 @@ where
             return Ok(());
         };
         self.api_keys.revoke_all(&record.user_id).await?;
+        self.release_mailbox(&record.user_id).await;
         self.repos.delete(&record.user_id).await?;
         let removed_by = record
             .created_by
@@ -451,7 +493,8 @@ where
     }
 }
 
-impl<Repository, Membership, ApiKeys, Repos, Computer, Creators, Flags, Notices> TeamAgentService
+impl<Repository, Membership, ApiKeys, Repos, Computer, Creators, Flags, Notices, Mailboxes>
+    TeamAgentService
     for TeamAgentServiceImpl<
         Repository,
         Membership,
@@ -461,6 +504,7 @@ impl<Repository, Membership, ApiKeys, Repos, Computer, Creators, Flags, Notices>
         Creators,
         Flags,
         Notices,
+        Mailboxes,
     >
 where
     Repository: TeamAgentRepository,
@@ -471,6 +515,7 @@ where
     Notices: AgentReadyNotices,
     Creators: agent_credentials::AgentCreators + 'static,
     Flags: FeatureFlags + 'static,
+    Mailboxes: AgentMailboxes,
 {
     #[tracing::instrument(
         name = "team_agents.create",
@@ -580,6 +625,7 @@ where
             self.computers.release(team_id, computer_id).await?;
         }
         self.api_keys.revoke_all(&record.user_id).await?;
+        self.release_mailbox(&record.user_id).await;
         // Issuing a fresh token voids the one a lost guest might hold; the
         // repository itself stays.
         self.repos
@@ -803,7 +849,7 @@ where
 
 /// hosted_runtimes takes back the agent of a computer released after a failed
 /// first start through here.
-impl<Repository, Membership, ApiKeys, Repos, Computer, Creators, Flags, Notices>
+impl<Repository, Membership, ApiKeys, Repos, Computer, Creators, Flags, Notices, Mailboxes>
     hosted_runtimes::domain::ports::AgentInvites
     for TeamAgentServiceImpl<
         Repository,
@@ -814,6 +860,7 @@ impl<Repository, Membership, ApiKeys, Repos, Computer, Creators, Flags, Notices>
         Creators,
         Flags,
         Notices,
+        Mailboxes,
     >
 where
     Repository: TeamAgentRepository,
@@ -824,6 +871,7 @@ where
     Creators: agent_credentials::AgentCreators + 'static,
     Flags: FeatureFlags + 'static,
     Notices: AgentReadyNotices,
+    Mailboxes: AgentMailboxes,
 {
     type Err = TeamAgentError;
 
