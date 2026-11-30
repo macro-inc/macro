@@ -94,6 +94,11 @@ fixture stops showing what production does.
 
 ## Gotchas
 
+- `tests/server-wire.json` is what the signing engine really sends, written
+  by `crates/contracts` from its own responses. Never edit it by hand: change
+  the server, renew it (`cargo test -p contracts renew_the_web_apps_copy --
+  --ignored`), and make `queries/server-wire.test.ts` pass by fixing
+  `queries/packet-schema.ts`.
 - A PDF page is white in every theme. Text and marks drawn on it use fixed
   colors or `--tone-print`, never theme tokens such as `text-ink`.
 - Field text sizes are `cqw` of the page (`PdfPage` is the container), so a

@@ -52,6 +52,12 @@ packet kept.
 ## Checks
 
 - `cargo test -p contracts` (`SQLX_OFFLINE` unset; needs local MacroDB).
+- If a response's shape changed, a test fails until the web app's copy of the
+  server's responses is renewed:
+  `cargo test -p contracts renew_the_web_apps_copy -- --ignored`, then
+  `bunx vitest run src/features/contracts` in `apps/web`. The copy is
+  `apps/web/src/features/contracts/tests/server-wire.json`; the web app's
+  validators must read it without dropping anything.
 
 ## Gotchas
 
