@@ -74,10 +74,36 @@ maybe_env_vars! {
     pub struct GtmInvitePromoCode;
     /// Hours a GTM invite link stays openable after creation. Defaults to 48.
     pub struct GtmInviteLinkTtlHours;
-    /// Stripe price id for the Max plan seat. Optional so the service can
-    /// deploy before the price exists in Stripe; until it is set, Max checkout
-    /// and plan changes answer 400 and every subscription maps to Premium.
+    /// `true` where a Firecracker computer fleet runs: this service then takes
+    /// back the agent teammates of computers released after a failed first
+    /// start. Absent means off: no worker runs.
+    pub struct ComputersAgentEffects;
+    /// Stripe price id of the original $200/month Max seat. Optional so the
+    /// service can deploy before a Max price exists in Stripe; with no Max
+    /// price, Max checkout and plan changes answer 400. Once
+    /// `STRIPE_MAX_MONTHLY_PRICE_ID` is set it is no longer sold, and its
+    /// subscribers keep it as a legacy Max price.
     pub struct StripeMaxPriceId;
+    /// Stripe price id of the month-to-month Max seat ($220). Replaces
+    /// `STRIPE_MAX_PRICE_ID` for new monthly Max seats when set.
+    pub struct StripeMaxMonthlyPriceId;
+    /// Stripe price id of the annual Max seat ($200/month billed yearly).
+    /// Until it is set, annual Max checkout answers 400.
+    pub struct StripeMaxYearlyPriceId;
+    /// Stripe price id of the month-to-month Business seat ($90). Until it
+    /// is set, monthly Business checkout answers 400.
+    pub struct StripeBusinessMonthlyPriceId;
+    /// Stripe price id of the annual Business seat ($80/month billed
+    /// yearly). Until it is set, annual Business checkout answers 400.
+    pub struct StripeBusinessYearlyPriceId;
+    /// Stripe price ids for Macro computers, one per size and billing
+    /// interval. Absent as a group means computers are not sold here.
+    pub struct StripeComputerStandardMonthlyPriceId;
+    pub struct StripeComputerLargeMonthlyPriceId;
+    pub struct StripeComputerXlMonthlyPriceId;
+    pub struct StripeComputerStandardYearlyPriceId;
+    pub struct StripeComputerLargeYearlyPriceId;
+    pub struct StripeComputerXlYearlyPriceId;
 }
 
 /// The configuration parameters for the application.
@@ -108,6 +134,9 @@ pub struct Config {
     /// In-plan AI allowance per Premium seat per period, in cents at provider
     /// cost. Mandatory; set in Doppler.
     pub ai_usage_included_allowance_cents: ai_billing::IncludedAllowanceCents,
+    /// In-plan AI allowance per Business seat per period, in cents at provider
+    /// cost. Mandatory; set in Doppler.
+    pub ai_usage_business_included_allowance_cents: ai_billing::IncludedAllowanceCents,
     /// In-plan AI allowance per Max seat per period, in cents at provider
     /// cost. Mandatory; set in Doppler.
     pub ai_usage_max_included_allowance_cents: ai_billing::IncludedAllowanceCents,
@@ -158,6 +187,9 @@ pub struct Config {
     /// The environment we are in
     #[macro_config_default(Environment::new_or_prod())]
     pub environment: Environment,
+    /// Dev only: comma-separated Macro user ids that get computers without the
+    /// PostHog flag. Refused in production.
+    pub computers_rollout_allowlist: Option<String>,
     /// The internal auth key used by other services
     pub service_internal_auth_key: ServiceInternalAuthKey,
     /// The github client id
@@ -199,11 +231,38 @@ pub struct Config {
     pub gtm_invite_promo_code: GtmInvitePromoCode,
     /// Hours a GTM invite link can be opened and redeemed (optional, defaults to 48).
     pub gtm_invite_link_ttl_hours: GtmInviteLinkTtlHours,
+    /// Whether the computers agents worker runs (see [`ComputersAgentEffects`]).
+    pub computers_agent_effects: ComputersAgentEffects,
     /// The stripe price id for the Premium plan seat
     pub stripe_price_id: StripePriceId,
-    /// The stripe price id for the Max plan seat (optional, see
+    /// The stripe price id for the original Max plan seat (optional, see
     /// [`StripeMaxPriceId`])
     pub stripe_max_price_id: StripeMaxPriceId,
+    /// Month-to-month Max seat price (optional, see [`StripeMaxMonthlyPriceId`]).
+    pub stripe_max_monthly_price_id: StripeMaxMonthlyPriceId,
+    /// Annual Max seat price (optional, see [`StripeMaxYearlyPriceId`]).
+    pub stripe_max_yearly_price_id: StripeMaxYearlyPriceId,
+    /// Month-to-month Business seat price (optional, see
+    /// [`StripeBusinessMonthlyPriceId`]).
+    pub stripe_business_monthly_price_id: StripeBusinessMonthlyPriceId,
+    /// Annual Business seat price (optional, see
+    /// [`StripeBusinessYearlyPriceId`]).
+    pub stripe_business_yearly_price_id: StripeBusinessYearlyPriceId,
+    /// Macro computer prices: all six or none, independent of fleet attachment.
+    pub stripe_computer_standard_monthly_price_id: StripeComputerStandardMonthlyPriceId,
+    pub stripe_computer_large_monthly_price_id: StripeComputerLargeMonthlyPriceId,
+    pub stripe_computer_xl_monthly_price_id: StripeComputerXlMonthlyPriceId,
+    pub stripe_computer_standard_yearly_price_id: StripeComputerStandardYearlyPriceId,
+    pub stripe_computer_large_yearly_price_id: StripeComputerLargeYearlyPriceId,
+    pub stripe_computer_xl_yearly_price_id: StripeComputerXlYearlyPriceId,
+    /// Days a Macro computer whose billing ended keeps its disk, restorable,
+    /// before it is destroyed.
+    #[macro_config_default(14)]
+    pub computer_retention_days: u32,
+    /// Days a Macro computer keeps running on a past-due subscription before
+    /// it is turned off.
+    #[macro_config_default(7)]
+    pub computer_past_due_grace_days: u32,
     /// The internal api key
     pub internal_api_key: InternalApiKey,
     /// Comma-separated Kafka bootstrap servers for the macro event broker.
@@ -223,6 +282,17 @@ pub(crate) struct MicrosoftCredentials {
     pub(crate) token_kms_key_id: String,
 }
 
+/// Parse a configured Stripe price id, rejecting anything but `price_` and a safe suffix.
+///
+/// `stripe::PriceId` accepts any string, so malformed configuration fails here instead.
+pub fn configured_price_id(value: &str) -> anyhow::Result<stripe::PriceId> {
+    anyhow::ensure!(
+        lazy_regex::regex_is_match!(r"^price_[A-Za-z0-9_]{1,64}$", value),
+        "Stripe price id {value:?} must match ^price_[A-Za-z0-9_]{{1,64}}$"
+    );
+    Ok(value.parse()?)
+}
+
 impl Config {
     /// The AI pricing every billing component is composed with. Every value
     /// is validated when the configuration loads.
@@ -231,10 +301,107 @@ impl Config {
             ai_billing::PlanAllowances {
                 free: self.ai_usage_free_included_allowance_cents,
                 premium: self.ai_usage_included_allowance_cents,
+                business: self.ai_usage_business_included_allowance_cents,
                 max: self.ai_usage_max_included_allowance_cents,
             },
             self.ai_usage_overage_markup_percent,
         )
+    }
+
+    /// Reject partial price groups independently of physical fleet attachment.
+    pub fn validate_computer_config(&self) -> anyhow::Result<()> {
+        let prices = [
+            (
+                "STRIPE_COMPUTER_STANDARD_MONTHLY_PRICE_ID",
+                self.stripe_computer_standard_monthly_price_id.value(),
+            ),
+            (
+                "STRIPE_COMPUTER_LARGE_MONTHLY_PRICE_ID",
+                self.stripe_computer_large_monthly_price_id.value(),
+            ),
+            (
+                "STRIPE_COMPUTER_XL_MONTHLY_PRICE_ID",
+                self.stripe_computer_xl_monthly_price_id.value(),
+            ),
+            (
+                "STRIPE_COMPUTER_STANDARD_YEARLY_PRICE_ID",
+                self.stripe_computer_standard_yearly_price_id.value(),
+            ),
+            (
+                "STRIPE_COMPUTER_LARGE_YEARLY_PRICE_ID",
+                self.stripe_computer_large_yearly_price_id.value(),
+            ),
+            (
+                "STRIPE_COMPUTER_XL_YEARLY_PRICE_ID",
+                self.stripe_computer_xl_yearly_price_id.value(),
+            ),
+        ];
+        if prices.iter().any(|(_, value)| value.is_some()) {
+            for (name, value) in prices {
+                anyhow::ensure!(
+                    nonblank_value(value).is_some(),
+                    "{name} is required when any computer price is set"
+                );
+            }
+        }
+        Ok(())
+    }
+
+    /// The computers rollout allowlist; refused in production.
+    pub fn computer_rollout_allowlist(
+        &self,
+    ) -> anyhow::Result<hosted_runtimes::domain::rollout::RolloutAllowlist> {
+        Ok(hosted_runtimes::outbound::rollout_allowlist::configured(
+            self.computers_rollout_allowlist.as_deref(),
+            self.environment,
+        )?)
+    }
+
+    /// Macro computers' retention and past-due grace.
+    pub fn computer_billing_policy(
+        &self,
+    ) -> anyhow::Result<hosted_runtimes::domain::lifecycle::BillingPolicy> {
+        Ok(
+            hosted_runtimes::domain::lifecycle::BillingPolicy::from_days(
+                self.computer_retention_days,
+                self.computer_past_due_grace_days,
+            )?,
+        )
+    }
+
+    /// Whether this deployment runs the computers agents worker: off unless
+    /// `COMPUTERS_AGENT_EFFECTS` is `true`; any other value fails startup.
+    pub fn computer_agent_effects(&self) -> anyhow::Result<bool> {
+        match self.computers_agent_effects.value() {
+            None => Ok(false),
+            Some("true") => Ok(true),
+            Some("false") => Ok(false),
+            Some(other) => {
+                anyhow::bail!("COMPUTERS_AGENT_EFFECTS must be true or false, not {other:?}")
+            }
+        }
+    }
+
+    /// The Stripe price of each computer size per billing interval.
+    pub fn computer_prices(
+        &self,
+    ) -> anyhow::Result<crate::domain::computer_billing::ComputerPrices> {
+        self.validate_computer_config()?;
+        let price = |id: Option<&str>| id.map(configured_price_id).transpose();
+        Ok(crate::domain::computer_billing::ComputerPrices {
+            standard: crate::domain::computer_billing::IntervalPrices {
+                monthly: price(self.stripe_computer_standard_monthly_price_id.value())?,
+                yearly: price(self.stripe_computer_standard_yearly_price_id.value())?,
+            },
+            large: crate::domain::computer_billing::IntervalPrices {
+                monthly: price(self.stripe_computer_large_monthly_price_id.value())?,
+                yearly: price(self.stripe_computer_large_yearly_price_id.value())?,
+            },
+            xl: crate::domain::computer_billing::IntervalPrices {
+                monthly: price(self.stripe_computer_xl_monthly_price_id.value())?,
+                yearly: price(self.stripe_computer_xl_yearly_price_id.value())?,
+            },
+        })
     }
 
     pub fn from_env() -> anyhow::Result<Self> {
@@ -246,6 +413,7 @@ impl Config {
             .context("failed to load authentication service config")?;
         config.enable_ai_usage_enforcement = enforcement;
         config.enable_ai_usage_billing = billing;
+        config.computer_prices()?;
         Ok(config)
     }
 
@@ -296,6 +464,13 @@ impl Config {
         self.account_link_state_key().map(drop)
     }
 
+    /// The PostHog project key, when one is configured. A blank value counts
+    /// as none, so a deployment can switch PostHog off where its environment
+    /// file is shared with services that require a key.
+    pub(crate) fn posthog_api_key(&self) -> Option<&str> {
+        nonblank_value(self.posthog_api_key.value())
+    }
+
     /// Resolves Microsoft credentials, enforcing that all values are configured together.
     pub(crate) fn microsoft_credentials(&self) -> anyhow::Result<Option<MicrosoftCredentials>> {
         resolve_microsoft_credentials(
@@ -317,13 +492,9 @@ impl Config {
         &self,
         environment: Environment,
     ) -> anyhow::Result<SignupPolicy> {
-        // Temporarily open Develop signups even when Doppler disables the bypass.
-        // Remove this override to restore the configured allowlist policy.
-        let bypass_allowlist =
-            self.development_bypass_signup_allowlist || matches!(environment, Environment::Develop);
         resolve_signup_policy(
             environment,
-            bypass_allowlist,
+            self.development_bypass_signup_allowlist,
             &self.development_signup_allowlist_json,
         )
     }

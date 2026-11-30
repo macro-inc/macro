@@ -1,6 +1,9 @@
 import { toast } from '@core/component/Toast/Toast';
+import { ThrownResultError } from '@core/util/result';
+import FileTextIcon from '@icon/system/regular/file-text.svg';
 import type {
   CodeUpgrade,
+  RoutineTask,
   ScheduledAction,
 } from '@service-scheduled-action/generated/schemas';
 import {
@@ -17,7 +20,10 @@ import { Routine } from './routine-detail';
 import type { HistoryRecord } from './views/routine-history';
 
 vi.mock('@app/lib/analytics/posthog', () => ({
-  useFeatureFlag: () => () => ({ enabled: false, loading: false }),
+  useFeatureFlag: (flag: { key: string }) => () => ({
+    enabled: mocks.flags().includes(flag.key),
+    loading: false,
+  }),
 }));
 
 vi.mock('@app/lib/split-router', () => ({
@@ -37,6 +43,8 @@ vi.mock('@app/lib/split-router', () => ({
 
 const mocks = vi.hoisted(() => ({
   readSchedules: (): ScheduledAction[] => [],
+  /** The error code the routine's own read fails with. */
+  readErrorCode: (): string => 'SERVER_ERROR',
   openChat: vi.fn(async (_input: string) => {}),
   status: (): string => 'success',
   history: (): HistoryRecord[] => [],
@@ -63,6 +71,7 @@ const mocks = vi.hoisted(() => ({
   changeTarget: (_target: RoutineTarget): void => {},
   rename: (_value: string): void => {},
   duplicate: (): void => {},
+  flags: (): string[] => [],
 }));
 vi.mock('@core/context/user', () => ({
   useUserId: () => () => 'macro|owner@example.com',
@@ -77,6 +86,13 @@ vi.mock('./queries/routines', () => ({
     },
     get isPending() {
       return mocks.status() === 'pending';
+    },
+    get error() {
+      return mocks.status() === 'error'
+        ? new ThrownResultError([
+            { code: mocks.readErrorCode(), message: 'Read failed' },
+          ])
+        : null;
     },
     get data() {
       return mocks.readSchedules()[0];
@@ -142,9 +158,14 @@ vi.mock('@components/app/split-layout/layoutUtils', () => ({
   }),
   returnSplitToRecentListView: vi.fn(),
 }));
-vi.mock('@components/app/split-layout/components/HeaderIsland', () => ({
-  HeaderIsland: (props: { children: JSX.Element }) => props.children,
-}));
+// Drawn as on touch: the real floating island, the only part of a touch top
+// bar that takes taps.
+vi.mock('@components/app/split-layout/components/HeaderIsland', async () => {
+  const { MobileHeaderIsland } = await vi.importActual<
+    typeof import('@components/app/mobile-header/island')
+  >('@components/app/mobile-header/island');
+  return { HeaderIsland: MobileHeaderIsland };
+});
 vi.mock('@components/app/split-layout/components/SplitHeader', () => ({
   SplitHeaderLeft: (props: { children: JSX.Element }) => props.children,
 }));
@@ -166,11 +187,6 @@ vi.mock('@components/app/split-layout/components/SplitFileMenu', () => ({
       </>
     );
   },
-}));
-vi.mock('@app/lib/analytics/posthog', () => ({
-  useFeatureFlag: (flag: { key: string }) => () => ({
-    enabled: flag.key === 'enable-routine-conditions',
-  }),
 }));
 vi.mock('./routine-ai-composer', () => ({
   RoutineAiComposer: () => null,
@@ -214,6 +230,7 @@ vi.mock('./routine-prompt-editor', () => ({
 }));
 vi.mock('./routine-apps', () => ({
   RoutineApps: () => null,
+  RoutineConnectApp: () => null,
   createRoutineConnectedApps: () => () => new Set(),
 }));
 vi.mock('./routine-execution-picker', () => ({
@@ -309,6 +326,9 @@ vi.mock('./queries/schedules', () => ({
     },
     refetch: mocks.refetchUpgrades,
   }),
+  useChildrenQuery: () => ({ isSuccess: true, data: [] }),
+  useUnusableItemsQuery: () => ({ isSuccess: true, data: [] }),
+  useDetachScheduleMutation: () => ({ mutate: () => {}, isPending: false }),
   useUpdateScheduleMutation: () => ({ mutateAsync: mocks.update }),
   useCreateScheduleMutation: () => ({ mutate: mocks.create, isPending: false }),
   useRunScheduleNowMutation: () => ({ mutate: mocks.run, isPending: false }),
@@ -368,9 +388,11 @@ beforeEach(() => {
   [mocks.readSchedules, setSchedules] = createSignal([cron]);
   [mocks.activationPending, setActivationPending] = createSignal(false);
   mocks.metadataStatus = () => 'success';
+  mocks.readErrorCode = () => 'SERVER_ERROR';
   mocks.chatMetadata = () => ({ chat: { name: 'Run transcript' } });
   mocks.agentMetadata = () => ({ name: 'Agent transcript' });
   mocks.codeUpgrades = () => [];
+  mocks.flags = () => [];
   mocks.history = () => [
     {
       id: 'run-id',
@@ -452,14 +474,18 @@ describe('routine execution target autosave', () => {
     render(() => <Routine />);
     mocks.changePrompt('Use my latest instructions');
     openRunOptions();
-    fireEvent.keyDown(screen.getByRole('menuitem', { name: 'Copy prompt' }), {
-      key: 'Enter',
-    });
+    await vi.advanceTimersByTimeAsync(0);
+    const copyItem = screen.getByRole('menuitem', { name: 'Copy prompt' });
+    copyItem.focus();
+    fireEvent.keyDown(copyItem, { key: 'Enter' });
     await vi.advanceTimersByTimeAsync(0);
     expect(mocks.writeClipboardData).toHaveBeenCalledExactlyOnceWith({
       'text/plain': 'Use my latest instructions',
     });
-    expect(toast.success).toHaveBeenCalledWith('Prompt copied');
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(screen.getByRole('menuitem', { name: 'Copy prompt' })).toBe(
+      document.activeElement
+    );
     expect(mocks.update).not.toHaveBeenCalled();
     expect(screen.queryByText('All changes saved')).toBeNull();
   });
@@ -494,9 +520,9 @@ describe('routine execution target autosave', () => {
     fireEvent.keyDown(screen.getByRole('menuitem', { name: 'Duplicate' }), {
       key: 'Enter',
     });
-    expect(mocks.create).toHaveBeenCalledWith(
-      expect.objectContaining({ task: saved.task })
-    );
+    expect(mocks.create).toHaveBeenCalledWith({
+      body: expect.objectContaining({ task: saved.task }),
+    });
   });
 
   it('disables immediate Run now until the latest target has saved', async () => {
@@ -543,7 +569,8 @@ describe('routine execution target autosave', () => {
     const firstSaved = {
       ...cron,
       task: {
-        ...(cron.task as object),
+        user_prompt: 'Summarize updates',
+        prompt: '',
         agent: { bot_id: agentTarget.agentId },
         model: 'runtime-model',
       },
@@ -878,12 +905,14 @@ describe('routine editor triggers', () => {
       key: 'Enter',
     });
     expect(mocks.create).toHaveBeenCalledExactlyOnceWith({
-      name: 'Summary copy',
-      kind: 'Agent',
-      enabled: true,
-      task: cron.task,
-      trigger: cron.trigger,
-      run_visibility: 'unlisted',
+      body: {
+        name: 'Summary copy',
+        kind: 'Agent',
+        enabled: true,
+        task: cron.task,
+        trigger: cron.trigger,
+        run_visibility: 'unlisted',
+      },
     });
     await vi.advanceTimersByTimeAsync(300);
     fireEvent.click(screen.getByText('Run now'));
@@ -929,6 +958,41 @@ describe('routine editor triggers', () => {
       body: expect.objectContaining({
         task: cron.task,
         run_visibility: 'listed',
+      }),
+    });
+  });
+
+  it('offers acting as the owner only for routines with code, off by default', async () => {
+    render(() => <Routine />);
+    // An Ask AI routine stays the agent's, so there is nothing to choose.
+    expect(screen.queryByRole('switch', { name: 'Act as me' })).toBeNull();
+    cleanup();
+
+    const task: RoutineTask = {
+      steps: [
+        {
+          type: 'code',
+          title: 'Post the summary',
+          source: 'export async function main() {}',
+        },
+      ],
+    };
+    const program: ScheduledAction = { ...events, task };
+    setSchedules([program]);
+    render(() => <Routine />);
+    const actAsMe = screen.getByRole('switch', { name: 'Act as me' });
+    expect((actAsMe as HTMLInputElement).checked).toBe(false);
+    expect(
+      screen.getByText(
+        'Posts, emails and comments from code steps will appear as written by you, with no Agent badge.'
+      )
+    ).toBeTruthy();
+    fireEvent.click(actAsMe);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(mocks.update).toHaveBeenCalledExactlyOnceWith({
+      scheduleId: 'routine-id',
+      body: expect.objectContaining({
+        task: { ...task, dangerously_operate_as_user: true },
       }),
     });
   });
@@ -989,6 +1053,38 @@ describe('routine editor triggers', () => {
     ).toBeTruthy();
   });
 
+  it.each(['UNAUTHORIZED', 'NOT_FOUND'])(
+    'shows the shared template when the server refuses the routine (%s)',
+    (code) => {
+      mocks.readErrorCode = () => code;
+      setStatus('error');
+      setSchedules([]);
+      render(() => <Routine />);
+      expect(screen.getByText('Template for routine-id')).toBeTruthy();
+      expect(screen.queryByText(/Unable to load routine/)).toBeNull();
+    }
+  );
+
+  it('keeps the template while a refused read refetches', () => {
+    mocks.readErrorCode = () => 'UNAUTHORIZED';
+    setStatus('error');
+    setSchedules([]);
+    render(() => <Routine />);
+    const template = screen.getByText('Template for routine-id');
+    setStatus('pending');
+    expect(screen.getByText('Template for routine-id')).toBe(template);
+    setStatus('error');
+    expect(screen.getByText('Template for routine-id')).toBe(template);
+  });
+
+  it('keeps the owner view for a refused read of a routine the viewer’s list holds', () => {
+    mocks.readErrorCode = () => 'UNAUTHORIZED';
+    setStatus('error');
+    render(() => <Routine />);
+    expect(screen.queryByText('Template for routine-id')).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Instructions' })).toBeTruthy();
+  });
+
   it('preserves the cron editor and queued save after a background refetch error', async () => {
     render(() => <Routine />);
     const editor = screen.getByRole('textbox', { name: 'Instructions' });
@@ -1020,7 +1116,7 @@ describe('routine editor triggers', () => {
 });
 
 describe('routine code that needs an update', () => {
-  const code = (source: string, sdk: string) => ({
+  const code = (source: string, sdk: string): RoutineTask => ({
     steps: [{ type: 'code', title: 'File invoices', source }],
     sdk,
   });
@@ -1029,7 +1125,7 @@ describe('routine code that needs an update', () => {
     enabled: false,
     task: code('macro.tasks.create(x)', '0.2.0+old'),
   };
-  const upgrade = (task?: Record<string, unknown>): CodeUpgrade => ({
+  const upgrade = (task?: RoutineTask): CodeUpgrade => ({
     id: 'upgrade',
     fromSdk: '0.2.0+old',
     toSdk: '0.3.0+new',
@@ -1083,5 +1179,119 @@ describe('routine code that needs an update', () => {
     mocks.codeUpgrades = () => [upgrade()];
     render(() => <Routine />);
     expect(screen.queryByText('Paused: its code needs an update')).toBeNull();
+  });
+});
+
+describe('routine icon', () => {
+  const satellite = {
+    icon: { kind: 'emoji', value: '🛰️' },
+    color: 'teal',
+  } satisfies ScheduledAction['appearance'];
+
+  /** The glyph the page's header draws for the routine, and the top bar's. */
+  function icons() {
+    const header = screen.getByLabelText('Routine name').closest('header');
+    const crumb = within(screen.getByLabelText('Routine location'))
+      .getByText('Summary')
+      .closest('div');
+    const page = header?.querySelector('svg, .emoji');
+    const top = crumb?.querySelector('svg, .emoji');
+    if (!page || !top) throw new Error('A routine icon is missing');
+    return { page, top };
+  }
+
+  /** The colour a glyph is drawn in. */
+  function tint(glyph: Element) {
+    return glyph.closest<HTMLElement>('[data-slot="routine-icon"]')?.style
+      .color;
+  }
+
+  it('shows its trigger’s icon in the header and the top bar when none is chosen', () => {
+    setSchedules([events]);
+    render(() => <Routine />);
+    const { page, top } = icons();
+    const { container } = render(() => <FileTextIcon class="size-full" />);
+    const fileText = container.innerHTML;
+    expect(page.outerHTML).toBe(fileText);
+    expect(top.outerHTML).toBe(fileText);
+  });
+
+  it('shows the chosen icon in its colour in the header and the top bar', () => {
+    setSchedules([{ ...cron, appearance: satellite }]);
+    render(() => <Routine />);
+    for (const glyph of Object.values(icons())) {
+      expect(glyph.textContent).toBe('🛰️');
+      expect(tint(glyph)).toBe('rgb(18, 165, 148)');
+    }
+  });
+
+  it('draws the same icon on the owner’s Change icon button', () => {
+    mocks.flags = () => ['enable-entity-appearance'];
+    setSchedules([{ ...cron, appearance: satellite }]);
+    render(() => <Routine />);
+    const { page, top } = icons();
+    expect(
+      screen.getByRole('button', { name: 'Change icon' }).contains(top)
+    ).toBe(true);
+    expect(top.outerHTML).toBe(page.outerHTML);
+  });
+});
+
+describe('routine toolbar on touch', () => {
+  it('lets taps reach every control in the top bar', () => {
+    mocks.flags = () => ['enable-entity-appearance'];
+    setSchedules([cron]);
+    render(() => <Routine />);
+    const toolbar = screen.getByLabelText('Routine toolbar');
+    // A touch top bar floats over the page and ignores taps, except on the
+    // parts that take them back.
+    const tappable = (control: Element) => {
+      for (
+        let node: Element | null = control;
+        node && node !== toolbar;
+        node = node.parentElement
+      ) {
+        if (
+          node.classList.contains('touch:pointer-events-auto') ||
+          node.classList.contains('pointer-events-auto')
+        )
+          return true;
+      }
+      return false;
+    };
+    const controls = [
+      ...within(toolbar).getAllByRole('button'),
+      ...within(toolbar).getAllByRole('tab'),
+    ];
+    for (const name of [
+      'Back to routines',
+      'Change icon',
+      'Routine actions',
+      'Run now',
+      'Run options',
+    ]) {
+      expect(within(toolbar).getByRole('button', { name })).toBeTruthy();
+    }
+    for (const name of [/^Overview/, /^Runs/]) {
+      expect(within(toolbar).getByRole('tab', { name })).toBeTruthy();
+    }
+    // Nothing around the controls takes taps meant for the page under the bar:
+    // not the save status, and no row of the bar but the title island.
+    for (const status of within(toolbar).getAllByRole('status')) {
+      expect(tappable(status)).toBe(false);
+    }
+    for (const row of toolbar.children) {
+      if (!row.matches('[data-header-island]')) {
+        expect(row.className).not.toMatch(/pointer-events-auto/);
+      }
+    }
+    expect(
+      controls
+        .filter((control) => !tappable(control))
+        .map(
+          (control) =>
+            control.getAttribute('aria-label') ?? control.textContent?.trim()
+        )
+    ).toEqual([]);
   });
 });

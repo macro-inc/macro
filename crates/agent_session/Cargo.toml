@@ -7,7 +7,7 @@ publish = false
 [features]
 default = ["inbound", "outbound"]
 # Quota contracts and helper orchestration without enabling session adapters.
-admission = ["dep:ai_billing", "dep:ai_usage", "dep:jev"]
+admission = ["dep:ai_billing", "dep:ai_usage", "dep:feature_flags", "dep:jev"]
 ai_tools = ["inbound", "dep:ai_toolset", "dep:async-trait", "dep:schemars"]
 # The `seed_jsonl` replay binary: an argument parser, and the Postgres
 # adapter it writes through.
@@ -18,6 +18,7 @@ inbound = [
   "dep:axum",
   "dep:entity_registry",
   "dep:macro_authorization",
+  "dep:nom",
   "entity_access/inbound",
   "macro_authorization/axum",
   "schema",
@@ -43,7 +44,7 @@ outbound = [
 ]
 # OpenAPI schemas for the vocabulary that reaches an HTTP boundary: the
 # router's DTOs, and the lifecycle events the webhook union carries.
-schema = ["activity/schema", "dep:utoipa", "agent_runtime_protocol/utoipa", "macro_user_id/schema"]
+schema = ["activity/schema", "dep:utoipa", "agent_runtime_protocol/utoipa", "macro_user_id/schema", "trigger_context/schema"]
 # Mock and in-memory port implementations, for crates that test against this one.
 test-utils = ["dep:mockall", "agent_fold/test-utils"]
 
@@ -59,11 +60,13 @@ agent-client-protocol = { workspace = true }
 harness_id = { path = "../harness_id" }
 agent = { path = "../agent", optional = true }
 ai_usage = { path = "../ai_usage", optional = true }
+feature_flags = { path = "../feature_flags", optional = true }
 jev = { path = "../jev", optional = true }
 dashmap = { workspace = true }
 macro_uuid = { path = "../macro_uuid" }
 messages = { path = "../messages", features = ["ports", "schema"] }
 mockall = { workspace = true, optional = true }
+nom = { workspace = true, optional = true }
 agent_fold = { path = "../folds/agent_fold" }
 # Only the domain vocabulary; `outbound` would pull rdkafka into every
 # consumer of this crate.

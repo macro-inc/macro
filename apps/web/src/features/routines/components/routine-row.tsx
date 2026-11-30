@@ -1,9 +1,12 @@
+import { t } from '@app/lib/i18n';
 import { Layout as EntityLayout } from '@entity/core/Layout';
 import { Slot as EntitySlot } from '@entity/core/Slot';
+import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import { Badge, cn, ToggleSwitch, Tooltip } from '@ui';
 import { type JSX, type ParentProps, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { match } from 'ts-pattern';
+import { canToggleRoutine } from '../core/routine-menu';
 import type { TriggerKind } from '../core/routine-triggers';
 import type { RoutineRow } from '../core/types';
 import { triggerKindIcon } from './routine-trigger-icons';
@@ -57,19 +60,26 @@ export function RoutineListRow(props: {
   pending: boolean;
   onOpen: (id: string, history?: boolean) => void;
   onToggle: (row: RoutineRow) => void;
+  /** Whether the routines its runs created show under it; absent when it has none. */
+  expanded?: boolean;
+  onExpand?: (expanded: boolean) => void;
+  /** A routine another routine's run created, shown under that routine. */
+  nested?: boolean;
+  /** Keep room for the caret, so names line up with rows that have one. */
+  caretGutter?: boolean;
 }) {
-  const toggleDisabled = () =>
-    !props.row.editable ||
-    props.pending ||
-    (!props.row.enabled &&
-      (props.row.status === 'Running' || props.row.status === 'Completed'));
+  const toggleDisabled = () => !canToggleRoutine(props.row, props.pending);
   const toggleDescription = () => {
-    if (props.pending) return 'Saving…';
+    if (props.pending) return t('routinesList.saving');
     if (!props.row.enabled && props.row.status === 'Completed')
-      return 'Update the schedule before turning this routine on';
+      return t('routinesList.updateScheduleFirst');
     if (!props.row.enabled && props.row.status === 'Running')
-      return 'Wait for the current run to finish before turning this routine on';
-    return `Turn ${props.row.enabled ? 'off' : 'on'}`;
+      return t('routinesList.waitForRun');
+    if (!props.row.enabled && props.row.pausedByParent)
+      return t('subRoutines.pausedWithParent');
+    return props.row.enabled
+      ? t('routinesList.turnOff')
+      : t('routinesList.turnOn');
   };
   const doesLabel = () =>
     props.row.ai ? `${props.row.ai} · ${props.row.does}` : props.row.does;
@@ -77,14 +87,52 @@ export function RoutineListRow(props: {
   return (
     <div
       role="row"
+      data-press-surface
       class={cn(
-        'soup-list-entity @container/entity mx-1 min-w-[760px] rounded-xl hover:bg-list-hover focus-within:bg-list-highlighted @max-[760px]/routines:min-w-0',
+        // Highlighted while its context menu is open, as when focused.
+        'soup-list-entity @container/entity mx-1 min-w-[760px] rounded-xl hover:bg-list-hover focus-within:bg-list-highlighted group-data-expanded/routine-menu:bg-list-highlighted @max-[760px]/routines:min-w-0',
         !props.row.enabled && 'opacity-60'
       )}
       onClick={() => props.onOpen(props.row.id)}
     >
       <RoutineRowLayout class="px-2 text-sm">
-        <EntitySlot role="cell" class="flex min-w-0 items-center gap-3 py-2">
+        <EntitySlot
+          role="cell"
+          class={cn(
+            'flex min-w-0 items-center gap-3 py-2',
+            props.nested && 'pl-7'
+          )}
+        >
+          <Show
+            when={props.onExpand}
+            fallback={
+              <Show when={props.caretGutter}>
+                <span aria-hidden="true" class="-ml-1 size-5 shrink-0" />
+              </Show>
+            }
+          >
+            {(expand) => (
+              <button
+                type="button"
+                aria-expanded={props.expanded}
+                aria-label={t('subRoutines.toggle', {
+                  count: props.row.children.length,
+                })}
+                class="-ml-1 flex size-5 shrink-0 items-center justify-center rounded-md text-ink-muted outline-none hover:bg-ink/10 focus-visible:bg-ink/10"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  expand()(!props.expanded);
+                }}
+              >
+                <CaretRightIcon
+                  class={cn(
+                    'size-3 transition-transform',
+                    props.expanded && 'rotate-90'
+                  )}
+                />
+              </button>
+            )}
+          </Show>
           <TriggerIcon kind={props.row.whenKind} />
           <span class="flex min-w-0 flex-col">
             <Tooltip label={props.row.name} class="min-w-0 max-w-full">
@@ -95,6 +143,13 @@ export function RoutineListRow(props: {
                 {props.row.name}
               </button>
             </Tooltip>
+            <Show when={!props.expanded && props.row.children.length > 0}>
+              <span class="truncate text-[13px] text-ink-extra-muted">
+                {t('subRoutines.count', {
+                  count: props.row.children.length,
+                })}
+              </span>
+            </Show>
             <Show when={props.row.description}>
               {(description) => (
                 <span class="truncate text-[13px] text-ink-muted">
@@ -104,7 +159,10 @@ export function RoutineListRow(props: {
             </Show>
           </span>
         </EntitySlot>
-        <Cell label={props.row.when} class="@max-[760px]/routines:hidden">
+        <Cell
+          label={props.row.whenDetails ?? props.row.when}
+          class="@max-[760px]/routines:hidden"
+        >
           <span class="truncate">{props.row.when}</span>
         </Cell>
         <Cell label={doesLabel()} class="@max-[760px]/routines:hidden">
@@ -124,7 +182,7 @@ export function RoutineListRow(props: {
               role="cell"
               class="min-w-0 text-[13px] text-ink-extra-muted"
             >
-              Not run yet
+              {t('routinesList.notRunYet')}
             </EntitySlot>
           }
         >
@@ -140,6 +198,7 @@ export function RoutineListRow(props: {
                     .with('failed', () => 'bg-failure')
                     .with(
                       'skipped',
+                      'stopped',
                       'nothing',
                       'running',
                       () => 'bg-ink-extra-muted'
@@ -166,7 +225,7 @@ export function RoutineListRow(props: {
         >
           <Tooltip label={toggleDescription()}>
             <ToggleSwitch
-              label={`Enabled for ${props.row.name}`}
+              label={t('routinesList.enabledFor', { name: props.row.name })}
               labelClass="sr-only"
               aria-busy={props.pending}
               checked={props.row.enabled}

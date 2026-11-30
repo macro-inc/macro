@@ -14,8 +14,10 @@ import {
   recipientEntityMapper,
   type WithCustomUserInput,
 } from '@core/user';
+import { isAutomatedAddress } from '@core/user/automated-address';
 import { useAugmentUserWithDmActivity } from '@core/user/dmActivity';
-import { createFreshSearch, FreshSearchPresets } from '@core/util/freshSort';
+import type { RecipientSourceFactory } from '@core/user/recipient-source';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { isEditableInput } from '@core/util/isEditableInput';
 import { matches } from '@core/util/match';
 import { truncateString } from '@core/util/string';
@@ -47,6 +49,18 @@ import {
   untrack,
 } from 'solid-js';
 import { type VirtualizerHandle, VList } from 'virtua/solid';
+import { RecipientMenuContent } from './RecipientMenuContent';
+import { RecipientSourceControls } from './RecipientSourceControls';
+import {
+  getRecipientOptionEmail,
+  getRecipientOptionFields,
+  getRecipientOptionLabel,
+  getRecipientOptionName,
+  getRecipientOptionValue,
+  type RecipientOptionFields,
+  uniqueRecipientMatches,
+} from './recipient-options';
+import { listRecipients, suggestRecipients } from './recipient-search';
 
 function ChipWithUserTooltip(props: {
   chip: JSX.Element;
@@ -128,153 +142,20 @@ function AgentAvatar(props: { agent: CombinedRecipientItem<'agent'>['data'] }) {
   );
 }
 
-function getRecipientOptionEmail(
-  option: CombinedRecipientItem
-): string | undefined {
-  switch (option.kind) {
-    case 'user':
-      return option.data.email;
-    case 'channel':
-    case 'agent':
-      return undefined;
-    case 'contact':
-      return option.data.email;
-    case 'custom':
-      return option.data.email;
-  }
-}
-
-// Notification, bounce and no-reply mailboxes only crowd the suggestions.
-// Typing one in full still offers it as a typed address.
-function isAutomatedAddress(email: string) {
-  const local = email.split('@')[0];
-  return (
-    /^(?:notifications|mailer-daemon|postmaster|bounce)(?:[+._-]|$)/i.test(
-      local
-    ) || /(?:no[._-]?reply|do[._-]?not[._-]?reply)/i.test(local)
-  );
-}
-
-function getRecipientOptionName(option: CombinedRecipientItem) {
-  switch (option.kind) {
-    case 'user':
-      const name = option.data.name;
-      if (name && name !== option.data.email) return name;
-      return undefined;
-    case 'channel':
-      return option.data.name;
-    case 'agent':
-      return option.data.name;
-    case 'contact':
-      return option.data.name;
-    case 'custom':
-      return undefined;
-  }
-}
-
-function getRecipientOptionValue(option: CombinedRecipientItem) {
-  switch (option.kind) {
-    case 'user':
-      return `user-${option.data.id}`;
-    case 'channel':
-      return `channel-${option.data.id}`;
-    case 'agent':
-      return `agent-${option.data.id}`;
-    case 'contact':
-      return `contact-${option.data.email}`;
-    case 'custom':
-      return `current-user-input-${option.data.email}`;
-  }
-}
-
-function getRecipientOptionLabel(option: CombinedRecipientItem) {
-  switch (option.kind) {
-    case 'user':
-      return option.data.email;
-    case 'channel':
-      return option.data.id;
-    case 'agent':
-      return option.data.name;
-    case 'contact':
-      return option.data.email;
-    case 'custom':
-      return option.data.email;
-  }
-}
-
-function getRecipientOptionTextValue(option: CombinedRecipientItem) {
-  const name = getRecipientOptionName(option);
-  const email = getRecipientOptionEmail(option);
-  switch (option.kind) {
-    case 'user':
-    case 'contact':
-      return name ? `${name} ${email}` : (email ?? '');
-    case 'channel':
-      return option.data.name ?? '';
-    case 'agent':
-      return [option.data.name, option.data.handle, option.data.description]
-        .filter(Boolean)
-        .join(' ');
-    case 'custom':
-      return option.data.email;
-  }
-}
-
-const RECIPIENT_MATCH_ORDER = [
-  'address',
-  'address-start',
-  'word-start',
-  'other',
-] as const;
-type RecipientMatch = (typeof RECIPIENT_MATCH_ORDER)[number];
-
-const WORD_BREAK = /[^\p{L}\p{N}]+/u;
-
-function recipientMatch(
-  option: CombinedRecipientItem,
-  query: string,
-  queryWords: string[]
-): RecipientMatch {
-  const email = getRecipientOptionEmail(option)?.toLowerCase();
-  if (email === query) return 'address';
-  if (email && query.includes('@') && email.startsWith(query))
-    return 'address-start';
-  const words = getRecipientOptionTextValue(option)
-    .toLowerCase()
-    .split(WORD_BREAK);
-  if (queryWords.every((part) => words.some((word) => word.startsWith(part))))
-    return 'word-start';
-  return 'other';
-}
-
-// Fuzzy search scores every hit alike, leaving recency and length to decide
-// what Enter commits. Stronger matches go first; the search order breaks ties.
-function rankRecipientMatches<T extends CombinedRecipientItem>(
-  found: T[],
-  query: string
-): T[] {
-  const normalized = query.trim().toLowerCase();
-  if (!normalized) return found;
-  const queryWords = normalized.split(WORD_BREAK).filter(Boolean);
-  return found
-    .map((option) => ({
-      option,
-      rank: RECIPIENT_MATCH_ORDER.indexOf(
-        recipientMatch(option, normalized, queryWords)
-      ),
-    }))
-    .sort((a, b) => a.rank - b.rank)
-    .map(({ option }) => option);
-}
-
 type RecipientComboboxItemProps = CollectionNode<CombinedRecipientItem> & {
   inviteExternalEmails?: boolean;
+  /** Already a recipient: shown dimmed with its check, and not pickable. */
+  added?: boolean;
 };
 
 const RECIPIENT_OPTION_HEIGHT_PX = 36;
 const RECIPIENT_OPTION_MAX_VISIBLE_COUNT = 6;
 
 function RecipientComboboxItem(props: RecipientComboboxItemProps): JSX.Element {
+  // Rows are disabled when invalid or already added; only invalid ones read
+  // as unknown.
+  const invalid = () => props.disabled && !props.added;
+
   const handleMouseEnter = () => {
     const items = document.querySelectorAll('[data-highlighted]');
     items.forEach((item) => {
@@ -296,10 +177,14 @@ function RecipientComboboxItem(props: RecipientComboboxItemProps): JSX.Element {
       item={props}
       class={cn(
         'flex flex-row h-9 px-2 rounded-lg justify-between items-center outline-none data-highlighted:bg-ink/5',
-        props.disabled && 'hover:bg-ink/5'
+        invalid() && 'hover:bg-ink/5',
+        props.added && 'opacity-50'
       )}
-      onMouseEnter={props.disabled ? handleMouseEnter : undefined}
-      onMouseLeave={props.disabled ? handleMouseLeave : undefined}
+      onMouseEnter={invalid() ? handleMouseEnter : undefined}
+      onMouseLeave={invalid() ? handleMouseLeave : undefined}
+      // Kobalte still selects on pointerup, but synchronously detaches this
+      // popup. Cancel outside-dismiss handling of that same event in a drawer.
+      onPointerUp={(event) => event.preventDefault()}
     >
       <Switch>
         <Match
@@ -319,14 +204,19 @@ function RecipientComboboxItem(props: RecipientComboboxItemProps): JSX.Element {
             const showEmail = Boolean(name) && name !== email && Boolean(email);
 
             // Use appropriate id for UserIcon based on type
-            const iconId = props.disabled ? '?' : option.id;
+            const iconId = invalid() ? '?' : option.id;
 
             return (
               <Combobox.ItemLabel class="flex flex-row w-full items-center gap-1.5 text-ink select-none text-sm">
                 <Show
                   when={props.inviteExternalEmails && option.kind === 'custom'}
                   fallback={
-                    <UserIcon id={iconId ?? ''} size="sm" isDeleted={false} />
+                    <UserIcon
+                      id={iconId ?? ''}
+                      name={name ?? email ?? ''}
+                      size="sm"
+                      isDeleted={false}
+                    />
                   }
                 >
                   <PaperPlaneTiltIcon
@@ -337,7 +227,7 @@ function RecipientComboboxItem(props: RecipientComboboxItemProps): JSX.Element {
                 <p
                   class={cn(
                     'ph-no-capture truncate my-auto',
-                    props.disabled && 'italic'
+                    invalid() && 'italic'
                   )}
                 >
                   <Show
@@ -399,7 +289,6 @@ function RecipientComboboxItem(props: RecipientComboboxItemProps): JSX.Element {
 }
 
 export type RecipientSelectorProps<K extends CombinedRecipientKind> = {
-  options: Accessor<CombinedRecipientItem<K>[]>;
   selectedOptions: WithCustomUserInput<K>[];
   setSelectedOptions: (next: WithCustomUserInput<K>[]) => void;
   /** Notify the owner while a recipient query is being entered, before selection. */
@@ -418,6 +307,8 @@ export type RecipientSelectorProps<K extends CombinedRecipientKind> = {
   hideBorder?: boolean;
   noPadding?: boolean;
   includeSelf?: boolean;
+  /** Existing participants excluded by the personal suggestion source. */
+  excludedIds?: Accessor<ReadonlySet<string>>;
   selfEmail?: string;
   disabled?: boolean;
   onChipDragStart?: (option: WithCustomUserInput<K>, e: DragEvent) => void;
@@ -433,7 +324,28 @@ export type RecipientSelectorProps<K extends CombinedRecipientKind> = {
   allowCustomRecipients?: boolean;
   /** Show each person's address beside their name on chips, as email does. */
   showChipAddresses?: boolean;
-};
+  /**
+   * Takes no more recipients: chips can still be removed, with their X or
+   * Backspace, but the field takes no typing and opens no suggestions.
+   */
+  full?: boolean;
+  /**
+   * List recipients already in the field among suggestions dimmed, with
+   * their check, and not pickable, instead of removing them when picked.
+   */
+  markAlreadyAdded?: boolean;
+} & (
+  | {
+      /** Explicit scoped options, such as team participants or agents. */
+      options: Accessor<CombinedRecipientItem<K>[]>;
+      createSource?: RecipientSourceFactory<K>;
+    }
+  | {
+      options?: Accessor<CombinedRecipientItem<K>[]>;
+      /** Personal suggestions are owned by the open picker, never a catalog. */
+      createSource: RecipientSourceFactory<K>;
+    }
+);
 
 export function RecipientSelector<K extends CombinedRecipientKind>(
   props: RecipientSelectorProps<K>
@@ -455,10 +367,13 @@ export function RecipientSelector<K extends CombinedRecipientKind>(
   };
 
   // The chips container caps its height and scrolls; keep the input's line
-  // visible as chips push it down.
+  // visible as chips push it down. The memo fires only when the count
+  // changes: an owner that rebuilds the same selection must not scroll its
+  // surroundings back to this input.
+  const selectedCount = createMemo(() => props.selectedOptions.length);
   createEffect(
     on(
-      () => props.selectedOptions.length,
+      selectedCount,
       () => {
         requestAnimationFrame(() => {
           inputRef()?.scrollIntoView({ block: 'nearest' });
@@ -473,12 +388,13 @@ export function RecipientSelector<K extends CombinedRecipientKind>(
     createSignal(Boolean(props.focusOnMount));
 
   const setComboboxOpen = (next: boolean) => {
-    if (next && suppressOpenUntilInputChange()) return;
+    if (next && (suppressOpenUntilInputChange() || props.full)) return;
     setIsOpen(next);
   };
 
   const hasValidCustomEmail = () => {
-    const input = inputValue();
+    // Trimmed as commitEmails trims, so a padded address still counts.
+    const input = inputValue().trim();
     if (!input || !EmailValidator.validate(input)) return false;
     return true;
   };
@@ -502,7 +418,24 @@ export function RecipientSelector<K extends CombinedRecipientKind>(
     });
   }
 
+  // With markAlreadyAdded, an added recipient stays listed, so the user sees
+  // it is there, but is disabled: Kobalte would otherwise remove it when it
+  // is picked again, and its keyboard navigation skips disabled rows, so
+  // Enter and Tab never land on one. Chips still remove it.
+  const addedValues = createMemo(
+    () =>
+      new Set(
+        props.markAlreadyAdded
+          ? (props.selectedOptions as CombinedRecipientItem[]).map(
+              getRecipientOptionValue
+            )
+          : []
+      )
+  );
+
   function getOptionDisabled(option: CombinedRecipientItem): boolean {
+    const added = addedValues();
+    if (added.size > 0 && added.has(fieldsOf(option).value)) return true;
     if (option.kind === 'custom') {
       return option.data.invalid;
     }
@@ -534,12 +467,14 @@ export function RecipientSelector<K extends CombinedRecipientKind>(
       const inputEl = inputRef();
       if (inputEl) inputEl.value = '';
 
+      setIsOpen(false);
       return toast.failure('You cannot add yourself');
     }
 
     // We can only select one channel at a time
     if (newestSelection.kind === 'channel') {
       props.setSelectedOptions(value as CombinedRecipientItem<K>[]);
+      setIsOpen(false);
       return;
     }
 
@@ -550,6 +485,7 @@ export function RecipientSelector<K extends CombinedRecipientKind>(
       newestSelection.kind === 'agent'
     ) {
       props.setSelectedOptions(value as CombinedRecipientItem<K>[]);
+      setIsOpen(false);
       return;
     }
   }
@@ -560,48 +496,13 @@ export function RecipientSelector<K extends CombinedRecipientKind>(
   );
 
   const selfDomain = createMemo(() => selfEmail()?.split('@')[1]);
-
-  const baseRecipientSearchConfig =
-    FreshSearchPresets.baseUserSearch<CombinedRecipientItem>(
-      selfDomain,
-      getRecipientOptionEmail
-    );
-
-  // Create search function for recipients - only used for initial sorting with no query
-  const recipientSearch = createFreshSearch<CombinedRecipientItem>({
-    config: {
-      ...baseRecipientSearchConfig,
-      brevityWeight: 1,
-      timeWeight: 1.5,
-      boostFn: (item) => {
-        const sameDomainBoost = baseRecipientSearchConfig.boostFn?.(item) ?? 0;
-        const isSearching = untrack(() => inputValue().trim().length > 0);
-        if (!isSearching) return sameDomainBoost;
-
-        const personBoost =
-          item.kind === 'user' || item.kind === 'contact' ? 0.25 : 0;
-        return sameDomainBoost * 0.125 + personBoost;
-      },
-      useViewedAt: true,
-    },
-    getName: getRecipientOptionTextValue,
-    isChannelItem: (item) => item.kind === 'channel',
-    getTimestamp: (item) => {
-      if (item.kind === 'user') {
-        return { lastInteraction: item.data.lastInteraction };
-      }
-      if (item.kind === 'channel') {
-        const channel = item.data as typeof item.data & {
-          interacted_at?: string | null;
-          viewed_at?: string | null;
-        };
-        return {
-          viewedAt: channel.viewed_at,
-          updatedAt: channel.interacted_at ?? channel.updated_at,
-        };
-      }
-      return {};
-    },
+  const source = props.createSource?.({
+    search: inputValue,
+    enabled: () => isOpen() && !props.disabled,
+    selfId,
+    senderDomain: selfDomain,
+    includeSelf: () => props.includeSelf ?? false,
+    excludedIds: props.excludedIds,
   });
 
   const selectedEmails = createMemo(() => {
@@ -617,15 +518,28 @@ export function RecipientSelector<K extends CombinedRecipientKind>(
   const recipients = createMemo(() => {
     const options: CombinedRecipientItem[] = [];
     const emails = new Set<string>();
+    const fields = new Map<CombinedRecipientItem, RecipientOptionFields>();
 
-    for (const option of props.options()) {
+    const personal: CombinedRecipientItem[] = [];
+    const personalIds = new Set(
+      (source?.items() ?? [])
+        .filter((item) => item.kind === 'user')
+        .map((item) => item.id)
+    );
+    for (const option of uniqueRecipientMatches([
+      ...(source?.items() ?? []),
+      ...(props.options?.() ?? []),
+    ])) {
       const item = option as CombinedRecipientItem;
-      const email = getRecipientOptionEmail(item);
+      const itemFields = getRecipientOptionFields(item);
+      const email = itemFields.email;
 
       if (
-        item.kind === 'contact' &&
+        !(item.kind === 'user' && personalIds.has(item.id)) &&
+        (item.kind === 'contact' || item.kind === 'user') &&
         email &&
         isAutomatedAddress(email) &&
+        inputValue().trim().toLowerCase() !== email.toLowerCase() &&
         !selectedEmails().has(email.toLowerCase())
       ) {
         continue;
@@ -648,36 +562,42 @@ export function RecipientSelector<K extends CombinedRecipientKind>(
         emails.add(email.toLowerCase());
       }
 
-      if (item.kind === 'user') {
-        item.data = augmentUserWithDmActivity(item.data);
+      if (item.kind === 'user' && personalIds.has(item.id)) personal.push(item);
+      if (item.kind === 'user' && !personalIds.has(item.id)) {
+        const augmented: CombinedRecipientItem = {
+          ...item,
+          data: augmentUserWithDmActivity(item.data),
+        };
+        fields.set(augmented, getRecipientOptionFields(augmented));
+        options.push(augmented);
+        continue;
       }
 
+      fields.set(item, itemFields);
       options.push(item);
     }
 
-    const sorted = recipientSearch(options, '').map((item) => {
-      return item.item;
-    });
-
     return {
-      raw: options,
+      listed: listRecipients(options, personal, selfDomain(), fields),
       emails,
-      sorted,
     };
   });
+  const selected = createMemo(() => new Set<unknown>(props.selectedOptions));
+  /** An option's fields, read once per list for every listed option. A chip's
+   * own fields are read live, so an address that changes in place re-keys it. */
+  const fieldsOf = (option: CombinedRecipientItem) =>
+    untrack(selected).has(option)
+      ? getRecipientOptionFields(option)
+      : untrack(recipients).listed.fields(option);
 
   const options = createMemo(() => {
-    const { raw, emails, sorted } = recipients();
+    const { listed, emails } = recipients();
     const currentUserInput = inputValue();
 
     // Check if currentUserInput matches any existing email
     const hasExactEmailMatch =
       currentUserInput && emails.has(currentUserInput.toLowerCase());
 
-    const searchTerm = currentUserInput.trim();
-    const searched = searchTerm
-      ? recipientSearch(raw, searchTerm).map((item) => item.item)
-      : sorted;
     const typed: CombinedRecipientItem[] = [];
 
     // Only add custom input if it doesn't match an existing email
@@ -696,18 +616,21 @@ export function RecipientSelector<K extends CombinedRecipientKind>(
       typed.push(recipientEntityMapper('custom')(customUserInput));
     }
 
-    // Typed recipients already chosen stay out of the suggestions, where Enter
-    // on text matching nothing would toggle one off and clear the text.
-    return rankRecipientMatches(
-      [...searched, ...typed],
-      searchTerm
+    // Selected custom chips stay hidden; an async result must not toggle one.
+    return suggestRecipients(
+      listed,
+      currentUserInput.trim(),
+      typed,
+      props.selectedOptions as CombinedRecipientItem[]
     ) as CombinedRecipientItem<K>[];
   });
 
   const visibleOptionKeys = createMemo(
     () =>
       new Set(
-        (options() as CombinedRecipientItem[]).map(getRecipientOptionValue)
+        (options() as CombinedRecipientItem[]).map(
+          (option) => fieldsOf(option).value
+        )
       )
   );
 
@@ -720,12 +643,43 @@ export function RecipientSelector<K extends CombinedRecipientKind>(
     const keys = visibleOptionKeys();
     const hiddenSelected = (
       props.selectedOptions as CombinedRecipientItem[]
-    ).filter((option) => !keys.has(getRecipientOptionValue(option)));
+    ).filter((option) => !keys.has(fieldsOf(option).value));
     return [...visible, ...hiddenSelected];
   });
 
   const [scrollToItem, setScrollToItem] = createSignal<(key: string) => void>(
     () => {}
+  );
+
+  // Read the next page of suggestions when the end of the list is in view:
+  // on scroll, and whenever a page lands still short of the end, an empty one
+  // included. One page is in flight at a time, and a failed page waits for
+  // Retry.
+  const [listHandle, setListHandle] = createSignal<VirtualizerHandle | null>(
+    null
+  );
+  const loadNearEnd = () => {
+    if (!source || !isOpen()) return;
+    if (source.loading() || source.error() || !source.hasNext()) return;
+    const handle = listHandle();
+    const remaining =
+      handle && visibleOptionKeys().size > 0
+        ? handle.scrollSize - handle.scrollOffset - handle.viewportSize
+        : 0;
+    if (remaining > RECIPIENT_OPTION_HEIGHT_PX * 3) return;
+    fireAndForget(source.next(), 'recipient-directory');
+  };
+  createEffect(
+    on(
+      [
+        listHandle,
+        isOpen,
+        () => visibleOptionKeys().size,
+        () => source?.loading(),
+        () => source?.hasNext(),
+      ],
+      loadNearEnd
+    )
   );
 
   const selectedLen = () => props.selectedOptions.length;
@@ -747,7 +701,7 @@ export function RecipientSelector<K extends CombinedRecipientKind>(
       );
     if (emails.length === 0 || !emails.every((e) => EmailValidator.validate(e)))
       return false;
-    const known = recipients().raw;
+    const known = recipients().listed.options;
     const findKnown = (email: string) =>
       known.find(
         (option) =>
@@ -793,6 +747,14 @@ export function RecipientSelector<K extends CombinedRecipientKind>(
     return commitEmails([inputValue()]);
   };
 
+  // Kobalte opens a closed list on its first selected row, a disabled one
+  // when it was already added. Opened here first, before Kobalte's own
+  // handler runs, the highlight is left to typing, the arrow keys and each
+  // page of results, which all skip disabled rows.
+  const openBeforeKobalte = () => {
+    if (!isOpen() && addedValues().size > 0) setComboboxOpen(true);
+  };
+
   const onInputChange = (next: string) => {
     rowPickedByKey = false;
     props.onInputChange?.(next);
@@ -824,19 +786,22 @@ export function RecipientSelector<K extends CombinedRecipientKind>(
       <Combobox<CombinedRecipientItem>
         multiple
         virtualized
+        allowsEmptyCollection={!!source}
         triggerMode={props.triggerMode ?? 'input'}
-        closeOnSelection={true}
+        // Kobalte's deferred second close can cancel a newly typed query.
+        // handleChange closes synchronously after updating selected values.
+        closeOnSelection={false}
         open={isOpen()}
         onOpenChange={setComboboxOpen}
         disabled={props.disabled}
         validationState={invalid() ? 'invalid' : 'valid'}
         options={optionsWithSelected()}
         optionLabel={getRecipientOptionLabel}
-        optionValue={getRecipientOptionValue}
-        optionTextValue={getRecipientOptionTextValue}
+        optionValue={(option) => fieldsOf(option).value}
+        optionTextValue={(option) => fieldsOf(option).text}
         optionDisabled={getOptionDisabled}
         defaultFilter={(option) =>
-          visibleOptionKeys().has(getRecipientOptionValue(option))
+          visibleOptionKeys().has(fieldsOf(option).value)
         }
         value={props.selectedOptions as CombinedRecipientItem[]}
         onChange={handleChange}
@@ -844,7 +809,7 @@ export function RecipientSelector<K extends CombinedRecipientKind>(
         noResetInputOnBlur={props.noResetInputOnBlur}
         shouldFocusWrap
         placeholder={
-          props.selectedOptions?.length === 0 || isMobile()
+          !props.full && (props.selectedOptions?.length === 0 || isMobile())
             ? (props.placeholder ?? placeholderText())
             : undefined
         }
@@ -895,6 +860,7 @@ export function RecipientSelector<K extends CombinedRecipientKind>(
                                       icon={
                                         <UserIcon
                                           id={opt.id}
+                                          name={displayText() ?? ''}
                                           size="sm"
                                           isDeleted={false}
                                           showTooltip={false}
@@ -979,6 +945,7 @@ export function RecipientSelector<K extends CombinedRecipientKind>(
                                         ) : (
                                           <UserIcon
                                             id={email}
+                                            name={email}
                                             size="sm"
                                             isDeleted={false}
                                             showTooltip={false}
@@ -1016,6 +983,9 @@ export function RecipientSelector<K extends CombinedRecipientKind>(
                   <Combobox.Input
                     id={props.inputId}
                     disabled={disabled()}
+                    // Read-only rather than disabled: Backspace still removes
+                    // the last chip.
+                    readOnly={props.full}
                     ref={(el) => {
                       setInputRef(el);
                       props.inputRef?.(el);
@@ -1034,8 +1004,37 @@ export function RecipientSelector<K extends CombinedRecipientKind>(
                         queueMicrotask(() => setDisabled(false));
                       }
                     }}
+                    // Non-delegated, so it runs before Kobalte's handler: an
+                    // edit lifts Escape's hold on opening, as onInputChange
+                    // does, and opens the list first. Only the user's edits:
+                    // Kobalte also clears the text as it closes, which must
+                    // not reopen the list.
+                    on:input={() => {
+                      setSuppressOpenUntilInputChange(false);
+                      openBeforeKobalte();
+                    }}
                     // use a non-delegated event here so that we can process it before Kobalte
                     on:keydown={(e: KeyboardEvent) => {
+                      const list = context.listState();
+                      const last = list.collection().getLastKey();
+                      if (
+                        source &&
+                        (source.hasNext() || source.error()) &&
+                        isOpen() &&
+                        (e.key === 'PageDown' ||
+                          (e.key === 'ArrowDown' &&
+                            last !== undefined &&
+                            list.selectionManager().focusedKey() === last))
+                      ) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        if (!source.loading())
+                          fireAndForget(
+                            source.error() ? source.retry() : source.next(),
+                            'recipient-directory'
+                          );
+                        return;
+                      }
                       if (e.key === 'Escape' && isOpen()) {
                         e.preventDefault();
                         if (props.hideMenuOnEscape) {
@@ -1062,6 +1061,8 @@ export function RecipientSelector<K extends CombinedRecipientKind>(
 
                       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
                         rowPickedByKey = true;
+                        // Alt+Arrow opens or closes without moving.
+                        if (!e.altKey) openBeforeKobalte();
                       }
 
                       if (
@@ -1074,7 +1075,19 @@ export function RecipientSelector<K extends CombinedRecipientKind>(
                         return;
                       }
 
-                      if (e.key === 'Tab' && context.isOpen()) {
+                      // Tab accepts the highlighted row or a complete typed
+                      // address, as Enter would. With neither (no match, or
+                      // results still loading) it moves focus on, so the
+                      // field never keeps focus on Tab.
+                      const focusedKey = list.selectionManager().focusedKey();
+                      const hasHighlightedRow =
+                        focusedKey !== undefined &&
+                        list.collection().getItem(focusedKey) !== undefined;
+                      if (
+                        e.key === 'Tab' &&
+                        context.isOpen() &&
+                        (hasHighlightedRow || hasValidCustomEmail())
+                      ) {
                         e.preventDefault();
                         e.stopPropagation();
                         inputRef()?.dispatchEvent(
@@ -1103,7 +1116,7 @@ export function RecipientSelector<K extends CombinedRecipientKind>(
         <div class="hidden" ref={setPortalSearchRef} />
         <Combobox.Portal mount={portalMount()}>
           <Layer depth={2}>
-            <Combobox.Content
+            <RecipientMenuContent
               ref={(el: HTMLElement) => {
                 contentEl = el;
               }}
@@ -1156,16 +1169,20 @@ export function RecipientSelector<K extends CombinedRecipientKind>(
                 ref={setListboxRef}
                 class="flex flex-col gap-1"
                 scrollToItem={scrollToItem()}
-                autoFocus="first"
+                // Kobalte opens the list on its first selected row, to restore
+                // a single choice. Rows already added are disabled, so it
+                // starts on none of them: typing and each page of results
+                // highlight the first row that can be picked.
+                autoFocus={addedValues().size > 0 ? false : 'first'}
               >
                 {(items) => {
-                  const arr = Array.from(items());
-                  const count = arr.length;
-                  const visibleCount = Math.min(
-                    count,
-                    RECIPIENT_OPTION_MAX_VISIBLE_COUNT
-                  );
-                  const height = visibleCount * RECIPIENT_OPTION_HEIGHT_PX;
+                  // Read the options only inside the list, never in this
+                  // function: Kobalte reruns it on every read it makes, which
+                  // would remount the list at the top when a page appends.
+                  const arr = createMemo(() => Array.from(items()));
+                  const height = () =>
+                    Math.min(arr().length, RECIPIENT_OPTION_MAX_VISIBLE_COUNT) *
+                    RECIPIENT_OPTION_HEIGHT_PX;
 
                   const [handle, setHandle] =
                     createSignal<VirtualizerHandle | null>(null);
@@ -1173,7 +1190,7 @@ export function RecipientSelector<K extends CombinedRecipientKind>(
                   setScrollToItem(() => (key: string) => {
                     const virtualizerHandle = handle();
                     if (virtualizerHandle) {
-                      const ndx = arr.findIndex((item) => item.key === key);
+                      const ndx = arr().findIndex((item) => item.key === key);
                       if (ndx > -1) {
                         virtualizerHandle.scrollToIndex(ndx, {
                           align: 'nearest',
@@ -1184,18 +1201,23 @@ export function RecipientSelector<K extends CombinedRecipientKind>(
 
                   return (
                     <VList
-                      data={arr}
+                      data={arr()}
                       itemSize={RECIPIENT_OPTION_HEIGHT_PX}
                       style={{
-                        height: `${height}px`,
+                        height: `${height()}px`,
                       }}
-                      ref={setHandle}
+                      ref={(value) => {
+                        setHandle(value ?? null);
+                        setListHandle(value ?? null);
+                      }}
+                      onScroll={loadNearEnd}
                     >
                       {(item) => {
                         return (
                           <RecipientComboboxItem
                             {...item}
                             inviteExternalEmails={props.inviteExternalEmails}
+                            added={addedValues().has(item.key)}
                           />
                         );
                       }}
@@ -1203,7 +1225,19 @@ export function RecipientSelector<K extends CombinedRecipientKind>(
                   );
                 }}
               </Combobox.Listbox>
-            </Combobox.Content>
+              <Show when={source}>
+                {(value) => (
+                  <RecipientSourceControls
+                    source={value()}
+                    empty={visibleOptionKeys().size === 0}
+                    resetScroll={() => {
+                      const first = visibleOptionKeys().values().next().value;
+                      if (first !== undefined) scrollToItem()(first);
+                    }}
+                  />
+                )}
+              </Show>
+            </RecipientMenuContent>
           </Layer>
         </Combobox.Portal>
         <Combobox.ErrorMessage class="text-xs text-failure mt-1">

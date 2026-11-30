@@ -8,20 +8,25 @@ use entity_registry_db_utils::{
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::{Uuid, generate_uuid_v7};
-use model_entity::EntityType;
+use model_entity::{EntityAppearance, EntityType};
 use model_owner::Owner;
 use serde_json::Value;
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use std::collections::HashMap;
 use std::str::FromStr;
 
+use crate::domain::appearance::{AppearanceChooser, AppearanceSet};
 use crate::domain::event_runs::{ClaimToken, ConfigurationRevision};
 use crate::domain::event_trigger::ActionTrigger;
 use crate::domain::models::{
-    ActionExecutionRecord, ActionKind, ActionPolicyError, AlreadyRunningError, MAX_ACTION_TIME,
-    RunHistory, Schedule, ScheduledAction,
+    ActionExecutionRecord, ActionKind, ActionPolicyError, AlreadyRunningError, CreatedRoutine,
+    MAX_ACTION_TIME, MAX_ACTIVE_SUB_ROUTINES, RunHistory, RunningRun, Schedule, ScheduledAction,
+    SubRoutine, SubRoutineKey,
 };
-use crate::domain::ports::ScheduledActionRepo;
+use crate::domain::ports::{ScheduledActionRepo, SubRoutines};
+use crate::domain::routine_limit::RoutineLimit;
+
+mod sub_routines;
 
 #[cfg(test)]
 pub(crate) mod test;
@@ -60,6 +65,14 @@ fn kind_to_str(kind: &ActionKind) -> &'static str {
     }
 }
 
+/// A stored look; none is the default look.
+fn stored_appearance(stored: Option<Value>) -> Result<EntityAppearance> {
+    Ok(stored
+        .map(serde_json::from_value)
+        .transpose()?
+        .unwrap_or_default())
+}
+
 /// One mapping for every action query, including management and dispatch.
 struct ActionRow {
     id: Uuid,
@@ -81,13 +94,33 @@ struct ActionRow {
     event_activated_at: Option<DateTime<Utc>>,
     run_visibility: String,
     template_id: Option<Uuid>,
+    appearance: Option<sqlx::types::Json<EntityAppearance>>,
+    suggestion_id: Option<Uuid>,
     description: String,
+    parent_id: Option<Uuid>,
+    created_by_run_id: Option<Uuid>,
+    child_key: Option<String>,
+    paused_by_parent: bool,
 }
 
 impl TryFrom<ActionRow> for ScheduledAction {
     type Error = anyhow::Error;
 
     fn try_from(row: ActionRow) -> Result<Self> {
+        let sub_routine = match (row.parent_id, row.created_by_run_id) {
+            (Some(parent_id), Some(created_by_run_id)) => Some(SubRoutine {
+                parent_id,
+                created_by_run_id,
+                key: row
+                    .child_key
+                    .as_deref()
+                    .map(SubRoutineKey::new)
+                    .transpose()?,
+                paused_by_parent: row.paused_by_parent,
+            }),
+            (None, _) => None,
+            (Some(_), None) => bail!("sub-routine without the run that created it"),
+        };
         let trigger = match row.trigger_type.as_str() {
             "cron" => ActionTrigger::Cron {
                 schedule: Schedule::from_cron(row.schedule.context("cron schedule missing")?)?,
@@ -124,7 +157,10 @@ impl TryFrom<ActionRow> for ScheduledAction {
             configuration_revision: ConfigurationRevision::try_from(row.configuration_revision)?,
             event_activated_at: row.event_activated_at,
             template_id: row.template_id,
+            appearance: row.appearance.map(|value| value.0).unwrap_or_default(),
+            suggestion_id: row.suggestion_id,
             description: row.description,
+            sub_routine,
         })
     }
 }
@@ -177,26 +213,167 @@ impl TryFrom<&ActionTrigger> for TriggerColumns {
     }
 }
 
+/// Refuse a write that would make routine `id` one more active routine than
+/// `owner`'s limit allows. The transaction-scoped lock serializes one owner's
+/// activations, so two concurrent writes can't both take the last slot. The
+/// count repeats the partial index `scheduled_action_active_owner_idx`
+/// predicate verbatim and stops at `limit.max_active()` via `LIMIT`, so
+/// finished one-time routines and paused routines are never scanned.
+async fn check_active_limit(
+    conn: &mut PgConnection,
+    owner: &str,
+    id: Uuid,
+    limit: RoutineLimit,
+) -> Result<()> {
+    sqlx::query!("SET LOCAL statement_timeout = '5s'")
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query!(
+        "SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended($1, 0))",
+        format!("scheduled-action-active:{owner}")
+    )
+    .fetch_one(&mut *conn)
+    .await?;
+    let active = sqlx::query_scalar!(
+        r#"
+        SELECT count(*) AS "active!"
+        FROM (
+            SELECT 1
+            FROM scheduled_action
+            WHERE owner = $1
+              AND id <> $2
+              AND enabled
+              AND (event_filters IS NOT NULL OR next_run_at IS NOT NULL)
+            LIMIT $3
+        ) AS active
+        "#,
+        owner,
+        id,
+        i64::from(limit.max_active()),
+    )
+    .fetch_one(&mut *conn)
+    .await?;
+    if active >= i64::from(limit.max_active()) {
+        return Err(ActionPolicyError::RoutineLimitReached(limit).into());
+    }
+    Ok(())
+}
+
+/// Write `action`'s configuration over row `id`, fenced to the revision it
+/// was read at and to runs no longer in flight.
+async fn update_row(
+    conn: &mut PgConnection,
+    action: &ScheduledAction,
+    id: Uuid,
+) -> Result<ActionRow> {
+    let trigger = TriggerColumns::try_from(&action.trigger)?;
+    let kind = kind_to_str(&action.kind);
+    let row = sqlx::query_as!(
+        ActionRow,
+        r#"
+        UPDATE scheduled_action
+        SET name = $1,
+            schedule = $2,
+            kind = $3,
+            timezone = $4,
+            task = $5,
+            next_run_at = $6,
+            enabled = $7,
+            trigger_type = $8,
+            event_filters = $9,
+            configuration_revision = $10,
+            event_activated_at = $11,
+            trigger_config = $14,
+            run_visibility = $15,
+            description = $16,
+            paused_by_parent = $17,
+            updated_at = now()
+        WHERE id = $12
+          AND configuration_revision = $10::bigint - 1
+          AND (
+              claimed IS NULL OR claimed < $13
+              OR (
+                  NOT $7 AND name = $1 AND kind = $3 AND task = $5
+                  AND trigger_type = $8
+                  AND schedule IS NOT DISTINCT FROM $2
+                  AND timezone IS NOT DISTINCT FROM $4
+                  AND event_filters IS NOT DISTINCT FROM $9
+                  AND trigger_config IS NOT DISTINCT FROM $14
+                  AND run_visibility = $15
+                  AND description = $16
+              )
+          )
+        RETURNING id, owner, name, schedule, kind, timezone, task, claimed, created_at,
+                  updated_at, next_run_at, enabled, trigger_type, event_filters,
+                  configuration_revision, event_activated_at, trigger_config, run_visibility, template_id, appearance AS "appearance: _", suggestion_id,
+               description, parent_id, created_by_run_id, child_key, paused_by_parent
+        "#,
+        action.name,
+        trigger.schedule,
+        kind,
+        trigger.timezone,
+        action.task,
+        action.next_run_at,
+        action.enabled,
+        trigger.trigger_type,
+        trigger.event_filters,
+        action.configuration_revision.get(),
+        action.event_activated_at,
+        id,
+        Utc::now() - MAX_ACTION_TIME,
+        trigger.trigger_config,
+        <&str>::from(action.run_visibility),
+        action.description,
+        action
+            .sub_routine
+            .as_ref()
+            .is_some_and(|link| link.paused_by_parent),
+    )
+    .fetch_optional(conn)
+    .await?
+    .ok_or(ActionPolicyError::UpdateConflict)?;
+    Ok(row)
+}
+
 impl<B: BotFacts + 'static> ScheduledActionRepo for PgScheduledActionRepo<B> {
-    async fn create_action(&self, action: ScheduledAction) -> Result<ScheduledAction> {
+    async fn create_action(
+        &self,
+        action: ScheduledAction,
+        activation: Option<RoutineLimit>,
+    ) -> Result<ScheduledAction> {
         let id = generate_uuid_v7();
         let owner = action.owner.principal_id();
         let trigger = TriggerColumns::try_from(&action.trigger)?;
         let kind = kind_to_str(&action.kind);
 
         let mut tx = self.pool.begin().await?;
+        if let Some(limit) = activation {
+            check_active_limit(&mut tx, &owner, id, limit).await?;
+        }
+        if let Some(link) = &action.sub_routine {
+            sub_routines::admit_child(&mut tx, link.parent_id).await?;
+        }
+        let link = action.sub_routine.as_ref();
+        // A new routine's look, its template's or an agent's pick, is not its
+        // owner's choice yet, and no agent has changed it. Replicas built
+        // before these columns leave them NULL, which `set_appearance` reads
+        // as a routine from before them.
         let row = sqlx::query_as!(
             ActionRow,
             r#"
             INSERT INTO scheduled_action
                 (id, owner, name, schedule, kind, timezone, task, next_run_at, enabled,
                  trigger_type, event_filters, configuration_revision, event_activated_at, trigger_config,
-                 run_visibility, template_id, description)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+                 run_visibility, template_id, appearance, suggestion_id, description,
+                 parent_id, created_by_run_id, child_key, paused_by_parent,
+                 appearance_chosen_by_owner, appearance_changes_by_agent)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18,
+                    $19, $20, $21, $22, $23, false, 0)
             RETURNING id, owner, name, schedule, kind, timezone, task, claimed, created_at,
                       updated_at, next_run_at, enabled, trigger_type, event_filters,
                       configuration_revision, event_activated_at, trigger_config, run_visibility, template_id,
-                   description
+                      appearance AS "appearance: _", suggestion_id, description,
+                      parent_id, created_by_run_id, child_key, paused_by_parent
             "#,
             id,
             owner,
@@ -214,12 +391,31 @@ impl<B: BotFacts + 'static> ScheduledActionRepo for PgScheduledActionRepo<B> {
             trigger.trigger_config,
             <&str>::from(action.run_visibility),
             action.template_id,
+            sqlx::types::Json(&action.appearance) as _,
+            action.suggestion_id,
             action.description,
+            link.map(|link| link.parent_id),
+            link.map(|link| link.created_by_run_id),
+            link.and_then(|link| link.key.as_ref()).map(SubRoutineKey::as_str),
+            link.is_some_and(|link| link.paused_by_parent),
         )
         .fetch_one(&mut *tx)
-        .await?;
+        .await
+        .map_err(sub_routines::key_taken)?;
 
         let created = ScheduledAction::try_from(row)?;
+        // Saving a routine from the owner's suggestion moves it, and its
+        // card, to saved.
+        if let Some(suggestion) = action.suggestion_id {
+            super::pg_suggestion_repo::save(
+                &mut tx,
+                owner.as_ref(),
+                suggestion,
+                id,
+                chrono::Utc::now(),
+            )
+            .await?;
+        }
         match self
             .registrar
             .register_owned_entity(
@@ -250,8 +446,8 @@ impl<B: BotFacts + 'static> ScheduledActionRepo for PgScheduledActionRepo<B> {
             r#"
             SELECT id, owner, name, schedule, kind, timezone, task, claimed, created_at,
                    updated_at, next_run_at, enabled, trigger_type, event_filters,
-                   configuration_revision, event_activated_at, trigger_config, run_visibility, template_id,
-                   description
+                   configuration_revision, event_activated_at, trigger_config, run_visibility, template_id, appearance AS "appearance: _", suggestion_id,
+                   description, parent_id, created_by_run_id, child_key, paused_by_parent
             FROM scheduled_action
             WHERE owner = $1
             "#,
@@ -268,8 +464,8 @@ impl<B: BotFacts + 'static> ScheduledActionRepo for PgScheduledActionRepo<B> {
             r#"
             SELECT id, owner, name, schedule, kind, timezone, task, claimed, created_at,
                    updated_at, next_run_at, enabled, trigger_type, event_filters, trigger_config,
-                   configuration_revision, event_activated_at, run_visibility, template_id,
-                   description
+                   configuration_revision, event_activated_at, run_visibility, template_id, appearance AS "appearance: _", suggestion_id,
+                   description, parent_id, created_by_run_id, child_key, paused_by_parent
             FROM scheduled_action
             WHERE id = ANY($1)
             "#,
@@ -286,8 +482,8 @@ impl<B: BotFacts + 'static> ScheduledActionRepo for PgScheduledActionRepo<B> {
             r#"
             SELECT id, owner, name, schedule, kind, timezone, task, claimed, created_at,
                    updated_at, next_run_at, enabled, trigger_type, event_filters,
-                   configuration_revision, event_activated_at, trigger_config, run_visibility, template_id,
-                   description
+                   configuration_revision, event_activated_at, trigger_config, run_visibility, template_id, appearance AS "appearance: _", suggestion_id,
+                   description, parent_id, created_by_run_id, child_key, paused_by_parent
             FROM scheduled_action
             WHERE id = $1
             "#,
@@ -306,8 +502,8 @@ impl<B: BotFacts + 'static> ScheduledActionRepo for PgScheduledActionRepo<B> {
             r#"
             SELECT id, owner, name, schedule, kind, timezone, task, claimed, created_at,
                    updated_at, next_run_at, enabled, trigger_type, event_filters,
-                   configuration_revision, event_activated_at, trigger_config, run_visibility, template_id,
-                   description
+                   configuration_revision, event_activated_at, trigger_config, run_visibility, template_id, appearance AS "appearance: _", suggestion_id,
+                   description, parent_id, created_by_run_id, child_key, paused_by_parent
             FROM scheduled_action
             WHERE enabled AND trigger_type IN ('cron', 'once', 'multiple') AND next_run_at IS NOT NULL
               AND (claimed IS NULL OR claimed < $1)
@@ -322,91 +518,139 @@ impl<B: BotFacts + 'static> ScheduledActionRepo for PgScheduledActionRepo<B> {
         rows.into_iter().map(ScheduledAction::try_from).collect()
     }
 
-    async fn update_action(&self, action: ScheduledAction) -> Result<ScheduledAction> {
+    async fn update_action(
+        &self,
+        action: ScheduledAction,
+        activation: Option<RoutineLimit>,
+    ) -> Result<ScheduledAction> {
         let Some(id) = action.id else {
             bail!("cannot update action without id");
         };
-        let trigger = TriggerColumns::try_from(&action.trigger)?;
-        let kind = kind_to_str(&action.kind);
-        let row = sqlx::query_as!(
-            ActionRow,
+        // Only an activation needs the locked count; any other update stays a
+        // single autocommitted statement.
+        let row = match activation {
+            Some(limit) => {
+                let mut tx = self.pool.begin().await?;
+                check_active_limit(&mut tx, &action.owner.principal_id(), id, limit).await?;
+                let row = update_row(&mut tx, &action, id).await?;
+                tx.commit().await?;
+                row
+            }
+            None => update_row(&mut *self.pool.acquire().await?, &action, id).await?,
+        };
+        ScheduledAction::try_from(row)
+    }
+
+    async fn set_appearance(
+        &self,
+        change: crate::domain::appearance::ChangeAppearance,
+    ) -> Result<AppearanceSet> {
+        let owners = change.chooser == AppearanceChooser::Owner;
+        let mut tx = self.pool.begin().await?;
+        let stored = sqlx::query!(
+            r#"
+            SELECT appearance, appearance_chosen_by_owner, appearance_changes_by_agent
+            FROM scheduled_action
+            WHERE id = $1
+            FOR UPDATE
+            "#,
+            change.id,
+        )
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(ActionPolicyError::NotFound)?;
+        let previous = stored_appearance(stored.appearance)?;
+        // A routine from before these columns, or one a replica built before
+        // them created, holds NULL; only the appearance endpoint and templates
+        // set a look then, so a look it has is kept as its owner's. And a
+        // replica built before them changes the look for the owner without
+        // marking it, but records each change in the routine's activity, as
+        // this code does for both choosers: changes beyond the agent's are the
+        // owner's. The activity is read in a statement of its own once the
+        // row is locked, so it holds a change that committed while this
+        // waited for the lock. Only an agent's pick reads it: the owner's
+        // choice is stored as theirs either way.
+        let chosen_by_owner = stored.appearance_chosen_by_owner == Some(true)
+            || (stored.appearance_chosen_by_owner.is_none() && !previous.is_default())
+            || (!owners
+                && activity::outbound::pg_activity_repo::appearance_changes_exceed(
+                    &mut *tx,
+                    EntityType::ScheduledAction,
+                    &change.id.to_string(),
+                    u32::try_from(stored.appearance_changes_by_agent.unwrap_or(0)).unwrap_or(0),
+                )
+                .await?);
+        // An agent's pick never replaces the owner's choice.
+        if chosen_by_owner && !owners {
+            return Ok(AppearanceSet::Kept { current: previous });
+        }
+        let activity = change.activity(&previous);
+        // The owner choosing the look it already has still makes it theirs.
+        if activity.is_none() && (chosen_by_owner || !owners) {
+            return Ok(AppearanceSet::Kept { current: previous });
+        }
+        let appearance = serde_json::to_value(&change.appearance)?;
+        let agents_change = i32::from(!owners && activity.is_some());
+        sqlx::query!(
             r#"
             UPDATE scheduled_action
-            SET name = $1,
-                schedule = $2,
-                kind = $3,
-                timezone = $4,
-                task = $5,
-                next_run_at = $6,
-                enabled = $7,
-                trigger_type = $8,
-                event_filters = $9,
-                configuration_revision = $10,
-                event_activated_at = $11,
-                trigger_config = $14,
-                run_visibility = $15,
-                description = $16,
-                updated_at = now()
-            WHERE id = $12
-              AND configuration_revision = $10::bigint - 1
-              AND (
-                  claimed IS NULL OR claimed < $13
-                  OR (
-                      NOT $7 AND name = $1 AND kind = $3 AND task = $5
-                      AND trigger_type = $8
-                      AND schedule IS NOT DISTINCT FROM $2
-                      AND timezone IS NOT DISTINCT FROM $4
-                      AND event_filters IS NOT DISTINCT FROM $9
-                      AND trigger_config IS NOT DISTINCT FROM $14
-                      AND run_visibility = $15
-                      AND description = $16
-                  )
-              )
-            RETURNING id, owner, name, schedule, kind, timezone, task, claimed, created_at,
-                      updated_at, next_run_at, enabled, trigger_type, event_filters,
-                      configuration_revision, event_activated_at, trigger_config, run_visibility, template_id,
-                   description
+            SET appearance = $2,
+                appearance_chosen_by_owner = $3,
+                appearance_changes_by_agent = COALESCE(appearance_changes_by_agent, 0) + $4
+            WHERE id = $1
             "#,
-            action.name,
-            trigger.schedule,
-            kind,
-            trigger.timezone,
-            action.task,
-            action.next_run_at,
-            action.enabled,
-            trigger.trigger_type,
-            trigger.event_filters,
-            action.configuration_revision.get(),
-            action.event_activated_at,
-            id,
-            Utc::now() - MAX_ACTION_TIME,
-            trigger.trigger_config,
-            <&str>::from(action.run_visibility),
-            action.description,
+            change.id,
+            appearance,
+            chosen_by_owner || owners,
+            agents_change,
         )
-        .fetch_optional(&self.pool)
-        .await?
-        .ok_or(ActionPolicyError::UpdateConflict)?;
-        ScheduledAction::try_from(row)
+        .execute(&mut *tx)
+        .await?;
+        let Some(activity) = activity else {
+            tx.commit().await?;
+            return Ok(AppearanceSet::Kept { current: previous });
+        };
+        activity::outbound::pg_activity_repo::insert_activities(&mut *tx, &[activity]).await?;
+        tx.commit().await?;
+        Ok(AppearanceSet::Changed { previous })
     }
 
     async fn delete_action(&self, id: &Uuid) -> Result<()> {
         let mut tx = self.pool.begin().await?;
-        entity_access_db_utils::delete_entity_access_rows(&mut tx, id, EntityType::ScheduledAction)
-            .await
-            .context("failed to delete scheduled action grants")?;
-        let deleted = sqlx::query!(
+        // A routine's sub-routines go with it. The foreign key would cascade
+        // their rows, but not their grants or registry entries.
+        let deleted = sqlx::query_scalar!(
             r#"
             DELETE FROM scheduled_action
-            WHERE id = $1
+            WHERE id = $1 OR parent_id = $1
+            RETURNING id
             "#,
             *id,
         )
-        .execute(&mut *tx)
+        .fetch_all(&mut *tx)
         .await?;
+        entity_access_db_utils::delete_entity_access_rows(&mut tx, id, EntityType::ScheduledAction)
+            .await
+            .context("failed to delete scheduled action grants")?;
 
-        if deleted.rows_affected() != 0 {
-            match delete_entity(&mut tx, *id).await? {
+        if !deleted.is_empty() {
+            let entities: Vec<_> = deleted
+                .iter()
+                .map(|deleted| (EntityType::ScheduledAction, deleted.to_string()))
+                .collect();
+            activity::outbound::pg_activity_repo::purge_entities(&mut *tx, &entities).await?;
+        }
+        for deleted in deleted {
+            if deleted != *id {
+                entity_access_db_utils::delete_entity_access_rows(
+                    &mut tx,
+                    &deleted,
+                    EntityType::ScheduledAction,
+                )
+                .await
+                .context("failed to delete sub-routine grants")?;
+            }
+            match delete_entity(&mut tx, deleted).await? {
                 WriteOutcome::Applied | WriteOutcome::NotFound => {}
             }
         }
@@ -469,9 +713,10 @@ impl<B: BotFacts + 'static> ScheduledActionRepo for PgScheduledActionRepo<B> {
     async fn create_execution_record(&self, record: ActionExecutionRecord) -> Result<()> {
         sqlx::query!(
             r#"
-            INSERT INTO action_execution_record (action_id, resource_id, start_time, end_time, is_success, result)
-            VALUES ($1, $2, $3, $4, $5, $6)
+            INSERT INTO action_execution_record (id, action_id, resource_id, start_time, end_time, is_success, result)
+            VALUES ($1, $2, $3, $4, $5, $6, $7)
             "#,
+            record.id.unwrap_or_else(generate_uuid_v7),
             record.action_id,
             record.resource_id,
             record.start_time,

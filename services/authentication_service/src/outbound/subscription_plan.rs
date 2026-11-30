@@ -4,32 +4,42 @@ use crate::service::subscription_plan::{
 };
 use crate::service::subscription_status::{SubscriptionPlanFacts, SubscriptionStatusGateway};
 use ai_billing::domain::SubscriptionScope;
+use hosted_runtimes::domain::models::BillingInterval;
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 use std::sync::Arc;
 use teams::domain::{
     customer_repo::CustomerRepository,
-    model::{SeatPlan, SeatPrices},
+    model::{SeatDowngrade, SeatPlan, SeatPrices},
 };
 /// Composed with the owning billing adapter through its domain port.
 #[derive(Clone)]
-pub struct StripePlanGateway<C> {
+pub struct StripePlanGateway<Customers, Teams, Computers> {
     db: PgPool,
     stripe: Arc<stripe::Client>,
     prices: SeatPrices,
-    customer: C,
+    customer: Customers,
+    billing: super::subscription_billing::StripeBillingReader<Teams, Computers>,
 }
-impl<C> StripePlanGateway<C> {
+impl<Customers, Teams, Computers> StripePlanGateway<Customers, Teams, Computers> {
     /// Inject customer storage, provider client and billing domain capabilities.
-    pub fn new(db: PgPool, stripe: Arc<stripe::Client>, prices: SeatPrices, customer: C) -> Self {
+    pub fn new(
+        db: PgPool,
+        stripe: Arc<stripe::Client>,
+        prices: SeatPrices,
+        customer: Customers,
+        billing: super::subscription_billing::StripeBillingReader<Teams, Computers>,
+    ) -> Self {
         Self {
             db,
             stripe,
             prices,
             customer,
+            billing,
         }
     }
 
+    #[tracing::instrument(name = "billing.subscription.load", skip_all, err)]
     async fn subscription(
         &self,
         customer: &str,
@@ -72,7 +82,12 @@ impl<C> StripePlanGateway<C> {
         Ok(found)
     }
 }
-impl<C: CustomerRepository> PlanGateway for StripePlanGateway<C> {
+impl<
+    Customers: CustomerRepository,
+    Teams: teams::domain::team_repo::TeamRepository,
+    Computers: hosted_runtimes::domain::ports::ComputerRepo,
+> PlanGateway for StripePlanGateway<Customers, Teams, Computers>
+{
     async fn personal_subscription(
         &self,
         user: &MacroUserIdStr<'_>,
@@ -115,14 +130,18 @@ impl<C: CustomerRepository> PlanGateway for StripePlanGateway<C> {
         target: SeatPlan,
         action: PlanAction,
     ) -> Result<(), PlanChangeError> {
-        self.prices
-            .price_id(target)
-            .map_err(|_| PlanChangeError::PlanUnavailable)?;
+        if !self.prices.is_sold(target) {
+            return Err(PlanChangeError::PlanUnavailable);
+        }
         let id = subscription.id.parse().map_err(anyhow::Error::from)?;
         match action {
             PlanAction::ScheduleDowngrade => {
+                let downgrade = SeatDowngrade {
+                    from: subscription.plan,
+                    to: target,
+                };
                 self.customer
-                    .schedule_seat_plan(&id, user, Some(target))
+                    .schedule_seat_plan(&id, user, Some(downgrade))
                     .await
             }
             PlanAction::KeepCurrent => self.customer.schedule_seat_plan(&id, user, None).await,
@@ -132,17 +151,39 @@ impl<C: CustomerRepository> PlanGateway for StripePlanGateway<C> {
                     .await
             }
         }
-        .map_err(anyhow::Error::from)?;
+        .map_err(|error| match error {
+            // Not sold at the subscription's interval: Premium on an annual
+            // subscription.
+            teams::domain::model::CustomerError::PlanUnavailable(_) => {
+                PlanChangeError::PlanUnavailable
+            }
+            error => anyhow::Error::from(error).into(),
+        })?;
         Ok(())
     }
 }
 
-impl<C: CustomerRepository> SubscriptionStatusGateway for StripePlanGateway<C> {
+impl<
+    Customers: CustomerRepository,
+    Teams: teams::domain::team_repo::TeamRepository,
+    Computers: hosted_runtimes::domain::ports::ComputerRepo,
+> SubscriptionStatusGateway for StripePlanGateway<Customers, Teams, Computers>
+{
+    async fn billing_access(
+        &self,
+        scope: SubscriptionScope,
+        user: &MacroUserIdStr<'_>,
+    ) -> Result<crate::service::subscription_status::billing_facts::BillingAccess, PlanChangeError>
+    {
+        self.billing.access(scope, user).await
+    }
+
     async fn status(
         &self,
         customer: &str,
         scope: SubscriptionScope,
         user: &MacroUserIdStr<'_>,
+        read_billing: bool,
     ) -> Result<Option<SubscriptionPlanFacts>, PlanChangeError> {
         let Some(subscription) = self.subscription(customer, scope).await? else {
             return Ok(None);
@@ -157,9 +198,27 @@ impl<C: CustomerRepository> SubscriptionStatusGateway for StripePlanGateway<C> {
                 .map_err(anyhow::Error::from)?,
             None => None,
         };
+        let interval = subscription
+            .items
+            .data
+            .iter()
+            .find_map(|item| item.price.as_ref()?.recurring.as_ref())
+            .and_then(|recurring| match recurring.interval {
+                stripe::RecurringInterval::Month => Some(BillingInterval::Month),
+                stripe::RecurringInterval::Year => Some(BillingInterval::Year),
+                stripe::RecurringInterval::Day | stripe::RecurringInterval::Week => None,
+            });
         Ok(Some(SubscriptionPlanFacts {
             period_end,
+            interval,
             scheduled_change,
+            billing: if read_billing {
+                self.billing
+                    .read(&self.stripe, &subscription, scope, user)
+                    .await?
+            } else {
+                None
+            },
         }))
     }
 }

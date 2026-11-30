@@ -9,7 +9,7 @@ import {
   type RoutineSoFar,
   type StepDraft,
   type StepKind,
-  stepsFromTask,
+  stepsFromWire,
   stepsToWire,
 } from '../core/routine-steps';
 import { type ComposerContext, requestDraft } from './compose-routine';
@@ -34,7 +34,7 @@ function routineSoFar(routine: RoutineSoFar): WireRoutine {
 
 /** A drafted step for the editor, with the problems its code still has. */
 function stepFromDraft(drafted: DraftedStep): StepDraft | undefined {
-  const step = stepsFromTask({ steps: [drafted.step] })?.[0];
+  const step = stepsFromWire([drafted.step])?.[0];
   if (!step || step.kind !== 'code' || !drafted.problems.length) return step;
   return { ...step, problems: drafted.problems };
 }
@@ -51,6 +51,8 @@ export async function composeStep(opts: {
   routine: RoutineSoFar;
   context: ComposerContext;
   kind?: StepKind;
+  /** Aborts once nobody waits for the step. */
+  left?: AbortSignal;
 }): Promise<AddedStep | string> {
   const drafted = await requestDraft(
     {
@@ -60,7 +62,8 @@ export async function composeStep(opts: {
       ...(opts.kind ? { kind: opts.kind } : {}),
     },
     opts.context,
-    FAILED
+    FAILED,
+    opts.left
   );
   if (typeof drafted === 'string') return drafted;
   if (drafted.outcome !== 'step') return FAILED;
@@ -78,6 +81,8 @@ export async function reviseStep(opts: {
   instruction: string;
   routine: RoutineSoFar;
   context: ComposerContext;
+  /** Aborts once nobody waits for the step. */
+  left?: AbortSignal;
 }): Promise<CodeStepDraft | string> {
   const failed = 'Couldn’t change that step. Please try again.';
   const index = opts.routine.steps.findIndex(
@@ -92,7 +97,8 @@ export async function reviseStep(opts: {
       index,
     },
     opts.context,
-    failed
+    failed,
+    opts.left
   );
   if (typeof drafted === 'string') return drafted;
   if (drafted.outcome !== 'step') return failed;

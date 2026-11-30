@@ -19,7 +19,7 @@ export interface VisibleCalendar {
   /** Provider color. */
   color?: VisibleCalendarColor;
   /** Whether this calendar counts toward the requester's busy time: their
-setting, by default only the primary calendars of inboxes they own.
+setting in Settings → Calendar, on by default for every calendar.
 The nearest thing to "this is the requester's own": a provider's
 access role only says what they may do, on a colleague's calendar too. */
   contributesToAvailability?: boolean;
@@ -33,8 +33,9 @@ access role only says what they may do, on a colleague's calendar too. */
   id: string;
   /** Whether this is its account's primary calendar. */
   isPrimary: boolean;
-  /** Whether this is one of Google's shared system calendars (holidays,
-birthdays) the account subscribes to rather than one a person maintains. */
+  /** Whether the account subscribes to this calendar as a feed: Google's
+system calendars (holidays, birthdays), and calendars added by URL in
+Google or subscribed from the web in Outlook. */
   isSubscription: boolean;
   /** Whether the grant can create and modify events on this calendar. */
   isWritable: boolean;

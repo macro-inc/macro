@@ -1,10 +1,19 @@
 import type { PaidPlanTier } from '@app/features/paywall/plans';
 import type { AppEvents } from '@app/lib/analytics/app-events';
 import type { AiPlanCatalog } from '@service-auth/ai-billing-types';
+import type { BillingInterval } from '@service-auth/generated/schemas/billingInterval';
 import type { GtmInviteOffer } from '@service-auth/generated/schemas/gtmInviteOffer';
+import type {
+  RoutineSuggestion,
+  RoutineSuggestions,
+} from '@service-scheduled-action/generated/schemas';
 import { type Accessor, createContext, useContext } from 'solid-js';
 import type { CheckoutTerms } from '../core/checkout';
 import type { EmailAccount } from '../core/email-accounts';
+import type {
+  SuggestionEdits,
+  SuggestionRow,
+} from '../core/routine-suggestions';
 
 /** Data availability as a source reports it; primitives decide presentation. */
 export type Loadable<T> =
@@ -33,6 +42,8 @@ export type OnboardingRecord = {
   suggestedTeamDomain: string | undefined;
 };
 
+export type InboxProvider = 'google' | 'microsoft';
+
 export type EmailAccountsSource = {
   accounts: Accessor<Loadable<readonly EmailAccount[]>>;
   /** Re-reads the links; resolves once the request settles. */
@@ -59,8 +70,7 @@ export type ToolConnectionState =
   | 'error'
   | 'available'
   | 'disabled'
-  | 'connected'
-  | 'account-linked';
+  | 'connected';
 export type ConnectedToolsSource = {
   connected: Accessor<ReadonlySet<string>>;
   state(slug: string): ToolConnectionState;
@@ -77,7 +87,7 @@ export type TeamDirectorySource = {
   invites: Accessor<Loadable<readonly TeamInvite[]>>;
   /** Null when no team lets people on the viewer's email domain join. */
   domainTeam: Accessor<Loadable<DomainTeam | null>>;
-  /** Contact email addresses, for same-domain invite suggestions. */
+  /** At most PREFILL_CAP same-domain invite suggestions, not a contact catalog. */
   contacts: Accessor<Loadable<readonly string[]>>;
   retry(): void;
 };
@@ -106,8 +116,16 @@ export type OnboardingContext = {
   refreshViewer(): Promise<ViewerState>;
   createOnboardingRecord(): Accessor<Loadable<OnboardingRecord>>;
   createEmailAccounts(): EmailAccountsSource;
-  /** Starts Google consent for another inbox; on web the page navigates away. */
-  connectInbox(): Promise<void>;
+  /**
+   * Starts consent for another inbox; on web the page navigates away. Without
+   * a provider the app asks which one.
+   */
+  connectInbox(provider?: InboxProvider): Promise<void>;
+  /**
+   * Whether to offer Outlook beside Google: Microsoft sign-up is on and this
+   * user may connect an Outlook inbox. False until both are known.
+   */
+  createOutlookAvailability(): Accessor<boolean>;
   createToolCatalog(): ToolCatalogSource;
   /**
    * Independent provider states. `poll` re-checks while connections change.
@@ -117,14 +135,19 @@ export type OnboardingContext = {
   connectTool(tool: Tool): Promise<void>;
   /** Opens the native GitHub App repository selection, after account linking. */
   configureGithubRepositories(): void;
-  createTeamDirectory(): TeamDirectorySource;
+  createTeamDirectory(input: {
+    domain: Accessor<string | undefined>;
+    ownEmail: Accessor<string | undefined>;
+  }): TeamDirectorySource;
   /** Rejects on failure; the capability reports its own errors. */
-  /** `allowDomainJoin` lets people on the owner's work domain join, and
-   * tells the owner's same-domain contacts the team exists. */
+  /** `allowDomainJoin` lets people on the owner's work domain join.
+   * `notifyDomain` also emails the owner's same-domain contacts that the team
+   * exists; the server sends it only to a team with an auto-join domain. */
   createTeam(input: {
     name: string;
     invites: string[];
     allowDomainJoin: boolean;
+    notifyDomain: boolean;
   }): Promise<void>;
   /** Rejects on failure; the capability reports its own errors. */
   joinTeam(inviteId: string): Promise<void>;
@@ -158,18 +181,54 @@ export type OnboardingContext = {
     retry(): void;
   };
   /** The hosted checkout URL; rejects with a message fit to show. */
-  startCheckout(tier: PaidPlanTier, terms: CheckoutTerms): Promise<string>;
+  startCheckout(
+    tier: PaidPlanTier,
+    terms: CheckoutTerms,
+    interval: BillingInterval
+  ): Promise<string>;
   /**
    * Marks onboarding and the tutorial done and confirms the server agrees.
    * `skipped` records that the user left without going through the steps.
    */
   completeOnboarding(options: { skipped: boolean }): Promise<CompletionResult>;
+  /** Routine suggestions are on: the flow ends with the routines step. */
+  routineSuggestionsEnabled: Accessor<boolean>;
+  /**
+   * Suggestions of either kind are on (the person's suggestions, or routine
+   * suggestions): connecting an inbox starts their first generation.
+   */
+  suggestionGenerationEnabled: Accessor<boolean>;
+  /**
+   * Starts the person's first generation from the inbox just connected, in
+   * this browser's time zone. The server runs it once per person.
+   */
+  startSuggestionGeneration(): void;
+  createRoutinesStep(): RoutinesStepSource;
   /** Finishes a tutorial flag left behind by a completed onboarding record. */
   repairTutorial(): Promise<void>;
   applyAccent(color: string, viewerId: string): void;
   createGithubStars(): Accessor<number | undefined>;
   track: TrackOnboarding;
   notifyFailure(message: string): void;
+};
+
+/** The last step's routine suggestions, and how to turn them on. */
+export type RoutinesStepSource = {
+  /** The scheduler's answer; undefined until first read. */
+  answer: Accessor<RoutineSuggestions | undefined>;
+  /** It couldn't be read, and nothing was read before. */
+  failed: Accessor<boolean>;
+  refresh(): Promise<unknown>;
+  /** How a suggestion reads; undefined when it can't be built here. */
+  row(suggestion: RoutineSuggestion): SuggestionRow | undefined;
+  /**
+   * Creates it, on, recorded as saved from its suggestion; resolves with the
+   * routine's id and rejects on failure.
+   */
+  create(
+    suggestion: RoutineSuggestion,
+    edits: SuggestionEdits
+  ): Promise<string>;
 };
 
 const Context = createContext<OnboardingContext>();

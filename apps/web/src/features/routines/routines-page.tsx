@@ -1,34 +1,43 @@
 import { useViewControlHotkeys } from '@app/components/view-shell';
+import { useWorkspaceDrawerEntry } from '@app/features/agents-view/primitives/drawer-navigation';
+import { openAgentsPage } from '@app/features/agents-view/primitives/open-page';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
+import {
+  SplitHeaderScope,
+  useSplitHeaderScope,
+} from '@components/app/SplitHeaderScope';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
+import { openInNewTab } from '@components/app/tab-layout/open-in-new-tab';
 import { useHasPaidAccess } from '@core/auth/license';
 import { defaultModelForPlan } from '@core/component/AI/constant';
 import { toast } from '@core/component/Toast/Toast';
-import {
-  enableRoutineConditions,
-  enableRoutineStarterTemplates,
-} from '@core/constant/featureFlags';
+import { enableRoutineStarterTemplates } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { Show, Suspense } from 'solid-js';
+import { useRoutinesDiscover } from '../routine-suggestions/routine-suggestions';
 import { getErrorMessage } from './core/routine-draft';
 import {
   featuredTemplates,
   newRoutineDraft,
   type RoutineTemplate,
 } from './core/routine-templates';
+import { useRoutineCatalog } from './queries/catalog';
 import { createRoutineListSource } from './queries/routine-sources';
-import { useStarterSteps } from './queries/starters';
 import { RoutineDetail } from './routine-detail';
 import { startRoutineDraft } from './routine-draft-start';
 import { routineContent, routineIdFromContent } from './routine-navigation';
 import { RoutineNew } from './routine-new';
+import { useRoutineRowMenuActions } from './routine-row-menu-actions';
+import { MobileRoutinesListHeader } from './views/mobile/routines-list-header';
 import { RoutinesListView } from './views/routines-list';
 
 function RoutinesContent() {
   const userId = useUserId();
   const layout = useSplitLayout();
   const panel = useSplitPanelOrThrow();
+  const fromWorkspaceDrawer = useWorkspaceDrawerEntry();
   const selectedId = () => routineIdFromContent(panel.handle.content());
   const open = (id?: string) =>
     layout.openWithSplit(routineContent(id), {
@@ -51,10 +60,20 @@ function RoutinesContent() {
   const source = createRoutineListSource((error) =>
     toast.alert('Could not update routine', { subtext: getErrorMessage(error) })
   );
-  const decisions = useFeatureFlag(enableRoutineConditions);
+  const menu = useRoutineRowMenuActions(source, {
+    open: (id) => open(id),
+    openInNewSplit: (id) =>
+      layout.openWithSplit(routineContent(id), {
+        preferNewSplit: true,
+        activate: true,
+        search: {},
+      }),
+    openInNewTab: (id) => openInNewTab(() => open(id)),
+  });
   const starterTemplates = useFeatureFlag(enableRoutineStarterTemplates);
   const hasPaidAccess = useHasPaidAccess();
-  const starters = useStarterSteps();
+  const catalog = useRoutineCatalog();
+  const discover = useRoutinesDiscover();
   /** New routine: describe it, pick a template, or start fresh. */
   function create() {
     layout.popoverSplit({
@@ -68,7 +87,7 @@ function RoutinesContent() {
     startRoutineDraft(
       newRoutineDraft(template, {
         defaultModel: defaultModelForPlan(hasPaidAccess()),
-        starters: starters(),
+        codeSteps: true,
       })
     );
     open('new');
@@ -79,17 +98,29 @@ function RoutinesContent() {
       keyed
       fallback={
         <RoutinesListView
+          mobileHeader={(focusSearch) => (
+            <MobileRoutinesListHeader
+              fromDrawer={fromWorkspaceDrawer()}
+              onBack={() =>
+                panel.handle.canGoBack()
+                  ? panel.handle.goBack()
+                  : openAgentsPage(layout, 'new')
+              }
+              onSearch={focusSearch}
+              onCreate={create}
+            />
+          )}
           source={source}
           userId={userId}
           registerSearchFocus={(focus) => (focusSearch = focus)}
           onCreate={() => create()}
           onOpen={(id) => open(id)}
           templates={
-            starterTemplates().enabled
-              ? featuredTemplates(decisions().enabled)
-              : []
+            starterTemplates().enabled ? featuredTemplates(catalog(), true) : []
           }
           onTemplate={startFrom}
+          discover={discover()}
+          menu={menu}
         />
       }
     >
@@ -97,12 +128,30 @@ function RoutinesContent() {
         <Show
           when={id !== 'new'}
           fallback={
-            <RoutineNew onCreated={(id) => open(id)} onCancel={() => open()} />
+            <RoutineNew
+              onCreated={(id) =>
+                layout.openWithSplit(routineContent(id), {
+                  handle: panel.handle,
+                  activate: true,
+                  search: {},
+                  mergeHistory: isTouchDevice(),
+                })
+              }
+              onCancel={() =>
+                isTouchDevice() && panel.handle.canGoBack()
+                  ? panel.handle.goBack()
+                  : open()
+              }
+            />
           }
         >
           <RoutineDetail
             scheduleId={id}
-            onBack={() => open()}
+            onBack={() =>
+              isTouchDevice() && panel.handle.canGoBack()
+                ? panel.handle.goBack()
+                : open()
+            }
             onOpen={(id) => open(id)}
           />
         </Show>
@@ -110,12 +159,28 @@ function RoutinesContent() {
     </Show>
   );
 }
+
+function RoutinesTopBar() {
+  const scope = useSplitHeaderScope();
+  return (
+    <Show when={scope}>
+      {/* Each mobile routine header owns the navigation island. */}
+      <SplitHeaderScope.TopBar />
+    </Show>
+  );
+}
+
 export function RoutinesPage() {
   return (
-    <Suspense
-      fallback={<div class="p-6 text-sm text-ink-muted">Loading routines…</div>}
-    >
-      <RoutinesContent />
-    </Suspense>
+    <SplitHeaderScope.Root when={isTouchDevice()}>
+      <RoutinesTopBar />
+      <Suspense
+        fallback={
+          <div class="p-6 text-sm text-ink-muted">Loading routines…</div>
+        }
+      >
+        <RoutinesContent />
+      </Suspense>
+    </SplitHeaderScope.Root>
   );
 }

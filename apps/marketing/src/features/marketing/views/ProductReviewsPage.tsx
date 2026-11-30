@@ -1,21 +1,10 @@
 import { setPageSeo } from '../../../app/utils/utilSeo';
-import { DemoInteractionBoundary } from '../components/DemoInteractionBoundary';
 import { FeaturePageFaq, FeaturePageSection } from '../components/FeaturePage';
 import { HomepageClosing } from '../components/HomepageClosing';
-import {
-  ContextGraphic,
-  EditingGraphic,
-  LinkedWorkGraphic,
-  ThreadGraphic,
-} from '../components/product/ProductGraphics';
 import { ProductHero, ProductPage } from '../components/product/ProductPage';
-import {
-  GithubConversationDemo,
-  GithubPrHero,
-  GithubTaskDemo,
-} from '../components/reviews/GithubWorkflow';
-import { ReviewInboxDemo } from '../components/reviews/ReviewStories';
-import { WorkspaceDesktopDemo } from '../components/WorkspaceDesktopDemo';
+import './product-reviews-page.css';
+import { FeaturePhoneScreens } from '../components/FeatureScreenshot';
+import { featureScreens, phoneScreens } from '../core/feature-screens';
 
 const githubFaq = [
   {
@@ -60,8 +49,7 @@ const githubFaq = [
     a: (
       <>
         Yes. Macro has a free plan with usage limits. See{' '}
-        <a href="/pricing">plans and limits</a> before choosing a plan for your
-        team.
+        <a href="/pricing">plans and limits</a> for details.
       </>
     ),
   },
@@ -71,86 +59,49 @@ export function RouteGithub() {
   setPageSeo({
     title: 'GitHub in Macro | Pull Requests, Code Changes, and Tasks',
     description:
-      'Open GitHub pull requests from chat, inspect code changes, and keep linked tasks in sync. Work with coding agents and see review requests in your inbox.',
+      'Bring GitHub pull requests into your unified inbox alongside messages, tasks, and important emails. Open linked tasks and PRs in split screen.',
     path: '/github',
   });
   return (
     <ProductPage>
       <div class="github-page">
         <ProductHero
-          product="for GitHub"
-          title={['Write code, review PRs,', 'and ship in Macro.']}
-          description={[
-            'Read the discussion, inspect code changes,',
-            'and keep linked tasks up to date.',
-          ]}
+          product="GitHub"
+          title="From bug report to merged PR."
+          description="Review diffs, read comments, and merge PRs inside Macro so engineering stays right beside the thread."
           cta="github_hero_get_started"
           tutorial="github"
         />
-        <WorkspaceDesktopDemo
-          heroFrame
-          view="home"
-          label="Explore GitHub in Macro"
-          render={() => <GithubPrHero />}
-        />
-        <nav class="feature-page-jump-links" aria-label="On this page">
-          <a href="#pr-links">
-            <ContextGraphic />
-            <span>Pull requests in chat</span>
-          </a>
-          <a href="#pr-tasks">
-            <LinkedWorkGraphic />
-            <span>Linked tasks</span>
-          </a>
-          <a href="#coding-agents">
-            <EditingGraphic />
-            <span>Coding agents</span>
-          </a>
-          <a href="#review-inbox">
-            <ThreadGraphic />
-            <span>Review requests</span>
-          </a>
-        </nav>
         <FeaturePageSection
           id="pr-links"
-          title={['Review pull requests', 'without leaving chat.']}
-          description="Share a GitHub pull request in chat and open it from the conversation. Read the discussion and inspect the code changes while the linked PR’s status stays up to date."
-        >
-          <DemoInteractionBoundary
-            class="feature-page-visual"
-            render={() => <GithubConversationDemo />}
-          />
-        </FeaturePageSection>
-        <FeaturePageSection
-          id="pr-tasks"
-          title={['Link pull requests', 'to tasks.']}
-          description="Keep implementation and task tracking connected. Link a pull request to its task, then let opening, merging, or closing the PR update the task’s status."
-        >
-          <DemoInteractionBoundary
-            class="feature-page-visual"
-            render={() => <GithubTaskDemo />}
-          />
-        </FeaturePageSection>
+          title={'Link the task, the chat,\nand the pull request.'}
+          description="Paste a GitHub URL in Macro Chat or Macro Docs for live PR status on hover. The linked Macro Tasks item updates itself when the PR opens or merges."
+          screen={featureScreens['pr-links']}
+        />
         <FeaturePageSection
           id="coding-agents"
-          title={['Turn bug reports and', 'feature requests into PRs.']}
-          description="Ask your coding agent to fix a bug as it comes up in your team conversations. It’ll see what was said and understand your request, then put up a PR."
-        >
-          <div class="feature-page-visual">
-            <GithubConversationDemo agent />
-          </div>
-        </FeaturePageSection>
+          title="@mention Cursor, merge from Macro Chat."
+          description="Tag Cursor or another coding agent right inside Macro Chat to investigate and open a branch. Review the diff and merge the PR without leaving the channel."
+          screen={featureScreens['coding-agents']}
+        />
+        <FeaturePageSection
+          id="pr-tasks"
+          title="Macro Tasks move as the pull request moves."
+          description="The linked task moves through In Progress, In Review, and Completed as you create, review, and merge a pull request. Click the GitHub pill to jump between the task and PR in split screen without leaving Macro."
+          screen={featureScreens['pr-tasks']}
+        />
         <FeaturePageSection
           id="review-inbox"
-          title={['See review requests', 'in one inbox.']}
-          description="Find GitHub mentions, comments, and requested reviews alongside the rest of your work."
-        >
-          <DemoInteractionBoundary
-            class="feature-page-visual"
-            render={() => <ReviewInboxDemo />}
-          />
-        </FeaturePageSection>
+          title="Pull requests in your inbox."
+          description="GitHub’s notification inbox is easy to miss. PR comments and @mentions land straight in Macro Home beside your team chat, Macro Tasks, and priority Macro Mail."
+          screen={featureScreens['review-inbox']}
+        />
+        <FeaturePhoneScreens
+          screens={phoneScreens['github']}
+          product="GitHub"
+        />
         <FeaturePageFaq
+          guide={{ href: '/github#guide', label: 'GitHub' }}
           id="github-faq"
           title="Questions about Macro for GitHub"
           items={githubFaq}

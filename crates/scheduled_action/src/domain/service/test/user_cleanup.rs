@@ -1,6 +1,7 @@
 use super::super::*;
 use super::{configuration, user};
 use crate::domain::event_runs::ClaimToken;
+use crate::domain::models::ActionExecutionRecord;
 use entity_access::domain::{models::AccessError, ports::ScheduledActionGrants};
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
 use macro_uuid::Uuid;
@@ -23,7 +24,45 @@ struct FakeRepo {
     fail_delete: Mutex<bool>,
 }
 
+impl SubRoutines for FakeRepo {
+    async fn running_run(&self, _: &Uuid) -> Result<Option<RunningRun>> {
+        unreachable!()
+    }
+    async fn running_run_of_session(&self, _: &Uuid) -> Result<Option<RunningRun>> {
+        unreachable!()
+    }
+    async fn children(&self, _: &Uuid) -> Result<Vec<ScheduledAction>> {
+        Ok(Vec::new())
+    }
+    async fn active_children(&self, _: &[Uuid]) -> Result<Vec<ScheduledAction>> {
+        unreachable!()
+    }
+    async fn top_level_by_ids(&self, _: &[Uuid]) -> Result<Vec<ScheduledAction>> {
+        unreachable!()
+    }
+    async fn child_by_key(&self, _: &Uuid, _: &SubRoutineKey) -> Result<Option<ScheduledAction>> {
+        unreachable!()
+    }
+    async fn detach(&self, _: &Uuid) -> Result<Option<ScheduledAction>> {
+        unreachable!()
+    }
+    async fn created_by_runs(
+        &self,
+        _: &Uuid,
+        _: &[Uuid],
+    ) -> Result<Vec<(Uuid, crate::domain::models::CreatedRoutine)>> {
+        unreachable!()
+    }
+}
+
 impl ScheduledActionRepo for FakeRepo {
+    async fn set_appearance(
+        &self,
+        _change: crate::domain::appearance::ChangeAppearance,
+    ) -> Result<crate::domain::appearance::AppearanceSet> {
+        anyhow::bail!("appearance writes are not supported by this cleanup-only adapter")
+    }
+
     async fn get_owned_actions(
         &self,
         owner: &MacroUserIdStr<'static>,
@@ -47,7 +86,11 @@ impl ScheduledActionRepo for FakeRepo {
         self.actions.lock().unwrap().retain(|a| a.id != Some(*id));
         Ok(())
     }
-    async fn create_action(&self, _: ScheduledAction) -> Result<ScheduledAction> {
+    async fn create_action(
+        &self,
+        _: ScheduledAction,
+        _: Option<RoutineLimit>,
+    ) -> Result<ScheduledAction> {
         unreachable!()
     }
     async fn get_action(&self, _: &Uuid) -> Result<Option<ScheduledAction>> {
@@ -56,7 +99,11 @@ impl ScheduledActionRepo for FakeRepo {
     async fn get_next_unclaimed_actions(&self, _: i64) -> Result<Vec<ScheduledAction>> {
         unreachable!()
     }
-    async fn update_action(&self, _: ScheduledAction) -> Result<ScheduledAction> {
+    async fn update_action(
+        &self,
+        _: ScheduledAction,
+        _: Option<RoutineLimit>,
+    ) -> Result<ScheduledAction> {
         unreachable!()
     }
     async fn claim_action(
@@ -116,7 +163,10 @@ pub(super) fn action(owner: Owner, events: bool) -> ScheduledAction {
         enabled: true,
         run_visibility: config.run_visibility,
         template_id: None,
+        appearance: model_entity::EntityAppearance::default(),
+        suggestion_id: None,
         description: String::new(),
+        sub_routine: None,
     }
 }
 

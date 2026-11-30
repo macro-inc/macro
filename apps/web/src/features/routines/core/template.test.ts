@@ -216,12 +216,13 @@ describe('templateShareBody', () => {
         authorId: 'macro|eric@macro.com',
         shared: {
           active_count: 2,
+          appearance: { icon: null, color: null },
           author: 'macro|eric@macro.com',
           created_at: '2026-10-01T00:00:00Z',
           description: 'Weekly renewals digest',
           id: 'routine-1',
           name: 'Renewals',
-          task: { user_prompt: PROMPT },
+          task: { prompt: '', user_prompt: PROMPT, model: 'model' },
           trigger: CRON,
           updated_at: '2026-10-01T00:00:00Z',
           variables: [

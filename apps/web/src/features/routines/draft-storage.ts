@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { APPEARANCE_COLORS } from '../entity-appearance/core/appearance';
 import type { ScheduleDraft } from './core/draft';
 import { stepDraftSchema } from './core/routine-steps';
 import { routineModelSchema, routineTargetSchema } from './core/routine-target';
@@ -26,6 +27,31 @@ const draftFields = {
   enabled: z.boolean().optional(),
   runVisibility: z.enum(['listed', 'unlisted']).optional(),
   description: z.string().optional(),
+  suggestionId: z.string().optional(),
+  dangerouslyOperateAsUser: z.boolean().optional(),
+  // What AI created while drafting; drafts from before have none.
+  created: z
+    .array(
+      z.strictObject({
+        entityType: z.string(),
+        entityId: z.string(),
+        used: z.boolean(),
+      })
+    )
+    .max(64)
+    .optional(),
+  // The look AI picked for a drafted routine; drafts from before have none.
+  appearance: z
+    .strictObject({
+      icon: z
+        .discriminatedUnion('kind', [
+          z.strictObject({ kind: z.literal('macro'), name: z.string() }),
+          z.strictObject({ kind: z.literal('emoji'), value: z.string() }),
+        ])
+        .nullish(),
+      color: z.enum(APPEARANCE_COLORS).nullish(),
+    })
+    .optional(),
   // Drafts saved before routines took apps have none.
   apps: z
     .array(z.strictObject({ app_slug: z.string(), server_name: z.string() }))

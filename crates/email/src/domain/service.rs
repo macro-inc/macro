@@ -627,7 +627,6 @@ where
         self.email_repo
             .commit_sender_policy(actor, link.id, &sender, blocked, important)
             .await
-            .map_err(|e| EmailErr::RepoErr(e.into()))
     }
 
     async fn delete_email_filter(&self, link: &Link, filter_id: Uuid) -> Result<bool, EmailErr> {
@@ -699,6 +698,15 @@ where
         receipts: Vec<EntityAccessReceipt<ViewAccessLevel>>,
     ) -> Result<Vec<EnrichedEmailThreadPreview>, EmailErr> {
         self.get_email_thread_previews_by_receipts_impl(viewer, receipts)
+            .await
+    }
+
+    async fn get_owned_email_thread_preview(
+        &self,
+        macro_id: macro_user_id::user_id::MacroUserIdStr<'static>,
+        thread_id: Uuid,
+    ) -> Result<Option<EnrichedEmailThreadPreview>, EmailErr> {
+        self.get_owned_email_thread_preview_impl(macro_id, thread_id)
             .await
     }
 }

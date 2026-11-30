@@ -35,6 +35,9 @@ pub(crate) struct ChannelMessageIndex {
     pub updated_at_millis: Option<i64>,
 }
 
+/// The channel index field of a message's link URLs.
+pub(crate) const LINKS_KEY: &str = "links";
+
 #[derive(Default)]
 pub(crate) struct ChannelMessageSearchConfig;
 
@@ -44,12 +47,18 @@ impl SearchQueryConfig for ChannelMessageSearchConfig {
     // Search authors directly: copying them into content hides body highlights
     // in OpenSearch, including messages with no imported author.
     const CONTENT_FIELDS: &'static [&'static str] = &["content", "imported_author"];
+    const LINK_FIELD: Option<&'static str> = Some(LINKS_KEY);
     const ENTITY_INDEX: OpenSearchEntityType = OpenSearchEntityType::Channels;
 }
 
 #[derive(Default)]
 pub(crate) struct ChannelMessageQueryBuilder {
     inner: SearchQueryBuilder<ChannelMessageSearchConfig>,
+    /// No words to match: only the filters choose messages.
+    no_terms: bool,
+    /// Whether a search of senders alone, with no words, lists their messages
+    /// instead of being refused.
+    lists_senders_alone: bool,
     thread_ids: Vec<String>,
     mentions: Vec<String>,
     sender_ids: Vec<String>,
@@ -58,6 +67,7 @@ pub(crate) struct ChannelMessageQueryBuilder {
 impl ChannelMessageQueryBuilder {
     pub fn new(terms: Vec<String>) -> Self {
         Self {
+            no_terms: terms.is_empty(),
             // Channel messages are single-doc-per-message, so every term
             // must match the same document.
             inner: SearchQueryBuilder::new(terms).term_combine(TermCombine::And),
@@ -80,6 +90,13 @@ impl ChannelMessageQueryBuilder {
         self
     }
 
+    /// Lists the senders' messages when there are no words, as find in a
+    /// channel does for `from:` alone.
+    pub fn lists_senders_alone(mut self) -> Self {
+        self.lists_senders_alone = true;
+        self
+    }
+
     // Copy function signature from SearchQueryBuilder
     delegate_methods! {
         fn ids(ids: Vec<String>) -> Self;
@@ -89,11 +106,18 @@ impl ChannelMessageQueryBuilder {
         fn user_id(user_id: &str) -> Self;
         fn ids_only(ids_only: bool) -> Self;
         fn collapse(collapse: bool) -> Self;
+        fn excluded_terms(excluded_terms: Vec<String>) -> Self;
     }
 
     /// Builds the main bool query for the index
     pub fn build_bool_query<'a>(&'a self) -> Result<BoolQueryBuilder<'a>> {
-        let mut content_bool_query = self.inner.build_content_bool_query()?;
+        let senders_alone =
+            self.lists_senders_alone && self.no_terms && !self.sender_ids.is_empty();
+        let mut content_bool_query = if senders_alone {
+            self.inner.build_access_bool_query()?
+        } else {
+            self.inner.build_content_bool_query()?
+        };
 
         // CUSTOM ATTRIBUTES SECTION
         // Add thread_ids to must clause if provided
@@ -109,6 +133,11 @@ impl ChannelMessageQueryBuilder {
         // Add sender_ids to must clause if provided
         if !self.sender_ids.is_empty() {
             content_bool_query.filter(QueryType::terms("sender_id", self.sender_ids.clone()));
+        }
+
+        // A term a minus left out drops every message it would match.
+        for query in self.inner.excluded_content_queries()? {
+            content_bool_query.must_not(query);
         }
         // END CUSTOM ATTRIBUTES SECTION
 
@@ -179,7 +208,10 @@ fn build_channel_search_request(
         sender_ids: args.sender_ids.clone(),
     };
 
-    let query_builder: ChannelMessageQueryBuilder = channel_search_args.into();
+    // The channel's own search reads only the channels it is given
+    // (`ids_only`), so senders alone list their messages there and nowhere
+    // else.
+    let query_builder = ChannelMessageQueryBuilder::from(channel_search_args).lists_senders_alone();
     let bool_query = query_builder.build_bool_query()?;
     let query: QueryType = bool_query.build().into();
     let query = query.to_owned();
@@ -209,7 +241,8 @@ fn build_channel_search_request(
     let highlight = Highlight::new()
         .require_field_match(true)
         .max_analyzer_offset(super::HIGHLIGHT_MAX_ANALYZER_OFFSET)
-        .field("content", em_field().number_of_fragments(1));
+        .field("content", em_field().number_of_fragments(1))
+        .field(LINKS_KEY, em_field().number_of_fragments(1));
     request_builder.highlight(highlight);
 
     Ok(request_builder.build())

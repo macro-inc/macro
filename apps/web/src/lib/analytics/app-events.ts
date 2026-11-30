@@ -47,19 +47,6 @@ export type AppEvents = {
     reason: AccountDeletionReason | 'not_provided';
     feedback?: string;
   };
-  login_from_onboarding: Record<string, unknown>;
-  mobile_web_welcome_viewed: Record<string, unknown>;
-  mobile_web_signup_sent_viewed: Record<string, unknown>;
-
-  // --- Interactive tutorial (optional; decoupled from acquisition) ---------
-  tutorial_started: { isFirstTime: boolean };
-  tutorial_step: {
-    id: string;
-    index: number;
-    state: 'viewed' | 'completed' | 'skipped';
-  };
-  tutorial_completed: { isFirstTime: boolean };
-  tutorial_skipped: Record<string, unknown>;
 
   // --- Onboarding v4 (the full-screen /onboarding stepper) -----------------
   /** A GTM invite welcome page resolved its link (`/invite?token=`). */
@@ -94,6 +81,31 @@ export type AppEvents = {
   onboarding_v4_email_connected: { connected_count: number };
   /** A connector completed OAuth from its step. */
   onboarding_v4_connector_connected: { connector: string };
+  /** How the last step's routine suggestions were left. */
+  onboarding_v4_routines: {
+    suggested: number;
+    /** Switched on before the person changed anything. */
+    recommended: number;
+    enabled: number;
+    recommended_kept: number;
+    /** Of those turned on, how many AI suggested for the person. */
+    for_you_enabled: number;
+  };
+  /** The last step's list settled: AI finished, or the wait ran out. */
+  onboarding_v4_routines_shown: {
+    shown: number;
+    /** Suggested by AI for the person, not Macro's templates. */
+    for_you: number;
+    on_by_default: number;
+    /** AI gave none in time, so only Macro's templates showed. */
+    fallback: boolean;
+    /** The wait ran out before AI finished. */
+    waited_out: boolean;
+    /** The generation's status when it settled. */
+    status: string;
+    /** From the step opening to AI's first suggestion showing; null if none did. */
+    first_suggestion_ms: number | null;
+  };
   /** What happened on the team step. */
   onboarding_v4_team: {
     action:
@@ -110,27 +122,45 @@ export type AppEvents = {
     /** How many of those the user removed before creating the team. */
     invites_removed?: number;
     used_domain_suggestion?: boolean;
-    /** Whether people on the work domain may join, which also sends the notice. */
+    /** Whether people on the work domain may join. */
     allow_domain_join?: boolean;
+    /** Whether the domain notice was requested; only with domain join. */
+    notify_domain?: boolean;
   };
   /**
    * The flow finished (free, premium, or plan skipped) with a rollup of
    * everything connected along the way.
    */
   onboarding_v4_completed: {
-    plan: 'free' | 'premium' | 'max';
+    plan: 'free' | 'premium' | 'business' | 'max';
     plan_skipped: boolean;
     emails_connected: number;
     connectors_connected: string[];
   };
   /** A @macro.com account used the staff Bypass button; `step` is where. */
   onboarding_v4_bypassed: { step: string };
+  /**
+   * A phone-browser user reached the last screen, "Macro is better on
+   * desktop", and chose how to go on: `viewed`, then `download_app` (store
+   * link) or `continue_in_browser`.
+   */
+  onboarding_v4_desktop_handoff: {
+    action: 'viewed' | 'download_app' | 'continue_in_browser';
+  };
 
   subscription_start: Record<string, unknown>;
   subscription_cancel: Record<string, unknown>;
   subscription_success: Record<string, unknown>;
 
   sidebar_click: Record<string, unknown>;
+  /**
+   * A desktop installer download started. The marketing download page sends
+   * the same event with `source: 'marketing'`.
+   */
+  desktop_download_clicked: {
+    platform: 'macos' | 'macos-intel' | 'linux';
+    source: 'app_settings';
+  };
   notifications_toggled: Record<string, unknown>;
 
   share_menu_open: { blockType: string };
@@ -158,6 +188,17 @@ export type AppEvents = {
   hotkey_use: Record<string, unknown>;
   mentions_menu_use: { itemType: string };
   snippets_menu_use: Record<string, unknown>;
+  /**
+   * An agent's `macro.ui.open` reached this tab: `opened` a new pane,
+   * `shown` one already open, `no_room`, `cancelled`, or
+   * `not_allowed_route` (refused here). `route` is the route id, never the path.
+   */
+  agent_ui_command: { kind: 'open'; outcome: string; route?: string };
+  /**
+   * The person pressed Undo on a pane an agent opened: `undone`, or `kept`
+   * when a leave guard (unsaved edits) or a newer navigation kept the pane.
+   */
+  agent_ui_command_undone: { route: string; outcome: 'undone' | 'kept' };
   /** `side` is where a split opened beside another; absent, it opened at the end. */
   split_created: { from: string; side?: 'left' | 'right' | 'above' | 'below' };
 
@@ -168,7 +209,8 @@ export type AppEvents = {
   /**
    * An entity was opened in a split (md, task, pdf, chat, email, channel,
    * canvas, code, project, company, contact, ...). Fired from BlockLoader on
-   * successful load; nested blocks and preview-panel peeks are excluded.
+   * successful load, including blocks a preview panel shows (Home, Agents,
+   * notifications); nested blocks are excluded.
    * Route-owned detail views fire it themselves: documents from
    * FileDetailLoadGate, channels from ChannelDetail, calls and PRs from their
    * detail views. Blocks without an open history row fire it only when they
@@ -225,8 +267,8 @@ export type AppEvents = {
   ai_credits_checkout_start: { amountCents: number };
   /** A payer changed their AI usage billing (overage) settings. */
   ai_overage_updated: { enabled: boolean; limitCents: number };
-  /** An existing subscriber moved between Premium and Max. */
-  plan_changed: { plan: 'premium' | 'max'; from?: string };
+  /** An existing subscriber moved between Premium, Business and Max. */
+  plan_changed: { plan: 'premium' | 'business' | 'max'; from?: string };
 
   /**
    * An email the user sent, counted once when the outbox accepts it. Undo
@@ -246,6 +288,9 @@ export type AppEvents = {
       | 'shared_inbox_conflict'
       | 'payment_required'
       | 'no_gmail_grant'
+      | 'inbox_being_removed'
+      | 'identity_conflict'
+      | 'changed'
       | 'gmail_not_granted'
       | 'failed'
       | 'exception'
@@ -272,11 +317,15 @@ export type AppEvents = {
       | 'macro-chat'
       | 'macro-tasks'
       | 'macro-docs'
+      | 'macro-spreadsheets'
+      | 'macro-databases'
+      | 'macro-canvas'
       | 'macro-drive'
       | 'macro-crm'
       | 'macro-calendar'
       | 'macro-calls'
       | 'macro-agents'
+      | 'macro-macrod'
       | 'macro-github'
       | 'macro-scheduling'
       | 'macro-whatsapp';
@@ -367,13 +416,12 @@ export type AppEvents = {
   // --- Notifications -------------------------------------------------------
   /**
    * A notification was opened: from the app's lists and stacks (`in_app`), a
-   * browser notification, a native iOS, Android or macOS notification tap
+   * browser notification, or a native iOS, Android or macOS notification tap
    * (`native_push`, counted once its navigation applies; `macro_device` tells
-   * the platforms apart), or a home recommendation that opens through its
-   * notification (`home_recommendation`, not a notification-driven open).
+   * the platforms apart).
    */
   notification_opened: {
-    source: 'in_app' | 'browser_push' | 'native_push' | 'home_recommendation';
+    source: 'in_app' | 'browser_push' | 'native_push';
     notificationType: string;
     entityType: string;
   };
@@ -414,17 +462,87 @@ export type AppEvents = {
   // scheduled and event-triggered runs are not counted yet.
   routine_created: {
     routineId?: string;
-    source: 'new' | 'duplicate';
+    source: 'new' | 'duplicate' | 'suggestion';
+    /** The routine suggestion it was saved from. */
+    suggestionId?: string;
     triggerType: string;
     /** A single agent's model or agent, or `steps` for a routine with steps. */
     targetKind?: 'agent' | 'model' | 'steps';
   };
+  /** The suggestions for a sidebar or the Routines page were opened. */
+  routine_suggestions_opened: {
+    surface: string;
+    suggestions: number;
+  };
+  /** A sidebar's suggestions card was closed on every device. */
+  routine_suggestions_card_dismissed: { surface: string };
+  /** Undo right after closing a sidebar's suggestions card. */
+  routine_suggestions_card_restored: { surface: string };
+  /** A suggestion's card was on screen in an opened list. */
+  routine_suggestion_shown: RoutineSuggestionEvent;
+  /** Turned on in one click from its card; `edited` if changed there first. */
+  routine_suggestion_enabled: RoutineSuggestionEvent & {
+    routineId: string;
+    edited: boolean;
+  };
+  /** First change to one of a suggestion's knob values on its card. */
+  routine_suggestion_edited: RoutineSuggestionEvent;
+  /** Opened in the full routine editor before saving. */
+  routine_suggestion_customized: RoutineSuggestionEvent & { edited: boolean };
+  /** "Not interested": dismissed on every surface. */
+  routine_suggestion_dismissed: RoutineSuggestionEvent;
   /** A manual Run now the server accepted, not the run's outcome. */
   routine_run: {
     routineId: string;
     trigger: 'manual';
     targetKind?: 'agent' | 'model' | 'steps';
   };
+
+  // --- Saved email views ---------------------------------------------------
+  /** A confirmed create, by where the definition started. */
+  email_saved_view_created: {
+    savedViewId: string;
+    source: 'builder' | 'save_filters' | 'duplicate';
+  };
+  /** Opened from the sidebar or picker; `viewCount` is how many the viewer has. */
+  email_saved_view_opened: {
+    savedViewId: string;
+    viewCount: number;
+  };
+
+  // --- Email Focus ---------------------------------------------------------
+  /**
+   * A visit to the Focus tab, sent when the server answers the read the tab
+   * makes as it opens. `threads` is how many the Focus list holds, before the
+   * view's filters and search; 0 is an empty tab. A visit whose read fails,
+   * or that ends before the answer, is not counted.
+   */
+  email_focus_tab_opened: { threads: number };
+  /**
+   * A thread opened from the Focus list by click, tap or Enter, in the pane or
+   * a split. `position` is its 0-based place among the listed threads. Not
+   * counted: opens that follow the keyboard cursor in the reading pane, the
+   * thread the pane already shows, and next/previous from inside a thread.
+   */
+  email_focus_thread_opened: {
+    position: number;
+    rows: number;
+    /** The list's order: `recent` or `importance`. */
+    sort: string;
+  };
 };
 
 export type AppEventNames = keyof AppEvents;
+
+/** Which suggestion, where it showed, and who suggested what kind. */
+type RoutineSuggestionEvent = {
+  suggestionId: string;
+  /** The sidebar's surface, or the suggestion's main one on the Routines page. */
+  surface: string;
+  placement: 'sidebar' | 'routines' | 'forYou';
+  /** `for_you` from AI, `macro` for Macro's templates. */
+  from: 'for_you' | 'macro';
+  /** A catalog routine with AI's values, or a routine AI drafted. */
+  kind: 'catalog' | 'routine';
+  catalogKey?: string;
+};

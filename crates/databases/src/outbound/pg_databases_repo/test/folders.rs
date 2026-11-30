@@ -115,3 +115,79 @@ async fn purging_its_folder_returns_a_database_to_the_root(pool: PgPool) {
     let (database, _) = repo.get_database(database_id).await.unwrap().unwrap();
     assert_eq!(database.project_id, None);
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn trashing_its_folder_returns_a_database_to_the_root_without_its_grants(pool: PgPool) {
+    let (repo, table, _) = fixture(&pool).await;
+    shared_folders(&pool).await;
+    let database_id = table.database_id;
+    repo.move_database(database_id, Some(SUBFOLDER))
+        .await
+        .unwrap();
+
+    PgDatabaseFolders::new(pool.clone())
+        .unfile_from_projects(&[SUBFOLDER.to_string()])
+        .await
+        .unwrap();
+
+    let (database, _) = repo.get_database(database_id).await.unwrap().unwrap();
+    assert_eq!(database.project_id, None);
+    assert_eq!(
+        grants(&pool, database_id).await,
+        vec![(USER.to_string(), None)]
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn trashing_another_folder_leaves_a_database_filed(pool: PgPool) {
+    let (repo, table, _) = fixture(&pool).await;
+    shared_folders(&pool).await;
+    let database_id = table.database_id;
+    repo.move_database(database_id, Some(SUBFOLDER))
+        .await
+        .unwrap();
+
+    PgDatabaseFolders::new(pool.clone())
+        .unfile_from_projects(&[FOLDER.to_string()])
+        .await
+        .unwrap();
+
+    let (database, _) = repo.get_database(database_id).await.unwrap().unwrap();
+    assert_eq!(database.project_id.as_deref(), Some(SUBFOLDER));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn create_database_in_project_rolls_back_when_the_folder_is_missing(pool: PgPool) {
+    insert_user(&pool).await;
+    let repo = PgDatabasesRepo::new(pool.clone(), PropertiesPgRepo::new(pool.clone()));
+    let before = sqlx::query!(
+        "SELECT (SELECT count(*) FROM databases) AS databases, (SELECT count(*) FROM database_entities) AS entities, (SELECT count(*) FROM database_tables) AS tables, (SELECT count(*) FROM property_definitions) AS definitions, (SELECT count(*) FROM entity_access WHERE entity_type = 'database') AS grants"
+    ).fetch_one(&pool).await.unwrap();
+    assert!(
+        repo.create_database_in_project(
+            DatabaseId::new(),
+            &CreateDatabase {
+                name: "Tasks".into(),
+                owner_id: user(),
+                acting_bot: None,
+                first_table: None
+            },
+            FirstTable {
+                ids: None,
+                name: "Tasks".into(),
+                title_column: "Name"
+            },
+            FOLDER,
+        )
+        .await
+        .is_err()
+    );
+    let after = sqlx::query!(
+        "SELECT (SELECT count(*) FROM databases) AS databases, (SELECT count(*) FROM database_entities) AS entities, (SELECT count(*) FROM database_tables) AS tables, (SELECT count(*) FROM property_definitions) AS definitions, (SELECT count(*) FROM entity_access WHERE entity_type = 'database') AS grants"
+    ).fetch_one(&pool).await.unwrap();
+    assert_eq!(after.databases, before.databases);
+    assert_eq!(after.entities, before.entities);
+    assert_eq!(after.tables, before.tables);
+    assert_eq!(after.definitions, before.definitions);
+    assert_eq!(after.grants, before.grants);
+}

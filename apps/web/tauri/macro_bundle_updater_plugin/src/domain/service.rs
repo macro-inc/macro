@@ -1,11 +1,13 @@
 use crate::domain::{
     bundle_routes::{BundleRoutes, BundleSource, BundleSourceKind},
+    completion::CompletionRecord,
     models::{
         AppInfo, BundleAction, BundleManifest, BundleRoot, ClearRequiredStatus, CompletedStatus,
         NativeUpdateRequiredStatus, ProgressPercentage, Target, UnzipRequest, UnzipStatus,
         UpdateDownloadingStatus, UpdateError, UpdateFoundStatus, UpdateGranted, UpdateStatus,
     },
     ports::{AutoUpdateService, FsRepo, SystemQuery, TaskSpawner, UpdateRepo},
+    startup::{BundleRejection, BundleStartup, StartupSelection},
 };
 use rootcause::{Report, prelude::ResultExt, report};
 use std::{
@@ -171,8 +173,13 @@ impl<U: UpdateRepo, Fs: FsRepo, Q: SystemQuery, S: TaskSpawner> Worker<U, Fs, Q,
                     .get_native_app_info()
                     .await
                     .context(UpdateError::Other)?;
+                let active = self.bundle_routes.active_identity().await;
+                let current_git_sha = (active.source == BundleSourceKind::Embedded)
+                    .then_some(native_app_info.embedded_git_sha)
+                    .flatten();
                 let app_info = AppInfo {
-                    current_bundle_build: self.bundle_routes.active_identity().await.bundle_build,
+                    current_bundle_build: active.bundle_build,
+                    current_git_sha,
                     native_build: native_app_info.native_build,
                     arch: native_app_info.arch,
                     target: native_app_info.target,
@@ -187,6 +194,11 @@ impl<U: UpdateRepo, Fs: FsRepo, Q: SystemQuery, S: TaskSpawner> Worker<U, Fs, Q,
                     .check_for_update(app_info)
                     .await
                     .context(UpdateError::DownloadErr)?;
+                let offered_bundle_build = match &res {
+                    Some(BundleAction::Update(update)) => Some(update.bundle_build),
+                    _ => None,
+                };
+                self.forget_unoffered_pending(offered_bundle_build).await;
 
                 match res {
                     Some(BundleAction::Update(update)) => {
@@ -200,6 +212,18 @@ impl<U: UpdateRepo, Fs: FsRepo, Q: SystemQuery, S: TaskSpawner> Worker<U, Fs, Q,
                             )
                             .await
                         {
+                            // Mark it pending, as a fresh download is, so the
+                            // next launch can start on it.
+                            if let Some(bundle_dir) = entrypoint.parent()
+                                && let Err(e) =
+                                    persist_pending_bundle(&self.fs_repo, &update_dir, bundle_dir)
+                                        .await
+                            {
+                                tracing::warn!(
+                                    error=?e,
+                                    "[bundle-update] failed to mark a reused bundle pending"
+                                );
+                            }
                             return Ok(UpdateStatus::Completed(CompletedStatus {
                                 bundle_build: update.bundle_build,
                                 entrypoint,
@@ -311,6 +335,7 @@ impl<U: UpdateRepo, Fs: FsRepo, Q: SystemQuery, S: TaskSpawner> Worker<U, Fs, Q,
                     .await
                     .context(UpdateError::Unzip)?;
                 let update_dir = archive_target.parent().map(Path::to_path_buf);
+                let archive = unzip_status.zip_filename.clone();
                 let (req, rx) = UnzipRequest::new(unzip_status.zip_filename, archive_target);
 
                 let status_tx = self.status_tx.clone();
@@ -336,10 +361,24 @@ impl<U: UpdateRepo, Fs: FsRepo, Q: SystemQuery, S: TaskSpawner> Worker<U, Fs, Q,
                 )
                 .await
                 .context(UpdateError::Unzip)?;
+
+                // List what the extraction produced, so startup can later tell
+                // whether any of it has gone missing. The archive itself stays
+                // in the directory but is never served, so it is left out.
+                let mut files = self
+                    .fs_repo
+                    .list_files(&bundle_dir)
+                    .await
+                    .context(UpdateError::Unzip)?;
+                if let Ok(archive) = archive.strip_prefix(&bundle_dir) {
+                    files.retain(|file| file.path != archive);
+                }
+                let record = CompletionRecord::new(unzip_status.expected_bundle_build, files)
+                    .context(UpdateError::Unzip)?;
                 self.fs_repo
                     .write(
                         &bundle_dir.with_extension("complete"),
-                        unzip_status.expected_bundle_build.to_string().as_bytes(),
+                        record.render().as_bytes(),
                     )
                     .await
                     .context(UpdateError::Unzip)?;
@@ -370,6 +409,41 @@ impl<U: UpdateRepo, Fs: FsRepo, Q: SystemQuery, S: TaskSpawner> Worker<U, Fs, Q,
                 }))
             }
             UpdateStatus::Completed(x) => Ok(UpdateStatus::Completed(x)),
+        }
+    }
+
+    /// Forget a pending download the server no longer offers. Startup prefers
+    /// a pending download to the saved bundle, so one the server withdrew or
+    /// replaced must not outlive the check that found out.
+    async fn forget_unoffered_pending(&self, offered_bundle_build: Option<u64>) {
+        let Ok(update_dir) = self.system_query.get_update_dir().await else {
+            return;
+        };
+        let marker = update_dir.join(PENDING_BUNDLE_ROOT_FILE);
+        let Ok(contents) = self.fs_repo.read_to_string(&marker).await else {
+            return;
+        };
+        let pending_dir = PathBuf::from(contents.trim());
+        let pending_bundle_build =
+            BundleManifest::read(&pending_dir.join("bundle-manifest.json"), &self.fs_repo)
+                .await
+                .map(|manifest| manifest.bundle_build);
+        if pending_bundle_build.is_some() && pending_bundle_build == offered_bundle_build {
+            return;
+        }
+
+        if let Err(e) = clear_pending_bundle(&self.fs_repo, &update_dir).await {
+            tracing::warn!(error=?e, "[bundle-update] failed to forget an unoffered pending bundle");
+            return;
+        }
+        // Remove its files too: without a saved selection, startup restores the
+        // newest complete download it finds. Never the saved bundle, which a
+        // marker left behind by a failed clear can still name.
+        let (saved_root, _) = BundleRoot::load(&update_dir, &self.fs_repo).await;
+        if saved_root.path() != Some(pending_dir.as_path())
+            && let Err(e) = self.fs_repo.remove_dir_all(&pending_dir).await
+        {
+            tracing::warn!(error=?e, "[bundle-update] failed to remove an unoffered pending bundle");
         }
     }
 
@@ -424,9 +498,51 @@ pub(crate) fn next_bundle_index(names: &[String]) -> u64 {
 }
 
 async fn extraction_is_complete(fs: &impl FsRepo, bundle_dir: &Path, build: u64) -> bool {
-    fs.read_to_string(&bundle_dir.with_extension("complete"))
+    check_extraction(fs, bundle_dir, build).await.is_ok()
+}
+
+/// Check that `bundle_dir` was fully extracted for `build` and still holds
+/// every file its completion record lists, at the size it was extracted with.
+///
+/// Records written before file lists existed only mark the extraction as
+/// complete; there is nothing to check their files against.
+async fn check_extraction(
+    fs: &impl FsRepo,
+    bundle_dir: &Path,
+    build: u64,
+) -> Result<(), (BundleRejection, Option<std::io::ErrorKind>)> {
+    let record = fs
+        .read_to_string(&bundle_dir.with_extension("complete"))
         .await
-        .is_ok_and(|value| value == build.to_string())
+        .ok()
+        .and_then(|contents| CompletionRecord::parse(&contents))
+        .filter(|record| record.bundle_build == build)
+        .ok_or((BundleRejection::ExtractionIncomplete, None))?;
+    let Some(files) = record.files else {
+        return Ok(());
+    };
+
+    let paths = files.iter().map(|file| file.path.clone()).collect();
+    let sizes = fs.file_sizes(bundle_dir, paths).await;
+    for (file, size) in files.iter().zip(sizes) {
+        match size {
+            Ok(size) if size == file.size => {}
+            Ok(size) => {
+                tracing::warn!(
+                    path = ?file.path,
+                    expected = file.size,
+                    actual = size,
+                    "Bundle file changed size since extraction"
+                );
+                return Err((BundleRejection::FilesMissing, None));
+            }
+            Err(kind) => {
+                tracing::warn!(path = ?file.path, error_kind = ?kind, "Bundle file is missing");
+                return Err((BundleRejection::FilesMissing, Some(kind)));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Search existing numeric bundle directories for one whose manifest matches
@@ -570,41 +686,134 @@ impl<Fs: FsRepo> Service<Fs> {
         }
     }
 
-    /// Load persisted bundle root from the given cache directory.
+    /// Load persisted bundle root from the given cache directory and report
+    /// how startup chose the bundle it serves.
     ///
-    /// Returns `true` when a completed-but-not-applied bundle was restored and
-    /// should be applied before starting a fresh update check.
-    pub async fn load_bundle_root(&mut self, cache_dir: &Path, native_build: u64) -> bool {
-        self.bundle_root = BundleRoot::load(cache_dir, &self.fs_repo).await;
-        if !self.current_bundle_is_usable(native_build).await {
-            tracing::warn!("Clearing unusable persisted bundle root");
-            let _ = self.clear_bundle_root(cache_dir).await;
-            self.cleanup_old_bundles(cache_dir, None).await;
-        }
-        if let Some(path) = self.bundle_root.path()
-            && let Some(manifest) = self.bundle_root.manifest(&self.fs_repo).await
-        {
-            self.bundle_routes
-                .restore(BundleSource::ota(manifest.bundle_build, path.to_path_buf()))
+    /// A [`StartupSelection::CompletedDownload`] selection restored a
+    /// completed-but-not-applied bundle that should be applied before starting
+    /// a fresh update check.
+    pub async fn load_bundle_root(&mut self, cache_dir: &Path, native_build: u64) -> BundleStartup {
+        let bundle_dirs_found = self
+            .fs_repo
+            .list_dir_names(cache_dir)
+            .await
+            .iter()
+            .filter(|name| name.parse::<u64>().is_ok())
+            .count();
+        let (bundle_root, saved) = BundleRoot::load(cache_dir, &self.fs_repo).await;
+        self.bundle_root = bundle_root;
+        let mut rejection = saved.rejection;
+        let mut read_error = saved.read_error;
+        let mut bundle_dirs_removed = 0;
+        // A download that finished but was never applied, such as the one the
+        // desktop app fetches just before restarting into a native update.
+        let pending = self.usable_pending_download(cache_dir, native_build).await;
+        let pending_dir = pending
+            .as_ref()
+            .and_then(|download| download.entrypoint.parent())
+            .map(Path::to_path_buf);
+
+        let check_started = Instant::now();
+        let check = self.check_current_bundle(native_build).await;
+        let saved_bundle_check_ms = self
+            .bundle_root
+            .path()
+            .map(|_| u64::try_from(check_started.elapsed().as_millis()).unwrap_or(u64::MAX));
+        if let Err((unusable, unusable_read_error)) = check {
+            tracing::warn!(
+                rejection = ?unusable,
+                error_kind = ?unusable_read_error,
+                "Clearing unusable persisted bundle root"
+            );
+            // Keep the pending download: after a native update the saved
+            // bundle is usually older than the new embedded one, while the
+            // download is the bundle deployed now.
+            let _ = self.select_embedded(cache_dir).await;
+            bundle_dirs_removed += self
+                .cleanup_old_bundles(cache_dir, pending_dir.as_deref())
                 .await;
-            if let Err(e) = self.clear_pending_bundle(cache_dir).await {
-                tracing::warn!(error=?e, "Failed to clear stale pending bundle marker");
+            rejection = Some(unusable);
+            read_error = unusable_read_error;
+        }
+
+        // Start on a pending download newer than the saved bundle. Serving the
+        // saved one instead would have this launch's check find the download
+        // again and ask for a reload into it.
+        let saved_bundle_build = self
+            .bundle_root
+            .manifest(&self.fs_repo)
+            .await
+            .map(|manifest| manifest.bundle_build);
+        let pending_is_newer = pending.as_ref().is_some_and(|download| {
+            saved_bundle_build.is_none_or(|saved| download.bundle_build > saved)
+        });
+
+        let selection = if !pending_is_newer && self.restore_saved_ota(cache_dir).await {
+            StartupSelection::SavedOta
+        } else {
+            // Serve the saved bundle, if any, until a pending download is applied.
+            if !self.serve_saved_ota().await {
+                self.bundle_routes
+                    .restore(BundleSource::embedded(self.embedded_bundle_build))
+                    .await;
             }
+            let restored_pending = match pending {
+                Some(download) => self.restore_completed(download),
+                None => {
+                    self.restore_pending_completed_update(cache_dir, native_build)
+                        .await
+                }
+            };
+            if matches!(self.bundle_root, BundleRoot::Embedded) && !restored_pending {
+                // No previous document is running at startup. Retired files from a
+                // rollback interrupted before acknowledgement can now be removed.
+                bundle_dirs_removed += self.cleanup_old_bundles(cache_dir, None).await;
+            }
+            if restored_pending {
+                StartupSelection::CompletedDownload
+            } else {
+                StartupSelection::Embedded
+            }
+        };
+
+        let startup = BundleStartup {
+            selection,
+            saved_selection: saved.selection,
+            rejection,
+            read_error: read_error.map(|kind| format!("{kind:?}")),
+            bundle_dirs_found,
+            bundle_dirs_removed,
+            saved_bundle_check_ms,
+        };
+        tracing::info!(?startup, "Selected startup bundle");
+        startup
+    }
+
+    /// Serve the saved OTA bundle and drop any pending download, returning
+    /// whether there was one to serve.
+    async fn restore_saved_ota(&self, cache_dir: &Path) -> bool {
+        if !self.serve_saved_ota().await {
             return false;
         }
-        self.bundle_routes
-            .restore(BundleSource::embedded(self.embedded_bundle_build))
-            .await;
-
-        let restored_pending = self
-            .restore_pending_completed_update(cache_dir, native_build)
-            .await;
-        if matches!(self.bundle_root, BundleRoot::Embedded) && !restored_pending {
-            // No previous document is running at startup. Retired files from a
-            // rollback interrupted before acknowledgement can now be removed.
-            self.cleanup_old_bundles(cache_dir, None).await;
+        if let Err(e) = self.clear_pending_bundle(cache_dir).await {
+            tracing::warn!(error=?e, "Failed to clear stale pending bundle marker");
         }
-        restored_pending
+        true
+    }
+
+    /// Route requests to the saved OTA bundle, returning whether there was one.
+    async fn serve_saved_ota(&self) -> bool {
+        let Some(path) = self.bundle_root.path() else {
+            return false;
+        };
+        let Some(manifest) = self.bundle_root.manifest(&self.fs_repo).await else {
+            return false;
+        };
+
+        self.bundle_routes
+            .restore(BundleSource::ota(manifest.bundle_build, path.to_path_buf()))
+            .await;
+        true
     }
 
     /// Bundle build embedded in this native app.
@@ -832,31 +1041,54 @@ impl<Fs: FsRepo> Service<Fs> {
         native_build: u64,
         bundle_dir: PathBuf,
     ) -> bool {
-        let Some(manifest) =
-            BundleManifest::read(&bundle_dir.join("bundle-manifest.json"), &self.fs_repo).await
-        else {
+        let Some(download) = self.usable_download(&bundle_dir, native_build).await else {
             let _ = self.clear_pending_bundle(cache_dir).await;
             return false;
         };
+        self.restore_completed(download)
+    }
 
-        let entrypoint = bundle_dir.join(ENTRYPOINT_NAME);
-        let usable = extraction_is_complete(&self.fs_repo, &bundle_dir, manifest.bundle_build)
+    /// The download the pending marker names, when this launch can serve it.
+    async fn usable_pending_download(
+        &self,
+        cache_dir: &Path,
+        native_build: u64,
+    ) -> Option<CompletedStatus> {
+        let marker = self
+            .fs_repo
+            .read_to_string(&cache_dir.join(PENDING_BUNDLE_ROOT_FILE))
             .await
+            .ok()?;
+        self.usable_download(Path::new(marker.trim()), native_build)
+            .await
+    }
+
+    /// The completed download in `bundle_dir`, when it is fully extracted, at
+    /// least as new as the embedded bundle, and fits this native build.
+    async fn usable_download(
+        &self,
+        bundle_dir: &Path,
+        native_build: u64,
+    ) -> Option<CompletedStatus> {
+        let manifest =
+            BundleManifest::read(&bundle_dir.join("bundle-manifest.json"), &self.fs_repo).await?;
+        let entrypoint = bundle_dir.join(ENTRYPOINT_NAME);
+        let usable = extraction_is_complete(&self.fs_repo, bundle_dir, manifest.bundle_build).await
             && manifest.bundle_build >= self.embedded_bundle_build
             && manifest.min_native_build <= native_build
             && self.fs_repo.read_to_string(&entrypoint).await.is_ok();
-        if !usable {
-            let _ = self.clear_pending_bundle(cache_dir).await;
-            return false;
-        }
+        usable.then_some(CompletedStatus {
+            bundle_build: manifest.bundle_build,
+            entrypoint,
+        })
+    }
 
+    /// Offer a completed download as this launch's pending update.
+    fn restore_completed(&self, download: CompletedStatus) -> bool {
         if let Err(e) = self
             .handle
             .status_tx
-            .send(Ok(UpdateStatus::Completed(CompletedStatus {
-                bundle_build: manifest.bundle_build,
-                entrypoint,
-            })))
+            .send(Ok(UpdateStatus::Completed(download)))
         {
             tracing::warn!(error=?e, "[bundle-update] failed to restore pending bundle status");
             return false;
@@ -887,6 +1119,11 @@ impl<Fs: FsRepo> Service<Fs> {
     /// currently loaded document until reload acknowledgement.
     async fn clear_bundle_root(&mut self, cache_dir: &Path) -> Result<(), std::io::Error> {
         self.clear_pending_bundle(cache_dir).await?;
+        self.select_embedded(cache_dir).await
+    }
+
+    /// Persist and serve the embedded bundle, leaving any pending download.
+    async fn select_embedded(&mut self, cache_dir: &Path) -> Result<(), std::io::Error> {
         // Persist an explicit embedded selection. Deleting the marker makes
         // retained OTA files indistinguishable from an uncommitted download
         // after a crash, so startup recovery could resurrect a revoked bundle.
@@ -907,8 +1144,10 @@ impl<Fs: FsRepo> Service<Fs> {
         (identity.source == BundleSourceKind::Ota).then_some(identity.bundle_build)
     }
 
-    /// Remove all numeric bundle subdirectories under `dir` except `keep`.
-    async fn cleanup_old_bundles(&self, dir: &Path, keep: Option<&Path>) {
+    /// Remove all numeric bundle subdirectories under `dir` except `keep`,
+    /// returning how many were removed.
+    async fn cleanup_old_bundles(&self, dir: &Path, keep: Option<&Path>) -> usize {
+        let mut removed = 0;
         for name in self.fs_repo.list_dir_names(dir).await {
             if name.parse::<u64>().is_err() {
                 continue;
@@ -917,30 +1156,44 @@ impl<Fs: FsRepo> Service<Fs> {
             if keep.is_some_and(|keep| path == keep) {
                 continue;
             }
-            if let Err(e) = self.fs_repo.remove_dir_all(&path).await {
-                tracing::warn!(error=?e, "Failed to remove old bundle directory {path:?}");
+            match self.fs_repo.remove_dir_all(&path).await {
+                Ok(()) => removed += 1,
+                Err(e) => {
+                    tracing::warn!(error=?e, "Failed to remove old bundle directory {path:?}");
+                }
             }
         }
+        removed
     }
 
-    async fn current_bundle_is_usable(&self, native_build: u64) -> bool {
+    /// Check that the saved OTA bundle can still be served by this native
+    /// build, returning why not and the I/O error kind of a failed read.
+    async fn check_current_bundle(
+        &self,
+        native_build: u64,
+    ) -> Result<(), (BundleRejection, Option<std::io::ErrorKind>)> {
         let Some(path) = self.bundle_root.path() else {
-            return true;
+            return Ok(());
         };
-        if self
+        if let Err(e) = self
             .fs_repo
             .read_to_string(&path.join(ENTRYPOINT_NAME))
             .await
-            .is_err()
         {
-            return false;
+            return Err((BundleRejection::EntrypointUnreadable, Some(e.kind())));
         }
         let Some(manifest) = self.bundle_root.manifest(&self.fs_repo).await else {
-            return false;
+            return Err((BundleRejection::ManifestInvalid, None));
         };
-        extraction_is_complete(&self.fs_repo, path, manifest.bundle_build).await
-            && manifest.bundle_build >= self.embedded_bundle_build
-            && manifest.min_native_build <= native_build
+
+        if manifest.bundle_build < self.embedded_bundle_build {
+            return Err((BundleRejection::OlderThanEmbedded, None));
+        }
+        if manifest.min_native_build > native_build {
+            return Err((BundleRejection::RequiresNewerNative, None));
+        }
+        // Checked last: it reads the metadata of every file in the bundle.
+        check_extraction(&self.fs_repo, path, manifest.bundle_build).await
     }
 }
 
@@ -1022,6 +1275,8 @@ impl<Fs: FsRepo> Service<Fs> {
 }
 
 #[cfg(test)]
+mod files_test;
+#[cfg(test)]
 mod interruption_test;
 #[cfg(test)]
 mod network_test;
@@ -1032,14 +1287,18 @@ mod reload_test;
 #[cfg(test)]
 mod rollback_test;
 #[cfg(test)]
+mod staged_download_test;
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::domain::{
+        completion::BundleFile,
         models::{
             AppInfo, Arch, BundleAction, BundleClear, BundleNativeUpdateRequired, BundleUpdate,
             DownloadBundleError, DownloadBundleRequest, NativeAppInfo, Target, UnzipError,
         },
         ports::AutoUpdateService,
+        startup::SavedSelection,
     };
     use std::{
         collections::{HashMap, HashSet},
@@ -1052,7 +1311,7 @@ mod tests {
     };
 
     #[derive(Clone)]
-    struct FakeUpdateRepo {
+    pub(super) struct FakeUpdateRepo {
         update: Option<BundleAction>,
         block_download: bool,
         download_count: Arc<AtomicUsize>,
@@ -1091,6 +1350,7 @@ mod tests {
         unzip_target: Option<PathBuf>,
         checksum_should_fail: bool,
         write_failure: Option<PathBuf>,
+        read_failures: HashMap<PathBuf, ErrorKind>,
     }
 
     impl FakeFs {
@@ -1113,6 +1373,14 @@ mod tests {
 
         pub(super) fn fail_write(&self, path: impl Into<PathBuf>) {
             self.state.lock().unwrap().write_failure = Some(path.into());
+        }
+
+        pub(super) fn fail_read(&self, path: impl Into<PathBuf>, kind: ErrorKind) {
+            self.state
+                .lock()
+                .unwrap()
+                .read_failures
+                .insert(path.into(), kind);
         }
 
         pub(super) fn file_exists(&self, path: impl AsRef<Path>) -> bool {
@@ -1217,13 +1485,11 @@ mod tests {
         }
 
         async fn read_to_string(&self, path: &Path) -> Result<String, std::io::Error> {
-            self.state
-                .lock()
-                .unwrap()
-                .files
-                .get(path)
-                .cloned()
-                .ok_or_else(not_found)
+            let state = self.state.lock().unwrap();
+            if let Some(kind) = state.read_failures.get(path) {
+                return Err(std::io::Error::new(*kind, "read failed"));
+            }
+            state.files.get(path).cloned().ok_or_else(not_found)
         }
 
         async fn write(&self, path: &Path, contents: &[u8]) -> Result<(), std::io::Error> {
@@ -1242,16 +1508,57 @@ mod tests {
             state.files.remove(path);
             Ok(())
         }
+
+        async fn list_files(&self, dir: &Path) -> Result<Vec<BundleFile>, std::io::Error> {
+            let state = self.state.lock().unwrap();
+            let mut files = state
+                .files
+                .iter()
+                .filter_map(|(path, contents)| {
+                    Some(BundleFile {
+                        path: path.strip_prefix(dir).ok()?.to_path_buf(),
+                        size: contents.len() as u64,
+                    })
+                })
+                .collect::<Vec<_>>();
+            files.sort_by(|a, b| a.path.cmp(&b.path));
+            Ok(files)
+        }
+
+        async fn file_sizes(
+            &self,
+            root: &Path,
+            paths: Vec<PathBuf>,
+        ) -> Vec<Result<u64, ErrorKind>> {
+            let state = self.state.lock().unwrap();
+            paths
+                .iter()
+                .map(|path| {
+                    let path = root.join(path);
+                    if let Some(kind) = state.read_failures.get(&path) {
+                        return Err(*kind);
+                    }
+                    state
+                        .files
+                        .get(&path)
+                        .map(|contents| contents.len() as u64)
+                        .ok_or(ErrorKind::NotFound)
+                })
+                .collect()
+        }
     }
 
     #[derive(Clone, Copy)]
-    struct TestTaskSpawner;
+    pub(super) struct TestTaskSpawner;
 
     impl TaskSpawner for TestTaskSpawner {
         fn spawn(task: impl Future<Output = ()> + Send + 'static) {
             drop(tokio::spawn(task));
         }
     }
+
+    /// Commit the fake native app's embedded bundle was built from.
+    const EMBEDDED_GIT_SHA: &str = "cd95980";
 
     #[derive(Clone)]
     pub(super) struct FakeSystemQuery {
@@ -1302,6 +1609,7 @@ mod tests {
         async fn get_native_app_info(&self) -> Result<NativeAppInfo, rootcause::Report> {
             Ok(NativeAppInfo {
                 native_build: *self.native_build.lock().unwrap(),
+                embedded_git_sha: Some(EMBEDDED_GIT_SHA.to_string()),
                 arch: Arch::Aarch64,
                 target: *self.target.lock().unwrap(),
             })
@@ -1319,7 +1627,7 @@ mod tests {
         }
     }
 
-    fn bundle_update() -> BundleUpdate {
+    pub(super) fn bundle_update() -> BundleUpdate {
         BundleUpdate {
             bundle_build: 1,
             min_native_build: 0,
@@ -1411,7 +1719,7 @@ mod tests {
         service_with_status_fs_and_embedded_build(status, fs_repo, 0)
     }
 
-    fn service_with_status_fs_and_embedded_build(
+    pub(super) fn service_with_status_fs_and_embedded_build(
         status: UpdateStatus,
         fs_repo: FakeFs,
         embedded_bundle_build: u64,
@@ -1438,7 +1746,7 @@ mod tests {
         )
     }
 
-    fn worker_with_fs_and_native_build(
+    pub(super) fn worker_with_fs_and_native_build(
         fs_repo: FakeFs,
         update: Option<BundleAction>,
         update_dir: PathBuf,
@@ -1462,16 +1770,17 @@ mod tests {
         }
     }
 
-    fn app_info(native_build: u64) -> AppInfo {
+    pub(super) fn app_info(native_build: u64) -> AppInfo {
         AppInfo {
             current_bundle_build: 0,
+            current_git_sha: None,
             native_build,
             arch: Arch::Aarch64,
             target: Target::Ios,
         }
     }
 
-    fn unzip_status(
+    pub(super) fn unzip_status(
         cache_dir: &Path,
         expected_bundle_build: u64,
         expected_min_native_build: u64,
@@ -1521,6 +1830,52 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn cleared_cache_reports_no_saved_selection() {
+        let fs = FakeFs::default();
+        let cache_dir = cache_dir();
+        let (mut service, _start_rx) =
+            service_with_status_fs_and_embedded_build(UpdateStatus::Idle, fs, 10);
+
+        let startup = service.load_bundle_root(&cache_dir, 143).await;
+
+        assert_eq!(
+            startup,
+            BundleStartup {
+                selection: StartupSelection::Embedded,
+                saved_selection: SavedSelection::None,
+                rejection: None,
+                read_error: None,
+                bundle_dirs_found: 0,
+                bundle_dirs_removed: 0,
+                saved_bundle_check_ms: None,
+            }
+        );
+    }
+
+    #[tokio::test]
+    async fn unreadable_saved_selection_is_reported_and_its_bundle_kept() {
+        let fs = FakeFs::default();
+        let cache_dir = cache_dir();
+        let bundle_dir = seed_bundle(&fs, &cache_dir, "1", 20, 0);
+        seed_persisted_bundle_root(&fs, &cache_dir, &bundle_dir);
+        fs.fail_read(cache_dir.join("bundle_root"), ErrorKind::PermissionDenied);
+        fs.fail_read(
+            bundle_dir.join(ENTRYPOINT_NAME),
+            ErrorKind::PermissionDenied,
+        );
+        let (mut service, _start_rx) =
+            service_with_status_fs_and_embedded_build(UpdateStatus::Idle, fs.clone(), 10);
+
+        let startup = service.load_bundle_root(&cache_dir, 0).await;
+
+        assert_eq!(startup.saved_selection, SavedSelection::Unreadable);
+        assert_eq!(startup.read_error.as_deref(), Some("PermissionDenied"));
+        assert_eq!(startup.bundle_dirs_found, 1);
+        assert_eq!(startup.bundle_dirs_removed, 0);
+        assert!(fs.dir_exists(bundle_dir));
+    }
+
+    #[tokio::test]
     async fn persisted_ota_older_than_embedded_bundle_is_cleared() {
         let fs = FakeFs::default();
         let cache_dir = cache_dir();
@@ -1530,7 +1885,10 @@ mod tests {
         let (mut service, _start_rx) =
             service_with_status_fs_and_embedded_build(UpdateStatus::Idle, fs.clone(), 20);
 
-        service.load_bundle_root(&cache_dir, 0).await;
+        let startup = service.load_bundle_root(&cache_dir, 0).await;
+
+        assert_eq!(startup.rejection, Some(BundleRejection::OlderThanEmbedded));
+        assert_eq!(startup.bundle_dirs_removed, 2);
 
         assert!(service.bundle_root_path().is_none());
         assert_eq!(
@@ -1553,7 +1911,10 @@ mod tests {
         seed_persisted_bundle_root(&fs, &cache_dir, &bundle_dir);
         let (mut service, _start_rx) = service_with_status_and_fs(UpdateStatus::Idle, fs.clone());
 
-        service.load_bundle_root(&cache_dir, 0).await;
+        let startup = service.load_bundle_root(&cache_dir, 0).await;
+
+        assert_eq!(startup.rejection, Some(BundleRejection::ManifestInvalid));
+        assert_eq!(startup.bundle_dirs_removed, 1);
 
         assert!(service.bundle_root_path().is_none());
         assert_eq!(
@@ -1576,7 +1937,10 @@ mod tests {
         seed_persisted_bundle_root(&fs, &cache_dir, &bundle_dir);
         let (mut service, _start_rx) = service_with_status_and_fs(UpdateStatus::Idle, fs.clone());
 
-        service.load_bundle_root(&cache_dir, 0).await;
+        let startup = service.load_bundle_root(&cache_dir, 0).await;
+
+        assert_eq!(startup.rejection, Some(BundleRejection::ManifestInvalid));
+        assert_eq!(startup.bundle_dirs_removed, 1);
 
         assert!(service.bundle_root_path().is_none());
         assert_eq!(
@@ -1596,7 +1960,13 @@ mod tests {
         seed_persisted_bundle_root(&fs, &cache_dir, &bundle_dir);
         let (mut service, _start_rx) = service_with_status_and_fs(UpdateStatus::Idle, fs.clone());
 
-        service.load_bundle_root(&cache_dir, 142).await;
+        let startup = service.load_bundle_root(&cache_dir, 142).await;
+
+        assert_eq!(
+            startup.rejection,
+            Some(BundleRejection::RequiresNewerNative)
+        );
+        assert_eq!(startup.bundle_dirs_removed, 1);
 
         assert!(service.bundle_root_path().is_none());
         assert_eq!(
@@ -1617,7 +1987,9 @@ mod tests {
         let (mut service, _start_rx) =
             service_with_status_fs_and_embedded_build(UpdateStatus::Idle, fs.clone(), 10);
 
-        service.load_bundle_root(&cache_dir, 143).await;
+        let startup = service.load_bundle_root(&cache_dir, 143).await;
+
+        assert_eq!(startup.selection, StartupSelection::SavedOta);
 
         assert_eq!(service.bundle_root_path(), Some(bundle_dir.as_path()));
         assert!(fs.file_exists(cache_dir.join("bundle_root")));
@@ -1634,9 +2006,9 @@ mod tests {
         let (mut service, _start_rx) =
             service_with_status_fs_and_embedded_build(UpdateStatus::Idle, fs.clone(), 10);
 
-        let restored_pending = service.load_bundle_root(&cache_dir, 143).await;
+        let startup = service.load_bundle_root(&cache_dir, 143).await;
 
-        assert!(restored_pending);
+        assert_eq!(startup.selection, StartupSelection::CompletedDownload);
         let status = service.status().borrow().as_ref().unwrap().clone();
         let UpdateStatus::Completed(completed) = status else {
             panic!("expected completed status");
@@ -1654,9 +2026,9 @@ mod tests {
         let (mut service, _start_rx) =
             service_with_status_fs_and_embedded_build(UpdateStatus::Idle, fs.clone(), 20);
 
-        let restored_pending = service.load_bundle_root(&cache_dir, 0).await;
+        let startup = service.load_bundle_root(&cache_dir, 0).await;
 
-        assert!(!restored_pending);
+        assert_eq!(startup.selection, StartupSelection::Embedded);
         assert!(matches!(
             service.status().borrow().as_ref().unwrap(),
             UpdateStatus::Idle
@@ -1673,9 +2045,9 @@ mod tests {
         let (mut service, _start_rx) =
             service_with_status_fs_and_embedded_build(UpdateStatus::Idle, fs.clone(), 10);
 
-        let restored_pending = service.load_bundle_root(&cache_dir, 0).await;
+        let startup = service.load_bundle_root(&cache_dir, 0).await;
 
-        assert!(restored_pending);
+        assert_eq!(startup.selection, StartupSelection::CompletedDownload);
         let status = service.status().borrow().as_ref().unwrap().clone();
         let UpdateStatus::Completed(completed) = status else {
             panic!("expected completed status");
@@ -2224,5 +2596,28 @@ mod tests {
             &*service.status().borrow(),
             Ok(UpdateStatus::Idle)
         ));
+    }
+
+    #[tokio::test]
+    async fn update_check_names_the_embedded_commit_only_while_it_is_served() {
+        let mut worker = worker_with_fs_and_native_build(FakeFs::default(), None, cache_dir(), 1);
+
+        let embedded = worker.next_status(UpdateStatus::Idle).await.unwrap();
+        let UpdateStatus::CheckingForDownload(app_info) = embedded else {
+            panic!("expected an update check, got {embedded:?}");
+        };
+        assert_eq!(app_info.current_git_sha.as_deref(), Some(EMBEDDED_GIT_SHA));
+
+        // An applied OTA bundle is identified by its build number alone.
+        worker
+            .bundle_routes
+            .restore(BundleSource::ota(20, cache_dir().join("1")))
+            .await;
+        let ota = worker.next_status(UpdateStatus::Idle).await.unwrap();
+        let UpdateStatus::CheckingForDownload(app_info) = ota else {
+            panic!("expected an update check, got {ota:?}");
+        };
+        assert_eq!(app_info.current_bundle_build, 20);
+        assert_eq!(app_info.current_git_sha, None);
     }
 }

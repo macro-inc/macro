@@ -145,7 +145,10 @@ pub(crate) fn action(task: Value) -> ScheduledAction {
         updated_at: Utc::now(),
         run_visibility: RunVisibility::Unlisted,
         template_id: None,
+        appearance: model_entity::EntityAppearance::default(),
+        suggestion_id: None,
         description: String::new(),
+        sub_routine: None,
     }
 }
 
@@ -174,6 +177,7 @@ pub(crate) fn email_run(action: &ScheduledAction) -> AuthorizedEventRun {
             revision: action.configuration_revision,
             event,
             admitted_at: Utc::now(),
+            traceparent: None,
         },
     }
 }
@@ -374,6 +378,7 @@ async fn a_task_status_change_hands_the_agent_the_task_instead_of_its_ids() {
             markdown: "Steps: open login on Safari 17.".into(),
             status: Some("In review".into()),
             priority: Some("High".into()),
+            start: None,
             due: Some(Utc.with_ymd_and_hms(2026, 10, 9, 0, 0, 0).unwrap()),
             assignees: vec![ContextPerson {
                 id: "macro|sam@example.com".into(),
@@ -438,6 +443,7 @@ async fn a_task_status_change_hands_the_agent_the_task_instead_of_its_ids() {
             revision: ConfigurationRevision::INITIAL,
             event,
             admitted_at: at,
+            traceparent: None,
         },
     };
     let mut handle = ExecutionHandle::default();
@@ -561,6 +567,8 @@ pub(crate) struct CodeCall {
     pub context: Value,
     pub steps: Value,
     pub dry_run: bool,
+    pub acts_as: routine_program::CodeIdentity,
+    pub routine_id: Uuid,
 }
 
 /// Runs code steps from a script; succeeds with `null` once it runs out.
@@ -604,6 +612,8 @@ impl RoutineCode for Code {
             context: run.context.clone(),
             steps: run.steps.clone(),
             dry_run: run.dry_run,
+            acts_as: run.acts_as,
+            routine_id: run.routine_id,
         });
         self.outcomes
             .lock()
@@ -790,4 +800,139 @@ async fn hosts_without_a_code_executor_fail_code_steps() {
         .await
         .unwrap_err();
     assert!(error.to_string().contains("no code executor is configured"));
+}
+
+#[tokio::test]
+async fn code_steps_act_as_the_agent_unless_the_routine_operates_as_its_owner() {
+    for (task, identity) in [
+        (
+            json!({ "steps": [code_step("post", "Post it")] }),
+            routine_program::CodeIdentity::Agent,
+        ),
+        (
+            json!({ "steps": [code_step("post", "Post it")], "dangerously_operate_as_user": true }),
+            routine_program::CodeIdentity::Owner,
+        ),
+    ] {
+        let code = Arc::new(Code::default());
+        let runner = Fixture::new(Agents::default())
+            .runner
+            .with_code(Arc::clone(&code), Arc::new(NoCodeUpgrades));
+        let action = action(task);
+        let mut handle = ExecutionHandle::default();
+
+        runner.run(&action, &mut handle, manual()).await.unwrap();
+
+        let runs = code.runs.lock().unwrap().clone();
+        assert_eq!(runs[0].acts_as, identity);
+        assert_eq!(Some(runs[0].routine_id), action.id);
+        assert_eq!(handle.run.unwrap().code_acts_as, Some(identity));
+    }
+}
+
+#[tokio::test]
+async fn a_run_without_code_steps_records_no_code_identity() {
+    let fixture = Fixture::new(Agents::default());
+    let action = action(json!({
+        "steps": [{ "type": "agent", "model": "m", "instructions": "Summarize" }],
+        "dangerously_operate_as_user": true,
+    }));
+    let mut handle = ExecutionHandle::default();
+
+    fixture
+        .runner
+        .run(&action, &mut handle, manual())
+        .await
+        .unwrap();
+
+    assert_eq!(handle.run.unwrap().code_acts_as, None);
+}
+
+#[tokio::test]
+async fn a_code_step_whose_item_was_deleted_fails_plainly_without_running() {
+    use crate::domain::knob_entities::test::{Items, posting_step};
+    let code = Arc::new(Code::default());
+    let items = Arc::new(Items {
+        usable: vec!["channel:kept"],
+        ..Items::default()
+    });
+    let fixture = Fixture::new(Agents::default());
+    let runner = fixture
+        .runner
+        .with_code(Arc::clone(&code), Arc::new(NoCodeUpgrades))
+        .with_knob_entities(items);
+    let mut posted = ExecutionHandle::default();
+    runner
+        .run(
+            &action(json!({ "steps": [posting_step("Post bugs", "kept")] })),
+            &mut posted,
+            manual(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(code.runs.lock().unwrap().len(), 1);
+
+    let mut handle = ExecutionHandle::default();
+    let error = runner
+        .run(
+            &action(json!({ "steps": [
+                posting_step("Post bugs", "deleted"),
+                code_step("after", "Never runs"),
+            ] })),
+            &mut handle,
+            manual(),
+        )
+        .await
+        .unwrap_err();
+    let failure = "The channel picked for \"Channel to post in\" was deleted or you no longer have access to it. Pick another in the routine's settings.";
+    assert_eq!(error.to_string(), format!("Post bugs failed: {failure}"));
+    // The code never ran: its handle would have failed somewhere inside it.
+    assert_eq!(code.runs.lock().unwrap().len(), 1);
+    assert_eq!(
+        handle.steps[0].result,
+        StepResult::Code {
+            calls: Vec::new(),
+            calls_truncated: false,
+            waited_ms: None,
+            output: None,
+            error: Some(failure.into()),
+        }
+    );
+    assert_eq!(handle.steps.len(), 1);
+}
+
+#[tokio::test]
+async fn an_item_several_steps_pick_is_looked_up_once_a_run() {
+    use crate::domain::knob_entities::test::{Items, posting_step};
+    let code = Arc::new(Code::default());
+    let items = Arc::new(Items {
+        usable: vec!["channel:kept", "channel:other"],
+        ..Items::default()
+    });
+    let runner = Fixture::new(Agents::default())
+        .runner
+        .with_code(Arc::clone(&code), Arc::new(NoCodeUpgrades))
+        .with_knob_entities(Arc::clone(&items) as Arc<dyn KnobEntities>);
+    let routine = action(json!({ "steps": [
+        posting_step("Post bugs", "kept"),
+        posting_step("Post them again", "kept"),
+        posting_step("Post elsewhere", "other"),
+    ] }));
+
+    for run in 1..=2 {
+        let mut handle = ExecutionHandle::default();
+        runner.run(&routine, &mut handle, manual()).await.unwrap();
+        assert_eq!(code.runs.lock().unwrap().len(), 3 * run);
+    }
+
+    // Each run looks each item up once, and a new run looks again.
+    assert_eq!(
+        *items.lookups.lock().unwrap(),
+        [
+            "channel:kept",
+            "channel:other",
+            "channel:kept",
+            "channel:other"
+        ]
+    );
 }

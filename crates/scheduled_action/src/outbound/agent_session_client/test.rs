@@ -145,6 +145,9 @@ async fn all_commands_use_internal_auth_and_domain_wire_contract_at_both_prefixe
             ..selection()
         };
         let prepare = PrepareRoutineSession {
+            billing: Default::default(),
+            instructions: None,
+            origin: trigger_context::TriggerOrigin::Unknown,
             selection: selection.clone(),
             session_id: identity.session_id,
             source: SessionSource::Routine,
@@ -171,6 +174,7 @@ async fn all_commands_use_internal_auth_and_domain_wire_contract_at_both_prefixe
                     schedule: "cron `0 0 9 * * *` in UTC".into(),
                 },
             })),
+            withhold_content: false,
         };
         let server = server(vec![
             Reply::json(200, json!({"managed":false})),
@@ -252,6 +256,9 @@ async fn typed_sanitized_domain_errors_are_preserved() {
         let client = AgentSessionClient::new(&server.url, KEY).unwrap();
         let error = client
             .prepare(PrepareRoutineSession {
+                billing: Default::default(),
+                instructions: None,
+                origin: trigger_context::TriggerOrigin::Unknown,
                 selection: selection(),
                 session_id: identity().session_id,
                 source: SessionSource::User,
@@ -284,6 +291,7 @@ async fn malformed_and_ambiguous_prompt_responses_never_replay() {
                 action: identity(),
                 prompt: "task".into(),
                 context: None,
+                withhold_content: false,
             })
             .await
             .unwrap_err();
@@ -359,6 +367,7 @@ async fn status_and_prompt_requests_have_bounded_timeouts() {
                         action: identity(),
                         prompt: "task".into(),
                         context: None,
+                        withhold_content: false,
                     })
                     .await
                     .map(|_| ())
@@ -400,4 +409,28 @@ fn configuration_is_validated_and_secret_header_is_sensitive() {
     }
     let client = AgentSessionClient::new("https://example.com/agent-harness", KEY).unwrap();
     assert!(client.internal_key.is_sensitive());
+}
+
+#[test]
+fn prepare_carries_a_non_billable_sessions_billing_and_older_bodies_default_it() {
+    use agent_session::domain::model::SessionBilling;
+
+    let identity = identity();
+    let prepare = |billing| PrepareRoutineSession {
+        billing,
+        instructions: None,
+        origin: trigger_context::TriggerOrigin::Unknown,
+        selection: selection(),
+        session_id: identity.session_id,
+        source: SessionSource::User,
+        visibility: SessionVisibility::Hidden,
+    };
+    let suggestion = serde_json::to_value(prepare(SessionBilling::NonBillable)).unwrap();
+    assert_eq!(suggestion["billing"], "non_billable");
+    // The default stays off the wire, so a draft's body is what it was.
+    let mut older = serde_json::to_value(prepare(SessionBilling::Billable)).unwrap();
+    assert!(older.get("billing").is_none());
+    older.as_object_mut().unwrap().remove("billing");
+    let decoded: PrepareRoutineSession = serde_json::from_value(older).unwrap();
+    assert_eq!(decoded.billing, SessionBilling::Billable);
 }

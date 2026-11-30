@@ -3,17 +3,23 @@ import {
   type GoogleConversionAction,
   googleConversionSendTo,
 } from '@app/lib/analytics/googleConversions';
+import { isProductionMetaHost } from '@app/lib/analytics/metaHost';
 import {
   initializeGoogleAnalytics,
   initializeMetaPixel,
 } from '@app/lib/analytics/providers';
 import { frontendInstanceId } from '@app/observability/frontend-instance';
-import { DEV_MODE_ENV, PROD_MODE_ENV } from '@core/constant/featureFlags';
+import {
+  DEV_MODE_ENV,
+  LOCAL_ONLY,
+  PROD_MODE_ENV,
+} from '@core/constant/featureFlags';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { getPlatform, isTauri } from '@core/util/platform';
 import {
   redactLinkTokenProperties,
   redactLinkTokens,
+  redactPrivatePageTokens,
 } from '@core/util/telemetryUrl';
 import { getWebOrigin } from '@core/util/webOrigin';
 import type { Language } from '@service-auth/generated/schemas/language';
@@ -49,6 +55,11 @@ const HAS_PAID_ACCESS_AT_EVENT_PROPERTY = 'has_paid_access_at_event' as const;
  * A person property, so a breakdown uses the current language.
  */
 const INTERFACE_LANGUAGE_PROPERTY = 'interface_language' as const;
+/**
+ * Person property every flag evaluation carries, so a flag can target one
+ * deployment: dev and prod share user IDs. Backend loads send the same key.
+ */
+const FLAG_ENVIRONMENT_PROPERTY = 'environment' as const;
 /** PostHog group type for team analytics; server events send the same key. */
 const TEAM_GROUP_TYPE = 'team' as const;
 
@@ -158,7 +169,18 @@ const POSTHOG_RECORDER_PROXY_SCRIPT_NAME = 'runtime.js';
 
 function isPrivateCallPage() {
   const path = window.location.pathname + window.location.hash;
-  return redactLinkTokens(path) !== path;
+  return redactPrivatePageTokens(path) !== path;
+}
+
+// `reset()` clears flag person properties, so reapply after it.
+function setFlagEnvironment(
+  instance: Pick<PostHog, 'setPersonPropertiesForFlags'>
+) {
+  instance.setPersonPropertiesForFlags(
+    // Local stack bundles say `local`, as local backends do.
+    { [FLAG_ENVIRONMENT_PROPERTY]: LOCAL_ONLY ? 'local' : getEnvironment() },
+    false
+  );
 }
 
 const initializePosthog = (instance: PostHog) => {
@@ -176,6 +198,8 @@ const initializePosthog = (instance: PostHog) => {
     // PostHog captures utm_* and click ids on its own. `signup_flow` is added
     // on the mobile-email desktop link so that path is its own campaign field.
     custom_campaign_params: ['signup_flow'],
+    // Runs before the first `/flags` request.
+    loaded: setFlagEnvironment,
     prepare_external_dependency_script: (script) => {
       const url = new URL(script.src);
 
@@ -192,6 +216,10 @@ const initializePosthog = (instance: PostHog) => {
       if (cr) {
         cr.properties = redactLinkTokenProperties(cr.properties);
         cr.properties.frontend_instance_id = frontendInstanceId;
+        // `track` adds these; PostHog's own events ($exception, $autocapture,
+        // $web_vitals, ...) skip it, so device filters would miss them.
+        cr.properties[DEVICE_PROPERTY] ??= getDeviceType();
+        cr.properties[ENVIRONMENT_PROPERTY] ??= getEnvironment();
         if (cr.$set) cr.$set = redactLinkTokenProperties(cr.$set);
         if (cr.$set_once) {
           cr.$set_once = redactLinkTokenProperties(cr.$set_once);
@@ -230,7 +258,10 @@ const createAnalytics = () => {
   const disabled = import.meta.env.DEV === true;
   // Meta can submit events through hidden frames. Native navigation handlers
   // can mistake those loads for external links and open the system browser.
-  const metaPixelEnabled = !isTauri();
+  // The production pixel stays off dev, preview, and staging hosts even when
+  // this bundle was built for production.
+  const metaPixelEnabled =
+    !isTauri() && isProductionMetaHost(window.location.hostname);
 
   const initializeProviders = () => {
     if (disabled) return;
@@ -512,6 +543,7 @@ const createAnalytics = () => {
       posthog.unregister(HAS_PAID_ACCESS_AT_EVENT_PROPERTY);
       reportedInterfaceLanguage = undefined;
       posthog.reset();
+      setFlagEnvironment(posthog);
     } catch (e) {
       console.error('[Analytics] Failed to reset:', e);
     }

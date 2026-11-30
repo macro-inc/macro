@@ -3,6 +3,7 @@ mod test;
 
 use std::{sync::Arc, time::Duration};
 
+use agent_session::domain::routines::RoutineSessionError;
 use ai_billing::{AiAdmissionError, AiAdmissionService, DisabledAiAdmissionService};
 use ai_usage::AiFeature;
 use anyhow::{Context, Result};
@@ -14,7 +15,7 @@ use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use tracing::Instrument;
 
 use crate::domain::event_runs::{
-    ClaimedEventRun, EventExecutionResult, EventExecutor, EventRunOutcome,
+    ClaimToken, ClaimedEventRun, EventExecutionResult, EventExecutor, EventRunOutcome,
 };
 use crate::domain::models::{
     ActionExecutionRecord, ExecutionResource, ExecutionResult, InProgressExecution,
@@ -25,12 +26,17 @@ use crate::domain::ports::{
     FinishedRoutineRun, RoutineRun, RoutineRunObserver, RunEnd, RunTarget, RunTrigger,
     ScheduledActionExecutor, ScheduledActionLiveUpdate, ScheduledActionRepo, ScheduledAgentRunner,
 };
+use crate::domain::run_stops::{RunStops, StopWatch};
 
 /// Run identity allocated before any awaited preparation. Runners can cancel
 /// partially created remote sessions even when preparation never returns.
 #[derive(Debug)]
 pub struct ExecutionHandle {
-    /// Caller-generated agent session ID, available before preparation starts.
+    /// The run's id, available before preparation starts: the id of the agent
+    /// session its Ask AI step opens and of its history record. A claimed run
+    /// uses its claim's token ([`Self::for_run`]), so a routine created from
+    /// that session or by the run's code can be traced to the run while the
+    /// claim is held.
     pub session_id: Uuid,
     /// Caller-generated initial action ID for prompt delivery and status checks.
     pub action_id: Uuid,
@@ -46,6 +52,8 @@ pub struct ExecutionHandle {
     pub history: RunHistory,
     /// What started this run and when, once the runner knows.
     pub run: Option<RunInfo>,
+    /// What fired the routine, for the session this run opens.
+    pub firing: Option<trigger_context::origin::RoutineCause>,
     // Cancellation during admission must not contact a runner that never started.
     preparation_started: bool,
     // Started was published, so Stopped must follow even without a transcript.
@@ -62,8 +70,19 @@ impl Default for ExecutionHandle {
             steps: Vec::new(),
             history: RunHistory::default(),
             run: None,
+            firing: None,
             preparation_started: false,
             announced: false,
+        }
+    }
+}
+
+impl ExecutionHandle {
+    /// The handle of the run that holds claim `token`.
+    pub fn for_run(token: ClaimToken) -> Self {
+        Self {
+            session_id: token.as_uuid(),
+            ..Self::default()
         }
     }
 }
@@ -76,6 +95,7 @@ pub struct InProcessExecutor<Rpo, Live, Runner> {
     runner: Arc<Runner>,
     admission: Arc<dyn AiAdmissionService>,
     observer: Arc<dyn RoutineRunObserver>,
+    stops: RunStops,
     tracker: TaskTracker,
     cancellation: CancellationToken,
 }
@@ -88,6 +108,7 @@ impl<Rpo, Live, Runner> Clone for InProcessExecutor<Rpo, Live, Runner> {
             runner: self.runner.clone(),
             admission: self.admission.clone(),
             observer: self.observer.clone(),
+            stops: self.stops.clone(),
             tracker: self.tracker.clone(),
             cancellation: self.cancellation.clone(),
         }
@@ -115,6 +136,7 @@ where
             live_updates,
             admission: Arc::new(DisabledAiAdmissionService),
             observer: Arc::new(()),
+            stops: RunStops::default(),
             tracker,
             cancellation,
         }
@@ -130,6 +152,13 @@ where
     /// Tell `observer` about every run that starts and then ends.
     pub fn with_observer(mut self, observer: Arc<dyn RoutineRunObserver>) -> Self {
         self.observer = observer;
+        self
+    }
+
+    /// Hear stop requests for runs in progress through `stops`, shared with
+    /// the service that sends them. Without it, no stop reaches its runs.
+    pub fn with_stops(mut self, stops: RunStops) -> Self {
+        self.stops = stops;
         self
     }
 
@@ -199,6 +228,21 @@ where
         }
     }
 
+    /// The name of the routine a sub-routine follows, for its run's
+    /// notification. A failed read only leaves the name out.
+    async fn parent_name(&self, action: &ScheduledAction) -> Option<String> {
+        let parent = action.parent_id()?;
+        let read = tokio::time::timeout(BOOKKEEPING_TIMEOUT, self.repo.get_action(&parent)).await;
+        match read {
+            Ok(Ok(parent)) => parent.map(|parent| parent.name),
+            Ok(Err(error)) => {
+                tracing::warn!(?error, "could not read a sub-routine's parent");
+                None
+            }
+            Err(_) => None,
+        }
+    }
+
     /// Close a run that was announced or established a transcript.
     async fn stopped(&self, action: &ScheduledAction, handle: &ExecutionHandle, is_success: bool) {
         if !handle.announced && handle.resource.is_none() {
@@ -226,6 +270,26 @@ const CANCELLATION_TIMEOUT: Duration = Duration::from_secs(10);
 #[error("scheduled action cancelled")]
 struct ExecutionCancelled;
 
+/// What a stopped run's history says.
+#[derive(Debug, thiserror::Error)]
+#[error("Stopped")]
+struct RunStopped;
+
+/// End `operation` as [`RunStopped`] once `watch` hears a stop of `run`.
+/// Dropping it triggers local session guards, as a deadline does; the
+/// caller cancels the runner's remote work separately.
+async fn stoppable<T>(
+    watch: StopWatch,
+    run: Uuid,
+    operation: impl Future<Output = Result<T>> + Send,
+) -> Result<T> {
+    tokio::select! {
+        biased;
+        () = watch.stopped(run) => Err(RunStopped.into()),
+        result = operation => result,
+    }
+}
+
 /// Bound preparation and execution by the claim's original deadline. Dropping
 /// the operation triggers local session guards; bounded remote cancellation is
 /// attempted separately before bookkeeping.
@@ -246,11 +310,13 @@ async fn bounded<T>(
 
 fn finished_run(
     action: &ScheduledAction,
+    parent_name: Option<String>,
     trigger: RunTrigger,
     started_at: DateTime<Utc>,
     result: &Result<()>,
 ) -> Option<FinishedRoutineRun> {
-    let target = match RoutineProgram::from_task(&action.task) {
+    let program = RoutineProgram::from_task(&action.task);
+    let target = match &program {
         Ok(program) => match program.agent_steps().first() {
             Some(step) => match ResolvedTaskTarget::of(step) {
                 Ok(ResolvedTaskTarget::Model { .. }) => RunTarget::Model,
@@ -264,19 +330,37 @@ fn finished_run(
     let end = match result {
         Ok(()) => RunEnd::Succeeded,
         Err(error) if error.is::<ExecutionCancelled>() => RunEnd::Interrupted,
+        Err(error) if error.is::<RunStopped>() => RunEnd::Stopped,
         Err(error) => match error.downcast_ref::<AiAdmissionError>() {
             Some(AiAdmissionError::Denied(_)) => RunEnd::AiLimitReached,
             _ => RunEnd::Failed,
         },
     };
+    let apps_to_connect = match (result, &program) {
+        (Err(error), Ok(program))
+            if error.downcast_ref::<RoutineSessionError>()
+                == Some(&RoutineSessionError::AppNotConnected) =>
+        {
+            let mut names: Vec<String> = Vec::new();
+            for app in &program.mcp_servers {
+                if !names.contains(&app.server_name) {
+                    names.push(app.server_name.clone());
+                }
+            }
+            names
+        }
+        _ => Vec::new(),
+    };
     Some(FinishedRoutineRun {
         owner: action.owner_user().ok()?.clone(),
         routine_id: action.id?,
         routine_name: action.name.clone(),
+        parent_name,
         trigger,
         target,
         end,
         duration: Utc::now() - started_at,
+        apps_to_connect,
     })
 }
 
@@ -289,7 +373,7 @@ fn execution_record(
     let resource = handle.resource.clone();
     let end_time = Utc::now();
     ActionExecutionRecord {
-        id: None,
+        id: Some(handle.session_id),
         action_id: action.id.expect("claimed actions are persisted"),
         resource_id: resource.as_ref().map(|resource| resource.id.clone()),
         start_time: started_at,
@@ -298,7 +382,8 @@ fn execution_record(
         result: serde_json::to_value(
             ExecutionResult::new(resource, result.as_ref().err().map(ToString::to_string))
                 .with_steps(handle.steps.clone(), action.configuration_revision)
-                .with_run(handle.run.clone()),
+                .with_run(handle.run.clone())
+                .with_stopped(result.as_ref().is_err_and(|error| error.is::<RunStopped>())),
         )
         .expect("execution metadata is JSON serializable"),
         created_at: end_time,
@@ -335,6 +420,9 @@ where
         // The run outlives the request that started it; keep it on that trace.
         let span = tracing::info_span!("routine.execute", action_id = %id);
         let run = async move {
+            // Listen before claiming: a stop can name the run once its claim
+            // is stored.
+            let watch = executor.stops.watch();
             let claim = bounded(
                 deadline,
                 executor.cancellation.cancelled(),
@@ -379,8 +467,11 @@ where
                 }
             }
             let mut ready_tx = Some(ready_tx);
-            let mut handle = ExecutionHandle::default();
-            let result = bounded(deadline, executor.cancellation.cancelled(), async {
+            let mut handle = ExecutionHandle {
+                firing: Some(firing.cause()),
+                ..ExecutionHandle::for_run(token)
+            };
+            let execution = async {
                 let resource = executor.prepare(&action, &mut handle).await?;
                 if let Some(ready_tx) = ready_tx.take() {
                     let _ = ready_tx.send(Ok(InProgressExecution {
@@ -390,7 +481,12 @@ where
                     }));
                 }
                 executor.runner.run(&action, &mut handle, firing).await
-            })
+            };
+            let result = bounded(
+                deadline,
+                executor.cancellation.cancelled(),
+                stoppable(watch, token.as_uuid(), execution),
+            )
             .await;
             if let Err(error) = &result {
                 executor.cancel(&action, &handle, error).await;
@@ -399,7 +495,8 @@ where
                 RoutineRun::Scheduled { .. } => RunTrigger::Scheduled,
                 _ => RunTrigger::Manual,
             };
-            if let Some(run) = finished_run(&action, trigger, start_time, &result) {
+            let parent_name = executor.parent_name(&action).await;
+            if let Some(run) = finished_run(&action, parent_name, trigger, start_time, &result) {
                 executor.observer.run_finished(run);
             }
             let record = execution_record(&action, &handle, start_time, &result);
@@ -471,7 +568,10 @@ where
         run: &ClaimedEventRun,
         cancellation: impl Future<Output = ()> + Send,
     ) -> EventExecutionResult {
-        let mut handle = ExecutionHandle::default();
+        let mut handle = ExecutionHandle {
+            firing: Some(RoutineRun::Event(&run.run).cause()),
+            ..ExecutionHandle::for_run(run.token)
+        };
         let shutdown = async {
             tokio::select! {
                 _ = self.cancellation.cancelled() => {},
@@ -479,18 +579,26 @@ where
             }
         };
         let deadline = run.deadline.min(run.started_at + MAX_ACTION_TIME);
-        let result = bounded(deadline, shutdown, async {
+        let execution = async {
             self.prepare(&run.action, &mut handle).await?;
             self.runner
                 .run(&run.action, &mut handle, RoutineRun::Event(&run.run))
                 .await
-        })
+        };
+        let result = bounded(
+            deadline,
+            shutdown,
+            stoppable(self.stops.watch(), run.token.as_uuid(), execution),
+        )
         .await;
         if let Err(error) = &result {
             self.cancel(&run.action, &handle, error).await;
         }
         let trigger = RunTrigger::Event(run.run.pending.event.event_name());
-        if let Some(finished) = finished_run(&run.action, trigger, run.started_at, &result) {
+        let parent_name = self.parent_name(&run.action).await;
+        if let Some(finished) =
+            finished_run(&run.action, parent_name, trigger, run.started_at, &result)
+        {
             self.observer.run_finished(finished);
         }
         let record = execution_record(&run.action, &handle, run.started_at, &result);
@@ -504,7 +612,11 @@ where
         EventExecutionResult {
             outcome: match &result {
                 Ok(()) => EventRunOutcome::Succeeded,
-                Err(error) if error.is::<ExecutionCancelled>() => EventRunOutcome::Interrupted,
+                // A stop ends the event's run for good, as an interruption
+                // does; replicas built before stops read the same outcome.
+                Err(error) if error.is::<ExecutionCancelled>() || error.is::<RunStopped>() => {
+                    EventRunOutcome::Interrupted
+                }
                 Err(_) => EventRunOutcome::Failed,
             },
             record: Some(record),

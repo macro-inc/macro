@@ -116,6 +116,25 @@ export type AgentRequestId =
   /**  A string id. */
   | string;
 
+export type AgentSessionRef = {
+  id: string;
+};
+
+/**  One item of macro.agentSessions.updates(); its other fields are ignored. */
+export type AgentUpdateItem = {
+  session: AgentSessionRef;
+  sessionName: string;
+  harness: string;
+  kind: AgentUpdateKind;
+  since: string;
+};
+
+export type AgentUpdateKind =
+  | 'permission'
+  | 'elicitation'
+  | 'tool_approval'
+  | 'stalled';
+
 /**  How a container aligns its children across its axis. */
 export type Align = 'start' | 'center' | 'end' | 'stretch';
 
@@ -263,7 +282,7 @@ export type CardItem = {
   /**
    *  The item's id exactly as a tool returned it: a document id (documents
    *  and spreadsheets), an email thread id, a calendar eventId, or a
-   *  project, channel, routine, form or initiative id.
+   *  database, project, channel, routine, form or initiative id.
    */
   id: string;
 };
@@ -271,6 +290,7 @@ export type CardItem = {
 /**  The kinds of workspace item a card shows. */
 export type CardItemType =
   | 'document'
+  | 'database'
   | 'email_thread'
   | 'calendar_event'
   | 'project'
@@ -278,6 +298,17 @@ export type CardItemType =
   | 'routine'
   | 'form'
   | 'initiative';
+
+export type ChartKind = 'bar' | 'line';
+
+export type ChartSeries = {
+  name: string;
+  /**
+   *  One number per label, in the labels' order, rounded to the digits a
+   *  reader needs.
+   */
+  values: (number | null)[];
+};
 
 /**  A session control operation shown in the conversation timeline. */
 export type Control =
@@ -345,7 +376,12 @@ export type DecisionOutcome =
   /**  All selected items were dismissed. */
   | 'dismissed'
   /**  The batch contains mixed or unconfirmed results. */
-  | 'partial';
+  | 'partial'
+  /**
+   *  Every approved action was refused before it started (an import whose
+   *  plan was no longer ready); the review is open again, unchanged.
+   */
+  | 'refused';
 
 /**  Surface of a review decision. */
 export type DecisionVia =
@@ -1016,9 +1052,10 @@ export type FoldedMessage_Deserialize = {
    */
   phase: TurnPhase | null;
   /**
-   *  When a user's prompt was posted, RFC 3339. Absent on agent and control
-   *  messages, until the log confirms a prompt, and on history a runtime
-   *  replayed on load.
+   *  When the message was sent, RFC 3339: a prompt when the log confirms it,
+   *  an agent reply when its turn ends. Absent on control messages, on a
+   *  reply still running, until the log confirms a prompt, and on history a
+   *  runtime replayed on load.
    */
   postedAt: string | null;
 };
@@ -1064,9 +1101,10 @@ export type FoldedMessage_Serialize = {
    */
   phase: TurnPhase | null;
   /**
-   *  When a user's prompt was posted, RFC 3339. Absent on agent and control
-   *  messages, until the log confirms a prompt, and on history a runtime
-   *  replayed on load.
+   *  When the message was sent, RFC 3339: a prompt when the log confirms it,
+   *  an agent reply when its turn ends. Absent on control messages, on a
+   *  reply still running, until the log confirms a prompt, and on history a
+   *  runtime replayed on load.
    */
   postedAt: string | null;
 };
@@ -1240,12 +1278,19 @@ export type ImportSettlement =
 
 /**  The final report of an approved workspace import, with no page content. */
 export type ImportSettlement_Deserialize = {
+  /**  Fidelity losses and source snapshot labels retained by the import. */
+  warnings?: string[];
   /**  The workspace the import read. */
   source?: ImportWorkspace;
   /**  How the write ended. */
   outcome: ImportOutcome;
-  /**  Why it failed, or what went wrong in a completed write. */
+  /**
+   *  Why it failed, written from `error_kind`, or what went wrong in a
+   *  completed write. Never the importer's raw error.
+   */
   error: string | null;
+  /**  Why it failed, when it did and the kind was recorded. */
+  errorKind?: RunErrorKind | null;
   /**  Objects written into Macro. */
   imported: number;
   /**
@@ -1257,8 +1302,10 @@ export type ImportSettlement_Deserialize = {
   documents: number;
   /**  Planned databases. */
   databases: number;
-  /**  Rows those databases hold. */
+  /**  Rows written, including rows from database copies that stopped. */
   databaseRows: number;
+  /**  The subset of rows from unfinished database copies. */
+  partialDatabaseRows?: number;
   /**  Planned task lists; issues that become tasks for Linear and Jira. */
   taskLists: number;
   /**  Tasks those task lists or issues become. */
@@ -1277,18 +1324,29 @@ export type ImportSettlement_Deserialize = {
   rootFolderId: string | null;
   /**  Objects that could not be imported, at most [`MAX_IMPORT_ITEMS`]. */
   failures: ImportItem_Deserialize[];
+  /**  Exact number of failed objects. Absent on settlements from older writers. */
+  failureCount?: number | null;
+  /**  At least one list was shortened for the settlement. */
+  detailsTruncated?: boolean;
   /**  Objects left for the owner to handle by hand, at most [`MAX_IMPORT_ITEMS`]. */
   handItems: ImportItem_Deserialize[];
 };
 
 /**  The final report of an approved workspace import, with no page content. */
 export type ImportSettlement_Serialize = {
+  /**  Fidelity losses and source snapshot labels retained by the import. */
+  warnings?: string[];
   /**  The workspace the import read. */
   source: ImportWorkspace;
   /**  How the write ended. */
   outcome: ImportOutcome;
-  /**  Why it failed, or what went wrong in a completed write. */
+  /**
+   *  Why it failed, written from `error_kind`, or what went wrong in a
+   *  completed write. Never the importer's raw error.
+   */
   error?: string | null;
+  /**  Why it failed, when it did and the kind was recorded. */
+  errorKind?: RunErrorKind | null;
   /**  Objects written into Macro. */
   imported: number;
   /**
@@ -1300,8 +1358,10 @@ export type ImportSettlement_Serialize = {
   documents: number;
   /**  Planned databases. */
   databases: number;
-  /**  Rows those databases hold. */
+  /**  Rows written, including rows from database copies that stopped. */
   databaseRows: number;
+  /**  The subset of rows from unfinished database copies. */
+  partialDatabaseRows: number;
   /**  Planned task lists; issues that become tasks for Linear and Jira. */
   taskLists: number;
   /**  Tasks those task lists or issues become. */
@@ -1320,6 +1380,10 @@ export type ImportSettlement_Serialize = {
   rootFolderId?: string | null;
   /**  Objects that could not be imported, at most [`MAX_IMPORT_ITEMS`]. */
   failures: ImportItem_Serialize[];
+  /**  Exact number of failed objects. Absent on settlements from older writers. */
+  failureCount?: number | null;
+  /**  At least one list was shortened for the settlement. */
+  detailsTruncated: boolean;
   /**  Objects left for the owner to handle by hand, at most [`MAX_IMPORT_ITEMS`]. */
   handItems: ImportItem_Serialize[];
 };
@@ -1334,7 +1398,9 @@ export type ImportWorkspace =
   /**  Linear projects and issues. */
   | 'linear'
   /**  Jira projects, epics and issues. */
-  | 'jira';
+  | 'jira'
+  /**  HubSpot deal pipelines, companies, contacts and deals. */
+  | 'hubspot';
 
 /**  Review item state, shared with notification consumers. */
 export type ItemStatus =
@@ -1359,14 +1425,20 @@ export type ListSource = ListSource_Serialize | ListSource_Deserialize;
 export type ListSource_Deserialize =
   /**  The items a filter matches, fetched by the list itself. */
   | ({ kind: 'query'; query: Query_Deserialize } & { entities?: never })
-  /**  A fixed set of items. */
+  /**
+   *  A fixed set of items. Each one shows, even one the list's query
+   *  cannot return; a kind no card loads shows as an unavailable row.
+   */
   | ({ kind: 'items'; entities: EntityRef[] } & { query?: never });
 
 /**  Where a list's items come from. */
 export type ListSource_Serialize =
   /**  The items a filter matches, fetched by the list itself. */
   | ({ kind: 'query'; query: Query_Serialize } & { entities?: never })
-  /**  A fixed set of items. */
+  /**
+   *  A fixed set of items. Each one shows, even one the list's query
+   *  cannot return; a kind no card loads shows as an unavailable row.
+   */
   | ({ kind: 'items'; entities: EntityRef[] } & { query?: never });
 
 /**  A unit of renderable content. */
@@ -2554,6 +2626,42 @@ export type ReviewUpdatedNotification = {
   /**  Its saved revision after the change. */
   revision: number;
 };
+
+/**
+ *  Why a run failed, as a closed set readers branch on instead of the error
+ *  text. Stored in `import_run.error_kind`; `None` on runs that failed
+ *  before it was recorded.
+ */
+export type RunErrorKind =
+  /**
+   *  The source said an object was missing or not shared with the
+   *  connection.
+   */
+  | 'not_found'
+  /**  The connection may not read what the import asked for. */
+  | 'forbidden'
+  /**  The source refused the connection itself: revoked or expired. */
+  | 'access_lost'
+  /**  The connection's proxy could not use the account at all. */
+  | 'connection_unavailable'
+  /**  The source is not connected, or the connection is turned off. */
+  | 'not_connected'
+  /**  The source kept rate limiting the import. */
+  | 'rate_limited'
+  /**  The source could not be reached or answered with an error. */
+  | 'unreachable'
+  /**  The AI work planning needs was refused (usage or billing). */
+  | 'usage_refused'
+  /**
+   *  The run stopped before it finished (its process went away too
+   *  often); starting it again picks up what is left.
+   */
+  | 'interrupted'
+  /**
+   *  Anything else, on Macro's side. A kind this build does not know (a
+   *  newer writer's) reads as this one.
+   */
+  | 'internal';
 
 /**  A run of a reply's parts that reads as one unit. */
 export type Segment = Segment_Serialize | Segment_Deserialize;
@@ -4046,16 +4154,22 @@ export type Widget_Deserialize =
    */
   | ({ type: 'md'; markdown: string } & {
       align?: never;
+      botId?: never;
       channelId?: never;
       children?: never;
       direction?: never;
       events?: never;
+      expiresAt?: never;
       gap?: never;
       groupBy?: never;
       items?: never;
       justify?: never;
+      kind?: never;
+      label?: never;
+      labels?: never;
       limit?: never;
       messageId?: never;
+      series?: never;
       source?: never;
       tags?: never;
       title?: never;
@@ -4068,16 +4182,22 @@ export type Widget_Deserialize =
       events: TimelineEvent_Deserialize[];
     } & {
       align?: never;
+      botId?: never;
       channelId?: never;
       children?: never;
       direction?: never;
+      expiresAt?: never;
       gap?: never;
       groupBy?: never;
       items?: never;
       justify?: never;
+      kind?: never;
+      label?: never;
+      labels?: never;
       limit?: never;
       markdown?: never;
       messageId?: never;
+      series?: never;
       source?: never;
       tags?: never;
       wrap?: never;
@@ -4096,15 +4216,21 @@ export type Widget_Deserialize =
       limit?: number;
     } & {
       align?: never;
+      botId?: never;
       channelId?: never;
       children?: never;
       direction?: never;
       events?: never;
+      expiresAt?: never;
       gap?: never;
       items?: never;
       justify?: never;
+      kind?: never;
+      label?: never;
+      labels?: never;
       markdown?: never;
       messageId?: never;
+      series?: never;
       tags?: never;
       wrap?: never;
     })
@@ -4117,15 +4243,21 @@ export type Widget_Deserialize =
       messageId: string;
     } & {
       align?: never;
+      botId?: never;
       children?: never;
       direction?: never;
       events?: never;
+      expiresAt?: never;
       gap?: never;
       groupBy?: never;
       items?: never;
       justify?: never;
+      kind?: never;
+      label?: never;
+      labels?: never;
       limit?: never;
       markdown?: never;
+      series?: never;
       source?: never;
       tags?: never;
       title?: never;
@@ -4138,39 +4270,51 @@ export type Widget_Deserialize =
    */
   | ({ type: 'events'; title?: string; events: AgendaEvent_Deserialize[] } & {
       align?: never;
+      botId?: never;
       channelId?: never;
       children?: never;
       direction?: never;
+      expiresAt?: never;
       gap?: never;
       groupBy?: never;
       items?: never;
       justify?: never;
+      kind?: never;
+      label?: never;
+      labels?: never;
       limit?: never;
       markdown?: never;
       messageId?: never;
+      series?: never;
       source?: never;
       tags?: never;
       wrap?: never;
     })
   /**
    *  Rich cards for the one to four specific items the answer is about: a
-   *  document or spreadsheet, an email thread, a calendar event, a project,
-   *  a channel, a routine, a form or an initiative. Each card opens its
+   *  document or spreadsheet, a database, an email thread, a calendar event,
+   *  a project, a channel, a routine, a form or an initiative. Each card opens its
    *  item, and a routine's card can pause it or run it now. Use a list
    *  widget for longer sets.
    */
   | ({ type: 'cards'; title?: string; items: CardItem[] } & {
       align?: never;
+      botId?: never;
       channelId?: never;
       children?: never;
       direction?: never;
       events?: never;
+      expiresAt?: never;
       gap?: never;
       groupBy?: never;
       justify?: never;
+      kind?: never;
+      label?: never;
+      labels?: never;
       limit?: never;
       markdown?: never;
       messageId?: never;
+      series?: never;
       source?: never;
       tags?: never;
       wrap?: never;
@@ -4183,6 +4327,70 @@ export type Widget_Deserialize =
    */
   | ({ type: 'tags'; title?: string; tags: TagNode_Deserialize[] } & {
       align?: never;
+      botId?: never;
+      channelId?: never;
+      children?: never;
+      direction?: never;
+      events?: never;
+      expiresAt?: never;
+      gap?: never;
+      groupBy?: never;
+      items?: never;
+      justify?: never;
+      kind?: never;
+      label?: never;
+      labels?: never;
+      limit?: never;
+      markdown?: never;
+      messageId?: never;
+      series?: never;
+      source?: never;
+      wrap?: never;
+    })
+  /**
+   *  Live cards on which the user answers coding agents' waiting
+   *  permission requests and questions, and sees stalled sessions. Pass the
+   *  items macro.agentSessions.updates() returned, unchanged, whenever it
+   *  returns any: these cards are the only place the user can answer them.
+   */
+  | ({ type: 'agentUpdates'; items: AgentUpdateItem[] } & {
+      align?: never;
+      botId?: never;
+      channelId?: never;
+      children?: never;
+      direction?: never;
+      events?: never;
+      expiresAt?: never;
+      gap?: never;
+      groupBy?: never;
+      justify?: never;
+      kind?: never;
+      label?: never;
+      labels?: never;
+      limit?: never;
+      markdown?: never;
+      messageId?: never;
+      series?: never;
+      source?: never;
+      tags?: never;
+      title?: never;
+      wrap?: never;
+    })
+  /**
+   *  A card on which the user mints a new token for a bot they manage and
+   *  sees its secret, which never reaches you. Present it whenever the user
+   *  asks for a bot token or credential.
+   */
+  | ({
+      type: 'botCredential';
+      /**  The bot's id. */
+      botId: string;
+      /**  Where the token will be used, such as "github-webhook". */
+      label?: string;
+      /**  RFC 3339 expiry; omit for a token that does not expire. */
+      expiresAt?: string;
+    } & {
+      align?: never;
       channelId?: never;
       children?: never;
       direction?: never;
@@ -4191,10 +4399,57 @@ export type Widget_Deserialize =
       groupBy?: never;
       items?: never;
       justify?: never;
+      kind?: never;
+      labels?: never;
+      limit?: never;
+      markdown?: never;
+      messageId?: never;
+      series?: never;
+      source?: never;
+      tags?: never;
+      title?: never;
+      wrap?: never;
+    })
+  /**
+   *  A bar or line chart of numbers you worked out, such as a count per day
+   *  or a total per person, drawn in the conversation: each series gives
+   *  one value per label. Chart a Macro database's rows with a saved query
+   *  instead, which stays live.
+   */
+  | ({
+      type: 'chart';
+      /**
+       *  "bar" compares amounts, a few dozen at most; "line" shows a trend
+       *  over time and suits a longer series.
+       */
+      kind: ChartKind;
+      title: string;
+      /**
+       *  The points along the axis in order, one per value: calendar days as
+       *  ISO dates ("2026-11-20") read as dates in calendar order, on a time
+       *  axis for a line; any other text is one category each.
+       */
+      labels: string[];
+      /**  Each series is one set of bars or one line; several get a legend. */
+      series: ChartSeries[];
+    } & {
+      align?: never;
+      botId?: never;
+      channelId?: never;
+      children?: never;
+      direction?: never;
+      events?: never;
+      expiresAt?: never;
+      gap?: never;
+      groupBy?: never;
+      items?: never;
+      justify?: never;
+      label?: never;
       limit?: never;
       markdown?: never;
       messageId?: never;
       source?: never;
+      tags?: never;
       wrap?: never;
     })
   /**  A nestable flex container of widgets. */
@@ -4209,13 +4464,19 @@ export type Widget_Deserialize =
       title?: string;
       children: Widget_Deserialize[];
     } & {
+      botId?: never;
       channelId?: never;
       events?: never;
+      expiresAt?: never;
       groupBy?: never;
       items?: never;
+      kind?: never;
+      label?: never;
+      labels?: never;
       limit?: never;
       markdown?: never;
       messageId?: never;
+      series?: never;
       source?: never;
       tags?: never;
     });
@@ -4231,16 +4492,22 @@ export type Widget_Serialize =
    */
   | ({ type: 'md'; markdown: string } & {
       align?: never;
+      botId?: never;
       channelId?: never;
       children?: never;
       direction?: never;
       events?: never;
+      expiresAt?: never;
       gap?: never;
       groupBy?: never;
       items?: never;
       justify?: never;
+      kind?: never;
+      label?: never;
+      labels?: never;
       limit?: never;
       messageId?: never;
+      series?: never;
       source?: never;
       tags?: never;
       title?: never;
@@ -4249,16 +4516,22 @@ export type Widget_Serialize =
   /**  A chronological sequence of events. Great for "what happened" answers. */
   | ({ type: 'timeline'; title?: string; events: TimelineEvent_Serialize[] } & {
       align?: never;
+      botId?: never;
       channelId?: never;
       children?: never;
       direction?: never;
+      expiresAt?: never;
       gap?: never;
       groupBy?: never;
       items?: never;
       justify?: never;
+      kind?: never;
+      label?: never;
+      labels?: never;
       limit?: never;
       markdown?: never;
       messageId?: never;
+      series?: never;
       source?: never;
       tags?: never;
       wrap?: never;
@@ -4277,15 +4550,21 @@ export type Widget_Serialize =
       limit?: number;
     } & {
       align?: never;
+      botId?: never;
       channelId?: never;
       children?: never;
       direction?: never;
       events?: never;
+      expiresAt?: never;
       gap?: never;
       items?: never;
       justify?: never;
+      kind?: never;
+      label?: never;
+      labels?: never;
       markdown?: never;
       messageId?: never;
+      series?: never;
       tags?: never;
       wrap?: never;
     })
@@ -4298,15 +4577,21 @@ export type Widget_Serialize =
       messageId: string;
     } & {
       align?: never;
+      botId?: never;
       children?: never;
       direction?: never;
       events?: never;
+      expiresAt?: never;
       gap?: never;
       groupBy?: never;
       items?: never;
       justify?: never;
+      kind?: never;
+      label?: never;
+      labels?: never;
       limit?: never;
       markdown?: never;
+      series?: never;
       source?: never;
       tags?: never;
       title?: never;
@@ -4319,39 +4604,51 @@ export type Widget_Serialize =
    */
   | ({ type: 'events'; title?: string; events: AgendaEvent_Serialize[] } & {
       align?: never;
+      botId?: never;
       channelId?: never;
       children?: never;
       direction?: never;
+      expiresAt?: never;
       gap?: never;
       groupBy?: never;
       items?: never;
       justify?: never;
+      kind?: never;
+      label?: never;
+      labels?: never;
       limit?: never;
       markdown?: never;
       messageId?: never;
+      series?: never;
       source?: never;
       tags?: never;
       wrap?: never;
     })
   /**
    *  Rich cards for the one to four specific items the answer is about: a
-   *  document or spreadsheet, an email thread, a calendar event, a project,
-   *  a channel, a routine, a form or an initiative. Each card opens its
+   *  document or spreadsheet, a database, an email thread, a calendar event,
+   *  a project, a channel, a routine, a form or an initiative. Each card opens its
    *  item, and a routine's card can pause it or run it now. Use a list
    *  widget for longer sets.
    */
   | ({ type: 'cards'; title?: string; items: CardItem[] } & {
       align?: never;
+      botId?: never;
       channelId?: never;
       children?: never;
       direction?: never;
       events?: never;
+      expiresAt?: never;
       gap?: never;
       groupBy?: never;
       justify?: never;
+      kind?: never;
+      label?: never;
+      labels?: never;
       limit?: never;
       markdown?: never;
       messageId?: never;
+      series?: never;
       source?: never;
       tags?: never;
       wrap?: never;
@@ -4364,6 +4661,70 @@ export type Widget_Serialize =
    */
   | ({ type: 'tags'; title?: string; tags: TagNode_Serialize[] } & {
       align?: never;
+      botId?: never;
+      channelId?: never;
+      children?: never;
+      direction?: never;
+      events?: never;
+      expiresAt?: never;
+      gap?: never;
+      groupBy?: never;
+      items?: never;
+      justify?: never;
+      kind?: never;
+      label?: never;
+      labels?: never;
+      limit?: never;
+      markdown?: never;
+      messageId?: never;
+      series?: never;
+      source?: never;
+      wrap?: never;
+    })
+  /**
+   *  Live cards on which the user answers coding agents' waiting
+   *  permission requests and questions, and sees stalled sessions. Pass the
+   *  items macro.agentSessions.updates() returned, unchanged, whenever it
+   *  returns any: these cards are the only place the user can answer them.
+   */
+  | ({ type: 'agentUpdates'; items: AgentUpdateItem[] } & {
+      align?: never;
+      botId?: never;
+      channelId?: never;
+      children?: never;
+      direction?: never;
+      events?: never;
+      expiresAt?: never;
+      gap?: never;
+      groupBy?: never;
+      justify?: never;
+      kind?: never;
+      label?: never;
+      labels?: never;
+      limit?: never;
+      markdown?: never;
+      messageId?: never;
+      series?: never;
+      source?: never;
+      tags?: never;
+      title?: never;
+      wrap?: never;
+    })
+  /**
+   *  A card on which the user mints a new token for a bot they manage and
+   *  sees its secret, which never reaches you. Present it whenever the user
+   *  asks for a bot token or credential.
+   */
+  | ({
+      type: 'botCredential';
+      /**  The bot's id. */
+      botId: string;
+      /**  Where the token will be used, such as "github-webhook". */
+      label?: string;
+      /**  RFC 3339 expiry; omit for a token that does not expire. */
+      expiresAt?: string;
+    } & {
+      align?: never;
       channelId?: never;
       children?: never;
       direction?: never;
@@ -4372,10 +4733,57 @@ export type Widget_Serialize =
       groupBy?: never;
       items?: never;
       justify?: never;
+      kind?: never;
+      labels?: never;
+      limit?: never;
+      markdown?: never;
+      messageId?: never;
+      series?: never;
+      source?: never;
+      tags?: never;
+      title?: never;
+      wrap?: never;
+    })
+  /**
+   *  A bar or line chart of numbers you worked out, such as a count per day
+   *  or a total per person, drawn in the conversation: each series gives
+   *  one value per label. Chart a Macro database's rows with a saved query
+   *  instead, which stays live.
+   */
+  | ({
+      type: 'chart';
+      /**
+       *  "bar" compares amounts, a few dozen at most; "line" shows a trend
+       *  over time and suits a longer series.
+       */
+      kind: ChartKind;
+      title: string;
+      /**
+       *  The points along the axis in order, one per value: calendar days as
+       *  ISO dates ("2026-11-20") read as dates in calendar order, on a time
+       *  axis for a line; any other text is one category each.
+       */
+      labels: string[];
+      /**  Each series is one set of bars or one line; several get a legend. */
+      series: ChartSeries[];
+    } & {
+      align?: never;
+      botId?: never;
+      channelId?: never;
+      children?: never;
+      direction?: never;
+      events?: never;
+      expiresAt?: never;
+      gap?: never;
+      groupBy?: never;
+      items?: never;
+      justify?: never;
+      label?: never;
       limit?: never;
       markdown?: never;
       messageId?: never;
       source?: never;
+      tags?: never;
       wrap?: never;
     })
   /**  A nestable flex container of widgets. */
@@ -4390,13 +4798,19 @@ export type Widget_Serialize =
       title?: string;
       children: Widget_Serialize[];
     } & {
+      botId?: never;
       channelId?: never;
       events?: never;
+      expiresAt?: never;
       groupBy?: never;
       items?: never;
+      kind?: never;
+      label?: never;
+      labels?: never;
       limit?: never;
       markdown?: never;
       messageId?: never;
+      series?: never;
       source?: never;
       tags?: never;
     });

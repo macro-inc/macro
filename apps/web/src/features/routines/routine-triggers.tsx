@@ -1,5 +1,8 @@
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
-import { enableRoutineConditions } from '@core/constant/featureFlags';
+import {
+  enableEmailLabeledTrigger,
+  enableEventRoutines,
+} from '@core/constant/featureFlags';
 import { Show, Suspense } from 'solid-js';
 import { RoutineEventCondition } from './components/routine-event-condition';
 import { RoutineGithubConnect } from './components/routine-github-connect';
@@ -9,12 +12,21 @@ import { RoutineTriggers as TriggerList } from './components/routine-triggers';
 import {
   type EventTriggerDraft,
   eventScopeKind,
+  type RoutineEventName,
   type RoutineTriggerDraft,
   taskTriggerProperty,
   withPropertyValues,
 } from './core/routine-triggers';
 import { createGithubConnection } from './queries/github-link';
 import { createGithubRepositoryOptions } from './queries/github-repositories';
+import {
+  RoutineEmailLabels,
+  RoutineEmailLabelsLabel,
+} from './routine-email-labels';
+import {
+  RoutineInboxesLabel,
+  RoutineInboxPicker,
+} from './routine-event-inboxes';
 import {
   RoutineEventPropertyValues,
   RoutineEventValueLabel,
@@ -40,12 +52,16 @@ function RepositoryScopeLabel(props: { trigger: EventTriggerDraft }) {
   return <span title={label()}>{label()}</span>;
 }
 
+const NONE_HIDDEN: RoutineEventName[] = [];
+const EMAIL_LABELS_HIDDEN: RoutineEventName[] = ['email.labeled'];
+
 export function RoutineTriggers(props: {
   triggers: RoutineTriggerDraft[];
   onChange: (triggers: RoutineTriggerDraft[]) => void;
   layout?: 'rows' | 'add' | 'inline';
 }) {
-  const conditions = useFeatureFlag(enableRoutineConditions);
+  const eventRoutines = useFeatureFlag(enableEventRoutines);
+  const emailLabels = useFeatureFlag(enableEmailLabeledTrigger);
   const github = createGithubConnection();
   const repositories = createGithubRepositoryOptions(
     () =>
@@ -62,104 +78,137 @@ export function RoutineTriggers(props: {
       onConnect={() => github().connect()}
     />
   );
+  // A GitHub trigger saved without a linked account never runs; say so
+  // where the routine is reviewed, not only inside the trigger's panel.
+  const needsGithub = () =>
+    github().linked === false &&
+    props.triggers.some(
+      (trigger) => trigger.kind === 'event' && trigger.events.includes('github')
+    );
   return (
-    <TriggerList
-      triggers={props.triggers}
-      onChange={props.onChange}
-      layout={props.layout === 'add' ? 'add' : 'rows'}
-      renderEventGroup={(group, options) => (
-        <Show
-          when={group !== 'GitHub' || github().linked !== false}
-          fallback={connect(
-            'Connect your GitHub account to run this routine on GitHub events.'
-          )}
-        >
-          {options()}
-        </Show>
-      )}
-      renderEventCondition={
-        conditions().enabled
-          ? (trigger, onChange) => (
-              <RoutineEventCondition trigger={trigger()} onChange={onChange} />
-            )
-          : undefined
-      }
-      renderEventSettings={(trigger, onChange) => (
-        <>
-          <Show when={taskTriggerProperty(trigger())}>
-            {(property) => (
-              <RoutineEventPropertyValues
-                property={property()}
-                values={trigger().property?.values ?? []}
-                onChange={(values) =>
-                  onChange({
-                    property: withPropertyValues(
-                      trigger(),
-                      property().definitionId,
-                      values
-                    ).property,
-                  })
+    <>
+      <Show when={needsGithub()}>
+        {connect(
+          'Connect your GitHub account so this routine can run on GitHub events.'
+        )}
+      </Show>
+      <TriggerList
+        triggers={props.triggers}
+        onChange={props.onChange}
+        layout={props.layout === 'add' ? 'add' : 'rows'}
+        offerEvents={eventRoutines().enabled}
+        hiddenEvents={emailLabels().enabled ? NONE_HIDDEN : EMAIL_LABELS_HIDDEN}
+        renderEventGroup={(group, options) => (
+          <Show
+            when={group !== 'GitHub' || github().linked !== false}
+            fallback={connect(
+              'Connect your GitHub account to run this routine on GitHub events.'
+            )}
+          >
+            {options()}
+          </Show>
+        )}
+        renderEventCondition={(trigger, onChange) => (
+          <RoutineEventCondition trigger={trigger()} onChange={onChange} />
+        )}
+        renderInboxPicker={(inboxes, onChange) => (
+          <RoutineInboxPicker inboxes={inboxes} onChange={onChange} />
+        )}
+        renderInboxesLabel={(inboxes) => (
+          <RoutineInboxesLabel inboxes={inboxes} />
+        )}
+        renderEventSettings={(trigger, onChange) => (
+          <>
+            <Show when={trigger().events.includes('email.labeled')}>
+              <RoutineEmailLabels
+                labels={trigger().labels ?? []}
+                onChange={(labels) =>
+                  onChange({ labels: labels.length ? labels : undefined })
                 }
               />
-            )}
-          </Show>
-          <Show when={trigger().github}>
-            {(selector) => (
-              <Show
-                when={github().linked !== false}
-                fallback={connect(
-                  'GitHub isn’t connected, so this trigger can’t run. Connect it to turn the routine on.'
-                )}
-              >
-                <RoutineGithubSettings
-                  selector={selector()}
-                  repositories={repositories()}
-                  onChange={(github) => onChange({ github })}
+            </Show>
+            <Show when={taskTriggerProperty(trigger())}>
+              {(property) => (
+                <RoutineEventPropertyValues
+                  property={property()}
+                  values={trigger().property?.values ?? []}
+                  onChange={(values) =>
+                    onChange({
+                      property: withPropertyValues(
+                        trigger(),
+                        property().definitionId,
+                        values
+                      ).property,
+                    })
+                  }
                 />
-                <RoutinePayloadTests
-                  tests={trigger().match ?? []}
-                  onChange={(match) => onChange({ match })}
-                />
-              </Show>
-            )}
-          </Show>
-        </>
-      )}
-      renderEventLabel={(trigger) => (
-        <Show
-          when={entityKind(trigger())}
-          fallback={<RepositoryScopeLabel trigger={trigger()} />}
-        >
-          {(kind) => (
-            <Suspense fallback={<span>Selected items</span>}>
-              <Show when={taskTriggerProperty(trigger())}>
-                {(property) => (
-                  <RoutineEventValueLabel
-                    property={property()}
-                    values={trigger().property?.values ?? []}
+              )}
+            </Show>
+            <Show when={trigger().github}>
+              {(selector) => (
+                <Show
+                  when={github().linked !== false}
+                  fallback={connect(
+                    'GitHub isn’t connected, so this trigger can’t run. Connect it to turn the routine on.'
+                  )}
+                >
+                  <RoutineGithubSettings
+                    selector={selector()}
+                    repositories={repositories()}
+                    onChange={(github) => onChange({ github })}
                   />
-                )}
-              </Show>
-              <RoutineEventScopeLabel
+                  <RoutinePayloadTests
+                    tests={trigger().match ?? []}
+                    onChange={(match) => onChange({ match })}
+                  />
+                </Show>
+              )}
+            </Show>
+          </>
+        )}
+        renderEventLabel={(trigger) => (
+          <Show
+            when={!trigger().events.includes('email.labeled')}
+            fallback={
+              <RoutineEmailLabelsLabel labels={trigger().labels ?? []} />
+            }
+          >
+            <Show
+              when={entityKind(trigger())}
+              fallback={<RepositoryScopeLabel trigger={trigger()} />}
+            >
+              {(kind) => (
+                <Suspense fallback={<span>Selected items</span>}>
+                  <Show when={taskTriggerProperty(trigger())}>
+                    {(property) => (
+                      <RoutineEventValueLabel
+                        property={property()}
+                        values={trigger().property?.values ?? []}
+                      />
+                    )}
+                  </Show>
+                  <RoutineEventScopeLabel
+                    kind={kind()}
+                    ids={trigger().ids}
+                    events={trigger().events}
+                  />
+                </Suspense>
+              )}
+            </Show>
+          </Show>
+        )}
+        renderEventScope={(trigger, onChange) => (
+          <Show when={entityKind(trigger())}>
+            {(kind) => (
+              <RoutineEventScope
                 kind={kind()}
                 ids={trigger().ids}
-                events={trigger().events}
+                onChange={onChange}
               />
-            </Suspense>
-          )}
-        </Show>
-      )}
-      renderEventScope={(trigger, onChange) => (
-        <Show when={entityKind(trigger())}>
-          {(kind) => (
-            <RoutineEventScope
-              kind={kind()}
-              ids={trigger().ids}
-              onChange={onChange}
-            />
-          )}
-        </Show>
-      )}
-    />
+            )}
+          </Show>
+        )}
+      />
+    </>
   );
 }

@@ -98,6 +98,10 @@ pub enum RoutineTrigger {
         /// usually omit it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         ids: Option<Vec<Uuid>>,
+        /// Only for `email.labeled`, alone in its trigger: label ids from
+        /// ListLabels, one of which the thread must gain. Omit for any label.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        labels: Option<Vec<Uuid>>,
         /// Optional yes/no question the triggering content must answer with
         /// yes, e.g. "Is this email from a customer?". Runs where the answer
         /// is no are skipped before any step runs.
@@ -112,6 +116,11 @@ pub enum RoutineEvent {
     /// New mail arrives in the owner's inbox (not spam, trash, drafts or imports).
     #[serde(rename = "email.message_received")]
     EmailMessageReceived,
+    /// A thread in the owner's inbox gains a Gmail label or Outlook category
+    /// someone made, as mail arrives with it or later. Labels a routine or an
+    /// agent adds never trigger it.
+    #[serde(rename = "email.labeled")]
+    EmailLabeled,
     /// A task the owner can access is created.
     #[serde(rename = "task.created")]
     TaskCreated,
@@ -170,6 +179,15 @@ pub struct RoutineConfiguration {
     /// current apps; a list replaces them, and an empty list removes them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub required_apps: Option<Vec<RoutineApp>>,
+    /// Dangerous: true makes its code steps post, comment and email as the
+    /// user, with no agent badge, as if the user wrote them. Set it only
+    /// when the user explicitly asks for the routine to act, send or post as
+    /// them; never infer it. By default, and when false, code steps' writes
+    /// are attributed to Macro's agent acting for the user. Ask AI steps are
+    /// always attributed to their agent. On update, omit it to keep the
+    /// routine's current setting.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dangerously_operate_as_user: Option<bool>,
 }
 /// A Pipedream app a routine requires.
 #[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
@@ -272,6 +290,7 @@ impl RoutineConfiguration {
                     })
                     .collect(),
             ),
+            dangerously_operate_as_user: program.dangerously_operate_as_user.then_some(true),
         })
     }
 
@@ -286,7 +305,10 @@ impl RoutineConfiguration {
             .flatten()
             .map(|app| serde_json::json!({ "app_slug": app.app_slug, "server_name": app.name }))
             .collect();
-        let program = serde_json::json!({ "steps": self.steps, "mcp_servers": apps });
+        let mut program = serde_json::json!({ "steps": self.steps, "mcp_servers": apps });
+        if self.dangerously_operate_as_user == Some(true) {
+            program["dangerously_operate_as_user"] = true.into();
+        }
         RoutineProgram::from_task(&program)
             .map_err(|error| anyhow::anyhow!("Invalid steps: {error}."))?
             .validate()
@@ -296,6 +318,7 @@ impl RoutineConfiguration {
 
     /// The scheduler's task, replacing `saved` when updating. Apps are always
     /// stated: the listed ones, or the saved ones when the caller omitted them.
+    /// Operating as the user is kept from `saved` when the caller omitted it.
     /// A lone agent step is stored as the single agent task routines had
     /// before steps, as the app does, so every scheduler version can run it;
     /// a saved program stays a program.
@@ -327,7 +350,18 @@ impl RoutineConfiguration {
             }
             return task;
         }
-        serde_json::json!({ "steps": self.steps, "mcp_servers": mcp_servers })
+        let mut task = serde_json::json!({ "steps": self.steps, "mcp_servers": mcp_servers });
+        let operate_as_user = match self.dangerously_operate_as_user {
+            Some(operate_as_user) => operate_as_user,
+            None => saved
+                .and_then(|task| task.get("dangerously_operate_as_user"))
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+        };
+        if operate_as_user {
+            task["dangerously_operate_as_user"] = true.into();
+        }
+        task
     }
 
     /// The scheduler's trigger: schedules as they are, activity filters combined.
@@ -356,6 +390,7 @@ impl RoutineConfiguration {
                 RoutineTrigger::Event {
                     events,
                     ids,
+                    labels,
                     condition,
                 } => {
                     ensure!(
@@ -365,6 +400,9 @@ impl RoutineConfiguration {
                     let mut filter = serde_json::json!({ "events": events });
                     if let Some(ids) = ids {
                         filter["ids"] = serde_json::json!(ids);
+                    }
+                    if let Some(labels) = labels {
+                        filter["labels"] = serde_json::json!(labels);
                     }
                     if let Some(condition) = condition.as_deref().map(str::trim)
                         && !condition.is_empty()
@@ -437,7 +475,7 @@ fn saved_filter(filter: &Value) -> Result<RoutineTrigger, NotEditableHere> {
     };
     if let Some(key) = fields
         .keys()
-        .find(|key| !matches!(key.as_str(), "events" | "ids" | "condition"))
+        .find(|key| !matches!(key.as_str(), "events" | "ids" | "labels" | "condition"))
     {
         return Err(NotEditableHere(match key.as_str() {
             "github" | "match" => {
@@ -455,9 +493,17 @@ fn saved_filter(filter: &Value) -> Result<RoutineTrigger, NotEditableHere> {
                 .map_err(|_| NotEditableHere("Its trigger's items can't be read here.".into()))?,
         ),
     };
+    let labels = match fields.get("labels") {
+        None | Some(Value::Null) => None,
+        Some(labels) => Some(
+            serde_json::from_value(labels.clone())
+                .map_err(|_| NotEditableHere("Its trigger's labels can't be read here.".into()))?,
+        ),
+    };
     Ok(RoutineTrigger::Event {
         events,
         ids,
+        labels,
         condition: fields
             .get("condition")
             .and_then(Value::as_str)

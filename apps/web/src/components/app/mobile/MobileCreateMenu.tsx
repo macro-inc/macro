@@ -14,6 +14,7 @@ import {
   onCleanup,
 } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
+import { DialogClosesOnNavigation } from './close-on-navigation';
 import { MobileDockIsland } from './MobileDockIsland';
 
 export type MobileCreateMenuItem = {
@@ -23,7 +24,7 @@ export type MobileCreateMenuItem = {
   onSelect: () => void;
   /**
    * Runs in the tap, for an action that opens a field to type in: iOS only
-   * raises the keyboard inside the tap (see `raiseKeyboardForNewTaskTitle`).
+   * raises the keyboard inside the tap (see `triggerFocusNewElement`).
    */
   raiseKeyboard?: () => void;
   disabled?: boolean;
@@ -83,6 +84,7 @@ export function MobileCreateMenu(props: {
 
   return (
     <Dialog open={open()} onOpenChange={changeOpen} modal>
+      <DialogClosesOnNavigation />
       <MobileDockIsland class="shrink-0">
         <Dialog.Trigger
           ref={triggerRef}

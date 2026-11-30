@@ -1,8 +1,13 @@
 import { useEmail, useUserId } from '@core/context/user';
 import { type IUser, useAugmentUserWithDmActivity } from '@core/user';
+import {
+  capPeople,
+  rankAgentsAfterPeople,
+} from '@core/user/people-before-agents';
 import { createFreshSearch } from '@core/util/freshSort';
 import type { EmailEntity } from '@entity';
 import { createEmailsInfiniteQuery } from '@entity';
+import { usePinnedContactUsers } from '@queries/contacts/use-directory';
 import { useSearchSoupQuery } from '@queries/soup/search';
 import { debounce } from '@solid-primitives/scheduled';
 import {
@@ -14,6 +19,7 @@ import {
 import {
   type CombinedEntity,
   createEntitySearchConfig,
+  createRosterSearch,
   getEntitySearchText,
   getEntityTimestampedItem,
   getEntityType,
@@ -31,6 +37,8 @@ type EntityPropertyOptions = {
   users?: Accessor<IUser[] | undefined>;
   /** Keep selected entities available beyond the initial result limit. */
   selectedIds?: Accessor<string[] | undefined>;
+  /** Resolve personal selection labels independently of the suggestion window. */
+  selectedUserIds?: Accessor<Iterable<string>>;
 };
 
 export function useEntitiesForProperty(
@@ -60,8 +68,11 @@ export function useEntitiesForProperty(
   const specificEntityType = () => property()?.specificEntityType;
 
   // Get items from quickAccess based on entity type
-  const { items: quickAccessItems } =
-    useQuickAccessEntities(specificEntityType);
+  const { items: quickAccessItems } = useQuickAccessEntities(
+    specificEntityType,
+    searchTerm,
+    () => !(specificEntityType() === 'USER' && options?.users?.() !== undefined)
+  );
 
   // Email queries for THREAD type or generic ENTITY (no specific type)
   const needsEmailSearch = () =>
@@ -98,6 +109,13 @@ export function useEntitiesForProperty(
       .map((entity) => threadMapper(entity as EmailEntity));
   });
 
+  const pinnedUsers = usePinnedContactUsers(
+    () => options?.selectedUserIds?.() ?? [],
+    () =>
+      (!specificEntityType() || specificEntityType() === 'USER') &&
+      options?.users?.() === undefined
+  );
+
   // Convert quickAccess items to CombinedEntity format
   const entities = createMemo((): CombinedEntity[] => {
     const entityType = specificEntityType();
@@ -119,9 +137,11 @@ export function useEntitiesForProperty(
 
     // Convert quickAccess items to CombinedEntity
     const items = quickAccessItems();
-    const converted: CombinedEntity[] = [];
+    const converted: CombinedEntity[] = pinnedUsers().map(userToEntity);
+    const pinnedIds = new Set(converted.map((item) => item.id));
 
     for (const item of items) {
+      if (pinnedIds.has(item.id)) continue;
       // Augment users with DM activity
       if (item.kind === 'user') {
         const augmentedUser = augmentUserWithDmActivity(item.data);
@@ -144,6 +164,7 @@ export function useEntitiesForProperty(
   });
 
   // search function for fuzzy matching
+  const rosterSearch = createRosterSearch(currentUserDomain, currentUserId);
   const entitySearch = createFreshSearch<CombinedEntity>({
     config: createEntitySearchConfig(currentUserDomain, currentUserId),
     getName: getEntitySearchText,
@@ -161,10 +182,10 @@ export function useEntitiesForProperty(
 
     // When no search query, sort self to top BEFORE slicing
     if (!query) {
-      const visible = sortEntitiesWithSelfFirst(available, userId).slice(
-        0,
-        MAX_RESULTS
-      );
+      const ordered = sortEntitiesWithSelfFirst(available, userId);
+      const visible = options?.users?.()
+        ? capPeople(ordered, (entity) => entity.id, MAX_RESULTS)
+        : ordered.slice(0, MAX_RESULTS);
       const selectedIds = options?.selectedIds?.();
       if (selectedIds) {
         for (const entity of available) {
@@ -177,9 +198,18 @@ export function useEntitiesForProperty(
       return visible;
     }
 
-    const localResults = entitySearch(available, query)
-      .slice(0, MAX_RESULTS)
-      .map((result) => result.item);
+    const localResults = options?.users?.()
+      ? capPeople(
+          rankAgentsAfterPeople(
+            rosterSearch(available, query),
+            (entity) => entity.id
+          ),
+          (entity) => entity.id,
+          MAX_RESULTS
+        )
+      : entitySearch(available, query)
+          .slice(0, MAX_RESULTS)
+          .map((result) => result.item);
 
     if (needsEmailSearch()) {
       const localIds = new Set(localResults.map((e) => e.id));

@@ -41,9 +41,26 @@ unit tests. Standalone pure-logic crates need no database setup.
 | `just check` | Fast, change-scoped format/lint/code-rule/PII gate; not a type check or test runner. |
 | `just check full` | Add TypeScript checking and Rust clippy to the gate. |
 | `just clippy` | Run workspace Rust lints using the SQLx cache. |
+| `cargo shear` | Find unused dependencies from source, without compiling (CI and `just check` run it). `cargo shear --fix` removes them; list a dependency needed only for a side effect (feature activation, linking) in its manifest's `[package.metadata.cargo-shear] ignored` with a comment. `cargo udeps` is the slower, compile-based cross-check. |
 
 `SQLX_OFFLINE=true` is allowed for `cargo check`, `cargo build`, and `cargo clippy`
 when the cache is current. Do not export it for a session that will run tests.
+
+Local `nix develop` shells build workspace crates incrementally, keep only line
+tables as debug info, and link with mold on Linux, which makes rebuilds after an
+edit much faster. To use a debugger, run `export CARGO_PROFILE_DEV_DEBUG=full`
+first. CI sets `CI` and keeps none of these.
+
+Local shells also cache compiled crates with [kache](https://github.com/kunobi-ninja/kache)
+(`RUSTC_WRAPPER`, store in kache's default cache directory, local only). Its
+cache is shared by every worktree on the machine, so a new worktree or a build
+after `target/` was deleted reuses what others compiled. A workspace crate
+rebuilt in a `target/` that already built it keeps incremental state instead,
+so the edit loop stays incremental. `kache stats` shows hit rates and
+`kache clean --cache` empties the cache (a bare `kache clean` offers to delete
+idle `target/` directories instead). kache also deletes the `target/` of a
+worktree that no longer exists. To build without it, `export RUSTC_WRAPPER=`
+(or point it at `sccache`, which CI uses) after entering the shell.
 
 For deployable Lambda artifacts, use `just build_lambdas` or the relevant
 service's build recipe, e.g. `just services/document_text_extractor/build`.
@@ -52,6 +69,26 @@ have the same build requirements.
 
 Command definitions live in [rust.just](../../tooling/just/rust.just) and
 [check.just](../../tooling/just/check.just).
+
+## Time zone data
+
+Rust code resolves IANA zones with `chrono-tz`, which the workspace patches to
+[`vendor/chrono-tz`](../../vendor/chrono-tz/README-MACRO.md) so it bundles a
+recent IANA tzdata release. When IANA changes the rules for zones Macro's users
+are in, move to the new release with `vendor/chrono-tz/update-tzdata.sh`.
+SQL `AT TIME ZONE` uses the database server's own tz data instead: on RDS it
+changes only with a Postgres minor version upgrade, and in local and CI
+containers with the image's `tzdata` package.
+
+## sqlx-postgres
+
+The workspace patches `sqlx-postgres` to
+[`vendor/sqlx-postgres`](../../vendor/sqlx-postgres/README-MACRO.md), the
+published 0.8.6 with upstream's fix for a transaction begin dropped
+mid-flight. Without it the pool hands out a connection still inside a
+transaction. Drop the copy once the workspace is on sqlx 0.9.1 or later and
+upstream also handles a SAVEPOINT the server refuses; the README names the
+tests that tell.
 
 ## Test the affected packages
 

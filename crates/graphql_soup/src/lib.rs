@@ -10,6 +10,8 @@
 mod folders;
 /// GraphQL inputs and conversion into Soup domain requests.
 mod inputs;
+/// Stream-scoped ordered lists for the Soup lanes of a sync stream.
+mod lane_list;
 /// DataLoader-backed hydration for realtime Soup patches.
 mod loaders;
 /// Primary-backed email snapshots used only for mutation replies.
@@ -23,7 +25,9 @@ pub use folders::{
     FoldersQuery, FoldersQueryError, FoldersQueryReader, NoOpFoldersQueryReader, resolve_folders,
 };
 pub use graphql_common::{GraphqlRequestParts, GraphqlSoupEntityType};
-pub use inputs::{GraphqlSimpleSortMethod, GroupedSoupInput, SoupInput};
+pub use graphql_soup_filter_input::GraphqlSimpleSortMethod;
+pub use inputs::{GroupedSoupInput, SoupChannelReads, SoupInput};
+pub use lane_list::{LaneRoom, SoupLaneLists};
 pub use loaders::{
     AgentSessionEntityLoader, EntityAccessEmailThreadReader, PrimarySoupItemLoader,
     SoupEmailThreadReader, SoupItemDataLoader, SoupItemLoader, SoupItemLoaderError,
@@ -39,10 +43,11 @@ pub use objects::{
     GraphqlSoupDocument, GraphqlSoupDocumentSubType, GraphqlSoupEmailThread, GraphqlSoupEntity,
     GraphqlSoupForeignEntity, GraphqlSoupInitiative, GraphqlSoupProject, GraphqlSoupReminder,
     GraphqlSoupReminderReference, GroupedSoup, SoupCacheProjection, SoupEntityEdges, SoupPage,
-    SoupPatch, SoupUpdated,
+    SoupPagePrefetch, SoupPatch, SoupUpdated,
 };
 pub use resolvers::{
-    SoupEmailThreadMutationOutput, load_soup_agent_session, resolve_grouped_soup, resolve_soup,
-    resolve_soup_agent_session, resolve_soup_email_thread, resolve_soup_email_threads,
-    resolve_soup_entity, resolve_soup_updates,
+    PRIMARY_CHANNEL_READS_REFUSED, PRIMARY_CHANNEL_SOUP_MISSING, PrimaryChannelSoup,
+    SoupEmailThreadMutationOutput, SyncStreamSoup, load_soup_agent_session, resolve_grouped_soup,
+    resolve_soup, resolve_soup_agent_session, resolve_soup_email_thread,
+    resolve_soup_email_threads, resolve_soup_entity, resolve_soup_updates,
 };

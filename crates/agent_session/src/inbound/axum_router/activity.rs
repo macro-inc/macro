@@ -1,4 +1,4 @@
-//! Paginated agent activity, authorized through session visibility alone.
+//! Paginated agent activity, requiring session visibility and per-row CRM access.
 use super::AgentSessionApiError;
 use crate::domain::activity::{AgentActivityCursor, AgentActivityPage};
 use activity::domain::ports::AgentActivityReads;
@@ -80,7 +80,8 @@ pub struct AgentActivityQuery {
     pub limit: Option<NonZeroU32>,
 }
 
-/// Mount alongside the session API at the application root.
+/// Nest under `/agent-sessions` with the other session routers; paths here are
+/// relative to that prefix, as the OpenAPI path below states in full.
 pub fn router<
     R: AgentActivityReads,
     Access: EntityAccessService,
@@ -90,13 +91,13 @@ pub fn router<
 ) -> Router {
     Router::new()
         .route(
-            "/agent-sessions/{session_id}/activity",
+            "/{session_id}/activity",
             get(get_agent_session_activity::<R, Access, Auth>),
         )
         .with_state(state)
 }
 
-/// Read activity using the same visibility capability as the session transcript.
+/// Read session-visible activity after filtering CRM rows for the requester.
 #[utoipa::path(get, path = "/agent-sessions/{session_id}/activity", tag = "agent-sessions", operation_id = "get_agent_session_activity",
     params(("session_id" = Uuid, Path), AgentActivityQuery),
     responses((status = 200, body = AgentActivityPage), (status = 400), (status = 401), (status = 403)))]
@@ -134,6 +135,7 @@ pub async fn get_agent_session_activity<
     }
     crate::domain::activity::read(
         state.repository.as_ref(),
+        state.access.as_ref(),
         &access.entity_access_receipt,
         query.agent_correlation_id,
         cursor,

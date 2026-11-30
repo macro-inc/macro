@@ -156,6 +156,13 @@ CI=true npx wrangler d1 migrations apply USER_PEER_MAPPING --local
 npx wrangler dev
 ```
 
+The Docker-local worker defaults to an empty OTLP endpoint. The local stack
+launcher enables its HTTP exporter only for runs requesting tracing with a
+collector available; see [local tracing](../../docs/development/running-locally.md).
+The Docker command forwards the resolved endpoint with Wrangler `--var`, so
+`--traces off` cannot fall back to a collector hostname. Deployed Worker
+configuration is unchanged.
+
 If you run into build errors related to clang, follow [this fix](https://github.com/briansmith/ring/issues/1824#issuecomment-2059955073):
 
 Ensure you have llvm installed and available on your `PATH`. For mac with zsh this looks like:
@@ -184,8 +191,10 @@ and D1 database
 ### Atomic document updates
 
 `GET /document/:id/state` returns JSON `{snapshot, revision}`.
-Add `?shallow=true` to return current state without prior edit history; its revision
-and subsequent edits are identical to a full snapshot. Both fields use standard
+Add `?shallow=true` to return current state without prior edit history when that is
+cheap to export, and the full snapshot otherwise (`src/domain/compact_snapshot.rs`);
+readers must not assume the result is shallow. Its revision and subsequent edits are
+identical to a full snapshot. Both fields use standard
 base64: `snapshot` is a Loro snapshot and `revision`
 is an encoded Loro version vector from that same state. Requests require a signed
 Bearer document permission token. An internal API key does not replace this token.

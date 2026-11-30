@@ -166,8 +166,13 @@ pub(super) struct ToolPath {
 pub(super) struct Turn {
     pub(super) id: TurnId,
     pub(super) notification: bool,
+    /// Agent text not yet shown because it could still end the reply as
+    /// `<noop/>`: the whole reply so far, or the tail after shown prose.
     pub(super) noop_buffer: String,
+    /// Reasoning held with a reply that may still turn out silent.
     pub(super) pending_thought: String,
+    /// A notification turn with no tool activity, which may still end in
+    /// `<noop/>`.
     pub(super) can_noop: bool,
     /// The prompt that opened this turn is speculative: on the wire, not yet
     /// in the log. Reads as [`TurnState::Starting`] until the agent answers.
@@ -193,6 +198,13 @@ pub(super) struct Turn {
     pub(super) plan_position: Option<usize>,
 }
 
+impl Turn {
+    /// The agent's whole reply so far is the noop signal: a silent turn.
+    pub(super) fn answered_with_noop(&self) -> bool {
+        self.can_noop && self.agent.is_none() && super::content::is_noop_signal(&self.noop_buffer)
+    }
+}
+
 impl FoldState {
     /// Forget request correlations at a connection boundary without clearing history.
     pub(super) fn clear_pending(&mut self) {
@@ -200,7 +212,7 @@ impl FoldState {
         self.pending_config_requests.clear();
         self.forget_interactions();
         self.pending_controls.clear();
-        self.close_turn(None);
+        self.close_turn(None, None);
     }
 
     /// Advance by one log entry, returning what it changed in emission order.
@@ -334,7 +346,9 @@ impl FoldState {
                             }
                         }
                     });
-                    StepChange::message(stop.and_then(|stop| self.close_turn(Some(stop))))
+                    StepChange::message(
+                        stop.and_then(|stop| self.close_turn(Some(stop), entry.logged_at)),
+                    )
                 }
                 // The agent summarized its own context.
                 RawJsonRpcMessage::Notification(notification)
@@ -404,7 +418,7 @@ impl FoldState {
                     } else if control.is_some() {
                         StepChange::message(control)
                     } else {
-                        StepChange::message(self.end_turn(id, Some(result)))
+                        StepChange::message(self.end_turn(id, Some(result), entry.logged_at))
                     }
                 }
                 RawJsonRpcMessage::Response(Response::Error { id, error }) => {
@@ -414,7 +428,7 @@ impl FoldState {
                     if self.pending_config_requests.remove(id) || control.is_some() {
                         StepChange::message(control)
                     } else {
-                        StepChange::message(self.fail_turn(id, error))
+                        StepChange::message(self.fail_turn(id, error, entry.logged_at))
                     }
                 }
                 RawJsonRpcMessage::Request(_) | RawJsonRpcMessage::Notification(_) => Vec::new(),

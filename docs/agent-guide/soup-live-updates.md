@@ -35,7 +35,10 @@ waiting for local recomputation to succeed. Removing pages from the server basel
 invalidates overlays built from those pages.
 Changing filters or resetting the cache discards prior reconciliation evidence.
 Unsupported filters/sorts and non-cache transports keep their existing
-network behavior.
+network behavior. Mounted Mail lists filtered by attachment kind (the local
+projection has no attachment facts) refetch when a pushed thread carries attachments,
+as lists that can contain calls do for calls, and after the Soup socket reconnects,
+since nothing replays what it pushed while it was down.
 
 ### Grouped views
 
@@ -136,8 +139,8 @@ registration/layout measurement.
 
 Shared list-filter menus in Home, Tasks, Drive, Email, Reviews, and CRM, plus
 searchable filter dropdowns, use the [multiselect dropdown pattern](ui-conventions.md#multiselect-dropdowns):
-checkbox toggles stay open, row activation adds and closes, and Shift/Only
-replaces the current group's selection without closing. Single-select controls,
+clicking a row or its checkbox toggles and stays open, Enter adds and closes,
+and Shift/Only replaces the current group's selection without closing. Single-select controls,
 independent settings, and mobile filter drawers retain their existing behavior.
 
 Channels use the same general Soup reconciliation path, not a separate local page

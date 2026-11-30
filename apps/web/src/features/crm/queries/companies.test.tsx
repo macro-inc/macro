@@ -1,24 +1,51 @@
 import { cleanup, render } from '@solidjs/testing-library';
-import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
+import {
+  QueryClient,
+  QueryClientProvider,
+  QueryObserver,
+} from '@tanstack/solid-query';
 import { err, ok } from 'neverthrow';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { CrmRecordDependencies } from './dependencies';
 
 const track = vi.hoisted(() => vi.fn());
 vi.mock('@app/lib/analytics', () => ({ analytics: { track } }));
+vi.mock('@service-storage/crm-contacts', () => ({
+  invalidateCachedCrmContacts: vi.fn(async () => undefined),
+}));
+const refreshGraphqlLists = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock('@queries/soup/graphql/active-queries', () => ({
+  refreshActiveGraphqlSoupQueries: refreshGraphqlLists,
+}));
 
 import {
   useCreateCompanyMutation,
   useCreateContactMutation,
+  useEditCompanyDomainMutation,
+  useSetCompanyNameMutation,
+  useSetEmailSyncMutation,
 } from './companies';
+import { crmKeys } from './keys';
 
-const storage = { createCompany: vi.fn(), createContact: vi.fn() };
+const storage = {
+  createCompany: vi.fn(),
+  createContact: vi.fn(),
+  setCompanyName: vi.fn(),
+  addCompanyDomain: vi.fn(),
+  removeCompanyDomain: vi.fn(),
+  setEmailSync: vi.fn(),
+};
 let client: QueryClient;
 
 beforeEach(() => {
   track.mockReset();
+  refreshGraphqlLists.mockClear();
   storage.createCompany.mockReset();
   storage.createContact.mockReset();
+  storage.setCompanyName.mockReset();
+  storage.addCompanyDomain.mockReset();
+  storage.removeCompanyDomain.mockReset();
+  storage.setEmailSync.mockReset();
   client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
 });
 afterEach(() => {
@@ -31,11 +58,17 @@ function mount() {
   let mutations!: {
     company: ReturnType<typeof useCreateCompanyMutation>;
     contact: ReturnType<typeof useCreateContactMutation>;
+    rename: ReturnType<typeof useSetCompanyNameMutation>;
+    domain: ReturnType<typeof useEditCompanyDomainMutation>;
+    emailSync: ReturnType<typeof useSetEmailSyncMutation>;
   };
   function Probe() {
     mutations = {
       company: useCreateCompanyMutation(deps),
       contact: useCreateContactMutation(deps),
+      rename: useSetCompanyNameMutation(deps),
+      domain: useEditCompanyDomainMutation(deps),
+      emailSync: useSetEmailSyncMutation(deps),
     };
     return null;
   }
@@ -67,6 +100,110 @@ it('reports a created company and contact with their ids', async () => {
   ]);
 });
 
+it('reads GraphQL lists that can show companies again after a create', async () => {
+  storage.createCompany.mockResolvedValue(ok({ id: 'company-1' }));
+  const mutations = mount();
+
+  await mutations.company.mutateAsync({ name: 'Acme' });
+
+  // The create returns no Soup row, so Quick Access and the mention menus
+  // learn of the company only by reading again.
+  expect(refreshGraphqlLists).toHaveBeenCalledOnce();
+  const [{ where }] = refreshGraphqlLists.mock.calls[0] as unknown as [
+    { where: (body: unknown) => boolean },
+  ];
+  expect(where({ ccf: { l: { id: 'other' } } })).toBe(true);
+  expect(
+    where({ ccf: { l: { id: '00000000-0000-0000-0000-000000000000' } } })
+  ).toBe(false);
+});
+
+const EXCLUDED = { l: { id: '00000000-0000-0000-0000-000000000000' } };
+const NO_CRM = { ccf: EXCLUDED };
+const COMPANIES = { ccf: { l: { id: 'other' } } };
+const CONTACTS = { ccf: EXCLUDED, crmf: { l: { id: 'other' } } };
+
+/** The predicate of the one GraphQL list refresh the write started. */
+function refreshedLists() {
+  expect(refreshGraphqlLists).toHaveBeenCalledOnce();
+  const [options] = refreshGraphqlLists.mock.calls[0] as unknown as [
+    { where: (body: unknown) => boolean; unmaintainedOnly?: boolean },
+  ];
+  // These writes return no Soup row, so even cache-maintained lists read again.
+  expect(options.unmaintainedOnly).toBeUndefined();
+  return options.where;
+}
+
+it('reads GraphQL lists that can show contacts again after a contact create', async () => {
+  storage.createContact.mockResolvedValue(
+    ok({ id: 'contact-1', companyId: 'company-1' })
+  );
+  const mutations = mount();
+
+  await mutations.contact.mutateAsync({ companyId: 'company-1', name: 'Ada' });
+
+  const where = refreshedLists();
+  expect(where(CONTACTS)).toBe(true);
+  expect(where(COMPANIES)).toBe(false);
+  expect(where(NO_CRM)).toBe(false);
+});
+
+it('reads GraphQL lists that can show the company again after a rename', async () => {
+  storage.setCompanyName.mockResolvedValue(ok({}));
+  const mutations = mount();
+
+  await mutations.rename.mutateAsync({ companyId: 'company-1', name: 'Acme' });
+
+  const where = refreshedLists();
+  expect(where(COMPANIES)).toBe(true);
+  expect(where(CONTACTS)).toBe(true);
+  expect(where(NO_CRM)).toBe(false);
+});
+
+it.each(['add', 'remove'] as const)(
+  'reads GraphQL lists that can show the company again after a domain %s',
+  async (change) => {
+    const answer = ok({ id: 'company-1', domains: [{ domain: 'acme.com' }] });
+    storage.addCompanyDomain.mockResolvedValue(answer);
+    storage.removeCompanyDomain.mockResolvedValue(answer);
+    const mutations = mount();
+
+    await mutations.domain.mutateAsync({
+      companyId: 'company-1',
+      domain: 'acme.io',
+      change,
+    });
+
+    const where = refreshedLists();
+    expect(where(COMPANIES)).toBe(true);
+    expect(where(NO_CRM)).toBe(false);
+  }
+);
+
+it('reads the company and CRM email lists again after an email sync change', async () => {
+  storage.setEmailSync.mockResolvedValue(ok({}));
+  client.setQueryData(crmKeys.company('company-1').queryKey, {
+    id: 'company-1',
+    domains: [{ domain: 'acme.com' }],
+  });
+  const mutations = mount();
+
+  await mutations.emailSync.mutateAsync({
+    companyId: 'company-1',
+    emailSync: false,
+  });
+
+  const where = refreshedLists();
+  expect(where(COMPANIES)).toBe(true);
+  expect(where({ ...NO_CRM, ecd: ['acme.com'] })).toBe(true);
+  expect(where({ ...NO_CRM, ef: { ed: ['acme.com'] } })).toBe(true);
+  // A contact's email list and CRM activity show the company's mail too.
+  expect(where({ ...NO_CRM, eca: ['person@example.com'] })).toBe(true);
+  expect(where({ ...NO_CRM, crma: 'activity' })).toBe(true);
+  expect(where({ ...NO_CRM, ef: { ed: ['other.com'] } })).toBe(false);
+  expect(where(NO_CRM)).toBe(false);
+});
+
 it('reports nothing when creation fails', async () => {
   storage.createCompany.mockResolvedValue(err([{ message: 'Taken' }]));
   storage.createContact.mockResolvedValue(err([{ message: 'Taken' }]));
@@ -84,4 +221,111 @@ it('reports nothing when creation fails', async () => {
   ).rejects.toBeDefined();
 
   expect(track).not.toHaveBeenCalled();
+});
+
+it("refreshes the details of the renamed company's contacts only", async () => {
+  storage.setCompanyName.mockResolvedValue(ok({}));
+  const own = crmKeys.contact('contact-1').queryKey;
+  const other = crmKeys.contact('contact-2').queryKey;
+  client.setQueryData(own, { id: 'contact-1', companyId: 'company-1' });
+  client.setQueryData(other, { id: 'contact-2', companyId: 'company-2' });
+  const mutations = mount();
+
+  await mutations.rename.mutateAsync({ companyId: 'company-1', name: 'Acme' });
+
+  expect(client.getQueryState(own)?.isInvalidated).toBe(true);
+  expect(client.getQueryState(other)?.isInvalidated).toBe(false);
+});
+
+it('reads a contact detail again when it was loading during a rename', async () => {
+  storage.setCompanyName.mockResolvedValue(ok({}));
+  const key = crmKeys.contact('contact-3').queryKey;
+  const answers: Array<(value: unknown) => void> = [];
+  const observer = new QueryObserver(client, {
+    queryKey: key,
+    queryFn: () => new Promise((resolve) => answers.push(resolve)),
+    staleTime: 60_000,
+  });
+  const unsubscribe = observer.subscribe(() => undefined);
+  const mutations = mount();
+
+  const rename = mutations.rename.mutateAsync({
+    companyId: 'company-1',
+    name: 'Acme',
+  });
+  await vi.waitFor(() => expect(answers).toHaveLength(2));
+  // The read started before the rename answers with the old name.
+  answers[0]?.({ id: 'contact-3', company: { name: 'Old' } });
+  answers[1]?.({ id: 'contact-3', company: { name: 'Acme' } });
+  await rename;
+
+  expect(client.getQueryData(key)).toEqual({
+    id: 'contact-3',
+    company: { name: 'Acme' },
+  });
+  unsubscribe();
+});
+
+const summary = (id: string, name: string) => ({
+  id,
+  name,
+  domain: 'example.com',
+  hidden: false,
+});
+
+it("renames the company in its contacts' details before the server answers", async () => {
+  let answer!: (value: unknown) => void;
+  storage.setCompanyName.mockReturnValue(
+    new Promise((resolve) => {
+      answer = resolve;
+    })
+  );
+  const own = crmKeys.contact('contact-1').queryKey;
+  const other = crmKeys.contact('contact-2').queryKey;
+  client.setQueryData(own, {
+    id: 'contact-1',
+    companyId: 'company-1',
+    company: summary('company-1', 'Old'),
+  });
+  client.setQueryData(other, {
+    id: 'contact-2',
+    companyId: 'company-2',
+    company: summary('company-2', 'Other'),
+  });
+  const mutations = mount();
+
+  const rename = mutations.rename.mutateAsync({
+    companyId: 'company-1',
+    name: 'New',
+  });
+  await vi.waitFor(() =>
+    expect(client.getQueryData(own)).toMatchObject({
+      company: { name: 'New' },
+    })
+  );
+  expect(client.getQueryData(other)).toMatchObject({
+    company: { name: 'Other' },
+  });
+  answer(ok({}));
+  await rename;
+});
+
+it('restores the name and reads no detail again when a rename fails', async () => {
+  storage.setCompanyName.mockResolvedValue(err([{ message: 'Refused' }]));
+  const own = crmKeys.contact('contact-1').queryKey;
+  client.setQueryData(own, {
+    id: 'contact-1',
+    companyId: 'company-1',
+    company: summary('company-1', 'Old'),
+  });
+  const mutations = mount();
+
+  await expect(
+    mutations.rename.mutateAsync({ companyId: 'company-1', name: 'New' })
+  ).rejects.toBeDefined();
+
+  expect(client.getQueryData(own)).toMatchObject({
+    company: { name: 'Old' },
+  });
+  expect(client.getQueryState(own)?.isInvalidated).toBe(false);
 });

@@ -11,6 +11,7 @@ import {
   useAddParticipantsMutation,
   useRemoveParticipantsMutation,
 } from '@queries/channel/participants';
+import { useContactRecipientSource } from '@queries/contacts/recipient-source';
 import { useCurrentTeamQuery } from '@queries/team/teams';
 import { ChannelType } from '@service-storage/generated/schemas/channelType';
 import { ParticipantRole } from '@service-storage/generated/schemas/participantRole';
@@ -26,7 +27,6 @@ import { ParticipantsSearchInput } from './ParticipantsSearchInput';
 
 export function ChannelParticipantsTab(props: {
   channelId: string;
-  botManagementEnabled: boolean;
   inviteBotFocusRequest: number;
   onCreateBot: () => void;
   onOpenBot: (botId: string) => void;
@@ -58,7 +58,7 @@ export function ChannelParticipantsTab(props: {
     const pendingAutoJoin = pendingPatch()?.auto_join_team;
     return typeof pendingAutoJoin === 'boolean'
       ? pendingAutoJoin
-      : (channel()?.auto_join_team ?? false);
+      : (channel()?.autoJoinTeam ?? false);
   };
   const supportsTeamSettings = () =>
     channelType() === ChannelType.private ||
@@ -184,6 +184,7 @@ export function ChannelParticipantsTab(props: {
                 <Show when={isEditable()}>
                   <div class="shrink-0 border-b border-edge-divider px-6 py-3">
                     <ParticipantsAddPanel
+                      createSource={useContactRecipientSource}
                       participants={participants}
                       onAddParticipants={addParticipants}
                     />
@@ -213,7 +214,7 @@ export function ChannelParticipantsTab(props: {
                 </div>
               </Panel.Body>
             </Panel>
-            <Show when={props.botManagementEnabled}>{bots()}</Show>
+            {bots()}
           </div>
         </div>
       }
@@ -246,13 +247,14 @@ export function ChannelParticipantsTab(props: {
           isEditable()
             ? (onAdded) => (
                 <ParticipantsAddPanel
+                  createSource={useContactRecipientSource}
                   participants={participants}
                   onAddParticipants={(ids) => addParticipants(ids, onAdded)}
                 />
               )
             : undefined
         }
-        bots={props.botManagementEnabled ? bots : undefined}
+        bots={bots}
         settings={
           canManageChannel() && supportsTeamSettings()
             ? teamSettings

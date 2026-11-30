@@ -7,14 +7,14 @@ use crate::domain::{
     models::{
         AddChannelBotRequest, Agent, Bot, BotChannel, BotChannelListCaller, BotId, BotOwnerProfile,
         BotToken, CreateAgentRequest, CreateBotRequest, CreateBotTokenRequest,
-        CreateBotTokenResponse, PatchBotRequest, UpdateAgentRequest,
+        CreateBotTokenResponse, PatchAgentRequest, PatchBotRequest, UpdateAgentRequest,
     },
     ports::{BotError, BotService},
 };
 use axum::{
     Json, Router,
     extract::{FromRef, Path, State},
-    http::StatusCode,
+    http::{HeaderMap, StatusCode},
     response::IntoResponse,
     routing::{delete, get, patch, post, put},
 };
@@ -27,9 +27,9 @@ use entity_access::{
     inbound::axum_extractors::ChannelAccessLevelExtractor,
 };
 use macro_authorization::{
-    AccountHolderOrInternal, AnyPrincipal, BotOnly, MacroAuthorization,
+    AccountHolderOrInternal, AnyPrincipal, BotOnly, CredentialAttribution, MacroAuthorization,
     MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState,
-    UserOrInternal,
+    UserOrInternal, is_program_run,
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use model_error_response::ErrorResponse;
@@ -152,7 +152,7 @@ where
         .route("/agents", post(create_agent_handler::<S, Svc, Auth>))
         .route(
             "/agents/{agent_id}",
-            put(update_agent_handler::<S, Svc, Auth>),
+            put(update_agent_handler::<S, Svc, Auth>).patch(patch_agent_handler::<S, Svc, Auth>),
         )
         .route("/bots", get(list_bots_handler::<S, Svc, Auth>))
         .route("/bots", post(create_bot_handler::<S, Svc, Auth>))
@@ -289,6 +289,47 @@ pub async fn update_agent_handler<
         state
             .service
             .update_agent(
+                authorization.authorization.user.macro_user_id,
+                path.agent_id,
+                req,
+            )
+            .await?,
+    ))
+}
+
+/// Handler for `PATCH /agents/{agent_id}`: change only the settings the body
+/// names, keeping every other one, as the `ConfigureAgent` tool does.
+#[utoipa::path(
+    patch,
+    tag = "agents",
+    operation_id = "patch_agent",
+    path = "/agents/{agent_id}",
+    params(
+        ("agent_id" = BotId, Path, description = "Agent bot ID")
+    ),
+    request_body = PatchAgentRequest,
+    responses(
+        (status = 200, body = Agent),
+        (status = 400, body = ErrorResponse),
+        (status = 401, body = ErrorResponse),
+        (status = 404, body = ErrorResponse),
+        (status = 500, body = ErrorResponse),
+    )
+)]
+pub async fn patch_agent_handler<
+    S: BotService,
+    Svc: EntityAccessService,
+    Auth: MacroAuthorizationService,
+>(
+    State(state): State<BotsRouterState<S, Svc, Auth>>,
+    authorization: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+    Path(path): Path<AgentPath>,
+    Json(req): Json<PatchAgentRequest>,
+) -> Result<Json<Agent>, BotsHandlerErr> {
+    Ok(Json(
+        state
+            .service
+            .patch_agent(
                 authorization.authorization.user.macro_user_id,
                 path.agent_id,
                 req,
@@ -554,9 +595,13 @@ pub async fn create_token_handler<
 >(
     State(state): State<BotsRouterState<S, Svc, Auth>>,
     authorization: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
+    headers: HeaderMap,
     Path(path): Path<BotPath>,
     Json(req): Json<CreateBotTokenRequest>,
 ) -> Result<(StatusCode, Json<CreateBotTokenResponse>), BotsHandlerErr> {
+    if refuses_program_mint(authorization.authorization.user.attribution(), &headers) {
+        return Err(BotsHandlerErr::Forbidden(PROGRAM_MINT_REFUSAL));
+    }
     let token = state
         .service
         .create_token(
@@ -566,6 +611,25 @@ pub async fn create_token_handler<
         )
         .await?;
     Ok((StatusCode::CREATED, Json(token)))
+}
+
+/// Why an agent's program may not mint a bot token: the response carries the
+/// secret, which would reach the model.
+pub(crate) const PROGRAM_MINT_REFUSAL: &str = "An agent's program cannot mint a bot token: its secret would reach you. In an agent session, present execution.views.present({widgets: [{type: 'botCredential', botId}]}); the user mints the token on that card and sees the secret, which never reaches you. Elsewhere, tell the user to mint it in the bot's settings.";
+
+/// Whether a request that would return a new bot token's secret must be
+/// refused because a program made it ([`is_program_run`]): its signed agent
+/// or routine claims, which re-minting an API token keeps, or the code-mode
+/// runtime's header. A person mints from the card or bot settings.
+pub(crate) fn refuses_program_mint(
+    attribution: CredentialAttribution,
+    headers: &HeaderMap,
+) -> bool {
+    let refused = is_program_run(attribution, headers);
+    if refused {
+        tracing::warn!(?attribution, "refused a bot token mint from a program");
+    }
+    refused
 }
 
 /// Handler for `GET /bots/{bot_id}/tokens`.
@@ -800,6 +864,9 @@ pub enum BotsHandlerErr {
     /// Bad request.
     #[error("{0}")]
     BadRequest(&'static str),
+    /// The caller may not do this.
+    #[error("{0}")]
+    Forbidden(&'static str),
     /// Domain error.
     #[error(transparent)]
     Bot(#[from] BotError),
@@ -809,7 +876,9 @@ impl IntoResponse for BotsHandlerErr {
     fn into_response(self) -> axum::response::Response {
         let status = match &self {
             Self::BadRequest(_) | Self::Bot(BotError::BadRequest(_)) => StatusCode::BAD_REQUEST,
+            Self::Forbidden(_) => StatusCode::FORBIDDEN,
             Self::Bot(BotError::NotFound(_)) => StatusCode::NOT_FOUND,
+            Self::Bot(BotError::AgentTeammateComputer) => StatusCode::CONFLICT,
             Self::Bot(BotError::Unauthorized) => StatusCode::UNAUTHORIZED,
             Self::Bot(BotError::Unavailable(_)) => StatusCode::SERVICE_UNAVAILABLE,
             Self::Bot(BotError::Repo(_)) => StatusCode::INTERNAL_SERVER_ERROR,

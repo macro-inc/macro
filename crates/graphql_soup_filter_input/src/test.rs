@@ -434,3 +434,55 @@ fn activity_association_accepts_only_true() {
     );
     assert!(materialize_graphql_filter(json!({"crmAssociation": {"activity": false}})).is_err());
 }
+
+#[test]
+fn email_subject_is_trimmed_and_blank_subjects_are_rejected() {
+    let ast = materialize_graphql_filter(
+        json!({"emailFilter": {"tree": {"literal": {"subject": " FYI "}}}}),
+    )
+    .unwrap();
+    assert!(matches!(
+        ast.email_filter.tree.as_deref(),
+        Some(Expr::Literal(EmailLiteral::Subject(query))) if query.as_str() == "FYI"
+    ));
+
+    assert!(
+        materialize_graphql_filter(
+            json!({"emailFilter": {"tree": {"literal": {"subject": "  "}}}})
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn email_attachment_kinds_materialize() {
+    use item_filters::ast::email::AttachmentKind;
+
+    let ast = materialize_graphql_filter(
+        json!({"emailFilter": {"tree": {"literal": {"attachment": "PDF"}}}}),
+    )
+    .unwrap();
+    assert!(matches!(
+        ast.email_filter.tree.as_deref(),
+        Some(Expr::Literal(EmailLiteral::Attachment(AttachmentKind::Pdf)))
+    ));
+}
+
+#[test]
+fn email_labels_materialize_and_reject_malformed_ids() {
+    let id = Uuid::from_u128(7);
+    let ast = materialize_graphql_filter(
+        json!({"emailFilter": {"tree": {"literal": {"label": id.to_string()}}}}),
+    )
+    .unwrap();
+    assert!(matches!(
+        ast.email_filter.tree.as_deref(),
+        Some(Expr::Literal(EmailLiteral::Label(label))) if *label == id
+    ));
+    assert!(
+        materialize_graphql_filter(
+            json!({"emailFilter": {"tree": {"literal": {"label": "not-a-uuid"}}}})
+        )
+        .is_err()
+    );
+}

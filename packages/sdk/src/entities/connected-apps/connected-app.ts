@@ -32,7 +32,10 @@ export class ConnectedApp {
     readonly execution: CodeExecution,
     /** `app` for a connected app, `custom` for a custom MCP server. */
     readonly kind: ConnectedAppKind,
-    /** The app's slug, e.g. `slack`, or the custom server's key. */
+    /**
+     * The app's slug, e.g. `slack`, or a custom MCP server's opaque id;
+     * find a custom server by `name`.
+     */
     readonly key: string,
     /** Display name, e.g. `Slack`. */
     readonly name: string,
@@ -74,7 +77,8 @@ export class ConnectedApp {
   /**
    * Find tools across every app the execution's agent was given, by
    * keywords matched against tool names and descriptions, best first (at
-   * most 20). `unsearched` lists apps whose tools could not be read.
+   * most 20). `unsearched` lists apps whose tools could not be read, or not
+   * within 5 seconds.
    */
   static async searchTools(
     client: MacroClient,
@@ -107,6 +111,10 @@ export class ConnectedApp {
   /**
    * The tools this app serves, with each one's description and argument
    * schema. Read a tool's `inputSchema` before calling it.
+   *
+   * @readonly
+   * @openworld
+   * @mcp-exclude Needs the CodeExecution of a running program.
    */
   async tools(): Promise<ConnectedTool[]> {
     const records = unwrap(
@@ -119,7 +127,12 @@ export class ConnectedApp {
     );
   }
 
-  /** @internal The harness route that names this app. */
+  /**
+   * @internal The harness route that names this app.
+   *
+   * @readonly
+   * @mcp-exclude Internal route helper.
+   */
   path() {
     return {
       session_id: this.execution.session().id,
@@ -173,7 +186,12 @@ export class ConnectedTool {
    * unanswered call comes back with `isError`. Check `isError` on the result: an app that is not connected,
    * or whose connection expired, answers with `isError` and text telling you
    * what to say to the user, including any connect markup to put in your
-   * reply verbatim.
+   * reply verbatim. Throws when the app is still rate limiting the account
+   * after Macro paced and retried the call; the call did not run.
+   *
+   * @destructive
+   * @openworld
+   * @mcp-exclude Needs the CodeExecution of a running program.
    */
   async call(args: Record<string, unknown> = {}): Promise<ConnectedToolResult> {
     const result: ConnectedToolResultRecord = unwrap(

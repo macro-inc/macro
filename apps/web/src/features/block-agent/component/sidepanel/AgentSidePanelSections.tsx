@@ -10,16 +10,22 @@
  */
 
 import { DiffCounts } from '@app/components/diff-view';
+import { AgentActivitySourceProvider } from '@app/features/agent-session-activity/context/agent-activity-source';
+import { createAgentActivitySource } from '@app/features/agent-session-activity/queries/create-agent-activity-source';
+import { AgentActivitySection } from '@app/features/agent-session-activity/views/agent-activity-section';
 import { useOptionalChanges } from '@app/features/changes/context/changes-controller';
+import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { SidePanel } from '@components/app/side-panel';
 import { EntityMetadata } from '@components/app/side-panel/EntityMetadata';
 import { ModelIcon } from '@core/component/AI/component/ProviderIcon';
 import { References } from '@core/component/References';
+import { enableAgentSessionActivity } from '@core/constant/featureFlags';
 import { openExternalUrl } from '@core/util/url';
 import GitBranch from '@icon/system/regular/git-branch.svg';
 import { useAttachmentReferencesQuery } from '@queries/storage/attachment-references';
 import { createMemo, For, Show, Suspense } from 'solid-js';
 import { useAgentSession } from '../../context/AgentSessionContext';
+import { shownSessionModel } from '../../state/session-model';
 import { sessionStatus } from '../../state/session-status';
 import { activityCounts, latestPlan } from '../../state/session-summary';
 import { CountSummary, SessionStatusPill, TodoList } from '../../ui';
@@ -35,11 +41,16 @@ import {
 export function AgentSidePanelSections() {
   const { sessionId, session, bot, metadata, messages } = useAgentSession();
 
+  const shownModel = () => {
+    const model = metadata()?.model ?? session()?.model;
+    return model && shownSessionModel(model, session()?.harness);
+  };
   const plan = createMemo(() => latestPlan(messages()));
   const changes = useOptionalChanges();
   const files = () => changes?.model.files() ?? [];
   const activity = createMemo(() => activityCounts(messages()));
   const totals = () => changes?.changeCounts();
+  const sessionActivityFlag = useFeatureFlag(enableAgentSessionActivity);
 
   return (
     <>
@@ -50,6 +61,9 @@ export function AgentSidePanelSections() {
           updatedAt={session()?.modifiedAt}
         />
       </SidePanel.Footer>
+      <Show when={sessionActivityFlag().enabled && sessionId()}>
+        {(id) => <SessionActivitySection sessionId={id()} />}
+      </Show>
       <SidePanel.Section id="session" title="Session" defaultOpen order={10}>
         <SidePanel.Grid>
           <SidePanel.Row label="Status">
@@ -73,7 +87,7 @@ export function AgentSidePanelSections() {
               </SidePanel.Pill>
             </SidePanel.Row>
           </Show>
-          <Show when={metadata()?.model ?? session()?.model}>
+          <Show when={shownModel()}>
             {(model) => (
               <SidePanel.Row label="Model">
                 <SidePanel.Pill>
@@ -180,6 +194,18 @@ export function AgentSidePanelSections() {
 
       <ReferencesSectionConditional sessionId={sessionId()} />
     </>
+  );
+}
+
+function SessionActivitySection(props: { sessionId: string }) {
+  const { turn } = useAgentSession();
+  const source = createAgentActivitySource(() => props.sessionId);
+  return (
+    <AgentActivitySourceProvider value={source}>
+      <AgentActivitySection
+        live={turn() === 'running' || turn() === 'starting'}
+      />
+    </AgentActivitySourceProvider>
   );
 }
 

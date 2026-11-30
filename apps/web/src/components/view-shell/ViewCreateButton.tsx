@@ -1,10 +1,15 @@
+import { t } from '@app/lib/i18n';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import { Button, type ButtonProps, cn } from '@ui';
 import { Show, splitProps } from 'solid-js';
 import { ViewSidebar } from './ViewSidebar';
 
-/** Shared desktop New action, including polymorphic dropdown triggers. */
+/**
+ * Shared desktop New action, including polymorphic dropdown triggers. Inside
+ * an `@container/split-header` 600px or narrower it shows only its icon (and
+ * its caret, for a menu), as header actions do.
+ */
 export function ViewCreateButton(
   props: ButtonProps & {
     presentation?: 'sidebar' | 'toolbar';
@@ -16,8 +21,15 @@ export function ViewCreateButton(
     'menu',
     'class',
     'children',
+    'aria-label',
+    'tooltip',
   ]);
   const sidebar = () => local.presentation === 'sidebar';
+  const label = () => local['aria-label'] ?? t('create.new');
+  // A plain accessor: a conditional written in the JSX prop compiles to a
+  // memo, which Tooltip's event handlers would create outside any root.
+  const tooltip = () =>
+    sidebar() ? local.tooltip : (local.tooltip ?? label());
 
   return (
     <Button
@@ -25,9 +37,14 @@ export function ViewCreateButton(
       variant="secondary"
       finish="raised"
       size="md"
+      aria-label={label()}
+      tooltip={tooltip()}
       class={cn(
         sidebar() &&
           'h-(--sidebar-row-height) w-full min-w-0 justify-start gap-(--sidebar-label-gap) px-(--sidebar-item-inset) text-left',
+        !sidebar() &&
+          !local.menu &&
+          '@max-[600px]/split-header:w-8 @max-[600px]/split-header:px-0',
         local.class
       )}
     >
@@ -36,7 +53,11 @@ export function ViewCreateButton(
           <PlusIcon class="size-4" />
         </ViewSidebar.Icon>
       </Show>
-      <span class="truncate">New</span>
+      <span
+        class={cn('truncate', !sidebar() && '@max-[600px]/split-header:hidden')}
+      >
+        {t('create.new')}
+      </span>
       <Show when={local.menu}>
         <Show when={sidebar()} fallback={<CaretDownIcon class="size-3" />}>
           <ViewSidebar.Trailing>

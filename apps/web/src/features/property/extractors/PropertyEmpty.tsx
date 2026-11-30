@@ -18,7 +18,6 @@ export function PropertyEmptyIcon(props: {
     <span
       class={cn('inline-flex size-3 shrink-0', props.class)}
       aria-hidden="true"
-      data-icon-motion="none"
     >
       <Switch
         fallback={
@@ -31,7 +30,10 @@ export function PropertyEmptyIcon(props: {
           <SourceIcon class={cn('size-full', props.muted && 'opacity-50')} />
         </Match>
         <Match
-          when={props.propertyDefinitionId === SYSTEM_PROPERTY_IDS.DUE_DATE}
+          when={
+            props.propertyDefinitionId === SYSTEM_PROPERTY_IDS.DUE_DATE ||
+            props.propertyDefinitionId === SYSTEM_PROPERTY_IDS.START_DATE
+          }
         >
           <NoDueDateIcon class={cn('size-full', props.muted && 'opacity-50')} />
         </Match>

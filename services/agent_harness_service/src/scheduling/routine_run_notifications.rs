@@ -1,7 +1,8 @@
 //! Tells a routine's owner about every run it finishes: one
 //! `routine_run_finished` notification per run, saying whether it succeeded or
-//! failed. These land in the inbox only: the app never pops them up as alerts,
-//! and they send no phone push.
+//! failed, unless they stopped it. A run refused because an app the routine
+//! requires is disconnected names the apps to reconnect. These land in the inbox only: the app never
+//! pops them up as alerts, and they send no phone push.
 
 #[cfg(test)]
 mod test;
@@ -45,6 +46,8 @@ impl<Ingress: NotificationIngress> RoutineRunNotifications<Ingress> {
             RunEnd::Failed | RunEnd::Interrupted | RunEnd::AiLimitReached => {
                 RoutineRunOutcome::Failed
             }
+            // The owner stopped it themselves; telling them it failed would be wrong.
+            RunEnd::Stopped => return,
         };
         let request = SendNotificationRequestBuilder {
             notification_entity: EntityType::ScheduledAction
@@ -52,8 +55,13 @@ impl<Ingress: NotificationIngress> RoutineRunNotifications<Ingress> {
             secondary_notification_entity: None,
             notification: RoutineRunFinishedMetadata {
                 routine_id: run.routine_id,
-                routine_name: run.routine_name,
+                // A sub-routine's run names the routine it follows.
+                routine_name: match run.parent_name {
+                    Some(parent) => format!("{} · from {parent}", run.routine_name),
+                    None => run.routine_name,
+                },
                 outcome,
+                apps_to_connect: run.apps_to_connect,
             },
             sender_id: None,
             recipient_ids: HashSet::from([run.owner]),

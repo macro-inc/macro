@@ -9,6 +9,7 @@ import {
   initialGuestOptions,
   type SelectedEventEditorGuest,
 } from '@app/features/calendar/components/composer/event-form-model';
+import { eventGuestOptions } from '@app/features/calendar/components/composer/guest-options';
 import { EventAttendeesSection } from '@app/features/calendar/components/EventDetails';
 import type {
   GuestInvitation,
@@ -24,7 +25,6 @@ import {
 import { useOpenEventEmail } from '@app/features/calendar-view/components/use-open-event-email';
 import { copyGuestEmails } from '@app/features/calendar-view/copy-guest-emails';
 import { isMobile } from '@core/mobile/isMobile';
-import { recipientEntityMapper, useContacts } from '@core/user';
 import CopyIcon from '@icon/system/regular/copy.svg';
 import EnvelopeIcon from '@icon/system/regular/envelope.svg';
 import PaperPlaneTiltIcon from '@icon/system/regular/paper-plane-tilt.svg';
@@ -40,11 +40,15 @@ const INVITE_SCOPE_OPTIONS = [
   { value: 'all', label: 'All events' },
 ] satisfies { value: CalendarInviteScope; label: string }[];
 
-/** The viewer's contacts as guest options, and the event's guests among them. */
+/** Event-owned guest metadata; personal suggestions belong to the open picker. */
 function createGuestOptions(event: () => CalendarEvent) {
-  const contacts = useContacts();
   const options = createMemo<EventEditorGuestOption[]>(() =>
-    contacts().map(recipientEntityMapper('user'))
+    eventGuestOptions(
+      event().attendees.map((guest) => ({
+        email: guest.email,
+        name: guest.displayName,
+      }))
+    )
   );
   const current = createMemo(() =>
     initialGuestOptions(
@@ -237,6 +241,8 @@ function GuestEditorAction(props: {
   icon: JSX.Element;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  showLabel?: boolean;
+  disabled?: boolean;
   children: JSX.Element;
 }) {
   return (
@@ -262,10 +268,12 @@ function GuestEditorAction(props: {
             tooltip={props.label}
             as={Button}
             variant="ghost"
-            size="icon-sm"
+            size={props.showLabel ? 'sm' : 'icon-sm'}
+            disabled={props.disabled}
             class="text-ink-muted"
           >
             {props.icon}
+            <Show when={props.showLabel}>{props.label}</Show>
           </Popover.Trigger>
           <EventComposerPopoverPortal>
             <Layer depth={3}>
@@ -282,11 +290,13 @@ function GuestEditorAction(props: {
         aria-label={props.label}
         tooltip={props.label}
         variant="ghost"
-        size="icon-sm"
+        size={props.showLabel ? 'sm' : 'icon-sm'}
+        disabled={props.disabled}
         class="text-ink-muted"
         onClick={() => props.onOpenChange(true)}
       >
         {props.icon}
+        <Show when={props.showLabel}>{props.label}</Show>
       </Button>
       <Dialog open={props.open} onOpenChange={props.onOpenChange}>
         <Dialog.Title class="px-4 pb-2 text-base font-semibold text-ink">
@@ -326,6 +336,8 @@ function EventInviteGuestsAction(props: {
 export function EventForwardInvitationAction(props: {
   event: CalendarEvent;
   invites: GuestInviteController;
+  showLabel?: boolean;
+  disabled?: boolean;
 }) {
   return (
     <GuestEditorAction
@@ -333,6 +345,8 @@ export function EventForwardInvitationAction(props: {
       icon={<PaperPlaneTiltIcon class="size-4 shrink-0" />}
       open={props.invites.forwardEditorOpen()}
       onOpenChange={props.invites.setForwardEditorOpen}
+      showLabel={props.showLabel}
+      disabled={props.disabled}
     >
       <ForwardInvitationForm
         event={props.event}

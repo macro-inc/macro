@@ -93,6 +93,9 @@ export const FILTER_TARGETS = {
     threadId: { backend: 'ThreadId' },
     emailLinkId: { backend: 'Owner' },
     emailProjectId: { backend: 'ProjectId' },
+    // A Gmail label or Outlook category id; matches only in inboxes the
+    // viewer owns or manages.
+    emailLabel: { backend: 'Label' },
     emailSender: {
       backend: 'Sender',
       formatValue: (value) => ({ Partial: value }),
@@ -113,6 +116,25 @@ export const FILTER_TARGETS = {
       backend: 'Bcc',
       formatValue: (value) => ({ Complete: value }),
     },
+    // Exact domain of the address, e.g. `acme.com` (not `mail.acme.com`).
+    emailSenderDomain: {
+      backend: 'Sender',
+      formatValue: (value) => ({ Domain: value }),
+    },
+    emailRecipientDomain: {
+      backend: 'Recipient',
+      formatValue: (value) => ({ Domain: value }),
+    },
+    emailCcDomain: {
+      backend: 'Cc',
+      formatValue: (value) => ({ Domain: value }),
+    },
+    emailBccDomain: {
+      backend: 'Bcc',
+      formatValue: (value) => ({ Domain: value }),
+    },
+    // Case-insensitive substring of any message subject; 1-200 characters.
+    emailSubject: { backend: 'Subject' },
     emailSeen: { backend: 'Read', domain: [true, false] },
     emailDone: {
       backend: 'InboxVisible',
@@ -126,6 +148,10 @@ export const FILTER_TARGETS = {
     emailImportance: { backend: 'Importance', domain: [true, false] },
     emailShared: { backend: 'Shared' },
     emailCalendarOnly: { backend: 'CalendarOnly', domain: [true, false] },
+    emailAttachment: {
+      backend: 'Attachment',
+      domain: ['pdf', 'image', 'document'],
+    },
     emailUpdatedAt: { backend: 'ua', compile: 'dateRange' },
   },
 
@@ -300,16 +326,23 @@ type FilterTargetsMeta = {
     threadId: string[];
     emailLinkId: string[];
     emailProjectId: string[];
+    emailLabel: string[];
     emailSender: string[];
     emailSenderAddress: string[];
     emailRecipientAddress: string[];
     emailCcAddress: string[];
     emailBccAddress: string[];
+    emailSenderDomain: string[];
+    emailRecipientDomain: string[];
+    emailCcDomain: string[];
+    emailBccDomain: string[];
+    emailSubject: string;
     emailSeen: boolean;
     emailDone: boolean;
     emailImportance: boolean;
     emailShared: 'exclude' | 'include' | 'only';
     emailCalendarOnly: boolean;
+    emailAttachment: 'pdf' | 'image' | 'document';
     emailUpdatedAt: DateRangeFilter;
   };
 

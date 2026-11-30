@@ -1,6 +1,7 @@
 use gh_workflow::{Event, Job, Push, Run, Step, Workflow, WorkflowCall};
 use xtask_paths::RepoGlob;
 
+use crate::workflows::actions::ActionsSetupNode;
 use crate::workflows::{steps, vars};
 
 #[cfg(test)]
@@ -9,6 +10,8 @@ mod test;
 /// Files whose change makes `PR CI` call this workflow, and that runs it on `main`.
 pub const PATHS: &[RepoGlob<'static>] = &[
     xtask_paths::repo_glob!("packages/sdk/**"),
+    // The SDK resolves its dependencies from the root workspace lockfile.
+    xtask_paths::repo_glob!("bun.lock"),
     xtask_paths::repo_glob!(".github/workflows/sdk-check.yml"),
 ];
 
@@ -18,8 +21,7 @@ pub const PATHS: &[RepoGlob<'static>] = &[
 pub fn sdk_check() -> Workflow {
     Workflow::new("SDK Check")
         .on(Event::default()
-            // `Release SDK` publishes from `main` without re-checking the
-            // package, so the same suite has to guard what lands there.
+            // Guard SDK changes with the same validation used before publishing.
             .push(
                 PATHS
                     .iter()
@@ -33,17 +35,24 @@ pub fn sdk_check() -> Workflow {
 }
 
 /// Typecheck, test, and coverage-check the package as committed. Needs nothing
-/// but Bun, so it stays a cheap gate that can run on every SDK change.
+/// but Bun and Node, including isolated consumers of the packed SDK.
 fn check_package() -> Job {
     Job::default()
+        .timeout_minutes(10u32)
         .name("SDK Package Check")
         .runs_on("ubuntu-latest")
         .add_step(steps::checkout(false, false))
-        .add_step(steps::setup_bun().add_with(("bun-version", "1.3.5")))
+        .add_step(steps::setup_bun_action().bun_version(steps::SDK_BUN_VERSION))
+        .add_step(ActionsSetupNode::new("Setup Node").node_version("24"))
         .add_step(install_dependencies())
         .add_step(typecheck())
         .add_step(run_tests())
         .add_step(check_coverage())
+        .add_step(
+            Step::new("Check packed SDK")
+                .run("bun run build && bun run check:pack")
+                .working_directory(xtask_paths::repo_dir!("packages/sdk")),
+        )
 }
 
 fn install_dependencies() -> Step<Run> {

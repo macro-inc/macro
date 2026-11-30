@@ -222,7 +222,10 @@ fn action() -> ScheduledAction {
         updated_at: Utc::now(),
         run_visibility: RunVisibility::Unlisted,
         template_id: None,
+        appearance: model_entity::EntityAppearance::default(),
+        suggestion_id: None,
         description: String::new(),
+        sub_routine: None,
     }
 }
 
@@ -651,7 +654,18 @@ async fn all_terminal_failures_and_authorization_errors_fail_without_retry() {
 // Event execution never writes to the cron repository: the worker owns finalization.
 struct UnusedRepo;
 impl ScheduledActionRepo for UnusedRepo {
-    async fn create_action(&self, _: ScheduledAction) -> Result<ScheduledAction> {
+    async fn set_appearance(
+        &self,
+        _change: crate::domain::appearance::ChangeAppearance,
+    ) -> Result<crate::domain::appearance::AppearanceSet> {
+        anyhow::bail!("appearance writes are not supported by this execution-only adapter")
+    }
+
+    async fn create_action(
+        &self,
+        _: ScheduledAction,
+        _: Option<crate::domain::routine_limit::RoutineLimit>,
+    ) -> Result<ScheduledAction> {
         unimplemented!()
     }
     async fn get_owned_actions(&self, _: &MacroUserIdStr<'static>) -> Result<Vec<ScheduledAction>> {
@@ -666,7 +680,11 @@ impl ScheduledActionRepo for UnusedRepo {
     async fn get_next_unclaimed_actions(&self, _: i64) -> Result<Vec<ScheduledAction>> {
         unimplemented!()
     }
-    async fn update_action(&self, _: ScheduledAction) -> Result<ScheduledAction> {
+    async fn update_action(
+        &self,
+        _: ScheduledAction,
+        _: Option<crate::domain::routine_limit::RoutineLimit>,
+    ) -> Result<ScheduledAction> {
         unimplemented!()
     }
     async fn delete_action(&self, _: &Uuid) -> Result<()> {
@@ -736,6 +754,7 @@ fn event_run() -> ClaimedEventRun {
                 revision: action.configuration_revision,
                 event,
                 admitted_at: Utc::now(),
+                traceparent: None,
             },
         },
         action,

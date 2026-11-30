@@ -1,9 +1,9 @@
 import type { CellWrite, DatabaseOp } from '@core/database-sql/generated/types';
 import { ThrownResultError, throwOnErr } from '@core/util/result';
+import { refreshActiveGraphqlSoupQueries } from '@queries/soup/graphql/active-queries';
 import { soupKeys } from '@queries/soup/keys';
 import { v7 as uuidv7 } from 'uuid';
 import { missingOptionLabels } from '../../database/core/cell-ops';
-import { toViewColumn } from '../../database/queries/column-detail';
 import type { PipelineTransfer } from '../context/pipelines';
 import { importedDomain } from '../core/import-companies';
 import type { Pipeline } from '../core/pipeline';
@@ -15,7 +15,8 @@ import { runConcurrently } from '../core/run-concurrently';
 import type { CrmRecordDependencies } from './dependencies';
 import { fetchCrmExportCompanies } from './export';
 import { crmKeys } from './keys';
-import { pipelineCell } from './pipeline-data';
+import { listCanIncludeCrm } from './list-refresh';
+import { pipelineCell, pipelineViewColumn } from './pipeline-data';
 
 const CONCURRENCY = 4;
 /** Rows per write; the service accepts up to 10,000. */
@@ -28,7 +29,7 @@ export function createPipelineTransfer(
 ): PipelineTransfer {
   const { storage } = deps;
   const companies = (signal: AbortSignal) =>
-    fetchCrmExportCompanies(storage, signal, () => {});
+    fetchCrmExportCompanies(signal, () => {});
   /**
    * The company for a domain, created when the team lacks it. Contacts at one
    * new domain share a single creation rather than racing to a conflict.
@@ -100,7 +101,12 @@ export function createPipelineTransfer(
         );
         after = page.next ?? undefined;
       } while (after);
-      return { columns: table.columns.map(toViewColumn), rows };
+      return {
+        columns: table.columns.map((column) =>
+          pipelineViewColumn(column, pipeline)
+        ),
+        rows,
+      };
     },
     async describeRecords(ids, signal) {
       const records = new Map<string, PipelineCsvRecord>();
@@ -115,7 +121,10 @@ export function createPipelineTransfer(
       await runConcurrently(missing, CONCURRENCY, async (id) => {
         signal.throwIfAborted();
         if (pipeline.recordType === 'company') {
-          const company = await storage.getCompany({ companyId: id });
+          const company = await storage.getCompany({
+            companyId: id,
+            includeContacts: false,
+          });
           if (company.isOk())
             records.set(id, {
               name: company.value.name ?? '',
@@ -214,6 +223,8 @@ export function createPipelineTransfer(
     async refresh() {
       await Promise.all([
         deps.client.invalidateQueries({ queryKey: soupKeys._def }),
+        // Imported records come back as no Soup rows for the GraphQL cache.
+        refreshActiveGraphqlSoupQueries({ where: listCanIncludeCrm }),
         deps.client.invalidateQueries({
           queryKey: crmKeys.pipelineTable(pipeline.id).queryKey,
         }),

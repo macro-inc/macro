@@ -1,7 +1,10 @@
 import { ROUTER_BASE } from '@app/constants/routerBase';
+import { appendMetaClickIds } from '@app/lib/analytics/metaClickIds';
 import { SERVER_HOSTS } from '@core/constant/servers';
 
 export const GOOGLE_GMAIL_IDP = 'google_gmail';
+/** FusionAuth's Microsoft sign-in identity provider (work, school, and personal accounts). */
+export const MICROSOFT_IDP = 'microsoft';
 type IDPName = 'google_gmail';
 
 type EmailAuthParams = {
@@ -20,6 +23,7 @@ export function emailAuthUrl(params: EmailAuthParams) {
     'referral_code'
   );
   if (referral_code) url.searchParams.set('referral_code', referral_code);
+  appendMetaClickIds(url);
   return url.toString();
 }
 

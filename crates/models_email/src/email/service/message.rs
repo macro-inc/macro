@@ -11,6 +11,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value as JsonValue;
 use std::collections::HashMap;
+use strum::AsRefStr;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -49,6 +50,11 @@ pub struct ParsedSearchMessage {
     // contains the html of the message parsed into plaintext, without hyperlinks
     pub body_parsed_linkless: Option<String>,
     pub internal_date_ts: Option<DateTime<Utc>>,
+    /// In Trash or Junk, or gone at the provider, by the message's mailbox
+    /// facts: Gmail labels, Outlook folder state and pending organization
+    /// commands alike. Search leaves such a message out.
+    #[serde(default)]
+    pub excluded_from_search: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -171,6 +177,7 @@ impl From<MessageWithBodyReplyless> for ParsedSearchMessage {
                 })
                 .collect(),
             internal_date_ts: msg.inner.internal_date_ts,
+            excluded_from_search: false,
         }
     }
 }
@@ -368,6 +375,9 @@ pub struct ThreadHistoryInfo {
     pub pretty_sender: String,
     pub is_read: bool,
     pub inbox_visible: bool,
+    /// Whether the thread holds mail the user received, not only mail they
+    /// sent or drafted; a thread without any was never in the inbox.
+    pub has_received_mail: bool,
     pub is_draft: bool,
     pub is_important: bool,
 }
@@ -446,4 +456,46 @@ impl HasContactInfo for MessageToSend {
     fn get_bcc(&self) -> &[ContactInfo] {
         self.bcc.as_deref().unwrap_or(&[])
     }
+}
+
+/// The folder to read live from each of a user's mailboxes.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Deserialize, AsRefStr)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+pub enum RecentMailFolder {
+    /// Incoming mail in the inbox.
+    #[default]
+    Inbox,
+    /// Outgoing mail in Sent.
+    Sent,
+}
+
+/// One recent message read straight from Gmail or Outlook.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RecentInboxMessage {
+    /// The address of the mailbox the message was read from.
+    pub inbox: String,
+    pub from: Option<ContactInfo>,
+    /// Recipient addresses.
+    pub to: Vec<String>,
+    /// Copied addresses.
+    pub cc: Vec<String>,
+    /// At most 200 characters.
+    pub subject: Option<String>,
+    /// A preview of the body: the provider's, at most 300 characters by
+    /// default, or up to 500 from the body when a caller asks for more.
+    pub snippet: Option<String>,
+    pub received_at: Option<DateTime<Utc>>,
+    /// The message's labels or folders, by name.
+    #[serde(default)]
+    pub labels: Vec<String>,
+    /// The body as plain text, for a longer preview; never sent.
+    #[serde(skip)]
+    pub body: Option<String>,
+}
+
+/// The newest messages across a user's own inboxes, newest first.
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct RecentInboxMessagesResponse {
+    pub messages: Vec<RecentInboxMessage>,
 }

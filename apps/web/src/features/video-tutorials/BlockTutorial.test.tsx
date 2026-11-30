@@ -1,4 +1,5 @@
-import type { ApiChannelWithLatest } from '@service-storage/channel-list-types';
+import type { DirectoryChannel } from '@queries/channel/directory-core';
+import { directoryChannel } from '@queries/channel/tests/directory-channel';
 import {
   cleanup,
   fireEvent,
@@ -8,20 +9,23 @@ import {
 } from '@solidjs/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TUTORIALS } from './catalog';
-import { TutorialPill, TutorialRow } from './views/BlockTutorial';
+import {
+  TutorialPill,
+  TutorialRow,
+  TutorialSidebarItem,
+} from './views/BlockTutorial';
 
 const track = vi.hoisted(() => vi.fn());
 vi.mock('@app/lib/analytics', () => ({ analytics: { track } }));
 
 // The app's channel list and split router, as the dialog's support link reads them.
 const channelList = vi.hoisted(() => ({
-  channels: [] as (Pick<ApiChannelWithLatest, 'id' | 'name' | 'owner_id'> &
-    Partial<Pick<ApiChannelWithLatest, 'updated_at'>>)[],
+  channels: [] as DirectoryChannel[],
 }));
 vi.mock('@core/context/channels', () => ({
-  useChannelsContext: () => ({
+  useChannelDirectory: () => ({
     channels: () => channelList.channels,
-    isLoading: () => false,
+    complete: () => true,
   }),
 }));
 vi.mock('@core/context/user', () => ({
@@ -32,11 +36,53 @@ vi.mock('@components/app/split-layout/layout', () => ({
   useSplitLayout: () => ({ openWithSplit }),
 }));
 
+// The device's primary pointer, read by the real `isTouchDevice()` through
+// `(pointer: coarse)`. jsdom has no matchMedia, and the helper queries it when
+// its module loads, so this stands in before any import runs.
+const device = vi.hoisted(() => {
+  const state = { coarse: false };
+  window.matchMedia = (query: string) =>
+    ({
+      media: query,
+      get matches() {
+        return query === '(pointer: coarse)' && state.coarse;
+      },
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    }) as MediaQueryList;
+  return state;
+});
+
+/** Becomes a device of this size and pointer; the helper re-reads on resize. */
+function useDevice(device_: {
+  coarse: boolean;
+  width: number;
+  height: number;
+}) {
+  device.coarse = device_.coarse;
+  Object.defineProperty(window, 'innerWidth', {
+    configurable: true,
+    value: device_.width,
+  });
+  Object.defineProperty(window, 'innerHeight', {
+    configurable: true,
+    value: device_.height,
+  });
+  window.dispatchEvent(new Event('resize'));
+}
+
+const DESKTOP = { coarse: false, width: 1280, height: 800 };
+
 const play = vi.fn(() => Promise.resolve());
 const pause = vi.fn();
 
 beforeEach(() => {
   localStorage.clear();
+  useDevice(DESKTOP);
   channelList.channels = [];
   openWithSplit.mockClear();
   track.mockClear();
@@ -195,17 +241,18 @@ describe('shelf after a video ends', () => {
 describe('support link under the video', () => {
   it("opens the person's support channel and closes the dialog", async () => {
     channelList.channels = [
-      { id: 'general', name: 'general', owner_id: 'macro|ada@acme.test' },
-      {
-        id: 'someone-elses-support',
+      directoryChannel('general', {
+        name: 'general',
+        ownerId: 'macro|ada@acme.test',
+      }),
+      directoryChannel('someone-elses-support', {
         name: 'Macro Support x grace',
-        owner_id: 'macro|grace@acme.test',
-      },
-      {
-        id: 'support-ada',
+        ownerId: 'macro|grace@acme.test',
+      }),
+      directoryChannel('support-ada', {
         name: 'Macro Support x ada',
-        owner_id: 'macro|ada@acme.test',
-      },
+        ownerId: 'macro|ada@acme.test',
+      }),
     ];
     render(() => <TutorialPill tutorial="crm" />);
     fireEvent.click(
@@ -234,18 +281,16 @@ describe('support link under the video', () => {
   it("opens a Macro team member's most recently active support channel", async () => {
     // A Macro team member is in customers' support channels but owns none.
     channelList.channels = [
-      {
-        id: 'older-support',
+      directoryChannel('older-support', {
         name: 'Macro Support x grace',
-        owner_id: 'macro|grace@acme.test',
-        updated_at: '2026-11-01T10:00:00Z',
-      },
-      {
-        id: 'recent-support',
+        ownerId: 'macro|grace@acme.test',
+        updatedAt: '2026-11-01T10:00:00Z',
+      }),
+      directoryChannel('recent-support', {
         name: 'Macro Support x lin',
-        owner_id: 'macro|lin@acme.test',
-        updated_at: '2026-11-04T10:00:00Z',
-      },
+        ownerId: 'macro|lin@acme.test',
+        updatedAt: '2026-11-04T10:00:00Z',
+      }),
     ];
     render(() => <TutorialRow tutorial="mail" />);
     fireEvent.click(row()!);
@@ -264,7 +309,10 @@ describe('support link under the video', () => {
 
   it('leaves the lip out when the person is in no support channel', async () => {
     channelList.channels = [
-      { id: 'general', name: 'general', owner_id: 'macro|ada@acme.test' },
+      directoryChannel('general', {
+        name: 'general',
+        ownerId: 'macro|ada@acme.test',
+      }),
     ];
     render(() => <TutorialRow tutorial="mail" />);
     fireEvent.click(row()!);
@@ -298,5 +346,72 @@ describe('block tutorial pill', () => {
     } finally {
       TUTORIALS.scheduling = scheduling;
     }
+  });
+});
+
+describe('block tutorial sidebar item', () => {
+  it('names its block among other tutorials and opens that video', async () => {
+    render(() => (
+      <>
+        <TutorialSidebarItem tutorial="docs" named />
+        <TutorialSidebarItem tutorial="spreadsheets" named />
+      </>
+    ));
+    const spreadsheets = screen.getByRole('button', {
+      name: 'Watch tutorial: Learn how to use Macro Spreadsheets, 0:56',
+    });
+    expect(spreadsheets.textContent).toContain('Macro Spreadsheets');
+    expect(spreadsheets.textContent).not.toContain('Watch tutorial');
+
+    fireEvent.click(spreadsheets);
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.textContent).toContain('Learn how to use Macro Spreadsheets');
+    expect(video()?.getAttribute('src')).toBe(TUTORIALS.spreadsheets?.videoUrl);
+    expect(track).toHaveBeenCalledWith('tutorial_video', {
+      tutorial: 'macro-spreadsheets',
+      action: 'opened',
+    });
+  });
+
+  it('says "Watch tutorial" on its own', () => {
+    render(() => <TutorialSidebarItem tutorial="docs" />);
+    const docs = screen.getByRole('button', {
+      name: /Learn how to use Macro Docs/,
+    });
+    expect(docs.textContent).toContain('Watch tutorial');
+  });
+});
+
+describe('block tutorials on touch devices', () => {
+  const renderEntries = () =>
+    render(() => (
+      <>
+        <TutorialRow tutorial="mail" />
+        <TutorialPill tutorial="crm" />
+        <TutorialSidebarItem tutorial="docs" />
+      </>
+    ));
+
+  it.each([
+    ['a desktop window', DESKTOP],
+    ['a narrow desktop window', { coarse: false, width: 500, height: 800 }],
+  ])('shows every entry in %s', (_, size) => {
+    useDevice(size);
+    renderEntries();
+    expect(
+      screen.getAllByRole('button', { name: /Learn how to use Macro/ })
+    ).toHaveLength(3);
+  });
+
+  it.each([
+    ['a phone', { coarse: true, width: 390, height: 844 }],
+    ['a phone in landscape', { coarse: true, width: 844, height: 390 }],
+    ['a tablet', { coarse: true, width: 1024, height: 1366 }],
+  ])('mounts no entry, dialog or video on %s', (_, size) => {
+    useDevice(size);
+    renderEntries();
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(video()).toBeNull();
   });
 });

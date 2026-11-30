@@ -5,7 +5,9 @@
   "macro.agent_sessions",
   "macro.bots",
   "macro.calendar",
+  "macro.call_notifications",
   "macro.calls",
+  "macro.channel_timeline",
   "macro.channels",
   "macro.chats",
   "macro.databases",
@@ -19,9 +21,12 @@
   "macro.mentions",
   "macro.messages",
   "macro.notifications",
+  "macro.passwords",
   "macro.projects",
   "macro.properties",
   "macro.soup",
   "macro.teams",
+  "macro.time_entries",
+  "macro.users",
   "macro.webhooks"
 ]

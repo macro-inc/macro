@@ -122,6 +122,11 @@ fn routines_with_what_these_tools_cant_state_are_not_editable_here() {
         serde_json::json!({ "events": ["github"], "github": { "events": ["push"] } }),
         serde_json::json!({ "events": ["task.created"], "match": [{ "path": ["x"], "exists": true }] }),
         serde_json::json!({ "events": ["channel.message_attachment_created"] }),
+        // Sent back without its inboxes, it would watch every inbox.
+        serde_json::json!({
+            "events": ["email.message_received"],
+            "inboxes": ["01900000-0000-7000-8000-0000000000a1"]
+        }),
     ] {
         let trigger = serde_json::json!({ "type": "events", "filters": [filter] });
         let error = RoutineConfiguration::from_saved("Watch", &trigger, &task).unwrap_err();
@@ -191,4 +196,36 @@ fn a_saved_single_agent_task_keeps_its_routine_instructions_apart() {
     let task = configuration.task(Some(&saved));
     assert_eq!(task["prompt"], "");
     assert_eq!(task["user_prompt"], "List my meetings");
+}
+
+#[test]
+fn operating_as_the_owner_is_kept_unless_an_update_states_it() {
+    let (trigger, mut task) = saved_program();
+    let mut configuration = RoutineConfiguration::from_saved("Inbox", &trigger, &task).unwrap();
+    assert_eq!(configuration.dangerously_operate_as_user, None);
+    assert!(
+        configuration
+            .task(Some(&task))
+            .get("dangerously_operate_as_user")
+            .is_none()
+    );
+
+    configuration.dangerously_operate_as_user = Some(true);
+    configuration.validate(Utc::now()).unwrap();
+    task = configuration.task(Some(&task));
+    assert_eq!(task["dangerously_operate_as_user"], true);
+
+    // Read back, and sent back without it, it stays on.
+    let mut configuration = RoutineConfiguration::from_saved("Inbox", &trigger, &task).unwrap();
+    assert_eq!(configuration.dangerously_operate_as_user, Some(true));
+    configuration.dangerously_operate_as_user = None;
+    assert_eq!(task, configuration.task(Some(&task)));
+
+    configuration.dangerously_operate_as_user = Some(false);
+    assert!(
+        configuration
+            .task(Some(&task))
+            .get("dangerously_operate_as_user")
+            .is_none()
+    );
 }

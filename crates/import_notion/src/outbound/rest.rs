@@ -13,10 +13,12 @@ use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 
 use crate::domain::model::{
-    NotionDataSource, NotionId, NotionPage, NotionUser, PageMarkdown, Paged, SearchHit,
-    SearchObject,
+    NotionDataSource, NotionId, NotionPage, NotionUser, PageMarkdown, Paged, RowsNext, RowsPage,
+    SearchHit, SearchObject,
 };
 use crate::domain::ports::{NotionApi, NotionError};
+
+use crate::domain::views::{NotionView, ViewList, ViewScope};
 
 mod wire;
 
@@ -82,6 +84,15 @@ pub enum NotionRead {
     },
     /// `GET /v1/databases/{id}`.
     Database(NotionId),
+    /// `GET /v1/views`, scoped to a database or data source.
+    ListViews {
+        /// Which container or source to list.
+        scope: ViewScope,
+        /// Pagination cursor.
+        cursor: Option<String>,
+    },
+    /// `GET /v1/views/{id}` with full saved configuration.
+    RetrieveView(NotionId),
     /// `GET /v1/users`, one page of members.
     Users {
         /// Where the previous page of members ended.
@@ -89,7 +100,64 @@ pub enum NotionRead {
     },
 }
 
+/// Which Notion endpoint a [`NotionRead`] calls, without its ids, cursor or
+/// body: the only description of a request that spans and logs carry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::IntoStaticStr, strum::Display)]
+#[strum(serialize_all = "snake_case")]
+pub enum NotionEndpoint {
+    /// `POST /v1/search`.
+    Search,
+    /// `GET /v1/pages/{id}`.
+    Page,
+    /// `GET /v1/pages/{id}/markdown`.
+    PageMarkdown,
+    /// `GET /v1/pages/{page}/properties/{property}`.
+    PageProperty,
+    /// `GET /v1/data_sources/{id}`.
+    DataSource,
+    /// `POST /v1/data_sources/{id}/query`.
+    QueryDataSource,
+    /// `GET /v1/databases/{id}`.
+    Database,
+    /// `GET /v1/views`.
+    ListViews,
+    /// `GET /v1/views/{id}`.
+    RetrieveView,
+    /// `GET /v1/users`.
+    Users,
+}
+
+/// How a request's attempts ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::IntoStaticStr, strum::Display)]
+#[strum(serialize_all = "snake_case")]
+pub enum RequestOutcome {
+    /// Notion answered successfully, after `attempts` tries, with a body
+    /// that decoded.
+    Succeeded,
+    /// Every attempt hit a rate limit or a transient failure.
+    Exhausted,
+    /// The failure is final, so it was not retried; this includes a
+    /// successful answer whose body did not decode.
+    NotRetryable,
+}
+
 impl NotionRead {
+    /// The endpoint this read calls.
+    pub fn endpoint(&self) -> NotionEndpoint {
+        match self {
+            Self::Search(_) => NotionEndpoint::Search,
+            Self::Page(_) => NotionEndpoint::Page,
+            Self::PageMarkdown(_) => NotionEndpoint::PageMarkdown,
+            Self::PageProperty { .. } => NotionEndpoint::PageProperty,
+            Self::DataSource(_) => NotionEndpoint::DataSource,
+            Self::QueryDataSource { .. } => NotionEndpoint::QueryDataSource,
+            Self::Database(_) => NotionEndpoint::Database,
+            Self::ListViews { .. } => NotionEndpoint::ListViews,
+            Self::RetrieveView(_) => NotionEndpoint::RetrieveView,
+            Self::Users { .. } => NotionEndpoint::Users,
+        }
+    }
+
     /// The HTTP method Notion's API takes this read with.
     pub fn method(&self) -> Method {
         match self {
@@ -99,6 +167,8 @@ impl NotionRead {
             | Self::PageProperty { .. }
             | Self::DataSource(_)
             | Self::Database(_)
+            | Self::ListViews { .. }
+            | Self::RetrieveView(_)
             | Self::Users { .. } => Method::GET,
         }
     }
@@ -120,6 +190,14 @@ impl NotionRead {
             Self::DataSource(id) => format!("/v1/data_sources/{id}"),
             Self::QueryDataSource { id, .. } => format!("/v1/data_sources/{id}/query"),
             Self::Database(id) => format!("/v1/databases/{id}"),
+            Self::ListViews { scope, cursor } => {
+                let query = match scope {
+                    ViewScope::Database(id) => format!("database_id={id}"),
+                    ViewScope::DataSource(id) => format!("data_source_id={id}"),
+                };
+                with_cursor(format!("/v1/views?{query}&page_size={PAGE_SIZE}"), cursor)
+            }
+            Self::RetrieveView(id) => format!("/v1/views/{id}"),
             Self::Users { cursor } => {
                 with_cursor(format!("/v1/users?page_size={PAGE_SIZE}"), cursor)
             }
@@ -135,6 +213,8 @@ impl NotionRead {
             | Self::PageProperty { .. }
             | Self::DataSource(_)
             | Self::Database(_)
+            | Self::ListViews { .. }
+            | Self::RetrieveView(_)
             | Self::Users { .. } => None,
         }
     }
@@ -222,46 +302,99 @@ impl<Transport: NotionTransport> NotionRestClient<Transport> {
         Self { transport, pacer }
     }
 
-    async fn request<Body: DeserializeOwned>(&self, read: NotionRead) -> Result<Body, NotionError> {
-        let text = self.send(&read).await?;
-        serde_json::from_str(&text)
-            .map_err(|error| NotionError::Decode(format!("{}: {error}", read.path_and_query())))
-    }
-
+    // `err` records the content-free `Display` as an ERROR event, which marks
+    // the exported span as failed. Decoding happens inside the span, so a 200
+    // whose body is not the expected shape is a failed request too.
     #[tracing::instrument(
         name = "notion.request",
         skip_all,
         err,
-        fields(method = %read.method(), path = %read.path_and_query(), attempts, status)
+        fields(
+            endpoint = <&'static str>::from(read.endpoint()),
+            method = %read.method(),
+            attempts = tracing::field::Empty,
+            status = tracing::field::Empty,
+            outcome = tracing::field::Empty,
+            error_class = tracing::field::Empty,
+            transport_class = tracing::field::Empty,
+        )
     )]
-    async fn send(&self, read: &NotionRead) -> Result<String, NotionError> {
+    async fn request<Body: DeserializeOwned>(&self, read: NotionRead) -> Result<Body, NotionError> {
+        let (sent, mut attempts) = self.attempt(&read).await;
+        let result = sent.and_then(|text| {
+            serde_json::from_str(&text).map_err(|error| {
+                attempts.outcome = RequestOutcome::NotRetryable;
+                NotionError::Decode(format!("{}: {error}", read.endpoint()))
+            })
+        });
         let span = tracing::Span::current();
-        let mut attempt: u8 = 0;
+        span.record("attempts", attempts.count);
+        if let Some(status) = attempts.status {
+            span.record("status", status);
+        }
+        span.record("outcome", <&'static str>::from(attempts.outcome));
+        if let Err(error) = &result {
+            let error_class = <&'static str>::from(error.class());
+            let transport_class = error.transport_class().map(<&'static str>::from);
+            span.record("error_class", error_class);
+            if let Some(class) = transport_class {
+                span.record("transport_class", class);
+            }
+            tracing::warn!(
+                endpoint = <&'static str>::from(read.endpoint()),
+                attempts = attempts.count,
+                status = attempts.status,
+                outcome = <&'static str>::from(attempts.outcome),
+                error_class,
+                transport_class,
+                "Notion request failed"
+            );
+        }
+        result
+    }
+
+    /// Send `read` until it succeeds, fails for good, or runs out of attempts.
+    async fn attempt(&self, read: &NotionRead) -> (Result<String, NotionError>, Attempts) {
+        let mut attempts = Attempts {
+            count: 0,
+            status: None,
+            outcome: RequestOutcome::NotRetryable,
+        };
         loop {
-            attempt += 1;
-            span.record("attempts", attempt);
+            attempts.count += 1;
             self.pacer.wait().await;
             let (error, retry_after) = match self.transport.send(read).await {
                 Ok(response) => {
-                    span.record("status", response.status.as_u16());
+                    attempts.status = Some(response.status.as_u16());
                     if response.status.is_success() {
-                        return Ok(response.body);
+                        attempts.outcome = RequestOutcome::Succeeded;
+                        return (Ok(response.body), attempts);
                     }
                     match failure(response) {
-                        Failure::Final(error) => return Err(error),
+                        Failure::Final(error) => return (Err(error), attempts),
                         Failure::Transient { error, retry_after } => (error, retry_after),
                     }
                 }
-                Err(NotionError::Transport(report)) => (NotionError::Transport(report), None),
-                Err(error) => return Err(error),
+                Err(error @ NotionError::Transport { .. }) => {
+                    attempts.status = None;
+                    (error, None)
+                }
+                Err(error) => return (Err(error), attempts),
             };
-            if attempt >= MAX_ATTEMPTS {
-                return Err(error);
+            if attempts.count >= MAX_ATTEMPTS {
+                attempts.outcome = RequestOutcome::Exhausted;
+                return (Err(error), attempts);
             }
-            tracing::warn!(attempt, error = %error, "retrying Notion request");
+            tracing::debug!(
+                attempt = attempts.count,
+                status = attempts.status,
+                error_class = <&'static str>::from(error.class()),
+                transport_class = error.transport_class().map(<&'static str>::from),
+                "retrying Notion request"
+            );
             match retry_after {
                 Some(delay) => self.pacer.hold(delay),
-                None => tokio::time::sleep(backoff(attempt)).await,
+                None => tokio::time::sleep(backoff(attempts.count)).await,
             }
         }
     }
@@ -305,7 +438,7 @@ impl<Transport: NotionTransport> NotionRestClient<Transport> {
             let list: WireList = self.request(read.clone()).await?;
             for item in &list.results {
                 let item = WirePropertyItem::deserialize(item).map_err(|error| {
-                    NotionError::Decode(format!("{}: {error}", read.path_and_query()))
+                    NotionError::Decode(format!("{}: {error}", read.endpoint()))
                 })?;
                 references.extend(item.reference().map(|id| wire::WireReference { id }));
             }
@@ -384,7 +517,7 @@ impl<Transport: NotionTransport> NotionApi for NotionRestClient<Transport> {
         let source: WireDataSource = self.request(read.clone()).await?;
         source
             .into_data_source()
-            .map_err(|error| NotionError::Decode(format!("{}: {error}", read.path_and_query())))
+            .map_err(|error| NotionError::Decode(format!("{}: {error}", read.endpoint())))
     }
 
     async fn database_sources(&self, database: &NotionId) -> Result<Vec<NotionId>, NotionError> {
@@ -396,15 +529,43 @@ impl<Transport: NotionTransport> NotionApi for NotionRestClient<Transport> {
             .collect())
     }
 
+    async fn list_views(
+        &self,
+        scope: &ViewScope,
+        cursor: Option<String>,
+    ) -> Result<Paged<NotionId>, NotionError> {
+        let list: ViewList = self
+            .request(NotionRead::ListViews {
+                scope: scope.clone(),
+                cursor,
+            })
+            .await?;
+        let incomplete = list.request_status.as_ref().is_some_and(|status| {
+            status.get("type").and_then(serde_json::Value::as_str) != Some("complete")
+        });
+        if incomplete || (list.has_more && list.next_cursor.is_none()) {
+            return Err(NotionError::IncompleteViewList);
+        }
+        Ok(Paged {
+            results: list.results.into_iter().map(|view| view.id).collect(),
+            next_cursor: list.next_cursor.filter(|_| list.has_more),
+        })
+    }
+
+    async fn retrieve_view(&self, id: &NotionId) -> Result<NotionView, NotionError> {
+        self.request(NotionRead::RetrieveView(id.clone())).await
+    }
+
     /// Rows oldest first. Notion caps one query at 10,000 rows; past the cap
     /// the cursor restarts the query from the last row's creation time, so
     /// rows created in that same instant come again and callers draining the
-    /// query de-duplicate by id.
+    /// query de-duplicate by id. A cap that makes no progress (more rows
+    /// created in one instant than the cap) truncates the query.
     async fn query_data_source(
         &self,
         id: &NotionId,
         cursor: Option<String>,
-    ) -> Result<Paged<NotionPage>, NotionError> {
+    ) -> Result<RowsPage, NotionError> {
         let cursor = match cursor {
             Some(cursor) => serde_json::from_str::<QueryCursor>(&cursor)
                 .map_err(|error| NotionError::Decode(format!("query cursor: {error}")))?,
@@ -432,32 +593,25 @@ impl<Transport: NotionTransport> NotionApi for NotionRestClient<Transport> {
         let rows = self.pages(&list).await?;
 
         let next = match list.next() {
-            Some(start) => Some(QueryCursor {
+            Some(start) => QueryCursor {
                 start_cursor: Some(start),
                 created_on_or_after: cursor.created_on_or_after,
-            }),
+            }
+            .resume()?,
             None if list.incomplete() => match rows.last() {
-                Some(last) if Some(last.created) != cursor.created_on_or_after => {
-                    Some(QueryCursor {
-                        start_cursor: None,
-                        created_on_or_after: Some(last.created),
-                    })
+                Some(last) if Some(last.created) != cursor.created_on_or_after => QueryCursor {
+                    start_cursor: None,
+                    created_on_or_after: Some(last.created),
                 }
+                .resume()?,
                 _ => {
                     tracing::warn!(data_source = %id, "query stopped at Notion's cap without progress; rows are missing");
-                    None
+                    RowsNext::Truncated
                 }
             },
-            None => None,
+            None => RowsNext::End,
         };
-        let next_cursor = next
-            .map(|next| serde_json::to_string(&next))
-            .transpose()
-            .map_err(|error| NotionError::Decode(format!("query cursor: {error}")))?;
-        Ok(Paged {
-            results: rows,
-            next_cursor,
-        })
+        Ok(RowsPage { rows, next })
     }
 
     async fn users(&self, cursor: Option<String>) -> Result<Paged<NotionUser>, NotionError> {
@@ -496,6 +650,23 @@ struct QueryCursor {
     created_on_or_after: Option<DateTime<Utc>>,
 }
 
+impl QueryCursor {
+    /// More rows, from this cursor.
+    fn resume(&self) -> Result<RowsNext, NotionError> {
+        let cursor = serde_json::to_string(self)
+            .map_err(|error| NotionError::Decode(format!("query cursor: {error}")))?;
+        Ok(RowsNext::More { cursor })
+    }
+}
+
+/// What a request's attempts came to, recorded once on its span.
+struct Attempts {
+    count: u8,
+    /// The last HTTP status, or `None` when the last attempt got no answer.
+    status: Option<u16>,
+    outcome: RequestOutcome,
+}
+
 enum Failure {
     Transient {
         error: NotionError,
@@ -505,9 +676,13 @@ enum Failure {
 }
 
 fn failure(response: TransportResponse) -> Failure {
-    let code = serde_json::from_str::<WireError>(&response.body)
-        .ok()
-        .and_then(|error| error.code);
+    let wire = serde_json::from_str::<WireError>(&response.body).ok();
+    // Notion answers every error as `{"object":"error", ...}`; a body
+    // without that shape came from the proxy in front of it.
+    let from_notion = wire
+        .as_ref()
+        .is_some_and(|error| error.object.as_deref() == Some("error"));
+    let code = wire.and_then(|error| error.code);
     match (response.status, code.as_deref()) {
         (StatusCode::TOO_MANY_REQUESTS, _) | (_, Some("rate_limited")) => Failure::Transient {
             error: NotionError::RateLimited {
@@ -530,6 +705,14 @@ fn failure(response: TransportResponse) -> Failure {
             retry_after: response.retry_after,
             error: upstream(response),
         },
+        // Notion's answer to a revoked or expired token
+        // (https://developers.notion.com/reference/status-codes).
+        (StatusCode::UNAUTHORIZED, _) | (_, Some("unauthorized")) => {
+            Failure::Final(NotionError::AccessLost)
+        }
+        (StatusCode::NOT_FOUND, _) if !from_notion => {
+            Failure::Final(NotionError::ConnectionUnavailable)
+        }
         (StatusCode::NOT_FOUND, _) | (_, Some("object_not_found")) => {
             Failure::Final(NotionError::NotFound)
         }

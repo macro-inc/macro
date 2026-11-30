@@ -4,14 +4,14 @@
 //! A failed step stops the run. Each step's result is recorded on the run's
 //! handle as it happens, so history survives a failure or a deadline.
 
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
 use anyhow::{Context, Result, anyhow, bail};
 use chrono::{DateTime, Utc};
 use chrono_tz::Tz;
 use macro_user_id::user_id::MacroUserIdStr;
 use routine_program::{
-    AgentStep, AgentTask, CodeStep, RoutineProgram, Step, StepPath, StepRecord, StepResult,
+    AgentStep, AgentTask, RoutineProgram, Step, StepPath, StepRecord, StepResult,
 };
 use serde_json::{Map, Value, json};
 use trigger_context::{
@@ -26,10 +26,11 @@ use super::{
         ActionTrigger, ConditionRequirement, EventFilters, EventReference, RoutineTrigger,
     },
     execution::ExecutionHandle,
+    knob_entities::unusable_items_known,
     models::{RunInfo, RunStart, Schedule, ScheduledAction},
     ports::{
-        CodeOutcome, CodeRun, CodeUpgrades, NoRoutineCode, RoutineAgents, RoutineCode,
-        RoutineEventReader, RoutineRun, ScheduledAgentRunner,
+        CodeOutcome, CodeRun, CodeUpgrades, KnobEntities, NoKnobEntities, NoRoutineCode,
+        RoutineAgents, RoutineCode, RoutineEventReader, RoutineRun, ScheduledAgentRunner,
     },
 };
 
@@ -40,12 +41,15 @@ const SCHEDULED_GUIDANCE: &str = "You are executing a user routine that has alre
 
 /// Interprets every routine's program. `content` reads the triggering item,
 /// as data for code and as the agent's account of it. Code steps fail unless
-/// a [`RoutineCode`] is added with [`ProgramRunner::with_code`].
+/// a [`RoutineCode`] is added with [`ProgramRunner::with_code`], and code
+/// steps with entity knobs fail unless [`ProgramRunner::with_knob_entities`]
+/// says how to look their items up.
 pub struct ProgramRunner<Agents, Content, Code = NoRoutineCode, Upgrades = NoCodeUpgrades> {
     agents: Arc<Agents>,
     content: Arc<Content>,
     code: Arc<Code>,
     upgrades: Arc<Upgrades>,
+    entities: Arc<dyn KnobEntities>,
 }
 
 impl<Agents, Content> ProgramRunner<Agents, Content> {
@@ -55,6 +59,7 @@ impl<Agents, Content> ProgramRunner<Agents, Content> {
             content,
             code: Arc::new(NoRoutineCode),
             upgrades: Arc::new(NoCodeUpgrades),
+            entities: Arc::new(NoKnobEntities),
         }
     }
 }
@@ -72,7 +77,15 @@ impl<Agents, Content, Code, Upgrades> ProgramRunner<Agents, Content, Code, Upgra
             content: self.content,
             code,
             upgrades,
+            entities: self.entities,
         }
+    }
+
+    /// Check, before each code step, that its owner can still use the
+    /// items its entity knobs name, each item once a run.
+    pub fn with_knob_entities(mut self, entities: Arc<dyn KnobEntities>) -> Self {
+        self.entities = entities;
+        self
     }
 }
 
@@ -111,15 +124,18 @@ where
         let owner = action.owner_user()?;
         let program = program(action)?;
         program.validate()?;
+        let routine_id = action.id.context("persisted routine required")?;
         let has_code = !program.code_steps().is_empty();
+        let acts_as = program.code_identity();
         // Code gets the triggering item whenever there is one.
         let trigger = match firing {
             RoutineRun::Event(run) if has_code => Some(self.trigger(owner, run).await?),
             _ => None,
         };
-        let (info, code_context) = self
+        let (mut info, code_context) = self
             .run_context(action, handle, firing, trigger.as_ref(), has_code)
             .await?;
+        info.code_acts_as = has_code.then_some(acts_as);
         handle.run = Some(info);
         let program = current_code(
             self.code.as_ref(),
@@ -132,11 +148,33 @@ where
         .await?;
         tracing::Span::current().record("steps", program.steps.len());
         let mut outputs = json!({});
+        let mut known_items = HashMap::new();
         for (index, step) in program.steps.iter().enumerate() {
             let path = StepPath::root(index);
             match step {
                 Step::Code(step) => {
-                    let outcome = self.code(owner, step, &code_context, &mut outputs).await;
+                    let run = CodeRun {
+                        step,
+                        context: &code_context,
+                        steps: &outputs,
+                        dry_run: false,
+                        acts_as,
+                        routine_id,
+                    };
+                    let outcome = match self.unusable_item(owner, step, &mut known_items).await {
+                        Some(failure) => CodeOutcome {
+                            result: Err(failure),
+                            calls: Vec::new(),
+                            calls_truncated: false,
+                            waited_ms: None,
+                        },
+                        None => self.code(owner, run).await,
+                    };
+                    if let (Ok(output), Some(id), Value::Object(outputs)) =
+                        (&outcome.result, &step.id, &mut outputs)
+                    {
+                        outputs.insert(id.to_string(), output.clone());
+                    }
                     let (output, error) = match outcome.result {
                         Ok(output) => (Some(output), None),
                         Err(error) => (None, Some(error)),
@@ -205,31 +243,15 @@ where
         Ok(content)
     }
 
-    /// Run one code step; its output becomes `steps.<id>` for later steps.
+    /// Run one code step.
     #[tracing::instrument(name = "routine.code_step", skip_all, fields(
+        acts_as = ?run.acts_as,
         calls = tracing::field::Empty,
         writes = tracing::field::Empty,
         failed = tracing::field::Empty,
     ))]
-    async fn code(
-        &self,
-        owner: &MacroUserIdStr<'static>,
-        step: &CodeStep,
-        code_context: &Value,
-        outputs: &mut Value,
-    ) -> CodeOutcome {
-        let outcome = self
-            .code
-            .run(
-                owner,
-                CodeRun {
-                    step,
-                    context: code_context,
-                    steps: outputs,
-                    dry_run: false,
-                },
-            )
-            .await;
+    async fn code(&self, owner: &MacroUserIdStr<'static>, run: CodeRun<'_>) -> CodeOutcome {
+        let outcome = self.code.run(owner, run).await;
         let span = tracing::Span::current();
         span.record("calls", outcome.calls.len());
         span.record(
@@ -237,16 +259,49 @@ where
             outcome.calls.iter().filter(|call| call.write).count(),
         );
         span.record("failed", outcome.result.is_err());
-        match &outcome.result {
-            Ok(output) => {
-                if let (Some(id), Value::Object(outputs)) = (&step.id, outputs) {
-                    outputs.insert(id.to_string(), output.clone());
-                }
-            }
-            // The message can quote the owner's data; it stays in history.
-            Err(_) => tracing::warn!("routine code step failed"),
+        // The message can quote the owner's data; it stays in history.
+        if outcome.result.is_err() {
+            tracing::warn!("routine code step failed");
         }
         outcome
+    }
+
+    /// Why `step` can't run because an item its entity knobs name is gone
+    /// or out of its owner's reach, or the lookup failed; `None` when every
+    /// item is usable. `known` holds what the run's earlier steps found, so
+    /// an item several steps pick is looked up once a run.
+    #[tracing::instrument(name = "routine.knob_items", skip_all, fields(
+        items = step.entities().count(),
+        looked_up = tracing::field::Empty,
+        lookup_failed = tracing::field::Empty,
+        unusable = tracing::field::Empty,
+    ))]
+    async fn unusable_item<'a>(
+        &self,
+        owner: &MacroUserIdStr<'static>,
+        step: &'a routine_program::CodeStep,
+        known: &mut HashMap<&'a routine_program::EntityValue, bool>,
+    ) -> Option<String> {
+        step.entities().next()?;
+        let before = known.len();
+        let result = unusable_items_known(self.entities.as_ref(), owner, &[step], known).await;
+        let span = tracing::Span::current();
+        // A lookup that failed was tried but left nothing in `known`.
+        span.record(
+            "looked_up",
+            known.len() - before + usize::from(result.is_err()),
+        );
+        span.record("lookup_failed", result.is_err());
+        match result {
+            Ok(unusable) => {
+                span.record("unusable", unusable.len());
+                unusable.first().map(|item| item.run_failure())
+            }
+            Err(error) => {
+                tracing::warn!(error = ?error, "could not check a step's items");
+                Some("The items this step uses couldn't be checked, so it didn't run.".to_owned())
+            }
+        }
     }
 
     /// What started the run, when it counts as happening and since when: for
@@ -301,6 +356,7 @@ where
             timezone: timezone.clone(),
             started_by: started_by.clone(),
             previous_at: handle.history.previous.map(|(at, _)| at),
+            code_acts_as: None,
         };
         let trigger = match started_by {
             RunStart::Schedule { schedule, timezone } => {

@@ -1,5 +1,3 @@
-import jacobPhoto from '../../assets/people/jacob.webp';
-import { DemoInteractionBoundary } from '../../features/marketing/components/DemoInteractionBoundary';
 import {
   FeaturePageFaq,
   FeaturePageSection,
@@ -9,19 +7,28 @@ import {
   ProductHero,
   ProductPage,
 } from '../../features/marketing/components/product/ProductPage';
-import { TaskContextDemo } from '../../features/marketing/components/tasks/TaskContextDemo';
-import { TaskHeroDemo } from '../../features/marketing/components/tasks/TaskProjectView';
-import {
-  TaskAgentChannelDemo,
-  TaskFromMessageDemo,
-  TaskGithubDemo,
-} from '../../features/marketing/components/tasks/TaskStories';
 import { TasksComparison } from '../../features/marketing/components/tasks/TasksComparison';
 import { DEMO_BOOKING_URL } from '../../features/marketing/core/navigation';
 import '../../features/marketing/components/tasks/tasks-page.css';
+import { FeaturePhoneScreens } from '../../features/marketing/components/FeatureScreenshot';
+import {
+  featureScreens,
+  phoneScreens,
+} from '../../features/marketing/core/feature-screens';
 import { setPageSeo } from '../utils/utilSeo';
 
 const tasksFaq = [
+  {
+    q: 'Can I group tasks into projects?',
+    a: (
+      <>
+        Open the Projects tab in Tasks to group work with a shared description,
+        discussion, and assignees. A task belongs to one project at a time.
+        Deleting a project keeps its tasks. See{' '}
+        <a href="/tasks#guide-projects">project setup</a>.
+      </>
+    ),
+  },
   {
     q: 'How do I create and assign a task?',
     a: 'Create a task in Tasks or from a message. Give it a title, assign a person or available agent, and set its status and priority. Keep relevant files and conversations linked to the task.',
@@ -31,7 +38,7 @@ const tasksFaq = [
     a: (
       <>
         You can import Linear issues or task CSVs. See{' '}
-        <a href="/migrate">migration options</a>, or{' '}
+        <a href="/docs/switch-to-macro">migration options</a> or{' '}
         <a href={DEMO_BOOKING_URL}>talk to our team</a> about moving your
         company’s work.
       </>
@@ -39,7 +46,7 @@ const tasksFaq = [
   },
   {
     q: 'Where do I see my tasks and the work I’ve assigned?',
-    a: 'My Tasks shows your assignments. Created by me shows tasks you created, and All Tasks shows tasks you can access. Filter by owner, status, or priority.',
+    a: 'My Tasks shows your assignments. Created by me shows tasks you created and All Tasks shows tasks you can access. Filter by owner, status, or priority.',
   },
   {
     q: 'Can an agent work on a task?',
@@ -64,15 +71,14 @@ const tasksFaq = [
   },
   {
     q: 'Who can see a task?',
-    a: 'Tasks follow their sharing settings. In the task composer, choose whether to share with your team or keep access limited to yourself and the people you share it with.',
+    a: 'Tasks follow their sharing settings. Choose in the task composer whether to share with your team or keep access limited to yourself and the people you share it with.',
   },
   {
     q: 'Can I try Macro for free?',
     a: (
       <>
         Yes. Macro has a free plan with usage limits. See{' '}
-        <a href="/pricing">plans and limits</a> before choosing a plan for your
-        team.
+        <a href="/pricing">plans and limits</a> for details.
       </>
     ),
   },
@@ -80,103 +86,62 @@ const tasksFaq = [
 
 export function RouteTasks() {
   setPageSeo({
-    title: 'Macro Tasks — Task management that keeps up with your team',
+    title: 'Macro Tasks — Task management for people and agents',
     description:
-      'Turn requests in chat, email, and docs into assigned tasks. Keep the source attached, follow progress, and get work done with your team and agents.',
+      'Create tasks from messages, email, or documents without leaving your work. Assign people or agents, keep the original context linked, and let GitHub pull requests update task status.',
     path: '/tasks',
   });
   return (
     <ProductPage>
       <div class="tasks-page">
         <ProductHero
+          tutorialBackdrop
           cta="tasks_hero_get_started"
           tutorial="tasks"
           product="Tasks"
-          title={['Task tracking without', 'the busywork.']}
-          description={[
-            'Turn requests from chat, email, and docs',
-            'into tasks your team can act on.',
-          ]}
+          title="Turn conversations into tasks."
+          description="Create tasks from email and team chat. Assign people or agents and keep task status synced with linked PRs."
         />
-        <TaskHeroDemo />
-        <section
-          class="tasks-founder-letter"
-          aria-labelledby="tasks-founder-title"
-        >
-          <a
-            class="tasks-founder-card"
-            href="/posts/linear-alternative"
-            aria-label="Read Jacob’s story: Macro vs. Linear"
-          >
-            <div class="tasks-founder-card-body">
-              <h2 id="tasks-founder-title">Why we built Macro Tasks.</h2>
-              <blockquote>
-                “Tracking tasks felt like busywork to our team.”
-              </blockquote>
-              <div class="tasks-founder-person">
-                <img
-                  src={jacobPhoto}
-                  alt="Jacob"
-                  width="52"
-                  height="52"
-                  loading="lazy"
-                />
-                <div>
-                  <strong>Jacob</strong>
-                  <span>CEO and founder of Macro</span>
-                </div>
-              </div>
-            </div>
-            <div class="tasks-founder-card-article">
-              <span>Macro vs. Linear</span>
-              <span>
-                Read the story <span aria-hidden="true">→</span>
-              </span>
-            </div>
-          </a>
-        </section>
         <FeaturePageSection
           id="from-a-message"
-          title={['Turn requests in chat', 'into tasks.']}
-          description="Turn a request in chat into a task without copying it into another tool. Give it an owner, set the priority, and keep the original conversation close by."
-        >
-          <DemoInteractionBoundary
-            class="feature-page-visual"
-            render={() => <TaskFromMessageDemo />}
-          />
-        </FeaturePageSection>
-        <FeaturePageSection
-          id="ask-macro"
-          title={['Keep your tasks', 'up to date with agents.']}
-          description="Tell your agent what your team needs to get done in your team channels. The agent can create tasks, change who’s assigned, and check what tasks are still incomplete."
-        >
-          <DemoInteractionBoundary
-            class="feature-page-visual"
-            render={() => <TaskAgentChannelDemo />}
-          />
-        </FeaturePageSection>
+          title="Create tasks right from Macro Chat."
+          description="Turn any Macro Chat message into a task with the original thread deep-linked or mention @Macro to spin up multiple tasks from a discussion. Press C then T from anywhere."
+          screen={featureScreens['from-a-message']}
+        />
         <FeaturePageSection
           id="from-docs-and-email"
-          title={['Attach files, people,', 'and emails to your task.']}
-          description="Tag emails, documents, images, and team discussion directly to your task so your team has the context it needs to complete the task."
-        >
-          <DemoInteractionBoundary
-            class="feature-page-visual"
-            render={() => <TaskContextDemo />}
-          />
-        </FeaturePageSection>
+          title="Directly linked to customer Macro Mail."
+          description="Create tasks from Macro Mail or highlight checklists in Macro Docs to generate them in bulk. Every task links back to its source and pasting one in chat shows live status, assignee, and priority."
+          screen={featureScreens['from-docs-and-email']}
+        />
+        <FeaturePageSection
+          id="task-agents"
+          title="Assign tasks to Macro Agents like teammates."
+          description="Assign a task to Macro Agents just like a teammate and follow its live session. Claude Code, Codex, and Cursor can search, create, and update your tasks straight from your editor over MCP."
+          screen={featureScreens['task-agents']}
+        />
         <FeaturePageSection
           id="github"
-          title={['Keep tasks in sync', 'with your code.']}
-          description="Connect a task to its pull request and let the code update its status. The task moves into review when the PR opens and completes when the change merges."
-        >
-          <DemoInteractionBoundary
-            class="feature-page-visual"
-            render={() => <TaskGithubDemo />}
-          />
-        </FeaturePageSection>
+          title="Linked to Macro GitHub both ways."
+          description="Opening, reviewing, and merging a Macro GitHub PR moves the linked task through In Progress, In Review, and Completed automatically so you never have to update two systems."
+          screen={featureScreens['github']}
+        />
+        <FeaturePageSection
+          id="task-projects"
+          title="Projects and tags."
+          description="Group work with an owner and finish line into Projects and use Macro Tags for everything that cuts across teams and customers."
+          screen={featureScreens['task-projects']}
+        />
+        <FeaturePageSection
+          id="task-views"
+          title="List, board, or timeline."
+          description="Switch between list, kanban board, and timeline views or ask Macro Agents for a live status update across your team’s tasks."
+          screen={featureScreens['task-views']}
+        />
+        <FeaturePhoneScreens screens={phoneScreens['tasks']} product="Tasks" />
         <TasksComparison />
         <FeaturePageFaq
+          guide={{ href: '/tasks#guide', label: 'tasks' }}
           id="tasks-faq-title"
           title="Questions about Macro Tasks"
           items={tasksFaq}

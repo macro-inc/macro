@@ -8,6 +8,7 @@ import {
   isFeatureEnabled,
 } from '@core/constant/featureFlags';
 import { useEmail, useUserId } from '@core/context/user';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { getDisplayName } from '@core/user/displayName';
 import { tryMacroId } from '@core/user/macroId';
 import { getDefaultTimezone } from '@core/util/cron';
@@ -17,6 +18,7 @@ import { buildSimpleEntityUrl } from '@core/util/url';
 import { Telemetry } from '@macro-inc/observability';
 import type {
   ActionTrigger,
+  RoutineTask,
   RoutineTemplate,
   TemplateVariable,
 } from '@service-scheduled-action/generated/schemas';
@@ -34,7 +36,7 @@ import {
 } from 'solid-js';
 import { StepsOutline } from './components/routine-steps-outline';
 import { TemplateCard } from './components/template-card';
-import { stepsFromTask } from './core/routine-steps';
+import { programSteps } from './core/routine-steps';
 import { describeTrigger } from './core/routine-triggers';
 import type { Activator } from './core/template';
 import {
@@ -51,6 +53,7 @@ import {
 } from './queries/templates';
 import { RoutinePromptEditor } from './routine-prompt-editor';
 import { ActivateTemplateDialog } from './views/activate-template-dialog';
+import { MobileRoutineTemplateHeader } from './views/mobile/routine-template-header';
 import { RoutineTemplateView } from './views/routine-template-view';
 import { ShareRoutineDialog } from './views/share-template-dialog';
 
@@ -62,8 +65,8 @@ function triggerLines(trigger: ActionTrigger): string[] {
  * What a template's routine does: its steps for a routine with steps, else
  * its instructions, read-only.
  */
-function TemplateWork(props: { task: unknown; prompt: string }) {
-  const steps = () => stepsFromTask(props.task);
+function TemplateWork(props: { task: RoutineTask; prompt: string }) {
+  const steps = () => programSteps(props.task);
   return (
     <Show
       when={steps()?.some((step) => step.kind !== 'agent') && steps()}
@@ -250,6 +253,7 @@ function EnabledRoutineTemplatePage(props: {
   const owner = getOwner();
   const layout = useSplitLayout();
   const userId = useUserId();
+  const mobile = isTouchDevice;
   const query = useRoutineTemplateQuery(() => props.scheduleId);
   const template = () => (query.isSuccess ? query.data : undefined);
   const access = useReferenceAccess(() =>
@@ -288,23 +292,34 @@ function EnabledRoutineTemplatePage(props: {
             access,
           });
           return (
-            <RoutineTemplateView
-              template={current()}
-              authorName={
-                getDisplayName(tryMacroId(current().author)) || 'Someone'
-              }
-              canActivate={current().author !== userId()}
-              triggers={triggerLines(current().trigger)}
-              references={activation.references()}
-              instructions={
-                <TemplateWork
-                  task={current().task}
-                  prompt={templatePrompt(current())}
+            <>
+              <Show when={mobile()}>
+                <MobileRoutineTemplateHeader
+                  name={current().name}
+                  canActivate={current().author !== userId()}
+                  onActivate={() => openActivation(current())}
+                  onBack={props.onBack}
                 />
-              }
-              onActivate={() => openActivation(current())}
-              onBack={props.onBack}
-            />
+              </Show>
+              <RoutineTemplateView
+                mobile={mobile()}
+                template={current()}
+                authorName={
+                  getDisplayName(tryMacroId(current().author)) || 'Someone'
+                }
+                canActivate={current().author !== userId()}
+                triggers={triggerLines(current().trigger)}
+                references={activation.references()}
+                instructions={
+                  <TemplateWork
+                    task={current().task}
+                    prompt={templatePrompt(current())}
+                  />
+                }
+                onActivate={() => openActivation(current())}
+                onBack={props.onBack}
+              />
+            </>
           );
         }}
       </Match>

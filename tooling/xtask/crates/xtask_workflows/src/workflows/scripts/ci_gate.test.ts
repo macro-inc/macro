@@ -4,6 +4,9 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
   ciSourceChanges,
+  CONFLICTS,
+  labelBlocker,
+  STALE_MERGE,
   FORK_CHANGES_CI,
   forkOutcome,
   forkRunDistrust,
@@ -143,21 +146,34 @@ describe('isOpenRequest', () => {
 });
 
 describe('ciSourceChanges', () => {
-  const base = { '.github': 'aaa', 'tooling/xtask/crates/xtask_workflows': 'bbb' };
+  const base = {
+    '.github': 'aaa',
+    'tooling/xtask/crates/xtask_workflows': 'bbb',
+    'tooling/xtask/crates/gh_workflow': 'ccc',
+  };
 
   test('a fork that left the CI sources alone changes nothing', () => {
     assert.deepEqual(ciSourceChanges({ ...base }, base), []);
   });
 
   test('names each source whose tree differs', () => {
-    assert.deepEqual(ciSourceChanges({ ...base, '.github': 'ccc' }, base), ['.github']);
+    assert.deepEqual(ciSourceChanges({ ...base, '.github': 'eee' }, base), ['.github']);
     assert.deepEqual(
-      ciSourceChanges({ '.github': 'ccc', 'tooling/xtask/crates/xtask_workflows': 'ddd' }, base),
-      ['.github', 'tooling/xtask/crates/xtask_workflows'],
+      ciSourceChanges(
+        { ...base, '.github': 'eee', 'tooling/xtask/crates/gh_workflow': 'fff' },
+        base,
+      ),
+      ['.github', 'tooling/xtask/crates/gh_workflow'],
     );
   });
 
   test('a source missing on either side counts as changed', () => {
+    // A fork that branched before a source existed fails closed until it
+    // merges main.
+    const { 'tooling/xtask/crates/gh_workflow': _, ...beforeVendoring } = base;
+    assert.deepEqual(ciSourceChanges(beforeVendoring, base), [
+      'tooling/xtask/crates/gh_workflow',
+    ]);
     assert.deepEqual(ciSourceChanges({ ...base, '.github': null }, base), ['.github']);
     assert.deepEqual(
       ciSourceChanges(base, { ...base, 'tooling/xtask/crates/xtask_workflows': null }),
@@ -181,5 +197,26 @@ describe('forkRunDistrust', () => {
       forkRunDistrust('.github/workflows/other.yml', []),
       `The run came from .github/workflows/other.yml, not ${PR_CI_PATH}`,
     );
+  });
+});
+
+describe('labelBlocker', () => {
+  test('a mergeable PR whose merge commit holds PR CI can start it', () => {
+    assert.equal(labelBlocker(true, true), null);
+    assert.equal(labelBlocker(null, true), null);
+  });
+
+  test('a conflicting PR runs no pull_request workflow', () => {
+    assert.equal(labelBlocker(false, false), CONFLICTS);
+  });
+
+  test('a merge commit from before PR CI, or none, starts nothing', () => {
+    assert.equal(labelBlocker(true, false), STALE_MERGE);
+    assert.equal(labelBlocker(null, false), STALE_MERGE);
+  });
+
+  test('both explanations fit a commit status', () => {
+    assert.ok(STALE_MERGE.length <= 140);
+    assert.ok(CONFLICTS.length <= 140);
   });
 });

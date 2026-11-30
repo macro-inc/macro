@@ -10,6 +10,38 @@ fn string_record(fields: &[(&str, &str)]) -> Record {
 }
 
 #[test]
+fn only_directory_contacts_prove_person_membership() {
+    for typename in ["GraphqlUser", "User", "GraphqlContact"] {
+        let mut record = string_record(&[
+            ("__typename", typename),
+            ("name", "  CAFÉ   Person "),
+            ("email", "PERSON@example.com"),
+            ("userId", "macro|person@example.com"),
+        ]);
+        let key = EntityKey::entity(typename, &["viewer-scoped-record"]);
+        let documents = project_search_documents(&key, &record);
+        if typename != "GraphqlContact" {
+            assert!(
+                documents.is_empty(),
+                "a profile alone is not directory membership"
+            );
+            continue;
+        }
+        assert_eq!(documents[0].bucket, "person");
+        assert_eq!(documents[0].search_text, "café person | person@example.com");
+        assert_eq!(
+            documents[0].timestamp_ms, 0,
+            "relationship recency is not DM activity"
+        );
+        record.fields.insert("name".into(), CacheValue::Null);
+        assert_eq!(
+            project_search_documents(&key, &record)[0].search_text,
+            "person | person@example.com"
+        );
+    }
+}
+
+#[test]
 fn projects_quick_access_document_without_decoding_other_records() {
     let mut record = string_record(&[
         ("__typename", "GraphqlSoupDocument"),
@@ -26,6 +58,23 @@ fn projects_quick_access_document_without_decoding_other_records() {
     assert_eq!(document.search_text, "quarterly plan");
     assert_eq!(document.timestamp_ms, 1_735_787_045_123);
     assert_eq!(document.source_hash.len(), 16);
+}
+
+#[test]
+fn projecting_from_stored_bytes_matches_encoding_the_record() {
+    let key = EntityKey::entity("GraphqlSoupDocument", &["d1"]);
+    for name in ["Plan".to_owned(), "Quarterly plan ".repeat(200)] {
+        let record = string_record(&[
+            ("__typename", "GraphqlSoupDocument"),
+            ("documentName", &name),
+            ("fileType", "md"),
+        ]);
+        let encoded = encode_record(&record);
+        assert_eq!(
+            project_encoded_search_documents(&key, &record, &encoded),
+            project_search_documents(&key, &record)
+        );
+    }
 }
 
 #[test]
@@ -97,6 +146,7 @@ fn commas_separate_query_tokens_in_any_order() {
             fuzzy_freshness_score(&group, query, 1_000).is_some(),
             "{query} must match"
         );
+        assert!(SearchQuery::new(query).matches(&group.search_text));
     }
     assert!(fuzzy_freshness_score(&group, "blair, casey", 1_000).is_none());
     assert!(fuzzy_freshness_score(&group, " , ", 1_000).is_none());
@@ -234,17 +284,20 @@ fn email_projection_matches_subject_and_all_senders_but_never_bodies() {
     assert!(!documents[0].search_text.contains("quartz"));
     assert!(!documents[0].search_text.contains("zebra"));
     for query in ["t", "te", "teo", "teo@sender.test", "weekly"] {
-        let page = rank_documents(
-            &SearchRequest {
-                profile: SearchProfile::QuickAccessV1,
-                buckets: vec!["email".into()],
-                query: query.into(),
-                cursor: None,
-                limit: 50,
-                now_ms: 0,
-            },
-            &documents,
-        );
+        let request = SearchRequest {
+            profile: SearchProfile::QuickAccessV1,
+            buckets: vec!["email".into()],
+            query: query.into(),
+            cursor: None,
+            limit: 50,
+            now_ms: 0,
+        };
+        let normalized = SearchQuery::new(query);
+        let mut ranker = SearchRanker::new(&request, &normalized);
+        for document in &documents {
+            ranker.push(document.as_borrowed());
+        }
+        let page = ranker.finish();
         assert_eq!(page.documents.len(), 1, "{query}");
     }
     record.fields.insert("name".into(), CacheValue::Null);
@@ -263,4 +316,86 @@ fn email_projection_matches_subject_and_all_senders_but_never_bodies() {
         CacheValue::String("2026-01-01T00:00:00Z".into()),
     );
     assert!(project_search_documents(&key, &record).is_empty());
+}
+
+/// Values a projection could read from a field it does not list: text, a
+/// timestamp, the texts buckets switch on, a flag, a number, and an object a
+/// subtype or sender reads.
+fn probe_values() -> Vec<CacheValue> {
+    vec![
+        CacheValue::String("2030-01-01T00:00:00Z".into()),
+        CacheValue::String("direct_message".into()),
+        CacheValue::String("md".into()),
+        CacheValue::Bool(true),
+        CacheValue::Number(CacheNumber::PosInt(1_900_000_000_000)),
+        CacheValue::Object(
+            [
+                (
+                    "__typename".to_owned(),
+                    CacheValue::String("ProbeTask".into()),
+                ),
+                ("name".to_owned(), CacheValue::String("probe".into())),
+            ]
+            .into_iter()
+            .collect(),
+        ),
+    ]
+}
+
+#[test]
+fn quick_access_reads_only_the_inputs_it_lists() {
+    // A schema change keeps the records of a type that loses a field unless
+    // a derived row reads it: every field of these types the bundled schema
+    // has, and the list leaves out, must not change a row.
+    let schema = crate::meta::bundled_schema_ref();
+    let without_hash = |documents: Vec<SearchDocument>| {
+        documents
+            .into_iter()
+            .map(|document| SearchDocument {
+                source_hash: String::new(),
+                ..document
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        QUICK_ACCESS_INPUTS
+            .iter()
+            .map(|(typename, _)| *typename)
+            .collect::<Vec<_>>(),
+        QUICK_ACCESS_TYPENAMES
+    );
+    for (typename, inputs) in QUICK_ACCESS_INPUTS {
+        let key = EntityKey::entity(typename, &["1"]);
+        let mut base = Record::default();
+        base.fields
+            .insert("__typename".into(), CacheValue::String((*typename).into()));
+        for field in inputs
+            .iter()
+            .filter(|field| !["deletedAt", "hidden"].contains(field))
+        {
+            base.fields.insert(
+                (*field).into(),
+                CacheValue::String("2024-01-01T00:00:00Z".into()),
+            );
+        }
+        let expected = without_hash(project_search_documents(&key, &base));
+        assert_eq!(expected.len(), 1, "{typename} projects a row");
+        let ty = schema.type_meta(typename).expect("a bundled type");
+        for field in ty
+            .fields
+            .iter()
+            .filter(|field| !inputs.contains(&field.name.as_str()))
+        {
+            for probe in probe_values() {
+                let mut record = base.clone();
+                record.fields.insert(field.name.clone(), probe.clone());
+                assert_eq!(
+                    without_hash(project_search_documents(&key, &record)),
+                    expected,
+                    "{typename}.{} = {probe:?} changed the row",
+                    field.name
+                );
+            }
+        }
+    }
 }

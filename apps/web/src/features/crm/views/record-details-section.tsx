@@ -1,38 +1,13 @@
+import { t } from '@app/lib/i18n';
 import { SidePanel } from '@components/app/side-panel';
-import { EntityMetadataRow } from '@components/app/side-panel/EntityMetadata';
-import { Button } from '@ui';
-import { For, Show } from 'solid-js';
-import { useCrmContext } from '../context/crm-context';
+import { Show } from 'solid-js';
 import type { CrmCompany } from '../core/company';
 import type { CrmContact } from '../core/contact';
-import { useCompanyQuery } from './use-crm';
+import { RECORD_PANEL_ORDER } from '../core/record';
+import { CompanyDomainField } from './company-domain-field';
+import { ContactCompanyField, ContactEmailField } from './contact-properties';
 
-function ContactCompany(props: {
-  id: string;
-  onOpen?: (id: string) => boolean;
-}) {
-  const { company } = useCompanyQuery(() => props.id);
-  const navigation = useCrmContext().createNavigation();
-  return (
-    <EntityMetadataRow label="Company">
-      <Button
-        variant="link"
-        size="sm"
-        onClick={() => {
-          if (!props.onOpen?.(props.id))
-            navigation.openWithSplit(
-              { type: 'company', id: props.id },
-              { activate: true }
-            );
-        }}
-      >
-        {company()?.name ?? 'Open company'}
-      </Button>
-    </EntityMetadataRow>
-  );
-}
-
-/** Both records begin with factual details and References in the same order. */
+/** Factual details, laid out like the Properties rows below them. */
 export function RecordDetailsSection(props: {
   company?: CrmCompany;
   contact?: CrmContact;
@@ -42,39 +17,56 @@ export function RecordDetailsSection(props: {
     <SidePanel.Section
       id="crm-record-details"
       title="Record details"
-      order={10}
+      order={RECORD_PANEL_ORDER.details}
       defaultOpen
     >
-      <div class="flex min-w-0 flex-col gap-2">
-        <EntityMetadataRow label="Name">
-          {props.company?.name ?? props.contact?.name ?? '—'}
-        </EntityMetadataRow>
+      <SidePanel.Grid class="auto-rows-[minmax(1.75rem,auto)] gap-y-1">
+        <SidePanel.Row label="Name">
+          <span class="min-w-0 wrap-break-word">
+            {props.company?.name ?? props.contact?.name ?? '—'}
+          </span>
+        </SidePanel.Row>
         <Show when={props.company}>
           {(company) => (
-            <EntityMetadataRow label="Website">
-              <For each={company().domains}>
-                {(domain) => <div>{domain.domain}</div>}
-              </For>
-            </EntityMetadataRow>
+            <>
+              {/* Several domains run over several lines; the label sits on
+                  the first, as on the Email row. */}
+              <span class="self-start truncate pt-1.5 text-ink-muted touch:pt-3">
+                Website
+              </span>
+              <div class="min-w-0 self-start py-0.5">
+                <Show when={company().id} keyed>
+                  {(_id) => (
+                    <CompanyDomainField company={company()} surface="details" />
+                  )}
+                </Show>
+              </div>
+            </>
           )}
         </Show>
         <Show when={props.contact}>
           {(contact) => (
             <>
-              <Show when={contact().email}>
-                {(email) => (
-                  <EntityMetadataRow label="Email">{email()}</EntityMetadataRow>
-                )}
-              </Show>
-              <Show when={contact().companyId}>
-                {(id) => (
-                  <ContactCompany id={id()} onOpen={props.onOpenCompany} />
-                )}
-              </Show>
+              {/* Several addresses run over several lines, so the label sits
+                  on the first, as the side panel's multi-line values do,
+                  rather than centred like a SidePanel.Row's. */}
+              <span class="self-start truncate pt-1.5 text-ink-muted touch:pt-3">
+                {t('crm.email')}
+              </span>
+              <div class="min-w-0 self-start py-0.5">
+                <ContactEmailField contact={contact()} surface="details" />
+              </div>
+              <SidePanel.Row label={t('crm.company')}>
+                <ContactCompanyField
+                  contact={contact()}
+                  surface="details"
+                  onOpenCompany={props.onOpenCompany}
+                />
+              </SidePanel.Row>
             </>
           )}
         </Show>
-      </div>
+      </SidePanel.Grid>
     </SidePanel.Section>
   );
 }

@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { formatDateAndTime } from '@entity';
 import ArrowUpRightIcon from '@icon/system/regular/arrow-up-right.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
@@ -8,16 +9,23 @@ import { createSignal, For, Match, Show, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
 import type {
   CallStatus,
+  CodeActsAs,
   HistoryCall,
   HistoryRecord,
   HistoryStep,
 } from '../core/history';
 import { failedStep, type RunOutcome, runOutcome } from '../core/step-history';
 
+const CODE_ACTS_AS_LABEL: Record<CodeActsAs, string> = {
+  owner: 'Code acted as you',
+  agent: 'Code acted as the agent',
+};
+
 const OUTCOME_LABEL: Record<RunOutcome, string> = {
   running: 'Running',
   succeeded: 'Succeeded',
   failed: 'Failed',
+  stopped: 'Stopped',
   skipped: 'Skipped',
   nothing: 'Changed nothing',
 };
@@ -36,7 +44,9 @@ function seconds(ms: number): string {
   return `${Math.floor(total / 60)}m ${total % 60}s`;
 }
 
-/** When the run started, how it ended, how long it took, and its AI calls. */
+/** When the run started, how it ended, how long it took, its AI calls, and
+ * whom its code acted as.
+ */
 function runMeta(record: HistoryRecord): string {
   const parts: string[] = [];
   if (record.startedAt) parts.push(formatDateAndTime(record.startedAt));
@@ -50,6 +60,9 @@ function runMeta(record: HistoryRecord): string {
   // The Ask AI step is a call; code's own AI calls are among its calls.
   const calls = steps.filter((step) => step.kind === 'agent').length;
   if (calls) parts.push(calls === 1 ? '1 AI call' : `${calls} AI calls`);
+  const actsAs = record.run?.codeActsAs;
+  if (actsAs && steps.some((step) => step.kind === 'code'))
+    parts.push(CODE_ACTS_AS_LABEL[actsAs]);
   return parts.join(' · ');
 }
 
@@ -77,7 +90,7 @@ function StepOutput(props: { output: unknown }) {
         {open() ? 'Hide output' : 'Show output'}
       </button>
       <Show when={open()}>
-        <pre class="max-h-64 min-w-0 overflow-auto rounded-lg border border-edge-frame bg-control px-3 py-2 font-mono text-xs leading-relaxed text-ink">
+        <pre class="max-h-64 min-w-0 select-text select-children overflow-auto rounded-lg border border-edge-frame bg-control px-3 py-2 font-mono text-xs leading-relaxed text-ink">
           <code>{outputText(props.output)}</code>
         </pre>
       </Show>
@@ -127,7 +140,9 @@ function RunStep(props: {
       </span>
       <Show when={error()}>
         {(message) => (
-          <span class="col-start-2 text-xs text-failure">{message()}</span>
+          <span class="col-start-2 select-text text-xs text-failure">
+            {message()}
+          </span>
         )}
       </Show>
       <Show
@@ -185,11 +200,15 @@ export function RunDetail(props: {
   onOpenItem?: () => void;
   /** Opens the run's agent session, when it has one. */
   onOpenConversation?: () => void;
+  /** Opens a routine the run created. */
+  onOpenRoutine?: (id: string) => void;
 }) {
   const steps = () => props.record.steps ?? [];
   // A run can fail outside its steps, e.g. while preparing its agent.
   const unexplained = () =>
-    props.record.success === false && !failedStep(props.record)
+    props.record.success === false &&
+    !props.record.stopped &&
+    !failedStep(props.record)
       ? props.record.error
       : undefined;
   return (
@@ -249,11 +268,40 @@ export function RunDetail(props: {
           )}
         </For>
       </ol>
+      <Show when={props.record.created?.length ? props.record.created : false}>
+        {(created) => (
+          <section
+            aria-label={t('subRoutines.runCreated')}
+            class="grid gap-1.5"
+          >
+            <h3 class="text-xs font-medium text-ink-muted">
+              {t('subRoutines.runCreated')}
+            </h3>
+            <ul class="flex flex-wrap gap-1.5">
+              <For each={created()}>
+                {(routine) => (
+                  <li>
+                    <Button
+                      variant="secondary"
+                      size="xs"
+                      disabled={!props.onOpenRoutine}
+                      onClick={() => props.onOpenRoutine?.(routine.id)}
+                    >
+                      {routine.name}
+                      <ArrowUpRightIcon class="size-3" />
+                    </Button>
+                  </li>
+                )}
+              </For>
+            </ul>
+          </section>
+        )}
+      </Show>
       <Show when={unexplained()}>
         {(message) => (
           <p
             role="alert"
-            class="flex gap-2.5 rounded-[10px] border border-failure/30 bg-failure-bg px-3 py-2.5 text-sm text-failure"
+            class="flex select-text gap-2.5 rounded-[10px] border border-failure/30 bg-failure-bg px-3 py-2.5 text-sm text-failure"
           >
             <XIcon class="mt-0.5 size-3.5 shrink-0" />
             {message()}

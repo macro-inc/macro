@@ -4,14 +4,21 @@ import {
 } from '@app/features/agent-conversations/agent-conversation-message';
 import { AgentConversationsProvider } from '@app/features/agent-conversations/agent-conversations-provider';
 import { AgentDmComposer } from '@app/features/agent-dms/agent-dm-composer';
+import {
+  ChannelNotificationList,
+  createChannelNotificationGutter,
+} from '@app/features/channel-notification-stacks/channel-notification-gutter';
 import { openChatWithInput } from '@app/features/chat/ChatWithAgentButton';
+import { TeamAgentDmBanner } from '@app/features/settings/views/team-agent-dm-status';
 import { taskSourceComposerContext } from '@app/features/task-composer/source-context';
 import { t } from '@app/lib/i18n';
 import { beginInteraction, usePending } from '@app/observability/flow';
 import { startUiOperation } from '@app/observability/ui-operation';
 import { createActivityTracker } from '@channel/activity-tracker';
+import { CallChatEmptyState } from '@channel/Call/chat/components/CallChatEmptyState';
 import { useStartChannelCall } from '@channel/Call/use-start-channel-call';
 import { DebugSuspense } from '@channel/DebugSuspense';
+import { groupChatName, isNamedForPeople } from '@channel/group-chat-name';
 import {
   ChannelInput,
   type ChannelInputProps,
@@ -42,12 +49,15 @@ import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component
 import { toast } from '@core/component/Toast/Toast';
 import { ENABLE_CALLS } from '@core/constant/featureFlags';
 import {
+  knownLastView,
   useChannel,
-  useChannelActivity,
+  useChannelDirectory,
+  useChannelLastViewed,
   useChannelName,
   useChannelType,
 } from '@core/context/channels';
 import { useUserId } from '@core/context/user';
+import { isMobile } from '@core/mobile/isMobile';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import type { DateValue } from '@core/util/date';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -110,6 +120,7 @@ import {
   type InputSnapshot,
 } from '../Input';
 import { ChannelInputContainer } from '../Input/ChannelInputContainer';
+import { hasStoredDraft } from '../Input/stored-draft';
 import { hasSendableInputContent } from '../Input/utils/sendable-content';
 import {
   decodeSystemActivityRow,
@@ -125,6 +136,7 @@ import { isUnifiedInputMode } from '../unified-input-mode';
 import { ActiveCallMessage } from './ActiveCallMessage';
 import { ChannelDropZone } from './ChannelDropZone';
 import { ChannelLoading } from './ChannelLoading';
+import { ChannelFindField } from './channel-find-field';
 import { createChannelDragState } from './create-channel-drag-state';
 import { createChannelFindBar } from './create-channel-find-bar';
 import { createChannelHotkeys } from './create-channel-hotkeys';
@@ -141,6 +153,7 @@ import {
 } from './create-target-message-controller';
 import { DirectMessageEmptyState } from './DirectMessageEmptyState';
 import { buildChannelMessageListMeta } from './message-list-meta';
+import { replyTargetStorage } from './reply-target-storage';
 import { ScrollToBottomOverlay } from './ScrollToBottomOverlay';
 import {
   ThreadList,
@@ -171,6 +184,12 @@ export type ChannelProps = {
   onHandleReady?: (handle: ChannelHandle) => void;
   /** Whether to auto-focus the channel input on mount. Defaults to `!isTouchDevice()`. */
   autofocus?: boolean;
+  /**
+   * Esc on the message list, where the composer's Esc lands, hands focus back
+   * to the host's list (the one this conversation was opened from). Returns
+   * whether it did; without a list, Esc reaches the split as before.
+   */
+  onEscapeToList?: () => boolean;
   /** Shows the channel inside a call, opened on that call's thread. */
   callPanel?: {
     /** The root of the call's thread. */
@@ -191,11 +210,22 @@ export type ChannelHandle = {
   goToMessage: TargetMessageController['goToMessage'];
   goToLatest: (behavior?: ScrollBehavior) => void;
   getMessagesStateSnapshot: () => MessageTimelineStateSnapshot | undefined;
+  focusInput: () => void;
 };
 
 /** A composer that stays where it is, for a surface with no floating chrome. */
 function InPlaceRegion(props: ParentProps) {
   return <>{props.children}</>;
+}
+
+/** Where a channel's reply binding is kept. A call's panel keeps its binding to the call's thread instead. */
+function channelReplyTargetStorage(
+  channelId: string,
+  inCallPanel: boolean,
+  hasReplyDraft: (threadId: string) => boolean
+) {
+  if (inCallPanel) return undefined;
+  return replyTargetStorage(channelId, hasReplyDraft);
 }
 
 export function Channel(props: ChannelProps) {
@@ -313,31 +343,43 @@ export function Channel(props: ChannelProps) {
     insets: threadListScrollInsets,
     onDestinationsChanged: () => threadListNavigation()?.requestLayoutUpdate(),
   });
+  // Desktop only: the gutter it fills is beside a wide pane, and its controls
+  // appear on hover. Its reads wait until the channel's rows are on screen.
+  const notificationGutter = createChannelNotificationGutter({
+    channelId: props.channelId,
+    ready: () =>
+      !callPanel && !isTouchDevice() && threadListNavigation() !== undefined,
+    pane: threadListContainerEl,
+    goToMessage: (threadId, replyId) => goToMessage(threadId, replyId),
+  });
   const participants = useChannelParticipants(() => props.channelId);
   const channelBotMentionUsers = useMessageBotMentionUsers(() => ({
     type: 'channel',
     id: props.channelId,
   }));
 
-  const activity = useChannelActivity(props.channelId);
+  const channel = useChannel(props.channelId);
+  const directory = useChannelDirectory();
+  const lastViewed = useChannelLastViewed(props.channelId);
 
   // One view on entry, after the first page and away from the open's own
-  // requests, and one on leaving. The channel remounts per id, so cleanup
-  // covers every way out of it.
+  // requests, and one on leaving. The entry view also waits for the view
+  // before it, so what's new is marked from that one. The channel remounts per
+  // id, so cleanup covers every way out of it.
   let entryViewRecorded = false;
   createEffect(
     on(
-      () => queryReadyGate(messagesQuery),
+      () => queryReadyGate(messagesQuery) && lastViewed().status !== 'pending',
       (loaded) => {
         // The panel hides what's new in the channel, so it hasn't been seen.
         if (callPanel || !loaded || entryViewRecorded) return;
         entryViewRecorded = true;
-        recordChannelViewWhenIdle(props.channelId);
+        recordChannelViewWhenIdle(props.channelId, directory);
       }
     )
   );
   onCleanup(() => {
-    if (!callPanel) recordChannelViewWhenIdle(props.channelId);
+    if (!callPanel) recordChannelViewWhenIdle(props.channelId, directory);
   });
 
   // Rows newer than the call are the channel's, not the call's.
@@ -395,17 +437,39 @@ export function Channel(props: ChannelProps) {
     callPanel.onViewChannel();
   };
 
-  const [liveCallRowVisible, setLiveCallRowVisible] = createSignal(false);
+  // A reply's draft is stored by thread, under the same key in both input
+  // modes; an open reply comes back with it when the channel opens again.
+  const hasReplyDraft = (threadId: string) =>
+    hasStoredDraft({ channelId: `channel:${props.channelId}`, threadId });
 
   const unifiedInput = createUnifiedInputManager({
     initialReplyTarget: props.initialMessagesStateSnapshot?.replyTarget,
+    storage: channelReplyTargetStorage(
+      props.channelId,
+      !!callPanel,
+      hasReplyDraft
+    ),
     defaultThreadId: callPanel?.rootId,
     // Clear any highlight left by tapping the reply flag's navigate action.
     onReplyThreadReleased: (threadId) => releaseSelectionAndTarget(threadId),
   });
 
+  const isDefaultCallThread = () => {
+    const target = unifiedInput.replyTarget();
+    return (
+      !!callPanel &&
+      target?.threadId === callPanel.rootId &&
+      !target.replyId &&
+      !target.message
+    );
+  };
+
   const threadManager = createThreadManager(
-    props.initialMessagesStateSnapshot?.threads
+    props.initialMessagesStateSnapshot?.threads,
+    {
+      hasReplyDraft: (threadId) =>
+        !usesUnifiedInput() && hasReplyDraft(threadId),
+    }
   );
   if (callPanel) {
     threadManager.getOrCreateThreadState(callPanel.rootId).setIsExpanded(true);
@@ -444,7 +508,7 @@ export function Channel(props: ChannelProps) {
   });
 
   const activityTracker = createActivityTracker({
-    lastViewedAt: () => activity()?.viewed_at,
+    lastViewedAt: () => knownLastView(lastViewed()),
     userId,
   });
 
@@ -473,16 +537,18 @@ export function Channel(props: ChannelProps) {
   });
 
   const channelName = useChannelName(props.channelId);
-  const channel = useChannel(props.channelId);
   const channelType = useChannelType(props.channelId);
   const { popoverSplit } = useSplitLayout();
 
-  // Placeholder name: channels render as "#name"; a 1:1 DM named "First Last"
-  // shortens to the first name, and group DMs like "A, B" keep their full name.
+  // Placeholder name: channels render as "#name", a group chat named for its
+  // people by the shortened list, and a 1:1 DM "First Last" by the first name.
   const inputPlaceholderName = () => {
     const name = channelName();
     if (!name) return undefined;
-    if (channel()?.agent_dm) return name;
+    if (channel()?.agentDm) return name;
+    if (channelType() === ChannelTypeEnum.Private && isNamedForPeople(name)) {
+      return groupChatName(name);
+    }
     if (channelType() !== ChannelTypeEnum.DirectMessage) return `#${name}`;
     const parts = name.split(' ');
     return parts.length === 2 && !parts[0]?.endsWith(',') ? parts[0] : name;
@@ -490,7 +556,7 @@ export function Channel(props: ChannelProps) {
 
   const inputPlaceholder = () => {
     const name = inputPlaceholderName();
-    if (channel()?.agent_dm) return `Message ${name ?? 'agent'}`;
+    if (channel()?.agentDm) return `Message ${name ?? 'agent'}`;
     return name ? `Type @ to share with ${name}` : 'Type @ to share';
   };
 
@@ -529,7 +595,10 @@ export function Channel(props: ChannelProps) {
   ) => {
     const threadId = message.thread_id ?? message.id;
     const state = threadManager.getOrCreateThreadState(threadId);
-    const beforeSnapshot = state.replyInputState();
+    // An open reply box holds a draft it restored from storage without
+    // reporting it, so ask the box first; the quote goes above that draft.
+    const beforeSnapshot =
+      state.replyInputHandle?.()?.snapshot() ?? state.replyInputState();
     const nextSnapshot: InputSnapshot = {
       value: buildReplyTargetValue({
         channelId: props.channelId,
@@ -663,6 +732,7 @@ export function Channel(props: ChannelProps) {
 
   const findBar = createChannelFindBar({
     channelId: () => props.channelId,
+    viewerId: userId,
     goToMessage,
     clearSelection,
     isMessageLoaded: (id) => messageIndex.keys.includes(id),
@@ -736,22 +806,27 @@ export function Channel(props: ChannelProps) {
     finishLatestNavigation();
   };
 
-  const { messageListScopeId, attachMessageListRef, attachInputRef } =
-    createChannelHotkeys({
-      selection,
-      scrollToMessage: (id, options) => {
-        cancelLatestNavigation();
-        return threadListNavigation()?.scrollToMessage(id, options) ?? false;
-      },
-      messageById,
-      getMessageActions,
-      userId,
-      isEditing: () => !!messageEditor.state(),
-      isInputEmpty: () =>
-        (channelInputSnapshot()?.value.trim().length ?? 0) === 0,
-      onOpenFindBar: findBar.open,
-      onGoToBottom: goToLatest,
-    });
+  const {
+    messageListScopeId,
+    focusMessageList,
+    attachMessageListRef,
+    attachInputRef,
+  } = createChannelHotkeys({
+    selection,
+    scrollToMessage: (id, options) => {
+      cancelLatestNavigation();
+      return threadListNavigation()?.scrollToMessage(id, options) ?? false;
+    },
+    messageById,
+    getMessageActions,
+    userId,
+    isEditing: () => !!messageEditor.state(),
+    isInputEmpty: () =>
+      (channelInputSnapshot()?.value.trim().length ?? 0) === 0,
+    onOpenFindBar: findBar.open,
+    onGoToBottom: goToLatest,
+    onEscapeToList: () => props.onEscapeToList?.() ?? false,
+  });
 
   createChannelKeyboardHandler({
     scrollToLatest: () => threadListNavigation()?.scrollToLatest(),
@@ -842,6 +917,7 @@ export function Channel(props: ChannelProps) {
       goToMessage,
       goToLatest,
       getMessagesStateSnapshot,
+      focusInput: () => channelInputHandle()?.focus(),
     });
   });
 
@@ -849,7 +925,7 @@ export function Channel(props: ChannelProps) {
     <AgentConversationsProvider
       channelId={props.channelId}
       // Only an agent DM has a conversing agent so far.
-      hasAgents={!!channel()?.agent_dm}
+      hasAgents={!!channel()?.agentDm}
     >
       <EntityLoadGate
         result={messagesLoadResult}
@@ -887,7 +963,14 @@ export function Channel(props: ChannelProps) {
                         class="absolute top-2 right-3 z-10 w-80 max-w-[calc(100%-1.5rem)] touch:top-[calc(var(--mobile-content-inset-top,0)+0.5rem)]"
                         controller={findBar}
                         direction="desc"
-                      />
+                      >
+                        <FindBar.SubmitButton />
+                        <ChannelFindField />
+                        <FindBar.Count />
+                        <FindBar.PreviousButton />
+                        <FindBar.NextButton />
+                        <FindBar.CloseButton />
+                      </FindBar>
                     </Show>
                     <Show
                       when={rowKeys().length > 0}
@@ -896,7 +979,7 @@ export function Channel(props: ChannelProps) {
                           when={
                             messagesQuery.isSuccess &&
                             channelType() === ChannelTypeEnum.DirectMessage &&
-                            !channel()?.agent_dm
+                            !channel()?.agentDm
                           }
                         >
                           <DirectMessageEmptyState />
@@ -918,6 +1001,7 @@ export function Channel(props: ChannelProps) {
                             triggerBehavior="spring-back"
                           >
                             <ThreadList
+                              preserveReflowGap={!!callPanel && !isMobile()}
                               keys={rowKeys}
                               targetId={
                                 targetMessageController.hasPendingElementScroll()
@@ -999,6 +1083,21 @@ export function Channel(props: ChannelProps) {
                                           threadManager.getOrCreateThreadState(
                                             item.id
                                           );
+                                        const callRootSlot = () => {
+                                          if (!isCallRow()) return undefined;
+                                          return () => (
+                                            <Show when={callStatus()}>
+                                              {(status) => (
+                                                <CallRootLine
+                                                  channelId={props.channelId}
+                                                  message={m()}
+                                                  status={status()}
+                                                  inCallPanel={isPanelRoot()}
+                                                />
+                                              )}
+                                            </Show>
+                                          );
+                                        };
                                         return (
                                           <div
                                             class={
@@ -1008,27 +1107,9 @@ export function Channel(props: ChannelProps) {
                                             }
                                           >
                                             <ChannelThread
-                                              rootSlot={
-                                                isCallRow()
-                                                  ? () => (
-                                                      <Show when={callStatus()}>
-                                                        {(status) => (
-                                                          <CallRootLine
-                                                            channelId={
-                                                              props.channelId
-                                                            }
-                                                            message={m()}
-                                                            status={status()}
-                                                            inCallPanel={isPanelRoot()}
-                                                            onVisibilityChange={
-                                                              setLiveCallRowVisible
-                                                            }
-                                                          />
-                                                        )}
-                                                      </Show>
-                                                    )
-                                                  : undefined
-                                              }
+                                              repliesAsRoots={isPanelRoot()}
+                                              hideRail={isPanelRoot()}
+                                              rootSlot={callRootSlot()}
                                               hideCollapsedPreview={isCallRow()}
                                               beforeMessage={
                                                 <AgentConversationContextBoundary
@@ -1041,7 +1122,7 @@ export function Channel(props: ChannelProps) {
                                                 />
                                               }
                                               hideTriggeredBy={
-                                                !!channel()?.agent_dm
+                                                !!channel()?.agentDm
                                               }
                                               data={m}
                                               parent={() => ({
@@ -1153,13 +1234,9 @@ export function Channel(props: ChannelProps) {
                                                 m().thread.reply_count === 0
                                               }
                                             >
-                                              <p class="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center text-sm text-ink-muted">
-                                                {t('calls.callThreadEmpty', {
-                                                  channel:
-                                                    channel()?.name ??
-                                                    t('calls.thisChannel'),
-                                                })}
-                                              </p>
+                                              <div class="pointer-events-none absolute inset-0">
+                                                <CallChatEmptyState />
+                                              </div>
                                             </Show>
                                           </div>
                                         );
@@ -1193,6 +1270,9 @@ export function Channel(props: ChannelProps) {
                               />
                             </Show>
                           </Show>
+                          <ChannelNotificationList
+                            gutter={notificationGutter}
+                          />
                           <Show when={!callPanel && !findBar.isOpen()}>
                             <Show when={unread.chip()}>
                               {(chip) => (
@@ -1214,20 +1294,6 @@ export function Channel(props: ChannelProps) {
                         </MessageNotificationIndexContext.Provider>
                       </div>
                     </Show>
-                    <Show when={!callPanel}>
-                      <DebugSuspense name="Channel.active-call">
-                        <ActiveCallMessage
-                          channelId={props.channelId}
-                          hidden={liveCallRowVisible()}
-                          messageCount={(callId) =>
-                            messageIndex.callStatusByKey.has(callId)
-                              ? messageById().get(callId)?.thread.reply_count
-                              : undefined
-                          }
-                          onOpenRow={(callId) => goToMessage(callId)}
-                        />
-                      </DebugSuspense>
-                    </Show>
                   </div>
                   <DebugSuspense name="Channel.input">
                     <Dynamic
@@ -1236,7 +1302,20 @@ export function Channel(props: ChannelProps) {
                       }
                       region="accessory"
                     >
+                      <Show when={!callPanel}>
+                        <DebugSuspense name="Channel.active-call">
+                          <ActiveCallMessage channelId={props.channelId} />
+                        </DebugSuspense>
+                        <DebugSuspense name="Channel.agent-status">
+                          <TeamAgentDmBanner channelId={props.channelId} />
+                        </DebugSuspense>
+                      </Show>
                       <ChannelInputContainer
+                        class={
+                          callPanel
+                            ? 'px-(--message-padding-x) touch:px-(--message-padding-x)'
+                            : undefined
+                        }
                         ref={(el) => {
                           attachInputRef(el);
                           composerTarget(el);
@@ -1290,8 +1369,17 @@ export function Channel(props: ChannelProps) {
                                   (messageById().get(threadId)?.thread
                                     .reply_count ?? 0) > 0
                                 }
+                                plain={isDefaultCallThread()}
+                                // A call's thread stays as the call chat
+                                // was: dictation only.
+                                voiceMemos={!isDefaultCallThread()}
+                                placeholder={
+                                  isDefaultCallThread()
+                                    ? t('calls.messageThisCall')
+                                    : undefined
+                                }
                                 pinnedLabel={
-                                  threadId === callPanel?.rootId
+                                  isDefaultCallThread()
                                     ? () => t('calls.replyingInCallThread')
                                     : undefined
                                 }
@@ -1310,11 +1398,13 @@ export function Channel(props: ChannelProps) {
                                 agent: editing and thread replies stay open. */}
                             <AgentDmComposer
                               channelId={props.channelId}
-                              botId={channel()?.agent_dm?.bot_id}
+                              botId={channel()?.agentDm?.botId}
                             >
                               <ChannelInput
                                 autofocus={props.autofocus}
+                                onEscape={focusMessageList}
                                 collapsible
+                                features={{ voiceMemos: true }}
                                 input={{
                                   mode: 'channel',
                                   id: `channel-input-${props.channelId}`,

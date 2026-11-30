@@ -19,6 +19,7 @@ import {
   getTaskReferencedEntityIds,
   isTaskEntity,
   type TaskEntityWithProperties,
+  taskCustomPropertyReferences,
 } from '@entity';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { toPropertyDefinitionDomain } from '@property/utils/transforms';
@@ -35,7 +36,9 @@ import { sortTasks } from '../constants';
 import {
   type DateBucketBoundaries,
   TASK_DUE_DATE_BUCKETS,
+  TASK_START_DATE_BUCKETS,
   taskDueDatePredicate,
+  taskStartDatePredicate,
 } from '../core/task-due-date';
 import { isProjectTab } from '../core/task-navigation';
 import type { TaskFacetContext } from '../filters/task-facets';
@@ -61,6 +64,7 @@ export type TasksDataSourceInput = Pick<
   | 'sort'
   | 'facets'
   | 'dueDate'
+  | 'startDate'
   | 'savedViewActive'
 >;
 
@@ -88,6 +92,8 @@ export type TasksDataSourceItem = SoupRow<TaskEntityWithProperties>;
 
 export type TasksDataSource = ListDataSource<TasksDataSourceItem> & {
   loadMoreGroup: (groupId: string) => Promise<void>;
+  /** Whether text search reruns the list's sorted query; service search keeps its own order. */
+  sortsSearchResults: boolean;
   /** Uncollapsed rows for alternative layouts; the query owner is shared. */
   boardRows?: Accessor<TasksDataSourceItem[]>;
   boardSearching?: Accessor<boolean>;
@@ -114,17 +120,25 @@ function referencesEntity(
 
 /**
  * Whether a task known only locally (an optimistic insert) is associated with
- * the record through its own property. Mention and contact-company matches
- * are known only to the server and arrive with the next fetch.
+ * the record through its own property: the built-in Companies or Contacts
+ * property, or a custom entity property that references the record, as the
+ * server matches them. Mention and contact-company matches are known only to
+ * the server and arrive with the next fetch.
  */
 function namesCrmRecord(task: TaskEntityWithProperties, crm: TaskCrmScope) {
   if (crm.type === 'activity') return false;
-  return getTaskReferencedEntityIds(
+
+  const company = crm.type === 'company';
+  const builtIn = company
+    ? SYSTEM_PROPERTY_IDS.COMPANIES
+    : SYSTEM_PROPERTY_IDS.CONTACTS;
+  if (getTaskReferencedEntityIds(task, builtIn).includes(crm.id)) return true;
+
+  return taskCustomPropertyReferences(
     task,
-    crm.type === 'company'
-      ? SYSTEM_PROPERTY_IDS.COMPANIES
-      : SYSTEM_PROPERTY_IDS.CONTACTS
-  ).includes(crm.id);
+    company ? 'COMPANY' : 'CONTACT',
+    crm.id
+  );
 }
 
 /** A plain copy of the view's facet store, safe to keep in cached options. */
@@ -153,6 +167,19 @@ function taskInsertFilter(
   };
 }
 
+function dateGroupLabel(
+  groupBy: TasksViewState['groupBy'],
+  key: string
+): string | undefined {
+  const buckets =
+    groupBy === 'due_date'
+      ? TASK_DUE_DATE_BUCKETS
+      : groupBy === 'start_date'
+        ? TASK_START_DATE_BUCKETS
+        : undefined;
+  return buckets?.find((bucket) => bucket.id === key)?.label;
+}
+
 /** Query, service search, and row assembly owned by the production Tasks view. */
 export function useTasksDataSource(
   state: TasksDataSourceInput,
@@ -161,6 +188,7 @@ export function useTasksDataSource(
   const notificationSource = useGlobalNotificationSource();
   const calendar = options.calendar ?? createDateBucketBoundariesSignal();
   const dueDate = () => taskDueDatePredicate(state.dueDate, calendar());
+  const startDate = () => taskStartDatePredicate(state.startDate, calendar());
   const attachNotifications = (entity: TaskEntityWithProperties) =>
     withEntityNotifications(entity, notificationSource);
 
@@ -191,6 +219,7 @@ export function useTasksDataSource(
       nameContains,
       board: options.board?.(),
       dueDate: dueDate(),
+      startDate: startDate(),
       calendar: calendar(),
       searching: !!state.search.trim(),
     });
@@ -203,6 +232,7 @@ export function useTasksDataSource(
     facets: state.facets,
     facetContext: facetContext(),
     dueDate: dueDate(),
+    startDate: startDate(),
   });
 
   const query = useSoupAstItemsQuery(queryArgs, () => ({
@@ -242,7 +272,7 @@ export function useTasksDataSource(
   const propertyDefinitions = createMemo(
     () =>
       new Map(
-        (definitions.isSuccess ? definitions.data : []).map((item) => {
+        ((definitions.isSuccess && definitions.data) || []).map((item) => {
           const definition = 'definition' in item ? item.definition : item;
           const options =
             'property_options' in item ? item.property_options : [];
@@ -264,7 +294,9 @@ export function useTasksDataSource(
     );
   }, []);
 
-  const { entityPool } = useSearchContext();
+  const entityPool = useSearchContext().entityPool(
+    () => !options.crm && Boolean(state.search.trim())
+  );
   const localPool = createMemo(() => {
     if (!state.search.trim()) return [];
     const pool = entityPool();
@@ -299,6 +331,7 @@ export function useTasksDataSource(
             facetContext: facetContext(),
             reference: options.reference?.(),
             dueDate: dueDate(),
+            startDate: startDate(),
           }),
       });
 
@@ -391,11 +424,7 @@ export function useTasksDataSource(
         );
         const taskGroup: SoupGroup<TaskEntityWithProperties> = {
           id: group.key,
-          label:
-            state.groupBy === 'due_date'
-              ? (TASK_DUE_DATE_BUCKETS.find((bucket) => bucket.id === group.key)
-                  ?.label ?? group.label)
-              : group.label,
+          label: dateGroupLabel(state.groupBy, group.key) ?? group.label,
           entities,
           count: group.totalCount,
         };
@@ -516,5 +545,6 @@ export function useTasksDataSource(
     loadMoreGroup: continuations.loadMore,
     loadMore,
     refresh,
+    sortsSearchResults: Boolean(options.crm),
   } satisfies TasksDataSource;
 }

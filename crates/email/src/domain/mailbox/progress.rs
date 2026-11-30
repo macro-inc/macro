@@ -85,6 +85,9 @@ pub struct MailboxBacklog {
     pub queued: i64,
     /// Queued messages backed off until a later time.
     pub parked: i64,
+    /// Messages whose reconciliation stopped retrying (`MessageRetry::Abandon`)
+    /// until the provider reports a change; not part of `queued`.
+    pub abandoned: i64,
     /// Queued messages a worker holds right now.
     pub leased: i64,
     /// How long the longest-waiting claimable message has been due; 0 if none.
@@ -93,11 +96,34 @@ pub struct MailboxBacklog {
     pub parked_until_max_seconds: i64,
     /// Folder and catalog streams whose initial enumeration is unfinished.
     pub streams_incomplete: i64,
+    /// How long the mailbox's longest-due import round has waited for a
+    /// claim, in seconds; 0 if none is due. Rounds wait in one line with every
+    /// mailbox's folder polls, so this is how long each page of the import
+    /// waits once the polls ahead of it run late.
+    pub import_round_wait_seconds: i64,
     pub imported_5m: i64,
     /// `None` when nothing was imported in the last day.
     pub seconds_since_last_import: Option<i64>,
     pub sync_active: bool,
     pub needs_reauth: bool,
+    /// Graph serves no mailbox for the account: only discovery probes it.
+    pub mailbox_unavailable: bool,
+    /// Subscription upkeep runs in a row that failed: while above zero the
+    /// mailbox may get no change notifications and syncs by polling alone.
+    pub watch_failures: i32,
+}
+
+/// The mail folder claim line across every Outlook mailbox: the folders a
+/// claim could take now and how long the longest-due of them has waited.
+/// Polls of finished folders and import rounds share the line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FolderLine {
+    pub polls_due: i64,
+    /// 0 if none is due.
+    pub oldest_poll_due_seconds: i64,
+    pub import_rounds_due: i64,
+    /// 0 if none is due.
+    pub oldest_import_round_due_seconds: i64,
 }
 
 pub trait MailboxProgressRepository: Send + Sync + 'static {
@@ -107,9 +133,11 @@ pub trait MailboxProgressRepository: Send + Sync + 'static {
         imports: &HashMap<Uuid, MailboxImports>,
     ) -> impl Future<Output = Result<(), MailboxError>> + Send;
     /// One aggregate read: every sync-active Outlook mailbox, and inactive
-    /// ones that still have queued work. Also drops import counts older than
-    /// a day.
+    /// ones that still have queued or abandoned work. Also drops import
+    /// counts older than a day.
     fn backlogs(&self) -> impl Future<Output = Result<Vec<MailboxBacklog>, MailboxError>> + Send;
+    /// The folders a mail folder claim could take now, by kind.
+    fn folder_line(&self) -> impl Future<Output = Result<FolderLine, MailboxError>> + Send;
 }
 
 pub struct MailboxProgressService<R> {
@@ -136,8 +164,20 @@ impl<R: MailboxProgressRepository> MailboxProgressService<R> {
         result
     }
 
-    /// Log one health snapshot per mailbox. One worker calls this per minute.
+    /// Log one health snapshot per mailbox, and the folder claim line they
+    /// share. One worker calls this per minute. A failed read of the line
+    /// leaves the snapshots, which the sync monitors read, to go out.
     pub async fn report(&self) -> Result<usize, MailboxError> {
+        match self.repo.folder_line().await {
+            Ok(line) => tracing::info!(
+                polls_due = line.polls_due,
+                oldest_poll_due_seconds = line.oldest_poll_due_seconds,
+                import_rounds_due = line.import_rounds_due,
+                oldest_import_round_due_seconds = line.oldest_import_round_due_seconds,
+                "outlook folder line"
+            ),
+            Err(error) => tracing::warn!(error = ?error, "failed to read the Outlook folder line"),
+        }
         let backlogs = self.repo.backlogs().await?;
         for backlog in &backlogs {
             tracing::info!(
@@ -145,14 +185,18 @@ impl<R: MailboxProgressRepository> MailboxProgressService<R> {
                 sync_generation = backlog.sync_generation,
                 queued = backlog.queued,
                 parked = backlog.parked,
+                abandoned = backlog.abandoned,
                 leased = backlog.leased,
                 oldest_waiting_seconds = backlog.oldest_waiting_seconds,
                 parked_until_max_seconds = backlog.parked_until_max_seconds,
                 streams_incomplete = backlog.streams_incomplete,
+                import_round_wait_seconds = backlog.import_round_wait_seconds,
                 imported_5m = backlog.imported_5m,
                 seconds_since_last_import = backlog.seconds_since_last_import,
                 sync_active = backlog.sync_active,
                 needs_reauth = backlog.needs_reauth,
+                mailbox_unavailable = backlog.mailbox_unavailable,
+                watch_failures = backlog.watch_failures,
                 "outlook mailbox health"
             );
         }

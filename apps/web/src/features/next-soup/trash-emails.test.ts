@@ -4,12 +4,18 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 // than rejecting), so the mock mirrors that shape; trashEmails wraps it in
 // throwOnErr.
 type ResultLike = {
+  isOk: () => boolean;
   isErr: () => boolean;
   value?: undefined;
   error?: { code: string; message: string }[];
 };
-const okResult: ResultLike = { isErr: () => false, value: undefined };
+const okResult: ResultLike = {
+  isOk: () => true,
+  isErr: () => false,
+  value: undefined,
+};
 const errResult: ResultLike = {
+  isOk: () => false,
   isErr: () => true,
   error: [{ code: 'ERR', message: 'boom' }],
 };
@@ -29,7 +35,7 @@ const operationMocks = vi.hoisted(() => ({
       thread_id: string;
       field: 'trashed';
       value: boolean;
-    }): Promise<ResultLike> => ({ isErr: () => false, value: undefined })
+    }): Promise<ResultLike> => okResult
   ),
 }));
 
@@ -63,11 +69,6 @@ vi.mock('@queries/client', () => ({
     setQueryData: operationMocks.setQueryData,
   },
 }));
-vi.mock('@core/constant/featureFlags', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@core/constant/featureFlags')>()),
-  enableGraphqlSoup: { key: 'enable-graphql-soup' },
-  isFeatureEnabled: () => true,
-}));
 vi.mock('@queries/soup/graphql/active-queries', () => ({
   refreshActiveGraphqlSoupQueries: operationMocks.refreshGraphqlSoup,
 }));
@@ -80,21 +81,15 @@ vi.mock('@queries/notification/entity-mutations', () => ({
 vi.mock('@queries/notification/user-notifications', () => ({
   bulkMarkNotificationsAsDone: vi.fn(async () => {}),
   bulkMarkNotificationsAsUndone: vi.fn(async () => {}),
-  restoreUserNotifications: vi.fn(),
-  snapshotUserNotifications: vi.fn(() => []),
 }));
 vi.mock('@queries/soup/cache', () => ({
   getSoupEntityById: vi.fn(),
   invalidateSoupEntity: operationMocks.invalidateSoupEntity,
   optimisticUpdateSoupEntity: vi.fn(() => ({ rollback: vi.fn() })),
   removeSoupEntities: vi.fn(() => ({ rollback: vi.fn() })),
-  removeSoupEntitiesFromDoneFilteredQueries: vi.fn(() => ({
-    rollback: vi.fn(),
-  })),
 }));
 vi.mock('@service-email/client', () => ({
   emailClient: {
-    flagArchived: vi.fn(async () => {}),
     getUserLabels: vi.fn(async () => ({ labels: [] })),
     updateThreadState: operationMocks.updateThreadState,
   },

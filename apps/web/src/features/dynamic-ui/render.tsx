@@ -9,8 +9,11 @@ import type {
   WidgetOf,
   WidgetType,
 } from './view';
+import { AgentUpdates } from './widgets/AgentUpdates';
+import { BotCredential } from './widgets/BotCredential';
 import { Cards } from './widgets/Cards';
 import { ChannelMessage } from './widgets/ChannelMessage';
+import { Chart } from './widgets/Chart';
 import { Events } from './widgets/Events';
 import { List } from './widgets/List';
 import { Md } from './widgets/Md';
@@ -22,7 +25,8 @@ import { Timeline } from './widgets/Timeline';
  * dispatches to its real-props component, spreading the schema node directly.
  * The `container` arm recurses through {@link Container}. There is no registry
  * and no `<Dynamic>`: adding a widget means adding one arm here (and the
- * `.exhaustive()` keeps it honest).
+ * `.exhaustive()` keeps it honest). A widget from a newer server than this
+ * build draws nothing rather than failing the whole view.
  */
 export function Render(props: { node: Widget }): JSX.Element {
   return match(props.node)
@@ -33,8 +37,11 @@ export function Render(props: { node: Widget }): JSX.Element {
     .with({ type: 'events' }, (n) => <Events {...n} />)
     .with({ type: 'cards' }, (n) => <Cards {...n} />)
     .with({ type: 'tags' }, (n) => <Tags {...n} />)
+    .with({ type: 'agentUpdates' }, (n) => <AgentUpdates {...n} />)
+    .with({ type: 'botCredential' }, (n) => <BotCredential {...n} />)
+    .with({ type: 'chart' }, (n) => <Chart {...n} />)
     .with({ type: 'container' }, (n) => <Container node={n} />)
-    .exhaustive();
+    .exhaustive(() => null);
 }
 
 /**
@@ -46,6 +53,7 @@ const FULL_WIDTH_TYPES: ReadonlySet<WidgetType> = new Set<WidgetType>([
   'list',
   'events',
   'tags',
+  'agentUpdates',
 ]);
 
 /**
