@@ -64,6 +64,7 @@ export default {
   callingYou: 'Calling you',
   join: 'Join',
   openCall: 'Open call',
+  openFailed: 'Failed to open call',
   emptyChat: 'Start the conversation.',
   leave: 'Leave call',
   copyLink: 'Copy meeting link',

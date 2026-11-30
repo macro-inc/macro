@@ -141,6 +141,7 @@ export type BlockChannelProps = ChannelTargetMessageParams;
 
 type ChannelEntryStateSnapshot = {
   activeTab?: ChannelTabId;
+  prejoinCallId?: string;
   messages?: MessageTimelineStateSnapshot;
   /** The route's message target when the reader left (`routeTargetKey`). */
   routeTarget?: string;
@@ -150,11 +151,13 @@ const initialChannelTab = (options: {
   wantsJoinCall: boolean;
   hasActiveCallHere: boolean;
   persistedTab?: ChannelTabId;
+  prejoinCallId?: string;
 }) => {
   return normalizeChannelTab(
     options.wantsJoinCall || options.hasActiveCallHere
       ? 'call'
-      : (options.persistedTab ?? DEFAULT_CHANNEL_TAB)
+      : (options.persistedTab ?? DEFAULT_CHANNEL_TAB),
+    !!options.prejoinCallId
   );
 };
 
@@ -510,10 +513,16 @@ function ChannelBlockAdapter(props: BlockChannelProps) {
   const shouldHydratePersistedChannelState =
     !opensCall && (returnsToCapturedPosition || !hasInitialTargetRequest());
 
+  const [prejoinCallId, setPrejoinCallId] = createSignal(
+    shouldHydratePersistedChannelState
+      ? persistedChannelState?.prejoinCallId
+      : undefined
+  );
   const [activeTab, setActiveTabInternal] = createSignal<ChannelTabId>(
     initialChannelTab({
       wantsJoinCall,
       hasActiveCallHere,
+      prejoinCallId: prejoinCallId(),
       persistedTab: shouldHydratePersistedChannelState
         ? persistedChannelState?.activeTab
         : undefined,
@@ -545,7 +554,7 @@ function ChannelBlockAdapter(props: BlockChannelProps) {
       conversationChannel()?.agentDm &&
         ['call', 'calls', 'participants'].includes(tab)
         ? DEFAULT_CHANNEL_TAB
-        : normalizeChannelTab(tab)
+        : normalizeChannelTab(tab, !!prejoinCallId())
     );
   };
 
@@ -635,12 +644,17 @@ function ChannelBlockAdapter(props: BlockChannelProps) {
       }
 
       if (isOpenCallTabRequested(params[CHANNEL_URL_PARAMS.openCallTab])) {
-        setActiveTab(getCallJoinTab());
+        const target = parseCallJoinIntent(
+          params[CHANNEL_URL_PARAMS.openCallTab]
+        );
+        setPrejoinCallId(target?.kind === 'join' ? target.callId : undefined);
+        setActiveTab(prejoinCallId() ? 'call' : getCallJoinTab());
         return;
       }
 
       const intent = parseCallJoinIntent(params[CHANNEL_URL_PARAMS.joinCall]);
       if (intent) {
+        setPrejoinCallId(undefined);
         setActiveTab(getCallJoinTab());
         setPendingJoinCall(intent);
       }
@@ -656,6 +670,7 @@ function ChannelBlockAdapter(props: BlockChannelProps) {
     CHANNEL_STATE_ENTRY_KEY,
     (): ChannelEntryStateSnapshot => ({
       activeTab: activeTab(),
+      prejoinCallId: prejoinCallId(),
       messages: surfaceApi?.getMessagesStateSnapshot(),
       routeTarget: routeTargetKey(),
     })
@@ -730,10 +745,16 @@ function ChannelBlockAdapter(props: BlockChannelProps) {
                   />
                 </TraceFlow>
               </Match>
-              <Match when={activeTab() === 'call' && canUseInlineCallTab()}>
+              <Match
+                when={
+                  activeTab() === 'call' &&
+                  canUseInlineCallTab(!!prejoinCallId())
+                }
+              >
                 <TraceFlow name="channel.call.view">
                   <ChannelCallTab
                     channelId={channelId}
+                    callId={prejoinCallId()}
                     pendingJoin={() => !!pendingJoinCall()}
                   />
                 </TraceFlow>

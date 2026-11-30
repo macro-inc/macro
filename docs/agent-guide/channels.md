@@ -989,6 +989,30 @@ The Magic Chip that streams the agent's reply stays inside the message column: l
 thoughts, file paths, and unbreakable tokens wrap or truncate instead of expanding the
 thread past the chat's right edge.
 
+## Find in a channel
+
+`Cmd+F` in a channel (its message list or composer) opens the find bar at the
+top right of the messages. Its field is the Search field's editor
+(`ChannelFindField` over `SearchbarInput`, `variant="inline"`), read in a
+channel scope (`CHANNEL_FIND_SCOPE`): operators read as they do beside
+`type:channel` in the Search view, so `from:me` and `from:<address>` are drawn
+as operators, and the only rows offered are `from:`, `me` and people, and
+`From <person>` for a word of three letters or more that starts someone's
+name. Enter on an active row writes it; otherwise Enter submits, then steps to
+the next match (Shift+Enter the previous one), the arrows step when no row is
+shown, and Escape hides the rows first and then closes the bar.
+
+The request (`readChannelFindQuery`) sends `from:` people as
+`/search/channel`'s `sender_ids` (`me` is the viewer) and the remaining words
+as its query, so only the words are highlighted; a sender alone (`from:me`,
+or a person picked from the rows) lists their messages in the channel, in the
+find bar's thread order (`ChannelSortTimestamp.thread`: newest thread first,
+a thread's matches together). `OR` joins two people; two `from:` naming
+different people match nothing. A bare name
+(`from:tod`) is a word, as in the Search view. Any other operator
+(`tag:`, `status:`, `type:doc`, `in:#`) matches nothing, with no request:
+one channel can't apply it. Mail's operators stay words.
+
 ## Message scrolling and navigation
 
 Thread rails end at the last reply avatar when there is no inline composer or
@@ -1333,14 +1357,19 @@ call appears once rather than also as its backing channel call. Conversations
 remain in their ordinary sections. With no live calls, the section is absent.
 
 Each row shows the conversation name (or **Call with …** for a quick call) and
-**Join**, or **Open** for the call already joined. Join targets that exact call
-session; Open returns to its call tab. A ringing channel call has a separate
-**Dismiss** action that stops ringing across devices without joining or ending
-the call. Its Live row remains joinable after dismissal, until the call ends.
+**Join**, or **Open** for the call already joined. Choosing an unjoined channel
+or DM call opens its Call tab's waiting room without connecting; only **Join call**
+there joins that exact session, even if another call starts in the channel.
+Quick calls open their meeting-link setup screen. Open returns to the existing
+live view without joining again. Click, Enter, and Space use the same action.
+A ringing channel call has a separate **Dismiss** action that stops ringing across
+devices without joining or ending the call. Its Live row remains available after
+dismissal, until the call ends.
 
 Verify with two signed-in sessions in a test-only conversation: start a call,
-check that its Live row precedes the sections, join from that row, and leave all
-participants to check that it disappears without reloading. Start two calls to
+check that its Live row precedes the sections, open its waiting room, confirm no
+connection starts until Join call, and leave all participants to check that the
+row disappears without reloading. Start two calls to
 check newest-first ordering, and dismiss a ring without joining. Repeat with
 the sidebar flag off. At 390×844, keep the existing in-row Join/Decline and live
 indicators: the standalone desktop Live section does not appear on touch.

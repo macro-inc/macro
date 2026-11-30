@@ -136,6 +136,7 @@ import { isUnifiedInputMode } from '../unified-input-mode';
 import { ActiveCallMessage } from './ActiveCallMessage';
 import { ChannelDropZone } from './ChannelDropZone';
 import { ChannelLoading } from './ChannelLoading';
+import { ChannelFindField } from './channel-find-field';
 import { createChannelDragState } from './create-channel-drag-state';
 import { createChannelFindBar } from './create-channel-find-bar';
 import { createChannelHotkeys } from './create-channel-hotkeys';
@@ -754,6 +755,7 @@ export function Channel(props: ChannelProps) {
 
   const findBar = createChannelFindBar({
     channelId: () => props.channelId,
+    viewerId: userId,
     goToMessage,
     clearSelection,
     isMessageLoaded: (id) => messageIndex.keys.includes(id),
@@ -985,7 +987,14 @@ export function Channel(props: ChannelProps) {
                         class="absolute top-2 right-3 z-10 w-80 max-w-[calc(100%-1.5rem)] touch:top-[calc(var(--mobile-content-inset-top,0)+0.5rem)]"
                         controller={findBar}
                         direction="desc"
-                      />
+                      >
+                        <FindBar.SubmitButton />
+                        <ChannelFindField />
+                        <FindBar.Count />
+                        <FindBar.PreviousButton />
+                        <FindBar.NextButton />
+                        <FindBar.CloseButton />
+                      </FindBar>
                     </Show>
                     <Show
                       when={rowKeys().length > 0}

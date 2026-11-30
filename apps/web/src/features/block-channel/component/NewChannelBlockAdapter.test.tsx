@@ -1,7 +1,7 @@
 import type { ChannelTargetRequest } from '@channel/Channel/ChannelSurface';
 import { cleanup, render } from '@solidjs/testing-library';
 import { createStore } from 'solid-js/store';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
   type BlockChannelProps,
   NewChannelBlockAdapter,
@@ -13,6 +13,7 @@ const state = vi.hoisted(() => ({
   latest: () => {},
   entryState: undefined as Record<string, unknown> | undefined,
   navigationCause: 'fresh',
+  snapshot: (): { activeTab?: string; prejoinCallId?: string } => ({}),
 }));
 vi.mock('@app/lib/split-router', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@app/lib/split-router')>()),
@@ -57,7 +58,13 @@ vi.mock('@components/app/split-layout/layoutUtils', () => ({
     handle: {
       currentEntryState: () => state.entryState,
       lastNavigationCause: () => state.navigationCause,
-      registerEntryStateCaptor: () => () => {},
+      registerEntryStateCaptor: (
+        _key: string,
+        capture: typeof state.snapshot
+      ) => {
+        state.snapshot = capture;
+        return () => {};
+      },
     },
   }),
 }));
@@ -114,11 +121,11 @@ vi.mock('@channel/Channel/ChannelSurface', () => ({
   ),
   ChannelMessages: () => null,
 }));
-afterEach(() => {
-  cleanup();
+beforeEach(() => {
   state.entryState = undefined;
   state.navigationCause = 'fresh';
 });
+afterEach(cleanup);
 
 function setup(
   props: BlockChannelProps = {},
@@ -253,4 +260,26 @@ it('follows a search carried into the pane after a Back', () => {
   };
   setSearch({ messageId: 'next-hit', seek: 'next-request' });
   expect(target()).toEqual({ kind: 'message', messageId: 'next-hit' });
+});
+
+it('keeps the selected waiting-room session in channel navigation state', () => {
+  setup();
+  const callId = '01991b2a-f4e0-7000-a000-111111111111';
+  state.navigate({ open_call_tab: callId });
+  expect(state.snapshot()).toMatchObject({
+    activeTab: 'call',
+    prejoinCallId: callId,
+  });
+
+  const snapshot = state.snapshot();
+  cleanup();
+  state.entryState = { 'channel.state': snapshot };
+  setup({}, '');
+  expect(state.snapshot()).toMatchObject({
+    activeTab: 'call',
+    prejoinCallId: callId,
+  });
+
+  state.navigate({ open_call_tab: 'true' });
+  expect(state.snapshot().prejoinCallId).toBeUndefined();
 });
