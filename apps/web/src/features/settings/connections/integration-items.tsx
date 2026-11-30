@@ -4,7 +4,7 @@ import { ConnectorIcon } from '@core/connectors/ConnectorIcon';
 import { createConnectAction } from '@core/connectors/connect-action';
 import { ENABLE_EMAIL } from '@core/constant/featureFlags';
 import { useEmailLinks } from '@core/email-link';
-import { OutlookBetaBadge } from '@core/email-link/OutlookBetaBadge';
+import { BetaBadge } from '@core/email-link/BetaBadge';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { openExternalUrl } from '@core/util/url';
 import ClaudeIcon from '@icon/claude-color.svg';
@@ -100,11 +100,10 @@ function emailItem(
       description: 'Read and send email through your existing mail server.',
     },
   }[provider];
-  const outlook = provider === 'OUTLOOK';
   return {
     id: details.id,
     name: details.name,
-    badge: outlook ? <OutlookBetaBadge /> : undefined,
+    badge: provider === 'GMAIL' ? undefined : <BetaBadge />,
     kind: 'native',
     icon: details.icon,
     get description() {

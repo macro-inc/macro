@@ -14,11 +14,11 @@ import {
   useEmailLinks,
   useEmailLinksStatus,
 } from '@core/email-link';
+import { BetaBadge } from '@core/email-link/BetaBadge';
 import {
   calendarConsentScopes,
   reconnectScopes,
 } from '@core/email-link/consent';
-import { OutlookBetaBadge } from '@core/email-link/OutlookBetaBadge';
 import { fireAndForget } from '@core/util/fireAndForget';
 import GmailIcon from '@icon/gmail-color.svg';
 import OutlookIcon from '@icon/outlook-color.svg';
@@ -293,7 +293,7 @@ export function EmailCard(props: { class?: string } = {}) {
             <IntegrationRow
               icon={<OutlookIcon />}
               title="Connect an Outlook account"
-              badge={<OutlookBetaBadge />}
+              badge={<BetaBadge />}
               description="Sync an Outlook.com or Microsoft 365 inbox into Macro Email."
             >
               <ConnectAction
@@ -309,6 +309,7 @@ export function EmailCard(props: { class?: string } = {}) {
             <IntegrationRow
               icon={<EnvelopeIcon />}
               title={t('imap.connectImapInbox')}
+              badge={<BetaBadge />}
               description={t('imap.connectImapInboxDescription')}
             >
               <ConnectAction
@@ -533,19 +534,16 @@ function InboxRow(props: {
               <Chip label="Shared" />
             </Show>
           </div>
-          <Show
-            when={props.link.provider === 'OUTLOOK'}
-            fallback={
-              <span class="text-xs text-ink-muted">
-                {props.link.provider === 'IMAP' ? t('imap.imapSmtp') : 'Gmail'}
-              </span>
-            }
-          >
-            <span class="flex items-center gap-2 text-xs text-ink-muted">
-              Outlook / Microsoft 365
-              <OutlookBetaBadge />
-            </span>
-          </Show>
+          <span class="flex items-center gap-2 text-xs text-ink-muted">
+            {match(props.link.provider)
+              .with('GMAIL', () => 'Gmail')
+              .with('OUTLOOK', () => 'Outlook / Microsoft 365')
+              .with('IMAP', () => t('imap.imapSmtp'))
+              .exhaustive()}
+            <Show when={props.link.provider !== 'GMAIL'}>
+              <BetaBadge />
+            </Show>
+          </span>
           <Show
             when={
               (!props.link.needs_reauth ||

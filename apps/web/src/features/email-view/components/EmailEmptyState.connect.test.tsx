@@ -175,14 +175,14 @@ it('replaces the app-level provider chooser with one IMAP modal', async () => {
 
   fireEvent.click(screen.getByRole('button', { name: 'Add an inbox' }));
   fireEvent.click(
-    await screen.findByRole('button', { name: 'Other email (IMAP / SMTP)' })
+    await screen.findByRole('button', { name: /^Other email \(IMAP \/ SMTP\)/ })
   );
   await screen.findByLabelText('Email address');
 
   expect(document.querySelectorAll('.scrim-glass')).toHaveLength(1);
   expect(
     screen.queryByRole('button', {
-      name: 'Other email (IMAP / SMTP)',
+      name: /^Other email \(IMAP \/ SMTP\)/,
       hidden: true,
     })
   ).toBeNull();
@@ -223,7 +223,7 @@ describe.each([
       const dialog = await screen.findByRole('dialog');
       if (ready) {
         await screen.findByRole('button', {
-          name: 'Other email (IMAP / SMTP)',
+          name: /^Other email \(IMAP \/ SMTP\)/,
         });
       } else {
         expect(screen.getByText('Loading email providers…')).toBeDefined();
@@ -232,7 +232,9 @@ describe.each([
       expect(screen.getByText('Loading email')).toBeDefined();
       expect(screen.getByRole('dialog')).toBe(dialog);
       pending.resolve({ gmail: true, outlook: true, imap: true });
-      await screen.findByRole('button', { name: 'Other email (IMAP / SMTP)' });
+      await screen.findByRole('button', {
+        name: /^Other email \(IMAP \/ SMTP\)/,
+      });
       setLoading(false);
       expect(screen.getByRole('dialog')).toBe(dialog);
       expect(providers).toHaveBeenCalledTimes(1);
@@ -254,7 +256,7 @@ describe.each([
     });
     fireEvent.click(screen.getByRole('button', { name: 'Connect email' }));
     const other = await screen.findByRole('button', {
-      name: 'Other email (IMAP / SMTP)',
+      name: /^Other email \(IMAP \/ SMTP\)/,
     });
     expect(document.querySelectorAll('.scrim-glass')).toHaveLength(1);
     const backdrops: number[] = [];
@@ -295,7 +297,9 @@ describe.each([
       });
       fireEvent.click(screen.getByRole('button', { name: 'Connect email' }));
       fireEvent.click(
-        await screen.findByRole('button', { name: 'Other email (IMAP / SMTP)' })
+        await screen.findByRole('button', {
+          name: /^Other email \(IMAP \/ SMTP\)/,
+        })
       );
       if (action === 'view closes') view.unmount();
       else fireEvent.keyDown(document.body, { key: 'Escape' });
@@ -322,7 +326,9 @@ describe.each([
     });
     fireEvent.click(screen.getByRole('button', { name: 'Connect email' }));
     fireEvent.click(
-      await screen.findByRole('button', { name: 'Other email (IMAP / SMTP)' })
+      await screen.findByRole('button', {
+        name: /^Other email \(IMAP \/ SMTP\)/,
+      })
     );
     const password = await screen.findByLabelText('Password or app password');
     fireEvent.input(password, { target: { value: 'example-app-password' } });

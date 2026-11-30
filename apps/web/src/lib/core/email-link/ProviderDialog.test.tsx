@@ -56,7 +56,7 @@ it('opens immediately and retries provider discovery without silently choosing G
   expect(selected).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
   fireEvent.click(
-    await screen.findByRole('button', { name: 'Other email (IMAP / SMTP)' })
+    await screen.findByRole('button', { name: /^Other email \(IMAP \/ SMTP\)/ })
   );
   expect(selected).toHaveBeenCalledExactlyOnceWith('IMAP');
   expect(providers).toHaveBeenCalledTimes(2);
@@ -74,7 +74,7 @@ it('keeps IMAP hidden when connecting a calendar even when enrollment is enabled
   ));
   await screen.findByRole('button', { name: /Outlook/ });
   expect(
-    screen.queryByRole('button', { name: 'Other email (IMAP / SMTP)' })
+    screen.queryByRole('button', { name: /^Other email \(IMAP \/ SMTP\)/ })
   ).toBeNull();
 });
 
@@ -137,7 +137,7 @@ it.each([
     const owner = createRoot((dispose) => ({ owner: getOwner(), dispose }));
     const selection = selectEmailProvider(owner.owner);
     const imap = await screen.findByRole('button', {
-      name: 'Other email (IMAP / SMTP)',
+      name: /^Other email \(IMAP \/ SMTP\)/,
     });
     if (action === 'choose') fireEvent.click(imap);
     else if (action === 'cancel')
