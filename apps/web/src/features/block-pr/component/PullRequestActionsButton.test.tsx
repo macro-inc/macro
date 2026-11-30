@@ -12,7 +12,7 @@ import {
 import { QueryClientProvider } from '@tanstack/solid-query';
 import { ok } from 'neverthrow';
 import { createSignal } from 'solid-js';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   type PrForeignEntityData,
   prForeignEntityQueryKey,
@@ -36,6 +36,8 @@ vi.mock('@queries/client', async () => {
 vi.mock('@service-auth/client', () => ({
   authServiceClient: {
     mergeGithubPullRequest: vi.fn(),
+    getGithubPullRequestMergeOptions: vi.fn(),
+    getGithubPullRequestMergeStatus: vi.fn(),
     setGithubPullRequestDraft: vi.fn(),
     setGithubPullRequestState: vi.fn(),
     setGithubPullRequestAutoMerge: vi.fn(),
@@ -110,6 +112,23 @@ function selectItem(name: string) {
   fireEvent.keyDown(item, { key: 'Enter' });
 }
 
+beforeEach(() => {
+  vi.mocked(
+    authServiceClient.getGithubPullRequestMergeOptions
+  ).mockResolvedValue(
+    ok({
+      nativeStack: false,
+      allowedMergeMethods: ['squash'],
+      defaultMergeMethod: 'squash',
+      autoMergeAllowed: true,
+      autoMerge: null,
+      mergeQueue: { required: false, mergeMethod: null, entry: null },
+      viewerCanEnableAutoMerge: true,
+      viewerCanDisableAutoMerge: true,
+    })
+  );
+});
+
 afterEach(() => {
   cleanup();
   queryClient.clear();
@@ -124,6 +143,7 @@ describe('PullRequestActionsButton', () => {
       const confirmation = new Promise<boolean>((resolve) => {
         confirm = resolve;
       });
+      const ask = vi.fn(() => confirmation);
       let release: (() => void) | undefined;
       const changing = new Promise<void>((resolve) => {
         release = resolve;
@@ -147,16 +167,14 @@ describe('PullRequestActionsButton', () => {
       const { unmount } = render(() => (
         <QueryClientProvider client={queryClient}>
           {(() => {
-            actions = createPrActions(
-              () => pullRequest({}),
-              () => confirmation
-            );
+            actions = createPrActions(() => pullRequest({}), ask);
             return null;
           })()}
         </QueryClientProvider>
       ));
       if (!actions) throw new Error('PR actions did not initialize');
       const merging = actions.mergeWithMethod('squash');
+      await waitFor(() => expect(ask).toHaveBeenCalledOnce());
       const automatic = actions.setMergeWhenReady(true, 'squash');
       try {
         await waitFor(() =>
@@ -240,7 +258,11 @@ describe('PullRequestActionsButton', () => {
       ok({ state: 'closed' })
     );
     vi.mocked(authServiceClient.mergeGithubPullRequest).mockResolvedValue(
-      ok({ sha: 'abc123', message: 'Pull Request successfully merged' })
+      ok({
+        status: 'merged',
+        sha: 'abc123',
+        message: 'Pull Request successfully merged',
+      })
     );
     const { confirmMerge } = setup(pullRequest({}));
 
@@ -248,7 +270,7 @@ describe('PullRequestActionsButton', () => {
     await waitFor(() =>
       expect(mocks.success).toHaveBeenCalledWith('Merged macro-inc/macro#6369')
     );
-    expect(confirmMerge).toHaveBeenCalledOnce();
+    await waitFor(() => expect(confirmMerge).toHaveBeenCalledOnce());
 
     await openMenu();
     expect(
@@ -273,6 +295,7 @@ describe('PullRequestActionsButton', () => {
       async () => {
         await completion;
         return ok({
+          status: 'merged',
           sha: 'abc123',
           message: 'Pull Request successfully merged',
         });
@@ -312,7 +335,7 @@ describe('PullRequestActionsButton', () => {
     const { setDetail, confirmMerge } = setup(pullRequest({}));
     confirmMerge.mockReturnValue(confirmation);
     fireEvent.click(screen.getByRole('button', { name: 'Merge' }));
-    expect(confirmMerge).toHaveBeenCalledOnce();
+    await waitFor(() => expect(confirmMerge).toHaveBeenCalledOnce());
     setDetail(next);
     confirm?.(true);
     await confirmation;
@@ -338,7 +361,7 @@ describe('PullRequestActionsButton', () => {
       const { setDetail, confirmMerge } = setup(pullRequest({}));
       confirmMerge.mockReturnValue(confirmation);
       fireEvent.click(screen.getByRole('button', { name: 'Merge' }));
-      expect(confirmMerge).toHaveBeenCalledOnce();
+      await waitFor(() => expect(confirmMerge).toHaveBeenCalledOnce());
       setDetail(pullRequest(overrides));
       confirm?.(true);
       await confirmation;

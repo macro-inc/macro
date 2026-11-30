@@ -33,7 +33,11 @@ export async function handlePullRequestUpdated(
     );
   }
   // Pushes carry a source record, not the typed PR columns or current people links.
-  await invalidateActivePrDetail(queryClient, entity.id);
+  await invalidateActivePrDetail(
+    queryClient,
+    entity.id,
+    entity.foreignEntityId
+  );
 }
 
 export function invalidatePullRequestMentions(): void {

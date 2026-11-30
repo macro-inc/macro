@@ -5,6 +5,7 @@ import {
   type GithubPullRequestWithDetails,
 } from '@queries/storage/github-pull-requests';
 import { invalidateActivePrDetail } from '@queries/storage/pr-detail-sync';
+import type { CodeReviewStack } from '@service-storage/generated/schemas';
 import type { GithubPullRequestReview } from '@service-storage/generated/schemas/githubPullRequestReview';
 import type { StoredGithubPullRequest } from '@service-storage/generated/schemas/storedGithubPullRequest';
 import { queryOptions, useQuery } from '@tanstack/solid-query';
@@ -34,6 +35,10 @@ const REVIEW_STATE_ORDER: PrReviewer['state'][] = [
 ];
 
 export type PrForeignEntityData = {
+  stack?: CodeReviewStack & {
+    total: number;
+    items: (CodeReviewStack['items'][number] & { id: string })[];
+  };
   id: string;
   prRef: PrRef;
   pullRequest: GithubPullRequestWithDetails;
@@ -110,6 +115,16 @@ function prForeignEntityDataFromStored(
 
   return {
     id: pullRequest.id,
+    stack: pullRequest.stack
+      ? {
+          ...pullRequest.stack,
+          total: pullRequest.stack.items.length,
+          items: pullRequest.stack.items.map((item) => ({
+            ...item,
+            id: item.macroPrId ?? `provider:${item.providerId}`,
+          })),
+        }
+      : undefined,
     prRef,
     headBranch: pullRequest.head?.name ?? undefined,
     githubCreatedAt: pullRequest.githubCreatedAt ?? undefined,

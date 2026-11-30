@@ -318,6 +318,11 @@ export default {
   prMerging: 'Merging…',
   prMergeWaitsOnChecksTooltip: 'Merge is available once every check passes',
   prMergeConflictsTooltip: 'This pull request has merge conflicts',
+  prMergeRequested: 'Merge requested. GitHub is processing the stack.',
+  prMergeQueued: 'Added to the merge queue. This does not mean merged.',
+  prMergeScopeUnavailable: 'Could not read the current merge scope. Try again.',
+  prMergeStackDescription:
+    'This will merge this pull request and all eligible open pull requests below it in the stack. GitHub checks the rules for the whole operation.',
   prReadyForReview: 'Ready for review',
   prConvertToDraft: 'Convert to draft',
   prClose: 'Close pull request',

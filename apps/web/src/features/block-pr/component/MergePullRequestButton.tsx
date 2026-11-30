@@ -42,7 +42,9 @@ export function confirmMergePullRequest(
               </div>
             </div>
             <p>
-              This will merge the pull request into its base branch on GitHub.
+              {target.includeStack
+                ? t('entityActions.prMergeStackDescription')
+                : 'This will merge the pull request into its base branch on GitHub.'}
             </p>
           </div>
         );

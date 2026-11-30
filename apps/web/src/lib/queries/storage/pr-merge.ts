@@ -51,7 +51,9 @@ export function useMergeGithubPullRequestMutation(
         return traceContext ? traceContext.run(send) : send();
       },
       onSuccess: (response, input) => {
-        invalidateMergedPullRequestCaches();
+        // Older deployed servers return only completed merges, without a status tag.
+        if ((response.status ?? 'merged') === 'merged')
+          invalidateMergedPullRequestCaches();
         options?.onSuccess?.(response, input);
       },
     }),

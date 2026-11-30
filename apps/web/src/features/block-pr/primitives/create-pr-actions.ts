@@ -16,14 +16,20 @@ import { useSetGithubPullRequestStateMutation } from '@queries/storage/pr-state'
 import type {
   GithubMergeMethod,
   GithubPullRequestMergeability,
+  GithubPullRequestMergeOptions,
+  MergeGithubPullRequestResponse,
+  SetGithubPullRequestAutoMergeRequest,
 } from '@service-auth/generated/schemas';
 import {
   type Accessor,
   type Component,
+  createEffect,
   getOwner,
   type JSX,
   type Owner,
+  on,
 } from 'solid-js';
+import { usePrMergeStatusQuery } from '../data/merge-status';
 import {
   invalidatePrForeignEntity,
   type PrForeignEntityData,
@@ -61,10 +67,26 @@ export type PrActions = {
   secondary: Accessor<PrAction[]>;
   /** A change is in flight. */
   pending: Accessor<boolean>;
+  mergeResult: Accessor<
+    | {
+        target: MergePullRequestTarget;
+        response: MergeGithubPullRequestResponse;
+      }
+    | undefined
+  >;
+  mergeWhenReadyResult: Accessor<
+    | {
+        request: SetGithubPullRequestAutoMergeRequest;
+        response: GithubPullRequestMergeOptions;
+      }
+    | undefined
+  >;
+  retryMergeStatus: () => Promise<unknown>;
   mergeWithMethod: (method: GithubMergeMethod) => Promise<void>;
   setMergeWhenReady: (
     enabled: boolean,
-    method?: GithubMergeMethod
+    method?: GithubMergeMethod,
+    includeStack?: boolean
   ) => Promise<void>;
 };
 
@@ -94,8 +116,50 @@ export function createPrActions(
   const setDraft = useSetGithubPullRequestDraftMutation();
   const setState = useSetGithubPullRequestStateMutation();
   const autoMerge = useSetGithubPullRequestAutoMergeMutation();
+  const queueStatus = usePrMergeStatusQuery(
+    () => {
+      const result = autoMerge.data?.mergeRequest;
+      const request = autoMerge.variables?.request;
+      if (!request || result?.status !== 'pending') return undefined;
+      return {
+        owner: request.owner,
+        repo: request.repo,
+        number: request.number,
+        uuid: result.uuid,
+      };
+    },
+    () => autoMerge.variables?.traceContext
+  );
+  const queueResult = () =>
+    queueStatus.isPending
+      ? autoMerge.data?.mergeRequest
+      : (queueStatus.data ?? autoMerge.data?.mergeRequest);
+  let reportedQueueUuid: string | undefined;
+  createEffect(
+    on(
+      () => (queueStatus.isPending ? undefined : queueStatus.data),
+      (result) => {
+        const accepted = autoMerge.data?.mergeRequest;
+        const input = autoMerge.variables;
+        if (
+          !input ||
+          accepted?.status !== 'pending' ||
+          !result ||
+          result.status === 'pending' ||
+          reportedQueueUuid === accepted.uuid
+        )
+          return;
+        reportedQueueUuid = accepted.uuid;
+        refresh(input.id);
+        if (result.status === 'failed') toast.failure(result.message);
+      }
+    )
+  );
   const otherWritePending = () =>
-    setDraft.isPending || setState.isPending || autoMerge.isPending;
+    setDraft.isPending ||
+    setState.isPending ||
+    autoMerge.isPending ||
+    queueResult()?.status === 'pending';
   const merge = createMergePullRequestAction({
     confirm: async (target) => {
       // A completed sibling write also supersedes the older confirmation intent.
@@ -144,7 +208,8 @@ export function createPrActions(
 
   const setMergeWhenReady = async (
     enabled: boolean,
-    method?: GithubMergeMethod
+    method?: GithubMergeMethod,
+    includeStack = false
   ) => {
     const data = detail();
     if (!data || pending() || data.pullRequest.status !== 'open') return;
@@ -161,7 +226,12 @@ export function createPrActions(
       await operation.run(() =>
         autoMerge.mutateAsync({
           id: data.id,
-          request: { ...data.prRef, enabled, mergeMethod: method },
+          request: {
+            ...data.prRef,
+            enabled,
+            mergeMethod: method,
+            ...(includeStack ? { includeStack: true } : {}),
+          },
           traceContext: Telemetry.captureContext(),
         })
       );
@@ -289,6 +359,24 @@ export function createPrActions(
     },
     pending,
     mergeWithMethod: (method) => mergeCurrent(method),
+    mergeResult: () => {
+      const target = merge.target();
+      const response = merge.result();
+      return target && response ? { target, response } : undefined;
+    },
+    mergeWhenReadyResult: () => {
+      const request = autoMerge.variables?.request;
+      const response = autoMerge.data;
+      if (!request || !response) return undefined;
+      return {
+        request,
+        response: { ...response, mergeRequest: queueResult() },
+      };
+    },
+    retryMergeStatus: () =>
+      queueResult()?.status === 'pending'
+        ? queueStatus.refetch()
+        : merge.retryStatus(),
     setMergeWhenReady,
   };
 }

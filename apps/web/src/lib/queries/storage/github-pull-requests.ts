@@ -7,6 +7,7 @@ import type {
   GithubPullRequestMergeOptions,
   GithubPullRequestNumber,
   GithubPullRequestRef,
+  ReadGithubPullRequestMergeStatus,
 } from '@service-auth/generated/schemas';
 import { storageServiceClient } from '@service-storage/client';
 import type {
@@ -26,6 +27,15 @@ import {
 } from './keys';
 
 const DOCUMENT_GITHUB_PULL_REQUESTS_STALE_TIME = 60 * 1000;
+
+/** Read accepted work without resubmitting a merge or discarding its UUID. */
+export function fetchGithubPullRequestMergeStatus(
+  request: ReadGithubPullRequestMergeStatus
+) {
+  return throwOnErr(() =>
+    authServiceClient.getGithubPullRequestMergeStatus(request)
+  );
+}
 const GITHUB_PULL_REQUEST_REFRESH_STALE_TIME = 5 * 60 * 1000;
 
 type DocumentIdInput =

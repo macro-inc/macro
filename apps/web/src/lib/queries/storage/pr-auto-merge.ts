@@ -35,6 +35,15 @@ function prAutoMergeMutationOptions(client: QueryClient) {
       response: GithubPullRequestMergeOptions,
       input: SetGithubPullRequestAutoMergeInput
     ) => {
+      // Accepted stack work returns its handle before any possibly failing refresh.
+      // That snapshot predates queue admission, so never publish it as confirmed options.
+      if (response.mergeRequest) {
+        fireAndForget(
+          invalidateActivePrDetail(client, input.id),
+          'pr-stack-queue-refresh'
+        );
+        return;
+      }
       // A push can start a read during the write. Cancel that read before publishing
       // the confirmed mutation result, and retain the captured PR after navigation.
       await client.cancelQueries({

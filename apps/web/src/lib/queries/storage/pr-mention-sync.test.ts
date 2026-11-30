@@ -1,3 +1,4 @@
+import { prForeignEntityQueryKey } from '@app/features/block-pr/data/keys';
 import type { ForeignEntity } from '@service-storage/generated/schemas';
 import { QueryObserver } from '@tanstack/query-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -103,5 +104,54 @@ describe('PR gateway updates', () => {
     );
     expect(fetch).toHaveBeenCalledTimes(1);
     unsubscribe();
+  });
+  it('refreshes related mounted details when a previously unknown stack member changes', async () => {
+    const related = {
+      id: 'related',
+      prRef: { owner: 'owner', repo: 'repo', number: 11 },
+    };
+    const inactive = {
+      id: 'inactive',
+      prRef: { owner: 'owner', repo: 'repo', number: 10 },
+    };
+    const unrelated = {
+      id: 'unrelated',
+      prRef: { owner: 'owner', repo: 'different', number: 11 },
+    };
+    const relatedRead = vi.fn(async () => related);
+    const unrelatedRead = vi.fn(async () => unrelated);
+    queryClient.setQueryData(prForeignEntityQueryKey(related.id), related);
+    queryClient.setQueryData(prForeignEntityQueryKey(inactive.id), inactive);
+    queryClient.setQueryData(prForeignEntityQueryKey(unrelated.id), unrelated);
+    const first = new QueryObserver(queryClient, {
+      queryKey: prForeignEntityQueryKey(related.id),
+      queryFn: relatedRead,
+      staleTime: Infinity,
+    });
+    const other = new QueryObserver(queryClient, {
+      queryKey: prForeignEntityQueryKey(unrelated.id),
+      queryFn: unrelatedRead,
+      staleTime: Infinity,
+    });
+    const unsubscribe = first.subscribe(() => {});
+    const stopOther = other.subscribe(() => {});
+    try {
+      await handlePullRequestUpdated(entity);
+      expect(relatedRead).toHaveBeenCalledOnce();
+      expect(unrelatedRead).not.toHaveBeenCalled();
+      expect(
+        queryClient.getQueryState(prForeignEntityQueryKey(inactive.id))
+          ?.isInvalidated
+      ).toBe(true);
+      expect(
+        queryClient.getQueryState(prForeignEntityQueryKey(inactive.id))
+          ?.fetchStatus
+      ).toBe('idle');
+    } finally {
+      unsubscribe();
+      stopOther();
+      first.destroy();
+      other.destroy();
+    }
   });
 });

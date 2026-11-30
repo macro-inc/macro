@@ -40,6 +40,11 @@ status in place. Without a linked GitHub account the toast points to Settings.
 The existing Merge button uses GitHub's preferred allowed merge method, or the
 first allowed method in squash, merge, rebase order. The server rechecks repository
 settings before merging and refuses a disabled method; commit text stays GitHub-owned.
+Native-stack confirmations explicitly include eligible open downstack PRs. An accepted
+request first reports **Merge requested**, not merged. Progress reads back off from two
+to thirty seconds and stop on completion or error. Queue admission reports **Added to
+the merge queue** and never reports a merge. Failed progress reads retain the UUID;
+the data-layer retry reuses that handle instead of submitting another merge.
 Merged and closed PRs have no split button. PRs are not tasks and do not appear
 in the Tasks list. PRs cannot be favorited.
 **Ask Macro**, before Share, opens a new agent conversation whose unsent draft
@@ -168,3 +173,11 @@ those IDs. Older rows fill opening time, reviewer names, and default branch on
 their next sync. Linked people resolve at
 read time only within the source team, and only for a viewer in that team;
 personal records resolve only their own user. Shared outsiders receive no links.
+
+Detail data also exposes an optional provider-neutral `stack`, ordered base to tip with
+a one-based position. The web adds `total` and existing-page item IDs. Macro record IDs
+resolve only in the anchor's source; unindexed members keep provider identities and
+URLs. Missing stack data is unknown, not proof that the PR stands alone. Native
+`stacked`, opened, closed, and retargeted updates refresh active details in that
+repository through the existing push path. Derived branch-chain discovery remains
+absent because the stored head/base fields have no traversal indexes.

@@ -30,6 +30,7 @@ that came from logs, traces, or production data. `python3 tooling/pii/scan.py
 `<user>/<topic>` in kebab-case, for example `wolf/agent-rules`. One concern per
 branch. For dependent work, stack branches and open one PR per layer, each based on
 the branch below it.
+Keep stacks current from bottom to tip with `gh pr update-branch` merges or local parent merges, preserve each parent base and stacked-on body, use `gh stack link` for native membership, and require approval before any force-push; `gh stack sync` and `push` force-update branches.
 
 Use the user's established branch prefix, not the OS username.
 

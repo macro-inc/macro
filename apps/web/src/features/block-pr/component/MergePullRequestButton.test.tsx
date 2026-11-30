@@ -18,7 +18,7 @@ import { QueryClientProvider, QueryObserver } from '@tanstack/solid-query';
 import { confirmDialog } from '@ui';
 import { err, ok } from 'neverthrow';
 import { createRoot, createSignal } from 'solid-js';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { prForeignEntityQueryKey } from '../data/keys';
 import { prMergeOptionsQueryOptions } from '../data/merge-options';
 import {
@@ -52,6 +52,7 @@ vi.mock('@service-auth/client', () => ({
     mergeGithubPullRequest: vi.fn(),
     getGithubPullRequestMergeability: vi.fn(),
     getGithubPullRequestMergeOptions: vi.fn(),
+    getGithubPullRequestMergeStatus: vi.fn(),
     setGithubPullRequestAutoMerge: vi.fn(),
   },
 }));
@@ -89,6 +90,23 @@ function renderButton(props: {
   ));
 }
 
+beforeEach(() => {
+  vi.mocked(
+    authServiceClient.getGithubPullRequestMergeOptions
+  ).mockResolvedValue(
+    ok({
+      nativeStack: false,
+      allowedMergeMethods: ['squash'],
+      defaultMergeMethod: 'squash',
+      autoMergeAllowed: true,
+      autoMerge: null,
+      mergeQueue: { required: false, mergeMethod: null, entry: null },
+      viewerCanEnableAutoMerge: true,
+      viewerCanDisableAutoMerge: true,
+    })
+  );
+});
+
 afterEach(() => {
   cleanup();
   queryClient.clear();
@@ -121,7 +139,11 @@ describe('MergePullRequestButton', () => {
   it('confirms, merges as the user, and refreshes the host', async () => {
     vi.mocked(confirmDialog).mockResolvedValue(true);
     vi.mocked(authServiceClient.mergeGithubPullRequest).mockResolvedValue(
-      ok({ sha: 'abc123', message: 'Pull Request successfully merged' })
+      ok({
+        status: 'merged',
+        sha: 'abc123',
+        message: 'Pull Request successfully merged',
+      })
     );
     const onMerged = vi.fn();
     const openHost = vi.fn();
@@ -792,7 +814,7 @@ describe('MergePullRequestButton', () => {
       dispose,
     }));
     vi.mocked(authServiceClient.mergeGithubPullRequest).mockResolvedValue(
-      ok({ sha: 'merged', message: 'Merged' })
+      ok({ status: 'merged', sha: 'merged', message: 'Merged' })
     );
     const selected = { ...target, foreignEntityId: 'original-id' };
     try {
@@ -956,4 +978,89 @@ describe('MergePullRequestButton', () => {
       dispose();
     }
   });
+  it.each(['merged', 'enqueued', 'failed'] as const)(
+    'keeps native acceptance distinct from %s completion',
+    async (terminal) => {
+      const pending = {
+        status: 'pending' as const,
+        uuid: '00000000-0000-0000-0000-000000000001',
+        mergeMethod: 'squash',
+        mergeAction: 'direct_merge',
+        expectedHeadSha: 'head',
+        message: 'Accepted',
+      };
+      vi.mocked(
+        authServiceClient.getGithubPullRequestMergeOptions
+      ).mockResolvedValue(
+        ok({
+          nativeStack: true,
+          allowedMergeMethods: ['squash'],
+          defaultMergeMethod: 'squash',
+          autoMergeAllowed: true,
+          autoMerge: null,
+          mergeQueue: { required: false, mergeMethod: null, entry: null },
+          viewerCanEnableAutoMerge: true,
+          viewerCanDisableAutoMerge: true,
+        })
+      );
+      vi.mocked(authServiceClient.mergeGithubPullRequest).mockResolvedValue(
+        ok(pending)
+      );
+      let release:
+        | ((
+            value: Awaited<
+              ReturnType<
+                typeof authServiceClient.getGithubPullRequestMergeStatus
+              >
+            >
+          ) => void)
+        | undefined;
+      const progress = new Promise<
+        Awaited<
+          ReturnType<typeof authServiceClient.getGithubPullRequestMergeStatus>
+        >
+      >((resolve) => {
+        release = resolve;
+      });
+      vi.mocked(
+        authServiceClient.getGithubPullRequestMergeStatus
+      ).mockReturnValue(progress);
+      const onMerged = vi.fn();
+      const confirm = vi.fn(async () => true);
+      const { action, dispose } = createRoot((dispose) => ({
+        action: createMergePullRequestAction({ confirm, onMerged }),
+        dispose,
+      }));
+      try {
+        await action.merge(
+          { ...target, foreignEntityId: 'stacked-pr' },
+          'squash'
+        );
+        await waitFor(() =>
+          expect(
+            authServiceClient.getGithubPullRequestMergeStatus
+          ).toHaveBeenCalledOnce()
+        );
+        expect(confirm).toHaveBeenCalledWith(
+          expect.objectContaining({ includeStack: true })
+        );
+        expect(authServiceClient.mergeGithubPullRequest).toHaveBeenCalledWith(
+          expect.objectContaining({ includeStack: true })
+        );
+        expect(onMerged).not.toHaveBeenCalled();
+        expect(action.result()?.status).toBe('pending');
+        expect(action.pending()).toBe(true);
+        if (terminal === 'merged')
+          release?.(
+            ok({ status: 'merged', sha: 'actual-commit', message: 'Merged' })
+          );
+        else release?.(ok({ status: terminal, message: terminal }));
+        await waitFor(() => expect(action.pending()).toBe(false));
+        expect(action.result()?.status).toBe(terminal);
+        expect(onMerged).toHaveBeenCalledTimes(terminal === 'merged' ? 1 : 0);
+      } finally {
+        dispose();
+      }
+    }
+  );
 });
