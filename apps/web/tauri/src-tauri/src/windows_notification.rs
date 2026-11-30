@@ -23,8 +23,9 @@ use crate::notification_activation::activation_url;
 /// The title and body are set as text nodes, which the DOM escapes.
 const TOAST_TEMPLATE: &str = r#"<toast activationType="protocol"><visual><binding template="ToastGeneric"><text/><text/></binding></visual></toast>"#;
 
-/// PowerShell's AppUserModelID, which a dev build shows its toasts under
-/// because no shortcut carries its own, as the notification plugin does.
+/// PowerShell's AppUserModelID, which a build run from Cargo's target
+/// directory shows its toasts under because no shortcut carries its own, as
+/// the notification plugin does.
 const DEV_APP_ID: &str =
     r"{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe";
 
@@ -70,13 +71,23 @@ pub async fn send_windows_notification<R: Runtime>(
         launch.as_ref(),
         silent.unwrap_or(false),
     )?;
-    let app_id = if tauri::is_dev() {
+    let app_id = if runs_from_target_dir() {
         DEV_APP_ID
     } else {
         app.config().identifier.as_str()
     };
     ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(app_id))?.Show(&toast)?;
     Ok(())
+}
+
+fn runs_from_target_dir() -> bool {
+    let Ok(exe) = tauri::utils::platform::current_exe() else {
+        return false;
+    };
+    exe.parent().is_some_and(|dir| {
+        dir.ends_with(std::path::Path::new("target").join("debug"))
+            || dir.ends_with(std::path::Path::new("target").join("release"))
+    })
 }
 
 fn toast(

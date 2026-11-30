@@ -580,9 +580,9 @@ jobs:
 
               # Wait for the app to render text: an origin the protocol handler rejects,
               # or a bundle that fails to start, leaves the document empty. Every socket
-              # call shares the deadline, so a page that stops answering fails the check
-              # instead of holding the job.
-              $timeout = [Threading.CancellationTokenSource]::new([TimeSpan]::FromSeconds(300))
+              # call shares one deadline, longer than every wait below together, so a
+              # page that stops answering fails the check instead of holding the job.
+              $timeout = [Threading.CancellationTokenSource]::new([TimeSpan]::FromSeconds(600))
               $socket = [System.Net.WebSockets.ClientWebSocket]::new()
               try {
                 $result = $null
@@ -654,8 +654,11 @@ jobs:
                 if (-not $received) { throw "The running Macro did not open notification $warmId from $warmUri" }
                 $single = Wait-ForCondition 30 { @(Get-Process | Where-Object { $_.Path -eq $app }).Count -eq 1 }
                 $running = @(Get-Process | Where-Object { $_.Path -eq $app })
-                if (-not $single -or $running[0].Id -ne $process.Id) { throw "Expected only the first Macro running, found processes $($running.Id -join ', ')" }
+                if (-not $single -or $running[0].Id -ne $process.Id) { throw "Expected only the first Macro running, found processes $(($running | ForEach-Object { $_.Id }) -join ', ')" }
                 Write-Output "Warm launch opened notification $warmId in the running Macro"
+              } catch {
+                if ($timeout.IsCancellationRequested) { throw "Macro's page stopped answering DevTools: $_" }
+                throw
               } finally {
                 $socket.Dispose()
                 $timeout.Dispose()
@@ -958,9 +961,9 @@ jobs:
 
               # Wait for the app to render text: an origin the protocol handler rejects,
               # or a bundle that fails to start, leaves the document empty. Every socket
-              # call shares the deadline, so a page that stops answering fails the check
-              # instead of holding the job.
-              $timeout = [Threading.CancellationTokenSource]::new([TimeSpan]::FromSeconds(300))
+              # call shares one deadline, longer than every wait below together, so a
+              # page that stops answering fails the check instead of holding the job.
+              $timeout = [Threading.CancellationTokenSource]::new([TimeSpan]::FromSeconds(600))
               $socket = [System.Net.WebSockets.ClientWebSocket]::new()
               try {
                 $result = $null
@@ -1032,8 +1035,11 @@ jobs:
                 if (-not $received) { throw "The running Macro did not open notification $warmId from $warmUri" }
                 $single = Wait-ForCondition 30 { @(Get-Process | Where-Object { $_.Path -eq $app }).Count -eq 1 }
                 $running = @(Get-Process | Where-Object { $_.Path -eq $app })
-                if (-not $single -or $running[0].Id -ne $process.Id) { throw "Expected only the first Macro running, found processes $($running.Id -join ', ')" }
+                if (-not $single -or $running[0].Id -ne $process.Id) { throw "Expected only the first Macro running, found processes $(($running | ForEach-Object { $_.Id }) -join ', ')" }
                 Write-Output "Warm launch opened notification $warmId in the running Macro"
+              } catch {
+                if ($timeout.IsCancellationRequested) { throw "Macro's page stopped answering DevTools: $_" }
+                throw
               } finally {
                 $socket.Dispose()
                 $timeout.Dispose()
