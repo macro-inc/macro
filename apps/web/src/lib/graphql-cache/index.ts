@@ -66,7 +66,6 @@ export type {
   CacheReadPriority,
   CacheRequest,
   CacheResponse,
-  CacheRevision,
   CalendarCommitArgs,
   CalendarCommitCacheResult,
   CalendarFreshness,

@@ -6,7 +6,7 @@ import {
 import { searchQueryParts } from './search-operators';
 
 /** Names typed operators reach in the cases below. */
-export const SEARCH_BROWSE_LOOKUP: SearchOperatorLookup = {
+const SEARCH_BROWSE_LOOKUP: SearchOperatorLookup = {
   userId: 'macro|viewer@example.com',
   tags: (name) =>
     (

@@ -28,7 +28,7 @@ export function soupInputFilters(
 }
 
 /** The sort a registered list's input reads. */
-export function soupInputSortMethod(
+function soupInputSortMethod(
   input: unknown
 ): GraphqlSimpleSortMethod | undefined {
   const sortMethod = soupInitialOf(input)?.sortMethod;

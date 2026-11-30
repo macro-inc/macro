@@ -142,7 +142,7 @@ function graphqlStaleTime(staleTime: StaleTime | undefined) {
  */
 export type SoupItemsInput = SoupInitialInput | GroupedSoupInitialInput;
 
-export function isGroupedSoupItemsInput(
+function isGroupedSoupItemsInput(
   input: SoupItemsInput | undefined
 ): input is GroupedSoupInitialInput {
   return input !== undefined && 'groupBy' in input;

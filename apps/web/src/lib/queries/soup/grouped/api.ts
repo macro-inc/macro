@@ -7,7 +7,7 @@ import type { Params } from '@service-storage/generated/schemas/params';
 import { match } from 'ts-pattern';
 import { type GroupByField, type GroupMeta, NOT_SET_GROUP_KEY } from './types';
 
-export const DATE_GROUP_BUCKETS = [
+const DATE_GROUP_BUCKETS = [
   ['today', 'Today'],
   ['yesterday', 'Yesterday'],
   ['this_week', 'This Week'],

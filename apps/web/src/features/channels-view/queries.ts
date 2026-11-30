@@ -20,10 +20,7 @@ import {
 } from '@queries/channel/by-ids';
 import type { DirectoryChannel } from '@queries/channel/directory-core';
 
-export {
-  channelsByIdsSoupInput,
-  useChannelsByIdsQuery,
-} from '@queries/channel/by-ids';
+export { useChannelsByIdsQuery } from '@queries/channel/by-ids';
 
 import { queryReadyGate } from '@queries/gate';
 import { useSoupItemsQuery } from '@queries/soup/items';

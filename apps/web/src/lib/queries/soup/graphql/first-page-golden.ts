@@ -14,7 +14,7 @@ import RECORDED from './first-page.goldens.json';
 import { groupedSoupInputKey } from './grouped-items';
 
 /** A recorded JSON text: itself, or its length and SHA-256 past 2 KiB. */
-export type RecordedJson = string | { bytes: number; sha256: string };
+type RecordedJson = string | { bytes: number; sha256: string };
 
 const INLINE_LIMIT = 2048;
 
@@ -63,7 +63,7 @@ export function firstPageRecord(
  * The first pages Soup lists sent before they built GraphQL input directly,
  * recorded from the REST-shaped translation, by case.
  */
-export const RECORDED_FIRST_PAGES: Readonly<Record<string, FirstPageRecord>> =
+const RECORDED_FIRST_PAGES: Readonly<Record<string, FirstPageRecord>> =
   RECORDED as Record<string, FirstPageRecord>;
 
 /** The recorded first page of `name`; a missing case fails the test. */

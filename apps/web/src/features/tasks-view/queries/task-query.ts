@@ -319,7 +319,7 @@ const taskGraphqlCrmAssociation = (crm: TaskCrmScope): GraphqlCrmAssociation =>
  * The GraphQL `filters` input of a task list: its task, facet, property and
  * CRM predicates, for the flat and the grouped read alike.
  */
-export function buildTaskSoupFilters(
+function buildTaskSoupFilters(
   options: BuildTaskQueryOptions
 ): GraphqlEntityFilterAst {
   const compiledFacets = compileGraphqlFacets(options.facets, TASK_FACETS, {

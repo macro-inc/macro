@@ -186,7 +186,7 @@ function encode<TLiteral>(tree: FilterTree<TLiteral>): GraphqlExpr<TLiteral> {
  * keep their shape, so their variables and normalized-cache entries stay the
  * same.
  */
-export function graphqlExpr<TLiteral>(
+function graphqlExpr<TLiteral>(
   tree: FilterTree<TLiteral>
 ): GraphqlExpr<TLiteral> {
   return encode(tree.depth > MAX_EXPR_DEPTH ? balanceOperatorRuns(tree) : tree);
