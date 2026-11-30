@@ -532,9 +532,7 @@ export function createSoupLiveQuery(
     // A direct read's requests join its own trace while it is in flight; the
     // view's flow has usually ended by a handoff. A fully cached lookup's
     // refresh sends its first request in the refresh's trace.
-    const traceParent = chain?.direct
-      ? byId.directTrace
-      : byId.refreshTrace();
+    const traceParent = chain?.direct ? byId.directTrace : byId.refreshTrace();
 
     return {
       query: queryDocument(),
