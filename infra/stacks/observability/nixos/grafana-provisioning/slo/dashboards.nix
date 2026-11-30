@@ -636,14 +636,17 @@ let
   deploysY = budgetY + 1 + (builtins.length services + perRow - 1) / perRow * tileH;
 
   # Every service's deploys, as the service pages mark them (apm/deploys.nix):
-  # `deployed` is the service name spans carry, `env` the first of the
-  # environment's spellings (prod or dev).
+  # `deployed` is the service name spans carry, `env` the short spelling of
+  # its environment (prod or dev), and `span_env` the one its spans carry:
+  # the Cloudflare workers send production or development, the web app
+  # prod or development (VITE_OTEL_ENV in .github/workflows/build_web_app.yml).
   deploysQuery =
     (import ../apm/deploys.nix { inherit lib; }).logql {
       service = ".+";
       env = "";
     }
-    + ''| label_format env=`{{ regexReplaceAll " .*" .environments "" }}`'';
+    + " | label_format env=`{{ regexReplaceAll \" .*\" .environments \"\" }}`"
+    + ", span_env=`{{ if or (hasSuffix \"/ Deploy to Cloudflare\" .job) (and (hasPrefix \"Deploy Web App\" .job) (eq .workflow \"Deploy on Push\")) }}{{ regexReplaceAll \"^.* \" .environments \"\" }}{{ else }}{{ regexReplaceAll \" .*\" .environments \"\" }}{{ end }}`";
   deploysTable = {
     type = "table";
     title = "Deploys";
@@ -683,6 +686,7 @@ let
             job = true;
             head_sha = true;
             run_id = true;
+            span_env = true;
           };
           indexByName = {
             Time = 0;
@@ -691,6 +695,7 @@ let
             job = 3;
             head_sha = 4;
             run_id = 5;
+            span_env = 6;
           };
           renameByName = {
             env = "Environment";
@@ -717,10 +722,18 @@ let
             (prop "links" [
               {
                 title = "Service page";
-                url = "/d/apm-service?var-env=\${__data.fields.Environment}&var-service=\${__value.raw}";
+                url = "/d/apm-service?var-env=\${__data.fields.span_env}&var-service=\${__value.raw}&\${__url_time_range}";
               }
             ])
           ];
+        }
+        {
+          # Only the Deployed column's link reads it.
+          matcher = {
+            id = "byName";
+            options = "span_env";
+          };
+          properties = [ (prop "custom.hidden" true) ];
         }
         {
           matcher = {
