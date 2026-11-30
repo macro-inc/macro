@@ -26,8 +26,6 @@ pub enum UserInputOutcome {
 /// Failure to ask or decode a user-input request.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UserInputError {
-    /// The connected ACP client did not advertise form elicitation.
-    Unsupported,
     /// The client or transport refused the request.
     RequestFailed(String),
     /// The client accepted the form without returning its answer.
@@ -39,7 +37,6 @@ pub enum UserInputError {
 impl std::fmt::Display for UserInputError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Unsupported => f.write_str("the client does not support form elicitation"),
             Self::RequestFailed(message) => write!(f, "the client refused the question: {message}"),
             Self::MissingAnswer => f.write_str("the client accepted without returning an answer"),
             Self::InvalidAnswer(message) => {

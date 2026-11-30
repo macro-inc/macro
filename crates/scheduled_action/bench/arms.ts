@@ -141,7 +141,7 @@ type LogEntry = { createdAt: string; direction: string; content: Record<string, 
 
 /**
  * The session's log: whether its turn ended, the agent's last message, and
- * a question it put to the person (`AskUser`), which holds the turn open
+ * a question it put to the person (an elicitation), which holds the turn open
  * until someone answers, so it ends the wait like the turn ending.
  */
 async function turn(at: Stack, token: string, id: string) {
