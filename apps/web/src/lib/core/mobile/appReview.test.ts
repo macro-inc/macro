@@ -127,6 +127,40 @@ it('asks after the delay on a qualifying success and records it', async () => {
   expect(mocks.invoke).toHaveBeenCalledOnce();
 });
 
+it('keeps the cool-down for the session when storing the ask fails', async () => {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(ENGAGED));
+  const { noteAppReviewMoment } = await load();
+  const write = vi
+    .spyOn(Storage.prototype, 'setItem')
+    .mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError');
+    });
+
+  noteAppReviewMoment('task_completed');
+  await vi.advanceTimersByTimeAsync(2000);
+  noteAppReviewMoment('task_completed');
+  await vi.advanceTimersByTimeAsync(2000);
+
+  expect(mocks.invoke).toHaveBeenCalledOnce();
+  write.mockRestore();
+});
+
+it('counts a success finished in the background, but not its day', async () => {
+  localStorage.setItem(
+    STORAGE_KEY,
+    JSON.stringify({ ...ENGAGED, lastActiveDay: '' })
+  );
+  const { noteAppReviewMoment } = await load();
+  const visibility = vi
+    .spyOn(document, 'visibilityState', 'get')
+    .mockReturnValue('hidden');
+
+  noteAppReviewMoment('task_completed');
+
+  expect(stored()).toMatchObject({ activeDays: 4, successCount: 3 });
+  visibility.mockRestore();
+});
+
 it('drops the ask while the user is typing', async () => {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(ENGAGED));
   const { noteAppReviewMoment } = await load();

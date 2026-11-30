@@ -36,7 +36,8 @@ export type AppReviewState = z.infer<typeof appReviewStateSchema>;
 
 const STORAGE_KEY = 'macro-app-review';
 const DAY_MS = 24 * 60 * 60 * 1000;
-const MIN_INSTALL_AGE_MS = 7 * DAY_MS;
+/** Measured from the first record this install stored, not the install. */
+const MIN_FIRST_SEEN_AGE_MS = 7 * DAY_MS;
 const MIN_ACTIVE_DAYS = 4;
 const MIN_SUCCESSES = 3;
 const COOL_DOWN_MS = 120 * DAY_MS;
@@ -48,9 +49,9 @@ const REQUEST_DELAY_MS = 2000;
  */
 const STALE_DELAY_MS = 5000;
 
-/** An install old and engaged enough to ask, and not asked recently. */
+/** An install seen long and engaged enough to ask, and not asked recently. */
 export function isEligibleForReview(state: AppReviewState, now: number) {
-  if (now - state.firstSeenAt < MIN_INSTALL_AGE_MS) return false;
+  if (now - state.firstSeenAt < MIN_FIRST_SEEN_AGE_MS) return false;
   if (state.activeDays < MIN_ACTIVE_DAYS) return false;
   if (state.successCount < MIN_SUCCESSES) return false;
 
@@ -74,7 +75,7 @@ export function withActiveDay(
 // Read fresh on every use rather than held in a signal: nothing renders this
 // state, and the WebView can be reloaded between a success and its ask.
 // Storage can be evicted or unreadable; starting over only delays an ask,
-// because the install age restarts with the record.
+// because the first-seen age restarts with the record.
 function readState(now: number): AppReviewState {
   let stored: unknown = null;
   try {
@@ -126,6 +127,8 @@ export function startAppReviewTracking(): (() => void) | undefined {
 }
 
 let requestScheduled = false;
+// Holds the cool-down for the session should storing the ask have failed.
+let requestedThisSession = false;
 // An older binary lacks the plugin; stop asking it for the rest of the session.
 let pluginMissing = false;
 
@@ -149,6 +152,7 @@ function interruption(): Interruption | undefined {
 }
 
 function recordRequest(trigger: AppReviewTrigger) {
+  requestedThisSession = true;
   const now = Date.now();
   const state = readState(now);
   writeState({
@@ -212,11 +216,16 @@ export function noteAppReviewMoment(trigger: AppReviewTrigger) {
   if (!isPlatform('ios')) return;
 
   const now = Date.now();
-  const counted = withActiveDay(readState(now), now);
+  const stored = readState(now);
+  // A save can finish after the user left the app; that is no day of use.
+  const counted =
+    document.visibilityState === 'visible'
+      ? withActiveDay(stored, now)
+      : stored;
   const state = { ...counted, successCount: counted.successCount + 1 };
   writeState(state);
 
-  if (requestScheduled || pluginMissing) return;
+  if (requestScheduled || requestedThisSession || pluginMissing) return;
   if (!isFeatureEnabled(enableIosAppReviewPrompt)) return;
   if (!isEligibleForReview(state, now)) return;
 

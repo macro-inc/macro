@@ -12,7 +12,8 @@ request to StoreKit; the web side decides when to ask.
   `{requested: false}` when no scene is in the foreground; Apple decides whether
   a prompt then appears and never reports it.
 - `src/lib/core/mobile/appReview.ts` (relative to `apps/web`): eligibility
-  (7 days installed, 4 days of use, 3 successes, 120 days between asks), the
+  (7 days since it first recorded the install, not since the install; 4 days
+  of use; 3 successes; 120 days between asks), the
   2-second delay, and the checks that drop an ask while the user is typing, in
   a dialog or menu, in a call or upload, or outside the app. Gated by the
   `enable-ios-app-review-prompt` PostHog flag; each ask sends PostHog
