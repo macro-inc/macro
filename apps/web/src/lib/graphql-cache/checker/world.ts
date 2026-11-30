@@ -329,9 +329,9 @@ export class Page {
   reloadAskedAt: number | undefined;
   /** When its host said that some of the queue may be gone. */
   readonly queueResets: number[] = [];
-  /** Whether it heard `freeze` while it ran an engine and has not yet been
-   * told the reset its rejoin brings. */
-  rejoinPending = false;
+  /** The host that ran an engine when the page heard `freeze`, until it
+   * tells the reset its rejoin brings. A host built since never rejoined. */
+  rejoining: CacheHost | undefined;
   /** Which of `queueResets` a rejoin after `freeze` told: the page cannot
    * know what became of the queue while it was frozen. */
   readonly rejoinResets = new Set<number>();
@@ -379,8 +379,9 @@ export class Page {
     );
     host.onCacheGenerationChanged(({ queue }) => {
       if (queue !== 'reset') return;
-      if (this.rejoinPending) this.rejoinResets.add(this.queueResets.length);
-      this.rejoinPending = false;
+      if (this.rejoining === host)
+        this.rejoinResets.add(this.queueResets.length);
+      this.rejoining = undefined;
       this.queueResets.push(this.world.sim.now);
     });
     return host;
@@ -1087,7 +1088,7 @@ export class World {
       fault.kind === 'freeze' &&
       browserOf(this.scenario) === 'chromium'
     )
-      page.rejoinPending = true;
+      page.rejoining = page.host;
     page?.context.note(fault.kind);
     if (
       page &&
