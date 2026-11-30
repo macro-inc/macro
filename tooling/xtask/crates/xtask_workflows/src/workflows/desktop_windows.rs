@@ -13,7 +13,8 @@
 //!
 //! Every build installs the installer silently and checks what it registered;
 //! the launch job installs it again, checks the Start menu shortcut carries the
-//! AppUserModelID notifications use ([`APP_ID`]), launches it, checks that
+//! AppUserModelID notifications use ([`APP_ID`]) and a toast activator
+//! ([`TOAST_ACTIVATOR_CLSID`]), launches it, checks that
 //! Macro and WebView2 start and stay up, and uninstalls, and only then uploads
 //! it for the release. `Desktop Windows smoke` does the same, unsigned, for pull
 //! requests that touch the app; its build alone opens WebView2's DevTools port
@@ -49,6 +50,10 @@ const DEVTOOLS_PORT: &str = "9222";
 /// The app's identifier (`tauri.conf.json`), which is also the AppUserModelID
 /// its Windows notifications are shown under.
 const APP_ID: &str = "com.macro.app.prod";
+
+/// The toast activator CLSID `windows/installer-hooks.nsh` puts on the Start
+/// menu shortcut, so Action Center keeps Macro's notifications.
+const TOAST_ACTIVATOR_CLSID: &str = "{C7ABC977-B71E-4CDD-A731-C11732A64F4C}";
 
 /// The GitHub environment whose OIDC subject the signing identity trusts:
 /// `repo:macro-inc/macro:environment:desktop-windows-signing`.
@@ -287,7 +292,8 @@ pub(crate) fn launch_job(ref_expr: Expr<Str>, purpose: Purpose) -> Job {
         .add_env(("INSTALLER", "artifacts/*-windows-setup.exe"))
         .add_env(("EXPECT_SIGNED", BUILD_WINDOWS.outputs.signed.read()))
         .add_env(("LAUNCH", "true"))
-        .add_env(("APP_ID", APP_ID));
+        .add_env(("APP_ID", APP_ID))
+        .add_env(("TOAST_ACTIVATOR_CLSID", TOAST_ACTIVATOR_CLSID));
     let launch = match purpose {
         Purpose::Release => launch,
         Purpose::Smoke => launch.add_env(("DEVTOOLS_PORT", DEVTOOLS_PORT)),

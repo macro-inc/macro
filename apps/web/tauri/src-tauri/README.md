@@ -699,6 +699,9 @@ The second instance passes its foreground right on first
 (`AllowSetForegroundWindow`), or the window would only flash in the taskbar.
 Toasts are shown under the app identifier, the AppUserModelID the installer puts
 on the Start menu shortcut; Windows shows nothing for an id no shortcut carries.
+`windows/installer-hooks.nsh` also gives that shortcut a toast activator CLSID,
+which no COM server registers: without one, Windows drops the toasts from Action
+Center once their banner goes.
 An older native build without the command keeps the notification plugin's toast,
 which shows but opens nothing; no `MIN_NATIVE_BUILD` change is needed.
 
@@ -744,7 +747,8 @@ Release builds come from `Build Desktop on Tag` (`xtask_workflows`'
 and the installer with MSVC and the pinned `tauri-cli`, installs it silently and
 checks the `macro://` handler. WebView2 cannot start there (the runner runs jobs
 elevated in session 0), so a GitHub-hosted `windows-2025` job installs it again,
-checks the Start menu shortcut carries the app identifier as its AppUserModelID,
+checks the Start menu shortcut carries the app identifier as its AppUserModelID
+and the toast activator,
 launches it, checks that Macro and WebView2 start and stay up for 30 seconds,
 and uninstalls it; only an installer that passed reaches the release. The
 unsigned pull request build (`Desktop Windows smoke`, never published) is the

@@ -78,9 +78,14 @@ $shortcuts = @(Get-ChildItem -Path $programs -Filter '*.lnk' -Recurse |
     Where-Object { $wsh.CreateShortcut($_.FullName).TargetPath -eq $app })
 if ($shortcuts.Count -eq 0) { throw "No Start menu shortcut opens $app" }
 $shortcut = $shortcuts[0]
-$appId = (New-Object -ComObject Shell.Application).Namespace($shortcut.DirectoryName).ParseName($shortcut.Name).ExtendedProperty('System.AppUserModel.ID')
+$shortcutItem = (New-Object -ComObject Shell.Application).Namespace($shortcut.DirectoryName).ParseName($shortcut.Name)
+$appId = $shortcutItem.ExtendedProperty('System.AppUserModel.ID')
 if ($appId -ne $env:APP_ID) { throw "The shortcut $($shortcut.FullName) carries AppUserModelID '$appId', not $($env:APP_ID): Windows would not show Macro's notifications" }
-Write-Output "Start menu shortcut $($shortcut.FullName) carries AppUserModelID $appId"
+# Without a toast activator on the shortcut, Windows drops the notifications
+# from Action Center once their banner goes (installer-hooks.nsh).
+$activator = $shortcutItem.ExtendedProperty('System.AppUserModel.ToastActivatorCLSID')
+if ("$activator".Trim('{}') -ne $env:TOAST_ACTIVATOR_CLSID.Trim('{}')) { throw "The shortcut $($shortcut.FullName) carries toast activator '$activator' ($(if ($null -eq $activator) { 'none' } else { $activator.GetType().FullName })), not $($env:TOAST_ACTIVATOR_CLSID): Action Center would not keep Macro's notifications" }
+Write-Output "Start menu shortcut $($shortcut.FullName) carries AppUserModelID $appId and toast activator $activator"
 
 # A click on a notification opens the toast's launch URI through the macro://
 # handler above. The pull request build therefore starts the way a click starts
@@ -148,15 +153,17 @@ function Invoke-PageExpression($Socket, [string] $Expression, [Threading.Cancell
   return $null
 }
 
-# The launch URI of Macro's toast for $NotificationId in the notification
-# history, or $null. WinRT is reachable from Windows PowerShell, not pwsh.
+# Macro's toast for $NotificationId in the notification history, as
+# "<activationType> <launch URI>", or $null. WinRT is reachable from Windows
+# PowerShell, not pwsh.
 $historyOutput = ''
 function Get-ToastLaunch([string] $NotificationId) {
   $read = {
     param($AppId)
     $null = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
     foreach ($toast in [Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory($AppId)) {
-      $toast.Content.DocumentElement.GetAttribute('launch')
+      $root = $toast.Content.DocumentElement
+      "$($root.GetAttribute('activationType')) $($root.GetAttribute('launch'))"
     }
   }
   $deadline = (Get-Date).AddSeconds(10)
@@ -215,20 +222,21 @@ try {
     }
 
     # Wait for the app to render text: an origin the protocol handler rejects,
-    # or a bundle that fails to start, leaves the document empty. Every socket
-    # call shares one deadline, longer than every wait below together, so a
-    # page that stops answering fails the check instead of holding the job.
-    $timeout = [Threading.CancellationTokenSource]::new([TimeSpan]::FromSeconds(600))
+    # or a bundle that fails to start, leaves the document empty. Socket calls
+    # share a deadline, one for the page load and one, longer than every wait
+    # after it together, for the activation checks, so a page that stops
+    # answering fails the check instead of holding the job.
+    $loadTimeout = [Threading.CancellationTokenSource]::new([TimeSpan]::FromSeconds(90))
+    $timeout = [Threading.CancellationTokenSource]::new([TimeSpan]::FromSeconds(400))
     $socket = [System.Net.WebSockets.ClientWebSocket]::new()
     try {
       $result = $null
       $loaded = $false
-      $loadDeadline = (Get-Date).AddSeconds(90)
       try {
-        $socket.ConnectAsync([Uri]$page.webSocketDebuggerUrl, $timeout.Token).Wait()
-        while (-not $loaded -and (Get-Date) -lt $loadDeadline) {
+        $socket.ConnectAsync([Uri]$page.webSocketDebuggerUrl, $loadTimeout.Token).Wait()
+        while (-not $loaded -and -not $loadTimeout.IsCancellationRequested) {
           if ($process.HasExited) { throw "Macro exited with $($process.ExitCode) while its page loaded" }
-          $value = Invoke-PageExpression $socket 'JSON.stringify({ href: location.href, state: document.readyState, text: (document.body ? document.body.innerText : "").trim().length })' $timeout.Token
+          $value = Invoke-PageExpression $socket 'JSON.stringify({ href: location.href, state: document.readyState, text: (document.body ? document.body.innerText : "").trim().length })' $loadTimeout.Token
           if ($null -ne $value) {
             $result = $value | ConvertFrom-Json
             $loaded = $result.state -eq 'complete' -and $result.text -gt 0 -and $result.href -like 'https://tauri.localhost/*'
@@ -236,7 +244,7 @@ try {
           if (-not $loaded) { Start-Sleep -Seconds 2 }
         }
       } catch {
-        if (-not $timeout.IsCancellationRequested) { throw }
+        if (-not $loadTimeout.IsCancellationRequested) { throw }
       }
       if (-not $loaded) { throw "Macro's page did not load at https://tauri.localhost within 90 seconds: $($result | ConvertTo-Json -Compress)" }
       Write-Output "Page loaded: $($result | ConvertTo-Json -Compress)"
@@ -261,16 +269,20 @@ try {
       if ($listening -ne $true) { throw 'Could not listen for navigate events in the page' }
 
       # Best effort: show a real toast and open the launch URI the notification
-      # history holds for it, which is what a click opens. A runner that keeps
-      # no toasts leaves the URI the toast would carry.
+      # history holds for it, which is what a click opens. A hosted runner's
+      # session may refuse toasts or keep no history; either leaves the URI the
+      # toast would carry, with a warning for each.
       $warmId = [guid]::NewGuid().ToString()
       $warmUri = "macro:///notification?notificationId=$warmId"
       $shown = Invoke-PageExpression $socket "window.__TAURI_INTERNALS__.invoke('send_windows_notification', { title: 'Macro smoke check', body: 'Notification activation', notificationId: '$warmId', silent: true }).then(() => 'shown', (error) => 'failed: ' + error)" $timeout.Token
       if ($shown -ne 'shown') {
         Write-Output "::warning::Could not show a toast ($shown); opening the URI it would carry"
       } else {
-        $launch = Get-ToastLaunch $warmId
-        if ($launch) {
+        $toast = Get-ToastLaunch $warmId
+        if ($toast) {
+          # Windows opens the launch URI on a click only for protocol activation.
+          $activationType, $launch = $toast -split ' ', 2
+          if ($activationType -ne 'protocol') { throw "The toast's activationType is '$activationType', not protocol: a click would not open $launch" }
           $warmUri = $launch
           Write-Output "Toast launch URI from the notification history: $launch"
         } else {
@@ -288,15 +300,16 @@ try {
         $opened.Count -gt 0 -and (Test-OpenedNotification $warmId)
       }
       if (-not $received) { throw "The running Macro did not open notification $warmId from $warmUri" }
-      $single = Wait-ForCondition 30 { @(Get-Process | Where-Object { $_.Path -eq $app }).Count -eq 1 }
+      $null = Wait-ForCondition 30 { @(Get-Process | Where-Object { $_.Path -eq $app }).Count -eq 1 }
       $running = @(Get-Process | Where-Object { $_.Path -eq $app })
-      if (-not $single -or $running[0].Id -ne $process.Id) { throw "Expected only the first Macro running, found processes $(($running | ForEach-Object { $_.Id }) -join ', ')" }
+      if ($running.Count -ne 1 -or $running[0].Id -ne $process.Id) { throw "Expected only the first Macro running, found processes $(($running | ForEach-Object { $_.Id }) -join ', ')" }
       Write-Output "Warm launch opened notification $warmId in the running Macro"
     } catch {
       if ($timeout.IsCancellationRequested) { throw "Macro's page stopped answering DevTools: $_" }
       throw
     } finally {
       $socket.Dispose()
+      $loadTimeout.Dispose()
       $timeout.Dispose()
     }
   }

@@ -47,3 +47,17 @@ fn launch_checks_notifications_under_the_apps_identifier() {
     assert_eq!(config["identifier"], APP_ID);
     assert!(smoke_yaml().contains(&format!("APP_ID: {APP_ID}")));
 }
+
+#[test]
+fn launch_checks_the_toast_activator_the_installer_sets() {
+    let hooks = include_str!(
+        "../../../../../../../apps/web/tauri/src-tauri/windows/installer-hooks.nsh"
+    );
+    assert!(
+        hooks.contains(&format!(
+            "!define MACRO_TOAST_ACTIVATOR_CLSID \"{TOAST_ACTIVATOR_CLSID}\""
+        )),
+        "{hooks}"
+    );
+    assert!(smoke_yaml().contains(TOAST_ACTIVATOR_CLSID));
+}
