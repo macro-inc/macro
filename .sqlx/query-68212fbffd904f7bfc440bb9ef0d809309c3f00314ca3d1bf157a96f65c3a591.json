@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT i.id, i.kind, i.dedup_key, i.title, i.summary, i.importance,\n                              i.categories, i.state, i.state_reason, i.created_at, i.updated_at,\n                              i.state_changed_at,\n                              p.prompt AS \"prompt?\", p.run_mode AS \"run_mode?\", p.sends AS \"sends?\",\n                              e.action AS \"action?\", e.waiting_since AS \"waiting_since?\",\n                              e.waiting_from AS \"waiting_from?\", e.draft_preview AS \"draft_preview?\",\n                              r.routine_suggestion_id AS \"routine_suggestion_id?\",\n                              i.topic_key,\n                              i.appearance AS \"appearance: sqlx::types::Json<EntityAppearance>\"\n                       FROM suggestion i\n                       LEFT JOIN suggestion_prompt p ON p.suggestion_id = i.id\n                       LEFT JOIN suggestion_entity e ON e.suggestion_id = i.id\n                       LEFT JOIN suggestion_routine r ON r.suggestion_id = i.id\n                       WHERE i.user_id = $1 AND i.dedup_key = $2",
+  "query": "SELECT i.id, i.kind, i.dedup_key, i.title, i.summary, i.importance,\n                              i.categories, i.state, i.state_reason, i.created_at, i.updated_at,\n                              i.state_changed_at,\n                              p.prompt AS \"prompt?\", p.run_mode AS \"run_mode?\", p.sends AS \"sends?\",\n                              e.action AS \"action?\", e.waiting_since AS \"waiting_since?\",\n                              e.waiting_from AS \"waiting_from?\", e.draft_preview AS \"draft_preview?\",\n                              r.routine_suggestion_id AS \"routine_suggestion_id?\",\n                              i.topic_key,\n                              i.appearance\n                       FROM suggestion i\n                       LEFT JOIN suggestion_prompt p ON p.suggestion_id = i.id\n                       LEFT JOIN suggestion_entity e ON e.suggestion_id = i.id\n                       LEFT JOIN suggestion_routine r ON r.suggestion_id = i.id\n                       WHERE i.id = $2 AND i.user_id = $1",
   "describe": {
     "columns": [
       {
@@ -110,14 +110,14 @@
       },
       {
         "ordinal": 21,
-        "name": "appearance: sqlx::types::Json<EntityAppearance>",
+        "name": "appearance",
         "type_info": "Jsonb"
       }
     ],
     "parameters": {
       "Left": [
         "Text",
-        "Text"
+        "Uuid"
       ]
     },
     "nullable": [
@@ -145,5 +145,5 @@
       true
     ]
   },
-  "hash": "dd57d8d3fa333e784eccd91d6a74f375e57bf9f81bb67722db993f292973781f"
+  "hash": "68212fbffd904f7bfc440bb9ef0d809309c3f00314ca3d1bf157a96f65c3a591"
 }

@@ -71,7 +71,20 @@ struct SuggestionRow {
     draft_preview: Option<String>,
     routine_suggestion_id: Option<Uuid>,
     topic_key: Option<String>,
-    appearance: Option<sqlx::types::Json<EntityAppearance>>,
+    /// Decoded per row (`appearance_of`): an appearance this version doesn't
+    /// know (an icon or colour added since, then rolled back) must not fail
+    /// the whole read.
+    appearance: Option<serde_json::Value>,
+}
+
+/// A stored appearance, or none when this version can't read it: the
+/// suggestion then shows its kind's tile instead of going missing.
+fn appearance_of(suggestion: Uuid, value: serde_json::Value) -> Option<EntityAppearance> {
+    serde_json::from_value(value)
+        .inspect_err(|error| {
+            tracing::warn!(suggestion_id = %suggestion, error = %error, "dropped an undecodable suggestion appearance");
+        })
+        .ok()
 }
 
 /// [`SuggestionRepo`] on MacroDB.
@@ -109,7 +122,7 @@ impl PgSuggestionRepo {
                               e.waiting_from AS "waiting_from?", e.draft_preview AS "draft_preview?",
                               r.routine_suggestion_id AS "routine_suggestion_id?",
                               i.topic_key,
-                              i.appearance AS "appearance: sqlx::types::Json<EntityAppearance>"
+                              i.appearance
                        FROM suggestion i
                        LEFT JOIN suggestion_prompt p ON p.suggestion_id = i.id
                        LEFT JOIN suggestion_entity e ON e.suggestion_id = i.id
@@ -137,7 +150,7 @@ impl PgSuggestionRepo {
                               e.waiting_from AS "waiting_from?", e.draft_preview AS "draft_preview?",
                               r.routine_suggestion_id AS "routine_suggestion_id?",
                               i.topic_key,
-                              i.appearance AS "appearance: sqlx::types::Json<EntityAppearance>"
+                              i.appearance
                        FROM (
                            SELECT * FROM suggestion
                            WHERE user_id = $1 AND state IN ('proposed', 'accepted')
@@ -167,7 +180,7 @@ impl PgSuggestionRepo {
                               e.waiting_from AS "waiting_from?", e.draft_preview AS "draft_preview?",
                               r.routine_suggestion_id AS "routine_suggestion_id?",
                               i.topic_key,
-                              i.appearance AS "appearance: sqlx::types::Json<EntityAppearance>"
+                              i.appearance
                        FROM suggestion i
                        LEFT JOIN suggestion_prompt p ON p.suggestion_id = i.id
                        LEFT JOIN suggestion_entity e ON e.suggestion_id = i.id
@@ -190,7 +203,7 @@ impl PgSuggestionRepo {
                               e.waiting_from AS "waiting_from?", e.draft_preview AS "draft_preview?",
                               r.routine_suggestion_id AS "routine_suggestion_id?",
                               i.topic_key,
-                              i.appearance AS "appearance: sqlx::types::Json<EntityAppearance>"
+                              i.appearance
                        FROM suggestion i
                        LEFT JOIN suggestion_prompt p ON p.suggestion_id = i.id
                        LEFT JOIN suggestion_entity e ON e.suggestion_id = i.id
@@ -352,7 +365,7 @@ impl PgSuggestionRepo {
                         let name = topics.get(&key)?.clone();
                         Some(TopicName { key, name })
                     }),
-                    appearance: row.appearance.map(|appearance| appearance.0),
+                    appearance: row.appearance.and_then(|value| appearance_of(id, value)),
                     about: of(TargetRole::About),
                     produced,
                     created_at: row.created_at,
