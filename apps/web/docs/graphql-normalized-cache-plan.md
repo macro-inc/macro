@@ -297,7 +297,10 @@ freeze a background page. The owner is kept only where a page is frozen after
 being told (Chromium's `freeze` event, detected by `navigator.userAgentData`)
 or is not frozen while hidden (desktop Gecko). A page that hears `freeze` while it runs
 the engine leaves as for the back-forward cache (the database is kept) and
-joins again on `resume`. WebKit can suspend a hidden page without a word, and a
+joins again on `resume`, telling its page the queue may have been reset: a
+property save pending on that page then fails as interrupted, though the kept
+queue may still commit it. A page frozen while its host retires gracefully
+leaves at once, as on `pagehide`. WebKit can suspend a hidden page without a word, and a
 suspended owner keeps the database from every tab, so there, and in Gecko on
 Android, a hidden owner still drains after a second. The drain records `hidden-drain-for-visible-tab`
 or `hidden-drain-idle-limit` with how long the owner was hidden. An engine
