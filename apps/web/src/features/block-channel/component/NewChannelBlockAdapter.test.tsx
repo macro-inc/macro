@@ -2,12 +2,17 @@ import type { ChannelTargetRequest } from '@channel/Channel/ChannelSurface';
 import { cleanup, render } from '@solidjs/testing-library';
 import { createStore } from 'solid-js/store';
 import { afterEach, expect, it, vi } from 'vitest';
-import { NewChannelBlockAdapter } from './NewChannelBlockAdapter';
+import {
+  type BlockChannelProps,
+  NewChannelBlockAdapter,
+} from './NewChannelBlockAdapter';
 
 const state = vi.hoisted(() => ({
   search: {} as { messageId: string; threadId: string; seek: string },
   navigate: (_params: Record<string, unknown>) => {},
   latest: () => {},
+  entryState: undefined as Record<string, unknown> | undefined,
+  navigationCause: 'fresh',
 }));
 vi.mock('@app/lib/split-router', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@app/lib/split-router')>()),
@@ -50,7 +55,8 @@ vi.mock('@components/app/split-layout/layoutUtils', () => ({
   useSplitPanelOrThrow: () => ({
     splitHotkeyScope: 'split',
     handle: {
-      currentEntryState: () => undefined,
+      currentEntryState: () => state.entryState,
+      lastNavigationCause: () => state.navigationCause,
       registerEntryStateCaptor: () => () => {},
     },
   }),
@@ -97,27 +103,56 @@ vi.mock('@channel/Channel/use-channel-tab-items', () => ({
 vi.mock('./Top', () => ({}));
 // Observe the real adapter's requests without mounting the timeline/chrome.
 vi.mock('@channel/Channel/ChannelSurface', () => ({
-  ChannelSurface: (props: { targetRequest?: ChannelTargetRequest }) => (
-    <output>{JSON.stringify(props.targetRequest)}</output>
+  ChannelSurface: (props: {
+    targetRequest?: ChannelTargetRequest;
+    initialMessagesState?: unknown;
+  }) => (
+    <>
+      <output>{JSON.stringify(props.targetRequest)}</output>
+      <pre>{JSON.stringify(props.initialMessagesState)}</pre>
+    </>
   ),
   ChannelMessages: () => null,
 }));
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  state.entryState = undefined;
+  state.navigationCause = 'fresh';
+});
 
-function setup() {
+function setup(
+  props: BlockChannelProps = {},
+  routeMessageId = 'route-message'
+) {
   const [search, setSearch] = createStore({
-    messageId: 'route-message',
+    messageId: routeMessageId,
     threadId: '',
-    seek: 'first',
+    seek: routeMessageId ? 'first' : '',
   });
   state.search = search;
-  const view = render(() => <NewChannelBlockAdapter />);
-  const target = () => {
-    const text = view.container.querySelector('output')!.textContent;
+  const view = render(() => <NewChannelBlockAdapter {...props} />);
+  const read = (selector: string) => {
+    const text = view.container.querySelector(selector)!.textContent;
     return text ? JSON.parse(text) : undefined;
   };
-  return { setSearch, target };
+  return {
+    setSearch,
+    target: () => read('output'),
+    restoredMessages: () => read('pre'),
+  };
 }
+
+/** Opened from a message mention in another pane, with no route target. */
+const openedAtMessage = () =>
+  setup({ channel_message_id: 'opened-at-message' }, '');
+
+const CAPTURED_MESSAGES = {
+  scroll: {
+    scrollOffset: 1200,
+    isNearBottom: false,
+    anchor: { key: 'read-message', offset: 40 },
+  },
+};
 
 it('clears a route-owned channel target and accepts the next request', () => {
   const { setSearch, target } = setup();
@@ -154,3 +189,37 @@ it.each(['message', 'latest'] as const)(
     expect(target()).toBeUndefined();
   }
 );
+
+it.each(['history-back', 'history-forward'] as const)(
+  'returns to the captured position on %s instead of the entry target',
+  (cause) => {
+    state.navigationCause = cause;
+    state.entryState = { 'channel.state': { messages: CAPTURED_MESSAGES } };
+    const { target, restoredMessages } = openedAtMessage();
+    expect(target()).toBeUndefined();
+    expect(restoredMessages()).toEqual(CAPTURED_MESSAGES);
+  }
+);
+
+it('returns to the captured position over a route target on history-back', () => {
+  state.navigationCause = 'history-back';
+  state.entryState = { 'channel.state': { messages: CAPTURED_MESSAGES } };
+  const { target, restoredMessages } = setup();
+  expect(target()).toBeUndefined();
+  expect(restoredMessages()).toEqual(CAPTURED_MESSAGES);
+});
+
+it('jumps to the target of a fresh open even with captured state', () => {
+  state.navigationCause = 'fresh';
+  state.entryState = { 'channel.state': { messages: CAPTURED_MESSAGES } };
+  const { target, restoredMessages } = openedAtMessage();
+  expect(target()).toEqual({ kind: 'message', messageId: 'opened-at-message' });
+  expect(restoredMessages()).toBeUndefined();
+});
+
+it('keeps the entry target on history-back when no position was captured', () => {
+  state.navigationCause = 'history-back';
+  const { target, restoredMessages } = openedAtMessage();
+  expect(target()).toEqual({ kind: 'message', messageId: 'opened-at-message' });
+  expect(restoredMessages()).toBeUndefined();
+});
