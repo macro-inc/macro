@@ -54,6 +54,8 @@ impl SearchQueryConfig for ChannelMessageSearchConfig {
 #[derive(Default)]
 pub(crate) struct ChannelMessageQueryBuilder {
     inner: SearchQueryBuilder<ChannelMessageSearchConfig>,
+    /// No words to match: only the filters choose messages.
+    no_terms: bool,
     thread_ids: Vec<String>,
     mentions: Vec<String>,
     sender_ids: Vec<String>,
@@ -62,6 +64,7 @@ pub(crate) struct ChannelMessageQueryBuilder {
 impl ChannelMessageQueryBuilder {
     pub fn new(terms: Vec<String>) -> Self {
         Self {
+            no_terms: terms.is_empty(),
             // Channel messages are single-doc-per-message, so every term
             // must match the same document.
             inner: SearchQueryBuilder::new(terms).term_combine(TermCombine::And),
@@ -98,7 +101,21 @@ impl ChannelMessageQueryBuilder {
 
     /// Builds the main bool query for the index
     pub fn build_bool_query<'a>(&'a self) -> Result<BoolQueryBuilder<'a>> {
-        let mut content_bool_query = self.inner.build_content_bool_query()?;
+        // A sender's messages with no word beside them, in the channels asked
+        // for: the caller's own messages elsewhere, which access allows, are
+        // left out, or `from:me` would list every channel's.
+        let mut content_bool_query = if self.no_terms && !self.sender_ids.is_empty() {
+            let mut query = self.inner.build_access_bool_query()?;
+            if !self.inner.ids.is_empty() {
+                query.filter(QueryType::terms(
+                    <ChannelMessageSearchConfig as SearchQueryConfig>::ID_KEY.to_string(),
+                    self.inner.ids.clone(),
+                ));
+            }
+            query
+        } else {
+            self.inner.build_content_bool_query()?
+        };
 
         // CUSTOM ATTRIBUTES SECTION
         // Add thread_ids to must clause if provided

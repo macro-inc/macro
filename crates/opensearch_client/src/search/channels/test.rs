@@ -174,3 +174,44 @@ fn test_build_bool_query_multi_term_ands_inside_opensearch() -> anyhow::Result<(
 
     Ok(())
 }
+
+#[test]
+fn a_sender_with_no_terms_lists_their_messages() -> anyhow::Result<()> {
+    let builder = ChannelMessageQueryBuilder::new(vec![])
+        .match_type("partial")
+        .user_id("user123")
+        .ids(vec!["channel1".to_string()])
+        .sender_ids(vec!["sender1".to_string()]);
+
+    let result = builder.build_bool_query()?.build().to_json();
+
+    assert_eq!(
+        result,
+        serde_json::json!({
+            "bool": {
+                "filter": [
+                    {
+                        "bool": {
+                            "minimum_should_match": 1,
+                            "should": [
+                                {"terms": {"entity_id": ["channel1"]}},
+                                {"term": {"sender_id": "user123"}}
+                            ]
+                        }
+                    },
+                    {"term": {"_index": "channels"}},
+                    {"terms": {"entity_id": ["channel1"]}},
+                    {"terms": {"sender_id": ["sender1"]}}
+                ]
+            }
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn no_terms_and_no_sender_is_refused() {
+    let builder = ChannelMessageQueryBuilder::new(vec![]).match_type("partial");
+
+    assert!(builder.build_bool_query().is_err());
+}
