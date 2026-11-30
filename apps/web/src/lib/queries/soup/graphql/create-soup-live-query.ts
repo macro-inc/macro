@@ -130,8 +130,6 @@ export type SoupLiveQueryOptions = {
   enabled?: boolean;
   networkPaused?: boolean;
   keepPreviousData?: boolean;
-  /** Reuse local Mail evaluation beneath a grouped server query. */
-  localOnly?: boolean;
   /**
    * `channel-list` selects bounded unread evidence for channel navigation;
    * `preview` selects rows without notifications, for lists that show none;
@@ -351,11 +349,7 @@ export function createSoupLiveQuery(
   const staleTime = createMemo(() => options().staleTime);
   const fetches = createMemo(() => {
     const queryOptions = options();
-    return (
-      queryOptions.enabled !== false &&
-      !queryOptions.localOnly &&
-      networkInput() !== undefined
-    );
+    return queryOptions.enabled !== false && networkInput() !== undefined;
   });
   // Decided once per list and client, when it first starts to fetch: a write
   // while it waited disabled may have made the answer stale, and a policy
@@ -816,7 +810,7 @@ export function createSoupLiveQuery(
 
   const isEnabled = () =>
     cacheFirstEntities()
-      ? options().enabled !== false && !options().localOnly && isSupported()
+      ? options().enabled !== false && isSupported()
       : query.isEnabled;
 
   const revalidationQueries = (): QueryRevalidation[] => {
@@ -1481,8 +1475,6 @@ export function createSoupLiveQuery(
         ? ('unsupported' as const)
         : live.status(),
     queryScope: () => JSON.stringify([firstPageInput(), cacheGeneration]),
-    localRevision: () => displayLocalProjection()?.mail?.revision,
-    localOptimistic: () => displayLocalProjection()?.mail?.optimistic ?? false,
     data: createMemo(() => {
       const records = displayData();
       return (

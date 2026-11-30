@@ -54,9 +54,6 @@ type Options = {
   enabled: boolean;
   networkPaused?: boolean;
   keepPreviousData?: boolean;
-  onInitialResult?(
-    result: OperationResult<GroupSoupQuery, GroupSoupQueryVariables>
-  ): void;
 };
 
 /** One owner for grouped server pages and their maintained local membership. */
@@ -128,7 +125,6 @@ export function createGroupedSoupLiveQuery(
           initialResultScope = resultScope;
         }
         initialEvidence.accept(result, 0, requestScope);
-        queryOptions.onInitialResult?.(result);
       },
       select: (data: GroupSoupQuery) => ({
         inputKey: JSON.stringify(queryInput),

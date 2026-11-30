@@ -4,7 +4,6 @@ import type { CombinedError } from '@urql/core';
 import { type Accessor, createMemo, untrack } from 'solid-js';
 import { arrayEquals } from '../../../core/util/compareUtils';
 import type { QueryRevalidation } from '../../../graphql-cache/exchange/optimistic';
-import type { CacheRevision } from '../../../graphql-cache/protocol';
 import type {
   SoupInitialInput,
   SoupItemStampFieldsFragment,
@@ -57,8 +56,6 @@ export type GraphqlSoupItemsQuery = {
   cacheMaintained?: Accessor<boolean>;
   /** Readiness of the local predicate, not proof of complete server membership. */
   cacheStatus?: Accessor<PredicateQueryStatus>;
-  localRevision?: Accessor<CacheRevision | undefined>;
-  localOptimistic?: Accessor<boolean>;
   revalidationQueries?: Accessor<readonly QueryRevalidation[]>;
   data: Accessor<SoupItemsData | undefined>;
   /** Latest GraphQL transport or application error. */

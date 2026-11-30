@@ -121,6 +121,7 @@ import {
   refreshActiveGraphqlSoupQueries,
   registerActiveGraphqlSoupQuery,
 } from './active-queries';
+import { soupCacheTelemetry } from './cache-activity-telemetry';
 import { createSoupLiveQuery } from './create-soup-live-query';
 import {
   FEED_INSERT_GRACE_MS,
@@ -282,6 +283,34 @@ function deferred<T>() {
     reject = rej;
   });
   return { promise, resolve, reject };
+}
+
+const cacheActivity = vi.spyOn(soupCacheTelemetry, 'record');
+
+/**
+ * Waits until a local evaluation that read the cache at `revision` has
+ * published its rows. Evaluations run one at a time and record
+ * `authority-local` when they publish, so a publication after that read is
+ * the evaluation that made it, or a later one.
+ */
+async function localRowsPublishedAt(revision: string) {
+  await vi.waitFor(() => {
+    const published = cacheActivity.mock.calls.flatMap(([activity], index) =>
+      activity === 'authority-local'
+        ? [cacheActivity.mock.invocationCallOrder[index]]
+        : []
+    );
+    const read = entityFilterMock.mock.settledResults.some(
+      (result, index) =>
+        result.type === 'fulfilled' &&
+        (result.value as { revision?: string } | undefined)?.revision ===
+          revision &&
+        published.some(
+          (order) => order > entityFilterMock.mock.invocationCallOrder[index]
+        )
+    );
+    expect(read).toBe(true);
+  });
 }
 
 /** Cached Mail thread records for `readRecordsByKeys`, named by their keys. */
@@ -1487,7 +1516,7 @@ describe('createGraphqlSoupItemsQuery', () => {
       expect(source.cacheMaintained()).toBe(false);
       revision = '3';
       changed(revision);
-      await vi.waitFor(() => expect(source.localRevision()).toBe('3'));
+      await localRowsPublishedAt('3');
       expect(source.data()?.[0]).toMatchObject({
         isRead: true,
         emailName: 'Invitation',
@@ -5558,7 +5587,7 @@ describe('createGraphqlSoupItemsQuery', () => {
           [2, { view: 'INBOX' }],
         ])
       );
-      await vi.waitFor(() => expect(query.localRevision?.()).toBe('3'));
+      await localRowsPublishedAt('3');
       expect(ids()).toEqual(['z', 'a']);
 
       // Load More from a replaced engine restarts at the first page.
@@ -5856,7 +5885,7 @@ describe('createGraphqlSoupItemsQuery', () => {
           'local-draft',
         ]);
         write.resolve(revision);
-        await vi.waitFor(() => expect(query.localRevision?.()).toBe(revision));
+        await localRowsPublishedAt(revision);
         await vi.waitFor(() =>
           expect(query.data()?.entities.map((entity) => entity.id)).toEqual([
             'local-draft',
@@ -6011,7 +6040,7 @@ describe('createGraphqlSoupItemsQuery', () => {
     }
   );
 
-  it.each(['offline', 'cache-only', 'local-only'] as const)(
+  it.each(['offline', 'cache-only'] as const)(
     'does not wait for HTTP when an empty Mail result is %s',
     async (mode) => {
       const online = vi
@@ -6045,7 +6074,6 @@ describe('createGraphqlSoupItemsQuery', () => {
           () => ({ emailView: 'INBOX', sortMethod: 'UPDATED_AT', limit: 20 }),
           () => ({
             networkPaused: mode === 'cache-only',
-            localOnly: mode === 'local-only',
           })
         ),
       }));
@@ -6053,7 +6081,6 @@ describe('createGraphqlSoupItemsQuery', () => {
         await vi.waitFor(() => expect(source.cachedMail()).toBe(true));
         expect(source.data()).toEqual([]);
         expect(source.isLoading()).toBe(false);
-        if (mode === 'local-only') expect(fake.executions).toHaveLength(0);
       } finally {
         dispose();
         online.mockRestore();

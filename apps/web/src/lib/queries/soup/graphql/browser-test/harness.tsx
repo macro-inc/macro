@@ -6,12 +6,10 @@ import { createSoupLiveQuery } from '../create-soup-live-query';
 import { CACHED_IDS, input, type MailTab, response, VIEWER } from './fixtures';
 import {
   cacheErrors,
-  cacheRevision,
   holdLocalReads,
   host,
   pendingWrites,
   releaseLocalReads,
-  setCacheRevision,
 } from './runtime';
 
 const container = document.querySelector<HTMLDivElement>('#app')!;
@@ -64,11 +62,6 @@ window.mailFlicker = api;
 function MailList(props: { tab: MailTab }) {
   const source = createSoupLiveQuery(() => input(props.tab));
   const phase = () => {
-    if (
-      source.localRevision() === undefined ||
-      source.localRevision() !== cacheRevision()
-    )
-      return 'pending';
     if (source.cachedMail()) return 'local';
     if (!source.isFetching() && pendingWrites() === 0) return 'network';
     return 'pending';
@@ -133,7 +126,6 @@ if (new URLSearchParams(location.search).get('seed') !== 'false') {
     identity: VIEWER,
   });
 }
-setCacheRevision(await host.currentRevision());
 const dispose = render(() => <App />, container);
 window.addEventListener(
   'pagehide',
