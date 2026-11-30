@@ -452,6 +452,32 @@ describe('grouped checks', () => {
   });
 });
 
+function assertPhoneCheckGroups(dialog: HTMLElement) {
+  for (const outcome of ['failed', 'pending', 'passed', 'other']) {
+    const group = dialog.querySelector(`[data-check-group="${outcome}"]`);
+    const control = group?.querySelector('button');
+    if (!(control instanceof HTMLButtonElement))
+      throw new Error('Missing phone check group control');
+    expect(control.classList.contains('min-h-11')).toBe(true);
+    expect(control.lastElementChild?.getAttribute('data-macro-icon')).toBe(
+      'caret-right'
+    );
+    expect(control.getAttribute('aria-expanded')).toBe(
+      outcome === 'passed' ? 'false' : 'true'
+    );
+    expect(group?.querySelector('[data-check-id]') !== null).toBe(
+      outcome !== 'passed'
+    );
+    control.click();
+    expect(control.getAttribute('aria-expanded')).toBe(
+      outcome === 'passed' ? 'true' : 'false'
+    );
+    expect(group?.querySelector('[data-check-id]') !== null).toBe(
+      outcome === 'passed'
+    );
+    control.click();
+  }
+}
 describe('C1 grouped checks', () => {
   it.each([false, true])(
     'filters, folds passed checks, and keeps run metadata honest (touch: %s)',
@@ -557,6 +583,7 @@ describe('C1 grouped checks', () => {
             group.getAttribute('data-check-group')
           )
         ).toEqual(['failed', 'pending', 'passed', 'other']);
+        if (touch) assertPhoneCheckGroups(dialog);
         expect(dialog.querySelector('[data-check-id="503"]')).toBeNull();
         select('passed');
         expect(dialog.querySelector('[data-check-id="503"]')).not.toBeNull();

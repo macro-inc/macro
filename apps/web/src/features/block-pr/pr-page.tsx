@@ -33,9 +33,9 @@ import { PrStateMenu } from './views/shared/pr-state-menu';
 function PrFileMenu(props: {
   detail: Accessor<PrForeignEntityData | undefined>;
   actions: PrActions;
+  onAskMacro: () => void;
 }) {
   const operations = usePrFileOperations(props.detail, props.actions);
-  const flow = useFlow();
   return (
     <Show when={props.detail()}>
       {(current) => (
@@ -49,17 +49,7 @@ function PrFileMenu(props: {
             {
               label: t('entityActions.askMacro'),
               icon: ChatWithAgentIcon,
-              action: () =>
-                fireAndForget(
-                  flow.task('pr.ask-macro', async () => {
-                    await openChatWithAgent({
-                      type: 'pr',
-                      id: current().id,
-                      url: current().pullRequest.url,
-                    });
-                  }),
-                  'pr-ask-macro'
-                ),
+              action: props.onAskMacro,
             },
             ...operations(),
           ]}
@@ -83,11 +73,26 @@ function PrPageSource(props: {
   const preview = useMaybePreviewPanel();
   const changesView = createPaneViewState(isTouchDevice() ? 'replace' : 'push');
   const notificationSource = useGlobalNotificationSource();
+  const flow = useFlow();
   const { openShare, ShareModal } = usePrShare(
     () => props.foreignEntityId,
     () => source.page()?.pullRequest.name ?? t('prPage.loading')
   );
   usePending('pr.page', () => source.status?.() === 'pending');
+  const askMacro = () => {
+    const current = source.detail?.();
+    if (!current) return;
+    fireAndForget(
+      flow.task('pr.ask-macro', async () => {
+        await openChatWithAgent({
+          type: 'pr',
+          id: current.id,
+          url: current.pullRequest.url,
+        });
+      }),
+      'pr-ask-macro'
+    );
+  };
   const host = {
     scopeKey: () => `pr:${props.foreignEntityId}`,
     pullRequestUrl: () => source.page()?.pullRequest.url,
@@ -105,6 +110,9 @@ function PrPageSource(props: {
     },
     get onBack() {
       return props.onBack ?? preview?.returnToList();
+    },
+    get onAskMacro() {
+      return source.detail?.() ? askMacro : undefined;
     },
     share: () => {
       if (source.detail?.()) openShare();
@@ -141,6 +149,7 @@ function PrPageSource(props: {
             <PrFileMenu
               detail={production().detail}
               actions={production().actions}
+              onAskMacro={askMacro}
             />
           )}
         </Show>

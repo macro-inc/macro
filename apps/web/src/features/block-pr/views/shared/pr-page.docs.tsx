@@ -20,6 +20,7 @@ import { PrBranchPopover } from './pr-branch';
 import { PrChangesView } from './pr-changes';
 import { PrChangesSkeleton } from './pr-changes-skeleton';
 import { PrChecksList, PrDetailsColumn } from './pr-details';
+import { PrDetailsActions } from './pr-details-actions';
 import { PrPhoneReviewIslandContent } from './pr-file-navigation';
 import {
   PrMetadataPills,
@@ -576,17 +577,45 @@ function TimelineDemo() {
 // #region demo:details
 function DetailsDemo() {
   return (
-    <SamplePreview>
-      {(page) => (
-        <div class="w-full max-w-sm rounded-lg bg-panel">
-          <PrDetailsColumn
-            page={page()}
-            onFile={() => undefined}
-            onTask={() => undefined}
-          />
-        </div>
-      )}
-    </SamplePreview>
+    <div class="flex w-full flex-col gap-4">
+      <SamplePreview>
+        {(page) => (
+          <div class="w-full max-w-sm rounded-lg bg-panel">
+            <PrDetailsColumn
+              page={page()}
+              onFile={() => undefined}
+              onTask={() => undefined}
+            />
+          </div>
+        )}
+      </SamplePreview>
+      <div class="grid gap-4 md:grid-cols-2">
+        <For
+          each={
+            [
+              'author-ready',
+              'failing-checks',
+              'draft',
+              'closed',
+              'merged',
+            ] as const
+          }
+        >
+          {(scenario) => (
+            <SamplePreview scenario={scenario}>
+              {(page) => (
+                <div class="flex max-w-sm flex-col gap-4">
+                  <h3 class="text-sm text-ink-muted">
+                    Phone lifecycle: {scenario}
+                  </h3>
+                  <PrDetailsActions page={page()} onAction={() => undefined} />
+                </div>
+              )}
+            </SamplePreview>
+          )}
+        </For>
+      </div>
+    </div>
   );
 }
 // #endregion

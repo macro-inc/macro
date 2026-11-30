@@ -10,7 +10,7 @@ import WarningCircle from '@icon/system/fill/warning-circle-fill.svg';
 import ArrowSquareOut from '@icon/system/regular/arrow-square-out.svg';
 import GitMerge from '@icon/system/regular/git-merge.svg';
 import ListChecks from '@icon/system/regular/list-checks.svg';
-import { Button, Card, Item, ToggleSwitch } from '@ui';
+import { Button, type ButtonSize, Card, Item, ToggleSwitch } from '@ui';
 import { createMemo, For, Match, Show, Switch } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { PrStatusIcon } from '../../component/PrStatus';
@@ -395,7 +395,12 @@ export function PrMergeBox(props: { page: PrPageReadModel }) {
   );
 }
 
-export function PrMergeButton(props: { page: PrPageReadModel }) {
+export function PrMergeButton(props: {
+  page: PrPageReadModel;
+  size?: ButtonSize;
+  fullWidth?: boolean;
+  onAction?: () => void;
+}) {
   const { actions } = usePrPage();
   const flow = useFlow();
   const enabled = () =>
@@ -409,20 +414,23 @@ export function PrMergeButton(props: { page: PrPageReadModel }) {
     !actions.pending();
   return (
     <Button
-      size="sm"
+      size={props.size ?? 'sm'}
       variant={enabled() ? 'success' : 'secondary'}
       disabled={!enabled()}
+      fullWidth={props.fullWidth}
       aria-label={t('prPage.merge')}
-      onClick={() =>
+      onClick={() => {
+        if (!enabled()) return;
+        props.onAction?.();
         fireAndForget(
           flow.task('pr.merge', async () => {
             await actions.changeState.run?.('merge');
           }),
           'pr-merge'
-        )
-      }
+        );
+      }}
     >
-      <GitMerge class="size-3.5" />
+      <GitMerge class="size-3.5 touch:size-5" />
       {t('prPage.merge')}
     </Button>
   );

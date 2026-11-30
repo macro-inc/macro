@@ -143,6 +143,7 @@ import { PrPageTopBar } from './pr-page-top-bar';
 import { PrSlimBar } from './pr-slim-bar';
 import { PrBranchCopyPill } from './shared/pr-branch';
 import { PrChecksList, PrDetailsSection } from './shared/pr-details';
+import { PrDetailsActions } from './shared/pr-details-actions';
 import { PrGithubLinkPill, PrStatusFade } from './shared/pr-header';
 import { PrMergeBox } from './shared/pr-merge-box';
 import { PrPageContent } from './shared/pr-page-content';
@@ -1149,11 +1150,17 @@ describe('PR semantic pill layout', () => {
   });
 });
 
-describe('Slim bar D lifecycle actions', () => {
-  it.each(['draft', 'closed'] as const)(
-    'rechecks permission and pending state before changing a %s PR',
-    (scenario) => {
+describe('PR lifecycle actions', () => {
+  it.each([
+    ['draft', 'strip'],
+    ['closed', 'strip'],
+    ['draft', 'details'],
+    ['closed', 'details'],
+  ] as const)(
+    'rechecks permission and pending state before changing a %s PR through %s',
+    (scenario, surface) => {
       const source = createSamplePrPage(scenario);
+      const onAction = vi.fn();
       const [allowed, setAllowed] = createSignal(false);
       const [pending, setPending] = createSignal(false);
       const changeState = vi.fn(async (key: PrActionKey) => {
@@ -1178,6 +1185,16 @@ describe('Slim bar D lifecycle actions', () => {
               },
             },
             get children() {
+              if (surface === 'details') {
+                return createComponent(PrDetailsActions, {
+                  get page() {
+                    const page = source.page();
+                    if (!page) throw new Error('Missing sample page');
+                    return page;
+                  },
+                  onAction,
+                });
+              }
               return createComponent(PrSlimBar, {
                 get page() {
                   return source.page();
@@ -1214,6 +1231,7 @@ describe('Slim bar D lifecycle actions', () => {
         );
         expect(source.page()?.pullRequest.status).toBe('open');
         expect(source.page()?.pullRequest.draft).toBe(false);
+        expect(onAction).toHaveBeenCalledTimes(surface === 'details' ? 1 : 0);
       } finally {
         dispose();
         container.remove();
@@ -1333,7 +1351,6 @@ describe('phone PR drawer navigation', () => {
                 open: true,
                 page,
                 onOpenChange,
-                share: () => {},
                 onTask: () => {},
               });
             },

@@ -48,6 +48,7 @@ export function PrChangesView(props: {
   contentClass?: string;
   onFile?: (path: string) => void;
   showTree?: boolean;
+  showDiffStyle?: boolean;
 }) {
   const { page, actions } = usePrPage();
   const flow = useFlow();
@@ -61,7 +62,7 @@ export function PrChangesView(props: {
   const [width, setWidth] = createSignal(0);
   createResizeObserver(root, (entries) => setWidth(entries.width));
   const docked = () => (props.showTree ?? true) && width() >= 1162;
-  const canSplit = () => width() >= 720;
+  const canSplit = () => (props.showDiffStyle ?? true) && width() >= 720;
   const effectiveDiffStyle = () => (canSplit() ? diffStyle() : 'unified');
   const selectDiffStyle = (value: string) => {
     if (value === 'unified') setDiffStyle(value);
@@ -377,19 +378,21 @@ export function PrChangesView(props: {
               top: 'var(--pr-tabs-offset, var(--pr-tabs-height, 0px))',
             }}
           >
-            <Show
-              when={canSplit()}
-              fallback={
-                <span class="text-sm text-ink-muted">
-                  {t('prPage.unified')}
-                </span>
-              }
-            >
-              <DiffView.StyleToggle
-                value={effectiveDiffStyle()}
-                onChange={selectDiffStyle}
-                splitDisabled={!canSplit()}
-              />
+            <Show when={props.showDiffStyle ?? true}>
+              <Show
+                when={canSplit()}
+                fallback={
+                  <span class="text-sm text-ink-muted">
+                    {t('prPage.unified')}
+                  </span>
+                }
+              >
+                <DiffView.StyleToggle
+                  value={effectiveDiffStyle()}
+                  onChange={selectDiffStyle}
+                  splitDisabled={!canSplit()}
+                />
+              </Show>
             </Show>
             <span class="flex-1" />
             <div class="hidden items-center gap-1 @min-[401px]/pr-changes:flex">

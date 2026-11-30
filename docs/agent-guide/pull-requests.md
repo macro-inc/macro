@@ -185,8 +185,8 @@ share that depth's solid surface. The sticky header stays inside the file
 container. The title band scrolls naturally;
 the top bar stays visible and tabs pin.
 The diff toolbar, file headers, and docked tree stick to that same page
-scroller, not an inner diff scroller. Unified/Split stays directly visible at
-720px and above; below 720px the layout is Unified only. At 400px and below,
+scroller, not an inner diff scroller. On desktop and wide touch, Unified/Split stays directly visible at
+720px and above; below 720px the layout is Unified only. Phone diffs stay unified and omit both the mode control and its label. At 400px and below,
 More keeps only grouped collapse/expand-all and refresh actions, not layout choices. At every width, file cards reach both
 edges of their available container, while toolbar gutters remain. Each file header
 shows its name before its directory, status, addition/deletion totals, copy-path
@@ -245,6 +245,7 @@ The standard Back control uses that owning-list action even without a page
 callback or split history, preserving the parent's Reviews scope. The phone's
 Reviews list return replaces its detail entry so later Back does not reopen the
 PR; ordinary desktop breadcrumb navigation keeps its existing history policy.
+Phone Details starts with its own lifecycle group: the same guarded Merge button as desktop, green when ready and neutral/disabled while blocked, or available Ready for review/Reopen by PR state. Available convert-to-draft and close rows follow. Merged or unavailable actions stay hidden. Ask Macro has its own group, Share is omitted, and drawer groups retain 16px gaps without dividers. Every phone checks disclosure uses the shared mobile row pattern, with a trailing caret and the same 44px collapsed row.
 Phone swipes use the app Pager with system-edge clearance and native axis
 locking. Horizontal scrollports, editable controls and sheets refuse paging.
 Phone tab taps animate the pager; taps and gestures share the traced selection
@@ -265,9 +266,7 @@ header islands or pinned tabs.
 
 The review island appears only on Changes when files exist. Its position trigger
 starts with the system File icon and includes a translated accessible position/total
-label. Its picker reuses the app's DropdownSearchInput search row, padding and size
-in both the desktop popover and phone Files sheet. Phone omits the diff toolbar's
-tree control, leaving file selection in that sheet. One Previous/
+label. The desktop picker reuses the standard popover search row; the phone Files sheet uses the tall filled PickerSheet search with its normal horizontal inset, not the thin dropdown search. Phone omits both diff mode UI and the toolbar's tree control, leaving file selection in that sheet. One Previous/
 Next pair traverses all files, disabled at the ends. When viewed state and its
 write exist, that same pair skips viewed files, and progress/Unviewed filtering
 return. Finish review/Review remains gated on submission availability.

@@ -4,6 +4,7 @@ import type { JSX } from 'solid-js';
 export type PrPageViewProps = {
   hosted?: boolean;
   onBack?: () => void;
+  onAskMacro?: () => void;
   fileMenu?: JSX.Element;
   share: () => void;
   shareEnabled?: boolean;

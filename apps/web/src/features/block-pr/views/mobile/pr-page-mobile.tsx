@@ -5,12 +5,12 @@ import { useFlow } from '@app/observability/flow';
 import { FloatRegion } from '@components/app/mobile/float-regions/FloatRegion';
 import { useScrollDock } from '@components/app/mobile/float-regions/scroll-dock';
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
+import { PickerSheet } from '@components/app/mobile/PickerSheet';
 import { MobileHeader } from '@components/app/mobile-header/mobile-header';
 import { useSplitHeaderScope } from '@components/app/SplitHeaderScope';
 import { isMobile } from '@core/mobile/isMobile';
 import { fireAndForget } from '@core/util/fireAndForget';
 import Info from '@icon/system/regular/info.svg';
-import { DropdownSearchInput } from '@property/editors/selectors/PropertyOptionSelector';
 import { Button } from '@ui';
 import { Match, onCleanup, Show, Switch } from 'solid-js';
 import { createStore } from 'solid-js/store';
@@ -221,6 +221,7 @@ export function PrPageMobile(props: PrPageViewProps) {
               scroller={phone.scroller()}
               onFile={openFile}
               showTree={!isMobile()}
+              showDiffStyle={!isMobile()}
               contentClass="px-(--mobile-chrome-gutter) pb-6"
             />
           }
@@ -248,8 +249,7 @@ export function PrPageMobile(props: PrPageViewProps) {
         open={state.sheet === 'details'}
         onOpenChange={(open) => closeSheet('details', open)}
         page={page()}
-        share={props.share}
-        shareEnabled={props.shareEnabled}
+        onAskMacro={props.onAskMacro}
         onTask={props.onTask}
       />
       <MobileDrawer
@@ -287,14 +287,11 @@ export function PrPageMobile(props: PrPageViewProps) {
           <MobileDrawer.Overlay />
           <MobileDrawer.Content aria-label={t('prPage.files')} maxHeight={85}>
             <MobileDrawer.Handle />
-            <label class="block shrink-0 text-sm">
-              <span class="sr-only">{t('prPage.searchFiles')}</span>
-              <DropdownSearchInput
-                placeholder={t('prPage.searchFiles')}
-                value={state.fileQuery}
-                onInput={(value) => setState('fileQuery', value)}
-              />
-            </label>
+            <PickerSheet.Search
+              label={t('prPage.searchFiles')}
+              value={state.fileQuery}
+              onValueChange={(value) => setState('fileQuery', value)}
+            />
             <MobileDrawer.ScrollBody class="px-4">
               <Show when={page()}>
                 {(current) => (
