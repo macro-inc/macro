@@ -8,6 +8,7 @@ import {
   checkpoints,
   clippedHeaderControls,
   expectAccountInitials,
+  expectAccountName,
   expectRows,
   nativeHttpReachable,
   selectTab,
@@ -622,6 +623,10 @@ try {
     // The restored identity keeps the user's name, so the avatar keeps its
     // initials instead of falling back to the email's first letter.
     await expectAccountInitials(browser, 'OF');
+    // Settings > Account shows the same known name, not empty fields.
+    const settings = browser.$('[data-sidebar-next-item="settings"]');
+    await settings.execute((element) => element.click());
+    await expectAccountName(browser, { first: 'Offline', last: 'Fixture' });
     console.log('PASS: offline reload keeps the account name');
   } else {
     console.log(
