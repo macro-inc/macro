@@ -187,17 +187,18 @@ let
         inherit (service.latency) seconds;
       };
     in
+    # No spans (or no 5xx) is no series; count it as zero, as a rule whose
+    # query has no data is NoData as a whole, however its other windows burn.
     if kind == "availability" then
       {
-        # No 5xx at all is no series; count it as zero.
         bad = "sum(increase(traces_spanmetrics_calls_total{${sel '',http_response_status_code=~"5.."''}}[${range}])) or vector(0)";
-        total = "sum(increase(traces_spanmetrics_calls_total{${sel ""}}[${range}]))";
+        total = "sum(increase(traces_spanmetrics_calls_total{${sel ""}}[${range}])) or vector(0)";
       }
     else
       {
         # Spans over the bound: the count minus those within it.
-        bad = "${latency.total} - ${latency.good}";
-        inherit (latency) total;
+        bad = "(${latency.total} or vector(0)) - (${latency.good} or vector(0))";
+        total = "${latency.total} or vector(0)";
       };
   # Server spans within `seconds` (`good`) and in all (`total`), from the
   # native latency histogram `traces_spanmetrics_latency`, or from the classic
@@ -355,6 +356,7 @@ let
     "slo-${
       builtins.substring 0 12 (builtins.hashString "sha256" "${service.service}/${kind}/${tierName}")
     }";
+  uidsOf = service: lib.concatMap (kind: map (uid service kind) (builtins.attrNames tiers)) kinds;
 
   # One rule per service, objective and tier, firing while either of the
   # tier's pairs burns: one alert, so one notification, however many burn.
@@ -419,17 +421,28 @@ let
   }) tiers;
   allRules = lib.concatMap (group: group.rules) allGroups;
 
-  # objectives.alertRules = false deletes them: Grafana keeps a provisioned
-  # rule whose file is gone, so removing the rules (or reverting them) is not
-  # enough.
-  enabled = objectives.alertRules;
+  # objectives.alertRules = false deletes them, and a service in
+  # objectives.retired loses its own: Grafana keeps a provisioned rule whose
+  # file is gone, so removing the rules (or reverting them) is not enough.
+  enabled =
+    let
+      live = map (service: service.service) objectives.services;
+      both = lib.intersectLists live objectives.retired;
+    in
+    lib.throwIf (both != [ ])
+      "slo/objectives.nix: ${lib.concatStringsSep ", " both} is in both services and retired; take it out of retired"
+      objectives.alertRules;
   groups = if enabled then allGroups else [ ];
-  deleteRules = lib.optionals (!enabled) (
-    map (rule: {
-      orgId = 1;
-      inherit (rule) uid;
-    }) allRules
-  );
+  deleteRules =
+    map
+      (uid: {
+        orgId = 1;
+        inherit uid;
+      })
+      (
+        lib.optionals (!enabled) (map (rule: rule.uid) allRules)
+        ++ lib.concatMap (service: uidsOf { inherit service; }) objectives.retired
+      );
 
   # ---- SLO.md ---------------------------------------------------------------
 

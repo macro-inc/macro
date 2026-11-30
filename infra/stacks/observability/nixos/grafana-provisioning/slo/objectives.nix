@@ -33,7 +33,9 @@
 # them, as each Grafana replica evaluates every rule).
 #
 # `alertRules = false` turns the rules off by deleting them from Grafana; a
-# revert would leave them running.
+# revert would leave them running. For the same reason, a service taken out
+# of `services` goes into `retired` (its `service` name), which deletes its
+# rules.
 #
 # `measured` records what each objective was proposed from: the 28 days to
 # 2026-11-30 at the load balancer. The rule: the tightest of 99.99, 99.95,
@@ -45,6 +47,7 @@
   windowDays = 28;
   alertSource = "alb";
   alertRules = true;
+  retired = [ ];
 
   services = [
     {

@@ -60,6 +60,7 @@ so a switch made too early silently stops its alerts.
 ## Turning the rules off
 
 Set `alertRules = false` in `objectives.nix` and render. That deletes them
-from Grafana. Reverting the change that added them does not: Grafana keeps a
-provisioned rule whose file is gone, and it would notify through the default
-route. To quiet them for a while instead, silence `shadow=slo` in Grafana.
+from Grafana. To drop one service, move its name from `services` to
+`retired`, which deletes its rules. Reverting the change that added them, or
+deleting a service's entry, does not: Grafana keeps a provisioned rule whose
+file is gone, and it would notify through the default route. To quiet them for a while instead, silence `shadow=slo` in Grafana.

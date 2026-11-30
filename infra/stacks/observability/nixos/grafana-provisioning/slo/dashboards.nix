@@ -188,7 +188,7 @@ let
           "Availability ${slo.number service.availability} %"
         else
           "${slo.number service.latency.percent} % within ${slo.secondsText service.latency.seconds} s";
-      description = "Over the last ${toString windowDays} days at the prod load balancer (${service.alb.targetGroup}). Budget left: 100 % with no bad requests, 0 % when they reach the ${slo.budgetOf service kind} the objective allows, negative past it. Change the objective in slo/objectives.nix.";
+      description = "Over the last ${toString windowDays} days at the prod load balancer (${service.alb.targetGroup}); zoomed to fixed dates, over those dates. Budget left: 100 % with no bad requests, 0 % when they reach the ${slo.budgetOf service kind} the objective allows, negative past it. Change the objective in slo/objectives.nix.";
       inherit gridPos;
       links = links service;
       targets = budgetTargets "" true service kind;
@@ -223,7 +223,7 @@ let
     service: gridPos:
     statPanel {
       title = service.title;
-      description = "Budget left over the last ${toString windowDays} days at the prod load balancer: ${slo.describe service "availability"}; ${slo.describe service "latency"}.";
+      description = "Budget left over the last ${toString windowDays} days at the prod load balancer: ${slo.describe service "availability"}; ${slo.describe service "latency"}. Zoomed to fixed dates, it covers those dates instead.";
       inherit gridPos;
       links = links service;
       targets =
