@@ -79,8 +79,6 @@ export const MobileFilterDrawer = (props: {
     const view = currentView();
     if (!view) return [];
     if (view === 'documents' && activeTab() === 'folders') return [];
-    // The company filters don't apply to CRM People; its drawer only sorts.
-    if (view === 'companies' && activeTab() === 'people') return [];
     return VIEW_FILTER_CATEGORIES[view] ?? [];
   });
 
