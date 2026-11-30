@@ -135,7 +135,7 @@ export function PrReviewerSection(props: {
         <CollapsibleSection.Trigger class="text-sm">
           <span>{t('prPage.reviewers')}</span>
           <CollapsibleSection.Indicator />
-          <span class="text-xs font-normal text-ink-extra-muted">
+          <span class="ml-auto text-xs font-normal text-ink-muted">
             {t('prPage.reviewersProgress', {
               count: approved(),
               total: reviewers().length,

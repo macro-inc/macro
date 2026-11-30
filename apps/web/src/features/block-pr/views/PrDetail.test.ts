@@ -96,6 +96,8 @@ vi.mock('../hooks/usePrShare', () => ({
   }),
 }));
 
+import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
+import { PreviewFrame } from '@components/app/PreviewPanel';
 import { SidePanel } from '@components/app/side-panel';
 import { githubPullRequestChangesKeys } from '@queries/storage/keys';
 import { PrPageProvider } from '../context/pr-page-context';
@@ -113,6 +115,8 @@ import {
   prStatusBand,
   prStatusTint,
 } from '../primitives/pr-page-state';
+import { PrBranchSheetContent } from './mobile/pr-branch-sheet-content';
+import { PrDetailsDrawer } from './mobile/pr-details-drawer';
 import { usePrDetail } from './PrDetail';
 import { PrPageTopBar } from './pr-page-top-bar';
 import { PrSlimBar } from './pr-slim-bar';
@@ -288,6 +292,64 @@ describe('PR detail section refs', () => {
 });
 
 describe('PR page scroll ownership and top-bar placement', () => {
+  it.each([false, true])(
+    'contributes PR controls to one preview header (Changes: %s)',
+    (changesVisible) => {
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          observe() {}
+          unobserve() {}
+          disconnect() {}
+        }
+      );
+      const container = document.createElement('div');
+      document.body.append(container);
+      const leading = document.createElement('span');
+      leading.dataset.previewLeading = '';
+      const menu = document.createElement('button');
+      menu.dataset.prMenu = '';
+      const dispose = render(
+        () =>
+          createComponent(PreviewFrame, {
+            splitPanelContext: {
+              handle: { content: () => ({ type: 'component', id: 'home' }) },
+            } as Parameters<typeof PreviewFrame>[0]['splitPanelContext'],
+            headerLeading: leading,
+            get children() {
+              return createComponent(SidePanel.Root, {
+                get children() {
+                  return createComponent(PrPageTopBar, {
+                    changesVisible,
+                    floatingDetails: true,
+                    detailsOpen: false,
+                    checksOpen: true,
+                    onDetailsOpenChange: () => {},
+                    onChecksOpenChange: () => {},
+                    onFile: () => {},
+                    share: () => {},
+                    onTask: () => {},
+                    fileMenu: menu,
+                  });
+                },
+              });
+            },
+          }),
+        container
+      );
+      try {
+        const bars = container.querySelectorAll('[data-view-shell-top-bar]');
+        expect(bars).toHaveLength(1);
+        expect(bars[0].contains(leading)).toBe(true);
+        expect(bars[0].contains(menu)).toBe(true);
+        expect(bars[0].querySelectorAll('button').length).toBeGreaterThan(1);
+      } finally {
+        dispose();
+        container.remove();
+        vi.unstubAllGlobals();
+      }
+    }
+  );
   it.each([false, true])(
     'keeps shell navigation and right-aligned actions on either tab (Changes: %s)',
     (changesVisible) => {
@@ -664,6 +726,67 @@ describe('checks expansion row', () => {
 });
 
 describe('PR discussion and direct branch copying', () => {
+  it.each([0, 1, 3])(
+    'restores %s bot comments from the empty discussion state',
+    (count) => {
+      const source = createSamplePrPage();
+      const page = source.page();
+      if (!page) throw new Error('Missing sample');
+      const container = document.createElement('div');
+      document.body.append(container);
+      const dispose = render(
+        () =>
+          createComponent(PrPageProvider, {
+            value: source,
+            get children() {
+              return createComponent(PrTimeline, {
+                page: {
+                  ...page,
+                  pushes: [],
+                  comments: Array.from({ length: count }, (_, index) => ({
+                    id: index + 1,
+                    source: 'issue_comment',
+                    authorLogin: 'example-bot[bot]',
+                    body: `Automated comment ${index + 1}`,
+                    createdAt: '2026-01-01T00:00:00Z',
+                  })),
+                },
+                onFile: () => {},
+              });
+            },
+          }),
+        container
+      );
+      try {
+        const toggle = container.querySelector<HTMLElement>('[role="switch"]');
+        if (!toggle) throw new Error('Missing Hide bots toggle');
+        toggle.click();
+        expect(container.querySelectorAll('article')).toHaveLength(0);
+        if (count === 0) {
+          expect(container.textContent).toContain('No comments yet');
+          expect(
+            [...container.querySelectorAll('button')].some(
+              (button) => button.textContent?.trim() === 'Show'
+            )
+          ).toBe(false);
+        } else {
+          expect(container.textContent).toContain(
+            `${count} bot comment${count === 1 ? '' : 's'} hidden`
+          );
+          const show = [...container.querySelectorAll('button')].find(
+            (button) => button.textContent?.trim() === 'Show'
+          );
+          if (!show) throw new Error('Missing Show action');
+          show.click();
+          expect(toggle.getAttribute('aria-checked')).toBe('false');
+          expect(container.querySelectorAll('article')).toHaveLength(count);
+        }
+      } finally {
+        dispose();
+        container.remove();
+      }
+    }
+  );
   it('collapses Discussion and expands hidden bot context without dropping human replies', () => {
     const container = document.createElement('div');
     document.body.append(container);
@@ -956,7 +1079,181 @@ describe('PR strip scroll to top', () => {
   );
 });
 
+describe('phone PR drawer navigation', () => {
+  it('navigates Details to checks and back without stacking a second drawer', () => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+    const source = createSamplePrPage('author-ready');
+    const onOpenChange = vi.fn();
+    const container = document.createElement('div');
+    document.body.append(container);
+    const dispose = render(
+      () =>
+        createComponent(PrPageProvider, {
+          value: source,
+          get children() {
+            return createComponent(PrDetailsDrawer, {
+              open: true,
+              page: source.page(),
+              onOpenChange,
+              share: () => {},
+              onTask: () => {},
+            });
+          },
+        }),
+      container
+    );
+    try {
+      const first = document.querySelector('[role="dialog"]');
+      const scrim = document.querySelector(
+        '[data-corvu-drawer-overlay], [data-corvu-dialog-overlay]'
+      );
+      expect(scrim).toBeInstanceOf(HTMLElement);
+      const viewAll = [...(first?.querySelectorAll('button') ?? [])].find(
+        (button) => button.textContent?.trim() === 'View all checks'
+      );
+      if (!viewAll) throw new Error('Missing View all checks');
+      viewAll.click();
+      expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
+      expect(
+        document.querySelector(
+          '[data-corvu-drawer-overlay], [data-corvu-dialog-overlay]'
+        )
+      ).toBe(scrim);
+      expect(
+        document.querySelectorAll('[data-check-id]').length
+      ).toBeGreaterThan(0);
+      const back = document.querySelector<HTMLButtonElement>(
+        'button[aria-label="Back to Details"]'
+      );
+      if (!back) throw new Error('Missing Back to Details');
+      back.click();
+      expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
+      expect(document.querySelector('input[value="passed"]')).toBeNull();
+      expect(
+        [...document.querySelectorAll('[role="dialog"] button')].some(
+          (button) => button.textContent?.trim() === 'View all checks'
+        )
+      ).toBe(true);
+      expect(onOpenChange).not.toHaveBeenCalledWith(false);
+    } finally {
+      dispose();
+      container.remove();
+      vi.unstubAllGlobals();
+    }
+  });
+  it('copies each branch from its whole phone drawer row', () => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+    const source = createSamplePrPage();
+    const page = source.page();
+    if (!page) throw new Error('Missing sample');
+    const container = document.createElement('div');
+    document.body.append(container);
+    mocks.copyText.mockClear();
+    const dispose = render(
+      () =>
+        createComponent(MobileDrawer, {
+          open: true,
+          get children() {
+            return createComponent(MobileDrawer.Portal, {
+              get children() {
+                return createComponent(MobileDrawer.Content, {
+                  get children() {
+                    return createComponent(PrBranchSheetContent, { page });
+                  },
+                });
+              },
+            });
+          },
+        }),
+      container
+    );
+    try {
+      const rows = [
+        ...document.querySelectorAll<HTMLButtonElement>(
+          '[role="dialog"] button'
+        ),
+      ];
+      expect(rows).toHaveLength(2);
+      rows[0].click();
+      rows[1].click();
+      expect(mocks.copyText.mock.calls.map(([text]) => text)).toEqual([
+        page.headBranch,
+        page.baseBranch,
+      ]);
+    } finally {
+      dispose();
+      container.remove();
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
 describe('M2 actions and Trial D accessibility', () => {
+  it('guards merge-when-ready changes without merging the pull request', () => {
+    const source = createSamplePrPage('author-ready');
+    const [allowed, setAllowed] = createSignal(true);
+    const [pending, setPending] = createSignal(false);
+    const run = vi.fn(source.actions.mergeWhenReady.run);
+    const container = document.createElement('div');
+    document.body.append(container);
+    const dispose = render(
+      () =>
+        createComponent(PrPageProvider, {
+          value: {
+            ...source,
+            actions: {
+              ...source.actions,
+              pending,
+              mergeWhenReady: { available: allowed, run },
+            },
+          },
+          get children() {
+            return createComponent(PrMergeBox, {
+              get page() {
+                const page = source.page();
+                if (!page) throw new Error('Missing sample');
+                return page;
+              },
+            });
+          },
+        }),
+      container
+    );
+    try {
+      const toggle = container.querySelector<HTMLElement>(
+        '[data-slot="card-footer"] [role="switch"]'
+      );
+      if (!toggle) throw new Error('Missing merge-when-ready control');
+      toggle.click();
+      expect(run).toHaveBeenCalledExactlyOnceWith(true);
+      expect(source.page()?.mergeWhenReady).toBe(true);
+      expect(source.page()?.pullRequest.status).toBe('open');
+      setPending(true);
+      toggle.click();
+      expect(run).toHaveBeenCalledTimes(1);
+      setPending(false);
+      setAllowed(false);
+      toggle.click();
+      expect(run).toHaveBeenCalledTimes(1);
+    } finally {
+      dispose();
+      container.remove();
+    }
+  });
   it('summarizes completed checks without failures and opens their full dialog', () => {
     const container = document.createElement('div');
     document.body.append(container);
@@ -1022,9 +1319,6 @@ describe('M2 actions and Trial D accessibility', () => {
         { id: 806, name: 'Queued', status: 'queued' },
       ]) {
         setChecks([...passed, check]);
-        expect(
-          container.querySelector('button[aria-haspopup="dialog"]')
-        ).toBeNull();
         expect(
           container.querySelector('[data-slot="card-body"]')?.textContent
         ).toContain(passed[0].name);

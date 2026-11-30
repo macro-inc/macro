@@ -11,7 +11,9 @@ import { cn, Layer, type TabOption, Tabs } from '@ui';
 import { createMemo, createUniqueId, For, Show } from 'solid-js';
 import type { CheckOutcome } from '../../data/checks';
 
-export type PrCheckFilter = 'all' | Exclude<CheckOutcome, 'other'>;
+import type { PrCheckFilter } from '../../primitives/create-pr-checks-view';
+
+export type { PrCheckFilter } from '../../primitives/create-pr-checks-view';
 export type PrChecksContentProps = {
   groups: Record<CheckOutcome, GithubPullRequestCheckRun[]>;
   filter: PrCheckFilter;
@@ -174,16 +176,16 @@ export function PrChecksGroups(
     return t('prPage.noChecks');
   };
   return (
-    <div class={cn('flex flex-col', props.sheet ? 'gap-4' : 'gap-2')}>
+    <div
+      class={cn(
+        'flex min-h-0 flex-1 flex-col',
+        props.sheet ? 'gap-4' : 'gap-2'
+      )}
+    >
       <For
         each={visibleGroups()}
         fallback={
-          <div
-            class={cn(
-              'flex items-center px-2 text-sm text-ink-extra-muted',
-              props.sheet ? 'h-11' : 'h-9'
-            )}
-          >
+          <div class="flex min-h-24 flex-1 items-center justify-center px-2 text-center text-sm text-ink-muted">
             {emptyMessage()}
           </div>
         }

@@ -59,9 +59,10 @@ export function PrStatusFade(props: {
 export function PrGithubAvatar(props: {
   login: string;
   size?: 'sm' | 'md' | 'fill';
+  class?: string;
 }) {
   return (
-    <Avatar size={props.size ?? 'md'}>
+    <Avatar size={props.size ?? 'md'} class={props.class}>
       <Avatar.Image src={githubAvatarUrl(props.login)} alt="" />
       <Avatar.Fallback>{props.login.slice(0, 1).toUpperCase()}</Avatar.Fallback>
     </Avatar>
@@ -116,7 +117,6 @@ export function PrChecksStatusIcon(props: {
       size="icon-sm"
       aria-label={label()}
       tooltip={label()}
-      disabled={total() === 0}
       onClick={(event) => props.onClick(event.currentTarget)}
     >
       <CheckStateIcon

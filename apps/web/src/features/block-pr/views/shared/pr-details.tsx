@@ -11,7 +11,7 @@ import {
 import ArrowSquareOut from '@icon/system/regular/arrow-square-out.svg';
 import ArrowsClockwise from '@icon/system/regular/arrows-clockwise.svg';
 import Chat from '@icon/system/regular/chat.svg';
-import { Button, CountBadge, cn } from '@ui';
+import { Button, cn } from '@ui';
 import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { Dynamic } from 'solid-js/web';
@@ -58,6 +58,7 @@ export function PrListRow(props: {
 export function PrDetailsSection(props: {
   title: string;
   count?: number;
+  summary?: JSX.Element;
   children: JSX.Element;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -80,7 +81,11 @@ export function PrDetailsSection(props: {
           <span class="min-w-0 truncate">{props.title}</span>
           <CollapsibleSection.Indicator />
           <span class="flex-1" />
-          <CountBadge count={props.count ?? 0} variant="neutral" />
+          <Show when={props.summary !== undefined || props.count !== undefined}>
+            <span class="shrink-0 text-xs font-normal text-ink-muted">
+              {props.summary ?? props.count}
+            </span>
+          </Show>
         </CollapsibleSection.Trigger>
       </CollapsibleSection.Header>
       <CollapsibleSection.Content>{props.children}</CollapsibleSection.Content>
@@ -92,6 +97,7 @@ export function PrChecksList(props: {
   page: PrPageReadModel;
   density?: PrListDensity;
   spacious?: boolean;
+  onViewAll?: (trigger: HTMLButtonElement) => void;
 }) {
   const { actions } = usePrPage();
   const [dialog, setDialog] = createStore<PrChecksDialogState>({ open: false });
@@ -176,6 +182,10 @@ export function PrChecksList(props: {
           )}
           onClick={() => {
             const trigger = list()?.lastElementChild;
+            if (props.onViewAll && trigger instanceof HTMLButtonElement) {
+              props.onViewAll(trigger);
+              return;
+            }
             setDialog({
               open: true,
               trigger:
@@ -327,12 +337,15 @@ export function PrDetailsColumn(props: {
   const { model } = useChanges();
   return (
     <div
-      class="flex min-w-0 flex-col gap-(--sidebar-section-gap) px-4 py-2"
+      class="flex min-w-0 flex-col gap-5 px-4 py-2"
       style={{ '--sidebar-item-inset': '0px' }}
     >
       <PrDetailsSection
         title={t('prPage.checks')}
-        count={props.page.pullRequest.checks?.length ?? 0}
+        summary={t('prPage.sectionProgress', {
+          count: props.page.checks.passed,
+          total: props.page.pullRequest.checks?.length ?? 0,
+        })}
         open={props.checksOpen}
         onOpenChange={props.onChecksOpenChange}
         sectionRef={props.checksRef}
@@ -343,25 +356,42 @@ export function PrDetailsColumn(props: {
         <PrReviewerSection page={props.page} />
       </Show>
       <Show when={props.page.stack}>
-        <PrDetailsSection title={t('prPage.stack')}>
+        <PrDetailsSection
+          title={t('prPage.stack')}
+          summary={t('prPage.sectionProgress', {
+            count: props.page.stack?.position ?? 0,
+            total: props.page.stack?.total ?? 0,
+          })}
+        >
           <PrStackList page={props.page} />
         </PrDetailsSection>
       </Show>
       <Show when={props.page.pullRequest.labels?.length}>
-        <PrDetailsSection title={t('prPage.labels')}>
+        <PrDetailsSection
+          title={t('prPage.labels')}
+          count={props.page.pullRequest.labels?.length}
+        >
           <PrLabelList page={props.page} />
         </PrDetailsSection>
       </Show>
       <Show when={model.files().length}>
         <PrDetailsSection
           title={t('prPage.files')}
-          count={model.files().length}
+          summary={
+            <DiffCounts
+              additions={props.page.pullRequest.additions ?? 0}
+              deletions={props.page.pullRequest.deletions ?? 0}
+            />
+          }
         >
           <PrFileList page={props.page} onFile={props.onFile} />
         </PrDetailsSection>
       </Show>
       <Show when={props.page.links?.tasks.length}>
-        <PrDetailsSection title={t('prPage.linkedWork')}>
+        <PrDetailsSection
+          title={t('prPage.linkedWork')}
+          count={props.page.links?.tasks.length}
+        >
           <PrLinkedWorkList page={props.page} onTask={props.onTask} />
         </PrDetailsSection>
       </Show>

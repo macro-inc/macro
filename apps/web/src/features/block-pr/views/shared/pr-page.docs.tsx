@@ -153,6 +153,7 @@ function ChecksDialogDemo() {
   }));
   const cases = [
     { title: 'C1: 2 failing, 2 running, 8 passed', checks: mixed },
+    { title: 'No checks / every empty filter', checks: [] },
     {
       title: 'All passed / empty failing and running filters',
       checks: mixed.slice(4),
@@ -679,7 +680,7 @@ export default defineDoc({
     },
     {
       id: 'details',
-      title: 'Neutral Details counts and sidebar section spacing',
+      title: 'Plain Details progress and compact section spacing',
       render: DetailsDemo,
       fill: true,
     },

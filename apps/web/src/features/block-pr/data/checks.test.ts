@@ -487,6 +487,15 @@ describe('C1 grouped checks', () => {
         const dialog = document.querySelector('[role="dialog"]');
         if (!(dialog instanceof HTMLElement))
           throw new Error('Missing checks overlay');
+        if (touch) {
+          expect(dialog.style.getPropertyValue('--drawer-h')).toBe('100dvh');
+          expect(dialog.style.getPropertyValue('--drawer-max-h')).toBe(
+            '100dvh'
+          );
+          expect(
+            dialog.querySelector('[data-drawer-scroll-body]')
+          ).not.toBeNull();
+        }
         if (!touch) {
           const runningTab = dialog.querySelector(
             'input[value="pending"]'
@@ -551,50 +560,84 @@ describe('C1 grouped checks', () => {
     }
   );
 
-  it('opens all-passed groups, handles empty filters, and refuses zero-check overlays', () => {
-    const container = document.createElement('div');
-    document.body.append(container);
-    const source = createSamplePrPage();
-    const sample = source.page();
-    if (!sample) throw new Error('Missing sample');
-    const [checks, setChecks] = createSignal([
-      {
-        id: 505,
-        name: 'Passed run',
-        status: 'completed',
-        conclusion: 'success',
-      },
-    ]);
-    const dispose = render(
-      () =>
-        createComponent(PrChecksDialog, {
-          get page() {
-            return {
-              ...sample,
-              pullRequest: { ...sample.pullRequest, checks: checks() },
-            };
-          },
-          open: true,
-          onOpenChange: () => {},
-        }),
-      container
-    );
-    try {
-      const dialog = document.querySelector('[role="dialog"]');
-      expect(dialog?.querySelector('[data-check-id="505"]')).not.toBeNull();
-      const input = dialog?.querySelector('input[value="failed"]');
-      if (!(input instanceof HTMLInputElement))
-        throw new Error('Missing failing filter');
-      input.click();
-      expect(dialog?.querySelector('[data-check-group]')).toBeNull();
-      expect(dialog?.textContent).toContain('No failing checks');
-      setChecks([]);
-      expect(document.querySelector('[role="dialog"]')).toBeNull();
-    } finally {
-      dispose();
-      container.remove();
+  it.each([false, true])(
+    'shows empty state for every filter, including zero checks (touch: %s)',
+    (touch) => {
+      device.touch = touch;
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          observe() {}
+          unobserve() {}
+          disconnect() {}
+        }
+      );
+      const container = document.createElement('div');
+      document.body.append(container);
+      const sample = samplePrPage();
+      const [checks, setChecks] = createSignal([
+        {
+          id: 505,
+          name: 'Passed run',
+          status: 'completed',
+          conclusion: 'success',
+        },
+      ]);
+      const dispose = render(
+        () =>
+          createComponent(PrChecksDialog, {
+            get page() {
+              return {
+                ...sample,
+                pullRequest: { ...sample.pullRequest, checks: checks() },
+              };
+            },
+            open: true,
+            onOpenChange: () => {},
+          }),
+        container
+      );
+      try {
+        const dialog = document.querySelector('[role="dialog"]');
+        if (!(dialog instanceof HTMLElement))
+          throw new Error('Missing checks overlay');
+        expect(dialog.querySelector('[data-check-id="505"]')).not.toBeNull();
+        for (const [filter, text] of [
+          ['failed', 'No failed checks'],
+          ['pending', 'No running checks'],
+        ]) {
+          const input = dialog.querySelector<HTMLInputElement>(
+            `input[value="${filter}"]`
+          );
+          if (!input) throw new Error('Missing filter');
+          input.click();
+          expect(dialog.querySelector('[data-check-group]')).toBeNull();
+          expect(dialog.textContent).toContain(text);
+        }
+        setChecks([]);
+        for (const [filter, text] of [
+          ['all', 'No checks'],
+          ['failed', 'No failed checks'],
+          ['pending', 'No running checks'],
+          ['passed', 'No passed checks'],
+        ]) {
+          const input = dialog.querySelector<HTMLInputElement>(
+            `input[value="${filter}"]`
+          );
+          if (!input) throw new Error('Missing filter');
+          input.click();
+          expect(document.querySelector('[role="dialog"]')).toBe(dialog);
+          expect(dialog.querySelector('[data-check-group]')).toBeNull();
+          expect(dialog.textContent).toContain(text);
+        }
+      } finally {
+        dispose();
+        container.remove();
+        device.touch = false;
+        vi.unstubAllGlobals();
+      }
     }
-  });
+  );
 });
 
 describe('M2 merge policy', () => {
@@ -733,7 +776,7 @@ describe('Trial D reviewer ordering', () => {
 });
 
 describe('empty check triggers', () => {
-  it('does not queue an overlay intent from a zero-check title icon', () => {
+  it('opens an empty checks overlay and updates it when checks arrive', () => {
     const container = document.createElement('div');
     document.body.append(container);
     const sample = samplePrPage();
@@ -768,11 +811,12 @@ describe('empty check triggers', () => {
       const button = container.querySelector('button');
       if (!button) throw new Error('Missing checks trigger');
       button.click();
-      expect(open()).toBe(false);
+      expect(open()).toBe(true);
+      expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
+        'No checks'
+      );
       setChecks([check('Completed', 'completed', 'success')]);
-      expect(document.querySelector('[role="dialog"]')).toBeNull();
-      button.click();
-      expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+      expect(document.querySelector('[data-check-id]')).not.toBeNull();
     } finally {
       dispose();
       container.remove();

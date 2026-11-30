@@ -13,7 +13,6 @@ import ArrowsClockwise from '@icon/system/regular/arrows-clockwise.svg';
 import ArrowsIn from '@icon/system/regular/arrows-in.svg';
 import ArrowsOut from '@icon/system/regular/arrows-out.svg';
 import Chat from '@icon/system/regular/chat.svg';
-import Check from '@icon/system/regular/check.svg';
 import Copy from '@icon/system/regular/copy.svg';
 import DotsThree from '@icon/system/regular/dots-three.svg';
 import File from '@icon/system/regular/file.svg';
@@ -55,7 +54,7 @@ export function PrChangesView(props: {
   const [width, setWidth] = createSignal(0);
   createResizeObserver(root, (entries) => setWidth(entries.width));
   const docked = () => width() >= 1162;
-  const canSplit = () => width() >= 802;
+  const canSplit = () => width() >= 720;
   const effectiveDiffStyle = () => (canSplit() ? diffStyle() : 'unified');
   const selectDiffStyle = (value: string) => {
     if (value === 'unified') setDiffStyle(value);
@@ -366,18 +365,25 @@ export function PrChangesView(props: {
       >
         <div data-pr-diff class="flex min-w-0 flex-1 flex-col">
           <div
-            class="sticky z-10 flex h-12 shrink-0 items-center gap-2 bg-panel px-4 @min-[720px]/pr-changes:pl-[58px] @min-[720px]/pr-changes:pr-6"
+            class="sticky z-10 flex h-12 shrink-0 items-center gap-2 bg-panel px-4 touch:px-0 not-touch:@min-[720px]/pr-changes:pl-[58px] not-touch:@min-[720px]/pr-changes:pr-6"
             style={{
               top: 'var(--pr-tabs-height, 0px)',
             }}
           >
-            <div class="hidden @min-[401px]/pr-changes:block">
+            <Show
+              when={canSplit()}
+              fallback={
+                <span class="text-sm text-ink-muted">
+                  {t('prPage.unified')}
+                </span>
+              }
+            >
               <DiffView.StyleToggle
                 value={effectiveDiffStyle()}
                 onChange={selectDiffStyle}
                 splitDisabled={!canSplit()}
               />
-            </div>
+            </Show>
             <span class="flex-1" />
             <div class="hidden items-center gap-1 @min-[401px]/pr-changes:flex">
               <DiffView.CollapseAll iconOnly />
@@ -402,28 +408,6 @@ export function PrChangesView(props: {
                   <DotsThree class="size-4" />
                 </Dropdown.Trigger>
                 <Dropdown.Content>
-                  <Dropdown.Group>
-                    <Dropdown.GroupLabel>
-                      {t('prPage.diffLayout')}
-                    </Dropdown.GroupLabel>
-                    <Dropdown.RadioGroup
-                      value={effectiveDiffStyle()}
-                      onChange={selectDiffStyle}
-                    >
-                      <Dropdown.RadioItem value="unified">
-                        <span class="flex-1">{t('prPage.unified')}</span>
-                        <Dropdown.ItemIndicator>
-                          <Check class="size-3.5" />
-                        </Dropdown.ItemIndicator>
-                      </Dropdown.RadioItem>
-                      <Dropdown.RadioItem value="split" disabled={!canSplit()}>
-                        <span class="flex-1">{t('prPage.split')}</span>
-                        <Dropdown.ItemIndicator>
-                          <Check class="size-3.5" />
-                        </Dropdown.ItemIndicator>
-                      </Dropdown.RadioItem>
-                    </Dropdown.RadioGroup>
-                  </Dropdown.Group>
                   <Dropdown.Group>
                     <Dropdown.Item onSelect={review.toggleAllCollapsed}>
                       <Switch>
@@ -517,8 +501,9 @@ export function PrChangesView(props: {
                 stickyOffset="calc(var(--pr-tabs-height, 0px) + 3rem)"
                 contentClass={cn('px-0', props.contentClass)}
                 headerClass="h-12 border-0"
-                fileClass="border-0 bg-surface"
-                fileOffset={1}
+                fileClass="border-0"
+                fileOffset={2}
+                fileVariant="filled"
                 collapseOnHeaderClick
                 hunkSeparators="metadata"
                 unsafeCSS="[data-separator] { background: rgb(from var(--color-accent) r g b / 0.1); color: var(--color-ink); }"

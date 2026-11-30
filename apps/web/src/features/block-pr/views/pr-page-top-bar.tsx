@@ -2,10 +2,15 @@ import { ViewBreadcrumbs, ViewShell } from '@app/components/view-shell';
 import { AskMacroButton } from '@app/features/chat/ChatWithAgentButton';
 import { t } from '@app/lib/i18n';
 import { HeaderActionGroup } from '@components/app/HeaderActionGroup';
+import { useSplitHeaderScope } from '@components/app/SplitHeaderScope';
 import { SidePanel } from '@components/app/side-panel';
+import {
+  SplitHeaderLeft,
+  SplitHeaderRight,
+} from '@components/app/split-layout/components/SplitHeader';
 import { ShareTrigger } from '@core/component/TopBar/ShareButton';
 import * as Popover from '@kobalte/core/popover';
-import { Match, Show, Switch } from 'solid-js';
+import { children, type JSX, Match, Show, Switch } from 'solid-js';
 import { PrStatusIcon } from '../component/PrStatus';
 import type { PrPageReadModel } from '../context/pr-page-read-model';
 import { prLifecycleStatus } from '../primitives/pr-page-state';
@@ -27,6 +32,7 @@ export function PrPageTopBar(
   }
 ) {
   const name = () => props.page?.pullRequest.name ?? t('prPage.loading');
+  const inlineHeader = useSplitHeaderScope();
   return (
     <>
       <SidePanel.HeaderActions>
@@ -45,73 +51,103 @@ export function PrPageTopBar(
           </Show>
         </HeaderActionGroup>
       </SidePanel.HeaderActions>
-      <ViewShell.TopBar>
-        <div class="flex min-w-0 items-center gap-2" style={{ flex: '1 1 0%' }}>
-          <ViewShell.TopBarTitle>
-            <Switch>
-              <Match when={props.hosted}>
-                <ViewBreadcrumbs.Outlet aria-label={t('prPage.location')} />
-              </Match>
-              <Match when={true}>
-                <span class="flex min-w-0 items-center gap-2">
-                  <PrStatusIcon
-                    status={prLifecycleStatus(props.page?.pullRequest)}
-                    class="shrink-0"
-                  />
-                  <span class="ph-no-capture truncate text-sm font-medium">
-                    {name()}
+      <PrTopBarFrame
+        title={
+          <div
+            class="flex min-w-0 items-center gap-2"
+            style={{ flex: inlineHeader ? '0 1 auto' : '1 1 0%' }}
+          >
+            <ViewShell.TopBarTitle>
+              <Switch>
+                <Match when={props.hosted}>
+                  <ViewBreadcrumbs.Outlet aria-label={t('prPage.location')} />
+                </Match>
+                <Match when={true}>
+                  <span class="flex min-w-0 items-center gap-2">
+                    <PrStatusIcon
+                      status={prLifecycleStatus(props.page?.pullRequest)}
+                      class="shrink-0"
+                    />
+                    <span class="ph-no-capture truncate text-sm font-medium">
+                      {name()}
+                    </span>
                   </span>
-                </span>
-              </Match>
-            </Switch>
-            {props.fileMenu}
-          </ViewShell.TopBarTitle>
-        </div>
-        <div class="ml-auto flex shrink-0 items-center gap-2 touch:gap-1">
-          <SidePanel.HeaderActionsOutlet />
-          <Show when={props.page}>
-            {(current) => (
-              <ShareTrigger
-                id={current().id}
-                blockType="pr"
-                size="sm"
-                disabled={props.shareEnabled === false}
-                onClick={props.share}
-              />
-            )}
-          </Show>
-          <Show when={props.floatingDetails} fallback={<SidePanel.Toggle />}>
-            <Popover.Root
-              open={props.detailsOpen}
-              onOpenChange={(open) => props.onDetailsOpenChange(open)}
-              placement="bottom-end"
-              gutter={8}
-            >
-              <Popover.Trigger as={SidePanel.Toggle} open={props.detailsOpen} />
-              <Popover.Portal>
-                <Popover.Content
-                  class="menu-surface z-modal w-80 max-w-[calc(100vw-24px)] max-h-[70dvh] overflow-y-auto rounded-xl"
-                  aria-label={t('prPage.details')}
-                >
-                  <Show when={props.page}>
-                    {(current) => (
-                      <PrDetailsColumn
-                        page={current()}
-                        onFile={props.onFile}
-                        onTask={props.onTask}
-                        checksOpen={props.checksOpen}
-                        onChecksOpenChange={(open) =>
-                          props.onChecksOpenChange(open)
-                        }
-                      />
-                    )}
-                  </Show>
-                </Popover.Content>
-              </Popover.Portal>
-            </Popover.Root>
-          </Show>
-        </div>
-      </ViewShell.TopBar>
+                </Match>
+              </Switch>
+              {props.fileMenu}
+            </ViewShell.TopBarTitle>
+          </div>
+        }
+        actions={
+          <div class="ml-auto flex shrink-0 items-center gap-2 touch:gap-1">
+            <SidePanel.HeaderActionsOutlet />
+            <Show when={props.page}>
+              {(current) => (
+                <ShareTrigger
+                  id={current().id}
+                  blockType="pr"
+                  size="sm"
+                  disabled={props.shareEnabled === false}
+                  onClick={props.share}
+                />
+              )}
+            </Show>
+            <Show when={props.floatingDetails} fallback={<SidePanel.Toggle />}>
+              <Popover.Root
+                open={props.detailsOpen}
+                onOpenChange={(open) => props.onDetailsOpenChange(open)}
+                placement="bottom-end"
+                gutter={8}
+              >
+                <Popover.Trigger
+                  as={SidePanel.Toggle}
+                  open={props.detailsOpen}
+                />
+                <Popover.Portal>
+                  <Popover.Content
+                    class="menu-surface z-modal w-80 max-w-[calc(100vw-24px)] max-h-[70dvh] overflow-y-auto rounded-xl"
+                    aria-label={t('prPage.details')}
+                  >
+                    <Show when={props.page}>
+                      {(current) => (
+                        <PrDetailsColumn
+                          page={current()}
+                          onFile={props.onFile}
+                          onTask={props.onTask}
+                          checksOpen={props.checksOpen}
+                          onChecksOpenChange={(open) =>
+                            props.onChecksOpenChange(open)
+                          }
+                        />
+                      )}
+                    </Show>
+                  </Popover.Content>
+                </Popover.Portal>
+              </Popover.Root>
+            </Show>
+          </div>
+        }
+      />
     </>
+  );
+}
+
+/** Inline previews own the row; contribute to their scoped header instead of adding another row. */
+function PrTopBarFrame(props: { title: JSX.Element; actions: JSX.Element }) {
+  const title = children(() => props.title);
+  const actions = children(() => props.actions);
+  return (
+    <Show
+      when={useSplitHeaderScope()}
+      fallback={
+        <ViewShell.TopBar>
+          {title()}
+          {actions()}
+        </ViewShell.TopBar>
+      }
+    >
+      <SplitHeaderLeft>{title()}</SplitHeaderLeft>
+      <SplitHeaderRight>{actions()}</SplitHeaderRight>
+    </Show>
   );
 }

@@ -9,7 +9,8 @@ import {
 import WarningCircle from '@icon/system/fill/warning-circle-fill.svg';
 import ArrowSquareOut from '@icon/system/regular/arrow-square-out.svg';
 import GitMerge from '@icon/system/regular/git-merge.svg';
-import { Badge, Button, Card, Item, Layer } from '@ui';
+import ListChecks from '@icon/system/regular/list-checks.svg';
+import { Button, Card, Item, ToggleSwitch } from '@ui';
 import { createMemo, For, Match, Show, Switch } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { PrStatusIcon } from '../../component/PrStatus';
@@ -168,17 +169,6 @@ export function PrMergeBox(props: { page: PrPageReadModel }) {
     actions.changeState.availableFor('ready-for-review');
   const reviewAction = () =>
     state().blocker === 'review-requested' && state().viewerRequested;
-  const checksState = () => {
-    if (state().checks.failed.length) return 'failure';
-    if (state().checks.pending.length) return 'running';
-    if (state().checks.passed.length) return 'success';
-    return 'skipped';
-  };
-  const reviewsState = () =>
-    state().approved < (props.page.requiredApprovals ?? 0) ||
-    state().requested.length > 0
-      ? 'pending'
-      : 'success';
 
   return (
     <Show when={props.page.pullRequest.status === 'open'}>
@@ -289,153 +279,109 @@ export function PrMergeBox(props: { page: PrPageReadModel }) {
         </Show>
         <Show when={checks().length}>
           <div class="p-1.5">
-            <Layer offset={1}>
-              <Card.Body class="rounded-md bg-surface">
-                <Switch>
-                  <Match when={allChecksPassed()}>
-                    <button
-                      type="button"
-                      data-press-surface
-                      aria-haspopup="dialog"
-                      class="-mx-2 flex h-8 w-[calc(100%+1rem)] min-w-0 items-center gap-2 rounded-lg px-2 text-left text-sm text-ink-muted not-touch:hover:bg-hover not-touch:active:bg-active focus-visible:bg-hover focus-visible:outline-2 focus-visible:outline-accent touch:h-11"
-                      onClick={(event) =>
-                        setDialog({ open: true, trigger: event.currentTarget })
-                      }
+            <Card variant="filled" offset={2} class="rounded-md border-0">
+              <Card.Body>
+                <Show when={!allChecksPassed()}>
+                  <For each={visibleChecks()}>
+                    {(check) => {
+                      const outcome = () => checkOutcome(check);
+                      const icon = () =>
+                        (
+                          ({
+                            failed: 'failure',
+                            pending: 'running',
+                            passed: 'success',
+                            other: 'skipped',
+                          }) as const
+                        )[outcome()];
+                      const duration = () =>
+                        checkDurationText(check, Date.now());
+                      return (
+                        <div class="flex h-8 min-w-0 items-center gap-2 touch:h-11">
+                          <CheckStateIcon state={icon()} circle size="md" />
+                          <span
+                            class="min-w-0 flex-1 truncate text-sm text-ink-muted"
+                            title={check.name}
+                          >
+                            {check.name}
+                          </span>
+                          <Show when={duration()}>
+                            {(text) => (
+                              <span class="shrink-0 text-xs text-ink-extra-muted tabular-nums">
+                                {text()}
+                              </span>
+                            )}
+                          </Show>
+                          <Show when={check.url}>
+                            {(url) => (
+                              <Button
+                                as="a"
+                                href={url()}
+                                target="_blank"
+                                rel="noreferrer"
+                                size="icon-xs"
+                                variant="ghost"
+                                aria-label={t('prPage.openCheckRun', {
+                                  name: check.name,
+                                })}
+                              >
+                                <ArrowSquareOut class="size-3" />
+                              </Button>
+                            )}
+                          </Show>
+                        </div>
+                      );
+                    }}
+                  </For>
+                </Show>
+                {/* Offset the shared Button's 8px padding and 1px border to align icon/name columns. */}
+                <div class="relative -mx-[9px] h-8 touch:h-11">
+                  <Button
+                    size="md"
+                    variant="ghost"
+                    fullWidth
+                    aria-haspopup="dialog"
+                    class="absolute inset-0 justify-start"
+                    onClick={(event) =>
+                      setDialog({ open: true, trigger: event.currentTarget })
+                    }
+                  >
+                    <Show
+                      when={allChecksPassed()}
+                      fallback={<ListChecks class="size-4 shrink-0" />}
                     >
                       <CheckStateIcon state="success" circle size="md" />
-                      <span class="min-w-0 truncate">
-                        {t('prPage.allChecksPassed')}
-                      </span>
-                    </button>
-                  </Match>
-                  <Match when={!allChecksPassed()}>
-                    <For each={visibleChecks()}>
-                      {(check) => {
-                        const outcome = () => checkOutcome(check);
-                        const icon = () =>
-                          (
-                            ({
-                              failed: 'failure',
-                              pending: 'running',
-                              passed: 'success',
-                              other: 'skipped',
-                            }) as const
-                          )[outcome()];
-                        const duration = () =>
-                          checkDurationText(check, Date.now());
-                        return (
-                          <div class="flex h-8 min-w-0 items-center gap-2 touch:h-11">
-                            <CheckStateIcon state={icon()} circle size="md" />
-                            <span
-                              class="min-w-0 flex-1 truncate text-sm text-ink-muted"
-                              title={check.name}
-                            >
-                              {check.name}
-                            </span>
-                            <Show when={duration()}>
-                              {(text) => (
-                                <span class="shrink-0 text-xs text-ink-extra-muted tabular-nums">
-                                  {text()}
-                                </span>
-                              )}
-                            </Show>
-                            <Show when={check.url}>
-                              {(url) => (
-                                <Button
-                                  as="a"
-                                  href={url()}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  size="icon-xs"
-                                  variant="ghost"
-                                  aria-label={t('prPage.openCheckRun', {
-                                    name: check.name,
-                                  })}
-                                >
-                                  <ArrowSquareOut class="size-3" />
-                                </Button>
-                              )}
-                            </Show>
-                          </div>
-                        );
-                      }}
-                    </For>
-                    {/* Align Button's padded label with the check names, excluding its border. */}
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      class="ml-4 -translate-x-px"
-                      onClick={(event) =>
-                        setDialog({ open: true, trigger: event.currentTarget })
-                      }
-                    >
-                      {t('prPage.viewAllChecks')}
-                    </Button>
-                  </Match>
-                </Switch>
+                    </Show>
+                    <span class="min-w-0 truncate">
+                      {allChecksPassed()
+                        ? t('prPage.allChecksPassed')
+                        : t('prPage.viewAllChecks')}
+                    </span>
+                  </Button>
+                </div>
               </Card.Body>
-            </Layer>
+            </Card>
           </div>
         </Show>
-        <Card.Footer class="border-0">
-          <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-            <Show
-              when={
-                state().requester || props.page.requiredApprovals !== undefined
-              }
-            >
-              <Badge variant="secondary" size="sm">
-                <Show
-                  when={state().requester}
-                  fallback={
-                    <Show
-                      when={reviewsState() === 'pending'}
-                      fallback={
-                        <CheckStateIcon state="success" circle size="xs" />
-                      }
-                    >
-                      <CheckStateIcon state="pending" size="xs" />
-                    </Show>
-                  }
-                >
-                  <CheckStateIcon state="failure" circle size="xs" />
-                </Show>
-                {state().requester
-                  ? t('prPage.changesRequested')
-                  : t('prPage.reviewsProgress', {
-                      count: state().approved,
-                      total: props.page.requiredApprovals ?? 0,
-                    })}
-              </Badge>
-            </Show>
-            <Show when={checks().length}>
-              <Badge variant="secondary" size="sm">
-                <CheckStateIcon state={checksState()} circle size="xs" />
-                {t('prPage.checkProgress', {
-                  count: state().checks.passed.length,
-                  total: checks().length,
-                })}
-              </Badge>
-            </Show>
-            <Show
-              when={
-                props.page.mergeState === 'mergeable' ||
-                props.page.mergeState === 'conflicting'
-              }
-            >
-              <Badge variant="secondary" size="sm">
-                <Show
-                  when={props.page.mergeState === 'conflicting'}
-                  fallback={<CheckStateIcon state="success" circle size="xs" />}
-                >
-                  <WarningCircle class="size-3 text-failure-ink" />
-                </Show>
-                {props.page.mergeState === 'conflicting'
-                  ? t('prPage.conflictsShort')
-                  : t('prPage.noConflictsShort')}
-              </Badge>
-            </Show>
-          </div>
+        <Card.Footer class="justify-end border-0">
+          <Show when={actions.mergeWhenReady.available()}>
+            <ToggleSwitch
+              size="sm"
+              label={t('prPage.mergeWhenReady')}
+              checked={props.page.mergeWhenReady ?? false}
+              disabled={actions.pending()}
+              onChange={(enabled) => {
+                if (actions.pending() || !actions.mergeWhenReady.available())
+                  return;
+                fireAndForget(
+                  flow.task('pr.merge-when-ready', async () => {
+                    await actions.mergeWhenReady.run?.(enabled);
+                  }),
+                  'pr-merge-when-ready'
+                );
+              }}
+            />
+          </Show>
           <PrMergeButton page={props.page} />
         </Card.Footer>
       </Card>

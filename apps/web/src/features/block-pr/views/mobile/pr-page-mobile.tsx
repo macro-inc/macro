@@ -3,8 +3,9 @@ import { useChanges } from '@app/features/changes/changes';
 import { t } from '@app/lib/i18n';
 import { FloatRegion } from '@components/app/mobile/float-regions/FloatRegion';
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
-import { SheetGroup } from '@components/app/mobile/SheetGroup';
 import { MobileHeader } from '@components/app/mobile-header/mobile-header';
+import { useSplitHeaderScope } from '@components/app/SplitHeaderScope';
+import { isMobile } from '@core/mobile/isMobile';
 import Chat from '@icon/system/regular/chat.svg';
 import Info from '@icon/system/regular/info.svg';
 import { Button, CountBadge, cn } from '@ui';
@@ -14,16 +15,9 @@ import { PrStatusIcon } from '../../component/PrStatus';
 import { usePrPage } from '../../context/pr-page-context';
 import { PrChecksDialog } from '../../pr-checks-dialog';
 import { prLifecycleStatus } from '../../primitives/pr-page-state';
-import { PrBranchCopyPill, PrBranchNames } from '../shared/pr-branch';
+import { PrBranchCopyPill } from '../shared/pr-branch';
 import { PrChangesView } from '../shared/pr-changes';
-import {
-  PrChecksList,
-  PrDetailsSection,
-  PrFileList,
-  PrLabelList,
-  PrLinkedWorkList,
-  PrStackList,
-} from '../shared/pr-details';
+import { PrFileList } from '../shared/pr-details';
 import {
   PrBranchPill,
   PrMetadataPills,
@@ -35,23 +29,23 @@ import { PrMergeBox } from '../shared/pr-merge-box';
 import { PrPageContent } from '../shared/pr-page-content';
 import type { PrPageViewProps } from '../shared/pr-page-view-props';
 import { PrCommentForm, PrReviewForm } from '../shared/pr-review';
-import { PrReviewerSection } from '../shared/pr-reviewers';
 import { PrTabs } from '../shared/pr-tabs';
 import { PrDescription, PrTimeline } from '../shared/pr-timeline';
+import { PrBranchSheetContent } from './pr-branch-sheet-content';
+import { PrDetailsDrawer } from './pr-details-drawer';
 
 type PhoneSheet = 'details' | 'review' | 'branch' | 'files';
 type PrPhoneState = {
   sheet?: PhoneSheet;
-  checksOpen: boolean;
   checksDialog: boolean;
   checksTrigger?: HTMLButtonElement;
 };
 
 export function PrPageMobile(props: PrPageViewProps) {
   const { page, actions, status, retry } = usePrPage();
+  const headerScope = useSplitHeaderScope();
   const { layout, review, model } = useChanges();
   const [state, setState] = createStore<PrPhoneState>({
-    checksOpen: true,
     checksDialog: false,
   });
   const [scroller, setScroller] = createSignal<HTMLDivElement>();
@@ -71,10 +65,10 @@ export function PrPageMobile(props: PrPageViewProps) {
     model.files().filter((file) => page()?.viewedFiles?.includes(file.path))
       .length;
   return (
-    <div class="relative flex size-full min-h-0 min-w-0 flex-col overflow-hidden pt-(--mobile-content-inset-top) @container/pr-page">
+    <div class="relative flex size-full min-h-0 min-w-0 flex-col overflow-hidden bg-panel pt-(--mobile-content-inset-top) @container/pr-page">
       <MobileHeader
         trailing={
-          <MobileHeader.Island>
+          <MobileHeader.Island class="size-10 justify-center !px-0">
             <Button
               size="icon-sm"
               variant="ghost"
@@ -86,6 +80,9 @@ export function PrPageMobile(props: PrPageViewProps) {
           </MobileHeader.Island>
         }
       >
+        <Show when={isMobile() && (props.hosted || headerScope)}>
+          <MobileHeader.Back onBack={props.onBack} />
+        </Show>
         <MobileHeader.Title
           label={name()}
           icon={
@@ -94,110 +91,114 @@ export function PrPageMobile(props: PrPageViewProps) {
         />
         {props.fileMenu}
       </MobileHeader>
-      <PrPageContent
-        tab={layout.changesVisible() ? 'changes' : 'overview'}
-        scrollerRef={setScroller}
-        page={page()}
-        header={
-          <div class="flex flex-col gap-4 px-3 pt-6 pb-3">
-            <Show
-              when={page()}
-              fallback={
-                <ListSkeleton.Root label={t('prPage.loading')}>
-                  <ListSkeleton.Bar class="h-6 w-4/5" />
-                </ListSkeleton.Root>
-              }
-            >
-              {(current) => (
-                <>
-                  <PrTitleRow page={current()} onChecks={openChecks} />
-                  <div class="pl-7">
-                    <PrMetadataPills
-                      page={current()}
-                      onTask={props.onTask}
-                      branch={
-                        <Switch>
-                          <Match when={current().baseIsDefault}>
-                            <PrBranchCopyPill page={current()} />
-                          </Match>
-                          <Match when={!current().baseIsDefault}>
-                            <PrBranchPill
-                              page={current()}
-                              onClick={() => setState('sheet', 'branch')}
-                            />
-                          </Match>
-                        </Switch>
-                      }
-                      stack={
-                        <PrStackPill page={current()} onClick={openDetails} />
-                      }
-                    />
-                  </div>
-                </>
-              )}
-            </Show>
-          </div>
-        }
-        tabs={(scrolled) => (
-          <div class={cn('relative px-3 pt-3 pb-2', scrolled() && 'bg-panel')}>
-            <Show when={scrolled()}>
-              <PrStatusFade page={page()} strip />
-            </Show>
-            <div class="relative">
-              <PrTabs size="lg" fullWidth />
-            </div>
-          </div>
-        )}
-      >
-        <div classList={{ hidden: !layout.changesVisible() }}>
-          <PrChangesView
-            scroller={scroller()}
-            contentClass="pb-[calc(var(--mobile-content-inset-bottom,0px)+6rem)]"
-          />
-        </div>
-        <div
-          class="px-3 pb-[calc(var(--mobile-content-inset-bottom,0px)+6rem)]"
-          classList={{ hidden: layout.changesVisible() }}
-        >
-          <Switch>
-            <Match when={page()}>
-              {(current) => (
-                <>
-                  <PrDescription page={current()} />
-                  <PrTimeline page={current()} onFile={openFile} />
-                  <PrCommentForm />
-                  <PrMergeBox page={current()} />
-                </>
-              )}
-            </Match>
-            <Match when={status?.() === 'error'}>
-              <div class="flex flex-col items-start gap-3 py-8 text-sm text-ink-muted">
-                <span>{t('prPage.loadError')}</span>
-                <Button size="sm" variant="secondary" onClick={retry}>
-                  {t('prPage.retry')}
-                </Button>
-              </div>
-            </Match>
-            <Match when={true}>
-              <ListSkeleton.Root
-                label={t('prPage.loading')}
-                class="flex flex-col gap-4 py-8"
+      <div class="flex min-h-0 flex-1 flex-col [--mobile-content-inset-top:0px]">
+        <PrPageContent
+          tab={layout.changesVisible() ? 'changes' : 'overview'}
+          scrollerRef={setScroller}
+          page={page()}
+          header={
+            <div class="flex flex-col gap-4 px-3 pt-6 pb-3">
+              <Show
+                when={page()}
+                fallback={
+                  <ListSkeleton.Root label={t('prPage.loading')}>
+                    <ListSkeleton.Bar class="h-6 w-4/5" />
+                  </ListSkeleton.Root>
+                }
               >
-                <ListSkeleton.Bar class="w-full" />
-                <ListSkeleton.Bar class="w-4/5" />
-                <ListSkeleton.Bar class="w-3/4" />
-              </ListSkeleton.Root>
-            </Match>
-          </Switch>
-        </div>
-      </PrPageContent>
-      <Show
-        when={
-          actions.submitReview.available() ||
-          (layout.changesVisible() && page()?.viewedFiles)
-        }
-      >
-        <FloatRegion region="accessory">
+                {(current) => (
+                  <>
+                    <PrTitleRow page={current()} onChecks={openChecks} />
+                    <div class="min-w-0">
+                      <PrMetadataPills
+                        page={current()}
+                        onTask={props.onTask}
+                        branch={
+                          <Switch>
+                            <Match when={current().baseIsDefault}>
+                              <PrBranchCopyPill page={current()} />
+                            </Match>
+                            <Match when={!current().baseIsDefault}>
+                              <PrBranchPill
+                                page={current()}
+                                onClick={() => setState('sheet', 'branch')}
+                              />
+                            </Match>
+                          </Switch>
+                        }
+                        stack={
+                          <PrStackPill page={current()} onClick={openDetails} />
+                        }
+                      />
+                    </div>
+                  </>
+                )}
+              </Show>
+            </div>
+          }
+          tabs={(scrolled) => (
+            <div
+              class={cn('relative px-3 pt-3 pb-2', scrolled() && 'bg-panel')}
+            >
+              <Show when={scrolled()}>
+                <PrStatusFade page={page()} strip />
+              </Show>
+              <div class="relative">
+                <PrTabs size="lg" fullWidth />
+              </div>
+            </div>
+          )}
+        >
+          <div class="px-3" classList={{ hidden: !layout.changesVisible() }}>
+            <PrChangesView
+              scroller={scroller()}
+              contentClass="pb-[calc(var(--mobile-content-inset-bottom,0px)+6rem)]"
+            />
+          </div>
+          <div
+            class="px-3 pb-[calc(var(--mobile-content-inset-bottom,0px)+6rem)]"
+            classList={{ hidden: layout.changesVisible() }}
+          >
+            <Switch>
+              <Match when={page()}>
+                {(current) => (
+                  <>
+                    <PrDescription page={current()} />
+                    <PrTimeline page={current()} onFile={openFile} />
+                    <PrCommentForm />
+                    <PrMergeBox page={current()} />
+                  </>
+                )}
+              </Match>
+              <Match when={status?.() === 'error'}>
+                <div class="flex flex-col items-start gap-3 py-8 text-sm text-ink-muted">
+                  <span>{t('prPage.loadError')}</span>
+                  <Button size="sm" variant="secondary" onClick={retry}>
+                    {t('prPage.retry')}
+                  </Button>
+                </div>
+              </Match>
+              <Match when={true}>
+                <ListSkeleton.Root
+                  label={t('prPage.loading')}
+                  class="flex flex-col gap-4 py-8"
+                >
+                  <ListSkeleton.Bar class="w-full" />
+                  <ListSkeleton.Bar class="w-4/5" />
+                  <ListSkeleton.Bar class="w-3/4" />
+                </ListSkeleton.Root>
+              </Match>
+            </Switch>
+          </div>
+        </PrPageContent>
+      </div>
+      <FloatRegion region="accessory">
+        <Show
+          when={
+            actions.submitReview.available() ||
+            (layout.changesVisible() && page()?.viewedFiles)
+          }
+        >
           <div class="flex justify-end px-(--mobile-chrome-gutter)">
             <div class="island pointer-events-auto flex items-center gap-1 rounded-full p-1">
               <Show when={layout.changesVisible() && page()?.viewedFiles}>
@@ -227,89 +228,16 @@ export function PrPageMobile(props: PrPageViewProps) {
               </Show>
             </div>
           </div>
-        </FloatRegion>
-      </Show>
-      <MobileDrawer
+        </Show>
+      </FloatRegion>
+      <PrDetailsDrawer
         open={state.sheet === 'details'}
         onOpenChange={(open) => closeSheet('details', open)}
-      >
-        <MobileDrawer.Portal>
-          <MobileDrawer.Overlay />
-          <MobileDrawer.Content maxHeight={85} aria-label={t('prPage.details')}>
-            <MobileDrawer.Handle />
-            <MobileDrawer.ScrollBody class="flex flex-col gap-3 px-3 [--sidebar-item-inset:0px]">
-              <Show when={page()}>
-                {(current) => (
-                  <>
-                    <Show when={current().stack}>
-                      <SheetGroup>
-                        <div class="px-3">
-                          <PrDetailsSection title={t('prPage.stack')}>
-                            <PrStackList page={current()} density="touch" />
-                          </PrDetailsSection>
-                        </div>
-                      </SheetGroup>
-                    </Show>
-                    <Show
-                      when={current().reviewers || current().requestedReviewers}
-                    >
-                      <SheetGroup>
-                        <div class="px-3">
-                          <PrReviewerSection page={current()} density="touch" />
-                        </div>
-                      </SheetGroup>
-                    </Show>
-                    <SheetGroup>
-                      <div class="px-3">
-                        <PrDetailsSection
-                          title={t('prPage.checks')}
-                          open={state.checksOpen}
-                          onOpenChange={(open) => setState('checksOpen', open)}
-                        >
-                          <PrChecksList page={current()} density="touch" />
-                        </PrDetailsSection>
-                      </div>
-                    </SheetGroup>
-                    <Show when={current().pullRequest.labels?.length}>
-                      <SheetGroup>
-                        <div class="px-3">
-                          <PrDetailsSection title={t('prPage.labels')}>
-                            <PrLabelList page={current()} />
-                          </PrDetailsSection>
-                        </div>
-                      </SheetGroup>
-                    </Show>
-                    <Show when={current().links?.tasks.length}>
-                      <SheetGroup>
-                        <div class="px-3">
-                          <PrDetailsSection title={t('prPage.linkedWork')}>
-                            <PrLinkedWorkList
-                              page={current()}
-                              density="touch"
-                              onTask={props.onTask}
-                            />
-                          </PrDetailsSection>
-                        </div>
-                      </SheetGroup>
-                    </Show>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={props.shareEnabled === false}
-                      onClick={() => {
-                        setState('sheet', undefined);
-                        props.share();
-                      }}
-                    >
-                      {t('prPage.share')}
-                    </Button>
-                  </>
-                )}
-              </Show>
-            </MobileDrawer.ScrollBody>
-          </MobileDrawer.Content>
-        </MobileDrawer.Portal>
-      </MobileDrawer>
+        page={page()}
+        share={props.share}
+        shareEnabled={props.shareEnabled}
+        onTask={props.onTask}
+      />
       <MobileDrawer
         open={state.sheet === 'review'}
         onOpenChange={(open) => closeSheet('review', open)}
@@ -331,12 +259,9 @@ export function PrPageMobile(props: PrPageViewProps) {
         <MobileDrawer.Portal>
           <MobileDrawer.Overlay />
           <MobileDrawer.Content aria-label={t('prPage.branch')}>
-            <MobileDrawer.Handle />
-            <MobileDrawer.ScrollBody>
-              <Show when={page()}>
-                {(current) => <PrBranchNames page={current()} />}
-              </Show>
-            </MobileDrawer.ScrollBody>
+            <Show when={page()}>
+              {(current) => <PrBranchSheetContent page={current()} />}
+            </Show>
           </MobileDrawer.Content>
         </MobileDrawer.Portal>
       </MobileDrawer>

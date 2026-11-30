@@ -10,7 +10,7 @@ import { For, Match, Switch } from 'solid-js';
 import type { PrPageReadModel } from '../../context/pr-page-read-model';
 import { PrBranchPill } from './pr-header';
 
-function usePrBranchCopy() {
+export function usePrBranchCopy() {
   const { context } = useChanges();
   const flow = useFlow();
   return async (name: string) => {

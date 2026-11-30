@@ -26,6 +26,7 @@ import {
   type PrPageTimelineItem,
   prPageTimelineFeed,
 } from '../../primitives/pr-page-timeline';
+import { isGithubBotLogin } from '../../util/githubMarkdown';
 import { PrExpandableBody } from './pr-expandable-body';
 import { PrGithubAvatar, PrOpenedDate } from './pr-header';
 
@@ -133,11 +134,13 @@ export function PrTimelineComment(props: {
   return (
     <article class="flex min-w-0 items-start gap-3 py-3">
       <Show when={props.comment.authorLogin}>
-        {(login) => <PrGithubAvatar login={login()} />}
+        {(login) => <PrGithubAvatar login={login()} class="touch:size-8" />}
       </Show>
       <div class="flex min-w-0 flex-1 flex-col gap-2">
         <div class="flex min-w-0 flex-wrap items-center gap-2 text-xs text-ink-muted">
-          <span class="font-medium text-ink">{props.comment.authorLogin}</span>
+          <span class="font-medium text-ink touch:text-sm">
+            {props.comment.authorLogin}
+          </span>
           <Switch>
             <Match when={props.pending}>
               <span class="text-accent">{t('prPage.pendingReview')}</span>
@@ -289,8 +292,8 @@ export function PrDescription(props: { page: PrPageReadModel }) {
         <Show when={props.page.pullRequest.authorLogin}>
           {(login) => (
             <div class="flex items-center gap-2 text-xs text-ink-muted">
-              <PrGithubAvatar login={login()} />
-              <span class="font-medium text-ink">{login()}</span>
+              <PrGithubAvatar login={login()} class="touch:size-8" />
+              <span class="font-medium text-ink touch:text-sm">{login()}</span>
               <PrOpenedDate value={props.page.githubCreatedAt} opened />
             </div>
           )}
@@ -320,9 +323,16 @@ export function PrTimeline(props: {
   const [open, setOpen] = createSignal(true);
   const comments = createMemo(() => props.page.comments);
   const pushes = createMemo(() => props.page.pushes);
+  const unfiltered = createMemo(() => prPageTimelineFeed(comments(), pushes()));
   const entries = createMemo(() =>
-    prPageTimelineFeed(comments(), pushes(), hideBots())
+    hideBots() ? prPageTimelineFeed(comments(), pushes(), true) : unfiltered()
   );
+  const hiddenBotCount = () =>
+    unfiltered()
+      .flatMap((entry) =>
+        entry.kind === 'comment' ? [entry.comment, ...entry.replies] : []
+      )
+      .filter((comment) => isGithubBotLogin(comment.authorLogin)).length;
   return (
     <section class="flex min-w-0 flex-col gap-2 py-5">
       <div class="flex items-center justify-between gap-3 py-1">
@@ -348,11 +358,34 @@ export function PrTimeline(props: {
       </div>
       <CollapseTransition open={open()}>
         <div class="flex min-w-0 flex-col gap-2">
-          <Key each={entries()} by="key">
-            {(entry) => (
-              <PrTimelineItemView item={entry()} onFile={props.onFile} />
-            )}
-          </Key>
+          <Show
+            when={entries().length > 0}
+            fallback={
+              <div class="flex min-w-0 items-center gap-2 text-sm text-ink-muted">
+                <Show
+                  when={hideBots() && hiddenBotCount() > 0}
+                  fallback={<span>{t('prPage.noCommentsYet')}</span>}
+                >
+                  <span>
+                    {t('prPage.botCommentsHidden', { count: hiddenBotCount() })}
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setHideBots(false)}
+                  >
+                    {t('prPage.show')}
+                  </Button>
+                </Show>
+              </div>
+            }
+          >
+            <Key each={entries()} by="key">
+              {(entry) => (
+                <PrTimelineItemView item={entry()} onFile={props.onFile} />
+              )}
+            </Key>
+          </Show>
         </div>
       </CollapseTransition>
     </section>
