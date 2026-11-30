@@ -507,6 +507,17 @@ describe('C1 grouped checks', () => {
         const dialog = document.querySelector('[role="dialog"]');
         if (!(dialog instanceof HTMLElement))
           throw new Error('Missing checks overlay');
+        const frameClass = dialog.className;
+        const header = dialog.firstElementChild;
+        const list = dialog.querySelector('.overflow-y-auto');
+        if (!touch) {
+          expect(
+            dialog.classList.contains('h-[min(45rem,calc(100dvh-10rem))]')
+          ).toBe(true);
+          expect(list?.classList.contains('flex')).toBe(true);
+          expect(list?.classList.contains('flex-col')).toBe(true);
+          expect(list?.classList.contains('overflow-y-auto')).toBe(true);
+        }
         if (touch) {
           expect(dialog.style.getPropertyValue('--drawer-h')).toBe('100dvh');
           expect(dialog.style.getPropertyValue('--drawer-max-h')).toBe(
@@ -537,6 +548,9 @@ describe('C1 grouped checks', () => {
           if (!(input instanceof HTMLInputElement))
             throw new Error('Missing filter');
           input.click();
+          expect(dialog.className).toBe(frameClass);
+          expect(dialog.firstElementChild).toBe(header);
+          expect(dialog.querySelector('.overflow-y-auto')).toBe(list);
         };
         expect(
           [...dialog.querySelectorAll('[data-check-group]')].map((group) =>

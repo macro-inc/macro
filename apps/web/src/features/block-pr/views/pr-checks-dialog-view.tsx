@@ -16,7 +16,7 @@ export function PrChecksDialogView(props: PrChecksOverlayProps) {
       position="center"
       layout="flex"
       animate
-      class="w-160 max-h-[min(45rem,calc(100dvh-10rem))] rounded-xl"
+      class="w-160 h-[min(45rem,calc(100dvh-10rem))] rounded-xl"
     >
       <div class="shrink-0">
         <div class="flex h-14 items-center justify-between gap-3 pl-5 pr-3">
@@ -36,7 +36,7 @@ export function PrChecksDialogView(props: PrChecksOverlayProps) {
           <PrChecksTabs {...props} />
         </div>
       </div>
-      <div class="min-h-0 flex-auto overflow-y-auto px-3 pt-2 pb-4">
+      <div class="flex min-h-0 flex-auto flex-col overflow-y-auto px-3 pt-2 pb-4">
         <PrChecksGroups {...props} />
       </div>
     </Dialog>
