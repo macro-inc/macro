@@ -19,7 +19,9 @@ let
   compared =
     let
       week = "Replay on dev's logs, 2026-11-23 08:00 to 11-30 06:00 UTC: fired in neither (Datadog has no event for it in its last 15 days).";
-      none = service: datadog: "None yet: prod's ${service} logs aren't in Loki. Datadog ${datadog} in its last 15 days.";
+      none =
+        service: datadog:
+        "None yet: prod's ${service} logs aren't in Loki. Datadog ${datadog} in its last 15 days.";
     in
     {
       prod = {
@@ -37,7 +39,8 @@ let
     };
   # The consumer's health records. Datadog searches every service; only
   # cloud-storage-service runs the consumer (in Datadog's last week too).
-  consumer = environment: ''{service_name="cloud-storage-service", deployment_environment="${environment}"}'';
+  consumer =
+    environment: ''{service_name="cloud-storage-service", deployment_environment="${environment}"}'';
   health = environment: ''${consumer environment} | telemetry_event="notification_consumer_health"'';
   arrives =
     environment:
@@ -64,9 +67,14 @@ let
         inputs = [
           {
             id = "backlog";
-            # The mean over every healthy record of each instance, as
-            # Datadog's `rollup("avg")`.
-            query = q.loki ''sum by (consumer_instance) (sum_over_time(${healthy} | unwrap max_offset_backlog [5m])) / sum by (consumer_instance) (count_over_time(${healthy} [5m]))'';
+            # The mean over each instance's healthy records with a numeric
+            # backlog, as Datadog's `rollup("avg", "@max_offset_backlog")`
+            # averages the records that have the measure.
+            query =
+              let
+                measured = ''${healthy} | max_offset_backlog=~"[-+]?[0-9]+(\\.[0-9]+)?([eE][-+]?[0-9]+)?"'';
+              in
+              q.loki ''sum by (consumer_instance) (sum_over_time(${measured} | unwrap max_offset_backlog | __error__="" [5m])) / sum by (consumer_instance) (count_over_time(${measured} [5m]))'';
           }
         ];
         window = 300;
@@ -101,14 +109,15 @@ let
             id = "records";
             # No records is 0, as in Datadog, but only while
             # cloud-storage-service's logs reach Loki at all.
-            query = q.loki ''(sum(count_over_time(${health environment} [5m])) or vector(0)) and on() (sum(count_over_time(${consumer environment} [5m])) > 0)'';
+            query = q.loki "(sum(count_over_time(${health environment} [5m])) or vector(0)) and on() (sum(count_over_time(${consumer environment} [5m])) > 0)";
           }
         ];
         window = 300;
         comparator = "<";
         critical = 1;
         translation = "Datadog's log query in Loki, where no record counts as 0 as it does in Datadog, but only while cloud-storage-service's ${environment} logs reach Loki; without them the rule has no data instead of firing.${
-          lib.optionalString (environment == "prod") " Datadog's monitor has been in Alert throughout: prod's cloud-storage-service logs no consumer health records (none in Datadog's last week), so once its prod logs reach Loki this rule fires too, as Datadog's does."
+          lib.optionalString (environment == "prod")
+            " Datadog's monitor has been in Alert throughout: prod's cloud-storage-service logs no consumer health records (none in Datadog's last week), so once its prod logs reach Loki this rule fires too, as Datadog's does."
         }";
       }
       {
@@ -119,7 +128,9 @@ let
         inputs = [
           {
             id = "lines";
-            query = q.loki ''sum(count_over_time({service_name="notification-service", deployment_environment="${environment}"} |~ "(?i)\\bfailed to publish notification delete realtime update\\b" [5m]))'';
+            query = q.loki ''sum(count_over_time({service_name="notification-service", deployment_environment="${environment}"} |~ "${
+              q.words [ "failed to publish notification delete realtime update" ]
+            }" [5m]))'';
           }
         ];
         window = 300;

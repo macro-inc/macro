@@ -16,7 +16,9 @@
           id = "failures";
           # Datadog's `-@error:*disabled?or?no?longer?exists*`: `?` is any
           # one character, and the match is case-sensitive.
-          query = q.loki ''sum(count_over_time({service_name="cloud-storage-service", deployment_environment="prod"} |~ "(?i)\\bvoip push: SNS delivery failed\\b" | error!~"(?s).*disabled.or.no.longer.exists.*" [1h]))'';
+          query = q.loki ''sum(count_over_time({service_name="cloud-storage-service", deployment_environment="prod"} |~ "${
+            q.words [ "voip push: SNS delivery failed" ]
+          }" | error!~"(?s).*disabled.or.no.longer.exists.*" [1h]))'';
         }
       ];
       window = 3600;

@@ -3,11 +3,16 @@
 let
   # The service's structured events: Datadog's `@<field>` is the record's
   # field of the same name in Loki (structured metadata).
-  events = environment: event: ''{service_name="whatsapp-session-service", deployment_environment="${environment}"} | telemetry_event="${event}"'';
-  # Datadog's `rollup("<how>", "@<field>")` over every record in `range`.
+  events =
+    environment: event:
+    ''{service_name="whatsapp-session-service", deployment_environment="${environment}"} | telemetry_event="${event}"'';
+  # Datadog's `rollup("<how>", "@<field>")` over the records in `range` that
+  # have the field as a number; a record without it, or with a value that
+  # isn't one, is left out (`__error__`), as Datadog leaves it out of the
+  # measure, instead of failing the evaluation.
   field =
     how: environment: event: name: range:
-    q.loki ''${how}(${how}_over_time(${events environment event} | unwrap ${name} [${range}]))'';
+    q.loki ''${how}(${how}_over_time(${events environment event} | unwrap ${name} | __error__="" [${range}]))'';
   ids = {
     prod = {
       unowned = 23404559;
@@ -76,7 +81,7 @@ let
         inputs = [
           {
             id = "reconnects";
-            query = q.loki ''sum by (account_id) (count_over_time(${events environment "whatsapp_session_reconnect"} [15m]))'';
+            query = q.loki "sum by (account_id) (count_over_time(${events environment "whatsapp_session_reconnect"} [15m]))";
           }
         ];
         window = 900;
@@ -108,7 +113,9 @@ let
         inputs = [
           {
             id = "seconds";
-            query = field "max" environment "whatsapp_session_health" "oldest_unprocessed_inbound_seconds" "10m";
+            query =
+              field "max" environment "whatsapp_session_health" "oldest_unprocessed_inbound_seconds"
+                "10m";
           }
         ];
         window = 600;

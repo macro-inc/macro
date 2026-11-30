@@ -46,6 +46,20 @@ let
       };
       text = "Loki: `${expr}`";
     };
+    # Datadog's quoted phrases (`"<phrase>"`, any of them) as the body of a
+    # LogQL line filter regex: case-insensitive whole words in sequence, with
+    # any run of separators between them, as Datadog's tokenized phrase
+    # match finds them.
+    words =
+      phrases:
+      let
+        phrase =
+          text:
+          builtins.concatStringsSep "[^a-z0-9_]+" (
+            builtins.filter (word: builtins.isString word && word != "") (builtins.split "[^A-Za-z0-9_]+" text)
+          );
+      in
+      ''(?i)\\b(${builtins.concatStringsSep "|" (map phrase phrases)})\\b'';
     prometheus = expr: {
       datasourceUid = "prometheus";
       model = {

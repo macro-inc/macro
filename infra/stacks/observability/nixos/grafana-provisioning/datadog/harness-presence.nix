@@ -5,7 +5,9 @@ let
     monitor = "harness-presence-disagreement-${environment}";
     datadogId = null;
     inherit route environment;
-    name = "[${if environment == "prod" then "PROD" else "DEV"}] Harness presence: {{harness.name}} online but reported offline";
+    name = "[${
+      if environment == "prod" then "PROD" else "DEV"
+    }] Harness presence: {{harness.name}} online but reported offline";
     service = "cloud-storage-service";
     inputs = [
       {

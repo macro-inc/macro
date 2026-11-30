@@ -3,11 +3,11 @@
 let
   # Datadog's `service:<service> status:error "<phrase>" env:<environment>`,
   # counted per `@<by>` over `range`: Loki's `detected_level` is Datadog's
-  # status (the record's level), and a phrase matches the message, in any
-  # case, as whole words.
+  # status (the record's level), and a phrase matches the message as Datadog
+  # matches it (`q.words`).
   errors =
     environment: service: phrase: by: range:
-    q.loki ''sum by (${by}) (count_over_time({service_name="${service}", deployment_environment="${environment}"} |~ "(?i)\\b${phrase}\\b" | detected_level="error" [${range}]))'';
+    q.loki ''sum by (${by}) (count_over_time({service_name="${service}", deployment_environment="${environment}"} |~ "${q.words [ phrase ]}" | detected_level="error" [${range}]))'';
   translations = {
     prod = "Datadog's log query in Loki. Prod logs reach Loki as each service's prod sending is turned on; until then this rule has no data.";
     dev = "Datadog's log query in Loki, on dev's logs.";

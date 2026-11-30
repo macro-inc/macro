@@ -1,8 +1,8 @@
 # infra/stacks/monitoring/monitors/stripe-inbox.ts
 { q, ... }:
 let
-  # Datadog's `"<phrase>"` terms as one case-insensitive regex of whole words,
-  # counted per `by`.
+  # Datadog's `"<phrase>"` terms as one line filter (`q.words`), counted per
+  # `by`.
   lines =
     {
       environment,
@@ -11,7 +11,7 @@ let
       by,
       range,
     }:
-    q.loki ''sum by (${by}) (count_over_time({service_name="authentication-service", deployment_environment="${environment}"} |~ "(?i)\\b(${builtins.concatStringsSep "|" phrases})\\b"${
+    q.loki ''sum by (${by}) (count_over_time({service_name="authentication-service", deployment_environment="${environment}"} |~ "${q.words phrases}"${
       if errorsOnly then ''| detected_level="error"'' else ""
     } [${range}]))'';
   translation = "Datadog's log query in Loki, per `consumer`. Validated on dev's logs, where the same query finds `personal_plan` dead cursors and `computers` backlog lines. Prod logs reach Loki when authentication-service's prod sending is turned on; until then this rule has no data.";
@@ -20,7 +20,9 @@ let
     monitor = "stripe-inbox-dead-letter-${environment}";
     datadogId = null;
     inherit route environment;
-    name = "[${if environment == "prod" then "PROD" else "DEV"}] Stripe inbox: {{consumer.name}} dead-lettered an event";
+    name = "[${
+      if environment == "prod" then "PROD" else "DEV"
+    }] Stripe inbox: {{consumer.name}} dead-lettered an event";
     service = "authentication-service";
     inputs = [
       {
@@ -46,7 +48,9 @@ let
     monitor = "stripe-inbox-backlog-${environment}";
     datadogId = null;
     inherit route environment;
-    name = "[${if environment == "prod" then "PROD" else "DEV"}] Stripe inbox: {{consumer.name}} is applying events late";
+    name = "[${
+      if environment == "prod" then "PROD" else "DEV"
+    }] Stripe inbox: {{consumer.name}} is applying events late";
     service = "authentication-service";
     inputs = [
       {

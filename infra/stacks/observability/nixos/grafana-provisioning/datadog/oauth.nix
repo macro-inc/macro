@@ -36,7 +36,9 @@ in
       inputs = [
         {
           id = "failures";
-          query = q.loki ''sum(count_over_time(${connectors} |~ "(?i)\\bfailed to read linked GitHub token\\b" | target=~"connectors.*" [15m]))'';
+          query = q.loki ''sum(count_over_time(${connectors} |~ "${
+            q.words [ "failed to read linked GitHub token" ]
+          }" | target=~"connectors.*" [15m]))'';
         }
       ];
       window = 900;
@@ -53,7 +55,13 @@ in
       inputs = [
         {
           id = "failures";
-          query = q.loki ''sum(count_over_time(${connectors} |~ "(?i)\\b(exchange_code_for_token failed|MCP OAuth provider rejected authorization|Pipedream connect flow failed)\\b" | target=~"connectors.*" | error!~${cancelled} | reason!~${cancelled} [1h]))'';
+          query = q.loki ''sum(count_over_time(${connectors} |~ "${
+            q.words [
+              "exchange_code_for_token failed"
+              "MCP OAuth provider rejected authorization"
+              "Pipedream connect flow failed"
+            ]
+          }" | target=~"connectors.*" | error!~${cancelled} | reason!~${cancelled} [1h]))'';
         }
       ];
       window = 3600;

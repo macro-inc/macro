@@ -14,7 +14,12 @@
       inputs = [
         {
           id = "failures";
-          query = q.loki ''sum(count_over_time({service_name=~"document-cognition-service|cloud-storage-service", deployment_environment="prod"} |~ "(?i)\\b(editing worker returned|editing worker request failed)\\b" [1h]))'';
+          query = q.loki ''sum(count_over_time({service_name=~"document-cognition-service|cloud-storage-service", deployment_environment="prod"} |~ "${
+            q.words [
+              "editing worker returned"
+              "editing worker request failed"
+            ]
+          }" [1h]))'';
         }
       ];
       window = 3600;
