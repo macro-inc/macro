@@ -164,7 +164,9 @@ only, behind `enable-suggestions`.
   page in both themes; the age uses it too): the title stands out, the line
   stays out of the way. The row's hover and focus fill darkens the page below
   4.5:1 for it, so the line rises to `text-ink-subtle` while the row is
-  pointed at or focused. Both stay on one line, cut where the row ends; pointing at a cut line
+  pointed at or focused, as do a done row's time and a dismissed row's
+  title. A line in a tone of its own (`RowLine`'s `tone`: a failure, a
+  note) keeps it. Both stay on one line, cut where the row ends; pointing at a cut line
   shows all of it (`Cut`). A failed action or a rewritten suggestion replaces
   the line with its note, after what the run sends (`SendsFirst`). The rows
   sit flat on the page: no cards, outlines, or local surfaces.
@@ -184,7 +186,7 @@ only, behind `enable-suggestions`.
   rest. Every action closes the dialog first. Opening it takes nothing up.
   The dialog has no Kobalte trigger, so on close (`onCloseAutoFocus`) the
   row's title takes focus, however the row was pressed, before the action
-  runs, unless focus has already moved outside the dialog. Accept and Mark
+  runs, unless focus has already moved out of that dialog. Accept and Mark
   done take the suggestion the dialog or menu showed when the action was
   pressed (`onAccept(suggestion)`, `onMarkDone(suggestion)`), not the row's
   entry after the dialog closed: a feed read in between can bring a newer

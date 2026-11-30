@@ -14,6 +14,7 @@ import {
   Switch,
   useContext,
 } from 'solid-js';
+import { match } from 'ts-pattern';
 import type { SuggestionItemParts } from '../context/suggestions-source';
 import { type FeedEntry, savedRoutineId } from '../core/lists';
 import {
@@ -59,18 +60,29 @@ export type SuggestionRowProps = {
   onOpenAbout(target: SuggestionTarget): void;
 };
 
+/** A line that says how a row stands in its own ink: a failure, or a note. */
+type LineTone = 'failure' | 'muted';
+
 /**
  * A row's second line: smaller and much lighter than its title, on one line.
- * It darkens a step while the row is pointed at or focused, so it keeps 4.5:1
- * on the row's hover fill.
+ * The light ink darkens a step while the row is pointed at or focused, so it
+ * keeps 4.5:1 on the row's hover fill; a line in a tone of its own keeps it.
  */
-function RowLine(props: { class?: string; children: JSX.Element }) {
+function RowLine(props: { tone?: LineTone; children: JSX.Element }) {
   return (
     <Cut>
       <Item.Description
         class={cn(
-          'flex min-w-0 items-center gap-1.5 truncate text-[13px] leading-[18px] text-ink-disabled group-has-focus-visible/suggestion:text-ink-subtle not-touch:group-hover/suggestion:text-ink-subtle',
-          props.class
+          'flex min-w-0 items-center gap-1.5 truncate text-[13px] leading-[18px]',
+          match(props.tone)
+            .with('failure', () => 'text-failure')
+            .with('muted', () => 'text-ink-muted')
+            .with(
+              undefined,
+              () =>
+                'text-ink-disabled group-has-focus-visible/suggestion:text-ink-subtle not-touch:group-hover/suggestion:text-ink-subtle'
+            )
+            .exhaustive()
         )}
       >
         {props.children}
@@ -231,14 +243,14 @@ function StateLine(props: SuggestionRowProps) {
   return (
     <Switch>
       <Match when={props.entry.state === 'dismissed' && props.entry.failed}>
-        <RowLine class="text-failure">
+        <RowLine tone="failure">
           <span role="alert" class="truncate">
             {t('suggestions.undoFailed')}
           </span>
         </RowLine>
       </Match>
       <Match when={props.entry.failed}>
-        <RowLine class="text-failure">
+        <RowLine tone="failure">
           {/* A run that sends keeps saying so: Run stays one press away. */}
           <span role="alert" class="truncate">
             <SendsFirst suggestion={suggestion()}>
@@ -248,7 +260,7 @@ function StateLine(props: SuggestionRowProps) {
         </RowLine>
       </Match>
       <Match when={props.entry.changed}>
-        <RowLine class="text-ink-muted">
+        <RowLine tone="muted">
           <span role="status" class="truncate" data-suggestion-changed>
             <SendsFirst suggestion={suggestion()}>
               {t('suggestions.suggestionChanged')}
@@ -257,7 +269,7 @@ function StateLine(props: SuggestionRowProps) {
         </RowLine>
       </Match>
       <Match when={props.entry.state === 'dismissed'}>
-        <RowLine class="text-ink-disabled">
+        <RowLine>
           <span class="truncate">
             {t(
               suggestion().status === 'running'
@@ -303,7 +315,7 @@ function StateLine(props: SuggestionRowProps) {
         </RowLine>
       </Match>
       <Match when={props.entry.state === 'done'}>
-        <RowLine class="text-ink-disabled">
+        <RowLine>
           <span class="truncate">
             {runReport(suggestion()) ??
               routineSentence(suggestion()) ??
@@ -321,7 +333,7 @@ function StateLine(props: SuggestionRowProps) {
         </RowLine>
       </Match>
       <Match when={props.entry.state === 'failed'}>
-        <RowLine class="text-failure">
+        <RowLine tone="failure">
           <SendsFirst suggestion={suggestion()}>
             {t('suggestions.runFailed')}
           </SendsFirst>
@@ -587,7 +599,7 @@ function StateEnd(props: SuggestionRowProps & { actions(): RowActions }) {
       <Match when={props.entry.state === 'done'}>
         <RowEnd>
           <span
-            class="text-xs leading-4 font-medium whitespace-nowrap text-ink-disabled"
+            class="text-xs leading-4 font-medium whitespace-nowrap text-ink-disabled group-has-focus-visible/suggestion:text-ink-subtle not-touch:group-hover/suggestion:text-ink-subtle"
             data-suggestion-time
           >
             {doneTime(suggestion().stateChangedAt)}
@@ -703,16 +715,17 @@ export function SuggestionRow(props: SuggestionRowProps) {
   };
   // The dialog has no trigger for Kobalte to hand focus back to, so the row's
   // title takes it, before the action runs and moves it on. Focus the person
-  // already moved elsewhere stays where they put it.
+  // already moved out of this dialog (another row, another dialog) stays.
   const runAfterClose = () => {
     const run = afterClose;
     afterClose = undefined;
     const active = document.activeElement;
-    if (
-      !active ||
-      active === document.body ||
-      active.closest('[role="dialog"]')
-    ) {
+    const dialog = document
+      .querySelector(
+        `[data-suggestion-dialog="${CSS.escape(props.entry.suggestion.id)}"]`
+      )
+      ?.closest('[role="dialog"]');
+    if (!active || active === document.body || dialog?.contains(active)) {
       row
         ?.querySelector<HTMLElement>('[data-suggestion-press]')
         ?.focus({ preventScroll: true });
@@ -745,7 +758,8 @@ export function SuggestionRow(props: SuggestionRowProps) {
           'truncate text-ink',
           props.entry.state === 'markedDone' && 'text-ink-muted line-through',
           props.entry.state === 'done' && 'text-ink-muted',
-          props.entry.state === 'dismissed' && 'text-ink-disabled'
+          props.entry.state === 'dismissed' &&
+            'text-ink-disabled group-has-focus-visible/suggestion:text-ink-subtle not-touch:group-hover/suggestion:text-ink-subtle'
         )}
       >
         {props.entry.state === 'routineOn'

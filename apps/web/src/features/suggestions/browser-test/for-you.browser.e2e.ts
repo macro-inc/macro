@@ -787,6 +787,47 @@ test("closing a row's dialog leaves focus the person already moved to another ro
   await expect(other).toBeFocused();
 });
 
+test("closing a row's dialog leaves focus another dialog took", async ({
+  page,
+}) => {
+  await page.goto('/');
+  await openDialog(page, row(page, 'suggestion-review'));
+  // Close, and in the same task another dialog opens and takes focus.
+  await page.evaluate(() => {
+    document
+      .querySelector<HTMLButtonElement>(
+        '[data-suggestion-dialog] button[aria-label="Close"]'
+      )
+      ?.click();
+    const other = document.createElement('div');
+    other.setAttribute('role', 'dialog');
+    other.dataset.otherDialog = '';
+    const button = document.createElement('button');
+    button.textContent = 'Other';
+    other.append(button);
+    document.body.append(other);
+    button.focus();
+  });
+  await expect(page.locator('[data-suggestion-dialog]')).toHaveCount(0);
+  await expect(page.locator('[data-other-dialog] button')).toBeFocused();
+});
+
+test('pointing at a row keeps a failure line in its own colour', async ({
+  page,
+}) => {
+  await page.goto('/?scenario=accept-refused');
+  const failed = row(page, 'suggestion-background');
+  await inDialog(page, failed, 'Run');
+  const line = failed.getByRole('alert');
+  await expect(line).toContainText('That didn’t work.');
+  const color = () =>
+    line.evaluate((element) => getComputedStyle(element).color);
+  const atRest = await color();
+  await failed.hover();
+  await expect(failed.locator('[data-suggestion-menu]')).toBeVisible();
+  expect(await color()).toBe(atRest);
+});
+
 test("closing a row's dialog hands focus to its title, however the row was pressed", async ({
   page,
 }) => {
