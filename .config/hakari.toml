@@ -6,12 +6,7 @@ hakari-package = "workspace-hack"
 # Format version for hakari's output. Version 4 requires cargo-hakari 0.9.22 or above.
 dep-format-version = "4"
 
-# Setting workspace.resolver = "2" or higher in the root Cargo.toml is HIGHLY recommended.
-# Hakari works much better with the v2 resolver. (The v2 and v3 resolvers are identical from
-# hakari's perspective, so you're welcome to set either.)
-#
-# For more about the new feature resolver, see:
-# https://blog.rust-lang.org/2021/03/25/Rust-1.51.0.html#cargos-new-feature-resolver
+# The feature resolver hakari simulates; keep it equal to `resolver` in the root Cargo.toml.
 resolver = "2"
 
 # Add triples corresponding to platforms commonly used by developers here.
