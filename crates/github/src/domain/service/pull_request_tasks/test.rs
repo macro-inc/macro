@@ -4,7 +4,7 @@ use crate::domain::models::{
     GithubSetupAccessToken, GithubUserInstallation, ResolvedTeamTaskReference, TeamTaskReference,
 };
 use entity_access::domain::models::{EntityAccessReceipt, ViewAccessLevel};
-use foreign_entity::domain::models::ForeignEntity;
+use foreign_entity::domain::models::{ForeignEntity, SourceId};
 use github_pull_requests::domain::models::{
     GithubPullRequestError, StoredGithubPullRequest, UpsertGithubPullRequest,
     UpsertedGithubPullRequest,
@@ -314,7 +314,7 @@ impl GithubSyncClient for FakeClient {
 /// Records every record it is asked to store.
 #[derive(Default)]
 struct FakePullRequests {
-    already_stored: bool,
+    stored: Vec<SourceId>,
     upserts: Mutex<Vec<UpsertGithubPullRequest>>,
 }
 
@@ -354,9 +354,12 @@ impl GithubPullRequestService for FakePullRequests {
         unimplemented!("linking stores records, it does not only refresh them")
     }
 
-    async fn is_stored(&self, github_key: &str) -> Result<bool, GithubPullRequestError> {
+    async fn stored_sources(
+        &self,
+        github_key: &str,
+    ) -> Result<Vec<SourceId>, GithubPullRequestError> {
         assert_eq!(github_key, "acme/widgets/pull/7");
-        Ok(self.already_stored)
+        Ok(self.stored.clone())
     }
 
     async fn get_pull_request(
@@ -484,7 +487,7 @@ async fn stores_the_record_for_every_source_of_an_installation_the_owner_made() 
 }
 
 #[tokio::test]
-async fn leaves_a_record_the_webhook_already_stored() {
+async fn leaves_a_record_the_webhook_stored_for_the_owners_team() {
     let service = service_with(
         FakeRepo::new(
             vec![GithubAppInstallationSource::Team(team())],
@@ -492,7 +495,7 @@ async fn leaves_a_record_the_webhook_already_stored() {
         ),
         FakeClient::installed(),
         FakePullRequests {
-            already_stored: true,
+            stored: vec![SourceId::team(team())],
             ..FakePullRequests::default()
         },
     );
@@ -584,4 +587,32 @@ async fn reports_a_failed_link_without_storing_a_record() {
     assert!(matches!(result, Err(GithubError::Internal(_))));
     assert!(service.records.client.minted().is_empty());
     assert!(service.records.pull_requests.upserts().is_empty());
+}
+
+#[tokio::test]
+async fn stores_the_owners_team_record_when_only_another_source_has_one() {
+    let other = teammate().to_string();
+    let service = service_with(
+        FakeRepo::new(
+            vec![
+                GithubAppInstallationSource::User(other.clone()),
+                GithubAppInstallationSource::Team(team()),
+            ],
+            vec![team()],
+        ),
+        FakeClient::installed(),
+        FakePullRequests {
+            stored: vec![SourceId::user(other)],
+            ..FakePullRequests::default()
+        },
+    );
+
+    service
+        .records
+        .store_record(&pull_request(), &owner())
+        .await;
+
+    let upserts = service.records.pull_requests.upserts();
+    assert_eq!(upserts.len(), 1);
+    assert_eq!(upserts[0].stored_for, SourceId::team(team()));
 }

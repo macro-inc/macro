@@ -23,10 +23,11 @@ link flow, following the hexagonal architecture pattern.
 - `src/domain/service/pull_request_records.rs`: storing a pull request's
   record for each source of its installation and pushing it to their members,
   shared by the webhook and `pull_request_tasks.rs`. A coding session's link
-  stores the record a minute later, through the repository's installation,
-  when no webhook has stored one and the session owner has a claim to it
-  (`installation_tokens.rs`'s rule). The wait keeps the webhook's "opened"
-  notification, which only fires on a pull request's first record.
+  stores records a minute later, through the repository's installation, when
+  the session owner has a claim to it (`installation_tokens.rs`'s rule) and
+  neither they nor their teams have one yet, and only for the installation's
+  sources that have none. The wait keeps the webhook's "opened" notification,
+  which only fires on a pull request's first record.
 - `src/outbound/github_sync_client.rs`, `src/outbound/github_auth_client.rs`:
   GitHub's own REST/App API clients.
 - `src/outbound/pg_github_repo.rs`, `src/outbound/pg_github_sync_repo.rs`: the

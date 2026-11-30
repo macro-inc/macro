@@ -299,8 +299,16 @@ impl<F: ForeignEntityService, R: GithubPullRequestRepository> GithubPullRequestS
     }
 
     #[tracing::instrument(err, skip(self))]
-    async fn is_stored(&self, github_key: &str) -> Result<bool, GithubPullRequestError> {
-        Ok(!self.stored_records(github_key).await?.is_empty())
+    async fn stored_sources(
+        &self,
+        github_key: &str,
+    ) -> Result<Vec<SourceId>, GithubPullRequestError> {
+        Ok(self
+            .stored_records(github_key)
+            .await?
+            .into_iter()
+            .map(|record| SourceId::new(record.stored_for_id, record.stored_for_auth_entity))
+            .collect())
     }
 
     #[tracing::instrument(err, skip(self, receipt))]

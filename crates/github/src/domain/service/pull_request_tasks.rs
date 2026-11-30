@@ -8,12 +8,13 @@
 //! The webhook also stores the pull request's record, which lets a task open
 //! the pull request in Macro, but only when GitHub sends it an event. So a
 //! direct link stores that record too, fetched through the App's installation
-//! on the repository, when the session's owner has a claim to it and no
-//! webhook has stored one by [`WEBHOOK_GRACE`] after the link.
+//! on the repository, when the session's owner has a claim to it and has no
+//! record yet by [`WEBHOOK_GRACE`] after the link.
 
 use std::sync::Arc;
 use std::time::Duration;
 
+use foreign_entity::domain::models::SourceId;
 use macro_user_id::user_id::MacroUserIdStr;
 use tokio::task::JoinHandle;
 use tracing::Instrument;
@@ -35,8 +36,8 @@ mod test;
 // A webhook that creates a pull request's first record compares it with no
 // previous status and sends the "opened" notification. A record this path
 // stored first would read as already open and swallow it, so a link leaves
-// the webhook this long to arrive and stores a record only if none exists by
-// then.
+// the webhook this long to arrive and then stores records only for sources
+// that still have none.
 const WEBHOOK_GRACE: Duration = Duration::from_secs(60);
 
 /// Records pull request to task links, and the linked pull request's record.
@@ -217,16 +218,27 @@ where
         pull_request: &GithubPullRequestNumber,
         owner: &MacroUserIdStr<'_>,
     ) -> StoreOutcome {
-        match self
+        let stored_sources = match self
             .pull_requests
-            .is_stored(github_key(pull_request).as_ref())
+            .stored_sources(github_key(pull_request).as_ref())
             .await
         {
+            Ok(stored_sources) => stored_sources,
+            Err(error) => {
+                tracing::warn!(
+                    error = ?error,
+                    pull_number = pull_request.number,
+                    "could not tell whether a linked pull request's record exists, so it is not stored"
+                );
+                return StoreOutcome::Failed;
+            }
+        };
+        match self.owner_has_record(owner, &stored_sources).await {
             Ok(true) => return StoreOutcome::AlreadyStored,
             Ok(false) => {}
             Err(error) => {
                 tracing::warn!(
-                    error = ?error,
+                    error_kind = github_error_kind(&error),
                     pull_number = pull_request.number,
                     "could not tell whether a linked pull request's record exists, so it is not stored"
                 );
@@ -260,6 +272,19 @@ where
             }
         };
 
+        // Only sources with no record yet: rewriting a stored record would move
+        // its status ahead of the webhook, which then sends no notification
+        // for that change.
+        let missing: Vec<_> = sources
+            .into_iter()
+            .filter(|source| {
+                !stored_sources.contains(&SourceId::new(source.source_id(), source.source_type()))
+            })
+            .collect();
+        if missing.is_empty() {
+            return StoreOutcome::AlreadyStored;
+        }
+
         let details = match self.details(&jwt, installation_id, pull_request).await {
             Ok(details) => details,
             Err(error) => {
@@ -280,7 +305,7 @@ where
             &self.pull_requests,
             &self.realtime,
             record,
-            &sources,
+            &missing,
         )
         .await;
         if stored.is_empty() {
@@ -288,6 +313,32 @@ where
         } else {
             StoreOutcome::Stored
         }
+    }
+
+    /// Whether a record is already stored for `owner` or one of their teams,
+    /// so they can open the pull request in Macro.
+    async fn owner_has_record(
+        &self,
+        owner: &MacroUserIdStr<'_>,
+        stored_sources: &[SourceId],
+    ) -> Result<bool, GithubError> {
+        if stored_sources.is_empty() {
+            return Ok(false);
+        }
+        if stored_sources.contains(&SourceId::user(owner.as_ref())) {
+            return Ok(true);
+        }
+
+        let teams = self
+            .repo
+            .get_user_team_ids(owner.as_ref())
+            .await
+            .map_err(|error| {
+                GithubError::Internal(anyhow::anyhow!("could not read user teams: {error:?}"))
+            })?;
+        Ok(teams
+            .into_iter()
+            .any(|team| stored_sources.contains(&SourceId::team(team))))
     }
 
     /// The App's installation on the pull request's repository, and whether
