@@ -172,6 +172,81 @@ it('reads GraphQL lists that can show contacts again after a contact create', as
   expect(where(NO_CRM)).toBe(false);
 });
 
+it.each([
+  {
+    record: 'company',
+    stale: ['rest companies', 'grouped companies', 'company search'],
+  },
+  {
+    record: 'contact',
+    stale: ['rest contacts', 'grouped contacts', 'contact search'],
+  },
+  {
+    // An address at a company's domain can file it under a new company.
+    record: 'any',
+    stale: [
+      'rest companies',
+      'rest contacts',
+      'grouped companies',
+      'grouped contacts',
+      'contact search',
+      'company search',
+    ],
+  },
+])(
+  'reads only the lists outside the cache a create of $record can add to',
+  async ({ record, stale }) => {
+    creates.company.mockResolvedValue(confirmed('company-1'));
+    creates.contact.mockResolvedValue(confirmed('contact-1'));
+    const lists = {
+      'rest companies': ['soup', 'astItems', {}, COMPANIES, undefined, 'rest'],
+      'rest contacts': ['soup', 'astItems', {}, CONTACTS, undefined, 'rest'],
+      'rest other': ['soup', 'astItems', {}, NO_CRM, undefined, 'rest'],
+      'grouped companies': [
+        'soup',
+        'groupedGroup',
+        'group',
+        'a',
+        'b',
+        {},
+        COMPANIES,
+      ],
+      'grouped contacts': [
+        'soup',
+        'groupedGroup',
+        'group',
+        'a',
+        'b',
+        {},
+        CONTACTS,
+      ],
+      'contact search': ['soup', 'crmPeople', 'all', 'ada', 100],
+      'company search': ['soup', 'search', {}, { include_crm: true }],
+      'other search': ['soup', 'search', {}, { include_crm: false }],
+      'recently viewed': ['soup', 'items', {}, {}],
+    };
+    for (const key of Object.values(lists)) client.setQueryData(key, []);
+    const roster = crmKeys.companyContacts('other').queryKey;
+    client.setQueryData(roster, []);
+    const mutations = mount();
+
+    if (record === 'company')
+      await mutations.company.mutateAsync({ name: 'Acme' });
+    else
+      await mutations.contact.mutateAsync({
+        companyId: record === 'contact' ? 'c' : undefined,
+        name: 'Ada',
+      });
+
+    const invalidated = Object.entries(lists).flatMap(([name, key]) =>
+      client.getQueryState(key)?.isInvalidated ? [name] : []
+    );
+    expect(invalidated).toEqual(stale);
+    // A team contact at a company's domain joins that company's Team.
+    expect(client.getQueryState(roster)?.isInvalidated).toBe(record === 'any');
+  }
+);
+
 it('limits the live-cache fallback even when the create returned no usable effects', async () => {
   creates.company.mockResolvedValue({
     ...confirmed('company-1'),

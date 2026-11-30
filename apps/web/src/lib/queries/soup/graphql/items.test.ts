@@ -2050,6 +2050,89 @@ describe('createGraphqlSoupAstItemsQuery', () => {
     }
   });
 
+  it.each([
+    [20, 'next', true],
+    [3, 'next', false],
+    [3, null, true],
+    [2, 'next', true],
+  ])(
+    'with a limit of %i and next cursor %s, a contact window that dropped a same-email contact is maintained: %s',
+    async (limit, nextCursor, maintained) => {
+      const fake = makeFakeClient();
+      getGraphqlSoupClientMock.mockReturnValue(fake.client);
+      const contact = (id: string, contactEmail: string) => ({
+        __typename: 'GraphqlSoupCrmContact',
+        id,
+        contactEmail,
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z',
+        firstInteraction: '2026-01-01T00:00:00Z',
+        lastInteraction: '2026-01-01T00:00:00Z',
+        hidden: false,
+      });
+      const records = [
+        contact('kept', 'same@example.com'),
+        contact('hidden', 'Same@Example.com'),
+        contact('other', 'other@example.com'),
+      ];
+      const keys = records.map(
+        (record) => `GraphqlSoupCrmContact:${record.id}`
+      );
+      getGraphqlSoupCacheHostMock.mockReturnValue({
+        liveQueries: true,
+        currentRevision: async () => REVISION_1,
+        entityFilter: entityFilterMock,
+        onCacheChanged: () => () => {},
+        onCacheGenerationChanged: () => () => {},
+      });
+      entityFilterMock.mockImplementation(async (args) =>
+        args.liveQuery?.release
+          ? { kind: 'unsupported' }
+          : {
+              kind: 'live-query',
+              revision: REVISION_1,
+              reset: !args.liveQuery?.since,
+              ...(!args.liveQuery?.since ? { keys } : {}),
+              upserts: args.liveQuery?.since
+                ? []
+                : records.map((record, index) => ({
+                    recordKey: keys[index],
+                    record,
+                  })),
+              patches: [],
+              removed: [],
+              retainedKeys: [],
+              optimistic: false,
+            }
+      );
+      const { source, dispose } = createRoot((dispose) => ({
+        dispose,
+        source: createSoupLiveQuery(() => ({
+          sortMethod: 'UPDATED_AT',
+          limit,
+        })),
+      }));
+      try {
+        fake.executions[0].next(
+          graphqlSoupPage({
+            items: [records[0]],
+            next_cursor: nextCursor,
+          }),
+          { source: 'normalized-cache-hit', revision: REVISION_1 }
+        );
+        await vi.waitFor(() =>
+          expect(source.data()?.map((row) => row.id)).toEqual(['kept', 'other'])
+        );
+        // The live window, not the server page, lists `other`.
+        await vi.waitFor(() =>
+          expect(source.cacheMaintained()).toBe(maintained)
+        );
+      } finally {
+        dispose();
+      }
+    }
+  );
+
   describe('cached response errors before local reconciliation', () => {
     function fixture() {
       const fake = makeFakeClient();

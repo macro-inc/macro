@@ -1097,10 +1097,40 @@ stale, so a list that mounts after it reads the server again. So does the cache
 serving again after an outage, since it stored none of the answers given
 meanwhile. A
 `graphqlCacheFirstEntities` lookup reads the cache only with a sort the cache
-can order (`created_at` or `updated_at`, `isLocallySortable`); any other sort
-goes to the network.
+can order (`created_at` or `updated_at`, and `viewed_updated` for CRM-only
+lists, `isLocallySortable`); any other sort goes to the network.
 
-A write whose answer carries no Soup row (CRM contact creates, company renames,
+CRM-only flat lists (Quick Access companies and contacts, the People tab)
+compile locally (`item_filter_index` `crm.rs`), so a CRM create whose answer
+carries the new record enters them from the cache with no Soup read. A create
+reads again only the lists outside the cache that can show the record
+(`crmCreateQueryFilter`: REST and grouped pages, contact search for a contact,
+company search for a company), never Recently viewed. Contact lists compile only
+by latest interaction, first: the server lists one contact per email, and only
+in that order does the kept contact precede the ones it hides, which
+`materializeReconciledSoup` then drops. The server drops them before its limit
+and the index after, so a window that dropped one from a full index page, while
+the server has more, is not maintained and writes read it again; so does editing
+a contact's email or company, which can change which contact an email keeps. A
+complete first page of a CRM-only list, Soup or Quick Access's preview page,
+marks dirty the cached records it left out of its range
+(`soup_filter_cache_adapter` `crm.rs`), as a Mail first page does, so stale
+visibility leaves the window. A contact that sorts after a listed one with its
+email stays: it is hidden behind that one, not gone. Opening a company or
+contact stamps its cached `viewedAt`, with the time the view was sent, once the
+server has recorded it (`stampCachedCrmView`), and fences list reads sent
+before it. Grouped CRM lists (the
+Companies stage board) still read again: grouped reconciliation admits no new
+members. Hiding or restoring a company or contact is written to the cache, a
+company's state to all its contacts as on the server; a restore also reads every
+matching list again, since the cache may lack the restored records and cannot
+tell whether a restored contact's company still hides it, and a hide reads contact
+lists again, since another contact with a hidden one's email may take its place.
+Like every maintained list, a CRM window keeps the rows already loaded beside
+new ones (`reconcile_predicate_baseline`), so after creates it can hold up to
+one page limit more rows than a server page.
+
+A write whose answer carries no Soup row (company renames,
 domain and email sync edits, pipeline imports) reads again the mounted lists that
 can show it, narrowed by `where` (`features/crm/queries/list-refresh.ts`). A
 chat rename from another client reaches maintained lists through Soup updates,

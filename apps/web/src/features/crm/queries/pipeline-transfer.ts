@@ -266,7 +266,7 @@ export function createPipelineTransfer(
     async refresh() {
       await Promise.all([
         deps.client.invalidateQueries({ queryKey: soupKeys._def }),
-        refreshCrmCreateLists(deps.hasLiveCache()),
+        refreshCrmCreateLists(deps.hasLiveCache(), 'any'),
         deps.client.invalidateQueries({
           queryKey: crmKeys.pipelineTable(pipeline.id).queryKey,
         }),

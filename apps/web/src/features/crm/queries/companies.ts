@@ -32,13 +32,20 @@ import { type Accessor, createMemo } from 'solid-js';
 import type { CompanyImporter } from '../context/crm-sources';
 import type { CompanyDomainChange } from '../core/company';
 import { contactCompanySummary } from '../core/contact';
-import { refreshCrmCreateLists } from './create-refresh';
+import {
+  invalidateCrmCreateQueries,
+  refreshCrmCreateLists,
+} from './create-refresh';
 import type {
   CrmCreateDependencies,
   CrmRecordDependencies,
 } from './dependencies';
 import { crmKeys } from './keys';
-import { listCanIncludeCrm, listReadsCrmEmail } from './list-refresh';
+import {
+  listCanIncludeCrm,
+  listCanIncludeCrmContacts,
+  listReadsCrmEmail,
+} from './list-refresh';
 import {
   updateVisibilityDetails,
   visibilityDetailsFilter,
@@ -208,8 +215,8 @@ export function useCreateCompanyMutation(
         analytics.track('crm_company_created', { companyId: record.id });
         if (!canCache?.()) return;
         return Promise.all([
-          deps.client.invalidateQueries({ queryKey: soupKeys._def }),
-          refreshCrmCreateLists(deps.hasLiveCache(), record),
+          invalidateCrmCreateQueries(deps.client, 'company'),
+          refreshCrmCreateLists(deps.hasLiveCache(), 'company', record),
         ]);
       },
     }),
@@ -233,8 +240,8 @@ export function createCompanyImporter(
     },
     async refresh() {
       await Promise.all([
-        deps.client.invalidateQueries({ queryKey: soupKeys._def }),
-        refreshCrmCreateLists(deps.hasLiveCache()),
+        invalidateCrmCreateQueries(deps.client, 'company'),
+        refreshCrmCreateLists(deps.hasLiveCache(), 'company'),
       ]);
     },
   };
@@ -261,13 +268,16 @@ export function useCreateContactMutation(
           contactId: contact.id,
         });
         if (!canCache?.()) return;
+        const created = companyId ? 'contact' : 'any';
         return Promise.all([
-          companyId &&
-            deps.client.invalidateQueries({
-              queryKey: crmKeys.companyContacts(companyId).queryKey,
-            }),
-          deps.client.invalidateQueries({ queryKey: soupKeys._def }),
-          refreshCrmCreateLists(deps.hasLiveCache(), contact, !!companyId),
+          // A team contact at a company's domain joins that company's Team.
+          deps.client.invalidateQueries({
+            queryKey: companyId
+              ? crmKeys.companyContacts(companyId).queryKey
+              : crmKeys.companyContacts._def,
+          }),
+          invalidateCrmCreateQueries(deps.client, created),
+          refreshCrmCreateLists(deps.hasLiveCache(), created, contact),
         ]);
       },
     }),
@@ -541,6 +551,8 @@ export function useSetCompanyHiddenMutation(deps: CrmRecordDependencies) {
                   await Promise.all([
                     cacheWrite.commit({
                       companyId,
+                      // Both ways the server sets every contact of the company,
+                      // including ones hidden on their own.
                       contactIds: company.contacts.map((contact) => contact.id),
                       hidden,
                     }),
@@ -553,9 +565,19 @@ export function useSetCompanyHiddenMutation(deps: CrmRecordDependencies) {
                   if (!cacheWrite.isCurrent()) return;
                   wipeCompanyEmailCache(deps, companyId);
                   await Promise.all([
+                    // A restore re-reads maintained lists too: restored
+                    // records may be missing from the cache.
                     refreshActiveGraphqlSoupQueries({
-                      where: listCanIncludeCrm,
-                      unmaintainedOnly: true,
+                      where: (body) =>
+                        listCanIncludeCrm(body) &&
+                        !listCanIncludeCrmContacts(body),
+                      unmaintainedOnly: hidden,
+                    }),
+                    // Both ways contact lists read again: a hidden contact
+                    // can hand its email to another the cache cannot vouch
+                    // for, as an email edit can.
+                    refreshActiveGraphqlSoupQueries({
+                      where: listCanIncludeCrmContacts,
                     }),
                     deps.client.invalidateQueries({
                       predicate: visibilityQueryFilter(change),
