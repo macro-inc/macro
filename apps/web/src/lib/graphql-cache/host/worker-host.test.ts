@@ -121,6 +121,7 @@ class FakePageAdapter {
   readonly dispose = vi.fn(
     async (_options: PageAdapterDisposeOptions = {}): Promise<void> => {}
   );
+  hostsEngine = false;
 
   constructor(readonly options: CacheCoordinatorPageAdapterOptions) {}
 
@@ -2921,6 +2922,35 @@ describe('createWorkerCacheHost', () => {
       CacheNavigationError
     );
     expect(adapterFactory).toHaveBeenCalledOnce();
+  });
+
+  it('lets go of the engine before its page is frozen, and comes back after', async () => {
+    const host = createWorkerCacheHost({ scope: 'scope-1' });
+    await host.currentRevision();
+    const old = requireAdapter();
+    old.hostsEngine = true;
+    document.dispatchEvent(new Event('freeze'));
+    expect(old.dispose).toHaveBeenCalledWith({
+      graceful: false,
+      preserveDatabase: true,
+    });
+    await expect(host.currentRevision()).rejects.toBeInstanceOf(
+      CacheNavigationError
+    );
+    document.dispatchEvent(new Event('resume'));
+    await host.currentRevision();
+    expect(requireAdapter()).not.toBe(old);
+  });
+
+  it('keeps the connection of a frozen page that runs no engine', async () => {
+    const host = createWorkerCacheHost({ scope: 'scope-1' });
+    await host.currentRevision();
+    const adapter = requireAdapter();
+    document.dispatchEvent(new Event('freeze'));
+    document.dispatchEvent(new Event('resume'));
+    expect(adapter.dispose).not.toHaveBeenCalled();
+    await host.currentRevision();
+    expect(requireAdapter()).toBe(adapter);
   });
 
   it('reconnects the same host repeatedly and retains subscriptions and active query dependencies', async () => {

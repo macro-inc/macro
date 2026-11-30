@@ -287,8 +287,19 @@ still bound callers waiting on an unresponsive engine outside a visibility hando
 Protocol v10 reports tab visibility and epoch-fenced read states: `ready`,
 `waiting`, and `blocked`. A visible owner stays put even if another visible window
 gets focus, and one that hides for less than a second keeps serving. After that,
-stop routing new work into that engine and ask it to drain, without waiting for
-another visible consumer. An engine
+while another tab is visible, stop routing new work into that engine and ask it
+to drain. While no other tab is visible, a hidden owner keeps serving for up to
+three minutes (`HIDDEN_OWNER_IDLE_MS`), so a tab switched away from and back
+keeps its engine and its cache generation; a tab shown or opened meanwhile
+brings the drain forward to the end of the owner's first second, and a drain
+once due stays due. Three minutes is below the five after which Chromium may
+freeze a background page. The owner is kept only where a page is frozen after
+being told (Chromium's `freeze` event, detected by `navigator.userAgentData`)
+or is not frozen while hidden (Gecko). A page that hears `freeze` while it runs
+the engine leaves as for the back-forward cache (the database is kept) and
+joins again on `resume`. WebKit can suspend a hidden page without a word, and a
+suspended owner keeps the database from every tab, so there a hidden owner
+still drains after a second. An engine
 already loading/opening first finishes startup before draining, and the time its
 page was hidden meanwhile counts. The runtime waits
 for admitted work and closes OPFS before acknowledging. Only then may another

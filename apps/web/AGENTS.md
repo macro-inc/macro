@@ -1274,7 +1274,10 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   streamed compile that fails other than on an invalid binary is reported as a
   failed download and retried once from bytes.
 - Drain browser cache engines once their last visible consumer has been hidden
-  for a second, then park without retiring clients, unless a queue head one of
+  for a second while another tab is visible, or for `HIDDEN_OWNER_IDLE_MS` (3 min)
+  while none is, except in WebKit, which may freeze a hidden page unannounced;
+  an owner page that hears `freeze` leaves as for the back-forward cache. Then
+  park without retiring clients, unless a queue head one of
   their pages claimed is still out: an engine of this build, hidden if need be,
   keeps the lock until it settles or its lease ends, so a newer build asks for
   the database rather than opening it under the head; end a drain that takes 15 s
