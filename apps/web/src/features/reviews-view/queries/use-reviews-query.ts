@@ -6,8 +6,9 @@ import {
   type TargetExpr,
 } from '@app/features/soup/filters';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
-import { isGithubPrEntity } from '@entity';
+import { isGithubPrEntity } from '@entity/types/entity';
 import { useSoupAstItemsQuery } from '@queries/soup/items';
+import type { SoupApiItem } from '@service-storage/generated/schemas';
 import type { Accessor } from 'solid-js';
 import type {
   ReviewsFilterSelection,
@@ -106,6 +107,25 @@ export const reviewsQueryBody = (filter: ReviewsServerFilter) => {
   );
 };
 
+/** Mirror only known status membership; the server owns all other filters. */
+export function reviewsStatusFilter(statuses: readonly string[]) {
+  const selected = [...statuses];
+  return (item: SoupApiItem): boolean => {
+    if (
+      item.tag !== 'foreignEntity' ||
+      item.data.foreignEntitySource !== 'github_pull_request'
+    )
+      return false;
+
+    const status = item.data.metadata.status;
+    return (
+      selected.length === 0 ||
+      typeof status !== 'string' ||
+      selected.includes(status)
+    );
+  };
+}
+
 /** GitHub pull requests accessible through Soup, with pagination. */
 export function useReviewsQuery(
   sort: Accessor<ReviewsSortId>,
@@ -122,7 +142,11 @@ export function useReviewsQuery(
       },
       body: reviewsQueryBody(filter()),
     }),
-    () => ({ enabled: enabled(), showSupportedForeignEntities: true })
+    () => ({
+      enabled: enabled(),
+      showSupportedForeignEntities: true,
+      meta: { itemFilter: reviewsStatusFilter(filter().filters.status) },
+    })
   );
 
   const reviews = () => {

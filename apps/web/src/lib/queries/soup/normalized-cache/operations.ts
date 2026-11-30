@@ -20,6 +20,7 @@ import { soupQueryExcludesDone } from '../excludes-done';
 import { refreshActiveGraphqlSoupQueries } from '../graphql/active-queries';
 import type { SoupAstItemsPage } from '../items';
 import { soupKeys } from '../keys';
+import { syncFlatQueries } from './flat-operations';
 import {
   insertGroupedPage,
   insertGroupQueries,
@@ -135,7 +136,8 @@ function updateSoupEntity<T extends SoupEntityTag>(
     const entity = getSoupEntityById(entityId);
     if (entity) {
       syncGroupedParents(entityId, entity);
-      syncGroupQueries(entityId, entity);
+      syncGroupQueries(entityId, entity, cancelRefetches);
+      syncFlatQueries(entityId, entity, dependentKeys);
     }
   }
 

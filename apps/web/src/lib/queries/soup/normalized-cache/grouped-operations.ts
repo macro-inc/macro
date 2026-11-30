@@ -172,7 +172,11 @@ export function syncGroupedParents(entityId: string, entity: SoupApiItem) {
  * Adds the item to matching first pages and removes it from groups it no
  * longer belongs to or no longer passes the query's item filter for.
  */
-export function syncGroupQueries(entityId: string, entity: SoupApiItem) {
+export function syncGroupQueries(
+  entityId: string,
+  entity: SoupApiItem,
+  cancelRefetches = false
+) {
   const queries = queryClient.getQueryCache().findAll({
     queryKey: soupKeys.groupedGroup._def,
   });
@@ -257,6 +261,11 @@ export function syncGroupQueries(entityId: string, entity: SoupApiItem) {
     }
 
     if (changed) {
+      // Expanded groups opt out of normy, so they are absent from the
+      // normalized entity's dependent keys. Cancel only groups we patch.
+      if (cancelRefetches) {
+        queryClient.cancelQueries({ queryKey: query.queryKey, exact: true });
+      }
       query.setData({ ...prev, pages }, { manual: true });
       bumpGroupedCacheVersion();
     }

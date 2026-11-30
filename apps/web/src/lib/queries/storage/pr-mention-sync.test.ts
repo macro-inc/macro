@@ -5,6 +5,10 @@ import type {
 import { type InfiniteData, QueryObserver } from '@tanstack/query-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+vi.mock('@components/app/GlobalAppState', () => ({
+  useGlobalNotificationSource: vi.fn(),
+}));
+vi.mock('@queries/soup/items', () => ({ useSoupAstItemsQuery: vi.fn() }));
 const refreshLists = vi.hoisted(() => vi.fn(async () => {}));
 const account = vi.hoisted(() => ({ userId: 'viewer', session: 1 }));
 vi.mock('@queries/auth/account-scope', () => ({
@@ -25,10 +29,16 @@ vi.mock('@queries/client', async () => {
   };
 });
 
+import { reviewsStatusFilter } from '@app/features/reviews-view/queries/use-reviews-query';
 import { queryClient } from '@queries/client';
+import type { GroupQueryPage } from '@queries/soup/grouped/create-grouped-soup-queries';
 import type { SoupAstItemsFlatPage } from '@queries/soup/items';
 import { soupKeys } from '@queries/soup/keys';
-import { initSoupNormalizer } from '@queries/soup/normalized-cache/normalizer';
+import {
+  getSoupNormalizer,
+  initSoupNormalizer,
+  soupNormKey,
+} from '@queries/soup/normalized-cache/normalizer';
 import {
   prForeignEntityKeys,
   pullRequestMentionKeys,
@@ -109,6 +119,122 @@ it.each(['check_run', 'closed'] as const)(
     unsubscribe();
   }
 );
+it('removes closed PRs only from status-filtered flat pages and keeps their cursors', async () => {
+  const key = soupKeys.astItems({ params: { limit: 100 }, body: {} }).queryKey;
+  const item: SoupApiItem = {
+    tag: 'foreignEntity',
+    data: entity,
+    frecency_score: 3,
+    is_favorited: false,
+  };
+  const page: InfiniteData<SoupAstItemsFlatPage, unknown> = {
+    pages: [{ kind: 'flat', items: [item], nextCursor: 'next-page' }],
+    pageParams: [null],
+  };
+  const fetch = vi.fn().mockResolvedValue(page);
+  const observer = new QueryObserver(queryClient, {
+    queryKey: key,
+    queryFn: fetch,
+    initialData: page,
+    staleTime: Infinity,
+    meta: { normalize: true, itemFilter: reviewsStatusFilter(['open']) },
+  });
+  const unsubscribe = observer.subscribe(() => {});
+  queryClient.setQueryData(key, page);
+
+  await handlePullRequestUpdated({
+    ...entity,
+    updatedAt: '2026-09-14T00:01:00Z',
+    metadata: { status: 'closed' },
+  });
+
+  expect(queryClient.getQueryData<typeof page>(key)).toEqual({
+    pages: [{ kind: 'flat', items: [], nextCursor: 'next-page' }],
+    pageParams: [null],
+  });
+  expect(fetch).not.toHaveBeenCalled();
+  unsubscribe();
+});
+
+it('cancels an unnormalized grouped continuation before a PR push can be overwritten', async () => {
+  const parentKey = soupKeys.astItems({
+    params: { limit: 100 },
+    body: {},
+  }).queryKey;
+  const item: SoupApiItem = {
+    tag: 'foreignEntity',
+    data: entity,
+    frecency_score: 3,
+    is_favorited: false,
+  };
+  const parent: InfiniteData<SoupAstItemsFlatPage, unknown> = {
+    pages: [{ kind: 'flat', items: [item], nextCursor: null }],
+    pageParams: [null],
+  };
+  const observer = new QueryObserver(queryClient, {
+    queryKey: parentKey,
+    queryFn: async () => parent,
+    initialData: parent,
+    staleTime: Infinity,
+    meta: { normalize: true },
+  });
+  const unsubscribe = observer.subscribe(() => {});
+  queryClient.setQueryData(parentKey, parent);
+  const groupKey = soupKeys.groupedGroup({
+    params: { limit: 100 },
+    body: {},
+    groupBy: { type: 'entity_type' },
+    groupKey: 'foreignEntity',
+  }).queryKey;
+  const group: InfiniteData<GroupQueryPage, unknown> = {
+    pages: [
+      {
+        items: { [entity.id]: item },
+        group: {
+          key: 'foreignEntity',
+          label: 'Pull requests',
+          displayOrder: null,
+          totalCount: 1,
+          itemIds: [entity.id],
+          nextCursor: 'next-page',
+        },
+      },
+    ],
+    pageParams: [null],
+  };
+  let finish!: (value: typeof group) => void;
+  const pending = queryClient.fetchQuery({
+    queryKey: groupKey,
+    queryFn: () =>
+      new Promise<typeof group>((resolve) => {
+        finish = resolve;
+      }),
+    initialData: group,
+    meta: {
+      normalize: false,
+      groupBy: { type: 'entity_type' },
+      groupKey: 'foreignEntity',
+    },
+  });
+  expect(
+    getSoupNormalizer().getDependentQueriesByIds([soupNormKey(entity.id)])
+  ).not.toContainEqual(groupKey);
+
+  await handlePullRequestUpdated({
+    ...entity,
+    updatedAt: '2026-09-14T00:01:00Z',
+    metadata: { status: 'merged' },
+  });
+  expect(queryClient.getQueryState(groupKey)?.fetchStatus).toBe('idle');
+  finish(group);
+  await pending;
+
+  expect(
+    queryClient.getQueryData<typeof group>(groupKey)?.pages[0].items[entity.id]
+  ).toMatchObject({ data: { metadata: { status: 'merged' } } });
+  unsubscribe();
+});
+
 describe('PR gateway updates', () => {
   it('resolves a pending mapping and updates the by-id cache', async () => {
     queryClient.setQueryData(byKey, null);
