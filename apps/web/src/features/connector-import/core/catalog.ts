@@ -47,8 +47,9 @@ export const IMPORT_CATEGORIES: Record<ImportCategory, ImportCategoryConfig> = {
       {
         appSlug: 'google_drive',
         name: 'Google Drive',
-        detail: 'Docs, PDFs, and files',
+        detail: 'Folders, Docs, PDFs, and files',
         icon: IconGoogleDrive as ImportIcon,
+        ledger: 'google_drive',
       },
       {
         appSlug: 'dropbox',

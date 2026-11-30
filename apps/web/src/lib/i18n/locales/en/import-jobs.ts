@@ -18,6 +18,10 @@ export default {
     one: 'Reading {{count}} record',
     other: 'Reading {{count}} records',
   },
+  scanningFiles: {
+    one: 'Reading {{count}} file',
+    other: 'Reading {{count}} files',
+  },
   findingChannels: 'Finding channels',
   deciding: {
     one: 'Deciding on {{count}} item',

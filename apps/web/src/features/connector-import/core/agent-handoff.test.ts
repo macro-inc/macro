@@ -44,6 +44,16 @@ describe('agent import handoff', () => {
     expect(instructions).not.toContain('CreateImportEntity');
   });
 
+  it("imports Google Drive through Macro's Drive importer", () => {
+    const files = IMPORT_CATEGORIES.files;
+    const drive = files.providers.find((p) => p.appSlug === 'google_drive')!;
+    const handoff = agentImportHandoff(files, drive);
+    expect(handoff.input).toBe('Import my Google Drive into Macro.');
+    expect(handoff.instructions).toContain('ImportFromGoogleDrive');
+    expect(handoff.instructions).not.toContain('CreateDocument');
+    expect(handoff.instructions).not.toContain('CreateImportEntity');
+  });
+
   it('uses the reviewed Jira importer', () => {
     const tasks = IMPORT_CATEGORIES.tasks;
     const jira = tasks.providers.find((p) => p.appSlug === 'jira')!;

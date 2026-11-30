@@ -1,4 +1,5 @@
 import { t } from '@app/lib/i18n';
+import IconGoogleDrive from '@icon/import/google-drive.svg';
 import IconHubSpot from '@icon/import/hubspot.svg';
 import IconJira from '@icon/import/jira.svg';
 import IconNotion from '@icon/import/notion.svg';
@@ -30,6 +31,7 @@ const SOURCES: Record<ImportSource, SourceDisplay> = {
   jira: { name: 'Jira', icon: IconJira },
   slack: { name: 'Slack', icon: IconSlack },
   hubspot: { name: 'HubSpot', icon: IconHubSpot },
+  google_drive: { name: 'Google Drive', icon: IconGoogleDrive },
 };
 
 function phaseLabel(source: ImportSource, phase: ImportJobPhase): string {
@@ -42,6 +44,9 @@ function phaseLabel(source: ImportSource, phase: ImportJobPhase): string {
         )
         .with('hubspot', () =>
           t('importJobs.scanningRecords', { count: found })
+        )
+        .with('google_drive', () =>
+          t('importJobs.scanningFiles', { count: found })
         )
         .with('slack', () => t('importJobs.findingChannels'))
         .exhaustive()

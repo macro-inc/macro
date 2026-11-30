@@ -69,12 +69,26 @@ const HUBSPOT_HANDOFF: AgentImportHandoff = {
   ].join(' '),
 };
 
+/**
+ * Google Drive runs Macro's Drive importer: My Drive's folders, Docs and
+ * files, planned with ImportFromGoogleDrive and presented for review.
+ */
+const GOOGLE_DRIVE_HANDOFF: AgentImportHandoff = {
+  input: 'Import my Google Drive into Macro.',
+  instructions: [
+    "The user started this from Macro's import dialog and has just connected Google Drive.",
+    'Use ImportFromGoogleDrive to plan it and present the import review right away.',
+    'Never recreate documents or files with other tools, and never edit or delete anything in Google Drive.',
+  ].join(' '),
+};
+
 export function agentImportHandoff(
   config: ImportCategoryConfig,
   provider: ImportProvider
 ): AgentImportHandoff {
   if (provider.ledger === 'notion') return NOTION_WORKSPACE_HANDOFF;
   if (provider.ledger === 'hubspot') return HUBSPOT_HANDOFF;
+  if (provider.ledger === 'google_drive') return GOOGLE_DRIVE_HANDOFF;
   if (provider.ledger === 'linear' || provider.ledger === 'jira') {
     return {
       input: `Import my ${provider.name} workspace into Macro.`,

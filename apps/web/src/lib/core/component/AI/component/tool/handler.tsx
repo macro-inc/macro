@@ -123,6 +123,7 @@ import { getThreadHandler } from './GetThread';
 import {
   createImportEntityHandler,
   deleteImportEntityHandler,
+  importFromGoogleDriveHandler,
   importFromHubspotHandler,
   importFromJiraHandler,
   importFromLinearHandler,
@@ -276,6 +277,7 @@ const toolHandlers: ToolHandlerMap<RenderContext> = {
   ImportFromLinear: importFromLinearHandler,
   ImportFromJira: importFromJiraHandler,
   ImportFromHubspot: importFromHubspotHandler,
+  ImportFromGoogleDrive: importFromGoogleDriveHandler,
   ImportNotionPage: importNotionPageHandler,
   ConnectMcpServer: connectMcpServerHandler,
   GetCompany: getCompanyHandler,

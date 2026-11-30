@@ -56,7 +56,9 @@ export function decodePlanEntries(
   );
   return entities.flatMap((entity): ImportPlanEntry[] => {
     if (
-      !['notion', 'linear', 'jira', 'hubspot'].includes(entity.source) ||
+      !['notion', 'linear', 'jira', 'hubspot', 'google_drive'].includes(
+        entity.source
+      ) ||
       entity.review_id !== reviewId
     )
       return [];
@@ -88,6 +90,8 @@ export function decodePlanEntries(
           .with('hubspot_company', () => 'company' as const)
           .with('hubspot_contact', () => 'contact' as const)
           .with('hubspot_deal', () => 'deal' as const)
+          .with('drive_folder', () => 'folder' as const)
+          .with('drive_file', () => 'file' as const)
           .otherwise(() => 'page' as const),
         title: metadata.data.title,
         decision: plan.decision ?? null,

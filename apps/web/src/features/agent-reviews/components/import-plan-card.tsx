@@ -1,4 +1,5 @@
 import { isMobile } from '@core/mobile/isMobile';
+import IconGoogleDrive from '@icon/import/google-drive.svg';
 import IconHubSpot from '@icon/import/hubspot.svg';
 import IconJira from '@icon/import/jira.svg';
 import IconNotion from '@icon/import/notion.svg';
@@ -95,6 +96,9 @@ function PhaseStatus(props: {
   const outcome = () => {
     if (props.source === 'hubspot') {
       return `Imported ${plural(imported(), 'object')}`;
+    }
+    if (props.source === 'google_drive') {
+      return `Imported ${plural(imported(), 'item')}`;
     }
     const confirmed = props.progress?.confirmed;
     const failures =
@@ -409,6 +413,7 @@ function PlanContents(
             .with('linear', () => <IconLinear class="size-4" />)
             .with('jira', () => <IconJira class="size-4" />)
             .with('hubspot', () => <IconHubSpot class="size-4" />)
+            .with('google_drive', () => <IconGoogleDrive class="size-4" />)
             .exhaustive()}
         </span>
         <Show
@@ -578,8 +583,8 @@ function PlanContents(
       <Show when={!details() && failures().length > 0}>
         <section aria-label="Failures" class="flex flex-col gap-1">
           <h4 class="text-xs font-medium text-ink-muted">
-            {props.source === 'hubspot'
-              ? `${plural(failures().length, 'object')} couldn't be imported`
+            {props.source === 'hubspot' || props.source === 'google_drive'
+              ? `${plural(failures().length, props.source === 'hubspot' ? 'object' : 'item')} couldn't be imported`
               : failedItemSentence(
                   props.progress?.failureCount ?? failures().length
                 )}

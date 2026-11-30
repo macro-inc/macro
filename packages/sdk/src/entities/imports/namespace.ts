@@ -135,6 +135,11 @@ export class ImportNamespace {
           'A hubspot import is recorded only by the reviewed HubSpot import',
         );
       })
+      .with('google_drive', () => {
+        throw new MacroError(
+          'A google_drive import is recorded only by the reviewed Google Drive import',
+        );
+      })
       .exhaustive();
     if (!expected.fits)
       throw new MacroError(

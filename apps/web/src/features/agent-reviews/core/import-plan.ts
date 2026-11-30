@@ -31,7 +31,9 @@ export type ImportPlanEntry = {
     | 'pipeline'
     | 'company'
     | 'contact'
-    | 'deal';
+    | 'deal'
+    | 'folder'
+    | 'file';
   title: string;
   /** `null` while planning has not decided it yet. */
   decision: ImportPlanDecision | null;
@@ -487,6 +489,9 @@ export type ImportVolume = {
   companies: number;
   contacts: number;
   deals: number;
+  /** Google Drive folders and files (Docs count as documents). */
+  folders: number;
+  files: number;
   documents: number;
   databases: number;
   rows: number;
@@ -505,6 +510,8 @@ export function importVolume(
     companies: 0,
     contacts: 0,
     deals: 0,
+    folders: 0,
+    files: 0,
     documents: 0,
     databases: 0,
     rows: 0,
@@ -530,6 +537,10 @@ export function importVolume(
           volume.contacts += 1;
         } else if (entry.kind === 'deal') {
           volume.deals += 1;
+        } else if (entry.kind === 'folder') {
+          volume.folders += 1;
+        } else if (entry.kind === 'file') {
+          volume.files += 1;
         } else {
           volume.documents += 1;
         }
@@ -674,6 +685,8 @@ export function volumeLabel(volume: ImportVolume): string {
       : '',
     volume.contacts > 0 ? plural(volume.contacts, 'contact', 'contacts') : '',
     volume.deals > 0 ? plural(volume.deals, 'deal', 'deals') : '',
+    volume.folders > 0 ? plural(volume.folders, 'folder', 'folders') : '',
+    volume.files > 0 ? plural(volume.files, 'file', 'files') : '',
   ].filter(Boolean);
   return parts.length > 0 ? parts.join(', ') : 'nothing';
 }
@@ -692,7 +705,8 @@ export function planCounts(entries: ImportPlanEntry[]): ImportPlanCounts {
     if (
       entry.kind === 'database' ||
       entry.kind === 'project' ||
-      entry.kind === 'pipeline'
+      entry.kind === 'pipeline' ||
+      entry.kind === 'folder'
     )
       counts.databases += 1;
     else counts.pages += 1;
@@ -832,6 +846,7 @@ export function sourceLabel(source: ImportDraft['source']): string {
     .with('linear', () => 'Linear')
     .with('jira', () => 'Jira')
     .with('hubspot', () => 'HubSpot')
+    .with('google_drive', () => 'Google Drive')
     .exhaustive();
 }
 
@@ -853,6 +868,10 @@ function scanUnits(source: ImportDraft['source']): {
     .with('hubspot', () => ({
       items: ['record', 'records'] as [string, string],
       groups: ['pipeline', 'pipelines'] as [string, string],
+    }))
+    .with('google_drive', () => ({
+      items: ['item', 'items'] as [string, string],
+      groups: ['folder', 'folders'] as [string, string],
     }))
     .exhaustive();
 }
