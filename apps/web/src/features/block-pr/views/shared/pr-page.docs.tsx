@@ -1,6 +1,7 @@
 import { createBrowserChangesActions } from '@app/features/changes/browser-host';
 import { ChangesProvider, useChanges } from '@app/features/changes/changes';
 import { defineDoc } from '@app/features/ui-gallery/types';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { Button, Layer } from '@ui';
 import { createMemo, createSignal, For, type JSX } from 'solid-js';
 import { PrPageProvider } from '../../context/pr-page-context';
@@ -13,14 +14,24 @@ import {
 } from '../../data/pr-page-samples';
 import { PrChecksDialog } from '../../pr-checks-dialog';
 import { prPageTimeline } from '../../primitives/pr-page-timeline';
+import { PrReviewIsland } from '../pr-review-island';
 import { PrSlimBar } from '../pr-slim-bar';
 import { PrBranchPopover } from './pr-branch';
 import { PrChangesView } from './pr-changes';
+import { PrChangesSkeleton } from './pr-changes-skeleton';
 import { PrChecksList, PrDetailsColumn } from './pr-details';
-import { PrMetadataPills, PrStackPill, PrTitleRow } from './pr-header';
+import { PrPhoneReviewIslandContent } from './pr-file-navigation';
+import {
+  PrMetadataPills,
+  PrStackPill,
+  PrStatusFade,
+  PrTitleRow,
+} from './pr-header';
 import { PrMergeBox } from './pr-merge-box';
 import { PrPageContent } from './pr-page-content';
+import { createPrMobilePager, PrPagePager } from './pr-page-pager';
 import { PrReviewerSection } from './pr-reviewers';
+import { PrTabs, usePrTabSelection } from './pr-tabs';
 import { PrDescription, PrTimeline } from './pr-timeline';
 
 type PageChange = (page: PrPageReadModel) => PrPageReadModel;
@@ -29,6 +40,7 @@ type PageChange = (page: PrPageReadModel) => PrPageReadModel;
 function SamplePreview(props: {
   scenario?: PrSampleScenario;
   change?: PageChange;
+  reviewWrites?: boolean;
   children: (page: () => PrPageReadModel) => JSX.Element;
 }) {
   const source = createSamplePrPage(props.scenario ?? 'open');
@@ -36,7 +48,10 @@ function SamplePreview(props: {
   const page = createMemo(() => {
     const current = source.page();
     if (!current) throw new Error('PR gallery requires a sample page');
-    return props.change ? props.change(current) : current;
+    const modified = props.change ? props.change(current) : current;
+    return props.reviewWrites === false
+      ? { ...modified, viewedFiles: undefined }
+      : modified;
   });
   const storage = {
     getItem: (_key: string) => null,
@@ -44,7 +59,26 @@ function SamplePreview(props: {
     removeItem: (_key: string) => undefined,
   };
   return (
-    <PrPageProvider value={{ ...source, page }}>
+    <PrPageProvider
+      value={{
+        ...source,
+        page,
+        actions:
+          props.reviewWrites === false
+            ? {
+                ...source.actions,
+                markViewed: {
+                  ...source.actions.markViewed,
+                  available: () => false,
+                },
+                submitReview: {
+                  ...source.actions.submitReview,
+                  available: () => false,
+                },
+              }
+            : source.actions,
+      }}
+    >
       <ChangesProvider
         context={{
           source: source.changesSource,
@@ -597,21 +631,166 @@ function NoLinesDemo() {
 // #region demo:changes
 function ChangesDemo() {
   return (
-    <SamplePreview>
+    <SamplePreview scenario="file-progress">
       {() => {
         const { layout } = useChanges();
         const [scroller, setScroller] = createSignal<HTMLDivElement>();
         layout.open();
         return (
-          <div
-            ref={setScroller}
-            class="h-[40rem] w-full overflow-y-auto [--pr-page-height:40rem] [--pr-tabs-height:0px]"
-          >
-            <PrChangesView scroller={scroller()} />
+          <div class="relative h-[40rem] w-full [--pr-page-height:40rem] [--pr-tabs-height:0px]">
+            <div ref={setScroller} class="h-full overflow-y-auto">
+              <PrChangesView scroller={scroller()} />
+            </div>
+            <PrReviewIsland />
           </div>
         );
       }}
     </SamplePreview>
+  );
+}
+// #endregion
+
+// #region demo:review-island
+function ReviewIslandDemo() {
+  return (
+    <div class="grid w-full gap-4 md:grid-cols-2">
+      <SamplePreview scenario="open" reviewWrites={false}>
+        {() => {
+          const { layout } = useChanges();
+          layout.open();
+          return (
+            <div class="relative h-40 rounded-lg bg-panel">
+              <PrReviewIsland />
+            </div>
+          );
+        }}
+      </SamplePreview>
+      <SamplePreview scenario="file-progress">
+        {() => {
+          const { layout } = useChanges();
+          layout.open();
+          return (
+            <div class="flex h-40 items-end justify-center rounded-lg bg-panel pb-4">
+              <div class="island flex items-center gap-1 rounded-full p-1">
+                <PrPhoneReviewIslandContent
+                  onFiles={() => undefined}
+                  onReview={() => undefined}
+                />
+              </div>
+            </div>
+          );
+        }}
+      </SamplePreview>
+    </div>
+  );
+}
+// #endregion
+
+// #region demo:phone-pager
+function PhonePagerDemo() {
+  return (
+    <SamplePreview reviewWrites={false}>
+      {(page) => {
+        const { layout } = useChanges();
+        const phone = createPrMobilePager({
+          active: () => (layout.changesVisible() ? 'changes' : 'overview'),
+          select: usePrTabSelection(),
+        });
+        const collapsed = () =>
+          phone.geometry.header !== undefined &&
+          phone.collapse() >= phone.geometry.header;
+        return (
+          <div class="relative isolate flex h-[44rem] w-full max-w-[390px] flex-col overflow-hidden bg-panel [--pr-header-inset:4rem]">
+            <div
+              class="pointer-events-none absolute inset-0 overflow-clip"
+              style={{
+                height: collapsed()
+                  ? `${phone.visibleHeaderHeight()}px`
+                  : undefined,
+              }}
+            >
+              <PrStatusFade page={page()} glow />
+            </div>
+            <PrPagePager
+              controller={phone}
+              page={page()}
+              blocked={() => false}
+              header={
+                <div class="flex flex-col gap-4 px-3 pt-6 pb-3">
+                  <PrTitleRow page={page()} onChecks={() => undefined} />
+                  <PrMetadataPills page={page()} onTask={() => undefined} />
+                </div>
+              }
+              tabs={() => (
+                <div class="px-3 pt-3 pb-2">
+                  <PrTabs
+                    fullWidth
+                    size="lg"
+                    onSelect={(tab) =>
+                      fireAndForget(phone.select(tab), 'pr-gallery-tab')
+                    }
+                  />
+                </div>
+              )}
+              overview={
+                <div class="px-3 pb-6">
+                  <PrDescription page={page()} />
+                  <PrTimeline page={page()} onFile={() => undefined} />
+                  <PrMergeBox page={page()} />
+                </div>
+              }
+              changes={
+                <div class="px-3">
+                  <PrChangesView
+                    scroller={phone.scroller()}
+                    surface="transparent"
+                    contentClass="pb-6"
+                  />
+                </div>
+              }
+            />
+          </div>
+        );
+      }}
+    </SamplePreview>
+  );
+}
+// #endregion
+
+// #region demo:changes-skeleton
+function ChangesSkeletonDemo() {
+  return (
+    <Layer depth={1}>
+      <div class="w-full bg-panel px-3 [--pr-page-height:40rem]">
+        <PrChangesSkeleton contentClass="pb-6" />
+      </div>
+    </Layer>
+  );
+}
+// #endregion
+
+// #region demo:phone-glow
+function PhoneGlowDemo() {
+  return (
+    <div class="grid w-full gap-4 md:grid-cols-2 xl:grid-cols-4">
+      <For each={['open', 'draft', 'merged', 'closed'] as const}>
+        {(scenario) => (
+          <SamplePreview scenario={scenario} reviewWrites={false}>
+            {(page) => (
+              <div class="relative h-[500px] overflow-hidden rounded-xl bg-panel">
+                <PrStatusFade page={page()} glow />
+                <div class="relative flex flex-col gap-4 px-3 pt-16">
+                  <PrTitleRow page={page()} onChecks={() => undefined} />
+                  <PrMetadataPills page={page()} onTask={() => undefined} />
+                  <PrTabs fullWidth size="lg" />
+                  <PrDescription page={page()} />
+                </div>
+              </div>
+            )}
+          </SamplePreview>
+        )}
+      </For>
+    </div>
   );
 }
 // #endregion
@@ -630,6 +809,31 @@ export default defineDoc({
     dont: ['Connect gallery previews to stored GitHub data or live mutations.'],
   },
   demos: [
+    {
+      id: 'phone-pager',
+      title: 'Phone: shared header, swipe tabs and independent content depths',
+      render: PhonePagerDemo,
+      fill: true,
+    },
+    {
+      id: 'changes-skeleton',
+      title: 'Changes loading: matching file cards, headers and diff rows',
+      render: ChangesSkeletonDemo,
+      fill: true,
+    },
+    {
+      id: 'phone-glow',
+      title: 'D top glow: selected step-2 peaks, fixed 450px tail',
+      render: PhoneGlowDemo,
+      fill: true,
+    },
+    {
+      id: 'review-island',
+      title:
+        'Working file navigation without review writes; optional viewed progress',
+      render: ReviewIslandDemo,
+      fill: true,
+    },
     {
       id: 'changes',
       title: 'Layered borderless file containers and sticky headers',
@@ -656,7 +860,8 @@ export default defineDoc({
     },
     {
       id: 'status',
-      title: 'Slim bar D: band/strip tints and lifecycle actions',
+      title:
+        'B bright top edge: selected step-2 band/strip peaks and lifecycle actions',
       render: StatusDemo,
       fill: true,
     },

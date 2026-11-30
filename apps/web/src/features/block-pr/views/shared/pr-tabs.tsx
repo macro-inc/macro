@@ -11,25 +11,39 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { Tabs } from '@ui';
 import { Show } from 'solid-js';
 import { usePrPage } from '../../context/pr-page-context';
+import type { PrPageTab, PrTabSelectionSource } from './pr-page-pager';
 
-export function PrTabs(props: {
-  fullWidth?: boolean;
-  size?: 'xs' | 'sm' | 'md' | 'lg';
-}) {
-  const { page } = usePrPage();
+/** Both touch input paths commit through the same traced, host-owned layout. */
+export function usePrTabSelection() {
   const { layout } = useChanges();
   const flow = useFlow();
-  const panel = useSplitPanel();
-  let tabs: HTMLElement | undefined;
-  const active = () => (layout.changesVisible() ? 'changes' : 'overview');
-  const select = (value: 'overview' | 'changes') =>
+  return (tab: PrPageTab, source: PrTabSelectionSource = 'tap') =>
     fireAndForget(
-      flow.task('pr.switch-tab', async () => {
-        if (value === 'changes') layout.open();
+      flow.task('pr.switch-tab', async (span) => {
+        span.setAttr('pr.tab', tab);
+        span.setAttr('pr.tab.source', source);
+        if (tab === 'changes') layout.open();
         else layout.close();
       }),
       'pr-tab'
     );
+}
+
+export function PrTabs(props: {
+  fullWidth?: boolean;
+  size?: 'xs' | 'sm' | 'md' | 'lg';
+  onSelect?: (tab: PrPageTab) => void;
+}) {
+  const { page } = usePrPage();
+  const { layout } = useChanges();
+  const commit = usePrTabSelection();
+  const panel = useSplitPanel();
+  let tabs: HTMLElement | undefined;
+  const active = () => (layout.changesVisible() ? 'changes' : 'overview');
+  const select = (value: PrPageTab) => {
+    if (props.onSelect) props.onSelect(value);
+    else commit(value);
+  };
   if (panel)
     useViewTabHotkeys({
       scopeId: splitRootScope(panel),

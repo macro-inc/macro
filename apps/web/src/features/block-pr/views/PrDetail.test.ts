@@ -622,16 +622,20 @@ describe('PR status strip D', () => {
   });
 
   it.each([
-    ['open', 'var(--color-success)', 0.12, 0.14],
-    ['changes-requested', 'var(--color-failure)', 0.12, 0.14],
-    ['checks-failing', 'var(--color-failure)', 0.12, 0.14],
-    ['closed', 'var(--color-failure)', 0.12, 0.14],
-    ['merged', 'var(--color-note)', 0.12, 0.14],
-    ['draft', 'var(--color-ink-muted)', 0.08, 0.1],
+    ['open', 'var(--color-success)', '24%', '22%'],
+    ['changes-requested', 'var(--color-failure)', '21%', '24%'],
+    ['checks-failing', 'var(--color-failure)', '21%', '24%'],
+    ['closed', 'var(--color-failure)', '21%', '24%'],
+    ['merged', 'var(--color-note)', '21%', '23%'],
+    ['draft', 'var(--color-ink-muted)', '15%', '17%'],
   ] as const)(
-    'shares the %s band tint with the strip',
-    (state, color, lightOpacity, darkOpacity) => {
-      expect(prStatusTint(state)).toEqual({ color, lightOpacity, darkOpacity });
+    'shares the %s step-2 peaks across band, strip and glow in both themes',
+    (state, tint, lightPeak, darkPeak) => {
+      expect(prStatusTint(state)).toEqual({
+        '--tint': tint,
+        '--peak-light': lightPeak,
+        '--peak-dark': darkPeak,
+      });
     }
   );
 

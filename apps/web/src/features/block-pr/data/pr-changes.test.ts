@@ -1,6 +1,20 @@
 import { parsePatch } from '@app/components/diff-view/model/patch';
 import { changesState } from '@app/features/changes/core/changeset';
-import { describe, expect, it, vi } from 'vitest';
+import { fireAndForget } from '@core/util/fireAndForget';
+import { fireEvent, within } from '@solidjs/testing-library';
+import { Tabs } from '@ui';
+import { createComponent, createSignal } from 'solid-js';
+import { render } from 'solid-js/web';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PrChangesSkeleton } from '../views/shared/pr-changes-skeleton';
+import {
+  canStartPrPageSwipe,
+  createPrMobilePager,
+  type PrMobilePager,
+  PrPagePager,
+  type PrPageTab,
+  type PrTabSelectionSource,
+} from '../views/shared/pr-page-pager';
 import { decodePrChanges } from './pr-changes';
 import {
   createSamplePrPage,
@@ -263,5 +277,385 @@ describe('PR page samples', () => {
     const closed = createSamplePrPage('closed');
     await closed.actions.changeState.run?.('reopen');
     expect(closed.page()?.pullRequest.status).toBe('open');
+  });
+});
+
+function phonePagerFixture(enabled: () => boolean = () => true) {
+  const container = document.createElement('div');
+  document.body.append(container);
+  const header = document.createElement('button');
+  header.textContent = 'Shared header action';
+  const commits: Array<{ tab: PrPageTab; source: PrTabSelectionSource }> = [];
+  let phone!: PrMobilePager;
+  let externalSelect!: (tab: PrPageTab) => void;
+  const dispose = render(() => {
+    const [active, setActive] = createSignal<PrPageTab>('overview');
+    externalSelect = setActive;
+    phone = createPrMobilePager({
+      active,
+      enabled,
+      select: (tab, source) => {
+        commits.push({ tab, source });
+        setActive(tab);
+      },
+    });
+    return createComponent(PrPagePager, {
+      controller: phone,
+      blocked: () => false,
+      header,
+      tabs: () =>
+        createComponent(Tabs<PrPageTab>, {
+          'aria-label': 'PR sections',
+          options: [
+            { value: 'overview', label: 'Overview' },
+            { value: 'changes', label: 'Changes' },
+          ],
+          get value() {
+            return active();
+          },
+          onChange: (tab) => fireAndForget(phone.select(tab), 'pr-test-pager'),
+        }),
+      overview: 'Overview body',
+      changes: createComponent(PrChangesSkeleton, { contentClass: 'pb-6' }),
+    });
+  }, container);
+  const scroller = phone.scroller()!;
+  const viewport = phone.pager.viewport()!;
+  Object.defineProperty(viewport, 'clientWidth', { value: 390 });
+  viewport.getBoundingClientRect = () => new DOMRect(0, 0, 390, 800);
+  Object.defineProperties(scroller, {
+    clientHeight: { get: () => phone.geometry.viewport },
+    scrollHeight: { get: () => phone.geometry.band + phone.pagerHeight() },
+  });
+  phone.measureLayout({ header: 120, tabs: 56, band: 240, viewport: 800 });
+  phone.measureBody('overview', 1800);
+  phone.measureBody('changes', 2400);
+  return {
+    phone,
+    container,
+    header,
+    commits,
+    viewport,
+    externalSelect,
+    scroll: (top: number) => {
+      scroller.scrollTop = top;
+      scroller.dispatchEvent(new Event('scroll'));
+    },
+    dispose: () => {
+      dispose();
+      container.remove();
+    },
+  };
+}
+
+function pagerTouch(target: HTMLElement, type: string, x: number, y: number) {
+  const event = new Event(type, { bubbles: true, cancelable: true });
+  Object.defineProperties(event, {
+    touches: { value: type === 'touchend' ? [] : [{ clientX: x, clientY: y }] },
+    changedTouches: { value: [{ clientX: x, clientY: y }] },
+  });
+  target.dispatchEvent(event);
+  return event;
+}
+
+describe('phone PR paging', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('animates a tab tap, commits its source, and synchronizes a return swipe', async () => {
+    const fixture = phonePagerFixture();
+    try {
+      fireEvent.click(
+        within(fixture.container).getByRole('radio', { name: 'Changes' })
+      );
+      expect(fixture.phone.pager.phase()).toBe('settling');
+      const loadingPage = fixture.container.querySelector(
+        '[aria-hidden="true"].pager-page'
+      );
+      expect(loadingPage?.querySelector('[role="status"]')).toBeTruthy();
+      expect(loadingPage?.querySelectorAll('[data-slot="card"]')).toHaveLength(
+        3
+      );
+      expect(fixture.commits).toEqual([]);
+      await vi.advanceTimersByTimeAsync(200);
+      expect(fixture.commits).toEqual([{ tab: 'changes', source: 'tap' }]);
+      expect(
+        within(fixture.container).getByRole('radio', {
+          name: 'Changes',
+          checked: true,
+        })
+      ).toBeTruthy();
+      expect(
+        fixture.container.querySelectorAll('[aria-hidden="false"].pager-page')
+      ).toHaveLength(1);
+      expect(
+        fixture.container.querySelector<HTMLElement>(
+          '[aria-hidden="true"].pager-page'
+        )?.inert
+      ).toBe(true);
+      pagerTouch(fixture.viewport, 'touchstart', 100, 300);
+      pagerTouch(fixture.viewport, 'touchmove', 280, 300);
+      pagerTouch(fixture.viewport, 'touchend', 280, 300);
+      await vi.advanceTimersByTimeAsync(200);
+      expect(fixture.commits.at(-1)).toEqual({
+        tab: 'overview',
+        source: 'gesture',
+      });
+      expect(
+        within(fixture.container).getByRole('radio', {
+          name: 'Overview',
+          checked: true,
+        })
+      ).toBeTruthy();
+    } finally {
+      fixture.dispose();
+    }
+  });
+
+  it('leaves non-phone touch navigation instant and cancels paging when phone mode ends', async () => {
+    const [enabled, setEnabled] = createSignal(false);
+    const fixture = phonePagerFixture(enabled);
+    try {
+      pagerTouch(fixture.viewport, 'touchstart', 300, 300);
+      pagerTouch(fixture.viewport, 'touchmove', 100, 300);
+      pagerTouch(fixture.viewport, 'touchend', 100, 300);
+      expect(fixture.phone.pager.phase()).toBe('idle');
+      expect(fixture.commits).toEqual([]);
+      await fixture.phone.select('changes');
+      expect(fixture.phone.pager.phase()).toBe('idle');
+      expect(fixture.commits).toEqual([{ tab: 'changes', source: 'tap' }]);
+      setEnabled(true);
+      pagerTouch(fixture.viewport, 'touchstart', 100, 300);
+      pagerTouch(fixture.viewport, 'touchmove', 280, 300);
+      expect(fixture.phone.pager.phase()).toBe('dragging');
+      setEnabled(false);
+      pagerTouch(fixture.viewport, 'touchend', 280, 300);
+      await vi.advanceTimersByTimeAsync(200);
+      expect(fixture.phone.pager.phase()).toBe('idle');
+      expect(fixture.commits).toHaveLength(1);
+    } finally {
+      fixture.dispose();
+    }
+  });
+  it('keeps one header and each content depth without restoring a different band position', async () => {
+    const fixture = phonePagerFixture();
+    try {
+      fixture.scroll(420);
+      expect(fixture.phone.collapse()).toBe(120);
+      expect(fixture.phone.depth('overview')).toBe(300);
+      const pending = fixture.phone.select('changes');
+      expect(fixture.phone.bodyOffset('changes')).toBe(300);
+      await vi.advanceTimersByTimeAsync(200);
+      await pending;
+      expect(fixture.phone.scroller()?.scrollTop).toBe(120);
+      expect(fixture.phone.collapse()).toBe(120);
+      expect(fixture.container.querySelectorAll('button')).toHaveLength(1);
+      expect(fixture.header.isConnected).toBe(true);
+      await Promise.resolve();
+      fixture.scroll(720);
+      expect(fixture.phone.depth('changes')).toBe(600);
+      const returning = fixture.phone.select('overview');
+      await vi.advanceTimersByTimeAsync(200);
+      await returning;
+      expect(fixture.phone.scroller()?.scrollTop).toBe(420);
+      expect(fixture.phone.collapse()).toBe(120);
+      expect(fixture.phone.depth('changes')).toBe(600);
+      expect(fixture.phone.depth('overview')).toBe(300);
+    } finally {
+      fixture.dispose();
+    }
+  });
+
+  it('retains expanded-header geometry when returning to a remembered deep body', async () => {
+    const fixture = phonePagerFixture();
+    try {
+      fixture.scroll(420);
+      const toChanges = fixture.phone.select('changes');
+      await vi.advanceTimersByTimeAsync(200);
+      await toChanges;
+      fixture.scroll(0);
+      expect(fixture.phone.collapse()).toBe(0);
+      const toOverview = fixture.phone.select('overview');
+      await vi.advanceTimersByTimeAsync(200);
+      await toOverview;
+      expect(fixture.phone.scroller()?.scrollTop).toBe(300);
+      expect(fixture.phone.collapse()).toBe(0);
+      expect(fixture.phone.depth('overview')).toBe(300);
+      expect(fixture.phone.visibleHeaderHeight()).toBe(240);
+    } finally {
+      fixture.dispose();
+    }
+  });
+
+  it('rebases rotation and clamps shrinking content without resurrecting an old depth', () => {
+    const fixture = phonePagerFixture();
+    try {
+      fixture.scroll(420);
+      fixture.phone.measureLayout({
+        header: 160,
+        tabs: 56,
+        band: 280,
+        viewport: 800,
+      });
+      expect(fixture.phone.collapse()).toBe(160);
+      expect(fixture.phone.depth('overview')).toBe(300);
+      expect(fixture.phone.scroller()?.scrollTop).toBe(460);
+      fixture.phone.measureBody('overview', 680);
+      expect(fixture.phone.depth('overview')).toBe(0);
+      fixture.phone.measureBody('overview', 1800);
+      expect(fixture.phone.depth('overview')).toBe(0);
+      expect(fixture.phone.scroller()?.scrollTop).toBe(160);
+    } finally {
+      fixture.dispose();
+    }
+  });
+
+  it('does not claim vertical scrolling or the system edge-back region', async () => {
+    const fixture = phonePagerFixture();
+    try {
+      pagerTouch(fixture.viewport, 'touchstart', 150, 300);
+      const move = pagerTouch(fixture.viewport, 'touchmove', 155, 100);
+      pagerTouch(fixture.viewport, 'touchend', 155, 100);
+      expect(move.defaultPrevented).toBe(false);
+      pagerTouch(fixture.viewport, 'touchstart', 10, 300);
+      pagerTouch(fixture.viewport, 'touchmove', 180, 300);
+      pagerTouch(fixture.viewport, 'touchend', 180, 300);
+      await vi.advanceTimersByTimeAsync(200);
+      expect(fixture.phone.pager.phase()).toBe('idle');
+      expect(fixture.commits).toEqual([]);
+    } finally {
+      fixture.dispose();
+    }
+  });
+
+  it('keeps cancelled gestures at the same page and skips settling motion when reduced', async () => {
+    const fixture = phonePagerFixture();
+    try {
+      fixture.scroll(60);
+      fixture.phone.pager.beginDrag();
+      fixture.phone.pager.updateDrag(-20);
+      fixture.phone.pager.cancelDrag();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(fixture.commits).toEqual([]);
+      expect(fixture.phone.collapse()).toBe(60);
+      vi.stubGlobal('matchMedia', () => ({ matches: true }));
+      await fixture.phone.select('changes');
+      expect(fixture.phone.pager.phase()).toBe('idle');
+      expect(fixture.phone.collapse()).toBe(60);
+      expect(fixture.phone.scroller()?.scrollTop).toBe(60);
+      expect(fixture.commits).toEqual([{ tab: 'changes', source: 'tap' }]);
+    } finally {
+      fixture.dispose();
+    }
+  });
+
+  it('reconciles an external selection during settling without a second commit', async () => {
+    const fixture = phonePagerFixture();
+    try {
+      const pending = fixture.phone.select('changes');
+      fixture.externalSelect('changes');
+      expect(await pending).toBe(false);
+      expect(fixture.phone.pager.phase()).toBe('idle');
+      expect(fixture.commits).toEqual([]);
+      expect(
+        within(fixture.container).getByRole('radio', {
+          name: 'Changes',
+          checked: true,
+        })
+      ).toBeTruthy();
+    } finally {
+      fixture.dispose();
+    }
+  });
+
+  it('cancels a pending tab transition when its view leaves without committing', async () => {
+    const fixture = phonePagerFixture();
+    const pending = fixture.phone.select('changes');
+    fixture.dispose();
+    expect(await pending).toBe(false);
+    expect(fixture.commits).toEqual([]);
+  });
+
+  it.each(['pre', 'code', 'table', 'div'])(
+    'refuses horizontal scrolling inside a %s, including at its scroll edge',
+    (tag) => {
+      const scroller = document.createElement(tag);
+      scroller.style.overflowX = 'auto';
+      Object.defineProperties(scroller, {
+        scrollWidth: { value: 800 },
+        clientWidth: { value: 300 },
+      });
+      const child = document.createElement('span');
+      scroller.append(child);
+      let allowed: boolean | undefined;
+      scroller.addEventListener('touchstart', (event) => {
+        allowed = canStartPrPageSwipe(event);
+      });
+      child.dispatchEvent(new Event('touchstart', { bubbles: true }));
+      expect(allowed).toBe(false);
+    }
+  );
+  it('refuses a horizontal code scroller inside a shadow-root event path', () => {
+    const host = document.createElement('div');
+    const root = host.attachShadow({ mode: 'open' });
+    const code = document.createElement('pre');
+    code.style.overflowX = 'auto';
+    Object.defineProperties(code, {
+      scrollWidth: { value: 800 },
+      clientWidth: { value: 300 },
+    });
+    root.append(code);
+    let allowed: boolean | undefined;
+    host.addEventListener('touchstart', (event) => {
+      allowed = canStartPrPageSwipe(event);
+    });
+    code.dispatchEvent(
+      new Event('touchstart', { bubbles: true, composed: true })
+    );
+    expect(allowed).toBe(false);
+  });
+
+  it.each([
+    'dialog',
+    'editing',
+    'data-corvu-drawer-content',
+    'data-corvu-drawer-overlay',
+    'data-drawer-scroll-body',
+    'vertical',
+  ])('handles %s admission without a second gesture tracker', (kind) => {
+    const parent = document.createElement('div');
+    const child = document.createElement(
+      kind === 'editing' ? 'textarea' : 'span'
+    );
+    parent.append(child);
+    if (kind === 'dialog') parent.setAttribute('role', 'dialog');
+    if (kind.startsWith('data-')) parent.setAttribute(kind, '');
+    if (kind === 'vertical') {
+      parent.style.overflowY = 'auto';
+      Object.defineProperties(parent, {
+        scrollHeight: { value: 1200 },
+        clientHeight: { value: 300 },
+      });
+    }
+    let allowed: boolean | undefined;
+    parent.addEventListener('touchstart', (event) => {
+      allowed = canStartPrPageSwipe(event);
+    });
+    child.dispatchEvent(new Event('touchstart', { bubbles: true }));
+    expect(allowed).toBe(kind === 'vertical');
   });
 });

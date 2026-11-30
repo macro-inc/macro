@@ -33,6 +33,7 @@ import {
   prFileCommentCounts,
 } from '../../primitives/pr-page-state';
 import { prPageDiffThreads } from '../../primitives/pr-page-timeline';
+import { PrChangesSkeleton } from './pr-changes-skeleton';
 import { PrTimelineComment } from './pr-timeline';
 
 type PrTreeState = {
@@ -45,11 +46,17 @@ type PrTreeState = {
 export function PrChangesView(props: {
   scroller?: HTMLDivElement;
   contentClass?: string;
+  onFile?: (path: string) => void;
+  surface?: 'opaque' | 'transparent';
 }) {
   const { page, actions } = usePrPage();
   const flow = useFlow();
   const { model, review, layout, diffStyle, setDiffStyle, context } =
     useChanges();
+  const activateFile = (path: string) => {
+    if (props.onFile) props.onFile(path);
+    else review.activate(path);
+  };
   const [root, setRoot] = createSignal<HTMLDivElement>();
   const [width, setWidth] = createSignal(0);
   createResizeObserver(root, (entries) => setWidth(entries.width));
@@ -111,7 +118,7 @@ export function PrChangesView(props: {
                   comment={thread().comment}
                   replies={thread().replies}
                   pending={thread().pending}
-                  onFile={(path) => review.activate(path)}
+                  onFile={activateFile}
                 />
               </Card.Body>
             </Card>
@@ -310,7 +317,7 @@ export function PrChangesView(props: {
           onClosedPathsChange={(paths) => setTree('closedFolders', paths)}
           showDirectoryDisclosure={false}
           onSelect={(file) => {
-            review.activate(file.path);
+            activateFile(file.path);
             setTree('popover', false);
           }}
         >
@@ -349,7 +356,10 @@ export function PrChangesView(props: {
   return (
     <div
       ref={setRoot}
-      class="relative flex min-h-[calc(var(--pr-page-height)-var(--pr-tabs-offset,var(--pr-tabs-height)))] min-w-0 bg-panel @container/pr-changes"
+      class={cn(
+        'relative flex min-h-[calc(var(--pr-page-height)-var(--pr-body-header-offset,var(--pr-tabs-offset,var(--pr-tabs-height))))] min-w-0 @container/pr-changes',
+        props.surface !== 'transparent' && 'bg-panel'
+      )}
     >
       <DiffView.Root
         files={model.files()}
@@ -525,7 +535,7 @@ export function PrChangesView(props: {
                             <PrTimelineComment
                               comment={item().item}
                               replies={item().replies}
-                              onFile={(path) => review.activate(path)}
+                              onFile={activateFile}
                             />
                           </Card.Body>
                         </Card>
@@ -608,12 +618,11 @@ export function PrChangesView(props: {
               when={
                 model.state().kind === 'loading' ||
                 model.state().kind === 'capturing' ||
-                model.patchStatus() === 'pending'
+                model.patchStatus() === 'pending' ||
+                (model.patch() === undefined && model.files().length > 0)
               }
             >
-              <div class="flex flex-1 items-center justify-center text-sm text-ink-muted">
-                {t('prPage.loading')}
-              </div>
+              <PrChangesSkeleton contentClass={props.contentClass} />
             </Match>
             <Match when={true}>
               <div class="flex flex-1 items-center justify-center text-sm text-ink-muted">
@@ -628,7 +637,7 @@ export function PrChangesView(props: {
             style={{
               top: 'var(--pr-tabs-offset, var(--pr-tabs-height, 0px))',
               height:
-                'calc(var(--pr-page-height) - var(--pr-tabs-offset, var(--pr-tabs-height)))',
+                'calc(var(--pr-page-height) - var(--pr-body-header-offset, var(--pr-tabs-offset, var(--pr-tabs-height))))',
             }}
           >
             <TreeBody />

@@ -1,16 +1,22 @@
+import { ChangesProvider, useChanges } from '@app/features/changes/changes';
+import { t } from '@app/lib/i18n';
 import type { GithubPullRequestCheckRun } from '@service-storage/generated/schemas';
+import { fireEvent, within } from '@solidjs/testing-library';
 import { createComponent, createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
 import { describe, expect, it, vi } from 'vitest';
+import { PrPageProvider } from '../context/pr-page-context';
 import { PrChecksDialog } from '../pr-checks-dialog';
 import { createPrPageActions } from '../primitives/create-pr-page-actions';
 import { prMergeState } from '../primitives/pr-merge-state';
 import {
   parsePrSuggestion,
+  prAdjacentFile,
   prAdjacentUnviewedFile,
   prCommentHasInlineAnchor,
   prFileCommentCounts,
   prPageReadyToMerge,
+  prReviewIslandVisible,
   prRowHeight,
   prSamplesEnabled,
   prStatusBand,
@@ -18,6 +24,8 @@ import {
 } from '../primitives/pr-page-state';
 import { orderPrReviewers } from '../primitives/pr-reviewer-state';
 import { adaptPrPage } from '../queries/pr-page-source';
+import { PrReviewIsland } from '../views/pr-review-island';
+import { PrPhoneReviewIslandContent } from '../views/shared/pr-file-navigation';
 import { PrChecksStatusIcon } from '../views/shared/pr-header';
 import { groupChecks, orderChecks, summarizeChecks } from './checks';
 import { createSamplePrPage, samplePrPage } from './pr-page-samples';
@@ -185,6 +193,18 @@ describe('PR page capabilities', () => {
     ).toBe(true);
   });
 
+  it('shows navigation only for populated Changes and stops at file boundaries', () => {
+    expect(prReviewIslandVisible(false, 3)).toBe(false);
+    expect(prReviewIslandVisible(true, 0)).toBe(false);
+    expect(prReviewIslandVisible(true, 3)).toBe(true);
+    expect(prAdjacentFile(['a', 'b', 'c'], undefined, 1)).toBe('a');
+    expect(prAdjacentFile(['a', 'b', 'c'], undefined, -1)).toBeUndefined();
+    expect(prAdjacentFile(['a', 'b', 'c'], 'a', -1)).toBeUndefined();
+    expect(prAdjacentFile(['a', 'b', 'c'], 'a', 1)).toBe('b');
+    expect(prAdjacentFile(['a', 'b', 'c'], 'b', -1)).toBe('a');
+    expect(prAdjacentFile(['a', 'b', 'c'], 'c', 1)).toBeUndefined();
+    expect(prAdjacentFile([], undefined, 1)).toBeUndefined();
+  });
   it('skips viewed files and never wraps beyond either end', () => {
     expect(prAdjacentUnviewedFile(['a', 'b', 'c'], ['b'], 'a', 1)).toBe('c');
     expect(prAdjacentUnviewedFile(['a', 'b', 'c'], ['b'], 'c', -1)).toBe('a');
@@ -823,3 +843,116 @@ describe('empty check triggers', () => {
     }
   });
 });
+
+it.each(['desktop', 'phone'] as const)(
+  'keeps the %s file island useful without production review writes',
+  (surface) => {
+    const container = document.createElement('div');
+    document.body.append(container);
+    const [viewed, setViewed] = createSignal<string[] | undefined>();
+    const [canMark, setCanMark] = createSignal(false);
+    const [canSubmit, setCanSubmit] = createSignal(false);
+    const onFiles = vi.fn();
+    const onReview = vi.fn();
+    let changes!: ReturnType<typeof useChanges>;
+    const onFile = vi.fn((path: string) => changes.review.activate(path));
+    const dispose = render(() => {
+      const source = createSamplePrPage();
+      return createComponent(PrPageProvider, {
+        value: {
+          ...source,
+          page: () => ({ ...source.page()!, viewedFiles: viewed() }),
+          actions: {
+            ...source.actions,
+            markViewed: { ...source.actions.markViewed, available: canMark },
+            submitReview: {
+              ...source.actions.submitReview,
+              available: canSubmit,
+            },
+          },
+        },
+        get children() {
+          return createComponent(ChangesProvider, {
+            context: {
+              source: source.changesSource,
+              host: {
+                scopeKey: () => undefined,
+                pullRequestUrl: () => undefined,
+                openExternal: () => undefined,
+                copyText: async () => true,
+                notify: () => undefined,
+              },
+            },
+            storage: {
+              getItem: () => null,
+              setItem: () => undefined,
+              removeItem: () => undefined,
+            },
+            get children() {
+              changes = useChanges();
+              return surface === 'desktop'
+                ? createComponent(PrReviewIsland, {})
+                : createComponent(PrPhoneReviewIslandContent, {
+                    onFiles,
+                    onReview,
+                    onFile,
+                  });
+            },
+          });
+        },
+      });
+    }, container);
+    try {
+      changes.layout.close();
+      expect(container.querySelectorAll('button')).toHaveLength(0);
+      changes.layout.open();
+      const paths = changes.model.files().map((file) => file.path);
+      expect(paths.length).toBeGreaterThanOrEqual(3);
+      expect(container.querySelectorAll('button')).toHaveLength(3);
+      const trigger = within(container).getByRole('button', {
+        name: t('prPage.filePositionLabel', { count: 1, total: paths.length }),
+      });
+      expect(
+        within(container)
+          .getByRole('button', { name: t('prPage.previousFileAll') })
+          .hasAttribute('disabled')
+      ).toBe(true);
+      fireEvent.click(
+        within(container).getByRole('button', { name: t('prPage.nextFileAll') })
+      );
+      expect(changes.review.active()).toBe(paths[1]);
+      if (surface === 'phone') {
+        expect(onFile).toHaveBeenLastCalledWith(paths[1]);
+        fireEvent.click(trigger);
+        expect(onFiles).toHaveBeenCalledOnce();
+      }
+      setViewed([paths[1]]);
+      setCanMark(true);
+      changes.review.activate(paths[0]);
+      expect(container.querySelectorAll('button')).toHaveLength(3);
+      fireEvent.click(
+        within(container).getByRole('button', { name: t('prPage.nextFile') })
+      );
+      expect(changes.review.active()).toBe(paths[2]);
+      setCanMark(false);
+      changes.review.activate(paths[0]);
+      fireEvent.click(
+        within(container).getByRole('button', { name: t('prPage.nextFileAll') })
+      );
+      expect(changes.review.active()).toBe(paths[1]);
+      setCanSubmit(true);
+      expect(container.querySelectorAll('button')).toHaveLength(4);
+      if (surface === 'phone') {
+        fireEvent.click(
+          within(container).getByRole('button', { name: t('prPage.review') })
+        );
+        expect(onReview).toHaveBeenCalledOnce();
+      }
+      changes.layout.close();
+      expect(container.querySelectorAll('button')).toHaveLength(0);
+    } finally {
+      dispose();
+      container.remove();
+    }
+  }
+);

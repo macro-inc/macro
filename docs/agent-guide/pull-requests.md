@@ -31,9 +31,15 @@ links use `/app/reviews/pr/<foreignEntityId>`.
 ## Header and Details
 
 The lifecycle icon shows open, draft, merged, or closed and never shrinks beside
-truncated top-bar text. Status tint lives only in the title/pills/tabs band and
-its pinned strip, reflecting requested changes and failing checks without replacing
-the lifecycle icon. The band fade reaches transparent at its bottom. The main title wraps; the top-bar title and breadcrumbs truncate
+truncated top-bar text. Status tint reflects requested changes and failing checks
+without replacing the lifecycle icon. Desktop uses the bright-top-edge B band
+and Slim bar D strip at the selected step-2 peaks. The band reaches transparency
+at 85% of its own height; the strip retains 8% of its peak at the bottom. Phone
+uses the D radial glow, 102.56% across by 450px, anchored at the screen top. Its
+unscrolled tail extends into the body without clipping at a short header; once
+tabs pin, the same glow is clipped to their opaque cover. All shapes mix semantic
+tokens in oklab and interpolate in oklch, with theme-specific peaks. Draft uses
+muted ink. The main title wraps; the top-bar title and breadcrumbs truncate
 on one line. Its checks icon summarizes stored check runs; activating it opens a
 C1 checks-only dialog, 640px wide and fitted to content up to the smaller of
 720px or viewport minus 160px. The title and All/Failing/Running/Passed tabs stay
@@ -99,8 +105,9 @@ container. Sections group through spacing, typography and surfaces, without
 structural borders under the band, between Details sections or columns, above
 Discussion, or around comment diff excerpts. Controls, pills, the app panel edge,
 overlays, and floating review islands retain their outlines. The normal top bar
-stays untinted. The band and opaque pinned strip own their status tint; content,
-diff surroundings and docked columns share an opaque background.
+stays untinted. Desktop band/strip tint ends above the opaque content surface.
+Phone's fixed-radius glow may reach below a short band; the frame remains opaque
+and nested file/card surfaces keep their own solid fills.
 All breakpoints use the PR pane, not the browser window.
 
 ## Overview
@@ -162,9 +169,9 @@ opens in a popover. Search and filters belong to its header. Selecting a file
 reveals that file in the diff. Hiding the tree gives its width back to the diff.
 This PR-specific composition does not change the agent-session Changes pane.
 
-One bg-panel page scroller serves Overview and Changes. The content and complete
-diff region stay on the opaque page background below the band, with page content
-marked as panel Layer depth 1. Each file has one rounded, borderless container
+One page scroller serves Overview and Changes over an opaque panel frame.
+Desktop keeps a solid background below its band; phone can show the faint top-glow
+tail between nested surfaces. Page content remains panel Layer depth 1. Each file has one rounded, borderless container
 two Layer depths above the page, with spacing between files; its header and diff
 share that depth's solid surface. The sticky header stays inside the file
 container. The title band scrolls naturally;
@@ -181,6 +188,9 @@ one leading icon and a whole-row toggle, with a passive trailing caret showing
 expanded or collapsed state, never a second disclosure button. The passive
 caret reserves its space and appears on row hover or keyboard focus-visible,
 remaining visible on touch.
+Loading uses the same filled file Cards, 48px header rows, gutters, spacing and
+radii as loaded diffs. App ListSkeleton parts preview icon/name/count header
+slots and varied diff lines on desktop, phone and unloaded swipe destinations.
 Sticky file headers are opaque; the file-tree header matches the toolbar
 background. Changes does not add a back button.
 New captures expand files with at most 40 changed lines; explicit collapse
@@ -204,13 +214,12 @@ at 96px. The same strip applies at 900px. In minimum-width panes, the left
 cluster can scroll horizontally rather than shrink or lose counts, keeping the
 right action fixed. At 400px the toolbar menu rules still
 apply. Phones retain their islands and pinned touch tabs without a desktop
-strip. The opaque phone scroller reaches the screen's top edge; its tinted band
-reserves the measured safe-area/header inset before the title, so the tint also
-covers the status bar and header islands. The phone page sits above host edge
-scrims but below floating header chrome. Pinned tabs sit below those islands,
-with their opaque strip tint extending back to the top edge; Changes toolbar
-and file headers stay below the tabs. Collection details register their own
-measured scoped header, while Home previews retain their existing scope. Only
+strip. The opaque phone frame reaches the screen's top edge. Its shared header
+reserves measured safe-area/header clearance before the title, above host scrims
+and below floating chrome. The 450px top glow is not clipped by title height;
+pinned tabs retain the same screen-anchored glow within their opaque cover.
+Changes toolbars and file headers stay below the tabs.
+Collection details register their own measured scoped header, while Home previews retain their existing scope. Only
 the content body resets the consumed top inset; both tabs, including
 loading/error states, retain their measured bottom chrome clearance. Drawers
 keep their existing safe-area bounds. A standard Back control
@@ -223,9 +232,32 @@ The standard Back control uses that owning-list action even without a page
 callback or split history, preserving the parent's Reviews scope. The phone's
 Reviews list return replaces its detail entry so later Back does not reopen the
 PR; ordinary desktop breadcrumb navigation keeps its existing history policy.
-Each tab restores its page scroll
-position, and phone diff content clears the bottom island. The GitHub pill uses the filled-circle mark; Tabs retain only
-their shared keyboard focus-visible treatment.
+Phone swipes use the app Pager with system-edge clearance and native axis
+locking. Horizontal scrollports, editable controls and sheets refuse paging.
+Phone tab taps animate the pager; taps and gestures share the traced selection
+path without adding Back steps. Non-phone touch selection stays instant, and
+leaving phone mode cancels pending motion. One native scroller keeps a shared header collapse
+and each tab's independent content depth, so switching does not jump the band.
+Inactive pages remain rendered for motion but are inert and hidden from assistive
+technology. Reduced motion skips settling animation. The phone diff content
+retains bottom clearance. The GitHub pill uses the filled-circle mark; Tabs
+retain only their shared keyboard focus-visible treatment.
+
+The PR phone view alone opts into shared scroll-intent dock hiding. Real downward
+scrolling hides the dock after a small threshold; upward scrolling reveals it.
+Restores and file jumps suppress dock intent. Top, leaving the view, sheets,
+keyboard and dock focus restore it. The hidden dock is inert, its reserved inset
+stays stable, and the accessory island moves into its space without changing
+header islands or pinned tabs.
+
+The review island appears only on Changes when files exist. Its compact position
+trigger includes a translated accessible file-position/total label and opens a
+searchable file picker: a desktop popover or the phone Files sheet. One Previous/
+Next pair traverses all files, disabled at the ends. When viewed state and its
+write exist, that same pair skips viewed files, and progress/Unviewed filtering
+return. Finish review/Review remains gated on submission availability.
+Phone FloatRegion and drawers stay parent-owned; file jumps go through the shared
+pager/dock owner so they preserve navigation history and suppress scroll intent.
 
 ## Unavailable review capabilities
 

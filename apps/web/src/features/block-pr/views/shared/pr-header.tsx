@@ -27,10 +27,32 @@ import {
 import { githubAvatarUrl } from '../../util/githubMarkdown';
 import { prHtmlUrl } from '../../util/prKey';
 
-/** Only the title band and its pinned replacement carry status tint. */
+const BAND_GRADIENT = `linear-gradient(in oklch 180deg,
+  color-mix(in oklab, var(--tint) calc(var(--peak) * 1), transparent) 0%,
+  color-mix(in oklab, var(--tint) calc(var(--peak) * 0.70), transparent) 12%,
+  color-mix(in oklab, var(--tint) calc(var(--peak) * 0.46), transparent) 25%,
+  color-mix(in oklab, var(--tint) calc(var(--peak) * 0.25), transparent) 40%,
+  color-mix(in oklab, var(--tint) calc(var(--peak) * 0.11), transparent) 55%,
+  color-mix(in oklab, var(--tint) calc(var(--peak) * 0.04), transparent) 70%,
+  color-mix(in oklab, var(--tint) calc(var(--peak) * 0), transparent) 85%)`;
+const STRIP_GRADIENT = `linear-gradient(in oklch 180deg,
+  color-mix(in oklab, var(--tint) calc(var(--peak) * 1), transparent) 0%,
+  color-mix(in oklab, var(--tint) calc(var(--peak) * 0.62), transparent) 30%,
+  color-mix(in oklab, var(--tint) calc(var(--peak) * 0.30), transparent) 60%,
+  color-mix(in oklab, var(--tint) calc(var(--peak) * 0.08), transparent) 100%)`;
+const PHONE_GLOW = `radial-gradient(ellipse 102.56% 450px at 50% 0 in oklch,
+  color-mix(in oklab, var(--tint) calc(var(--peak) * 1), transparent) 0%,
+  color-mix(in oklab, var(--tint) calc(var(--peak) * 0.72), transparent) 20%,
+  color-mix(in oklab, var(--tint) calc(var(--peak) * 0.42), transparent) 40%,
+  color-mix(in oklab, var(--tint) calc(var(--peak) * 0.18), transparent) 60%,
+  color-mix(in oklab, var(--tint) calc(var(--peak) * 0.05), transparent) 80%,
+  color-mix(in oklab, var(--tint) calc(var(--peak) * 0), transparent) 100%)`;
+
+/** B paints desktop band/strip; D paints a screen-anchored phone glow. */
 export function PrStatusFade(props: {
   page?: PrPageReadModel;
   strip?: boolean;
+  glow?: boolean;
 }) {
   const tint = () =>
     prStatusTint(
@@ -41,16 +63,24 @@ export function PrStatusFade(props: {
           })
         : 'draft'
     );
+  const background = () => {
+    if (props.glow) return PHONE_GLOW;
+    return props.strip ? STRIP_GRADIENT : BAND_GRADIENT;
+  };
   return (
     <div
       data-pr-status-fade={props.strip ? 'strip' : 'band'}
+      data-pr-gradient={props.glow ? 'glow' : props.strip ? 'strip' : 'band'}
       aria-hidden="true"
-      class="pointer-events-none absolute inset-x-0 top-0 h-full [--pr-tint:var(--pr-tint-light)] dark:[--pr-tint:var(--pr-tint-dark)] [--pr-tint-hold:0%] touch:[--pr-tint-hold:80%]"
+      class="pointer-events-none absolute inset-x-0 top-0 h-full [--peak:var(--peak-light)] dark:[--peak:var(--peak-dark)]"
       style={{
-        height: props.strip ? undefined : 'var(--pr-band-height)',
-        '--pr-tint-light': tint().lightOpacity,
-        '--pr-tint-dark': tint().darkOpacity,
-        background: `linear-gradient(to bottom, rgb(from ${tint().color} r g b / var(--pr-tint)) var(--pr-tint-hold), transparent)`,
+        ...tint(),
+        height: props.glow
+          ? 'max(450px, var(--pr-band-height, 0px))'
+          : props.strip
+            ? undefined
+            : 'var(--pr-band-height)',
+        'background-image': background(),
       }}
     />
   );

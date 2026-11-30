@@ -49,16 +49,33 @@ export function prSlimBarVisible(
   return scrollTop >= threshold;
 }
 
-/** Band and strip share semantic colors and theme-specific tint strength. */
+/** Step-2 semantic peaks shared by desktop B and phone D gradients. */
 export function prStatusTint(state: PrStatusBand) {
-  let color = 'var(--color-failure)';
-  if (state === 'open') color = 'var(--color-success)';
-  if (state === 'merged') color = 'var(--color-note)';
-  if (state === 'draft') color = 'var(--color-ink-muted)';
+  if (state === 'open') {
+    return {
+      '--tint': 'var(--color-success)',
+      '--peak-dark': '22%',
+      '--peak-light': '24%',
+    };
+  }
+  if (state === 'merged') {
+    return {
+      '--tint': 'var(--color-note)',
+      '--peak-dark': '23%',
+      '--peak-light': '21%',
+    };
+  }
+  if (state === 'draft') {
+    return {
+      '--tint': 'var(--color-ink-muted)',
+      '--peak-dark': '17%',
+      '--peak-light': '15%',
+    };
+  }
   return {
-    color,
-    lightOpacity: state === 'draft' ? 0.08 : 0.12,
-    darkOpacity: state === 'draft' ? 0.1 : 0.14,
+    '--tint': 'var(--color-failure)',
+    '--peak-dark': '24%',
+    '--peak-light': '21%',
   };
 }
 
@@ -179,6 +196,23 @@ export function prSamplesEnabled(
   }
 }
 
+/** The desktop review island belongs to a populated Changes tab. */
+export function prReviewIslandVisible(
+  changesVisible: boolean,
+  fileCount: number
+): boolean {
+  return changesVisible && fileCount > 0;
+}
+
+/** Adjacent file in capture order; an unset active file starts at the first file. */
+export function prAdjacentFile(
+  paths: readonly string[],
+  current: string | undefined,
+  direction: -1 | 1
+): string | undefined {
+  const index = current === undefined ? -1 : paths.indexOf(current);
+  return paths[index + direction];
+}
 /** Jump only to an unviewed neighbor; the ends never wrap. */
 export function prAdjacentUnviewedFile(
   paths: readonly string[],
