@@ -70,19 +70,25 @@ model when its first assistant record arrives.
 
 Unconfirmed prompt submission is reported as an error, never retried by pressing
 Enter. Cancellation (Stop in Macro, for a Macro prompt or an observed native
-turn) presses Escape until Herdr reports the agent stopped, at most three times
-(Claude Code's vim editor mode spends the first Escape leaving insert mode), and
-never sends an input-clearing key. The turn reports `cancelled` only once the
-agent has stopped; if it keeps running, macrod follows it to its real end.
+turn) presses Escape until Herdr reports the agent stopped or the transcript
+records the turn's end, at most three times (Claude Code's vim editor mode
+spends the first Escape leaving insert mode), and never sends an input-clearing
+key. A turn the transcript already ended gets no press, since Escape at an idle
+Claude Code prompt opens its rewind menu. The turn reports `cancelled` only once
+the agent has stopped; if it keeps running, macrod follows it to its real end.
 
-A prompt from Macro while the native agent is working or showing a dialog
+A prompt from Macro while a native turn is running or a dialog is showing
 waits, like input typed into the TUI mid-turn. The running turn keeps streaming
 and its permission dialogs still reach Macro; the prompt is typed once the turn
-ends. Stopping from Macro while it waits interrupts the native turn and drops
-the prompt, which fails with a `prompt_not_delivered` notice so Macro shows the
-message was never typed in rather than a stopped turn. Claude Code's exit confirmation, left by a second Ctrl-C while
-background work runs, is dismissed with Escape ("Stay") before the prompt is
-typed.
+ends. A turn is running while Herdr reports the agent working and the transcript
+has not recorded the turn's end: Claude Code keeps reporting working after its
+turn while a background command (a dev server, a CI watch) runs, and a prompt
+then is typed at once. The status message is never read. Stopping from Macro
+while it waits interrupts the native turn and drops the prompt, which fails with
+a `prompt_not_delivered` notice so Macro shows the message was never typed in
+rather than a stopped turn. Claude Code's exit confirmation, left by a second
+Ctrl-C while background work runs, is dismissed with Escape ("Stay") before the
+prompt is typed.
 
 New and reloaded sessions advertise `/compact`, `/init`, and `/fast` in Macro;
 Codex also advertises `/ultrafast`. Speed controls are delivered unchanged to
