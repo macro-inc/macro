@@ -2,8 +2,9 @@ use super::*;
 
 #[tokio::test(start_paused = true)]
 async fn backfill_traces_each_note_phase_and_marks_page_errors() {
-    use tracing::instrument::WithSubscriber;
-    use tracing_subscriber::{layer::SubscriberExt, registry::LookupSpan};
+    use tracing_subscriber::{
+        Layer, filter::dynamic_filter_fn, layer::SubscriberExt, registry::LookupSpan,
+    };
 
     #[derive(Clone, Default)]
     struct BackfillTrace {
@@ -51,7 +52,13 @@ async fn backfill_traces_each_note_phase_and_marks_page_errors() {
     }
 
     let trace = BackfillTrace::default();
-    let subscriber = tracing_subscriber::registry().with(trace.clone());
+    let test_thread = std::thread::current().id();
+    // Tracing caches callsite interest process-wide. Use a global dispatcher
+    // during parallel tests and record spans only from this test's thread.
+    let subscriber = tracing_subscriber::registry().with(trace.clone().with_filter(
+        dynamic_filter_fn(move |_, _| std::thread::current().id() == test_thread),
+    ));
+    tracing::subscriber::set_global_default(subscriber).unwrap();
     let (_, _, service) = scripted(vec![
         page(&["not_aaaaaaaaaaaaaa", "not_bbbbbbbbbbbbbb"], None),
         note("not_aaaaaaaaaaaaaa"),
@@ -59,13 +66,7 @@ async fn backfill_traces_each_note_phase_and_marks_page_errors() {
         (500, json!({"code": "INTERNAL_ERROR"})),
     ]);
 
-    assert!(
-        service
-            .backfill()
-            .with_subscriber(subscriber)
-            .await
-            .unwrap()
-    );
+    assert!(service.backfill().await.unwrap());
 
     assert_eq!(
         *trace.children.lock().unwrap(),
