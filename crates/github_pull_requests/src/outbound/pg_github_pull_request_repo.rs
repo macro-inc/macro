@@ -400,6 +400,46 @@ impl GithubPullRequestRepository for PgGithubPullRequestRepo {
         tracing::Span::current().record("ids_linked", linked.len() as i64);
         Ok(linked)
     }
+    #[tracing::instrument(skip_all, fields(requested = github_keys.len() as i64), err)]
+    async fn stack_pr_ids(
+        &self,
+        github_keys: &[String],
+        source: &foreign_entity::domain::models::SourceId,
+        viewer: &macro_user_id::user_id::MacroUserIdStr<'static>,
+    ) -> Result<std::collections::BTreeMap<String, uuid::Uuid>, Self::Err> {
+        if github_keys.len() > 1000 {
+            return Err(sqlx::Error::Protocol(
+                "code-review stack exceeds the lookup limit".into(),
+            ));
+        }
+        let team_id = match source.auth_entity.as_str() {
+            "team" => Some(
+                uuid::Uuid::parse_str(&source.id)
+                    .map_err(|_| sqlx::Error::Protocol("invalid stack source team".into()))?,
+            ),
+            "user" => None,
+            _ => return Ok(Default::default()),
+        };
+        let mut tx = self.pool.begin().await?;
+        sqlx::query!("SET LOCAL statement_timeout = '5s'")
+            .execute(&mut *tx)
+            .await?;
+        let rows = sqlx::query_file!(
+            "src/outbound/pg_github_pull_request_repo/stack_pr_ids.sql",
+            github_keys,
+            source.id,
+            team_id,
+            source.auth_entity,
+            viewer.as_ref(),
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(rows
+            .into_iter()
+            .map(|row| (row.github_key, row.id))
+            .collect())
+    }
 }
 
 fn git_ref(name: Option<String>, sha: Option<String>) -> Option<GitRef> {

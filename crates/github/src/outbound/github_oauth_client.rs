@@ -12,16 +12,17 @@ use super::pull_request_metadata::fetch_pull_request_metadata;
 
 use crate::domain::{
     models::{
-        GithubDraftOutcome, GithubError, GithubExchangeTokenResponse, GithubMergeMethod,
-        GithubMergeOptionsSnapshot, GithubMergeOutcome, GithubMergeRejection,
-        GithubPullRequestDetails, GithubPullRequestMerge, GithubPullRequestMergeability,
-        GithubPullRequestMergeabilityEntry, GithubPullRequestNumber, GithubPullRequestState,
-        GithubPullRequestUpdateRejection, GithubRepositoryMergeSettings, GithubStateOutcome,
-        GithubUserInfo,
+        GithubAsyncMergeResult, GithubAsyncMergeSubmission, GithubDraftOutcome, GithubError,
+        GithubExchangeTokenResponse, GithubMergeMethod, GithubMergeOptionsSnapshot,
+        GithubMergeOutcome, GithubMergeRejection, GithubPullRequestDetails, GithubPullRequestMerge,
+        GithubPullRequestMergeability, GithubPullRequestMergeabilityEntry, GithubPullRequestNumber,
+        GithubPullRequestState, GithubPullRequestUpdateRejection, GithubRepositoryMergeSettings,
+        GithubStateOutcome, GithubUserInfo, ReadGithubPullRequestMergeStatus,
     },
     ports::{GithubAutoMergeOperation, GithubOauth},
 };
 
+mod async_merge;
 mod merge_options;
 #[cfg(test)]
 mod test;
@@ -524,9 +525,17 @@ impl GithubOauth for GithubOauthImpl {
         head_oid: Option<String>,
         operation: GithubAutoMergeOperation,
         method: Option<GithubMergeMethod>,
+        include_stack: bool,
     ) -> Result<(), Self::Err> {
-        self.mutate_pull_request_auto_merge(token, pull_request_id, head_oid, operation, method)
-            .await
+        self.mutate_pull_request_auto_merge(
+            token,
+            pull_request_id,
+            head_oid,
+            operation,
+            method,
+            include_stack,
+        )
+        .await
     }
 
     #[tracing::instrument(skip(self, access_token), err)]
@@ -610,6 +619,25 @@ impl GithubOauth for GithubOauthImpl {
         Ok(GithubMergeOutcome::Rejected { rejection, message })
     }
 
+    #[tracing::instrument(skip_all, err)]
+    async fn submit_pull_request_merge(
+        &self,
+        token: &str,
+        pull_request: &GithubPullRequestNumber,
+        submission: &GithubAsyncMergeSubmission,
+    ) -> Result<GithubAsyncMergeResult, Self::Err> {
+        self.submit_async_merge(token, pull_request, submission)
+            .await
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn read_pull_request_merge_status(
+        &self,
+        token: &str,
+        request: &ReadGithubPullRequestMergeStatus,
+    ) -> Result<GithubAsyncMergeResult, Self::Err> {
+        self.read_async_merge(token, request).await
+    }
     #[tracing::instrument(skip(self, access_token), err)]
     async fn set_pull_request_draft(
         &self,

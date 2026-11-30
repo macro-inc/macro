@@ -1,5 +1,7 @@
 //! Outbound adapters for the github domain.
 
+#[cfg(feature = "sync")]
+pub mod code_review_stack;
 #[cfg(feature = "link")]
 pub mod github_auth_client;
 #[cfg(feature = "link")]

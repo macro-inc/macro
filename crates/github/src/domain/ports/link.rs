@@ -3,15 +3,17 @@
 use std::future::Future;
 
 use crate::domain::models::{
-    EnrichedGithubPullRequest, GithubAccessToken, GithubDraftOutcome, GithubError,
-    GithubExchangeTokenResponse, GithubGrantLinkOutcome, GithubLink, GithubLinkStatus,
-    GithubMergeMethod, GithubMergeOptionsSnapshot, GithubMergeOutcome, GithubPullRequestDetails,
+    EnrichedGithubPullRequest, GithubAccessToken, GithubAsyncMergeResult,
+    GithubAsyncMergeSubmission, GithubDraftOutcome, GithubError, GithubExchangeTokenResponse,
+    GithubGrantLinkOutcome, GithubLink, GithubLinkStatus, GithubMergeMethod,
+    GithubMergeOptionsSnapshot, GithubMergeOutcome, GithubPullRequestDetails,
     GithubPullRequestMergeOptions, GithubPullRequestMergeabilityEntry, GithubPullRequestNumber,
     GithubPullRequestRef, GithubPullRequestState, GithubRepositoryMergeSettings,
     GithubStateOutcome, GithubUserInfo, MergeGithubPullRequestRequest,
-    MergeGithubPullRequestResponse, SetGithubPullRequestAutoMergeRequest,
-    SetGithubPullRequestDraftRequest, SetGithubPullRequestDraftResponse,
-    SetGithubPullRequestStateRequest, SetGithubPullRequestStateResponse,
+    MergeGithubPullRequestResponse, ReadGithubPullRequestMergeStatus,
+    SetGithubPullRequestAutoMergeRequest, SetGithubPullRequestDraftRequest,
+    SetGithubPullRequestDraftResponse, SetGithubPullRequestStateRequest,
+    SetGithubPullRequestStateResponse,
 };
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
 
@@ -179,6 +181,7 @@ pub trait GithubOauth: Send + Sync + 'static {
         head_oid: Option<String>,
         operation: GithubAutoMergeOperation,
         method: Option<GithubMergeMethod>,
+        include_stack: bool,
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
     /// Merges a pull request as the user.
@@ -193,6 +196,21 @@ pub trait GithubOauth: Send + Sync + 'static {
         number: u64,
         merge_method: GithubMergeMethod,
     ) -> impl Future<Output = Result<GithubMergeOutcome, Self::Err>> + Send;
+
+    /// Submit native stack work without treating acceptance as completion.
+    fn submit_pull_request_merge(
+        &self,
+        access_token: &str,
+        pull_request: &GithubPullRequestNumber,
+        submission: &GithubAsyncMergeSubmission,
+    ) -> impl Future<Output = Result<GithubAsyncMergeResult, Self::Err>> + Send;
+
+    /// Read one accepted operation, using the same viewer's token.
+    fn read_pull_request_merge_status(
+        &self,
+        access_token: &str,
+        request: &ReadGithubPullRequestMergeStatus,
+    ) -> impl Future<Output = Result<GithubAsyncMergeResult, Self::Err>> + Send;
 
     /// Converts a pull request to a draft, or marks it ready for review, as
     /// the user. A change GitHub declines is a [`GithubDraftOutcome::Rejected`]
@@ -329,6 +347,13 @@ pub trait GithubLinkService: Send + Sync + 'static {
         &self,
         user_id: &MacroUserId<Lowercase<'static>>,
         request: MergeGithubPullRequestRequest,
+    ) -> impl Future<Output = Result<MergeGithubPullRequestResponse, GithubError>> + Send;
+
+    /// Read an accepted merge without replacing the linked viewer identity.
+    fn read_pull_request_merge_status(
+        &self,
+        user_id: &MacroUserId<Lowercase<'static>>,
+        request: ReadGithubPullRequestMergeStatus,
     ) -> impl Future<Output = Result<MergeGithubPullRequestResponse, GithubError>> + Send;
 
     /// Converts a pull request to a draft, or marks it ready for review, as

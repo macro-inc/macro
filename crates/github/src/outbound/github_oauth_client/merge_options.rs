@@ -10,7 +10,7 @@ use crate::domain::ports::GithubAutoMergeOperation;
 const OPTIONS_QUERY: &str = "query($owner: String!, $repo: String!, $number: Int!) { \
     repository(owner: $owner, name: $repo) { \
       mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed autoMergeAllowed viewerDefaultMergeMethod \
-      pullRequest(number: $number) { id headRefOid isMergeQueueEnabled \
+      pullRequest(number: $number) { id headRefOid stack { id } isMergeQueueEnabled \
         viewerCanEnableAutoMerge viewerCanDisableAutoMerge \
         autoMergeRequest { mergeMethod enabledBy { login } } \
         mergeQueue { configuration { mergeMethod } } \
@@ -55,6 +55,7 @@ impl OptionsRepository {
 struct OptionsPullRequest {
     id: String,
     head_ref_oid: Option<String>,
+    stack: Option<serde::de::IgnoredAny>,
     is_merge_queue_enabled: bool,
     viewer_can_enable_auto_merge: bool,
     viewer_can_disable_auto_merge: bool,
@@ -210,6 +211,7 @@ impl GithubOauthImpl {
             });
         Ok(GithubMergeOptionsSnapshot {
             options: GithubPullRequestMergeOptions {
+                native_stack: pull_request.stack.is_some(),
                 allowed_merge_methods,
                 default_merge_method: settings.default_method(),
                 auto_merge_allowed: repository.auto_merge_allowed,
@@ -221,6 +223,7 @@ impl GithubOauthImpl {
                 },
                 viewer_can_enable_auto_merge: pull_request.viewer_can_enable_auto_merge,
                 viewer_can_disable_auto_merge: pull_request.viewer_can_disable_auto_merge,
+                merge_request: None,
             },
             pull_request_id: pull_request.id,
             head_oid: pull_request.head_ref_oid,
@@ -234,16 +237,18 @@ impl GithubOauthImpl {
         head_oid: Option<String>,
         operation: GithubAutoMergeOperation,
         merge_method: Option<GithubMergeMethod>,
+        include_stack: bool,
     ) -> Result<(), GithubError> {
         let (query, input) = match operation {
             GithubAutoMergeOperation::Enable => (
                 "mutation($input: EnablePullRequestAutoMergeInput!) { enablePullRequestAutoMerge(input: $input) { clientMutationId } }",
                 serde_json::json!({ "pullRequestId": pull_request_id,
-                    "mergeMethod": merge_method.ok_or_else(|| refusal(Vec::new()))?.as_str().to_uppercase() }),
+                    "mergeMethod": merge_method.ok_or_else(|| refusal(Vec::new()))?.as_str().to_uppercase(),
+                    "includeStack": include_stack }),
             ),
             GithubAutoMergeOperation::Disable => (
                 "mutation($input: DisablePullRequestAutoMergeInput!) { disablePullRequestAutoMerge(input: $input) { clientMutationId } }",
-                serde_json::json!({ "pullRequestId": pull_request_id }),
+                serde_json::json!({ "pullRequestId": pull_request_id, "includeStack": include_stack }),
             ),
             GithubAutoMergeOperation::Enqueue => (
                 "mutation($input: EnqueuePullRequestInput!) { enqueuePullRequest(input: $input) { clientMutationId } }",

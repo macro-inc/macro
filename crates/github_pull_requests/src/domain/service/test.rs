@@ -207,6 +207,15 @@ impl StubPullRequestRows {
 impl GithubPullRequestRepository for StubPullRequestRows {
     type Err = Infallible;
 
+    async fn stack_pr_ids(
+        &self,
+        _keys: &[String],
+        _source: &foreign_entity::domain::models::SourceId,
+        _viewer: &macro_user_id::user_id::MacroUserIdStr<'static>,
+    ) -> Result<std::collections::BTreeMap<String, uuid::Uuid>, Self::Err> {
+        Ok(Default::default())
+    }
+
     async fn github_key_for(
         &self,
         repository_id: i64,
