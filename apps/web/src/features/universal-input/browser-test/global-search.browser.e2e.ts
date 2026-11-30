@@ -109,7 +109,7 @@ test('an edited Search for keeps its sender while later predictions change the d
   await expect(results).not.toContainText('Julia shared');
 });
 
-test('an edited Search for opens Search as typed at once, while the next prediction is still out', async ({
+test('an edited Search for opens Search as typed at once when predictions are slow', async ({
   page,
 }) => {
   const dialog = await compose(

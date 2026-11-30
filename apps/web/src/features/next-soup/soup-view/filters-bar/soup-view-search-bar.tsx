@@ -246,14 +246,14 @@ export function SearchbarInput(
     .onChange(publish)
     .onEnter((event) => {
       if (editor.controls.isInlineMenuOpen()) return false;
-      if (props.onSubmit && (event.metaKey || event.ctrlKey)) {
-        if (event.isComposing) return false;
-        props.onSubmit();
-        return true;
-      }
       const row = operatorRows()[activeIndex()];
       if (row) {
         pickOperator(row);
+        return true;
+      }
+      if (props.onSubmit && (event.metaKey || event.ctrlKey)) {
+        if (event.isComposing) return false;
+        props.onSubmit();
         return true;
       }
       editor.controls.blur();
