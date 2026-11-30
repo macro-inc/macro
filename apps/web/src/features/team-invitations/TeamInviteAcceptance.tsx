@@ -6,7 +6,12 @@ import {
   useUserInvitesQuery,
 } from '@queries/team/invitations';
 import { useCurrentTeamQuery, useTeamQuery } from '@queries/team/teams';
-import { useNavigate, useSearchParams } from '@solidjs/router';
+import {
+  useMatch,
+  useNavigate,
+  useResolvedPath,
+  useSearchParams,
+} from '@solidjs/router';
 import { createMemo, Match, Switch } from 'solid-js';
 import {
   InviteAction,
@@ -20,6 +25,16 @@ export function TeamInviteAcceptance() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const userInfo = useUserInfo();
+  // Signing in (or any in-app navigation) mounts this page before Solid
+  // Router's location shows it, so until then the query is the previous
+  // page's and the invite would read as missing. Wait for the location here,
+  // and stay landed once it has.
+  const invitePath = useResolvedPath(() => '/team-invite');
+  const atInvite = useMatch(() => invitePath() ?? '/team-invite');
+  const landed = createMemo(
+    (alreadyLanded: boolean) => alreadyLanded || atInvite() !== undefined,
+    false
+  );
 
   const inviteId = () => searchParams.id as string | undefined;
   // A team's shareable invite link opens this page with `link` instead of an
@@ -94,6 +109,9 @@ export function TeamInviteAcceptance() {
   return (
     <InviteFrame>
       <Switch>
+        <Match when={!landed()}>
+          <InviteLoading />
+        </Match>
         <Match when={!inviteId() && !inviteLink()}>
           <NoInviteId />
         </Match>
