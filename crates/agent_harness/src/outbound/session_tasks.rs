@@ -12,10 +12,11 @@ use documents::domain::ports::DocumentService;
 use entity_access::domain::models::{AccessError, EntityType, ViewAccessLevel};
 use entity_access::domain::ports::EntityAccessService;
 use github::domain::models::{
-    GithubKey, MacroTaskId, TeamTaskReference, pull_request_task_reference,
+    GithubPullRequestNumber, MacroTaskId, TeamTaskReference, pull_request_task_reference,
 };
-use github::domain::ports::GithubSyncRepo;
+use github::domain::ports::{GithubSyncClient, GithubSyncRealtime, GithubSyncRepo};
 use github::domain::service::PullRequestTaskLinkService;
+use github_pull_requests::domain::ports::GithubPullRequestService;
 use macro_user_id::user_id::MacroUserIdStr;
 
 use agent_session::domain::session_task::{
@@ -172,28 +173,46 @@ fn document_error(error: DocumentError) -> SessionTaskError {
 }
 
 /// [`TaskPullRequestLinker`] over the `github` crate's link service.
-pub struct GithubTaskPullRequestLinker<Repo> {
-    links: PullRequestTaskLinkService<Repo>,
+pub struct GithubTaskPullRequestLinker<Repo, Client, PullRequests, Realtime> {
+    links: PullRequestTaskLinkService<Repo, Client, PullRequests, Realtime>,
 }
 
-impl<Repo: GithubSyncRepo> GithubTaskPullRequestLinker<Repo> {
+impl<Repo, Client, PullRequests, Realtime>
+    GithubTaskPullRequestLinker<Repo, Client, PullRequests, Realtime>
+{
     /// Wrap the `github` crate's link service.
-    pub fn new(links: PullRequestTaskLinkService<Repo>) -> Self {
+    pub fn new(links: PullRequestTaskLinkService<Repo, Client, PullRequests, Realtime>) -> Self {
         Self { links }
     }
 }
 
-impl<Repo: GithubSyncRepo> TaskPullRequestLinker for GithubTaskPullRequestLinker<Repo> {
-    async fn link(&self, github_key: &str, task: &TaskFacts) -> Result<(), SessionTaskError> {
+impl<Repo, Client, PullRequests, Realtime> TaskPullRequestLinker
+    for GithubTaskPullRequestLinker<Repo, Client, PullRequests, Realtime>
+where
+    Repo: GithubSyncRepo,
+    Client: GithubSyncClient,
+    PullRequests: GithubPullRequestService,
+    Realtime: GithubSyncRealtime,
+{
+    async fn link(
+        &self,
+        github_key: &str,
+        task: &TaskFacts,
+        owner: &MacroUserIdStr<'static>,
+    ) -> Result<(), SessionTaskError> {
         let malformed = || {
             SessionTaskError::Unavailable(rootcause::report!(
                 "not an owner/repo/pull/number key: {github_key}"
             ))
         };
-        let Some((owner, repo, number)) = github_key.split_once('/').and_then(|(owner, rest)| {
-            rest.split_once("/pull/")
-                .map(|(repo, number)| (owner, repo, number))
-        }) else {
+        let Some((repository_owner, repo, number)) =
+            github_key
+                .split_once('/')
+                .and_then(|(repository_owner, rest)| {
+                    rest.split_once("/pull/")
+                        .map(|(repo, number)| (repository_owner, repo, number))
+                })
+        else {
             return Err(malformed());
         };
         let number: u64 = number.parse().map_err(|_| malformed())?;
@@ -203,8 +222,13 @@ impl<Repo: GithubSyncRepo> TaskPullRequestLinker for GithubTaskPullRequestLinker
                 task.short_id
             ))
         })?;
+        let pull_request = GithubPullRequestNumber {
+            owner: repository_owner.to_string(),
+            repo: repo.to_string(),
+            number,
+        };
         self.links
-            .link(GithubKey::new(owner, repo, number), short)
+            .link(&pull_request, short, owner)
             .await
             .map_err(|error| SessionTaskError::Unavailable(rootcause::report!("{error}")))
     }

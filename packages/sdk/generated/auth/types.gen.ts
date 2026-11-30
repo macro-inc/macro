@@ -2723,6 +2723,18 @@ export type ToggleNonAdminInvitesResponse = {
 };
 
 /**
+ * A Gmail or Outlook connect refused because the user already has as many
+ * connect attempts pending as they may.
+ */
+export type TooManyPendingLinksResponse = {
+    message: string;
+    /**
+     * When enough pending attempts lapse for a new connect to start.
+     */
+    retry_at: string;
+};
+
+/**
  * Whether the authenticated customer can receive the introductory Pro trial.
  */
 export type TrialEligibility = {
@@ -4066,7 +4078,7 @@ export type InitGmailLinkErrors = {
     400: ErrorResponse;
     401: ErrorResponse;
     402: ErrorResponse;
-    429: ErrorResponse;
+    429: TooManyPendingLinksResponse;
     500: ErrorResponse;
 };
 
@@ -4125,7 +4137,7 @@ export type InitOutlookLinkErrors = {
     401: ErrorResponse;
     402: ErrorResponse;
     404: ErrorResponse;
-    429: ErrorResponse;
+    429: TooManyPendingLinksResponse;
     500: ErrorResponse;
 };
 
