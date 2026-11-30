@@ -4,13 +4,15 @@ import {
   useJoinTeamByInviteLinkMutation,
   useTeamByInviteLinkQuery,
 } from '@queries/team/invite-link';
+import { useCurrentTeamQuery } from '@queries/team/teams';
 import { useNavigate } from '@solidjs/router';
 import { Match, Show, Switch } from 'solid-js';
 import { InviteAction, InviteLoading, InviteMessage } from './invite-card';
 
 /**
  * The page a team's shareable invite link opens, for a signed-in user: names
- * the team and joins it on confirmation.
+ * the team and joins it on confirmation. Someone already on that team (back
+ * on the link after joining) is told so instead of being asked to join again.
  */
 export function TeamInviteLinkAcceptance(props: { token: string }) {
   const navigate = useNavigate();
@@ -18,10 +20,18 @@ export function TeamInviteLinkAcceptance(props: { token: string }) {
     () => props.token,
     () => true
   );
+  const currentTeamQuery = useCurrentTeamQuery();
   // Keep the team on screen through a failed refetch; only a link the server
   // says is gone is "not valid".
   const team = () => (teamQuery.isPending ? undefined : teamQuery.data);
   const teamName = () => team()?.team_name ?? '';
+  // The viewer's own team, once read; a failed read only means joining
+  // decides, as it did before this check.
+  const alreadyMember = () => {
+    const linked = team();
+    if (!linked || currentTeamQuery.isPending) return false;
+    return currentTeamQuery.data?.team.id === linked.team_id;
+  };
 
   const joinMutation = useJoinTeamByInviteLinkMutation({
     onSuccess: (result) => {
@@ -42,7 +52,7 @@ export function TeamInviteLinkAcceptance(props: { token: string }) {
 
   return (
     <Switch>
-      <Match when={teamQuery.isPending}>
+      <Match when={teamQuery.isPending || currentTeamQuery.isLoading}>
         <InviteLoading />
       </Match>
       <Match when={linkGone()}>
@@ -61,6 +71,12 @@ export function TeamInviteLinkAcceptance(props: { token: string }) {
         <Outcome
           title="Couldn't Load Invite"
           body="Check your connection and open the link again."
+        />
+      </Match>
+      <Match when={alreadyMember()}>
+        <Outcome
+          title={`Already on Team ${teamName()}`}
+          body={`You're already a member of ${teamName()}, so there's nothing more to do here.`}
         />
       </Match>
       <Match when={team()}>

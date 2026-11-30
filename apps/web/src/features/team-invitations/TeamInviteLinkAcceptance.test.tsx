@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({
   team: undefined as { team_id: string; team_name: string } | undefined,
   teamError: undefined as unknown,
   joinError: undefined as unknown,
+  currentTeamId: null as string | null,
   join: vi.fn(),
   navigate: vi.fn(),
 }));
@@ -43,8 +44,21 @@ vi.mock('@queries/team/invite-link', () => ({
   }),
 }));
 
+vi.mock('@queries/team/teams', () => ({
+  useCurrentTeamQuery: () => ({
+    isPending: false,
+    isLoading: false,
+    get data() {
+      return state.currentTeamId === null
+        ? null
+        : { team: { id: state.currentTeamId } };
+    },
+  }),
+}));
+
 beforeEach(() => {
   state.team = undefined;
+  state.currentTeamId = null;
   state.teamError = undefined;
   state.joinError = undefined;
   state.join.mockReset();
@@ -106,5 +120,26 @@ describe('TeamInviteLinkAcceptance', () => {
     expect(
       screen.getByRole('heading', { name: 'Already on Another Team' })
     ).toBeTruthy();
+  });
+
+  it('tells someone already on the linked team instead of asking them to join', () => {
+    state.team = { team_id: 'team-1', team_name: 'Acme' };
+    state.currentTeamId = 'team-1';
+    render(() => <TeamInviteLinkAcceptance token="abc-123" />);
+
+    expect(
+      screen.getByRole('heading', { name: 'Already on Team Acme' })
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Join Team' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Go to Home' }));
+    expect(state.navigate).toHaveBeenCalledWith('/');
+  });
+
+  it('still offers to join a member of another team', () => {
+    state.team = { team_id: 'team-1', team_name: 'Acme' };
+    state.currentTeamId = 'team-2';
+    render(() => <TeamInviteLinkAcceptance token="abc-123" />);
+
+    expect(screen.getByRole('heading', { name: 'Join Acme' })).toBeTruthy();
   });
 });
