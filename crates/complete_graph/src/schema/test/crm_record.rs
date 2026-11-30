@@ -110,6 +110,13 @@ impl PipelineService for RecordingPipelines {
     ) -> Result<Vec<records::PipelineRecord>, PipelineError> {
         unimplemented!()
     }
+    async fn row_records(
+        &self,
+        _: EntityAccessReceipt<ViewAccessLevel>,
+        _: &[&StorageRow],
+    ) -> Result<Vec<records::PipelineRecord>, PipelineError> {
+        unimplemented!()
+    }
     async fn apply_ops(
         &self,
         _: EntityAccessReceipt<EditAccessLevel>,

@@ -393,6 +393,15 @@ pub trait PipelineService: Send + Sync + 'static {
         receipt: EntityAccessReceipt<ViewAccessLevel>,
         records: &[Uuid],
     ) -> impl Future<Output = Result<Vec<PipelineRecord>, PipelineError>> + Send;
+    /// The companies or contacts `rows` track, named as
+    /// [`Self::record_previews`] names them. The rows are ones the caller read
+    /// from this pipeline through the receipt, so their references need no
+    /// second check, whatever their number.
+    fn row_records(
+        &self,
+        receipt: EntityAccessReceipt<ViewAccessLevel>,
+        rows: &[&StorageRow],
+    ) -> impl Future<Output = Result<Vec<PipelineRecord>, PipelineError>> + Send;
 
     /// Validate pipeline policy, then use the shared storage operation planner.
     /// `acting_bot` is the agent making the change for the receipt's user,
@@ -487,6 +496,36 @@ impl<R: PipelineRepo, D, A, S> PipelineServiceImpl<R, D, A, S> {
             access,
             stages,
         }
+    }
+
+    /// The receipt's pipeline, refused once it is trashed.
+    async fn live_pipeline(
+        &self,
+        receipt: &EntityAccessReceipt<ViewAccessLevel>,
+    ) -> Result<Pipeline, PipelineError> {
+        let pipeline = self.pipeline(receipt).await?;
+        if pipeline.trashed_at.is_some() {
+            return Err(PipelineError::NotFound);
+        }
+        Ok(pipeline)
+    }
+
+    /// `records`, which the receipt's pipeline references, named as its
+    /// viewer may see them.
+    async fn named_records(
+        &self,
+        receipt: &EntityAccessReceipt<ViewAccessLevel>,
+        record_type: PipelineRecordType,
+        records: &[Uuid],
+    ) -> Result<Vec<PipelineRecord>, PipelineError> {
+        if records.is_empty() {
+            return Ok(Vec::new());
+        }
+        let viewer = actor(receipt)?;
+        self.repo
+            .record_names(record_type, viewer.as_ref(), records)
+            .await
+            .map_err(storage)
     }
 
     async fn pipeline<T: RequiredPermission>(
@@ -987,10 +1026,7 @@ where
         receipt: EntityAccessReceipt<ViewAccessLevel>,
         records: &[Uuid],
     ) -> Result<Vec<PipelineRecord>, PipelineError> {
-        let pipeline = self.pipeline(&receipt).await?;
-        if pipeline.trashed_at.is_some() {
-            return Err(PipelineError::NotFound);
-        }
+        let pipeline = self.live_pipeline(&receipt).await?;
         // A generic pipeline's primary cells are text, not references.
         let Some(record_type) = pipeline.record_type else {
             return Ok(Vec::new());
@@ -998,7 +1034,6 @@ where
         if records.is_empty() {
             return Ok(Vec::new());
         }
-        let viewer = actor(&receipt)?;
 
         let mut referenced: Vec<Uuid> = self
             .repo
@@ -1013,10 +1048,30 @@ where
         tracing::Span::current().record("referenced", span_count(referenced.len()));
 
         let named = self
-            .repo
-            .record_names(record_type, viewer.as_ref(), &referenced)
-            .await
-            .map_err(storage)?;
+            .named_records(&receipt, record_type, &referenced)
+            .await?;
+        tracing::Span::current().record("named", span_count(named.len()));
+        Ok(named)
+    }
+
+    #[tracing::instrument(name = "crm.pipeline.row_records", skip_all, fields(pipeline_id = %receipt.entity().entity_id, rows = span_count(rows.len()), named = tracing::field::Empty), err)]
+    async fn row_records(
+        &self,
+        receipt: EntityAccessReceipt<ViewAccessLevel>,
+        rows: &[&StorageRow],
+    ) -> Result<Vec<PipelineRecord>, PipelineError> {
+        let pipeline = self.live_pipeline(&receipt).await?;
+        let Some(record_type) = pipeline.record_type else {
+            return Ok(Vec::new());
+        };
+        let mut records: Vec<Uuid> = rows
+            .iter()
+            .filter_map(|row| records::record_id(row.cells.get(&pipeline.primary_column_id)))
+            .collect();
+        records.sort_unstable();
+        records.dedup();
+
+        let named = self.named_records(&receipt, record_type, &records).await?;
         tracing::Span::current().record("named", span_count(named.len()));
         Ok(named)
     }

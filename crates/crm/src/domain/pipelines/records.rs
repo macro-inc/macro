@@ -1,6 +1,7 @@
 //! The companies and contacts a pipeline's rows reference, named for someone
 //! who can view the pipeline.
 
+use models_properties::service::property_value::PropertyValue;
 use serde::Serialize;
 use uuid::Uuid;
 
@@ -36,5 +37,15 @@ impl PipelineRecord {
             .into_iter()
             .flatten()
             .any(|text| text.to_lowercase().contains(&search))
+    }
+}
+
+/// The company or contact a tracked pipeline's primary cell references.
+pub(crate) fn record_id(cell: Option<&PropertyValue>) -> Option<Uuid> {
+    match cell {
+        Some(PropertyValue::EntityRef(references)) => references
+            .first()
+            .and_then(|reference| reference.entity_id.parse().ok()),
+        _ => None,
     }
 }
