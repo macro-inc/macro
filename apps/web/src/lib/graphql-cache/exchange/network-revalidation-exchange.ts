@@ -28,6 +28,7 @@ import {
   mutationTraceParentOf,
   TRACE_PARENT_CONTEXT_KEY,
 } from '../../urql-solid/trace-parent-exchange';
+import { committedWithMissingRows } from './effect-errors';
 import { optimisticMutationDispositionOf } from './optimistic';
 
 /** A paged list's own read of its loaded pages, in cursor order. */
@@ -316,7 +317,10 @@ export function networkRevalidationExchange(
               }
             );
           const disposition = optimisticMutationDispositionOf(result);
-          if (result.data == null || result.error) {
+          // A write that committed but could not return all its rows is read
+          // for like any committed write; its caller still sees the error.
+          const rowsMissing = committedWithMissingRows(result);
+          if (result.data == null || (result.error && !rowsMissing)) {
             // A write whose response was lost may still have committed, so
             // the queries are read again, without holding back its error.
             if (result.error?.networkError)
