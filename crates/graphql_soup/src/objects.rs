@@ -16,8 +16,8 @@ use models_soup::{
     call_record::{SoupCallRecord, SoupCallRecordGuest, SoupCallRecordParticipant},
     chat::SoupChat,
     comms::{
-        ChannelMessage, ChannelParticipant, ChannelType, SoupAgentDmProfile, SoupChannel,
-        SoupChannelThread,
+        ChannelBotParticipant, ChannelMessage, ChannelParticipant, ChannelType, SoupAgentDmProfile,
+        SoupChannel, SoupChannelThread,
     },
     crm_company::SoupCrmCompany,
     database_row::SoupDatabaseRow,
@@ -31,6 +31,7 @@ use models_soup::{
     initiative::SoupInitiative,
     item::SoupItem,
     project::SoupProject,
+    team::SoupTeam,
 };
 use predicate_index::RecordKey;
 use serde_json::Value;
@@ -39,6 +40,13 @@ use soup_filter_projection::{encode_cache_projection_supplement, project_soup_ca
 use uuid::Uuid;
 
 use crate::loaders::SoupItemDataLoader;
+
+/// Request data marking that the request's loaders cache their values, so a
+/// Soup page may load its items' per-item data up front
+/// ([`SoupEntityEdges::prefetch_page`]). Inserted for streamed sync pages,
+/// which are query-only.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SoupPagePrefetch;
 
 /// Opaque, version-framed server-fact supplement selected only by cache-aware
 /// Soup operations.
@@ -103,11 +111,35 @@ pub trait SoupEntityEdges: ObjectType + Clone + Send + Sync + 'static {
         email_thread_id: Uuid,
     ) -> impl Future<Output = async_graphql::Result<Option<String>>> + Send;
 
+    /// Loads what a page's items read per item, for all of them in one batch
+    /// per loader, into the request's loaders: `ctx` is the `soup` field's
+    /// context, whose `items` selection says what is read; `edges` are the
+    /// items' edges and `email_thread_ids` the page's threads. Each item's
+    /// fields then read the loaders' cache, instead of batching whatever few
+    /// keys reach a loader within its delay. Called only when the request's
+    /// loaders cache ([`SoupPagePrefetch`]); the default loads nothing.
+    fn prefetch_page(
+        ctx: &Context<'_>,
+        edges: Vec<Self>,
+        email_thread_ids: Vec<Uuid>,
+    ) -> impl Future<Output = ()> + Send {
+        let _ = (ctx, edges, email_thread_ids);
+        async {}
+    }
+
     /// Additional fields attached only to initiative entities.
     type InitiativeEdges: ObjectType + Clone + Send + Sync + 'static;
 
     /// Construct initiative-specific detail fields without loading them.
     fn initiative_edges(initiative_id: Uuid) -> Self::InitiativeEdges;
+
+    /// Additional fields attached only to document entities, tasks included.
+    type DocumentEdges: ObjectType + Clone + Send + Sync + 'static;
+
+    /// Construct document-specific fields without loading them; `is_task`
+    /// says whether the document is a task, so task-only fields of any other
+    /// document can answer without a read.
+    fn document_edges(document_id: Uuid, is_task: bool) -> Self::DocumentEdges;
 
     /// Additional fields attached only to agent-session entities.
     type AgentSessionEdges: ObjectType + Clone + Send + Sync + 'static;
@@ -183,6 +215,22 @@ impl<E: SoupEntityEdges> SoupPage<E> {
                 .collect(),
             next_cursor: page.next_cursor,
         }
+    }
+
+    /// The edges of the page's items, in page order.
+    pub(crate) fn edges(&self) -> Vec<E> {
+        self.items.iter().map(|item| item.edges().clone()).collect()
+    }
+
+    /// The page's email threads, in page order.
+    pub(crate) fn email_thread_ids(&self) -> Vec<Uuid> {
+        self.items
+            .iter()
+            .filter_map(|item| match item {
+                GraphqlSoupEntity::EmailThread(thread) => Some(thread.0.thread.id),
+                _ => None,
+            })
+            .collect()
     }
 
     /// Construct a GraphQL page from frecency-enriched Soup items.
@@ -319,6 +367,7 @@ impl<E: SoupEntityEdges> GraphqlSoupEntity<E> {
             Self::AgentSession(entity) => entity.2 = score,
             Self::DatabaseRow(entity) => entity.2 = score,
             Self::Harness(entity) => entity.2 = score,
+            Self::Team(entity) => entity.2 = score,
             Self::Reminder(entity) => match entity.0 {},
         }
         self
@@ -341,7 +390,8 @@ impl<E: SoupEntityEdges> GraphqlSoupEntity<E> {
             | Self::ForeignEntity(_)
             | Self::AgentSession(_)
             | Self::DatabaseRow(_)
-            | Self::Harness(_) => {}
+            | Self::Harness(_)
+            | Self::Team(_) => {}
             Self::Reminder(entity) => match entity.0 {},
         }
         self
@@ -445,6 +495,10 @@ pub struct GraphqlEntityMetadata {
         desc = "The newest activity on this entity, newest first."
     )
 )]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "a page holds a few hundred entities, resolved and dropped per request; boxing the channel variant would save little"
+)]
 pub enum GraphqlSoupEntity<E: SoupEntityEdges> {
     /// Document entity.
     Document(GraphqlSoupDocument<E>),
@@ -476,6 +530,8 @@ pub enum GraphqlSoupEntity<E: SoupEntityEdges> {
     DatabaseRow(GraphqlSoupDatabaseRow<E>),
     /// Paired runtime, listed only by attention feeds.
     Harness(GraphqlSoupHarness<E>),
+    /// Team, listed only by attention feeds.
+    Team(GraphqlSoupTeam<E>),
     /// Removed reminder entity, never constructed.
     Reminder(GraphqlSoupReminder<E>),
 }
@@ -484,6 +540,29 @@ impl<E> GraphqlSoupEntity<E>
 where
     E: SoupEntityEdges,
 {
+    /// The edges this entity resolves its composed fields through.
+    fn edges(&self) -> &E {
+        match self {
+            Self::Document(entity) => &entity.1,
+            Self::Chat(entity) => &entity.1,
+            Self::Project(entity) => &entity.1,
+            Self::Initiative(entity) => &entity.1,
+            Self::EmailThread(entity) => &entity.1,
+            Self::Channel(entity) => &entity.1,
+            Self::ChannelMessage(entity) => &entity.1,
+            Self::Call(entity) => &entity.1,
+            Self::CalendarEvent(entity) => &entity.1,
+            Self::CrmCompany(entity) => &entity.1,
+            Self::CrmContact(entity) => &entity.1,
+            Self::ForeignEntity(entity) => &entity.1,
+            Self::AgentSession(entity) => &entity.1,
+            Self::DatabaseRow(entity) => &entity.1,
+            Self::Harness(entity) => &entity.1,
+            Self::Team(entity) => &entity.1,
+            Self::Reminder(entity) => &entity.1,
+        }
+    }
+
     /// Return the concrete GraphQL object name associated with a Soup entity type.
     fn graphql_type_name_for(entity_type: model_entity::EntityType) -> Option<String> {
         let entity_type = GraphqlSoupEntityType::try_new(entity_type)?;
@@ -506,6 +585,8 @@ where
                 GraphqlSoupEntityType::AgentSession => GraphqlSoupAgentSession::<E>::type_name(),
                 GraphqlSoupEntityType::DatabaseRow => GraphqlSoupDatabaseRow::<E>::type_name(),
                 GraphqlSoupEntityType::Harness => GraphqlSoupHarness::<E>::type_name(),
+                GraphqlSoupEntityType::Team => GraphqlSoupTeam::<E>::type_name(),
+                GraphqlSoupEntityType::OutsideSoup => return None,
             }
             .into_owned(),
         )
@@ -634,6 +715,12 @@ where
                     model_entity::EntityType::Harness.with_entity_string(item.id.to_string()),
                 );
                 Self::Harness(GraphqlSoupHarness(item, edges, None))
+            }
+            SoupItem::Team(item) => {
+                let edges = E::from_entity(
+                    model_entity::EntityType::Team.with_entity_string(item.id.to_string()),
+                );
+                Self::Team(GraphqlSoupTeam(item, edges, None))
             }
         }
     }
@@ -860,6 +947,15 @@ where
     /// The edges.
     async fn edges(&self) -> E {
         self.1.clone()
+    }
+
+    /// Document-specific fields supplied by the composition crate.
+    #[graphql(flatten)]
+    async fn document_edges(&self) -> E::DocumentEdges {
+        E::document_edges(
+            self.0.id,
+            matches!(self.0.sub_type, Some(SoupDocumentSubType::Task { .. })),
+        )
     }
 
     /// The viewer's frecency score for this entity, when loaded.
@@ -1251,6 +1347,68 @@ impl<E: SoupEntityEdges> GraphqlSoupHarness<E> {
     /// The updated timestamp in RFC 3339 format.
     async fn updated_at(&self) -> String {
         self.0.updated_at.to_rfc3339()
+    }
+
+    /// Common entity edges.
+    #[graphql(flatten)]
+    async fn edges(&self) -> E {
+        self.1.clone()
+    }
+
+    /// The viewer's frecency score for this entity, when loaded.
+    async fn frecency_score(&self) -> Option<f64> {
+        self.2
+    }
+}
+
+/// GraphQL team entity.
+pub struct GraphqlSoupTeam<E: SoupEntityEdges>(SoupTeam, E, Option<f64>);
+
+/// A team. Only attention feeds list it, for team-scoped notifications filed
+/// under it, such as a vault access request.
+#[Object(name = "GraphqlSoupTeam")]
+impl<E: SoupEntityEdges> GraphqlSoupTeam<E> {
+    /// The team identifier.
+    async fn id(&self) -> ID {
+        ID(self.0.id.to_string())
+    }
+
+    /// Canonical entity kind.
+    async fn entity_type(&self) -> GraphqlSoupEntityType {
+        GraphqlSoupEntityType::Team
+    }
+
+    /// Server-only projection facts are unavailable for teams.
+    async fn cache_projection(&self) -> Option<SoupCacheProjection> {
+        None
+    }
+
+    /// The team's name.
+    async fn display_name(&self) -> Option<String> {
+        Some(self.0.name.clone())
+    }
+
+    /// Common team metadata; teams record no timestamps.
+    async fn metadata(&self) -> GraphqlEntityMetadata {
+        GraphqlEntityMetadata {
+            owner_id: Some(self.0.owner_id.clone()),
+            owner_type: Some(GraphqlOwnerType::User),
+            parent: None,
+            created_at: None,
+            updated_at: None,
+            viewed_at: None,
+            deleted_at: None,
+        }
+    }
+
+    /// The team's name.
+    async fn name(&self) -> &str {
+        &self.0.name
+    }
+
+    /// The user who owns the team.
+    async fn owner_id(&self) -> &str {
+        &self.0.owner_id
     }
 
     /// Common entity edges.
@@ -1956,6 +2114,42 @@ impl GraphqlSoupChannelParticipant {
     }
 }
 
+/// GraphQL channel bot participant.
+pub struct GraphqlSoupChannelBotParticipant(ChannelBotParticipant);
+
+/// A bot that participates in a soup channel.
+#[Object]
+impl GraphqlSoupChannelBotParticipant {
+    /// The identifier of the channel.
+    async fn channel_id(&self) -> ID {
+        ID(self.0.channel_id.0.to_string())
+    }
+
+    /// The identifier of the bot.
+    async fn bot_id(&self) -> ID {
+        ID(self.0.bot_id.to_string())
+    }
+
+    /// The role.
+    async fn role(&self) -> &'static str {
+        match self.0.role {
+            models_soup::comms::ParticipantRole::Owner => "owner",
+            models_soup::comms::ParticipantRole::Admin => "admin",
+            models_soup::comms::ParticipantRole::Member => "member",
+        }
+    }
+
+    /// The joined timestamp in RFC 3339 format.
+    async fn joined_at(&self) -> String {
+        self.0.joined_at.to_rfc3339()
+    }
+
+    /// The left timestamp in RFC 3339 format.
+    async fn left_at(&self) -> Option<String> {
+        self.0.left_at.map(|ts| ts.to_rfc3339())
+    }
+}
+
 /// Embedded, non-normalized channel-message preview.
 ///
 /// This exposes `messageId`, not `id`, so partial preview data cannot
@@ -2203,6 +2397,17 @@ where
             .iter()
             .cloned()
             .map(GraphqlSoupChannelParticipant)
+            .collect()
+    }
+
+    /// The bots that participate in the channel. `participants` lists users only.
+    async fn bot_participants(&self) -> Vec<GraphqlSoupChannelBotParticipant> {
+        self.0
+            .channel
+            .bot_participants
+            .iter()
+            .cloned()
+            .map(GraphqlSoupChannelBotParticipant)
             .collect()
     }
 
@@ -2817,6 +3022,7 @@ impl_common_interface_edges!(
     GraphqlSoupAgentSession,
     GraphqlSoupDatabaseRow,
     GraphqlSoupHarness,
+    GraphqlSoupTeam,
     GraphqlSoupReminder,
 );
 

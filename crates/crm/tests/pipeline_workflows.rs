@@ -271,7 +271,14 @@ async fn deals_are_added_found_moved_and_removed_by_name(pool: PgPool) {
             .iter()
             .map(|f| f.name.as_str())
             .collect::<Vec<_>>(),
-        ["Company", "Stage", "Owner", "Revenue"]
+        [
+            "Company",
+            "Stage",
+            "Outcome",
+            "Owner",
+            "Revenue",
+            "Revenue currency"
+        ]
     );
 
     let added = workflows
@@ -360,7 +367,14 @@ async fn deals_are_added_found_moved_and_removed_by_name(pool: PgPool) {
         ]
     );
     assert_eq!(stages.empty, 1);
-    assert_eq!(all.totals, [(String::from("Revenue"), 48_000.0)]);
+    assert_eq!(
+        all.totals,
+        [crm::domain::pipeline_workflows::FieldTotal {
+            field: "Revenue".into(),
+            currency: Some("USD".into()),
+            sum: 48_000.0
+        }]
+    );
     let found = workflows
         .find(&owner, id, query(Vec::new(), Some("GLOB")))
         .await
@@ -484,6 +498,243 @@ async fn deals_are_added_found_moved_and_removed_by_name(pool: PgPool) {
             .await,
         Err(WorkflowError::Invalid(message)) if message.contains("AddToPipeline")
     ));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_old_id_reaches_the_entries_of_the_company_it_was_merged_into(pool: PgPool) {
+    let Fixture {
+        workflows, acme, ..
+    } = fixture(&pool).await;
+    let owner = viewer(OWNER);
+    let id = sales(&workflows, PipelineSharing::Team)
+        .await
+        .pipeline
+        .pipeline
+        .id;
+    let merged = Uuid::now_v7();
+    let merge = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO crm_merges (
+             id, team_id, user_id, record_type, request_key, request_fingerprint, survivor_id, source_ids, result
+         )
+         SELECT $1, team_id, $2, 'company', $1, '', id, ARRAY[$3]::uuid[], '{}' FROM crm_companies WHERE id = $4",
+        merge,
+        OWNER,
+        merged,
+        acme,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "INSERT INTO crm_company_aliases (retired_id, company_id, merge_id) VALUES ($1, $2, $3)",
+        merged,
+        acme,
+        merge,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let added = workflows
+        .add(
+            &owner,
+            id,
+            vec![EntryAddition {
+                record: Some(RecordTarget::Id(merged)),
+                set: vec![set("stage", "prospect")],
+            }],
+            false,
+        )
+        .await
+        .unwrap();
+    let entry = added.added[0].entry_id;
+    let tracked = |entries: &[PipelineEntryView]| {
+        entries
+            .iter()
+            .map(|entry| (entry.entry_id, entry.record.as_ref().unwrap().id))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(tracked(&added.added), [(entry, acme)]);
+
+    // The entry is the company's own, so adding it under either id again
+    // finds it, and so does every lookup by the old one.
+    for record in [merged, acme] {
+        let again = workflows
+            .add(
+                &owner,
+                id,
+                vec![EntryAddition {
+                    record: Some(RecordTarget::Id(record)),
+                    set: Vec::new(),
+                }],
+                false,
+            )
+            .await
+            .unwrap();
+        assert!(again.added.is_empty());
+    }
+    let found = workflows
+        .find(
+            &owner,
+            id,
+            EntryQuery {
+                records: vec![merged],
+                limit: 10,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(tracked(&found.entries), [(entry, acme)]);
+    let everywhere = workflows.record_entries(&owner, &[merged]).await.unwrap();
+    assert_eq!(tracked(&everywhere[0].entries), [(entry, acme)]);
+
+    workflows
+        .update(
+            &owner,
+            id,
+            vec![EntryUpdate {
+                target: EntryTarget::Record(merged),
+                set: vec![set("stage", "demo")],
+            }],
+            None,
+        )
+        .await
+        .unwrap();
+    // Naming the company by both ids removes its one entry once.
+    workflows
+        .remove(
+            &owner,
+            id,
+            vec![EntryTarget::Record(merged), EntryTarget::Record(acme)],
+        )
+        .await
+        .unwrap();
+    assert!(
+        workflows
+            .record_entries(&owner, &[acme])
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_old_id_reaches_the_entries_of_the_contact_it_was_merged_into(pool: PgPool) {
+    let Fixture { workflows, sam, .. } = fixture(&pool).await;
+    let owner = viewer(OWNER);
+    let id = workflows
+        .create(
+            &owner,
+            NewPipeline {
+                name: "Partners".into(),
+                record_type: Some(PipelineRecordType::Contact),
+                sharing: PipelineSharing::Team,
+                stages: Vec::new(),
+                fields: Vec::new(),
+            },
+        )
+        .await
+        .unwrap()
+        .pipeline
+        .pipeline
+        .id;
+    let merged = Uuid::now_v7();
+    let merge = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO crm_merges (
+             id, team_id, user_id, record_type, request_key, request_fingerprint, survivor_id, source_ids, result
+         )
+         SELECT $1, team_id, $2, 'contact', $1, '', id, ARRAY[$3]::uuid[], '{}' FROM crm_contacts WHERE id = $4",
+        merge,
+        OWNER,
+        merged,
+        sam,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "INSERT INTO crm_contact_aliases (retired_id, contact_id, merge_id) VALUES ($1, $2, $3)",
+        merged,
+        sam,
+        merge,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let added = workflows
+        .add(
+            &owner,
+            id,
+            vec![EntryAddition {
+                record: Some(RecordTarget::Id(merged)),
+                set: Vec::new(),
+            }],
+            false,
+        )
+        .await
+        .unwrap();
+    let entry = added.added[0].entry_id;
+    let tracked = |entries: &[PipelineEntryView]| {
+        entries
+            .iter()
+            .map(|entry| (entry.entry_id, entry.record.as_ref().unwrap().id))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(tracked(&added.added), [(entry, sam)]);
+
+    // The entry is the contact's own, so adding it under either id again
+    // finds it, and so does every lookup by the old one.
+    for record in [merged, sam] {
+        let again = workflows
+            .add(
+                &owner,
+                id,
+                vec![EntryAddition {
+                    record: Some(RecordTarget::Id(record)),
+                    set: Vec::new(),
+                }],
+                false,
+            )
+            .await
+            .unwrap();
+        assert!(again.added.is_empty());
+    }
+    let found = workflows
+        .find(
+            &owner,
+            id,
+            EntryQuery {
+                records: vec![merged],
+                limit: 10,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(tracked(&found.entries), [(entry, sam)]);
+    let everywhere = workflows.record_entries(&owner, &[merged]).await.unwrap();
+    assert_eq!(tracked(&everywhere[0].entries), [(entry, sam)]);
+
+    // Naming the contact by both ids removes its one entry once.
+    workflows
+        .remove(
+            &owner,
+            id,
+            vec![EntryTarget::Record(merged), EntryTarget::Record(sam)],
+        )
+        .await
+        .unwrap();
+    assert!(
+        workflows
+            .record_entries(&owner, &[sam])
+            .await
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -699,6 +950,9 @@ async fn pipelines_are_created_with_stages_and_edited_by_name(pool: PgPool) {
             .is_err()
     );
 }
+
+#[path = "pipeline_workflows/commercial.rs"]
+mod commercial;
 
 #[path = "pipeline_workflows/requirements.rs"]
 mod requirements;

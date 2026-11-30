@@ -1,3 +1,4 @@
+import { ActivityLine } from '@app/features/block-agent/ui';
 import { useSessionActivity } from '@core/agent-session/session-activity';
 import {
   type AgentActivityData,
@@ -5,11 +6,11 @@ import {
 } from '@macro-inc/lexical-core';
 import { Key } from '@solid-primitives/keyed';
 import { Show } from 'solid-js';
-import { ActivityLine } from './components/activity-line';
 import type { ActivityRowView } from './components/activity-rows';
 import { ActivitySummary } from './components/activity-summary';
 import { PresentedView } from './components/presented-view';
 import { replyToTurn, segmentRows } from './core/live-reply';
+import { isUnnamedOutcome } from './core/unnamed-outcomes';
 import { createCodeActivityRows } from './queries/code-activity';
 import { createLiveSession } from './queries/live-session';
 
@@ -61,8 +62,12 @@ function Run(props: {
   /** The session's live status line over an open run's steps. */
   summary?: string;
 }) {
+  // A program that failed or was cut off without naming a step says nothing
+  // about the work; the reply explains a failure in its own words.
   const steps = () =>
-    props.rows.filter((row) => !isAgentActivityCard(row.card));
+    props.rows.filter(
+      (row) => !isAgentActivityCard(row.card) && !isUnnamedOutcome(row)
+    );
   const views = () =>
     props.rows.flatMap((row) =>
       isAgentActivityCard(row.card) ? [{ id: row.id, view: row.card.view }] : []
@@ -72,7 +77,7 @@ function Run(props: {
       <Show when={steps().length > 0}>
         <Show
           when={props.sealed}
-          fallback={<ActivityLine rows={steps()} summary={props.summary} />}
+          fallback={<ActivityLine steps={steps()} summary={props.summary} />}
         >
           <ActivitySummary rows={steps()} />
         </Show>
@@ -95,5 +100,5 @@ const THINKING: ActivityRowView = {
  * uses, so the reply never reads as finished while the agent works.
  */
 export function AgentThinking() {
-  return <ActivityLine rows={[THINKING]} />;
+  return <ActivityLine steps={[THINKING]} />;
 }

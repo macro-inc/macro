@@ -2,17 +2,21 @@
 //! the emulator up and to look inside it. Each route calls the
 //! [`GmailEmulator`] method of the same purpose.
 
+mod calendar;
+
 use std::collections::HashMap;
 use std::time::Duration;
 
 use axum::extract::{Path, Query, State as AxumState};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+
+pub use calendar::AttendeeResponse;
 
 use crate::fault::{Fault, Route};
 use crate::gate::open_request;
@@ -109,6 +113,7 @@ pub(crate) fn router() -> Router<GmailEmulator> {
         .route("/mailboxes/{email}/access-tokens", post(access_token))
         .route("/mailboxes/{email}/revoke", post(revoke_grant))
         .route("/mailboxes/{email}/history/expire", post(expire_history))
+        .route("/mailboxes/{email}/signature", put(set_signature))
         .route("/mailboxes/{email}/push", post(push_now))
         .route("/mailboxes/{email}/contacts", post(upsert_contact))
         .route(
@@ -132,7 +137,8 @@ pub(crate) fn router() -> Router<GmailEmulator> {
         .route(
             "/authentication-service/internal/google_access_token",
             get(authentication_service_token),
-        );
+        )
+        .merge(calendar::router());
 
     Router::new().nest("/_emulator", control)
 }
@@ -160,6 +166,7 @@ async fn state(AxumState(emulator): Emulator) -> Json<Value> {
         "faults": fault_list(&emulator),
         "requests": emulator.requests().len(),
         "push_deliveries": emulator.push_deliveries().len(),
+        "channel_deliveries": emulator.channel_deliveries().len(),
     }))
 }
 
@@ -235,6 +242,19 @@ async fn revoke_grant(AxumState(emulator): Emulator, Path(email): Path<String>) 
 
 async fn expire_history(AxumState(emulator): Emulator, Path(email): Path<String>) -> Response {
     done(emulator.expire_history(&email))
+}
+
+#[derive(Deserialize)]
+struct Signature {
+    signature: String,
+}
+
+async fn set_signature(
+    AxumState(emulator): Emulator,
+    Path(email): Path<String>,
+    Json(body): Json<Signature>,
+) -> Response {
+    done(emulator.set_signature(&email, &body.signature))
 }
 
 async fn push_now(AxumState(emulator): Emulator, Path(email): Path<String>) -> Response {

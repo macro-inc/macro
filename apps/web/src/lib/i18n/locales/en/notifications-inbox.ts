@@ -32,6 +32,7 @@ export default {
   kindInvite: 'Invite',
   kindAccess: 'Access',
   kindAgent: 'Agent',
+  kindPing: 'Ping',
   kindTask: 'Task',
   kindPullRequest: 'Pull request',
   kindEvent: 'Event',
@@ -70,6 +71,10 @@ export default {
     one: 'Cleared {{count}} notification',
     other: 'Cleared {{count}} notifications',
   },
+  stillClearing: {
+    one: 'Cleared {{count}} notification so far; still clearing',
+    other: 'Cleared {{count}} notifications so far; still clearing',
+  },
   clearedNothing: 'Nothing to clear',
   clearFailed: 'Couldn’t clear notifications',
 
@@ -84,7 +89,9 @@ export default {
     'Mentions, replies, requests, and anything else that needs you will show up here.',
   noneSelectedTitle: 'No notification selected',
   noneSelectedDescription: 'Pick a notification to see it here.',
-  settings: 'Notification settings',
+  settingsItem: 'Notification settings…',
+  displayOptions: 'Display options',
+  condensed: 'Condensed',
 
   // Date dividers, in Home's sections
   dateLastFewMinutes: 'Last few minutes',

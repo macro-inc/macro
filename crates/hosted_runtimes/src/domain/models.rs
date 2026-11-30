@@ -15,6 +15,11 @@ use crate::domain::lifecycle::{
 };
 use crate::domain::size::{CatalogEntryId, ComputerResources, ComputerSize};
 
+mod host;
+pub use host::{
+    Host, HostAllocation, HostConnection, HostName, HostRecord, HostRegistration, InvalidHostName,
+};
+
 /// How long a host heartbeat advertises an attached operator.
 pub const HOST_HEARTBEAT_FRESHNESS: chrono::Duration = chrono::Duration::minutes(5);
 
@@ -51,34 +56,7 @@ impl FleetAttachment {
 #[error("computers are not available")]
 pub struct FleetUnavailable;
 
-/// Stable identity shared by replicas of one computer control plane.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(transparent)]
-pub struct ControlPlaneId(String);
-
-/// An identity that cannot safely be used in fleet ownership metadata.
-#[derive(Debug, thiserror::Error)]
-#[error("COMPUTERS_CONTROL_PLANE_ID must be nonempty ASCII alphanumerics, hyphens or underscores")]
-pub struct InvalidControlPlaneId;
-
-impl ControlPlaneId {
-    /// Reject empty identities and characters outside ASCII letters, digits, `_` and `-`.
-    pub fn parse(value: String) -> Result<Self, InvalidControlPlaneId> {
-        if value.is_empty()
-            || !value
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
-        {
-            return Err(InvalidControlPlaneId);
-        }
-        Ok(Self(value))
-    }
-
-    /// The exact identity written into fleet ownership metadata.
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
+pub use computer_types::{ControlPlaneId, InvalidControlPlaneId};
 
 /// One computer allocated to a team.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -111,6 +89,9 @@ pub struct Computer {
     pub created_at: DateTime<Utc>,
     /// When macrod first connected; setup is over from then on.
     pub enrolled_at: Option<DateTime<Utc>>,
+    /// When overcommit relief hibernated it, until it wakes. A hibernated
+    /// guest runs no macrod but stays `Running` to its team: a prompt wakes it.
+    pub hibernated_at: Option<DateTime<Utc>>,
     /// When the team finished the guided setup after buying it.
     pub setup_completed_at: Option<DateTime<Utc>>,
     /// The coding agent the computer came with, once created. Bots are
@@ -318,6 +299,8 @@ pub struct NewReservation {
     pub extra_items: Vec<SubscriptionItem>,
     /// The purchase's trace context, carried to the computer.
     pub provision_traceparent: Option<String>,
+    /// The agent teammate the computer is bought for, if any.
+    pub agent: Option<MacroUserIdStr<'static>>,
 }
 
 /// Capacity held on a host for a purchase whose charge is being confirmed.
@@ -349,17 +332,27 @@ pub struct Reservation {
     pub provision_traceparent: Option<String>,
     /// After this the confirm worker settles the charge and stops replaying it.
     pub expires_at: DateTime<Utc>,
+    /// The agent teammate the computer is bought for, if any.
+    pub agent: Option<MacroUserIdStr<'static>>,
     /// When the purchase began.
     pub created_at: DateTime<Utc>,
+}
+
+/// The Stripe idempotency key of a purchase's charge, the same on every
+/// attempt; a reservation's id is its computer's.
+pub fn charge_key(computer_id: ComputerId) -> String {
+    format!("computer-add:{computer_id}")
 }
 
 impl Reservation {
     /// The Stripe idempotency key of this purchase's charge.
     pub fn charge_key(&self) -> String {
-        format!("computer-add:{}", self.id)
+        charge_key(self.id)
     }
 
-    /// A reservation as its team sees it: purchasing, setup step Creating.
+    /// A reservation as its team sees it: purchasing, setup step
+    /// Billing, since a reservation exists only while its charge is
+    /// being confirmed.
     pub fn status(&self) -> ComputerStatus {
         ComputerStatus {
             id: self.id,
@@ -375,7 +368,8 @@ impl Reservation {
                 Funding::Comped { reason } => Some(reason.clone()),
                 Funding::Stripe { .. } => None,
             },
-            setup: Some(SetupProgress::of(SetupStep::Creating)),
+            setup: Some(SetupProgress::of(SetupStep::Billing, Some(self.created_at))),
+            failure_reason: None,
             powered_on: true,
             cancels_at: None,
             can_undo_cancel: false,
@@ -408,12 +402,20 @@ pub enum Reserved {
 pub enum Purchase {
     /// The computer exists and is being set up.
     Ready(ComputerId),
-    /// The charge's outcome is not known yet; the computer appears (or the
-    /// purchasing entry disappears, uncharged) once it is.
+    /// The charge's outcome is not known yet: the computer is purchasing
+    /// until it is, then billed or (refused) released and gone from lists.
     Confirming(ComputerId),
 }
 
 impl Purchase {
+    /// `"ready"` or `"confirming"`, for telemetry.
+    pub fn outcome(&self) -> &'static str {
+        match self {
+            Self::Ready(_) => "ready",
+            Self::Confirming(_) => "confirming",
+        }
+    }
+
     /// The purchased (or future) computer.
     pub fn computer_id(self) -> ComputerId {
         match self {
@@ -508,7 +510,7 @@ pub struct SizeOffer {
     pub vcpus: u32,
     /// Memory in GiB.
     pub memory_gb: u32,
-    /// Root disk size in GiB.
+    /// Whole disk quota in GiB: root and `/home` together.
     pub disk_gb: u32,
     /// Price for one computer.
     pub quote: Quote,
@@ -516,59 +518,124 @@ pub struct SizeOffer {
     pub sold_out: bool,
 }
 
-/// A fleet host, counted in resource units.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Host {
-    /// Stable resource identity.
-    pub id: HostId,
-    /// Display name.
-    pub name: String,
-    /// Units available for awake guests.
-    pub awake_capacity_units: u32,
-    /// Units available for purchase.
-    pub sold_capacity_units: u32,
+/// What the buy dialog shows before a purchase: each size with what buying
+/// it charges today, when the full price bills from, and the card charged.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct PurchaseOffers {
+    /// Every size some host can run awake.
+    pub sizes: Vec<PurchaseSizeOffer>,
+    /// When the current billing period ends: each computer bills its full
+    /// `quote.amount` every `quote.interval` from then.
+    pub renews_at: DateTime<Utc>,
+    /// The card purchases are charged to; `None` when there is no card on
+    /// file, the team pays another way, or it is comped.
+    pub card: Option<PaymentCard>,
 }
 
-/// What a host's reservations and computers hold against its capacity, with
-/// the same holdings `ComputerRepo::reserve` counts: every reservation and
-/// every computer until release, running or stopped.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct HostAllocation {
-    /// The host and its capacity.
-    pub host: Host,
-    /// Units held against [`Host::sold_capacity_units`].
-    pub sold_units: u32,
-    /// Virtual CPUs sold on the host.
-    pub vcpus: u32,
-    /// Memory in GiB sold on the host.
-    pub memory_gib: u32,
-    /// Root disk in GiB sold on the host.
-    pub disk_gib: u32,
+/// A size on sale and what buying it charges today.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct PurchaseSizeOffer {
+    /// The size, its price and availability, as `/team/computers/offers` lists it.
+    #[serde(flatten)]
+    pub offer: SizeOffer,
+    /// The prorated rest of the current period, invoiced at purchase, in the
+    /// currency's smallest unit, less the team's credit balance; 0 when the
+    /// team is comped. The charge itself is prorated to the second it is
+    /// bought.
+    pub due_today: i64,
 }
 
-/// What a host reports when it registers.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct HostRegistration {
-    /// Display name.
-    pub name: String,
-    /// Memory in GiB.
-    pub memory_gb: u32,
-    /// RAM kept for the host itself.
-    pub reserve_gb: u32,
-    /// How many units are sold per awake unit.
-    pub oversell_factor: u32,
+/// A card as its owner recognizes it: "Visa ending 4242".
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct PaymentCard {
+    /// Card network.
+    pub brand: CardBrand,
+    /// Last four digits.
+    pub last4: String,
 }
 
-impl HostRegistration {
-    /// Compute awake capacity after reserving host memory.
-    pub fn awake_capacity_units(&self) -> u32 {
-        self.memory_gb.saturating_sub(self.reserve_gb) / 8
-    }
+/// A card network.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, strum::Display)]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+pub enum CardBrand {
+    /// American Express.
+    Amex,
+    /// Diners Club.
+    Diners,
+    /// Discover.
+    Discover,
+    /// eftpos Australia.
+    EftposAu,
+    /// JCB.
+    Jcb,
+    /// Mastercard.
+    Mastercard,
+    /// UnionPay.
+    Unionpay,
+    /// Visa.
+    Visa,
+    /// A network the payment provider doesn't name.
+    Unknown,
+}
 
-    /// Compute sellable capacity with overselling.
-    pub fn sold_capacity_units(&self) -> u32 {
-        self.awake_capacity_units() * self.oversell_factor
-    }
+/// What buying each of some sizes would charge a team now, read in one go.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PurchaseTerms {
+    /// One per size asked for, in order.
+    pub quotes: Vec<PurchaseQuote>,
+    /// When the current billing period ends.
+    pub renews_at: DateTime<Utc>,
+    /// The card purchases are charged to.
+    pub card: Option<PaymentCard>,
+}
+
+/// The price of one computer of a size and what buying it charges today.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PurchaseQuote {
+    /// Its recurring price.
+    pub quote: Quote,
+    /// In the currency's smallest unit.
+    pub due_today: i64,
+}
+
+/// Why a purchase was refused, as a stable code the buy and add-agent dialogs
+/// show their own way. One vocabulary for `/team/computers` and
+/// `/team_agents`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, strum::Display, strum::AsRefStr)]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+pub enum PurchaseRefusalCode {
+    /// The team's subscription is trialing; computers are for paying teams.
+    TeamOnTrial,
+    /// The card was declined; nothing was bought.
+    PaymentDeclined,
+    /// No host has room for the size, checked before any charge; nothing
+    /// was bought.
+    NoRoom,
+    /// An earlier request with the same purchase key is still under way;
+    /// retry with that key.
+    InviteInProgress,
+}
+
+/// An agent teammate's computer as the team roster sees it.
+#[derive(Debug, Clone)]
+pub struct RosterStatus {
+    /// The computer's status.
+    pub status: ComputerStatus,
+    /// The fleet's current availability.
+    pub attachment: FleetAttachment,
+    /// Its first start waits on the agent reporting online. False for
+    /// computers bought before agents reported, which are up once ready.
+    pub awaiting_agent: bool,
 }
 
 /// The coarse status the team sees.
@@ -584,6 +651,10 @@ pub enum ComputerStatusKind {
     WaitingForCapacity,
     /// Guest is connected and ready.
     Ready,
+    /// Past setup but not answering: macrod was missing at a fleet check
+    /// while the guest runs, or the guest crashed and is restarting. It
+    /// comes back by itself; only a give-up is [`Self::Failed`].
+    Unhealthy,
     /// Guest is starting.
     Starting,
     /// Guest is shutting down.
@@ -622,6 +693,10 @@ pub enum BillingStatus {
 #[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum SetupStep {
+    /// The purchase is being charged on the team's subscription: a
+    /// reservation whose subscription change is not confirmed yet (it may be
+    /// waiting on another change to the subscription to finish).
+    Billing,
     /// Creating the guest.
     Creating,
     /// Starting the guest operating system.
@@ -643,15 +718,18 @@ pub struct SetupProgress {
     pub position: u8,
     /// Number of setup stages.
     pub total: u8,
+    /// When `step` began; null when it is not recorded.
+    pub step_started_at: Option<DateTime<Utc>>,
 }
 
 impl SetupProgress {
-    /// Progress at `step`.
-    pub fn of(step: SetupStep) -> Self {
+    /// Progress at `step`, which began at `step_started_at`.
+    pub fn of(step: SetupStep, step_started_at: Option<DateTime<Utc>>) -> Self {
         Self {
             step,
             position: step as u8 + 1,
             total: SetupStep::Ready as u8 + 1,
+            step_started_at,
         }
     }
 }
@@ -685,6 +763,9 @@ pub struct ComputerStatus {
     pub comp_reason: Option<String>,
     /// Present until the computer first connects.
     pub setup: Option<SetupProgress>,
+    /// Why the computer failed, as a short sentence safe to show; present
+    /// when it failed and the cause is known. The full error is only in the logs.
+    pub failure_reason: Option<String>,
     /// Whether validated state requests power on; false for quarantined records.
     pub powered_on: bool,
     /// When billing stops, for a computer canceled at period end.
@@ -747,9 +828,41 @@ impl Computer {
             | Phase::Stopped
             | Phase::Destroying => None,
         };
+        // Before the first connection the same signs are setup still going.
+        // A missed check, not the disconnect itself, so a reconnect flap
+        // stays ready; a hibernated guest is asleep, not missing. Crashes
+        // count inside the lifecycle's own window: the list is pruned only on
+        // the next crash.
+        let unhealthy = self.enrolled_at.is_some()
+            && match self.state.phase {
+                Phase::Running => {
+                    self.hibernated_at.is_none()
+                        && !self.state.macrod_connected
+                        && self.state.macrod_misses >= 1
+                }
+                Phase::Crashed { retry: Some(_), .. } => true,
+                // Restarting after a crash, or a boot whose macrod has
+                // already missed a check. A retry clears the crashes and
+                // reads Starting; so does a power-on or a move with no crash
+                // inside the window.
+                Phase::Booting => {
+                    self.state.macrod_misses >= 1
+                        || self
+                            .state
+                            .recent_crashes
+                            .iter()
+                            .any(|at| now - *at < crate::domain::lifecycle::CRASH_WINDOW)
+                }
+                Phase::Provisioning { .. }
+                | Phase::Crashed { retry: None, .. }
+                | Phase::Stopping
+                | Phase::Stopped
+                | Phase::Destroying => false,
+            };
         let status = match self.state.phase {
             _ if waiting_for_capacity => ComputerStatusKind::WaitingForCapacity,
             _ if setup_step.is_some() => ComputerStatusKind::SettingUp,
+            _ if unhealthy => ComputerStatusKind::Unhealthy,
             Phase::Running => ComputerStatusKind::Ready,
             Phase::Booting | Phase::Crashed { retry: Some(_), .. } => ComputerStatusKind::Starting,
             Phase::Stopped if self.state.power_on_requested => ComputerStatusKind::Starting,
@@ -770,6 +883,8 @@ impl Computer {
                 None,
             ),
             Billing::Comped { .. } => (BillingStatus::Comped, None, None, None),
+            // Provisioning already; the purchase's charge has not settled.
+            Billing::Charging { .. } => (BillingStatus::Purchasing, None, None, None),
         };
         let live = self.state.is_live();
 
@@ -784,7 +899,27 @@ impl Computer {
             status,
             billing: Some(billing),
             comp_reason: self.comp_reason().map(str::to_owned),
-            setup: setup_step.map(SetupProgress::of),
+            setup: setup_step.map(|step| {
+                let timeline = self.state.setup.as_ref();
+                SetupProgress::of(
+                    step,
+                    match step {
+                        SetupStep::Billing => timeline.map(|setup| setup.reserved_at),
+                        SetupStep::Creating => timeline.map(|setup| {
+                            setup.provisioning_started_at().unwrap_or(setup.reserved_at)
+                        }),
+                        SetupStep::Connecting => timeline.and_then(|setup| setup.booting_at),
+                        SetupStep::Booting | SetupStep::Ready => None,
+                    },
+                )
+            }),
+            failure_reason: match self.state.phase {
+                Phase::Crashed { retry: None, .. } => self
+                    .state
+                    .failure
+                    .map(|failure| failure.reason().to_owned()),
+                _ => None,
+            },
             powered_on: self.state.power == Power::On,
             cancels_at,
             can_undo_cancel: live && billing == BillingStatus::Ending,
@@ -828,6 +963,7 @@ impl ComputerRecord {
                 billing: None,
                 comp_reason: None,
                 setup: None,
+                failure_reason: None,
                 powered_on: false,
                 cancels_at: None,
                 can_undo_cancel: false,
@@ -887,20 +1023,7 @@ impl std::fmt::Display for ComputerName {
     }
 }
 
-impl TryFrom<String> for ControlPlaneId {
-    type Error = InvalidControlPlaneId;
-    fn try_from(value: String) -> Result<Self, Self::Error> {
-        Self::parse(value)
-    }
-}
-
 impl<'de> Deserialize<'de> for ComputerName {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        Self::try_from(String::deserialize(deserializer)?).map_err(serde::de::Error::custom)
-    }
-}
-
-impl<'de> Deserialize<'de> for ControlPlaneId {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         Self::try_from(String::deserialize(deserializer)?).map_err(serde::de::Error::custom)
     }

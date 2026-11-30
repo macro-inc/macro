@@ -1,6 +1,12 @@
 use std::str::FromStr;
+mod agent;
 mod data_disk;
+mod effect_concurrency;
+mod host_scope;
+mod image_upgrade;
+mod moves;
 mod redeploy;
+mod setup_notice;
 
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::Mutex;
@@ -13,7 +19,7 @@ use crate::domain::models::ComputerName;
 use uuid::Uuid;
 
 use super::*;
-use crate::domain::fakes::{FakeError, FakeRepo, FixedClock, HOST, TEAM, now};
+use crate::domain::fakes::{FakeError, FakeRepo, FakeSetupNotices, FixedClock, HOST, TEAM, now};
 use crate::domain::lifecycle::ComputerState;
 use crate::domain::models::{ControlPlaneId, HostRegistration, NewReservation};
 use crate::domain::ports::{DefaultAgent, GuestProcess, HostedPairing};
@@ -32,11 +38,19 @@ enum FakeFleetError {
     Enrollment(#[from] EnrollmentIssueError),
     #[error("instance missing")]
     Missing,
+    #[error("request rejected")]
+    Rejected,
+    #[error("golden not ready")]
+    GoldenNotReady,
 }
 
 impl FleetError for FakeFleetError {
     fn is_missing(&self) -> bool {
         matches!(self, Self::Missing)
+    }
+
+    fn is_permanent(&self) -> bool {
+        matches!(self, Self::Rejected)
     }
 }
 
@@ -47,6 +61,8 @@ struct FakeFleet {
     host_failures: Mutex<u32>,
     host_attempts: AtomicU32,
     failures: Mutex<u32>,
+    /// `create` is refused as invalid.
+    rejects: bool,
     missing: bool,
     lose_during_create: std::sync::atomic::AtomicBool,
     calls: Mutex<Vec<String>>,
@@ -55,6 +71,23 @@ struct FakeFleet {
     /// Each guest's data disk, named by the generation that created it.
     volumes: Mutex<HashMap<ComputerId, String>>,
     instances: Mutex<Vec<FleetInstance>>,
+    /// The host name it registers; `runtime-dev-1` when unset.
+    host_name: Option<&'static str>,
+    /// `stage_image` requests that fail before reaching the host.
+    stage_failures: Mutex<u32>,
+    /// What `staged_image` answers, first to last; the last one repeats.
+    staged: Mutex<Vec<crate::domain::image_upgrade::StagedImage>>,
+    /// Images whose system disk does not boot.
+    broken_images: Mutex<Vec<String>>,
+    /// Images whose golden is still being built.
+    building_images: Mutex<Vec<String>>,
+    /// Images the host refuses before touching the computer.
+    refused_images: Mutex<Vec<String>>,
+    /// Images whose replacement fails after the host stopped the computer,
+    /// leaving it stopped on its old disk.
+    put_back_images: Mutex<Vec<String>>,
+    /// Each computer's system disk: image, previous image, running.
+    system_disks: Mutex<HashMap<ComputerId, (String, Option<String>, bool)>>,
 }
 
 const BASE_IMAGE: &str = "macro-box/2026-11-01";
@@ -64,7 +97,7 @@ impl Fleet for FakeFleet {
 
     fn control_plane_id(&self) -> &ControlPlaneId {
         static ID: std::sync::LazyLock<ControlPlaneId> =
-            std::sync::LazyLock::new(|| ControlPlaneId::parse("test-a".to_owned()).unwrap());
+            std::sync::LazyLock::new(|| ControlPlaneId::try_new("test-a").unwrap());
         &ID
     }
 
@@ -76,6 +109,9 @@ impl Fleet for FakeFleet {
         start: bool,
     ) -> Result<GuestImage, FakeFleetError> {
         let image = GuestImage::try_new(BASE_IMAGE).unwrap();
+        if self.rejects {
+            return Err(FakeFleetError::Rejected);
+        }
         {
             let mut failures = self.failures.lock().unwrap();
             if *failures > 0 {
@@ -118,6 +154,9 @@ impl Fleet for FakeFleet {
 
     async fn start(&self, id: ComputerId) -> Result<(), FakeFleetError> {
         self.calls.lock().unwrap().push(format!("start {id}"));
+        if let Some(disk) = self.system_disks.lock().unwrap().get_mut(&id) {
+            disk.2 = true;
+        }
         if let Some(gate) = &self.start_gate {
             gate.wait().await;
         }
@@ -178,11 +217,40 @@ impl Fleet for FakeFleet {
             return Err(FakeFleetError::Unavailable);
         }
         Ok(HostRegistration {
-            name: "runtime-dev-1".to_owned(),
+            name: crate::domain::models::HostName::try_new(
+                self.host_name.unwrap_or("runtime-dev-1"),
+            )
+            .unwrap(),
+            vcpus: 16,
             memory_gb: 31,
-            reserve_gb: 7,
-            oversell_factor: 3,
         })
+    }
+
+    async fn memory(&self) -> Result<crate::domain::ports::HostMemory, FakeFleetError> {
+        Ok(crate::domain::ports::HostMemory {
+            report: crate::domain::overcommit::MemoryReport {
+                resident_memory_mib: 0,
+                reported_at: now(),
+            },
+            limits: crate::domain::ports::HostLimitsState::Unsupported,
+            guests: Vec::new(),
+        })
+    }
+
+    async fn set_host_limits(
+        &self,
+        limits: crate::domain::overcommit::HostAgentLimits,
+    ) -> Result<(), FakeFleetError> {
+        self.calls
+            .lock()
+            .unwrap()
+            .push(format!("set_host_limits {limits:?}"));
+        Ok(())
+    }
+
+    async fn hibernate(&self, id: ComputerId) -> Result<(), FakeFleetError> {
+        self.calls.lock().unwrap().push(format!("hibernate {id}"));
+        Ok(())
     }
 
     async fn exec(
@@ -213,6 +281,7 @@ async fn unavailable_host_does_not_abort_startup_and_registration_retries_with_b
             ..Default::default()
         },
         FakeHarnesses::default(),
+        FakeSetupNotices::default(),
         TestClock(Mutex::new(now())),
         std::sync::Arc::new(crate::domain::fakes::FixedDeployment),
     )
@@ -256,6 +325,7 @@ struct FakeHarnesses {
     enrollments: Mutex<Vec<Option<HarnessId>>>,
     fail_default_agent: std::sync::atomic::AtomicBool,
     default_agents: Mutex<Vec<(ComputerId, HarnessId)>>,
+    delivered_agents: Mutex<Vec<(HarnessId, ComputerId, EnrollmentGeneration)>>,
 }
 
 impl Harnesses for FakeHarnesses {
@@ -269,7 +339,7 @@ impl Harnesses for FakeHarnesses {
         let generation = enrollments.len() as u128;
         enrollments.push(computer.harness_id);
         if self.lose_response.swap(false, Ordering::SeqCst) {
-            return Err(FakeError);
+            return Err(FakeError::Storage);
         }
         Ok(HostedPairing {
             pairing_id: PairingId::new_from_uuid(Uuid::from_u128(
@@ -295,6 +365,19 @@ impl Harnesses for FakeHarnesses {
         Ok(())
     }
 
+    async fn deliver_agent(
+        &self,
+        harness_id: HarnessId,
+        computer_id: ComputerId,
+        generation: EnrollmentGeneration,
+    ) -> Result<(), FakeError> {
+        self.delivered_agents
+            .lock()
+            .unwrap()
+            .push((harness_id, computer_id, generation));
+        Ok(())
+    }
+
     async fn create_default_agent(
         &self,
         computer: &Computer,
@@ -305,7 +388,7 @@ impl Harnesses for FakeHarnesses {
             .unwrap()
             .push((computer.id, harness_id));
         if self.fail_default_agent.load(Ordering::SeqCst) {
-            return Err(FakeError);
+            return Err(FakeError::Storage);
         }
         Ok(DefaultAgent::Created {
             agent_id: DEFAULT_AGENT,
@@ -315,7 +398,7 @@ impl Harnesses for FakeHarnesses {
 
 async fn operator(
     fleet: FakeFleet,
-) -> ComputerOperator<FakeRepo, FakeFleet, FakeHarnesses, FixedClock> {
+) -> ComputerOperator<FakeRepo, FakeFleet, FakeHarnesses, FixedClock, FakeSetupNotices> {
     ComputerOperator::start(
         FakeRepo {
             sold_units: 9,
@@ -323,6 +406,7 @@ async fn operator(
         },
         fleet,
         FakeHarnesses::default(),
+        FakeSetupNotices::default(),
         FixedClock,
         std::sync::Arc::new(crate::domain::fakes::FixedDeployment),
     )
@@ -330,8 +414,8 @@ async fn operator(
     .unwrap()
 }
 
-async fn paid_computer(
-    operator: &ComputerOperator<FakeRepo, FakeFleet, FakeHarnesses, FixedClock>,
+async fn paid_computer<Machines: crate::domain::ports::Fleets>(
+    operator: &ComputerOperator<FakeRepo, Machines, FakeHarnesses, FixedClock, FakeSetupNotices>,
 ) -> ComputerId {
     let id = ComputerId::new_from_uuid(Uuid::from_u128(1));
     operator
@@ -361,6 +445,7 @@ async fn paid_computer(
                 created_by: MacroUserIdStr::try_from("macro|owner@example.com".to_owned()).unwrap(),
                 extra_items: vec![],
                 provision_traceparent: None,
+                agent: None,
             },
             now(),
             now() + Duration::minutes(15),
@@ -402,6 +487,7 @@ async fn create_enrolls_the_computer_and_connection_makes_it_ready() {
                 name: ComputerName::try_new("Ada").unwrap(),
                 deployment: crate::domain::fakes::deployment(),
                 traceparent: None,
+                role: crate::domain::enrollment::ComputerRole::Person,
             },
             true,
         )]
@@ -416,7 +502,13 @@ async fn create_enrolls_the_computer_and_connection_makes_it_ready() {
         .unwrap();
     assert_eq!(booting.state.phase, Phase::Booting);
 
-    assert!(operator.macrod_connected(HARNESS).await.unwrap());
+    assert!(
+        operator
+            .macrod_connected(HARNESS, true)
+            .await
+            .unwrap()
+            .is_computer()
+    );
     let ready = operator
         .repo
         .get(id)
@@ -439,9 +531,17 @@ async fn the_first_connection_gives_the_team_a_default_agent_once() {
     let id = paid_computer(&operator).await;
     operator.run_fleet_effects().await.unwrap();
 
-    assert!(operator.macrod_connected(HARNESS).await.unwrap());
+    // Only the connection that bound the agent says so: it is what tells the
+    // runtime to re-read its agents.
+    assert_eq!(
+        operator.macrod_connected(HARNESS, true).await.unwrap(),
+        MacrodConnected::AgentBound
+    );
     operator.macrod_disconnected(HARNESS).await.unwrap();
-    assert!(operator.macrod_connected(HARNESS).await.unwrap());
+    assert_eq!(
+        operator.macrod_connected(HARNESS, true).await.unwrap(),
+        MacrodConnected::Computer
+    );
 
     assert_eq!(
         *operator.harnesses.default_agents.lock().unwrap(),
@@ -464,6 +564,35 @@ async fn the_first_connection_gives_the_team_a_default_agent_once() {
     );
 }
 
+#[tokio::test]
+async fn an_agent_teammates_computer_gets_no_default_coding_agent() {
+    let operator = operator(FakeFleet::default()).await;
+    let id = paid_computer(&operator).await;
+    operator.repo.agents.lock().unwrap().insert(
+        id,
+        macro_user_id::user_id::MacroUserIdStr::try_from("macro|ada-agent@macro.com".to_owned())
+            .unwrap(),
+    );
+    operator.run_fleet_effects().await.unwrap();
+
+    assert_eq!(
+        operator.macrod_connected(HARNESS, true).await.unwrap(),
+        MacrodConnected::Computer
+    );
+
+    assert!(operator.harnesses.default_agents.lock().unwrap().is_empty());
+    let ready = operator
+        .repo
+        .get(id)
+        .await
+        .unwrap()
+        .unwrap()
+        .into_healthy()
+        .unwrap();
+    assert_eq!(ready.state.phase, Phase::Running);
+    assert_eq!(ready.default_agent_id, None);
+}
+
 /// The agent is a convenience: failing to create it never holds up setup,
 /// and a later connection does not try again.
 #[tokio::test]
@@ -476,7 +605,13 @@ async fn a_failed_default_agent_still_makes_the_computer_ready() {
         .fail_default_agent
         .store(true, Ordering::SeqCst);
 
-    assert!(operator.macrod_connected(HARNESS).await.unwrap());
+    assert!(
+        operator
+            .macrod_connected(HARNESS, true)
+            .await
+            .unwrap()
+            .is_computer()
+    );
     let ready = operator
         .repo
         .get(id)
@@ -493,11 +628,49 @@ async fn a_failed_default_agent_still_makes_the_computer_ready() {
     );
 
     operator.macrod_disconnected(HARNESS).await.unwrap();
-    assert!(operator.macrod_connected(HARNESS).await.unwrap());
+    assert!(
+        operator
+            .macrod_connected(HARNESS, true)
+            .await
+            .unwrap()
+            .is_computer()
+    );
     assert_eq!(
         *operator.harnesses.default_agents.lock().unwrap(),
         vec![(id, HARNESS)]
     );
+}
+
+/// A pool timeout is not the effect's failure: the pass reports storage
+/// unavailable, the effect keeps its attempts and runs on the next pass.
+#[tokio::test]
+async fn a_pool_timeout_never_spends_an_effect_attempt() {
+    let operator = operator(FakeFleet::default()).await;
+    let id = paid_computer(&operator).await;
+    let gets = operator.repo.gets.load(std::sync::atomic::Ordering::SeqCst);
+    // The pass's read, the effect's read, then Create's own read times out.
+    *operator.repo.unavailable_gets.lock().unwrap() = vec![gets + 3];
+
+    let error = operator.run_fleet_effects().await.unwrap_err();
+
+    assert!(error.is_storage_unavailable(), "{error:?}");
+    let effects = operator.repo.effects.lock().unwrap().clone();
+    assert_eq!(effects.len(), 1);
+    assert_eq!(effects[0].attempts, 0);
+    assert_eq!(
+        operator.repo.effect_run_after.lock().unwrap()[&effects[0].id],
+        now()
+    );
+    assert_eq!(operator.run_fleet_effects().await.unwrap(), 1);
+    let booting = operator
+        .repo
+        .get(id)
+        .await
+        .unwrap()
+        .unwrap()
+        .into_healthy()
+        .unwrap();
+    assert_eq!(booting.state.phase, Phase::Booting);
 }
 
 #[tokio::test]
@@ -529,7 +702,49 @@ async fn an_effect_that_keeps_failing_fails_the_computer() {
             retry: None,
         }
     );
-    // The page goes out, then nothing is left to do.
+    // The page and the buyer's notice go out, then nothing is left to do.
+    assert_eq!(operator.run_fleet_effects().await.unwrap(), 1);
+    assert_eq!(operator.run_fleet_effects().await.unwrap(), 1);
+    assert_eq!(operator.run_fleet_effects().await.unwrap(), 0);
+}
+
+#[tokio::test]
+async fn a_rejected_create_fails_the_computer_without_retrying() {
+    let operator = operator(FakeFleet {
+        rejects: true,
+        ..FakeFleet::default()
+    })
+    .await;
+    let id = paid_computer(&operator).await;
+
+    assert_eq!(operator.run_fleet_effects().await.unwrap(), 1);
+
+    let failed = operator
+        .repo
+        .get(id)
+        .await
+        .unwrap()
+        .unwrap()
+        .into_healthy()
+        .unwrap();
+    assert_eq!(
+        failed.state.phase,
+        Phase::Crashed {
+            restarts: 0,
+            retry: None,
+        }
+    );
+    let status = failed.status(0, now(), crate::domain::fakes::policy());
+    assert_eq!(
+        status.status,
+        crate::domain::models::ComputerStatusKind::Failed
+    );
+    assert_eq!(
+        status.failure_reason.as_deref(),
+        Some("The computer couldn't be created on the host.")
+    );
+    // The page and the buyer's notice go out, then nothing is left to do.
+    assert_eq!(operator.run_fleet_effects().await.unwrap(), 1);
     assert_eq!(operator.run_fleet_effects().await.unwrap(), 1);
     assert_eq!(operator.run_fleet_effects().await.unwrap(), 0);
 }
@@ -542,7 +757,7 @@ async fn reconcile_turns_a_missing_instance_into_a_crash_and_removes_orphans() {
         instances: Mutex::new(vec![FleetInstance {
             computer_id: orphan,
             status: InstanceStatus::Running,
-            control_plane_id: ControlPlaneId::parse("test-a".to_owned()).unwrap(),
+            control_plane_id: ControlPlaneId::try_new("test-a").unwrap(),
             created_at: Some(now() - Duration::minutes(11)),
         }]),
         ..FakeFleet::default()
@@ -595,12 +810,14 @@ async fn retry_of_a_lost_guest_reprovisions_the_same_computer_and_harness() {
     .await;
     let id = paid_computer(&operator).await;
     operator.run_fleet_effects().await.unwrap();
-    operator.macrod_connected(HARNESS).await.unwrap();
+    operator.macrod_connected(HARNESS, true).await.unwrap();
+    operator.run_fleet_effects().await.unwrap(); // The ready notice.
     operator
         .repo
         .apply(
             id,
             Event::EffectFailed {
+                failure: crate::domain::lifecycle::Failure::Power,
                 reason: "guest lost".to_owned(),
             },
             now(),
@@ -685,7 +902,7 @@ async fn reconcile_recreates_missing_stopped_or_failed_guests_but_keeps_existing
                     .push(FleetInstance {
                         computer_id: id,
                         status: InstanceStatus::Stopped,
-                        control_plane_id: ControlPlaneId::parse("test-a".to_owned()).unwrap(),
+                        control_plane_id: ControlPlaneId::try_new("test-a").unwrap(),
                         created_at: Some(now() - Duration::minutes(11)),
                     });
             }
@@ -716,7 +933,8 @@ async fn a_lost_guest_is_recreated_with_a_fresh_pairing() {
     let id = paid_computer(&operator).await;
     operator.run_fleet_effects().await.unwrap();
     // Connecting happens after the guest claims its approved pairing.
-    operator.macrod_connected(HARNESS).await.unwrap();
+    operator.macrod_connected(HARNESS, true).await.unwrap();
+    operator.run_fleet_effects().await.unwrap(); // The ready notice.
 
     operator.fleet.created.lock().unwrap().remove(&id);
     operator
@@ -757,31 +975,31 @@ async fn reconcile_never_destroys_foreign_recent_or_unknown_age_instances() {
             FleetInstance {
                 computer_id: ComputerId::new_from_uuid(Uuid::from_u128(1)),
                 status: InstanceStatus::Running,
-                control_plane_id: ControlPlaneId::parse("test-b".to_owned()).unwrap(),
+                control_plane_id: ControlPlaneId::try_new("test-b").unwrap(),
                 created_at: Some(now() - Duration::hours(1)),
             },
             FleetInstance {
                 computer_id: ComputerId::new_from_uuid(Uuid::from_u128(2)),
                 status: InstanceStatus::Running,
-                control_plane_id: ControlPlaneId::parse("test-a".to_owned()).unwrap(),
+                control_plane_id: ControlPlaneId::try_new("test-a").unwrap(),
                 created_at: Some(now() - Duration::minutes(9)),
             },
             FleetInstance {
                 computer_id: ComputerId::new_from_uuid(Uuid::from_u128(3)),
                 status: InstanceStatus::Running,
-                control_plane_id: ControlPlaneId::parse("test-a".to_owned()).unwrap(),
+                control_plane_id: ControlPlaneId::try_new("test-a").unwrap(),
                 created_at: None,
             },
             FleetInstance {
                 computer_id: ComputerId::new_from_uuid(Uuid::from_u128(4)),
                 status: InstanceStatus::Running,
-                control_plane_id: ControlPlaneId::parse("test-a".to_owned()).unwrap(),
+                control_plane_id: ControlPlaneId::try_new("test-a").unwrap(),
                 created_at: Some(now() - Duration::minutes(10)),
             },
             FleetInstance {
                 computer_id: ComputerId::new_from_uuid(Uuid::from_u128(5)),
                 status: InstanceStatus::Running,
-                control_plane_id: ControlPlaneId::parse("test-a".to_owned()).unwrap(),
+                control_plane_id: ControlPlaneId::try_new("test-a").unwrap(),
                 created_at: Some(now() + Duration::minutes(1)),
             },
         ]),
@@ -794,13 +1012,11 @@ async fn reconcile_never_destroys_foreign_recent_or_unknown_age_instances() {
 
 #[test]
 fn control_plane_identity_rejects_missing_or_invalid_values() {
-    assert!(ControlPlaneId::parse(String::new()).is_err());
-    assert!(ControlPlaneId::parse(" ".to_owned()).is_err());
-    assert!(ControlPlaneId::parse("test a".to_owned()).is_err());
+    assert!(ControlPlaneId::try_new("").is_err());
+    assert!(ControlPlaneId::try_new(" ").is_err());
+    assert!(ControlPlaneId::try_new("test a").is_err());
     assert_eq!(
-        ControlPlaneId::parse("local-test_a".to_owned())
-            .unwrap()
-            .as_str(),
+        ControlPlaneId::try_new("local-test_a").unwrap().as_str(),
         "local-test_a"
     );
 }
@@ -831,7 +1047,7 @@ async fn reconcile_keeps_quarantined_guests_and_processes_healthy_computers() {
             .map(|computer_id| FleetInstance {
                 computer_id,
                 status: InstanceStatus::Stopped,
-                control_plane_id: ControlPlaneId::parse("test-a".to_owned()).unwrap(),
+                control_plane_id: ControlPlaneId::try_new("test-a").unwrap(),
                 created_at: Some(now() - Duration::minutes(11)),
             })
             .collect();

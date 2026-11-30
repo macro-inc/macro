@@ -1218,6 +1218,17 @@ export type ClaudeSignInComplete = {
 };
 
 /**
+ * A failed computer route's body.
+ */
+export type ClaudeSignInError = {
+    code?: null | SignInRecoveryCode;
+    /**
+     * Safe to show, but not to branch on.
+     */
+    message: string;
+};
+
+/**
  * `POST /harnesses/{harness_id}/claude-sign-in` answer.
  */
 export type ClaudeSignInStarted = {
@@ -1310,27 +1321,23 @@ export type ConnectMcpServer = {
  */
 export type ConnectMcpServerResponse = {
     /**
-     * Whether the user already had this server before the call.
-     */
-    alreadyConnected: boolean;
-    /**
-     * Whether the server holds the user's sign-in.
-     */
-    authenticated: boolean;
-    /**
-     * Whether the server's tools are turned on.
+     * Whether its tools are turned on.
      */
     enabled: boolean;
     /**
-     * The server's display name.
+     * The connector's display name.
      */
     serverName: string;
+    /**
+     * Where the user stands with it.
+     */
+    status: ConnectorStatus;
     /**
      * What happened and what the user still has to do.
      */
     summary: string;
     /**
-     * The server's URL.
+     * The server's URL, normalized.
      */
     url: string;
 };
@@ -1428,6 +1435,11 @@ export type ConnectedToolSearch = {
      */
     unsearched: Array<ConnectedApp>;
 };
+
+/**
+ * Where a user stands with an app or server.
+ */
+export type ConnectorStatus = 'connected' | 'disabled' | 'needsReauth' | 'notConnected';
 
 /**
  * An advertised action, not a tool loaded into the current turn.
@@ -1664,6 +1676,23 @@ export type CreateSessionThread = {
 };
 
 /**
+ * Error body for a provider that refused the caller's connected credential.
+ *
+ * JSON rather than the plain text other failures answer with, so a client
+ * can tell this 409 from a disconnected runtime and show `message` as is.
+ */
+export type CredentialRejectedResponse = {
+    /**
+     * Always [`Self::CODE`].
+     */
+    code: string;
+    /**
+     * What to tell the caller, e.g. which kind of key to reconnect with.
+     */
+    message: string;
+};
+
+/**
  * Surface of a review decision.
  */
 export type DecisionVia = 'card' | 'chat' | 'inbox';
@@ -1764,9 +1793,7 @@ export type DiscoveryResult = {
      */
     app: DiscoveredApp;
     /**
-     * Whether this caller has an enabled connection. For an app that
-     * connects through its own MCP server, that connection is checked
-     * there, not in Pipedream.
+     * Whether this caller's connection to the app is usable now.
      */
     connected: boolean;
     operation: 'inspect';
@@ -1887,6 +1914,17 @@ export type EmailSuggestions = {
 export type EntityType = 'user' | 'chat' | 'channel' | 'channel_message' | 'document' | 'project' | 'email_thread' | 'calendar_event' | 'team' | 'call' | 'foreign_entity' | 'static_file' | 'crm_company' | 'crm_contact' | 'crm_pipeline' | 'reminder' | 'harness' | 'skill' | 'agent_session' | 'scheduled_action' | 'initiative' | 'database' | 'database_row' | 'form' | 'external_chat';
 
 /**
+ * A plain old json error response for use with axum.
+ * yup, thats it.
+ */
+export type ErrorResponse = {
+    /**
+     * Message to explain failure
+     */
+    message: string;
+};
+
+/**
  * A bounded SDK operation observed during execution; not an authorization or write receipt.
  */
 export type ExecutionActivity = {
@@ -1940,7 +1978,7 @@ export type ExecutionRecord = {
      */
     result?: unknown;
     /**
-     * The submitted JavaScript module.
+     * The submitted TypeScript module.
      */
     source: string;
     /**
@@ -2830,6 +2868,42 @@ export type SandboxSizeBody = {
 };
 
 /**
+ * A single-use screen ticket.
+ */
+export type ScreenTicket = {
+    /**
+     * When it stops working, a minute after it was issued.
+     */
+    expiresAt: string;
+    /**
+     * The ticket, for the socket's `ticket` query parameter. Works once.
+     */
+    ticket: string;
+    /**
+     * The socket's path under the agent harness service.
+     */
+    url: string;
+};
+
+/**
+ * `POST /computers/{harness_id}/screen/tickets` body.
+ */
+export type ScreenTicketRequest = {
+    /**
+     * `view` (watch) or `drive` (watch, and take over when free).
+     */
+    mode: string;
+    /**
+     * What to show: `desktop`.
+     */
+    surface: string;
+    /**
+     * How the screen reaches the browser.
+     */
+    transport: string;
+};
+
+/**
  * Only the selected type's fields can appear in a search suggestion.
  */
 export type SearchSuggestions = (QuerySearchSuggestions & {
@@ -2977,6 +3051,12 @@ export type SharePermissionV2 = {
     owner: string;
     teamShareAccessLevel?: null | AccessLevel;
 };
+
+/**
+ * How the user recovers from a failed Claude sign-in. The web dialog
+ * chooses its way out from this, never from the message.
+ */
+export type SignInRecoveryCode = 'invalid_code' | 'malformed_code' | 'sign_in_expired' | 'computer_unreachable' | 'computer_busy' | 'rollout_disabled';
 
 /**
  * The session the user is choosing to leave behind.
@@ -3179,6 +3259,32 @@ export type UpdateSharePermissionRequestV2 = {
 };
 
 /**
+ * One voice of the provider's catalog.
+ */
+export type Voice = {
+    /**
+     * The provider's accent label.
+     */
+    accent: string;
+    /**
+     * Languages the voice speaks.
+     */
+    languages: Array<string>;
+    /**
+     * The model to save as the agent's voice.
+     */
+    model: string;
+    /**
+     * The provider's name for the voice.
+     */
+    name: string;
+    /**
+     * The provider's gender and character tags.
+     */
+    tags: Array<string>;
+};
+
+/**
  * A client-minted id deduplicates warm calls without creating a conversation.
  */
 export type WarmAgentSessionRequest = {
@@ -3295,9 +3401,9 @@ export type DiscoverAgentCapabilitiesHandlerErrors = {
      */
     403: unknown;
     /**
-     * Macrod machine or Cursor account is not connected
+     * Macrod machine or Cursor account is not connected (plain text), or the provider refused the connected credential (JSON)
      */
-    409: unknown;
+    409: CredentialRejectedResponse;
     /**
      * Provider probe failed
      */
@@ -3307,6 +3413,8 @@ export type DiscoverAgentCapabilitiesHandlerErrors = {
      */
     504: unknown;
 };
+
+export type DiscoverAgentCapabilitiesHandlerError = DiscoverAgentCapabilitiesHandlerErrors[keyof DiscoverAgentCapabilitiesHandlerErrors];
 
 export type DiscoverAgentCapabilitiesHandlerResponses = {
     /**
@@ -3520,9 +3628,9 @@ export type LoadAgentModelsHandlerErrors = {
      */
     403: unknown;
     /**
-     * Macrod machine or Cursor account is not connected
+     * Macrod machine or Cursor account is not connected (plain text), or the provider refused the connected credential (JSON)
      */
-    409: unknown;
+    409: CredentialRejectedResponse;
     /**
      * Provider probe failed
      */
@@ -3532,6 +3640,8 @@ export type LoadAgentModelsHandlerErrors = {
      */
     504: unknown;
 };
+
+export type LoadAgentModelsHandlerError = LoadAgentModelsHandlerErrors[keyof LoadAgentModelsHandlerErrors];
 
 export type LoadAgentModelsHandlerResponses = {
     /**
@@ -4794,7 +4904,7 @@ export type AnswerAgentSessionToolApprovalData = {
 export type AnswerAgentSessionToolApprovalErrors = {
     401: string;
     /**
-     * Not the owner, for approve or deny; or no edit access
+     * Agent run approving, not the owner for approve or deny, or no edit access
      */
     403: string;
     404: string;
@@ -4959,6 +5069,31 @@ export type ListCodingAgentsResponses = {
 
 export type ListCodingAgentsResponse = ListCodingAgentsResponses[keyof ListCodingAgentsResponses];
 
+export type CreateComputerScreenTicketData = {
+    body: ScreenTicketRequest;
+    path: {
+        /**
+         * Harness ID
+         */
+        harness_id: string;
+    };
+    query?: never;
+    url: '/computers/{harness_id}/screen/tickets';
+};
+
+export type CreateComputerScreenTicketErrors = {
+    400: unknown;
+    403: unknown;
+    404: unknown;
+    429: unknown;
+};
+
+export type CreateComputerScreenTicketResponses = {
+    200: ScreenTicket;
+};
+
+export type CreateComputerScreenTicketResponse = CreateComputerScreenTicketResponses[keyof CreateComputerScreenTicketResponses];
+
 export type GetClaudeModeData = {
     body?: never;
     path: {
@@ -4996,14 +5131,17 @@ export type StartClaudeSignInData = {
 };
 
 export type StartClaudeSignInErrors = {
-    400: unknown;
-    403: unknown;
-    404: unknown;
-    409: unknown;
-    422: unknown;
-    503: unknown;
-    504: unknown;
+    400: ClaudeSignInError;
+    403: ClaudeSignInError;
+    404: ClaudeSignInError;
+    409: ClaudeSignInError;
+    410: ClaudeSignInError;
+    422: ClaudeSignInError;
+    503: ClaudeSignInError;
+    504: ClaudeSignInError;
 };
+
+export type StartClaudeSignInError = StartClaudeSignInErrors[keyof StartClaudeSignInErrors];
 
 export type StartClaudeSignInResponses = {
     200: ClaudeSignInStarted;
@@ -5024,14 +5162,17 @@ export type CompleteClaudeSignInData = {
 };
 
 export type CompleteClaudeSignInErrors = {
-    400: unknown;
-    403: unknown;
-    404: unknown;
-    409: unknown;
-    422: unknown;
-    503: unknown;
-    504: unknown;
+    400: ClaudeSignInError;
+    403: ClaudeSignInError;
+    404: ClaudeSignInError;
+    409: ClaudeSignInError;
+    410: ClaudeSignInError;
+    422: ClaudeSignInError;
+    503: ClaudeSignInError;
+    504: ClaudeSignInError;
 };
+
+export type CompleteClaudeSignInError = CompleteClaudeSignInErrors[keyof CompleteClaudeSignInErrors];
 
 export type CompleteClaudeSignInResponses = {
     200: ClaudeSignedIn;
@@ -5129,3 +5270,54 @@ export type ExtractResponses = {
 };
 
 export type ExtractResponse = ExtractResponses[keyof ExtractResponses];
+
+export type GetAgentVoicesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/voices';
+};
+
+export type GetAgentVoicesErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    502: ErrorResponse;
+};
+
+export type GetAgentVoicesError = GetAgentVoicesErrors[keyof GetAgentVoicesErrors];
+
+export type GetAgentVoicesResponses = {
+    200: Array<Voice>;
+};
+
+export type GetAgentVoicesResponse = GetAgentVoicesResponses[keyof GetAgentVoicesResponses];
+
+export type GetAgentVoiceSampleData = {
+    body?: never;
+    path: {
+        /**
+         * An Aura-2 model, such as aura-2-thalia-en
+         */
+        model: string;
+    };
+    query?: never;
+    url: '/voices/{model}/sample';
+};
+
+export type GetAgentVoiceSampleErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    502: ErrorResponse;
+};
+
+export type GetAgentVoiceSampleError = GetAgentVoiceSampleErrors[keyof GetAgentVoiceSampleErrors];
+
+export type GetAgentVoiceSampleResponses = {
+    /**
+     * WAV audio
+     */
+    200: Array<number>;
+};
+
+export type GetAgentVoiceSampleResponse = GetAgentVoiceSampleResponses[keyof GetAgentVoiceSampleResponses];

@@ -128,6 +128,43 @@ pub enum Route {
     /// `GET /me/contactFolders/{id}/contacts/{id}/photo/$value`
     #[strum(serialize = "contacts.photo")]
     ContactsPhoto,
+    /// `GET /me/mailboxSettings`
+    #[strum(serialize = "mailboxSettings.get")]
+    MailboxSettingsGet,
+    /// `GET /me/calendars`
+    #[strum(serialize = "calendars.list")]
+    CalendarsList,
+    /// `GET /me/calendars/{id}`
+    #[strum(serialize = "calendars.get")]
+    CalendarsGet,
+    /// `GET /me/calendarView/delta`
+    #[strum(serialize = "calendarView.delta")]
+    CalendarViewDelta,
+    /// `GET /me/calendars/{id}/calendarView`
+    #[strum(serialize = "calendarView.list")]
+    CalendarViewList,
+    /// `GET /me/calendars/{id}/events`
+    #[strum(serialize = "events.list")]
+    EventsList,
+    /// `GET /me/events/{id}` and `/me/calendars/{id}/events/{id}`
+    #[strum(serialize = "events.get")]
+    EventsGet,
+    /// `GET /me/events/{id}/instances`
+    #[strum(serialize = "events.instances")]
+    EventsInstances,
+    /// `POST /me/calendars/{id}/events`
+    #[strum(serialize = "events.create")]
+    EventsCreate,
+    /// `PATCH /me/events/{id}`
+    #[strum(serialize = "events.update")]
+    EventsUpdate,
+    /// `DELETE /me/events/{id}`
+    #[strum(serialize = "events.delete")]
+    EventsDelete,
+    /// `POST /me/events/{id}/accept`, `tentativelyAccept` and `decline`,
+    /// also under `/me/calendars/{id}`
+    #[strum(serialize = "events.respond")]
+    EventsRespond,
     /// `GET /subscriptions`
     #[strum(serialize = "subscriptions.list")]
     SubscriptionsList,
@@ -147,6 +184,23 @@ pub enum Route {
     /// stand-in.
     #[strum(serialize = "oauth.token")]
     OauthToken,
+    /// `GET` and `POST /{tenant}/oauth2/v2.0/authorize`: the sign-in page
+    /// and its form.
+    #[strum(serialize = "oauth.authorize")]
+    OauthAuthorize,
+    /// `GET` and `POST /{tenant}/v2.0/adminconsent`: the admin-consent page
+    /// and its form.
+    #[strum(serialize = "oauth.adminconsent")]
+    OauthAdminConsent,
+    /// `GET /{tenant}/v2.0/.well-known/openid-configuration`
+    #[strum(serialize = "oauth.discovery")]
+    OauthDiscovery,
+    /// `GET /{tenant}/discovery/v2.0/keys`
+    #[strum(serialize = "oauth.keys")]
+    OauthKeys,
+    /// `GET /oidc/userinfo`
+    #[strum(serialize = "oauth.userinfo")]
+    OauthUserInfo,
 }
 
 impl TryFrom<String> for Route {
@@ -183,6 +237,10 @@ pub enum FaultError {
     Unauthorized,
     /// 403 `ErrorAccessDenied`.
     Forbidden,
+    /// 403 `ExtensionError`, as Graph refuses a subscription it will not
+    /// create for a mailbox whose mail it still serves. The code and status
+    /// are Graph's; the message is the emulator's.
+    ExtensionForbidden,
     /// 404 `ErrorItemNotFound`.
     NotFound,
     /// 404 `MailboxNotEnabledForRESTAPI`: the mailbox is not in Exchange Online.
@@ -216,6 +274,11 @@ impl FaultError {
                 GraphError::unauthenticated("Lifetime validation failed, the token is expired.")
             }
             Self::Forbidden => GraphError::access_denied(),
+            Self::ExtensionForbidden => GraphError::server(
+                403,
+                "ExtensionError",
+                "Operation: Create; Exception: [Status Code: Forbidden; Reason: Forbidden]",
+            ),
             Self::NotFound => GraphError::item_not_found(),
             Self::MailboxNotEnabled => GraphError::server(
                 404,
@@ -232,8 +295,8 @@ impl FaultError {
     }
 }
 
-/// A failure to inject. A request matches when both `mailbox` and `route`
-/// match; the first matching fault applies.
+/// A failure to inject. A request matches when `mailbox`, `route`,
+/// `folder` and `continuation` all match; the first matching fault applies.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Fault {
@@ -243,6 +306,15 @@ pub struct Fault {
     /// Only this route. All routes when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub route: Option<Route>,
+    /// Only requests for this folder's messages (`…/mailFolders/{id}/messages`
+    /// and its delta), by id or by a well-known name such as `inbox`.
+    /// Requests for any folder, and those naming none, when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
+    /// Only requests that carry a `$skiptoken`: a delta round's later pages,
+    /// not a round's first request or the one a delta token starts.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub continuation: bool,
     /// The error to answer. Without one the request succeeds, after `delay_ms`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<FaultError>,

@@ -3,6 +3,7 @@
 //! as Graph does for an option it does not support, so a new query never
 //! silently reads unfiltered data.
 
+use chrono::{DateTime, Utc};
 use nom::branch::alt;
 use nom::bytes::complete::{tag, tag_no_case, take_while1};
 use nom::character::complete::{char, multispace0, multispace1};
@@ -10,6 +11,7 @@ use nom::combinator::{all_consuming, map, value};
 use nom::multi::{many0, separated_list1};
 use nom::sequence::{delimited, preceded, separated_pair, terminated};
 use nom::{IResult, Parser};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::error::GraphError;
@@ -32,6 +34,26 @@ pub(crate) enum Filter {
     Property { id: String, value: String },
     /// `field eq literal`
     Field { name: String, value: Literal },
+    /// `field ge time` or `field gt time`
+    Since { name: String, since: Since },
+}
+
+/// What `ge` or `gt` a date and time admits, as in
+/// `receivedDateTime ge 2026-11-18T09:00:00Z`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub(crate) struct Since {
+    pub(crate) time: DateTime<Utc>,
+    /// `ge`, which admits the time itself, as `gt` does not.
+    pub(crate) inclusive: bool,
+}
+
+impl Since {
+    pub(crate) fn admits(&self, at: DateTime<Utc>) -> bool {
+        match self.inclusive {
+            true => at >= self.time,
+            false => at > self.time,
+        }
+    }
 }
 
 /// The query options of one request.
@@ -45,6 +67,9 @@ pub(crate) struct Query {
     pub(crate) filter: Option<Filter>,
     /// The extended property ids `$expand` asks for.
     pub(crate) properties: Vec<String>,
+    /// The `$select` of `$expand=exceptionOccurrences(…)`: a series'
+    /// changed occurrences.
+    pub(crate) exceptions: Option<Vec<String>>,
     pub(crate) skip_token: Option<String>,
     pub(crate) delta_token: Option<String>,
 }
@@ -62,7 +87,10 @@ impl Query {
                 "$skip" => query.skip = count(name, value)?,
                 "$orderby" => query.order_by = Some(order_by(value)?),
                 "$filter" => query.filter = Some(filter(value)?),
-                "$expand" => query.properties = expand(value)?,
+                "$expand" => match expand(value)? {
+                    Expand::Properties(ids) => query.properties = ids,
+                    Expand::Exceptions(select) => query.exceptions = Some(select),
+                },
                 "$skiptoken" => query.skip_token = Some(value.clone()),
                 "$deltatoken" => query.delta_token = Some(value.clone()),
                 "$count" => {}
@@ -156,6 +184,19 @@ fn any(input: &str) -> IResult<&str, (&str, &str, Vec<Comparison<'_>>)> {
     Ok((rest, (collection, variable, terms)))
 }
 
+/// `name ge time` or `name gt time`: whether the bound is inclusive, and the
+/// time as written, a bare `DateTimeOffset` as OData writes one.
+fn bound(input: &str) -> IResult<&str, (&str, bool, &str)> {
+    let operator = alt((
+        value(true, tag_no_case("ge")),
+        value(false, tag_no_case("gt")),
+    ));
+    let (rest, name) = identifier(input)?;
+    let (rest, inclusive) = delimited(multispace1, operator, multispace1).parse(rest)?;
+    let (rest, time) = take_while1(|c: char| !c.is_whitespace()).parse(rest)?;
+    Ok((rest, (name, inclusive, time)))
+}
+
 fn invalid_filter() -> GraphError {
     GraphError::bad_request("Invalid filter clause: the emulator does not support this $filter.")
 }
@@ -196,6 +237,18 @@ fn filter(input: &str) -> Result<Filter, GraphError> {
         };
     }
 
+    if let Ok((_, (name, inclusive, time))) = all_consuming(bound).parse(input) {
+        let time = DateTime::parse_from_rfc3339(time).map_err(|_| invalid_filter())?;
+        let since = Since {
+            time: time.with_timezone(&Utc),
+            inclusive,
+        };
+        return Ok(Filter::Since {
+            name: name.to_string(),
+            since,
+        });
+    }
+
     match all_consuming(comparison).parse(input) {
         Ok((_, (path, value))) => match path.as_slice() {
             [name] => Ok(Filter::Field {
@@ -208,19 +261,32 @@ fn filter(input: &str) -> Result<Filter, GraphError> {
     }
 }
 
-/// `singleValueExtendedProperties($filter=id eq 'A' or id eq 'B')`
-fn expand(input: &str) -> Result<Vec<String>, GraphError> {
+enum Expand {
+    Properties(Vec<String>),
+    Exceptions(Vec<String>),
+}
+
+/// `singleValueExtendedProperties($filter=id eq 'A' or id eq 'B')`, or
+/// `exceptionOccurrences($select=id,occurrenceId)`.
+fn expand(input: &str) -> Result<Expand, GraphError> {
     let id = preceded((tag("id"), equals), quoted);
     let or = (multispace1, tag_no_case("or"), multispace1);
-    let mut parser = all_consuming(delimited(
+    let properties = delimited(
         tag("singleValueExtendedProperties($filter="),
         separated_list1(or, id),
         char(')'),
-    ));
-    let parsed: IResult<&str, Vec<String>> = parser.parse(input.trim());
-    parsed.map(|(_, ids)| ids).map_err(|_| {
+    );
+    let names = separated_list1(char(','), map(identifier, str::to_string));
+    let exceptions = delimited(tag("exceptionOccurrences($select="), names, char(')'));
+    let mut parser = all_consuming(alt((
+        map(properties, Expand::Properties),
+        map(exceptions, Expand::Exceptions),
+    )));
+    let parsed: IResult<&str, Expand> = parser.parse(input.trim());
+    parsed.map(|(_, expand)| expand).map_err(|_| {
         GraphError::bad_request(
-            "Invalid $expand: the emulator expands only singleValueExtendedProperties($filter=id eq '…').",
+            "Invalid $expand: the emulator expands only singleValueExtendedProperties($filter=id eq '…') \
+             and exceptionOccurrences($select=…).",
         )
     })
 }

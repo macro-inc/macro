@@ -33,6 +33,8 @@ use tracing::{Instrument, Span, field::Empty};
 
 use usage::{SseUsage, TokenUsage};
 
+pub(crate) mod brain;
+mod screen_notices;
 mod usage;
 
 #[cfg(test)]
@@ -47,6 +49,7 @@ enum GatewayModel {
     Opus48,
     Sonnet46,
     Opus55,
+    Sonnet55,
     Sonnet5,
     Haiku45,
     Fable51,
@@ -56,6 +59,7 @@ const ALLOWED_MODELS: &[GatewayModel] = &[
     GatewayModel::Opus48,
     GatewayModel::Sonnet46,
     GatewayModel::Opus55,
+    GatewayModel::Sonnet55,
     GatewayModel::Sonnet5,
     GatewayModel::Haiku45,
     GatewayModel::Fable51,
@@ -75,6 +79,7 @@ impl GatewayModel {
             Self::Opus48 => "claude-opus-4-8",
             Self::Sonnet46 => "claude-sonnet-4-6",
             Self::Opus55 => "claude-opus-5-5",
+            Self::Sonnet55 => "claude-sonnet-5-5",
             Self::Sonnet5 => "claude-sonnet-5",
             Self::Haiku45 => "claude-haiku-4-5-20251001",
             Self::Fable51 => "claude-fable-5-1",
@@ -138,6 +143,12 @@ pub(super) struct GatewayState<Sessions, Computers> {
     upstream_url: String,
     /// `None` when the service has no Anthropic key; every request is refused.
     api_key: Option<HeaderValue>,
+    /// Agent teammates' brains; `None` refuses every `/brain/anthropic` call.
+    brains: Option<Arc<dyn brain::BrainAuthenticator>>,
+    /// Whether agent teammates are on for the calling agent.
+    brain_rollout: brain::BrainRollout,
+    /// Screen take-over notices for agents' next brain request.
+    screens: Option<Arc<crate::computers::screen::Screens>>,
 }
 
 impl<Sessions, Computers> GatewayState<Sessions, Computers> {
@@ -167,9 +178,38 @@ impl<Sessions, Computers> GatewayState<Sessions, Computers> {
                 .build()?,
             upstream_url: upstream_url.trim_end_matches('/').to_owned(),
             api_key,
+            brains: None,
+            brain_rollout: brain::BrainRollout::default(),
+            screens: None,
         })
     }
+
+    /// Serve agent teammates' brains under `/brain/anthropic`, to agents with
+    /// `enable-agent-teammates` on for their creator.
+    pub(super) fn with_brains(
+        mut self,
+        brains: Arc<dyn brain::BrainAuthenticator>,
+        rollout: brain::BrainRollout,
+    ) -> Self {
+        self.brains = Some(brains);
+        self.brain_rollout = rollout;
+        self
+    }
+
+    /// Deliver screen take-over and hand-back notices with agents' brain
+    /// messages.
+    pub(super) fn with_screen_notices(
+        mut self,
+        screens: Arc<crate::computers::screen::Screens>,
+    ) -> Self {
+        self.screens = Some(screens);
+        self
+    }
 }
+
+/// Marks a request that came in under `/brain/anthropic`.
+#[derive(Clone, Copy)]
+struct BrainRoute;
 
 /// The gateway's routes, mounted at the listener root.
 pub(super) fn router<Sessions: AgentSessionRepo, Computers: BotComputers>(
@@ -185,6 +225,19 @@ pub(super) fn router<Sessions: AgentSessionRepo, Computers: BotComputers>(
             post(count_tokens::<Sessions, Computers>),
         )
         .route("/anthropic/{*rest}", any(unsupported))
+        .merge(
+            Router::new()
+                .route(
+                    "/brain/anthropic/v1/messages",
+                    post(messages::<Sessions, Computers>),
+                )
+                .route(
+                    "/brain/anthropic/v1/messages/count_tokens",
+                    post(count_tokens::<Sessions, Computers>),
+                )
+                .route("/brain/anthropic/{*rest}", any(unsupported))
+                .layer(axum::Extension(BrainRoute)),
+        )
         .with_state(Arc::new(state))
 }
 
@@ -255,6 +308,7 @@ async fn unsupported() -> Response {
         status: StatusCode::NOT_FOUND,
         kind: "not_found_error",
         outcome: "unsupported_endpoint",
+        retry_after_seconds: None,
         message: "Macro's Anthropic gateway serves only /v1/messages and /v1/messages/count_tokens"
             .into(),
     }
@@ -299,25 +353,41 @@ async fn forward<Sessions: AgentSessionRepo, Computers: BotComputers>(
     span: &Span,
 ) -> Result<Response, Rejection> {
     let (parts, body) = request.into_parts();
-    let session = authenticate(state.sessions.as_ref(), &parts.headers).await?;
-    span.record("agent.session.id", tracing::field::display(session.id));
-    span.record("agent.bot.id", tracing::field::display(session.bot_id));
-    span.record("agent.harness", session.harness.as_str());
-    let owner = session
-        .owner_user()
-        .map_err(|_| Rejection::permission("this session's owner cannot spend Macro credits"))?
-        .clone();
-    let computer = state
-        .computers
-        .computer_for(session.bot_id)
-        .await
-        .inspect_err(|error| tracing::warn!(error = ?error, "session computer lookup failed"))
-        .map_err(|_| Rejection::NOT_ON_A_COMPUTER)?
-        .ok_or(Rejection::NOT_ON_A_COMPUTER)?;
-    // The computer is the gate: the rollout limits selling computers, not
-    // using them, so a teammate outside it, or anyone once it is off, still
-    // runs Claude on a team computer.
-    span.record("agent.computer.id", tracing::field::display(computer));
+    let mut brain_agent = None;
+    let (owner, entity) = if parts.extensions.get::<BrainRoute>().is_some() {
+        let brain = authenticate_brain(state.brains.as_deref(), &parts.headers).await?;
+        span.record(
+            "agent.user.id",
+            agent_credentials::telemetry_id(brain.user_id.as_ref()),
+        );
+        span.record("agent.team.id", tracing::field::display(brain.team_id));
+        if !state.brain_rollout.enabled(&brain.user_id).await {
+            return Err(Rejection::AGENT_TEAMMATES_OFF);
+        }
+        brain_agent = Some(brain.user_id.clone());
+        (brain.user_id, None)
+    } else {
+        let session = authenticate(state.sessions.as_ref(), &parts.headers).await?;
+        span.record("agent.session.id", tracing::field::display(session.id));
+        span.record("agent.bot.id", tracing::field::display(session.bot_id));
+        span.record("agent.harness", session.harness.as_str());
+        let owner = session
+            .owner_user()
+            .map_err(|_| Rejection::permission("this session's owner cannot spend Macro credits"))?
+            .clone();
+        // The computer is the gate: the rollout limits selling computers, not
+        // using them, so a teammate outside it, or anyone once it is off, still
+        // runs Claude on a team computer.
+        let computer = state
+            .computers
+            .computer_for(session.bot_id)
+            .await
+            .inspect_err(|error| tracing::warn!(error = ?error, "session computer lookup failed"))
+            .map_err(|_| Rejection::NOT_ON_A_COMPUTER)?
+            .ok_or(Rejection::NOT_ON_A_COMPUTER)?;
+        span.record("agent.computer.id", tracing::field::display(computer));
+        (owner, Some(session.id.as_uuid()))
+    };
 
     let body = to_bytes(body, MAX_REQUEST_BYTES)
         .await
@@ -329,7 +399,6 @@ async fn forward<Sessions: AgentSessionRepo, Computers: BotComputers>(
     span.record("gen_ai.request.model", model.request_id());
 
     let api_key = state.api_key.as_ref().ok_or(Rejection::NOT_CONFIGURED)?;
-    let entity = Some(session.id.as_uuid());
     if endpoint == Endpoint::Messages {
         state
             .admission
@@ -342,6 +411,14 @@ async fn forward<Sessions: AgentSessionRepo, Computers: BotComputers>(
         span.record("anthropic_gateway.admission", "accepted");
     }
 
+    // Claimed last, so nothing between here and the answer returns early
+    // with them.
+    let (body, carried_notices) = match (&brain_agent, &state.screens) {
+        (Some(agent), Some(screens)) if endpoint == Endpoint::Messages => {
+            screen_notices::deliver(body, &parts.headers, screens, agent).await
+        }
+        _ => (body, Vec::new()),
+    };
     let upstream = state
         .client
         .post(format!("{}{}", state.upstream_url, endpoint.path()))
@@ -349,8 +426,31 @@ async fn forward<Sessions: AgentSessionRepo, Computers: BotComputers>(
         .body(body)
         .send()
         .await
-        .inspect_err(|error| tracing::warn!(error = ?error, "anthropic request failed"))
-        .map_err(|_| Rejection::UPSTREAM_UNREACHABLE)?;
+        .inspect_err(|error| tracing::warn!(error = ?error, "anthropic request failed"));
+
+    // The notices count as delivered only once a finished answer was handed
+    // whole to the caller's connection (not necessarily read by the agent):
+    // a refused or failed request, a stream that broke or ended in an
+    // `error` event after its 200, a body that broke, or a caller that hung
+    // up first gives them to the next request.
+    let notices = state
+        .screens
+        .as_ref()
+        .filter(|_| !carried_notices.is_empty())
+        .map(|screens| CarriedNotices {
+            screens: Arc::clone(screens),
+            claims: carried_notices,
+        });
+    let accepted = upstream
+        .as_ref()
+        .is_ok_and(|upstream| upstream.status().is_success());
+    let notices = if accepted {
+        notices
+    } else {
+        settle(notices, false).await;
+        None
+    };
+    let upstream = upstream.map_err(|_| Rejection::UPSTREAM_UNREACHABLE)?;
 
     let status = upstream.status();
     span.record("http.response.status_code", i64::from(status.as_u16()));
@@ -382,19 +482,43 @@ async fn forward<Sessions: AgentSessionRepo, Computers: BotComputers>(
 
     let body = if streaming {
         let (caller, chunks) = tokio::sync::mpsc::channel(STREAM_BUFFER_CHUNKS);
-        let metering = meter.map(|meter| (meter, SseUsage::default()));
+        let chunks = tokio_stream::wrappers::ReceiverStream::new(chunks);
+        let (mut meter, mut parser) = (meter, SseUsage::default());
+        let (watch, body) = match notices.map(NoticeWatch::new) {
+            Some((watch, tail)) => (Some(watch), Body::from_stream(chunks.chain(tail))),
+            None => (None, Body::from_stream(chunks)),
+        };
         tokio::spawn(
-            pump(Box::pin(upstream.bytes_stream()), metering, caller).instrument(span.clone()),
+            pump(
+                Box::pin(upstream.bytes_stream()),
+                move |chunk| observe(&mut meter, &mut parser, chunk),
+                watch,
+                caller,
+            )
+            .instrument(span.clone()),
         );
-        Body::from_stream(tokio_stream::wrappers::ReceiverStream::new(chunks))
+        body
     } else {
-        let bytes = read_limited(upstream).await?;
+        let bytes = match read_limited(upstream).await {
+            Ok(bytes) => bytes,
+            Err(rejection) => {
+                settle(notices, false).await;
+                return Err(rejection);
+            }
+        };
         if let Some(mut meter) = meter
             && let Some(usage) = usage::from_json_body(&bytes)
         {
             meter.usage = usage;
         }
-        Body::from(bytes)
+        match notices.map(NoticeWatch::new) {
+            Some((watch, tail)) => {
+                tokio::spawn(watch.settle(true).instrument(span.clone()));
+                let whole = futures::stream::once(std::future::ready(Ok(bytes)));
+                Body::from_stream(whole.chain(tail))
+            }
+            None => Body::from(bytes),
+        }
     };
 
     let mut response = Response::new(body);
@@ -403,57 +527,166 @@ async fn forward<Sessions: AgentSessionRepo, Computers: BotComputers>(
     Ok(response)
 }
 
-type UpstreamChunks =
+async fn authenticate_brain(
+    brains: Option<&dyn brain::BrainAuthenticator>,
+    headers: &HeaderMap,
+) -> Result<brain::BrainCaller, Rejection> {
+    let brains = brains.ok_or(Rejection::NOT_CONFIGURED)?;
+    let bearer = headers
+        .typed_get::<Authorization<Bearer>>()
+        .ok_or(Rejection::BRAIN_UNAUTHENTICATED)?;
+    brains
+        .authenticate(bearer.token())
+        .await
+        .map_err(|error| match error {
+            brain::BrainLookupError::Held { retry_after } => Rejection::agent_held(retry_after),
+            brain::BrainLookupError::Failed(report) => {
+                tracing::error!(error = ?report, "could not authenticate a brain");
+                Rejection::UPSTREAM_UNREACHABLE
+            }
+        })?
+        .ok_or(Rejection::BRAIN_UNAUTHENTICATED)
+}
+
+pub(crate) type UpstreamChunks =
     Pin<Box<dyn futures::Stream<Item = reqwest::Result<axum::body::Bytes>> + Send>>;
 
-/// Streams `upstream` to the caller while metering it. When the caller hangs
-/// up, keeps reading (for at most [`DRAIN_TIMEOUT`]) so the final usage is
-/// still recorded: an abort must not skip output billing.
-async fn pump(
+/// Screen notices a request carried, settled once its answer finished.
+struct CarriedNotices {
+    screens: Arc<crate::computers::screen::Screens>,
+    claims: Vec<computer_screen::domain::models::NoticeClaim>,
+}
+
+/// Delete the notices when the model's answer `finished`, or give them to
+/// the next request.
+async fn settle(notices: Option<CarriedNotices>, finished: bool) {
+    let Some(CarriedNotices { screens, claims }) = notices else {
+        return;
+    };
+    let settled = if finished {
+        screens.notices_delivered(&claims).await
+    } else {
+        screens.notices_returned(&claims).await
+    };
+    if let Err(error) = settled {
+        tracing::warn!(error = ?error, finished, "could not settle screen notices");
+    }
+}
+
+/// The end of an answer that carried notices: the body's last part, which
+/// resolves only once the caller's connection took everything before it.
+type NoticeTail = Pin<
+    Box<dyn futures::Stream<Item = Result<axum::body::Bytes, std::io::Error>> + Send + 'static>,
+>;
+
+/// Carried notices waiting for the caller's connection to take the whole
+/// answer.
+pub(crate) struct NoticeWatch {
+    notices: CarriedNotices,
+    /// Sent by the body's tail once the connection took everything before it,
+    /// with a way to hold the body's end until the notices are settled;
+    /// dropped unsent when the caller hung up first.
+    read: tokio::sync::oneshot::Receiver<tokio::sync::oneshot::Sender<()>>,
+}
+
+impl NoticeWatch {
+    /// The watch, and the tail to put last in the answer's body.
+    fn new(notices: CarriedNotices) -> (Self, NoticeTail) {
+        let (read_to_end, read) = tokio::sync::oneshot::channel();
+        let tail = futures::stream::once(async move {
+            let (settled, settling) = tokio::sync::oneshot::channel();
+            if read_to_end.send(settled).is_ok() {
+                // The body ends once the notices are settled.
+                let _ = settling.await;
+            }
+        })
+        .filter_map(|()| std::future::ready(None::<Result<axum::body::Bytes, std::io::Error>>));
+        (Self { notices, read }, Box::pin(tail))
+    }
+
+    /// Settle once the connection took the whole answer: delivered when the
+    /// answer `finished`, given back when it didn't or the caller hung up.
+    async fn settle(self, finished: bool) {
+        let Self { notices, read } = self;
+        match read.await {
+            Ok(settled) => {
+                settle(Some(notices), finished).await;
+                let _ = settled.send(());
+            }
+            Err(_) => settle(Some(notices), false).await,
+        }
+    }
+}
+
+/// Streams `upstream` to the caller, showing each chunk to `observe` (which
+/// meters it, and says whether the answer has stopped so far). When the
+/// caller hangs up, its notices go back at once (it never had the answer),
+/// and the rest is still read (for at most [`DRAIN_TIMEOUT`]) so the final
+/// usage is recorded: an abort must not skip output billing. Otherwise the
+/// notices settle once the connection took the whole stream: delivered only
+/// when the answer stopped and no chunk broke.
+pub(crate) async fn pump<Observe>(
     mut upstream: UpstreamChunks,
-    mut metering: Option<(UsageMeter, SseUsage)>,
+    mut observe: Observe,
+    notices: Option<NoticeWatch>,
     caller: tokio::sync::mpsc::Sender<Result<axum::body::Bytes, std::io::Error>>,
-) {
+) where
+    Observe: FnMut(&reqwest::Result<axum::body::Bytes>) -> bool + Send,
+{
+    let mut broke = false;
+    let mut stopped = false;
     while let Some(chunk) = upstream.next().await {
-        observe(&mut metering, &chunk);
+        broke |= chunk.is_err();
+        stopped = observe(&chunk);
         if caller
             .send(chunk.map_err(std::io::Error::other))
             .await
             .is_err()
         {
+            if let Some(NoticeWatch { notices, .. }) = notices {
+                settle(Some(notices), false).await;
+            }
             let drain = async {
                 while let Some(chunk) = upstream.next().await {
-                    observe(&mut metering, &chunk);
+                    observe(&chunk);
                 }
             };
             if tokio::time::timeout(DRAIN_TIMEOUT, drain).await.is_err() {
-                tracing::warn!("anthropic stream outlived its drain after the caller hung up");
+                tracing::warn!("a model stream outlived its drain after the caller hung up");
             }
             return;
         }
     }
+    // The caller's stream ends here; its tail waits for the notices.
+    drop(caller);
+    if let Some(notices) = notices {
+        notices.settle(stopped && !broke).await;
+    }
 }
 
+/// Meters `chunk`; whether the answer has stopped so far.
 fn observe(
-    metering: &mut Option<(UsageMeter, SseUsage)>,
+    meter: &mut Option<UsageMeter>,
+    parser: &mut SseUsage,
     chunk: &reqwest::Result<axum::body::Bytes>,
-) {
-    let Some((meter, parser)) = metering.as_mut() else {
-        return;
-    };
+) -> bool {
     match chunk {
         Ok(bytes) => {
             parser.observe(bytes);
-            meter.usage = parser.usage();
+            if let Some(meter) = meter.as_mut() {
+                meter.usage = parser.usage();
+            }
         }
         Err(error) => {
-            tracing::warn!(parent: &meter.span, error = ?error, "anthropic stream broke");
-            meter
-                .span
-                .record("anthropic_gateway.outcome", "stream_error");
-            meter.span.record("otel.status_code", "ERROR");
+            let span = meter
+                .as_ref()
+                .map_or_else(Span::current, |meter| meter.span.clone());
+            tracing::warn!(parent: &span, error = ?error, "anthropic stream broke");
+            span.record("anthropic_gateway.outcome", "stream_error");
+            span.record("otel.status_code", "ERROR");
         }
     }
+    parser.stopped()
 }
 
 async fn authenticate<Sessions: AgentSessionRepo>(
@@ -558,16 +791,39 @@ struct Rejection {
     /// Low-cardinality span outcome.
     outcome: &'static str,
     message: std::borrow::Cow<'static, str>,
+    /// Sent as `Retry-After`, so the client backs off and retries.
+    retry_after_seconds: Option<u64>,
 }
 
 impl Rejection {
+    const BRAIN_UNAUTHENTICATED: Self = Self {
+        status: StatusCode::UNAUTHORIZED,
+        kind: "authentication_error",
+        outcome: "unauthenticated",
+        retry_after_seconds: None,
+        message: std::borrow::Cow::Borrowed(
+            "send the agent teammate's Macro API key as `Authorization: Bearer`",
+        ),
+    };
+
     const UNAUTHENTICATED: Self = Self {
         status: StatusCode::UNAUTHORIZED,
         kind: "authentication_error",
         outcome: "unauthenticated",
+        retry_after_seconds: None,
         message: std::borrow::Cow::Borrowed(
             "send the agent session's Macro token as `Authorization: Bearer`",
         ),
+    };
+
+    /// Fails closed: agent teammates are off for the calling agent, or its
+    /// flags could not be read.
+    const AGENT_TEAMMATES_OFF: Self = Self {
+        status: StatusCode::FORBIDDEN,
+        kind: "permission_error",
+        outcome: "agent_teammates_off",
+        retry_after_seconds: None,
+        message: std::borrow::Cow::Borrowed("agent teammates are not enabled for this agent"),
     };
 
     /// Fails closed: the session is not on a Macro computer, or its lookup
@@ -576,6 +832,7 @@ impl Rejection {
         status: StatusCode::FORBIDDEN,
         kind: "permission_error",
         outcome: "not_on_a_computer",
+        retry_after_seconds: None,
         message: std::borrow::Cow::Borrowed(
             "Macro's Anthropic gateway serves only sessions on a Macro computer",
         ),
@@ -585,6 +842,7 @@ impl Rejection {
         status: StatusCode::SERVICE_UNAVAILABLE,
         kind: "api_error",
         outcome: "not_configured",
+        retry_after_seconds: None,
         message: std::borrow::Cow::Borrowed("Macro's Anthropic gateway has no API key configured"),
     };
 
@@ -592,14 +850,29 @@ impl Rejection {
         status: StatusCode::SERVICE_UNAVAILABLE,
         kind: "api_error",
         outcome: "upstream_unreachable",
+        retry_after_seconds: None,
         message: std::borrow::Cow::Borrowed("Anthropic could not be reached"),
     };
+
+    /// A person still drives the agent's computer: back off and retry.
+    fn agent_held(retry_after: Duration) -> Self {
+        Self {
+            status: StatusCode::SERVICE_UNAVAILABLE,
+            kind: "overloaded_error",
+            outcome: "agent_held",
+            message: std::borrow::Cow::Borrowed(
+                "a person is driving this agent's computer; retry after they hand it back",
+            ),
+            retry_after_seconds: Some(retry_after.as_secs()),
+        }
+    }
 
     fn invalid_request(message: &'static str) -> Self {
         Self {
             status: StatusCode::BAD_REQUEST,
             kind: "invalid_request_error",
             outcome: "invalid_request",
+            retry_after_seconds: None,
             message: message.into(),
         }
     }
@@ -613,6 +886,7 @@ impl Rejection {
             status: StatusCode::BAD_REQUEST,
             kind: "invalid_request_error",
             outcome: "model_not_allowed",
+            retry_after_seconds: None,
             message: format!(
                 "model `{model}` is not available on Macro credits; use one of: {}",
                 allowed.join(", ")
@@ -626,6 +900,7 @@ impl Rejection {
             status: StatusCode::FORBIDDEN,
             kind: "permission_error",
             outcome: "forbidden",
+            retry_after_seconds: None,
             message: message.into(),
         }
     }
@@ -636,12 +911,14 @@ impl Rejection {
                 status: StatusCode::FORBIDDEN,
                 kind: "permission_error",
                 outcome: "admission_denied",
+                retry_after_seconds: None,
                 message: error.to_string().into(),
             },
             AiAdmissionError::Unavailable => Self {
                 status: StatusCode::SERVICE_UNAVAILABLE,
                 kind: "api_error",
                 outcome: "admission_unavailable",
+                retry_after_seconds: None,
                 message: error.to_string().into(),
             },
         }
@@ -650,13 +927,19 @@ impl Rejection {
 
 impl IntoResponse for Rejection {
     fn into_response(self) -> Response {
-        (
+        let mut response = (
             self.status,
             Json(serde_json::json!({
                 "type": "error",
                 "error": { "type": self.kind, "message": self.message },
             })),
         )
-            .into_response()
+            .into_response();
+        if let Some(seconds) = self.retry_after_seconds {
+            response
+                .headers_mut()
+                .insert(header::RETRY_AFTER, HeaderValue::from(seconds));
+        }
+        response
     }
 }

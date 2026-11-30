@@ -39,6 +39,7 @@ pub(super) struct ComputerRow {
     pub(super) setup_completed_at: Option<DateTime<Utc>>,
     pub(super) default_agent_id: Option<Uuid>,
     pub(super) image: Option<String>,
+    pub(super) hibernated_at: Option<DateTime<Utc>>,
 }
 
 pub(super) struct ReservationRow {
@@ -59,13 +60,14 @@ pub(super) struct ReservationRow {
     pub(super) provision_traceparent: Option<String>,
     pub(super) expires_at: DateTime<Utc>,
     pub(super) created_at: DateTime<Utc>,
+    pub(super) agent_user_id: Option<String>,
 }
 
 fn invalid_row(rule: &'static str) -> SanitizedReason {
     SanitizedReason::new(rule)
 }
 
-fn resources(
+pub(super) fn resources(
     vcpus: i32,
     memory_gib: i32,
     disk_gib: i32,
@@ -126,6 +128,7 @@ impl TryFrom<ComputerRow> for Computer {
                 .map_err(|_| invalid_row("created_by must be a valid Macro user identifier"))?,
             created_at: row.created_at,
             enrolled_at: row.enrolled_at,
+            hibernated_at: row.hibernated_at,
             setup_completed_at: row.setup_completed_at,
             default_agent_id: row.default_agent_id.map(BotId::new_from_uuid),
             image: row
@@ -166,6 +169,11 @@ impl TryFrom<ReservationRow> for Reservation {
             provision_traceparent: row.provision_traceparent,
             expires_at: row.expires_at,
             created_at: row.created_at,
+            agent: row
+                .agent_user_id
+                .map(MacroUserIdStr::try_from)
+                .transpose()
+                .map_err(|_| invalid_row("agent_user_id must be a valid Macro user identifier"))?,
         })
     }
 }

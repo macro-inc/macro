@@ -4,7 +4,17 @@ import type {
   SearchCursor,
   SearchDocumentWire,
 } from '@graphql-cache/index';
-import { isOwnerHandoffBlockedError } from '@graphql-cache/protocol';
+import {
+  type CacheResponseErrorCode,
+  isCacheResponseErrorCode,
+  isOwnerEpochLostError,
+  isOwnerHandoffBlockedError,
+} from '@graphql-cache/protocol';
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
+import {
+  type CacheErrorCode,
+  classifyCacheError,
+} from '@graphql-cache/telemetry';
 import { Telemetry } from '@macro-inc/observability';
 import {
   type Accessor,
@@ -14,6 +24,7 @@ import {
   untrack,
 } from 'solid-js';
 import type { Bucket } from './types';
+import { keepUnchangedRows } from './unchanged-rows';
 
 // Only these buckets can be materialized from cache hits. Other Quick Access
 // sources (such as sessions) are merged locally. Personal contacts use their
@@ -37,8 +48,16 @@ const BROWSE_PAGE_SIZE = 50;
 const SEARCH_LIMIT = 500;
 /** Maximum cache pages inspected by one initial browse or load-more action. */
 export const MAX_BROWSE_PAGES_PER_LOAD = 4;
+/**
+ * How long a search the cache has not answered keeps reporting as pending.
+ * It outlasts the host's own wait for an owner change (its one-second read
+ * budget plus the read timeout a held search gets), so a search the host gave
+ * up on stops by then and an owner change that never completes still ends.
+ */
+export const UNANSWERED_SEARCH_LIMIT_MS = 12_000;
 
 type Request = {
+  generation: string;
   buckets: Bucket[];
   query: string;
   pages: number;
@@ -47,17 +66,51 @@ type Request = {
   refreshPending: boolean;
   answered: boolean;
   awaitingEngine: boolean;
+  /** Tells the host to stop holding this search once another replaces it. */
+  superseded: AbortController;
+  giveUpTimer?: ReturnType<typeof setTimeout>;
 };
 
+/** A bounded name for why a search failed; its message never leaves. The
+ * cache's own rejection code wins over the message, which for an owner
+ * change says "timeout" without being the read timeout. */
+function searchFailureKind(
+  error: unknown
+): CacheResponseErrorCode | CacheErrorCode {
+  if (
+    error instanceof Error &&
+    'errorCode' in error &&
+    isCacheResponseErrorCode(error.errorCode)
+  )
+    return error.errorCode;
+  return classifyCacheError(error);
+}
+
 function isRefusedFirstAnswer(request: Request, error: unknown): boolean {
-  return !request.answered && isOwnerHandoffBlockedError(error);
+  // Either way the cache was changing owner and a replacement engine follows.
+  const ownerChanging =
+    isOwnerHandoffBlockedError(error) || isOwnerEpochLostError(error);
+  return !request.answered && ownerChanging;
+}
+
+/** Someone is waiting on the rows of a typed search, so their reads run
+ * with it rather than behind the lists already on screen. */
+export function searchRowHost(
+  host: Pick<CacheHost, 'readRecordsByKeys'>,
+  query: string
+): Pick<CacheHost, 'readRecordsByKeys'> {
+  if (!query) return host;
+  return {
+    readRecordsByKeys: (args) =>
+      host.readRecordsByKeys({ ...args, priority: 'typed-search' }),
+  };
 }
 
 /** A paginated, cache-only search. Refreshes replay the loaded browse window
  * rather than shrinking a scrolled list back to its first page. */
 export function createProjectedList<T extends { id: string }>(options: {
   host: Pick<CacheHost, 'search'> &
-    Partial<Pick<CacheHost, 'onCacheGenerationChanged'>>;
+    Partial<Pick<CacheHost, 'onCacheGenerationChanged' | 'onOwnerReady'>>;
   /** A reactive getter can change the allowed buckets as feature flags load. */
   buckets: readonly Bucket[];
   revision: Accessor<number>;
@@ -69,7 +122,8 @@ export function createProjectedList<T extends { id: string }>(options: {
   sourceAttributes?: Accessor<Record<string, number>>;
   /** Keep already-materialized matches visible while a new query is pending. */
   filterPreviousItems?: (items: T[], query: string) => T[];
-  materialize: (documents: SearchDocumentWire[]) => Promise<T[]>;
+  /** `query` is the typed text the documents answer; empty when browsing. */
+  materialize: (documents: SearchDocumentWire[], query: string) => Promise<T[]>;
 }) {
   const buckets = () => {
     const requested = options.buckets;
@@ -91,12 +145,33 @@ export function createProjectedList<T extends { id: string }>(options: {
     untrack(loading) === 'initial'
   );
   let current: Request | undefined;
+  let engineReplacements = 0;
+  const retire = (request: Request | undefined) => {
+    request?.superseded.abort();
+    clearTimeout(request?.giveUpTimer);
+  };
   onCleanup(() => {
+    retire(current);
     current = undefined;
   });
 
+  // The search stays pending and the replacement engine still replays it
+  // whenever it arrives; this only stops telling the user that an answer is
+  // on its way. It runs from the start of the attempt because a host that is
+  // waiting for an owner counts its read timeouts only while the page is shown.
+  const stopWaitingAtLimit = (request: Request) => {
+    clearTimeout(request.giveUpTimer);
+    request.giveUpTimer = setTimeout(() => {
+      if (current === request && !request.answered) setSearching(false);
+    }, UNANSWERED_SEARCH_LIMIT_MS);
+  };
+
   const finishRequest = (request: Request) => {
-    if (current !== request) return;
+    if (
+      current !== request ||
+      !cacheSessionGeneration.isCurrent(request.generation)
+    )
+      return;
     request.busy = false;
     // A read refused while the cache moves between owners is replayed when
     // the replacement engine arrives, so the query is still unanswered.
@@ -118,7 +193,10 @@ export function createProjectedList<T extends { id: string }>(options: {
     request.busy = true;
     request.refreshPending = false;
     setLoading(append ? 'more' : 'initial');
-    if (!request.answered) setSearching(true);
+    if (!request.answered) {
+      setSearching(true);
+      stopWaitingAtLimit(request);
+    }
     const previous = append ? untrack(items) : [];
     const merged = new Map(previous.map((item) => [item.id, item]));
     const visibleIds = new Set([
@@ -134,6 +212,8 @@ export function createProjectedList<T extends { id: string }>(options: {
     let foundNewRow = false;
     let cursor = append ? request.cursor : undefined;
     let pages = append ? request.pages : 0;
+    const replacementsAtStart = engineReplacements;
+    let phase: 'search_page' | 'materialize' = 'search_page';
     const span = Telemetry.span('quick_access.search');
     span.setAttr('search.buckets', request.buckets.join(','));
     span.setAttr('search.query_length', request.query.length);
@@ -146,31 +226,44 @@ export function createProjectedList<T extends { id: string }>(options: {
         span.setAttr(key, value);
       }
       do {
+        phase = 'search_page';
         const page = await span.span(
           'quick_access.search_page',
           async (span) => {
             span.setAttr('search.buckets', request.buckets.join(','));
             span.setAttr('search.query_length', request.query.length);
-            const result = await options.host.search({
-              profile: 'quick-access-v1',
-              buckets: request.buckets,
-              query: request.query,
-              limit: request.query ? SEARCH_LIMIT : BROWSE_PAGE_SIZE,
-              ...(cursor ? { cursor } : {}),
-            });
+            const result = await options.host.search(
+              {
+                profile: 'quick-access-v1',
+                buckets: request.buckets,
+                query: request.query,
+                limit: request.query ? SEARCH_LIMIT : BROWSE_PAGE_SIZE,
+                ...(cursor ? { cursor } : {}),
+              },
+              { signal: request.superseded.signal }
+            );
             span.setAttr('search.result_count', result.documents.length);
             return result;
           }
         );
-        if (current !== request) return;
+        if (
+          current !== request ||
+          !cacheSessionGeneration.isCurrent(request.generation)
+        )
+          return;
+        phase = 'materialize';
         const materialized = await span.span(
           'quick_access.materialize',
           async (span) => {
             span.setAttr('search.result_count', page.documents.length);
-            return options.materialize(page.documents);
+            return options.materialize(page.documents, request.query);
           }
         );
-        if (current !== request) return;
+        if (
+          current !== request ||
+          !cacheSessionGeneration.isCurrent(request.generation)
+        )
+          return;
         for (const item of materialized) {
           merged.set(item.id, item);
           if (!visibleIds.has(item.id)) foundNewRow = true;
@@ -193,11 +286,20 @@ export function createProjectedList<T extends { id: string }>(options: {
       request.answered = true;
       request.awaitingEngine = false;
       setError(undefined);
-      setItems([...merged.values()]);
+      // A page reader waits for a new list after each load-more, even one
+      // that found no new row; only a refresh may keep the listed array.
+      const rows = [...merged.values()];
+      setItems((shown) => (append ? rows : keepUnchangedRows(shown, rows)));
       setHasMore(cursor !== undefined);
     } catch (error) {
+      if (
+        current !== request ||
+        !cacheSessionGeneration.isCurrent(request.generation)
+      )
+        return;
       span.error('Quick Access cache search failed');
-      if (current !== request) return;
+      span.setAttr('search.failure_kind', searchFailureKind(error));
+      span.setAttr('search.failure_phase', phase);
       request.awaitingEngine = isRefusedFirstAnswer(request, error);
       setError(error);
       // Rows and their continuation are a committed window. A failed replay
@@ -206,6 +308,10 @@ export function createProjectedList<T extends { id: string }>(options: {
       setHasMore(request.cursor !== undefined);
       console.warn('Quick Access cache search failed', error);
     } finally {
+      span.setAttr(
+        'search.engine_restarted',
+        engineReplacements !== replacementsAtStart
+      );
       span.end();
       finishRequest(request);
     }
@@ -214,6 +320,7 @@ export function createProjectedList<T extends { id: string }>(options: {
   // Nothing else replays a refused first answer: cache-change refreshes only
   // follow a write, and the menu would list no documents until one happened.
   const stopWatchingEngine = options.host.onCacheGenerationChanged?.(() => {
+    engineReplacements += 1;
     // The host reports the replacement before it starts reinitializing, so
     // read after the notification returns.
     queueMicrotask(() => {
@@ -230,15 +337,31 @@ export function createProjectedList<T extends { id: string }>(options: {
   });
   onCleanup(() => stopWatchingEngine?.());
 
+  // A first answer can also end while a slow first owner is still starting, or
+  // while the owner stays the same.
+  const stopWatchingOwner = options.host.onOwnerReady?.(() => {
+    queueMicrotask(() => {
+      const request = current;
+      if (!request || request.answered || request.busy) return;
+
+      fireAndForget(fetchPages(request, request.pages, false), 'quick-access');
+    });
+  });
+  onCleanup(() => stopWatchingOwner?.());
+
   createEffect(() => {
     options.revision();
     const query = options.searchTerm?.().trim() ?? '';
     const activeBuckets = buckets();
-    const enabled = options.enabled?.() !== false && activeBuckets.length > 0;
+    const { epoch, paused } = cacheSessionGeneration.state();
+    const enabled =
+      !paused && options.enabled?.() !== false && activeBuckets.length > 0;
     const previous = current;
     if (
       enabled &&
-      previous?.query === query &&
+      previous !== undefined &&
+      cacheSessionGeneration.isCurrent(previous.generation) &&
+      previous.query === query &&
       previous.buckets.length === activeBuckets.length &&
       previous.buckets.every((bucket, index) => bucket === activeBuckets[index])
     ) {
@@ -255,11 +378,14 @@ export function createProjectedList<T extends { id: string }>(options: {
 
     // Genuine query/bucket changes, disabling, and disposal still fence off
     // obsolete responses and their queued refreshes.
+    retire(previous);
     current = undefined;
     setError(undefined);
     setHasMore(false);
     const sameBuckets =
-      previous?.buckets.length === activeBuckets.length &&
+      previous !== undefined &&
+      cacheSessionGeneration.isCurrent(previous.generation) &&
+      previous.buckets.length === activeBuckets.length &&
       previous.buckets.every(
         (bucket, index) => bucket === activeBuckets[index]
       );
@@ -274,6 +400,7 @@ export function createProjectedList<T extends { id: string }>(options: {
       return;
     }
     const request: Request = {
+      generation: epoch,
       buckets: activeBuckets,
       query,
       pages: 1,
@@ -281,6 +408,7 @@ export function createProjectedList<T extends { id: string }>(options: {
       refreshPending: false,
       answered: false,
       awaitingEngine: false,
+      superseded: new AbortController(),
     };
     current = request;
     fireAndForget(fetchPages(request, request.pages, false), 'quick-access');

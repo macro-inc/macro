@@ -1,9 +1,10 @@
 import { useShareRequests } from '@app/features/access-requests/access-requests';
 import { shareEntity } from '@app/features/access-requests/core/types';
 import { t } from '@app/lib/i18n';
+import { lazy } from '@core/util/lazy';
 import type { Harness as RegisteredHarness } from '@service-storage/client';
 import { Button, cn } from '@ui';
-import { For, type JSX, lazy, Show, Suspense } from 'solid-js';
+import { For, type JSX, Show, Suspense } from 'solid-js';
 import { ConnectAction, StatusDot } from '../integration-ui';
 import { SettingsCard } from '../primitives';
 import { RuntimeOptions } from './runtime-options';
@@ -119,13 +120,23 @@ export function MachineRow(props: {
   dot?: JSX.Element;
   name: string;
   meta: JSX.Element;
+  /** More under the meta line, e.g. a computer's usage. */
+  detail?: JSX.Element;
   actions?: JSX.Element;
+  /**
+   * The actions are one icon button (a lone ⋯): keep it on the name's line
+   * on narrow rows instead of giving it a line of its own.
+   */
+  inlineActions?: boolean;
   /** The settings search and notification landing target. */
   target?: string;
 }) {
   return (
     <div
-      class="flex items-start justify-between gap-4 px-6 py-4 transition-colors @max-[480px]:flex-col @max-[480px]:gap-2 [&.ring-2]:bg-accent-bg/50 [&.ring-2]:ring-inset [&.ring-offset-2]:ring-offset-0"
+      class={cn(
+        'flex items-start justify-between gap-4 px-6 py-4 transition-colors [&.ring-2]:bg-accent-bg/50 [&.ring-2]:ring-inset [&.ring-offset-2]:ring-offset-0',
+        !props.inlineActions && '@max-[480px]:flex-col @max-[480px]:gap-2'
+      )}
       data-settings-target={props.target}
       data-runtime-row={props.name}
     >
@@ -136,9 +147,16 @@ export function MachineRow(props: {
         >
           {props.meta}
         </p>
+        {props.detail}
       </div>
       <Show when={props.actions}>
-        <div class="flex shrink-0 flex-wrap items-center justify-end gap-1 @max-[480px]:justify-start @max-[480px]:pl-2">
+        <div
+          class={cn(
+            'flex shrink-0 flex-wrap items-center justify-end gap-1',
+            !props.inlineActions &&
+              '@max-[480px]:justify-start @max-[480px]:pl-2'
+          )}
+        >
           {props.actions}
         </div>
       </Show>

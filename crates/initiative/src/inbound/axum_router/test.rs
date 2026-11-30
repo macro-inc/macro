@@ -113,6 +113,7 @@ fn sample_page() -> crate::domain::reads::InitiativePage {
                 status: Some(Uuid::from_u128(7)),
                 priority: None,
                 assignees: vec![USER_ID.to_string()],
+                start_date: None,
                 due_date: Some(now()),
                 completed: false,
             },
@@ -671,6 +672,43 @@ async fn update_returns_200() {
     assert_eq!(service.calls(), vec![ServiceCall::Update]);
 }
 
+/// A scoped session renames an initiative but never changes its sharing.
+/// Members reach the service, whose grant writer refuses one who would gain
+/// access (`pg_initiative_repo` tests).
+#[tokio::test]
+async fn a_scoped_session_edits_an_initiative_but_not_its_sharing() {
+    use agent_correlation::context::{Attribution, scope_attribution};
+    use agent_correlation::scope::SessionScope;
+
+    let service = FakeInitiativeService::default();
+    let router = build_router(service.clone(), FakeEntityAccessService::default());
+    let edit = |body: serde_json::Value| {
+        authed(axum::http::Request::patch(format!("/{}", existing_id())))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(json_body(body))
+            .expect("request should build")
+    };
+    let no_send = Attribution {
+        scope: Some(SessionScope::NoSend),
+        ..Attribution::default()
+    };
+    let share = serde_json::json!({ "sharePermission": { "teamShareAccessLevel": "view" } });
+    for (body, status) in [
+        (share.clone(), StatusCode::FORBIDDEN),
+        (
+            serde_json::json!({ "memberIds": ["macro|member@macro.com"] }),
+            StatusCode::OK,
+        ),
+        (serde_json::json!({ "name": "Renamed" }), StatusCode::OK),
+    ] {
+        let response = scope_attribution(no_send, send(router.clone(), edit(body.clone()))).await;
+        assert_eq!(response.status(), status, "{body}");
+    }
+    let response = send(router, edit(share)).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(service.calls(), vec![ServiceCall::Update; 3]);
+}
+
 #[tokio::test]
 async fn delete_returns_200() {
     let service = FakeInitiativeService::default();
@@ -809,6 +847,7 @@ async fn page_passes_filters_and_returns_rows_with_progress() {
                     "status": status.to_string(),
                     "priority": null,
                     "assignees": [USER_ID],
+                    "startDate": null,
                     "dueDate": "2026-09-15T12:00:00Z",
                     "completed": false,
                 },

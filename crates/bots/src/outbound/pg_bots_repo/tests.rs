@@ -7,7 +7,7 @@ use crate::domain::{
         UpdateAgentRequest,
     },
     ports::{BotError, BotService, McpAppCatalog},
-    service::BotServiceImpl,
+    service::{BotServiceImpl, test::TeamAgentHarnesses},
 };
 use entity_access::domain::models::{
     Entity, EntityAccessReceipt, EntityPermission, EntityType, MemberParticipantRole,
@@ -21,6 +21,8 @@ use std::sync::{Arc, Mutex};
 
 mod agent_dm;
 mod agent_enabled;
+mod channel_announcements;
+mod profile_fanout;
 
 const USER_OWNER: &str = "macro|bot-owner@example.com";
 const USER_OTHER: &str = "macro|bot-other@example.com";
@@ -111,8 +113,12 @@ fn update_agent_req(handle: &str, channel_scope: AgentChannelScope) -> UpdateAge
     }
 }
 
-fn service(pool: &PgPool) -> BotServiceImpl<PgBotsRepo, NoopMacroEventBroker> {
-    BotServiceImpl::new(PgBotsRepo::new(pool.clone()), NoopMacroEventBroker)
+fn service(pool: &PgPool) -> BotServiceImpl<PgBotsRepo, NoopMacroEventBroker, TeamAgentHarnesses> {
+    BotServiceImpl::new(
+        PgBotsRepo::new(pool.clone()),
+        NoopMacroEventBroker,
+        TeamAgentHarnesses::default(),
+    )
 }
 
 /// A directory that knows only the slugs it is given.
@@ -149,6 +155,15 @@ impl RecordingEventBroker {
         self.published.lock().expect("event lock poisoned").clone()
     }
 
+    /// The events published on the bot topic, without the channel updates
+    /// that announce a change of the bots in a channel.
+    fn bot_events(&self) -> Vec<PublishedEvent> {
+        self.events()
+            .into_iter()
+            .filter(|event| event.topic == "macro.bots")
+            .collect()
+    }
+
     fn clear(&self) {
         self.published.lock().expect("event lock poisoned").clear();
     }
@@ -180,8 +195,12 @@ impl MacroEventBroker for RecordingEventBroker {
 fn recording_service(
     pool: &PgPool,
     broker: RecordingEventBroker,
-) -> BotServiceImpl<PgBotsRepo, RecordingEventBroker> {
-    BotServiceImpl::new(PgBotsRepo::new(pool.clone()), broker)
+) -> BotServiceImpl<PgBotsRepo, RecordingEventBroker, TeamAgentHarnesses> {
+    BotServiceImpl::new(
+        PgBotsRepo::new(pool.clone()),
+        broker,
+        TeamAgentHarnesses::default(),
+    )
 }
 
 fn assert_event(event: &PublishedEvent, bot_id: BotId, event_type: &str, metadata: Value) {
@@ -1845,7 +1864,7 @@ async fn lifecycle_creation_publishes_exact_sanitized_events(pool: PgPool) -> an
         )
         .await?;
 
-    let events = broker.events();
+    let events = broker.bot_events();
     assert_eq!(events.len(), 3);
     assert_event(
         &events[0],
@@ -1992,6 +2011,10 @@ async fn non_lifecycle_and_failed_operations_do_not_publish(pool: PgPool) -> any
     service
         .remove_bot_from_channel(user_id(USER_OWNER), channel_id, bot.id)
         .await?;
+    // Adding and removing the bot announce its channel on the channel topic
+    // (`channel_announcements`); nothing after them publishes anything.
+    let announced = broker.events().len();
+    assert_eq!(announced, 2);
 
     let token = service
         .create_token(
@@ -2037,7 +2060,8 @@ async fn non_lifecycle_and_failed_operations_do_not_publish(pool: PgPool) -> any
         )
         .await;
     assert!(matches!(repository_failure, Err(BotError::Repo(_))));
-    assert!(broker.events().is_empty());
+    assert!(broker.bot_events().is_empty());
+    assert_eq!(broker.events().len(), announced);
 
     Ok(())
 }
@@ -2192,6 +2216,56 @@ async fn macrod_agents_require_a_registered_usable_harness(pool: PgPool) -> anyh
         .await;
     assert!(matches!(stranger, Err(BotError::Unauthorized)));
 
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn no_agent_is_bound_to_an_agent_teammates_computer(pool: PgPool) -> anyhow::Result<()> {
+    insert_user(&pool, USER_OWNER).await?;
+    let agent_computer = insert_harness(&pool, Some(USER_OWNER), None).await?;
+    let own_machine = insert_harness(&pool, Some(USER_OWNER), None).await?;
+    let service = BotServiceImpl::new(
+        PgBotsRepo::new(pool.clone()),
+        NoopMacroEventBroker,
+        TeamAgentHarnesses(vec![agent_computer]),
+    );
+
+    let created = service
+        .create_agent(
+            user_id(USER_OWNER),
+            macrod_agent_req("on-ada", Some(agent_computer)),
+        )
+        .await;
+    assert!(matches!(created, Err(BotError::AgentTeammateComputer)));
+
+    let agent = service
+        .create_agent(
+            user_id(USER_OWNER),
+            macrod_agent_req("on-my-machine", Some(own_machine)),
+        )
+        .await?;
+    let moved = service
+        .patch_agent(
+            user_id(USER_OWNER),
+            agent.bot.id,
+            PatchAgentRequest {
+                harness: Some(AgentHarnessSelection {
+                    harness: "macrod".to_string(),
+                    harness_id: Some(agent_computer),
+                }),
+                ..PatchAgentRequest::default()
+            },
+        )
+        .await;
+    assert!(matches!(moved, Err(BotError::AgentTeammateComputer)));
+    assert_eq!(
+        PgBotsRepo::new(pool.clone())
+            .get_agent(agent.bot.id)
+            .await?
+            .expect("the agent stays")
+            .harness_id,
+        Some(own_machine)
+    );
     Ok(())
 }
 

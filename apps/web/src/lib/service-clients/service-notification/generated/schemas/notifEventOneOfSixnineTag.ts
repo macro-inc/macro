@@ -10,5 +10,5 @@ export type NotifEventOneOfSixnineTag =
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare
 export const NotifEventOneOfSixnineTag = {
-  agent_sign_in_expiry: 'agent_sign_in_expiry',
+  password_access_requested: 'password_access_requested',
 } as const;

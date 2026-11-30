@@ -53,7 +53,7 @@ function EmailThreadHeader(props: EmailThreadToolsOptions) {
         />
       </SplitHeaderLeft>
 
-      <SplitHeaderRight>
+      <SplitHeaderRight size="md">
         <EmailThreadHeaderActions
           controls={
             <EmailThreadControlGroups
@@ -98,7 +98,6 @@ export function EmailThread(props: EmailBlockViewProps) {
       title={props.title}
       threadId={props.threadId}
       source={props.source}
-      threadTransport={props.threadTransport}
       host={props.host}
       topBar={(context) => (
         <EmailThreadHeader

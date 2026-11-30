@@ -15,7 +15,6 @@ import {
 } from './tests/done-write-fixture';
 
 const mocks = vi.hoisted(() => ({
-  graphql: true,
   home: false,
   notificationIdsForEntity: undefined as
     | ((entity: EntityData) => string[])
@@ -46,10 +45,6 @@ vi.mock('@components/app/split-layout/layoutUtils', () => ({
     },
   }),
 }));
-vi.mock('@core/constant/featureFlags', () => ({
-  enableGraphqlSoup: { key: 'enable-graphql-soup' },
-  isFeatureEnabled: () => mocks.graphql,
-}));
 vi.mock('@core/component/Toast/Toast', () => ({ toast: mocks.toast }));
 vi.mock('./graphql-done-optimism', () => ({
   applyGraphqlDoneOptimistic: mocks.apply,
@@ -65,7 +60,6 @@ vi.mock('@queries/notification/entity-mutations', () => ({
   }),
 }));
 vi.mock('@app/features/next-soup/utils', () => ({
-  applyEntitiesDoneOptimistic: mocks.apply,
   executeMarkEntitiesDone: async (args: DoneWriteArgs) => {
     const [result] = await Promise.allSettled([mocks.done(args)]);
     (mocks.report ?? reportDoneWriteOutcomes)(args, result);
@@ -98,11 +92,12 @@ vi.mock('@app/features/next-soup/utils', () => ({
 }));
 
 import { makeMarkDoneAction } from './make-mark-done-action';
+import type { MarkDoneDelegate, PreparedMarkDone } from './mark-done-delegate';
 
 const email = (id = 'email-1') => ({ type: 'email', id }) as EntityData;
 const cleanup: (() => void)[] = [];
 
-function mount() {
+function mount(delegate?: MarkDoneDelegate) {
   const client = new QueryClient({
     defaultOptions: { mutations: { retry: false } },
   });
@@ -117,6 +112,7 @@ function mount() {
       undo = useMutationUndoContext();
       action = makeMarkDoneAction({
         notificationSource: () => ({}) as NotificationSource,
+        delegate: delegate ? () => delegate : undefined,
       });
       return null;
     };
@@ -133,7 +129,6 @@ function mount() {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.graphql = true;
   mocks.home = false;
   mocks.notificationIdsForEntity = undefined;
   mocks.report = undefined;
@@ -730,23 +725,111 @@ describe('pending GraphQL Done undo', () => {
       })
     );
   });
+});
 
-  it('retains success-only registration for REST', async () => {
-    mocks.graphql = false;
-    const write = Promise.withResolvers<string[]>();
-    mocks.done.mockReturnValueOnce(write.promise);
-    const { action, undo } = mount();
+describe('pending delegated Done', () => {
+  function delegatedDone() {
+    const commit = Promise.withResolvers<{ undo: () => Promise<void> }>();
+    const show = vi.fn();
+    const reverse = vi.fn(async () => {});
+    const prepared: PreparedMarkDone = {
+      hide: vi.fn(() => show),
+      commit: vi.fn(() => commit.promise),
+    };
+    const delegate: MarkDoneDelegate = {
+      canComplete: () => true,
+      prepare: () => prepared,
+    };
+    return { commit, show, reverse, prepared, delegate };
+  }
+
+  it('announces the done as its rows hide, before the commit lands', async () => {
+    const delegated = delegatedDone();
+    const { action, undo } = mount(delegated.delegate);
     const done = action.execute([email()]);
-    await vi.waitFor(() => expect(mocks.done).toHaveBeenCalledOnce());
-    expect(undo.canUndo()).toBe(false);
-    expect(mocks.toast.success).not.toHaveBeenCalled();
-    write.resolve([]);
+    await vi.waitFor(() => expect(undo.canUndo()).toBe(true));
+    expect(delegated.prepared.hide).toHaveBeenCalledOnce();
+    expect(mocks.toast.success).toHaveBeenCalledExactlyOnceWith(
+      'Marked as done',
+      expect.anything()
+    );
+
+    delegated.commit.resolve({ undo: delegated.reverse });
     await done;
-    expect(undo.canUndo()).toBe(true);
-    await undo.undo();
-    expect(mocks.undone).toHaveBeenCalledWith({
-      emailIds: ['email-1'],
-      notificationIds: ['locally-known-id'],
-    });
+    expect(mocks.toast.success).toHaveBeenCalledOnce();
   });
+
+  it('takes the notice down on an early Undo and shows the rows once the reversal lands', async () => {
+    const delegated = delegatedDone();
+    const reversal = Promise.withResolvers<void>();
+    delegated.reverse.mockReturnValueOnce(reversal.promise);
+    const { action, undo } = mount(delegated.delegate);
+    const restoreFocus = vi.fn();
+    const done = action.execute([email()], restoreFocus);
+    await vi.waitFor(() => expect(undo.canUndo()).toBe(true));
+
+    const undone = undo.undo();
+    expect(mocks.toast.dismiss).toHaveBeenCalledWith(1);
+    expect(delegated.show).not.toHaveBeenCalled();
+    expect(delegated.reverse).not.toHaveBeenCalled();
+
+    delegated.commit.resolve({ undo: delegated.reverse });
+    await done;
+    await vi.waitFor(() => expect(delegated.reverse).toHaveBeenCalledOnce());
+    // Shown before the reversal lands, the list's removal of the committed
+    // rows would hide them again.
+    expect(delegated.show).not.toHaveBeenCalled();
+
+    reversal.resolve();
+    await undone;
+    expect(delegated.show).toHaveBeenCalledOnce();
+    expect(restoreFocus).toHaveBeenCalledOnce();
+
+    await undo.redo();
+    expect(delegated.prepared.hide).toHaveBeenCalledTimes(2);
+    expect(delegated.prepared.commit).toHaveBeenCalledTimes(2);
+    expect(mocks.toast.success).toHaveBeenCalledTimes(2);
+    expect(undo.canUndo()).toBe(true);
+  });
+
+  it('shows the rows at once on an Undo after the commit landed', async () => {
+    const delegated = delegatedDone();
+    const reversal = Promise.withResolvers<void>();
+    delegated.reverse.mockReturnValueOnce(reversal.promise);
+    const { action, undo } = mount(delegated.delegate);
+    const done = action.execute([email()]);
+    delegated.commit.resolve({ undo: delegated.reverse });
+    await done;
+
+    const undone = undo.undo();
+    expect(delegated.show).toHaveBeenCalledOnce();
+    reversal.resolve();
+    await undone;
+    expect(delegated.reverse).toHaveBeenCalledOnce();
+    expect(delegated.show).toHaveBeenCalledOnce();
+  });
+
+  it.each([false, true])(
+    'takes back the notice and Undo of a failed commit (undo=%s)',
+    async (requestUndo) => {
+      const delegated = delegatedDone();
+      const { action, undo } = mount(delegated.delegate);
+      const done = action.execute([email()]);
+      const failed = expect(done).rejects.toThrow('rejected');
+      await vi.waitFor(() => expect(undo.canUndo()).toBe(true));
+      const reversal = requestUndo ? undo.undo() : Promise.resolve();
+
+      delegated.commit.reject(new Error('rejected'));
+      await failed;
+      await reversal;
+      expect(delegated.show).toHaveBeenCalled();
+      expect(delegated.reverse).not.toHaveBeenCalled();
+      expect(undo.canUndo()).toBe(false);
+      expect(undo.canRedo()).toBe(false);
+      expect(mocks.toast.dismiss).toHaveBeenCalledWith(1);
+      expect(mocks.toast.failure).toHaveBeenCalledExactlyOnceWith(
+        'Failed to mark as done'
+      );
+    }
+  );
 });

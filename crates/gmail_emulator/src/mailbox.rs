@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use serde_json::{Value, json};
 
+use crate::calendar::Calendar;
 use crate::error::ApiError;
 use crate::mime::{self, Format, Parsed};
 use crate::people::ContactBook;
@@ -30,7 +31,7 @@ const SYSTEM_LABELS: [&str; 14] = [
 /// Labels only Gmail sets.
 const IMMUTABLE_LABELS: [&str; 2] = ["SENT", "DRAFT"];
 /// The scopes Macro asks a Gmail link for.
-pub(crate) const DEFAULT_SCOPES: [&str; 8] = [
+pub(crate) const DEFAULT_SCOPES: [&str; 9] = [
     "openid",
     "https://www.googleapis.com/auth/userinfo.email",
     "https://www.googleapis.com/auth/userinfo.profile",
@@ -38,7 +39,8 @@ pub(crate) const DEFAULT_SCOPES: [&str; 8] = [
     "https://www.googleapis.com/auth/gmail.settings.basic",
     "https://www.googleapis.com/auth/contacts.readonly",
     "https://www.googleapis.com/auth/contacts.other.readonly",
-    "https://www.googleapis.com/auth/calendar",
+    "https://www.googleapis.com/auth/calendar.events",
+    "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
 ];
 const DEFAULT_HISTORY_ID: u64 = 1000;
 /// Gmail keeps history for about a week.
@@ -149,11 +151,16 @@ pub(crate) struct Mailbox {
     pub(crate) notified_history_id: u64,
     pub(crate) filters: Vec<(String, Value)>,
     pub(crate) send_as: Vec<SeedSendAs>,
+    /// The HTML signature of the primary address: the seed's, until
+    /// `GmailEmulator::set_signature` replaces it.
+    pub(crate) signature: String,
     /// Draft id to the id of the message holding its current revision.
     pub(crate) drafts: BTreeMap<String, String>,
     pub(crate) contacts: ContactBook,
     pub(crate) other_contacts: ContactBook,
     pub(crate) watch: Option<Watch>,
+    /// The user's calendar list, by calendar id.
+    pub(crate) calendars: BTreeMap<String, Calendar>,
     quota_units_per_minute: Option<u32>,
     quota_spent: VecDeque<(i64, u32)>,
 }
@@ -189,10 +196,15 @@ impl Mailbox {
             notified_history_id: history_id,
             filters: Vec::new(),
             send_as: seed.send_as.clone(),
+            signature: seed.signature.clone().unwrap_or_default(),
             drafts: BTreeMap::new(),
             contacts: ContactBook::new("people/c", &seed.contacts),
             other_contacts: ContactBook::new("otherContacts/c", &seed.other_contacts),
             watch: None,
+            calendars: BTreeMap::from([(
+                seed.email.to_lowercase(),
+                Calendar::primary(&seed.email.to_lowercase()),
+            )]),
             quota_units_per_minute: seed.quota_units_per_minute,
             quota_spent: VecDeque::new(),
         };
@@ -429,15 +441,15 @@ impl Mailbox {
         Ok((id, thread_id))
     }
 
-    /// The labels the mailbox's filters put on, and take off, an arriving
-    /// message.
-    pub(crate) fn filtered_labels(&self, raw: &[u8], labels: &mut BTreeSet<String>) {
+    /// The labels the mailbox's filters put on, and take off, a message
+    /// arriving at `now_ms`.
+    pub(crate) fn filtered_labels(&self, raw: &[u8], now_ms: i64, labels: &mut BTreeSet<String>) {
         let Ok(parsed) = mime::parse(raw) else {
             return;
         };
 
         for (_, filter) in &self.filters {
-            if !crate::query::filter_matches(&filter["criteria"], &parsed) {
+            if !crate::query::filter_matches(&filter["criteria"], &parsed, now_ms) {
                 continue;
             }
             for label in label_list(&filter["action"]["addLabelIds"]) {

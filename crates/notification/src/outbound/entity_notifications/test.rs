@@ -624,3 +624,192 @@ async fn channel_and_top_level_feeds_badge_requests_to_join(pool: PgPool) {
         );
     }
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn event_type_filter_limits_unseen_mentions_past_newer_sends(pool: PgPool) {
+    let viewer = MacroUserIdStr::try_from_email("viewer@example.com").unwrap();
+    let other = MacroUserIdStr::try_from_email("other@example.com").unwrap();
+    let channel = EntityType::Channel.with_entity_string(Uuid::now_v7().to_string());
+    let quiet = EntityType::Channel.with_entity_string(Uuid::now_v7().to_string());
+    let thread = EntityType::ChannelMessage.with_entity_string(Uuid::now_v7().to_string());
+    let top = insert(
+        &pool,
+        &viewer,
+        channel.clone(),
+        None,
+        Mention {
+            message_id: "top".into(),
+            thread_id: None,
+        },
+    )
+    .await;
+    let reply = insert(
+        &pool,
+        &viewer,
+        channel.clone(),
+        Some(thread.clone()),
+        Mention {
+            message_id: "reply".into(),
+            thread_id: Some("root".into()),
+        },
+    )
+    .await;
+    let seen = insert(
+        &pool,
+        &viewer,
+        channel.clone(),
+        None,
+        Mention {
+            message_id: "seen".into(),
+            thread_id: None,
+        },
+    )
+    .await;
+    pool.mark_notifications_seen(&viewer, &[seen])
+        .await
+        .unwrap();
+    insert(
+        &pool,
+        &other,
+        channel.clone(),
+        None,
+        Mention {
+            message_id: "other-viewer".into(),
+            thread_id: None,
+        },
+    )
+    .await;
+    for index in 0..5 {
+        insert(
+            &pool,
+            &viewer,
+            channel.clone(),
+            Some(thread.clone()),
+            Message {
+                message_id: format!("newer-{index}"),
+            },
+        )
+        .await;
+    }
+    insert(
+        &pool,
+        &viewer,
+        quiet.clone(),
+        None,
+        Message {
+            message_id: "quiet".into(),
+        },
+    )
+    .await;
+    let query = EntityNotificationQuery {
+        states: vec![NotificationState::Unseen],
+        event_types: vec![Mention::TYPE_NAME.into()],
+        limit: Some(10),
+        ..Default::default()
+    };
+    let ids = |rows: &[UserNotificationRow<serde_json::Value>]| -> Vec<Uuid> {
+        rows.iter().map(|row| row.notification_id).collect()
+    };
+    let result = get_filtered_entity_notifications(
+        &pool,
+        viewer.clone(),
+        vec![channel.clone(), quiet.clone(), thread.clone()],
+        query.clone(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        ids(&result[&channel]),
+        vec![reply, top],
+        "thread and top-level mentions, newest first, past newer sends"
+    );
+    assert!(result[&quiet].is_empty());
+    assert_eq!(
+        ids(&result[&thread]),
+        vec![reply],
+        "the secondary path filters event types too"
+    );
+    let capped = get_filtered_entity_notifications(
+        &pool,
+        viewer.clone(),
+        vec![channel.clone()],
+        EntityNotificationQuery {
+            limit: Some(1),
+            ..query.clone()
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(ids(&capped[&channel]), vec![reply]);
+    pool.mark_notifications_seen(&viewer, &[reply, top])
+        .await
+        .unwrap();
+    let read = get_filtered_entity_notifications(&pool, viewer, vec![channel.clone()], query)
+        .await
+        .unwrap();
+    assert!(
+        read[&channel].is_empty(),
+        "reading the mentions clears them"
+    );
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Invite {
+    invited_by: String,
+    channel_name: String,
+}
+impl Notification for Invite {
+    const TYPE_NAME: &'static str = "channel_invite";
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn top_level_filter_leaves_out_invites(pool: PgPool) {
+    let viewer = MacroUserIdStr::try_from_email("viewer@example.com").unwrap();
+    let invited = EntityType::Channel.with_entity_string(Uuid::now_v7().to_string());
+    let messaged = EntityType::Channel.with_entity_string(Uuid::now_v7().to_string());
+    let invite = || Invite {
+        invited_by: "macro|inviter@example.com".into(),
+        channel_name: "general".into(),
+    };
+    insert(&pool, &viewer, invited.clone(), None, invite()).await;
+    let message = insert(
+        &pool,
+        &viewer,
+        messaged.clone(),
+        None,
+        Message {
+            message_id: "message".into(),
+        },
+    )
+    .await;
+    insert(&pool, &viewer, messaged.clone(), None, invite()).await;
+    let query = EntityNotificationQuery {
+        states: vec![NotificationState::Unseen],
+        top_level_messages_only: true,
+        limit: Some(1),
+        ..Default::default()
+    };
+
+    let result = get_filtered_entity_notifications(
+        &pool,
+        viewer,
+        vec![invited.clone(), messaged.clone()],
+        query,
+    )
+    .await
+    .unwrap();
+
+    assert!(
+        result[&invited].is_empty(),
+        "an invite alone leaves the channel read in Chat"
+    );
+    assert_eq!(
+        result[&messaged]
+            .iter()
+            .map(|row| row.notification_id)
+            .collect::<Vec<_>>(),
+        [message],
+        "a newer invite does not take the message's place under the limit"
+    );
+}

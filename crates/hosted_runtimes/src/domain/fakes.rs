@@ -1,8 +1,10 @@
 //! In-memory fakes of the ports, for domain tests.
 
 use crate::domain::ids::ComputerId;
+use crate::domain::ports::HostScope;
 use bot_id::BotId;
 use harness_id::HarnessId;
+use macro_user_id::user_id::MacroUserIdStr;
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -16,17 +18,22 @@ use crate::domain::lifecycle::{
     Billing, BillingPolicy, Context, Effect, EffectWorker, Event, HostId, provision, transition,
 };
 use crate::domain::models::{
-    Computer, ComputerDisplayMetadata, ComputerRecord, Host, HostAllocation, HostRegistration,
-    NewReservation, PurchaseKey, Reservation, Reserved, SanitizedReason,
+    Computer, ComputerDisplayMetadata, ComputerRecord, Host, HostAllocation, HostRecord,
+    HostRegistration, NewReservation, PurchaseKey, Reservation, Reserved, SanitizedReason,
 };
 use crate::domain::ports::{
     Applied, ComputerRepo, DueTimer, GuestProcess, PendingEffect, ReserveError,
 };
 use crate::domain::service::Clock;
-use crate::domain::size::{ComputerResources, ComputerSize};
+use crate::domain::size::ComputerResources;
 
+mod image_upgrades;
+pub use image_upgrades::StoredUpgrade;
+mod moves;
+mod overcommit;
 #[cfg(test)]
 mod test;
+mod usage;
 
 pub const TEAM: Uuid = Uuid::from_u128(0x0000_0000_0000_4000_8000_0000_0000_00aa);
 pub const HOST: HostId = HostId::new(Uuid::from_u128(0x0000_0000_0000_4000_8000_0000_0000_0001));
@@ -70,20 +77,42 @@ impl Clock for FixedClock {
 }
 
 #[derive(Debug, thiserror::Error)]
-#[error("fake storage error")]
-pub struct FakeError;
+pub enum FakeError {
+    #[error("fake storage error")]
+    Storage,
+    /// A pool timeout, as the Postgres adapter reports one.
+    #[error("{0}")]
+    Unavailable(#[source] crate::domain::ports::StorageUnavailable),
+}
 
-/// One host with `sold_units` of sold capacity; every computer awake fits.
+impl FakeError {
+    pub fn unavailable() -> Self {
+        Self::Unavailable(crate::domain::ports::StorageUnavailable(
+            "pool timed out".into(),
+        ))
+    }
+}
+
+/// One host with `sold_units` of sold capacity and `awake_units` of awake
+/// capacity (`sold_units` when unset, so every computer awake fits).
 #[derive(Default)]
 pub struct FakeRepo {
     pub calls: AtomicUsize,
     pub sold_units: u32,
+    pub awake_units: Option<u32>,
     pub reserve_calls: Mutex<usize>,
     pub reservations: Mutex<HashMap<ComputerId, Reservation>>,
     pub purchase_keys: Mutex<HashMap<PurchaseKey, ComputerId>>,
     pub heartbeats: Mutex<Vec<(HostId, DateTime<Utc>)>>,
     pub timers: Mutex<Vec<DueTimer>>,
     pub fail_next_apply: AtomicBool,
+    /// While set, converting a reservation fails as storage would, before
+    /// anything is written, so the purchase leaves its reservation.
+    pub convert_fails: AtomicBool,
+    /// `get` calls so far.
+    pub gets: AtomicUsize,
+    /// The 1-based `get` calls that fail as if no connection could be had.
+    pub unavailable_gets: Mutex<Vec<usize>>,
     pub enrollment_locks: Mutex<HashMap<ComputerId, Arc<tokio::sync::Mutex<()>>>>,
     pub billing_locks: Mutex<HashMap<ComputerId, Arc<tokio::sync::Mutex<()>>>>,
     pub effect_run_after: Mutex<HashMap<i64, DateTime<Utc>>>,
@@ -92,6 +121,59 @@ pub struct FakeRepo {
     pub effects: Mutex<Vec<PendingEffect>>,
     pub events: Mutex<Vec<(ComputerId, Event)>>,
     pub agent_counts: Mutex<HashMap<ComputerId, u32>>,
+    /// The agent teammate each computer was bought for.
+    pub agents: Mutex<HashMap<ComputerId, MacroUserIdStr<'static>>>,
+    /// Host rows besides the home host [`HOST`].
+    pub other_hosts: Mutex<Vec<HostRecord>>,
+    /// Registrations of other hosts, by name.
+    pub registered: Mutex<Vec<crate::domain::models::HostName>>,
+    /// The home host row's `max_concurrent_starts`; one when unset.
+    pub home_max_concurrent_starts: Option<u32>,
+    /// Hosts' overcommit state, hibernations and wake requests.
+    pub overcommit: overcommit::FakeOvercommit,
+    /// Usage readings, each computer's in the order recorded.
+    pub usage: Mutex<HashMap<ComputerId, Vec<crate::domain::usage::StoredSample>>>,
+    /// Moves (`domain::moves`), in the order created.
+    pub moves: Mutex<Vec<crate::domain::moves::ComputerMove>>,
+    /// Image upgrades.
+    pub image_upgrades: Mutex<Vec<StoredUpgrade>>,
+}
+
+impl crate::domain::agent::ComputerAgents for FakeRepo {
+    type Error = std::convert::Infallible;
+
+    async fn agent_of(
+        &self,
+        computer: ComputerId,
+    ) -> Result<Option<MacroUserIdStr<'static>>, Self::Error> {
+        Ok(self.agents.lock().unwrap().get(&computer).cloned())
+    }
+
+    async fn computer_for_agent(
+        &self,
+        team_id: Uuid,
+        agent: &MacroUserIdStr<'_>,
+    ) -> Result<Option<ComputerId>, Self::Error> {
+        let computers = self.computers.lock().unwrap();
+        Ok(self
+            .agents
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|(id, linked)| {
+                linked.as_ref() == agent.as_ref()
+                    && computers.get(id).is_some_and(|c| c.team_id == team_id)
+            })
+            .map(|(id, _)| *id))
+    }
+
+    async fn has_live_computer(
+        &self,
+        team_id: Uuid,
+        agent: &MacroUserIdStr<'_>,
+    ) -> Result<bool, Self::Error> {
+        Ok(self.computer_for_agent(team_id, agent).await?.is_some())
+    }
 }
 
 impl FakeRepo {
@@ -107,6 +189,10 @@ impl FakeRepo {
         } else {
             computer.into()
         }
+    }
+
+    fn awake_units(&self) -> u32 {
+        self.awake_units.unwrap_or(self.sold_units)
     }
 
     fn live_units(&self) -> u32 {
@@ -140,6 +226,7 @@ impl FakeRepo {
                 computer_id: computer.id,
                 effect,
                 attempts: 0,
+                queued_at: now,
             });
             self.effect_run_after.lock().unwrap().insert(id, now);
         }
@@ -202,7 +289,8 @@ impl ComputerRepo for FakeRepo {
                 return Ok(Reserved::Pending(pending.clone()));
             }
         }
-        if self.live_units() + reservation.resources.units() > self.sold_units {
+        let units = reservation.resources.units();
+        if units > self.awake_units() || self.live_units() + units > self.sold_units {
             return Err(ReserveError::SoldOut);
         }
         let held = Reservation {
@@ -220,6 +308,7 @@ impl ComputerRepo for FakeRepo {
             provision_traceparent: reservation.provision_traceparent,
             expires_at,
             created_at: now,
+            agent: reservation.agent,
         };
         self.purchase_keys
             .lock()
@@ -239,6 +328,9 @@ impl ComputerRepo for FakeRepo {
         now: DateTime<Utc>,
     ) -> Result<Option<Computer>, FakeError> {
         self.calls.fetch_add(1, Ordering::SeqCst);
+        if self.convert_fails.load(Ordering::SeqCst) {
+            return Err(FakeError::Storage);
+        }
         let Some(reservation) = self.reservations.lock().unwrap().remove(&reservation_id) else {
             return Ok(None);
         };
@@ -246,6 +338,7 @@ impl ComputerRepo for FakeRepo {
             billing,
             crate::domain::setup::SetupTimeline::started(reservation.created_at),
             reservation.provision_traceparent.clone(),
+            reservation.agent.is_some(),
             Context {
                 host: reservation.host,
                 enrollment_generation: Default::default(),
@@ -254,9 +347,9 @@ impl ComputerRepo for FakeRepo {
                 policy: policy(),
             },
         );
-        let phase = state.phase.clone();
+        let (phase, payment) = (state.phase.clone(), state.payment_progress());
         if let Some(setup) = state.setup.as_mut() {
-            setup.advance(&phase, false, false, now);
+            setup.advance(&phase, false, false, payment, now);
         }
         let mut computer = Computer {
             id: reservation.id,
@@ -272,6 +365,7 @@ impl ComputerRepo for FakeRepo {
             created_by: reservation.created_by,
             created_at: reservation.created_at,
             enrolled_at: None,
+            hibernated_at: None,
             setup_completed_at: None,
             default_agent_id: None,
             image: None,
@@ -349,12 +443,18 @@ impl ComputerRepo for FakeRepo {
     ) -> Result<Option<Applied>, FakeError> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         if self.fail_next_apply.swap(false, Ordering::SeqCst) {
-            return Err(FakeError);
+            return Err(FakeError::Storage);
         }
         self.events
             .lock()
             .unwrap()
             .push((computer_id, event.clone()));
+        if matches!(
+            event,
+            Event::MacrodConnected | Event::MacrodConnectedWithoutAgentHandOff
+        ) {
+            self.note_upgrade_reconnect(computer_id, now);
+        }
         let mut computers = self.computers.lock().unwrap();
         let Some(computer) = computers.get_mut(&computer_id) else {
             return Ok(None);
@@ -370,10 +470,30 @@ impl ComputerRepo for FakeRepo {
                 policy: policy(),
             },
         );
-        let (state, effects) = match transitioned {
+        let (mut state, effects) = match transitioned {
             Ok(next) => next,
             Err(rejected) => return Ok(Some(Applied::Rejected(rejected))),
         };
+        // Latch setup milestones like the Postgres applier.
+        let (phase, connected, waiting, payment) = (
+            state.phase.clone(),
+            state.macrod_connected,
+            state.waiting_for_capacity(),
+            state.payment_progress(),
+        );
+        let agent = crate::domain::setup::AgentProgress {
+            reported_online: matches!(event, Event::AgentOnline),
+            delivered: matches!(event, Event::AgentDelivered),
+        };
+        if let Some(setup) = state.setup.as_mut() {
+            setup.advance(&phase, connected, waiting, payment, now);
+            setup.advance_agent(agent, now);
+        }
+        // Like the Postgres applier: nothing changed, timeline included,
+        // nothing written.
+        if state == computer.state && effects.is_empty() {
+            return Ok(Some(Applied::Changed(Box::new(computer.clone()))));
+        }
         computer.state = state;
         self.push_effects(computer, effects, now);
         Ok(Some(Applied::Changed(Box::new(computer.clone()))))
@@ -381,6 +501,10 @@ impl ComputerRepo for FakeRepo {
 
     async fn get(&self, computer_id: ComputerId) -> Result<Option<ComputerRecord>, FakeError> {
         self.calls.fetch_add(1, Ordering::SeqCst);
+        let call = self.gets.fetch_add(1, Ordering::SeqCst) + 1;
+        if self.unavailable_gets.lock().unwrap().contains(&call) {
+            return Err(FakeError::unavailable());
+        }
         Ok(self
             .computers
             .lock()
@@ -522,6 +646,7 @@ impl ComputerRepo for FakeRepo {
     async fn lease_effects(
         &self,
         worker: EffectWorker,
+        scope: HostScope,
         limit: u32,
         now: DateTime<Utc>,
         lease_until: DateTime<Utc>,
@@ -529,9 +654,16 @@ impl ComputerRepo for FakeRepo {
         self.calls.fetch_add(1, Ordering::SeqCst);
         let effects = self.effects.lock().unwrap();
         let mut due = self.effect_run_after.lock().unwrap();
+        let computers = self.computers.lock().unwrap();
+        let in_scope = |computer_id: &ComputerId| {
+            computers
+                .get(computer_id)
+                .is_none_or(|computer| scope.includes(computer.host))
+        };
         let selected: Vec<PendingEffect> = effects
             .iter()
             .filter(|pending| pending.effect.worker() == worker)
+            .filter(|pending| in_scope(&pending.computer_id))
             .filter(|pending| due.get(&pending.id).is_none_or(|at| *at <= now))
             .filter(|pending| {
                 !effects.iter().any(|earlier| {
@@ -602,6 +734,12 @@ impl ComputerRepo for FakeRepo {
         self.complete_effect(id).await
     }
 
+    async fn defer_effect(&self, id: i64, run_after: DateTime<Utc>) -> Result<(), FakeError> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        self.effect_run_after.lock().unwrap().insert(id, run_after);
+        Ok(())
+    }
+
     async fn retry_effect(
         &self,
         id: i64,
@@ -618,14 +756,25 @@ impl ComputerRepo for FakeRepo {
         Ok(())
     }
 
-    async fn due_timers(&self, now: DateTime<Utc>, limit: u32) -> Result<Vec<DueTimer>, FakeError> {
+    async fn due_timers(
+        &self,
+        scope: HostScope,
+        now: DateTime<Utc>,
+        limit: u32,
+    ) -> Result<Vec<DueTimer>, FakeError> {
         self.calls.fetch_add(1, Ordering::SeqCst);
+        let computers = self.computers.lock().unwrap();
         Ok(self
             .timers
             .lock()
             .unwrap()
             .iter()
             .filter(|timer| timer.fire_at <= now)
+            .filter(|timer| {
+                computers
+                    .get(&timer.computer_id)
+                    .is_none_or(|computer| scope.includes(computer.host))
+            })
             .take(limit as usize)
             .cloned()
             .collect())
@@ -664,10 +813,21 @@ impl ComputerRepo for FakeRepo {
 
     async fn register_host(&self, registration: HostRegistration) -> Result<Host, FakeError> {
         self.calls.fetch_add(1, Ordering::SeqCst);
+        let other = self
+            .other_hosts
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|host| host.name == registration.name)
+            .map(|host| host.id);
+        self.registered
+            .lock()
+            .unwrap()
+            .push(registration.name.clone());
         Ok(Host {
-            id: HOST,
-            awake_capacity_units: registration.awake_capacity_units(),
-            sold_capacity_units: registration.sold_capacity_units(),
+            id: other.unwrap_or(HOST),
+            awake_capacity_units: self.awake_units(),
+            sold_capacity_units: self.sold_units,
             name: registration.name,
         })
     }
@@ -676,6 +836,18 @@ impl ComputerRepo for FakeRepo {
         self.calls.fetch_add(1, Ordering::SeqCst);
         self.heartbeats.lock().unwrap().push((host, now));
         Ok(())
+    }
+
+    async fn hosts(&self) -> Result<Vec<HostRecord>, FakeError> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        let mut hosts = vec![HostRecord {
+            id: HOST,
+            name: crate::domain::models::HostName::try_new("runtime-dev-1").unwrap(),
+            connection: None,
+            max_concurrent_starts: self.home_max_concurrent_starts.unwrap_or(1),
+        }];
+        hosts.extend(self.other_hosts.lock().unwrap().iter().cloned());
+        Ok(hosts)
     }
 
     async fn allocation(&self) -> Result<Vec<HostAllocation>, FakeError> {
@@ -695,8 +867,8 @@ impl ComputerRepo for FakeRepo {
         Ok(vec![HostAllocation {
             host: Host {
                 id: HOST,
-                name: "fake".to_owned(),
-                awake_capacity_units: self.sold_units,
+                name: crate::domain::models::HostName::try_new("fake").unwrap(),
+                awake_capacity_units: self.awake_units(),
                 sold_capacity_units: self.sold_units,
             },
             sold_units: held.iter().map(|resources| resources.units()).sum(),
@@ -707,20 +879,6 @@ impl ComputerRepo for FakeRepo {
                 .sum(),
             disk_gib: held.iter().map(|resources| resources.disk_gib.get()).sum(),
         }])
-    }
-
-    async fn sold_out_sizes(
-        &self,
-        catalog: &[crate::domain::size::CatalogEntry],
-        _now: DateTime<Utc>,
-    ) -> Result<Vec<ComputerSize>, FakeError> {
-        self.calls.fetch_add(1, Ordering::SeqCst);
-        let sold = self.live_units();
-        Ok(catalog
-            .iter()
-            .filter(|entry| entry.resources.units() > self.sold_units.saturating_sub(sold))
-            .map(|entry| entry.size)
-            .collect())
     }
 }
 
@@ -741,6 +899,10 @@ pub fn state(phase: crate::domain::lifecycle::Phase) -> crate::domain::lifecycle
         power_on_requested: false,
         capacity_wait: None,
         retried_by_team: false,
+        failure: None,
+        awaiting_agent: false,
+        first_start_failures: 0,
+        refund: None,
     }
 }
 
@@ -751,6 +913,7 @@ pub fn deployment() -> crate::domain::enrollment::Deployment {
         document_storage_url: "http://10.210.0.1:8081".parse().unwrap(),
         app_url: "http://10.210.0.1:3000".parse().unwrap(),
         egress_url: "http://10.210.0.1:41027".parse().unwrap(),
+        telemetry_url: None,
     }
 }
 
@@ -765,6 +928,26 @@ impl crate::domain::enrollment::DeploymentSource for FixedDeployment {
         crate::domain::enrollment::DeploymentUnavailable,
     > {
         Ok(deployment())
+    }
+}
+
+/// Records every setup notice sent; `fail` refuses every send after
+/// recording it.
+#[derive(Default)]
+pub struct FakeSetupNotices {
+    pub sent: Mutex<Vec<crate::domain::ports::SetupNotice>>,
+    pub fail: AtomicBool,
+}
+
+impl crate::domain::ports::SetupNotices for FakeSetupNotices {
+    type Err = FakeError;
+
+    async fn send(&self, notice: crate::domain::ports::SetupNotice) -> Result<(), FakeError> {
+        self.sent.lock().unwrap().push(notice);
+        if self.fail.load(Ordering::SeqCst) {
+            return Err(FakeError::Storage);
+        }
+        Ok(())
     }
 }
 
@@ -788,5 +971,25 @@ pub fn scripted_process<Err: Send + 'static>(
         stdin: Box::pin(stdin),
         stdout: Box::pin(stdout),
         exit: Box::pin(async move { Ok(program.await.unwrap()) }),
+    }
+}
+
+/// A fixture enrollment for `computer_id`, carrying an agent when `agent`.
+pub fn enrollment(computer_id: ComputerId, agent: bool) -> crate::domain::enrollment::Enrollment {
+    crate::domain::enrollment::Enrollment {
+        computer_id,
+        generation: crate::domain::enrollment::EnrollmentGeneration::new(1),
+        pairing_id: crate::domain::ids::PairingId::new_from_uuid(Uuid::from_u128(1)),
+        device_secret: crate::domain::enrollment::DeviceSecret::new(
+            "fixture-pairing-value".to_owned(),
+        ),
+        name: crate::domain::models::ComputerName::try_new("Fixture computer").unwrap(),
+        deployment: deployment(),
+        traceparent: None,
+        role: if agent {
+            crate::domain::enrollment::ComputerRole::Agent
+        } else {
+            crate::domain::enrollment::ComputerRole::Person
+        },
     }
 }

@@ -4,20 +4,35 @@
 pub(crate) mod test;
 
 mod association;
+mod company_contacts;
+mod company_domains;
+mod contact_filing;
 mod contact_listing;
+#[cfg(feature = "merge")]
+pub(crate) mod contact_merge;
 mod contact_update;
+mod email_policy;
 mod email_privacy;
+#[cfg(feature = "merge")]
+pub(crate) mod merge;
+#[cfg(feature = "merge")]
+pub(crate) use email_policy::merge_rules::MemberRules;
+mod previews;
 
 use crate::domain::{
     companies_repo::{CompaniesRepository, CrmCompanyListSort, CrmCompanySoupCursor},
     model::{
-        CrmAddressStatus, CrmBlockedDomain, CrmCompany, CrmCompanyForSoup, CrmCompanyWithContacts,
-        CrmContact, CrmDomain, CrmDomainStatus, CrmError, CrmPermissionRole, CrmScopePrecheck,
-        CrmTeamSettings, CrmTeamSettingsPatch, DepopulateContactOutcome, DomainMetadata,
+        CrmAddressStatus, CrmBlockedDomain, CrmCompany, CrmCompanyContactsPage,
+        CrmCompanyContactsQuery, CrmCompanyForSoup, CrmCompanySummary, CrmCompanyWithContacts,
+        CrmContact, CrmContactDetail, CrmDomain, CrmDomainStatus, CrmError, CrmPermissionRole,
+        CrmScopePrecheck, CrmTeamSettings, CrmTeamSettingsPatch, DepopulateContactOutcome,
+        DomainMetadata,
     },
     stages::TeamSettingsStore,
 };
 use chrono::{DateTime, Utc};
+use company_contacts::VisibleCompany;
+use contact_filing::ManualContactCompany;
 use sqlx::PgPool;
 use std::collections::BTreeMap;
 use uuid::Uuid;
@@ -55,8 +70,13 @@ struct DepopulateTarget {
 pub struct CompaniesRepositoryImpl {
     /// The underlying sqlx::PgPool connected to macrodb.
     pool: PgPool,
+    /// Where the activity edges are read: `pool` unless
+    /// [`Self::with_activity_edges_replica`] names a replica.
+    activity_edges_pool: PgPool,
     #[cfg(test)]
     after_depopulate_source: Option<std::sync::Arc<test::ContactWriteGate>>,
+    #[cfg(test)]
+    before_unreferenced_teardown: Option<std::sync::Arc<test::ContactWriteGate>>,
     #[cfg(test)]
     after_personal_company: Option<std::sync::Arc<test::ContactWriteGate>>,
     #[cfg(test)]
@@ -67,14 +87,29 @@ impl CompaniesRepositoryImpl {
     /// Creates a new instance of CompaniesRepositoryImpl
     pub fn new(pool: PgPool) -> Self {
         Self {
+            activity_edges_pool: pool.clone(),
             pool,
             #[cfg(test)]
             after_depopulate_source: None,
+            #[cfg(test)]
+            before_unreferenced_teardown: None,
             #[cfg(test)]
             after_personal_company: None,
             #[cfg(test)]
             after_eligible_scan: None,
         }
+    }
+
+    /// Read the activity edges (`activity_property_edges`, the Sales views'
+    /// per-record probes) from `replica`, after checking the viewer's current
+    /// permitted teams on the primary. Record data follows the replica's lag:
+    /// a record hidden a moment ago can still match, and a record just added
+    /// may not yet. Removed memberships and CRM access revocation take effect
+    /// on the next request. Every item still passes its own source's access
+    /// check. Every other read and write stays on the primary.
+    pub fn with_activity_edges_replica(mut self, replica: readonly_pool::ReadOnlyPool) -> Self {
+        self.activity_edges_pool = replica.0;
+        self
     }
 
     /// The transaction behind `populate_contact`, after its no-op precheck.
@@ -85,6 +120,7 @@ impl CompaniesRepositoryImpl {
         normalized_domain: &str,
         normalized_email: &str,
         name: Option<&str>,
+        authority: Option<crate::domain::email_policy_work::EmailHistoryAuthority>,
     ) -> Result<(), CrmError> {
         let normalized_domain = normalized_domain.to_owned();
         let normalized_email = normalized_email.to_owned();
@@ -105,16 +141,18 @@ impl CompaniesRepositoryImpl {
         // queued job's participants, dates, direction, or former consent.
         // The mailbox scan is the slow step, so it runs before the domain
         // lock: populations of other addresses on the domain don't wait on it.
-        let Some(interaction) =
-            Self::eligible_interactions(&mut tx, *team_id, *link_id, &normalized_email).await?
+        let Some(interaction) = self
+            .eligible_interactions_with_authority(
+                &mut tx,
+                *team_id,
+                *link_id,
+                &normalized_email,
+                authority,
+            )
+            .await?
         else {
             return Ok(());
         };
-        #[cfg(test)]
-        if let Some(gate) = &self.after_eligible_scan {
-            gate.entered.notify_one();
-            gate.resume.notified().await;
-        }
 
         // Serialize on (team, lower(domain)): the unique constraint on
         // crm_domains catches the race only after an orphan crm_companies
@@ -127,13 +165,11 @@ impl CompaniesRepositoryImpl {
         // Only currently eligible mailbox history may update CRM records.
         let existing = Self::find_company_by_domain(&mut tx, team_id, &normalized_domain).await?;
 
-        // The upsert below finds a contact by its company and primary address.
-        // A contact that holds this address as a further one is not found that
-        // way, so look for it first: mail from any of a contact's addresses
-        // refreshes that contact instead of filing a second one. An address
-        // repeats only across manually created duplicates, hence the cap.
+        // The company upsert matches a primary address under that company.
+        // Look up address holders so we can preserve a manual unfiled contact
+        // or a contact that holds the address as a further one.
         let holders = sqlx::query!(
-            r#"SELECT ct.id, ct.company_id,
+            r#"SELECT ct.id, ct.company_id, ct.manually_created,
                       (LOWER(BTRIM(ct.email)) = ce.email) IS TRUE AS "is_primary!"
                FROM crm_contact_emails ce
                JOIN crm_contacts ct ON ct.id = ce.contact_id
@@ -233,6 +269,33 @@ impl CompaniesRepositoryImpl {
             }
         };
 
+        // Company population has already run. Keep a sole manual holder's
+        // identity and company choice when its primary address matches.
+        if let [holder] = holders.as_slice()
+            && holder.manually_created
+            && holder.company_id.is_none()
+            && holder.is_primary
+        {
+            if self
+                .refresh_existing_contact(
+                    &mut tx,
+                    team_id,
+                    holder.id,
+                    None,
+                    &normalized_email,
+                    name,
+                    &interaction,
+                )
+                .await?
+            {
+                Self::record_contact_source(&mut tx, holder.id, link_id).await?;
+            }
+            return tx
+                .commit()
+                .await
+                .map_err(|e| CrmError::StorageLayerError(e.into()));
+        }
+
         // First non-NULL name wins (COALESCE preserves existing).
         // `last_interaction` always GREATEST; `first_interaction`
         // LEAST-merges only on is_sent=true (mirrors company rule).
@@ -318,6 +381,7 @@ impl CompaniesRepositoryImpl {
             gate.resume.notified().await;
         }
 
+        // Keep the address check on this contact's composite key in generic plans.
         let refreshed = sqlx::query_scalar!(
             r#"UPDATE crm_contacts SET name = COALESCE(name, $3),
                 first_interaction = CASE WHEN $6 THEN LEAST(first_interaction, $4) ELSE first_interaction END,
@@ -326,6 +390,7 @@ impl CompaniesRepositoryImpl {
                  AND EXISTS (
                      SELECT 1 FROM crm_contact_emails ce
                      WHERE ce.contact_id = crm_contacts.id AND ce.email = $7
+                     OFFSET 0
                  )
                RETURNING id"#,
             contact_id,
@@ -371,6 +436,7 @@ impl CompaniesRepositoryImpl {
         normalized_domain: &str,
         normalized_email: &str,
         name: Option<&str>,
+        authority: Option<crate::domain::email_policy_work::EmailHistoryAuthority>,
     ) -> Result<(), CrmError> {
         let mut tx = self.begin_population().await?;
 
@@ -382,16 +448,10 @@ impl CompaniesRepositoryImpl {
         if !Self::team_exists(&mut tx, team_id).await? {
             return Ok(());
         }
-        let Some(interaction) =
-            Self::eligible_interactions(&mut tx, *team_id, *link_id, normalized_email).await?
-        else {
-            return Ok(());
-        };
-        Self::lock_team_domain(&mut tx, team_id, normalized_domain).await?;
-        let first_at = interaction.first_at;
-        let last_at = interaction.last_at;
-        let is_sent = interaction.is_sent;
 
+        // Refuse before the scan: personal emails stay out by default, and
+        // the shared privacy lock held above keeps this setting and the team's
+        // blocked domains from changing until commit.
         let admitted = sqlx::query_scalar!(
             r#"
                 SELECT COALESCE(
@@ -415,6 +475,24 @@ impl CompaniesRepositoryImpl {
                 .map_err(|e| CrmError::StorageLayerError(e.into()))?;
             return Ok(());
         }
+
+        let Some(interaction) = self
+            .eligible_interactions_with_authority(
+                &mut tx,
+                *team_id,
+                *link_id,
+                normalized_email,
+                authority,
+            )
+            .await?
+        else {
+            return Ok(());
+        };
+
+        Self::lock_team_domain(&mut tx, team_id, normalized_domain).await?;
+        let first_at = interaction.first_at;
+        let last_at = interaction.last_at;
+        let is_sent = interaction.is_sent;
 
         // A personal email identifies a contact independently of its manually
         // selected company, whichever of the contact's addresses it is. Count
@@ -501,7 +579,7 @@ impl CompaniesRepositoryImpl {
     /// serializes populate / depopulate / manual create for one domain.
     /// `normalized_domain` must already be lowercased.
     async fn lock_team_domain(
-        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        conn: &mut sqlx::PgConnection,
         team_id: &uuid::Uuid,
         normalized_domain: &str,
     ) -> Result<(), CrmError> {
@@ -509,7 +587,7 @@ impl CompaniesRepositoryImpl {
             r#"SELECT pg_advisory_xact_lock(hashtextextended($1, 0))"#,
             format!("{team_id}:{normalized_domain}"),
         )
-        .execute(&mut **tx)
+        .execute(conn)
         .await
         .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         Ok(())
@@ -598,6 +676,15 @@ impl CompaniesRepositoryImpl {
                   -- A further address is one somebody attached to this
                   -- contact, whatever company its domain belongs to.
                   OR LOWER(BTRIM(ct.email)) IS DISTINCT FROM ce.email
+                  -- The team's only holder of the address, whatever domains
+                  -- its company holds now: a domain removed from the company
+                  -- leaves its contacts there, and teardown must reach them.
+                  OR NOT EXISTS (
+                      SELECT 1 FROM crm_contact_emails other_email
+                      JOIN crm_contacts other ON other.id = other_email.contact_id
+                      WHERE other_email.email = $2 AND other.team_id = $1
+                        AND other.id <> ct.id
+                  )
               )
               AND (NOT $4 OR (SELECT COUNT(*) FROM crm_contact_emails other_email
                    JOIN crm_contacts other ON other.id = other_email.contact_id
@@ -758,6 +845,9 @@ impl CompaniesRepositoryImpl {
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         Self::lock_email_privacy(&mut tx, *team_id, true).await?;
+        if blocked {
+            Self::guard_team_domain_exclusion(&mut tx, *team_id, domain).await?;
+        }
         Self::lock_team_domain(&mut tx, team_id, domain).await?;
 
         if blocked {
@@ -792,17 +882,10 @@ impl CompaniesRepositoryImpl {
         }
 
         if !blocked {
-            sqlx::query!(
-                r#"INSERT INTO crm_email_backfill_outbox (team_id, user_id, traceparent)
-                   SELECT team_id, user_id, $2 FROM crm_email_consent WHERE team_id = $1 AND enabled
-                   ON CONFLICT (team_id, user_id) DO UPDATE SET requested_at = now(), traceparent = EXCLUDED.traceparent"#,
-                team_id,
-                Self::current_traceparent()
-            )
-            .execute(&mut *tx)
-            .await
-            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+            Self::schedule_contribution_history(&mut tx, *team_id, None).await?;
         }
+
+        Self::invalidate_email_previews(&mut tx, *team_id).await?;
 
         tx.commit()
             .await
@@ -1037,6 +1120,107 @@ impl CompaniesRepositoryImpl {
 
         Ok((winner, false))
     }
+
+    /// Inserts a `manually_created` contact for the team. With
+    /// `file_by_domain`, the contact goes under the company for its email
+    /// domain when [`Self::company_for_manual_contact`] names one.
+    async fn insert_manual_contact(
+        &self,
+        team_id: &uuid::Uuid,
+        email: Option<&str>,
+        name: &str,
+        now: DateTime<Utc>,
+        file_by_domain: bool,
+    ) -> Result<CrmContact, CrmError> {
+        let normalized_email = email.map(str::to_ascii_lowercase);
+        let domain = normalized_email
+            .as_deref()
+            .and_then(|email| email.split_once('@'))
+            .map(|(_, domain)| domain);
+
+        let mut tx = self
+            .pool
+            .begin()
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+
+        // Serialize manual identity creation with other writes for this domain.
+        // Contribution exclusions never change record visibility.
+        if let Some(domain) = domain {
+            Self::lock_team_domain(&mut tx, team_id, domain).await?;
+        }
+
+        if !Self::team_exists(&mut tx, team_id).await? {
+            return Err(CrmError::CrmDisabledForTeam);
+        }
+
+        let company_id = match domain.filter(|_| file_by_domain) {
+            Some(domain) => {
+                match Self::company_for_manual_contact(&mut tx, team_id, domain, now).await? {
+                    ManualContactCompany::Company { id, .. } => Some(id),
+                    ManualContactCompany::BlockedDomain | ManualContactCompany::Hidden => None,
+                }
+            }
+            None => None,
+        };
+
+        // Each unique index covers one side only: a contact filed under the
+        // company must not repeat the team's contact without a company.
+        let inserted = match company_id {
+            Some(company_id) => sqlx::query_scalar!(
+                r#"
+                INSERT INTO crm_contacts
+                    (team_id, company_id, email, name, first_interaction, last_interaction, manually_created)
+                SELECT $1, $2, $3, $4, $5, $5, TRUE
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM crm_contacts
+                    WHERE team_id = $1 AND LOWER(email) = $3 AND company_id IS NULL
+                )
+                ON CONFLICT (company_id, email) DO NOTHING
+                RETURNING id
+                "#,
+                team_id,
+                company_id,
+                normalized_email,
+                name,
+                now,
+            )
+            .fetch_optional(&mut *tx)
+            .await,
+            None => sqlx::query_scalar!(
+                r#"
+                INSERT INTO crm_contacts
+                    (team_id, company_id, email, name, first_interaction, last_interaction, manually_created)
+                VALUES ($1, NULL, $2, $3, $4, $4, TRUE)
+                ON CONFLICT (team_id, LOWER(email)) WHERE company_id IS NULL DO NOTHING
+                RETURNING id
+                "#,
+                team_id,
+                normalized_email,
+                name,
+                now,
+            )
+            .fetch_optional(&mut *tx)
+            .await,
+        }
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+
+        let Some(contact_id) = inserted else {
+            return Err(CrmError::ContactAlreadyExistsForCompany);
+        };
+
+        // Read back through the shared query: the address rows are written
+        // by a trigger, after the insert's own RETURNING is computed.
+        let contact = Self::read_contact(&mut *tx, team_id, &contact_id, true)
+            .await?
+            .ok_or(CrmError::ContactNotFoundForTeam)?;
+
+        tx.commit()
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+
+        Ok(contact)
+    }
 }
 
 impl CompaniesRepository for CompaniesRepositoryImpl {
@@ -1064,6 +1248,31 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         scope: crate::domain::contact_listing::CrmContactListScope<'_>,
     ) -> Result<crate::domain::association::CrmRecordAssociation, CrmError> {
         self.query_activity(scope).await
+    }
+
+    async fn preview_companies(
+        &self,
+        viewer_id: &str,
+        company_ids: &[uuid::Uuid],
+    ) -> Result<Vec<crate::domain::previews::CrmCompanyPreview>, CrmError> {
+        self.query_company_previews(viewer_id, company_ids).await
+    }
+
+    async fn preview_contacts(
+        &self,
+        viewer_id: &str,
+        contact_ids: &[uuid::Uuid],
+    ) -> Result<Vec<crate::domain::previews::CrmContactPreview>, CrmError> {
+        self.query_contact_previews(viewer_id, contact_ids).await
+    }
+
+    async fn activity_property_edges(
+        &self,
+        scope: crate::domain::contact_listing::CrmContactListScope<'_>,
+        entity_types: &[models_properties::EntityType],
+    ) -> Result<Vec<crate::domain::association::CrmActivityEdge>, CrmError> {
+        self.query_activity_property_edges(scope, entity_types)
+            .await
     }
 
     #[tracing::instrument(skip_all, fields(%team_id, %link_id, skipped = tracing::field::Empty), err)]
@@ -1105,6 +1314,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             &normalized_domain,
             &normalized_email,
             name,
+            None,
         )
         .await
         .map_err(lock_timeout_as_contended)
@@ -1132,6 +1342,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             &domain.to_ascii_lowercase(),
             &email.to_ascii_lowercase(),
             name,
+            None,
         )
         .await
         .map_err(lock_timeout_as_contended)
@@ -1145,55 +1356,22 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         name: &str,
         now: DateTime<Utc>,
     ) -> Result<CrmContact, CrmError> {
-        let normalized_email = email.map(str::to_ascii_lowercase);
-
-        let mut tx = self
-            .pool
-            .begin()
+        self.insert_manual_contact(team_id, email, name, now, false)
             .await
-            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+    }
 
-        // Serialize manual identity creation with other writes for this domain.
-        // Contribution exclusions never change record visibility.
-        if let Some((_, domain)) = normalized_email.as_deref().and_then(|e| e.split_once('@')) {
-            Self::lock_team_domain(&mut tx, team_id, domain).await?;
-        }
-
-        if !Self::team_exists(&mut tx, team_id).await? {
-            return Err(CrmError::CrmDisabledForTeam);
-        }
-
-        let row = sqlx::query!(
-            r#"
-            INSERT INTO crm_contacts
-                (team_id, company_id, email, name, first_interaction, last_interaction, manually_created)
-            VALUES ($1, NULL, $2, $3, $4, $4, TRUE)
-            ON CONFLICT (team_id, LOWER(email)) WHERE company_id IS NULL DO NOTHING
-            RETURNING id
-            "#,
-            team_id,
-            normalized_email,
-            name,
-            now,
-        )
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-
-        let Some(row) = row else {
-            return Err(CrmError::ContactAlreadyExistsForCompany);
-        };
-
-        // Read back through the shared query: the address rows are written
-        // by a trigger, after the insert's own RETURNING is computed.
-        let contact = Self::read_contact(&mut *tx, team_id, &row.id, true)
-            .await?
-            .ok_or(CrmError::ContactNotFoundForTeam)?;
-
-        tx.commit()
-            .await
-            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-
+    #[tracing::instrument(skip_all, fields(%team_id, filed = tracing::field::Empty), err)]
+    async fn create_contact_for_email_domain(
+        &self,
+        team_id: &uuid::Uuid,
+        email: &str,
+        name: &str,
+        now: DateTime<Utc>,
+    ) -> Result<CrmContact, CrmError> {
+        let contact = self
+            .insert_manual_contact(team_id, Some(email), name, now, true)
+            .await?;
+        tracing::Span::current().record("filed", contact.company_id.is_some());
         Ok(contact)
     }
 
@@ -1287,7 +1465,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
 
         // Hydrate through the shared read path so domains + directory
         // metadata resolve identically to the GET endpoint.
-        self.get_company_for_team(team_id, &company_id, true)
+        self.get_company_for_team(team_id, &company_id, true, true)
             .await?
             .ok_or_else(|| {
                 CrmError::StorageLayerError(anyhow::anyhow!(
@@ -1542,6 +1720,9 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         .await
         .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         outcome.contact_deleted = contact_result.rows_affected() > 0;
+        if outcome.contact_deleted {
+            Self::record_contact_matching_change(&mut tx, *team_id, row.contact_id).await?;
+        }
 
         // 3. Company-less contacts have nothing more to tear down. Keep
         //    killswitched companies — dropping would erase the
@@ -1584,6 +1765,9 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 .await
                 .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         outcome.company_deleted = company_result.rows_affected() > 0;
+        if outcome.company_deleted {
+            Self::record_company_matching_change(&mut tx, *team_id, company_id).await?;
+        }
 
         tx.commit()
             .await
@@ -1697,8 +1881,17 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         // 2. Drop every contact in this team that no longer has any
         //    source. Manually created or edited contacts are user data
         //    and survive teardown even after their last source is removed.
-        sqlx::query!(
-            r#"
+        let mut unreferenced_deleted = false;
+        if Self::has_contact_rule_references(&mut tx, *team_id).await? {
+            Self::delete_referenced_orphan_contacts(&mut tx, *team_id).await?;
+        } else {
+            #[cfg(test)]
+            if let Some(gate) = &self.before_unreferenced_teardown {
+                gate.entered.notify_one();
+                gate.resume.notified().await;
+            }
+            unreferenced_deleted |= sqlx::query!(
+                r#"
             DELETE FROM crm_contacts ct
             WHERE ct.team_id = $1
               AND ct.manually_created = FALSE
@@ -1706,18 +1899,24 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                   SELECT 1 FROM crm_contact_sources WHERE contact_id = ct.id
               )
             "#,
-            team_id,
-        )
-        .execute(&mut *tx)
-        .await
-        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+                team_id,
+            )
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?
+            .rows_affected()
+                > 0;
+        }
 
         // 3. Drop orphan non-killswitched companies. Manually created
         //    companies survive even when empty — they're user data,
         //    not derived from the departing link. crm_domains cascades
         //    via FK.
-        sqlx::query!(
-            r#"
+        if Self::has_company_rule_references(&mut tx, *team_id).await? {
+            Self::delete_referenced_orphan_companies(&mut tx, *team_id).await?;
+        } else {
+            unreferenced_deleted |= sqlx::query!(
+                r#"
             DELETE FROM crm_companies co
             WHERE co.team_id = $1
               AND co.email_sync = TRUE
@@ -1726,11 +1925,18 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                   SELECT 1 FROM crm_contacts WHERE company_id = co.id
               )
             "#,
-            team_id,
-        )
-        .execute(&mut *tx)
-        .await
-        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+                team_id,
+            )
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?
+            .rows_affected()
+                > 0;
+        }
+
+        if unreferenced_deleted {
+            Self::reconcile_new_teardown_references(&mut tx, *team_id).await?;
+        }
 
         tx.commit()
             .await
@@ -1972,6 +2178,10 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
 
         Self::lock_email_privacy(&mut tx, *team_id, true).await?;
 
+        if !email_sync {
+            Self::guard_company_domain_exclusion(&mut tx, *team_id, *company_id).await?;
+        }
+
         if email_sync {
             // A hidden company must be unhidden before removing its block.
             // FOR UPDATE blocks a concurrent hide flipping `hidden`
@@ -2026,17 +2236,10 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                    AND EXISTS (SELECT 1 FROM crm_domains d WHERE d.company_id = $2 AND lower(d.domain) = b.domain)"#,
                 team_id, company_id
             ).execute(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
-            sqlx::query!(
-                r#"INSERT INTO crm_email_backfill_outbox (team_id, user_id, traceparent)
-                   SELECT team_id, user_id, $2 FROM crm_email_consent WHERE team_id = $1 AND enabled
-                   ON CONFLICT (team_id, user_id) DO UPDATE SET requested_at = now(), traceparent = EXCLUDED.traceparent"#,
-                team_id,
-                Self::current_traceparent()
-            )
-            .execute(&mut *tx)
-            .await
-            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+            Self::schedule_contribution_history(&mut tx, *team_id, None).await?;
         }
+
+        Self::invalidate_email_previews(&mut tx, *team_id).await?;
 
         tx.commit()
             .await
@@ -2059,6 +2262,9 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
 
         Self::lock_email_privacy(&mut tx, *team_id, true).await?;
+        if hidden {
+            Self::guard_company_domain_exclusion(&mut tx, *team_id, *company_id).await?;
+        }
         // Domain locks block in-flight populates past their eligibility
         // check on both branches (a populate racing with un-hide must
         // not see a half-applied cascade either).
@@ -2070,10 +2276,16 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             // callers as NotFound.
             let updated = sqlx::query_scalar!(
                 r#"
-                UPDATE crm_companies
+                WITH previous AS MATERIALIZED (
+                    SELECT id, hidden FROM (
+                        SELECT id, team_id, hidden FROM crm_companies
+                        WHERE id = $1 OFFSET 0 FOR UPDATE
+                    ) scoped WHERE team_id = $2
+                )
+                UPDATE crm_companies co
                 SET hidden = TRUE, email_sync = FALSE
-                WHERE id = $1 AND team_id = $2
-                RETURNING id
+                FROM previous WHERE co.id = previous.id
+                RETURNING previous.hidden IS DISTINCT FROM TRUE AS "matching_changed!"
                 "#,
                 company_id,
                 team_id,
@@ -2082,9 +2294,18 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
 
-            if updated.is_none() {
-                return Err(CrmError::CompanyNotFoundForTeam);
+            let changed = updated.ok_or(CrmError::CompanyNotFoundForTeam)?;
+            if changed {
+                Self::record_company_matching_change(&mut tx, *team_id, *company_id).await?;
             }
+            Self::record_company_contacts_matching_change(
+                &mut tx,
+                *team_id,
+                *company_id,
+                changed,
+                hidden,
+            )
+            .await?;
 
             // Soft-hide every contact under this company so un-hide can
             // restore them verbatim. Sources are preserved too — they
@@ -2105,10 +2326,16 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             // Un-hide leaves email_sync alone; re-enable is separate.
             let updated = sqlx::query_scalar!(
                 r#"
-                UPDATE crm_companies
+                WITH previous AS MATERIALIZED (
+                    SELECT id, hidden FROM (
+                        SELECT id, team_id, hidden FROM crm_companies
+                        WHERE id = $1 OFFSET 0 FOR UPDATE
+                    ) scoped WHERE team_id = $2
+                )
+                UPDATE crm_companies co
                 SET hidden = FALSE
-                WHERE id = $1 AND team_id = $2
-                RETURNING id
+                FROM previous WHERE co.id = previous.id
+                RETURNING previous.hidden IS DISTINCT FROM FALSE AS "matching_changed!"
                 "#,
                 company_id,
                 team_id,
@@ -2117,9 +2344,18 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
 
-            if updated.is_none() {
-                return Err(CrmError::CompanyNotFoundForTeam);
+            let changed = updated.ok_or(CrmError::CompanyNotFoundForTeam)?;
+            if changed {
+                Self::record_company_matching_change(&mut tx, *team_id, *company_id).await?;
             }
+            Self::record_company_contacts_matching_change(
+                &mut tx,
+                *team_id,
+                *company_id,
+                changed,
+                hidden,
+            )
+            .await?;
 
             // Cascade: every contact under the now-visible company
             // becomes visible. Wipes individual hides — see the hide
@@ -2183,27 +2419,41 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         contact_id: &uuid::Uuid,
         hidden: bool,
     ) -> Result<(), CrmError> {
-        // Scope via the contact's team; cross-team = NotFound.
+        let mut tx = self
+            .pool
+            .begin()
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        Self::lock_email_privacy(&mut tx, *team_id, true).await?;
+        // Scope via the contact's team; cross-team = NotFound. Fence the ID
+        // before the team predicate so stale statistics cannot scan the team
+        // while reading the old visibility value.
         let updated = sqlx::query_scalar!(
             r#"
-            UPDATE crm_contacts ct
-            SET hidden = $3
-            WHERE ct.id = $1
-              AND ct.team_id = $2
-            RETURNING ct.id
+            WITH previous AS MATERIALIZED (
+                SELECT id, hidden FROM (
+                    SELECT id, team_id, hidden FROM crm_contacts
+                    WHERE id = $1 OFFSET 0 FOR UPDATE
+                ) scoped WHERE team_id = $2
+            )
+            UPDATE crm_contacts ct SET hidden = $3
+            FROM previous WHERE ct.id = previous.id
+            RETURNING previous.hidden IS DISTINCT FROM $3 AS "matching_changed!"
             "#,
             contact_id,
             team_id,
             hidden,
         )
-        .fetch_optional(&self.pool)
+        .fetch_optional(&mut *tx)
         .await
         .map_err(|e| CrmError::StorageLayerError(e.into()))?;
 
-        if updated.is_none() {
-            return Err(CrmError::ContactNotFoundForTeam);
+        if updated.ok_or(CrmError::ContactNotFoundForTeam)? {
+            Self::record_contact_matching_change(&mut tx, *team_id, *contact_id).await?;
         }
-
+        tx.commit()
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         Ok(())
     }
 
@@ -2256,6 +2506,30 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
     ) -> Result<CrmContact, CrmError> {
         self.update_contact_details(team_id, contact_id, update, include_hidden)
             .await
+    }
+
+    async fn update_company_domains(
+        &self,
+        team_id: &uuid::Uuid,
+        company_id: &uuid::Uuid,
+        update: &crate::domain::company_domains::CompanyDomainUpdate,
+        editor: crate::domain::company_domains::CompanyDomainEditor,
+    ) -> Result<CrmCompanyWithContacts, CrmError> {
+        self.update_company_domain_rows(team_id, company_id, update, editor)
+            .await
+    }
+
+    #[tracing::instrument(name = "crm.current_member_access", skip_all, err)]
+    async fn current_member_access(&self, user_id: &str) -> Result<Option<(Uuid, bool)>, CrmError> {
+        sqlx::query!(
+            r#"SELECT team_id, (crm_access OR team_role <> 'member') AS "allowed!"
+               FROM team_user WHERE user_id = $1"#,
+            user_id,
+        )
+        .fetch_optional(&self.pool)
+        .await
+        .map(|row| row.map(|row| (row.team_id, row.allowed)))
+        .map_err(|error| CrmError::StorageLayerError(error.into()))
     }
 
     #[tracing::instrument(skip_all, err)]
@@ -2373,7 +2647,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         })
     }
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, user_id), err)]
     #[allow(clippy::too_many_arguments)]
     async fn list_companies_for_soup(
         &self,
@@ -2468,83 +2742,39 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         // member-role default) also treats hidden companies as not
         // found; `include_hidden = true` (admin/owner) makes hidden
         // companies reachable so admins can manage their contacts.
-        let visible = sqlx::query_scalar!(
-            r#"
-            SELECT EXISTS (
-                SELECT 1 FROM crm_companies
-                WHERE id = $1
-                  AND team_id = $2
-                  AND ($3 OR hidden = FALSE)
-            ) AS "exists!"
-            "#,
-            company_id,
-            team_id,
-            include_hidden,
-        )
-        .fetch_one(&self.pool)
-        .await
-        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-
-        if !visible {
+        let Some(company) = self
+            .visible_company(team_id, company_id, include_hidden)
+            .await?
+        else {
             return Err(CrmError::CompanyNotFoundForTeam);
-        }
+        };
 
-        let rows = sqlx::query!(
-            r#"
-            SELECT
-                id,
-                company_id,
-                email,
-                name,
-                hidden,
-                first_interaction,
-                last_interaction,
-                created_at,
-                updated_at,
-                ARRAY(
-                    SELECT ce.email FROM crm_contact_emails ce
-                    WHERE ce.contact_id = ct.id
-                    ORDER BY ce.email <> LOWER(BTRIM(ct.email)), ce.created_at, ce.email
-                ) AS "emails!",
-                ARRAY(
-                    SELECT ce.email FROM crm_contact_emails ce
-                    WHERE ce.contact_id = ct.id
-                      AND EXISTS (
-                          SELECT 1 FROM crm_domains d
-                          WHERE d.team_id = ct.team_id
-                            AND LOWER(d.domain) = split_part(ce.email, '@', 2)
-                            AND d.company_id = ct.company_id
-                      )
-                    ORDER BY ce.created_at, ce.email
-                ) AS "company_domain_emails!"
-            FROM crm_contacts ct
-            WHERE company_id = $1
-              AND ($2 OR hidden = FALSE)
-            ORDER BY LOWER(COALESCE(name, email)) ASC, id DESC
-            "#,
-            company_id,
-            include_hidden,
-        )
-        .fetch_all(&self.pool)
-        .await
-        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        self.read_company_contacts(&company).await
+    }
 
-        Ok(rows
-            .into_iter()
-            .map(|row| CrmContact {
-                id: row.id,
-                company_id: row.company_id,
-                email: row.email,
-                name: row.name,
-                hidden: row.hidden,
-                first_interaction: row.first_interaction,
-                last_interaction: row.last_interaction,
-                created_at: row.created_at,
-                updated_at: row.updated_at,
-                emails: row.emails,
-                company_domain_emails: row.company_domain_emails,
-            })
-            .collect())
+    #[tracing::instrument(
+        skip(self, query),
+        fields(
+            archived = query.archived,
+            searched = !query.search.is_empty(),
+            continued = query.cursor.is_some(),
+            limit = query.limit,
+            contacts = tracing::field::Empty,
+        ),
+        err
+    )]
+    async fn list_company_contacts_page(
+        &self,
+        team_id: &uuid::Uuid,
+        company_id: &uuid::Uuid,
+        include_hidden: bool,
+        query: &CrmCompanyContactsQuery,
+    ) -> Result<CrmCompanyContactsPage, CrmError> {
+        let page = self
+            .query_company_contacts_page(team_id, company_id, include_hidden, query)
+            .await?;
+        tracing::Span::current().record("contacts", page.contacts.len());
+        Ok(page)
     }
 
     #[tracing::instrument(skip(self), err)]
@@ -2561,6 +2791,103 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         // admin/owner (`include_hidden = true`) every owned contact is
         // reachable so the admin can see and unhide it.
         Self::read_contact(&self.pool, team_id, contact_id, include_hidden).await
+    }
+
+    #[tracing::instrument(skip(self), err)]
+    async fn get_contact_detail_for_team(
+        &self,
+        team_id: &uuid::Uuid,
+        contact_id: &uuid::Uuid,
+        include_hidden: bool,
+    ) -> Result<Option<CrmContactDetail>, CrmError> {
+        // `read_contact` with its company's summary in the same statement.
+        // Visibility is `read_contact`'s: a member never reaches a contact
+        // under a hidden company, so a summary is hidden only for admins.
+        // The name resolves as `get_company_for_team` resolves it: the
+        // team's override, else the directory name of the oldest domain,
+        // which is also the domain shown when the company has no name.
+        let Some(row) = sqlx::query!(
+            r#"
+            SELECT
+                ct.id,
+                ct.company_id,
+                ct.email,
+                ct.name,
+                ct.hidden,
+                ct.first_interaction,
+                ct.last_interaction,
+                ct.created_at,
+                ct.updated_at,
+                ARRAY(
+                    SELECT ce.email FROM crm_contact_emails ce
+                    WHERE ce.contact_id = ct.id
+                    ORDER BY ce.email <> LOWER(BTRIM(ct.email)), ce.created_at, ce.email
+                ) AS "emails!",
+                ARRAY(
+                    SELECT ce.email FROM crm_contact_emails ce
+                    WHERE ce.contact_id = ct.id
+                      AND EXISTS (
+                          SELECT 1 FROM crm_domains d
+                          WHERE d.team_id = ct.team_id
+                            AND LOWER(d.domain) = split_part(ce.email, '@', 2)
+                            AND d.company_id = ct.company_id
+                      )
+                    ORDER BY ce.created_at, ce.email
+                ) AS "company_domain_emails!",
+                CASE WHEN co.team_id = ct.team_id THEN co.id END AS "summary_id?",
+                COALESCE(co.custom_name, primary_domain.name) AS "summary_name?",
+                primary_domain.domain AS "summary_domain?",
+                co.hidden AS "summary_hidden?"
+            FROM crm_contacts ct
+            LEFT JOIN crm_companies co ON co.id = ct.company_id
+            LEFT JOIN LATERAL (
+                SELECT d.domain, dd.name
+                FROM (
+                    SELECT d.domain
+                    FROM crm_domains d
+                    WHERE d.company_id = co.id
+                    ORDER BY d.created_at ASC NULLS LAST, d.id
+                    LIMIT 1
+                ) d
+                LEFT JOIN crm_domain_directory dd
+                    ON LOWER(dd.domain) = LOWER(d.domain)
+            ) primary_domain ON TRUE
+            WHERE ct.id = $1
+              AND ct.team_id = $2
+              AND ($3 OR (ct.hidden = FALSE AND co.hidden IS NOT TRUE))
+            "#,
+            contact_id,
+            team_id,
+            include_hidden,
+        )
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?
+        else {
+            return Ok(None);
+        };
+        let company = row.summary_id.map(|id| CrmCompanySummary {
+            id,
+            name: row.summary_name,
+            domain: row.summary_domain,
+            hidden: row.summary_hidden.unwrap_or_default(),
+        });
+        Ok(Some(CrmContactDetail {
+            contact: CrmContact {
+                id: row.id,
+                company_id: row.company_id,
+                email: row.email,
+                name: row.name,
+                hidden: row.hidden,
+                first_interaction: row.first_interaction,
+                last_interaction: row.last_interaction,
+                created_at: row.created_at,
+                updated_at: row.updated_at,
+                emails: row.emails,
+                company_domain_emails: row.company_domain_emails,
+            },
+            company,
+        }))
     }
 
     #[tracing::instrument(skip(self), err)]
@@ -2714,16 +3041,44 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
     }
 
     #[tracing::instrument(skip(self), err)]
+    async fn get_company_by_domain_for_team(
+        &self,
+        team_id: &uuid::Uuid,
+        domain: &str,
+        include_hidden: bool,
+    ) -> Result<Option<CrmCompanyWithContacts>, CrmError> {
+        // `crm_domains_team_id_lower_domain_unique` holds at most one row.
+        let company_id = sqlx::query_scalar!(
+            "SELECT company_id FROM crm_domains WHERE team_id = $1 AND LOWER(domain) = $2",
+            team_id,
+            domain,
+        )
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+
+        match company_id {
+            Some(company_id) => {
+                self.get_company_for_team(team_id, &company_id, include_hidden, false)
+                    .await
+            }
+            None => Ok(None),
+        }
+    }
+
+    #[tracing::instrument(skip(self), err)]
     async fn get_company_for_team(
         &self,
         team_id: &uuid::Uuid,
         company_id: &uuid::Uuid,
         include_hidden: bool,
+        include_contacts: bool,
     ) -> Result<Option<CrmCompanyWithContacts>, CrmError> {
         // Mirrors `list_companies_for_soup`'s domain + directory join shape
         // but scoped to a single id. Domains arrive ordered by their
-        // `created_at` so the first row carries the "primary" domain and
-        // its `crm_domain_directory` row contributes name/description.
+        // `created_at`, then id (as the preview batch orders them), so the
+        // first row carries the "primary" domain and its
+        // `crm_domain_directory` row contributes name/description.
         // First-interaction / last-interaction are aliased into the
         // CrmCompany.created_at / updated_at slots — same convention as
         // the soup listing.
@@ -2748,7 +3103,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             WHERE c.id = $1
               AND c.team_id = $2
               AND ($3 OR c.hidden = FALSE)
-            ORDER BY d.created_at ASC NULLS LAST
+            ORDER BY d.created_at ASC NULLS LAST, d.id
             "#,
             company_id,
             team_id,
@@ -2765,7 +3120,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
 
         // Display name is the team-scoped override when set, otherwise
         // the primary domain's directory name (first row by
-        // `created_at ASC` per the ORDER BY). Description comes from
+        // `created_at ASC, id` per the ORDER BY). Description comes from
         // the directory.
         let name = first.display_name.clone();
         let description = first.dir_description.clone();
@@ -2793,13 +3148,18 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             }
         }
 
-        // Fetch contacts via the existing list method so the hidden
-        // semantics stay in one place. Issued only after the company
-        // resolves so cross-team or hidden 404s short-circuit before
-        // a second round trip.
-        let contacts = self
-            .list_contacts_for_company(team_id, company_id, include_hidden)
-            .await?;
+        // The read above checked the company's team and visibility, so the
+        // contacts need no second check. Issued only after the company
+        // resolves so cross-team or hidden 404s short-circuit before a
+        // second round trip.
+        let contacts = if include_contacts {
+            let Some(visible) = VisibleCompany::from_read(&company, team_id, include_hidden) else {
+                return Ok(None);
+            };
+            self.read_company_contacts(&visible).await?
+        } else {
+            Vec::new()
+        };
 
         Ok(Some(CrmCompanyWithContacts {
             company,
@@ -2922,6 +3282,10 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         .await
         .map_err(|e| CrmError::StorageLayerError(e.into()))?;
 
+        if patch.exclude_personal_emails.is_some() {
+            Self::invalidate_email_previews(&mut tx, *team_id).await?;
+        }
+
         tx.commit()
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
@@ -2950,5 +3314,15 @@ impl TeamSettingsStore for CompaniesRepositoryImpl {
         patch: &CrmTeamSettingsPatch,
     ) -> Result<CrmTeamSettings, CrmError> {
         self.update_team_settings(team_id, patch).await
+    }
+}
+
+impl crate::domain::auth::CrmMemberAccess for CompaniesRepositoryImpl {
+    async fn member_has_crm_access(
+        &self,
+        team_id: Uuid,
+        user_id: &str,
+    ) -> Result<bool, crate::domain::model::CrmError> {
+        super::member_access::member_has_crm_access(&self.pool, team_id, user_id).await
     }
 }

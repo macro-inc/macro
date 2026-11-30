@@ -63,7 +63,7 @@ consumer talks to.
 
 ## Tool contracts
 
-- `src/inbound/toolset/`: session reads, creation, lifecycle actions, and sharing. Mutations preserve acting-user identity and existing owner/edit receipts; internal controls accept only prompt/stop, never human approvals. `link_task` returns a `mention` chip to paste when naming the task.
+- `src/inbound/toolset/`: session reads, creation, lifecycle actions, and sharing. Mutations preserve acting-user identity and existing owner/edit receipts; internal controls accept only prompt/stop, never human approvals. Only directly authenticated users with edit access may answer permissions or elicitations; agent programs and runtimes cannot answer. `link_task` returns a `mention` chip to paste when naming the task.
 
 `release_session` stops an idle actor silently (`CloseReason::Released`): the
 actor refuses with `SessionRelease::Busy` unless its machine is live with no
@@ -76,6 +76,8 @@ see goes through `close_session`.
 Internal action recovery uses `AgentSessionService::recorded_action`, which reads
 one durable log snapshot including pre-load frames. Keep this separate from the
 effective history served to transcript readers: replayed prompts lose action IDs.
+A prompt sent again after a disconnect reads as running; only a disconnect
+after its latest send makes it interrupted.
 
 `domain/notifications.rs` owns durable typed system-event production and the
 transaction-aware producer port. `outbound/notifications.rs` owns the outbox
@@ -87,10 +89,25 @@ Await rollback on empty or blocked claims so their session lock is released
 before the next real prompt attempts to attach quiet events.
 Discovery uses bounded cursor pages so callers can
 advance past unavailable sessions. Quiet batches bind to the actual prompt action ID;
-notification-only turns record `PrompterKind::System` and no human authority.
+notification-only turns record `PrompterKind::System` and no human authority,
+except a batch of only `app.connected` events after the owner's turn that
+offered those apps' connect buttons, which the harness records as `Program`
+for the owner (see
+`agent_harness`'s `continues_for_owner`).
+A prompt from a program (`ControlPrincipal::Program`, including a session
+created with a first prompt) or a routine's agent step, and a queued prompt a
+program rewrote, record `PrompterKind::Program`: the user's access, never the
+user's decision. The kind rides `ControlEvent` and three decoded paths: the
+`turn_prompter_kind` column, `StoredQueuedAction.prompter`, and the harness
+command's `prompter` (`DeliverAction`, `EditQueued`). All three decode through
+`PrompterKind::from_stored`: an unknown kind reads as `System`, with no acting
+user and so no owner access, and logs a warning; a missing one reads as
+`user`. An edit keeps the less trusted of the prompt's and the editor's kinds.
 Never expose notification metadata through public session controls. Notification
 sessions read original log frames across load boundaries to retain trusted event
-provenance when runtimes echo their prompt history. Queue reads discard legacy
+provenance when runtimes echo their prompt history. A log trigger records this
+once as `agent_session.has_trusted_notifications`; history reads test that flag,
+never the log's JSON. Queue reads discard legacy
 private-context entries; the migration bridge preserves their review outcomes
 without restoring owner authority. Claim legacy actions with a conditional
 update of only their matching prompter; recover acting identity from that
@@ -147,6 +164,12 @@ conversation digest to the namer. `name_generation::ClassifiedRetitle` asks Jev
 whether the name stopped fitting (threshold 0.8) before Haiku proposes a new
 one. Only names with `agent_session.name_is_generated` are retitled; a rename
 through `set_name` clears it, so a name a person chose is never replaced.
+
+Activity: `domain/lifecycle_activity.rs` maps lifecycle events for DSS's activity
+consumer. `opened` for a person-started session is their Created activity,
+which places it in Home's own work as soon as its row commits; `deleted` purges
+it. The harness publishes `opened` before provisioning the sandbox, so keep it
+there.
 
 Activity summaries: `domain/activity_summary.rs` is a turn observer the
 harness binds next to the queue. For each running turn it keeps one task that
@@ -211,6 +234,11 @@ skips the turn before any model call; unset or unreadable, summaries run.
 - The row's fenced log writer and the Cursor projection both lock the
   session row `FOR UPDATE`; never add a second `NOWAIT` locker without
   checking both paths (see git history on `src/domain/control.rs`).
+- The search indexing lease (`SearchIndexingRepo::lock`) returns
+  `GrantedLease::granted_at`, read from the database clock in the locking
+  statement itself. search-processing sends it as the version of every write
+  and delete it makes in the index, so it must stay one clock for all workers,
+  never a process clock.
 - `modified_at` is Agents/Home list recency. Bump it for user-visible work
   (`moves_session_list`: starting/running/stopping/blocked) and metadata
   the viewer asked to change. Do not bump it for claim, release, recovery,
@@ -221,4 +249,8 @@ skips the turn before any model call; unset or unreadable, summaries run.
 - Rules: `.agents/rules/rust/architecture.md`, `.agents/rules/rust/db.md`
 
 - The activity route requires session view access, including for rows affecting other entities; its optional invocation filter stays scoped to the session.
-- `RuntimeSessionLookup` resolves ACP ids for a supplied bot set; runtime wiring obtains assignments through the bots port.
+- No session opens for a bot bound to an agent teammate's computer
+  (`BotFacts::on_team_agent_computer`): `persona_for_owner` and a runtime's
+  external create refuse it with `TeamAgentComputer` (409).
+- `RuntimeSessionLookup` resolves ACP ids for a supplied bot set, skipping archived sessions and flagging dormant ones; runtime wiring obtains assignments through the bots port.
+- Structured session activity additionally requires current access for CRM records, including acting-user bot credentials. Preserve the raw cursor when filtering denied rows; saved transcript text remains a received snapshot.

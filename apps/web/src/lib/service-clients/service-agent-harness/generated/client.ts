@@ -30,6 +30,7 @@ import type {
   ClaudeModeResponse,
   ClaudeSignedIn,
   ClaudeSignInComplete,
+  ClaudeSignInError,
   ClaudeSignInStarted,
   CodingAgentsResponse,
   CodingPreferencesBody,
@@ -45,11 +46,13 @@ import type {
   CreateAgentSessionRequest,
   CreateAgentSessionResponse,
   CreateReview,
+  CredentialRejectedResponse,
   DiscoverAgentCapabilitiesRequest,
   DiscoverAgentCapabilitiesResponse,
   DiscoverConnectorsResponse,
   DiscoveryRequest,
   EditQueuedActionRequest,
+  ErrorResponse,
   ExecutionRecord,
   ExtractInputRequest,
   ExtractInputResponse,
@@ -72,6 +75,8 @@ import type {
   ReviewDecision,
   ReviewRecord,
   SandboxSizeBody,
+  ScreenTicket,
+  ScreenTicketRequest,
   SearchConnectedAppToolsParams,
   SessionAutoArchiveResponse,
   SessionPullRequestsResponse,
@@ -81,6 +86,7 @@ import type {
   UiCommandOutcome,
   UnlinkAgentSessionPullRequestParams,
   UpdateSharePermissionRequestV2,
+  Voice,
   WarmAgentSessionRequest,
   WarmAgentSessionResponse,
   WorkRegistrationResponse,
@@ -226,8 +232,13 @@ export type discoverAgentCapabilitiesHandlerResponse403 = {
   status: 403;
 };
 
-export type discoverAgentCapabilitiesHandlerResponse409 = {
-  data: void;
+export type discoverAgentCapabilitiesHandlerResponse409ApplicationJson = {
+  data: CredentialRejectedResponse;
+  status: 409;
+};
+
+export type discoverAgentCapabilitiesHandlerResponse409TextPlain = {
+  data: string;
   status: 409;
 };
 
@@ -249,7 +260,8 @@ export type discoverAgentCapabilitiesHandlerResponseError = (
   | discoverAgentCapabilitiesHandlerResponse400
   | discoverAgentCapabilitiesHandlerResponse401
   | discoverAgentCapabilitiesHandlerResponse403
-  | discoverAgentCapabilitiesHandlerResponse409
+  | discoverAgentCapabilitiesHandlerResponse409ApplicationJson
+  | discoverAgentCapabilitiesHandlerResponse409TextPlain
   | discoverAgentCapabilitiesHandlerResponse502
   | discoverAgentCapabilitiesHandlerResponse504
 ) & {
@@ -701,8 +713,13 @@ export type loadAgentModelsHandlerResponse403 = {
   status: 403;
 };
 
-export type loadAgentModelsHandlerResponse409 = {
-  data: void;
+export type loadAgentModelsHandlerResponse409ApplicationJson = {
+  data: CredentialRejectedResponse;
+  status: 409;
+};
+
+export type loadAgentModelsHandlerResponse409TextPlain = {
+  data: string;
   status: 409;
 };
 
@@ -724,7 +741,8 @@ export type loadAgentModelsHandlerResponseError = (
   | loadAgentModelsHandlerResponse400
   | loadAgentModelsHandlerResponse401
   | loadAgentModelsHandlerResponse403
-  | loadAgentModelsHandlerResponse409
+  | loadAgentModelsHandlerResponse409ApplicationJson
+  | loadAgentModelsHandlerResponse409TextPlain
   | loadAgentModelsHandlerResponse502
   | loadAgentModelsHandlerResponse504
 ) & {
@@ -1551,7 +1569,7 @@ export const deleteAgentSession = async (
 };
 
 /**
- * @summary Read activity using the same visibility capability as the session transcript.
+ * @summary Read session-visible activity after filtering CRM rows for the requester.
  */
 export type getAgentSessionActivityResponse200 = {
   data: AgentActivityPage;
@@ -3959,7 +3977,7 @@ export const linkAgentSessionTask = async (
 /**
  * @summary Answer a tool call the agent made in a turn somebody other than the
 session's owner prompted. Approve and deny are the owner's; cancel is
-anyone's with edit access.
+anyone's with edit access. Agent runs may deny or cancel, but never approve.
  */
 export type answerAgentSessionToolApprovalResponse200 = {
   data: AnswerToolApprovalResponse;
@@ -4414,6 +4432,79 @@ export const listCodingAgents = async (
 };
 
 /**
+ * @summary Issue a ticket to watch, or drive, a computer's screen.
+ */
+export type createComputerScreenTicketResponse200 = {
+  data: ScreenTicket;
+  status: 200;
+};
+
+export type createComputerScreenTicketResponse400 = {
+  data: void;
+  status: 400;
+};
+
+export type createComputerScreenTicketResponse403 = {
+  data: void;
+  status: 403;
+};
+
+export type createComputerScreenTicketResponse404 = {
+  data: void;
+  status: 404;
+};
+
+export type createComputerScreenTicketResponse429 = {
+  data: void;
+  status: 429;
+};
+
+export type createComputerScreenTicketResponseSuccess =
+  createComputerScreenTicketResponse200 & {
+    headers: Headers;
+  };
+export type createComputerScreenTicketResponseError = (
+  | createComputerScreenTicketResponse400
+  | createComputerScreenTicketResponse403
+  | createComputerScreenTicketResponse404
+  | createComputerScreenTicketResponse429
+) & {
+  headers: Headers;
+};
+
+export type createComputerScreenTicketResponse =
+  | createComputerScreenTicketResponseSuccess
+  | createComputerScreenTicketResponseError;
+
+export const getCreateComputerScreenTicketUrl = (harnessId: string) => {
+  return `/computers/${harnessId}/screen/tickets`;
+};
+
+export const createComputerScreenTicket = async (
+  harnessId: string,
+  screenTicketRequest: ScreenTicketRequest,
+  options?: RequestInit
+): Promise<createComputerScreenTicketResponse> => {
+  const res = await fetch(getCreateComputerScreenTicketUrl(harnessId), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(screenTicketRequest),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: createComputerScreenTicketResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as createComputerScreenTicketResponse;
+};
+
+/**
  * @summary How Claude Code on the computer is paid for.
  */
 export type getClaudeModeResponse200 = {
@@ -4483,37 +4574,42 @@ export type startClaudeSignInResponse200 = {
 };
 
 export type startClaudeSignInResponse400 = {
-  data: void;
+  data: ClaudeSignInError;
   status: 400;
 };
 
 export type startClaudeSignInResponse403 = {
-  data: void;
+  data: ClaudeSignInError;
   status: 403;
 };
 
 export type startClaudeSignInResponse404 = {
-  data: void;
+  data: ClaudeSignInError;
   status: 404;
 };
 
 export type startClaudeSignInResponse409 = {
-  data: void;
+  data: ClaudeSignInError;
   status: 409;
 };
 
+export type startClaudeSignInResponse410 = {
+  data: ClaudeSignInError;
+  status: 410;
+};
+
 export type startClaudeSignInResponse422 = {
-  data: void;
+  data: ClaudeSignInError;
   status: 422;
 };
 
 export type startClaudeSignInResponse503 = {
-  data: void;
+  data: ClaudeSignInError;
   status: 503;
 };
 
 export type startClaudeSignInResponse504 = {
-  data: void;
+  data: ClaudeSignInError;
   status: 504;
 };
 
@@ -4525,6 +4621,7 @@ export type startClaudeSignInResponseError = (
   | startClaudeSignInResponse403
   | startClaudeSignInResponse404
   | startClaudeSignInResponse409
+  | startClaudeSignInResponse410
   | startClaudeSignInResponse422
   | startClaudeSignInResponse503
   | startClaudeSignInResponse504
@@ -4568,37 +4665,42 @@ export type completeClaudeSignInResponse200 = {
 };
 
 export type completeClaudeSignInResponse400 = {
-  data: void;
+  data: ClaudeSignInError;
   status: 400;
 };
 
 export type completeClaudeSignInResponse403 = {
-  data: void;
+  data: ClaudeSignInError;
   status: 403;
 };
 
 export type completeClaudeSignInResponse404 = {
-  data: void;
+  data: ClaudeSignInError;
   status: 404;
 };
 
 export type completeClaudeSignInResponse409 = {
-  data: void;
+  data: ClaudeSignInError;
   status: 409;
 };
 
+export type completeClaudeSignInResponse410 = {
+  data: ClaudeSignInError;
+  status: 410;
+};
+
 export type completeClaudeSignInResponse422 = {
-  data: void;
+  data: ClaudeSignInError;
   status: 422;
 };
 
 export type completeClaudeSignInResponse503 = {
-  data: void;
+  data: ClaudeSignInError;
   status: 503;
 };
 
 export type completeClaudeSignInResponse504 = {
-  data: void;
+  data: ClaudeSignInError;
   status: 504;
 };
 
@@ -4611,6 +4713,7 @@ export type completeClaudeSignInResponseError = (
   | completeClaudeSignInResponse403
   | completeClaudeSignInResponse404
   | completeClaudeSignInResponse409
+  | completeClaudeSignInResponse410
   | completeClaudeSignInResponse422
   | completeClaudeSignInResponse503
   | completeClaudeSignInResponse504
@@ -4853,4 +4956,135 @@ export const extract = async (
 
   const data: extractResponse['data'] = body ? JSON.parse(body) : {};
   return { data, status: res.status, headers: res.headers } as extractResponse;
+};
+
+/**
+ * @summary The voices an agent teammate can speak with on calls. Team admins only.
+ */
+export type getAgentVoicesResponse200 = {
+  data: Voice[];
+  status: 200;
+};
+
+export type getAgentVoicesResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type getAgentVoicesResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type getAgentVoicesResponse502 = {
+  data: ErrorResponse;
+  status: 502;
+};
+
+export type getAgentVoicesResponseSuccess = getAgentVoicesResponse200 & {
+  headers: Headers;
+};
+export type getAgentVoicesResponseError = (
+  | getAgentVoicesResponse401
+  | getAgentVoicesResponse403
+  | getAgentVoicesResponse502
+) & {
+  headers: Headers;
+};
+
+export type getAgentVoicesResponse =
+  | getAgentVoicesResponseSuccess
+  | getAgentVoicesResponseError;
+
+export const getGetAgentVoicesUrl = () => {
+  return `/voices`;
+};
+
+export const getAgentVoices = async (
+  options?: RequestInit
+): Promise<getAgentVoicesResponse> => {
+  const res = await fetch(getGetAgentVoicesUrl(), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getAgentVoicesResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getAgentVoicesResponse;
+};
+
+/**
+ * @summary A catalog voice saying a fixed line, as WAV. Team admins only; the first
+play of each voice is billed to the admin's team.
+ */
+export type getAgentVoiceSampleResponse200 = {
+  data: number[];
+  status: 200;
+};
+
+export type getAgentVoiceSampleResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type getAgentVoiceSampleResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type getAgentVoiceSampleResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type getAgentVoiceSampleResponse502 = {
+  data: ErrorResponse;
+  status: 502;
+};
+
+export type getAgentVoiceSampleResponseSuccess =
+  getAgentVoiceSampleResponse200 & {
+    headers: Headers;
+  };
+export type getAgentVoiceSampleResponseError = (
+  | getAgentVoiceSampleResponse400
+  | getAgentVoiceSampleResponse401
+  | getAgentVoiceSampleResponse403
+  | getAgentVoiceSampleResponse502
+) & {
+  headers: Headers;
+};
+
+export type getAgentVoiceSampleResponse =
+  | getAgentVoiceSampleResponseSuccess
+  | getAgentVoiceSampleResponseError;
+
+export const getGetAgentVoiceSampleUrl = (model: string) => {
+  return `/voices/${model}/sample`;
+};
+
+export const getAgentVoiceSample = async (
+  model: string,
+  options?: RequestInit
+): Promise<getAgentVoiceSampleResponse> => {
+  const res = await fetch(getGetAgentVoiceSampleUrl(model), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getAgentVoiceSampleResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getAgentVoiceSampleResponse;
 };

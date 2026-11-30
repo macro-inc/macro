@@ -41,8 +41,19 @@ pub trait DatabasesRepo: Send + Sync + 'static {
     /// column, granting the creator owner access, all or nothing.
     fn create_database(
         &self,
+        id: DatabaseId,
         command: &CreateDatabase,
         first_table: FirstTable,
+    ) -> impl Future<Output = Result<Database, Self::Error>> + Send;
+
+    /// Create inside a project atomically, granting only the owner; project
+    /// sharing is deliberately not inherited by imported databases.
+    fn create_database_in_project(
+        &self,
+        id: DatabaseId,
+        command: &CreateDatabase,
+        first_table: FirstTable,
+        project_id: &str,
     ) -> impl Future<Output = Result<Database, Self::Error>> + Send;
 
     /// A database and its tables, if it exists.
@@ -101,6 +112,14 @@ pub trait DatabasesRepo: Send + Sync + 'static {
         &self,
         table_id: TableId,
     ) -> impl Future<Output = Result<Vec<RowRef>, Self::Error>> + Send;
+
+    /// Those of `row_ids` that are rows of one of `table_ids`, by table id,
+    /// then in each table's position order. Reads only the named rows.
+    fn rows_in_tables(
+        &self,
+        table_ids: &[TableId],
+        row_ids: &[RowId],
+    ) -> impl Future<Output = Result<Vec<(TableId, RowRef)>, Self::Error>> + Send;
 
     /// Current versions for a set of tables.
     fn table_versions(
@@ -376,6 +395,25 @@ pub trait TableEventPublisher: Send + Sync + 'static {
     ) -> impl Future<Output = Result<(), Self::Error>> + Send;
 }
 
+/// Creation for imports that review database sharing independently of folders.
+pub trait DatabasesProjectService: DatabasesService {
+    /// Create a caller-reserved owner-only database at the top level.
+    fn create_database_with_id(
+        &self,
+        id: DatabaseId,
+        command: CreateDatabase,
+    ) -> impl Future<Output = Result<Database, DatabaseError>> + Send;
+
+    /// Create atomically inside the owner's project, without inheriting its
+    /// grants. Apply the database's reviewed sharing separately afterward.
+    fn create_database_in_project(
+        &self,
+        id: DatabaseId,
+        command: CreateDatabase,
+        project: EntityAccessReceipt<OwnerAccessLevel>,
+    ) -> impl Future<Output = Result<Database, DatabaseError>> + Send;
+}
+
 /// The databases domain service.
 pub trait DatabasesService: Send + Sync + 'static {
     /// Create a database with a starter table.
@@ -598,4 +636,15 @@ pub trait DatabaseMetadataReads: Send + Sync + 'static {
         &self,
         receipt: EntityAccessReceipt<ViewAccessLevel>,
     ) -> impl Future<Output = Result<Database, DatabaseError>> + Send;
+}
+
+/// Lifecycle facts for trusted backend hosts that already know an entity id.
+/// This returns no content or ownership information and grants no access.
+pub trait DatabaseLifecycleReads: Send + Sync + 'static {
+    /// Whether the database app entity exists outside trash, independently
+    /// of any viewer's current permissions.
+    fn database_is_live(
+        &self,
+        id: DatabaseId,
+    ) -> impl Future<Output = Result<bool, DatabaseError>> + Send;
 }

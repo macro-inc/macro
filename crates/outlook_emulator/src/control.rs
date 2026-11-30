@@ -1,6 +1,8 @@
 //! The control API under `/_emulator/`: each route calls the
 //! [`OutlookEmulator`] method of the same purpose.
 
+mod calendar;
+
 use std::time::Duration;
 
 use axum::extract::{Path, Query, State as AxumState};
@@ -12,8 +14,11 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::mailbox::{BodyType, normalize_html};
 use crate::seed::{NewMessage, Seed, SeedContact, SeedError, SeedMailbox};
+
 use crate::{EmulatorError, Fault, LifecycleEvent, OutlookEmulator};
+pub use calendar::CalendarSummary;
 
 type Emulator = AxumState<OutlookEmulator>;
 
@@ -61,6 +66,9 @@ pub struct MessageChange {
     /// Replaces its categories.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub categories: Option<Vec<String>>,
+    /// Replaces its body, in the format it has.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<String>,
     /// Moves it to a folder: a well-known name, a display name or an id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub folder: Option<String>,
@@ -142,6 +150,12 @@ impl OutlookEmulator {
             if let Some(categories) = &change.categories {
                 message.categories = categories.clone();
             }
+            if let Some(body) = &change.body {
+                message.body = match message.body_type {
+                    BodyType::Html => normalize_html(body),
+                    BodyType::Text => body.clone(),
+                };
+            }
             match &change.folder {
                 Some(folder) => mailbox
                     .move_message(message_id, folder, now)
@@ -180,9 +194,11 @@ impl IntoResponse for EmulatorError {
             Self::UnknownMailbox(_)
             | Self::UnknownFolder(_)
             | Self::UnknownMessage(_)
+            | Self::UnknownCalendar(_)
+            | Self::UnknownEvent(_)
             | Self::UnknownSubscription(_) => StatusCode::NOT_FOUND,
             Self::MailboxExists(_) | Self::GrantRevoked(_) => StatusCode::CONFLICT,
-            Self::InvalidMessage(_) => StatusCode::BAD_REQUEST,
+            Self::InvalidMessage(_) | Self::InvalidEvent(_) => StatusCode::BAD_REQUEST,
         };
         (status, Json(json!({ "error": self.to_string() }))).into_response()
     }
@@ -207,6 +223,7 @@ pub(crate) fn router() -> Router<OutlookEmulator> {
             "/mailboxes/{email}/messages/{id}",
             patch(update_message).delete(delete_message),
         )
+        .route("/mailboxes/{email}/folders/{id}", delete(delete_folder))
         .route("/mailboxes/{email}/access-tokens", post(access_token))
         .route("/mailboxes/{email}/revoke", post(revoke_grant))
         .route("/mailboxes/{email}/links/{link_id}", post(link_mailbox))
@@ -223,7 +240,8 @@ pub(crate) fn router() -> Router<OutlookEmulator> {
         .route("/requests", get(requests).delete(clear_requests))
         .route("/subscriptions", get(subscriptions))
         .route("/subscriptions/{id}/lifecycle", post(send_lifecycle))
-        .route("/notifications", get(notifications));
+        .route("/notifications", get(notifications))
+        .merge(calendar::routes());
     Router::new().nest("/_emulator", routes)
 }
 
@@ -297,6 +315,13 @@ async fn delete_message(
     Path((email, id)): Path<(String, String)>,
 ) -> Response {
     done(emulator.delete_message(&email, &id))
+}
+
+async fn delete_folder(
+    AxumState(emulator): Emulator,
+    Path((email, id)): Path<(String, String)>,
+) -> Response {
+    done(emulator.delete_folder(&email, &id))
 }
 
 async fn access_token(AxumState(emulator): Emulator, Path(email): Path<String>) -> Response {

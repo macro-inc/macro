@@ -249,6 +249,24 @@ async fn gemini_3_8_flash_is_priced_like_deepseek_v4p1_flash(pool: PgPool) {
     );
 }
 
+/// Gemini 4 Hydrogen bills input and output at Gemini 3.8 Flash's discounted
+/// $0.30 / $1.20. The input discount also applies to its cache reads, which
+/// come to $0.015, half of Flash's $0.03.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn gemini_4_hydrogen_bills_at_its_discounted_rates(pool: PgPool) {
+    let repo = PgUsageRepo::new(pool);
+
+    assert_eq!(
+        repo.get_pricing("google/gemini-4-hydrogen").await.unwrap(),
+        Some(ModelPricing::Tokens {
+            input: 0.3,
+            output: 1.2,
+            cache_read: Some(0.015),
+            cache_write: None,
+        })
+    );
+}
+
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn set_pricing_recomputes_existing_rows_at_the_discounted_rate(pool: PgPool) {
     let repo = PgUsageRepo::new(pool.clone());
@@ -688,9 +706,13 @@ async fn accelerated_and_long_context_prices_remain_distinct(pool: PgPool) {
     for (model, input, output, cache_read, cache_write) in [
         ("gpt-6.1-sol", 2.0, 10.0, 0.1, 2.5),
         ("gpt-6.1-sol:long", 4.0, 15.0, 0.2, 5.0),
+        ("gpt-6.1-sol:priority", 4.0, 20.0, 0.2, 5.0),
+        ("gpt-6.1-sol:priority:long", 8.0, 30.0, 0.4, 10.0),
         ("gpt-6.1-sol:ultrafast", 12.0, 60.0, 0.6, 15.0),
         ("gpt-6.1-sol:ultrafast:long", 24.0, 90.0, 1.2, 30.0),
         ("gpt-6-astra:long", 20.0, 75.0, 2.0, 25.0),
+        ("gpt-6-astra:priority", 20.0, 100.0, 2.0, 25.0),
+        ("gpt-6-astra:priority:long", 40.0, 150.0, 4.0, 50.0),
         ("gpt-6-astra:ultrafast", 60.0, 300.0, 6.0, 75.0),
         ("gpt-6-astra:ultrafast:long", 120.0, 450.0, 12.0, 150.0),
         ("claude-opus-5-5:fast", 8.0, 40.0, 0.4, 10.0),

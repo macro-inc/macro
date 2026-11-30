@@ -7,9 +7,18 @@ import {
   waitFor,
 } from '@solidjs/testing-library';
 import { Dropdown } from '@ui';
-import { createSignal, type ParentProps, Show } from 'solid-js';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { createSignal, type JSX, type ParentProps, Show } from 'solid-js';
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import { SYSTEM_PROPERTY_IDS } from '../../constants';
+import { PropertiesProvider } from '../../context/PropertiesContext';
 import {
   PropertyRootContext,
   type PropertyRootContextValue,
@@ -19,7 +28,20 @@ import { EntityEditor, EntitySheetEditor } from './EntityEditor';
 
 const agentId = 'bot|00000000-0000-0000-0000-000000000123';
 const userId = 'macro|alice@example.com';
+const TEAM = ['macro|alice@example.com', 'macro|teammate@example.com'];
+// `null` is an account without a team: `GET /team` answers 204.
+const team = vi.hoisted(() => ({ members: [] as string[] | null }));
 
+// jsdom has no layout, so the virtualized list would render no rows.
+vi.mock('virtua/solid', async () => {
+  const { For } = await import('solid-js');
+  return {
+    Virtualizer: (props: {
+      data: readonly unknown[];
+      children: (item: unknown, index: () => number) => JSX.Element;
+    }) => <For each={props.data}>{props.children}</For>,
+  };
+});
 vi.mock('@core/context/user', () => ({
   useEmail: () => () => 'alice@example.com',
   useUserId: () => () => 'macro|alice@example.com',
@@ -105,6 +127,29 @@ vi.mock('@entity', () => ({
     isPending: false,
   }),
 }));
+vi.mock('@app/lib/analytics/posthog', () => ({
+  useFeatureFlag: () => () => ({ enabled: false }),
+}));
+vi.mock('@app/features/crm/crm-search', () => ({
+  useCrmCompanySearchSource: () => ({
+    companies: () => [],
+    hasMore: () => false,
+    isLoading: () => false,
+    isLoadingMore: () => false,
+    loadMore: async () => {},
+    error: () => undefined,
+    retry: async () => {},
+  }),
+}));
+vi.mock('@app/features/crm/record-adapter', () => ({
+  useCrmContactMentionSource: () => ({
+    entities: () => [],
+    hasMore: () => false,
+    isLoading: () => false,
+    isLoadingMore: () => false,
+    loadMore: async () => {},
+  }),
+}));
 vi.mock('@queries/soup/search', () => ({
   useSearchSoupQuery: () => ({ status: 'pending', isFetching: false }),
 }));
@@ -112,12 +157,9 @@ vi.mock('@queries/team/teams', () => ({
   useCurrentTeamQuery: () => ({
     isPending: false,
     isError: false,
-    data: {
-      members: [
-        { user_id: 'macro|alice@example.com' },
-        { user_id: 'macro|teammate@example.com' },
-      ],
-    },
+    data: team.members
+      ? { members: team.members.map((user_id) => ({ user_id })) }
+      : null,
   }),
 }));
 vi.mock('../../queries/agent-assignees', () => ({
@@ -182,27 +224,49 @@ function setup(
   Editor = EntityEditor
 ) {
   const onSave = vi.fn(async () => undefined);
+  const [currentValue, setCurrentValue] = createSignal(value);
   const [editorOpen, setEditorOpen] = createSignal(true);
+  const changeEditorOpen = (open: boolean) => setEditorOpen(open);
   const context: PropertyRootContextValue = {
-    property: () => value,
+    property: currentValue,
     pickedEntityName: () => undefined,
     canEdit: () => true,
     editorOpen,
-    openEditor: () => setEditorOpen(true),
-    closeEditor: () => setEditorOpen(false),
+    openEditor: () => changeEditorOpen(true),
+    closeEditor: () => changeEditorOpen(false),
     onSave,
   };
   render(() => (
-    <PropertyRootContext.Provider value={context}>
-      <Editor selfFilter={selfFilter} />
-    </PropertyRootContext.Provider>
+    <PropertiesProvider
+      entityType="TASK"
+      canEdit
+      properties={() => [currentValue()]}
+      onRefresh={() => {}}
+      onPropertyAdded={() => {}}
+      onPropertyDeleted={() => {}}
+      saveHandler={{
+        saveProperty: async () => {},
+        saveDate: async () => {},
+      }}
+    >
+      <PropertyRootContext.Provider value={context}>
+        <Editor selfFilter={selfFilter} />
+      </PropertyRootContext.Provider>
+    </PropertiesProvider>
   ));
-  return onSave;
+  return Object.assign(onSave, {
+    setProperty: setCurrentValue,
+    setEditorOpen: changeEditorOpen,
+  });
 }
 
 beforeAll(() => {
   // A key press puts the list in keyboard mode, which scrolls its row into view.
   Element.prototype.scrollIntoView = vi.fn();
+});
+
+beforeEach(() => {
+  team.members = TEAM;
 });
 
 afterEach(() => {
@@ -256,9 +320,12 @@ describe('assigning an agent through task and project properties', () => {
         await waitFor(() => expect(screen.queryByText('Alice')).toBeNull());
         await screen.findByText('Research assistant');
       }
-      fireEvent.keyDown(screen.getByRole('textbox'), {
-        key: 'ArrowDown',
-      });
+      // Unsearched, Teammate sits between the viewer and the agent.
+      for (let step = 0; step < (search ? 1 : 2); step++) {
+        fireEvent.keyDown(screen.getByRole('textbox'), {
+          key: 'ArrowDown',
+        });
+      }
       // Confirming an IME candidate must not select the highlighted assignee.
       for (const composition of [{ isComposing: true }, { keyCode: 229 }]) {
         expect(
@@ -382,6 +449,59 @@ describe('assigning an agent through task and project properties', () => {
 
 describe('team-first assignees', () => {
   it.each([EntityEditor, EntitySheetEditor])(
+    'lists you, then team members, then agents, and agents only on a real match',
+    async (Editor) => {
+      // The roster lists the viewer after a teammate; the picker still leads with them.
+      team.members = ['macro|teammate@example.com', 'macro|alice@example.com'];
+      setup(undefined, { ...property, value: null }, Editor);
+      const row = (name: string) =>
+        Number(
+          screen
+            .getByText(name)
+            .closest('[data-entity-index]')
+            ?.getAttribute('data-entity-index')
+        );
+      expect(row('Alice')).toBeLessThan(row('Teammate'));
+      expect(row('Teammate')).toBeLessThan(row('Research assistant'));
+
+      // "Research assistant | @research" holds t…e…a only as scattered letters.
+      fireEvent.input(screen.getByRole('textbox'), {
+        target: { value: 'tea' },
+      });
+      await waitFor(() => expect(screen.queryByText('Alice')).toBeNull());
+      expect(screen.getByText('Teammate')).toBeTruthy();
+      expect(screen.queryByText('Research assistant')).toBeNull();
+    }
+  );
+
+  it.each([EntityEditor, EntitySheetEditor])(
+    'keeps agents past a full page of team members, and ahead of people they match better',
+    async (Editor) => {
+      team.members = [
+        ...TEAM,
+        ...Array.from(
+          { length: 60 },
+          (_, index) => `macro|person${index}@resorts.example`
+        ),
+      ];
+      setup(undefined, { ...property, value: null }, Editor);
+      expect(screen.getByText('Research assistant')).toBeTruthy();
+
+      // Every person's address holds "res"; only the agent's name starts with it.
+      fireEvent.input(screen.getByRole('textbox'), {
+        target: { value: 'res' },
+      });
+      await waitFor(() => expect(screen.queryByText('Alice')).toBeNull());
+      expect(
+        screen
+          .getByText('Research assistant')
+          .closest('[data-entity-index]')
+          ?.getAttribute('data-entity-index')
+      ).toBe('0');
+    }
+  );
+
+  it.each([EntityEditor, EntitySheetEditor])(
     'keeps selected rows in place until the picker reopens',
     async (Editor) => {
       const onSave = setup(undefined, property, Editor);
@@ -459,6 +579,73 @@ describe('team-first assignees', () => {
   );
 
   it.each([EntityEditor, EntitySheetEditor])(
+    'keeps a removed assignee searchable after closing and reopening',
+    async (Editor) => {
+      const assigned: EntityProperty = {
+        ...property,
+        value: [
+          { entity_id: 'macro|outside@example.com', entity_type: 'USER' },
+        ],
+      };
+      const onSave = setup(undefined, assigned, Editor);
+      fireEvent.click(screen.getByText('Outside'));
+      fireEvent.click(
+        screen.getByText(Editor === EntitySheetEditor ? 'Done' : 'Dismiss')
+      );
+      await waitFor(() =>
+        expect(onSave).toHaveBeenCalledWith(
+          assigned,
+          { valueType: 'ENTITY', refs: null },
+          new Map([['macro|outside@example.com', 'Outside']])
+        )
+      );
+      onSave.setProperty({
+        ...assigned,
+        propertyId: 'assignees-property-removed',
+        value: [],
+      });
+      onSave.setEditorOpen(true);
+
+      const input = screen.getByRole('textbox');
+      fireEvent.input(input, { target: { value: 'outside' } });
+      const option = await screen.findByText('Outside');
+      fireEvent.click(option);
+      expect(
+        option.closest('[data-entity-index]')?.querySelector('input')
+      ).toHaveProperty('checked', true);
+      fireEvent.click(
+        screen.getByText(Editor === EntitySheetEditor ? 'Done' : 'Dismiss')
+      );
+      await waitFor(() =>
+        expect(onSave).toHaveBeenCalledWith(
+          { ...assigned, propertyId: 'assignees-property-removed', value: [] },
+          { valueType: 'ENTITY', refs: assigned.value },
+          new Map([['macro|outside@example.com', 'Outside']])
+        )
+      );
+    }
+  );
+
+  it('does not retain outsiders selected in custom people fields', async () => {
+    const customPeople: EntityProperty = {
+      ...property,
+      propertyDefinitionId: 'custom-people',
+      displayName: 'Participants',
+      value: [{ entity_id: 'macro|outside@example.com', entity_type: 'USER' }],
+    };
+    const onSave = setup(undefined, customPeople);
+    onSave.setEditorOpen(false);
+    onSave.setProperty({ ...property, propertyId: 'saved-assignees' });
+    onSave.setEditorOpen(true);
+
+    fireEvent.input(screen.getByRole('textbox'), {
+      target: { value: 'outside@example.com' },
+    });
+    await screen.findByText('No users found');
+    expect(screen.queryByText('Outside')).toBeNull();
+  });
+
+  it.each([EntityEditor, EntitySheetEditor])(
     'does not assign a non-team contact through search or Enter',
     async (Editor) => {
       const onSave = setup(undefined, property, Editor);
@@ -512,6 +699,92 @@ describe('team-first assignees', () => {
     expect(screen.queryByRole('button', { name: 'Find contacts' })).toBeNull();
   });
 });
+describe('assigning yourself', () => {
+  const unassigned: EntityProperty = { ...property, value: null };
+  const editors = [
+    { name: 'popover', Editor: EntityEditor, close: 'Dismiss' },
+    { name: 'sheet', Editor: EntitySheetEditor, close: 'Done' },
+  ];
+  const owners = [
+    { owner: 'new task', selfFilter: undefined },
+    {
+      owner: 'existing task',
+      selfFilter: { entityType: 'TASK' as const, blockId: 'task-id' },
+    },
+    { owner: 'new project', selfFilter: { entityType: 'INITIATIVE' as const } },
+    {
+      owner: 'existing project',
+      selfFilter: { entityType: 'INITIATIVE' as const, blockId: 'project-id' },
+    },
+  ];
+
+  it.each(
+    editors.flatMap((editor) =>
+      owners.map((owner) => ({ ...editor, ...owner }))
+    )
+  )(
+    'lists you without a team and saves you in a $owner ($name)',
+    async ({ Editor, close, selfFilter }) => {
+      team.members = null;
+      const onSave = setup(selfFilter, unassigned, Editor);
+      expect(screen.getAllByText('Alice')).toHaveLength(1);
+      expect(screen.queryByRole('status')).toBeNull();
+
+      fireEvent.click(screen.getByText('Alice'));
+      fireEvent.click(screen.getByText(close));
+      await waitFor(() =>
+        expect(onSave).toHaveBeenCalledExactlyOnceWith(
+          unassigned,
+          {
+            valueType: 'ENTITY',
+            refs: [{ entity_id: userId, entity_type: 'USER' }],
+          },
+          new Map([[userId, 'Alice']])
+        )
+      );
+    }
+  );
+
+  it.each(editors)(
+    'finds you by name without a team ($name)',
+    async ({ Editor }) => {
+      team.members = null;
+      setup(undefined, unassigned, Editor);
+      fireEvent.input(screen.getByRole('textbox'), {
+        target: { value: 'ali' },
+      });
+      await waitFor(() =>
+        expect(screen.queryByText('Research assistant')).toBeNull()
+      );
+      expect(screen.getAllByText('Alice')).toHaveLength(1);
+    }
+  );
+
+  it.each(editors)(
+    'lists you once, first, beside your team ($name)',
+    ({ Editor }) => {
+      team.members = ['macro|teammate@example.com', 'macro|alice@example.com'];
+      setup(undefined, unassigned, Editor);
+      const rows = [...document.querySelectorAll('[data-entity-index]')].map(
+        (row) => row.textContent
+      );
+      expect(rows.filter((text) => text?.includes('Alice'))).toHaveLength(1);
+      expect(rows[0]).toContain('Alice');
+      expect(rows.filter((text) => text?.includes('Teammate'))).toHaveLength(1);
+    }
+  );
+
+  it('keeps company owners strictly team-only without a team', () => {
+    team.members = null;
+    setup(undefined, {
+      ...property,
+      value: null,
+      propertyDefinitionId: SYSTEM_PROPERTY_IDS.COMPANY_OWNER,
+    });
+    expect(screen.queryByText('Alice')).toBeNull();
+  });
+});
+
 describe('people in a picker sheet', () => {
   it('drops the picks on Escape and saves them on Done', async () => {
     const dropped = setup(undefined, property, EntitySheetEditor);

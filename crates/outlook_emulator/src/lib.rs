@@ -1,4 +1,5 @@
-//! A stateful fake of the Microsoft Graph mail API Macro's email code calls.
+//! A stateful fake of the Microsoft Graph mail and calendar APIs Macro's
+//! email and calendar code call.
 //!
 //! [`OutlookEmulator::start`] listens on a `127.0.0.1` port and serves, for
 //! any number of mailboxes:
@@ -7,10 +8,17 @@
 //!   folder delta queries (skip and delta tokens, 410 for an expired one),
 //!   drafts, replies and forwards, send, attachments and upload sessions,
 //!   master categories, inbox rules, contacts, `$batch`, and subscriptions;
-//! - Microsoft's OAuth token endpoint ([`OutlookEmulator::token_url`]);
+//!   mailbox settings, calendars, `calendarView` and its delta, events,
+//!   series with their instances, exceptions and deleted occurrences, and
+//!   creating, changing, deleting and answering events;
+//! - the Microsoft identity platform under [`OutlookEmulator::login_url`]:
+//!   a sign-in page that lists the mailboxes as users, authorization codes,
+//!   the token endpoint, ID tokens with their signing keys and OpenID
+//!   discovery document, userinfo, and the admin-consent page;
 //! - a control API under `/_emulator/`, mirrored by the methods of
-//!   [`OutlookEmulator`]: seed mailboxes, deliver mail, inject errors and
-//!   throttling, advance the clock, and read what was received and notified.
+//!   [`OutlookEmulator`]: seed mailboxes and calendars, deliver mail, change
+//!   events, inject errors and throttling, advance the clock, and read what
+//!   was received and notified.
 //!
 //! What a client writes it reads back, and every change shows up in the
 //! folder's next delta round. Creating a subscription validates its
@@ -19,11 +27,13 @@
 //!
 //! The real `email_api_client` Outlook adapter talks to it through
 //! `OutlookApiClientRepository::for_graph_url`, and a running service
-//! through the `OVERRIDE_MICROSOFT_GRAPH_URL` service URL override. Nothing
-//! here talks to Microsoft.
+//! through the `OVERRIDE_MICROSOFT_GRAPH_URL` service URL override. Sign-in
+//! and Outlook linking reach it through `OVERRIDE_MICROSOFT_LOGIN_URL` and
+//! `OVERRIDE_MICROSOFT_LOGIN_PAGE_URL`. Nothing here talks to Microsoft.
 
 #![deny(missing_docs)]
 
+mod calendar;
 mod control;
 mod error;
 mod fault;
@@ -35,6 +45,8 @@ mod oauth;
 mod odata;
 mod render;
 mod seed;
+mod sign_in;
+mod signing_key;
 mod state;
 #[cfg(test)]
 mod test;
@@ -47,14 +59,18 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::net::TcpListener;
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{OnceCell, mpsc, watch};
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
-pub use control::{MessageChange, MessageSummary, SubscriptionSummary};
+pub use control::{CalendarSummary, MessageChange, MessageSummary, SubscriptionSummary};
 pub use fault::{Fault, FaultError, Route};
-pub use seed::{NewAttachment, NewMessage, Seed, SeedContact, SeedError, SeedFolder, SeedMailbox};
+pub use seed::{
+    NewAttachment, NewEvent, NewMessage, Seed, SeedCalendar, SeedContact, SeedError, SeedFolder,
+    SeedMailbox, SeedPhoto,
+};
 
+use crate::signing_key::{SigningKey, SigningKeyError};
 use crate::state::{NotificationJob, State};
 
 /// Why a control operation was refused.
@@ -75,6 +91,15 @@ pub enum EmulatorError {
     /// No subscription has this id.
     #[error("no subscription {0}")]
     UnknownSubscription(String),
+    /// The mailbox has no calendar with this name or id.
+    #[error("no calendar {0}")]
+    UnknownCalendar(String),
+    /// The mailbox has no event with this id.
+    #[error("no event {0}")]
+    UnknownEvent(String),
+    /// An event could not be built or changed from what was given.
+    #[error("invalid event: {0}")]
+    InvalidEvent(String),
     /// A message could not be built from what was given.
     #[error("invalid message: {0}")]
     InvalidMessage(String),
@@ -109,6 +134,10 @@ pub struct Options {
     /// The origin links in responses are built on, when clients reach the
     /// emulator through another address than the one it listens on.
     pub public_url: Option<String>,
+    /// The origin a browser reaches the emulator at, when that is another
+    /// address than services reach it at. The sign-in page is advertised
+    /// there.
+    pub browser_url: Option<String>,
 }
 
 /// What [`OutlookEmulator::deliver`] stored.
@@ -189,6 +218,10 @@ pub struct MailboxSummary {
 struct Inner {
     state: Mutex<State>,
     public_url: String,
+    browser_url: String,
+    /// Generated on first use: it takes seconds in a debug build, and most
+    /// tests never sign anything.
+    signing_key: OnceCell<SigningKey>,
     /// Bumped on every state change, to wake waiters.
     changed: watch::Sender<u64>,
     jobs: mpsc::UnboundedSender<NotificationJob>,
@@ -220,7 +253,16 @@ impl OutlookEmulator {
         seed: Seed,
         options: Options,
     ) -> Result<Self, StartError> {
-        let listener = TcpListener::bind(address).await?;
+        Self::start_with_listener(TcpListener::bind(address).await?, seed, options)
+    }
+
+    /// Starts an emulator on a listener the caller bound, for a caller that
+    /// picks its own port. Call it inside a Tokio runtime.
+    pub fn start_with_listener(
+        listener: TcpListener,
+        seed: Seed,
+        options: Options,
+    ) -> Result<Self, StartError> {
         let address = listener.local_addr()?;
         let mut state = State::new(options.allow_http_notification_urls);
         state.apply_seed(&seed)?;
@@ -231,13 +273,20 @@ impl OutlookEmulator {
         }
 
         let (jobs, queued) = mpsc::unbounded_channel();
+        let origin = |url: String| url.trim_end_matches('/').to_string();
+        let public_url = options
+            .public_url
+            .map(origin)
+            .unwrap_or_else(|| format!("http://{address}"));
         let emulator = Self {
             inner: Arc::new(Inner {
                 state: Mutex::new(state),
-                public_url: options
-                    .public_url
-                    .map(|url| url.trim_end_matches('/').to_string())
-                    .unwrap_or_else(|| format!("http://{address}")),
+                browser_url: options
+                    .browser_url
+                    .map(origin)
+                    .unwrap_or_else(|| public_url.clone()),
+                public_url,
+                signing_key: OnceCell::new(),
                 changed: watch::Sender::new(0),
                 jobs,
                 http: http.build()?,
@@ -249,6 +298,7 @@ impl OutlookEmulator {
         let app = control::router()
             .merge(graph::router())
             .merge(oauth::router())
+            .merge(sign_in::router())
             .layer(axum::middleware::from_fn_with_state(
                 emulator.clone(),
                 graph::log_request,
@@ -293,6 +343,33 @@ impl OutlookEmulator {
     /// Microsoft's OAuth token endpoint, for the `common` tenant.
     pub fn token_url(&self) -> String {
         format!("{}/common/oauth2/v2.0/token", self.inner.public_url)
+    }
+
+    /// The Microsoft identity platform's root as a service reaches it, for
+    /// `OVERRIDE_MICROSOFT_LOGIN_URL`: the token endpoint, the OpenID
+    /// discovery document and the signing keys of every tenant are under it.
+    pub fn login_url(&self) -> String {
+        format!("{}/", self.inner.public_url)
+    }
+
+    /// The Microsoft identity platform's root as a browser reaches it, for
+    /// `OVERRIDE_MICROSOFT_LOGIN_PAGE_URL`: the sign-in and admin-consent
+    /// pages of every tenant are under it.
+    pub fn login_page_url(&self) -> String {
+        format!("{}/", self.inner.browser_url)
+    }
+
+    /// The origin a browser reaches the emulator at.
+    pub(crate) fn browser_url(&self) -> String {
+        self.inner.browser_url.clone()
+    }
+
+    /// The key ID tokens are signed with.
+    pub(crate) async fn signing_key(&self) -> Result<&SigningKey, SigningKeyError> {
+        self.inner
+            .signing_key
+            .get_or_try_init(|| async { tokio::task::spawn_blocking(SigningKey::generate).await? })
+            .await
     }
 
     /// A stand-in for Macro's authentication service, for
@@ -393,7 +470,28 @@ impl OutlookEmulator {
     pub fn link_mailbox(&self, link_id: &str, email: &str) -> Result<(), EmulatorError> {
         self.with_state(|state| {
             let email = state.mailbox(email)?.email.clone();
-            state.links.insert(link_id.to_lowercase(), email);
+            state.bind_link(link_id.to_lowercase(), email);
+            Ok(())
+        })
+    }
+
+    /// Binds a Macro email link id to the mailbox of the OAuth attempt it
+    /// was made from, with the grants the stand-in described for that
+    /// attempt: once they are all released, the link gets no access token.
+    pub fn link_attempt(&self, link_id: &str, attempt_id: &str) -> Result<(), EmulatorError> {
+        self.with_state(|state| {
+            let attempt = attempt_id.to_lowercase();
+            let email = state
+                .links
+                .get(&attempt)
+                .cloned()
+                .ok_or_else(|| EmulatorError::UnknownMailbox(attempt.clone()))?;
+            let grants = state.link_grants.get(&attempt).cloned().unwrap_or_default();
+            let link = link_id.to_lowercase();
+            state.bind_link(link.clone(), email);
+            if !grants.is_empty() {
+                state.link_grants.entry(link).or_default().extend(grants);
+            }
             Ok(())
         })
     }
@@ -415,6 +513,13 @@ impl OutlookEmulator {
         })
     }
 
+    /// Deletes a folder for good, with its subfolders and their messages, as
+    /// if its owner had emptied it out of Deleted Items in Outlook. Its
+    /// messages are then read as Graph reads any message deleted for good.
+    pub fn delete_folder(&self, email: &str, folder: &str) -> Result<(), EmulatorError> {
+        self.with_state(|state| state.mailbox(email)?.remove_folder(folder))
+    }
+
     /// Drops a mailbox's sync state: its delta tokens answer 410, as after
     /// Graph expires them.
     pub fn expire_delta_tokens(&self, email: &str) -> Result<(), EmulatorError> {
@@ -425,7 +530,8 @@ impl OutlookEmulator {
     }
 
     /// Adds a contact to the default contacts folder, or changes the one
-    /// with this id. Answers its id.
+    /// with this id. The contact has the photo given here, or none.
+    /// Answers its id.
     pub fn upsert_contact(
         &self,
         email: &str,
@@ -433,8 +539,20 @@ impl OutlookEmulator {
         contact: &SeedContact,
     ) -> Result<String, EmulatorError> {
         self.with_state(|state| {
+            let photo = contact
+                .photo
+                .as_ref()
+                .map(crate::mailbox::Mailbox::seeded_photo)
+                .transpose()?;
             let mailbox = state.mailbox(email)?;
-            Ok(mailbox.upsert_contact(id, contact.name.clone(), vec![contact.email.clone()]))
+            Ok(
+                mailbox.upsert_contact(
+                    id,
+                    contact.name.clone(),
+                    vec![contact.email.clone()],
+                    photo,
+                ),
+            )
         })
     }
 

@@ -9,6 +9,7 @@ import userEvent from '@testing-library/user-event';
 import { createSignal, onMount } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CellMentionEditor } from '../../../components/cell-text-editor/CellMentionEditor';
+import { installTimeInputResizeObserver } from '../../../components/date-time-range/test-support';
 import type { DatabaseMention } from '../core/column-inference';
 import type {
   DatabaseCellValue,
@@ -39,6 +40,7 @@ const column: DatabaseViewColumn = {
   writable: true,
 };
 beforeEach(() => {
+  installTimeInputResizeObserver();
   const style = document.createElement('style');
   style.textContent =
     '[role="menu"], [role="dialog"] { animation-name: none; }';
@@ -50,6 +52,7 @@ afterEach(() => {
   cleanup();
   document.head.querySelectorAll('style').forEach((style) => style.remove());
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 const mention: DatabaseMention = {
@@ -165,6 +168,7 @@ describe('grid cell', () => {
           column={{
             ...column,
             dataType,
+            defaultValue: dataType === 'SELECT_STRING' ? 'Open' : undefined,
             options: [{ id: 'open', label: 'Open', color: null }],
           }}
           value={
@@ -188,6 +192,31 @@ describe('grid cell', () => {
       expect(screen.queryByRole('textbox')).toBeNull();
     }
   );
+
+  it('keeps required system selects when Delete or Backspace is pressed', () => {
+    const onWrite = vi.fn(async () => true);
+    render(() => (
+      <GridCell
+        column={{
+          ...column,
+          dataType: 'SELECT_STRING',
+          fixedOptions: true,
+          defaultValue: 'Open',
+          nullable: false,
+          options: [{ id: 'open', label: 'Open', color: null }],
+        }}
+        value="Open"
+        canEdit
+        onWrite={onWrite}
+        onAddOption={vi.fn(async () => true)}
+      />
+    ));
+    const trigger = screen.getByRole('button');
+    for (const key of ['Delete', 'Backspace'])
+      fireEvent.keyDown(trigger, { key });
+    expect(onWrite).not.toHaveBeenCalled();
+    expect(trigger.textContent).toContain('Open');
+  });
 
   it('keeps an empty cell visually blank when the host supplies no placeholder', () => {
     const onWrite = vi.fn(async () => true);

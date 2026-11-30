@@ -1,7 +1,11 @@
 import { t } from '@app/lib/i18n';
 import { PickerSheet } from '@components/app/mobile/PickerSheet';
+import { useUserId } from '@core/context/user';
+import { peopleBeforeAgents } from '@core/user/people-before-agents';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
+import { useMaybePropertiesContext } from '@property/context/PropertiesContext';
+import { copyEntityReferences } from '@property/utils/copy-entity-references';
 import {
   entityReferencesToIdSet,
   updateEntityReferences,
@@ -9,7 +13,13 @@ import {
 import { useTeamMembers } from '@queries/team/members';
 import type { EntityReference } from '@service-properties/generated/schemas/entityReference';
 import type { EntityType } from '@service-properties/generated/schemas/entityType';
-import { createMemo, createSignal, Show, Suspense } from 'solid-js';
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  Show,
+  Suspense,
+} from 'solid-js';
 import { useProperty } from '../../core/context';
 import { useAgentAssignees } from '../../queries/agent-assignees';
 import type { EntityProperty, PropertyApiValues } from '../../types';
@@ -55,7 +65,7 @@ export function EntityEditor(props: EntityEditorProps) {
 function createEntityEditorDraft() {
   const ctx = useProperty();
   const property = ctx.property() as EntityProperty;
-  const initialRefs: EntityReference[] = property.value ?? [];
+  const initialRefs = copyEntityReferences(property.value ?? []);
   const [selectedRefs, setSelectedRefs] =
     createSignal<EntityReference[]>(initialRefs);
   const [dirty, setDirty] = createSignal(false);
@@ -115,24 +125,33 @@ function EntityEditorSelector(
     onCancel?: () => void;
   }
 ) {
+  const propertiesContext = useMaybePropertiesContext();
   const property = props.draft.property;
 
   const isCompanyOwner =
     property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.COMPANY_OWNER;
   const isAssignees =
     property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.ASSIGNEES;
+  createEffect(() => {
+    if (!isAssignees) return;
+    propertiesContext?.retainAssignees(
+      props.draft.selectedRefs().map((ref) => ref.entity_id)
+    );
+  });
   const agents = useAgentAssignees(() => isAssignees);
   const team = useTeamMembers(() => isCompanyOwner || isAssignees);
+  const viewerId = useUserId();
   const { items: people } = useQuickAccessEntities(() => 'USER');
-  const selectedIdsAtOpen = props.draft
-    .selectedRefs()
-    .map((ref) => ref.entity_id);
   const users = createMemo(() => {
     if (!isAssignees) return team.users();
-    return scopedUserOptions(
-      [...agents(), ...team.users()],
-      people().map((item) => item.data),
-      selectedIdsAtOpen
+    return peopleBeforeAgents(
+      scopedUserOptions(
+        [...team.users(), ...agents()],
+        people().map((item) => item.data),
+        propertiesContext?.retainedAssigneeIds() ?? [],
+        viewerId()
+      ),
+      (user) => user.id
     );
   });
   const showRosterStatus = () => {

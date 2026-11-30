@@ -18,7 +18,34 @@ viewer pattern), which apply to every type defined here.
   route applies, not through the viewer's inbox scope; Soup's email leg only
   serves lists. A thread shared through a team's CRM, a project, or a share
   therefore opens through `emailThread` even though it lives in a teammate's
-  inbox.
+  inbox. Spam-only and trash-only threads render as their folder rows; the
+  mutation reply reader (`mutation_thread.rs`) reads through the same rule
+  with the email service's ownership check.
+- `SoupItemLoader` reads channels by id with a filter that mentions
+  `isParticipant` both ways (`channel_tree`), so a by-id read returns every
+  named channel the viewer can open, a public or team channel they never
+  joined included, as the REST channel read does; `isParticipant` on the
+  record says which. Joined-only lists must still filter on it.
+- `resolve_soup` runs a page with `channelReads: PRIMARY` on the
+  `PrimaryChannelSoup` in the request data and errors when it is missing,
+  never falling back to the replica service. It admits only channel directory
+  pages (`SoupRequest::is_channel_directory_page`: a timestamp sort, newest
+  first, at most 100 items, channel threads excluded, no `favoritesOnly: true`
+  and no CRM association of any kind (company, contact or activity), whether
+  `crmAssociation` or a `crmAssociated` literal anywhere in the document
+  filter (Soup resolves each record after the check, reading a company's or
+  contact's references through the channel repository; it rewrites a
+  document literal into the record's document ids, and `crmAssociation` also
+  restricts every source, channels included, to the record's entities; a CRM
+  email scope stays allowed), and no channel
+  filter or one admitting only channels it names by id, at most 100 id
+  literals with nothing beside them but at most two `isParticipant` literals
+  in the whole tree) and refuses the rest,
+  so the primary query stays bounded by the request. `soup.page` records
+  `outcome`, never error text: errors carry submitted filter values. Type the data by
+  the schema's service, `PrimaryChannelSoup<<Schema as SoupSchemaService>::Service>`
+  (`Arc<_>` in a shared schema), or the lookup misses. The cursor does not
+  carry the choice; continuations send it again.
 - Build `AgentSessionEntityLoader` and `PrimarySoupItemLoader` with `::new`,
   which rechecks the viewer's team. PRs are stored for the team; without it,
   a session row reads `pullRequestState: null` and overwrites the list's
@@ -27,6 +54,7 @@ viewer pattern), which apply to every type defined here.
   caller-defined half-open UTC `ranges`, and `missingValueBucketKey`; client query
   keys restart pagination when ranges change.
 - Use `PROPERTY`, `sortPropertyDefinitionId`, and `sortDirection` for numeric property sorting through ordinary Soup requests; preserve timestamp cursor decoding.
+- `NAME` orders by each item's own name and takes no property definition; it shares the selected-sort cursor, so its continuations decode as property positions.
 - Property sorts and date-range groups use source-owned item access gates without a separate property-definition check; validate ranges during input conversion.
 - Build `groupSoup` through Soup's shared `build_grouped_response`; keep `document_server_facts` in `GroupedSoup::from_response` for cache projections.
 - `NOTIFIED_AT` maps to Soup's notified request, not a simple sort: `soup`
@@ -34,3 +62,20 @@ viewer pattern), which apply to every type defined here.
   cursors carry their own sort tag and string identifiers, separate from timestamp and selected-property cursors.
 - External chats are intentionally excluded from Soup hydration; use the `/external-chats` API.
 - `SoupPatch::hydrate_updated` omits kinds without a `GraphqlSoupEntityType` (databases, forms, external chats), so a committed mutation on them returns empty effects, not a GraphQL error.
+- `SoupLaneLists` (request data, one per sync stream) makes timestamp-sorted
+  `soup` pages slices of the lane's ordered list, fetched many pages per
+  statement (`lane_list.rs`). A list's first statement fetches one page; each
+  statement under 2 s lets the next fetch 4 times as many, up to 16,384 items
+  for pages that select only `__typename id` (Soup still returns them
+  expanded, and the list holds them) and 5,000 with projection facts
+  for any other, and never more than the stream will still send of the lane
+  (`start_page`, from the lane's `maxItems` and the stream's `maxPages`).
+  Each statement stamps its rows; rows with fields are served for at most 30
+  seconds (`ITEM_LIST_MAX_AGE`), and the list is read again once its oldest
+  row is older. `take_listed` says whether the last page needed no
+  statement. A page that selects `frecencyScore`, and any page of a request
+  without the lists, runs like any other.
+- `SoupPagePrefetch` (request data) lets `resolve_soup` load a page's
+  per-item data in one batch per loader (`SoupEntityEdges::prefetch_page`;
+  `complete_graph` reads the selection and picks the loaders). Insert it only
+  when the request's loaders cache (stream pages), or the entities load twice.

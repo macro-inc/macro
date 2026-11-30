@@ -43,6 +43,11 @@ export function OnboardingFlowView(props: {
   step?: string;
   checkoutReturn: CheckoutReturn | undefined;
   onNavigate: (target: string) => void;
+  /**
+   * Called instead of `onNavigate` once onboarding completes, with where the
+   * app would go; the host shows something first. Defaults to `onNavigate`.
+   */
+  onFinished?: (target: string) => void;
   /** Leaves the app for hosted checkout. */
   onRedirect: (url: string) => void;
   onSignedOut: () => void;
@@ -63,7 +68,7 @@ export function OnboardingFlowView(props: {
 
   const finish = createFlowFinish(context, {
     next: () => props.next,
-    onNavigate: props.onNavigate,
+    onNavigate: (target) => (props.onFinished ?? props.onNavigate)(target),
     onRedirect: props.onRedirect,
     completionRollup: () => {
       const accounts = emailAccounts.accounts();
@@ -85,15 +90,16 @@ export function OnboardingFlowView(props: {
     finishing: finish.finishing,
   });
 
-  // AI starts suggesting routines for the last step as soon as an inbox is
-  // connected; the server runs it once per person, so once here is enough.
+  // The person's first generation starts as soon as an inbox is connected,
+  // whether or not the flow ends with the routines step; the server runs it
+  // once per person, so once here is enough.
   let generationStarted = false;
   createEffect(() => {
-    if (generationStarted || !context.routineSuggestionsEnabled()) return;
+    if (generationStarted || !context.suggestionGenerationEnabled()) return;
     const accounts = emailAccounts.accounts();
     if (accounts.t !== 'ready' || accounts.value.length === 0) return;
     generationStarted = true;
-    context.generateRoutineSuggestions();
+    context.startSuggestionGeneration();
   });
 
   // Leaving is the host's decision; the flow only reports why.
@@ -219,9 +225,9 @@ export function OnboardingFlowView(props: {
             disabled={finish.finishing()}
             onContinueFree={() => choosePlan(() => finish.finishFree())}
             onBackToPro={() => focusStepHeading(content, true)}
-            onStartMax={() =>
+            onStartPlan={(plan, interval) =>
               fireAndForget(
-                finish.startPremiumCheckout('max', 'standard'),
+                finish.startPremiumCheckout(plan, 'standard', interval),
                 'onboarding'
               )
             }

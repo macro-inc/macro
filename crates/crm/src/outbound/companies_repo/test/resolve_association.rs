@@ -1,3 +1,4 @@
+use super::helpers::{insert_company_alias, insert_contact_alias};
 use crate::domain::{
     association::{CrmAssociation, CrmRecordAssociation},
     companies_repo::CompaniesRepository,
@@ -54,6 +55,39 @@ async fn company_covers_every_contact_the_viewer_may_see(pool: PgPool) {
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures("fixtures/contact_listing.sql")
 )]
+async fn an_old_id_resolves_to_the_company_it_was_merged_into(pool: PgPool) {
+    let (into_visible, into_foreign) = (Uuid::now_v7(), Uuid::now_v7());
+    insert_company_alias(&pool, into_visible, id(101)).await;
+    insert_company_alias(&pool, into_foreign, id(103)).await;
+    let repo = CompaniesRepositoryImpl::new(pool);
+    let viewer = || CrmContactListScope::Viewer(VIEWER);
+    let team = || CrmContactListScope::Team {
+        team_id: id(11),
+        include_hidden: true,
+    };
+
+    for (old_id, company) in [(into_visible, id(101)), (into_foreign, id(103))] {
+        let (old_id, company) = (
+            CrmAssociation::Company(old_id),
+            CrmAssociation::Company(company),
+        );
+        assert_eq!(
+            resolve(&repo, viewer(), old_id).await,
+            resolve(&repo, viewer(), company).await,
+        );
+        assert_eq!(
+            resolve(&repo, team(), old_id).await,
+            resolve(&repo, team(), company).await,
+        );
+    }
+    let resolved = resolve(&repo, viewer(), CrmAssociation::Company(into_visible)).await;
+    assert_eq!(resolved.unwrap().company_ids, [id(101)]);
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/contact_listing.sql")
+)]
 async fn invisible_records_do_not_resolve(pool: PgPool) {
     let repo = CompaniesRepositoryImpl::new(pool);
     let viewer = || CrmContactListScope::Viewer(VIEWER);
@@ -95,6 +129,57 @@ async fn contact_covers_only_itself(pool: PgPool) {
         )
         .await,
         Some(CrmRecordAssociation::contact(id(1006)))
+    );
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/contact_listing.sql")
+)]
+async fn an_old_id_resolves_to_the_contact_it_was_merged_into(pool: PgPool) {
+    let (into_visible, into_foreign, into_hidden) =
+        (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
+    insert_contact_alias(&pool, into_visible, id(1002)).await;
+    insert_contact_alias(&pool, into_foreign, id(1003)).await;
+    insert_contact_alias(&pool, into_hidden, id(1007)).await;
+    let repo = CompaniesRepositoryImpl::new(pool);
+    let viewer = || CrmContactListScope::Viewer(VIEWER);
+    let team = |include_hidden| CrmContactListScope::Team {
+        team_id: id(12),
+        include_hidden,
+    };
+
+    for (old_id, contact) in [
+        (into_visible, id(1002)),
+        (into_foreign, id(1003)),
+        (into_hidden, id(1007)),
+    ] {
+        let (old_id, contact) = (
+            CrmAssociation::Contact(old_id),
+            CrmAssociation::Contact(contact),
+        );
+        assert_eq!(
+            resolve(&repo, viewer(), old_id).await,
+            resolve(&repo, viewer(), contact).await,
+        );
+        for include_hidden in [false, true] {
+            assert_eq!(
+                resolve(&repo, team(include_hidden), old_id).await,
+                resolve(&repo, team(include_hidden), contact).await,
+            );
+        }
+    }
+    assert_eq!(
+        resolve(&repo, viewer(), CrmAssociation::Contact(into_visible)).await,
+        Some(CrmRecordAssociation::contact(id(1002)))
+    );
+    assert_eq!(
+        resolve(&repo, team(true), CrmAssociation::Contact(into_hidden)).await,
+        Some(CrmRecordAssociation::contact(id(1007)))
+    );
+    assert_eq!(
+        resolve(&repo, viewer(), CrmAssociation::Contact(into_foreign)).await,
+        None
     );
 }
 
@@ -237,4 +322,72 @@ async fn activity_preserves_duplicates_without_consent_and_excludes_hidden(pool:
         .company_ids,
         vec![id(103)]
     );
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/contact_listing.sql")
+)]
+async fn activity_returns_every_address_of_visible_contacts(pool: PgPool) {
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    // A visible contact without a company, in team 11.
+    sqlx::query!(
+        r#"INSERT INTO crm_contacts (id, team_id, email, first_interaction, last_interaction)
+           VALUES ($1, $2, 'lin@personal.example.com', now(), now())"#,
+        id(2001),
+        id(11)
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    // Second addresses: a company contact (1004), the company-less contact,
+    // a hidden contact (1008) and a contact under a hidden company (1006).
+    for (contact, address) in [
+        (1004, "lone1.personal@personal.example.com"),
+        (2001, "lin@other.example.com"),
+        (1008, "hidden-admin.personal@personal.example.com"),
+        (1006, "hidden-parent.personal@personal.example.com"),
+    ] {
+        sqlx::query!(
+            "INSERT INTO crm_contact_emails (contact_id, email) VALUES ($1, $2)",
+            id(contact),
+            address
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    for scope in [
+        CrmContactListScope::Viewer(VIEWER),
+        CrmContactListScope::Team {
+            team_id: id(11),
+            include_hidden: true,
+        },
+    ] {
+        let activity = repo.resolve_activity(scope).await.unwrap();
+        for address in [
+            "lone1@example.com",
+            "lone1.personal@personal.example.com",
+            "lin@personal.example.com",
+            "lin@other.example.com",
+        ] {
+            assert!(
+                activity.addresses.contains(&address.to_string()),
+                "{address}"
+            );
+        }
+        for address in [
+            "hidden-admin@example.com",
+            "hidden-admin.personal@personal.example.com",
+            "hidden-parent@example.com",
+            "hidden-parent.personal@personal.example.com",
+        ] {
+            assert!(
+                !activity.addresses.contains(&address.to_string()),
+                "{address}"
+            );
+        }
+        assert!(activity.contact_ids.contains(&id(2001)));
+    }
 }

@@ -5,11 +5,19 @@ export {
   InlineTagsPill,
   InlineTagsSheetPill,
 } from './EntityRowTags';
+export { EntityTagSubmenu } from './EntityTagSubmenu';
 export {
   canTagEntity,
   isTaggableEntityType,
   tagEntityType,
 } from './entityTagging';
+export {
+  LabelChip,
+  LabelIcon,
+  LabelPill,
+  LabelsMenuPill,
+  type RowLabel,
+} from './LabelPill';
 export {
   TagPicker,
   TagPickerPopover,

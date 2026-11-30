@@ -3,8 +3,8 @@
 use super::*;
 use crate::domain::ports::HarnessAgentDeletion;
 
-impl<R: BotRepo, B: MacroEventBroker, C: McpAppCatalog> HarnessAgentDeletion
-    for BotServiceImpl<R, B, C>
+impl<R: BotRepo, B: MacroEventBroker, T: HarnessTeamAgents, C: McpAppCatalog> HarnessAgentDeletion
+    for BotServiceImpl<R, B, T, C>
 {
     async fn delete_harness_agents(
         &self,
@@ -17,14 +17,16 @@ impl<R: BotRepo, B: MacroEventBroker, C: McpAppCatalog> HarnessAgentDeletion
             .await
             .map_err(|err| BotError::Repo(err.into()))?;
 
-        for (bot_id, owner) in &deleted {
+        for (bot_id, owner) in &deleted.bots {
             self.publish_bot_event(&BotMacroEvent::deleted(BotDeletedMetadata {
                 bot_id: *bot_id,
                 owner: owner.clone(),
                 actor_user_id: actor.clone(),
             }));
         }
+        self.announce_bot_membership(&actor, deleted.left_channel_ids)
+            .await;
 
-        Ok(deleted.len())
+        Ok(deleted.bots.len())
     }
 }

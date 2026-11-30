@@ -11,7 +11,8 @@ import { isToolActive } from '../ui/types';
 
 /**
  * A program call's saved record, and the steps it shows. Its tool group reads
- * the same record to count them, and the cache shares the one request.
+ * the same record to count them and name them on its live line, and the cache
+ * shares the one request.
  */
 export function useCodeExecutionRecord(
   part: Accessor<ToolUsePart>,

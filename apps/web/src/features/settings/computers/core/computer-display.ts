@@ -78,6 +78,7 @@ export function setupPhaseIndex(computer: ComputerStatus): number {
 
 export function setupStepLabel(step: SetupStep): string | undefined {
   return match(step)
+    .with('billing', () => t('computers.stageBilling'))
     .with('creating', () => t('computers.stepCreating'))
     .with('booting', () => t('computers.stepBooting'))
     .with('connecting', () => t('computers.stepConnecting'))
@@ -98,6 +99,16 @@ export function computerStatusLabel(computer: ComputerStatus): {
     .returnType<{ label: string; detail?: string; tone: StatusTone }>()
     .with('setting_up', 'purchasing', () => {
       const setup = computer.setup;
+      // Billing comes first; the API's step is a string it may widen before
+      // this client's generated type does.
+      const reportedStep: string | undefined = setup?.step;
+      if (computer.status === 'purchasing' || reportedStep === 'billing') {
+        return {
+          label: t('computers.settingUp'),
+          detail: t('computers.stageBilling'),
+          tone: 'progress',
+        };
+      }
       const step = setup && setupStepLabel(setup.step);
       // The same three phases guided setup shows; the server's final "ready"
       // step is the Ready status itself.
@@ -125,6 +136,11 @@ export function computerStatusLabel(computer: ComputerStatus): {
       tone: 'failure',
     }))
     .with('ready', () => ({ label: t('computers.ready'), tone: 'success' }))
+    .with('unhealthy', () => ({
+      label: t('computers.unhealthy'),
+      detail: t('computers.unhealthyHint'),
+      tone: 'failure',
+    }))
     .with('starting', () => ({
       label: t('computers.starting'),
       tone: 'progress',
@@ -169,7 +185,7 @@ export function isProvisioning(computer: ComputerStatus): boolean {
 /** Power can change only once a computer is set up and before it is gone. */
 export function canTogglePower(computer: ComputerStatus): boolean {
   return match(computer.status)
-    .with('ready', 'stopped', 'waiting_for_capacity', () => true)
+    .with('ready', 'unhealthy', 'stopped', 'waiting_for_capacity', () => true)
     .with(
       'setting_up',
       'starting',
@@ -192,16 +208,78 @@ export function computerFailureMessage(
   fallback: string
 ): string {
   if (!(error instanceof ThrownResultError)) return fallback;
-  return match(error.errors[0]?.code)
-    .with('TEAM_ON_TRIAL', () => t('computers.trialBlocked'))
-    .with('PURCHASE_CONFLICT', () => t('computers.errorPurchaseConflict'))
-    .with('PAYMENT_FAILED', () => t('computers.errorPaymentFailed'))
-    .with('NOT_PURCHASABLE', () => t('computers.errorNotPurchasable'))
-    .with('SALES_UNAVAILABLE', () => t('computers.errorSalesUnavailable'))
-    .with('COMPUTERS_UNAVAILABLE', () =>
-      t('computers.errorComputersUnavailable')
-    )
-    .with('NOT_RESTORABLE', () => t('computers.errorNotRestorable'))
-    .with('NAME_MISMATCH', () => t('computers.errorNameMismatch'))
-    .otherwise(() => fallback);
+  return (
+    match(error.errors[0]?.code)
+      .with('TEAM_ON_TRIAL', () => t('computers.trialBlocked'))
+      .with('PURCHASE_CONFLICT', () => t('computers.errorPurchaseConflict'))
+      .with('PAYMENT_FAILED', () => t('computers.errorPaymentFailed'))
+      .with('NOT_PURCHASABLE', () => t('computers.errorNotPurchasable'))
+      .with('SALES_UNAVAILABLE', () => t('computers.errorSalesUnavailable'))
+      .with('COMPUTERS_UNAVAILABLE', () =>
+        t('computers.errorComputersUnavailable')
+      )
+      .with('NOT_RESTORABLE', () => t('computers.errorNotRestorable'))
+      .with('NAME_MISMATCH', () => t('computers.errorNameMismatch'))
+      .with('NO_PAID_PLAN', () => t('computers.noPaidPlan'))
+      .with('ROLLOUT_DISABLED', () => t('computers.rolloutDisabled'))
+      // A 403 without ROLLOUT_DISABLED's code: the caller lacks the right.
+      .with('FORBIDDEN', () => t('computers.errorForbidden'))
+      .with('BILLING_PROVIDER_FAILED', () =>
+        t('computers.errorBillingProvider')
+      )
+      .with('TIMED_OUT', () => t('computers.errorTimedOut'))
+      .with('NETWORK_ERROR', () => t('computers.errorNetwork'))
+      .otherwise(() => fallback)
+  );
+}
+
+/** Why the sizes could not load, and what gets the team past it. */
+export type OffersFailure = {
+  message: string;
+  /** Billing for a plan problem, a retry for a transient one, else nothing. */
+  remedy: 'billing' | 'retry' | 'none';
+};
+
+/**
+ * What to tell a team whose sizes request failed. Plan problems (a trial,
+ * no paid plan) end in Billing; a missing rollout ends nowhere; everything
+ * else is worth a retry, named when the cause is known.
+ */
+export function offersFailure(error: unknown): OffersFailure {
+  const code =
+    error instanceof ThrownResultError ? error.errors[0]?.code : undefined;
+  return match(code)
+    .returnType<OffersFailure>()
+    .with('TEAM_ON_TRIAL', () => ({
+      message: t('computers.trialBlocked'),
+      remedy: 'billing',
+    }))
+    .with('NO_PAID_PLAN', () => ({
+      message: t('computers.noPaidPlan'),
+      remedy: 'billing',
+    }))
+    .with('ROLLOUT_DISABLED', () => ({
+      message: t('computers.rolloutDisabled'),
+      remedy: 'none',
+    }))
+    .with('COMPUTERS_UNAVAILABLE', () => ({
+      message: t('computers.errorComputersUnavailable'),
+      remedy: 'retry',
+    }))
+    .with('BILLING_PROVIDER_FAILED', () => ({
+      message: t('computers.errorBillingProvider'),
+      remedy: 'retry',
+    }))
+    .with('TIMED_OUT', () => ({
+      message: t('computers.offersTimedOut'),
+      remedy: 'retry',
+    }))
+    .with('NETWORK_ERROR', () => ({
+      message: t('computers.errorNetwork'),
+      remedy: 'retry',
+    }))
+    .otherwise(() => ({
+      message: t('computers.offersFailed'),
+      remedy: 'retry',
+    }));
 }

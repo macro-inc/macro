@@ -56,7 +56,17 @@ export default defineConfig({
           return `${directory}/task-filter-adapters.tsx`;
         if (importer?.includes('/tasks-view/')) {
           if (
+            importer.endsWith('/filters/task-project-options.tsx') &&
+            [
+              '@app/features/projects/queries/project-identity',
+              '@app/features/projects/queries/project-soup',
+              '@service-storage/graphql-soup',
+            ].includes(source)
+          )
+            return `${directory}/task-filter-adapters.tsx`;
+          if (
             source === '../tasks-view-context' ||
+            source === '../../tasks-view-context' ||
             source === '../views/task-saved-views'
           )
             return `${directory}/task-filter-adapters.tsx`;
@@ -94,6 +104,17 @@ export default defineConfig({
           ].includes(source)
         )
           return `${directory}/soup-filter-adapters.tsx`;
+        if (
+          importer?.endsWith('/queries/contacts/recipient-source.ts') &&
+          [
+            '@core/context/channels',
+            '@core/user/inboxOnly',
+            './use-directory',
+          ].includes(source)
+        )
+          // `directory` ends with a slash. The fixture imports this file too,
+          // and a build keeps two copies of a module reached by two spellings.
+          return `${directory}share-recipient-adapters.ts`;
         if (
           importer?.endsWith('/queries/contacts/use-directory.ts') &&
           [
@@ -156,6 +177,6 @@ export default defineConfig({
       }).map(([find, replacement]) => ({ find, replacement })),
     ],
   },
-  optimizeDeps: { esbuildOptions: { target: 'esnext' } },
+  optimizeDeps: { rolldownOptions: { transform: { target: 'esnext' } } },
   server: { host: '127.0.0.1', strictPort: true },
 });
