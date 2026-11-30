@@ -90,7 +90,12 @@ let
           key:
           "delete_key(attributes, \"${key}\") where ${present key} and not (IsString(${attr key}) or IsBool(${attr key}) or IsInt(${attr key}) or IsDouble(${attr key}))"
         ) kept
-        ++ [ "truncate_all(attributes, 256)" ];
+        ++ [ "truncate_all(attributes, 256)" ]
+        # A truncated string still holds the original (a whole log body)
+        # while the exporter queues it; a copy lets that go.
+        ++ map (
+          key: ''set(${attr key}, Concat([${attr key}, ""], "")) where IsString(${attr key}) and Len(${attr key}) > 240''
+        ) kept;
 
       # Numbers as numbers (many are sent as strings) and tags as Datadog has
       # them.

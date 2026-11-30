@@ -17,8 +17,11 @@
 # Not the browser (`web-app`), local stacks or CI: their errors aren't the
 # backend's, and local runs loop.
 #
-# A message keeps its first line and loses what varies: URLs, UUIDs, emails,
-# hex ids, numbers, quoted single words. At most 160 characters. Mimir caps the
+# A message keeps its first line and loses what varies: credentials (bearer,
+# `token=`, JWTs), URLs, UUIDs, emails, hex ids, numbers, quoted single words.
+# At most 160 characters. It is a label, so free text the rules miss (a name
+# in an error) is stored as Loki and Tempo already store it; alerts leave it
+# out. Mimir caps the
 # metric at 20k series (`max_global_series_per_metric`), so a message the rules
 # miss stops at that, not at the tenant's limit.
 #
@@ -102,6 +105,20 @@ let
       [
         "(?s)[\\\\r\\\\n].*$"
         ""
+      ]
+      # Credentials an error may quote: a bearer or basic credential, a
+      # value given to a secret-looking key, a JWT.
+      [
+        "(?i)\\\\b(bearer|basic)\\\\s+[^\\\\s,;\\\"']+"
+        "\${1} <redacted>"
+      ]
+      [
+        "(?i)\\\\b(token|api[_-]?key|secret|password|passwd|authorization|cookie)(\\\\s*[:=]\\\\s*)[^\\\\s,;\\\"']+"
+        "\${1}\${2}<redacted>"
+      ]
+      [
+        "eyJ[A-Za-z0-9_-]+[.][A-Za-z0-9_-]+([.][A-Za-z0-9_-]+)?"
+        "<jwt>"
       ]
       [
         "[a-zA-Z][a-zA-Z0-9+.-]*://[^\\\\s\\\"'<>]+"
@@ -209,8 +226,8 @@ in
           onSpan = "span.status.code == STATUS_CODE_ERROR";
         in
         [
-          ''set(span.attributes["${exceptionType}"], attributes["exception.type"]) where name == "exception" and ${onSpan} and IsString(attributes["exception.type"])''
-          ''set(span.attributes["${exceptionMessage}"], attributes["exception.message"]) where name == "exception" and ${onSpan} and IsString(attributes["exception.message"])''
+          ''set(span.attributes["${exceptionType}"], attributes["exception.type"]) where name == "exception" and ${onSpan} and IsString(attributes["exception.type"]) and attributes["exception.type"] != ""''
+          ''set(span.attributes["${exceptionMessage}"], attributes["exception.message"]) where name == "exception" and ${onSpan} and IsString(attributes["exception.message"]) and attributes["exception.message"] != ""''
         ];
       carry = [
         status
@@ -351,7 +368,9 @@ in
           }
           {
             record = firstSeen;
-            expr = "(min_over_time(${firstSeen}[1h]) and last_over_time(${lastSeen}[10m])) or min without (instance, job) (timestamp(${events}))";
+            # Carried only while the issue's last sighting before this round
+            # is within 30 days, so a returning forgotten issue starts again.
+            expr = "(last_over_time(${firstSeen}[1h]) and (max_over_time(${lastSeen}[1h] offset 1m) > time() - 30 * 86400)) or min without (instance, job) (timestamp(${events}))";
           }
           {
             record = started;

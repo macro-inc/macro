@@ -289,13 +289,13 @@ let
     type = "table";
     datasource = tempo;
     title = "Traces of the selected issue";
-    description = "Error spans of the service whose status message contains the issue's message, up to its first value. Prod error traces are always kept; elsewhere traces are sampled.";
+    description = "Error spans of the service in the environment whose status message, or exception event's message, contains the issue's message up to its first value. Prod error traces are always kept; elsewhere traces are sampled.";
     targets = [
       {
         refId = "A";
         datasource = tempo;
         queryType = "traceql";
-        query = ''{ resource.service.name = "''${issue_service:raw}" && status = error && statusMessage =~ "(?i).*''${issue_search:raw}.*" }'';
+        query = ''{ resource.service.name = "''${issue_service:raw}" && (resource.deployment.environment = "$env" || resource.deployment.environment.name = "$env") && status = error && (statusMessage =~ "(?i).*''${issue_search:raw}.*" || event.exception.message =~ "(?i).*''${issue_search:raw}.*") }'';
         limit = 20;
         spss = 3;
         tableType = "traces";
@@ -532,19 +532,26 @@ let
         inherit env;
         kind = "new";
         title = "New error issue";
-        summary = "New error in {{ $labels.service }} ({{ $labels.operation }}): {{ $labels.message }}";
+        summary = "New error in {{ $labels.service }} ({{ $labels.operation }}), issue {{ $labels.issue }}";
         description = "First seen in the last 15 minutes, and not in the 30 days before. Quiet for the first day the rules run, when every issue is new.";
-        expr = "(last_over_time(${firstSeen}{${f}}[5m]) > time() - 900) and on () (time() - min(last_over_time(${started}[5m])) > 86400)";
+        expr = noText "(last_over_time(${firstSeen}{${f}}[5m]) > time() - 900) and on () (time() - min(last_over_time(${started}[5m])) > 86400)";
       })
       (rule {
         inherit env;
         kind = "spike";
         title = "Error issue spiking";
-        summary = "{{ $labels.service }} ({{ $labels.operation }}): {{ $values.B.Value }} errors in 15 minutes, {{ $labels.message }}";
-        description = "At least 50 events in the last 15 minutes and four times its rate of the day before, for an issue older than a day.";
-        expr = "(sum_over_time(${sum5m}{${f}}[15m]) >= 50) > 4 * last_over_time(${sum1d}{${f}}[10m] offset 15m) / 96 and (last_over_time(${firstSeen}{${f}}[5m]) < time() - 86400)";
+        summary = "{{ $labels.service }} ({{ $labels.operation }}): {{ $values.B.Value }} errors in 15 minutes, issue {{ $labels.issue }}";
+        description = "At least 50 events in the last 15 minutes and four times its rate of the day before (none counts as zero), for an issue older than a day.";
+        expr =
+          let
+            recent = "sum_over_time(${sum5m}{${f}}[15m])";
+          in
+          noText "(${recent} >= 50) > 4 * (last_over_time(${sum1d}{${f}}[10m] offset 15m) / 96 or ${recent} * 0) and (last_over_time(${firstSeen}{${f}}[5m]) < time() - 86400)";
       })
     ];
+  # An alert's labels reach GoAlert: the issue id and its dashboard link stand
+  # in for the free-text message.
+  noText = expr: "max without (message, search) (${expr})";
 in
 {
   inherit dashboard;
