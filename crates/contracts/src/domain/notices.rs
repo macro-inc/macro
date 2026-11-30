@@ -45,16 +45,21 @@ pub fn change_owed(before: Option<&Packet>, after: Packet, now: DateTime<Utc>) -
         let Some(access) = &recipient.access else {
             continue;
         };
-        // The sender signs from inside Macro and needs no mail to do it.
-        if recipient.is_sender {
-            continue;
-        }
-
         let had = before
             .and_then(|packet| packet.recipient(recipient.id))
             .and_then(|earlier| earlier.access.as_ref())
             .map(|earlier| earlier.token_id);
         let newly_invited = had != Some(access.token_id);
+
+        // The sender signs from inside Macro and needs no link by mail. When
+        // their turn comes later, after someone else signed, they are told.
+        if recipient.is_sender {
+            let already_sent = before.is_some_and(|packet| packet.sent_at.is_some());
+            if newly_invited && already_sent && !revised {
+                owed.write_to_sender(MailKind::YourTurn);
+            }
+            continue;
+        }
 
         let kind = match (newly_invited, revised, reminded) {
             (true, true, _) => MailKind::Revised,
@@ -102,14 +107,16 @@ pub fn change_owed(before: Option<&Packet>, after: Packet, now: DateTime<Utc>) -
             .filter(|earlier| !earlier.is_sender)
             .filter(|earlier| earlier.access.is_some() || earlier.signed_at.is_some());
         for earlier in reached {
-            owed.mail.push(owed.message(
+            let mut message = owed.message(
                 MailKind::Voided {
                     reason: reason.clone(),
                 },
                 &earlier.name,
                 &earlier.email,
                 None,
-            ));
+            );
+            message.recipient_id = Some(earlier.id);
+            owed.mail.push(message);
         }
     }
 
@@ -126,6 +133,40 @@ pub fn change_owed(before: Option<&Packet>, after: Packet, now: DateTime<Utc>) -
         mail,
         due_at,
     }
+}
+
+/// The stored change for `source` folded into `into`, giving `merged`. As
+/// [`change_owed`], and the people the source had already asked to sign, or
+/// who had signed it, are told it was withdrawn unless the merged packet now
+/// asks them itself: their links stop working when the source is removed.
+pub fn merge_owed(into: &Packet, source: &Packet, merged: Packet, now: DateTime<Utc>) -> Change {
+    let mut change = change_owed(Some(into), merged, now);
+
+    let asked_again: HashSet<String> = change
+        .mail
+        .iter()
+        .filter(|message| message.link.is_some())
+        .map(|message| message.to_email.to_lowercase())
+        .collect();
+    let stranded = source
+        .recipients
+        .iter()
+        .filter(|recipient| !recipient.is_sender)
+        .filter(|recipient| recipient.access.is_some() || recipient.signed_at.is_some())
+        .filter(|recipient| !asked_again.contains(&recipient.email.to_lowercase()));
+    for recipient in stranded {
+        change.mail.push(MailMessage {
+            kind: MailKind::Superseded,
+            to_name: recipient.name.clone(),
+            to_email: recipient.email.clone(),
+            packet_title: source.title.clone(),
+            sender_name: source.owner.name.clone(),
+            sender_email: owner_email(&source.owner.id),
+            link: None,
+            recipient_id: None,
+        });
+    }
+    change
 }
 
 /// How many messages a change would send to people other than the sender,
@@ -196,6 +237,7 @@ impl Owed<'_> {
             sender_name: self.after.owner.name.clone(),
             sender_email: owner_email(&self.after.owner.id),
             link,
+            recipient_id: None,
         }
     }
 
@@ -206,7 +248,8 @@ impl Owed<'_> {
             recipient: recipient.id,
             grant,
         });
-        let message = self.message(kind, &recipient.name, &recipient.email, Some(secret));
+        let mut message = self.message(kind, &recipient.name, &recipient.email, Some(secret));
+        message.recipient_id = Some(recipient.id);
         self.mail.push(message);
     }
 

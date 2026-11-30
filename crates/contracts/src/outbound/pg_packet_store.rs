@@ -502,6 +502,13 @@ impl PacketStore for PgPacketStore {
             .ok_or(ContractsError::NotFound)?;
 
         let change = decide(&current)?;
+        // A step that changed nothing, such as a second view of the same
+        // packet, writes nothing.
+        let unchanged =
+            change.packet == current && change.tokens.is_empty() && change.mail.is_empty();
+        if unchanged {
+            return Ok(change.packet);
+        }
         update_packet(&mut transaction, &change).await?;
         store_owed(&mut transaction, &change, &[]).await?;
         transaction.commit().await.map_err(failed)?;

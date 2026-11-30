@@ -128,6 +128,10 @@ pub fn for_signer(packet: &Packet, recipient: RecipientId) -> Packet {
 /// Certificate of Completion states, without the sender's own filing.
 pub fn for_party(packet: &Packet) -> Packet {
     Packet {
+        owner: PacketOwner {
+            id: String::new(),
+            name: packet.owner.name.clone(),
+        },
         database_ids: Vec::new(),
         company: None,
         merged: Vec::new(),

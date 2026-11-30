@@ -567,12 +567,21 @@ async fn mail_that_cannot_be_sent_is_retried_then_given_up_on() {
     // A message that never goes through is dropped after its last try.
     shared.world().mail_fails = true;
     service.remind(AVERY_USER, draft.id).await.unwrap();
-    for _ in 0..8 {
+    for _ in 0..12 {
         service.deliver_mail(50).await.unwrap();
         shared.advance(Duration::hours(7));
     }
     assert!(shared.world().outbox.is_empty());
     assert_eq!(shared.links_sent_to(SARAH_EMAIL).len(), 1);
+    // The sender can see the reminder never arrived.
+    let stored = service.packet(AVERY_USER, draft.id).await.unwrap().packet;
+    let undelivered: Vec<_> = stored
+        .events
+        .iter()
+        .filter(|event| event.kind == EventType::MailUndelivered)
+        .map(|event| event.recipient_id)
+        .collect();
+    assert_eq!(undelivered, [Some(SARAH)]);
 }
 
 #[tokio::test]
@@ -588,6 +597,13 @@ async fn a_suppressed_address_is_never_written_to() {
     assert_eq!(round.done, 1);
     assert!(shared.world().sent.is_empty());
     assert!(shared.world().outbox.is_empty());
+    let stored = service.packet(AVERY_USER, draft.id).await.unwrap().packet;
+    assert!(
+        stored
+            .events
+            .iter()
+            .any(|event| event.kind == EventType::MailUndelivered)
+    );
 }
 
 #[tokio::test]
@@ -779,4 +795,126 @@ async fn an_open_workspace_reads_only_what_changed() {
             .packets
             .is_empty()
     );
+}
+
+#[tokio::test]
+async fn only_the_senders_own_address_is_treated_as_the_sender() {
+    let shared = Shared::at(at(SENT_AT));
+    let service = shared.service();
+    let workspace = service.workspace(AVERY_USER).await.unwrap();
+    let documents = import(&service, AVERY_USER).await;
+    let mut input = acme_input();
+    // Sarah is marked as the sender and Avery is not; neither mark is believed.
+    input.recipients[0].is_sender = true;
+    input.recipients[1].is_sender = false;
+
+    let draft = service
+        .create_draft(
+            AVERY_USER,
+            NewPacket {
+                title: input.title,
+                documents: documents.iter().map(|document| document.id).collect(),
+                recipients: input.recipients,
+                signing_order: input.signing_order,
+                database_ids: vec![workspace.databases[0].id],
+                company: None,
+                expiration_days: None,
+                reminder_days: None,
+            },
+        )
+        .await
+        .unwrap();
+
+    assert!(!draft.recipient(SARAH).unwrap().is_sender);
+    assert!(draft.recipient(AVERY).unwrap().is_sender);
+}
+
+#[tokio::test]
+async fn a_link_the_sender_takes_for_someone_else_goes_on_the_record() {
+    let shared = Shared::at(at(SENT_AT));
+    let (service, packet) = sent(&shared).await;
+
+    let link = service
+        .signing_link(AVERY_USER, packet.id, SARAH)
+        .await
+        .unwrap();
+
+    assert!(service.session(link.expose()).await.is_ok());
+    let stored = service.packet(AVERY_USER, packet.id).await.unwrap().packet;
+    let issued: Vec<_> = stored
+        .events
+        .iter()
+        .filter(|event| event.kind == EventType::LinkIssued)
+        .map(|event| (event.actor.as_str(), event.recipient_id))
+        .collect();
+    assert_eq!(issued, [("Avery Lee", Some(SARAH))]);
+    assert!(service.verify_log(AVERY_USER, packet.id).await.unwrap());
+    // Avery's turn has not come, so there is no link to take for them yet.
+    assert!(matches!(
+        service.signing_link(AVERY_USER, packet.id, AVERY).await,
+        Err(ContractsError::Packet(PacketError::NotYourTurn))
+    ));
+}
+
+#[tokio::test]
+async fn the_audit_check_notices_a_signed_value_changed_behind_the_log() {
+    let shared = Shared::at(at(SENT_AT));
+    let (service, packet) = sent(&shared).await;
+    let link = shared.links_sent_to(SARAH_EMAIL).remove(0);
+    sign_with(&service, &link, sarah_signs()).await;
+    assert!(service.verify_log(AVERY_USER, packet.id).await.unwrap());
+
+    // Someone with access to the stored packet rewrites what Sarah entered
+    // and leaves the log alone.
+    {
+        let mut world = shared.world();
+        let (_, stored, _) = world.packets.get_mut(&packet.id).unwrap();
+        let title = stored
+            .fields
+            .iter_mut()
+            .find(|field| field.id == SARAH_TITLE)
+            .unwrap();
+        title.value = Some(text("Chief Executive Officer"));
+    }
+
+    assert!(!service.verify_log(AVERY_USER, packet.id).await.unwrap());
+}
+
+#[tokio::test]
+async fn a_send_the_packet_refuses_costs_no_allowance_and_copies_are_counted() {
+    let shared = Shared::at(at(SENT_AT));
+    let service = shared.service();
+    let workspace = service.workspace(AVERY_USER).await.unwrap();
+    let documents = import(&service, AVERY_USER).await;
+    let input = acme_input();
+    // No fields are placed, so this draft cannot be sent.
+    let unplaced = service
+        .create_draft(
+            AVERY_USER,
+            NewPacket {
+                title: input.title,
+                documents: documents.iter().map(|document| document.id).collect(),
+                recipients: input.recipients,
+                signing_order: input.signing_order,
+                database_ids: vec![workspace.databases[0].id],
+                company: None,
+                expiration_days: None,
+                reminder_days: None,
+            },
+        )
+        .await
+        .unwrap();
+    shared.world().mail_allowance = Some(2);
+
+    assert!(matches!(
+        service.send(AVERY_USER, unplaced.id).await,
+        Err(ContractsError::Packet(PacketError::CannotSend))
+    ));
+    assert_eq!(shared.world().mail_allowance, Some(2));
+
+    // A sendable packet costs one message per other party: Sarah, who signs,
+    // and Dana, who gets the signed copy.
+    let ready = draft(&service).await;
+    service.send(AVERY_USER, ready.id).await.unwrap();
+    assert_eq!(shared.world().mail_allowance, Some(0));
 }

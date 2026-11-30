@@ -9,6 +9,7 @@ mod signing;
 mod upkeep;
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use chrono::{DateTime, Utc};
 use rootcause::Report;
@@ -150,6 +151,8 @@ impl ContractsService {
         Step: FnOnce(&Packet, DateTime<Utc>) -> Result<Packet, ContractsError> + Send + 'static,
     {
         let now = self.clock.now();
+        let queued_mail = Arc::new(AtomicBool::new(false));
+        let queued = queued_mail.clone();
         let packet = self
             .store
             .change(
@@ -157,11 +160,15 @@ impl ContractsService {
                 id,
                 Box::new(move |current| {
                     let next = audit::seal_events(step(current, now)?);
-                    Ok(notices::change_owed(Some(current), next, now))
+                    let change = notices::change_owed(Some(current), next, now);
+                    queued.store(!change.mail.is_empty(), Ordering::Relaxed);
+                    Ok(change)
                 }),
             )
             .await?;
-        self.mail_queued.notify_one();
+        if queued_mail.load(Ordering::Relaxed) {
+            self.mail_queued.notify_one();
+        }
         Ok(packet)
     }
 }

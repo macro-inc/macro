@@ -37,7 +37,9 @@ pub(super) fn of(message: &MailMessage, app_origin: &str) -> Words {
     let link = message
         .link
         .as_ref()
-        .map(|secret| format!("{app_origin}/app/sign/{}", secret.expose()));
+        // The secret rides in the fragment, which a browser never sends to
+        // a server, so it reaches no access log on its way to the page.
+        .map(|secret| format!("{app_origin}/app/sign#{}", secret.expose()));
     let workspace = format!("{app_origin}/app/contracts");
     let signing = |label: &str| {
         link.clone().map(|url| Action {
@@ -127,6 +129,27 @@ pub(super) fn of(message: &MailMessage, app_origin: &str) -> Words {
                 }
                 paragraphs
             },
+            action: None,
+            note: REPLY_NOTE.to_owned(),
+        },
+        MailKind::YourTurn => Words {
+            subject: format!("It is your turn to sign \"{title}\""),
+            heading: "It is your turn to sign".to_owned(),
+            paragraphs: vec![format!(
+                "Everyone before you has signed \"{title}\". Open Contracts to add your signature."
+            )],
+            action: Some(Action {
+                url: workspace,
+                label: "Open Contracts".to_owned(),
+            }),
+            note: String::new(),
+        },
+        MailKind::Superseded => Words {
+            subject: format!("{sender} withdrew \"{title}\""),
+            heading: "This document was withdrawn".to_owned(),
+            paragraphs: vec![format!(
+                "{sender} combined \"{title}\" with another packet. Its signing links no longer work, and any signature already given on it was discarded. If your signature is still needed, you will get a new request."
+            )],
             action: None,
             note: REPLY_NOTE.to_owned(),
         },

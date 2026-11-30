@@ -3,6 +3,8 @@
 
 use std::collections::HashSet;
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use email_validator::is_valid_email;
 
 use crate::domain::models::{
@@ -38,12 +40,39 @@ const MAX_REASON_CHARS: usize = 1000;
 /// How far past the page edge a box may reach, to absorb rounding in the
 /// arithmetic that placed it.
 const PAGE_EDGE_TOLERANCE: f64 = 1e-6;
-/// What a drawn or uploaded mark starts with: an image held as a data URL.
-const IMAGE_DATA_URL_PREFIX: &str = "data:image/";
+/// What a drawn or uploaded mark starts with: a PNG or JPEG held as a
+/// base64 data URL. Nothing else is drawn on a page.
+const IMAGE_DATA_URL_PREFIXES: [&str; 2] = ["data:image/png;base64,", "data:image/jpeg;base64,"];
 
 /// Whether `text` has more than `limit` characters.
 fn is_longer_than(text: &str, limit: usize) -> bool {
     text.chars().count() > limit
+}
+
+/// Whether `text` holds a control character. A name or title with one could
+/// break a mail header or a line of the audit log.
+fn has_control_characters(text: &str) -> bool {
+    text.chars().any(char::is_control)
+}
+
+/// Whether `text` holds a control character other than a line break or tab,
+/// which a signer may type in a text field or a reason.
+fn has_unprintable_characters(text: &str) -> bool {
+    text.chars()
+        .any(|character| character.is_control() && !matches!(character, '\n' | '\r' | '\t'))
+}
+
+/// Refuse a merged packet that outgrew what one packet may hold.
+pub(super) fn check_merged(packet: &crate::domain::models::Packet) -> Result<(), PacketError> {
+    let fits = packet.documents.len() <= MAX_DOCUMENTS
+        && packet.recipients.len() <= MAX_RECIPIENTS
+        && packet.fields.len() <= MAX_FIELDS
+        && packet.database_ids.len() <= MAX_DATABASES;
+    if fits {
+        Ok(())
+    } else {
+        Err(PacketError::CannotMerge)
+    }
 }
 
 /// Refuse a draft that breaks a limit.
@@ -54,6 +83,11 @@ pub(super) fn check_draft(input: &DraftInput) -> Result<(), PacketError> {
     }
     if is_longer_than(title, MAX_NAME_CHARS) {
         return Err(PacketError::Invalid("the title is too long"));
+    }
+    if has_control_characters(title) {
+        return Err(PacketError::Invalid(
+            "the title has a character that cannot be shown",
+        ));
     }
 
     if input.documents.is_empty() {
@@ -75,6 +109,11 @@ pub(super) fn check_draft(input: &DraftInput) -> Result<(), PacketError> {
         if is_longer_than(name, MAX_NAME_CHARS) {
             return Err(PacketError::Invalid("a recipient's name is too long"));
         }
+        if has_control_characters(name) {
+            return Err(PacketError::Invalid(
+                "a recipient's name has a character that cannot be shown",
+            ));
+        }
         if is_longer_than(&recipient.email, MAX_EMAIL_CHARS) {
             return Err(PacketError::Invalid("a recipient's email is too long"));
         }
@@ -92,6 +131,11 @@ pub(super) fn check_draft(input: &DraftInput) -> Result<(), PacketError> {
         .is_some_and(|company| is_longer_than(company, MAX_NAME_CHARS));
     if company_is_too_long {
         return Err(PacketError::Invalid("the company is too long"));
+    }
+    if input.company.as_deref().is_some_and(has_control_characters) {
+        return Err(PacketError::Invalid(
+            "the company has a character that cannot be shown",
+        ));
     }
 
     if !(1..=MAX_EXPIRATION_DAYS).contains(&input.expiration_days) {
@@ -175,6 +219,15 @@ pub(super) fn check_signing(input: &SigningInput) -> Result<(), PacketError> {
     if a_value_is_too_long {
         return Err(PacketError::Invalid("a field's text is too long"));
     }
+    let a_value_is_unprintable = input.values.values().any(|value| match value {
+        FieldValue::Text(text) => has_unprintable_characters(text),
+        FieldValue::Checked(_) => false,
+    });
+    if a_value_is_unprintable {
+        return Err(PacketError::Invalid(
+            "a field's text has a character that cannot be shown",
+        ));
+    }
     Ok(())
 }
 
@@ -203,10 +256,28 @@ fn check_mark(mark: &AdoptedSignature) -> Result<(), PacketError> {
             if is_longer_than(text, MAX_TYPED_MARK_CHARS) {
                 return Err(PacketError::Invalid("a typed signature is too long"));
             }
+            if has_control_characters(text) {
+                return Err(PacketError::Invalid(
+                    "a typed signature has a character that cannot be shown",
+                ));
+            }
         }
         AdoptedSignature::Drawn { data_url } | AdoptedSignature::Image { data_url } => {
-            if !data_url.starts_with(IMAGE_DATA_URL_PREFIX) {
-                return Err(PacketError::Invalid("a signature image is not an image"));
+            // An image that does not decode would print as nothing, which
+            // is a blank signature under another name.
+            let payload = IMAGE_DATA_URL_PREFIXES
+                .iter()
+                .find_map(|prefix| data_url.strip_prefix(prefix));
+            let decodes = payload.is_some_and(|payload| {
+                !payload.is_empty()
+                    && STANDARD
+                        .decode(payload)
+                        .is_ok_and(|bytes| !bytes.is_empty())
+            });
+            if !decodes {
+                return Err(PacketError::Invalid(
+                    "a signature image is not a PNG or JPEG",
+                ));
             }
         }
     }
@@ -219,6 +290,11 @@ pub(super) fn checked_reason(reason: &str) -> Result<Option<String>, PacketError
     let reason = reason.trim();
     if is_longer_than(reason, MAX_REASON_CHARS) {
         return Err(PacketError::Invalid("the reason is too long"));
+    }
+    if has_unprintable_characters(reason) {
+        return Err(PacketError::Invalid(
+            "the reason has a character that cannot be shown",
+        ));
     }
     if reason.is_empty() {
         return Ok(None);

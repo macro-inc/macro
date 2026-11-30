@@ -8,7 +8,7 @@ use super::fields::{blocks_sending, fields_belong, placement_problems};
 use super::models::{
     AccessId, ClientTrace, DocumentId, DraftInput, EventId, EventType, OverrideStatus, OverrideTag,
     Packet, PacketDocument, PacketError, PacketEvent, PacketField, PacketId, PacketStatus,
-    Recipient, RecipientAccess, RecipientId, StatusOverride,
+    Recipient, RecipientAccess, RecipientId, RecipientRole, StatusOverride,
 };
 use super::routing::signers_to_invite;
 use super::status::{is_in_flight, is_past_expiry, packet_status};
@@ -472,6 +472,51 @@ fn expiry_is_unrecorded(packet: &Packet, now: DateTime<Utc>) -> bool {
     packet.expired_at.is_none()
         && is_past_expiry(packet, now)
         && packet_status(packet, now) == PacketStatus::Expired
+}
+
+/// Record that the sender took a signing link for a signer whose turn it is,
+/// so a signature that follows is never mistaken for one made from mail the
+/// signer received.
+pub fn record_link_issued(
+    packet: &Packet,
+    recipient: RecipientId,
+    now: DateTime<Utc>,
+) -> Result<Packet, PacketError> {
+    let signer = active_recipient(packet, recipient, now)?;
+    if signer.role != RecipientRole::Signer {
+        return Err(PacketError::NotYourTurn);
+    }
+
+    let mut next = packet.clone();
+    next.events.push(new_event(
+        EventType::LinkIssued,
+        now,
+        &packet.owner.name,
+        Some(recipient),
+        None,
+    ));
+    Ok(next)
+}
+
+/// Record that mail to a recipient could not be delivered, so the sender can
+/// see it and reach them another way. `None` when the recipient is no longer
+/// on the packet.
+pub fn record_undelivered(
+    packet: &Packet,
+    recipient: RecipientId,
+    now: DateTime<Utc>,
+) -> Option<Packet> {
+    packet.recipient(recipient)?;
+
+    let mut next = packet.clone();
+    next.events.push(new_event(
+        EventType::MailUndelivered,
+        now,
+        SYSTEM_ACTOR,
+        Some(recipient),
+        None,
+    ));
+    Some(next)
 }
 
 /// The recipient with this id, if they may act now. A packet that is not out

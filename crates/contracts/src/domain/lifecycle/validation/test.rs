@@ -417,7 +417,9 @@ fn a_drawn_or_uploaded_mark_is_an_image_of_limited_size() {
 
     assert_eq!(
         sign_as(&packet, SARAH, &not_an_image, at(SARAH_SIGNS_AT)),
-        Err(PacketError::Invalid("a signature image is not an image"))
+        Err(PacketError::Invalid(
+            "a signature image is not a PNG or JPEG"
+        ))
     );
     assert_eq!(
         sign_as(&packet, SARAH, &too_large, at(SARAH_SIGNS_AT)),
@@ -474,4 +476,54 @@ fn a_document_is_replaced_only_if_the_packet_has_it_and_lacks_the_revision() {
             "the replacement is already on the packet"
         ))
     );
+}
+
+#[test]
+fn a_mark_must_be_a_png_or_jpeg_that_decodes() {
+    let packet = sent_of(acme_input());
+    let refused = [
+        // An SVG can carry anything; an empty image prints as nothing.
+        "data:image/svg+xml;base64,PHN2Zy8+",
+        "data:image/png;base64,",
+        "data:image/png;base64,not base64 at all",
+        "data:image/png,iVBORw0KGgo=",
+    ];
+
+    for data_url in refused {
+        let mut input = signing([(SARAH_TITLE, text("VP, Operations"))]);
+        input.signature = AdoptedSignature::Image {
+            data_url: data_url.to_owned(),
+        };
+
+        assert_eq!(
+            sign_as(&packet, SARAH, &input, at(SARAH_SIGNS_AT)),
+            Err(PacketError::Invalid(
+                "a signature image is not a PNG or JPEG"
+            )),
+            "{data_url}"
+        );
+    }
+
+    let mut jpeg = signing([(SARAH_TITLE, text("VP, Operations"))]);
+    jpeg.signature = AdoptedSignature::Image {
+        data_url: "data:image/jpeg;base64,/9j/4AAQ".to_owned(),
+    };
+    assert!(sign_as(&packet, SARAH, &jpeg, at(SARAH_SIGNS_AT)).is_ok());
+}
+
+#[test]
+fn names_and_titles_cannot_carry_control_characters() {
+    let mut titled = acme_input();
+    titled.title = "Acme MSA\r\nBcc: someone@example.com".to_owned();
+    assert!(matches!(
+        create_draft(titled, at(crate::domain::lifecycle::fixtures::CREATED_AT)),
+        Err(PacketError::Invalid(_))
+    ));
+
+    let mut named = acme_input();
+    named.recipients[0].name = "Sarah\u{0}Chen".to_owned();
+    assert!(matches!(
+        create_draft(named, at(crate::domain::lifecycle::fixtures::CREATED_AT)),
+        Err(PacketError::Invalid(_))
+    ));
 }

@@ -3,21 +3,21 @@
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
-use axum::http::StatusCode;
 use axum::http::header::CONTENT_TYPE;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use macro_authorization::{MacroAuthorizationExtractor, MacroAuthorizationService, UserOnly};
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
-use super::ContractsRouterState;
 use super::error::{ApiError, ErrorResponse};
+use super::{ContractsRouterState, DOCUMENT_NAME_HEADER};
 use crate::domain::models::{
     ContractDatabase, ConvertedFrom, DocumentId, DocumentSource, Packet, PacketDocument,
-    PacketField, PacketId, RecipientId,
+    PacketError, PacketField, PacketId, RecipientId,
 };
-use crate::domain::ports::DocumentUpload;
+use crate::domain::ports::{ContractsError, DocumentUpload};
 use crate::domain::service::{NewPacket, PacketChanges, PacketPage, Workspace};
 use crate::domain::views::ListedPacket;
 
@@ -110,8 +110,6 @@ pub struct ChangesQuery {
 #[derive(Debug, Deserialize, IntoParams)]
 #[serde(rename_all = "camelCase")]
 pub struct ImportQuery {
-    /// Its name, without an extension.
-    pub name: String,
     /// How many pages it has.
     pub page_count: u32,
     /// Where the sender got it; an upload when left out.
@@ -383,7 +381,7 @@ pub(super) async fn create_database<Authorization: MacroAuthorizationService>(
 }
 
 #[utoipa::path(post, tag = "contracts", operation_id = "import_contract_document", path = "/contracts/documents",
-    params(ImportQuery),
+    params(ImportQuery, ("x-macro-document-name" = String, Header, description = "The document's name without an extension, percent-encoded UTF-8")),
     request_body(content = Vec<u8>, content_type = "application/pdf", description = "The PDF, at most 25 MiB"),
     responses((status = 200, body = PacketDocument), (status = 400, body = ErrorResponse), (status = 404, body = ErrorResponse), (status = 413, body = ErrorResponse), (status = 415, body = ErrorResponse)))]
 #[tracing::instrument(skip_all, err(Debug))]
@@ -391,10 +389,18 @@ pub(super) async fn import_document<Authorization: MacroAuthorizationService>(
     State(state): RouterState<Authorization>,
     sender: Sender<Authorization>,
     Query(query): Query<ImportQuery>,
+    headers: HeaderMap,
     bytes: Bytes,
 ) -> Result<Json<PacketDocument>, ApiError> {
+    let name = headers
+        .get(DOCUMENT_NAME_HEADER)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| urlencoding::decode(value).ok())
+        .ok_or(ContractsError::Packet(PacketError::Invalid(
+            "a document needs a name",
+        )))?;
     let upload = DocumentUpload {
-        name: query.name,
+        name: name.into_owned(),
         bytes,
         page_count: query.page_count,
         source: query.source.unwrap_or(DocumentSource::Upload),

@@ -104,6 +104,9 @@ describe('meeting URL telemetry', () => {
     expect(redactPrivatePageTokens(`/app/sign/${token}`)).toBe(
       '/app/sign/:signingToken'
     );
+    expect(redactPrivatePageTokens(`/app/sign#${token}`)).toBe(
+      '/app/sign#:signingToken'
+    );
     expect(
       redactLinkTokens(`https://macro.com/app/sign/${token}?from=mail`)
     ).toBe('https://macro.com/app/sign/:signingToken?from=mail');

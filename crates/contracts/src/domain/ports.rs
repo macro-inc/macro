@@ -159,6 +159,10 @@ pub enum MailKind {
     },
     /// The sender is told the signing window closed.
     Expired,
+    /// The sender, who signs too, is told it is now their turn.
+    YourTurn,
+    /// A recipient is told the packet was folded into another one.
+    Superseded,
 }
 
 /// One message a packet owes someone. It waits in the outbox, so it holds
@@ -182,6 +186,9 @@ pub struct MailMessage {
     /// The secret of the link the message carries, if it carries one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link: Option<SigningSecret>,
+    /// The recipient the message is for, when it is for one of the packet's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recipient_id: Option<RecipientId>,
 }
 
 /// A packet change to store in one transaction.

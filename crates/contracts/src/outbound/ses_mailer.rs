@@ -78,7 +78,13 @@ impl Mailer for SesMailer {
 
 /// Fill the template. Every value is escaped; none of it is trusted.
 fn render(words: &wording::Words) -> String {
-    let escape = |text: &str| html_escape::encode_text(text).into_owned();
+    // Braces are written as entities too, so text a person wrote can never
+    // spell one of the template's own placeholders.
+    let escape = |text: &str| {
+        html_escape::encode_text(text)
+            .replace('{', "&#123;")
+            .replace('}', "&#125;")
+    };
     let action = match &words.action {
         Some(action) => ACTION_TEMPLATE
             .replace(

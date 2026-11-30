@@ -487,6 +487,14 @@ pub enum EventType {
     #[serde(rename = "audit.status_overridden")]
     #[strum(serialize = "audit.status_overridden")]
     StatusOverridden,
+    /// The sender took a signing link for a signer, to pass on themselves.
+    #[serde(rename = "audit.link_issued")]
+    #[strum(serialize = "audit.link_issued")]
+    LinkIssued,
+    /// Mail to a recipient could not be delivered.
+    #[serde(rename = "audit.mail_undelivered")]
+    #[strum(serialize = "audit.mail_undelivered")]
+    MailUndelivered,
 }
 
 /// One entry of a packet's audit log.

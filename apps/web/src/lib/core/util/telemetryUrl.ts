@@ -22,7 +22,7 @@ export function redactPrivatePageTokens(value: string): string {
       /((?:\/|%2F)team-invite(?:\?|%3F)(?:[^#\s"']*?(?:&|%26))?link(?:=|%3D))[^&%#\s"']+/gi,
       '$1:inviteToken'
     )
-    .replace(/(\/(?:app\/)?sign\/)[^/?#\s"']+/g, '$1:signingToken');
+    .replace(/(\/(?:app\/)?sign(?:\/|#))[^/?#\s"']+/g, '$1:signingToken');
 }
 
 /**

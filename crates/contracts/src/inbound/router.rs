@@ -24,6 +24,9 @@ use crate::domain::service::{ContractsService, MAX_DOCUMENT_BYTES};
 /// The header a signing link's secret travels in, so it stays out of URLs,
 /// and so out of access logs and traces.
 pub const SIGNING_LINK_HEADER: &str = "x-macro-signing-link";
+/// The header an uploaded document's name travels in, percent-encoded, so a
+/// document's name stays out of URLs like the rest of a packet's content.
+pub const DOCUMENT_NAME_HEADER: &str = "x-macro-document-name";
 /// Largest JSON body a route accepts: a signer's two signature images and
 /// their field values.
 const MAX_JSON_BYTES: usize = 1024 * 1024;

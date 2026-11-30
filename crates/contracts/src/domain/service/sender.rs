@@ -13,8 +13,8 @@ use crate::domain::audit;
 use crate::domain::lifecycle;
 use crate::domain::models::{
     ContractDatabase, DEFAULT_EXPIRATION_DAYS, DatabaseColor, DatabaseId, DocumentId, DraftInput,
-    Packet, PacketDocument, PacketError, PacketField, PacketId, PacketOwner, RecipientId,
-    RecipientRole,
+    DraftRecipient, Packet, PacketDocument, PacketError, PacketField, PacketId, PacketOwner,
+    RecipientId,
 };
 use crate::domain::notices;
 use crate::domain::ports::{
@@ -174,7 +174,7 @@ impl ContractsService {
     #[tracing::instrument(name = "contracts.verify_log", skip_all, fields(packet_id = %id.0), err)]
     pub async fn verify_log(&self, user: &str, id: PacketId) -> Result<bool, ContractsError> {
         let listed = self.packet(user, id).await?;
-        Ok(audit::first_broken_event(&listed.packet.events).is_none())
+        Ok(audit::record_is_intact(&listed.packet))
     }
 
     /// Add a database to the sender's workspace.
@@ -306,6 +306,17 @@ impl ContractsService {
         }
 
         let sender = self.accounts.sender(user).await.map_err(internal)?;
+        // Who is the sender is decided here, never taken from the caller: a
+        // recipient marked as the sender is sent no mail, so the mark must
+        // only ever be on the sender's own address.
+        let recipients = new
+            .recipients
+            .into_iter()
+            .map(|recipient| DraftRecipient {
+                is_sender: recipient.email.trim().eq_ignore_ascii_case(&sender.email),
+                ..recipient
+            })
+            .collect();
         let now = self.clock.now();
         let draft = lifecycle::create_draft(
             DraftInput {
@@ -315,7 +326,7 @@ impl ContractsService {
                     name: sender.name,
                 },
                 documents,
-                recipients: new.recipients,
+                recipients,
                 signing_order: new.signing_order,
                 database_ids: new.database_ids,
                 company: new.company,
@@ -349,7 +360,13 @@ impl ContractsService {
     #[tracing::instrument(name = "contracts.send", skip_all, fields(packet_id = %id.0), err)]
     pub async fn send(&self, user: &str, id: PacketId) -> Result<Packet, ContractsError> {
         self.admit(user).await?;
-        self.spend_mail(user, id).await?;
+        // Sending commits to mailing every other party sooner or later: a
+        // signer their invitation, and everyone the signed packet.
+        self.spend_mail(user, id, |current, now, _owed| {
+            lifecycle::send_packet(current, now)?;
+            Ok(others(current))
+        })
+        .await?;
         self.transition(Reach::Owner(user.to_owned()), id, |current, now| {
             Ok(lifecycle::send_packet(current, now)?)
         })
@@ -360,7 +377,11 @@ impl ContractsService {
     #[tracing::instrument(name = "contracts.remind", skip_all, fields(packet_id = %id.0), err)]
     pub async fn remind(&self, user: &str, id: PacketId) -> Result<Packet, ContractsError> {
         self.admit(user).await?;
-        self.spend_mail(user, id).await?;
+        self.spend_mail(user, id, |current, now, owed| {
+            let reminded = lifecycle::remind_pending(current, &current.owner.name, now)?;
+            Ok(owed(current, reminded, now))
+        })
+        .await?;
         self.transition(Reach::Owner(user.to_owned()), id, |current, now| {
             let actor = current.owner.name.clone();
             Ok(lifecycle::remind_pending(current, &actor, now)?)
@@ -408,12 +429,17 @@ impl ContractsService {
         replacement: DocumentId,
     ) -> Result<Packet, ContractsError> {
         self.admit(user).await?;
-        self.spend_mail(user, id).await?;
         let replacement = self
             .unattached(user, &[replacement])
             .await?
             .pop()
             .ok_or(ContractsError::NotFound)?;
+        let preview = replacement.clone();
+        self.spend_mail(user, id, move |current, now, owed| {
+            let replaced = lifecycle::replace_document(current, document, preview, now)?;
+            Ok(owed(current, replaced, now))
+        })
+        .await?;
         self.transition(Reach::Owner(user.to_owned()), id, move |current, now| {
             Ok(lifecycle::replace_document(
                 current,
@@ -439,7 +465,21 @@ impl ContractsService {
         source: PacketId,
     ) -> Result<Packet, ContractsError> {
         self.admit(user).await?;
-        self.spend_mail(user, target).await?;
+        let reach = Reach::Owner(user.to_owned());
+        let from = self
+            .store
+            .packet(&reach, source)
+            .await
+            .map_err(internal)?
+            .ok_or(ContractsError::NotFound)?;
+        self.spend_mail(user, target, move |into, now, _owed| {
+            let merged = lifecycle::merge_packets(into, &from, now)?;
+            Ok(notices::outside_mail(&notices::merge_owed(
+                into, &from, merged, now,
+            )))
+        })
+        .await?;
+
         let now = self.clock.now();
         let merged = self
             .store
@@ -449,7 +489,7 @@ impl ContractsService {
                 source,
                 Box::new(move |into, from| {
                     let next = audit::seal_events(lifecycle::merge_packets(into, from, now)?);
-                    Ok(notices::change_owed(Some(into), next, now))
+                    Ok(notices::merge_owed(into, from, next, now))
                 }),
             )
             .await?;
@@ -502,22 +542,35 @@ impl ContractsService {
                 Reach::Owner(user.to_owned()),
                 id,
                 Box::new(move |current| {
-                    if !status::is_in_flight(status::packet_status(current, now)) {
-                        return Err(PacketError::NotInFlight.into());
-                    }
                     let signer = current
                         .recipient(recipient)
                         .ok_or(PacketError::UnknownRecipient)?;
+                    // A link for the sender's own signature is theirs to
+                    // use. A link for anyone else goes on the record, so a
+                    // signature made with it is never mistaken for one made
+                    // from mail the signer received.
+                    let next = if signer.is_sender {
+                        if !status::is_in_flight(status::packet_status(current, now)) {
+                            return Err(PacketError::NotInFlight.into());
+                        }
+                        current.clone()
+                    } else {
+                        audit::seal_events(lifecycle::record_link_issued(current, recipient, now)?)
+                    };
+                    let signer = next
+                        .recipient(recipient)
+                        .ok_or(PacketError::UnknownRecipient)?;
                     let (secret, token) =
-                        notices::link_for(current, signer).ok_or(PacketError::NotYourTurn)?;
+                        notices::link_for(&next, signer).ok_or(PacketError::NotYourTurn)?;
                     // The receiver outlives this closure; a failed send only
                     // means the caller stopped waiting.
                     let _ = handed_out.send(secret);
+                    let due_at = lifecycle::next_due_at(&next, now);
                     Ok(Change {
-                        packet: current.clone(),
+                        packet: next,
                         tokens: vec![token],
                         mail: Vec::new(),
-                        due_at: lifecycle::next_due_at(current, now),
+                        due_at,
                     })
                 }),
             )
@@ -527,21 +580,26 @@ impl ContractsService {
         })
     }
 
-    /// Count the mail a change to this packet may send against the sender's
-    /// allowance: at most one message per signer other than the sender.
-    async fn spend_mail(&self, user: &str, id: PacketId) -> Result<(), ContractsError> {
+    /// Count the mail a change to this packet will send against the
+    /// sender's allowance. `cost` tries the change on the packet as it is
+    /// now and says how many messages it sends to other people; a change the
+    /// packet's rules refuse is refused here, before anything is counted.
+    async fn spend_mail<Cost>(
+        &self,
+        user: &str,
+        id: PacketId,
+        cost: Cost,
+    ) -> Result<(), ContractsError>
+    where
+        Cost: FnOnce(&Packet, DateTime<Utc>, OwedMail) -> Result<u32, ContractsError>,
+    {
         let packet = self
             .store
             .packet(&Reach::Owner(user.to_owned()), id)
             .await
             .map_err(internal)?
             .ok_or(ContractsError::NotFound)?;
-        let readers = packet
-            .recipients
-            .iter()
-            .filter(|recipient| recipient.role == RecipientRole::Signer && !recipient.is_sender)
-            .count();
-        let messages = u32::try_from(readers).unwrap_or(u32::MAX);
+        let messages = cost(&packet, self.clock.now(), owed_mail)?;
         if messages == 0 {
             return Ok(());
         }
@@ -588,6 +646,24 @@ impl ContractsService {
         }
         Ok(stored.iter().map(StoredDocument::listed).collect())
     }
+}
+
+/// Works out how many messages a packet going from one state to the next
+/// sends to people other than the sender.
+type OwedMail = fn(&Packet, Packet, DateTime<Utc>) -> u32;
+
+fn owed_mail(before: &Packet, after: Packet, now: DateTime<Utc>) -> u32 {
+    notices::outside_mail(&notices::change_owed(Some(before), after, now))
+}
+
+/// How many of a packet's recipients are not its sender.
+fn others(packet: &Packet) -> u32 {
+    let count = packet
+        .recipients
+        .iter()
+        .filter(|recipient| !recipient.is_sender)
+        .count();
+    u32::try_from(count).unwrap_or(u32::MAX)
 }
 
 /// Whether the bytes carry a PDF header near their start.

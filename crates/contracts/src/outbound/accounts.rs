@@ -100,19 +100,22 @@ where
             max_count: DAILY_MAIL,
             window: MAIL_WINDOW,
         };
-        // The limiter counts one at a time, so a packet with many signers
-        // takes that many counts; the first refusal stops the send.
+        // The limiter counts one at a time, so a packet with many readers
+        // takes that many counts. A refusal part-way gives back what was
+        // counted, so a refused send costs the sender nothing.
+        let mut counted = Vec::new();
         for _ in 0..messages {
             let key = RateLimitKey::builder(&"contracts-mail-per-user")
                 .append(&user)
                 .finish();
-            if self
-                .limiter
-                .check_rate_limit(key, config.clone())
-                .await?
-                .is_err()
-            {
-                return Ok(false);
+            match self.limiter.check_rate_limit(key, config.clone()).await? {
+                Ok(ticket) => counted.push(ticket),
+                Err(_) => {
+                    for ticket in counted {
+                        self.limiter.rollback_ticket(ticket).await?;
+                    }
+                    return Ok(false);
+                }
             }
         }
         Ok(true)

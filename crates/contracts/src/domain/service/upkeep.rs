@@ -8,7 +8,7 @@ use crate::domain::lifecycle;
 use crate::domain::ports::{ContractsError, Delivery, Reach};
 
 /// Times a message is tried before it is given up on.
-const MAX_MAIL_ATTEMPTS: u16 = 8;
+const MAX_MAIL_ATTEMPTS: u16 = 12;
 /// Minutes a packet the worker failed to handle is left alone, so packets
 /// that keep failing cannot crowd out the ones behind them.
 const FAILED_PACKET_MINUTES: i64 = 60;
@@ -84,11 +84,11 @@ impl ContractsService {
         let mut report = UpkeepReport::default();
         for mail in queued {
             report.claimed += 1;
-            let finished = match self.mailer.deliver(&mail.message).await {
-                Ok(Delivery::Sent) => true,
+            let (finished, undelivered) = match self.mailer.deliver(&mail.message).await {
+                Ok(Delivery::Sent) => (true, false),
                 Ok(Delivery::Suppressed) => {
                     tracing::info!(packet_id = %mail.packet.0, "contracts mail not sent to a suppressed address");
-                    true
+                    (true, true)
                 }
                 Err(error) => {
                     let last = mail.attempts >= MAX_MAIL_ATTEMPTS;
@@ -99,9 +99,23 @@ impl ContractsService {
                         gave_up = last,
                         "contracts mail was not sent"
                     );
-                    last
+                    (last, last)
                 }
             };
+
+            // Mail that will never arrive goes on the packet's record, so the
+            // sender sees it and can reach the recipient another way.
+            if let (true, Some(recipient)) = (undelivered, mail.message.recipient_id) {
+                let noted = self
+                    .transition(Reach::Any, mail.packet, move |current, now| {
+                        Ok(lifecycle::record_undelivered(current, recipient, now)
+                            .unwrap_or_else(|| current.clone()))
+                    })
+                    .await;
+                if let Err(error) = noted {
+                    tracing::warn!(?error, packet_id = %mail.packet.0, "undelivered contracts mail was not recorded");
+                }
+            }
 
             if !finished {
                 // The claim already put the message off until its next try.

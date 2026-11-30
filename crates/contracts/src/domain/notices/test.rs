@@ -61,7 +61,7 @@ fn sending_at_once_invites_every_signer_but_the_sender() {
 }
 
 #[test]
-fn a_signature_that_passes_the_turn_to_the_sender_mails_nobody() {
+fn a_signature_that_passes_the_turn_to_the_sender_tells_them_without_a_link() {
     let sent = sent_of(acme_input());
     let signed = sign_as(
         &sent,
@@ -73,8 +73,28 @@ fn a_signature_that_passes_the_turn_to_the_sender_mails_nobody() {
 
     let change = change_owed(Some(&sent), signed, at(SARAH_SIGNS_AT));
 
-    assert!(change.mail.is_empty());
+    // The sender signs from inside Macro: they are told, and mailed no secret.
+    assert_eq!(kinds(&change), [("owner", &MailKind::YourTurn)]);
+    assert!(change.mail[0].link.is_none());
     assert!(change.tokens.is_empty());
+}
+
+#[test]
+fn a_merge_tells_the_sources_signers_their_links_are_dead() {
+    let target = draft_of(acme_input());
+    let mut source = sent_of(acme_input());
+    source.id = crate::domain::models::PacketId::generate();
+    source.title = "Acme NDA".to_owned();
+    let merged =
+        crate::domain::lifecycle::merge_packets(&target, &source, at(SARAH_SIGNS_AT)).unwrap();
+
+    let change = merge_owed(&target, &source, merged, at(SARAH_SIGNS_AT));
+
+    // The target is a draft, so nobody is asked again: Sarah, who held a
+    // link to the source, would otherwise be left with one that opens nothing.
+    assert_eq!(kinds(&change), [(SARAH_EMAIL, &MailKind::Superseded)]);
+    assert_eq!(change.mail[0].packet_title, "Acme NDA");
+    assert!(change.mail[0].link.is_none());
 }
 
 #[test]

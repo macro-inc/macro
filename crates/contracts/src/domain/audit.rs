@@ -19,7 +19,7 @@ use uuid::Uuid;
 
 use super::models::{
     AdoptedSignature, FieldKind, FieldValue, Packet, PacketEvent, PacketField, Recipient,
-    SignatureStyle,
+    RecipientRole, SignatureStyle,
 };
 
 #[cfg(test)]
@@ -149,11 +149,27 @@ fn signable_state(packet: &Packet) -> Value {
         .filter_map(signature_json)
         .collect();
 
+    // Who each recipient is, so a signature cannot be moved to another
+    // name or address without changing the digest.
+    let parties = packet
+        .recipients
+        .iter()
+        .map(|recipient| {
+            Value::Array(vec![
+                id_json(recipient.id.0),
+                Value::from(recipient.name.as_str()),
+                Value::from(recipient.email.as_str()),
+                Value::from(recipient.role == RecipientRole::Signer),
+            ])
+        })
+        .collect();
+
     Value::Array(vec![
         id_json(packet.id.0),
         Value::Array(documents),
         Value::Array(fields),
         Value::Array(signatures),
+        Value::Array(parties),
     ])
 }
 
@@ -223,4 +239,34 @@ pub fn first_broken_event(events: &[PacketEvent]) -> Option<usize> {
         previous_hash = hash;
     }
     None
+}
+
+/// Whether a packet's record is consistent with itself: every entry of its
+/// log follows from the one before it, so does every entry of each log it
+/// took in by a merge, and, once it has been sent, what it holds now is what
+/// its last entry recorded. An edited entry, a removed entry, or a changed
+/// document, field value, signature, or signer after the last entry all
+/// make this false.
+pub fn record_is_intact(packet: &Packet) -> bool {
+    if first_broken_event(&packet.events).is_some() {
+        return false;
+    }
+    let merged_logs_follow = packet
+        .merged
+        .iter()
+        .all(|merged| first_broken_event(&merged.events).is_none());
+    if !merged_logs_follow {
+        return false;
+    }
+
+    // A draft's fields change without an entry; from sending on, every
+    // change to what is signed comes with one.
+    if packet.sent_at.is_none() {
+        return true;
+    }
+    let recorded = packet
+        .events
+        .last()
+        .and_then(|event| event.state_hash.as_deref());
+    recorded == Some(state_digest(packet).as_str())
 }

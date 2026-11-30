@@ -514,7 +514,7 @@ impl Accounts for Shared {
     async fn sender(&self, user: &str) -> Result<Sender, Report> {
         Ok(Sender {
             name: "Avery Lee".to_owned(),
-            email: user.to_owned(),
+            email: user.trim_start_matches("macro|").to_owned(),
         })
     }
 

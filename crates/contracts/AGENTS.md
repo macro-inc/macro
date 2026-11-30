@@ -59,9 +59,16 @@ packet kept.
   still shows the access it was issued for (`access.tokenId`) as the
   recipient's, so voiding, replacing a document, or signing ends every link
   without touching `contract_signing_tokens`. Never check a link another way.
-- The secret travels in the `x-macro-signing-link` header, never a URL, so it
-  stays out of access logs and traces. Do not put it in a path, a query, a
-  span, or a log line. An outbox row holds it until the mail is sent.
+- The secret reaches the server only in the `x-macro-signing-link` header, and
+  a mailed link carries it in the URL fragment (`/app/sign#<secret>`), which a
+  browser never sends to a server. Do not put it in a path, a query, a span,
+  or a log line. An outbox row holds it until the mail is sent.
+- Who the sender is among the recipients is decided here, from the sender's
+  own address, never taken from the caller: a recipient marked as the sender
+  is mailed no link. A link the sender takes for anyone else is recorded
+  (`audit.link_issued`), so a signature made with it is traceable.
+- A document's name travels in the `x-macro-document-name` header, not the
+  query, so it stays out of URLs.
 - Statuses are derived (`status::packet_status`), never stored. `due_at` is
   only when the worker must look again; it decides nothing.
 - The worker re-decides each due packet under its row lock. Replicas may pick
@@ -75,8 +82,14 @@ packet kept.
   serve the bytes through `ContractsService`, which checks who is asking.
 - Recipients' addresses, user agents, and IP addresses are personal data:
   keep them off spans and out of logs.
-- The audit chain shows the stored entries are consistent with each other.
-  It is not proof nobody with database access rewrote them.
+- Mail that will never arrive (a suppressed address, or the last retry
+  failed) is recorded on the packet (`audit.mail_undelivered`). A change that
+  mails people is first tried on the packet as it is and its cost counted
+  against the sender's daily allowance; a refused change costs nothing.
+- `audit::record_is_intact` checks the chain, each merged-in log, and, once
+  sent, that what the packet holds now is what its last entry recorded. It
+  shows the stored record is consistent with itself. It is not proof nobody
+  with database access rewrote the log and the packet together.
 
 ## Related
 

@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use chrono::{DateTime, Utc};
 
-use super::{invite, new_event, reset_recipient, without_value};
+use super::{invite, new_event, reset_recipient, validation, without_value};
 use crate::domain::fields::{blocks_sending, placement_problems};
 use crate::domain::models::{
     DatabaseId, DocumentId, EventType, FieldId, MergedPacket, MergedRecipient, Packet,
@@ -97,6 +97,7 @@ pub fn merge_packets(
         events: source.events.clone(),
     });
 
+    validation::check_merged(&merged)?;
     if !in_flight {
         return Ok(merged);
     }

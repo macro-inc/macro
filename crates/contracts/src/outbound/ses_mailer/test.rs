@@ -10,6 +10,7 @@ fn message(kind: MailKind, link: bool) -> MailMessage {
         sender_name: "Avery Lee".to_owned(),
         sender_email: "avery.lee@macro.example".to_owned(),
         link: link.then(SigningSecret::generate),
+        recipient_id: None,
     }
 }
 
@@ -22,7 +23,7 @@ fn an_invitation_names_the_sender_and_links_to_the_signing_page() {
     let html = render(&words);
 
     assert_eq!(words.subject, "Avery Lee sent you \"Acme MSA\" to sign");
-    let url = format!("https://macro.example/app/sign/{}", secret.expose());
+    let url = format!("https://macro.example/app/sign#{}", secret.expose());
     assert_eq!(words.action.as_ref().unwrap().url, url);
     assert!(html.contains(&format!("href=\"{url}\"")));
     assert!(html.contains("Review and sign"));
@@ -44,7 +45,7 @@ fn a_message_without_a_link_has_no_button() {
     assert!(words.action.is_none());
     assert!(html.contains("Their reason: Terms changed"));
     assert!(!html.contains("{{"));
-    assert!(!html.contains("/app/sign/"));
+    assert!(!html.contains("/app/sign"));
 }
 
 #[test]
@@ -63,6 +64,8 @@ fn every_kind_of_message_fills_the_whole_template() {
             reason: String::new(),
         },
         MailKind::Expired,
+        MailKind::YourTurn,
+        MailKind::Superseded,
     ];
 
     for kind in kinds {
@@ -93,6 +96,15 @@ fn text_a_sender_or_signer_wrote_cannot_add_markup() {
     assert!(!html.contains("<b>Lee"));
     assert!(!html.contains("<img src=x"));
     assert!(html.contains("&lt;script&gt;"));
+
+    // Nor can it spell one of the template's own placeholders.
+    let sneaky = MailMessage {
+        packet_title: "{{ACTION}} {{NOTE}}".to_owned(),
+        ..message(MailKind::Invitation, true)
+    };
+    let html = render(&wording::of(&sneaky, "https://macro.example"));
+    assert!(!html.contains("{{"));
+    assert_eq!(html.matches("Review and sign").count(), 1);
 }
 
 #[test]
