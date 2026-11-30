@@ -69,7 +69,7 @@ impl<T, D, Svc, Auth> Clone for ArtifactsRouterState<T, D, Svc, Auth> {
             documents: Arc::clone(&self.documents),
             access_service: Arc::clone(&self.access_service),
             authorization_state: self.authorization_state.clone(),
-            non_user_owners: self.non_user_owners.clone(),
+            non_user_owners: self.non_user_owners,
         }
     }
 }
@@ -90,7 +90,7 @@ impl<T, D, Svc, Auth> FromRef<ArtifactsRouterState<T, D, Svc, Auth>>
 
 impl<T, D, Svc, Auth> FromRef<ArtifactsRouterState<T, D, Svc, Auth>> for NonUserOwners {
     fn from_ref(state: &ArtifactsRouterState<T, D, Svc, Auth>) -> Self {
-        state.non_user_owners.clone()
+        state.non_user_owners
     }
 }
 
