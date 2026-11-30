@@ -155,9 +155,12 @@ backends compress what they replicate (snappy, gRPC), and the Services their
 writers use (`alloy-ingest`, `loki`, `mimir`, `tempo-distributor`) send each
 client to the replica in its own zone (`trafficDistribution: PreferSameZone`),
 falling back to any while its zone has none. What still crosses zones is
-replication and the trace-ID routing from ingest to the sampler. S3 goes
-through the VPC's gateway endpoint, which is free: the compactors' bucket
-traffic, though the largest per pod, costs nothing.
+replication, the trace-ID routing from ingest to the sampler, Alloy's sends
+to `derived-metrics`, and queries. S3 goes through the VPC's gateway
+endpoint, which has no transfer charge: the compactors' bucket traffic,
+though the largest per pod, pays only S3's request prices. With writers in
+two zones, Mimir's per-distributor rate limit lets through two thirds of
+`ingestion_rate`, and Loki's of `ingestion_rate_mb`.
 
 Full URLs are in `modules/backends/endpoints.nix`; other modules import them
 from there. No tenant headers: Loki runs without auth (tenant `fake`), Tempo

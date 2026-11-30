@@ -27,8 +27,8 @@ data:
         grpc_compression: "snappy"
     limits:
       compactor_blocks_retention_period: "30d"
-      ingestion_burst_size: 500000
-      ingestion_rate: 50000
+      ingestion_burst_size: 750000
+      ingestion_rate: 75000
       max_global_exemplars_per_user: 100000
       max_global_series_per_metric: 20000
       max_global_series_per_user: 450000

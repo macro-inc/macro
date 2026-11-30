@@ -14,7 +14,7 @@ spec:
   template:
     metadata:
       annotations:
-        checksum/config: 487cf414b214671e862c3ba9451f15f4837522eaea75d9aeafbb7ac3a2cf19b3
+        checksum/config: 9027ec78defb241c5c9aab443e15359d303f5c79eafdfc20fcf2d59d6ea80a96
       labels:
         app.kubernetes.io/instance: mimir
         app.kubernetes.io/name: mimir

@@ -105,9 +105,11 @@ let
       # refused; queries sum them with sum_over_time. Experimental in Mimir.
       otel_native_delta_ingestion = true;
       # Mimir's 10k samples/s would cut off senders catching up after an
-      # outage; the host takes about 900/s.
-      ingestion_rate = 50000;
-      ingestion_burst_size = 500000;
+      # outage; the cluster takes about 3k/s. Each distributor enforces its
+      # share (a third), and the edge, in two zones, writes to the two
+      # distributors there: 75k leaves 50k usable.
+      ingestion_rate = 75000;
+      ingestion_burst_size = 750000;
     };
   };
 

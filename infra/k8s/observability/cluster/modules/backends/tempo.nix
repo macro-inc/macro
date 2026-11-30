@@ -95,6 +95,11 @@ in
             server = {
               grpc_server_max_recv_msg_size = 16777216;
               grpc_server_max_send_msg_size = 16777216;
+              # Clients reconnect every few minutes, and so get the
+              # distributor in their own zone again after a rollout or a
+              # failover had sent them elsewhere.
+              grpc_server_max_connection_age = "5m";
+              grpc_server_max_connection_age_grace = "1m";
             };
             inherit (host.tempo) query_frontend;
             ingester.max_block_duration = host.tempo.ingester.max_block_duration;

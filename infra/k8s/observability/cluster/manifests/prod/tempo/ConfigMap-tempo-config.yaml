@@ -158,6 +158,8 @@ data:
       trace_by_id:
         query_shards: 50
     server:
+      grpc_server_max_connection_age: 5m
+      grpc_server_max_connection_age_grace: 1m
       grpc_server_max_recv_msg_size: 16777216
       grpc_server_max_send_msg_size: 16777216
       http_listen_port: 3200
