@@ -8,6 +8,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use crate::config::Workspace;
 use crate::outbound::agent_session::{ApiError, HarnessApi};
 use crate::runtime::Runtime;
+use crate::telemetry::operational::{TriggerDetails, bounded_millis};
 use crate::trigger::{TriggerWork, WorkExecutor, millis};
 use tracing::Instrument as _;
 
@@ -15,13 +16,16 @@ use tracing::Instrument as _;
 /// on the event's span as `field`, so the event's closing log line has them.
 async fn phase<Output>(
     field: &'static str,
+    timing: &mut Option<u32>,
     span: tracing::Span,
     work: impl Future<Output = Output>,
 ) -> Output {
     let event = tracing::Span::current();
     let started = std::time::Instant::now();
     let output = work.instrument(span).await;
-    event.record(field, millis(started.elapsed()));
+    let elapsed = millis(started.elapsed());
+    event.record(field, elapsed);
+    *timing = Some(bounded_millis(elapsed));
     output
 }
 
@@ -57,6 +61,9 @@ impl DispatchError {
     pub(crate) fn api_status(&self) -> Option<u16> {
         match self {
             Self::Api(ApiError::Refused { status, .. }) => Some(status.as_u16()),
+            Self::Api(ApiError::ThreadSessionExists { .. }) => {
+                Some(reqwest::StatusCode::CONFLICT.as_u16())
+            }
             Self::Workspace(_) | Self::Api(_) | Self::Dial(_) => None,
         }
     }
@@ -152,9 +159,10 @@ impl Dispatcher {
         let _ = (session, sender);
     }
 
-    async fn ensure_connected(&self) -> Result<(), DispatchError> {
+    async fn ensure_connected(&self, details: &mut TriggerDetails) -> Result<(), DispatchError> {
         phase(
             "ensure_connected_ms",
+            &mut details.ensure_connected_ms,
             tracing::info_span!("macrod.trigger.ensure_connected"),
             self.runtime.ensure_connected(),
         )
@@ -170,10 +178,12 @@ impl Dispatcher {
         content: &str,
         message_id: macro_uuid::Uuid,
         context: Option<trigger_context::TriggerContext>,
+        details: &mut TriggerDetails,
     ) -> Result<(), DispatchError> {
-        self.ensure_connected().await?;
+        self.ensure_connected(details).await?;
         phase(
             "prompt_ms",
+            &mut details.prompt_ms,
             tracing::info_span!("macrod.trigger.prompt"),
             self.api
                 .prompt(session, sender, content, message_id, context),
@@ -193,7 +203,11 @@ impl Dispatcher {
 }
 
 impl WorkExecutor for Dispatcher {
-    async fn execute(&self, work: TriggerWork) -> Result<(), DispatchError> {
+    async fn execute(
+        &self,
+        work: TriggerWork,
+        details: &mut TriggerDetails,
+    ) -> Result<(), DispatchError> {
         match work {
             TriggerWork::OpenAndPrompt {
                 reuse_origin_message,
@@ -210,8 +224,10 @@ impl WorkExecutor for Dispatcher {
                     &bot.as_uuid(),
                     thread_id.as_bytes(),
                 ));
+                details.session_id = Some(session);
                 let workspace = phase(
                     "workspace_prepare_ms",
+                    &mut details.workspace_prepare_ms,
                     tracing::info_span!("macrod.trigger.workspace_prepare"),
                     self.workspace_for(session, None),
                 )
@@ -267,6 +283,7 @@ impl WorkExecutor for Dispatcher {
                 };
                 let created = match phase(
                     "create_ms",
+                    &mut details.create_ms,
                     tracing::info_span!("macrod.trigger.create"),
                     self.api.create_session(&request, &sender),
                 )
@@ -287,21 +304,22 @@ impl WorkExecutor for Dispatcher {
                         // another way may make differ from the derived id.
                         let span = tracing::Span::current();
                         span.record("session_id", tracing::field::display(session));
+                        details.session_id = Some(session);
+                        details.resumed = true;
                         span.record("resumed", true);
                         tracing::info!(%thread_id, %session, "thread already has a session; resuming it");
                         self.prompted(session, &sender);
-                        self.connect_and_prompt(session, &sender, &content, message_id, context)
-                            .await?;
-                        return Ok(());
-                    }
-                    Err(ApiError::ThreadSessionExists { session: None }) => {
-                        tracing::warn!(%thread_id, "thread has a session the service could not name; acked");
+                        self.connect_and_prompt(
+                            session, &sender, &content, message_id, context, details,
+                        )
+                        .await?;
                         return Ok(());
                     }
                     Err(error) => return Err(error.into()),
                 };
                 let session = AgentSessionId::new_from_uuid(created.session.id);
                 tracing::Span::current().record("session_id", tracing::field::display(session));
+                details.session_id = Some(session);
                 self.created(session, &sender);
                 // No retry around the prompt: the session actor buffers
                 // actions from the moment the runtime attaches, so the only
@@ -312,7 +330,7 @@ impl WorkExecutor for Dispatcher {
                 // so this one is not redelivered; a later
                 // `agent_trigger.existing` or a 409 on a repeat create (session
                 // already exists) is how a follow-up lands on the same session.
-                self.connect_and_prompt(session, &sender, &content, message_id, context)
+                self.connect_and_prompt(session, &sender, &content, message_id, context, details)
                     .await
             }
             TriggerWork::OpenRequested {
@@ -323,8 +341,10 @@ impl WorkExecutor for Dispatcher {
                 origin,
             } => {
                 tracing::Span::current().record("session_id", tracing::field::display(session));
+                details.session_id = Some(session);
                 let workspace = phase(
                     "workspace_prepare_ms",
+                    &mut details.workspace_prepare_ms,
                     tracing::info_span!("macrod.trigger.workspace_prepare"),
                     self.workspace_for(session, repo_url.as_deref()),
                 )
@@ -351,6 +371,7 @@ impl WorkExecutor for Dispatcher {
                 };
                 phase(
                     "create_ms",
+                    &mut details.create_ms,
                     tracing::info_span!("macrod.trigger.create"),
                     self.api.create_session(&request, &sender),
                 )
@@ -358,7 +379,7 @@ impl WorkExecutor for Dispatcher {
                 self.created(session, &sender);
                 // Be dialed in before the prompt the requester is about to
                 // send arrives, so it lands on a runtime that is serving.
-                self.ensure_connected().await
+                self.ensure_connected(details).await
             }
             TriggerWork::PromptExisting {
                 message_id,
@@ -368,8 +389,9 @@ impl WorkExecutor for Dispatcher {
                 context,
             } => {
                 tracing::Span::current().record("session_id", tracing::field::display(session));
+                details.session_id = Some(session);
                 self.prompted(session, &sender);
-                self.connect_and_prompt(session, &sender, &content, message_id, context)
+                self.connect_and_prompt(session, &sender, &content, message_id, context, details)
                     .await
             }
         }
