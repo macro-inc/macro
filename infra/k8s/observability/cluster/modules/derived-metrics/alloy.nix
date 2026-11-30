@@ -94,7 +94,8 @@ let
         # A truncated string still holds the original (a whole log body)
         # while the exporter queues it; a copy lets that go.
         ++ map (
-          key: ''set(${attr key}, Concat([${attr key}, ""], "")) where IsString(${attr key}) and Len(${attr key}) > 240''
+          key:
+          ''set(${attr key}, Concat([${attr key}, ""], "")) where IsString(${attr key}) and Len(${attr key}) > 240''
         ) kept;
 
       # Numbers as numbers (many are sent as strings) and tags as Datadog has

@@ -233,27 +233,28 @@ let
         }
       ]
       # The message takes what the others leave.
-      ++ lib.mapAttrsToList
-        (name: width: {
-          matcher = {
-            id = "byName";
-            options = name;
+      ++
+        lib.mapAttrsToList
+          (name: width: {
+            matcher = {
+              id = "byName";
+              options = name;
+            };
+            properties = [
+              {
+                id = "custom.width";
+                value = width;
+              }
+            ];
+          })
+          {
+            Service = 190;
+            Operation = 210;
+            Type = 130;
+            Source = 80;
+            Events = 80;
+            Issue = 120;
           };
-          properties = [
-            {
-              id = "custom.width";
-              value = width;
-            }
-          ];
-        })
-        {
-          Service = 190;
-          Operation = 210;
-          Type = 130;
-          Source = 80;
-          Events = 80;
-          Issue = 120;
-        };
     };
     options = {
       showHeader = true;
