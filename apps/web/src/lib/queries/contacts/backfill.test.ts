@@ -264,6 +264,42 @@ it.each(['account', 'session', 'generation', 'dispose'])(
   }
 );
 
+it('scans no sooner than hourly after an engine replacement', async () => {
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+  const cache = host();
+  vi.mocked(hydrateGraphqlContacts).mockResolvedValue(page(null));
+  const [generation, setGeneration] = createSignal(0);
+  const mounted = render(() => {
+    useContactBackfill(
+      () => viewer,
+      () => cache,
+      generation
+    );
+    return null;
+  });
+  try {
+    await vi.waitFor(() =>
+      expect(loadContactCheckpoint(viewer, GENERATION).completedAt).toBe(
+        1_000_000
+      )
+    );
+    expect(hydrateGraphqlContacts).toHaveBeenCalledOnce();
+    const searched = cache.search.mock.calls.length;
+    // Past the 15-minute refresh a contact invalidation asks for, inside the
+    // hour every scan waits otherwise.
+    clock.mockReturnValue(1_000_000 + 20 * 60_000);
+    setGeneration(1);
+    await vi.waitFor(() =>
+      expect(cache.search.mock.calls.length).toBeGreaterThan(searched)
+    );
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(hydrateGraphqlContacts).toHaveBeenCalledOnce();
+  } finally {
+    mounted.unmount();
+    clock.mockRestore();
+  }
+});
+
 it('interrupts an uncancellable fetch without saving its late cursor', async () => {
   const started = Promise.withResolvers<void>();
   const pending =
