@@ -98,6 +98,22 @@ pub fn consumers(path: &str, text: &str) -> Result<Vec<Consumer>, String> {
             },
         ));
     }
+    // A build context of `${__dirname}/<dir>` makes the Dockerfile relative to
+    // that directory beside the stack file. Every other context is the
+    // repository root.
+    for &(_, start, end) in keys.iter().filter(|&&(key, _, _)| key == "imagePath") {
+        let object = owner(&objects, start);
+        let Some((_, consumer)) = builds.iter_mut().find(|(owner, _)| Some(*owner) == object)
+        else {
+            continue;
+        };
+        if let Some((_, directory)) =
+            lazy_regex::regex_captures!(r#"^\s*`\$\{__dirname\}/([^`$]+)`\s*[,}]"#, &text[end..])
+        {
+            let stack = path.rsplit_once('/').map_or("", |(directory, _)| directory);
+            consumer.dockerfile = format!("{stack}/{directory}/{}", consumer.dockerfile);
+        }
+    }
     let mut bound = Vec::new();
     for &(_, start, end) in keys.iter().filter(|&&(key, _, _)| key == "buildArgs") {
         let object = owner(&objects, start);
@@ -202,7 +218,7 @@ fn keys<'a>(path: &str, text: &'a str) -> Result<Vec<(&'a str, usize, usize)>, S
                 line_of(text, start)
             ));
         }
-        if !matches!(key, "dockerfile" | "buildArgs") {
+        if !matches!(key, "dockerfile" | "buildArgs" | "imagePath") {
             continue;
         }
         if computed || (word != key && next == Some(":")) {

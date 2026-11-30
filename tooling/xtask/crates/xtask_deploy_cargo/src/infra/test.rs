@@ -164,3 +164,16 @@ fn unicode_identifier_escape_families_cannot_hide_literal_image_keys() {
         "Unicode identifier consumers accepted: {accepted:?}"
     );
 }
+
+#[test]
+fn a_dockerfile_under_a_stack_relative_image_path_resolves_from_the_stack() {
+    let stack = "const image = new EcrImage('a', {\n  imagePath: `${__dirname}/image`,\n  dockerfile: 'Dockerfile',\n});\nconst root = new EcrImage('b', {\n  imagePath: REPO_ROOT,\n  dockerfile: 'docker/Dockerfile',\n});\n";
+    let found = consumers("infra/stacks/openbao/index.ts", stack).unwrap();
+    assert_eq!(
+        found
+            .iter()
+            .map(|consumer| consumer.dockerfile.as_str())
+            .collect::<Vec<_>>(),
+        ["infra/stacks/openbao/image/Dockerfile", "docker/Dockerfile"]
+    );
+}

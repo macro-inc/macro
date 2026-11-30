@@ -55,6 +55,10 @@ const EXEMPT: &[(&str, &str)] = &[
     ("docker/headless-chrome/Dockerfile", NO_RUST),
     ("infra/local/opensearch/Dockerfile", NO_RUST),
     ("infra/local/sdk-webhook-relay/Dockerfile", NO_RUST),
+    (
+        "infra/stacks/openbao/image/Dockerfile",
+        "upstream OpenBao image with a prebuilt plugin copied in; compiles no Rust",
+    ),
     ("services/transcription/Dockerfile", NO_RUST),
     (
         "docker/Dockerfile.dev",
