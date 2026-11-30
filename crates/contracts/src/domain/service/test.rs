@@ -734,10 +734,12 @@ async fn handing_out_links_counts_against_the_mail_allowance() {
     let (service, packet) = sent(&shared).await;
     shared.world().mail_allowance = Some(1);
 
-    assert!(service
-        .signing_link(AVERY_USER, packet.id, SARAH)
-        .await
-        .is_ok());
+    assert!(
+        service
+            .signing_link(AVERY_USER, packet.id, SARAH)
+            .await
+            .is_ok()
+    );
     assert!(matches!(
         service.signing_link(AVERY_USER, packet.id, SARAH).await,
         Err(ContractsError::RateLimited)
