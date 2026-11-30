@@ -466,9 +466,13 @@ has a backend-free regression over the real list, snapshot and stacking:
 
 Channel history keeps the message being read in place when a split opens or
 closes beside the channel (the pane rewraps every message), and Back or
-Forward to a channel returns to it: the scroll snapshot anchors on that
-message, the history entry's original target never overrides it
-(`lastNavigationCause` in `NewChannelBlockAdapter`), and a cached window that
+Forward to a channel returns to it, in a channel split
+(`NewChannelBlockAdapter`) and in a conversation hosted by `ChannelDetail`
+(Chat, Home and Notifications previews): the scroll snapshot anchors on that
+message (or the nearest one when none is in view), the history entry's
+original target never overrides it (`historyRestoreSnapshot`; a
+`ChannelDetail` snapshot restores only into the channel it was taken in,
+since its host stays mounted across conversations), and a cached window that
 lost it loads around it without a highlight
 (`prepareUntargetedChannelWindow`). The backend-free regression over the
 production `ThreadList`, including a restore into a different loaded window, is
