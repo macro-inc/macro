@@ -1,4 +1,4 @@
-//! The provider's deployment settings: all three values together, or none.
+//! The provider's deployment settings, built from three required values.
 use super::signer::{KmsKeyId, KmsKeyIdError};
 
 /// A complete OpenBao provider configuration.
@@ -12,36 +12,19 @@ pub struct OpenBaoSettings<'a> {
     pub key: KmsKeyId,
 }
 
-/// Why the configured values were refused at startup.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-pub enum SettingsError {
-    /// Some but not all of the three values are set.
-    #[error(
-        "Passwords requires OPENBAO_ADDRESS, PASSWORDS_JWT_ISSUER and PASSWORDS_JWT_KMS_KEY_ID together"
-    )]
-    Partial,
-    /// The key reference is not one this environment accepts.
-    #[error(transparent)]
-    KeyId(#[from] KmsKeyIdError),
-}
-
-/// `Ok(None)` when Passwords has no provider at all; an error for a partial set.
+/// Refuses a key reference this environment does not accept.
 /// `allow_alias` is true only for local stacks.
 pub fn openbao_settings<'a>(
-    address: Option<&'a str>,
-    issuer: Option<&'a str>,
-    key_id: Option<&str>,
+    address: &'a str,
+    issuer: &'a str,
+    key_id: &str,
     allow_alias: bool,
-) -> Result<Option<OpenBaoSettings<'a>>, SettingsError> {
-    match (address, issuer, key_id) {
-        (None, None, None) => Ok(None),
-        (Some(address), Some(issuer), Some(key_id)) => Ok(Some(OpenBaoSettings {
-            address,
-            issuer,
-            key: KmsKeyId::parse(key_id, allow_alias)?,
-        })),
-        _ => Err(SettingsError::Partial),
-    }
+) -> Result<OpenBaoSettings<'a>, KmsKeyIdError> {
+    Ok(OpenBaoSettings {
+        address,
+        issuer,
+        key: KmsKeyId::parse(key_id, allow_alias)?,
+    })
 }
 
 #[cfg(test)]

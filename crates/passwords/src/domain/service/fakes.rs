@@ -1204,9 +1204,6 @@ pub struct FakeAvailability;
 #[async_trait]
 impl Availability for FakeAvailability {
     async fn require_enabled(&self, _: &Actor) -> Result<(), Error> {
-        self.require_provider()
-    }
-    fn require_provider(&self) -> Result<(), Error> {
         Ok(())
     }
 }

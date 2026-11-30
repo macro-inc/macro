@@ -304,13 +304,11 @@ pub trait ItemLock: Send + Sync {
     async fn release(self: Box<Self>) -> Result<(), Error>;
 }
 
-/// Human rollout and provider readiness are independent of maintenance.
+/// Human rollout is independent of maintenance.
 #[async_trait]
 pub trait Availability: Send + Sync {
-    /// Fail closed unless this actor's rollout and provider configuration permit access.
+    /// Fail closed unless this actor's rollout permits access.
     async fn require_enabled(&self, actor: &Actor) -> Result<(), Error>;
-    /// Require provider configuration before lifecycle side effects, without evaluating flags.
-    fn require_provider(&self) -> Result<(), Error>;
 }
 
 /// Who published a write intent. Human intents name no publisher, only that no

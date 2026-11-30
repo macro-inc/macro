@@ -396,9 +396,6 @@ async fn disabled_rollout_denies_batch_before_repository_and_provider_work() {
         async fn require_enabled(&self, _: &Actor) -> Result<(), Error> {
             Err(Error::NotFound)
         }
-        fn require_provider(&self) -> Result<(), Error> {
-            Ok(())
-        }
     }
     let (mut service, repository, provider, actor, team) = fixture();
     service.availability = Arc::new(FlagOff);

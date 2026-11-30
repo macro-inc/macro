@@ -23,8 +23,8 @@ pub trait AgentDirectory: Send + Sync {
     ) -> Result<Option<DirectoryAgent>, Error>;
 }
 
-/// Agent vault rollout and provider presence; every off, missing or failed
-/// evaluation is reported as disabled.
+/// Agent vault rollout; every off, missing or failed evaluation is reported
+/// as disabled.
 #[async_trait::async_trait]
 pub trait AgentAvailability: Send + Sync {
     /// The user's own snapshot enables both the Passwords and agent-vault keys.
@@ -32,8 +32,6 @@ pub trait AgentAvailability: Send + Sync {
     /// never matches an agent's account) and for the reviewer on human review
     /// routes.
     async fn agent_vault_enabled(&self, user: &MacroUserIdStr<'_>) -> bool;
-    /// Provider configuration is present. Never performs provider I/O.
-    fn provider_configured(&self) -> bool;
 }
 
 /// One fixed agent audit entry; never values, names, URLs or query text.
