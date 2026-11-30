@@ -599,6 +599,47 @@ it('keeps the review when merging’s availability couldn’t be checked, and me
   expect(commit).toHaveBeenCalledTimes(2);
 });
 
+it('keeps saying a merge may have gone through when its retry can’t check availability', async () => {
+  const commit = vi
+    .fn()
+    .mockResolvedValueOnce({
+      ok: false,
+      refusal: { code: 'merge_unconfirmed' },
+    })
+    .mockResolvedValueOnce({
+      ok: false,
+      refusal: { code: 'merge_availability_unknown' },
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      value: { survivorId: 'kept', mergedIds: ['old'] },
+    });
+  fixture.commands = {
+    review: vi.fn(async () => ({ ok: true as const, value: review() })),
+    commit,
+  };
+  open();
+  await reviewKeeping('Kept Co');
+
+  const unconfirmed =
+    'We couldn’t confirm the merge. Merge again to finish it; it won’t run twice.';
+  fireEvent.click(screen.getByRole('button', { name: 'Merge 2 companies' }));
+  await screen.findByText(unconfirmed);
+  fireEvent.click(screen.getByRole('button', { name: 'Merge 2 companies' }));
+  await vi.waitFor(() => expect(commit).toHaveBeenCalledTimes(2));
+  await screen.findByText(unconfirmed);
+  expect(
+    screen.queryByText(
+      'We couldn’t check whether merging is on for your team. Try again.'
+    )
+  ).toBeNull();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Merge 2 companies' }));
+  await vi.waitFor(() => expect(onMerged).toHaveBeenCalled());
+  const keys = commit.mock.calls.map(([input]) => input.requestKey);
+  expect(new Set(keys).size).toBe(1);
+});
+
 it('offers Try again when the review couldn’t check merging’s availability', async () => {
   const reviewed = vi
     .fn()

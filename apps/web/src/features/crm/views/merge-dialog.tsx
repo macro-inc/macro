@@ -251,9 +251,14 @@ export function MergeDialog(props: MergeDialogProps) {
       await load();
       return;
     }
-    // Nothing ran: the review stays for another try under the same key.
+    // Nothing ran this time: the review stays for another try under the same
+    // key. An earlier unconfirmed try may still have merged, so its notice stays.
     if (answer.refusal.code === 'merge_availability_unknown') {
-      setNotice(t('crm.mergeAvailabilityUnknown'));
+      setNotice(
+        attempted() === undefined
+          ? t('crm.mergeAvailabilityUnknown')
+          : t('crm.mergeUnconfirmed')
+      );
       return;
     }
     // The merge may have gone through: merging again sends the same key,
