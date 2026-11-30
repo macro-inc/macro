@@ -369,7 +369,10 @@ cluster's addresses; Grafana runs the host's `grafana.nix` settings and
 Every one runs two replicas in different zones (ingest three, one per zone, so
 each edge zone has its own) with a PodDisruptionBudget,
 surge-first rolling updates, readiness probes and a `preStop` pause, so a
-rollout or a drained node never drops traffic. From the switch on
+rollout or a drained node keeps a replica serving. None of this reserves room
+in each zone: if a zone has none, its replica stays Pending, and the edge there
+sends ingest to the other zones, unevenly (see the load test above). From the
+switch on
 (`macro.edge.albReadinessGate`), the edge's pods also carry the load balancer
 controller's readiness gate: a new pod is ready only once the ALB sees it
 healthy. Before the switch no listener rule uses the edge's target groups, so

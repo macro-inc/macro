@@ -110,7 +110,7 @@ in
           # One in each zone, so each edge zone has its own (the Service
           # below) and the third is a spare. With two, the edge zone without
           # one sent to both, and one replica took three quarters of the
-          # spans: 44k of the 58k a second sent in a load test at prod's
+          # spans: 44k of the 58k a second accepted in a load test at prod's
           # busiest minute.
           replicas = 3;
           updateStrategy = workload.surgeOne;
