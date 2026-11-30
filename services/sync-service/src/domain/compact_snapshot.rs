@@ -4,20 +4,23 @@
 //! single-head critical version of the document. Exporting one checks the live
 //! document out to that root and back, which costs time that grows with the
 //! history kept above it, and the Durable Object runs nothing else meanwhile.
-//! While a document's frontier has concurrent heads, Loro's search for the root
-//! keeps every same-peer predecessor it passes, so in history where peers took
-//! turns the root falls to where those peers started: the export then keeps
-//! nearly all history, so it is no smaller than a full snapshot, and takes
-//! seconds on long-edited documents. A full snapshot is cached and exports in
-//! milliseconds, so this module walks the same root search with a budget first
-//! and uses a full snapshot when the shallow one would keep more than that.
+//! While a document's frontier has concurrent heads, the root falls below
+//! where those heads branched, so long-lived concurrent branches (or peers
+//! that never saw each other) make the export keep most of the history: it is
+//! then no smaller than a full snapshot, and takes seconds on long-edited
+//! documents. A full snapshot is cached and exports in milliseconds, so this
+//! module walks the same root search with a budget first and uses a full
+//! snapshot when the shallow one would keep more than that.
 //! A full snapshot can be much larger than a shallow one when history below the
 //! root overwrote a lot of content, so a full snapshot too large for readers
 //! gives way to a shallow one that keeps more history, up to a larger budget.
 //! Past that budget the export stays full even when readers would reject it:
 //! the shallow export's cost depends on the content it checks out and is only
 //! known by running it, which can block the document for seconds.
-use std::{cmp::Ordering, collections::BinaryHeap};
+use std::{
+    cmp::Ordering,
+    collections::{BinaryHeap, HashSet},
+};
 
 use loro::{Counter, ExportMode, Frontiers, ID, Lamport, LoroDoc, LoroEncodeError, PeerID};
 
@@ -185,6 +188,10 @@ impl ChangeRun {
         u32::try_from(i64::from(self.last) - i64::from(self.start) + 1).unwrap_or(u32::MAX)
     }
 
+    fn start_id(&self) -> ID {
+        ID::new(self.peer, self.start)
+    }
+
     fn last_id(&self) -> ID {
         ID::new(self.peer, self.last)
     }
@@ -223,22 +230,64 @@ impl PartialEq for ChangeRun {
 
 impl Eq for ChangeRun {}
 
+/// Pending runs, latest first. Like Loro's heap, it holds a run at most once.
+#[derive(Default)]
+struct RunQueue {
+    heap: BinaryHeap<ChangeRun>,
+    queued: HashSet<(ID, Counter)>,
+}
+
+impl RunQueue {
+    fn push(&mut self, run: ChangeRun) {
+        if self.queued.insert((run.start_id(), run.last)) {
+            self.heap.push(run);
+        }
+    }
+
+    fn pop(&mut self) -> Option<ChangeRun> {
+        let run = self.heap.pop()?;
+        self.queued.remove(&(run.start_id(), run.last));
+        Some(run)
+    }
+
+    fn peek(&self) -> Option<&ChangeRun> {
+        self.heap.peek()
+    }
+}
+
+/// Whether `id` is in the history of any of `deps`.
+fn covered_by_any(doc: &LoroDoc, deps: &Frontiers, id: ID) -> Result<bool, WalkFailed> {
+    for dep in deps.iter() {
+        let covered = if dep.peer == id.peer {
+            dep.counter >= id.counter
+        } else {
+            doc.try_frontiers_to_vv(&Frontiers::from_id(dep))
+                .map_err(|_| WalkFailed)?
+                .is_some_and(|version| version.includes_id(id))
+        };
+        if covered {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// Count the operations above the root Loro picks for a shallow snapshot
 /// from `state` that keeps history through `oplog`
 /// (`latest_single_head_critical_version` in loro-internal's `dag.rs`). Like
 /// Loro, it descends from both frontiers in a heap of change runs ordered by
 /// their latest op and stops when the heap narrows to one run; every op it
 /// passes on the way down is kept by the export. It mirrors Loro's walk,
-/// including adding a change's same-peer predecessor even when another
-/// pending run already descends from it, because that is what decides how
-/// deep the real export goes. Stops once more than `budget` ops are passed.
+/// including which same-peer predecessors it adds, because that is what
+/// decides how deep the real export goes. Stops once more than `budget` ops
+/// are passed.
 fn retained_ops_above_root(
     doc: &LoroDoc,
     state: &Frontiers,
     oplog: &Frontiers,
     budget: u32,
 ) -> Result<Search, WalkFailed> {
-    let mut queue = BinaryHeap::new();
+    let mut queue = RunQueue::default();
     for id in state.iter().chain(oplog.iter()) {
         let Some(run) = ChangeRun::through(doc, id)? else {
             return Ok(Search::NoRoot);
@@ -301,10 +350,12 @@ fn retained_ops_above_root(
             deps.push(dep);
         }
         // Loro also adds the op before the change on the same peer, skipping
-        // it only when it is missing or inside one of the explicit runs.
+        // it when it is missing, inside one of the explicit runs, or an
+        // ancestor of an explicit dependency.
         if run.start > 0 {
             let previous = ID::new(run.peer, run.start - 1);
             if !deps.iter().any(|dep| dep.contains(previous))
+                && !covered_by_any(doc, &run.deps, previous)?
                 && let Some(dep) = ChangeRun::through(doc, previous)?
             {
                 deps.push(dep);
@@ -313,7 +364,9 @@ fn retained_ops_above_root(
         if deps.is_empty() {
             return Ok(Search::NoRoot);
         }
-        queue.extend(deps);
+        for dep in deps {
+            queue.push(dep);
+        }
     }
     // Both frontiers are empty: Loro finds no root and keeps all history.
     Ok(Search::NoRoot)

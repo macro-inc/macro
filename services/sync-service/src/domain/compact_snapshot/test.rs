@@ -44,10 +44,7 @@ fn overwrite_large_values(doc: &LoroDoc) {
 /// the other has not seen: the shape of a document whose last two editors
 /// left at the same time.
 fn turns_then_concurrent_edits(rounds: usize) -> LoroDoc {
-    take_turns_then_edit_concurrently(peer(1), rounds)
-}
-
-fn take_turns_then_edit_concurrently(left: LoroDoc, rounds: usize) -> LoroDoc {
+    let left = peer(1);
     let right = peer(2);
     for round in 0..rounds {
         edit(&left, round);
@@ -138,13 +135,30 @@ fn a_single_head_exports_a_shallow_snapshot_of_its_last_change() {
 }
 
 #[test]
-fn concurrent_heads_over_turn_taking_history_export_a_full_snapshot() {
+fn concurrent_heads_over_turn_taking_history_export_shallow() {
     let doc = turns_then_concurrent_edits(600);
     assert_eq!(doc.oplog_frontiers().len(), 2);
-    // Only the two concurrent edits follow the last version both peers saw,
-    // but Loro's shallow export keeps the history back to the first turn.
+    // Only the two concurrent edits follow the last version both peers saw.
+    let (snapshot, choice) = export(&doc, DOCUMENT_ID).unwrap();
+    assert!(
+        matches!(choice, CompactExport::Shallow { retained_ops } if retained_ops < 10),
+        "{choice:?}"
+    );
+    let restored = assert_same_document(&snapshot, &doc);
+    assert!(restored.is_shallow());
+}
+
+#[test]
+fn long_concurrent_branches_export_a_full_snapshot() {
+    let base = peer(100);
+    for step in 0..100 {
+        edit(&base, step);
+    }
+    let doc = branches_on(&base, 2, 600);
+    assert_eq!(doc.oplog_frontiers().len(), 2);
+    // A shallow export keeps both branches back to where they split.
     assert!(loro_shallow_history(&doc) > u64::from(MAX_SHALLOW_RETAINED_OPS));
-    assert_eq!(walk(&doc, MAX_SHALLOW_RETAINED_OPS), Search::OverBudget,);
+    assert_eq!(walk(&doc, MAX_SHALLOW_RETAINED_OPS), Search::OverBudget);
 
     let (snapshot, choice) = export(&doc, DOCUMENT_ID).unwrap();
     assert_eq!(choice, CompactExport::Full);
@@ -174,6 +188,11 @@ fn the_walk_counts_the_history_loro_keeps() {
         turns_then_concurrent_edits(600),
     ];
     docs.extend([2, 5].map(concurrent_edits_on_shared_history));
+    let base = peer(100);
+    for step in 0..100 {
+        edit(&base, step);
+    }
+    docs.extend([(2, 30), (3, 7)].map(|(heads, edits)| branches_on(&base, heads, edits)));
     for doc in docs {
         let Search::Root { retained_ops } = walk(&doc, u32::MAX) else {
             panic!("no root for {:?}", doc.oplog_frontiers());
@@ -228,9 +247,9 @@ fn a_large_full_snapshot_gives_way_to_a_shallow_one_that_keeps_more_history() {
 
 #[test]
 fn a_large_full_snapshot_stays_full_when_a_shallow_one_would_keep_too_much() {
-    let left = peer(1);
-    overwrite_large_values(&left);
-    let doc = take_turns_then_edit_concurrently(left, 1_000);
+    let base = peer(100);
+    overwrite_large_values(&base);
+    let doc = branches_on(&base, 2, 2_100);
     assert!(doc.export(ExportMode::Snapshot).unwrap().len() > MAX_FULL_SNAPSHOT_BYTES);
     assert_eq!(
         walk(&doc, MAX_SHALLOW_RETAINED_OPS_FOR_LARGE_DOCUMENTS),
