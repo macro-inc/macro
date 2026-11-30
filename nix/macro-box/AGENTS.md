@@ -33,11 +33,13 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   binaries); tmpfiles link it where macrod installs adapters,
   `~macro/.macrod/adapters/<package>@<version>`, so macrod never runs npm.
 - `_agent.nix` (imported by `_guest.nix`, options `macro.box.agent.*`) runs
-  the agent teammate: `packages/starter-agent` on `packages/muppet`.
-  `_agent-runtime.nix` builds its `node_modules` from the starter agent's own
-  `bun.lock` (one fixed-output fetch), with `@macro-inc/muppet` and
-  `@macro-inc/observability` (TypeScript source) and `@macro-inc/sdk` (built
-  against those packages) beside them. The runtime also supplies the starter
+  the agent teammate: `packages/starter-agent`, which imports
+  `@macro-inc/teammate`, on `packages/muppet`.
+  `_agent-runtime.nix` builds its `node_modules` from `packages/teammate`'s
+  own `bun.lock` (one fixed-output fetch), with `@macro-inc/teammate`,
+  `@macro-inc/muppet` and `@macro-inc/observability` (TypeScript source) and
+  `@macro-inc/sdk` (built against those packages) beside them. Evaluation
+  fails when the teammate's `muppetApi` exceeds muppet's `apiLevel`. The runtime also supplies the starter
   dependency manifest for service-only compatibility checks. The
   `macro-agent-runtime-update` root helper stages immutable bundles and
   keeps the atomic selection and recovery journal in `/home/.macro-agent-runtime`.
@@ -406,11 +408,11 @@ existing credentials: no new pairing and no Claude login.
   A fourth VM enrolls from a file against `files/test-fake-macro.py` on
   loopback while `network-online.target` never comes: the claim and macrod's
   runtime connection still go through, and neither unit is ordered after it.
-- The agent runtime (`packages/muppet` and the starter agent's packages)
+- The agent runtime (`packages/teammate`, `packages/muppet` and their packages)
   ships with the image. A compatible dev teammate can select a versioned
   runtime bundle. A harness deploy changes only the seeded starter agent
   (`docs/runbooks/firecracker-computers-rollout.md`).
-- After `packages/starter-agent/bun.lock` changes, update `outputHash` in
+- After `packages/teammate/bun.lock` changes, update `outputHash` in
   `_agent-runtime.nix` from the fetch derivation's reported `got:` hash.
 - To upgrade computer-use-linux, change `version` in
   `_computer-use-linux.nix` and take `hash`, then `cargoHash`, from the
