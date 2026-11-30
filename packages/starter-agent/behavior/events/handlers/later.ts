@@ -4,6 +4,8 @@ import type { Source } from '@macro-inc/muppet/core/event';
 import type { Fired, Schedules } from '@macro-inc/muppet/utilities/schedules';
 import { isoText } from '@macro-inc/muppet/utilities/time';
 import type { Trace } from '../../agent/claude.ts';
+import type { Conversation } from '../../capabilities/chat/entry.ts';
+import type { History } from '../../capabilities/chat/history.ts';
 import { rescueTask, threadOf } from '../../capabilities/chat/prompt.ts';
 import { actionOf } from '../../capabilities/heartbeat/schedules.ts';
 import {
@@ -16,6 +18,7 @@ import {
   type Ending,
   fallbackText,
   finalOf,
+  forTask,
   lastActivity,
   quietText,
   type Record,
@@ -52,37 +55,6 @@ export type Running = Pick<LaterContext, 'tasks' | 'post' | 'clock'> & {
   readonly running: Set<string>;
   /** What the agent's process is doing for each task, so it does one thing at a time per task. */
   readonly locks: Map<string, Promise<unknown>>;
-};
-
-/**
- * Runs `work` for a task once whatever the agent's process is already doing
- * for it has finished: the end of its run and a quiet check never
- * interleave, so neither writes back a record the other has moved on from.
- */
-export const forTask = async <Value>(
-  locks: Map<string, Promise<unknown>>,
-  taskId: string,
-  work: () => Promise<Value>
-): Promise<Value> => {
-  // What is kept in `locks` never rejects, so awaiting it only waits.
-  const before = locks.get(taskId);
-  const mine = (async () => {
-    await before;
-    return work();
-  })();
-  const settled = (async () => {
-    try {
-      await mine;
-    } catch {
-      // The caller hears of it; the next one only waits.
-    }
-  })();
-  locks.set(taskId, settled);
-  try {
-    return await mine;
-  } finally {
-    if (locks.get(taskId) === settled) locks.delete(taskId);
-  }
 };
 
 /** How a run ended, from what the agent reported. */
@@ -130,7 +102,12 @@ export const settle = async (
   taskId: string,
   ending: Ending
 ): Promise<{
-  readonly final: 'reported' | 'fallback_posted' | 'fallback_failed' | 'none';
+  readonly final:
+    | 'reported'
+    | 'unconfirmed'
+    | 'fallback_posted'
+    | 'fallback_failed'
+    | 'none';
 }> => {
   const { tasks, post, clock, schedules } = context;
   const unschedule = async (): Promise<void> => {
@@ -145,10 +122,13 @@ export const settle = async (
   }
   const final = finalOf(record);
   const reported = final?.delivery.status === 'posted';
+  // Posted with no record of Macro's answer: it may have got through, and a
+  // second final word, or one saying it isn't done, would contradict it.
+  const unconfirmed = final?.delivery.status === 'pending';
   // A final word that didn't get through is tried once more as it was
   // written; a run that gave none has one said for it.
   const fallback =
-    reported || record.task.channelId === undefined
+    reported || unconfirmed || record.task.channelId === undefined
       ? undefined
       : await deliver(
           post,
@@ -169,6 +149,7 @@ export const settle = async (
   for (const old of await tasks.all())
     if (finishedLongAgo(old, clock.now())) await tasks.remove(old.task.id);
   if (reported) return { final: 'reported' };
+  if (unconfirmed) return { final: 'unconfirmed' };
   if (fallback === undefined) return { final: 'none' };
   return {
     final: fallback.status === 'posted' ? 'fallback_posted' : 'fallback_failed',
@@ -281,6 +262,34 @@ export const checkQuiet = async (
   );
 };
 
+/**
+ * Answers a conversation a reply run left unanswered, in a run of its own.
+ * Its messages stay waiting until the rescue is saved: one that fails to be
+ * is asked again after a restart, not forgotten.
+ */
+export const rescue = async (
+  conversation: Conversation,
+  {
+    work,
+    history,
+  }: Pick<LaterContext, 'work'> & {
+    readonly history: Pick<History, 'answered'>;
+  }
+): Promise<void> => {
+  const last = conversation.messages.at(-1);
+  if (last === undefined) return;
+  await work.start({
+    task: rescueTask(conversation, 'failed'),
+    label: rescueLabel,
+    channelId: conversation.channelId,
+    root: threadOf(last),
+  });
+  await history.answered(
+    conversation.channelId,
+    conversation.messages.map(({ id }) => id)
+  );
+};
+
 export const laterHandlers = (
   chat: ReturnType<typeof chatSources>,
   clock: { readonly sources: { readonly schedules: Source<Fired> } }
@@ -290,24 +299,13 @@ export const laterHandlers = (
       readonly schedules: Pick<Schedules, 'set' | 'remove'>;
       readonly trace: Trace;
       readonly log: Log;
+      readonly history: Pick<History, 'answered'>;
     }
   >()
     .use(chat)
     .source({ schedules: clock.sources.schedules })
     // A reply run died before answering: a run of its own answers instead, so nobody is left waiting.
-    .on(
-      (sources) => sources.unanswered,
-      async (conversation, { work }) => {
-        const last = conversation.messages.at(-1);
-        if (last === undefined) return;
-        await work.start({
-          task: rescueTask(conversation, 'failed'),
-          label: rescueLabel,
-          channelId: conversation.channelId,
-          root: threadOf(last),
-        });
-      }
-    )
+    .on((sources) => sources.unanswered, rescue)
     // Every wake knows what it has handed itself and where each stands, so
     // it can say what is going on, and doesn't hand over the same task twice.
     .on(

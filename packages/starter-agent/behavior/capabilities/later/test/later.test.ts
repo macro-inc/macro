@@ -6,7 +6,7 @@ import type { TraceSpan } from '../../../agent/claude.ts';
 import { fixedClock, join, memoryDisk } from '../../../context/test/fakes.ts';
 import {
   checkQuiet,
-  forTask,
+  rescue,
   runTask,
   settle,
 } from '../../../events/handlers/later.ts';
@@ -22,7 +22,7 @@ import {
   reportProgress,
   request,
 } from '../index.ts';
-import { tasks as taskRecords } from '../tasks.ts';
+import { forTask, tasks as taskRecords } from '../tasks.ts';
 
 const start = '2026-01-05T10:00:00Z';
 
@@ -547,4 +547,185 @@ test('a final word that did not get through is tried again as it was written', a
     final: 'fallback_posted',
   });
   expect(context.posted.at(-1)?.text).toBe('Signed up as asked.');
+});
+
+test('a task handed over whose acknowledgement cannot be recorded is still handed over, with its id', async () => {
+  const context = area();
+  let saves = 0;
+  const work = later({
+    ...context,
+    id: () => '1',
+    tasks: {
+      ...context.tasks,
+      saveTask: async (task) => {
+        saves += 1;
+        if (saves > 1) throw new Error('disk full');
+        await context.tasks.saveTask(task);
+      },
+    },
+  });
+  expect(
+    await work.start({ task: 'x', label: 'y', channelId: 'c1', ack: 'On it.' })
+  ).toEqual({ id: `${prefix}1`, ack: 'posted' });
+  expect(context.spans.recorded.at(-1)?.attributes).toMatchObject({
+    'agent.task.ack_unrecorded': true,
+  });
+});
+
+test('a final word posted but never recorded as delivered is not spoken over', async () => {
+  const context = area();
+  const { id } = await context.work.start({
+    task: 'x',
+    label: 'y',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  // What a crash between posting the final word and recording it leaves.
+  await context.tasks.addReport(id, {
+    kind: 'final',
+    text: 'Signed up as asked.',
+    outcome: 'done',
+    delivery: { status: 'pending' },
+  });
+  expect(await settle(context, id, 'done')).toEqual({ final: 'unconfirmed' });
+  expect(context.posted).toHaveLength(1);
+});
+
+test('a final word is on record before it is posted, then recorded as delivered in the same report', async () => {
+  const context = area();
+  const { id } = await context.work.start({
+    task: 'x',
+    label: 'y',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  const seen: string[] = [];
+  const watched = {
+    ...context,
+    post: async (where: Parameters<Post>[0], text: string) => {
+      const record = await context.tasks.read(id);
+      seen.push(
+        ...(record?.reports.map(({ delivery }) => delivery.status) ?? [])
+      );
+      return context.post(where, text);
+    },
+  };
+  expect(
+    await finishTask(watched, { taskId: id, outcome: 'done', text: 'Done.' })
+  ).toEqual({ delivery: 'posted' });
+  expect(seen).toEqual(['pending']);
+  expect((await context.tasks.read(id))?.reports).toMatchObject([
+    { kind: 'final', delivery: { status: 'posted' } },
+  ]);
+});
+
+test('a run that has been settled takes no more reports, so nobody hears two final words', async () => {
+  const context = area();
+  const { id } = await context.work.start({
+    task: 'x',
+    label: 'y',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  await settle(context, id, 'timed_out');
+  await expect(
+    finishTask(context, {
+      taskId: id,
+      outcome: 'done',
+      text: 'Done after all.',
+    })
+  ).rejects.toThrow('already finished');
+  await expect(
+    reportProgress(context, { taskId: id, kind: 'blocker', text: 'Stuck.' })
+  ).rejects.toThrow('already finished');
+  expect(context.posted).toHaveLength(2);
+});
+
+test('two final words at once from one process: only one is posted', async () => {
+  const context = area();
+  const { id } = await context.work.start({
+    task: 'x',
+    label: 'y',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  const results = await Promise.allSettled([
+    finishTask(context, { taskId: id, outcome: 'done', text: 'Done.' }),
+    finishTask(context, { taskId: id, outcome: 'done', text: 'Done!' }),
+  ]);
+  expect(results.map(({ status }) => status)).toEqual([
+    'fulfilled',
+    'rejected',
+  ]);
+  expect(context.posted).toHaveLength(2);
+});
+
+test('a blocker repeated but kept back is not a sign of life', async () => {
+  const context = area();
+  const { id } = await context.work.start({
+    task: 'x',
+    label: 'sign up',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  await context.tasks.saveRun(id, { status: 'running', startedAt: start });
+  context.running.add(id);
+  await reportProgress(context, {
+    taskId: id,
+    kind: 'blocker',
+    text: 'The CAPTCHA will not pass.',
+  });
+  for (const _ of [1, 2]) {
+    context.clock.advance(9 * 60_000);
+    expect(
+      await reportProgress(context, {
+        taskId: id,
+        kind: 'blocker',
+        text: 'The CAPTCHA will not pass.',
+      })
+    ).toEqual({ delivery: 'coalesced' });
+  }
+  expect(await checkQuiet(context, `${quietPrefix}1`)).toBe('quiet');
+});
+
+test('a rescue forgets the messages it answers only once its task is saved', async () => {
+  const conversation = {
+    channelId: 'dm1',
+    channel: 'Ada',
+    messages: [
+      {
+        id: 'm1',
+        root: 'm1',
+        thread: null,
+        dm: true,
+        from: 'Ada',
+        sender_id: 'u1',
+        at: start,
+        text: 'hello',
+        channel_id: 'dm1',
+        channel: 'Ada',
+        mentioned: false,
+        p: {},
+      },
+    ],
+  };
+  const answered: string[] = [];
+  const history = {
+    answered: async (_channel: string, ids: readonly string[]) =>
+      void answered.push(...ids),
+  };
+  const failing = later({
+    ...area(),
+    id: () => '1',
+    schedules: {
+      list: async () => [],
+      set: async () => ({ kind: 'invalid', error: 'store is full' }),
+    },
+  });
+  await expect(
+    rescue(conversation, { work: failing, history })
+  ).rejects.toThrow('store is full');
+  expect(answered).toEqual([]);
+  await rescue(conversation, { work: area().work, history });
+  expect(answered).toEqual(['m1']);
 });

@@ -39,17 +39,58 @@ const field = (input: unknown, name: string): unknown =>
     ? Object.getOwnPropertyDescriptor(input, name)?.value
     : undefined;
 
+/**
+ * A script's source without its comments, and with its quoted strings kept
+ * or emptied (`''`), so a capability named in a comment or a message is not
+ * mistaken for a use of it. Template literals are kept: their `${}` is code.
+ */
+const codeOf = (source: string, strings: 'keep' | 'empty'): string => {
+  let out = '';
+  let index = 0;
+  while (index < source.length) {
+    const character = source.charAt(index);
+    if (source.startsWith('//', index)) {
+      const end = source.indexOf('\n', index);
+      index = end === -1 ? source.length : end;
+    } else if (source.startsWith('/*', index)) {
+      const end = source.indexOf('*/', index + 2);
+      index = end === -1 ? source.length : end + 2;
+    } else if (character === "'" || character === '"') {
+      let end = index + 1;
+      while (end < source.length && source.charAt(end) !== character)
+        end += source.charAt(end) === '\\' ? 2 : 1;
+      out +=
+        strings === 'keep'
+          ? source.slice(index, end + 1)
+          : `${character}${character}`;
+      index = end + 1;
+    } else {
+      out += character;
+      index += 1;
+    }
+  }
+  return out;
+};
+
 /** Does a script reach a slow area: by importing its module, or through its part of the context? */
-const scriptReaches = (source: string, { areas }: Slow): boolean =>
-  areas.some((area) => {
+const scriptReaches = (source: string, { areas }: Slow): boolean => {
+  const withStrings = codeOf(source, 'keep');
+  const code = codeOf(source, 'empty');
+  return areas.some((area) => {
+    // Module paths are strings, so imports are read with them.
     const imported = new RegExp(
       `(from|import)\\s*\\(?\\s*['"][^'"]*capabilities/${area}/`
     );
     const used = new RegExp(
       `\\.\\s*${area}\\b|\\{[^}]*\\b${area}\\b[^}]*\\}\\s*=`
     );
-    return imported.test(source) || used.test(source);
+    // `context['browser']`: a string, but used as code.
+    const indexed = new RegExp(`\\[\\s*(['"\`])${area}\\1\\s*\\]`);
+    return (
+      imported.test(withStrings) || indexed.test(withStrings) || used.test(code)
+    );
   });
+};
 
 /** What `bin/agent` (or `bun cli.ts`) is asked to do: the word after it. */
 const verbOf = (argv: readonly string[], name: string): string | undefined => {
@@ -87,6 +128,7 @@ export const replyRun =
     const timeout = field(input, 'timeout');
     if (
       field(input, 'run_in_background') === true ||
+      commands(command).some(({ background }) => background === true) ||
       (typeof timeout === 'number' && timeout > longestCommandMs) ||
       commandReaches(command, slow)
     )

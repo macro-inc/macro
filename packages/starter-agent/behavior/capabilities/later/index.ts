@@ -16,6 +16,7 @@ import type { Acknowledged, Work, WorkRequest } from '../../contracts.ts';
 import {
   type Delivery,
   finalOf,
+  forTask,
   type Report,
   shouldPost,
   statusText,
@@ -142,7 +143,14 @@ export const later = ({
         asked.ack === undefined
           ? { status: 'none' }
           : await deliver(post, task, asked.ack);
-      if (ack.status !== 'none') await tasks.saveTask({ ...task, ack });
+      // The task is handed over either way: a record that missed the
+      // acknowledgement is only less informative, and is said on the span.
+      if (ack.status !== 'none')
+        try {
+          await tasks.saveTask({ ...task, ack });
+        } catch {
+          span.set('agent.task.ack_unrecorded', true);
+        }
       const acknowledged: Acknowledged =
         ack.status === 'posted'
           ? 'posted'
@@ -196,30 +204,49 @@ export const listLater = ({
   work,
 }: Pick<LaterContext, 'work'>): Promise<string> => work.inFlight();
 
-const report = async (
-  { tasks, post, clock }: Pick<LaterContext, 'tasks' | 'post' | 'clock'>,
+const report = (
+  {
+    tasks,
+    post,
+    clock,
+    locks,
+  }: Pick<LaterContext, 'tasks' | 'post' | 'clock' | 'locks'>,
   taskId: string,
   kind: Report['kind'],
   text: string,
   outcome?: 'done' | 'failed'
-): Promise<{ readonly delivery: Delivery['status'] }> => {
-  const line = text.trim();
-  if (line === '') throw new Error('text: empty');
-  const record = await tasks.read(taskId);
-  if (record === undefined) throw new Error(`taskId: no task ${taskId}`);
-  if (finalOf(record) !== undefined)
-    throw new Error(`${taskId} is already finished`);
-  const delivery: Delivery = shouldPost(kind, line, record.reports, clock.now())
-    ? await deliver(post, record.task, line)
-    : { status: 'coalesced' };
-  await tasks.addReport(taskId, {
-    kind,
-    text: line,
-    ...(outcome === undefined ? {} : { outcome }),
-    delivery,
+): Promise<{ readonly delivery: Delivery['status'] }> =>
+  // One report at a time per task in this process: two finals can't both
+  // pass the check below.
+  forTask(locks, taskId, async () => {
+    const line = text.trim();
+    if (line === '') throw new Error('text: empty');
+    const record = await tasks.read(taskId);
+    if (record === undefined) throw new Error(`taskId: no task ${taskId}`);
+    if (finalOf(record) !== undefined || record.run?.status === 'finished')
+      throw new Error(`${taskId} is already finished`);
+    const reported = {
+      kind,
+      text: line,
+      ...(outcome === undefined ? {} : { outcome }),
+    };
+    if (!shouldPost(kind, line, record.reports, clock.now())) {
+      await tasks.addReport(taskId, {
+        ...reported,
+        delivery: { status: 'coalesced' },
+      });
+      return { delivery: 'coalesced' };
+    }
+    // On record before it is posted: if the answer is never recorded, the
+    // run's end knows it may have got through and says nothing over it.
+    const pending = await tasks.addReport(taskId, {
+      ...reported,
+      delivery: { status: 'pending' },
+    });
+    const delivery = await deliver(post, record.task, line);
+    await tasks.addReport(taskId, { ...reported, delivery }, pending);
+    return { delivery: delivery.status };
   });
-  return { delivery: delivery.status };
-};
 
 /**
  * Tells whoever is waiting on a task you're doing where it stands, in a
@@ -229,7 +256,7 @@ const report = async (
  * `delivery` says whether it reached them.
  */
 export const reportProgress = (
-  context: Pick<LaterContext, 'tasks' | 'post' | 'clock'>,
+  context: Pick<LaterContext, 'tasks' | 'post' | 'clock' | 'locks'>,
   {
     taskId,
     kind,
@@ -248,7 +275,7 @@ export const reportProgress = (
  * says whether it reached them; if it is "failed", say so in your notes.
  */
 export const finishTask = (
-  context: Pick<LaterContext, 'tasks' | 'post' | 'clock'>,
+  context: Pick<LaterContext, 'tasks' | 'post' | 'clock' | 'locks'>,
   {
     taskId,
     outcome,

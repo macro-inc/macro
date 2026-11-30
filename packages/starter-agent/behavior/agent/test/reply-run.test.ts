@@ -43,7 +43,12 @@ test('a reply run may not drive the browser, a CAPTCHA or the desktop, by any ro
     call('Bash', { command: 'bin/agent openPage \'{"url":"https://x"}\'' }),
     call('Bash', { command: 'cd /agent && bun cli.ts solveCaptcha' }),
     call('Bash', { command: 'bin/agent exec /tmp/s.ts' }),
+    script(
+      "export const main = async ({ context }: Script) => context['browser'].withTab(async () => 1);"
+    ),
     call('Bash', { command: 'sleep 600', timeout: 600_000 }),
+    call('Bash', { command: 'sleep 600 &' }),
+    call('Bash', { command: 'cd /agent && bin/agent listLater & wait' }),
     call('Bash', { command: 'bun test', run_in_background: true }),
     call('Task', { prompt: 'sign up for me' }),
   ])
@@ -59,6 +64,10 @@ test('a reply run still reads, posts and hands work over', () => {
       "import { postMessage } from '../behavior/capabilities/chat/index.ts';\nimport { doLater } from '../behavior/capabilities/later/index.ts';"
     ),
     script('// talks about the browser in a comment only'),
+    script(
+      "// context.browser would drive it\nexport const main = async ({ context }: Script) => context.chat.send('c', 'use context.browser later');"
+    ),
+    call('Bash', { command: 'sleep 1 && git status &> /dev/null' }),
     call('mcp__agent__DescribeCapabilities', { names: ['browser'] }),
     call('Bash', { command: 'bin/agent listLater' }),
     call('Bash', { command: 'git log -1', timeout: 30_000 }),

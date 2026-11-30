@@ -20,6 +20,8 @@ export const Delivery = z.discriminatedUnion('status', [
   z.object({ status: z.literal('none') }),
   /** A milestone too soon after the last one: kept, not posted. */
   z.object({ status: z.literal('coalesced') }),
+  /** Being posted, or posted with no record of the answer: it may have got through. */
+  z.object({ status: z.literal('pending') }),
 ]);
 export type Delivery = z.infer<typeof Delivery>;
 
@@ -139,21 +141,57 @@ export const tasks = ({
     /** Written by the agent's own process. */
     saveRun: (taskId: string, run: Run): Promise<void> =>
       writeJson(disk, join(folder(taskId), runFile), run),
-    /** Written by the run's scripts, one file each. */
+    /**
+     * Written by the run's scripts, one file each. `file`, from an earlier
+     * call, writes the same report again: a pending one, once it is posted.
+     */
     addReport: async (
       taskId: string,
-      report: Omit<Report, 'at'>
-    ): Promise<Report> => {
-      const recorded = { ...report, at: isoText(clock.now()) };
+      report: Omit<Report, 'at'>,
+      earlier?: { readonly file: string; readonly at: string }
+    ): Promise<Report & { readonly file: string }> => {
+      const file = earlier?.file ?? `${id()}.json`;
+      const recorded = { ...report, at: earlier?.at ?? isoText(clock.now()) };
       await writeJson(
         disk,
-        join(folder(taskId), reportsDirectory, `${id()}.json`),
+        join(folder(taskId), reportsDirectory, file),
         recorded
       );
-      return recorded;
+      return { ...recorded, file };
     },
     remove: (taskId: string): Promise<void> => disk.remove(folder(taskId)),
   };
+};
+
+/**
+ * Runs `work` for a task once whatever the agent's process is already doing
+ * for it has finished: the end of its run and a quiet check never
+ * interleave, so neither writes back a record the other has moved on from.
+ */
+export const forTask = async <Value>(
+  locks: Map<string, Promise<unknown>>,
+  taskId: string,
+  work: () => Promise<Value>
+): Promise<Value> => {
+  // What is kept in `locks` never rejects, so awaiting it only waits.
+  const before = locks.get(taskId);
+  const mine = (async () => {
+    await before;
+    return work();
+  })();
+  const settled = (async () => {
+    try {
+      await mine;
+    } catch {
+      // The caller hears of it; the next one only waits.
+    }
+  })();
+  locks.set(taskId, settled);
+  try {
+    return await mine;
+  } finally {
+    if (locks.get(taskId) === settled) locks.delete(taskId);
+  }
 };
 
 /** The least time between two posted milestones: more often is noise. */
@@ -206,12 +244,16 @@ export const fallbackText = (label: string, ending: Ending): string => {
 export const quietText = (label: string, minutes: number): string =>
   `Still on "${label}", but I haven't made visible progress in ${minutes} minutes. I'll tell you when I'm past it or if I'm stuck.`;
 
-/** When the run last showed a sign of life: its start, or its latest report. */
+/** Reports whoever waits may have seen: not those kept back or that failed to post. */
+const seen = (report: Report): boolean =>
+  report.delivery.status !== 'coalesced' && report.delivery.status !== 'failed';
+
+/** When the run last showed a sign of life: its start, a quiet notice, or its latest report that may have been seen. */
 export const lastActivity = (record: Record): Temporal.Instant | undefined => {
   const times = [
     record.run?.startedAt,
     record.run?.quietNoticeAt,
-    ...record.reports.map(({ at }) => at),
+    ...record.reports.filter(seen).map(({ at }) => at),
   ].flatMap((at) => (at === undefined ? [] : [Temporal.Instant.from(at)]));
   return times.sort(Temporal.Instant.compare).at(-1);
 };

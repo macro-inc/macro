@@ -112,7 +112,11 @@ export const receipts = ({
       ).flatMap((receipt) =>
         receipt === undefined ? [] : [Temporal.Instant.from(receipt.at)]
       );
-      if (times.every((at) => Temporal.Instant.compare(at, before) < 0))
+      // A folder with no receipt yet may be one being written right now.
+      if (
+        times.length > 0 &&
+        times.every((at) => Temporal.Instant.compare(at, before) < 0)
+      )
         await disk.remove(folder);
     }
   },

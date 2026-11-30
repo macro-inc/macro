@@ -208,17 +208,19 @@ export const replyTurn = (
             ? 'none'
             : `${(firstReply / 1000).toFixed(1)}s`,
       });
-      // Nobody is left waiting on a run that sent nothing.
+      // Nobody is left waiting on a run that sent nothing: its messages
+      // stay waiting until the rescue that answers them is saved.
       if (rescued) await unanswered.push(conversation);
       for (const message of messages)
         await log.event(handledLog, {
           ...message,
           handled: isoText(clock.now()),
         });
-      await history.answered(
-        channelId,
-        messages.map(({ id }) => id)
-      );
+      if (!rescued)
+        await history.answered(
+          channelId,
+          messages.map(({ id }) => id)
+        );
       if (wakeId !== undefined) await receipts.clear(wakeId);
       // Other wakes' receipts nobody reads back go once they are a day old.
       await receipts.sweep(clock.now().subtract({ hours: 24 }));

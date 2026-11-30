@@ -57,10 +57,13 @@ const turn = async ({
     messages: [...messages],
   };
   const rescued: Conversation[] = [];
+  const answered: string[] = [];
   const attributes: Record<string, unknown> = {};
   await replyTurn(conversation, 'answer', {
     typing: { stop: async () => undefined },
-    history: { answered: async () => undefined },
+    history: {
+      answered: async (_channel, ids) => void answered.push(...ids),
+    },
     unanswered: { push: async (pushed) => void rescued.push(pushed) },
     receipts: store(undefined),
     wakes: registry,
@@ -82,16 +85,17 @@ const turn = async ({
       return woke;
     },
   });
-  return { rescued, attributes, disk };
+  return { rescued, answered, attributes, disk };
 };
 
 test("a reply its own wake posted is read back from the wake's receipt", async () => {
-  const { rescued, attributes, disk } = await turn({
+  const { rescued, answered, attributes, disk } = await turn({
     woke: { kind: 'done', reply: 'replied' },
     send: (mine) =>
       mine.record({ kind: 'post', channelId: 'dm1', messageId: 'p1' }),
   });
   expect(rescued).toEqual([]);
+  expect(answered).toEqual(['m1']);
   expect(attributes['chat.turn.result']).toBe('posted');
   expect(attributes['chat.turn.delivery']).toBe('posted');
   expect(attributes['chat.turn.first_reply_ms']).toBe(4_000);
@@ -100,7 +104,7 @@ test("a reply its own wake posted is read back from the wake's receipt", async (
 });
 
 test('a DM left with nothing sent is answered by a run of its own, even when another wake posted in the DM meanwhile', async () => {
-  const { rescued, attributes } = await turn({
+  const { rescued, answered, attributes } = await turn({
     woke: { kind: 'done', reply: 'skipped' },
     send: (_mine, other) =>
       other.record({
@@ -110,6 +114,8 @@ test('a DM left with nothing sent is answered by a run of its own, even when ano
       }),
   });
   expect(rescued.map(({ channelId }) => channelId)).toEqual(['dm1']);
+  // Still waiting: the rescue forgets it once its task is saved.
+  expect(answered).toEqual([]);
   expect(attributes['chat.turn.result']).toBe('not_posted');
   expect(attributes['chat.turn.rescued']).toBe(true);
 });
@@ -172,4 +178,20 @@ test("a wake's receipts nobody read back are swept once a day old; newer ones st
   await store(undefined).sweep(clock.now().subtract({ hours: 24 }));
   expect(await store(undefined).of('old')).toEqual([]);
   expect(await store(undefined).of('new')).toHaveLength(1);
+});
+
+test('a wake folder with no receipt yet, perhaps one being written, is never swept', async () => {
+  const disk = memoryDisk();
+  const clock = fixedClock('2026-11-30T20:00:00Z');
+  await disk.write('run/chat/receipts/writing/.tmp-1', '');
+  const store = receipts({
+    disk,
+    join,
+    directory: 'run/chat/receipts',
+    clock,
+    wakeId: undefined,
+    id: () => crypto.randomUUID(),
+  });
+  await store.sweep(clock.now().add({ hours: 1 }));
+  expect([...disk.files.keys()]).toEqual(['run/chat/receipts/writing/.tmp-1']);
 });

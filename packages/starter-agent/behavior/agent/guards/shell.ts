@@ -19,6 +19,8 @@ export type Command = {
   readonly cwd?: string;
   /** The command on the left of a `|`. */
   readonly pipedFrom?: Command;
+  /** Ended by a lone `&`: left running in the background. */
+  readonly background?: true;
 };
 
 const keywords: ReadonlySet<string> = new Set([
@@ -333,8 +335,12 @@ function scan(source: string, state: State): void {
         line.toRedirect = true;
         index += source.charAt(index + 2) === '>' ? 3 : 2;
       } else {
-        endCommand();
-        index += source.charAt(index + 1) === '&' ? 2 : 1;
+        const command = endCommand();
+        const lone = source.charAt(index + 1) !== '&';
+        const at = command === undefined ? -1 : state.out.indexOf(command);
+        if (lone && command !== undefined && at !== -1)
+          state.out[at] = { ...command, background: true };
+        index += lone ? 1 : 2;
       }
     } else if (character === '|') {
       const isOr = source.charAt(index + 1) === '|';
