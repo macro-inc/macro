@@ -50,9 +50,8 @@ fn launch_checks_notifications_under_the_apps_identifier() {
 
 #[test]
 fn launch_checks_the_toast_activator_the_installer_sets() {
-    let hooks = include_str!(
-        "../../../../../../../apps/web/tauri/src-tauri/windows/installer-hooks.nsh"
-    );
+    let hooks =
+        include_str!("../../../../../../../apps/web/tauri/src-tauri/windows/installer-hooks.nsh");
     assert!(
         hooks.contains(&format!(
             "!define MACRO_TOAST_ACTIVATOR_CLSID \"{TOAST_ACTIVATOR_CLSID}\""
