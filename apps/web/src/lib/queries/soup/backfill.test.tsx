@@ -1211,6 +1211,52 @@ describe('runSoupBackfills', () => {
     }
   );
 
+  it.each(['preserved', 'reset'] as const)(
+    'runs completed lanes again after an engine replacement only when storage was %s',
+    async (storage) => {
+      vi.useFakeTimers();
+      graphqlMocks.hydrateGraphqlSoup.mockResolvedValue({ nextCursor: null });
+      // The shared-mail lane reads the cache, which this host cannot answer.
+      const lanes = DEFAULT_SOUP_BACKFILL_LANES.filter(
+        (lane) => lane !== SHARED_EMAIL_FILTER_BACKFILL_LANE
+      );
+      const unfinished = (generation: string) =>
+        lanes
+          .filter((lane) => {
+            const checkpoint = loadSoupBackfillCheckpoint('user-1', lane);
+            return (
+              !checkpoint.completed ||
+              checkpoint.storageGeneration !== generation
+            );
+          })
+          .map((lane) => lane.checkpointId);
+      const rendered = render(() => <BackfillRunner userId="user-1" />);
+      try {
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(unfinished('storage-1')).toEqual([]);
+        const firstPass = graphqlMocks.hydrateGraphqlSoup.mock.calls.length;
+        expect(firstPass).toBeGreaterThanOrEqual(lanes.length);
+
+        if (storage === 'reset') {
+          mockCacheHost.currentStorageGeneration.mockResolvedValue('storage-2');
+        }
+        for (const callback of cacheGenerationCallbacks)
+          callback({ storage, queue: storage });
+        await vi.advanceTimersByTimeAsync(60_000);
+
+        const again = graphqlMocks.hydrateGraphqlSoup.mock.calls.length;
+        if (storage === 'preserved') {
+          expect(again).toBe(firstPass);
+          return;
+        }
+        expect(unfinished('storage-2')).toEqual([]);
+        expect(again - firstPass).toBe(firstPass);
+      } finally {
+        rendered.unmount();
+      }
+    }
+  );
+
   it('starts an interrupted channel pass again at its first page', async () => {
     const completedAt = '2026-09-01T00:00:00.000Z';
     localStorage.setItem(
@@ -2084,6 +2130,83 @@ describe('soup backfill checkpoint locks', () => {
     expect(
       loadSoupBackfillCheckpoint('user-1', resetting).storageGeneration
     ).toBe('storage-2');
+  });
+
+  it('skips a lane an earlier run completed, and resumes the one it left', async () => {
+    const first = vi.fn(async (_input: FetchInput) => ({ nextCursor: null }));
+    const secondPages: FetchInput[] = [];
+    const second = vi.fn(async (input: FetchInput) => {
+      secondPages.push(input);
+      if (secondPages.length === 1) return { nextCursor: 'page-2' };
+      return new Promise<{ nextCursor: string | null }>(() => {});
+    });
+    const lanes = [
+      lane('core-entities', first),
+      { ...lane('initiatives', second), pageDelayMs: 0 },
+    ];
+    const finished = new Set<SoupBackfillParams>();
+    const interrupted = Effect.runFork(
+      runSoupBackfills('user-1', mockCacheHost, lanes, finished)
+    );
+    await vi.waitFor(() => expect(secondPages).toHaveLength(2));
+    await Effect.runPromise(Fiber.interrupt(interrupted));
+    expect(finished).toEqual(new Set([lanes[0]]));
+
+    const resumed = Effect.runFork(
+      runSoupBackfills('user-1', mockCacheHost, lanes, finished)
+    );
+    await vi.waitFor(() => expect(secondPages).toHaveLength(3));
+    await Effect.runPromise(Fiber.interrupt(resumed));
+    expect(first).toHaveBeenCalledOnce();
+    expect(secondPages[2]).toMatchObject({
+      continuation: { cursor: 'page-2' },
+    });
+  });
+
+  it('runs a lane an earlier run completed when its storage was replaced since', async () => {
+    const fetchPage = vi.fn(async (_input: FetchInput) => ({
+      nextCursor: null,
+    }));
+    const lanes = [lane('core-entities', fetchPage)];
+    const finished = new Set<SoupBackfillParams>();
+    await Effect.runPromise(
+      runSoupBackfills('user-1', mockCacheHost, lanes, finished)
+    );
+    await Effect.runPromise(
+      runSoupBackfills('user-1', mockCacheHost, lanes, finished)
+    );
+    expect(fetchPage).toHaveBeenCalledOnce();
+
+    mockCacheHost.currentStorageGeneration.mockResolvedValue('storage-2');
+    await Effect.runPromise(
+      runSoupBackfills('user-1', mockCacheHost, lanes, finished)
+    );
+    expect(fetchPage).toHaveBeenCalledTimes(2);
+    expect(fetchPage.mock.calls[1]?.[0]).toMatchObject({
+      initial: { limit: 1 },
+    });
+  });
+
+  it('runs a lane that completed before the first run of this tab', async () => {
+    seedCheckpoint({
+      nextCursor: null,
+      completed: true,
+      scanStartedAt: null,
+      updatedSince: '2026-09-01T00:00:00.000Z',
+      completedAt: '2026-09-01T00:00:00.000Z',
+    });
+    const fetchPage = vi.fn(async (_input: FetchInput) => ({
+      nextCursor: null,
+    }));
+    await Effect.runPromise(
+      runSoupBackfills(
+        'user-1',
+        mockCacheHost,
+        [lane('core-entities', fetchPage)],
+        new Set()
+      )
+    );
+    expect(fetchPage).toHaveBeenCalledOnce();
   });
 
   it('runs two lanes that differ in contract side by side', async () => {

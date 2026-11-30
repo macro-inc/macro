@@ -1016,38 +1016,71 @@ const runFirstFreeLane = (
   });
 
 /**
+ * Whether `lane` finished a pass in an earlier run of these backfills and
+ * its checkpoint is still that completed pass in the current storage.
+ */
+const finishedInThisStorage = (
+  userId: string,
+  host: SoupBackfillCacheHost,
+  lane: SoupBackfillParams,
+  finished: ReadonlySet<SoupBackfillParams>
+) =>
+  Effect.gen(function* () {
+    if (!finished.has(lane)) return false;
+    const checkpoint = loadSoupBackfillCheckpoint(userId, lane);
+    if (!checkpoint.completed) return false;
+    const generation = yield* Effect.tryPromise(() =>
+      host.currentStorageGeneration()
+    ).pipe(Effect.orElseSucceed(() => null));
+    return generation !== null && checkpoint.storageGeneration === generation;
+  });
+
+/**
  * Runs each backfill lane to completion before starting the next lane. A lane
  * another tab is running is left to it. Once the others are done, the left
  * lanes run one at a time, each as soon as its locks are free, so a stalled
  * tab holds back only the lanes it holds. A left lane that tab completed in
  * the meantime is skipped, unless it restarts every run.
+ *
+ * `finished` carries the lanes that completed from one run to the next run of
+ * the same tab: a run started again because the engine was replaced skips a
+ * lane in it while that lane's completed pass is still in the current
+ * storage, and the rest resume from their checkpoints.
  */
 export const runSoupBackfills = Effect.fn('runSoupBackfills')(function* (
   userId: string,
   host: SoupBackfillCacheHost,
-  lanes: readonly SoupBackfillParams[] = DEFAULT_SOUP_BACKFILL_LANES
+  lanes: readonly SoupBackfillParams[] = DEFAULT_SOUP_BACKFILL_LANES,
+  finished: Set<SoupBackfillParams> = new Set()
 ) {
+  const noteIfCompleted = (lane: SoupBackfillParams) =>
+    Effect.sync(() => {
+      if (loadSoupBackfillCheckpoint(userId, lane).completed)
+        finished.add(lane);
+    });
   const left: { lane: SoupBackfillParams; saved: string | null }[] = [];
   yield* Effect.forEach(
     lanes,
-    (lane) => {
-      const saved = readSoupBackfillCheckpoint(userId, lane).stored;
-      return runTrackedSoupBackfill(userId, host, lane, {
-        ifAvailable: true,
-      }).pipe(
-        Effect.tap((ran) =>
-          Effect.sync(() => {
-            if (!ran) left.push({ lane, saved });
-          })
-        )
-      );
-    },
+    (lane) =>
+      Effect.gen(function* () {
+        if (yield* finishedInThisStorage(userId, host, lane, finished)) return;
+        const saved = readSoupBackfillCheckpoint(userId, lane).stored;
+        const ran = yield* runTrackedSoupBackfill(userId, host, lane, {
+          ifAvailable: true,
+        });
+        if (ran) yield* noteIfCompleted(lane);
+        else left.push({ lane, saved });
+      }),
     { concurrency: 1, discard: true }
   );
   let waiting = left;
   while (waiting.length > 0) {
-    const finished = yield* runFirstFreeLane(userId, host, waiting);
-    waiting = waiting.filter((_left, index) => !finished.includes(index));
+    const done = yield* runFirstFreeLane(userId, host, waiting);
+    for (const index of done) {
+      const entry = waiting[index];
+      if (entry) yield* noteIfCompleted(entry.lane);
+    }
+    waiting = waiting.filter((_left, index) => !done.includes(index));
   }
 });
 
@@ -1066,8 +1099,9 @@ const waitForGraphqlSoupCacheHost = Effect.suspend(() => {
 /**
  * Runs the checkpointed backfill Effect while this tab owns leadership.
  * Interrupting the fiber cancels cache readiness waits, active fetches, and
- * inter-page sleeps. Engine handoffs resume durable checkpoints; only loss of
- * stored cache data resets cursors so they cannot point past wiped records.
+ * inter-page sleeps. Engine handoffs resume durable checkpoints and skip the
+ * lanes this tab already completed in the same storage; only loss of stored
+ * cache data resets cursors so they cannot point past wiped records.
  */
 /** Runs the signed-in user's soup backfills; waits while `userId` is unknown.
  * `directoryChannels` feeds contact facts: the complete channel directory. */
@@ -1085,6 +1119,9 @@ export function useSoupBackfills(
   );
   const [cacheHost, setCacheHost] = createSignal<CacheHost>();
   const [cacheGeneration, setCacheGeneration] = createSignal(0);
+  // The lanes this tab completed for the signed-in user, kept across the runs
+  // an engine replacement starts.
+  let finished = { userId: '', lanes: new Set<SoupBackfillParams>() };
   useContactBackfill(userId, cacheHost, cacheGeneration);
   useContactTopUp(userId, cacheHost, cacheGeneration);
   useContactContextPublisher(cacheHost, cacheGeneration, directoryChannels);
@@ -1121,9 +1158,15 @@ export function useSoupBackfills(
     const id = userId();
     if (!host || !id) return;
     cacheGeneration();
+    if (finished.userId !== id) finished = { userId: id, lanes: new Set() };
 
     const fiber = Effect.runFork(
-      runSoupBackfills(id, host).pipe(Effect.ignore)
+      runSoupBackfills(
+        id,
+        host,
+        DEFAULT_SOUP_BACKFILL_LANES,
+        finished.lanes
+      ).pipe(Effect.ignore)
     );
     onCleanup(() => {
       Effect.runFork(Fiber.interrupt(fiber));
