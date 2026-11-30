@@ -11,20 +11,16 @@ use crate::config::Config;
 pub(crate) type AgentMailboxSvc =
     AgentMailboxService<PgAgentMailboxRepository, DeadSimple, PgAgentDirectory>;
 
-/// The agent mailbox service. Without a provider key it answers
-/// `not_configured`.
+/// The agent mailbox service over the configured provider key.
 pub(crate) fn agent_mailboxes(
     config: &Config,
     db: sqlx::PgPool,
 ) -> anyhow::Result<AgentMailboxSvc> {
-    let api_key = config
-        .deadsimple_api_key()
-        .map(|key| ApiKey::new(key.to_owned()));
+    let api_key = ApiKey::new(config.deadsimple_api_key.as_ref().to_owned());
 
     let base_url = DeadSimpleApiUrl::new()?;
     let vendor_mode = DeadSimple::vendor_mode(base_url.as_str());
     tracing::info!(
-        agent_mailbox.configured = api_key.is_some(),
         agent_mailbox.vendor_mode = ?vendor_mode,
         "agent mailboxes composed"
     );

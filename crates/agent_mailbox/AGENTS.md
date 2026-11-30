@@ -48,7 +48,7 @@ port. Design: `docs/design/agent-mailboxes.md`.
 - Provider idempotency keys come from `provider_key(mailbox, operation)`;
   never send the agent's key raw.
 - Provider content (headers, injection scores, webhooks) never authorizes anything.
-- A `402` from the provider is `NotConfigured`; the adapter never pays. A `409`
+- A `401`/`402`/`403` from the provider is `KeyRefused` (a deployment fault, answered 500); the adapter never pays. A `409`
   on create is `AddressTaken` only for a code in `ADDRESS_TAKEN_CODES`
   (`address_taken`, the fake's); the provider documents none, so add one only
   once it is confirmed. Every other conflict is retried under the same key.

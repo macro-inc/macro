@@ -960,6 +960,12 @@ impl BootStubEnv {
         // Empty turns the harness's CAPTCHA solving off (`notConfigured`): a
         // placeholder key would send real tasks to CapSolver and fail them.
         env.insert("CAPSOLVER_API_KEY".into(), String::new());
+        // email_service requires a deadsimple.email key; the placeholder is the
+        // fake vendor's, so a stack without a real key runs the fake.
+        env.insert(
+            super::agent_mailbox_fake_vendor::API_KEY_VAR.into(),
+            super::agent_mailbox_fake_vendor::FAKE_API_KEY.into(),
+        );
         env.insert("MACROD_TELEMETRY_SIGNING_KEY".into(), String::new());
         env.insert("MACROD_TELEMETRY_SIGNING_KEY_ID".into(), String::new());
         env.insert("CEREBRAS_API_KEY".into(), "local-cerebras-key".into());

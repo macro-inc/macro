@@ -299,9 +299,6 @@ pub enum AgentMailboxError {
     /// The request is malformed.
     #[error("{0}")]
     Invalid(String),
-    /// The provider has no credentials or refused them.
-    #[error("the mail provider is not configured")]
-    NotConfigured,
     /// The provider refused the request.
     #[error("the mail provider refused the request")]
     Rejected,

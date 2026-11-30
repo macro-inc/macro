@@ -9,7 +9,7 @@ const API_KEY: &str = "dse_test";
 
 async fn adapter() -> (MockServer, DeadSimple) {
     let server = MockServer::start().await;
-    let adapter = DeadSimple::new(&server.uri(), Some(ApiKey::new(API_KEY.to_owned()))).unwrap();
+    let adapter = DeadSimple::new(&server.uri(), ApiKey::new(API_KEY.to_owned())).unwrap();
     (server, adapter)
 }
 
@@ -88,7 +88,7 @@ async fn a_create_conflict_is_a_taken_address_only_when_the_provider_says_so() {
 }
 
 #[tokio::test]
-async fn a_payment_request_is_not_configured_and_never_paid() {
+async fn a_payment_request_is_a_refused_key_and_never_paid() {
     let (server, adapter) = adapter().await;
     Mock::given(method("POST"))
         .and(path("/v1/inboxes"))
@@ -98,7 +98,7 @@ async fn a_payment_request_is_not_configured_and_never_paid() {
 
     let created = adapter.create_mailbox(&create_request()).await;
 
-    assert!(matches!(created, Err(ProviderError::NotConfigured)));
+    assert!(matches!(created, Err(ProviderError::KeyRefused)));
 }
 
 #[tokio::test]
@@ -160,17 +160,6 @@ async fn deleting_an_inbox_already_gone_succeeds() {
         .await;
 
     adapter.delete_mailbox(&inbox_id()).await.unwrap();
-}
-
-#[tokio::test]
-async fn without_a_key_nothing_reaches_the_provider() {
-    let server = MockServer::start().await;
-    let adapter = DeadSimple::new(&server.uri(), None).unwrap();
-
-    let created = adapter.create_mailbox(&create_request()).await;
-
-    assert!(matches!(created, Err(ProviderError::NotConfigured)));
-    assert!(server.received_requests().await.unwrap().is_empty());
 }
 
 #[test]

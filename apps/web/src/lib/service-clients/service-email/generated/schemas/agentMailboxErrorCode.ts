@@ -17,7 +17,6 @@ export const AgentMailboxErrorCode = {
   not_an_agent: 'not_an_agent',
   send_limit: 'send_limit',
   invalid: 'invalid',
-  not_configured: 'not_configured',
   provider_rejected: 'provider_rejected',
   provider_unavailable: 'provider_unavailable',
   internal: 'internal',

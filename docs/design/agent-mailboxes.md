@@ -1,7 +1,8 @@
 # Agent mailboxes
 
-**Status:** v1, built behind configuration. A deployment without a provider key
-answers `not_configured`; nothing reaches a provider.
+**Status:** v1. Every deployment needs `DEADSIMPLE_API_KEY`; there is no
+switch to turn agent mailboxes off. Local stacks without a real key run the
+fake vendor.
 
 Each agent teammate (an agent account, `"User"."isAgent"`) gets an email inbox
 and address of its own. The agent reads, sends and replies through routes and
@@ -95,7 +96,7 @@ flowchart LR
 
 | Variable | Where | Meaning |
 | --- | --- | --- |
-| `DEADSIMPLE_API_KEY` | Doppler `email-service` (optional) | The provider key; absent means `not_configured`. |
+| `DEADSIMPLE_API_KEY` | Doppler `email-service` (required, `dev` and `prd`) | The provider key; startup fails without it. A key the provider refuses answers `500` and is logged. Local stacks get the fake vendor's key as a boot placeholder. |
 | `OVERRIDE_DEAD_SIMPLE_API_URL` | process env | Points the adapter at the fake provider locally. |
 
 A deployment whose provider URL is not the provider's real API reports
@@ -119,8 +120,8 @@ A deployment whose provider URL is not the provider's real API reports
   release the agent's mailbox (or reset the stack) to get a new one.
 - The first `GET` makes the mailbox, also in sessions scoped to make no
   changes; it is idempotent and only ever the agent's own.
-- Account deletion waits on email_service: with a recorded mailbox and no
-  `DEADSIMPLE_API_KEY`, it fails until the key is back.
+- Account deletion waits on email_service: with a recorded mailbox and a
+  provider that refuses the key, it fails until the key works again.
 - One server key can reach every agent's mailbox, so a bug in the service's
   confinement is not backstopped by the provider.
 
@@ -132,4 +133,4 @@ A deployment whose provider URL is not the provider's real API reports
   bring-your-own-domain hosting.
 - Attachments, and native AI tools for direct-tool hosts.
 - Production use needs the provider's written permission to provision mailboxes
-  for customers, a Macro-owned sending domain, and `DEADSIMPLE_API_KEY`.
+  for customers and a Macro-owned sending domain.

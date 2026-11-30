@@ -7,7 +7,7 @@
 //! envelopes, `{ "error": { "code", "message" } }` failures).
 //!
 //! The adapter never pays: a `402 Payment Required` (the provider offers
-//! per-call payment when a key is missing or invalid) is `NotConfigured`, and
+//! per-call payment when a key is missing or invalid) is `KeyRefused`, and
 //! no payment header is ever sent.
 
 #[cfg(test)]
@@ -60,9 +60,7 @@ impl std::fmt::Debug for ApiKey {
 pub struct DeadSimple {
     client: reqwest::Client,
     base_url: String,
-    /// Absent when no key is configured: every call then answers
-    /// `NotConfigured` without reaching the provider.
-    api_key: Option<ApiKey>,
+    api_key: ApiKey,
 }
 
 /// The HTTP client could not be built.
@@ -72,7 +70,7 @@ pub struct DeadSimpleClientError(#[from] reqwest::Error);
 
 impl DeadSimple {
     /// An adapter for `base_url` (from `macro_service_urls::DeadSimpleApiUrl`).
-    pub fn new(base_url: &str, api_key: Option<ApiKey>) -> Result<Self, DeadSimpleClientError> {
+    pub fn new(base_url: &str, api_key: ApiKey) -> Result<Self, DeadSimpleClientError> {
         let client = reqwest::Client::builder()
             .timeout(REQUEST_TIMEOUT)
             .build()?;
@@ -101,15 +99,13 @@ impl DeadSimple {
         }
     }
 
-    fn request(&self, method: Method, path: &str) -> Result<RequestBuilder, ProviderError> {
-        let key = self.api_key.as_ref().ok_or(ProviderError::NotConfigured)?;
+    fn request(&self, method: Method, path: &str) -> RequestBuilder {
         let mut trace_headers = http::HeaderMap::new();
         macro_tower_layers::inject_trace_headers(&mut trace_headers);
-        Ok(self
-            .client
+        self.client
             .request(method, format!("{}{path}", self.base_url))
-            .bearer_auth(&key.0)
-            .headers(trace_headers))
+            .bearer_auth(&self.api_key.0)
+            .headers(trace_headers)
     }
 }
 
@@ -243,7 +239,7 @@ async fn failure(response: Response, operation: Operation) -> ProviderError {
         .and_then(|error| error.code)
         .unwrap_or_default();
     let error = match status {
-        StatusCode::UNAUTHORIZED | StatusCode::PAYMENT_REQUIRED => ProviderError::NotConfigured,
+        StatusCode::UNAUTHORIZED | StatusCode::PAYMENT_REQUIRED => ProviderError::KeyRefused,
         StatusCode::FORBIDDEN
             if operation == Operation::Send
                 && (code.contains("limit") || code.contains("quota")) =>
@@ -253,7 +249,7 @@ async fn failure(response: Response, operation: Operation) -> ProviderError {
         StatusCode::FORBIDDEN if code.contains("limit") || code.contains("quota") => {
             ProviderError::Rejected
         }
-        StatusCode::FORBIDDEN => ProviderError::NotConfigured,
+        StatusCode::FORBIDDEN => ProviderError::KeyRefused,
         StatusCode::NOT_FOUND => ProviderError::NotFound,
         // Only a conflict the provider names as the address is a taken
         // address. Any other (an idempotent create still in flight) is
@@ -336,7 +332,7 @@ impl MailProvider for DeadSimple {
             display_name: request.display_name.as_deref(),
         };
         let inbox: Inbox = data(
-            self.request(Method::POST, "/v1/inboxes")?
+            self.request(Method::POST, "/v1/inboxes")
                 .header("Idempotency-Key", request.idempotency_key.to_string())
                 .json(&body),
             Operation::CreateInbox,
@@ -357,7 +353,7 @@ impl MailProvider for DeadSimple {
             max_attachment_size_mb: GUARDRAIL_MAX_ATTACHMENT_MB,
         };
         let path = format!("/v1/inboxes/{}/guardrails", segment(&mailbox.0));
-        let response = send_request(self.request(Method::PUT, &path)?.json(&guardrails)).await?;
+        let response = send_request(self.request(Method::PUT, &path).json(&guardrails)).await?;
         if !response.status().is_success() {
             return Err(failure(response, Operation::Other).await);
         }
@@ -369,7 +365,7 @@ impl MailProvider for DeadSimple {
         idempotent_delete(self.request(
             Method::DELETE,
             &format!("/v1/inboxes/{}", segment(&mailbox.0)),
-        )?)
+        ))
         .await
     }
 
@@ -386,7 +382,7 @@ impl MailProvider for DeadSimple {
         }
         let path = format!("/v1/inboxes/{}/messages", segment(&mailbox.0));
         let list: ProviderMessageList = data(
-            self.request(Method::GET, &path)?.query(&query),
+            self.request(Method::GET, &path).query(&query),
             Operation::Other,
         )
         .await?;
@@ -412,7 +408,7 @@ impl MailProvider for DeadSimple {
             segment(&mailbox.0),
             segment(&message.0)
         );
-        let found: Message = data(self.request(Method::GET, &path)?, Operation::Other).await?;
+        let found: Message = data(self.request(Method::GET, &path), Operation::Other).await?;
         found.try_into()
     }
 
@@ -431,7 +427,7 @@ impl MailProvider for DeadSimple {
         };
         let path = format!("/v1/inboxes/{}/messages", segment(&mailbox.0));
         let sent: SendResult = data(
-            self.request(Method::POST, &path)?
+            self.request(Method::POST, &path)
                 .header("Idempotency-Key", idempotency_key.to_string())
                 .json(&body),
             Operation::Send,
@@ -457,7 +453,7 @@ impl MailProvider for DeadSimple {
             segment(&message.0)
         );
         let sent: SendResult = data(
-            self.request(Method::POST, &path)?
+            self.request(Method::POST, &path)
                 .header("Idempotency-Key", idempotency_key.to_string())
                 .json(&ReplyBody {
                     text_body: &reply.text_body,

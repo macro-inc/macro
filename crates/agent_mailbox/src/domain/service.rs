@@ -85,7 +85,9 @@ fn internal<Error: std::error::Error + Send + Sync + 'static>(error: Error) -> A
 fn provider_error(error: ProviderError) -> AgentMailboxError {
     match error {
         ProviderError::NotFound => AgentMailboxError::NotFound,
-        ProviderError::NotConfigured => AgentMailboxError::NotConfigured,
+        ProviderError::KeyRefused => {
+            AgentMailboxError::Internal(rootcause::report!("the mail provider refused Macro's key"))
+        }
         ProviderError::Rejected | ProviderError::AddressTaken => AgentMailboxError::Rejected,
         ProviderError::SendLimit => AgentMailboxError::SendLimit {
             retry_at: Utc::now() + chrono::Duration::hours(1),

@@ -13,9 +13,10 @@ use crate::domain::models::{
 /// How a provider call failed, in the terms the service decides on.
 #[derive(Debug, thiserror::Error)]
 pub enum ProviderError {
-    /// No usable credentials: missing, revoked, or the provider asked for payment.
-    #[error("provider credentials are missing or refused")]
-    NotConfigured,
+    /// The provider refused Macro's key: revoked, wrong, or it asked for
+    /// payment. A deployment fault, not the caller's.
+    #[error("the provider refused Macro's key")]
+    KeyRefused,
     /// The requested address is taken.
     #[error("address taken")]
     AddressTaken,

@@ -125,7 +125,7 @@ async fn stack(pool: PgPool) -> Stack {
 
     let service = AgentMailboxService::new(
         PgAgentMailboxRepository::new(pool.clone()),
-        DeadSimple::new(&vendor, Some(ApiKey::new(VENDOR_KEY.to_owned()))).unwrap(),
+        DeadSimple::new(&vendor, ApiKey::new(VENDOR_KEY.to_owned())).unwrap(),
         PgAgentDirectory::new(pool),
         VendorMode::Fake,
     );

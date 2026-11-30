@@ -91,9 +91,7 @@ impl IntoResponse for AgentMailboxHttpError {
             AgentMailboxErrorCode::NotAnAgent => StatusCode::FORBIDDEN,
             AgentMailboxErrorCode::SendLimit => StatusCode::TOO_MANY_REQUESTS,
             AgentMailboxErrorCode::Invalid => StatusCode::BAD_REQUEST,
-            AgentMailboxErrorCode::NotConfigured | AgentMailboxErrorCode::ProviderUnavailable => {
-                StatusCode::SERVICE_UNAVAILABLE
-            }
+            AgentMailboxErrorCode::ProviderUnavailable => StatusCode::SERVICE_UNAVAILABLE,
             AgentMailboxErrorCode::ProviderRejected => StatusCode::BAD_GATEWAY,
             AgentMailboxErrorCode::Internal => StatusCode::INTERNAL_SERVER_ERROR,
         };
@@ -211,7 +209,7 @@ where
         (status = 200, body = AgentMailboxResponse),
         (status = 403, body = AgentMailboxErrorBody, description = "The caller is not an agent teammate"),
         (status = 502, body = AgentMailboxErrorBody, description = "The provider refused the request"),
-        (status = 503, body = AgentMailboxErrorBody, description = "No provider, or it is unavailable; retry"),
+        (status = 503, body = AgentMailboxErrorBody, description = "The provider is unavailable; retry"),
     )
 )]
 #[tracing::instrument(err, skip_all)]
@@ -236,7 +234,7 @@ pub async fn get_own_mailbox<Service: AgentMailboxUseCases, Auth: MacroAuthoriza
         (status = 400, body = AgentMailboxErrorBody),
         (status = 403, body = AgentMailboxErrorBody),
         (status = 502, body = AgentMailboxErrorBody, description = "The provider refused the request"),
-        (status = 503, body = AgentMailboxErrorBody, description = "No provider, or it is unavailable; retry"),
+        (status = 503, body = AgentMailboxErrorBody, description = "The provider is unavailable; retry"),
     )
 )]
 #[tracing::instrument(err, skip_all)]
@@ -265,7 +263,7 @@ pub async fn list_messages<Service: AgentMailboxUseCases, Auth: MacroAuthorizati
         (status = 403, body = AgentMailboxErrorBody),
         (status = 404, body = AgentMailboxErrorBody, description = "Not in the caller's mailbox"),
         (status = 502, body = AgentMailboxErrorBody, description = "The provider refused the request"),
-        (status = 503, body = AgentMailboxErrorBody, description = "No provider, or it is unavailable; retry"),
+        (status = 503, body = AgentMailboxErrorBody, description = "The provider is unavailable; retry"),
     )
 )]
 #[tracing::instrument(err, skip_all)]

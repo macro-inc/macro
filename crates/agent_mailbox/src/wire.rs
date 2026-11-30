@@ -24,8 +24,6 @@ pub enum AgentMailboxErrorCode {
     SendLimit,
     /// A malformed request. `400`.
     Invalid,
-    /// No provider is configured. `503`.
-    NotConfigured,
     /// The provider refused the request. `502`.
     ProviderRejected,
     /// The provider is unavailable; retry with the same key. `503`.
@@ -43,7 +41,6 @@ impl AgentMailboxErrorCode {
             AgentMailboxError::NotAnAgent => Self::NotAnAgent,
             AgentMailboxError::SendLimit { .. } => Self::SendLimit,
             AgentMailboxError::Invalid(_) => Self::Invalid,
-            AgentMailboxError::NotConfigured => Self::NotConfigured,
             AgentMailboxError::Rejected => Self::ProviderRejected,
             AgentMailboxError::Unavailable => Self::ProviderUnavailable,
             AgentMailboxError::Internal(_) => Self::Internal,

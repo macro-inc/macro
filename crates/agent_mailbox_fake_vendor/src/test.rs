@@ -17,7 +17,7 @@ async fn adapter_against_fake() -> DeadSimple {
     tokio::spawn(axum::serve(listener, FakeVendor::new(ADMIN_KEY).router()).into_future());
     DeadSimple::new(
         &format!("http://{address}"),
-        Some(ApiKey::new(ADMIN_KEY.to_owned())),
+        ApiKey::new(ADMIN_KEY.to_owned()),
     )
     .unwrap()
 }

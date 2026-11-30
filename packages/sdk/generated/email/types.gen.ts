@@ -93,7 +93,7 @@ export type AgentMailboxErrorBody = {
 /**
  * Why a request was refused, stable for callers to match on.
  */
-export type AgentMailboxErrorCode = 'not_found' | 'not_an_agent' | 'send_limit' | 'invalid' | 'not_configured' | 'provider_rejected' | 'provider_unavailable' | 'internal';
+export type AgentMailboxErrorCode = 'not_found' | 'not_an_agent' | 'send_limit' | 'invalid' | 'provider_rejected' | 'provider_unavailable' | 'internal';
 
 /**
  * The caller's mailbox, with the fake-provider notice when there is one.
@@ -2287,7 +2287,7 @@ export type GetAgentMailboxErrors = {
      */
     502: AgentMailboxErrorBody;
     /**
-     * No provider, or it is unavailable; retry
+     * The provider is unavailable; retry
      */
     503: AgentMailboxErrorBody;
 };
@@ -2324,7 +2324,7 @@ export type ListAgentMailboxMessagesErrors = {
      */
     502: AgentMailboxErrorBody;
     /**
-     * No provider, or it is unavailable; retry
+     * The provider is unavailable; retry
      */
     503: AgentMailboxErrorBody;
 };
@@ -2389,7 +2389,7 @@ export type ReadAgentMailboxMessageErrors = {
      */
     502: AgentMailboxErrorBody;
     /**
-     * No provider, or it is unavailable; retry
+     * The provider is unavailable; retry
      */
     503: AgentMailboxErrorBody;
 };

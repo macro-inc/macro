@@ -47,7 +47,7 @@
             }
           },
           "503": {
-            "description": "No provider, or it is unavailable; retry",
+            "description": "The provider is unavailable; retry",
             "content": {
               "application/json": {
                 "schema": {
@@ -128,7 +128,7 @@
             }
           },
           "503": {
-            "description": "No provider, or it is unavailable; retry",
+            "description": "The provider is unavailable; retry",
             "content": {
               "application/json": {
                 "schema": {
@@ -274,7 +274,7 @@
             }
           },
           "503": {
-            "description": "No provider, or it is unavailable; retry",
+            "description": "The provider is unavailable; retry",
             "content": {
               "application/json": {
                 "schema": {
@@ -4452,7 +4452,6 @@
           "not_an_agent",
           "send_limit",
           "invalid",
-          "not_configured",
           "provider_rejected",
           "provider_unavailable",
           "internal"

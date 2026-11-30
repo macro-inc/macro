@@ -16,6 +16,9 @@ env_vars! {
     pub struct AuthenticationServiceSecretKey;
     pub struct EmailServiceCloudfrontDistributionUrl;
     pub struct EmailServiceCloudfrontSignerPublicKeyId;
+    /// deadsimple.email key for agent teammates' mailboxes. Local stacks get
+    /// the fake vendor's key.
+    pub struct DeadsimpleApiKey;
 }
 
 maybe_env_vars! {
@@ -24,9 +27,6 @@ maybe_env_vars! {
     pub struct PosthogApiKey;
     /// PostHog host; defaults to the project's US region.
     pub struct PosthogHost;
-    /// deadsimple.email key for agent mailboxes. Absent, agent mailboxes
-    /// answer `not_configured` and nothing reaches the provider.
-    pub struct DeadsimpleApiKey;
 }
 
 #[derive(macro_config::MacroConfig)]
@@ -175,21 +175,13 @@ pub struct Config {
     /// PostHog host (optional).
     pub posthog_host: PosthogHost,
 
-    /// deadsimple.email key (optional; see [`DeadsimpleApiKey`]).
+    /// deadsimple.email key (see [`DeadsimpleApiKey`]).
     pub deadsimple_api_key: DeadsimpleApiKey,
 }
 
 impl Config {
     pub fn from_env() -> anyhow::Result<Self> {
         macro_config::ConfigLoader::load::<Config>().context("failed to load config")
-    }
-
-    /// The deadsimple.email key, when one is configured. A blank value counts
-    /// as none.
-    pub fn deadsimple_api_key(&self) -> Option<&str> {
-        self.deadsimple_api_key
-            .value()
-            .filter(|value| !value.trim().is_empty())
     }
 
     /// The PostHog project key, when one is configured. A blank value counts
