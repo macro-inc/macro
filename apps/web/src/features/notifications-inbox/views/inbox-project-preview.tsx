@@ -18,7 +18,7 @@ type InboxProjectPreviewProps = {
 /**
  * The project detail in the preview, at the discussion message its
  * notification names, as Home previews a project. A section chosen in the
- * preview holds until another notification, or the same one again, is opened.
+ * preview holds until a row is shown, or the same one chosen again.
  */
 export function InboxProjectPreview(props: InboxProjectPreviewProps) {
   const id = () => props.target.blockId;
@@ -32,13 +32,18 @@ export function InboxProjectPreview(props: InboxProjectPreviewProps) {
   };
   const location = () =>
     `${id()}:${discussionId() ?? ''}:${props.navigationRequest}`;
+  // Each row shown, or shown again, is a new target or request; a section
+  // chosen for one never carries over to the next.
   const [chosen, setChosen] = createSignal<{
-    location: string;
+    target: PreviewBlockTarget;
+    request: number;
     section: ProjectSection;
   }>();
   const chosenSection = () => {
     const choice = chosen();
-    return choice?.location === location() ? choice.section : undefined;
+    if (choice?.target !== props.target) return undefined;
+    if (choice.request !== props.navigationRequest) return undefined;
+    return choice.section;
   };
 
   return (
@@ -66,7 +71,11 @@ export function InboxProjectPreview(props: InboxProjectPreviewProps) {
                   order: 0,
                 }}
                 onSectionChange={(section) =>
-                  setChosen({ location: location(), section })
+                  setChosen({
+                    target: props.target,
+                    request: props.navigationRequest,
+                    section,
+                  })
                 }
                 onDelete={props.onDelete}
               />
