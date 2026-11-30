@@ -917,6 +917,14 @@ it.each(['desktop', 'phone'] as const)(
           .getByRole('button', { name: t('prPage.previousFileAll') })
           .hasAttribute('disabled')
       ).toBe(true);
+      expect(changes.review.active()).toBeUndefined();
+      setViewed([paths[1]]);
+      setCanMark(true);
+      fireEvent.click(
+        within(container).getByRole('button', { name: t('prPage.nextFile') })
+      );
+      expect(changes.review.active()).toBe(paths[0]);
+      setCanMark(false);
       fireEvent.click(
         within(container).getByRole('button', { name: t('prPage.nextFileAll') })
       );

@@ -44,16 +44,16 @@ export function PrFileNavigation(props: {
   const viewedCount = () =>
     paths().filter((path) => page()?.viewedFiles?.includes(path)).length;
   const neighbor = (direction: -1 | 1) => {
-    const current =
-      paths()[Math.max(0, paths().indexOf(review.active() ?? ''))];
     if (hasViewed()) {
       return prAdjacentUnviewedFile(
         paths(),
         page()?.viewedFiles ?? [],
-        current,
+        review.active(),
         direction
       );
     }
+    const current =
+      paths()[Math.max(0, paths().indexOf(review.active() ?? ''))];
     return prAdjacentFile(paths(), current, direction);
   };
   const jump = (direction: -1 | 1) => {
