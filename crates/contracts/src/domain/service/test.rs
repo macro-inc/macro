@@ -727,3 +727,19 @@ async fn a_first_visit_seeds_the_starter_databases_once() {
         Err(ContractsError::Packet(PacketError::Invalid(_)))
     ));
 }
+
+#[tokio::test]
+async fn handing_out_links_counts_against_the_mail_allowance() {
+    let shared = Shared::at(at(SENT_AT));
+    let (service, packet) = sent(&shared).await;
+    shared.world().mail_allowance = Some(1);
+
+    assert!(service
+        .signing_link(AVERY_USER, packet.id, SARAH)
+        .await
+        .is_ok());
+    assert!(matches!(
+        service.signing_link(AVERY_USER, packet.id, SARAH).await,
+        Err(ContractsError::RateLimited)
+    ));
+}

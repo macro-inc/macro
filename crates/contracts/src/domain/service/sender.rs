@@ -437,6 +437,12 @@ impl ContractsService {
         recipient: RecipientId,
     ) -> Result<SigningSecret, ContractsError> {
         self.admit(user).await?;
+        // A link the sender hands over is a message they deliver themselves;
+        // counting it keeps one sender from minting links without end.
+        let allowed = self.accounts.allow_mail(user, 1).await.map_err(internal)?;
+        if !allowed {
+            return Err(ContractsError::RateLimited);
+        }
         let now = self.clock.now();
         let (handed_out, slot) = tokio::sync::oneshot::channel();
         self.store
