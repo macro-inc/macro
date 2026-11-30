@@ -587,6 +587,12 @@ the shimmer.
   conversation has loaded. Verify by tagging the workspace and row nodes and
   checking they survive the click. Selecting the open conversation again does
   not remount it.
+  Switching to **Agents**, **Routines**, or **Archived** changes only the destination,
+  never opens a conversation, and retains the shared conversation source. Return to
+  Conversations without a list reload or scroll reset. On phones, Conversations
+  and Archived retain independent scroll positions through the drawer and Back/Forward.
+  Verify each destination after opening a session and after scrolling the list;
+  only an explicit conversation selection opens a session.
   Right-click (or long-press on mobile) opens the same entity menu as Home:
   Rename, Favorite, Copy link, Share, Archive, Delete, and the other session
   actions. On desktop, **Archived** in the footer opens `/app/agents/archive`, a searchable main-pane

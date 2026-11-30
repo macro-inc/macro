@@ -1,3 +1,4 @@
+import 'fake-indexeddb/auto';
 import {
   runSplitBack,
   useSplitBackInterceptor,
@@ -19,8 +20,13 @@ import {
 } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { EMPTY_CONVERSATION_FILTERS } from '../core/conversation-filters';
-import { type AgentsRoute, agentsRouteId } from '../core/route';
+import {
+  type AgentsRoute,
+  agentsRouteId,
+  parseAgentsRoute,
+} from '../core/route';
 import { AgentsView as Workspace } from './AgentsView';
+import type { DesktopAgentsSidebarProps } from './agents-sidebar/agents-sidebar';
 
 function AgentsView(props: ComponentProps<typeof Workspace>) {
   const panel = {
@@ -48,6 +54,8 @@ type FakeEntry = {
 
 const state = vi.hoisted(() => ({
   touch: false,
+  queryPending: true,
+  query: vi.fn(),
   realShell: false,
   width: (): number => 1000,
   contentId: { current: 'agents' },
@@ -252,7 +260,10 @@ vi.mock('@queries/agent-session/warm', () => ({
   useWarmAgentSessionQuery: () => {},
 }));
 vi.mock('@queries/soup/items', () => ({
-  useSoupAstItemsQuery: () => ({ isPending: true }),
+  useSoupAstItemsQuery: () => {
+    state.query();
+    return { isPending: state.queryPending, data: { entities: [] } };
+  },
 }));
 vi.mock('../../routines/routines-page', () => ({
   RoutinesPage: () => <div data-testid="routines-list" />,
@@ -272,26 +283,37 @@ vi.mock('../components/AgentSessionPane', () => ({
   },
 }));
 vi.mock('../components/AgentsSidebar', () => ({
-  AgentsSidebar: (props: {
-    activeConversationId?: string;
-    onOpenConversation: (conversation: {
-      id: string;
-      type: 'agent_session';
-    }) => void;
-  }) => (
-    <For each={['a', 'b', 'c']}>
-      {(id) => (
-        <button
-          type="button"
-          aria-current={props.activeConversationId === id ? 'true' : undefined}
-          onClick={() =>
-            props.onOpenConversation({ id, type: 'agent_session' })
-          }
-        >
-          {id}
-        </button>
-      )}
-    </For>
+  AgentsSidebar: (props: DesktopAgentsSidebarProps) => (
+    <>
+      <button onClick={() => props.onOpenPage('agents')}>Roster</button>
+      <button onClick={() => props.onOpenPage('routines')}>Routines</button>
+      <button onClick={() => props.onOpenPage('archived')}>Archived</button>
+      <button onClick={() => props.onCreateAgent('agent')}>New agent</button>
+      <button onClick={() => props.onCreateAgent('coder')}>New coder</button>
+      <For each={['a', 'b', 'c']}>
+        {(id) => (
+          <button
+            type="button"
+            aria-current={
+              props.activeConversationId === id ? 'true' : undefined
+            }
+            onClick={() =>
+              props.onOpenConversation({
+                id,
+                type: 'agent_session',
+                name: id,
+                ownerId: 'user',
+                botId: 'agent',
+                status: 'acp_ready',
+                turnState: 'complete',
+              })
+            }
+          >
+            {id}
+          </button>
+        )}
+      </For>
+    </>
   ),
 }));
 vi.mock('./agents-sidebar/agents-sidebar', async () => ({
@@ -471,6 +493,7 @@ function agentRoute(id: string): AgentsRoute {
 /** Opens conversation `a`, loaded, with clicks routed the way the split does. */
 async function openLoadedConversation() {
   const [route, setRoute] = createSignal(agentRoute('a'));
+  state.contentId.current = agentsRouteId(route());
   state.navigate.current = (id) => {
     state.contentId.current = id;
     setRoute(agentRoute(id.split('~').at(-1) ?? ''));
@@ -498,6 +521,8 @@ beforeEach(() => {
     }
   );
   state.touch = false;
+  state.queryPending = true;
+  state.query.mockClear();
   state.realShell = false;
   state.width = () => 1000;
   state.contentId.current = 'agents';
@@ -977,15 +1002,110 @@ it('leaves Routines navigation to its own header without a parent Back button', 
   expect(screen.queryByRole('button', { name: 'Page back' })).toBeNull();
 });
 
-it('tags a drawer routines entry as sidebar navigation', () => {
-  state.touch = true;
-  state.width = () => 390;
-  state.entry.current = () => ({
-    content: { type: 'component', id: 'agents' },
-  });
-  const sources: (string | undefined)[] = [];
-  state.open.current = (_next, source) => sources.push(source);
-  render(() => <AgentsView />);
-  fireEvent.click(screen.getByRole('button', { name: 'Routines' }));
-  expect(sources).toEqual(['agents']);
-});
+it.each(['Archived', 'Routines'])(
+  'opens %s from the phone drawer in the existing workspace pane',
+  (label) => {
+    state.touch = true;
+    state.width = () => 390;
+    const [entry, setEntry] = createSignal<FakeEntry>({
+      content: { type: 'component', id: 'agents' },
+    });
+    state.entry.current = entry;
+    const openNewPane = vi.fn();
+    state.open.current = openNewPane;
+    const replace = vi.fn((next: FakeEntry['content']) =>
+      setEntry({ content: next })
+    );
+    state.replace.current = replace;
+    render(() => <AgentsView />);
+    fireEvent.click(row(label));
+    expect(openNewPane).not.toHaveBeenCalled();
+    expect(replace).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'component',
+        id: label === 'Archived' ? 'agents-archive' : 'routines',
+      }),
+      'agents'
+    );
+    expect(state.query).toHaveBeenCalledTimes(1);
+  }
+);
+
+it.each([false, true])(
+  'retains New agent intent through navigation (touch=%s)',
+  (touch) => {
+    state.touch = touch;
+    const [entry, setEntry] = createSignal<FakeEntry>({
+      content: { type: 'component', id: 'agents' },
+    });
+    state.entry.current = entry;
+    state.replace.current = (next) => setEntry({ content: next });
+    render(() => <AgentsView />);
+    fireEvent.click(row('New coder'));
+    expect(entry().content.params?.createAgentKind).toBe('coder');
+    expect(screen.getByText('Agent creation: coder')).toBeTruthy();
+  }
+);
+
+it.each(['agents', 'agents-archive', 'routines'])(
+  'restores phone Conversations scroll without opening a session after %s',
+  (id) => {
+    state.realShell = true;
+    state.touch = true;
+    state.queryPending = false;
+    state.width = () => 390;
+    const [entry, setEntry] = createSignal<FakeEntry>({
+      content: { type: 'component', id: 'agents' },
+    });
+    state.entry.current = entry;
+    const { container } = render(() => <AgentsView />);
+    const scroller = container.querySelector<HTMLElement>(
+      '[data-agents-list-scroll]'
+    )!;
+    scroller.scrollTop = 240;
+    fireEvent.scroll(scroller);
+    setEntry({
+      content: { type: 'component', id, params: { agentPage: 'agents' } },
+    });
+    if (id === 'agents-archive') {
+      const archive = container.querySelector<HTMLElement>(
+        '[data-agents-list-scroll]'
+      )!;
+      expect(archive.scrollTop).toBe(0);
+      archive.scrollTop = 120;
+      fireEvent.scroll(archive);
+    }
+    setEntry({ content: { type: 'component', id: 'agents' } });
+    expect(state.query).toHaveBeenCalledTimes(1);
+    expect(
+      container.querySelector<HTMLElement>('[data-agents-list-scroll]')!
+        .scrollTop
+    ).toBe(240);
+    expect(state.mounts).toEqual([]);
+  }
+);
+
+it.each([
+  ['Roster', 'agents'],
+  ['Routines', 'routines'],
+  ['Archived', 'agents-archive'],
+])(
+  'leaves the conversation URL when the desktop %s tab opens',
+  async (label, id) => {
+    const [entry, setEntry] = createSignal<FakeEntry>({
+      content: { type: 'component', id: agentsRouteId(agentRoute('a')) },
+    });
+    state.entry.current = entry;
+    state.replace.current = (next) => setEntry({ content: next });
+    state.open.current = (next) =>
+      setEntry({ content: { type: 'component', ...next } });
+    render(() => <AgentsView route={parseAgentsRoute(entry().content.id)} />);
+    state.loads.get('a')?.('Session a');
+    await screen.findByTestId('pane');
+    fireEvent.click(row(label));
+    expect(entry().content.id).toBe(id);
+    expect(screen.queryByTestId('pane')).toBeNull();
+    expect(state.query).toHaveBeenCalledTimes(1);
+    expect(state.mounts).toEqual(['a']);
+  }
+);

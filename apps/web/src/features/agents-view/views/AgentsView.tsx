@@ -218,6 +218,14 @@ function AgentsWorkspace(props: { route?: AgentsRoute }) {
   const persistedDraft = createPersistedComposerDraft(undefined, userId);
   const [search, setSearch] = createSignal('');
   const [archivedSearch, setArchivedSearch] = createSignal('');
+  const [phoneListScroll, setPhoneListScroll] = useEntryState(
+    'agents.phoneListScroll',
+    {
+      default: { conversations: 0, archived: 0 },
+    }
+  );
+  const phoneListKey = () =>
+    page() === 'archived' ? 'archived' : 'conversations';
   // Routines that run often leave their runs unlisted; those stay a click
   // away instead of in the list.
   const [showUnlistedRuns, setShowUnlistedRuns] = createSignal(false);
@@ -332,92 +340,58 @@ function AgentsWorkspace(props: { route?: AgentsRoute }) {
     createKind?: AgentKind,
     navigationSource?: 'agents'
   ) => {
-    setCreatingKind(createKind);
-    setMobileList(false);
     if (next === 'archived') {
-      layout.openWithSplit(agentsArchiveContent(), {
-        handle: panel.handle,
-        activate: true,
-        search: {},
+      panel.handle.replace({
+        next: agentsArchiveContent(),
         referredFrom: navigationSource,
       });
       return;
     }
     if (next === 'routines') {
-      layout.openWithSplit(routineContent(), {
-        handle: panel.handle,
-        activate: true,
-        search: {},
-        referredFrom: navigationSource,
-      });
-      return;
-    }
-    if (mobileLayout()) {
       panel.handle.replace({
+        next: routineContent(),
         referredFrom: navigationSource,
-        next: {
-          type: 'component',
-          id: 'agents',
-          preserveParams: true,
-          params: {
-            agentPage: next,
-            agentPageRequest: crypto.randomUUID(),
-            createAgentKind: createKind,
-            // A drawer destination replaces a one-shot composer intent, not its draft store.
-            focusComposer: undefined,
-            composerAgentId: undefined,
-            draft: undefined,
-          },
-        },
       });
       return;
     }
-    if (routedPage()) {
-      layout.openWithSplit(
-        {
-          type: 'component',
-          id: 'agents',
-          preserveParams: true,
-          params: { agentPage: next, agentPageRequest: crypto.randomUUID() },
+    // Management destinations must leave the conversation URL, not just hide its pane.
+    panel.handle.replace({
+      referredFrom: navigationSource,
+      next: {
+        type: 'component',
+        id: 'agents',
+        preserveParams: true,
+        params: {
+          agentPage: next,
+          agentPageRequest: crypto.randomUUID(),
+          createAgentKind: createKind,
         },
-        { handle: panel.handle, activate: true, search: {} }
-      );
-      return;
-    }
-    setSelected(undefined);
-    setPage(next);
+      },
+    });
   };
-  // A history entry owns the mobile page. Restoring it never opens a new entry.
+  // A history entry owns the page on both layouts. Restoring it never navigates again.
   createEffect(
     on(
       () => panel.handle.content(),
       (content) => {
-        if (!mobileLayout()) return;
+        if (
+          content.type !== 'component' ||
+          !['agents', 'routines', AGENTS_ARCHIVE_VIEW_ID].includes(content.id)
+        )
+          return;
         const next =
-          content.type === 'component' && content.id === 'routines'
-            ? 'routines'
-            : content.type === 'component' &&
-                content.id === AGENTS_ARCHIVE_VIEW_ID
-              ? 'archived'
-              : content.type === 'component' && content.id === 'agents'
-                ? (parseAgentsPage(content.params?.agentPage) ?? 'new')
-                : 'new';
+          routedPage() ?? parseAgentsPage(content.params?.agentPage) ?? 'new';
         setSelected(undefined);
         setPage(next);
-        setMobileList(
-          next === 'new' &&
-            !(content.type === 'component' && content.params?.focusComposer)
-        );
+        setMobileList(next === 'new' && !content.params?.focusComposer);
         const createKind =
-          content.type === 'component' && next === 'agents'
-            ? content.params?.createAgentKind
-            : undefined;
+          next === 'agents' ? content.params?.createAgentKind : undefined;
         setCreatingKind(
           createKind === 'agent' || createKind === 'coder'
             ? createKind
             : undefined
         );
-        if (next === 'new' && content.type === 'component') {
+        if (next === 'new') {
           const agent = content.params?.composerAgentId;
           const request = content.params?.agentPageRequest;
           if (typeof agent === 'string' && typeof request === 'string') {
@@ -426,33 +400,6 @@ function AgentsWorkspace(props: { route?: AgentsRoute }) {
             setMobileList(false);
           }
         }
-      }
-    )
-  );
-  createEffect(
-    on(
-      () => {
-        const content = panel.handle.content();
-        return content.type === 'component'
-          ? content.params?.agentPageRequest
-          : undefined;
-      },
-      () => {
-        if (mobileLayout()) return;
-        const content = panel.handle.content();
-        if (content.type !== 'component') return;
-        const next = parseAgentsPage(content.params?.agentPage);
-        const agent = content.params?.composerAgentId;
-        const request = content.params?.agentPageRequest;
-        if (
-          next === 'new' &&
-          typeof agent === 'string' &&
-          typeof request === 'string'
-        ) {
-          workspace.setMode('code');
-          setRequestedAgent({ agentId: agent, request });
-        }
-        if (next) openPage(next);
       }
     )
   );
@@ -612,10 +559,7 @@ function AgentsWorkspace(props: { route?: AgentsRoute }) {
       onClearFilters={listView.clear}
       activePage={selected() ? undefined : page()}
       onOpenPage={openSidebarPage}
-      onCreateAgent={(kind) => {
-        openPage('agents');
-        setCreatingKind(kind);
-      }}
+      onCreateAgent={(kind) => openPage('agents', kind)}
       onCreateRoutine={() =>
         layout.popoverSplit({ type: 'component', id: 'routine-compose' })
       }
@@ -655,10 +599,7 @@ function AgentsWorkspace(props: { route?: AgentsRoute }) {
       onCreateRoutine={() =>
         layout.popoverSplit({ type: 'component', id: 'routine-compose' })
       }
-      onCreateAgent={(kind) => {
-        openPage('agents');
-        setCreatingKind(kind);
-      }}
+      onCreateAgent={(kind) => openPage('agents', kind)}
       onOpenPage={(next) =>
         next === 'new'
           ? showComposer()
@@ -982,6 +923,13 @@ function AgentsWorkspace(props: { route?: AgentsRoute }) {
                   onCreateAgent={() => openPage('agents', 'agent')}
                   onFocusComposer={() => mobileAgentRequest.focus(userId())}
                   actions={actions}
+                  scrollTop={phoneListScroll()[phoneListKey()]}
+                  onScrollTopChange={(top) =>
+                    setPhoneListScroll((previous) => ({
+                      ...previous,
+                      [phoneListKey()]: top,
+                    }))
+                  }
                 />
               </AgentsMobileList>
             </Show>
