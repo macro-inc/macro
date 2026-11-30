@@ -11,6 +11,7 @@ import {
   SEARCH_OPERATOR_TASK_STATUSES,
   SEARCH_OPERATOR_TYPES,
   type SearchOperatorName,
+  type SearchOperatorScope,
 } from './search-operators';
 
 /**
@@ -148,7 +149,8 @@ const listed = (
 /** The rows for the operator being typed at the end of `text`. */
 export function searchOperatorCompletions(
   text: string,
-  values: SearchOperatorValues
+  values: SearchOperatorValues,
+  scope?: SearchOperatorScope
 ): SearchOperatorCompletion[] {
   const typing = searchOperatorBeingTyped(text);
   if (!typing) return [];
@@ -262,5 +264,13 @@ export function searchOperatorCompletions(
       .exhaustive();
   })();
   const token = searchTokenAtEnd(text) ?? '';
-  return rows.filter((row) => row.insert !== token).slice(0, MAX_ROWS);
+  // A field with a scope offers only the operators it applies.
+  const offered = (row: SearchOperatorCompletion) =>
+    !scope ||
+    scope.operators.some((name) =>
+      row.insert.toLowerCase().startsWith(`${name}:`)
+    );
+  return rows
+    .filter((row) => row.insert !== token && offered(row))
+    .slice(0, MAX_ROWS);
 }

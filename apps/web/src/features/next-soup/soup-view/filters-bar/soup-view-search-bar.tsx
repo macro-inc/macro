@@ -5,7 +5,10 @@ import {
   searchOperatorCompletions,
   searchTokenAtEnd,
 } from '@app/features/next-soup/core/search-operator-completions';
-import type { SearchOperatorBinding } from '@app/features/next-soup/core/search-operators';
+import type {
+  SearchOperatorBinding,
+  SearchOperatorScope,
+} from '@app/features/next-soup/core/search-operators';
 import { useSoup } from '@app/features/next-soup/soup-context';
 import { registerSearchSplit } from '@app/features/next-soup/soup-view/search-controllers';
 import { useSoupView } from '@app/features/next-soup/soup-view/soup-view-context';
@@ -44,9 +47,27 @@ import { Portal } from 'solid-js/web';
 import { createSearchOperatorLookup } from '../search-operator-lookup';
 import { searchOperatorHighlights } from './search-operator-highlight';
 import { SearchOperatorSuggestions } from './search-operator-suggestions';
-import { createSearchOperatorValues } from './search-operator-values';
+import {
+  createSearchOperatorValues,
+  createSearchPeopleValues,
+} from './search-operator-values';
 
-type SearchbarVariant = 'filled' | 'secondary';
+/**
+ * `inline` draws the editor alone, with no pill, icon or clear button, for a
+ * bar that frames the field itself (find in a channel).
+ */
+type SearchbarVariant = 'filled' | 'secondary' | 'inline';
+
+/**
+ * What Enter, Escape and the arrows do when no suggestion row takes them, for
+ * a host that owns those keys: find in a channel submits and steps through
+ * its matches.
+ */
+type SearchbarKeys = {
+  enter: (event: KeyboardEvent) => void;
+  escape: () => void;
+  arrow: (direction: 'up' | 'down') => void;
+};
 interface SoupSearchbarProps {
   variant?: SearchbarVariant;
   autoFocus?: boolean;
@@ -63,10 +84,12 @@ interface SoupSearchbarProps {
   floatingSuggestions?: boolean;
 }
 
-// Both variants draw the shared SearchBar pill; they differ only in emphasis.
+// Both pill variants draw the shared SearchBar pill; they differ only in
+// emphasis. The inline variant draws no pill.
 const variantStyles: Record<SearchbarVariant, string> = {
   filled: 'text-ink-muted focus-within:text-ink',
   secondary: 'text-ink-muted hover:text-ink focus-within:text-ink',
+  inline: 'text-ink',
 };
 
 /**
@@ -175,6 +198,9 @@ export function SearchbarInput(
     label?: string;
     /** What openers' tokens in the field stand for, drawn as operators. */
     bindings?: readonly SearchOperatorBinding[];
+    /** What the field searches, when less than everything. */
+    scope?: SearchOperatorScope;
+    keys?: SearchbarKeys;
   }
 ) {
   // Keep rich editor markup separate from the plain query acknowledged by the host.
@@ -199,13 +225,17 @@ export function SearchbarInput(
     const names = ['assignee', 'author', 'from'];
     return names.includes(typed.name) ? typed.value : undefined;
   };
-  const operatorValues = props.operators
-    ? createSearchOperatorValues(personTyped)
-    : undefined;
+  const operatorValues = untrack(() => {
+    if (!props.operators) return undefined;
+    // A scoped field offers people only, so it reads nothing else.
+    return props.scope
+      ? createSearchPeopleValues(personTyped)
+      : createSearchOperatorValues(personTyped);
+  });
   const [dismissedFor, setDismissedFor] = createSignal<string>();
   const operatorRows = createMemo(() =>
     operatorValues && focused() && dismissedFor() !== fieldText()
-      ? searchOperatorCompletions(fieldText(), operatorValues())
+      ? searchOperatorCompletions(fieldText(), operatorValues(), props.scope)
       : []
   );
   // The active row belongs to the text it was chosen for; typing resets it.
@@ -242,11 +272,15 @@ export function SearchbarInput(
     .withMentions({ sources: ['users'], disableMentionTracking: true })
     .withHistory({ timeGap: 400 })
     .onChange(publish)
-    .onEnter(() => {
+    .onEnter((event) => {
       if (editor.controls.isInlineMenuOpen()) return false;
       const row = operatorRows()[activeIndex()];
       if (row) {
         pickOperator(row);
+        return true;
+      }
+      if (props.keys) {
+        props.keys.enter(event);
         return true;
       }
       editor.controls.blur();
@@ -258,22 +292,36 @@ export function SearchbarInput(
         setActiveRow({ text: '', index: -1 });
         return true;
       }
+      if (props.keys) {
+        props.keys.escape();
+        return true;
+      }
       editor.controls.blur();
       props.onDismiss?.();
       return true;
     })
     .onTab(() => false)
-    .use(searchOperatorHighlights(() => props.bindings ?? []))
+    .use(
+      searchOperatorHighlights(
+        () => props.bindings ?? [],
+        () => props.scope
+      )
+    )
     .use((lex) =>
       lex.registerCommand(
         KEY_ARROW_DOWN_COMMAND,
-        () => {
+        (event) => {
           if (editor.controls.isInlineMenuOpen()) return false;
-          // Past the last row the keyboard goes on to the results, as Mail's.
           if (activeIndex() < operatorRows().length - 1) {
             moveActive(1);
             return true;
           }
+          if (props.keys) {
+            event?.preventDefault();
+            if (operatorRows().length === 0) props.keys.arrow('down');
+            return true;
+          }
+          // Past the last row the keyboard goes on to the results, as Mail's.
           lex.getRootElement()?.blur();
           return true;
         },
@@ -283,7 +331,13 @@ export function SearchbarInput(
     .use((lex) =>
       lex.registerCommand(
         KEY_ARROW_UP_COMMAND,
-        () => {
+        (event) => {
+          if (props.keys && operatorRows().length === 0) {
+            if (editor.controls.isInlineMenuOpen()) return false;
+            event?.preventDefault();
+            props.keys.arrow('up');
+            return true;
+          }
           if (operatorRows().length === 0 || activeIndex() < 0) return false;
           moveActive(-1);
           return true;
@@ -320,6 +374,7 @@ export function SearchbarInput(
     });
   };
   const hasContent = () => !!markdown().trim();
+  const inline = () => props.variant === 'inline';
   const suggestions = () => (
     <SearchOperatorSuggestions
       rows={operatorRows()}
@@ -364,7 +419,12 @@ export function SearchbarInput(
   return (
     <div
       ref={wrapper}
-      class="relative w-full items-center shrink-0 grow min-w-0 mobile:-order-2"
+      class={cn(
+        'relative min-w-0',
+        inline()
+          ? 'flex-1'
+          : 'w-full items-center shrink-0 grow mobile:-order-2'
+      )}
       data-search-bar-wrapper
       data-no-focus-restore
       onFocusIn={() => setFocused(true)}
@@ -378,11 +438,16 @@ export function SearchbarInput(
     >
       <div
         class={cn(
-          'group w-full relative flex items-center gap-1.5 rounded-full h-8 mobile:h-9 px-3 mobile:min-w-35 border border-edge-button bg-control not-touch:elevated text-sm focus-within:ring-2 focus-within:ring-edge-muted',
+          'group w-full relative flex items-center text-sm',
+          inline()
+            ? 'px-1'
+            : 'gap-1.5 rounded-full h-8 mobile:h-9 px-3 mobile:min-w-35 border border-edge-button bg-control not-touch:elevated focus-within:ring-2 focus-within:ring-edge-muted',
           variantStyles[props.variant ?? 'secondary']
         )}
       >
-        <SearchIcon class="size-4 shrink-0" />
+        <Show when={!inline()}>
+          <SearchIcon class="size-4 shrink-0" />
+        </Show>
         <div
           data-soup-search
           class="flex-1 min-w-0 whitespace-pre overflow-hidden **:[[contenteditable]]:outline-none **:[[contenteditable]]:p-0 **:[[contenteditable]]:whitespace-pre **:[[contenteditable]]:min-h-lh [&_p]:my-0 [&_p]:whitespace-pre"
@@ -399,12 +464,16 @@ export function SearchbarInput(
             }}
           />
         </div>
-        <Show when={!hasContent() && !props.onDismiss && props.shortcut}>
+        <Show
+          when={
+            !inline() && !hasContent() && !props.onDismiss && props.shortcut
+          }
+        >
           <div class="shrink-0 text-xxs text-ink-extra-muted rounded-sm border border-ink/5 px-1.5 py-px group-focus-within:hidden">
             <Hotkey shortcut={props.shortcut} class="flex gap-1" />
           </div>
         </Show>
-        <Show when={hasContent() || props.onDismiss}>
+        <Show when={!inline() && (hasContent() || props.onDismiss)}>
           <button
             type="button"
             aria-label="Clear search"
@@ -426,7 +495,12 @@ export function SearchbarInput(
         <Show
           when={props.floatingSuggestions && anchor()}
           fallback={
-            <div class="absolute top-full left-0 z-item-options-menu mt-1 w-full">
+            <div
+              class={cn(
+                'absolute top-full left-0 z-item-options-menu w-full',
+                inline() ? 'mt-2 min-w-64' : 'mt-1'
+              )}
+            >
               {suggestions()}
             </div>
           }

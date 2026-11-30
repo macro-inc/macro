@@ -110,8 +110,50 @@ function FindBarSubmitButton() {
   );
 }
 
-function FindBarInput(props: { placeholder?: string; autofocus?: boolean }) {
+/**
+ * What the find bar's keys do in its field: Enter submits a changed query and
+ * then steps to the next match, Shift+Enter to the previous one, the arrows
+ * step in the bar's direction, and Escape closes it.
+ */
+type FindBarKeys = {
+  enter: (event: KeyboardEvent) => void;
+  escape: () => void;
+  arrow: (direction: 'up' | 'down') => void;
+};
+
+/**
+ * The find bar's controller and key actions, for a field of a surface's own
+ * rendered inside `<FindBar>` in place of `FindBar.Input`.
+ */
+export function useFindBarField(): {
+  controller: FindBarController;
+  keys: FindBarKeys;
+} {
   const { controller, direction } = useFindBarContext();
+  return {
+    controller,
+    keys: {
+      enter: (event) => {
+        if (controller.hasUnsubmittedChanges() && !event.shiftKey) {
+          controller.submit();
+        } else if (event.shiftKey) {
+          controller.previous();
+        } else {
+          controller.next();
+        }
+      },
+      escape: () => controller.close(),
+      arrow: (key) => {
+        const forward = (key === 'down') === (direction() === 'asc');
+        if (forward) controller.next();
+        else controller.previous();
+      },
+    },
+  };
+}
+
+function FindBarInput(props: { placeholder?: string; autofocus?: boolean }) {
+  const { controller, keys } = useFindBarField();
   let inputEl: HTMLInputElement | undefined;
 
   onMount(() => {
@@ -128,33 +170,19 @@ function FindBarInput(props: { placeholder?: string; autofocus?: boolean }) {
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
-      controller.close();
+      keys.escape();
       return;
     }
     if (e.key === 'Enter') {
       e.preventDefault();
       e.stopPropagation();
-      if (controller.hasUnsubmittedChanges() && !e.shiftKey) {
-        controller.submit();
-      } else if (e.shiftKey) {
-        controller.previous();
-      } else {
-        controller.next();
-      }
+      keys.enter(e);
       return;
     }
-    if (e.key === 'ArrowDown') {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       e.stopPropagation();
-      if (direction() === 'desc') controller.previous();
-      else controller.next();
-      return;
-    }
-    if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      e.stopPropagation();
-      if (direction() === 'desc') controller.next();
-      else controller.previous();
+      keys.arrow(e.key === 'ArrowDown' ? 'down' : 'up');
     }
   };
 
