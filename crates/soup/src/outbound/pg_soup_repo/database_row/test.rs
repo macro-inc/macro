@@ -593,3 +593,84 @@ async fn unnamed_rows_page_through_the_missing_name_tail(pool: PgPool) {
 
     assert_eq!(seen, vec![DEAL_3, DEAL_2, DEAL_1]);
 }
+
+/// An artifact whose own database is the CRM, granting the stranger `level`
+/// on the artifact, or, when `level` is `None`, shared only by a public link
+/// at Edit.
+async fn grant_the_stranger_a_crm_artifact(pool: &PgPool, level: Option<&str>, trashed: bool) {
+    let document_id = Uuid::now_v7().to_string();
+    sqlx::query!(
+        r#"
+        WITH document AS (
+            INSERT INTO "Document" (id, name, owner, "fileType", "deletedAt")
+            VALUES ($1, 'Pipeline board', 'macro|owner@databases.test', 'artifact', CASE WHEN $3 THEN now() END)
+            RETURNING id
+        )
+        INSERT INTO artifacts (document_id, database_id) SELECT id, $2 FROM document
+        "#,
+        document_id,
+        CRM,
+        trashed,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    match level {
+        Some(level) => {
+            let stranger = stranger();
+            sqlx::query!(
+                r#"
+                INSERT INTO entity_access (entity_id, entity_type, source_id, source_type, access_level)
+                VALUES ($1::text::uuid, 'document', $2, 'user', ($3::text)::"AccessLevel")
+                "#,
+                document_id,
+                stranger.as_ref(),
+                level,
+            )
+            .execute(pool)
+            .await
+            .unwrap();
+        }
+        None => {
+            sqlx::query!(
+                r#"
+                WITH share AS (
+                    INSERT INTO "SharePermission" ("linkShare", "linkShareAccessLevel")
+                    VALUES ('PUBLIC', 'edit')
+                    RETURNING id
+                )
+                INSERT INTO "DocumentPermission" ("documentId", "sharePermissionId")
+                SELECT $1, id FROM share
+                "#,
+                document_id,
+            )
+            .execute(pool)
+            .await
+            .unwrap();
+        }
+    }
+}
+
+#[sqlx::test(fixtures("test/database_rows.sql"), migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_artifact_viewer_reads_the_rows_of_its_database(pool: PgPool) {
+    grant_the_stranger_a_crm_artifact(&pool, Some("view"), false).await;
+
+    assert_eq!(
+        stranger_reads(&pool).await,
+        (vec![DEAL_3, DEAL_2, DEAL_1], vec![DEAL_2, DEAL_1])
+    );
+}
+
+#[sqlx::test(fixtures("test/database_rows.sql"), migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_trashed_artifact_owner_reads_no_rows(pool: PgPool) {
+    grant_the_stranger_a_crm_artifact(&pool, Some("owner"), true).await;
+
+    assert_eq!(stranger_reads(&pool).await, (Vec::new(), Vec::new()));
+}
+
+#[sqlx::test(fixtures("test/database_rows.sql"), migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_artifact_link_reads_no_rows(pool: PgPool) {
+    grant_the_stranger_a_crm_artifact(&pool, None, false).await;
+
+    assert_eq!(stranger_reads(&pool).await, (Vec::new(), Vec::new()));
+}

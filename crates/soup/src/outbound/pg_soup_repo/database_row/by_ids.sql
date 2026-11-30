@@ -23,5 +23,12 @@ WHERE r.id = ANY($2)
             AND (ea.access_level IN ('edit', 'owner')
                 OR (ea.access_level = 'view' AND f.responses_visible))
             AND ea.source_id IN (SELECT source_id FROM user_source_ids))
+        -- Anyone the database's live artifact is shared with reads its rows;
+        -- the artifact's link share grants nothing here.
+        OR EXISTS (SELECT 1 FROM artifacts a
+            JOIN "Document" doc ON doc.id = a.document_id
+            JOIN entity_access ea ON ea.entity_id::text = a.document_id AND ea.entity_type = 'document'
+            WHERE a.database_id = row_database.database_id AND doc."deletedAt" IS NULL
+            AND ea.source_id IN (SELECT source_id FROM user_source_ids))
     )
 ORDER BY r.created_at DESC, r.id DESC
