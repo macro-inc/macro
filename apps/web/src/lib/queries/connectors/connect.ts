@@ -22,13 +22,13 @@ import type {
   ConnectStep,
 } from '@service-cognition/generated/schemas';
 import {
+  IntegrationConnectResultsDocument,
+  type IntegrationConnectResultsSubscription,
+} from '@service-storage/graphql/generated/graphql';
+import {
   getGraphqlSoupClient,
   subscribeGraphqlSoupReconnected,
 } from '@service-storage/graphql-soup';
-import {
-  type IntegrationConnectResultsSubscription,
-  IntegrationConnectResultsDocument,
-} from '@service-storage/graphql/generated/graphql';
 import { hashKey } from '@tanstack/solid-query';
 import { Result } from 'neverthrow';
 import { match } from 'ts-pattern';
