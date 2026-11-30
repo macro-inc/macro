@@ -80,7 +80,8 @@ const STAND_IN_REVISION = -1;
 const LAGGING_READ_RECHECK_MS = 2_000;
 /**
  * How many times that read is tried, each wait twice the last, while it
- * fails; the rows stay hidden as the clear took them if none lands.
+ * fails. If none lands, the rows show as the last read listed them: hiding
+ * stays bounded.
  */
 const LAGGING_READ_RECHECKS = 4;
 
@@ -325,12 +326,11 @@ export function createNotificationInboxSource(
         setTimeout(resolve, LAGGING_READ_RECHECK_MS * 2 ** attempt)
       );
       if (disposed || !clearMarks.has(clear.id)) return;
-      if (await live.refetchLanded()) {
-        // Still listed as it was: the server kept it.
-        setDone((current) => unmarkRevisions(current, lagging));
-        return;
-      }
+      // Still listed as it was: the server kept it.
+      if (await live.refetchLanded()) break;
     }
+    if (disposed || !clearMarks.has(clear.id)) return;
+    setDone((current) => unmarkRevisions(current, lagging));
   };
 
   // Clears the server is still working through, from this device or

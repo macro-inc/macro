@@ -864,6 +864,28 @@ describe('createNotificationInboxSource', () => {
     expect(rowIds()).toContain('document:doc-a#task');
   });
 
+  it('shows a row the read after a clear still lists once every recheck has failed', async () => {
+    vi.useFakeTimers();
+    const { fake, feed, rowIds } = await loaded({
+      ClearNotificationInbox: {
+        clearNotificationInbox: { clear: wireClear('DONE') },
+      },
+      NotificationInboxClears: clearReads([]),
+    });
+    await feed.clear({ rowTypes: ['task'], unreadOnly: false });
+    fake.queries.at(-1)?.resolve(inboxPage([docA, docB]));
+    await flush();
+
+    for (const wait of [2_000, 4_000, 8_000, 16_000]) {
+      await vi.advanceTimersByTimeAsync(wait);
+      expect(rowIds()).not.toContain('document:doc-a#task');
+      fake.queries.at(-1)?.fail('unavailable');
+      await flush();
+    }
+    // Hiding stays bounded: it shows as the last read that landed listed it.
+    expect(rowIds()).toContain('document:doc-a#task');
+  });
+
   it('shows what an undo restored when its reply and hint are lost and the first read of the clear fails', async () => {
     vi.useFakeTimers();
     let reads = 0;
