@@ -31,4 +31,5 @@ Left out:
 - `authentication-service-tg-prod`: Authentication's direct load balancer: 1 % of its traffic, the gateway's target group is the SLI.
 - `macro-gql-service-tg-prod, convert-service-tg-prod, pvgw-http-prod, document-processing-tg-prod, prod-search-processing-tg, pdf-service-tg-prod`: Under 1,000 requests a day: a single error would set off a burn alert.
 
-Rules: 120, 2 per service and burn-rate pair.
+Rules: 60, one per service, objective and
+tier.

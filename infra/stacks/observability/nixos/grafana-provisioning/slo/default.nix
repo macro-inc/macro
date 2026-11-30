@@ -2,10 +2,11 @@
 # alert rules, and the queries the dashboards share.
 #
 # Burn rate is the error ratio over a window divided by the budget
-# (1 - objective): at 1 the budget lasts exactly `windowDays`. Each rule is
-# one pair of windows from the Google SRE workbook; it fires while both the
-# long window (enough errors to matter) and the short one (still happening)
-# burn faster than the factor:
+# (1 - objective): at 1 the budget lasts exactly `windowDays`. The windows
+# come in pairs, from the Google SRE workbook; a pair burns while both its
+# long window (enough errors to matter) and its short one (still happening)
+# burn faster than its factor. One rule per service, objective and tier
+# fires while either of the tier's pairs burns:
 #
 #   1 h and 5 min above 14.4 (2 % of the budget in an hour)    fast, critical
 #   6 h and 30 min above 6   (5 % in six hours)                fast, critical
@@ -180,6 +181,11 @@ let
     service: kind: env: range:
     let
       sel = spanSelector service env;
+      latency = spanLatency {
+        selector = sel "";
+        inherit range;
+        inherit (service.latency) seconds;
+      };
     in
     if kind == "availability" then
       {
@@ -189,10 +195,32 @@ let
       }
     else
       {
-        # Spans over the bound: the count minus the bucket at the bound.
-        bad = "sum(increase(traces_spanmetrics_latency_count{${sel ""}}[${range}])) - sum(increase(traces_spanmetrics_latency_bucket{${sel '',le="${secondsText service.latency.seconds}"''}}[${range}]))";
-        total = "sum(increase(traces_spanmetrics_latency_count{${sel ""}}[${range}]))";
+        # Spans over the bound: the count minus those within it.
+        bad = "${latency.total} - ${latency.good}";
+        inherit (latency) total;
       };
+  # Server spans within `seconds` (`good`) and in all (`total`), from the
+  # native latency histogram `traces_spanmetrics_latency`, or from the classic
+  # `_bucket` and `_count` series where there is no native one. `by` is a
+  # grouping such as "by (service) ".
+  spanLatency =
+    {
+      selector,
+      range,
+      seconds,
+      by ? "",
+    }:
+    let
+      native = "sum ${by}(increase(traces_spanmetrics_latency{${selector}}[${range}]))";
+      classic =
+        suffix: extra:
+        "sum ${by}(increase(traces_spanmetrics_latency_${suffix}{${selector}${extra}}[${range}]))";
+      bound = secondsText seconds;
+    in
+    {
+      total = "(histogram_count(${native}) or ${classic "count" ""})";
+      good = "(histogram_fraction(0, ${bound}, ${native}) * histogram_count(${native}) or ${classic "bucket" '',le="${bound}"''})";
+    };
 
   # ---- Alert rules -----------------------------------------------------------
 
@@ -215,12 +243,21 @@ let
       reducer = "sum";
     };
 
-  # A window's inputs, reduced to one number each: `<count>_<which>` (count:
-  # bad, good, total; which: long, short).
+  # CloudWatch publishes a load balancer's minute a minute or two late, so
+  # its windows end this long ago: a window ending now would miss the newest
+  # errors, and the next evaluation's short window would have moved past them.
+  albLag = 180;
+
+  # A window's name in refIds: "w1h", "w5m".
+  ref = window: "w${duration window}";
+
+  # A window's inputs, reduced to one number each: `<count>_<ref>` (count:
+  # bad, good, total).
   windowData =
-    service: kind: which: window:
+    service: kind: window:
     let
       source = sourceOf service;
+      which = ref window;
       counts =
         if source == "alb" then
           lib.filterAttrs (_: query: query != { }) (albCounts service kind (albPeriod window))
@@ -236,8 +273,8 @@ let
             inherit refId;
             datasourceUid = "cloudwatch";
             relativeTimeRange = {
-              from = window;
-              to = 0;
+              from = window + albLag;
+              to = albLag;
             };
             model = model // {
               inherit refId;
@@ -266,42 +303,75 @@ let
     lib.mapAttrsToList query counts
     ++ lib.mapAttrsToList (count: _: reduce "${count}_${which}" "${count}_${which}_query") counts;
 
-  # The burn rate over one window, from its reduced inputs.
+  # The burn rate over one window (refId `<ref>`), from its reduced inputs.
   burn =
-    service: kind: which:
+    service: kind: window:
     let
+      which = ref window;
       bad =
         if kind == "latency" && sourceOf service == "alb" then
           "($total_${which} - $good_${which})"
         else
           "$bad_${which}";
     in
-    "${bad} / $total_${which} / ${budgetOf service kind}";
+    expression which {
+      type = "math";
+      expression = "${bad} / $total_${which} / ${budgetOf service kind}";
+    };
 
-  # Fewer requests than this over the long window can't burn: a handful of
-  # errors at night would.
+  # Fewer requests than this over a pair's long window can't burn: a handful
+  # of errors at night would.
   minRequests = 100;
 
-  uid =
-    service: kind: pair:
-    "slo-${
-      builtins.substring 0 12 (builtins.hashString "sha256" "${service.service}/${kind}/${pair.name}")
-    }";
+  pairsOf = tierName: builtins.filter (pair: pair.tier == tierName) pairs;
+  windowsOf =
+    tierName:
+    lib.unique (
+      lib.concatMap (pair: [
+        pair.long
+        pair.short
+      ]) (pairsOf tierName)
+    );
 
-  rule =
-    service: kind: pair:
+  # One pair burning: both windows over its factor.
+  burning =
+    pair:
     let
-      tier = tiers.${pair.tier};
-      long = duration pair.long;
-      short = duration pair.short;
+      long = "$" + ref pair.long;
+      short = "$" + ref pair.short;
       factor = builtins.toJSON pair.factor;
     in
+    "(is_number(${long}) && is_number(${short}) && $total_${ref pair.long} >= ${toString minRequests} && ${long} > ${factor} && ${short} > ${factor})";
+
+  # What a pair means, for the description.
+  pairText =
+    pair:
+    "above ${builtins.toJSON pair.factor} over both ${duration pair.long} and ${duration pair.short} (the budget gone in ${
+      toString (lib.max 1 (builtins.floor (windowDays * 24 / pair.factor)))
+    } hours)";
+
+  uid =
+    service: kind: tierName:
+    "slo-${
+      builtins.substring 0 12 (builtins.hashString "sha256" "${service.service}/${kind}/${tierName}")
+    }";
+
+  # One rule per service, objective and tier, firing while either of the
+  # tier's pairs burns: one alert, so one notification, however many burn.
+  rule =
+    service: kind: tierName:
+    let
+      tier = tiers.${tierName};
+      tierPairs = pairsOf tierName;
+      windows = windowsOf tierName;
+      value = window: ''{{ printf "%.1f" $values.${ref window}.Value }} over ${duration window}'';
+    in
     {
-      uid = uid service kind pair;
-      title = "[SLO] ${service.title} ${kind}: ${pair.tier} burn (${long} and ${short})";
+      uid = uid service kind tierName;
+      title = "[SLO] ${service.title} ${kind}: ${tierName} burn";
       condition = "C";
       for = "0s";
-      # No requests (or no 5xx at all) in a window: nothing burns.
+      # No requests in a window: nothing burns.
       noDataState = "OK";
       # Shadow: a rule that can't run says nothing; its health shows in Grafana.
       execErrState = "KeepLast";
@@ -313,14 +383,16 @@ let
         environment = "prod";
         inherit (tier) severity;
         pages = "false";
-        burn_window = long;
+        burn = tierName;
         sli_source = sourceOf service;
       };
       annotations = {
-        summary = "${service.title} is spending its ${kind} budget ${"{{ printf \"%.1f\" $values.long.Value }}"} times too fast (${long}), ${"{{ printf \"%.1f\" $values.short.Value }}"} (${short})";
-        description = "Objective: ${describe service kind} over ${toString windowDays} days. Fires while the burn rate is above ${factor} over both ${long} and ${short}: at that rate the budget lasts ${
-          toString (lib.max 1 (builtins.floor (windowDays * 24 / pair.factor)))
-        } hours. Source: ${
+        summary = "${service.title} is spending its ${kind} budget too fast. Burn rate: ${
+          lib.concatMapStringsSep ", " value windows
+        }";
+        description = "Objective: ${describe service kind} over ${toString windowDays} days. Fires while the burn rate is ${
+          lib.concatMapStringsSep ", or " pairText tierPairs
+        }. Source: ${
           if sourceOf service == "alb" then "the prod load balancer" else "prod server spans"
         }. Shadow: notifies, never pages.";
         runbook_url = runbookUrl;
@@ -328,34 +400,36 @@ let
         apm_url = ''{{ reReplaceAll "/$" "" externalURL }}/d/apm-service?var-env=prod&var-service=${service.service}'';
       };
       data =
-        windowData service kind "long" pair.long
-        ++ windowData service kind "short" pair.short
+        lib.concatMap (windowData service kind) windows
+        ++ map (burn service kind) windows
         ++ [
-          (expression "long" {
-            type = "math";
-            expression = burn service kind "long";
-          })
-          (expression "short" {
-            type = "math";
-            expression = burn service kind "short";
-          })
           (expression "C" {
             type = "math";
-            expression = "is_number($long) && is_number($short) && $total_long >= ${toString minRequests} && $long > ${factor} && $short > ${factor}";
+            expression = lib.concatMapStringsSep " || " burning tierPairs;
           })
         ];
     };
 
-  groups = lib.mapAttrsToList (tierName: tier: {
+  allGroups = lib.mapAttrsToList (tierName: tier: {
     orgId = 1;
     name = "SLO ${tierName} burn";
     folder = "SLOs";
     inherit (tier) interval;
-    rules = lib.concatMap (
-      service:
-      lib.concatMap (kind: map (rule service kind) (builtins.filter (p: p.tier == tierName) pairs)) kinds
-    ) objectives.services;
+    rules = lib.concatMap (service: map (kind: rule service kind tierName) kinds) objectives.services;
   }) tiers;
+  allRules = lib.concatMap (group: group.rules) allGroups;
+
+  # objectives.alertRules = false deletes them: Grafana keeps a provisioned
+  # rule whose file is gone, so removing the rules (or reverting them) is not
+  # enough.
+  enabled = objectives.alertRules;
+  groups = if enabled then allGroups else [ ];
+  deleteRules = lib.optionals (!enabled) (
+    map (rule: {
+      orgId = 1;
+      inherit (rule) uid;
+    }) allRules
+  );
 
   # ---- SLO.md ---------------------------------------------------------------
 
@@ -382,9 +456,8 @@ let
 
     ${lib.concatStringsSep "\n" (lib.mapAttrsToList (k: v: "- `${k}`: ${v}") objectives.excluded)}
 
-    Rules: ${
-      toString (lib.length (lib.concatMap (g: g.rules) groups))
-    }, ${toString (builtins.length kinds)} per service and burn-rate pair.
+    Rules: ${toString (lib.length allRules)}, one per service, objective and
+    tier${lib.optionalString (!enabled) " (turned off: `alertRules = false`)"}.
   '';
 in
 {
@@ -405,7 +478,9 @@ in
     albCounts
     albPeriod
     spanCounts
+    spanLatency
     groups
+    deleteRules
     table
     ;
 }

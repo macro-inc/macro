@@ -369,7 +369,7 @@ GoAlert notify. Datadog's monitors run beside Datadog as shadow rules (folder
 `grafana-provisioning/datadog/MAPPING.md`): they route to GoAlert notify and
 never page, even critical ones, until the paging moves over group by group.
 SLO burn-rate rules (folder `SLOs`, label `shadow=slo`, the host stack's
-`grafana-provisioning/slo/SLO.md`) are in shadow the same way; they are half a
+`grafana-provisioning/slo/SLO.md`) are in shadow the same way; they are nearly half a
 megabyte, so they live in their own ConfigMap (`grafana-alerting-slo`),
 projected into the same provisioning directory. Grafana's home page is the
 `On call` dashboard (`dashboards.default_home_dashboard_path`). Every rule's state changes also go to Loki (`{from="state-history"}`), through

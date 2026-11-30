@@ -508,12 +508,14 @@ in
     ]
     ++ datadog.groups;
   };
-  # The SLO rules, as a document of their own: they are half a megabyte, so
-  # the cluster keeps them out of the ConfigMap that holds the rest.
+  # The SLO rules, as a document of their own: they are nearly half a
+  # megabyte, so the cluster keeps them out of the ConfigMap that holds the
+  # rest.
   sloRules = {
     apiVersion = 1;
     inherit (slo) groups;
-  };
+  }
+  // lib.optionalAttrs (slo.deleteRules != [ ]) { inherit (slo) deleteRules; };
   inherit muteAlways;
   muteTimings = {
     apiVersion = 1;

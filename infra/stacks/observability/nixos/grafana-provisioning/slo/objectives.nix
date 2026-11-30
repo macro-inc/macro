@@ -20,14 +20,20 @@
 #   in any service's SLI.
 # - `spans`: the service's server spans (Mimir `traces_spanmetrics_*`, any
 #   environment): `http_response_status_code` 5xx over spans with a status
-#   code, and the latency histogram's `le="<seconds>"` bucket over its count.
+#   code, and the latency histogram's share within `seconds` (native
+#   `traces_spanmetrics_latency`, or the classic `le="<seconds>"` bucket).
 #   A span lasts until the response body ends, so streamed responses count
 #   their whole stream.
 #
 # Prod's alert rules read `alertSource` (per service, or the default below).
-# They read the load balancer until prod sends traces; switch a service to
-# "spans" once its prod traces arrive, which also stops the rules' CloudWatch
-# requests (about $26 a month for all of them).
+# They read the load balancer until prod sends traces. Switch a service to
+# "spans" only once its row in the SLOs dashboard's "Server spans" table, set
+# to prod, shows both SLIs: a rule whose queries find nothing stays quiet.
+# Spans also stop the rules' CloudWatch requests (about $50 a month for all of
+# them, as each Grafana replica evaluates every rule).
+#
+# `alertRules = false` turns the rules off by deleting them from Grafana; a
+# revert would leave them running.
 #
 # `measured` records what each objective was proposed from: the 28 days to
 # 2026-11-30 at the load balancer. The rule: the tightest of 99.99, 99.95,
@@ -38,6 +44,7 @@
 {
   windowDays = 28;
   alertSource = "alb";
+  alertRules = true;
 
   services = [
     {

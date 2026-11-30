@@ -157,6 +157,9 @@ let
     {
       type = "stat";
       datasource = mixed;
+      # Grafana ignores it when the dashboard's range is absolute (zoomed to
+      # fixed dates); the SLOs dashboard's text says so. Hidden from the
+      # header, which would cut the objective in the title.
       timeFrom = window;
       hideTimeOverride = true;
       options = {
@@ -402,9 +405,14 @@ let
   latencySli = lib.concatMapStringsSep " or " (
     s:
     let
-      sel = spanSelector '',service="${s.service}"'';
+      latency = slo.spanLatency {
+        selector = spanSelector '',service="${s.service}"'';
+        range = "$__range";
+        inherit (s.latency) seconds;
+        by = "by (service) ";
+      };
     in
-    ''(sum by (service) (increase(traces_spanmetrics_latency_bucket{${sel},le="${slo.secondsText s.latency.seconds}"}[$__range])) / sum by (service) (increase(traces_spanmetrics_latency_count{${sel}}[$__range])))''
+    "(${latency.good} / ${latency.total})"
   ) services;
   left = sli: kind: "1 - (1 - (${sli})) / on (service) (1 - (${objectiveVector kind}))";
   instant = refId: expr: {
@@ -567,7 +575,7 @@ let
     panels = number (
       [
         (text
-          "Each service has two objectives over a rolling ${toString windowDays} days, changed in [`slo/objectives.nix`](https://github.com/macro-inc/macro/blob/main/infra/stacks/observability/nixos/grafana-provisioning/slo/objectives.nix): requests without a 5xx, and requests answered within a bound. The tiles read the prod load balancer for the last ${toString windowDays} days whatever the time range; the burn rates follow the time range. Burn-rate rules (folder *SLOs*) are in shadow: they post to GoAlert's Notify service and never page."
+          "Each service has two objectives over a rolling ${toString windowDays} days, changed in [`slo/objectives.nix`](https://github.com/macro-inc/macro/blob/main/infra/stacks/observability/nixos/grafana-provisioning/slo/objectives.nix): requests without a 5xx, and requests answered within a bound. The tiles read the prod load balancer for the last ${toString windowDays} days while the time range is relative (Last 7 days); zoomed to fixed dates, they cover those dates instead. The burn rates follow the time range. Burn-rate rules (folder *SLOs*) are in shadow: they post to GoAlert's Notify service and never page."
           {
             x = 0;
             y = 0;
@@ -628,8 +636,11 @@ let
   deploysY = budgetY + 1 + (builtins.length services + perRow - 1) / perRow * tileH;
 
   # Successful deploy jobs from CI telemetry: "Deploy Production Release" is
-  # prod, "Deploy on Push" dev.
-  deploysQuery = ''{service_name="ci-telemetry"} | event="job" | conclusion="success" | workflow=~"Deploy on Push|Deploy Production Release" | job=~".* / Deploy .*" | label_format env=`{{ if eq .workflow "Deploy Production Release" }}prod{{ else }}dev{{ end }}`, stack=`{{ regexReplaceAll "^.* / Deploy (to )?" .job "" }}`'';
+  # prod, "Deploy on Push" dev. A deploy job's last part starts with "Deploy"
+  # ("Deploy Cloud Storage Services / Deploy contacts-service", "Deploy Web
+  # App / Deploy", "Deploy Website / Build and Deploy Website"). What it
+  # deployed is the name after it, or else the called workflow's name.
+  deploysQuery = ''{service_name="ci-telemetry"} | event="job" | conclusion="success" | workflow=~"Deploy on Push|Deploy Production Release" | job=~"(.* / )?(Build and )?Deploy( [^/]*)?" | label_format last=`{{ regexReplaceAll "^.* / " .job "" }}` | label_format env=`{{ if eq .workflow "Deploy Production Release" }}prod{{ else }}dev{{ end }}`, stack=`{{ if and (hasPrefix "Deploy " .last) (not (hasPrefix "Deploy to " .last)) }}{{ trimPrefix "Deploy " .last }}{{ else }}{{ regexReplaceAll "^(Deploy )?(.*) / .*$" .job "''${2}" }}{{ end }}`'';
   deploysTable = {
     type = "table";
     title = "Deploys";
