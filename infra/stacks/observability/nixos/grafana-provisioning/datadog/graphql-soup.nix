@@ -210,5 +210,45 @@ in
         translation = "Active connections per minute (CloudWatch's Sum), averaged over 15 minutes. Datadog sums the load balancer's per-zone series, which add up to CloudWatch's load balancer series (6284 = 2168 + 2115 + 2001 when compared).";
       }
     )
+    (
+      service
+      // {
+        monitor = "graphql-soup-resolver-error-logs";
+        datadogId = 23404573;
+        name = "[PROD] GraphQL soup: {{[@graphql.resource].name}} resolver error logs high";
+        service = "cloud-storage-service";
+        inputs = [
+          {
+            id = "errors";
+            query = q.loki ''sum by (graphql_resource) (count_over_time({service_name="cloud-storage-service", deployment_environment="prod"} |~ "(?i)\\bgraphql resolver error\\b" | detected_level="error" [15m]))'';
+          }
+        ];
+        critical = 50;
+        warning = 20;
+        translation = "Datadog's log query in Loki, per `graphql_resource` (Datadog's `@graphql.resource`). Validated on dev's logs, where the same query finds resolver errors by operation. Prod logs reach Loki when cloud-storage-service's prod sending is turned on; until then this rule has no data.";
+        comparison = "None yet: prod's cloud-storage-service logs aren't in Loki. Datadog triggered 57 times and warned 172 times in its last 15 days (2026-11-15 to 11-30).";
+      }
+    )
+    (
+      service
+      // {
+        monitor = "graphql-soup-web-cache-logs";
+        datadogId = 23404589;
+        name = "[PROD] GraphQL soup: web-app graphql-cache error logs";
+        service = "web-app";
+        inputs = [
+          {
+            id = "errors";
+            # Datadog splits `graphql-cache` into the words `graphql` and
+            # `cache`, so it matches "graphql cache ipc timeout".
+            query = q.loki ''sum(count_over_time({service_name="web-app"} |~ "(?i)\\bgraphql[^a-z0-9_]+cache\\b" | detected_level="error" [15m]))'';
+          }
+        ];
+        critical = 150;
+        warning = 75;
+        translation = "Datadog's log query in Loki: the browser's logs in every environment, as Datadog's query has no `env`. Browsers send their logs to Loki only from development builds so far; prod browsers send to Datadog (330 matching lines in its last week).";
+        comparison = "None yet: prod browsers' logs aren't in Loki. Datadog has no event for it in its last 15 days.";
+      }
+    )
   ];
 }

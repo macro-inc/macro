@@ -13,41 +13,6 @@ let
   slo = import ./slo { inherit lib; };
   # A mute timing that covers all time: a route with it sends nothing.
   muteAlways = "always";
-  lokiQuery = expr: {
-    refId = "A";
-    datasourceUid = "loki";
-    relativeTimeRange = {
-      from = 3600;
-      to = 0;
-    };
-    model = {
-      inherit expr;
-      refId = "A";
-      queryType = "instant";
-      intervalMs = 1000;
-      maxDataPoints = 43200;
-    };
-  };
-  rule = uid: title: monitorId: query: severity: condition: {
-    inherit uid title;
-    condition = "C";
-    for = "0s";
-    noDataState = "OK";
-    execErrState = "Error";
-    # Enable after live source queries and notification delivery are verified.
-    isPaused = true;
-    labels = {
-      environment = "dev";
-      inherit severity;
-      migration = "datadog";
-    };
-    annotations = {
-      summary = title;
-      datadog_url = "https://us5.datadoghq.com/monitors/${monitorId}";
-      description = "Migrated threshold and window; Datadog remains active during validation.";
-    };
-    data = query ++ expressions "last" condition;
-  };
   # Reduce query A to one value per series (B), then compare it (C).
   expressions = reducer: condition: [
     {
@@ -243,12 +208,6 @@ let
         ];
     };
   focusRules = lib.concatMap (prodRulePairWith focusRule) emailFocus.checks;
-  dss = [
-    (lokiQuery ''sum(count_over_time({service_name="cloud-storage-service",deployment_environment="dev"} |~ "(?i)\\berror\\w*" [5m]))'')
-  ];
-  invites = [
-    (lokiQuery ''sum by (sender_id) (count_over_time({service_name="notification-service",deployment_environment="dev"} | json | notification_event_type="channel_invite" | message="processing message" | sender_id!="" | __error__="" [1h]))'')
-  ];
 in
 {
   contactPoints = {
@@ -435,32 +394,14 @@ in
         interval = "1m";
         rules = focusRules;
       }
-      {
-        orgId = 1;
-        name = "Datadog dev migration";
-        folder = "Macro";
-        interval = "1m";
-        rules = [
-          (rule "dd-1013923-critical" "[DEV] Increased number of errors for DSS" "1013923" dss "critical"
-            "$B > 200"
-          )
-          (rule "dd-1013923-warning" "[DEV] DSS error count warning" "1013923" dss "warning"
-            "$B > 100 && $B <= 200"
-          )
-          (rule "dd-4876245-critical" "[DEV] Potential email spam on channel invites" "4876245" invites
-            "critical"
-            "$B > 10"
-          )
-          (rule "dd-4876245-warning" "[DEV] Channel invite count warning" "4876245" invites "warning"
-            "$B > 5 && $B <= 10"
-          )
-        ];
-      }
     ]
     ++ datadog.groups;
     # Grafana keeps a provisioned rule removed from its file until told to
     # delete it; deleting a rule that is already gone does nothing.
-    # dd-1291772 is the Datadog shadow `document-text-extractor-dev` now.
+    # The Datadog dev migration rules are Datadog shadows now: dd-1291772 is
+    # `document-text-extractor-dev` and dd-1013923 `dss-errors-dev`, and
+    # dd-4876245 read a log notification-service no longer writes
+    # (datadog/logs.nix).
     deleteRules =
       map
         (uid: {
@@ -470,6 +411,10 @@ in
         [
           "dd-1291772-critical"
           "dd-1291772-warning"
+          "dd-1013923-critical"
+          "dd-1013923-warning"
+          "dd-4876245-critical"
+          "dd-4876245-warning"
         ];
   };
   # The SLO rules, as a document of their own: they are nearly half a

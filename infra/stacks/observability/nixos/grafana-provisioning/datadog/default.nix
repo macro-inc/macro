@@ -235,6 +235,13 @@ let
   files = map (file: import file { inherit lib q linearForecast; }) [
     ./computers.nix
     ./stripe-inbox.nix
+    ./harness-presence.nix
+    ./whatsapp-session.nix
+    ./notification-retention.nix
+    ./calls.nix
+    ./oauth.nix
+    ./ai-editing.nix
+    ./logs.nix
     ./rds.nix
     ./ses.nix
     ./cache.nix
