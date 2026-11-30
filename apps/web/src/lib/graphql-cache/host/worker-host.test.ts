@@ -2943,6 +2943,45 @@ describe('createWorkerCacheHost', () => {
     host.dispose();
   });
 
+  it('lets go of the engine when its page is frozen while a retirement waits on a write', async () => {
+    configureAdapter = (fake) => {
+      fake.ignoredKinds.add('enqueue-optimistic-mutation');
+    };
+    const host = createWorkerCacheHost({ scope: 'scope-1' });
+    await host.clear();
+    const adapter = requireAdapter();
+    adapter.hostsEngine = true;
+    const mutation = host.enqueueOptimisticMutation(
+      {
+        generation: TEST_AUTHORITY_GENERATION,
+        uuid: '00000000-0000-4000-8000-000000000101',
+        query: 'mutation Update { update }',
+        data: { update: true },
+      },
+      { owner: 'runner', nowMs: 1, leaseExpiresAtMs: 101 }
+    );
+    const settled = mutation.then(
+      () => 'committed',
+      () => 'rejected'
+    );
+    await vi.waitFor(() =>
+      expect(adapter.requests.map(({ kind }) => kind)).toContain(
+        'enqueue-optimistic-mutation'
+      )
+    );
+
+    host.dispose();
+    expect(adapter.dispose).not.toHaveBeenCalled();
+    document.dispatchEvent(new Event('freeze'));
+
+    expect(adapter.dispose).toHaveBeenCalledExactlyOnceWith({
+      graceful: false,
+      preserveDatabase: true,
+    });
+    // Its outcome is unknown to this page; the kept queue still holds it.
+    expect(await settled).toBe('rejected');
+  });
+
   it('lets go of the engine when its page is frozen during a graceful retirement', async () => {
     const host = createWorkerCacheHost({ scope: 'scope-1' });
     await host.clear();
