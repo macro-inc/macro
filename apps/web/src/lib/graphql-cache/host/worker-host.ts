@@ -1382,15 +1382,16 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
 
   /** A frozen page that runs the engine keeps the database's lock from every
    * other tab, so it lets go first, as for the back-forward cache; the
-   * database is kept. Other pages hold nothing and just pause. */
+   * database is kept. Other pages hold nothing and just pause. A graceful
+   * retirement, which waits on its writes without a limit, leaves at once as
+   * for `pagehide`. */
   function onFreeze(): void {
-    if (
-      !adapter?.hostsEngine ||
-      state === 'failed' ||
-      state === 'disposing' ||
-      state === 'disposed' ||
-      state === 'suspended'
-    )
+    if (!adapter?.hostsEngine) return;
+    if (state === 'disposing') {
+      disposeForNavigation();
+      return;
+    }
+    if (state === 'failed' || state === 'disposed' || state === 'suspended')
       return;
     suspendTransport(new CacheNavigationError());
   }

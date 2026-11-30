@@ -2943,6 +2943,29 @@ describe('createWorkerCacheHost', () => {
     host.dispose();
   });
 
+  it('lets go of the engine when its page is frozen during a graceful retirement', async () => {
+    const host = createWorkerCacheHost({ scope: 'scope-1' });
+    await host.clear();
+    const adapter = requireAdapter();
+    adapter.hostsEngine = true;
+    let finishRetirement!: () => void;
+    const retirement = new Promise<void>((resolve) => {
+      finishRetirement = resolve;
+    });
+    adapter.dispose.mockImplementationOnce(async () => await retirement);
+
+    host.dispose();
+    expect(adapter.dispose).toHaveBeenCalledWith({ graceful: true });
+    document.dispatchEvent(new Event('freeze'));
+
+    expect(adapter.dispose).toHaveBeenNthCalledWith(2, {
+      graceful: false,
+      preserveDatabase: true,
+    });
+    finishRetirement();
+    await retirement;
+  });
+
   it('keeps the connection of a frozen page that runs no engine', async () => {
     const host = createWorkerCacheHost({ scope: 'scope-1' });
     await host.currentRevision();
