@@ -24,6 +24,17 @@ use crate::domain::views::ListedPacket;
 /// What a stored document is served as.
 pub(super) const PDF_CONTENT_TYPE: &str = "application/pdf";
 
+/// A PDF's bytes, as the API document describes them.
+#[derive(ToSchema)]
+#[schema(as = ContractPdfBytes, value_type = String, format = Binary)]
+pub struct PdfBytes(
+    #[expect(
+        dead_code,
+        reason = "this type only describes a body in the API document"
+    )]
+    Vec<u8>,
+);
+
 /// The signed-in sender.
 type Sender<Authorization> = MacroAuthorizationExtractor<Authorization, UserOnly>;
 /// The router's state.
@@ -382,7 +393,7 @@ pub(super) async fn create_database<Authorization: MacroAuthorizationService>(
 
 #[utoipa::path(post, tag = "contracts", operation_id = "import_contract_document", path = "/contracts/documents",
     params(ImportQuery, ("x-macro-document-name" = String, Header, description = "The document's name without an extension, percent-encoded UTF-8")),
-    request_body(content = Vec<u8>, content_type = "application/pdf", description = "The PDF, at most 25 MiB"),
+    request_body(content = PdfBytes, content_type = "application/pdf", description = "The PDF, at most 25 MiB"),
     responses((status = 200, body = PacketDocument), (status = 400, body = ErrorResponse), (status = 404, body = ErrorResponse), (status = 413, body = ErrorResponse), (status = 415, body = ErrorResponse)))]
 #[tracing::instrument(skip_all, err(Debug))]
 pub(super) async fn import_document<Authorization: MacroAuthorizationService>(
@@ -415,7 +426,7 @@ pub(super) async fn import_document<Authorization: MacroAuthorizationService>(
 
 #[utoipa::path(get, tag = "contracts", operation_id = "get_contract_document", path = "/contracts/documents/{document}",
     params(("document" = Uuid, Path, description = "One of the sender's stored documents")),
-    responses((status = 200, body = Vec<u8>, content_type = "application/pdf"), (status = 404, body = ErrorResponse)))]
+    responses((status = 200, body = PdfBytes, content_type = "application/pdf"), (status = 404, body = ErrorResponse)))]
 #[tracing::instrument(skip_all, err(Debug))]
 pub(super) async fn read_document<Authorization: MacroAuthorizationService>(
     State(state): RouterState<Authorization>,

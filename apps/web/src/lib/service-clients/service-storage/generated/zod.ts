@@ -8085,7 +8085,10 @@ export const createContractPacketBody = zod
             id: zod.uuid().describe('A recipient within one packet.'),
             isSender: zod
               .boolean()
-              .describe('The sender signing their own packet.'),
+              .optional()
+              .describe(
+                "Ignored. The server marks the recipient whose address is the sender's\nown; a caller cannot choose who that is."
+              ),
             name: zod.string().describe('Their name.'),
             role: zod
               .enum(['signer', 'copy'])

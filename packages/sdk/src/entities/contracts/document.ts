@@ -64,8 +64,7 @@ export class ContractDocument {
    * @mcp-exclude Returns raw bytes only; MCP calls carry JSON only.
    */
   async bytes(): Promise<Uint8Array<ArrayBuffer>> {
-    // The spec types this response as a JSON array of byte values; the route
-    // answers with the raw `application/pdf` body, which arrives as a Blob.
+    // The route answers with the raw `application/pdf` body.
     const body: unknown = unwrap(
       await this.client.storage.getContractDocument({
         path: { document: this.id },

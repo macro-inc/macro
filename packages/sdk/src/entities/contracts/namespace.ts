@@ -4,7 +4,6 @@ import type {
   ContractDocumentSource,
   ContractRecipientRole,
   ContractSigningOrder,
-  ImportContractDocumentData,
 } from '../../../generated/storage/types.gen';
 import {
   type IterationOptions,
@@ -74,17 +73,6 @@ export interface PacketChanges {
   packets: Packet[];
   /** The mark to pass as `since` next time (RFC 3339). */
   asOf: string;
-}
-
-// The spec types this request body as a JSON array of byte values, but the
-// route reads the raw `application/pdf` bytes: sent with `bodySerializer:
-// null`, as the generated `uploadFile` sends its octet-stream body.
-function pdfBody(
-  bytes: Uint8Array<ArrayBuffer>,
-): ImportContractDocumentData['body'] {
-  const body: unknown = new Blob([bytes]);
-
-  return body as ImportContractDocumentData['body'];
 }
 
 /**
@@ -317,7 +305,9 @@ export class ContractsNamespace {
         // The name travels percent-encoded in a header, which can hold any
         // UTF-8 name and keeps it out of the URL.
         headers: { 'x-macro-document-name': encodeURIComponent(opts.name) },
-        body: pdfBody(opts.bytes),
+        // The route reads the raw `application/pdf` bytes, so the body goes
+        // out as it is, not as JSON.
+        body: new Blob([opts.bytes]),
         bodySerializer: null,
       }),
     );

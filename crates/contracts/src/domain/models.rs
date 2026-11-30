@@ -730,7 +730,9 @@ pub struct DraftRecipient {
     pub email: String,
     /// What they do with the packet.
     pub role: RecipientRole,
-    /// The sender signing their own packet.
+    /// Ignored. The server marks the recipient whose address is the sender's
+    /// own; a caller cannot choose who that is.
+    #[serde(default)]
     pub is_sender: bool,
 }
 

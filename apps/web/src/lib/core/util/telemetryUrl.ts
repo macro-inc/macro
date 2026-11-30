@@ -1,3 +1,6 @@
+/** What stands in for a Contracts signing link's secret once it is redacted. */
+export const SIGNING_TOKEN_PLACEHOLDER = ':signingToken';
+
 /**
  * Meeting URLs, team invite links, and Contracts signing links contain bearer
  * capabilities; retain the route, never the token. Invite links are also
@@ -22,7 +25,10 @@ export function redactPrivatePageTokens(value: string): string {
       /((?:\/|%2F)team-invite(?:\?|%3F)(?:[^#\s"']*?(?:&|%26))?link(?:=|%3D))[^&%#\s"']+/gi,
       '$1:inviteToken'
     )
-    .replace(/(\/(?:app\/)?sign(?:\/|#))[^/?#\s"']+/g, '$1:signingToken');
+    .replace(
+      /(\/(?:app\/)?sign(?:\/#|\/|#))[^/?#\s"']+/g,
+      `$1${SIGNING_TOKEN_PLACEHOLDER}`
+    );
 }
 
 /**

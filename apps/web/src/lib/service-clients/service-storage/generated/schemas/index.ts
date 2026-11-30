@@ -716,6 +716,7 @@ export * from './contractPacketSentAt';
 export * from './contractPacketStatusOverride';
 export * from './contractPacketVoidedAt';
 export * from './contractPacketVoidReason';
+export * from './contractPdfBytes';
 export * from './contractRecipient';
 export * from './contractRecipientAccess';
 export * from './contractRecipientAccessProperty';

@@ -8389,12 +8389,7 @@
           "content": {
             "application/pdf": {
               "schema": {
-                "type": "array",
-                "items": {
-                  "type": "integer",
-                  "format": "int32",
-                  "minimum": 0
-                }
+                "$ref": "#/components/schemas/ContractPdfBytes"
               }
             }
           },
@@ -8476,12 +8471,7 @@
             "content": {
               "application/pdf": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "type": "integer",
-                    "format": "int32",
-                    "minimum": 0
-                  }
+                  "$ref": "#/components/schemas/ContractPdfBytes"
                 }
               }
             }
@@ -9428,12 +9418,7 @@
             "content": {
               "application/pdf": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "type": "integer",
-                    "format": "int32",
-                    "minimum": 0
-                  }
+                  "$ref": "#/components/schemas/ContractPdfBytes"
                 }
               }
             }
@@ -41378,7 +41363,7 @@
       "ContractDraftRecipient": {
         "type": "object",
         "description": "Someone to send a new packet to.",
-        "required": ["id", "name", "email", "role", "isSender"],
+        "required": ["id", "name", "email", "role"],
         "properties": {
           "email": {
             "type": "string",
@@ -41390,7 +41375,7 @@
           },
           "isSender": {
             "type": "boolean",
-            "description": "The sender signing their own packet."
+            "description": "Ignored. The server marks the recipient whose address is the sender's\nown; a caller cannot choose who that is."
           },
           "name": {
             "type": "string",
@@ -41971,6 +41956,11 @@
             "description": "The packets."
           }
         }
+      },
+      "ContractPdfBytes": {
+        "type": "string",
+        "format": "binary",
+        "description": "A PDF's bytes, as the API document describes them."
       },
       "ContractRecipient": {
         "type": "object",

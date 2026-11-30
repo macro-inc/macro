@@ -217,6 +217,7 @@ async fn no_store(mut response: Response) -> Response {
         packets::ReplaceBody,
         packets::SigningLink,
         packets::AuditCheck,
+        packets::PdfBytes,
     )),
     tags((name = "contracts", description = "Signing packets and their signing links"))
 )]

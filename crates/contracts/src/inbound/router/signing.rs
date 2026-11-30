@@ -18,7 +18,7 @@ use uuid::Uuid;
 
 use super::SIGNING_LINK_HEADER;
 use super::error::{ApiError, ErrorResponse};
-use super::packets::{PDF_CONTENT_TYPE, ReasonBody};
+use super::packets::{PDF_CONTENT_TYPE, PdfBytes, ReasonBody};
 use crate::domain::models::{ClientTrace, DocumentId, SigningInput};
 use crate::domain::ports::ContractsError;
 use crate::domain::service::ContractsService;
@@ -127,7 +127,7 @@ pub(super) async fn session(
 
 #[utoipa::path(get, tag = "contracts", operation_id = "get_contract_signing_document", path = "/contracts/signing/documents/{document}",
     params(("document" = Uuid, Path, description = "One of the packet's documents"), ("x-macro-signing-link" = String, Header, description = "The signing link's secret")),
-    responses((status = 200, body = Vec<u8>, content_type = "application/pdf"), (status = 404, body = ErrorResponse), (status = 429)))]
+    responses((status = 200, body = PdfBytes, content_type = "application/pdf"), (status = 404, body = ErrorResponse), (status = 429)))]
 #[tracing::instrument(skip_all, err(Debug))]
 pub(super) async fn read_document(
     State(service): Service,

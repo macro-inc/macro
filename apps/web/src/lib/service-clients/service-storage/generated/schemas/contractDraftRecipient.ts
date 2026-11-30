@@ -15,8 +15,9 @@ export interface ContractDraftRecipient {
   email: string;
   /** The id fields will refer to them by. */
   id: ContractRecipientId;
-  /** The sender signing their own packet. */
-  isSender: boolean;
+  /** Ignored. The server marks the recipient whose address is the sender's
+own; a caller cannot choose who that is. */
+  isSender?: boolean;
   /** Their name. */
   name: string;
   /** What they do with the packet. */

@@ -107,6 +107,13 @@ describe('meeting URL telemetry', () => {
     expect(redactPrivatePageTokens(`/app/sign#${token}`)).toBe(
       '/app/sign#:signingToken'
     );
+    // A trailing slash, and the desktop app's hash router, still redact.
+    expect(redactPrivatePageTokens(`/app/sign/#${token}`)).toBe(
+      '/app/sign/#:signingToken'
+    );
+    expect(redactPrivatePageTokens(`/#/sign#${token}`)).toBe(
+      '/#/sign#:signingToken'
+    );
     expect(
       redactLinkTokens(`https://macro.com/app/sign/${token}?from=mail`)
     ).toBe('https://macro.com/app/sign/:signingToken?from=mail');
