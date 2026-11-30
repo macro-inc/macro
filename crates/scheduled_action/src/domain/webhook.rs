@@ -487,8 +487,8 @@ impl<R: ScheduledActionRepo, S: WebhookStore, L: WebhookLimits, O: WebhookRollou
         let user = receipt
             .get_authenticated_user()
             .map_err(|_| WebhookManagementError::NotOwnerInPerson)?;
-        // Off for the signed-in person, the routes answer as for a routine
-        // they can't see, whoever asks for them.
+        // Off for the signed-in person, the routes answer 404, as they do for
+        // a routine someone else owns, whoever asks for them.
         match self.rollout.enabled_for(user).await {
             Ok(true) => {}
             Ok(false) => return Err(WebhookManagementError::NotFound),
@@ -715,7 +715,10 @@ impl<R: ScheduledActionRepo, S: WebhookStore, L: WebhookLimits, O: WebhookRollou
             .map_err(WebhookManagementError::Internal)
     }
 
-    #[tracing::instrument(name = "routine.webhook.receive", skip_all, fields(
+    // Refusals are what the open internet mostly sends (unknown hooks,
+    // limits), so they are recorded at INFO; an unavailable store or flag
+    // also logs its report at ERROR below.
+    #[tracing::instrument(name = "routine.webhook.receive", skip_all, err(level = tracing::Level::INFO), fields(
         body_bytes = request.body.len(),
         hook_id = tracing::field::Empty,
         action_id = tracing::field::Empty,

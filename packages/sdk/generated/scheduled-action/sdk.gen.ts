@@ -66,6 +66,7 @@ export class Sdk extends HeyApiClient {
      */
     public deliverRoutineWebhook<ThrowOnError extends boolean = false>(options: Options<DeliverRoutineWebhookData, ThrowOnError>): RequestResult<DeliverRoutineWebhookResponses, DeliverRoutineWebhookErrors, ThrowOnError> {
         return (options.client ?? this.client).post<DeliverRoutineWebhookResponses, DeliverRoutineWebhookErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
             url: '/hooks/{hook_id}',
             ...options,
             headers: {

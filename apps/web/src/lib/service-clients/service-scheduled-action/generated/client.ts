@@ -2237,6 +2237,11 @@ export type getScheduledActionWebhookResponse404 = {
   status: 404;
 };
 
+export type getScheduledActionWebhookResponse503 = {
+  data: void;
+  status: 503;
+};
+
 export type getScheduledActionWebhookResponseSuccess =
   getScheduledActionWebhookResponse200 & {
     headers: Headers;
@@ -2245,6 +2250,7 @@ export type getScheduledActionWebhookResponseError = (
   | getScheduledActionWebhookResponse401
   | getScheduledActionWebhookResponse403
   | getScheduledActionWebhookResponse404
+  | getScheduledActionWebhookResponse503
 ) & {
   headers: Headers;
 };
@@ -2306,6 +2312,11 @@ export type mintScheduledActionWebhookResponse409 = {
   status: 409;
 };
 
+export type mintScheduledActionWebhookResponse503 = {
+  data: void;
+  status: 503;
+};
+
 export type mintScheduledActionWebhookResponseSuccess =
   mintScheduledActionWebhookResponse201 & {
     headers: Headers;
@@ -2315,6 +2326,7 @@ export type mintScheduledActionWebhookResponseError = (
   | mintScheduledActionWebhookResponse403
   | mintScheduledActionWebhookResponse404
   | mintScheduledActionWebhookResponse409
+  | mintScheduledActionWebhookResponse503
 ) & {
   headers: Headers;
 };
@@ -2371,6 +2383,11 @@ export type removeScheduledActionWebhookResponse404 = {
   status: 404;
 };
 
+export type removeScheduledActionWebhookResponse503 = {
+  data: void;
+  status: 503;
+};
+
 export type removeScheduledActionWebhookResponseSuccess =
   removeScheduledActionWebhookResponse204 & {
     headers: Headers;
@@ -2379,6 +2396,7 @@ export type removeScheduledActionWebhookResponseError = (
   | removeScheduledActionWebhookResponse401
   | removeScheduledActionWebhookResponse403
   | removeScheduledActionWebhookResponse404
+  | removeScheduledActionWebhookResponse503
 ) & {
   headers: Headers;
 };

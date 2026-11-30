@@ -106,7 +106,12 @@
           "503": {
             "description": "Webhooks can't be checked right now; retry later"
           }
-        }
+        },
+        "security": [
+          {
+            "webhookSecret": []
+          }
+        ]
       }
     },
     "/scheduled-actions": {
@@ -2154,6 +2159,9 @@
           },
           "404": {
             "description": ""
+          },
+          "503": {
+            "description": "Whether webhooks are on can't be read right now; retry later"
           }
         }
       },
@@ -2194,6 +2202,9 @@
           },
           "409": {
             "description": "The routine has no webhook trigger"
+          },
+          "503": {
+            "description": "Whether webhooks are on can't be read right now; retry later"
           }
         }
       },
@@ -2224,6 +2235,9 @@
           },
           "404": {
             "description": ""
+          },
+          "503": {
+            "description": "Whether webhooks are on can't be read right now; retry later"
           }
         }
       }
@@ -5218,7 +5232,7 @@
       },
       "MintedWebhookResponse": {
         "type": "object",
-        "description": "A new webhook URL and its secret. The secret is shown this once: Macro\nkeeps only its hash.",
+        "description": "A new webhook URL and its secret. The secret is shown this once: Macro\nkeeps only its hash. It stays in its redacting, wiped type until the body\nis written.",
         "required": ["hookId", "url", "secret", "createdAt"],
         "properties": {
           "createdAt": {
@@ -7572,6 +7586,12 @@
             ]
           }
         }
+      }
+    },
+    "securitySchemes": {
+      "webhookSecret": {
+        "type": "http",
+        "scheme": "bearer"
       }
     }
   },

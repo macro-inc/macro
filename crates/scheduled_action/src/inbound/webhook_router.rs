@@ -31,7 +31,7 @@ use utoipa::ToSchema;
 
 use crate::domain::webhook::{
     Delivered, DeliveryError, DeliveryRequest, MAX_BODY_BYTES, ManagingCaller,
-    RoutineWebhookService, WebhookInfo, WebhookManagementError,
+    RoutineWebhookService, WebhookInfo, WebhookManagementError, WebhookSecret,
 };
 
 #[cfg(test)]
@@ -144,7 +144,8 @@ pub struct WebhookStatusResponse {
 }
 
 /// A new webhook URL and its secret. The secret is shown this once: Macro
-/// keeps only its hash.
+/// keeps only its hash. It stays in its redacting, wiped type until the body
+/// is written.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct MintedWebhookResponse {
@@ -152,8 +153,14 @@ pub struct MintedWebhookResponse {
     pub hook_id: Uuid,
     /// POST here with `Authorization: Bearer <secret>` to start a run.
     pub url: String,
-    pub secret: String,
+    #[schema(value_type = String)]
+    #[serde(serialize_with = "expose_secret")]
+    pub secret: WebhookSecret,
     pub created_at: DateTime<Utc>,
+}
+
+fn expose_secret<S: serde::Serializer>(secret: &WebhookSecret, out: S) -> Result<S::Ok, S::Error> {
+    out.serialize_str(secret.expose())
 }
 
 /// An accepted delivery: the run it started, or none when the body failed
@@ -174,6 +181,7 @@ pub struct WebhookDeliveryResponse {
     responses(
         (status = 200, body = WebhookStatusResponse),
         (status = 401), (status = 403), (status = 404),
+        (status = 503, description = "Whether webhooks are on can't be read right now; retry later"),
     ),
 )]
 pub async fn get_webhook<W, Svc, Auth>(
@@ -207,6 +215,7 @@ where
         (status = 201, body = MintedWebhookResponse),
         (status = 401), (status = 403), (status = 404),
         (status = 409, description = "The routine has no webhook trigger"),
+        (status = 503, description = "Whether webhooks are on can't be read right now; retry later"),
     ),
 )]
 pub async fn mint_webhook<W, Svc, Auth>(
@@ -229,7 +238,7 @@ where
     let body = MintedWebhookResponse {
         hook_id: minted.hook_id.as_uuid(),
         url: format!("{}/hooks/{}", state.public_base, minted.hook_id),
-        secret: minted.secret.expose().to_owned(),
+        secret: minted.secret,
         created_at: minted.created_at,
     };
     Ok((
@@ -247,7 +256,10 @@ where
     operation_id = "remove_scheduled_action_webhook",
     description = "Revoke the routine's webhook URL. The trigger stays until the routine is saved without it.",
     params(("id" = String, Path, description = "ID of the routine")),
-    responses((status = 204), (status = 401), (status = 403), (status = 404)),
+    responses(
+        (status = 204), (status = 401), (status = 403), (status = 404),
+        (status = 503, description = "Whether webhooks are on can't be read right now; retry later"),
+    ),
 )]
 pub async fn remove_webhook<W, Svc, Auth>(
     State(state): State<WebhookRouterState<W, Svc, Auth>>,
@@ -297,6 +309,7 @@ impl IntoResponse for WebhookManagementError {
     path = "/hooks/{hook_id}",
     tag = "routine webhooks",
     operation_id = "deliver_routine_webhook",
+    security(("webhookSecret" = [])),
     description = "Start a run of the routine this webhook URL belongs to, with the body (UTF-8 text, at most 64 KiB; a JSON body is checked against the trigger's payload tests) as its trigger data. Send the webhook's secret as `Authorization: Bearer <secret>`. Answers 202 at once with the run's id, or 200 without one when the body fails the payload tests. A repeated Idempotency-Key within a day answers with the first run. An unknown, rotated or removed URL, a missing or wrong secret, or a routine whose owner has webhooks off is 404.",
     params(
         ("hook_id" = String, Path, description = "The webhook's public id"),
@@ -327,11 +340,19 @@ pub async fn deliver_routine_webhook<W: RoutineWebhookService>(
     let secret = headers
         .get(AUTHORIZATION)
         .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.strip_prefix("Bearer "))
+        .and_then(bearer_token)
         .unwrap_or_default()
-        .trim()
         .to_owned();
     deliver(&*service, &hook_id, &secret, address, &headers, &body).await
+}
+
+/// The token of an `Authorization: Bearer` value. HTTP authentication
+/// schemes are case-insensitive (RFC 9110, section 11.1), so `bearer` is too.
+fn bearer_token(value: &str) -> Option<&str> {
+    let (scheme, token) = value.split_once(' ')?;
+    scheme
+        .eq_ignore_ascii_case("bearer")
+        .then_some(token.trim())
 }
 
 async fn not_found() -> Response {

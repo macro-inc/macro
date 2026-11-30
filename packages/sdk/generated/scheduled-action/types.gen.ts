@@ -982,7 +982,8 @@ export type LeftName = {
 
 /**
  * A new webhook URL and its secret. The secret is shown this once: Macro
- * keeps only its hash.
+ * keeps only its hash. It stays in its redacting, wiped type until the body
+ * is written.
  */
 export type MintedWebhookResponse = {
     createdAt: string;
@@ -3390,6 +3391,10 @@ export type RemoveScheduledActionWebhookErrors = {
     401: unknown;
     403: unknown;
     404: unknown;
+    /**
+     * Whether webhooks are on can't be read right now; retry later
+     */
+    503: unknown;
 };
 
 export type RemoveScheduledActionWebhookResponses = {
@@ -3414,6 +3419,10 @@ export type GetScheduledActionWebhookErrors = {
     401: unknown;
     403: unknown;
     404: unknown;
+    /**
+     * Whether webhooks are on can't be read right now; retry later
+     */
+    503: unknown;
 };
 
 export type GetScheduledActionWebhookResponses = {
@@ -3442,6 +3451,10 @@ export type MintScheduledActionWebhookErrors = {
      * The routine has no webhook trigger
      */
     409: unknown;
+    /**
+     * Whether webhooks are on can't be read right now; retry later
+     */
+    503: unknown;
 };
 
 export type MintScheduledActionWebhookResponses = {

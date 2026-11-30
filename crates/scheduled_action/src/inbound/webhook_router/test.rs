@@ -196,6 +196,23 @@ async fn a_repeated_delivery_answers_with_its_first_run() {
 }
 
 #[tokio::test]
+async fn the_bearer_scheme_is_read_in_any_case() {
+    for scheme in ["bearer", "BEARER", "bEaReR"] {
+        let fake = Fake::answering(Ok(Delivered::Unmatched));
+        let (status, _, _) = send(
+            app(Arc::clone(&fake)),
+            post(&format!("/scheduled-action/hooks/{HOOK}"))
+                .header(AUTHORIZATION, format!("{scheme} {SECRET}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{scheme}");
+        assert_eq!(fake.received()[0].secret, SECRET, "{scheme}");
+    }
+}
+
+#[tokio::test]
 async fn a_bearer_post_without_a_token_is_checked_with_an_empty_secret() {
     let fake = Fake::answering(Err(DeliveryError::NotFound));
     let (status, _, body) = send(

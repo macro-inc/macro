@@ -8,7 +8,8 @@
 
 /**
  * A new webhook URL and its secret. The secret is shown this once: Macro
-keeps only its hash.
+keeps only its hash. It stays in its redacting, wiped type until the body
+is written.
  */
 export interface MintedWebhookResponse {
   createdAt: string;

@@ -1,4 +1,5 @@
-use utoipa::OpenApi;
+use utoipa::openapi::security::{Http, HttpAuthScheme, SecurityScheme};
+use utoipa::{Modify, OpenApi};
 
 #[expect(
     unused_imports,
@@ -50,8 +51,25 @@ use ai_billing::{PlanTier, inbound::admission::AiAdmissionErrorBody};
 use model::response::EmptyResponse;
 use model_entity::{AppearanceColor, AppearanceIcon, EntityAppearance};
 
+/// The scheme `deliver_routine_webhook` names: the webhook's secret, sent as
+/// a bearer token. It is no Macro credential.
+struct WebhookSecretScheme;
+
+impl Modify for WebhookSecretScheme {
+    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
+        openapi
+            .components
+            .get_or_insert_with(Default::default)
+            .add_security_scheme(
+                "webhookSecret",
+                SecurityScheme::Http(Http::new(HttpAuthScheme::Bearer)),
+            );
+    }
+}
+
 #[derive(OpenApi)]
 #[openapi(
+    modifiers(&WebhookSecretScheme),
     info(
         title = "scheduled_action",
         description = "API for managing scheduled actions",
