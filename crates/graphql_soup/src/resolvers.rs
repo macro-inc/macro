@@ -285,6 +285,14 @@ where
 #[derive(Clone)]
 pub struct PrimaryChannelSoup<S>(pub S);
 
+/// The Soup service a sync stream page runs against: the same service as the
+/// ordinary one, on replica connections of the stream's own, which stop a
+/// statement that outlives the page. The request data of stream pages only
+/// carries it, typed like [`PrimaryChannelSoup`]; without it a page runs on
+/// the schema's service.
+#[derive(Clone)]
+pub struct SyncStreamSoup<S>(pub S);
+
 /// The error for a `channelReads: PRIMARY` page on a schema without
 /// [`PrimaryChannelSoup`].
 pub const PRIMARY_CHANNEL_SOUP_MISSING: &str = "channelReads PRIMARY is not served here";
@@ -296,7 +304,8 @@ pub const PRIMARY_CHANNEL_READS_REFUSED: &str =
 
 /// Resolve a page of Soup items for the authenticated user: runs the lazy
 /// axum extractors against the request context, converts the GraphQL input
-/// into a Soup request, and executes it against the Soup service, or against
+/// into a Soup request, and executes it against the Soup service (a sync
+/// stream page's [`SyncStreamSoup`] when the request carries one), or against
 /// [`PrimaryChannelSoup`] when the input asks for its channels from the
 /// primary and the page is a channel directory page.
 ///
@@ -369,6 +378,9 @@ where
             SoupChannelReads::Primary => "primary",
         },
     );
+    let service: &S = ctx
+        .data_opt::<SyncStreamSoup<S>>()
+        .map_or(service, |stream| &stream.0);
     let service: &S = match channel_reads {
         SoupChannelReads::Replica => service,
         SoupChannelReads::Primary => {

@@ -47,7 +47,7 @@ pub use objects::{
 };
 pub use resolvers::{
     PRIMARY_CHANNEL_READS_REFUSED, PRIMARY_CHANNEL_SOUP_MISSING, PrimaryChannelSoup,
-    SoupEmailThreadMutationOutput, load_soup_agent_session, resolve_grouped_soup, resolve_soup,
-    resolve_soup_agent_session, resolve_soup_email_thread, resolve_soup_email_threads,
-    resolve_soup_entity, resolve_soup_updates,
+    SoupEmailThreadMutationOutput, SyncStreamSoup, load_soup_agent_session, resolve_grouped_soup,
+    resolve_soup, resolve_soup_agent_session, resolve_soup_email_thread,
+    resolve_soup_email_threads, resolve_soup_entity, resolve_soup_updates,
 };

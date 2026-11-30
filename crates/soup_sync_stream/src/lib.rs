@@ -29,5 +29,5 @@ pub use calendar::MaterializedRange;
 pub use catalog::{LANE_QUERIES, LaneQuery};
 pub use lane::{LaneError, LaneId, LaneRoom, PageBudget};
 pub use request::{PROTOCOL_VERSIONS, RequestError, SyncPlan};
-pub use runner::{PageCharge, PageExecutor, ndjson_stream};
+pub use runner::{PAGE_TIMEOUT, PageCharge, PageExecutor, ndjson_stream};
 pub use turns::{PageTurn, PageTurns, StreamTurns, TurnUsage};

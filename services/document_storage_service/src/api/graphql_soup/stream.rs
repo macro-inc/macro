@@ -7,7 +7,9 @@
 //! [`MAX_STREAMS_PER_TASK`] open streams that take turns on [`PAGE_SLOTS`]
 //! pages at once, keeps each user to a budget across streams and tasks
 //! ([`budget`]), and runs every page through the Soup schema with the same
-//! request context as `POST /soup/graphql`.
+//! request context as `POST /soup/graphql`, its Soup lists on the stream's
+//! own replica pool (`ApiContext::graphql_sync_stream_soup`), whose sessions
+//! stop a statement at the page timeout.
 
 mod budget;
 mod metrics;
@@ -265,6 +267,7 @@ impl PageExecutor for SchemaPageExecutor {
                 request
                     .data(self.mail_profile)
                     .data(self.lane_lists.clone())
+                    .data(self.state.graphql_sync_stream_soup.clone())
                     .data(GraphqlRequestParts::new(self.request_parts.clone())),
             )
         })

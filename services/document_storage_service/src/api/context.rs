@@ -1097,6 +1097,11 @@ pub(crate) struct ApiContext {
     pub graphql_primary_channel_soup: graphql_soup::PrimaryChannelSoup<
         <DssGraphqlSoupSchema as complete_graph::SoupSchemaService>::Service,
     >,
+    /// The Soup lists on the sync stream's own replica connections, for
+    /// stream pages only.
+    pub graphql_sync_stream_soup: graphql_soup::SyncStreamSoup<
+        <DssGraphqlSoupSchema as complete_graph::SoupSchemaService>::Service,
+    >,
     pub graphql_soup_item_loader: graphql_soup::SoupItemDataLoader,
     pub databases_state: DssDatabasesState,
     pub sql_state: DssSqlState,

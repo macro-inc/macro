@@ -52,7 +52,12 @@ threads, pins, recents, notifications, folders, activity.
   A stream page's `graphql.execute` resource is
   `graphql.sync_stream.<operationName>`, apart from the app's operations.
   Open streams take turns on `PAGE_SLOTS` pages at once, so the number of
-  streams does not change what they ask of the database. Lanes, planning,
+  streams does not change what they ask of the database. Stream pages' Soup
+  lists read the replica through their own pool (`sync_stream`,
+  `db_pools::sync_stream_limits`, `graphql_soup::SyncStreamSoup` in the
+  page's request data), whose sessions stop a statement at `PAGE_TIMEOUT`: a
+  page that timed out or lost its client frees its slot, and its statement
+  would otherwise run on. Lanes, planning,
   lane loop, turns and wire format: `crates/soup_sync_stream`.
 - `src/server.rs`: composition root, including access-request routes and the
   tracked delivery dispatcher; `src/outbound/access_requests.rs` composes the
@@ -199,7 +204,9 @@ threads, pins, recents, notifications, folders, activity.
   apart from the primary. Dev's readonly pool keeps 2–20 connections: three
   tasks allow 60 replica sessions, or 120 while a rolling deployment overlaps
   all three. Production's keeps 10–50, so 7 tasks allow 350 and a deployment
-  700. Both pools wait 30 s for a connection.
+  700. The sync stream pool opens up to 8 (dev) or 16 (production) more per
+  task on the readonly pool's database, as pages need them (its usage probe
+  keeps one open). Every pool waits 30 s for a connection.
 - A read is never retried on the primary. The only fallback is at startup: a
   task that cannot reach the replica reads the primary for its lifetime and
   reports no `readonly` pool metrics.
@@ -209,8 +216,9 @@ threads, pins, recents, notifications, folders, activity.
   `db.client.connection.max`, `db.client.connection.used` (a histogram of the
   in-use count sampled every second, for peaks the once-a-minute gauges miss)
   and `db.client.connection.wait_time`, tagged
-  `db.client.connection.pool.name` (`primary`/`readonly`). The wait is a
-  once-a-second probe, not a per-query timing: sqlx acquires inside each query.
+  `db.client.connection.pool.name` (`primary`/`readonly`/`sync_stream`). The
+  wait is a once-a-second probe, not a per-query timing: sqlx acquires inside
+  each query.
   It reports zero while a connection is idle. When none is, it waits like a
   query: in the queue at the limit, or for a new connection below it. It does
   not time the health check sqlx runs on an idle connection, so sqlx's

@@ -163,8 +163,17 @@ Pages run like this:
   time, so a small sync, and the first pages of any sync, finish ahead of a
   long one. A stream that waits for its turn sends `waiting` every 10 seconds.
 - Each page runs through the same schema and request context as
-  `POST /soup/graphql` (auth, mail cache profile, replica reads), with three
+  `POST /soup/graphql` (auth, mail cache profile, replica reads), with four
   stream-only differences:
+  - Its Soup lists read the replica through the task's own sync stream pool
+    (`graphql_soup::SyncStreamSoup`; at most 16 sessions per task in
+    production, 8 in dev), whose sessions stop a statement at the 45 s page
+    timeout. A page that timed out or lost its client gives back its slot,
+    but sqlx does not cancel its statement; Postgres stops it, and the pool
+    bounds what a task's streams run on the replica however many slots were
+    given back. The page's other reads (permissions, properties, email
+    content, calendar) and a `channelReads: PRIMARY` page's lists use the
+    service's shared pools.
   - A timestamp-sorted Soup lane is fetched many pages per statement, and
     each page is the next slice of what was fetched, with the cursor a normal
     page would carry: a statement finds which of the user's items match once,

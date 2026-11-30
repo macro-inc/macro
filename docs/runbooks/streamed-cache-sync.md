@@ -62,7 +62,9 @@ Users spent their stream budget (`@sync.budget`: `starts` at 30 a minute,
 ## Lane failing
 
 One lane fails for many users (`@sync.lane`). `@sync.error:"page timed out"`
-means its statements exceed the 45 s page timeout; lane lists start small and
+means its statements exceed the 45 s page timeout (Postgres also stops a
+stream's Soup list statement at 45 s, so it does not run on after the page
+gave up); lane lists start small and
 grow only after fast statements, so this points at the query, not the chunk
 size. Look at that lane's `soup.lane_list.fetch` spans (`sync.chunk`,
 `sync.fetched`) and the `graphql.execute` of its pages. A lane failing on
@@ -82,7 +84,8 @@ Pages wait long for one of a task's 8 page slots (`sync.wait_ms`). Tasks have
 more streaming users than their slots serve, or pages got slow. Check
 `soup_sync.turns.waiting` and page duration together: long pages and long
 waits is database pressure; short pages and long waits is too many streams
-per task.
+per task. Pages waiting for a database connection show in the `sync_stream`
+pool's `db.client.connection.wait_time` and `db.client.connection.used`.
 
 ## Streams ending at their deadline
 

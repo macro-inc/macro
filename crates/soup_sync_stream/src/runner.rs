@@ -19,8 +19,10 @@ use tokio::time::Instant;
 use tracing::{Instrument as _, Span, field::Empty};
 
 /// Longest one page may run. Under the load balancer's 60 s idle timeout, so
-/// a slow page fails its lane instead of the connection dropping.
-const PAGE_TIMEOUT: Duration = Duration::from_secs(45);
+/// a slow page fails its lane instead of the connection dropping. A page that
+/// times out is dropped, but a statement it started runs on unless the
+/// executor's database stops it; DSS stops stream statements at this.
+pub const PAGE_TIMEOUT: Duration = Duration::from_secs(45);
 /// Longest a stream runs before it ends with `deadline`. Bounds how long one
 /// stream holds a server slot; the client resumes its lanes in a later stream.
 const STREAM_DEADLINE: Duration = Duration::from_secs(5 * 60);
