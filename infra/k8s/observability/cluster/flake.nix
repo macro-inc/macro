@@ -66,6 +66,13 @@
           slo-table =
             pkgs.writeText "SLO.md"
               (import ../../../stacks/observability/nixos/grafana-provisioning/slo { inherit (pkgs) lib; }).table;
+          # Committed as grafana-provisioning/datadog-dashboards/MAPPING.md:
+          # Datadog's dashboards and the Grafana panels that replace them.
+          datadog-dashboards-mapping = pkgs.writeText "MAPPING.md" (
+            import ../../../stacks/observability/nixos/grafana-provisioning/datadog-dashboards/mapping.nix {
+              inherit (pkgs) lib;
+            }
+          );
           inherit (tools)
             render
             check
