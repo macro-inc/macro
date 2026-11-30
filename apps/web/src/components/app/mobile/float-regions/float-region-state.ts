@@ -6,6 +6,15 @@ export const FLOAT_REGIONS = ['accessory', 'call', 'timer', 'dock'] as const;
 
 export type FloatRegionName = (typeof FLOAT_REGIONS)[number];
 
+export type ScrollDockSource = {
+  scroller: Accessor<HTMLElement | undefined>;
+  isActive: Accessor<boolean>;
+  blocked: Accessor<boolean>;
+  programmatic: Accessor<boolean>;
+  suppressed: Accessor<boolean>;
+  resume: () => void;
+};
+
 type FloatRegionRegistration = {
   /** Unique identity; comparisons use this rather than object reference. */
   id: symbol;
@@ -51,6 +60,10 @@ function createFloatRegionsState() {
   >({});
   const [hostHeight, setHostHeight] = createSignal(0);
   const [scopes, setScopes] = createSignal<FloatRegionScopeRegistration[]>([]);
+  const [scrollDockSources, setScrollDockSources] = createSignal<
+    ScrollDockSource[]
+  >([]);
+  const [drawers, setDrawers] = createSignal<Accessor<boolean>[]>([]);
   let nextSeq = 0;
 
   function register(
@@ -93,6 +106,21 @@ function createFloatRegionsState() {
 
   return {
     register,
+    registerScrollDock: (source: ScrollDockSource) => {
+      setScrollDockSources((previous) => [...previous, source]);
+      return () =>
+        setScrollDockSources((previous) =>
+          previous.filter((entry) => entry !== source)
+        );
+    },
+    scrollDockSource: () =>
+      scrollDockSources().findLast((source) => source.isActive()),
+    registerDrawer: (open: Accessor<boolean>) => {
+      setDrawers((previous) => [...previous, open]);
+      return () =>
+        setDrawers((previous) => previous.filter((entry) => entry !== open));
+    },
+    drawerOpen: () => drawers().some((open) => open()),
     registerScope: (scope: FloatRegionScopeRegistration) => {
       setScopes((previous) => [...previous, scope]);
       return () =>
@@ -112,7 +140,7 @@ function createFloatRegionsState() {
     setMount: (region: FloatRegionName, el: HTMLElement) =>
       setMounts(region, el),
     mount: (region: FloatRegionName) => mounts[region],
-    /** Measured height of the visible bottom-chrome stack, in px.
+    /** Reserved layout height of the bottom-chrome stack, in px.
      *  Same value as the `--mobile-content-inset-bottom` CSS variable. */
     hostHeight,
     setHostHeight,

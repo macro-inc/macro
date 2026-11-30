@@ -84,10 +84,9 @@ export function createScrollHideReveal(activePane: () => ScrollPane) {
   ): ReturnType<typeof createScrollIntentTracker>['handlers'] => ({
     ...intents[pane].handlers,
     onKeyDown: (event) => {
-      if (isEditableInput(event.target)) return;
-      const handler = intents[pane].handlers.onKeyDown;
-      if (typeof handler === 'function') handler(event);
-      else handler[0](handler[1], event);
+      if (event.target instanceof Element && isEditableInput(event.target))
+        return;
+      intents[pane].handlers.onKeyDown(event);
     },
   });
   const onScroll = (pane: ScrollPane, top: number) => {

@@ -12,6 +12,7 @@ import {
 } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { createCloseOnNavigation } from './close-on-navigation';
+import { FloatRegions } from './float-regions/float-region-state';
 
 export type { Size as DrawerSnapPoint } from '@corvu/drawer';
 
@@ -483,6 +484,7 @@ export const MobileDrawer = Object.assign(
       disposed = true;
     });
     const open = () => props.open ?? uncontrolledOpen();
+    onCleanup(FloatRegions.registerDrawer(open));
     const closed = () => disposed || !open();
     // A drag past the break point moves Corvu to its closed snap point before
     // it asks to close. An owner that keeps the drawer open (to confirm a
