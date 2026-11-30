@@ -1,6 +1,7 @@
 import { toEmailSearchPeople } from '@app/features/email-view/queries/use-email-search-values';
 import type { SearchOperatorValues } from '@app/features/next-soup/core/search-operator-completions';
 import { useQuickAccess } from '@core/context/quickAccess';
+import { useContactRecipientSource } from '@queries/contacts/recipient-source';
 import { useMailAccountsQuery } from '@queries/email/mail-accounts';
 import { queryReadyGate } from '@queries/gate';
 import { type Accessor, createMemo } from 'solid-js';
@@ -10,10 +11,10 @@ import { createTagOptions } from './tag-filter-state';
 export type SearchOperatorPersonTyping = Accessor<string | undefined>;
 
 /**
- * What the Search field offers as operator values: people as @ mentions find
- * and rank them, read only while `person` gives the value being typed after
- * `assignee:`, `author:` or `from:`; the caller's tag names, inbox
- * addresses, and channels and DMs by the names they show.
+ * What the Search field offers as operator values: people as the composer's
+ * recipient picker finds and ranks them, read only while `person` gives the
+ * value being typed after `assignee:`, `author:` or `from:`; the caller's tag
+ * names, inbox addresses, and channels and DMs by the names they show.
  */
 export function createSearchOperatorValues(
   person: SearchOperatorPersonTyping
@@ -51,18 +52,15 @@ export function createSearchPeopleValues(
   }));
 }
 
-/**
- * People as @ mentions find and rank them: the people the caller works with,
- * teammates and those they message, before strangers whose name matches as
- * well, since a sender or an assignee is usually someone they work with.
- */
+/** People as the composer's recipient picker finds and ranks them. */
 function createSearchPeople(person: SearchOperatorPersonTyping) {
   const namesPerson = () => person() !== undefined;
-  const people = useQuickAccess().useList({
-    buckets: ['person'],
-    searchTerm: () => person() ?? '',
-    peopleMode: 'mention',
+  const recipients = useContactRecipientSource({
+    search: () => person() ?? '',
     enabled: namesPerson,
+    selfId: () => undefined,
+    senderDomain: () => undefined,
+    includeSelf: () => false,
   });
-  return () => (namesPerson() ? toEmailSearchPeople(people.items()) : []);
+  return () => (namesPerson() ? toEmailSearchPeople(recipients.items()) : []);
 }

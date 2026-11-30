@@ -1,48 +1,19 @@
 import { createRoot } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 
-type ListOptions = {
-  buckets: string[];
-  searchTerm: () => string;
-  peopleMode: string;
-  enabled: () => boolean;
-};
-
-const lists: ListOptions[] = [];
-
 vi.mock('@core/context/quickAccess', () => ({
   useQuickAccess: () => ({
-    useList: (...args: (string | ListOptions)[]) => {
-      const [first] = args;
-      if (typeof first === 'object') {
-        lists.push(first);
-        return {
-          items: () =>
-            first.enabled()
-              ? [
-                  {
-                    id: 'teammate',
-                    bucket: 'person',
-                    data: { email: 'Pat@Example.com', name: 'Pat Lee' },
-                  },
-                  {
-                    id: 'stranger',
-                    bucket: 'person',
-                    data: { email: 'pat@example.org', name: null },
-                  },
-                ]
-              : [],
-        };
-      }
-      return {
-        items: () =>
-          [
-            { bucket: 'channel', data: { name: 'Launch' } },
-            { bucket: 'dm', data: { name: 'Ana Lima' } },
-          ].filter((item) => args.includes(item.bucket)),
-      };
-    },
+    useList: (...buckets: string[]) => ({
+      items: () =>
+        [
+          { bucket: 'channel', data: { name: 'Launch' } },
+          { bucket: 'dm', data: { name: 'Ana Lima' } },
+        ].filter((item) => buckets.includes(item.bucket)),
+    }),
   }),
+}));
+vi.mock('@queries/contacts/recipient-source', () => ({
+  useContactRecipientSource: () => ({ items: () => [] }),
 }));
 vi.mock('@queries/email/mail-accounts', () => ({
   useMailAccountsQuery: () => ({}),
@@ -59,26 +30,6 @@ describe('createSearchOperatorValues', () => {
     createRoot((dispose) => {
       const values = createSearchOperatorValues(() => undefined);
       expect(values().channels).toEqual(['Launch', 'Ana Lima']);
-      dispose();
-    });
-  });
-
-  it('offers people as @ mentions rank them, only while one is typed', () => {
-    createRoot((dispose) => {
-      let typed: string | undefined;
-      const values = createSearchOperatorValues(() => typed);
-      expect(values().people).toEqual([]);
-
-      typed = 'pat';
-      const people = createSearchOperatorValues(() => typed);
-      expect(people().people).toEqual([
-        { id: 'teammate', email: 'pat@example.com', name: 'Pat Lee' },
-        { id: 'stranger', email: 'pat@example.org', name: undefined },
-      ]);
-      const list = lists.at(-1);
-      expect(list?.peopleMode).toBe('mention');
-      expect(list?.buckets).toEqual(['person']);
-      expect(list?.searchTerm()).toBe('pat');
       dispose();
     });
   });
