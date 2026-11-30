@@ -468,7 +468,7 @@ function RowEnd(props: {
     'opacity-0 transition-opacity group-focus-within/suggestion:opacity-100 not-touch:group-hover/suggestion:opacity-100 has-[[data-expanded]]:opacity-100';
 
   return (
-    <Item.Actions class="relative ml-2 justify-end gap-2">
+    <Item.Actions class="ml-2 justify-end gap-2" data-suggestion-end>
       <Show
         when={props.time}
         fallback={
@@ -484,21 +484,26 @@ function RowEnd(props: {
         }
       >
         {(time) => (
-          <>
+          // One cell holds both, so the row keeps room for the wider of the
+          // time and the controls and a cut title never runs into either.
+          <span class="grid items-center justify-items-end">
             <span
-              class={cn('flex items-center gap-2', reveal)}
+              class={cn(
+                'col-start-1 row-start-1 flex items-center gap-2',
+                reveal
+              )}
               data-suggestion-hover
             >
               <span class="flex items-center gap-0.5">{props.hover}</span>
               {props.children}
             </span>
             <span
-              class="pointer-events-none absolute right-0 text-xs leading-4 font-medium whitespace-nowrap text-ink-placeholder transition-opacity group-focus-within/suggestion:opacity-0 group-has-[[data-expanded]]/suggestion:opacity-0 not-touch:group-hover/suggestion:opacity-0"
+              class="pointer-events-none col-start-1 row-start-1 text-xs leading-4 font-medium whitespace-nowrap text-ink-placeholder transition-opacity group-focus-within/suggestion:opacity-0 group-has-[[data-expanded]]/suggestion:opacity-0 not-touch:group-hover/suggestion:opacity-0"
               data-suggestion-time
             >
               {time()}
             </span>
-          </>
+          </span>
         )}
       </Show>
     </Item.Actions>

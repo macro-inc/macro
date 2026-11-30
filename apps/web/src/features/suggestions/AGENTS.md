@@ -184,8 +184,10 @@ only, behind `enable-suggestions`.
   (Edit in chat, Open session, Review routine), then Mark done where taking it
   up finishes it (`doneWhenTakenUp`; never a reply, whose person's reply
   finishes it, or a run, which taking up starts) and Dismiss (Stop the run and
-  dismiss while it runs). The menu keeps its room while hidden, so nothing in
-  the row moves, and stays shown while it is open.
+  dismiss while it runs). The age and the menu share one cell, which keeps
+  room for the wider of them while either is hidden, so nothing in the row
+  moves and a cut title never runs under the age; the menu stays shown while
+  it is open.
 - The main action, by kind: Run, Open chat, Turn on or Retry for work Macro
   can do; Open or Open draft for a to-do; Stop while a run is under way
   (`feed.stop`; the run's `stopping` flag reads "Stopping…" until the

@@ -335,6 +335,19 @@ test('pointing at a to-do swaps its age for its menu, without moving anything, a
   await expect(page.getByRole('menuitem')).toHaveText(['Open', 'Dismiss']);
 });
 
+test('a row keeps room for its age, so a cut title never runs into it', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const reply = row(page, 'suggestion-reply');
+  // The row's end is sized to its controls; an age wider than them must
+  // widen it, not spill over the title's column.
+  const end = await reply.locator('[data-suggestion-end]').boundingBox();
+  const time = await reply.locator('[data-suggestion-time]').boundingBox();
+  if (!end || !time) throw new Error('the row has no end or no age');
+  expect(time.x).toBeGreaterThanOrEqual(end.x);
+});
+
 test('pressing a row opens its dialog: what it does, what it sends, what it is about, and its actions', async ({
   page,
 }, testInfo) => {
