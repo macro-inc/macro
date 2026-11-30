@@ -29,6 +29,7 @@ import { beginInteraction } from '@app/observability/flow';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { CALENDAR_BLOCK_ID } from '@block-calendar/types';
 import {
+  channelFallbackNameState,
   goToChannelLatest,
   goToChannelMessage,
 } from '@block-channel/utils/link';
@@ -354,6 +355,8 @@ interface OpenEntityOptions {
   channelNavigation?: 'latest' | 'notification';
   /** Default: inbox-row. Top-level includes mentions and reactions outside threads. */
   channelReadScope?: 'top-level' | 'inbox-row';
+  /** Names a channel until its directory record loads. */
+  channelFallbackName?: string;
 }
 
 /**
@@ -775,6 +778,16 @@ const openEntity = async (
   };
   if (splitHandle && referredFrom && isListViewID(referredFrom)) {
     splitContent = withListNavigationSource(splitContent, splitHandle);
+  }
+  const channelNameState =
+    content.type === 'channel'
+      ? channelFallbackNameState(options.channelFallbackName)
+      : undefined;
+  if (channelNameState) {
+    splitContent = {
+      ...splitContent,
+      state: { ...splitContent.state, ...channelNameState },
+    };
   }
 
   const hydrateNotificationsAndMarkSeen = (
