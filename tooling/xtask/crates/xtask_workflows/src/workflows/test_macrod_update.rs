@@ -17,8 +17,8 @@ use crate::workflows::{runners, steps, vars};
 mod test;
 
 const E2E: &str = "crates/coding_agent_worker/e2e";
-const V1: &str = "v2000.1.1.1";
-const V2: &str = "v2000.1.1.2";
+const V1: &str = "v2020.1.1.1";
+const V2: &str = "v2020.1.1.2";
 
 /// Files whose change makes `PR CI` call this workflow.
 pub const PATHS: &[RepoGlob<'static>] = &[

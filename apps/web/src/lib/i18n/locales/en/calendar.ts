@@ -30,6 +30,8 @@ export default {
   navigation: 'Calendar navigation',
   views: 'Calendar views',
   calendars: 'Calendars',
+  subscriptionCalendar: 'Subscription calendar',
+  syncFailed: 'Sync failed: {{error}}',
   connectAccount: 'Connect a calendar account',
   team: 'Team',
   options: 'Calendar options',
@@ -127,7 +129,6 @@ export default {
   agendaUntitled: '(Untitled)',
   agendaOutOfRange: 'This date is outside the available calendar range.',
   viewLabel: 'Calendar view',
-  periodLabel: 'Period',
   viewDay: 'Day',
   viewThreeDays: '3 days',
   viewWeek: 'Week',
@@ -225,7 +226,10 @@ export default {
   visibilityUnavailable: 'Visibility for one occurrence is unavailable',
   visibilityUnsupported: 'This action does not support visibility changes',
   conferenceLocked:
-    'Microsoft keeps the online meeting link on an existing event. To remove it, use “Replace event” after saving or discarding your edits without a meeting link.',
+    'Outlook keeps the online meeting link on an existing event. To remove it, use “Replace without meeting”: guests get a new invitation with your changes and respond again.',
+  conferenceRemovalPending:
+    'Outlook can’t remove Teams from an existing event. To drop it, replace the event: guests get a new invitation with your changes and respond again.',
+  undoConferenceRemoval: 'Undo',
   providerDeclinesWarning:
     'Macro checks for conflicts in the background while this calendar is connected. Replies already sent cannot be undone by changing this event.',
   declineReply: 'Auto-decline reply: “{{message}}”',

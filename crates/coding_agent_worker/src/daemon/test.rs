@@ -84,6 +84,7 @@ async fn stop_does_not_wait_for_in_flight_work() {
         runtime_connected: watch::channel(false).1,
         trigger_stream: watch::channel(TriggerStreamHealth::Connecting).1,
         _presence_watch: AbortOnDropHandle::new(tokio::spawn(async {})),
+        logs: OperationalLogs::default(),
     };
 
     tokio::time::timeout(Duration::from_secs(1), daemon.stop())
@@ -378,6 +379,7 @@ async fn a_stalled_bound_agent_refresh_keeps_the_event_stream() {
     let agents_changed = Notify::new();
     let mut position = StreamPosition::new(std::time::SystemTime::now());
     let (health, _) = watch::channel(TriggerStreamHealth::Connecting);
+    let logs = OperationalLogs::default();
     let serving = serve_once(
         &client,
         &NoWork,
@@ -385,6 +387,7 @@ async fn a_stalled_bound_agent_refresh_keeps_the_event_stream() {
         &agents_changed,
         &mut position,
         &health,
+        &logs,
     );
     tokio::pin!(serving);
 
@@ -446,6 +449,7 @@ async fn a_refused_credential_on_refresh_ends_the_event_stream() {
         &agents_changed,
         &mut position,
         &health,
+        &OperationalLogs::default(),
     )
     .await;
     let ServeOutcome::Ended { error, lasted } = outcome else {
@@ -462,6 +466,7 @@ impl crate::trigger::WorkExecutor for NoWork {
     async fn execute(
         &self,
         _work: crate::trigger::TriggerWork,
+        _details: &mut crate::telemetry::operational::TriggerDetails,
     ) -> Result<(), crate::dispatch::DispatchError> {
         Ok(())
     }
@@ -527,5 +532,63 @@ async fn serve_storage_with_second_refresh(
             }
             None => held.push(socket),
         }
+    }
+}
+
+#[tokio::test]
+async fn stream_reconnect_exports_classes_and_backoff_without_error_details() {
+    use wiremock::matchers::path;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let server = MockServer::start().await;
+    Mock::given(path("/harnesses/me"))
+        .respond_with(ResponseTemplate::new(401).set_body_string("synthetic-stream-body"))
+        .mount(&server)
+        .await;
+    let credentials = HarnessCredentials {
+        harness_id: harness_id::HarnessId::TEST_A,
+        token: "mhns_synthetic-stream-token".to_owned(),
+        pairing_id: None,
+    };
+    let api = crate::config::MacroApi {
+        storage_url: server.uri(),
+        ..Default::default()
+    };
+    let refused = EventStreamClient::new(&api, &credentials)
+        .service_reports_connected()
+        .await
+        .unwrap_err();
+    let errors = [
+        (
+            rootcause::report!(StreamStartTimeout)
+                .attach("synthetic-stream")
+                .into(),
+            "start_timeout",
+        ),
+        (
+            rootcause::report!(StreamStalled)
+                .attach("synthetic-stream")
+                .into(),
+            "stalled",
+        ),
+        (refused, "credentials_refused"),
+        (
+            rootcause::report!("synthetic-stream-disconnect"),
+            "disconnected",
+        ),
+    ];
+    let (logs, mut next) = OperationalLogs::capture();
+    for (index, (error, expected)) in errors.into_iter().enumerate() {
+        let attempt = u32::try_from(index + 1).unwrap();
+        logs.record(stream_reconnect(
+            &error,
+            attempt,
+            Duration::from_millis(123),
+        ));
+        let record = next().unwrap();
+        assert_eq!(record["reason"], expected);
+        assert_eq!(record["attempt"], attempt);
+        assert_eq!(record["backoff_ms"], 123);
+        assert!(!record.to_string().contains("synthetic-stream"));
     }
 }

@@ -34,6 +34,19 @@ describe('a view title', () => {
     expect(titledWidgets(view)).toBe(view);
   });
 
+  it('is not printed again above a chart of the same title', () => {
+    const chart = {
+      type: 'chart' as const,
+      kind: 'bar' as const,
+      title: 'Trial starts per day',
+      labels: ['2026-11-20'],
+      series: [{ name: 'Trials', values: [3] }],
+    };
+    expect(
+      titledWidgets({ title: 'Trial starts per day', widgets: [chart] })
+    ).toEqual({ widgets: [chart] });
+  });
+
   it('stays above prose, which has no header', () => {
     const view: View = {
       title: 'Summary',
