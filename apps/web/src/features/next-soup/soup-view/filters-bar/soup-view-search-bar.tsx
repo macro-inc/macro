@@ -27,9 +27,11 @@ import {
   $isRangeSelection,
   $isTextNode,
   $selectAll,
+  COMMAND_PRIORITY_CRITICAL,
   COMMAND_PRIORITY_HIGH,
   KEY_ARROW_DOWN_COMMAND,
   KEY_ARROW_UP_COMMAND,
+  KEY_ENTER_COMMAND,
 } from 'lexical';
 import {
   batch,
@@ -306,6 +308,22 @@ export function SearchbarInput(
       searchOperatorHighlights(
         () => props.bindings ?? [],
         () => props.scope
+      )
+    )
+    .use((lex) =>
+      lex.registerCommand(
+        KEY_ENTER_COMMAND,
+        (event) => {
+          // The editor turns Shift+Enter into a new line before `onEnter`
+          // sees it; a host that owns the keys takes it (the previous match).
+          if (!props.keys || !event?.shiftKey) return false;
+          if (editor.controls.isInlineMenuOpen()) return false;
+          event.preventDefault();
+          event.stopPropagation();
+          props.keys.enter(event);
+          return true;
+        },
+        COMMAND_PRIORITY_CRITICAL
       )
     )
     .use((lex) =>

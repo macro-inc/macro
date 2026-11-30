@@ -1,7 +1,7 @@
 //! Find in a channel lists one person's messages there: a channel search that
 //! names senders and no words finds every message they sent in the channels
-//! asked for, and none of the searcher's own messages elsewhere, which their
-//! access would otherwise reach. Words beside the senders still have to match.
+//! asked for, and none of their messages in other channels. Words beside the
+//! senders still have to match.
 
 use std::collections::BTreeSet;
 

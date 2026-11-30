@@ -6,6 +6,7 @@ import { Button } from '@ui/components/Button';
 import { cn } from '@ui/utils/classname';
 import {
   type Accessor,
+  children,
   createContext,
   type JSX,
   onCleanup,
@@ -51,6 +52,7 @@ type FindBarProps = {
 
 export function FindBar(props: FindBarProps) {
   const direction: Accessor<FindBarDirection> = () => props.direction ?? 'asc';
+  const layout = children(() => props.children);
 
   return (
     <FindBarContext.Provider
@@ -58,7 +60,7 @@ export function FindBar(props: FindBarProps) {
     >
       <div class={cn('menu-surface flex items-center gap-1 p-1', props.class)}>
         <Show
-          when={props.children}
+          when={layout()}
           fallback={
             <FindBarDefaultLayout
               placeholder={props.placeholder}
@@ -66,7 +68,7 @@ export function FindBar(props: FindBarProps) {
             />
           }
         >
-          {props.children}
+          {layout()}
         </Show>
       </div>
     </FindBarContext.Provider>
