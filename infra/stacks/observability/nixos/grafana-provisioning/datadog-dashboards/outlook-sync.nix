@@ -28,6 +28,8 @@ let
   };
   graph = "macro_outlook_graph_request_seconds";
   throttledTraces = l.traces "Throttled Graph requests" ''{resource.deployment.environment="$env" && span.outlook.throttle_origin != nil && span.outlook.throttle_origin != "none"}'';
+  graph429Traces = l.traces "Requests Graph answered 429" ''{resource.deployment.environment="$env" && span.outlook.throttle_origin = "graph"}'';
+  unavailableTokenTraces = l.traces "Unavailable token lookups" ''{resource.deployment.environment="$env" && span.outlook.token_cache != nil && span.outlook.outcome = "unavailable"}'';
   tokenFailureTraces = l.traces "Failed token lookups" ''{resource.deployment.environment="$env" && span.outlook.token_cache != nil && span.outlook.outcome != "ok"}'';
 in
 {
@@ -309,7 +311,7 @@ in
             critical = 0.1;
             warning = 0.02;
           };
-          links = [ throttledTraces ];
+          links = [ graph429Traces ];
           status = count;
         }
         {
@@ -324,7 +326,7 @@ in
             critical = 0.05;
             warning = 0.01;
           };
-          links = [ tokenFailureTraces ];
+          links = [ unavailableTokenTraces ];
           status = count;
         }
         {

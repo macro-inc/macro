@@ -2,17 +2,18 @@
 let
   env = ''deployment_environment="$env"'';
   fireworks = ''provider="fireworks"'';
-  # Each hourly point sums the hour before it, so the month's first point
-  # (00:00 UTC on the 1st) is last month's final hour: dropped.
+  # Each point sums the step before it (at least an hour; a wider step
+  # still covers every hour), so the month's first point (00:00 UTC on the
+  # 1st) is last month's end: dropped.
   hourlyFireworks = "${
-    l.deltaHistSum "1h" "" "macro_ai_usage_cost_usd" fireworks
+    l.deltaHistSum "$__interval" "" "macro_ai_usage_cost_usd" fireworks
   } and on () (day_of_month() > 1 or hour() > 0)";
   # Spend so far this calendar month, as Datadog's `cumsum` of hourly sums
   # over the monitor's month_to_date window. The dashboard is in UTC, so
   # `now/M` starts on the first at 00:00 UTC, when the cap resets.
   monthToDate = title: thresholds: {
     inherit title thresholds;
-    description = "Fireworks spend summed since the first of the month (UTC), every environment: the account's cap is USD 30 a month, and the API refuses calls past it.";
+    description = "Fireworks spend summed since the first of the month (UTC), every environment: the account's cap is USD 30 a month, and the API refuses calls past it. Under an absolute dashboard range the total starts at that range's start instead, so compare it with the cap only for a range starting on the first.";
     unit = "currencyUSD";
     targets = [ (l.prom "fireworks" hourlyFireworks) ];
     interval = "1h";

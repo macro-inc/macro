@@ -1,19 +1,22 @@
 { lib, l }:
 let
   # The independent consumer runs inside cloud-storage-service (and the
-  # notification service); Datadog searched every service.
-  health = ''{service_name=~"cloud-storage-service|document_storage_service|notification-service|notification_service"} |= "notification_consumer_health" | telemetry_event="notification_consumer_health"'';
+  # notification service); Datadog searched every service. The event's
+  # fields arrive two ways: ECS's Alloy forwards the JSON line as the body
+  # (parsed by `json`), and OTLP log export sends the message as the body
+  # with the fields as structured metadata (where `json` fails, harmlessly).
+  health = ''{service_name=~"cloud-storage-service|document_storage_service|notification-service|notification_service"} |~ "notification[_ ]consumer[_ ]health" | json | drop __error__, __error_details__ | telemetry_event="notification_consumer_health"'';
   # The sweep is the notification-retention Lambda.
   sweep = ''{service_name=~"notification-retention|notification_retention_handler"} |= "notification retention sweep complete"'';
   logs = {
-    data = "none";
+    data = "dev";
     fidelity = "same";
-    note = "Same log events; none in Loki this week.";
+    note = "Same log events, from the JSON line or OTLP structured metadata; dev's consumers report here.";
   };
   sweepLogs = {
     data = "none";
     fidelity = "same";
-    note = "Same log event. The sweep Lambda's logs go to CloudWatch Logs and Datadog's Lambda extension, not to Loki, so this stays empty until the Lambda's logs are shipped to Loki.";
+    note = "Same log event. The sweep Lambda's logs reach Datadog through the CloudWatch Logs to Firehose path (its Datadog extension's log collection is off), not Loki, so this stays empty until the Lambda's logs are shipped to Loki.";
   };
 in
 {

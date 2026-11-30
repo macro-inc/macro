@@ -428,6 +428,9 @@ rec {
             )
             // lib.optionalAttrs (spec ? reference) {
               thresholdsStyle.mode = "dashed";
+              # From zero to past the line, so a series far above or
+              # below it never zooms the line out of view.
+              axisSoftMin = 0;
               axisSoftMax = spec.reference.value * 1.1;
             };
           }
