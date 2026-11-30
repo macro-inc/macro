@@ -115,6 +115,10 @@ pub struct MessageMentionedMetadata {
     pub root_id: Uuid,
     /// Message author; may be a bot.
     pub sender: ChannelSender<'static>,
+    /// User whose invocation produced a bot's post; absent for a person's
+    /// post, an autonomous bot's, and facts published before it was added.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub triggered_by: Option<String>,
     /// Macro Markdown body.
     pub content: String,
     /// The mentioned entity this fact is about (`user`, `bot`, `document`, …).

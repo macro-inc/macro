@@ -574,6 +574,14 @@ that listener is ready. Cancellation can stop the gate before startup finishes.
   rejects it as `RoutineWrite`, for any routine, so two can't trigger each
   other. Mail received, internal hops and sync-service document edits carry
   no stamp.
+- Only people's writes start routines (`UnsafeAttribution` otherwise), with
+  one exception: a bot's `channel.mentioned` (an agent posting a triaged
+  report that @mentions someone), unless it mentions the person whose
+  invocation produced the post (the message's `triggered_by`, carried on the
+  mention fact), so an agent step @mentioning its routine's owner can't start
+  the owner's mention routine again. An agent step's writes carry no
+  `routine_id` (its session tokens sign none), so this is the only loop guard
+  for bot mentions.
 - `email.labeled` runs when a thread gains a user label (Gmail label or
   Outlook category): the email domain publishes the gained label ids as
   `labels_gained` on `email.message_received` (mail that arrives labeled) and

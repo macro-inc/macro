@@ -131,7 +131,6 @@ fn explicit_bots_never_fall_back_to_human_owner_actor_or_subject() {
         ("document.updated", "actor"),
         ("channel.created", "actor"),
         ("channel.message_posted", "sender"),
-        ("channel.mentioned", "sender"),
         ("channel.message_patched", "actor"),
         ("channel.message_attachment_created", "actor"),
     ] {
@@ -147,6 +146,43 @@ fn explicit_bots_never_fall_back_to_human_owner_actor_or_subject() {
             );
         }
     }
+}
+
+#[test]
+fn a_bots_mention_of_someone_starts_their_routines() {
+    // An agent posting a triaged report that @mentions a person, on behalf of
+    // someone else or of no one.
+    for triggered_by in [Value::Null, json!("macro|asker@example.com")] {
+        let mut data = metadata();
+        data["sender"] = json!(BOT);
+        data["triggered_by"] = triggered_by;
+        let event = incoming("channel.mentioned", data).normalize().unwrap();
+        assert_eq!(event.event_name(), EventName::ChannelMentioned);
+        assert_eq!(event.message_id().unwrap().to_string(), OTHER_ID);
+    }
+}
+
+#[test]
+fn a_bots_mention_of_the_person_who_invoked_it_starts_no_routine() {
+    // A routine's agent @mentioning the routine's owner must not start the
+    // owner's mention routine again.
+    let mut data = metadata();
+    data["sender"] = json!(BOT);
+    data["triggered_by"] = json!(HUMAN);
+    assert_eq!(
+        incoming("channel.mentioned", data).normalize(),
+        Err(EventRejection::UnsafeAttribution)
+    );
+}
+
+#[test]
+fn a_guests_mention_starts_no_routine() {
+    let mut data = metadata();
+    data["sender"] = json!("guest|01900000-0000-7000-8000-000000000005");
+    assert_eq!(
+        incoming("channel.mentioned", data).normalize(),
+        Err(EventRejection::UnsafeAttribution)
+    );
 }
 
 #[test]
