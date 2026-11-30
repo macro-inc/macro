@@ -226,11 +226,43 @@ describe('lightweight calendar event geometry', () => {
     );
     const full = lightMonthRows(bars, 1, 64);
     expect(full.bars).toHaveLength(3);
-    expect(full.offsets).toEqual([0, 21, 42]);
+    expect(full.bars.map((bar) => bar.top)).toEqual([0, 21, 42]);
     const capped = lightMonthRows(bars, 1, 45);
     expect(capped.bars).toHaveLength(1);
     expect(capped.hidden).toEqual([2]);
-    expect(capped.overflowTop).toBe(21);
+    expect(capped.overflowTops).toEqual([21]);
+  });
+  it('does not reserve overflow space on a day whose events all fit', () => {
+    const days = lightGridDays(
+      new Date(2026, 10, 2),
+      new Date(2026, 10, 4),
+      true
+    );
+    const bars = lightDayBars(
+      lightCalendarEvents([
+        ...[0, 1, 2].map((index) =>
+          event({
+            id: `monday-${index}`,
+            allDay: true,
+            start: '2026-11-02',
+            end: '2026-11-03',
+          })
+        ),
+        ...[0, 1].map((index) =>
+          event({
+            id: `tuesday-${index}`,
+            allDay: true,
+            start: '2026-11-03',
+            end: '2026-11-04',
+          })
+        ),
+      ]),
+      days,
+      true
+    );
+    const rows = lightMonthRows(bars, 2, 45);
+    expect(rows.hidden).toEqual([2, 0]);
+    expect(rows.bars.filter((bar) => bar.start === 1)).toHaveLength(2);
   });
   it('keeps a continuous all-day span on its packed lane when the preceding lane ends', () => {
     const days = lightGridDays(
@@ -403,5 +435,113 @@ describe('query-free calendar projection updates', () => {
     expect(
       container.querySelector('[data-calendar-renderer="interactive"]')
     ).toBeNull();
+  });
+  it('recalculates per-day Month overflow when weeks or host height change', () => {
+    const observers: MonthResizeObserver[] = [];
+    class MonthResizeObserver implements ResizeObserver {
+      constructor(readonly callback: ResizeObserverCallback) {
+        observers.push(this);
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+    vi.stubGlobal('ResizeObserver', MonthResizeObserver);
+
+    const [date, setDate] = createSignal(new Date(2026, 10, 2));
+    const events = (
+      [
+        ['2026-11-02', '2026-11-03', 4],
+        ['2026-11-03', '2026-11-04', 3],
+        ['2027-01-04', '2027-01-05', 4],
+        ['2027-01-05', '2027-01-06', 3],
+      ] as const
+    ).flatMap(([start, end, count]) =>
+      Array.from({ length: count }, (_, index) =>
+        event({ id: `${start}-${index}`, allDay: true, start, end })
+      )
+    );
+    const { container } = render(() => (
+      <LightCalendarGrid
+        date={date()}
+        now={new Date(2026, 10, 1)}
+        dateInfo={calendarPageDateInfo(date(), 'dayGridMonth', {
+          weekStartsOn: 0,
+          showWeekends: true,
+          phone: false,
+        })}
+        events={events}
+        settings={{
+          initialView: 'dayGridMonth',
+          showWeekends: true,
+          weekStartsOn: 0,
+          timeFormat: '24-hour',
+          useNarrowDayHeaders: false,
+          useNarrowEventContent: false,
+        }}
+      />
+    ));
+    const host = container.querySelector<HTMLElement>('.calendar-view-host');
+    expect(host).not.toBeNull();
+    if (!host) return;
+    let height = 550;
+    vi.spyOn(host, 'getBoundingClientRect').mockImplementation(
+      () => new DOMRect(0, 0, 700, height)
+    );
+    const measure = () => {
+      for (const observer of observers)
+        observer.callback(
+          [
+            {
+              target: host,
+              contentRect: host.getBoundingClientRect(),
+              borderBoxSize: [],
+              contentBoxSize: [],
+              devicePixelContentBoxSize: [],
+            },
+          ],
+          observer
+        );
+    };
+    const expectDay = (day: string, visible: number, overflow: number) => {
+      const cell = container.querySelector(`[data-date="${day}"]`);
+      expect(cell).not.toBeNull();
+      expect(
+        cell?.querySelectorAll('.calendar-light-month-event')
+      ).toHaveLength(visible);
+      expect(
+        cell?.querySelector('.calendar-light-more')?.textContent ?? null
+      ).toBe(overflow ? `+${overflow} more` : null);
+    };
+
+    measure();
+    expect(
+      container.querySelectorAll('.calendar-light-month tbody tr')
+    ).toHaveLength(5);
+    expectDay('2026-11-02', 2, 2);
+    expectDay('2026-11-03', 3, 0);
+
+    setDate(new Date(2027, 0, 4));
+    expect(container.querySelector('.calendar-view-host')).toBe(host);
+    expect(
+      container.querySelectorAll('.calendar-light-month tbody tr')
+    ).toHaveLength(6);
+    expectDay('2027-01-04', 1, 3);
+    expectDay('2027-01-05', 1, 2);
+
+    height = 800;
+    measure();
+    expectDay('2027-01-04', 4, 0);
+    expectDay('2027-01-05', 3, 0);
+
+    height = 450;
+    measure();
+    expectDay('2027-01-04', 0, 4);
+    expectDay('2027-01-05', 0, 3);
+
+    setDate(new Date(2026, 10, 2));
+    expect(container.querySelector('.calendar-view-host')).toBe(host);
+    expectDay('2026-11-02', 1, 3);
+    expectDay('2026-11-03', 1, 2);
   });
 });

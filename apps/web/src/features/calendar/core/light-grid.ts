@@ -243,7 +243,7 @@ export function clipLightDayBars(
   return { bars: visible, hidden };
 }
 
-/** Month rows share their tallest event; reserve the native more-link row on overflow. */
+/** Reserve overflow per day; compact sparse lanes only when their geometry exceeds the cell. */
 export function lightMonthRows(
   bars: ReturnType<typeof lightDayBars>,
   dayCount: number,
@@ -259,28 +259,51 @@ export function lightMonthRows(
   let total = 0;
   for (const height of heights) {
     offsets.push(total);
-    total += height + 1;
+    total += (height ?? 20) + 1;
   }
-  let count = heights.length;
-  if (total > availableHeight) {
-    count = 0;
-    while (
-      count < heights.length &&
-      offsets[count] + heights[count] + 1 <= availableHeight - 17
-    )
+
+  const visible: (ReturnType<typeof lightDayBars>[number] & { top: number })[] =
+    [];
+  const previous = new Map<string, (typeof visible)[number]>();
+  const hidden: number[] = [];
+  const overflowTops: number[] = [];
+  for (let column = 0; column < dayCount; column++) {
+    const covering = bars
+      .filter((bar) => bar.start <= column && bar.end > column)
+      .sort((a, b) => a.lane - b.lane);
+    const compact = covering.some(
+      (bar) => offsets[bar.lane] + (bar.item.allDay ? 21 : 25) > availableHeight
+    );
+    const fullHeight = covering.reduce(
+      (height, bar) => height + (bar.item.allDay ? 21 : 25),
+      0
+    );
+    const budget =
+      fullHeight > availableHeight ? availableHeight - 17 : availableHeight;
+    let top = 0;
+    let count = 0;
+    for (const bar of covering) {
+      const position = compact ? top : offsets[bar.lane];
+      const bottom = position + (bar.item.allDay ? 21 : 25);
+      if (bottom > budget) break;
+      top = bottom;
       count++;
+      const last = previous.get(bar.item.event.id);
+      if (last?.top === position && last.end === column) {
+        last.end = column + 1;
+      } else {
+        const segment = {
+          ...bar,
+          start: column,
+          end: column + 1,
+          top: position,
+        };
+        visible.push(segment);
+        previous.set(bar.item.event.id, segment);
+      }
+    }
+    hidden.push(covering.length - count);
+    overflowTops.push(top);
   }
-  const hidden = Array.from(
-    { length: dayCount },
-    (_, column) =>
-      bars.filter(
-        (bar) => bar.lane >= count && bar.start <= column && bar.end > column
-      ).length
-  );
-  return {
-    bars: bars.filter((bar) => bar.lane < count),
-    hidden,
-    offsets,
-    overflowTop: offsets[count] ?? total,
-  };
+  return { bars: visible, hidden, overflowTops };
 }

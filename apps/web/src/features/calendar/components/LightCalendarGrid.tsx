@@ -264,7 +264,7 @@ export function LightCalendarGrid(props: LightCalendarGridProps) {
                                       <div
                                         class="fc-daygrid-event-harness calendar-light-month-event"
                                         style={{
-                                          top: `${week().offsets[bar().lane]}px`,
+                                          top: `${bar().top}px`,
                                           width: `calc(${(bar().end - bar().start) * 100}% + ${bar().end - bar().start - 1}px)`,
                                         }}
                                       >
@@ -290,7 +290,7 @@ export function LightCalendarGrid(props: LightCalendarGridProps) {
                                       <span
                                         class="fc-daygrid-more-link calendar-light-more"
                                         style={{
-                                          top: `${week().overflowTop}px`,
+                                          top: `${week().overflowTops[column]}px`,
                                         }}
                                       >
                                         {t('calendar.moreEvents', {

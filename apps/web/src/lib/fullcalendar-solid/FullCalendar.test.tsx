@@ -19,7 +19,25 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FullCalendar, useFullCalendar } from './FullCalendar';
 
+class HostResizeObserver implements ResizeObserver {
+  static instances: HostResizeObserver[] = [];
+  targets = new Set<Element>();
+  constructor(readonly callback: ResizeObserverCallback) {
+    HostResizeObserver.instances.push(this);
+  }
+  observe(target: Element) {
+    this.targets.add(target);
+  }
+  unobserve(target: Element) {
+    this.targets.delete(target);
+  }
+  disconnect() {
+    this.targets.clear();
+  }
+}
 beforeEach(() => {
+  HostResizeObserver.instances = [];
+  vi.stubGlobal('ResizeObserver', HostResizeObserver);
   vi.stubGlobal(
     'requestAnimationFrame',
     vi.fn(() => 1)
@@ -28,6 +46,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -283,6 +302,70 @@ describe('FullCalendar Solid connector', () => {
         'Updated Planning'
       );
     });
+  });
+
+  it('remeasures Month after container-only resizes and cancels pending work on unmount', () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) =>
+      window.setTimeout(() => callback(performance.now()), 16)
+    );
+    vi.stubGlobal('cancelAnimationFrame', window.clearTimeout);
+    const updateSize = vi.spyOn(Calendar.prototype, 'updateSize');
+    const { unmount } = render(() => (
+      <FullCalendar.Root
+        plugins={[dayGridPlugin]}
+        initialView="dayGridMonth"
+        initialDate="2025-02-15"
+        fixedWeekCount={false}
+        height="100%"
+        dayMaxEvents
+        expandRows
+        headerToolbar={false}
+        handleWindowResize={false}
+      >
+        <FullCalendar.Host data-testid="resizing-host" />
+      </FullCalendar.Root>
+    ));
+    const host = screen.getByTestId('resizing-host');
+    const observer = HostResizeObserver.instances.find((candidate) =>
+      candidate.targets.has(host)
+    );
+    expect(observer).toBeDefined();
+    if (!observer) throw new Error('Host size must invalidate Month geometry');
+    updateSize.mockClear();
+    for (const height of [450, 600, 300]) {
+      observer.callback(
+        [
+          {
+            target: host,
+            contentRect: new DOMRect(0, 0, 700, height),
+            borderBoxSize: [],
+            contentBoxSize: [],
+            devicePixelContentBoxSize: [],
+          },
+        ],
+        observer
+      );
+      vi.advanceTimersByTime(16);
+      expect(updateSize).toHaveBeenCalledTimes(1);
+      updateSize.mockClear();
+    }
+    observer.callback(
+      [
+        {
+          target: host,
+          contentRect: new DOMRect(0, 0, 350, 300),
+          borderBoxSize: [],
+          contentBoxSize: [],
+          devicePixelContentBoxSize: [],
+        },
+      ],
+      observer
+    );
+    unmount();
+    vi.advanceTimersByTime(16);
+    expect(updateSize).not.toHaveBeenCalled();
+    expect(observer.targets.size).toBe(0);
   });
 
   it('destroys FullCalendar and disposes registered content on unmount', () => {

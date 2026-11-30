@@ -59,6 +59,7 @@ Shared calendar rendering, event editing, preferences, and occurrence presentati
 - Disable wheel snapping during controlled alignment until the virtual destination rows are mounted.
 - Reassign seven stable lightweight slots during scrolling, keep the header on the viewport centre, and prefetch only three ranges ahead of the pool; never gate assignment on data.
 - Mount FullCalendar only on the active settled page; restore measured scroll before revealing it, and keep range/data ownership outside its lifetime.
+- Budget lightweight Month overflow per day, and remeasure interactive grids when their host resizes without a window event.
 - Render phone Month directly with MonthGrid, with no hidden FullCalendar; reuse date/event nodes by index while lightweight slots recycle.
 - Keep decorative projections inert throughout momentum; do not propagate page-position custom properties into their subtrees.
 - Reserve the full two-row all-day envelope in phone Week; use 64px hours only in phone three-day view, leaving Day/Week spacing unchanged.
