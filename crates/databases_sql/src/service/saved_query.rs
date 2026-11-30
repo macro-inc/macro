@@ -47,18 +47,14 @@ where
         tracing::Span::current().record("database_id", tracing::field::display(database_id));
 
         let capped = ViewOnlyAccess((*self.entity_access).clone());
-        let receipt = database_receipt::<ViewAccessLevel, _>(
-            &capped,
-            &viewer,
-            database_id,
-        )
-        .await
-        .map_err(|error| match error {
-            AccessError::Unauthorized
-            | AccessError::UnauthorizedWithMessage(_)
-            | AccessError::NotFound(_) => SqlError::NotFound,
-            other => SqlError::Infrastructure(rootcause::Report::new(other).into_dynamic()),
-        })?;
+        let receipt = database_receipt::<ViewAccessLevel, _>(&capped, &viewer, database_id)
+            .await
+            .map_err(|error| match error {
+                AccessError::Unauthorized
+                | AccessError::UnauthorizedWithMessage(_)
+                | AccessError::NotFound(_) => SqlError::NotFound,
+                other => SqlError::Infrastructure(rootcause::Report::new(other).into_dynamic()),
+            })?;
         let detail = self
             .databases
             .get_database(receipt)

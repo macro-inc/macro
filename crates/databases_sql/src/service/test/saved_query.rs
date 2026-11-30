@@ -92,7 +92,10 @@ async fn a_question_reads_no_other_database_and_no_people() {
             .await
             .expect_err("only Offsite is in the catalog");
 
-        assert!(matches!(error, SqlError::Compile(_)), "{statement}: {error:?}");
+        assert!(
+            matches!(error, SqlError::Compile(_)),
+            "{statement}: {error:?}"
+        );
         assert!(world.lock().unwrap().soup_reads.is_empty(), "{statement}");
     }
 }
