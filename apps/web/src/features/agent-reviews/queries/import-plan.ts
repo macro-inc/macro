@@ -164,5 +164,12 @@ export function decodeImportProgress(
           losses: report.hubspot.losses,
         }
       : null,
+    drive: report.drive
+      ? {
+          outsideMyDrive: report.drive.outsideMyDrive,
+          fileLimit: report.drive.fileLimit,
+          losses: report.drive.losses,
+        }
+      : null,
   };
 }

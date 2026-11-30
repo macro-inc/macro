@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   alreadyInMacroSummary,
   buildPlanTree,
+  driveTotals,
   EMPTY_IMPORT_DRAFT,
   failureCopy,
   hubspotTotals,
@@ -322,6 +323,7 @@ describe('importReviewPhase', () => {
     writing: 1,
     failures: [],
     hubspot: null,
+    drive: null,
   };
 
   it('follows the review item until the plan is approved', () => {
@@ -486,6 +488,7 @@ describe('planning', () => {
     writing: 0,
     failures: [],
     hubspot: null,
+    drive: null,
   };
 
   it('reads Notion until the plan is staged, then counts what is decided', () => {
@@ -658,5 +661,41 @@ describe('HubSpot plans', () => {
       { label: 'Deals without a company', value: '10' },
     ]);
     expect(hubspotTotals(null)).toEqual([]);
+  });
+
+  it('totals a Google Drive plan with what it leaves in Drive', () => {
+    const drive: ImportPlanEntry[] = [
+      { ...entries[0], id: 'folder', kind: 'folder', parentId: null },
+      { ...entries[0], id: 'doc', kind: 'page', parentId: 'folder' },
+      { ...entries[0], id: 'pdf', kind: 'file', parentId: 'folder' },
+      {
+        ...entries[0],
+        id: 'movie',
+        kind: 'file',
+        parentId: null,
+        decision: 'skip',
+        reason: 'Larger than the 50 MB import limit.',
+      },
+    ];
+    expect([
+      ...planTotals(drive, []),
+      ...driveTotals({
+        outsideMyDrive: 3,
+        fileLimit: 50 * 1024 * 1024,
+        losses: [
+          { loss: 'too_large', count: 1 },
+          { loss: 'shortcut', count: 2 },
+        ],
+      }),
+    ]).toEqual([
+      { label: 'Folders', value: '1' },
+      { label: 'Files', value: '1' },
+      { label: 'Documents', value: '1' },
+      { label: 'Skipped', value: '1' },
+      { label: 'Files over 50 MB', value: '1' },
+      { label: 'Shortcuts', value: '2' },
+      { label: 'Outside My Drive', value: '3' },
+    ]);
+    expect(driveTotals(null)).toEqual([]);
   });
 });

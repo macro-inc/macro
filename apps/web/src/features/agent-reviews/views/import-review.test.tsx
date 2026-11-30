@@ -881,6 +881,7 @@ describe('import review', () => {
       handItems: [],
       failures: [],
       hubspot: null,
+      drive: null,
     };
     setup({ item: { status: 'completed' } });
     expect(
@@ -1423,8 +1424,6 @@ describe('import review', () => {
         companies: 1,
         contacts: 0,
         deals: 0,
-        folders: 0,
-        files: 0,
         owners: 2,
         ownersMatched: 1,
         alreadyImported: 0,

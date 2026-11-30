@@ -1,5 +1,6 @@
 import type { NotionImportReport } from '@queries/import';
 import type { ImportDraft as SavedImportDraft } from '@service-agent-reviews/generated/types';
+import type { DriveLoss } from '@service-cognition/generated/schemas/driveLoss';
 import type { RunErrorKind } from '@service-cognition/import';
 import { match } from 'ts-pattern';
 import type { Review, ReviewItem } from './review';
@@ -158,6 +159,8 @@ export type ImportProgress = {
   failureCount?: number;
   /** A HubSpot plan's owners and what it cannot carry over. */
   hubspot: HubspotPlanReport | null;
+  /** What a Google Drive plan leaves in Drive. */
+  drive: DrivePlanReport | null;
 };
 
 /** What CRM cannot hold of a HubSpot portal, by kind. */
@@ -182,6 +185,15 @@ export type HubspotPlanReport = {
   created: number;
   linked: number;
   losses: { loss: HubspotLoss; count: number }[];
+};
+
+/** A Google Drive plan's items left behind. */
+export type DrivePlanReport = {
+  /** Items the account sees outside My Drive, which are not imported. */
+  outsideMyDrive: number;
+  /** The largest file the import downloads, in bytes. */
+  fileLimit: number;
+  losses: { loss: DriveLoss; count: number }[];
 };
 
 export type ImportReviewPhase =
@@ -598,6 +610,10 @@ export function planTotals(
       ? { label: 'Contacts', value: `${volume.contacts}` }
       : null,
     volume.deals > 0 ? { label: 'Deals', value: `${volume.deals}` } : null,
+    volume.folders > 0
+      ? { label: 'Folders', value: `${volume.folders}` }
+      : null,
+    volume.files > 0 ? { label: 'Files', value: `${volume.files}` } : null,
     volume.tasks > 0 && volume.taskLists === 0
       ? { label: 'Tasks', value: `${volume.tasks}` }
       : null,
@@ -662,6 +678,35 @@ export function hubspotTotals(
       label: hubspotLossLabel(loss.loss),
       value: `${loss.count}`,
     })),
+  ];
+}
+
+/** How each Google Drive loss reads in the plan's totals. */
+function driveLossLabel(loss: DriveLoss, fileLimit: number): string {
+  return match(loss)
+    .with(
+      'too_large',
+      () => `Files over ${Math.round(fileLimit / (1024 * 1024))} MB`
+    )
+    .with('unsupported_file_type', () => 'File types Macro cannot store')
+    .with('unsupported_google_type', () => 'Forms and other Google types')
+    .with('shortcut', () => 'Shortcuts')
+    .exhaustive();
+}
+
+/** What a Google Drive plan leaves in Drive. */
+export function driveTotals(
+  report: DrivePlanReport | null | undefined
+): ImportTotal[] {
+  if (!report) return [];
+  return [
+    ...report.losses.map((loss) => ({
+      label: driveLossLabel(loss.loss, report.fileLimit),
+      value: `${loss.count}`,
+    })),
+    ...(report.outsideMyDrive > 0
+      ? [{ label: 'Outside My Drive', value: `${report.outsideMyDrive}` }]
+      : []),
   ];
 }
 
@@ -798,6 +843,7 @@ export function progressFromEntries(
         reason: entry.error ?? '',
       })),
     hubspot: null,
+    drive: null,
   };
 }
 

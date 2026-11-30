@@ -10,6 +10,7 @@ import {
   alreadyInMacroSummary,
   buildPlanTree,
   canCopySkippedPage,
+  driveTotals,
   EMPTY_IMPORT_DRAFT,
   hubspotTotals,
   type ImportDraft,
@@ -286,6 +287,11 @@ export function createImportReview(sources: ImportReviewSources) {
       ...hubspotTotals(
         sources.report()?.reviewId === record().id
           ? sources.report()?.hubspot
+          : undefined
+      ),
+      ...driveTotals(
+        sources.report()?.reviewId === record().id
+          ? sources.report()?.drive
           : undefined
       ),
     ],
