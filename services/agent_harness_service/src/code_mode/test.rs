@@ -280,6 +280,7 @@ fn a_run_that_sends_nothing_is_refused_every_send_in_the_sdk() {
         "auth.revokeGtmInviteLink",
         "auth.redeemGtmInviteLink",
         "auth.joinTeamByInviteLink",
+        "auth.joinTeamByDomain",
         "auth.toggleTeamNonAdminInvites",
         "auth.postProfilePictures",
         // Its route refuses a scoped session tools.
