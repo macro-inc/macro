@@ -1,6 +1,5 @@
 import type { PeopleCache } from '../people/host';
 import { PEOPLE_UNSUPPORTED } from '../people/protocol';
-import type { SyncHost } from '../sync-protocol';
 import { createNoopCacheHost } from './noop-host';
 import type { CacheHost } from './types';
 
@@ -66,23 +65,6 @@ export function createRetirableCacheHost(inner: CacheHost): CacheHost {
           if (!current.people) return { kind: 'unsupported' };
           return current.people.search(request);
         },
-      }
-    : undefined;
-  // The same for the streamed sync: after retirement a start reports
-  // `unsupported` and a stop or fence has no run to reach.
-  const sync: SyncHost | undefined = inner.sync
-    ? {
-        platform: inner.sync.platform,
-        start(args) {
-          if (!current.sync)
-            return Promise.resolve({
-              ok: false,
-              failure: { kind: 'unsupported' },
-            });
-          return current.sync.start(args);
-        },
-        stop: () => current.sync?.stop() ?? Promise.resolve(),
-        fence: (keys) => current.sync?.fence(keys) ?? Promise.resolve(),
       }
     : undefined;
   const wrapper: CacheHost = {
@@ -153,7 +135,6 @@ export function createRetirableCacheHost(inner: CacheHost): CacheHost {
       current.deleteRecords(keys, generation),
     teardown: (opKey) => current.teardown(opKey),
     clear: () => current.clear(),
-    ...(sync ? { sync } : {}),
     onOpsAffected: (cb) =>
       current.onOpsAffected((...args) => {
         if (current === inner) cb(...args);

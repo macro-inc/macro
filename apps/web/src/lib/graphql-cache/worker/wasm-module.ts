@@ -58,7 +58,6 @@ import type {
 import { workerCacheTelemetry } from '../telemetry-relay';
 import type { CompiledEngineExchange } from './compiled-engine';
 import type { StaleDatabaseRemovalOutcome } from './stale-databases';
-import type { SyncEngine } from './sync-driver';
 import { compileCacheWasm } from './wasm-compile';
 
 /** Stable, payload-free marker latched on reset-required WASM errors. */
@@ -135,10 +134,7 @@ export type CacheEngineHydrationResult = WriteResult &
     projectionsReread?: true;
   };
 
-export interface CacheEngine extends SyncEngine {
-  /** Keeps the sync run in progress, if any, from writing these records
-   * back. */
-  syncFence(keys: string[]): Promise<void>;
+export interface CacheEngine {
   currentAuthority(
     identity: string
   ): Promise<import('../authority').CacheAuthority>;

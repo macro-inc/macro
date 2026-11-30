@@ -44,7 +44,6 @@ import type {
   SearchCachePage,
   WriteResult,
 } from '../protocol';
-import type { SyncHost } from '../sync-protocol';
 
 export interface CacheReadArgs {
   /** urql operation key; registers the op for re-execution when set. */
@@ -185,9 +184,6 @@ export interface CacheHost {
   ): Promise<ReadRecordsByKeysResult>;
   /** Context-aware contact policy; absent on disabled/older host adapters. */
   readonly people?: PeopleCache;
-  /** The streamed cache sync (`sync-protocol.ts`); absent on hosts that
-   * cannot stream. */
-  readonly sync?: SyncHost;
   /** Searches the compact write-through materialized projection. Aborting
    * `signal` releases a search the caller has superseded. */
   search(

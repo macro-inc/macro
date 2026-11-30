@@ -2,7 +2,9 @@
 
 use std::marker::PhantomData;
 
-use async_graphql::{Context, Enum, ErrorExtensions, ID, Object, SimpleObject, Union};
+use async_graphql::{
+    Context, Enum, ErrorExtensions, ID, Object, SimpleObject, Union, dataloader::DataLoader,
+};
 use graphql_common::{GraphqlPropertyEntityType, parse_id};
 use models_properties::{
     PropertyOwner,
@@ -13,7 +15,7 @@ use models_properties::{
     },
 };
 
-use crate::{EntityPropertiesDataLoader, EntityPropertyReader, GraphqlPropertyDataType};
+use crate::{EntityPropertiesLoader, EntityPropertyReader, GraphqlPropertyDataType};
 
 /// Which authenticated-caller property definitions to list.
 #[derive(Enum, Debug, Clone, Copy, PartialEq, Eq)]
@@ -240,7 +242,9 @@ pub async fn load_property_definitions<R: EntityPropertyReader>(
     scope: GraphqlPropertyDefinitionScope,
     for_entity_type: Option<GraphqlPropertyEntityType>,
 ) -> async_graphql::Result<Vec<GraphqlPropertyDefinition<R>>> {
-    let loader = ctx.data::<EntityPropertiesDataLoader<R>>()?.loader();
+    let loader = ctx
+        .data::<DataLoader<EntityPropertiesLoader<R>>>()?
+        .loader();
     let for_entity_type = for_entity_type.map(GraphqlPropertyEntityType::into_model);
     // A selection that wants options gets them from the same read as the
     // definitions, instead of a second, per-definition options batch.
@@ -275,7 +279,7 @@ pub async fn load_property_options<R: EntityPropertyReader>(
     property_definition_id: ID,
 ) -> async_graphql::Result<Vec<GraphqlPropertyOption>> {
     let definition_id = parse_id(property_definition_id, "propertyDefinitionId")?;
-    let loader = ctx.data::<EntityPropertiesDataLoader<R>>()?;
+    let loader = ctx.data::<DataLoader<EntityPropertiesLoader<R>>>()?;
     let options = loader
         .load_one(definition_id)
         .await
