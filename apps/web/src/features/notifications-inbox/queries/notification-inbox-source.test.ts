@@ -839,6 +839,31 @@ describe('createNotificationInboxSource', () => {
     expect(rowIds()).toContain('document:doc-a#task');
   });
 
+  it('keeps hiding a row the read after a clear still lists while the next read fails, until one lands', async () => {
+    vi.useFakeTimers();
+    const { fake, feed, rowIds } = await loaded({
+      ClearNotificationInbox: {
+        clearNotificationInbox: { clear: wireClear('DONE') },
+      },
+      NotificationInboxClears: clearReads([]),
+    });
+    await feed.clear({ rowTypes: ['task'], unreadOnly: false });
+    fake.queries.at(-1)?.resolve(inboxPage([docA, docB]));
+    await flush();
+
+    // The next read fails: it says nothing of whether the server kept it.
+    await vi.advanceTimersByTimeAsync(2_000);
+    fake.queries.at(-1)?.fail('unavailable');
+    await flush();
+    expect(rowIds()).not.toContain('document:doc-a#task');
+
+    // The one after lands, still listing it: the server kept it.
+    await vi.advanceTimersByTimeAsync(4_000);
+    fake.queries.at(-1)?.resolve(inboxPage([docA, docB]));
+    await flush();
+    expect(rowIds()).toContain('document:doc-a#task');
+  });
+
   it('shows what an undo restored when its reply is lost after the server finished it', async () => {
     vi.useFakeTimers();
     let failUndo: (error: Error) => void = () => {};

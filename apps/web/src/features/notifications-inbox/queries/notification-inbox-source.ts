@@ -78,6 +78,11 @@ const STAND_IN_REVISION = -1;
  * usually catches up well within this.
  */
 const LAGGING_READ_RECHECK_MS = 2_000;
+/**
+ * How many times that read is tried, each wait twice the last, while it
+ * fails; the rows stay hidden as the clear took them if none lands.
+ */
+const LAGGING_READ_RECHECKS = 4;
 
 /** A row at the revision a clear hid it at. */
 type RowMark = Pick<NotificationInboxRow, 'id' | 'revision'>;
@@ -313,13 +318,19 @@ export function createNotificationInboxSource(
       return marks;
     });
     if (lagging.length === 0) return;
-    await new Promise((resolve) =>
-      setTimeout(resolve, LAGGING_READ_RECHECK_MS)
-    );
-    if (disposed || !clearMarks.has(clear.id)) return;
-    await live.refetch();
-    // Still listed as it was: the server kept it.
-    setDone((current) => unmarkRevisions(current, lagging));
+    // Only a read that lands says the server kept them; after a failed one,
+    // wait longer and read again.
+    for (let attempt = 0; attempt < LAGGING_READ_RECHECKS; attempt++) {
+      await new Promise((resolve) =>
+        setTimeout(resolve, LAGGING_READ_RECHECK_MS * 2 ** attempt)
+      );
+      if (disposed || !clearMarks.has(clear.id)) return;
+      if (await live.refetchLanded()) {
+        // Still listed as it was: the server kept it.
+        setDone((current) => unmarkRevisions(current, lagging));
+        return;
+      }
+    }
   };
 
   // Clears the server is still working through, from this device or
