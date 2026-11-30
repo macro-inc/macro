@@ -157,6 +157,37 @@ async fn a_post_publishes_posted_attachment_and_one_mention_per_entity_for_both_
 }
 
 #[tokio::test]
+async fn each_mention_fact_carries_who_invoked_the_bot_post() {
+    // Routines refuse a bot's mention of its own invoker, so the mention fact
+    // must say who that is.
+    let parent = MessageParent::Channel(Uuid::from_u128(20));
+    for invoker in [None, Some("macro|invoker@example.com")] {
+        let mut message = reply(parent.clone(), vec![]);
+        message.triggered_by = invoker.map(str::to_owned);
+        let published = publish(
+            parent.clone(),
+            MessageChange::Posted {
+                notification_policy: Default::default(),
+                message,
+                mentions: vec![mention("user", "macro|a@example.com")],
+            },
+        )
+        .await;
+        let mentioned = &published.last().unwrap().2;
+        assert_eq!(mentioned["event_type"], "message.mentioned");
+        match invoker {
+            Some(id) => assert_eq!(mentioned["metadata"]["triggered_by"], id),
+            None => assert!(mentioned["metadata"].get("triggered_by").is_none()),
+        }
+        let round_trip: MessageTopicEvent = serde_json::from_value(mentioned.clone()).unwrap();
+        let MessageTopicEvent::Mentioned(fact) = round_trip else {
+            panic!("expected a mention fact");
+        };
+        assert_eq!(fact.triggered_by.as_deref(), invoker);
+    }
+}
+
+#[tokio::test]
 async fn an_edit_publishes_patched_and_attachment_deltas() {
     let parent = MessageParent::parse("document", "legacy-doc").unwrap();
     let mut edited = reply(parent.clone(), vec![attachment(5), attachment(6)]);
