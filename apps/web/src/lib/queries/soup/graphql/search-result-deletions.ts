@@ -1,8 +1,16 @@
+import type { UnifiedSearchResponseItem } from '@service-search/generated/models';
 import type { SoupUpdatesSubscription } from '@service-storage/graphql/generated/graphql';
+import { queryClient } from '../../client';
+import { soupKeys } from '../keys';
 import { dropSearchEntities } from '../normalized-cache';
 import { soupEntityKey } from './entity-input';
 
 type SoupPatch = SoupUpdatesSubscription['soupUpdates'][number];
+
+type SearchResultMatch = (
+  item: UnifiedSearchResponseItem,
+  id: string
+) => boolean;
 
 /**
  * Search results are cached per query outside the normalized cache, so a
@@ -20,7 +28,41 @@ export function dropDeletedSearchResults(patches: readonly SoupPatch[]): void {
   }
   if (ids.size === 0) return;
 
-  dropSearchEntities(ids, (item, id) =>
-    keys.has(soupEntityKey({ type: item.type, id }) ?? '')
+  const matches: SearchResultMatch = (item, id) =>
+    keys.has(soupEntityKey({ type: item.type, id }) ?? '');
+  dropSearchEntities(ids, matches);
+  dropAgainWhenLoaded(ids, matches);
+}
+
+/**
+ * A search still loading when the deletion arrives can bring the item back:
+ * its response may have been read before the deletion, and a next page is
+ * joined to the pages the search held when it started. Each such search
+ * loses the item again once it has loaded.
+ */
+function dropAgainWhenLoaded(
+  ids: Set<string>,
+  matches: SearchResultMatch
+): void {
+  const cache = queryClient.getQueryCache();
+  const loading = new Set(
+    cache
+      .findAll({ queryKey: soupKeys.search._def, fetchStatus: 'fetching' })
+      .map((query) => query.queryHash)
   );
+  if (loading.size === 0) return;
+
+  const stop = cache.subscribe((event) => {
+    const { query } = event;
+    if (!loading.has(query.queryHash)) return;
+
+    if (event.type === 'removed') {
+      loading.delete(query.queryHash);
+    } else if (query.state.fetchStatus === 'idle') {
+      loading.delete(query.queryHash);
+      dropSearchEntities(ids, matches, query.queryKey);
+    }
+
+    if (loading.size === 0) stop();
+  });
 }
