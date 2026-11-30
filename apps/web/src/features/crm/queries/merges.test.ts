@@ -225,6 +225,39 @@ it('uses committed tombstones and skips an already revalidated list', async () =
   expect(effects.refresh).not.toHaveBeenCalled();
 });
 
+it.each([
+  [true, false],
+  [false, true],
+])(
+  'reads the lists itself only if the read behind the answer failed (read: %s)',
+  async (read, readsItself) => {
+    let finishRead: (read: boolean) => void = () => {};
+    effects.commit.mockResolvedValue({
+      ...committed('kept', ['old'], true),
+      listsRead: new Promise<boolean>((resolve) => {
+        finishRead = resolve;
+      }),
+    });
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+
+    await commandsWith({}).commit({
+      survivorId: 'kept',
+      sourceIds: ['old'],
+      revision: 'r',
+      requestKey: 'key',
+      sharingRules: 'keep',
+    });
+    await vi.waitFor(() =>
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: crmKeys._def })
+    );
+    expect(effects.refresh).not.toHaveBeenCalled();
+    finishRead(read);
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(effects.refresh.mock.calls.length > 0).toBe(readsItself);
+  }
+);
+
 it('answers a commit once the server merged, while open lists still read again', async () => {
   effects.commit.mockResolvedValue(committed('kept', ['old']));
   const stale = crmKeys.company('old').queryKey;

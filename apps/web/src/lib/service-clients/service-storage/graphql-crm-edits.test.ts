@@ -1,11 +1,20 @@
+import { Telemetry } from '@macro-inc/observability';
 import { registerGraphqlSoupRevalidations } from '@queries/soup/graphql/active-queries';
 import { type Client, gql } from '@urql/core';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
-import { crmEditRevalidations } from './graphql-crm-edits';
+import {
+  commitGraphqlCrmMerge,
+  crmEditRevalidations,
+} from './graphql-crm-edits';
 
+const soup = vi.hoisted(() => ({
+  mutation: vi.fn(() => ({
+    toPromise: async () => ({ data: undefined, error: undefined }),
+  })),
+}));
 vi.mock('./graphql-soup', () => ({
   getGraphqlCacheHost: () => undefined,
-  getGraphqlSoupClient: () => undefined,
+  getGraphqlSoupClient: () => soup,
 }));
 
 const NIL = '00000000-0000-0000-0000-000000000000';
@@ -58,5 +67,32 @@ describe('CRM edit revalidations', () => {
     list('unmaintained companies', companies, false);
 
     expect(crmEditRevalidations(client, true)).toEqual([unmaintainedContacts]);
+  });
+});
+
+describe('CRM merge commit', () => {
+  it('answers before the mounted queries read again', async () => {
+    await Telemetry.span('test', (span) =>
+      commitGraphqlCrmMerge(
+        {
+          recordType: 'COMPANY',
+          survivorId: 'kept',
+          sourceIds: ['old'],
+          revision: 'r',
+          requestKey: 'key',
+          sharingRules: 'KEEP',
+        },
+        span
+      )
+    ).catch(() => undefined);
+
+    expect(soup.mutation).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({
+        deferNetworkRevalidation: undefined,
+        networkRevalidationAfterAnswer: true,
+      })
+    );
   });
 });

@@ -1,6 +1,9 @@
 import { TRACE_PARENT_CONTEXT_KEY } from '@app/lib/urql-solid/trace-parent-exchange';
 import { ThrownResultError } from '@core/util/result';
-import { networkRevalidated } from '@graphql-cache/exchange/network-revalidation-exchange';
+import {
+  networkRevalidated,
+  networkRevalidationAfterAnswer,
+} from '@graphql-cache/exchange/network-revalidation-exchange';
 import { normalizedCacheResultMetadata } from '@graphql-cache/exchange/normalized-cache-exchange';
 import {
   optimisticMutationContext,
@@ -67,6 +70,9 @@ type CrmEditOutcome<T> = {
   effectsResolved: boolean;
   cacheRevalidates: boolean;
   listsReadAgain: boolean;
+  /** Without the cache, a write that answered first: the network exchange's
+   * read of the mounted queries behind the answer, true once every one read. */
+  listsRead?: Promise<boolean>;
 };
 
 type EditOptions = {
@@ -75,6 +81,9 @@ type EditOptions = {
   contactsOnly?: boolean;
   /** CSV import refreshes its lists once after all batches commit. */
   batch?: boolean;
+  /** Answer before the mounted queries read again (merges close their dialog
+   * first): without the cache, the network exchange reads them behind it. */
+  answerFirst?: boolean;
 };
 
 function hasAllEffects(payload: EffectPayload) {
@@ -200,6 +209,7 @@ async function edit<
           : { optimisticMutation: false }),
         [TRACE_PARENT_CONTEXT_KEY]: options.span,
         deferNetworkRevalidation: options.batch,
+        networkRevalidationAfterAnswer: options.answerFirst,
       })
       .toPromise();
 
@@ -234,6 +244,7 @@ async function edit<
       cacheRevalidates:
         !!queuedCommit?.transactionId && effectsResolved && !options.batch,
       listsReadAgain: networkRevalidated(result),
+      listsRead: networkRevalidationAfterAnswer(result),
     };
   } finally {
     stopSettled?.();
@@ -268,6 +279,7 @@ export const commitGraphqlCrmMerge = (input: CommitCrmMergeInput, span: Span) =>
   edit(CommitCrmMergeDocument, { input }, (data) => data.commitCrmMerge, {
     span,
     contactsOnly: input.recordType === 'CONTACT',
+    answerFirst: true,
   });
 
 export function insertGraphqlCrmPipelineRows(

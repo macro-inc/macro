@@ -123,6 +123,7 @@ export async function refreshAfterMerge(
     effectsResolved: boolean;
     cacheRevalidates: boolean;
     listsReadAgain: boolean;
+    listsRead?: Promise<boolean>;
     contactsOnly: boolean;
   },
   span?: Span
@@ -165,13 +166,19 @@ export async function refreshAfterMerge(
       client.invalidateQueries({ queryKey: soupKeys._def }),
     ])
   );
-  await step('crm.merge.refresh.soup', async () =>
-    graphql?.contactsOnly
-      ? refreshCrmCreateLists(graphql.hasLiveCache, 'contact', graphql)
-      : graphql
-        ? refreshCrmCompanyEditLists(graphql.hasLiveCache, graphql)
-        : refreshActiveGraphqlSoupQueries()
-  );
+  await step('crm.merge.refresh.soup', async () => {
+    if (!graphql) return refreshActiveGraphqlSoupQueries();
+    // The exchange may still be reading the lists behind the answer: read
+    // them here only if it could not.
+    const lists = {
+      ...graphql,
+      listsReadAgain:
+        graphql.listsReadAgain || (await graphql.listsRead) === true,
+    };
+    return lists.contactsOnly
+      ? refreshCrmCreateLists(lists.hasLiveCache, 'contact', lists)
+      : refreshCrmCompanyEditLists(lists.hasLiveCache, lists);
+  });
 }
 
 /** Review and commit merges of one CRM record type. */
