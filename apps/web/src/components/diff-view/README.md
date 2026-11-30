@@ -131,3 +131,7 @@ in the layer or with the host (`draft` option), never in the rendered editor.
 the app shares, including the transcript's tool-call diffs. Examples, including
 review threads and a generated changeset of up to 500 files, live at
 `/debug/diff-view-ui` in local builds.
+
+## Captured excerpts
+
+`captured-diff-excerpt.ts` rebases a captured hunk into a standalone file diff. `DiffExcerpt.tsx` renders the bounded window with caller-provided labels and file action. Hosts retain their own anchor lookup and pass a matching excerpt. The excerpt declares `data-pager-swipe-ignore` so the shared Pager does not claim touches inside its interactive diff.
