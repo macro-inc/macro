@@ -1,6 +1,7 @@
 //! Running a statement as a viewer: build their catalog, compile against it,
 //! refuse what they may not write, and drive the engine.
 
+mod saved_query;
 mod schema;
 #[cfg(test)]
 pub(crate) mod test;

@@ -17,6 +17,6 @@ pub mod toolset;
 mod view_only;
 pub mod view_rows;
 
-pub use outcome::{ResultColumn, ResultSet, SqlOutcome, SqlStatement};
+pub use outcome::{ResultColumn, ResultSet, SavedQueryResult, SqlOutcome, SqlStatement};
 pub use service::{ChartColumns, DatabasesSql, SqlError, SqlRequest};
 pub use view_only::ViewOnlyAccess;
