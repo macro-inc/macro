@@ -7,7 +7,7 @@ import {
 import { toast } from '@core/component/Toast/Toast';
 import { PaywallKey, usePaywallState } from '@core/constant/PaywallState';
 import { isNativeMobilePlatform } from '@core/mobile/isNativeMobilePlatform';
-import { formatTime } from '@core/util/date';
+import { formatDate, formatTime } from '@core/util/date';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { isPlatform } from '@core/util/platform';
 import { Telemetry } from '@macro-inc/observability';
@@ -32,7 +32,7 @@ import type {
   ResyncResponse,
 } from '@service-email/generated/schemas';
 import type { UseQueryResult } from '@tanstack/solid-query';
-import { isToday } from 'date-fns';
+import { isToday, isTomorrow } from 'date-fns';
 import { err, okAsync, ResultAsync } from 'neverthrow';
 import { createMemo, createSignal, getOwner } from 'solid-js';
 import { inboxAuthorizationUrl } from './consent';
@@ -253,12 +253,16 @@ function announceTooManyPendingLinks(retryAt: Date | undefined) {
   toast.failure('Too many inbox connections in progress', { subtext });
 }
 
-/** When a refused connect can start, at most a day ahead. */
+/**
+ * When a refused connect can start: normally later today or tomorrow, but the
+ * time can already have passed when the response arrives.
+ */
 function tryAgainAt(retryAt: Date): string {
+  if (retryAt.getTime() <= Date.now()) return 'Try again now';
   const time = formatTime(retryAt);
-  return isToday(retryAt)
-    ? `Try again at ${time}`
-    : `Try again tomorrow at ${time}`;
+  if (isToday(retryAt)) return `Try again at ${time}`;
+  if (isTomorrow(retryAt)) return `Try again tomorrow at ${time}`;
+  return `Try again ${formatDate(retryAt, { showTime: true })}`;
 }
 
 type AddInboxOptions = {

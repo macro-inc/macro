@@ -143,9 +143,10 @@ that never came back from the provider, so closing a consent page never blocks
 the next try. A connect still refused because five attempts are pending (ones
 that came back but were never finished, or other providers') shows `Too many
 inbox connections in progress` with the time it can start again. To check,
-start a connect, close the consent page, repeat six times, and confirm the
-sixth opens the consent page; then finish the first tab's consent and confirm
-the app shows `Account not connected`.
+start a connect and leave its consent page open, then start five more,
+closing each of their consent pages, and confirm the last one still opens its
+consent page; then finish the consent in the first tab and confirm the app
+shows `Account not connected`.
 
 ## Signup in Develop
 
