@@ -101,9 +101,22 @@ entities and `SoupPatch::deleted` for explicit deletions. The subscription adapt
 coalesces realtime patches by entity type and ID (last operation wins), preserving
 last-occurrence order. Mutation adapters map their own domain effects directly;
 they must not depend on realtime patch types. Poll hydration futures concurrently
-so the DataLoader can batch them. Missing items are logged and omitted, never inferred
-to be deleted. Hydration service errors remain GraphQL errors. Do not reintroduce
-lazy nullable item lookup inside the update.
+so the DataLoader can batch them. Missing items are logged and omitted, never
+inferred to be deleted. Hydration service errors on `soupUpdates` remain GraphQL
+errors. An entity mutation keeps its committed outcome when its effects fail.
+It reports a hydration error or a changed Soup item that no longer loads at the
+`effects` path and returns the effects it could render, so the client reads its
+lists again. Do not reintroduce lazy nullable item lookup inside the update.
+
+The document and folder composers use `updateSoupEntityPropertyOptions`.
+It applies the same permission-checked option deltas as the property picker
+and hydrates the parent on the primary. The composer selects the preview
+fields without a notification snapshot. The client reads mounted Soup pages
+after commit because the cache cannot admit an unseen row from that reply.
+Composer batches accept up to 100 distinct properties and 500 option IDs per
+property, counting additions and removals together. If parent lookup fails
+after commit, the mutation returns `effect: null` with an error at the `effect`
+path so the client still recovers its mounted lists.
 
 ## Regenerating the SDL
 
