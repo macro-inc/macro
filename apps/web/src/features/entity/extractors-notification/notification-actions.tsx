@@ -72,6 +72,11 @@ export function useNotificationStackActions(props: NotificationActionsProps) {
       if (toastId !== undefined) toast.dismiss(toastId);
     };
 
+    const restoreFocus = () => {
+      if (props.entityId) soup?.focus.set(props.entityId);
+      fireAndForget(restoreSoupFocus(props.entityId), 'notifications');
+    };
+
     const showToast = () => {
       if (disposed) return;
       toastId = toast.success('Marked as done', {
@@ -88,8 +93,6 @@ export function useNotificationStackActions(props: NotificationActionsProps) {
                 }),
                 'notifications'
               );
-              if (props.entityId) soup?.focus.set(props.entityId);
-              fireAndForget(restoreSoupFocus(props.entityId), 'notifications');
             },
           },
         ],
@@ -104,7 +107,10 @@ export function useNotificationStackActions(props: NotificationActionsProps) {
       undo: async () => {
         dismiss();
         if (!(await context.written)) return;
-        await executeMarkNotificationsUndone(ids);
+        // The stack shows again as the undone write starts, so focus finds it.
+        const undone = executeMarkNotificationsUndone(ids);
+        restoreFocus();
+        await undone;
       },
       redo: () => executeMarkNotificationsDone(ids),
       onRedone: showToast,

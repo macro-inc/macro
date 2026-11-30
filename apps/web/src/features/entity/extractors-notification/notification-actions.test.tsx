@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   override: vi.fn((_ids: readonly string[], _done: boolean | undefined) =>
     Object.assign(vi.fn(), { release: vi.fn() })
   ),
+  restoreFocus: vi.fn(async (_id?: string) => {}),
   toast: {
     success: vi.fn(() => 7),
     dismiss: vi.fn(),
@@ -24,7 +25,7 @@ vi.mock('@app/features/next-soup/soup-context', () => ({
   useMaybeSoup: () => undefined,
 }));
 vi.mock('@app/features/next-soup/utils', () => ({
-  restoreSoupFocus: vi.fn(async () => {}),
+  restoreSoupFocus: mocks.restoreFocus,
 }));
 vi.mock('@core/component/Toast/Toast', () => ({ toast: mocks.toast }));
 vi.mock(
@@ -120,10 +121,13 @@ describe('useNotificationStackActions', () => {
     const reversal = undo.undo();
     expect(mocks.toast.dismiss).toHaveBeenCalledWith(7);
     expect(mocks.undone).not.toHaveBeenCalled();
+    // The stack is still hidden, so there is nothing to focus yet.
+    expect(mocks.restoreFocus).not.toHaveBeenCalled();
 
     land();
     await reversal;
     expect(mocks.undone).toHaveBeenCalledExactlyOnceWith(['n1', 'n2']);
+    expect(mocks.restoreFocus).toHaveBeenCalledExactlyOnceWith('channel-1');
     expect(mocks.override.mock.results[0].value).not.toHaveBeenCalled();
     expect(undo.canRedo()).toBe(true);
   });
