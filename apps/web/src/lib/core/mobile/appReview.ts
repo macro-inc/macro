@@ -19,6 +19,8 @@ export type AppReviewTrigger =
   | 'channel_message_sent'
   | 'email_sent';
 
+// Records outlive bundle updates: give a field added later a default, or
+// every older record fails to parse and its install history restarts.
 const appReviewStateSchema = z.object({
   firstSeenAt: z.number(),
   activeDays: z.number(),
@@ -40,6 +42,11 @@ const MIN_SUCCESSES = 3;
 const COOL_DOWN_MS = 120 * DAY_MS;
 /** Lets the success settle on screen before anything covers it. */
 const REQUEST_DELAY_MS = 2000;
+/**
+ * A delay that ran this much long was spent suspended in the background, so
+ * the success it followed is long gone from the screen.
+ */
+const STALE_DELAY_MS = 5000;
 
 /** An install old and engaged enough to ask, and not asked recently. */
 export function isEligibleForReview(state: AppReviewState, now: number) {
@@ -108,7 +115,8 @@ function recordActiveDay() {
 export function startAppReviewTracking(): (() => void) | undefined {
   if (!isPlatform('ios')) return;
 
-  recordActiveDay();
+  // A push (a call, a notification) can launch the app without showing it.
+  if (document.visibilityState === 'visible') recordActiveDay();
   const onVisibilityChange = () => {
     if (document.visibilityState === 'visible') recordActiveDay();
   };
@@ -157,9 +165,14 @@ function recordRequest(trigger: AppReviewTrigger) {
   });
 }
 
-async function requestReview(trigger: AppReviewTrigger) {
+async function requestReview(trigger: AppReviewTrigger, scheduledAt: number) {
   await Telemetry.span('app_review.request', async (span) => {
     span.setAttr('trigger', trigger);
+
+    if (Date.now() - scheduledAt > STALE_DELAY_MS) {
+      span.setAttr('outcome', 'skipped_stale');
+      return;
+    }
 
     const reason = interruption();
     if (reason !== undefined) {
@@ -207,21 +220,26 @@ export function noteAppReviewMoment(trigger: AppReviewTrigger) {
   if (!isFeatureEnabled(enableIosAppReviewPrompt)) return;
   if (!isEligibleForReview(state, now)) return;
 
-  // Keep the ask in the trace of the action that earned it.
+  // Keep the ask in the trace of the action that earned it when that trace
+  // is still active. Callers past an await have none: the span then starts
+  // its own trace, and `trigger` names the action.
   const parent = Telemetry.captureContext();
   requestScheduled = true;
   setTimeout(() => {
     fireAndForget(
-      parent.run(() => requestReviewOnce(trigger)),
+      parent.run(() => requestReviewOnce(trigger, now)),
       'app-review'
     );
   }, REQUEST_DELAY_MS);
 }
 
 // Successes while an ask is pending neither schedule another nor ask twice.
-async function requestReviewOnce(trigger: AppReviewTrigger) {
+async function requestReviewOnce(
+  trigger: AppReviewTrigger,
+  scheduledAt: number
+) {
   try {
-    await requestReview(trigger);
+    await requestReview(trigger, scheduledAt);
   } finally {
     requestScheduled = false;
   }

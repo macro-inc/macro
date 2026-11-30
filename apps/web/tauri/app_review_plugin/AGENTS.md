@@ -3,7 +3,7 @@
 ## What it is
 
 The iOS app asks for an App Store rating after a successful action (task
-completed, channel message sent, email sent). This optional bridge hands the
+completed, channel message sent, email delivered). This optional bridge hands the
 request to StoreKit; the web side decides when to ask.
 
 ## Start here
@@ -30,7 +30,11 @@ request to StoreKit; the web side decides when to ask.
 ## Gotchas
 
 - Older binaries reject the command; the web side then stops asking for the
-  session. The bridge is additive, so the PR uses `skip-ios-update` and the
-  native floor stays; the prompt reaches users with the next iOS release.
+  session. Changes that keep the bridge additive use `skip-ios-update` and
+  leave the native floor alone; the prompt reaches users with the next iOS
+  release.
+- The email trigger fires when the compose notice learns the server delivered
+  the send (`compose-adapter.ts`), after its undo window, not when it is
+  queued. Sends made outside the composer are not counted.
 - Apple shows the prompt at most three times a year per device and may show
   nothing, so `app_review_requested` counts asks, not prompts seen.

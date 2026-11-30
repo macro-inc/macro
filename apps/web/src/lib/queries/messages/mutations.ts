@@ -529,15 +529,15 @@ export function useSendMessageMutation(
           if (messageReferencesCrmRecord(variables.message))
             fireAndForget(refreshCrmAssociatedSoupQueries(), 'messages');
 
-          if (variables.parent.type === 'channel') {
+          if (variables.parent.type === 'channel')
             analytics.track('channel_message_sent', {
               contentLength: variables.message.content?.length ?? 0,
               attachmentsLength: variables.message.attachments?.length ?? 0,
               isThreadReply: threadId !== undefined,
             });
-            noteAppReviewMoment('channel_message_sent');
-          }
           applyMessage(data, 'posted');
+          if (variables.parent.type === 'channel')
+            noteAppReviewMoment('channel_message_sent');
         },
         onError(error, vars, context) {
           console.error('failed to send message', error);

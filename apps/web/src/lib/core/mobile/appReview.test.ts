@@ -154,6 +154,18 @@ it('drops the ask while a dialog is open', async () => {
   expect(mocks.invoke).not.toHaveBeenCalled();
 });
 
+it('drops an ask whose delay ran while the app was suspended', async () => {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(ENGAGED));
+  const { noteAppReviewMoment } = await load();
+
+  noteAppReviewMoment('task_completed');
+  // Timers stop while iOS suspends the app; the clock does not.
+  vi.setSystemTime(NOW + 60 * 60 * 1000);
+  await vi.advanceTimersByTimeAsync(2000);
+
+  expect(mocks.invoke).not.toHaveBeenCalled();
+});
+
 it('counts successes but never asks with the flag off', async () => {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(ENGAGED));
   mocks.flagOn = false;
@@ -193,6 +205,23 @@ it('starts a fresh record on a first success, which is never eligible', async ()
     activeDays: 1,
     successCount: 1,
   });
+});
+
+it('counts a day of use only when the app is on screen', async () => {
+  const { startAppReviewTracking } = await load();
+  const visibility = vi
+    .spyOn(document, 'visibilityState', 'get')
+    .mockReturnValue('hidden');
+
+  const stop = startAppReviewTracking();
+  expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+
+  visibility.mockReturnValue('visible');
+  document.dispatchEvent(new Event('visibilitychange'));
+  expect(stored()).toMatchObject({ activeDays: 1 });
+
+  stop?.();
+  visibility.mockRestore();
 });
 
 it('does nothing outside the iOS app', async () => {
