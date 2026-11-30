@@ -4239,6 +4239,107 @@ describe('CacheWorkerCore', () => {
     expect(onStorageResetRequired).toHaveBeenCalledExactlyOnceWith(flushError);
   });
 
+  it('flushes a streamed sync page after the quiet wait, and reports the reset a failed flush latched', async () => {
+    const order: string[] = [];
+    const flushWal = vi.fn(async (): Promise<boolean> => {
+      order.push('flush');
+      return true;
+    });
+    const syncResult = {
+      reason: 'complete',
+      durationMs: 1,
+      bytes: 3,
+      lanes: [{ id: 'tasks', pages: 1, items: 1, writeMs: 1, done: true }],
+    };
+    loadCacheWasmMock.mockResolvedValue({
+      openCache: vi.fn().mockResolvedValue({
+        ...walFlushEngine(order, flushWal),
+        syncBegin: vi.fn().mockResolvedValue('{"lanes":[]}'),
+        syncFeed: vi.fn().mockResolvedValue(1),
+        syncApplyNext: vi.fn(async () => {
+          order.push('sync-page');
+          return {
+            kind: 'hydrated',
+            lane: 'tasks',
+            write: {
+              revision: '2',
+              revisionAdvanced: true,
+              searchChangedBuckets: [],
+              changed: [],
+              affectedOps: [],
+              reset: false,
+              revalidations: [],
+            },
+          };
+        }),
+        syncFinish: vi.fn().mockResolvedValue({ ok: true, result: syncResult }),
+        syncAbort: vi.fn(),
+      }),
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{}\n'))
+    );
+    const record = vi.fn();
+    const onStorageResetRequired = vi.fn();
+    const delay = delayTimer();
+    const core = new CacheWorkerCore({
+      onStorageResetRequired,
+      telemetry: { record, flush: vi.fn() },
+      afterArrivedMessages: (resume) => queueMicrotask(resume),
+      afterDelay: delay.afterDelay,
+    });
+    const requests = walFlushRequests(core);
+    await openAndFlush(requests, delay, flushWal, order);
+    const port = { postMessage: vi.fn() };
+    const sync = () =>
+      core.handleRequest(port, {
+        id: 100 + flushWal.mock.calls.length,
+        kind: 'sync-start',
+        args: {
+          url: 'https://api.example.test/items/soup/graphql/stream',
+          headers: {},
+          pass: 'first' as const,
+          queries: {},
+        },
+      });
+
+    try {
+      // A page the sync wrote waits for the quiet wait, as any cache write.
+      await sync();
+      await settle();
+      expect(order).toContain('sync-page');
+      expect(order).not.toContain('flush');
+      expect(delay.armed()).toEqual([250]);
+      delay.elapse();
+      await vi.waitFor(() => expect(order.at(-1)).toBe('flush'));
+      await settle();
+
+      // The flush after the next page fails: its reset is reported.
+      const flushError = Object.assign(new Error('opfs flush failed'), {
+        cacheStorageResetRequired: true,
+      });
+      flushWal.mockRejectedValueOnce(flushError);
+      await sync();
+      await settle();
+      expect(delay.armed()).toEqual([250]);
+      delay.elapse();
+      await vi.waitFor(() =>
+        expect(onStorageResetRequired).toHaveBeenCalledExactlyOnceWith(
+          flushError
+        )
+      );
+      expect(record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: 'graphql_cache.wal_flush',
+          outcome: 'error',
+        })
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('reports a WAL flush of 200 ms or more, and no faster one', async () => {
     const order: string[] = [];
     let now = 0;
