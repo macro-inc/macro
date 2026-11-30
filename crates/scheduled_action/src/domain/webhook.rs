@@ -446,6 +446,16 @@ pub enum LimitScope {
     Hook(HookId),
 }
 
+impl LimitScope {
+    /// What is counted, for spans: never the address itself.
+    fn kind(&self) -> &'static str {
+        match self {
+            Self::Address(_) | Self::NoAddress => "address",
+            Self::Hook(_) => "hook",
+        }
+    }
+}
+
 /// Fixed-window request counts every replica shares.
 pub trait WebhookLimits: Send + Sync + 'static {
     /// Count a request; `Some(retry_after)` when it is over the limit.
@@ -511,6 +521,7 @@ impl<R: ScheduledActionRepo, S: WebhookStore, L: WebhookLimits, O: WebhookRollou
 
     /// Whether the routine's owner has webhooks on. A routine deleted since
     /// its hook was found, or no person's, has none.
+    #[tracing::instrument(name = "routine.webhook.owner_enabled", skip_all, err(level = tracing::Level::INFO))]
     async fn enabled(&self, action_id: Uuid) -> Result<(), DeliveryError> {
         let action = self
             .repo
@@ -527,6 +538,7 @@ impl<R: ScheduledActionRepo, S: WebhookStore, L: WebhookLimits, O: WebhookRollou
         }
     }
 
+    #[tracing::instrument(name = "routine.webhook.rate_limit", skip_all, err(level = tracing::Level::INFO), fields(scope = scope.kind()))]
     async fn limit(&self, scope: LimitScope, limit: Limit) -> Result<(), DeliveryError> {
         match self.limits.count(scope, limit).await {
             Ok(None) => Ok(()),

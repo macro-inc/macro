@@ -100,6 +100,7 @@ impl WebhookStore for PgWebhookStore {
         Ok(removed.rows_affected() > 0)
     }
 
+    #[tracing::instrument(name = "routine.webhook.find", skip_all, err)]
     async fn find(&self, hook_id: HookId) -> Result<Option<StoredHook>, Report> {
         let Some(row) = sqlx::query!(
             "SELECT action_id, secret_hash FROM scheduled_action_webhook WHERE hook_id = $1",
@@ -116,6 +117,7 @@ impl WebhookStore for PgWebhookStore {
         }))
     }
 
+    #[tracing::instrument(name = "routine.webhook.admit", skip_all, err, fields(action_id = %admission.action_id))]
     async fn admit(&self, admission: WebhookAdmission) -> Result<AdmissionOutcome, Report> {
         let mut tx = self.pool.begin().await?;
         // A delivery waits briefly for the routine, then answers 503 rather
