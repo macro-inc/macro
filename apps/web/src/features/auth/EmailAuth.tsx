@@ -248,19 +248,30 @@ function promptForEmailAccess(scopes: ConsentScopes | undefined) {
  * action starts a new connect with the permissions this one asked for.
  */
 function announceLinkExpired(scopes: ConsentScopes | undefined) {
-  const toastId = toast.alert('Account not connected', {
-    subtext: 'That sign-in expired before it finished.',
-    actions: [
-      {
-        label: 'Connect again',
-        icon: ArrowCounterClockwise,
-        onClick: () => {
-          if (toastId !== undefined) toast.dismiss(toastId);
-          openAddInboxDialog({ scopes });
+  const toastId = toast.custom(
+    {
+      title: 'Account not connected',
+      icon: EnvelopeIcon,
+      color: 'var(--color-failure)',
+      titleColor: 'var(--color-failure)',
+      dismissLabel: t('common.maybeLater'),
+      content: () => 'That sign-in expired before it finished.',
+      actions: [
+        {
+          label: 'Connect again',
+          icon: ArrowCounterClockwise,
+          onClick: () => {
+            toast.dismiss(toastId);
+            openAddInboxDialog({ scopes });
+          },
         },
-      },
-    ],
-  });
+      ],
+    },
+    {
+      persistent: true,
+      region: isMobile() ? 'mobile-prompt-region' : 'prompt-region',
+    }
+  );
 }
 
 /**
