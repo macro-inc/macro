@@ -23,6 +23,8 @@ import { callDiscussionOf } from './discussion/call-discussion';
 import { useCall } from './use-call';
 import { ActiveCallHeader } from './views/ActiveCallHeader';
 
+type CallJoinFailure = { callId: string; message: string };
+
 function ParticipantFirstName(props: { id: string }) {
   const name = createMemo(() => {
     const fullName = getDisplayName(tryMacroId(props.id));
@@ -138,6 +140,12 @@ export function ChannelCallTab(props: {
     callDiscussionOf(record, call.callCtx.activeCallId());
   const channel = useChannel(props.channelId);
   const [outsideCount, setOutsideCount] = createSignal(0);
+  const [failedJoin, setFailedJoin] = createSignal<CallJoinFailure>();
+  const joinError = () => {
+    if (!props.callId) return call.joinError();
+    const failure = failedJoin();
+    return failure?.callId === props.callId ? failure.message : null;
+  };
 
   async function handleJoin(callId = props.callId) {
     try {
@@ -146,9 +154,15 @@ export function ChannelCallTab(props: {
         callId ? { kind: 'join', callId } : undefined
       );
       if (callId === props.callId && call.isInThisChannel()) {
+        setFailedJoin(undefined);
         setActiveTab(getCallJoinTab());
       }
     } catch (error) {
+      // A different selected session must never inherit this attempt's error.
+      const message = call.joinError();
+      if (callId && callId === props.callId && message) {
+        setFailedJoin({ callId, message });
+      }
       console.error('Failed to join call', error);
     }
   }
@@ -181,7 +195,7 @@ export function ChannelCallTab(props: {
         />
       }
     >
-      <Match when={call.isInThisChannel() && !call.joinError()}>
+      <Match when={call.isInThisChannel() && !joinError()}>
         <div class="size-full min-h-0">
           <Show when={isMobile()}>
             <SplitHeaderRight>
@@ -216,9 +230,9 @@ export function ChannelCallTab(props: {
           />
         </div>
       </Match>
-      <Match when={call.joinError()}>
+      <Match when={joinError()}>
         <div class="flex size-full flex-col items-center justify-center gap-3 text-ink-muted px-4">
-          <p class="text-center">{call.joinError()}</p>
+          <p class="text-center">{joinError()}</p>
           <Show when={call.isJoining()}>
             <p class="text-xs text-ink-extra-muted animate-pulse">
               Connecting…

@@ -104,24 +104,30 @@ it('joins only the selected waiting-room session after an explicit Join', async 
   });
 });
 
-it('retains the selected waiting room and retry when Join fails', async () => {
+it('retains same-session retries without leaking a failure to another waiting room', async () => {
   const [error, setError] = createSignal<string | null>(null);
+  const [callId, setCallId] = createSignal('selected-call');
   call.isJoining = () => false;
   call.joinError = error;
   call.setActiveTab.mockClear();
   call.joinCall.mockReset();
-  call.joinCall.mockImplementationOnce(async () => {
+  call.joinCall.mockImplementation(async () => {
     setError('Selected call ended');
     throw new Error('Selected call ended');
   });
-  render(() => (
-    <ChannelCallTab channelId="channel-id" callId="selected-call" />
-  ));
+  render(() => <ChannelCallTab channelId="channel-id" callId={callId()} />);
   await userEvent.click(screen.getByRole('button', { name: 'Join call' }));
   expect(call.setActiveTab).not.toHaveBeenCalled();
   await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
   expect(call.joinCall).toHaveBeenLastCalledWith('user', {
     kind: 'join',
     callId: 'selected-call',
+  });
+
+  setCallId('replacement-call');
+  await userEvent.click(screen.getByRole('button', { name: 'Join call' }));
+  expect(call.joinCall).toHaveBeenLastCalledWith('user', {
+    kind: 'join',
+    callId: 'replacement-call',
   });
 });

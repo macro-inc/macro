@@ -40,8 +40,9 @@ human sessions with `enable-programmatic-calls` off as well as on.
 Channel navigation uses `open_call_tab=<callId>` to show a selected call's
 waiting room without joining, and `open_call_tab=true` to return to its call tab.
 The waiting room retains that session across channel history restoration and
-failed joins, including on native. An already-joined return keeps the native
-live-surface behavior.
+failed joins, including on native. A failure stays with its selected session;
+opening another waiting room does not show the earlier failure. An already-joined
+return keeps the native live-surface behavior.
 Explicit Join uses `join_call=<callId>` for a selected call,
 `join_call=true` to look up a live session without creating one, and
 `join_call=start` only for an explicit new-call action. Each join intent is consumed
