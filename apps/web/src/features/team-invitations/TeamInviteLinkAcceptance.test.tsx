@@ -12,6 +12,9 @@ const state = vi.hoisted(() => ({
   teamError: undefined as unknown,
   joinError: undefined as unknown,
   currentTeamId: null as string | null,
+  // The viewer's team: not read yet, or read and being read again.
+  currentTeamLoading: false,
+  currentTeamFetching: false,
   join: vi.fn(),
   navigate: vi.fn(),
 }));
@@ -45,9 +48,16 @@ vi.mock('@queries/team/invite-link', () => ({
 }));
 
 vi.mock('@queries/team/teams', () => ({
-  useCurrentTeamQuery: () => ({
-    isPending: false,
-    isLoading: false,
+  useFreshCurrentTeamQuery: () => ({
+    get isSuccess() {
+      return !state.currentTeamLoading;
+    },
+    get isLoading() {
+      return state.currentTeamLoading;
+    },
+    get isFetching() {
+      return state.currentTeamLoading || state.currentTeamFetching;
+    },
     get data() {
       return state.currentTeamId === null
         ? null
@@ -59,6 +69,8 @@ vi.mock('@queries/team/teams', () => ({
 beforeEach(() => {
   state.team = undefined;
   state.currentTeamId = null;
+  state.currentTeamLoading = false;
+  state.currentTeamFetching = false;
   state.teamError = undefined;
   state.joinError = undefined;
   state.join.mockReset();
@@ -133,6 +145,30 @@ describe('TeamInviteLinkAcceptance', () => {
     expect(screen.queryByRole('button', { name: 'Join Team' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Go to Home' }));
     expect(state.navigate).toHaveBeenCalledWith('/');
+  });
+
+  it('waits for a new read before telling someone they already joined', () => {
+    state.team = { team_id: 'team-1', team_name: 'Acme' };
+    state.currentTeamId = 'team-1';
+    state.currentTeamFetching = true;
+    render(() => <TeamInviteLinkAcceptance token="abc-123" />);
+
+    expect(screen.getByRole('status', { name: 'Loading invite' })).toBeTruthy();
+    expect(
+      screen.queryByRole('heading', { name: 'Already on Team Acme' })
+    ).toBeNull();
+  });
+
+  it('names a link that was turned off while the viewer’s team still loads', () => {
+    state.teamError = new ThrownResultError([
+      { code: 'NOT_FOUND', message: 'Not found' },
+    ]);
+    state.currentTeamLoading = true;
+    render(() => <TeamInviteLinkAcceptance token="abc-123" />);
+
+    expect(
+      screen.getByRole('heading', { name: 'Invite Link Not Valid' })
+    ).toBeTruthy();
   });
 
   it('still offers to join a member of another team', () => {

@@ -4,7 +4,7 @@ import {
   useJoinTeamByInviteLinkMutation,
   useTeamByInviteLinkQuery,
 } from '@queries/team/invite-link';
-import { useCurrentTeamQuery } from '@queries/team/teams';
+import { useFreshCurrentTeamQuery } from '@queries/team/teams';
 import { useNavigate } from '@solidjs/router';
 import { Match, Show, Switch } from 'solid-js';
 import { InviteAction, InviteLoading, InviteMessage } from './invite-card';
@@ -20,18 +20,25 @@ export function TeamInviteLinkAcceptance(props: { token: string }) {
     () => props.token,
     () => true
   );
-  const currentTeamQuery = useCurrentTeamQuery();
+  const currentTeamQuery = useFreshCurrentTeamQuery();
   // Keep the team on screen through a failed refetch; only a link the server
   // says is gone is "not valid".
   const team = () => (teamQuery.isPending ? undefined : teamQuery.data);
   const teamName = () => team()?.team_name ?? '';
-  // The viewer's own team, once read; a failed read only means joining
-  // decides, as it did before this check.
-  const alreadyMember = () => {
+  // Whether the viewer's own team is the linked one. Only a read made on this
+  // page says so: a cached team, read again as the page opens, can predate
+  // leaving it, so it holds the page until the new read lands instead of
+  // hiding Join. A failed read means joining decides.
+  const cachedOnLinkedTeam = () => {
     const linked = team();
-    if (!linked || currentTeamQuery.isPending) return false;
+    if (!linked || !currentTeamQuery.isSuccess) return false;
     return currentTeamQuery.data?.team.id === linked.team_id;
   };
+  const membershipPending = () =>
+    currentTeamQuery.isLoading ||
+    (currentTeamQuery.isFetching && cachedOnLinkedTeam());
+  const alreadyMember = () =>
+    !currentTeamQuery.isFetching && cachedOnLinkedTeam();
 
   const joinMutation = useJoinTeamByInviteLinkMutation({
     onSuccess: (result) => {
@@ -52,7 +59,7 @@ export function TeamInviteLinkAcceptance(props: { token: string }) {
 
   return (
     <Switch>
-      <Match when={teamQuery.isPending || currentTeamQuery.isLoading}>
+      <Match when={teamQuery.isPending}>
         <InviteLoading />
       </Match>
       <Match when={linkGone()}>
@@ -72,6 +79,9 @@ export function TeamInviteLinkAcceptance(props: { token: string }) {
           title="Couldn't Load Invite"
           body="Check your connection and open the link again."
         />
+      </Match>
+      <Match when={membershipPending()}>
+        <InviteLoading />
       </Match>
       <Match when={alreadyMember()}>
         <Outcome

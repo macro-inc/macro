@@ -68,6 +68,20 @@ export function useCurrentTeamQuery(enabled?: Accessor<boolean>) {
 }
 
 /**
+ * The current user's team, read again on mount even when cached, for a page
+ * whose answer hides an action: a cached team can predate leaving it.
+ */
+export function useFreshCurrentTeamQuery() {
+  const authenticated = useIsAuthenticated();
+  return useQuery(() => ({
+    queryKey: teamKeys.currentTeam.queryKey,
+    queryFn: fetchTeam,
+    enabled: authenticated() === true,
+    refetchOnMount: 'always' as const,
+  }));
+}
+
+/**
  * Reactive boolean: true iff the current user has admin or owner team
  * role. When a team id is supplied, it must match that team. Drives
  * admin-gated UI (e.g. the companies → hidden tab and detail-page Hide button).

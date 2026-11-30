@@ -34,6 +34,12 @@ vi.mock('@queries/team/teams', () => ({
     isLoading: false,
     data: null,
   }),
+  useFreshCurrentTeamQuery: () => ({
+    isSuccess: true,
+    isLoading: false,
+    isFetching: false,
+    data: null,
+  }),
 }));
 vi.mock('@queries/team/invite-link', () => ({
   useTeamByInviteLinkQuery: () => ({
