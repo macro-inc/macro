@@ -91,9 +91,9 @@ describe('readSearchOperators', () => {
   });
 
   it('reads in: without a # as the channel and the Mail label of that name', () => {
-    const named = read('in:Battlefield test');
+    const named = read('in:Roadmap test');
     expect(named.groups[0]?.values).toEqual([
-      { kind: 'channel-or-label', name: 'Battlefield' },
+      { kind: 'channel-or-label', name: 'Roadmap' },
     ]);
     expect(searchOperatorIndexes(named)).toEqual([
       'email',
