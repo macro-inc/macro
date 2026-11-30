@@ -213,6 +213,7 @@ deny = [
   { crate = "tracing-subscriber", wrappers = [
     "agent",                     # GenAI span tests
     "agent_egress",              # Connected-app exchange span tests only (dev-dependency)
+    "agent_git",                 # Repo create span tests only (dev-dependency)
     "agent_harness",             # Warm-claim and handshake span tests
     "agent_harness_service",     # Code-execution trace parenting tests only (dev-dependency)
     "agent_inmem",               # GenAI trace propagation tests
@@ -267,6 +268,7 @@ deny = [
     "scheduled_action",          # Admission span status tests only (dev-dependency)
     "search_processing_service", # Kafka consumer span tests only (dev-dependency)
     "search_service",            # Search-term redaction span tests only (dev-dependency)
+    "soup_sync_stream",          # Stream wait and error-status span field tests only (dev-dependency)
     "sync_service",              # Cloudflare/WASM tracing setup uses tracing-web
     "tracing-opentelemetry",     # OpenTelemetry integration requires tracing-subscriber
     "tracing-panic",             # External crate allowed to use tracing-subscriber

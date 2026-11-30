@@ -31,6 +31,9 @@ in
     description = "Alloy configuration alloy-ingest appends; it sends traces and logs to `otelcol.processor.filter.derived.input`.";
   };
 
+  # Error tracking's recorded series (errors.nix).
+  config.macro.backends.mimir.ruleNamespaces.errors = (import ./errors.nix { inherit lib; }).rules;
+
   config.applications.${name} = {
     inherit namespace;
 

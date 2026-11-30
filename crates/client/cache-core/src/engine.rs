@@ -16,6 +16,7 @@ pub use staged_hydrate::StagedHydrate;
 mod test;
 
 pub mod live_query;
+pub mod sync;
 pub mod watch_query;
 mod window_observation;
 
@@ -220,8 +221,12 @@ pub struct QueryRegistration<'a> {
 pub struct WriteResult {
     /// Effective scalar changes; absent when consumers must re-read queries.
     pub field_changes: Option<Vec<crate::field_changes::RecordFieldChange>>,
-    /// Identity bindings omitted while committing otherwise normalizable server data.
+    /// Identity bindings omitted while committing server data.
     pub identity_errors: Vec<String>,
+    /// Why a confirmed response's content was not written: it did not
+    /// normalize, so its write settled with only the identities it resolved.
+    /// Hosts apply nothing from that response and revalidate instead.
+    pub unwritable_response: Option<String>,
     /// Revision installed after this logical cache mutation.
     pub revision: CacheRevision,
     /// Whether this write advanced [`Self::revision`].
@@ -244,6 +249,21 @@ pub struct WriteResult {
     pub revalidations: Vec<QueryRevalidation>,
     /// Stable caller identity of a settled mutation.
     pub mutation_uuid: Option<String>,
+}
+
+/// The `id` and `__typename` of a server-assigned key, the content a settled
+/// outcome keeps of the record it names.
+fn identity_record(key: &EntityKey<'static>) -> Record {
+    let mut record = Record::default();
+    for (field, value) in [("__typename", key.typename()), ("id", key.id())] {
+        if let Some(value) = value {
+            record.fields.insert(
+                field.into(),
+                crate::value::CacheValue::String(value.to_owned()),
+            );
+        }
+    }
+    record
 }
 
 /// Internal durable deltas; viewer field proof is never sent across host boundaries.
@@ -347,7 +367,7 @@ pub enum DeferOptimisticWriteResult {
     /// The current mutation retained its optimistic layer and retry state.
     Deferred,
     /// The attempt was superseded, so it was discarded instead of retried.
-    DiscardedSuperseded(SupersededMutationResult),
+    DiscardedSuperseded(Box<SupersededMutationResult>),
 }
 
 /// Tagged rollback result used by transport adapters for settlement fanout.
@@ -498,6 +518,14 @@ pub struct Engine<S: Storage> {
     optimistic_hydrated: bool,
     /// What the last projection passes read, for the write that follows.
     kept_reads: Option<pass_reads::KeptReads>,
+    /// Renewed whenever the cache's contents stop being the ones a sync run
+    /// began against (`clear`, an account reset, `external_reset`, a
+    /// permission transition that retires records); a run begun under
+    /// another epoch applies nothing more.
+    reset_epoch: Uuid,
+    /// Records server-confirmed edits wrote, which sync pages leave as they
+    /// are until a run begun after them completes (see [`sync::SyncFence`]).
+    sync_fence: sync::SyncFence,
 }
 
 impl<S: Storage> Engine<S> {
@@ -533,6 +561,8 @@ impl<S: Storage> Engine<S> {
             optimistic: Vec::new(),
             optimistic_hydrated: false,
             kept_reads: None,
+            reset_epoch: Uuid::now_v7(),
+            sync_fence: sync::SyncFence::default(),
         }
     }
 
@@ -692,6 +722,7 @@ impl<S: Storage> Engine<S> {
         Ok(WriteResult {
             field_changes: Some(crate::field_changes::between(&before_all, &after)),
             identity_errors: Vec::new(),
+            unwritable_response: None,
             revision,
             revision_advanced: true,
             search_changed_buckets: None,
@@ -762,14 +793,18 @@ impl<S: Storage> Engine<S> {
             for projection in &mut source.projection_mutations {
                 identity::remap_projection(projection, &identities);
             }
-            let document = Self::document(&mut self.docs, &queued.mutation.request.query)?;
-            let operation =
-                document.operation(queued.mutation.request.operation_name.as_deref())?;
-            let mut updates = identity::remap_updates(
-                normalize(&self.schema, operation, &variables, &source.mutation_data)?,
-                &source.identity_bindings,
-                &identities,
-            );
+            // A retired overlay adds no records. Its document is not
+            // normalized: it may select a field a later schema removed.
+            let normalized = if crate::schema_change::is_retired(&source) {
+                RecordUpdates::new()
+            } else {
+                let document = Self::document(&mut self.docs, &queued.mutation.request.query)?;
+                let operation =
+                    document.operation(queued.mutation.request.operation_name.as_deref())?;
+                normalize(&self.schema, operation, &variables, &source.mutation_data)?
+            };
+            let mut updates =
+                identity::remap_updates(normalized, &source.identity_bindings, &identities);
             identity::apply_record_lifecycle(&mut updates, &source.identity_bindings, &identities);
             if updates
                 .keys()
@@ -1662,6 +1697,7 @@ impl<S: Storage> Engine<S> {
         let doc = Self::document(&mut self.docs, query)?;
         let op = doc.operation(operation_name)?;
         let is_query = op.kind == OperationKind::Query;
+        let is_mutation = op.kind == OperationKind::Mutation;
         // A subscription event is a network snapshot of its records like a
         // query response, so the same before/after comparison is exact for it.
         // Leaving it unscoped made every open Quick Access list replay its
@@ -1731,6 +1767,7 @@ impl<S: Storage> Engine<S> {
                         WriteResult {
                             field_changes: None,
                             identity_errors: Vec::new(),
+                            unwritable_response: None,
                             mutation_uuid: None,
                             revision: self.revision,
                             revision_advanced: true,
@@ -1774,6 +1811,8 @@ impl<S: Storage> Engine<S> {
             let after = effective_records(&staged_bases, &replacement, &candidates);
             Some((candidates, before, replacement, after))
         };
+        // A mutation's response is the server's state after the edit.
+        let mutation_keys = is_mutation.then(|| updates.keys().cloned().collect::<Vec<_>>());
         let PersistedChanges {
             mut field_changes,
             changed,
@@ -1782,6 +1821,9 @@ impl<S: Storage> Engine<S> {
             mut search_changed_buckets,
             viewer_fields: mut viewer_changes,
         } = self.persist_updates(updates, projections).await?;
+        if let Some(keys) = mutation_keys {
+            self.sync_fence.fence(keys);
+        }
 
         let visible_changed =
             if let Some((candidates, before, replacement, after)) = optimistic_update {
@@ -1841,6 +1883,7 @@ impl<S: Storage> Engine<S> {
             WriteResult {
                 field_changes: Some(field_changes),
                 identity_errors: Vec::new(),
+                unwritable_response: None,
                 mutation_uuid: None,
                 revision,
                 revision_advanced,
@@ -2556,6 +2599,7 @@ impl<S: Storage> Engine<S> {
             write_result: WriteResult {
                 field_changes: Some(crate::field_changes::between(&before, &after)),
                 identity_errors: Vec::new(),
+                unwritable_response: None,
                 revision,
                 revision_advanced: true,
                 search_changed_buckets: None,
@@ -2686,12 +2730,12 @@ impl<S: Storage> Engine<S> {
                 .map(|candidate| candidate.id)
                 .ok_or(EngineError::UnknownTransaction(transaction))?;
             let write_result = self.rollback_optimistic_write(transaction, claim).await?;
-            return Ok(DeferOptimisticWriteResult::DiscardedSuperseded(
+            return Ok(DeferOptimisticWriteResult::DiscardedSuperseded(Box::new(
                 SupersededMutationResult {
                     write_result,
                     replacement_transaction_id,
                 },
-            ));
+            )));
         }
         if !self
             .storage
@@ -2878,8 +2922,11 @@ impl<S: Storage> Engine<S> {
     /// network response without flickering through the pre-mutation value.
     /// Real records and queue deletion commit in one storage transaction.
     /// Invalid response identities are reported in [`WriteResult::identity_errors`].
-    /// If that response also cannot normalize, the attempt is discarded and
-    /// [`EngineError::IdentityResolutionFailed`] carries the rollback changes.
+    /// A response that cannot normalize settles without its content, keeping
+    /// the identities that resolved, and [`WriteResult::unwritable_response`]
+    /// says why. If it has identities and none resolved, the attempt is
+    /// discarded instead, and [`EngineError::IdentityResolutionFailed`]
+    /// carries the rollback changes.
     pub async fn commit_optimistic_write(
         &mut self,
         transaction: OptimisticTransactionId,
@@ -3061,36 +3108,77 @@ impl<S: Storage> Engine<S> {
             .position(|layer| layer.id == transaction)
             .ok_or(EngineError::UnknownTransaction(transaction))?;
         let mutation_uuid = Some(self.optimistic[index].uuid.to_string());
+        let edited = layer_keys(std::slice::from_ref(&self.optimistic[index]));
         let mut bindings = self.optimistic[index].identity_bindings.clone();
+        let doc = Self::document(&mut self.docs, query)?;
+        let op = doc.operation(operation_name)?;
+        let normalized = normalize(&self.schema, op, variables, data);
+        // A response that doesn't normalize may come from a server on another
+        // schema, so only an object stating its type identifies anything.
+        let resolve: fn(&[IdentityBinding], &serde_json::Value) -> Result<IdentityMap, String> =
+            if normalized.is_ok() {
+                identity::resolve
+            } else {
+                identity::resolve_stated
+            };
         let mut identity_errors = Vec::new();
-        let identities = match identity::resolve(&bindings, data) {
+        let identities = match resolve(&bindings, data) {
             Ok(identities) => identities,
             Err(_) => {
-                // Salvage valid bindings without guessing targets for failed ones.
+                // Salvage valid bindings without guessing targets for failed
+                // ones: each keeps only its own identity, and reference fields
+                // infer from those left, never a key any binding names.
                 let mut identities = IdentityMap::new();
-                bindings.retain(|binding| {
-                    match identity::resolve(std::slice::from_ref(binding), data) {
+                bindings.retain(
+                    |binding| match resolve(std::slice::from_ref(binding), data) {
                         Ok(resolved) => {
-                            identities.extend(resolved);
+                            identities.extend(
+                                resolved
+                                    .into_iter()
+                                    .filter(|(local, _)| *local == binding.local_key),
+                            );
                             true
                         }
                         Err(error) => {
                             identity_errors.push(error);
                             false
                         }
-                    }
-                });
+                    },
+                );
+                identity::expand_reference_identities(
+                    &self.optimistic[index].identity_bindings,
+                    &mut identities,
+                );
                 identities
             }
         };
-        let doc = Self::document(&mut self.docs, query)?;
-        let op = doc.operation(operation_name)?;
-        let mut updates = match normalize(&self.schema, op, variables, data) {
+        // The bindings left are those that resolved, an ID the server kept
+        // included; one with no response path reads nothing from it.
+        let resolved = bindings
+            .iter()
+            .any(|binding| !binding.response_path.is_empty());
+        let mut unwritable = None;
+        let mut updates = match normalized {
             Ok(updates) => updates,
-            Err(error) if identity_errors.is_empty() => return Err(error.into()),
+            Err(error) if identity_errors.is_empty() || resolved => {
+                // The server accepted the write, but no retry of this response
+                // normalizes: the schema dropped a field a write queued under
+                // an older one selects, or the response is malformed. Settle it
+                // as a stale outcome is settled, keeping the IDs it resolved
+                // without its content, rather than holding the queue head or
+                // losing an ID a later queued write names. Bindings that did
+                // not resolve are reported, as for a response that normalizes.
+                unwritable = Some(error.to_string());
+                projections.clear();
+                identities
+                    .values()
+                    .map(|target| (target.clone(), identity_record(target)))
+                    .collect()
+            }
             Err(error) => {
-                // No safe authoritative write is possible. Retire this attempt
-                // rather than replaying an already successful server mutation.
+                // Neither the content nor any identity can be written. Retire
+                // this attempt rather than replaying an already successful
+                // server mutation.
                 let error = format!("{}; {error}", identity_errors.join("; "));
                 let rollback = self
                     .rollback_optimistic_write_with_outcome(transaction, claim)
@@ -3110,6 +3198,7 @@ impl<S: Storage> Engine<S> {
                 )));
             }
         };
+        let publish_snapshot = publish_snapshot && unwritable.is_none();
         if publish_snapshot && let Some(records) = self.response_records {
             updates.extend(records(&self.schema, op, variables, data, &updates)?);
         }
@@ -3231,12 +3320,20 @@ impl<S: Storage> Engine<S> {
             return Err(EngineError::StaleMutationClaim(transaction));
         }
         let revision = self.advance_revision()?;
+        let entries_keys = entries
+            .iter()
+            .map(|(key, _)| key.clone())
+            .collect::<Vec<_>>();
         for (key, record) in entries {
             self.hot.put(key, record);
         }
 
         // No fallible reads after settlement: publish exactly the staged view.
         self.optimistic = replacement;
+        // What the server confirmed: a sync page read before it must not
+        // write back the state it replaced.
+        self.sync_fence
+            .fence(edited.into_iter().chain(entries_keys));
         live_projection_keys.extend(live_query::projection_keys(&self.optimistic));
         let live_records = candidates.clone();
         let visible_changed: BTreeSet<EntityKey<'static>> = candidates
@@ -3254,6 +3351,7 @@ impl<S: Storage> Engine<S> {
         Ok(WriteResult {
             field_changes: Some(crate::field_changes::between(&before, &after)),
             identity_errors,
+            unwritable_response: unwritable,
             revision,
             revision_advanced: true,
             search_changed_buckets: None,
@@ -3362,6 +3460,7 @@ impl<S: Storage> Engine<S> {
         Ok(WriteResult {
             field_changes: Some(crate::field_changes::between(&before, &after)),
             identity_errors: Vec::new(),
+            unwritable_response: None,
             revision,
             revision_advanced: true,
             search_changed_buckets: None,
@@ -3536,6 +3635,8 @@ impl<S: Storage> Engine<S> {
         self.optimistic_hydrated = false;
         self.identity = IdentityState::NotHydrated;
         self.authority = std::sync::OnceLock::new();
+        self.reset_epoch = Uuid::now_v7();
+        self.sync_fence.forget_all();
         let affected = self.deps.all_ops();
         self.advance_revision()?;
         Ok(self.revisioned(affected))
@@ -3557,9 +3658,11 @@ impl<S: Storage> Engine<S> {
     }
 
     /// Handles records invalidated from outside a write, such as a push:
-    /// evicts them from the hot tier so the next read hits storage, and returns
-    /// the local active operations that depend on them. One engine owns a
-    /// database at a time, so no other engine instance changes its records.
+    /// evicts them from the hot tier so the next read
+    /// hits storage, and returns the local active operations that depend on
+    /// them. A sync run begun before leaves them as they are, since its pages
+    /// may predate the change. One engine owns a database at a time, so no
+    /// other engine instance changes its records.
     pub fn invalidate_keys<'k>(
         &mut self,
         keys: impl IntoIterator<Item = &'k EntityKey<'static>>,
@@ -3575,7 +3678,9 @@ impl<S: Storage> Engine<S> {
         keys: impl IntoIterator<Item = &'k EntityKey<'static>>,
     ) -> BTreeSet<OpId> {
         let mut affected = BTreeSet::new();
+        let mut fenced = Vec::new();
         for key in keys {
+            fenced.push(key.clone());
             if key.typename() == Some("GraphqlContact") {
                 self.contact_fence = Uuid::now_v7();
             }
@@ -3585,6 +3690,7 @@ impl<S: Storage> Engine<S> {
             self.hot.pop(key);
             affected.extend(self.deps.ops_for_keys([key]));
         }
+        self.sync_fence.fence(fenced);
         affected
     }
 
@@ -3637,6 +3743,8 @@ impl<S: Storage> Engine<S> {
         // The wipe below removes the binding record too.
         self.identity = IdentityState::Missing;
         self.authority = std::sync::OnceLock::from(None);
+        self.reset_epoch = Uuid::now_v7();
+        self.sync_fence.forget_all();
         self.advance_revision()
     }
 
@@ -3706,6 +3814,7 @@ impl<S: PredicateIndexStorage> Engine<S> {
         Ok(WriteResult {
             field_changes: self.optimistic.is_empty().then_some(field_changes),
             identity_errors: Vec::new(),
+            unwritable_response: None,
             revision,
             revision_advanced,
             search_changed_buckets: None,

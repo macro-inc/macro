@@ -13,7 +13,7 @@ use chrono::{DateTime, Utc};
 /// per-user); rows the user has never opened sort to NULL (`ViewedAt`
 /// drops them to the bottom; `ViewedUpdated` falls back to
 /// `last_interaction`).
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CrmCompanyListSort {
     /// Sort by `crm_companies.last_interaction` DESC.
     UpdatedAt,
@@ -26,21 +26,33 @@ pub enum CrmCompanyListSort {
     /// — recently viewed bubble up, with a graceful fallback to
     /// activity recency for unviewed rows.
     ViewedUpdated,
+    /// Sort by the name the list shows, case-insensitively in ICU's root
+    /// collation, as Soup's name sort orders other items: a company's name,
+    /// else its primary domain; a contact's name, else its primary address.
+    /// Records with neither sort last in both directions, and equal names
+    /// tiebreak on `last_interaction DESC`, then `id DESC`.
+    Name {
+        /// A to Z when true, Z to A otherwise.
+        ascending: bool,
+    },
 }
 
 /// Keyset cursor for [`CompaniesRepository::list_companies_for_soup`].
 /// Carries the sort timestamp + id of the previous soup page's last row
 /// so the next page seeks strictly past it. `None` = first page.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct CrmCompanySoupCursor {
     /// Sort timestamp of the previous page's last row, expressed in the
     /// sort method's units: `first_interaction` for `CreatedAt`,
-    /// `last_interaction` for `UpdatedAt`, `UserHistory."updatedAt"` for
-    /// `ViewedAt`, and `COALESCE(uh."updatedAt", last_interaction)` for
-    /// `ViewedUpdated`.
+    /// `last_interaction` for `UpdatedAt` and `Name`,
+    /// `UserHistory."updatedAt"` for `ViewedAt`, and
+    /// `COALESCE(uh."updatedAt", last_interaction)` for `ViewedUpdated`.
     pub last_sort_ts: DateTime<Utc>,
     /// Id of the previous page's last row; tiebreaks equal timestamps.
     pub last_id: uuid::Uuid,
+    /// The previous page's last name under a `Name` sort, as the list shows
+    /// it (`None` for a record without one); timestamp sorts ignore it.
+    pub last_name: Option<String>,
 }
 
 /// The CompaniesRepository defines persistence operations for CRM

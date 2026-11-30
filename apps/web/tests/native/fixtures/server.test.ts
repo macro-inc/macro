@@ -1,6 +1,8 @@
 import { afterEach, expect, test } from 'bun:test';
 import { type DocumentNode, type ExecutionResult, print, visit } from 'graphql';
 import {
+  CalendarChangesDocument,
+  type CalendarChangesQuery,
   ChannelDirectoryPageDocument,
   ChannelUnreadPresenceDocument,
   type ChannelUnreadPresenceQuery,
@@ -590,6 +592,30 @@ test('the startup running-timer read finds no timer', async () => {
   expect(server.requests.filter((request) => request.error)).toEqual([]);
 });
 
+test('the calendar delta read reports no changes and no linked calendar', async () => {
+  server = startFixtureServer();
+  const response = await fetch(`${server.origin}/dss/items/soup/graphql`, {
+    method: 'POST',
+    body: JSON.stringify({
+      query: transportQuery(CalendarChangesDocument),
+      operationName: 'CalendarChanges',
+      variables: { input: { since: [] } },
+    }),
+  });
+  const result: ExecutionResult<CalendarChangesQuery> = await response.json();
+  expect(result.errors).toBeUndefined();
+  expect(result.data?.user.calendarChanges).toEqual({
+    events: [],
+    deletedEventIds: [],
+    calendars: [],
+    deletedCalendarIds: [],
+    newWatermark: [],
+    hasMore: false,
+    resetRequired: false,
+  });
+  expect(server.requests.filter((request) => request.error)).toEqual([]);
+});
+
 test('startup notification settings have no overrides', async () => {
   server = startFixtureServer();
   const channels = await fetch(
@@ -610,6 +636,20 @@ test('the Mail label read finds no labels', async () => {
   const response = await fetch(`${server.origin}/email/email/labels`);
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual({ labels: [] });
+  expect(server.requests.filter((request) => request.error)).toEqual([]);
+});
+
+test('the calendar occurrence REST read finds no events', async () => {
+  server = startFixtureServer();
+  const response = await fetch(
+    `${server.origin}/dss/calendar-events?start=2025-01-01T00:00:00Z&end=2025-01-02T00:00:00Z&limit=1`
+  );
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({
+    hasMore: false,
+    items: [],
+    syncStatus: 'ready',
+  });
   expect(server.requests.filter((request) => request.error)).toEqual([]);
 });
 

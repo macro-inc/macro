@@ -1,6 +1,6 @@
 # gp3 volumes through the EBS CSI add-on (installed by the AWS layer), the
 # default class. WaitForFirstConsumer creates a volume in the zone its pod is
-# scheduled to, which matters with one node per zone.
+# scheduled to, which matters while replicas are pinned one per zone.
 {
   applications.storage = {
     namespace = "kube-system";
