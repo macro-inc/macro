@@ -1,6 +1,6 @@
 # Call chat in the channel
 
-Status: implemented behind the server flag `enable-call-channel-thread`, off by default.
+Status: implemented and on for every new channel call.
 
 Mockup: [Call chat in the channel](https://claude.ai/artifact/V1h77fWX2oMtqLihZbuaeA)
 (every artboard is clickable; start at the first one).
@@ -169,7 +169,7 @@ creates the root first.
   list, while notifications, interaction tracking, agents, routines, webhooks and search documents
   never see it,
 - is left out of `get_channel_message_count`, so the first real message still sends
-  first-message invites,
+  its first-message notifications,
 - rejects edit, delete and reactions in `MessageService`, for every caller including bots and
   agent tools. Channels have no thread delete or thread patch.
 
@@ -220,14 +220,11 @@ and the Soup thread filters (`channelThreadParticipantId`, `channelThreadRootSen
 `MessageService::post` rejects `MessageParent::Call` posts on a `channel_thread` call, so a
 stale client cannot write to a chat nobody will see.
 
-### Flag
+### Rollout
 
-`enable-call-channel-thread`, through `crates/feature_flags`, evaluated for the caller when
-the call is created and targeted by team in PostHog. The stored type then applies to everyone
-on that call, so people on one call cannot end up in different discussions. There is no client
-flag. `document_storage_service` requires `POSTHOG_API_KEY` at startup and always wires
-`PostHogFeatureFlags`. Evaluation has a 300 ms timeout; a failed load keeps that call
-`call_chat` for its lifetime. Joining an existing call does not evaluate the flag again.
+The `enable-call-channel-thread` server flag rolled this out and has been removed. A new
+channel call stores `channel_thread` when it is created, and the stored type applies to
+everyone on that call, so people on one call cannot end up in different discussions.
 
 ## Frontend
 
@@ -325,7 +322,7 @@ that reads `discussion` has reached people.
   posts are rejected on `channel_thread`; timeline entries for each status, with one query per page.
 - `crates/channels`: channel members connected to the call get all three effects like followers,
   connected guests outside the channel get none, and normal thread rules apply to everyone else; the caller is not a follower for starting the call; a call root does not suppress
-  first-message invites; normal channel mentions during a call still notify.
+  first-message notifications; normal channel mentions during a call still notify.
 - `crates/agent_trigger`, `crates/scheduled_action`: a root triggers nothing, and a reply triggers
   normally.
 - `apps/web`: the reply table through real interactions; no path posts top-level from the panel; popup

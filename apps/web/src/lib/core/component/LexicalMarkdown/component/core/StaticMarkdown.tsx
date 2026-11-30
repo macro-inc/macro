@@ -86,6 +86,7 @@ import {
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { MarkNode } from '@lexical/mark';
 import type { SearchMatchNode } from '@macro-inc/lexical-core/nodes/SearchMatchNode';
+import { isAllowedLinkUrl } from '@macro-inc/lexical-core/utils/link-url';
 import { theme as baseTheme, createTheme } from '../../theme';
 import { forceSingleLine, setEditorStateFromMarkdown } from '../../utils';
 import { StaticCodeBoxAccessory } from '../accessory/CodeBoxAccessory';
@@ -666,7 +667,7 @@ const MagicChip: TypedRenderableEntity<MagicChipNode> = {
   guard: (node: LexicalNode): node is MagicChipNode =>
     node.__type === 'magic-chip',
   render: (props) => (
-    <div class="min-w-0 max-w-full overflow-x-hidden">
+    <div class="flow-root min-w-0 max-w-full">
       <MagicChipDecorator {...props.node.exportComponentProps()} />
     </div>
   ),
@@ -933,6 +934,8 @@ const Link: TypedRenderableElement<LinkNode> = {
   render: (props) => {
     if ($isAutoLinkNode(props.node) && props.node.getIsUnlinked())
       return props.children;
+    // Saved Lexical JSON can hold any URL; one a link may not open stays text.
+    if (!isAllowedLinkUrl(props.node.__url)) return props.children;
     return (
       <LinkWithPreview
         url={props.node.__url}
