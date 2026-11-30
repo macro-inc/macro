@@ -780,6 +780,7 @@ async fn an_import_review_keeps_the_source_it_was_presented_with() {
         revision: row.revision,
         item,
         draft: Box::new(ReviewDraft::Import(ImportDraft {
+            copy_skipped: Vec::new(),
             source,
             excluded: vec![],
             shared: vec![],
@@ -886,6 +887,7 @@ async fn an_edit_must_match_the_review_kind_and_a_submit_needs_a_complete_draft(
                     revision: row.revision,
                     item,
                     draft: Box::new(ReviewDraft::Import(ImportDraft {
+                        copy_skipped: Vec::new(),
                         source: ImportReviewSource::Notion,
                         excluded: vec![],
                         shared: vec![],
@@ -1335,7 +1337,7 @@ async fn a_view_is_presented_to_the_session_and_nothing_is_saved() {
 async fn a_view_the_renderer_would_not_draw_is_turned_back_with_what_to_fix() {
     let f = Fixture::new();
     let widgets = (0..12)
-        .map(|_| json!({ "type": "chart" }))
+        .map(|_| json!({ "type": "slides" }))
         .collect::<Vec<_>>();
     let Err(CodeModeError::Invalid(message)) = f
         .service
@@ -1353,7 +1355,7 @@ async fn a_view_the_renderer_would_not_draw_is_turned_back_with_what_to_fix() {
     };
     assert_eq!(
         message,
-        "The view was not presented: it does not match the PresentView schema. view.widgets[0].type should be one of `md`, `timeline`, `list`, `channelMessage`, `events`, `cards`, `tags`, `agentUpdates`, `botCredential`, `container`. Fix it and present the whole view again."
+        "The view was not presented: it does not match the PresentView schema. view.widgets[0].type should be one of `md`, `timeline`, `list`, `channelMessage`, `events`, `cards`, `tags`, `agentUpdates`, `botCredential`, `chart`, `container`. Fix it and present the whole view again."
     );
     assert!(f.actions.views.lock().unwrap().is_empty());
 }
@@ -1644,6 +1646,83 @@ async fn dismissing_a_review_lets_go_of_what_it_held() {
         .await
         .unwrap();
     assert_eq!(*f.actions.released.lock().unwrap(), vec![row.id]);
+}
+
+/// The session that reported this: the user said yes while the plan was
+/// still being made, the plan became ready in a system turn, and only the
+/// card started it.
+#[tokio::test]
+async fn an_early_yes_to_an_import_starts_nothing_and_a_yes_once_ready_starts_it_once() {
+    let f = Fixture::new();
+    let input = f.input("import", vec![json!({"source":"notion"})]);
+    let row = f
+        .service
+        .create(&f.edit(), &f.actions.owner, input)
+        .await
+        .unwrap();
+    let submit = ReviewDecision::Submit {
+        revision: row.revision,
+        items: vec![],
+    };
+    let prompted_by = |kind| {
+        *f.actions.prompter.lock().unwrap() = Some(TurnPrompter {
+            action_id: agent_runtime_protocol::domain::action::AgentActionId::mint(),
+            user: Some(f.actions.owner.clone()),
+            kind,
+            client: None,
+        });
+    };
+
+    // "yes" while the plan is still being made.
+    prompted_by(agent_session::domain::model::PrompterKind::User);
+    f.actions.approvable.store(false, Ordering::SeqCst);
+    let early = f
+        .service
+        .decide_for_session(f.session, &f.actions.owner, row.id, submit.clone())
+        .await;
+    let Err(CodeModeError::NotApprovable(why)) = early else {
+        panic!("{:?}", early.map(|record| record.revision));
+    };
+    assert_eq!(
+        why,
+        // The card shows this too, so it speaks to the owner.
+        "This plan isn't ready to approve yet, so nothing was started. Approve it once it's ready."
+    );
+
+    // The plan is ready, announced in a system turn: the early yes did not
+    // carry, and that turn cannot approve it either.
+    f.actions.approvable.store(true, Ordering::SeqCst);
+    prompted_by(agent_session::domain::model::PrompterKind::System);
+    assert!(matches!(
+        f.service
+            .decide_for_session(f.session, &f.actions.owner, row.id, submit.clone())
+            .await,
+        Err(CodeModeError::Forbidden)
+    ));
+    let waiting = f.store.get(f.session, row.id).await.unwrap();
+    assert_eq!(waiting.revision, row.revision);
+    assert_eq!(waiting.items.states()[0].status, ReviewItemStatus::Pending);
+    assert!(f.actions.calls.lock().unwrap().is_empty());
+
+    // A yes once it is ready starts exactly the ready revision, once.
+    prompted_by(agent_session::domain::model::PrompterKind::User);
+    f.service
+        .decide_for_session(f.session, &f.actions.owner, row.id, submit.clone())
+        .await
+        .unwrap();
+    let started = f.settled(row.id).await;
+    assert_eq!(
+        started.items.states()[0].status,
+        ReviewItemStatus::Completed
+    );
+    assert_eq!(started.decision.unwrap().revision, row.revision);
+    assert!(matches!(
+        f.service
+            .decide_for_session(f.session, &f.actions.owner, row.id, submit)
+            .await,
+        Err(CodeModeError::Conflict)
+    ));
+    assert_eq!(*f.actions.calls.lock().unwrap(), vec!["import".to_string()]);
 }
 
 #[tokio::test]
