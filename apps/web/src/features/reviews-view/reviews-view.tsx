@@ -208,11 +208,11 @@ function ReviewsRoot() {
   const searchForTab = (tab: ReviewsScope) => ({
     [reviewsTabSearch.namespace]: reviewsTabSearchCodec.serialize({ tab }),
   });
-  const openList = () => {
+  const openList = (options?: { replaceHistory: boolean }) => {
     fireAndForget(
       navigate(
         { route: reviewsSplitRoute, params: {} },
-        { search: searchForTab(scope()) }
+        { search: searchForTab(scope()), ...options }
       ),
       'reviews-view'
     );
@@ -552,7 +552,7 @@ function ReviewsRoot() {
             <CollectionPanes
               hasDetail={!!params.foreignEntityId}
               list={list()}
-              onBack={openList}
+              onBack={() => openList({ replaceHistory: true })}
             >
               <Suspense
                 fallback={

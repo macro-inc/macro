@@ -212,7 +212,10 @@ Phone tabs replace route search without adding Back steps; desktop and agent
 sessions retain their existing history. Home forwards its explicit list-return
 callback; Reviews supplies its parent-owned CollectionPanes return-to-list action.
 The standard Back control uses that owning-list action even without a page
-callback or split history, preserving the parent's Reviews scope. Each tab restores its page scroll
+callback or split history, preserving the parent's Reviews scope. The phone's
+Reviews list return replaces its detail entry so later Back does not reopen the
+PR; ordinary desktop breadcrumb navigation keeps its existing history policy.
+Each tab restores its page scroll
 position, and phone diff content clears the bottom island. The GitHub pill uses the filled-circle mark; Tabs retain only
 their shared keyboard focus-visible treatment.
 

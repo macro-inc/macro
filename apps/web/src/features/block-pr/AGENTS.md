@@ -69,7 +69,7 @@ for reference; the routed page uses the redesigned composition.
 - Use sidebar CollapsibleSection carets/insets with plain muted right-side progress/totals, not badges; reduce Details section gaps to 20px. Keep shared keyboard focus-visible styling on Tabs.
 - Register a pane-owned measured phone header for collection details without an existing scope. Reserve its mobile header/safe-area inset on an opaque page root, reset only the content body's consumed top inset, and reserve the measured bottom chrome inset around every content state. Keep explicit list Back, circular Details, normal page-gutter content and an always-mounted accessory region to suppress New; use canonical Details/branch drawer groups at 16px gaps with roomy Handle padding.
 - Keep phone Details-to-checks navigation in the same MobileDrawer Root with Back to Details; use native [0, 0.5, 1] snap points and FixedContent fitSnapPoint, not custom drag code. Use touch-size conversation identities and whole-row branch copying with CopyFeedback.
-- Forward Home's list-return callback through PrPage; use Reviews' CollectionPanes return-to-list context when no callback is supplied. Preserve the parent's Reviews scope and replace only phone Changes layout history, retaining desktop and agent-session push defaults.
+- Forward Home's list-return callback through PrPage; use Reviews' CollectionPanes return-to-list context when no callback is supplied. Preserve the parent's Reviews scope; replace phone Changes layout entries and the explicit Reviews list-return entry, retaining desktop and agent-session push defaults.
 - Preserve GitHub Markdown normalization, image handling, thread grouping,
   notification reads, sharing, and existing action confirmations.
 
