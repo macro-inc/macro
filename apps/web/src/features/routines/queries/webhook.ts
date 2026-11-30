@@ -30,12 +30,12 @@ function clicked(name: string, scheduleId: string): UiOperation {
 }
 
 /** A change that succeeded is done once the panel has painted its answer. */
-function finishOperation(
-  _result: unknown,
-  error: unknown,
-  { operation }: WebhookChange
-) {
-  if (!error) return operation.afterPaint();
+function operationSucceeded(_result: unknown, { operation }: WebhookChange) {
+  operation.afterPaint();
+}
+
+/** Any rejection fails the change, whatever it was rejected with. */
+function operationFailed(_error: unknown, { operation }: WebhookChange) {
   operation.span.error('routine webhook change failed');
   operation.finish('error');
 }
@@ -136,19 +136,22 @@ export function createRoutineWebhook(
   // (`gcTime: 0`, reset).
   const [minted, setMinted] = createSignal<Minted>();
   let closed = 0;
-  // The mutation's own `onSettled` runs even when the panel unmounts first,
-  // unlike a callback passed to `mutate`, so the operation always finishes.
+  // The mutation's own `onSuccess` and `onError` run even when the panel
+  // unmounts first, unlike callbacks passed to `mutate`, so the operation
+  // always finishes.
   // Offline, a change fails at once instead of pausing: a paused mutation
   // would hold the click's operation open until it timed out.
   const create = useMutation(() => ({
     mutationFn: mintWebhook,
-    onSettled: finishOperation,
+    onSuccess: operationSucceeded,
+    onError: operationFailed,
     networkMode: 'always',
     gcTime: 0,
   }));
   const remove = useMutation(() => ({
     mutationFn: removeWebhook,
-    onSettled: finishOperation,
+    onSuccess: operationSucceeded,
+    onError: operationFailed,
     networkMode: 'always',
   }));
   return () => {

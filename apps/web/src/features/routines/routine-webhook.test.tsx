@@ -297,6 +297,17 @@ it('marks a URL change failed when its request rejects instead of answering', as
   expect(await screen.findByRole('alert')).toBeTruthy();
 });
 
+it('marks a URL change failed when its request rejects with no error at all', async () => {
+  client.getWebhook.mockResolvedValue(ok({ webhook: WEBHOOK }));
+  client.mintWebhook.mockRejectedValue(undefined);
+  mount();
+
+  fireEvent.click(await screen.findByRole('button', { name: 'New URL' }));
+  await waitFor(() => expect(operations[0]?.outcome).toBe('error'));
+  expect(operations[0]?.failed).toBe(true);
+  expect(requests).toEqual([{ name: 'routine.webhook.create', failed: true }]);
+});
+
 it('sends a URL change made offline at once, so its operation finishes', async () => {
   client.getWebhook.mockResolvedValue(ok({ webhook: WEBHOOK }));
   client.mintWebhook.mockResolvedValue(err([{ code: 'NETWORK', message: '' }]));
