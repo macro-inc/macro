@@ -276,11 +276,7 @@ function AgentsWorkspace(props: { route?: AgentsRoute }) {
   let composerFocus: (() => void) | undefined;
   const showComposer = () => {
     setMobileList(false);
-    if (mobileLayout() && page() !== 'new') {
-      panel.handle.replace({ next: { type: 'component', id: 'agents' } });
-      return;
-    }
-    if (panel.handle.content().id !== 'agents') {
+    if (page() !== 'new' || panel.handle.content().id !== 'agents') {
       panel.handle.replace({ next: { type: 'component', id: 'agents' } });
       return;
     }

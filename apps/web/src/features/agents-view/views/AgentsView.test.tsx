@@ -285,6 +285,7 @@ vi.mock('../components/AgentSessionPane', () => ({
 vi.mock('../components/AgentsSidebar', () => ({
   AgentsSidebar: (props: DesktopAgentsSidebarProps) => (
     <>
+      <button onClick={() => props.onOpenPage('new')}>Conversations</button>
       <button onClick={() => props.onOpenPage('agents')}>Roster</button>
       <button onClick={() => props.onOpenPage('routines')}>Routines</button>
       <button onClick={() => props.onOpenPage('archived')}>Archived</button>
@@ -1001,6 +1002,30 @@ it('leaves Routines navigation to its own header without a parent Back button', 
   expect(screen.getByTestId('routines-list')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Page back' })).toBeNull();
 });
+
+it.each([false, true])(
+  'restores Conversations after leaving the roster (touch=%s)',
+  (touch) => {
+    state.touch = touch;
+    const [entry, setEntry] = createSignal<FakeEntry>({
+      content: {
+        type: 'component',
+        id: 'agents',
+        params: { agentPage: 'agents' },
+      },
+    });
+    state.entry.current = entry;
+    state.replace.current = (next) => setEntry({ content: next });
+    render(() => <AgentsView />);
+    fireEvent.click(row('Conversations'));
+    const conversations = entry();
+    fireEvent.click(row('Routines'));
+    setEntry(conversations);
+    expect(screen.queryByText('Agent creation: none')).toBeNull();
+    expect(state.query).toHaveBeenCalledTimes(1);
+    expect(state.mounts).toEqual([]);
+  }
+);
 
 it.each(['Archived', 'Routines'])(
   'opens %s from the phone drawer in the existing workspace pane',
