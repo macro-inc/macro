@@ -142,17 +142,18 @@ rec {
   # alert rules on logs that reach only CloudWatch Logs (modules/pod-identity.nix).
   grafanaLogGroups = {
     region = "us-east-1";
+    # notification_retention_handler's (a Lambda), dev and prod.
     names = [
-      # notification_retention_handler's (a Lambda), dev and prod.
-      "/aws/lambda/notification_retention_handler-*"
+      "/aws/lambda/notification_retention_handler-dev"
+      "/aws/lambda/notification_retention_handler-prod"
     ];
   };
 
   grafanaDb = {
     identifier = "observability-grafana";
     # db.t4g.micro (1 GiB): over the 168 hours to 2026-11-30 11:00 UTC its
-    # hourly minimum FreeableMemory was 126–183 MiB and its hourly maximum
-    # SwapUsage 30–35 MiB, with CPU at most 10% and 16 connections; Grafana
+    # hourly minimum FreeableMemory was 126–175 MiB and its hourly maximum
+    # SwapUsage 30–33 MiB, with CPU at most 10% and 16 connections; Grafana
     # keeps state there for about 900 alert instances. 2 GiB here.
     instanceClass = "db.t4g.small";
     engineVersion = "17";

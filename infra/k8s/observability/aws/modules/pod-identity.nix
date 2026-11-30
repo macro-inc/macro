@@ -49,8 +49,8 @@ let
     # dashboards (prod is us-east-1), and the team email contact point. Plus
     # CloudWatch Logs Insights, read-only, on `settings.grafanaLogGroups` in
     # production's region (logs that reach only CloudWatch Logs): list log
-    # groups, start queries on those groups and read their fields, and read
-    # and stop queries (by query ID, which takes no resource).
+    # groups and stop queries anywhere there; start queries, read their
+    # results and read fields only on those groups.
     grafana =
       let
         logs = settings.grafanaLogGroups;
@@ -75,7 +75,6 @@ let
           Action = [
             "logs:DescribeLogGroups"
             "logs:StopQuery"
-            "logs:GetQueryResults"
           ];
           Resource = "*";
           Condition.StringEquals."aws:RequestedRegion" = logs.region;
@@ -85,6 +84,7 @@ let
           Action = [
             "logs:StartQuery"
             "logs:GetLogGroupFields"
+            "logs:GetQueryResults"
           ];
           Resource = lib.concatMap (name: [
             (logGroupArn name)
