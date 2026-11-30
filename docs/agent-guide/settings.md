@@ -233,8 +233,18 @@ A signed-out invitee who opens an emailed or link invite is sent to
 `/app/login?redirect=/team-invite?…`; once signed in or signed up (including
 desktop Google sign-in, whose `macro:///login` callback carries the redirect)
 they return to the invite before onboarding, so they join first and onboarding
-opens on the team. Channel invites (`/channel-invite`) also open before
-onboarding. Other `?redirect=` deep links, such as meetings, return there after
+opens on the team. The invite page (`/app/team-invite`, signed out, signed in,
+accept or decline, and its error states) uses the sign-in card's and
+onboarding's surface, and sign-in holds that surface while the session
+resolves and it leaves, so the whole path from the invite to the workspace
+stays on one surface in light and dark. Returning from sign-in, the page
+waits until the location shows the invite before it reads `id` or `link`.
+Finishing onboarding after joining opens Home, never the invite again: the
+app shell sends a first-run user to onboarding with the page the split
+router shows as `?next`, not Solid Router's location, which can still be the
+invite (`components/app/first-run-from-invite.test.tsx`). Someone who opens
+the link of the team they're already on is told so instead of being asked to
+join. Channel invites (`/channel-invite`) also open before onboarding. Other `?redirect=` deep links, such as meetings, return there after
 sign-in, or after onboarding for a new account.
 An unanswered invite gets up to two reminder emails, with subjects starting
 **Reminder:**, 3 days after the last email and 4 days after that. Invites more

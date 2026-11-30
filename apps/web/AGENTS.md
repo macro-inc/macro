@@ -1510,7 +1510,12 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   in-app navigation into it) mounts before Solid Router's location shows it,
   so `useSearchParams` first returns the previous route's query. Never act on
   a missing parameter until the location shows the route, as
-  `EmailLinkCallback` does (`features/auth/tests/inbox-link-deep-link.test.tsx`).
+  `EmailLinkCallback` and `TeamInviteAcceptance` do
+  (`features/auth/tests/inbox-link-deep-link.test.tsx`,
+  `features/team-invitations/invite-after-sign-in.test.tsx`). App chrome that
+  needs the page being shown reads the split router
+  (`router.layoutHref(router.layoutSnapshot())`), not `useLocation`, as
+  `useFirstRunSetup` does.
 - Keep send reservations, leases, and cancellation in the email journal; the general GraphQL queue handles draft autosaves only.
 - Always persist composer sends in account-scoped IndexedDB and dispatch through the fetch-only email client, without a feature flag; cache health and unrelated mutation queues must not gate delivery. See `docs/architecture/email.md` for state and rollout invariants.
 - Retain sender ownership, draft signal settings, and primary-inbox selection in the same viewer-scoped inbox snapshot used by the composer; pending catalog refreshes must not block saves or sends, and account changes must clear that snapshot.
