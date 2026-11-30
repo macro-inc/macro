@@ -42,6 +42,7 @@ import {
   type SoupInitialInput,
   SoupItemFieldsFragmentDoc,
   SoupItemPreviewFieldsFragmentDoc,
+  type SoupItemStampFieldsFragment,
   SoupPreviewPageDocument,
   type SoupPreviewPageQuery,
   type SoupQuery,
@@ -115,6 +116,22 @@ export type SoupLiveQueryOptions = {
   staleTime?: number;
 };
 
+/** A list's first page as the server answered it. */
+export type SoupFetchedFirstPage = {
+  /** The list input the page was read for (`inputKey`). */
+  inputKey: string;
+  /** When the request left (epoch milliseconds). */
+  requestedAt: number;
+  /** The `soupItemKey` keys of the rows it lists. */
+  keys: ReadonlySet<string>;
+};
+
+/** Calls a list makes back to its owner as its pages arrive. */
+export type SoupLiveQueryHooks = {
+  /** The server answered the list's first page. */
+  onFirstPageFetched?: (page: SoupFetchedFirstPage) => void;
+};
+
 /** Whether a list may take its cached first page, for one input and client. */
 type FreshDecision = { key: string; client: object; fresh: boolean };
 
@@ -172,6 +189,30 @@ const hasSoupPage = (
     | MailFolderSoupQuery
 ): boolean => page.user?.soup != null;
 
+/** The `soupItemKey` keys of the rows a page lists. */
+const soupPageKeys = (
+  page: SoupQuery | ChannelListSoupQuery | SoupPreviewPageQuery
+): ReadonlySet<string> =>
+  new Set(hasSoupPage(page) ? page.user.soup.items.map(soupItemKey) : []);
+
+const NO_STAMPS: ReadonlyMap<string, SoupItemStampFieldsFragment> = new Map();
+
+/** The loaded pages' stamps by item key. A later page's stamp for the same
+ * item wins, as its row does. The channel-list document asks for none. */
+const soupPageStamps = (
+  pages: readonly (SoupQuery | ChannelListSoupQuery | SoupPreviewPageQuery)[]
+): ReadonlyMap<string, SoupItemStampFieldsFragment> => {
+  const stamps = new Map<string, SoupItemStampFieldsFragment>();
+  for (const page of pages) {
+    const soup = page.user.soup;
+    if (!('stamps' in soup)) continue;
+    for (const stamp of soup.stamps) {
+      stamps.set(`${stamp.entityTypename}:${stamp.entityId}`, stamp);
+    }
+  }
+  return stamps.size > 0 ? stamps : NO_STAMPS;
+};
+
 /** Owns network pages, live cache records, Mail cursors, and fallback selection.
  * Data is a non-suspending accessor of reactive GraphQL records, before UI mapping.
  * This is the one GraphQL Soup list source; feature code reads it through
@@ -179,7 +220,8 @@ const hasSoupPage = (
  */
 export function createSoupLiveQuery(
   request: Accessor<SoupLiveQueryInput | undefined>,
-  options: Accessor<SoupLiveQueryOptions> = () => ({})
+  options: Accessor<SoupLiveQueryOptions> = () => ({}),
+  hooks: SoupLiveQueryHooks = {}
 ) {
   const owner = getOwner();
   const pendingDeleteKeys = usePendingGraphqlSoupDeleteKeys();
@@ -268,6 +310,8 @@ export function createSoupLiveQuery(
     pageParams: readonly (string | null)[];
     records: Accessor<GraphqlSoupItem[]>;
     baseline: Accessor<GraphqlSoupItem[]>;
+    /** Touched and notified pages' order times, keyed as `soupItemKey`. */
+    stamps: Accessor<ReadonlyMap<string, SoupItemStampFieldsFragment>>;
   };
   type LocalProjection = {
     input: GraphqlSoupInput;
@@ -515,6 +559,7 @@ export function createSoupLiveQuery(
         soupPages.flatMap<GraphqlSoupItem>(
           (page) => querySnapshot(page).user.soup.items
         ),
+      stamps: () => soupPageStamps(soupPages),
     };
   };
 
@@ -592,8 +637,15 @@ export function createSoupLiveQuery(
           return;
         }
         if (!result.data) return;
-        if (metadata?.source === 'live-network' && page.pageIndex === 0)
+        if (metadata?.source === 'live-network' && page.pageIndex === 0) {
           recordSoupNetworkAnswer(client, firstInputKey);
+          if (metadata.requestedAt !== undefined)
+            hooks.onFirstPageFetched?.({
+              inputKey: firstInputKey,
+              requestedAt: metadata.requestedAt,
+              keys: soupPageKeys(result.data),
+            });
+        }
         if (metadata?.source !== 'live-network') {
           // An affected/cache result already reflects local state. Its pending
           // network acknowledgement may no longer claim authority over it.
@@ -1310,6 +1362,8 @@ export function createSoupLiveQuery(
   usePending('soup.network', isLoading);
   return {
     cacheMaintained,
+    /** The first page input and projection this list reads now. */
+    inputKey,
     revalidationQueries,
     /** Local predicate readiness is separate from network loading and membership completeness. */
     cacheStatus: () =>
@@ -1350,6 +1404,8 @@ export function createSoupLiveQuery(
       );
     }),
     fetchedRecords: () => query.data?.records() ?? [],
+    fetchedStamps: (): ReadonlyMap<string, SoupItemStampFieldsFragment> =>
+      query.data?.stamps() ?? NO_STAMPS,
     cachedMail,
     error,
     fetchError: () => activeQueryError(),

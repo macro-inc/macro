@@ -807,9 +807,20 @@ function mapSortDirection(
   }
 }
 
+/**
+ * The server keyset-orders notified and touched pages newest first and only
+ * on flat Soup: ascending, or grouping such a page, is refused there too.
+ */
 function mapSortMethod(
-  sortMethod: SoupParams['sort_method']
+  sortMethod: SoupParams['sort_method'],
+  sortDirection: SoupParams['sort_direction'],
+  shape: 'flat' | 'grouped'
 ): GraphqlSoupInitialInput['sortMethod'] {
+  if (sortMethod === 'touched_by_me' || sortMethod === 'notified_at') {
+    if (shape === 'grouped') unsupported(`grouped sort_method ${sortMethod}`);
+    if (sortDirection === 'asc')
+      unsupported(`ascending sort_method ${sortMethod}`);
+  }
   switch (sortMethod) {
     case 'viewed_at':
       return 'VIEWED_AT';
@@ -822,9 +833,9 @@ function mapSortMethod(
     case 'frecency':
       return unsupported('sort_method frecency');
     case 'touched_by_me':
-      return unsupported('sort_method touched_by_me');
+      return 'TOUCHED_BY_ME';
     case 'notified_at':
-      return unsupported('sort_method notified_at');
+      return 'NOTIFIED_AT';
     case 'property':
       return 'PROPERTY';
     case 'name':
@@ -975,7 +986,11 @@ export function makeGraphqlSoupInput(args: {
     initial: {
       limit: args.params.limit ?? undefined,
       expand: true,
-      sortMethod: mapSortMethod(args.params.sort_method),
+      sortMethod: mapSortMethod(
+        args.params.sort_method,
+        args.params.sort_direction,
+        'flat'
+      ),
       sortPropertyDefinitionId: args.params.sort_property_definition_id,
       sortDirection,
       emailView,
@@ -1022,7 +1037,11 @@ export function makeGraphqlGroupedSoupInput(args: {
     initial: {
       groupBy: makeGraphqlGroupByInput(args.groupBy),
       limit: args.params.limit ?? undefined,
-      sortMethod: mapSortMethod(args.params.sort_method),
+      sortMethod: mapSortMethod(
+        args.params.sort_method,
+        args.params.sort_direction,
+        'grouped'
+      ),
       sortPropertyDefinitionId: args.params.sort_property_definition_id,
       sortDirection: mapSortDirection(args.params.sort_direction),
       filters: makeGraphqlFilters(body),

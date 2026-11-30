@@ -369,4 +369,19 @@ describe('Home work feed', () => {
     expect(source.isLoading()).toBe(false);
     expect(ids(source)).toEqual(['from-soup']);
   });
+
+  it('gives the notification feed one insert gate per tab', () => {
+    touch.device = true;
+    const { setState } = mount(makeQuery([], false), makeQuery([], false));
+    const [, options] = vi.mocked(useSoupAstItemsQuery).mock.calls[0];
+    const gate = () => options?.().meta?.insertFilter;
+
+    const signal = gate();
+    expect(signal).toBeTypeOf('function');
+    expect(gate()).toBe(signal);
+    setState('tab', 'noise');
+    expect(gate()).not.toBe(signal);
+    setState('tab', 'signal');
+    expect(gate()).toBe(signal);
+  });
 });
