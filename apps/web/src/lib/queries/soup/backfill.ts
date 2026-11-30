@@ -1017,7 +1017,8 @@ const runFirstFreeLane = (
 
 /**
  * Whether `lane` finished a pass in an earlier run of these backfills and
- * its checkpoint is still that completed pass in the current storage.
+ * its checkpoint is still that completed pass in the current storage. A lane
+ * that restarts every run is never skipped: each run's scan is its point.
  */
 const finishedInThisStorage = (
   userId: string,
@@ -1026,7 +1027,7 @@ const finishedInThisStorage = (
   finished: ReadonlySet<SoupBackfillParams>
 ) =>
   Effect.gen(function* () {
-    if (!finished.has(lane)) return false;
+    if (lane.restartOnRun || !finished.has(lane)) return false;
     const checkpoint = loadSoupBackfillCheckpoint(userId, lane);
     if (!checkpoint.completed) return false;
     const generation = yield* Effect.tryPromise(() =>
@@ -1045,7 +1046,8 @@ const finishedInThisStorage = (
  * `finished` carries the lanes that completed from one run to the next run of
  * the same tab: a run started again because the engine was replaced skips a
  * lane in it while that lane's completed pass is still in the current
- * storage, and the rest resume from their checkpoints.
+ * storage, unless it restarts every run, and the rest resume from their
+ * checkpoints.
  */
 export const runSoupBackfills = Effect.fn('runSoupBackfills')(function* (
   userId: string,
@@ -1053,9 +1055,14 @@ export const runSoupBackfills = Effect.fn('runSoupBackfills')(function* (
   lanes: readonly SoupBackfillParams[] = DEFAULT_SOUP_BACKFILL_LANES,
   finished: Set<SoupBackfillParams> = new Set()
 ) {
-  const noteIfCompleted = (lane: SoupBackfillParams) =>
+  // Only a pass this run completed counts: a lane that failed before it
+  // started still holds the completed pass of an earlier page load.
+  const noteIfCompleted = (lane: SoupBackfillParams, saved: string | null) =>
     Effect.sync(() => {
-      if (loadSoupBackfillCheckpoint(userId, lane).completed)
+      if (
+        readSoupBackfillCheckpoint(userId, lane).stored !== saved &&
+        loadSoupBackfillCheckpoint(userId, lane).completed
+      )
         finished.add(lane);
     });
   const left: { lane: SoupBackfillParams; saved: string | null }[] = [];
@@ -1068,7 +1075,7 @@ export const runSoupBackfills = Effect.fn('runSoupBackfills')(function* (
         const ran = yield* runTrackedSoupBackfill(userId, host, lane, {
           ifAvailable: true,
         });
-        if (ran) yield* noteIfCompleted(lane);
+        if (ran) yield* noteIfCompleted(lane, saved);
         else left.push({ lane, saved });
       }),
     { concurrency: 1, discard: true }
@@ -1078,7 +1085,7 @@ export const runSoupBackfills = Effect.fn('runSoupBackfills')(function* (
     const done = yield* runFirstFreeLane(userId, host, waiting);
     for (const index of done) {
       const entry = waiting[index];
-      if (entry) yield* noteIfCompleted(entry.lane);
+      if (entry) yield* noteIfCompleted(entry.lane, entry.saved);
     }
     waiting = waiting.filter((_left, index) => !done.includes(index));
   }

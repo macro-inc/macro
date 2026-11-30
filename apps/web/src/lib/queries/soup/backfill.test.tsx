@@ -1246,7 +1246,10 @@ describe('runSoupBackfills', () => {
 
         const again = graphqlMocks.hydrateGraphqlSoup.mock.calls.length;
         if (storage === 'preserved') {
-          expect(again).toBe(firstPass);
+          // Only the lanes that restart every run scan again, one page each.
+          expect(again - firstPass).toBe(
+            lanes.filter((lane) => lane.restartOnRun).length
+          );
           return;
         }
         expect(unfinished('storage-2')).toEqual([]);
@@ -2207,6 +2210,59 @@ describe('soup backfill checkpoint locks', () => {
       )
     );
     expect(fetchPage).toHaveBeenCalledOnce();
+  });
+
+  it('runs a lane again after a replacement when it failed before its pass began', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    seedCheckpoint({
+      nextCursor: null,
+      completed: true,
+      scanStartedAt: null,
+      updatedSince: '2026-09-01T00:00:00.000Z',
+      completedAt: '2026-09-01T00:00:00.000Z',
+    });
+    const fetchPage = vi.fn(async (_input: FetchInput) => ({
+      nextCursor: null,
+    }));
+    const lanes = [lane('core-entities', fetchPage)];
+    const finished = new Set<SoupBackfillParams>();
+    // The engine is gone, so the lane fails before it starts a pass.
+    mockCacheHost.currentStorageGeneration.mockRejectedValue(
+      new Error('owner gone')
+    );
+    const failed = Effect.runPromise(
+      runSoupBackfills('user-1', mockCacheHost, lanes, finished)
+    );
+    await vi.advanceTimersByTimeAsync(120_000);
+    await failed;
+    expect(fetchPage).not.toHaveBeenCalled();
+    // The replacement engine opened the same storage.
+    mockCacheHost.currentStorageGeneration.mockResolvedValue('storage-1');
+    const again = Effect.runPromise(
+      runSoupBackfills('user-1', mockCacheHost, lanes, finished)
+    );
+    await vi.advanceTimersByTimeAsync(120_000);
+    await again;
+    expect(fetchPage).toHaveBeenCalledOnce();
+  });
+
+  it('runs a lane that restarts every run again after a replacement', async () => {
+    const fetchPage = vi.fn(async (_input: FetchInput) => ({
+      nextCursor: null,
+    }));
+    const restarting = {
+      ...lane('core-entities', fetchPage),
+      restartOnRun: true,
+    };
+    const finished = new Set<SoupBackfillParams>();
+    await Effect.runPromise(
+      runSoupBackfills('user-1', mockCacheHost, [restarting], finished)
+    );
+    await Effect.runPromise(
+      runSoupBackfills('user-1', mockCacheHost, [restarting], finished)
+    );
+    expect(fetchPage).toHaveBeenCalledTimes(2);
   });
 
   it('runs two lanes that differ in contract side by side', async () => {
