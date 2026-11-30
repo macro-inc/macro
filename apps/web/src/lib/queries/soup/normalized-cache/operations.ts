@@ -678,6 +678,26 @@ export function removeSearchEntities(
     queryKey: soupKeys.search._def,
   });
 
+  dropSearchEntities(entityIds, matches);
+
+  return {
+    rollback: () => {
+      for (const [key, data] of previous) {
+        queryClient.setQueryData(key, data);
+      }
+    },
+  };
+}
+
+/**
+ * Removes entities from cached search results. Unlike
+ * `removeSearchEntities`, searches in flight keep running: a deletion the
+ * server already made has no optimistic state for them to overwrite.
+ */
+export function dropSearchEntities(
+  entityIds: Set<string>,
+  matches?: (item: UnifiedSearchResponseItem, id: string) => boolean
+): void {
   queryClient.setQueriesData<SoupSearchInfiniteData>(
     { queryKey: soupKeys.search._def },
     (prev) => {
@@ -699,14 +719,6 @@ export function removeSearchEntities(
       };
     }
   );
-
-  return {
-    rollback: () => {
-      for (const [key, data] of previous) {
-        queryClient.setQueryData(key, data);
-      }
-    },
-  };
 }
 
 /**
