@@ -1,7 +1,5 @@
 import { CollapsibleSection, ViewSidebar } from '@app/components/view-shell';
 import { t } from '@app/lib/i18n';
-import { inboxIconProps } from '@core/component/inboxIcon';
-import { UserIcon } from '@core/component/UserIcon';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import { LabelIcon } from '@property/tags/LabelPill';
 import type { InboxLabelEntry } from '@queries/email/label-names';
@@ -12,9 +10,12 @@ import {
   type SidebarInboxLabels,
   sidebarLabels,
 } from '../core/sidebar-labels';
+import { InboxAvatar } from './InboxAvatar';
 
 /** The sidebar section id Mail stores the Labels section's place and state under. */
 export const EMAIL_LABELS_SECTION_ID = 'labels';
+
+type SidebarInbox = { email_address: string; photo_url?: string | null };
 
 type LabelRowsProps = {
   nodes: LabelTreeNode[];
@@ -134,14 +135,13 @@ export function EmailSidebarLabels(props: {
   labels: readonly InboxLabelEntry[];
   /** Whether the account picker shows several inboxes. */
   grouped: boolean;
-  addressOf: (linkId: string) => string;
+  inboxOf: (linkId: string) => SidebarInbox | undefined;
   activeIds: readonly string[];
   onSelect: (id: string) => void;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   const inboxes = createMemo(() => sidebarLabels(props.labels));
-  const addressOf = (linkId: string) => props.addressOf(linkId);
 
   const [expanded, setExpanded] = createSignal<Record<string, boolean>>({});
   const isExpanded = (node: LabelTreeNode) =>
@@ -182,18 +182,17 @@ export function EmailSidebarLabels(props: {
                 <For each={inboxes()}>
                   {(inbox) => {
                     const open = () => !closedInboxes().includes(inbox.linkId);
-                    const address = () => addressOf(inbox.linkId);
+                    const link = () => props.inboxOf(inbox.linkId);
+                    const address = () => link()?.email_address ?? '';
                     return (
                       <li class="min-w-0">
                         <ToggleRow
                           open={open()}
                           label={address()}
                           icon={() => (
-                            <UserIcon
-                              {...inboxIconProps(address())}
-                              size="sm"
-                              suppressClick
-                              showTooltip={false}
+                            <InboxAvatar
+                              address={address()}
+                              photoUrl={link()?.photo_url}
                             />
                           )}
                           onToggle={() =>
