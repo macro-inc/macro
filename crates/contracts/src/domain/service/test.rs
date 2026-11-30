@@ -745,3 +745,38 @@ async fn handing_out_links_counts_against_the_mail_allowance() {
         Err(ContractsError::RateLimited)
     ));
 }
+
+#[tokio::test]
+async fn an_open_workspace_reads_only_what_changed() {
+    let shared = Shared::at(at(SENT_AT));
+    let service = shared.service();
+    let quiet = draft(&service).await;
+    shared.advance(Duration::minutes(5));
+    let opened = service.workspace(AVERY_USER).await.unwrap();
+
+    // Nothing has changed since the workspace was read.
+    shared.advance(Duration::minutes(5));
+    let nothing = service.changes(AVERY_USER, opened.as_of).await.unwrap();
+    assert!(nothing.packets.is_empty());
+
+    let busy = draft(&service).await;
+    service.send(AVERY_USER, busy.id).await.unwrap();
+    shared.advance(Duration::minutes(5));
+    let changes = service.changes(AVERY_USER, nothing.as_of).await.unwrap();
+
+    let changed: Vec<_> = changes.packets.iter().map(|each| each.packet.id).collect();
+    assert_eq!(changed, [busy.id]);
+    assert!(!changed.contains(&quiet.id));
+    // Reading again from where this poll ended finds nothing new.
+    let after = service.changes(AVERY_USER, changes.as_of).await.unwrap();
+    assert!(after.packets.is_empty());
+    // And nobody else's poll sees them.
+    assert!(
+        service
+            .changes(OTHER_USER, opened.as_of)
+            .await
+            .unwrap()
+            .packets
+            .is_empty()
+    );
+}

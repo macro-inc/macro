@@ -405,6 +405,45 @@ impl PacketStore for PgPacketStore {
             .collect())
     }
 
+    #[tracing::instrument(name = "contracts.store.changed_packets", skip_all, fields(rows = tracing::field::Empty), err)]
+    async fn changed_packets(
+        &self,
+        user: &str,
+        since: DateTime<Utc>,
+        limit: u32,
+    ) -> Result<Vec<(Packet, DateTime<Utc>)>, Report> {
+        let mut transaction = self.begin().await.map_err(report)?;
+        let rows = sqlx::query!(
+            r#"
+            SELECT id, state, updated_at
+            FROM contract_packet_entities
+            WHERE user_id = $1 AND updated_at > $2
+            ORDER BY updated_at
+            LIMIT $3
+            "#,
+            user,
+            since,
+            i64::from(limit)
+        )
+        .fetch_all(&mut *transaction)
+        .await
+        .map_err(report)?;
+        transaction.commit().await.map_err(report)?;
+        tracing::Span::current().record("rows", rows.len());
+
+        Ok(rows
+            .into_iter()
+            .filter_map(|row| {
+                let packet = packet_from(row.state)
+                    .inspect_err(|error| {
+                        tracing::error!(?error, packet_id = %row.id, "stored contract packet does not decode");
+                    })
+                    .ok()?;
+                Some((packet, row.updated_at))
+            })
+            .collect())
+    }
+
     #[tracing::instrument(name = "contracts.store.packet", skip_all, err)]
     async fn packet(&self, reach: &Reach, id: PacketId) -> Result<Option<Packet>, Report> {
         let row = sqlx::query!(
@@ -707,17 +746,39 @@ impl PacketStore for PgPacketStore {
         Ok(ids.into_iter().map(PacketId).collect())
     }
 
+    #[tracing::instrument(name = "contracts.store.put_off", skip_all, fields(packet_id = %id.0), err)]
+    async fn put_off(&self, id: PacketId, until: DateTime<Utc>) -> Result<(), Report> {
+        // Only a packet that is still due is put off, so a packet that was
+        // handled, or rescheduled by a change, in the meantime keeps its time.
+        sqlx::query!(
+            r#"
+            UPDATE contract_packet_entities
+            SET due_at = $2
+            WHERE id = $1 AND due_at IS NOT NULL AND due_at < $2
+            "#,
+            id.0,
+            until
+        )
+        .execute(&self.pool)
+        .await
+        .map_err(report)?;
+        Ok(())
+    }
+
     #[tracing::instrument(name = "contracts.store.claim_mail", skip_all, err)]
     async fn claim_mail(&self, limit: u32) -> Result<Vec<QueuedMail>, Report> {
         let mut transaction = self.begin().await.map_err(report)?;
         // Claiming counts the attempt and puts the message off, doubling the
         // wait each time up to six hours. A replica that dies mid-send leaves
-        // the message to be tried again instead of losing it.
+        // the message to be tried again instead of losing it. The exponent is
+        // capped before the power is taken, so a row that is claimed many
+        // times cannot overflow the interval and fail the whole claim.
         let rows = sqlx::query!(
             r#"
             UPDATE contract_outbox
             SET attempts = attempts + 1,
-                next_attempt_at = now() + make_interval(mins => LEAST(power(2, attempts)::int, 360))
+                next_attempt_at = now()
+                    + make_interval(mins => LEAST(power(2, LEAST(attempts, 9))::int, 360))
             WHERE id IN (
                 SELECT id
                 FROM contract_outbox
@@ -735,24 +796,34 @@ impl PacketStore for PgPacketStore {
         .map_err(report)?;
         transaction.commit().await.map_err(report)?;
 
-        // A message that no longer decodes is skipped and logged; its row
-        // stays, backing off, for someone to look at.
-        Ok(rows
-            .into_iter()
-            .filter_map(|row| {
-                let message = serde_json::from_value(row.message)
-                    .inspect_err(|error| {
-                        tracing::error!(?error, outbox_id = %row.id, "queued contract mail does not decode");
-                    })
-                    .ok()?;
-                Some(QueuedMail {
+        // A message that no longer decodes can never be sent. It is logged
+        // and dropped rather than claimed again forever.
+        let mut claimed = Vec::with_capacity(rows.len());
+        let mut unreadable = Vec::new();
+        for row in rows {
+            match serde_json::from_value(row.message) {
+                Ok(message) => claimed.push(QueuedMail {
                     id: row.id,
                     packet: PacketId(row.packet_id),
                     message,
                     attempts: u16::try_from(row.attempts).unwrap_or(u16::MAX),
-                })
-            })
-            .collect())
+                }),
+                Err(error) => {
+                    tracing::error!(?error, outbox_id = %row.id, packet_id = %row.packet_id, "queued contract mail does not decode; dropping it");
+                    unreadable.push(row.id);
+                }
+            }
+        }
+        if !unreadable.is_empty() {
+            sqlx::query!(
+                "DELETE FROM contract_outbox WHERE id = ANY($1)",
+                &unreadable
+            )
+            .execute(&self.pool)
+            .await
+            .map_err(report)?;
+        }
+        Ok(claimed)
     }
 
     #[tracing::instrument(name = "contracts.store.finish_mail", skip_all, err)]

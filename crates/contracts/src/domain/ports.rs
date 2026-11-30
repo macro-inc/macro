@@ -298,6 +298,15 @@ pub trait PacketStore: Send + Sync + 'static {
         limit: u32,
     ) -> Result<Vec<Packet>, Report>;
 
+    /// Up to `limit` of the user's packets changed after `since`, oldest
+    /// change first, each with when it last changed.
+    async fn changed_packets(
+        &self,
+        user: &str,
+        since: DateTime<Utc>,
+        limit: u32,
+    ) -> Result<Vec<(Packet, DateTime<Utc>)>, Report>;
+
     /// One packet, if the caller may reach it.
     async fn packet(&self, reach: &Reach, id: PacketId) -> Result<Option<Packet>, Report>;
 
@@ -360,6 +369,10 @@ pub trait PacketStore: Send + Sync + 'static {
 
     /// Up to `limit` packets whose expiry or reminder is due.
     async fn due_packets(&self, now: DateTime<Utc>, limit: u32) -> Result<Vec<PacketId>, Report>;
+
+    /// Have the worker leave a due packet alone until `until`, after it
+    /// failed to handle it.
+    async fn put_off(&self, id: PacketId, until: DateTime<Utc>) -> Result<(), Report>;
 
     /// Take up to `limit` messages that are due, counting the attempt and
     /// putting each off until its next retry.

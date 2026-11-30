@@ -9,6 +9,9 @@ use crate::domain::ports::{ContractsError, Delivery, Reach};
 
 /// Times a message is tried before it is given up on.
 const MAX_MAIL_ATTEMPTS: u16 = 8;
+/// Minutes a packet the worker failed to handle is left alone, so packets
+/// that keep failing cannot crowd out the ones behind them.
+const FAILED_PACKET_MINUTES: i64 = 60;
 /// Hours an imported document may wait for a packet to take it.
 const UNATTACHED_HOURS: i64 = 24;
 
@@ -57,6 +60,10 @@ impl ContractsService {
                 Err(error) => {
                     report.failed += 1;
                     tracing::warn!(?error, packet_id = %id.0, "contracts packet upkeep failed");
+                    let until = self.clock.now() + Duration::minutes(FAILED_PACKET_MINUTES);
+                    let _ = self.store.put_off(id, until).await.inspect_err(|error| {
+                        tracing::warn!(?error, packet_id = %id.0, "contracts packet could not be put off");
+                    });
                 }
             }
         }

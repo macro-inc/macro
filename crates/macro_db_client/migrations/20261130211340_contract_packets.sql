@@ -18,6 +18,9 @@ CREATE TABLE contract_packet_entities (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX idx_contract_packet_entities_user ON contract_packet_entities(user_id, id);
+-- What an open workspace polls: one sender's packets changed since it last looked.
+CREATE INDEX idx_contract_packet_entities_user_updated
+    ON contract_packet_entities(user_id, updated_at);
 CREATE INDEX idx_contract_packet_entities_due ON contract_packet_entities(due_at)
     WHERE due_at IS NOT NULL;
 

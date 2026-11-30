@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE contract_packet_entities\n            SET due_at = $2\n            WHERE id = $1 AND due_at IS NOT NULL AND due_at < $2\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "73a5706609c0ff52c2b3e584cc7773f9ae07ab9f1deeb539b75a26586f0e176d"
+}

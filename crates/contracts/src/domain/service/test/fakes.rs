@@ -34,6 +34,7 @@ pub(crate) struct Queued {
 pub(crate) struct World {
     pub(crate) now: Option<DateTime<Utc>>,
     pub(crate) packets: BTreeMap<PacketId, (String, Packet, Option<DateTime<Utc>>)>,
+    pub(crate) changed_at: HashMap<PacketId, DateTime<Utc>>,
     pub(crate) databases: Vec<(String, ContractDatabase)>,
     pub(crate) documents: HashMap<DocumentId, (String, StoredDocument, DateTime<Utc>)>,
     pub(crate) tokens: HashMap<[u8; 32], StoredToken>,
@@ -147,6 +148,7 @@ fn store_owed(
         );
     }
     let now = world.now.expect("the test set the time");
+    world.changed_at.insert(packet.id, now);
     for message in &change.mail {
         world.outbox.push(Queued {
             id: Uuid::now_v7(),
@@ -161,6 +163,7 @@ fn store_owed(
 
 fn remove_packet(world: &mut World, id: PacketId) {
     world.packets.remove(&id);
+    world.changed_at.remove(&id);
     world.tokens.retain(|_, token| token.packet != id);
     world.outbox.retain(|queued| queued.packet != id);
     for (_, document, _) in world.documents.values_mut() {
@@ -234,6 +237,27 @@ impl PacketStore for Shared {
             .take(limit as usize)
             .map(|(_, (_, packet, _))| packet.clone())
             .collect())
+    }
+
+    async fn changed_packets(
+        &self,
+        user: &str,
+        since: DateTime<Utc>,
+        limit: u32,
+    ) -> Result<Vec<(Packet, DateTime<Utc>)>, Report> {
+        let world = self.world();
+        let mut changed: Vec<(Packet, DateTime<Utc>)> = world
+            .packets
+            .iter()
+            .filter(|(_, (owner, _, _))| owner == user)
+            .filter_map(|(id, (_, packet, _))| {
+                let at = *world.changed_at.get(id)?;
+                (at > since).then(|| (packet.clone(), at))
+            })
+            .collect();
+        changed.sort_by_key(|(_, at)| *at);
+        changed.truncate(limit as usize);
+        Ok(changed)
     }
 
     async fn packet(&self, reach: &Reach, id: PacketId) -> Result<Option<Packet>, Report> {
@@ -403,6 +427,16 @@ impl PacketStore for Shared {
             .map(|(id, _)| *id)
             .take(limit as usize)
             .collect())
+    }
+
+    async fn put_off(&self, id: PacketId, until: DateTime<Utc>) -> Result<(), Report> {
+        let mut world = self.world();
+        if let Some((_, _, due_at)) = world.packets.get_mut(&id)
+            && due_at.is_some_and(|due| due < until)
+        {
+            *due_at = Some(until);
+        }
+        Ok(())
     }
 
     async fn claim_mail(&self, limit: u32) -> Result<Vec<QueuedMail>, Report> {

@@ -509,3 +509,106 @@ async fn deleting_an_account_removes_its_packets_and_frees_its_documents(pool: P
     let later = chrono::Utc::now() + Duration::hours(1);
     assert_eq!(store.forget_unattached(later, 10).await.unwrap().len(), 2);
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn changed_packets_are_the_callers_and_newer_than_the_mark(pool: PgPool) {
+    insert_user(&pool, AVERY).await;
+    insert_user(&pool, OTHER).await;
+    let store = PgPacketStore::new(pool.clone());
+    let old = created(&store, AVERY).await;
+    let theirs = created(&store, OTHER).await;
+    sqlx::query!("UPDATE contract_packet_entities SET updated_at = now() - interval '1 hour'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mark = chrono::Utc::now() - Duration::minutes(30);
+    let fresh = created(&store, AVERY).await;
+    let touched = store
+        .change(Reach::Owner(AVERY.to_owned()), old.id, send(at(SENT_AT)))
+        .await
+        .unwrap();
+
+    let changed = store.changed_packets(AVERY, mark, 10).await.unwrap();
+
+    let packets: Vec<Packet> = changed.into_iter().map(|(packet, _)| packet).collect();
+    assert_eq!(packets, [fresh, touched]);
+    assert!(
+        store
+            .changed_packets(OTHER, mark, 10)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        store
+            .packet(&Reach::Any, theirs.id)
+            .await
+            .unwrap()
+            .is_some()
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_packet_the_worker_failed_on_is_put_off_but_never_brought_forward(pool: PgPool) {
+    insert_user(&pool, AVERY).await;
+    let store = PgPacketStore::new(pool);
+    let draft = created(&store, AVERY).await;
+    store
+        .change(Reach::Owner(AVERY.to_owned()), draft.id, send(at(SENT_AT)))
+        .await
+        .unwrap();
+    let due = at(SENT_AT) + Duration::days(3);
+    assert_eq!(store.due_packets(due, 10).await.unwrap(), [draft.id]);
+
+    store
+        .put_off(draft.id, due + Duration::hours(1))
+        .await
+        .unwrap();
+    assert!(store.due_packets(due, 10).await.unwrap().is_empty());
+    assert_eq!(
+        store
+            .due_packets(due + Duration::hours(1), 10)
+            .await
+            .unwrap(),
+        [draft.id]
+    );
+
+    // Putting it off to an earlier time leaves the later one in place.
+    store.put_off(draft.id, due).await.unwrap();
+    assert!(store.due_packets(due, 10).await.unwrap().is_empty());
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn mail_that_does_not_decode_is_dropped_and_old_mail_can_still_be_claimed(pool: PgPool) {
+    insert_user(&pool, AVERY).await;
+    let store = PgPacketStore::new(pool.clone());
+    let draft = created(&store, AVERY).await;
+    store
+        .change(Reach::Owner(AVERY.to_owned()), draft.id, send(at(SENT_AT)))
+        .await
+        .unwrap();
+    // One unreadable row, and the readable one after far more tries than
+    // the worker ever makes.
+    sqlx::query!(
+        r#"INSERT INTO contract_outbox (id, packet_id, message) VALUES ($1, $2, '{"kind":"nonsense"}')"#,
+        Uuid::now_v7(),
+        draft.id.0
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query!("UPDATE contract_outbox SET attempts = 500 WHERE message->>'kind' = 'invitation'")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let claimed = store.claim_mail(10).await.unwrap();
+
+    assert_eq!(claimed.len(), 1);
+    assert_eq!(claimed[0].message.kind, MailKind::Invitation);
+    let left = sqlx::query_scalar!(r#"SELECT count(*) AS "count!" FROM contract_outbox"#)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(left, 1);
+}

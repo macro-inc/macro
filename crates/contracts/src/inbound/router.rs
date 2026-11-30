@@ -84,6 +84,7 @@ where
             "/packets",
             get(packets::list::<Authorization>).post(packets::create::<Authorization>),
         )
+        .route("/packets/changes", get(packets::changes::<Authorization>))
         .route(
             "/packets/{packet}",
             get(packets::read::<Authorization>).delete(packets::delete_draft::<Authorization>),
@@ -169,6 +170,7 @@ async fn no_store(mut response: Response) -> Response {
     paths(
         packets::workspace,
         packets::list,
+        packets::changes,
         packets::create,
         packets::read,
         packets::delete_draft,
@@ -199,6 +201,7 @@ async fn no_store(mut response: Response) -> Response {
         crate::domain::models::SigningInput,
         crate::domain::service::NewPacket,
         crate::domain::service::PacketPage,
+        crate::domain::service::PacketChanges,
         crate::domain::service::Workspace,
         crate::domain::views::ListedPacket,
         crate::domain::views::SigningSession,

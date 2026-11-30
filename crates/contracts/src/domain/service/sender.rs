@@ -1,12 +1,13 @@
 //! What a sender does with their own packets.
 
 use bytes::Bytes;
+use chrono::{DateTime, Duration, Utc};
 use sha2::{Digest, Sha256};
 use strum::IntoEnumIterator;
 
 use super::{
-    ContractsService, MAX_DOCUMENT_BYTES, NewPacket, PAGE_SIZE, PacketPage, Workspace, internal,
-    invalid,
+    ContractsService, MAX_DOCUMENT_BYTES, NewPacket, PAGE_SIZE, PacketChanges, PacketPage,
+    Workspace, internal, invalid,
 };
 use crate::domain::audit;
 use crate::domain::lifecycle;
@@ -22,6 +23,10 @@ use crate::domain::ports::{
 use crate::domain::status;
 use crate::domain::views::{self, ListedPacket};
 
+/// Changed packets one poll returns.
+const CHANGES_LIMIT: u32 = 100;
+/// How far behind now a poll's watermark stays.
+const WATERMARK_SECONDS: i64 = 30;
 /// Databases one sender may have.
 const MAX_DATABASES: u32 = 200;
 /// Longest database name.
@@ -66,8 +71,55 @@ impl ContractsService {
                 .map_err(internal)?;
         }
 
+        // Taken before the packets are read, so a change made while they are
+        // being read is reported by the first poll rather than missed.
+        let as_of = self.watermark();
         let page = self.page(user, None).await?;
-        Ok(Workspace { databases, page })
+        Ok(Workspace {
+            databases,
+            page,
+            as_of,
+        })
+    }
+
+    /// The sender's packets that changed after `since`, for an open workspace
+    /// to stay current without reading every packet again.
+    #[tracing::instrument(name = "contracts.changes", skip_all, fields(packets = tracing::field::Empty), err)]
+    pub async fn changes(
+        &self,
+        user: &str,
+        since: DateTime<Utc>,
+    ) -> Result<PacketChanges, ContractsError> {
+        self.admit(user).await?;
+        let watermark = self.watermark();
+        let changed = self
+            .store
+            .changed_packets(user, since, CHANGES_LIMIT)
+            .await
+            .map_err(internal)?;
+        tracing::Span::current().record("packets", changed.len());
+
+        // A full batch may have more behind it: the next read continues from
+        // the last change returned instead of skipping to now.
+        let full = changed.len() >= CHANGES_LIMIT as usize;
+        let as_of = match changed.last() {
+            Some((_, updated_at)) if full => *updated_at,
+            _ => watermark,
+        };
+        Ok(PacketChanges {
+            packets: changed
+                .into_iter()
+                .map(|(packet, _)| views::listed(packet))
+                .collect(),
+            as_of,
+        })
+    }
+
+    /// A time safely before any change still being committed: a change is
+    /// stamped when its transaction starts, and no transaction here runs
+    /// longer than the store's statement timeout.
+    fn watermark(&self) -> DateTime<Utc> {
+        self.clock.now() - Duration::seconds(WATERMARK_SECONDS)
     }
 
     /// A page of the sender's packets, newest first.

@@ -70,6 +70,17 @@ pub struct PacketPage {
     pub next: Option<PacketId>,
 }
 
+/// The sender's packets that changed since they last looked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = ContractPacketChanges)]
+pub struct PacketChanges {
+    /// The changed packets, oldest change first.
+    pub packets: Vec<ListedPacket>,
+    /// Pass this as `since` next time.
+    pub as_of: DateTime<Utc>,
+}
+
 /// What the Contracts workspace opens with.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -80,6 +91,8 @@ pub struct Workspace {
     /// The first page of their packets.
     #[serde(flatten)]
     pub page: PacketPage,
+    /// Pass this as `since` to read what changes from now on.
+    pub as_of: DateTime<Utc>,
 }
 
 /// The packet use cases over their ports.

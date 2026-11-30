@@ -18,7 +18,7 @@ use crate::domain::models::{
     PacketField, PacketId, RecipientId,
 };
 use crate::domain::ports::DocumentUpload;
-use crate::domain::service::{NewPacket, PacketPage, Workspace};
+use crate::domain::service::{NewPacket, PacketChanges, PacketPage, Workspace};
 use crate::domain::views::ListedPacket;
 
 /// What a stored document is served as.
@@ -99,6 +99,13 @@ pub struct PageQuery {
     pub before: Option<Uuid>,
 }
 
+/// Where a poll for changes starts.
+#[derive(Debug, Deserialize, IntoParams)]
+pub struct ChangesQuery {
+    /// The `asOf` of the workspace or of the poll before.
+    pub since: chrono::DateTime<chrono::Utc>,
+}
+
 /// What an uploaded PDF is.
 #[derive(Debug, Deserialize, IntoParams)]
 #[serde(rename_all = "camelCase")]
@@ -136,6 +143,22 @@ pub(super) async fn list<Authorization: MacroAuthorizationService>(
     Ok(Json(
         state.service.packets(&user_of(&sender), before).await?,
     ))
+}
+
+#[utoipa::path(get, tag = "contracts", operation_id = "list_contract_packet_changes", path = "/contracts/packets/changes",
+    params(ChangesQuery),
+    responses((status = 200, body = PacketChanges), (status = 404, body = ErrorResponse)))]
+#[tracing::instrument(skip_all, err(Debug))]
+pub(super) async fn changes<Authorization: MacroAuthorizationService>(
+    State(state): RouterState<Authorization>,
+    sender: Sender<Authorization>,
+    Query(query): Query<ChangesQuery>,
+) -> Result<Json<PacketChanges>, ApiError> {
+    let changes = state
+        .service
+        .changes(&user_of(&sender), query.since)
+        .await?;
+    Ok(Json(changes))
 }
 
 #[utoipa::path(post, tag = "contracts", operation_id = "create_contract_packet", path = "/contracts/packets",
