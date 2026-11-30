@@ -819,6 +819,180 @@ describe('createNotificationInboxSource', () => {
     ]);
   });
 
+  it('shows a row the read after a clear still lists once the next read lists it too', async () => {
+    vi.useFakeTimers();
+    const { fake, feed, rowIds } = await loaded({
+      ClearNotificationInbox: {
+        clearNotificationInbox: { clear: wireClear('DONE') },
+      },
+      NotificationInboxClears: clearReads([]),
+    });
+    await feed.clear({ rowTypes: ['task'], unreadOnly: false });
+    fake.queries.at(-1)?.resolve(inboxPage([docA, docB]));
+    await flush();
+    expect(rowIds()).not.toContain('document:doc-a#task');
+
+    // Read once more: the server kept it.
+    await vi.advanceTimersByTimeAsync(2_000);
+    fake.queries.at(-1)?.resolve(inboxPage([docA, docB]));
+    await flush();
+    expect(rowIds()).toContain('document:doc-a#task');
+  });
+
+  it('shows what an undo restored when its reply is lost after the server finished it', async () => {
+    vi.useFakeTimers();
+    let failUndo: (error: Error) => void = () => {};
+    const { fake, feed, hintClear, rowIds } = await loaded({
+      ClearNotificationInbox: {
+        clearNotificationInbox: { clear: wireClear('DONE') },
+      },
+      UndoNotificationInboxClear: () =>
+        new Promise((_, reject) => {
+          failUndo = reject;
+        }),
+      NotificationInboxClears: clearReads(
+        [],
+        [wireClear('UNDONE', { revision: 4 })]
+      ),
+    });
+    const cleared = await feed.clear({ rowTypes: ['task'], unreadOnly: false });
+    // The replica the read comes from has not seen the clear yet.
+    fake.queries.at(-1)?.resolve(inboxPage([docA, docB]));
+    await flush();
+
+    const undoFailed = expect(cleared.undo()).rejects.toThrow();
+    await flush();
+    // The server finishes the undo and says so, but its reply is lost.
+    hintClear(CLEAR_ID);
+    await flush();
+    fake.queries.at(-1)?.resolve(inboxPage([docA, docB]));
+    await flush();
+    failUndo(new Error('offline'));
+    await undoFailed;
+    await flush();
+
+    expect(rowIds()).toContain('document:doc-a#task');
+  });
+
+  it('hides only the revision a clear took again when its undo fails', async () => {
+    vi.useFakeTimers();
+    let failUndo: (error: Error) => void = () => {};
+    const { fake, feed, rowIds } = await loaded({
+      ClearNotificationInbox: {
+        clearNotificationInbox: { clear: wireClear('DONE') },
+      },
+      UndoNotificationInboxClear: () =>
+        new Promise((_, reject) => {
+          failUndo = reject;
+        }),
+      NotificationInboxClears: clearReads([], [wireClear('DONE')]),
+    });
+    const cleared = await feed.clear({ rowTypes: ['task'], unreadOnly: false });
+    fake.queries.at(-1)?.resolve(inboxPage([docA, docB]));
+    await flush();
+
+    const undoFailed = expect(cleared.undo()).rejects.toThrow();
+    await flush();
+    // A newer notification reaches the row while the undo is out.
+    const newer = inboxEntry({
+      docId: 'doc-a',
+      sortAt: '2026-02-01T10:40:00Z',
+      rows: [
+        {
+          id: 'document:doc-a#task',
+          rowType: 'TASK',
+          latestAt: '2026-02-01T10:40:00Z',
+          revision: 'rev-newer',
+        },
+      ],
+    });
+    fake.subscriptions[0].next({
+      notificationInboxUpdates: [upsertedPatch(newer)],
+    });
+    await flush();
+    failUndo(new Error('offline'));
+    await undoFailed;
+    await flush();
+
+    expect(rowIds()).toContain('document:doc-a#task');
+  });
+
+  it('keeps a newer done of a row when another device undoes the clear that hid it', async () => {
+    vi.useFakeTimers();
+    const { fake, feed, hintClear, row, rowIds } = await loaded({
+      ClearNotificationInbox: {
+        clearNotificationInbox: { clear: wireClear('DONE') },
+      },
+      MarkNotificationInboxRowsDone: () => new Promise(() => {}),
+      NotificationInboxClears: clearReads(
+        [],
+        [wireClear('UNDONE', { revision: 4 })]
+      ),
+    });
+    await feed.clear({ rowTypes: ['task'], unreadOnly: false });
+    const newer = inboxEntry({
+      docId: 'doc-a',
+      sortAt: '2026-02-01T10:40:00Z',
+      rows: [
+        {
+          id: 'document:doc-a#task',
+          rowType: 'TASK',
+          latestAt: '2026-02-01T10:40:00Z',
+          revision: 'rev-newer',
+        },
+      ],
+    });
+    fake.queries.at(-1)?.resolve(inboxPage([newer, docB]));
+    await flush();
+    fireAndForget(feed.markDone([row('document:doc-a#task')]), 'test');
+    await flush();
+    expect(rowIds()).not.toContain('document:doc-a#task');
+
+    hintClear(CLEAR_ID);
+    await flush();
+    expect(rowIds()).not.toContain('document:doc-a#task');
+  });
+
+  it('drops a row read here under Unread once a clear takes it', async () => {
+    vi.useFakeTimers();
+    const { fake, feed, hintClear, row, rowIds } = setup(
+      {
+        MarkNotificationInboxRowsSeen: {
+          markNotificationInboxRowsSeen: {
+            patches: [removedPatch(docB.groupId)],
+          },
+        },
+        NotificationInboxClears: clearReads(
+          [],
+          [wireClear('DONE', { rowTypes: ['DISCUSSION_MESSAGES'] })]
+        ),
+      },
+      () => ({
+        rowTypes: ALL_INBOX_ROW_TYPES,
+        allKinds: true,
+        unreadOnly: true,
+      })
+    );
+    await flush();
+    fake.queries[0].resolve(inboxPage([docA, docB]));
+    await flush();
+    await feed.markSeen([row('document:doc-b#top_level')]);
+    await flush();
+    expect(rowIds()).toContain('document:doc-b#top_level');
+
+    // Another device clears comments.
+    hintClear(CLEAR_ID);
+    await flush();
+    fake.queries.at(-1)?.resolve(inboxPage([]));
+    await flush();
+    fireAndForget(feed.refresh(), 'test');
+    await flush();
+    fake.queries.at(-1)?.resolve(inboxPage([]));
+    await flush();
+
+    expect(rowIds()).not.toContain('document:doc-b#top_level');
+  });
+
   it('hides the rows of a clear another device started, as soon as it hears of it', async () => {
     vi.useFakeTimers();
     const { fake, hintClear, rowIds } = await loaded({

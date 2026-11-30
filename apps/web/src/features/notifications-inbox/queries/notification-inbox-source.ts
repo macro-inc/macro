@@ -19,6 +19,7 @@ import {
   createMemo,
   createSignal,
   on,
+  onCleanup,
 } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
 import { v7 as uuid7 } from 'uuid';
@@ -40,6 +41,7 @@ import {
   markRows,
   type RowMarks,
   settleRowMarks,
+  unmarkRevisions,
   unmarkRows,
   withoutDoneNotifications,
   withoutDoneRows,
@@ -67,6 +69,15 @@ export const INBOX_PAGE_LIMIT = 50;
 
 /** The revision of the copy of a clear held until the server's reply. */
 const STAND_IN_REVISION = -1;
+/**
+ * How long after the read that follows a clear the inbox is read once more
+ * when that read still listed rows the clear took. The replica it reads
+ * usually catches up well within this.
+ */
+const LAGGING_READ_RECHECK_MS = 2_000;
+
+/** A row at the revision a clear hid it at. */
+type RowMark = Pick<NotificationInboxRow, 'id' | 'revision'>;
 
 const inboxCachedQuery = {
   query: stringifyDocument(NotificationInboxDocument),
@@ -239,21 +250,28 @@ export function createNotificationInboxSource(
       'notifications-inbox'
     );
 
-  // The rows each clear hid as done, so an undo, here or on another device,
-  // shows them again.
-  const clearMarks = new Map<string, readonly NotificationInboxRow[]>();
-  const markForClear = (
-    id: string,
-    targets: readonly NotificationInboxRow[]
-  ) => {
-    clearMarks.set(id, [...(clearMarks.get(id) ?? []), ...targets]);
-    setDone((current) => markRows(current, targets));
+  let disposed = false;
+  onCleanup(() => {
+    disposed = true;
+  });
+
+  // The rows each clear hid as done, at the revision it hid them at, so an
+  // undo, here or on another device, shows them again. A row that changed
+  // since, or that the viewer marked done again, keeps its newer mark.
+  const clearMarks = new Map<string, readonly RowMark[]>();
+  const markForClear = (id: string, targets: readonly RowMark[]) => {
+    const marks = targets.map(({ id: rowId, revision }) => ({
+      id: rowId,
+      revision,
+    }));
+    clearMarks.set(id, [...(clearMarks.get(id) ?? []), ...marks]);
+    setDone((current) => markRows(current, marks));
+    return marks;
   };
   const unmarkForClear = (id: string) => {
     const marked = clearMarks.get(id) ?? [];
     clearMarks.delete(id);
-    const ids = marked.map((row) => row.id);
-    setDone((current) => unmarkRows(current, ids));
+    setDone((current) => unmarkRevisions(current, marked));
     return marked;
   };
 
@@ -273,18 +291,29 @@ export function createNotificationInboxSource(
     );
   const readAfter = async (clear: InboxClearState) => {
     await live.refetch();
-    batch(() => {
+    const lagging = batch(() => {
       // Undone meanwhile.
-      if (!settling().some((held) => held.id === clear.id)) return;
+      if (!settling().some((held) => held.id === clear.id)) return [];
+      // A row kept here under Unread that the clear took is done now.
+      setKept((current) => current.filter((row) => !clearTakes(clear, row)));
       // The read comes from a replica that can lag the clear. What it still
-      // lists of the clear's rows stays hidden as done, until it changes or
-      // leaves the inbox.
-      markForClear(
+      // lists of the clear's rows stays hidden as done until the inbox is
+      // read once more.
+      const marks = markForClear(
         clear.id,
         listed().filter((row) => clearTakes(clear, row))
       );
       stopHiding(clear.id);
+      return marks;
     });
+    if (lagging.length === 0) return;
+    await new Promise((resolve) =>
+      setTimeout(resolve, LAGGING_READ_RECHECK_MS)
+    );
+    if (disposed || !clearMarks.has(clear.id)) return;
+    await live.refetch();
+    // Still listed as it was: the server kept it.
+    setDone((current) => unmarkRevisions(current, lagging));
   };
 
   // Clears the server is still working through, from this device or
@@ -510,6 +539,9 @@ export function createNotificationInboxSource(
             if (held) hideUntilRead(held);
           });
           if (held) fireAndForget(readAfter(held), 'notifications-inbox');
+          // The undo may have reached the server with only its reply lost;
+          // the clear as the server has it decides.
+          fireAndForget(clears.settled(clearId), 'notifications-inbox');
           throw error;
         }
         if (!undone) {
