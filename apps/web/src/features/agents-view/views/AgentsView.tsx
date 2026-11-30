@@ -402,6 +402,25 @@ function AgentsWorkspace(props: { route?: AgentsRoute }) {
   const openRoster = (_kind: AgentKind) => {
     openPage('agents');
   };
+  const closeCreateAgent = () => {
+    setCreatingKind(undefined);
+    const content = panel.handle.content();
+    if (
+      content.type !== 'component' ||
+      content.id !== 'agents' ||
+      !content.params?.createAgentKind
+    )
+      return;
+    // Consume the one-shot intent in the entry too, so history cannot reopen the editor.
+    panel.handle.replace({
+      next: {
+        ...content,
+        params: { ...content.params, createAgentKind: undefined },
+      },
+      referredFrom: fromWorkspaceDrawer() ? 'agents' : undefined,
+      mergeHistory: true,
+    });
+  };
   const openConversation = (
     conversation: AgentConversationTarget,
     newSplit = false,
@@ -737,9 +756,7 @@ function AgentsWorkspace(props: { route?: AgentsRoute }) {
                                 <Match when={page() === 'agents'}>
                                   <AgentSettings
                                     createKind={creatingKind()}
-                                    onCloseCreate={() =>
-                                      setCreatingKind(undefined)
-                                    }
+                                    onCloseCreate={closeCreateAgent}
                                   />
                                 </Match>
                               </Switch>

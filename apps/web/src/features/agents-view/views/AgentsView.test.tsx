@@ -137,8 +137,14 @@ vi.mock('@app/features/block-agent/context/pending-session', () => ({
   startPendingSession: () => 'pending',
 }));
 vi.mock('@app/features/settings/AgentSettings', () => ({
-  AgentSettings: (props: { createKind?: string }) => (
-    <p>Agent creation: {props.createKind ?? 'none'}</p>
+  AgentSettings: (props: {
+    createKind?: string;
+    onCloseCreate?: () => void;
+  }) => (
+    <>
+      <p>Agent creation: {props.createKind ?? 'none'}</p>
+      <button onClick={props.onCloseCreate}>Close creation</button>
+    </>
   ),
 }));
 vi.mock('@app/features/settings/IntegrationsPage', () => ({
@@ -900,11 +906,21 @@ it('retains the phone New agent creation intent through the history entry', () =
     content: { type: 'component', id: 'agents' },
   });
   state.entry.current = entry;
-  state.replace.current = (next) => setEntry({ content: next });
+  const [origin, setOrigin] = createSignal<string>();
+  state.navigationSource.current = () =>
+    origin() === 'agents' ? 'agents' : null;
+  state.replace.current = (next, source) => {
+    setOrigin(source);
+    setEntry({ content: next });
+  };
   render(() => <AgentsView />);
   fireEvent.click(screen.getByRole('button', { name: 'New agent' }));
   expect(entry().content.params?.createAgentKind).toBe('agent');
   expect(screen.getByText('Agent creation: agent')).toBeTruthy();
+  fireEvent.click(row('Close creation'));
+  expect(state.navigationSource.current()).toBe('agents');
+  expect(screen.getByRole('button', { name: 'Show navigation' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Page back' })).toBeNull();
 });
 
 it('lets an active editor intercept the phone page Back action', () => {
@@ -1069,6 +1085,11 @@ it.each([false, true])(
     fireEvent.click(row('New coder'));
     expect(entry().content.params?.createAgentKind).toBe('coder');
     expect(screen.getByText('Agent creation: coder')).toBeTruthy();
+    fireEvent.click(row('Close creation'));
+    const closedRoster = entry();
+    fireEvent.click(row('Routines'));
+    setEntry(closedRoster);
+    expect(screen.getByText('Agent creation: none')).toBeTruthy();
   }
 );
 

@@ -593,6 +593,8 @@ the shimmer.
   and Archived retain independent scroll positions through the drawer and Back/Forward.
   Verify each destination after opening a session and after scrolling the list;
   only an explicit conversation selection opens a session.
+  Closing a create-agent editor consumes its launch request; returning to the
+  roster through history does not reopen the closed editor.
   Right-click (or long-press on mobile) opens the same entity menu as Home:
   Rename, Favorite, Copy link, Share, Archive, Delete, and the other session
   actions. On desktop, **Archived** in the footer opens `/app/agents/archive`, a searchable main-pane
