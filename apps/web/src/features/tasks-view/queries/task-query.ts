@@ -12,6 +12,15 @@ import type { GroupByField } from '@queries/soup/grouped/types';
 import type { SoupAstBody, SoupAstItemsQueryArgs } from '@queries/soup/items';
 import { match } from 'ts-pattern';
 import {
+  isTaskDateSort,
+  taskPropertySort,
+  taskSortDirection,
+} from '../constants';
+import type {
+  DateBucketBoundaries,
+  TaskDatePredicate,
+} from '../core/task-due-date';
+import {
   EMPTY_TASK_FACET_CONTEXT,
   TASK_FACETS,
   type TaskFacetContext,
@@ -49,10 +58,26 @@ const propertyScope = (
   tab: TaskTab,
   userId: string | undefined,
   compiledFacets: TaskAst | undefined,
-  reference: TaskReferenceScope | undefined
+  reference: TaskReferenceScope | undefined,
+  dates: { dueDate?: TaskDatePredicate; startDate?: TaskDatePredicate }
 ): TaskAst | undefined => {
   const groups: TaskAst[] = [];
   if (compiledFacets) groups.push(compiledFacets);
+  const dateScope = (definitionId: string, predicate?: TaskDatePredicate) => {
+    if (!predicate) return;
+    const value: TaskAst = {
+      l: {
+        pd: definitionId,
+        et: 'TASK',
+        v: { dr: 'dateRange' in predicate ? predicate.dateRange : {} },
+      },
+    };
+    groups.push(
+      'hasDate' in predicate && !predicate.hasDate ? { '!': value } : value
+    );
+  };
+  dateScope(SYSTEM_PROPERTY_IDS.DUE_DATE, dates.dueDate);
+  dateScope(SYSTEM_PROPERTY_IDS.START_DATE, dates.startDate);
 
   if (tab === 'my-tasks' && userId) {
     groups.push(entityPropertyLiteral(SYSTEM_PROPERTY_IDS.ASSIGNEES, userId));
@@ -75,17 +100,57 @@ const nonTaskTargets = {
   cthf: literal('ThreadId', NIL_UUID),
   ef: literal('ThreadId', NIL_UUID),
   fef: literal('id', NIL_UUID),
-  pf: literal('pid', NIL_UUID),
+  pf: literal('pids', NIL_UUID),
 };
 
 export const taskGroupByField = (
-  groupBy: TaskGroupBy
+  groupBy: TaskGroupBy,
+  calendar?: DateBucketBoundaries
 ): GroupByField | undefined => {
   switch (groupBy) {
     case 'none':
       return undefined;
     case 'date':
       return { type: 'date' };
+    case 'due_date':
+    case 'start_date': {
+      if (!calendar)
+        throw new Error('Date grouping requires date-bucket boundaries');
+      const start = groupBy === 'start_date';
+      return {
+        type: 'property',
+        propertyDefinitionId: start
+          ? SYSTEM_PROPERTY_IDS.START_DATE
+          : SYSTEM_PROPERTY_IDS.DUE_DATE,
+        bucketing: {
+          type: 'date_ranges',
+          ranges: [
+            {
+              key: start ? 'started' : 'overdue',
+              start: null,
+              end: calendar.boundaries.today,
+            },
+            {
+              key: 'today',
+              start: calendar.boundaries.today,
+              end: calendar.boundaries.tomorrow,
+            },
+            {
+              key: 'tomorrow',
+              start: calendar.boundaries.tomorrow,
+              end: calendar.boundaries.day_two,
+            },
+            {
+              key: 'next_7_days',
+              start: calendar.boundaries.day_two,
+              end: calendar.boundaries.day_eight,
+            },
+            { key: 'later', start: calendar.boundaries.day_eight, end: null },
+          ],
+          missingValueBucketKey: start ? 'no_start_date' : 'no_due_date',
+        },
+      };
+    }
     case 'project':
       return { type: 'project' };
     case 'status':
@@ -113,6 +178,10 @@ export type BuildTaskQueryOptions = {
   facetContext?: TaskFacetContext;
   groupBy: TaskGroupBy;
   sort: SortSelection<TaskSortId>[];
+  dueDate?: TaskDatePredicate;
+  startDate?: TaskDatePredicate;
+  calendar?: DateBucketBoundaries;
+  searching?: boolean;
   /** Only tasks whose property references this entity. */
   reference?: TaskReferenceScope;
   /** Only tasks associated with this CRM record, resolved by the server. */
@@ -138,12 +207,20 @@ export function buildTaskQuery(
   options: BuildTaskQueryOptions
 ): SoupAstItemsQueryArgs {
   const primarySort = options.sort[0];
-  const serverSort = primarySort?.id ?? 'updated_at';
-
-  let sortDirection: 'asc' | 'desc' = 'desc';
-
-  if (primarySort?.reversed) sortDirection = 'asc';
-
+  const requestedSort = primarySort?.id ?? 'updated_at';
+  const featureSort =
+    (options.searching || options.nameContains) && isTaskDateSort(requestedSort)
+      ? 'updated_at'
+      : requestedSort;
+  const propertySort = taskPropertySort(featureSort);
+  let sortDirection = taskSortDirection(featureSort);
+  if (primarySort?.reversed && !isTaskDateSort(featureSort)) {
+    sortDirection = sortDirection === 'asc' ? 'desc' : 'asc';
+  }
+  const sortMethod = match(featureSort)
+    .with('updated_at', 'created_at', 'viewed_at', (sort) => sort)
+    .with('title', () => 'name' as const)
+    .otherwise(() => 'property' as const);
   const compiledFacets = compileFacets(options.facets, TASK_FACETS, {
     ...(options.facetContext ?? EMPTY_TASK_FACET_CONTEXT),
     viewerId: options.userId,
@@ -153,7 +230,8 @@ export function buildTaskQuery(
     options.tab,
     options.userId,
     compiledFacets.propf,
-    options.reference
+    options.reference,
+    { dueDate: options.dueDate, startDate: options.startDate }
   );
 
   const taskDocuments = documentScope(options.tab, options.userId);
@@ -180,7 +258,8 @@ export function buildTaskQuery(
     params: {
       expand: true,
       limit: 100,
-      sort_method: serverSort,
+      sort_method: sortMethod,
+      sort_property_definition_id: propertySort?.propertyDefinitionId,
       sort_direction: sortDirection,
     },
     body,
@@ -190,6 +269,6 @@ export function buildTaskQuery(
             type: 'property',
             propertyDefinitionId: SYSTEM_PROPERTY_IDS.PROJECT,
           }
-        : taskGroupByField(options.groupBy),
+        : taskGroupByField(options.groupBy, options.calendar),
   };
 }

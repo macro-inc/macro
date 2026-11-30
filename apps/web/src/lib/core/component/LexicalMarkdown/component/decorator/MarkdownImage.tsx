@@ -1,3 +1,4 @@
+import { DialogClosesOnNavigation } from '@components/app/mobile/close-on-navigation';
 import { internalDrag } from '@core/directive/internalDragState';
 
 false && internalDrag;
@@ -5,13 +6,15 @@ false && internalDrag;
 import { Lightbox } from '@core/component/Lightbox';
 import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { displayImageUrl } from '@core/util/imageProxy';
+import { displayImageUrl, isImageProxyUrl } from '@core/util/imageProxy';
+import { createNativeImageSrc } from '@core/util/nativeImageSrc';
 import ImageIcon from '@icon/system/regular/image-broken.svg';
 import LoadingSpinner from '@icon/system/regular/spinner.svg';
 import { Dialog } from '@kobalte/core/dialog';
 import { mergeRegister } from '@lexical/utils';
 import {
   $isImageNode,
+  BACKGROUND_UPDATE_TAGS,
   type ImageDecoratorProps,
 } from '@macro-inc/lexical-core';
 import { calculateEffectiveDimensions } from '@macro-inc/lexical-core/utils/media';
@@ -34,6 +37,7 @@ import {
   useContext,
 } from 'solid-js';
 import { LexicalWrapperContext } from '../../context/LexicalWrapperContext';
+import { DRAG_DATA_FORMAT } from '../../plugins/draggable-block/draggableBlockPlugin';
 import {
   $upgradeDSSMediaUrl,
   getMediaUrl,
@@ -85,6 +89,11 @@ export function MarkdownImage(props: ImageDecoratorProps) {
   const [imageUrl, setImageUrl] = createSignal('');
   const [state, setState] = createSignal<ImageState>('loading');
   const [imageError, setImageError] = createSignal<ImageError | undefined>();
+  // What the <img> shows: `imageUrl` itself, or in the native apps a blob of a
+  // proxied image fetched with the native session.
+  const shownUrl = createNativeImageSrc(imageUrl, {
+    onError: () => setState('error'),
+  });
 
   const [scale, setScale] = createSignal(props.scale);
 
@@ -105,9 +114,8 @@ export function MarkdownImage(props: ImageDecoratorProps) {
       return;
     }
     if (props.srcType === 'url') {
-      // External hosts (GitHub blob screenshots, GIFs) need the image proxy
-      // under COEP; GitHub blob/`raw` links are rewritten to the raw file host
-      // first so the proxy fetches bytes, not an HTML redirect page.
+      // Public CORS-enabled media loads directly; other external hosts use
+      // the proxy after GitHub blob links are rewritten to the raw file host.
       setImageUrl(displayImageUrl(props.url));
       return;
     }
@@ -141,7 +149,7 @@ export function MarkdownImage(props: ImageDecoratorProps) {
             () => {
               $upgradeDSSMediaUrl(props.key, url, 'image');
             },
-            { discrete: true, tag: 'historic' }
+            { discrete: true, tag: BACKGROUND_UPDATE_TAGS }
           );
         }
       }),
@@ -193,7 +201,7 @@ export function MarkdownImage(props: ImageDecoratorProps) {
   };
 
   const onImageError = () => {
-    if (imageUrl()) {
+    if (shownUrl()) {
       // only set error if we looked for a real url
       setState('error');
     }
@@ -261,7 +269,10 @@ export function MarkdownImage(props: ImageDecoratorProps) {
       if (node && $isImageNode(node)) node.setScale(value, false);
     });
   }, 60);
-  createEffect(on(scale, persistScale));
+  // Only a resize saves the scale. Saving on mount would write in every
+  // editor showing the picture, including one that lost focus to another
+  // split, and that write moves focus back into the document.
+  createEffect(on(scale, persistScale, { defer: true }));
   createEffect(() => {
     if (!interactable()) {
       persistScale.clear();
@@ -279,6 +290,7 @@ export function MarkdownImage(props: ImageDecoratorProps) {
 
   return (
     <Dialog open={viewerOpen()} onOpenChange={setViewerOpen}>
+      <DialogClosesOnNavigation />
       <div
         ref={containerRef}
         class={cn(
@@ -287,7 +299,9 @@ export function MarkdownImage(props: ImageDecoratorProps) {
           state() === 'error' && 'pattern-edge-muted pattern-diagonal-8',
           state() === 'error' && !effectiveDims()[0] && 'min-h-44',
           // If there are no constrained dimensions, center the image
-          !props.constrainedWidth && !props.constrainedHeight && 'mx-auto'
+          !props.constrainedWidth && !props.constrainedHeight && 'mx-auto',
+          // Under a list item, sit at the item's text like Notion
+          'in-[li]:mx-0 in-[li]:my-2'
         )}
         style={{
           width: effectiveDims()[0] ? '100%' : undefined,
@@ -334,7 +348,9 @@ export function MarkdownImage(props: ImageDecoratorProps) {
           />
         </Show>
         <img
-          crossorigin="anonymous"
+          crossorigin={
+            isImageProxyUrl(shownUrl()) ? 'use-credentials' : 'anonymous'
+          }
           class={cn(
             'h-full object-contain',
             effectiveDims()[0] > 0 && 'absolute inset-0 size-full',
@@ -345,8 +361,20 @@ export function MarkdownImage(props: ImageDecoratorProps) {
           )}
           draggable={true}
           use:internalDrag={true}
+          onDragStart={(e) => {
+            // Dropped in this editor the image moves; anywhere else it is
+            // copied from its URL.
+            if (interactable() && editor()?.isEditable())
+              e.dataTransfer?.setData(DRAG_DATA_FORMAT, props.key);
+            // A native app shows a blob URL that dies with this image; carry
+            // the image's own URL out instead.
+            if (shownUrl().startsWith('blob:') && props.srcType === 'url') {
+              e.dataTransfer?.setData('text/uri-list', props.url);
+              e.dataTransfer?.setData('text/plain', props.url);
+            }
+          }}
           ref={imageRef}
-          src={imageUrl()}
+          src={shownUrl()}
           style={{
             width: effectiveDims()[0] ? '100%' : 'auto',
           }}
@@ -405,7 +433,14 @@ export function MarkdownImage(props: ImageDecoratorProps) {
 
       <Dialog.Portal>
         <Dialog.Overlay class="fixed inset-0 z-modal scrim-glass" />
-        <Lightbox src={imageUrl} imageId={() => props.id} navigationHidden />
+        <Lightbox
+          src={shownUrl}
+          crossOrigin={
+            isImageProxyUrl(shownUrl()) ? 'use-credentials' : 'anonymous'
+          }
+          imageId={() => props.id}
+          navigationHidden
+        />
       </Dialog.Portal>
     </Dialog>
   );

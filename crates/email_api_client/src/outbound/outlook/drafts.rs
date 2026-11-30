@@ -1,6 +1,6 @@
 //! Correlated drafts and attachment transfers. This adapter never retries writes.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use chrono::{DateTime, Utc};
@@ -12,7 +12,11 @@ use sha2::{Digest, Sha256};
 use url::Url;
 use uuid::Uuid;
 
-use super::{OutlookApiClientRepository, transport::invalid_response, wire::Page};
+use super::{
+    OutlookApiClientRepository,
+    transport::{invalid_response, read_json},
+    wire::Page,
+};
 use crate::domain::{models::*, ports::MailboxDraftClient};
 
 #[cfg(test)]
@@ -48,8 +52,13 @@ impl TryFrom<Draft> for ProviderDraft {
     type Error = EmailApiError;
 
     fn try_from(value: Draft) -> Result<Self, Self::Error> {
+        let (content_fingerprint, field_digests) = match content_of(&value.content) {
+            Some(content) => (Some(content.fingerprint), content.fields),
+            None => (None, BTreeMap::new()),
+        };
         Ok(Self {
-            content_fingerprint: content_fingerprint(&value.content),
+            content_fingerprint,
+            field_digests,
             id: ProviderId::new(value.id)?,
             conversation_id: ProviderId::new(value.conversation_id)?,
             // changeKey is not an HTTP entity tag. Never manufacture If-Match.
@@ -64,9 +73,25 @@ impl TryFrom<Draft> for ProviderDraft {
     }
 }
 
+/// The content of the draft Graph returned as `content`, or `None` when it left
+/// part of it out.
+pub(super) fn content_of(content: &serde_json::Map<String, Value>) -> Option<DraftContent> {
+    let fields = content_fields(content)?;
+    Some(DraftContent {
+        fingerprint: content_fingerprint(&fields)?,
+        fields: fields
+            .iter()
+            .map(|(name, value)| ((*name).to_owned(), digest(value)))
+            .collect(),
+        version: None,
+    })
+}
+
 // Compare provider-normalized bodies to prior provider snapshots. Comparing to
 // the submitted HTML would confuse Microsoft normalization with a user edit.
-fn content_fingerprint(content: &serde_json::Map<String, Value>) -> Option<String> {
+fn content_fields(
+    content: &serde_json::Map<String, Value>,
+) -> Option<BTreeMap<&'static str, Value>> {
     let required = [
         "subject",
         "body",
@@ -77,30 +102,42 @@ fn content_fingerprint(content: &serde_json::Map<String, Value>) -> Option<Strin
     if required.iter().any(|key| !content.contains_key(*key)) {
         return None;
     }
-    let fields = required
-        .into_iter()
-        .chain(["from", "replyTo"])
-        .map(|key| (key, content.get(key).cloned().unwrap_or(Value::Null)))
-        .collect::<std::collections::BTreeMap<_, _>>();
     fn canonical(value: Value) -> Value {
         match value {
-            Value::Object(object) => {
-                let sorted = object
+            Value::Object(object) => Value::Object(
+                object
                     .into_iter()
-                    .collect::<std::collections::BTreeMap<_, _>>();
-                Value::Object(
-                    sorted
-                        .into_iter()
-                        .map(|(key, value)| (key, canonical(value)))
-                        .collect(),
-                )
-            }
+                    .collect::<BTreeMap<_, _>>()
+                    .into_iter()
+                    .map(|(key, value)| (key, canonical(value)))
+                    .collect(),
+            ),
             Value::Array(values) => Value::Array(values.into_iter().map(canonical).collect()),
             other => other,
         }
     }
-    let bytes = serde_json::to_vec(&canonical(serde_json::to_value(fields).ok()?)).ok()?;
-    Some(format!("{:x}", Sha256::digest(bytes)))
+    Some(
+        required
+            .into_iter()
+            .chain(["from", "replyTo"])
+            .map(|key| {
+                let value = content.get(key).cloned().unwrap_or(Value::Null);
+                (key, canonical(value))
+            })
+            .collect(),
+    )
+}
+
+fn content_fingerprint(fields: &BTreeMap<&'static str, Value>) -> Option<String> {
+    Some(sha256(&serde_json::to_vec(fields).ok()?))
+}
+
+fn digest(value: &Value) -> String {
+    sha256(value.to_string().as_bytes())
+}
+
+fn sha256(bytes: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(bytes))
 }
 
 #[derive(Deserialize)]
@@ -138,14 +175,16 @@ struct Upload {
 
 impl OutlookApiClientRepository {
     fn upload_url(&self, value: &UploadUrl) -> Result<Url, EmailApiError> {
-        let url = Url::parse(value.expose()).map_err(|_| invalid_response())?;
+        let url =
+            Url::parse(value.expose()).map_err(|_| invalid_response("upload URL is not a URL"))?;
         let allowed = url.scheme() == "https"
             && url.port_or_known_default() == Some(443)
             && matches!(
                 url.host_str(),
                 Some("outlook.office.com" | "outlook.office365.com" | "graph.microsoft.com")
             );
-        #[cfg(test)]
+        // The configured Graph root is Microsoft's own unless it was
+        // overridden to an emulator, which serves its upload URLs itself.
         let allowed = allowed || url.origin() == self.root.origin();
         if !allowed
             || !url.username().is_empty()
@@ -168,16 +207,20 @@ impl OutlookApiClientRepository {
             .upload_url
             .map(UploadUrl::new)
             .or_else(|| previous_url.cloned())
-            .ok_or_else(invalid_response)?;
+            .ok_or_else(|| invalid_response("upload session has no uploadUrl"))?;
         self.upload_url(&url)?;
         // Outlook requires sequential ranges. Multiple holes are not silently skipped.
         let [range] = upload.next_expected_ranges.as_slice() else {
-            return Err(invalid_response());
+            return Err(invalid_response(
+                "upload session nextExpectedRanges is not one range",
+            ));
         };
         let start = range
             .split_once('-')
             .map_or(range.as_str(), |(start, _)| start);
-        let next_offset = start.parse().map_err(|_| invalid_response())?;
+        let next_offset = start
+            .parse()
+            .map_err(|_| invalid_response("upload session range start is not a number"))?;
         Ok(AttachmentUploadSession {
             url,
             expires_at: upload.expiration_date_time,
@@ -219,7 +262,7 @@ impl MailboxDraftClient for OutlookApiClientRepository {
         let mut seen = HashSet::new();
         loop {
             if !seen.insert(url.to_string()) {
-                return Err(invalid_response());
+                return Err(invalid_response("draft lookup pages repeat"));
             }
             let page: Page<Draft> = self.get(token, url).await?;
             for draft in page.value {
@@ -237,15 +280,38 @@ impl MailboxDraftClient for OutlookApiClientRepository {
         token: &AccessToken,
         request: &DraftRequest,
     ) -> Result<ProviderDraft, EmailApiError> {
-        let (url, body) = if let Some(parent) = &request.reply_to {
-            (
-                self.endpoint(&["me", "messages", parent.as_str(), "createReply"])?,
-                json!({"message":draft_body(request)?}),
-            )
-        } else {
-            (self.endpoint(&["me", "messages"])?, draft_body(request)?)
+        let body = draft_body(request)?;
+        let standalone = self.endpoint(&["me", "messages"])?;
+        let response = match &request.reply_to {
+            Some(parent) => {
+                let url = self.endpoint(&["me", "messages", parent.as_str(), "createReply"])?;
+                let reply = json!({"message": &body});
+                match self
+                    .graph_request(token, Method::POST, url, Some(&reply), None)
+                    .await
+                {
+                    Ok(response) => response,
+                    // Graph refuses native replies to some parent items. The standalone
+                    // draft still carries the RFC reply headers that thread it.
+                    Err(failure)
+                        if failure.status == Some(StatusCode::BAD_REQUEST)
+                            && failure.code.as_deref() == Some("ErrorInvalidOperation") =>
+                    {
+                        tracing::warn!(
+                            graph_request_id = failure.request_id.as_deref(),
+                            "Microsoft Graph refused a native reply, creating a standalone draft"
+                        );
+                        self.request(token, Method::POST, standalone, Some(&body))
+                            .await?
+                    }
+                    Err(failure) => return Err(failure.error),
+                }
+            }
+            None => {
+                self.request(token, Method::POST, standalone, Some(&body))
+                    .await?
+            }
         };
-        let response = self.request(token, Method::POST, url, Some(&body)).await?;
         written_json::<Draft>(response)
             .await?
             .try_into()
@@ -315,7 +381,7 @@ impl MailboxDraftClient for OutlookApiClientRepository {
         let mut seen = HashSet::new();
         loop {
             if !seen.insert(url.to_string()) {
-                return Err(invalid_response());
+                return Err(invalid_response("draft attachment pages repeat"));
             }
             let page: Page<Attachment> = self.get(token, url).await?;
             for attachment in page.value {
@@ -426,7 +492,7 @@ impl MailboxDraftClient for OutlookApiClientRepository {
         let response = self
             .gated_request(self.client.get(self.upload_url(url)?))
             .await?;
-        let value = response.json().await.map_err(|_| invalid_response())?;
+        let value = read_json(response).await?;
         self.upload_checkpoint(value, Some(url))
     }
 
@@ -439,7 +505,7 @@ impl MailboxDraftClient for OutlookApiClientRepository {
     ) -> Result<UploadProgress, EmailApiError> {
         let end = offset
             .checked_add(bytes.len() as u64)
-            .ok_or_else(invalid_response)?;
+            .ok_or_else(|| invalid_response("upload range overflows"))?;
         if bytes.is_empty()
             || bytes.len() >= MAX_RANGE_SIZE
             || total > MAX_ATTACHMENT_SIZE as u64
@@ -469,7 +535,9 @@ impl MailboxDraftClient for OutlookApiClientRepository {
             .upload_checkpoint(written_json(response).await?, Some(url))
             .map_err(uncertain_write)?;
         if checkpoint.next_offset > total {
-            return Err(uncertain_write(invalid_response()));
+            return Err(uncertain_write(invalid_response(
+                "upload checkpoint passes the end of the file",
+            )));
         }
         Ok(UploadProgress::Continue(checkpoint))
     }
@@ -559,10 +627,7 @@ fn recipients(contacts: Option<&[ContactInfo]>) -> Vec<Value> {
 async fn written_json<T: serde::de::DeserializeOwned>(
     response: Response,
 ) -> Result<T, EmailApiError> {
-    response
-        .json()
-        .await
-        .map_err(|_| uncertain_write(invalid_response()))
+    read_json(response).await.map_err(uncertain_write)
 }
 
 fn uncertain_write(_: EmailApiError) -> EmailApiError {

@@ -1,8 +1,12 @@
 use models_opensearch::SearchIndex;
 
 use super::BulkUpsertResult;
-use super::properties::IndexedProperty;
-use crate::{Result, date_format::EpochMillis, error::OpensearchClientError};
+use super::properties::{IndexedProperty, PropertyUpdate};
+use crate::{
+    Result,
+    date_format::EpochMillis,
+    error::{OpensearchClientError, OpensearchOperation},
+};
 
 /// The arguments for upserting an email message into the opensearch index
 #[derive(Debug, serde::Serialize)]
@@ -52,12 +56,18 @@ pub struct UpsertEmailArgs {
     pub properties: Vec<IndexedProperty>,
 }
 
+/// The id of a message's document under a thread: one per thread it is
+/// indexed under.
+pub(crate) fn email_document_id(thread_id: &str, message_id: &str) -> String {
+    format!("{thread_id}:{message_id}")
+}
+
 #[tracing::instrument(skip(client))]
 pub(crate) async fn upsert_email_message(
     client: &opensearch::OpenSearch,
     args: &UpsertEmailArgs,
 ) -> Result<()> {
-    let id = format!("{}:{}", args.thread_id, args.message_id);
+    let id = email_document_id(&args.thread_id, &args.message_id);
     let response = client
         .index(opensearch::IndexParts::IndexId(
             SearchIndex::Emails.as_ref(),
@@ -66,23 +76,20 @@ pub(crate) async fn upsert_email_message(
         .body(args)
         .send()
         .await
-        .map_err(|err| OpensearchClientError::DeserializationFailed {
-            details: err.to_string(),
-            method: Some("upsert_email_message".to_string()),
+        .map_err(|err| {
+            OpensearchClientError::request_failed(OpensearchOperation::UpsertEmailMessage, &err)
         })?;
 
     let status_code = response.status_code();
     if status_code.is_success() {
         tracing::trace!(id=%id, "email message upserted successfully");
     } else {
-        let body =
-            response
-                .text()
-                .await
-                .map_err(|err| OpensearchClientError::DeserializationFailed {
-                    details: err.to_string(),
-                    method: Some("upsert_email_message".to_string()),
-                })?;
+        let body = response.text().await.map_err(|err| {
+            OpensearchClientError::deserialization_failed(
+                OpensearchOperation::UpsertEmailMessage,
+                &err,
+            )
+        })?;
 
         tracing::error!(
             status_code=%status_code,
@@ -92,13 +99,13 @@ pub(crate) async fn upsert_email_message(
 
         return Err(OpensearchClientError::Unknown {
             details: body,
-            method: Some("upsert_email_message".to_string()),
+            operation: OpensearchOperation::UpsertEmailMessage,
         });
     }
     Ok(())
 }
 
-#[tracing::instrument(skip(client, messages), err)]
+#[tracing::instrument(skip(client, messages))]
 pub(crate) async fn bulk_upsert_email_messages(
     client: &opensearch::OpenSearch,
     messages: &[UpsertEmailArgs],
@@ -111,7 +118,7 @@ pub(crate) async fn bulk_upsert_email_messages(
     let mut bulk_body = Vec::new();
 
     for msg in messages {
-        let id = format!("{}:{}", msg.thread_id, msg.message_id);
+        let id = email_document_id(&msg.thread_id, &msg.message_id);
 
         let action = serde_json::json!({
             "index": {
@@ -121,34 +128,44 @@ pub(crate) async fn bulk_upsert_email_messages(
 
         bulk_body.push(action.to_string());
         bulk_body.push(serde_json::to_string(msg).map_err(|e| {
-            OpensearchClientError::DeserializationFailed {
+            OpensearchClientError::SerializationFailed {
                 details: e.to_string(),
-                method: Some("bulk_upsert_email_messages".to_string()),
+                operation: OpensearchOperation::BulkUpsertEmailMessages,
             }
         })?);
     }
 
     let index = index_override.unwrap_or(SearchIndex::Emails.as_ref());
 
-    super::bulk_upsert_to_index(client, index, bulk_body, "bulk_upsert_email_messages").await
+    super::bulk_upsert_to_index(
+        client,
+        index,
+        bulk_body,
+        OpensearchOperation::BulkUpsertEmailMessages,
+    )
+    .await
 }
 
 /// Update only the denormalized `properties` on every message doc of a
 /// thread, without touching content. The emails index is flat (one doc per
 /// message sharing the thread's `entity_id`), so this is an update-by-query
-/// rather than a single-doc update. Zero matched docs is a no-op — the
-/// thread isn't indexed yet, so the next full index will include the
-/// properties. Version conflicts proceed: a concurrent full reindex writes
-/// the same freshly-fetched values.
+/// rather than a single-doc update. Zero matched docs changes nothing and is
+/// [`PropertyUpdate::NotIndexed`]: the thread isn't indexed yet, so the next
+/// full index will include the properties. Version conflicts proceed, and a
+/// message that changed under the update still counts as matched, so
+/// [`PropertyUpdate::Applied`] says the thread is indexed, not that every
+/// message took this write. A concurrent full reindex writes the properties
+/// it read, which misses a change made between its read and its write; the
+/// next property event or reindex repairs it.
 pub(crate) async fn update_email_thread_properties(
     client: &opensearch::OpenSearch,
     thread_id: &str,
     properties: &[IndexedProperty],
-) -> Result<()> {
+) -> Result<PropertyUpdate> {
     let properties_value =
         serde_json::to_value(properties).map_err(|err| OpensearchClientError::Unknown {
             details: err.to_string(),
-            method: Some("update_email_thread_properties".to_string()),
+            operation: OpensearchOperation::UpdateEmailThreadProperties,
         })?;
     let body = serde_json::json!({
         "query": { "term": { "entity_id": thread_id } },
@@ -168,22 +185,22 @@ pub(crate) async fn update_email_thread_properties(
         .body(body)
         .send()
         .await
-        .map_err(|err| OpensearchClientError::DeserializationFailed {
-            details: err.to_string(),
-            method: Some("update_email_thread_properties".to_string()),
+        .map_err(|err| {
+            OpensearchClientError::request_failed(
+                OpensearchOperation::UpdateEmailThreadProperties,
+                &err,
+            )
         })?;
 
     let status_code = response.status_code();
     if status_code.is_success() {
         // A 200 can still carry per-document failures in the body.
-        let body: serde_json::Value =
-            response
-                .json()
-                .await
-                .map_err(|err| OpensearchClientError::DeserializationFailed {
-                    details: err.to_string(),
-                    method: Some("update_email_thread_properties".to_string()),
-                })?;
+        let body: serde_json::Value = response.json().await.map_err(|err| {
+            OpensearchClientError::deserialization_failed(
+                OpensearchOperation::UpdateEmailThreadProperties,
+                &err,
+            )
+        })?;
         if let Some(failures) = body.get("failures").and_then(|f| f.as_array())
             && !failures.is_empty()
         {
@@ -193,21 +210,26 @@ pub(crate) async fn update_email_thread_properties(
                 "update_by_query reported failures updating email thread properties",
             );
             return Err(OpensearchClientError::Unknown {
-                details: format!("update_by_query failures: {failures:?}"),
-                method: Some("update_email_thread_properties".to_string()),
+                details: serde_json::Value::from(failures.clone()).to_string(),
+                operation: OpensearchOperation::UpdateEmailThreadProperties,
             });
         }
+        if body["total"].as_u64() == Some(0) {
+            tracing::debug!(
+                thread_id=%thread_id,
+                "email thread not indexed yet; no message to update"
+            );
+            return Ok(PropertyUpdate::NotIndexed);
+        }
         tracing::trace!(thread_id=%thread_id, "email thread properties updated");
-        return Ok(());
+        return Ok(PropertyUpdate::Applied);
     }
-    let body =
-        response
-            .text()
-            .await
-            .map_err(|err| OpensearchClientError::DeserializationFailed {
-                details: err.to_string(),
-                method: Some("update_email_thread_properties".to_string()),
-            })?;
+    let body = response.text().await.map_err(|err| {
+        OpensearchClientError::deserialization_failed(
+            OpensearchOperation::UpdateEmailThreadProperties,
+            &err,
+        )
+    })?;
 
     tracing::error!(
         status_code=?status_code,
@@ -218,6 +240,6 @@ pub(crate) async fn update_email_thread_properties(
 
     Err(OpensearchClientError::Unknown {
         details: body,
-        method: Some("update_email_thread_properties".to_string()),
+        operation: OpensearchOperation::UpdateEmailThreadProperties,
     })
 }

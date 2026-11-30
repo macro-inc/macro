@@ -14,7 +14,7 @@ use crate::api::email::drafts::add_attachment::{
 use crate::api::email::drafts::add_forwarded_attachment::{
     AddForwardedAttachmentRequest, AddForwardedAttachmentResponse,
 };
-use crate::api::email::init::{InitErrorCodeResponse, InitResponse, SharedInboxConflictResponse};
+use crate::api::email::init::{InitConflictResponse, InitErrorCodeResponse, InitResponse};
 use crate::api::email::labels::create::CreateLabelRequest;
 use crate::api::email::labels::create::CreateLabelResponse;
 use crate::api::email::links::list::ListLinksResponse;
@@ -66,6 +66,8 @@ use utoipa::OpenApi;
         crate::api::calendar_invitations::handler,
         crate::api::calendar_invitations::copy_handler,
         crate::api::calendar_event_forward::handler,
+        crate::api::read_receipts::pixel,
+        crate::api::read_receipts::thread,
         health::health_handler,
         email::attachments::get::handler,
         email::attachments::get_document_id::handler,
@@ -89,6 +91,7 @@ use utoipa::OpenApi;
         email::drafts::add_forwarded_attachment::handler,
         email::drafts::remove_forwarded_attachment::handler,
         email::messages::get::handler,
+        email::messages::eml::handler,
         email::messages::get::batch_handler,
         email::messages::labels::handler,
         inbound::axum::send_router::send_message_handler,
@@ -143,7 +146,7 @@ use utoipa::OpenApi;
             // Init types
             InitErrorCodeResponse,
             InitResponse,
-            SharedInboxConflictResponse,
+            InitConflictResponse,
             // Label types
             CreateLabelRequest,
             CreateLabelResponse,

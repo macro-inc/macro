@@ -1,18 +1,15 @@
 import { hideImportPromotion } from '@app/features/connector-import/primitives/promotion';
-import { IntegrationRow } from '@app/features/settings/primitives';
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
-import { enableSlackArchiveImport } from '@core/constant/featureFlags';
-import { useSettingsState } from '@core/constant/SettingsState';
-import { useUserId } from '@core/context/user';
-import { usePipedreamMcpFlag } from '@core/pipedream/flag';
-import { requestConnectApp } from '@core/pipedream/pendingConnect';
-import { SLACK_CONNECT_SLUG } from '@core/pipedream/slugs';
-import { holdAutomaticReload } from '@core/util/reloadForNewerBuild';
-import SlackIcon from '@icon/mcp-slack.svg';
 import {
-  invalidateListChannels,
-  useListChannelsQuery,
-} from '@queries/channel/channels';
+  IntegrationRow,
+  SettingsSurface,
+} from '@app/features/settings/primitives';
+import { requestConnectApp } from '@core/connectors/pendingConnect';
+import { useSettingsState } from '@core/constant/SettingsState';
+import { useChannelDirectory } from '@core/context/channels';
+import { useUserId } from '@core/context/user';
+import { holdAutomaticReload } from '@core/util/reloadForNewerBuild';
+import SlackIcon from '@icon/slack-color.svg';
+import { refreshChannelDirectory } from '@queries/channel/directory';
 import { queryClient } from '@queries/client';
 import { revalidateChannelLists } from '@queries/soup/graphql/channel-list-revalidation';
 import { invalidateAllSoup } from '@queries/soup/normalized-cache';
@@ -40,9 +37,8 @@ type Props = {
 };
 
 export function SlackImport(props: Props): JSX.Element {
-  const flag = useFeatureFlag(enableSlackArchiveImport);
   return (
-    <Show when={props.isAdmin && flag().enabled}>
+    <Show when={props.isAdmin}>
       <Show when={props.teamId} keyed>
         {(teamId) => (
           <Suspense
@@ -50,12 +46,14 @@ export function SlackImport(props: Props): JSX.Element {
               // A host-supplied trigger lives elsewhere (the Chat rail card);
               // only the Settings row has a loading placeholder.
               props.trigger ? null : (
-                <IntegrationRow
-                  icon={<SlackIcon />}
-                  title="Slack"
-                  description="Loading Slack import…"
-                  muted
-                />
+                <SettingsSurface>
+                  <IntegrationRow
+                    icon={<SlackIcon />}
+                    title="Slack export"
+                    description="Loading Slack import…"
+                    muted
+                  />
+                </SettingsSurface>
               )
             }
           >
@@ -76,21 +74,16 @@ function SlackImportSettings(props: {
   trigger?: ImportDialogTrigger;
   historyOnly?: boolean;
 }): JSX.Element {
-  const channels = useListChannelsQuery();
+  const directory = useChannelDirectory();
   const userId = useUserId();
   const client = getGraphqlSoupClient();
-  const pipedreamEnabled = usePipedreamMcpFlag();
   const { openSettings } = useSettingsState();
   const connectSlack = () => {
-    requestConnectApp(SLACK_CONNECT_SLUG, 'import-slack-channels');
+    requestConnectApp('slack', 'import-slack-channels');
     openSettings('Connected');
   };
   function channelHref(id: string): string | undefined {
-    if (
-      !channels.isSuccess ||
-      !channels.data.some((channel) => channel.id === id)
-    )
-      return undefined;
+    if (directory.lookup(id).status !== 'loaded') return undefined;
     return `/app/channel/${encodeURIComponent(id)}`;
   }
   async function onCompleted(job: ImportJob): Promise<void> {
@@ -105,7 +98,7 @@ function SlackImportSettings(props: {
     }
     invalidateAllSoup();
     await Promise.all([
-      invalidateListChannels(),
+      refreshChannelDirectory(),
       revalidateChannelLists(client),
     ]);
   }
@@ -130,9 +123,7 @@ function SlackImportSettings(props: {
       <ImportDialog
         teamId={props.teamId}
         trigger={props.trigger}
-        onConnect={
-          pipedreamEnabled() && !props.historyOnly ? connectSlack : undefined
-        }
+        onConnect={props.historyOnly ? undefined : connectSlack}
         onCompleted={onCompleted}
         channelHref={channelHref}
       />

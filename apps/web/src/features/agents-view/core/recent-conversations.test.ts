@@ -20,7 +20,7 @@ function session(
     id,
     name: `Session ${id}`,
     ownerId: OWNER,
-    isArchived: false,
+    archivedBy: null,
     botId: 'bot-chat',
     status: 'acp_ready',
     updatedAt: '2026-09-15T10:00:00Z',
@@ -58,6 +58,23 @@ describe('selectRecentAgentConversations', () => {
     expect(selectRecentAgentConversations(rows, OWNER, 'chat')).toEqual([
       unnamedChat,
     ]);
+  });
+
+  it('sorts search results by creation when requested without changing ownership', () => {
+    const first = session('first', {
+      createdAt: '2026-09-15T06:00:00Z',
+      updatedAt: '2026-09-15T12:00:00Z',
+    });
+    const second = chat('second', {
+      createdAt: '2026-09-15T09:00:00Z',
+      updatedAt: '2026-09-15T08:00:00Z',
+    });
+    expect(
+      selectRecentAgentConversations([first, second], OWNER, '', 'created')
+    ).toEqual([second, first]);
+    expect(
+      selectRecentAgentConversations([first, second], OWNER, 'first', 'created')
+    ).toEqual([first]);
   });
 
   it('keeps only the owner’s conversations, newest first, matching the search', () => {
@@ -117,7 +134,7 @@ describe('mixed conversation navigation', () => {
       session('ended', {
         botId: 'bot-coder',
         status: 'disconnected',
-        isArchived: true,
+        archivedBy: 'runtime_closed',
       }),
       session('agent'),
     ];

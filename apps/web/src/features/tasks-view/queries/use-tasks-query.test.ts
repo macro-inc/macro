@@ -12,12 +12,18 @@ const fixture = vi.hoisted(() => ({
   searchState: vi.fn(),
   mapItem: vi.fn(),
 }));
+vi.mock('@queries/properties/definitions', () => ({
+  useListPropertiesQuery: () => ({ isSuccess: false, data: [] }),
+}));
 vi.mock('@app/features/soup', async () => ({
   ...(await import('@app/features/soup/filters')),
   ...(await import('@app/features/soup/collection/rows')),
   ...(await import('@app/features/soup/collection/row-store')),
   ...(await import('@app/features/soup/collection/transforms')),
-  useSearchContext: () => ({ entityPool: () => [] }),
+  useSearchContext: () => ({
+    entityPool: () => () => [],
+    routinePool: () => [],
+  }),
   createSearchState: () => {
     fixture.searchState();
     return {
@@ -50,95 +56,8 @@ vi.mock('@queries/soup/grouped/create-grouped-soup-queries', () => ({
   },
 }));
 
+import type { TasksTab } from '../types';
 import { useTasksDataSource } from './use-tasks-query';
-
-it.each([false, true])(
-  'loads all group pages only when requested (%s)',
-  async (loadAll) => {
-    const tasks = Array.from({ length: 20 }, (_, index) => ({
-      type: 'document',
-      fileType: 'md',
-      id: `task-${index}`,
-      name: `Task ${index}`,
-      ownerId: 'viewer',
-      createdAt: new Date(),
-      updatedAt: new Date(),
-      subType: { type: 'task', is_completed: false },
-      properties: [],
-    })) as unknown as TaskEntityWithProperties[];
-    const [loaded, setLoaded] = createSignal(false);
-    const fetchNextPage = vi.fn(async () => {
-      setLoaded(true);
-    });
-    fixture.query = {
-      isLoading: false,
-      isPending: false,
-      isPlaceholderData: false,
-      hasNextPage: false,
-      data: {
-        entities: tasks.slice(0, 10),
-        itemsById: {},
-        groups: [
-          {
-            key: 'todo',
-            label: 'To do',
-            displayOrder: 0,
-            totalCount: 20,
-            itemIds: tasks.slice(0, 10).map((task) => task.id),
-            nextCursor: 'next',
-          },
-        ],
-      },
-    };
-    fixture.groupQueries = new Map([
-      [
-        'todo',
-        {
-          key: 'todo',
-          data: () => ({ entities: loaded() ? tasks.slice(10) : [] }),
-          hasNextPage: () => !loaded(),
-          isFetchingNextPage: () => false,
-          fetchNextPage,
-          error: () => null,
-        },
-      ],
-    ]);
-    let cleanup = () => {};
-    const source = createRoot((dispose) => {
-      cleanup = dispose;
-      return useTasksDataSource(
-        {
-          tab: 'team-tasks',
-          search: '',
-          facets: {},
-          groupBy: 'status',
-          sort: [],
-        },
-        {
-          userId: () => 'viewer',
-          tagSets: () => [],
-          tagSetsReady: () => true,
-          isGroupExpanded: () => true,
-          loadAll,
-        }
-      );
-    });
-    try {
-      await vi.waitFor(() =>
-        expect(
-          source.items().filter((row) => row.kind === 'entity')
-        ).toHaveLength(loadAll ? 20 : 10)
-      );
-      expect(fetchNextPage).toHaveBeenCalledTimes(loadAll ? 1 : 0);
-      expect(source.items().some((row) => row.kind === 'load-more')).toBe(
-        !loadAll
-      );
-    } finally {
-      cleanup();
-      fixture.groupQueries = new Map();
-    }
-  }
-);
 
 it('delegates grouped task pagination to the current Soup query owner', async () => {
   const [paging, setPaging] = createSignal<GroupedSoupPaging>();
@@ -605,6 +524,87 @@ it('admits only optimistic CRM tasks that name the record', () => {
   });
 });
 
+it('admits optimistic CRM tasks whose custom entity property names the record', () => {
+  fixture.calls = [];
+  fixture.query = {
+    isLoading: false,
+    isPending: false,
+    isPlaceholderData: false,
+    data: { entities: [] },
+  };
+  const taskReferencing = (
+    definition: { is_system: boolean; owner: { scope: string } },
+    entity_type: string,
+    entity_id: string
+  ) =>
+    ({
+      ...crmTask('custom'),
+      properties: [
+        {
+          definition: {
+            id: 'custom-contact',
+            data_type: 'ENTITY',
+            ...definition,
+          },
+          value: {
+            type: 'EntityReference',
+            value: [
+              { entity_type: 'USER', entity_id: 'viewer' },
+              { entity_type, entity_id },
+            ],
+          },
+        },
+      ],
+    }) as unknown as TaskEntityWithProperties;
+  const personal = { is_system: false, owner: { scope: 'user' } };
+  // A row read over GraphQL carries no owner: every definition says system.
+  const overGraphql = { is_system: false, owner: { scope: 'system' } };
+  createRoot((dispose) => {
+    try {
+      crmSource();
+      const options = fixture.calls[0]?.options?.() as {
+        meta: { insertFilter: (item: unknown) => boolean };
+      };
+      fixture.mapItem.mockReturnValueOnce(
+        taskReferencing(personal, 'COMPANY', 'acme')
+      );
+      expect(options.meta.insertFilter({})).toBe(true);
+      fixture.mapItem.mockReturnValueOnce(
+        taskReferencing(overGraphql, 'COMPANY', 'acme')
+      );
+      expect(options.meta.insertFilter({})).toBe(true);
+      // The company's id as a contact, and another company, are not the record.
+      fixture.mapItem.mockReturnValueOnce(
+        taskReferencing(personal, 'CONTACT', 'acme')
+      );
+      expect(options.meta.insertFilter({})).toBe(false);
+      fixture.mapItem.mockReturnValueOnce(
+        taskReferencing(personal, 'COMPANY', 'globex')
+      );
+      expect(options.meta.insertFilter({})).toBe(false);
+      // A built-in property and a database column are not custom properties.
+      fixture.mapItem.mockReturnValueOnce(
+        taskReferencing(
+          { is_system: true, owner: { scope: 'system' } },
+          'COMPANY',
+          'acme'
+        )
+      );
+      expect(options.meta.insertFilter({})).toBe(false);
+      fixture.mapItem.mockReturnValueOnce(
+        taskReferencing(
+          { is_system: false, owner: { scope: 'database' } },
+          'COMPANY',
+          'acme'
+        )
+      );
+      expect(options.meta.insertFilter({})).toBe(false);
+    } finally {
+      dispose();
+    }
+  });
+});
+
 it('keeps activity membership in list and grouped paging and excludes optimistic rows', () => {
   fixture.calls = [];
   fixture.query = {
@@ -643,6 +643,47 @@ it('keeps activity membership in list and grouped paging and excludes optimistic
       fixture.mapItem.mockReturnValueOnce(crmTask('linked', ['acme']));
       expect(meta.meta.insertFilter({})).toBe(false);
       expect(fixture.searchState).not.toHaveBeenCalled();
+    } finally {
+      dispose();
+    }
+  });
+});
+
+it('pauses task reads across project views and resumes when returning to tasks', () => {
+  fixture.calls = [];
+  fixture.query = {
+    isLoading: false,
+    isPending: false,
+    data: { entities: [] },
+  };
+  createRoot((dispose) => {
+    try {
+      const [tab, setTab] = createSignal<TasksTab>('my-projects');
+      useTasksDataSource(
+        {
+          get tab() {
+            return tab();
+          },
+          search: '',
+          facets: {},
+          groupBy: 'none',
+          sort: [],
+        },
+        {
+          userId: () => 'viewer',
+          tagSets: () => [],
+          tagSetsReady: () => true,
+          isGroupExpanded: () => true,
+        }
+      );
+      const options = fixture.calls[0]?.options;
+      expect(options?.()).toMatchObject({ enabled: false });
+      setTab('created-projects');
+      expect(options?.()).toMatchObject({ enabled: false });
+      setTab('projects');
+      expect(options?.()).toMatchObject({ enabled: false });
+      setTab('my-tasks');
+      expect(options?.()).toMatchObject({ enabled: true });
     } finally {
       dispose();
     }

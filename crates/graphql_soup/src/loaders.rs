@@ -56,6 +56,7 @@ use soup::domain::{
     models::{SoupProjectionHydration, SoupQuery, SoupRequest, SoupSortDirection, SoupType},
     ports::SoupService,
 };
+use tracing::Instrument;
 use uuid::Uuid;
 
 /// Maximum number of entity keys folded into one user-scoped Soup request.
@@ -250,6 +251,7 @@ where
             .map(|thread| SoupProjectionHydration {
                 item: SoupItem::EmailThread(thread),
                 document_server_facts: None,
+                sort_key: None,
             })
             .chain(items);
         let mut loaded = HashMap::with_capacity(requested.len());
@@ -433,7 +435,10 @@ impl SoupItemDataLoader {
         S: SoupService,
         R: SoupEmailThreadReader,
     {
-        let loader = Arc::new(DataLoader::new(loader, tokio::spawn).max_batch_size(MAX_BATCH_SIZE));
+        let loader = Arc::new(
+            DataLoader::new(loader, |batch| tokio::spawn(batch.in_current_span()))
+                .max_batch_size(MAX_BATCH_SIZE),
+        );
         // A WebSocket may receive repeated updates for the same entity. Only
         // coalesce concurrent loads; never retain an item across updates.
         loader.enable_all_cache(false);
@@ -460,7 +465,25 @@ impl SoupItemDataLoader {
 /// and querying second; both need every committed row, which a replica
 /// lagging by seconds does not have. Lists keep the replica-backed reader.
 #[derive(Clone)]
-pub struct AgentSessionEntityLoader(pub SoupItemDataLoader);
+pub struct AgentSessionEntityLoader(pub(crate) SoupItemDataLoader);
+
+impl AgentSessionEntityLoader {
+    /// Build the reader over a primary-backed Soup service. It always rechecks
+    /// the viewer's team: linked pull requests are stored for the team, so a
+    /// read without it reports every session's PR state as unknown.
+    pub fn new<S, E, A>(soup_service: S, email_service: Arc<E>, access: A) -> Self
+    where
+        S: SoupService,
+        E: EmailThreadPreviewService,
+        A: EntityAccessService,
+    {
+        Self(soup_item_loader_with_team_access(
+            soup_service,
+            email_service,
+            access,
+        ))
+    }
+}
 
 /// Primary-backed Soup reader for reads that must see a write committed
 /// moments earlier, before a replica has replayed it: `soupUpdates`
@@ -468,7 +491,24 @@ pub struct AgentSessionEntityLoader(pub SoupItemDataLoader);
 /// caches it as current, and `soupEntity`, which opens an entity right after
 /// it is created or edited. Lists keep the replica-backed reader.
 #[derive(Clone)]
-pub struct PrimarySoupItemLoader(pub SoupItemDataLoader);
+pub struct PrimarySoupItemLoader(pub(crate) SoupItemDataLoader);
+
+impl PrimarySoupItemLoader {
+    /// Build the reader over a primary-backed Soup service, rechecking the
+    /// viewer's team so team-stored PRs and CRM records hydrate.
+    pub fn new<S, E, A>(soup_service: S, email_service: Arc<E>, access: A) -> Self
+    where
+        S: SoupService,
+        E: EmailThreadPreviewService,
+        A: EntityAccessService,
+    {
+        Self(soup_item_loader_with_team_access(
+            soup_service,
+            email_service,
+            access,
+        ))
+    }
+}
 
 /// Build the Soup DataLoader from the Soup service and the access-checked
 /// email thread reader.
@@ -507,15 +547,45 @@ where
     SoupItemDataLoader::new(loader)
 }
 
-/// Build an OR tree from literals, falling back to an impossible literal when empty.
+/// Build an OR tree from literals, falling back to an impossible literal when
+/// empty. Balanced, not folded: a batch of hundreds of ids folded linearly is
+/// a tree too deep for downstream walkers and serializers.
 fn literal_tree<T>(literals: Vec<T>, impossible: T) -> Arc<Expr<T>> {
-    Arc::new(
-        literals
-            .into_iter()
-            .map(Expr::val)
-            .reduce(Expr::or)
-            .unwrap_or_else(|| Expr::val(impossible)),
-    )
+    let mut nodes = literals.into_iter().map(Expr::val).collect::<Vec<_>>();
+    while nodes.len() > 1 {
+        let mut pairs = nodes.into_iter();
+        let mut next = Vec::new();
+        while let Some(left) = pairs.next() {
+            next.push(match pairs.next() {
+                Some(right) => Expr::or(left, right),
+                None => left,
+            });
+        }
+        nodes = next;
+    }
+    Arc::new(nodes.pop().unwrap_or_else(|| Expr::val(impossible)))
+}
+
+/// The named channels, read as the REST channel read answers: mentioning
+/// participation either way makes the channel leg return every named channel
+/// the viewer can open, joined or not (a public channel, a team channel of
+/// their team), with `isParticipant` saying which. With none named, the nil
+/// id alone still rules the leg out.
+fn channel_tree(channels: Vec<ChannelLiteral>) -> Arc<Expr<ChannelLiteral>> {
+    if channels.is_empty() {
+        return literal_tree(channels, ChannelLiteral::ChannelId(Uuid::nil()));
+    }
+    let named = Arc::unwrap_or_clone(literal_tree(
+        channels,
+        ChannelLiteral::ChannelId(Uuid::nil()),
+    ));
+    Arc::new(Expr::and(
+        named,
+        Expr::or(
+            Expr::val(ChannelLiteral::IsParticipant(true)),
+            Expr::val(ChannelLiteral::IsParticipant(false)),
+        ),
+    ))
 }
 
 /// Parse an entity's id, which every Soup-hydrated entity carries as a UUID.
@@ -580,6 +650,7 @@ fn entity_filter_ast(entities: &[Entity<'static>]) -> Result<EntityFilterAst, So
             | EntityType::CrmPipeline
             | EntityType::Database
             | EntityType::Form
+            | EntityType::Harness
             | EntityType::ExternalChat => {
                 return Err(rootcause::report!(
                     "entity type {} is not represented in Soup",
@@ -604,7 +675,7 @@ fn entity_filter_ast(entities: &[Entity<'static>]) -> Result<EntityFilterAst, So
             tree: Some(Arc::new(Expr::val(EmailLiteral::ThreadId(nil)))),
             crm_scope: None,
         },
-        channel_filter: Some(literal_tree(channels, ChannelLiteral::ChannelId(nil))),
+        channel_filter: Some(channel_tree(channels)),
         channel_thread_filter: Some(literal_tree(
             channel_threads,
             ChannelThreadLiteral::ThreadId(nil),

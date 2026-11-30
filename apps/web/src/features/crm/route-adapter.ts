@@ -1,6 +1,7 @@
 import {
   createSearchParams,
   type Entry,
+  routeParams,
   useNavigate,
   usePaneHistory,
   useParams,
@@ -8,22 +9,56 @@ import {
 } from '@app/lib/split-router';
 import {
   companiesRoute,
+  crmItemRoute,
+  crmPipelineItemRoute,
+  crmPipelineRecordFileItemRoute,
+  crmPipelineRecordItemRoute,
   crmPipelineRecordRoute,
   crmPipelineRoute,
+  crmRecordFileItemRoute,
+  crmRecordItemRoute,
   crmRecordRoute,
 } from '@app/routes/routes';
+import {
+  blockNameToDefaultFile,
+  fileTypeToBlockName,
+  fileTypeToResolvedBlockName,
+} from '@core/constant/allBlocks';
 import { fireAndForget } from '@core/util/fireAndForget';
-import type { CrmRoute } from './context/workspace-context';
+import { Telemetry } from '@macro-inc/observability';
+import type {
+  CrmCommentTarget,
+  CrmRecordNavigation,
+  CrmRoute,
+} from './context/workspace-context';
 import { pipelineIdOfTab, pipelineTab } from './core/navigation';
 import type { CrmRecordRef, CrmRecordSection } from './core/record';
+import { useOpenMergedRecord } from './crm-merged-record';
 import {
+  type CrmItemParams,
   type CrmRecordParams,
+  crmItemBlockType,
   crmRecordSearch,
+  crmRecordSearchCodec,
   crmSearch,
   crmSearchCodec,
 } from './crm-route';
 
-type CrmBranchParams = Partial<CrmRecordParams> & { pipelineId?: string };
+type CrmBranchParams = Partial<CrmRecordParams & CrmItemParams> & {
+  pipelineId?: string;
+};
+
+const CRM_ITEM_ROUTES = {
+  activity: { workspace: crmItemRoute, pipeline: crmPipelineItemRoute },
+  section: {
+    workspace: crmRecordItemRoute,
+    pipeline: crmPipelineRecordItemRoute,
+  },
+  files: {
+    workspace: crmRecordFileItemRoute,
+    pipeline: crmPipelineRecordFileItemRoute,
+  },
+};
 
 /** The list tab an entry shows, or undefined for a record. */
 function listTab(entry: Entry): string | undefined {
@@ -37,12 +72,43 @@ function listTab(entry: Entry): string | undefined {
     .value.tab;
 }
 
+function itemDestination(source: CrmBranchParams, item: CrmItemParams) {
+  let kind: keyof typeof CRM_ITEM_ROUTES = 'activity';
+  if (source.recordType && source.recordId) {
+    kind =
+      !source.section ||
+      source.section === 'overview' ||
+      source.section === 'files'
+        ? 'files'
+        : 'section';
+  }
+  const routes = CRM_ITEM_ROUTES[kind];
+  return {
+    route: source.pipelineId ? routes.pipeline : routes.workspace,
+    params: {
+      pipelineId: source.pipelineId,
+      recordType: source.recordType,
+      recordId: source.recordId,
+      section: source.section,
+      ...item,
+    },
+  };
+}
+
+/** The split showing the Customers route, which an opened item navigates. */
+type CrmRoutePane = { captureEntryState(): void; activate(): void };
+
 /** The Customers location held by the pane's route. */
-export function createCrmRoute(): CrmRoute {
+export function createCrmRoute(pane?: CrmRoutePane): CrmRoute {
   const [search] = createSearchParams(crmSearch);
   const [recordSearch] = createSearchParams(crmRecordSearch);
   const params = useParams<CrmBranchParams>();
   const routeTrail = useRouteState(companiesRoute);
+  const itemStates = Object.values(CRM_ITEM_ROUTES).flatMap((routes) => [
+    useRouteState(routes.workspace),
+    useRouteState(routes.pipeline),
+  ]);
+  const itemState = () => itemStates.find((state) => state())?.();
   const navigate = useNavigate();
   const history = usePaneHistory();
 
@@ -57,17 +123,21 @@ export function createCrmRoute(): CrmRoute {
   const records = (): readonly CrmRecordRef[] => {
     const record = shown();
     if (!record) return [];
-    const trail = routeTrail();
+    const trail = itemState()?.trail ?? routeTrail();
     const end = trail?.at(-1);
     if (trail && end?.type === record.type && end.id === record.id)
       return trail;
     return [record];
   };
 
-  // Records open where the user asks, even when another split shows them too.
+  // Records open where the user asks, even when another split shows them too;
+  // a link from one record to another goes to the split already showing it.
   const showRecord = (
     trail: readonly CrmRecordRef[],
-    section: CrmRecordSection | undefined
+    section: CrmRecordSection | undefined,
+    followLink = false,
+    replace = false,
+    commentTarget?: CrmCommentTarget
   ) => {
     const record = trail.at(-1);
     if (!record) return;
@@ -78,9 +148,14 @@ export function createCrmRoute(): CrmRoute {
     };
     // A message target belongs to the record it was asked for.
     const options = {
-      allowDuplicate: true,
+      allowDuplicate: !followLink,
+      replace,
       state: [...trail],
-      search: { [crmRecordSearch.namespace]: undefined },
+      search: {
+        [crmRecordSearch.namespace]: commentTarget
+          ? crmRecordSearchCodec.serialize(commentTarget)
+          : undefined,
+      },
     };
     const pipelineId = params.pipelineId;
     fireAndForget(
@@ -96,6 +171,28 @@ export function createCrmRoute(): CrmRoute {
       'crm'
     );
   };
+
+  const openMerged = useOpenMergedRecord((survivor) => {
+    const before = records().slice(0, -1);
+    // A trail that passed the record that stays goes back to it.
+    const earlier = before.findIndex(
+      (record) =>
+        record.type === survivor.type &&
+        record.id.toLowerCase() === survivor.id.toLowerCase()
+    );
+    // The merged record's tab and Discussion message are the one that
+    // stays's; a new seek scrolls its Discussion to the message.
+    const commentId = recordSearch.commentId;
+    showRecord(
+      earlier === -1
+        ? [...before, { type: survivor.type, id: survivor.id, name: '' }]
+        : before.slice(0, earlier + 1),
+      params.section,
+      true,
+      true,
+      commentId ? { commentId, seek: crypto.randomUUID() } : undefined
+    );
+  });
 
   const showList = (next: string, replace?: boolean) => {
     const pipelineId = pipelineIdOfTab(next);
@@ -117,8 +214,107 @@ export function createCrmRoute(): CrmRoute {
     );
   };
 
+  const item = () => {
+    if (!params.itemType || !params.itemId) return;
+    const state = itemState();
+    const current = {
+      itemType: params.itemType,
+      itemId: params.itemId,
+      itemFileType: params.itemFileType,
+      itemSubType: params.itemSubType,
+    };
+    return {
+      ...current,
+      name:
+        state?.name ??
+        blockNameToDefaultFile(fileTypeToBlockName(crmItemBlockType(current))),
+    };
+  };
+
+  const openItem: CrmRecordNavigation['openItem'] = (entity, event) => {
+    if (
+      event &&
+      (event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey ||
+        (event instanceof MouseEvent && event.button !== 0))
+    )
+      return false;
+    if (
+      entity.type !== 'document' &&
+      entity.type !== 'email' &&
+      entity.type !== 'call'
+    )
+      return false;
+    const itemParams: CrmItemParams = {
+      itemType: entity.type,
+      itemId: entity.id,
+      ...(entity.type === 'document'
+        ? {
+            itemFileType: fileTypeToResolvedBlockName(entity.fileType),
+            itemSubType: entity.subType?.type,
+          }
+        : {}),
+    };
+    pane?.captureEntryState();
+    // Activate before navigating: when another split already shows the item,
+    // the router brings that split up, and activating afterwards (the focus
+    // the click moved here) would take it back.
+    pane?.activate();
+    const trail = records();
+    const destination = itemDestination(params, itemParams);
+    fireAndForget(
+      Telemetry.span('crm.item.open', async (span) => {
+        span.setAttr('entity.id', entity.id);
+        span.setAttr('entity.type', entity.type);
+        await navigate(destination, {
+          state: {
+            trail: trail.length ? [...trail] : undefined,
+            name: entity.name,
+          },
+        });
+      }),
+      'crm'
+    );
+    return true;
+  };
+
+  const restoreItemSource = () => {
+    const snapshot = history();
+    if (!snapshot) return false;
+    const currentRecord = shown();
+    for (let index = snapshot.index - 1; index >= 0; index--) {
+      const previous = snapshot.entries[index];
+      const matches = previous.location.route.matches;
+      if (!matches.some((match) => match.id === companiesRoute.id)) break;
+      const previousParams = routeParams<CrmBranchParams>(
+        previous.location.route
+      );
+      if (previousParams.itemId) continue;
+      const sameSource = currentRecord
+        ? previousParams.recordId === currentRecord.id &&
+          previousParams.recordType === currentRecord.type &&
+          previousParams.section === params.section &&
+          (!params.pipelineId ||
+            previousParams.pipelineId === params.pipelineId)
+        : listTab(previous) === tab();
+      if (!sameSource) break;
+      fireAndForget(navigate(index - snapshot.index), 'crm');
+      return true;
+    }
+    return false;
+  };
+
+  const closeItem = () => {
+    if (!item() || restoreItemSource()) return;
+    const trail = records();
+    if (trail.length) showRecord(trail, params.section);
+    else showList(tab());
+  };
+
   const close = () => {
-    if (!shown()) return;
+    if (!shown()) return closeItem();
     const current = tab();
     // The list's own entry restores its scroll position.
     const snapshot = history();
@@ -146,8 +342,12 @@ export function createCrmRoute(): CrmRoute {
       shown() && recordSearch.commentId
         ? { commentId: recordSearch.commentId, seek: recordSearch.seek }
         : undefined,
-    open: (trail) => showRecord(trail, undefined),
+    open: (trail, options) => showRecord(trail, undefined, options?.followLink),
+    openMerged,
     setSection: (section) => showRecord(records(), section),
+    item,
+    openItem,
+    closeItem,
     close,
   };
 }

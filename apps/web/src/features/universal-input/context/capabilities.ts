@@ -1,11 +1,12 @@
 import type { ItemMention } from '@core/component/LexicalMarkdown/plugins';
 import type { MentionLinkResolver } from '@core/component/LexicalMarkdown/plugins/text-paste/textPastePlugin';
 import type { RecipientSelectorProps } from '@core/component/RecipientSelector';
+import type { CombinedRecipientItem } from '@core/user/combinedRecipient';
+import type { RecipientSourceFactory } from '@core/user/recipient-source';
 import type { LexicalEditor } from 'lexical';
 import type { JSX } from 'solid-js';
 import type { RosterAgent } from '../../agents-view/core/roster';
 import type { SearchTypeValue } from '../../next-soup/core/search-filters';
-
 import type {
   Draft,
   InputFields,
@@ -15,7 +16,8 @@ import type {
   SubmissionResult,
   Suggestions,
 } from '../core/input';
-import type { Recipient } from '../core/recipients';
+import type { Recipient, RecipientLookup } from '../core/recipients';
+import type { SearchDraftText } from '../core/search';
 import type { InputObservation } from './telemetry';
 
 export type MessageRecipient = RecipientSelectorProps<
@@ -26,31 +28,32 @@ export type MessageRecipient = RecipientSelectorProps<
 export interface InputDisplay {
   resolveAppLink?: MentionLinkResolver;
   captureMessageMentions?(read: (() => ItemMention[]) | undefined): void;
-  messageRecipients(): ReturnType<
-    RecipientSelectorProps<'user' | 'channel'>['options']
-  >;
+  messageChannels(): CombinedRecipientItem<'channel'>[];
+  createRecipientSource: RecipientSourceFactory<'user'>;
+  createMessageSource: RecipientSourceFactory<'user' | 'channel'>;
   captureCalendarEditor?(editor: LexicalEditor | undefined): void;
   captureEmailEditor?(editor: LexicalEditor | undefined): void;
-  people(): Recipient[];
+  person: RecipientLookup;
   searchChannels(): Recipient[];
-  destinations(): Recipient[];
   recipients(
-    fields: InputFields,
+    fields: Pick<InputFields, 'recipients'>,
     message?: boolean
   ): { recipients: Recipient[]; unresolved: string[] };
   calendars(): { id: string; name: string; emailAddress: string }[];
   selectedCalendar(fields: InputFields): { id: string } | undefined;
   inboxes(): { id: string; email_address: string }[];
   selectedInbox(fields: InputFields): { id: string } | undefined;
+  /**
+   * The draft's whole search as Search for shows it: its extracted filters
+   * written as operators before its words, until the field is edited.
+   */
+  search(fields: InputFields): SearchDraftText;
   connectGoogle(): Promise<void>;
   connectingGoogle(): boolean;
   roster(): RosterAgent[];
   rosterLoading(): boolean;
   connectAgent(agent: RosterAgent): void;
   createAgent(): void;
-  agentsEnabled(): boolean;
-  models(): { id: string; label: string }[];
-  model(): string;
   attachmentCount(): number;
   clearAttachments(): void;
 }

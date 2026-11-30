@@ -12,29 +12,26 @@ vi.mock('@icon/system/regular/caret-right.svg', () => ({
 afterEach(cleanup);
 
 describe('ToolCard', () => {
-  it('shows a result summary and only shimmers while the tool is active', async () => {
+  it('never names a failure and only shimmers while the tool is active', async () => {
     const [status, setStatus] = createSignal<
       'running' | 'completed' | 'failed'
     >('running');
     const view = render(() => (
-      <ToolCard
-        title="Search"
-        status={status()}
-        icon={<svg data-testid="search-icon" />}
-      >
+      <ToolCard title="Search" status={status()}>
         Search results
       </ToolCard>
     ));
-    expect(view.getByTestId('search-icon')).toBeTruthy();
-    expect(view.queryByText('Succeeded')).toBeNull();
     expect(view.container.querySelector('.magic-chip-shimmer')).toBeTruthy();
     setStatus('completed');
-    expect(view.getByText('Succeeded')).toBeTruthy();
+    expect(view.getByRole('button', { name: 'Search' })).toBeTruthy();
     await waitFor(() =>
       expect(view.container.querySelector('.magic-chip-shimmer')).toBeNull()
     );
     setStatus('failed');
-    expect(view.getByText('Failed')).toBeTruthy();
+    const row = view.container.querySelector('[data-tool-row]');
+    expect(row?.getAttribute('data-tool-status')).toBe('failed');
+    expect(row?.textContent).not.toMatch(/failed/i);
+    expect(row?.querySelector('.text-failure')).toBeNull();
     expect(view.getByRole('button').getAttribute('aria-expanded')).toBe(
       'false'
     );

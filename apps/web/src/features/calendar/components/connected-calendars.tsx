@@ -5,10 +5,11 @@ import {
   SettingsSection,
 } from '@app/features/settings/primitives';
 import PlusIcon from '@icon/system/regular/plus.svg';
-import { Checkbox } from '@ui';
+import { Checkbox, ToggleSwitch } from '@ui';
 import { Index, Show } from 'solid-js';
 import type { CalendarSource } from '../types';
 import { CalendarColorPicker } from './calendar-color-picker';
+import { SubscriptionMark } from './SourceControls';
 
 export interface ConnectedCalendarAccount {
   id: string;
@@ -35,6 +36,11 @@ export function ConnectedCalendars(props: {
   sourceColor: (id: string) => string | undefined;
   onAccountColor: (id: string, color: string | undefined) => void;
   onSourceColor: (id: string, color: string | undefined) => void;
+  /** Whether a calendar counts toward availability, unknown until loaded. */
+  countsAsBusy: (id: string) => boolean | undefined;
+  onCountsAsBusyChange: (id: string, counts: boolean) => void;
+  busyError: boolean;
+  onBusyRetry: () => void;
 }) {
   const accountNeedingPermission = () =>
     props.accounts.length === 1 && props.accounts[0].needsPermission
@@ -44,11 +50,11 @@ export function ConnectedCalendars(props: {
   return (
     <SettingsSection
       title="Connected calendars"
-      description="Connect your accounts and choose which calendars appear in Macro."
+      description="Connect your accounts, choose which calendars appear in Macro, and which ones make you busy."
     >
       <SettingsCard>
         <SettingsRow
-          label="Google Calendar"
+          label="Calendar accounts"
           description={
             <Show
               when={accountNeedingPermission()}
@@ -188,6 +194,9 @@ export function ConnectedCalendars(props: {
                           <Checkbox.Control />
                           <Checkbox.Label class="min-w-0 text-sm text-ink-muted">
                             <span class="break-words">{calendar().name}</span>
+                            <Show when={calendar().isSubscription}>
+                              <SubscriptionMark class="ml-1.5 inline-flex align-middle" />
+                            </Show>
                             <Show when={calendar().isPrimary}>
                               {' '}
                               <span class="ml-1 text-xs text-ink-extra-muted">
@@ -209,6 +218,27 @@ export function ConnectedCalendars(props: {
                             props.onSourceColor(calendar().id, color)
                           }
                         />
+                        <Show
+                          when={props.countsAsBusy(calendar().id) !== undefined}
+                        >
+                          <ToggleSwitch
+                            size="md"
+                            class="shrink-0 flex-row-reverse touch:min-h-11"
+                            labelClass="text-xs text-ink-muted"
+                            label={
+                              <>
+                                <span aria-hidden="true">Busy</span>
+                                <span class="sr-only">
+                                  {`${calendar().name} counts as busy`}
+                                </span>
+                              </>
+                            }
+                            checked={props.countsAsBusy(calendar().id) ?? true}
+                            onChange={(counts) =>
+                              props.onCountsAsBusyChange(calendar().id, counts)
+                            }
+                          />
+                        </Show>
                       </div>
                     )}
                   </Index>
@@ -220,9 +250,21 @@ export function ConnectedCalendars(props: {
       </SettingsCard>
       <Show when={props.accounts.some((account) => account.calendars.length)}>
         <p class="px-6 text-xs text-ink-extra-muted">
-          Visibility and colors are saved in this browser. Hiding a calendar
-          does not disconnect it or change your booking availability.
+          Visibility and colors are saved in this browser. Busy is saved to your
+          account: events on a Busy calendar block your booking links and your
+          availability, shown or hidden. Turn Busy off for a calendar that isn't
+          your schedule, such as a coworker's you follow. Meetings you're
+          invited to, or organize with guests, still count unless you decline
+          them.
         </p>
+        <Show when={props.busyError}>
+          <p role="alert" class="px-6 text-xs text-ink-muted">
+            Could not load which calendars make you busy.{' '}
+            <button type="button" class="underline" onClick={props.onBusyRetry}>
+              Retry
+            </button>
+          </p>
+        </Show>
       </Show>
     </SettingsSection>
   );

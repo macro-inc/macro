@@ -8,3 +8,344 @@ in any layout, replacing the duplicated `PropertyValue` / `CondensedPropertyValu
 / `InlinePropertyValue` / `ListPropertyValue` trees.
 
 Debug page: `/props-debug` (LOCAL_ONLY).
+
+`Property.Root` shows a pick from the moment an editor saves it until the save
+settles and the source emits a newer property, and drops it if the save fails.
+The entity editor also passes the names its picker showed, and `Property.Text`
+and `ProjectLinkPill` show them while the picked entity's own read loads, so a
+pick never reads "Loading…". This holds only while the Root stays mounted: key rows by
+definition ID, not property ID or object identity, so a property's first save
+(which assigns its ID) and later emissions keep the same Root. Pass its
+children as a function (`{(property) => ...}`) and render from that
+property, not the prop you passed in. Save handlers keep their own caches
+current, so `Property.Root` editors never refetch properties after a save;
+side-panel collections own their refresh (below).
+
+`extractors/PropertyEmpty.tsx` shares empty-value glyphs across task list rows,
+board cards, group and column headers, and pickers: the wide ascending priority
+bars at 30% opacity for no priority, a corner-dashed cube for no project, a
+filled person in a dashed circular frame for no assignees, and `calendar-slash`
+for no due date. No priority uses the same color and display box as Low/Medium/High,
+without additional icon dimming.
+In task and project lists, request `PropertyEmptyIcon.muted` for 50%-opacity
+empty glyphs; intrinsically muted No priority artwork is not dimmed again.
+`Property.Empty` uses the same treatment and 50%-opacity labels. Populated values
+stay at full opacity.
+Other empty properties retain the dashed circle. Populated project properties
+use the regular cube icon through `Property.Icon`. Keep these state indicators
+static and readable in compact rows. When composing a project icon separately,
+pass `hideIcon` to `Property.Text` to avoid duplicate glyphs.
+Status, Priority, and Date icons share a 12px default. List date icons use the
+existing 16px compact-column override instead of stretching to the cell width.
+Status and Priority selector dropdowns use 16px icons on desktop and touch,
+including empty-value options.
+Inline task and document title pills use 12px non-avatar icons on desktop and
+16px on touch; assignee avatars retain their own sizing. Task title pills omit
+the `Due date:` prefix and order Due date before Project and Assignees.
+Side-panel Status/Priority values use explicit 16px icons. Side-panel Project
+icons, including empty values, use 16px on touch and retain their desktop sizes.
+Other callers can override the size.
+`Property.UserStack` overlaps assignee avatars and their overflow count by 8px;
+other avatar groups retain their shared spacing.
+Editable list cells use the shared ghost `Property.Pill` styling. Project hover
+cards use a cube header with the assigned value below it; empty Project hover
+cards retain the one-line empty message.
+
+The single-item Source property uses `SourceLinkPill` in composers, inline pills,
+and the side panel: its item opens through the shared mention-link navigation,
+including `specific_message_id`; its caret opens the host's existing picker.
+Inline Source pills use the link glyph instead of a `Source:` prefix, followed by
+the item's icon and title; side panels retain the separate property label.
+Let the linked item's renderer fill its icon slot with `iconSize: 'fill'`; a
+fixed-size child in a smaller wrapper shifts the icon below the label.
+Empty Source values use the same link glyph; unsupported references retain the
+ordinary property editor.
+
+Every other single-value entity row in the side panel splits the same way once
+it has a value: `EntityLinkPill` puts the item behind the name and the picker
+behind the caret, and `ProjectLinkPill` does it for a project value, whichever
+property holds it. A viewer who cannot edit gets the name alone. An empty
+value, a person, and a value `usePropertyEntityLink` has nothing to open for
+keep the one pill that opens the picker. Both pills take the name's click
+through `useSplitNavigationHandler`, as mention links and collection chips do:
+a press that moved focus to the name would hand activation back to its own
+split after the click brings forward another split that already shows the item.
+
+`EntityRowTags.collapse` connects to the host's shared priority-overflow controller.
+Show at most three individual chips by default and keep the rest in overflow.
+Measure actual title, tag, and control widths; collapse more trailing chips when
+their combined content overflows, then truncate the title as a last resort.
+Keep a sole tag as its named chip, even when the host requests fully collapsed
+tags. For multiple tags, label the overflow chip “N tags” when every tag is
+collapsed; use “+N tags” only when individual tag chips remain visible.
+Hidden tags keep the existing overflow picker and hover actions. Keep the visible
+chip count stable while a picker or its nested editor is active so resizing
+cannot discard the editing session. A live sorted insertion keeps the active
+chip visible within that count, then restores normal order on close. Key visible
+chips by option ID so refreshed tag objects do not remount a picker or leave
+collapse paused. Release active-picker state when a live update deletes its chip
+or overflow trigger. While the tag picker is open, reconcile remote selections
+and deleted options without resetting staged additions or removals. Preserve
+staged intent through deletion rollbacks; exclude missing options when saving.
+When editing ends, immediately re-evaluate new tags against the title's full
+width, even if the title is already truncated.
+Hosts without a controller retain their explicit or default chip limit.
+After confirmed GraphQL tag writes, refresh only lists the normalized cache cannot
+maintain so stale reads do not replace the committed selection. Match option-filtered
+lists by property definition as well as sorted/grouped lists; leave unrelated lists
+alone. Use the write's actual transport for refresh scope, even if the feature flag
+changes while saving. REST writes retain refreshes for cache-maintained readers.
+Tag chips, overflow chips, and inline tag pills retain their compact desktop
+height on touch instead of adopting the shared button touch minimum. Only
+the task-detail title-row tags selector uses the 36px touch target; document
+title-row tags retain their compact height.
+
+## Property editor
+
+`PropertyEditorModal` is the editor that list rows and a multi-row selection,
+CRM stage, owner and revenue actions, an open item's commands, inline title
+pills and the side panel's **Add property** open; the task composer renders its
+`PropertyEditorDialog` directly. The dialog has no title row for the items it
+edits. When the modal saves a value for the selected items, a toast names only
+the property (`entityActions.toastPropertySet`: "Companies set", or "Companies
+set on 3 items" for several). Tag assignment shows no toast, and the composer
+writes to its draft without one.
+
+When every selected item has one entity type, the modal's property list asks
+the properties service for that type (`for_entity_type`), so it offers only
+what those items can take: Stage, Owner and Revenue only on companies, and
+Parent Task, Subtasks and Time logged only on tasks. A mixed selection lists
+every definition. The create dialog uses the same type. The Properties panel
+reads the same list for its entity, so the picker opens with it loaded.
+
+A Link property takes its URL in the editor's search field
+(`editor/link-property-editor.tsx`): Enter sets it, or adds it when the
+property holds several links, and the item's links are listed below to remove
+one at a time, with **Clear all** once there are two. With nothing typed no row
+is highlighted, so Enter removes nothing until the arrow keys or the pointer
+pick a link, and every save closes the editor (Shift does not keep it open, as
+the listed links would be stale until the save lands). It validates and saves
+exactly as the property row's link editor does (`utils/linkValues.ts`). With
+several items selected no links are listed, and a URL replaces each item's
+value.
+
+Opened on a property definition for one saved item (a list row's shortcut or
+menu, the command menu), the editor does not know the value the item already
+holds until its properties are read. A property that holds several values
+(select, entity or Link) lists nothing and changes nothing until then: a save
+sends the whole value, so a pick would drop the values it hasn't read. A
+property that holds one value is replaced either way and stays editable.
+`SavedValueStatus` shows "Loading …" or, when the read fails, "Couldn't load
+this item's …" in place of the rows. Tag assignment waits only while the tags
+load, since unread tags would all look unapplied; a failed read still allows
+tagging, as its saves are additions and removals the server merges. An
+item's own copy of a custom property carries no options, so the editor takes
+them from the property's definition.
+
+The select, entity and tag editors list **Clear all** first when nothing is
+typed and the items hold values (last, once something is typed). While that is
+the first row, no row is highlighted until the arrow keys or the pointer pick
+one, so an Enter pressed as the editor opens, or as its rows arrive, removes
+nothing; ArrowDown then reaches Clear all, and typing highlights the first
+match. The Link editor holds its highlight the same way whenever nothing is
+typed. All four use `editor/guarded-highlight.ts`. The dialog mounts a fresh
+editor for each property and set of items, so one reopened on another while
+open never carries over a highlight the person moved to.
+
+## Select option names
+
+A select's value is option IDs. The GraphQL read of an item's properties
+carries only those IDs; Status and Priority get their options where they are
+mapped (`soupPropertyToProperty`), and the REST read carries every select's
+options. For the rest, `useEntityPropertiesQuery` adds each custom select's
+options from the list of every definition the viewer can see
+(`withDefinitionOptions`), and holds its answer until that list first loads,
+so the side panel, Record details, title pills and their cards never show an
+option ID. Item actions and hotkeys keep that list loaded, so it has usually
+answered before an item's properties do and the hold costs nothing; keep the
+read on that unfiltered key, since a per-type list is one more request after
+the properties answer. A failed list read shows the values as they are.
+
+## Adding a property
+
+Picking a property, or creating one, adds it to the item empty and opens its
+value field straight away: the host starts the add and does not make the
+editor wait for it. The add writes an empty value, so a save of the same
+property that started before the add was answered could reach the server first
+and be cleared by it. `executeGraphqlEntityPropertyMutation` therefore holds
+such a save until the add is answered, whether it succeeded or failed, up to
+`ADD_HOLD_LIMIT_MS` (`pendingAdds`, in `lib/queries/properties/graphql/entity.ts`).
+A save of another property is not held, but a save of several items goes out
+in order, so a held one delays those after it. Until the save goes out, the
+side panel shows the placeholder, "Not set". The hold lives in the page: a
+value not yet sent is lost if the page is closed.
+
+A value saved straight after the add shows with a temporary id before the
+server names it. The title row pins a property only once it has the server's
+id (`isTemporaryGraphqlProperty`).
+
+The side panel skips an add of a property the item already carries: attaching
+it again would clear its value.
+
+## Creating a property
+
+`CreatePropertyModal` names the built-in property when the typed name duplicates
+one that links CRM records (`utils/builtInSuggestion.ts`: Contact(s) for
+Contacts; Company, Companies and Customer(s) for Companies), and for every type
+but Any Entity adds that the type can't link to CRM records. Its **Use …**
+button calls `onUseBuiltIn(propertyDefinitionId)`. `PropertyEditorDialog`
+answers by selecting that property as if it had been picked from the list, so a
+host that keeps the property out of its list (the task composer, which edits
+Companies and Contacts through its Customer / Contact pill) still receives the
+value through `onSave`. Such a host passes the property with its current value
+in `properties` (the composer's `draftProperties`): the picker starts from that
+value and adds to it, and without it a pick would replace what the draft
+already links. Whichever way the create dialog closes, the editor's search
+field takes focus back on desktop: left on the page, the next keys would reach
+the app's shortcuts. That note never disables **Create**. Add a name there
+only for a built-in property whose look-alike breaks something a person would
+expect, not for every system property.
+
+A name that is a built-in property's own (the whole name, any case) is
+different: the server refuses it with a 409, because built-in names are reserved
+for user and team properties. The dialog reads the built-in definitions
+(`scope: 'system'`), says the name is taken, and disables **Create**. It offers
+**Use …** only when that property applies to the entity being edited, which it
+learns from the same list narrowed by `forEntityType`; `PropertyEditorDialog`
+passes the type the selected entities share, and a draft host supplies it
+through its `PropertiesProvider`. If the list has not loaded and the request
+goes out, the refusal (`isPropertyNameReserved`) shows the same sentence in
+place of the generic create error.
+
+## Assignee selection
+
+The system Assignees property uses the existing selected-first ordering at opening
+with available agents and the current team roster. Row positions stay stable while
+selecting. Search uses these options without contact discovery; preserve the
+existing Add/Change property and command-menu search placeholders.
+Initially selected outsiders remain visible and removable, including references
+absent from contacts. They stay searchable for re-adding while the record remains
+mounted, even after the picker closes. Unrelated non-team contacts stay excluded.
+
+This applies to task/project composers, property pills, side panels, bulk
+editors, and touch picker sheets. References remain `USER` values. Company owner
+stays strictly team-only, and custom people properties keep their existing pool.
+`src/lib/queries/team/members.ts` owns the shared non-suspending roster hook.
+The property-aware wrapper in `editors/popover/EntityEditor.tsx` owns roster
+scope, outsider retention, and roster-status UI. Keep that policy out of
+`PropertyEntitySelector`; its empty-state content remains generic. Reuse existing
+picker ordering rather than adding Assignee-specific priority APIs. The command-menu
+composer/bulk editor lives in `editor/entity-property-editor.tsx`; both editor compositions share
+`editors/selectors/scoped-user-options.ts`.
+
+`PropertyEntitySelector` handles keyboard navigation on its search input, before
+an enclosing dropdown consumes the event. Do not move that handler to `document`:
+Kobalte can prevent the arrow key's default before a document listener runs.
+Ignore IME confirmation keys, including WebKit's key code 229; composing Escape
+must cancel composition without dismissing the popover.
+
+## References kept across updates
+
+A property read from a query is a store, and an update rewrites the objects of
+its reference list in place. Code that keeps references past the next update
+(a picker's staged selection, `Property.Root`'s pick shown until the source
+catches up, a collection row's accepted values) keeps plain copies from
+`utils/copy-entity-references.ts`; a kept store object turns into its neighbor
+when an earlier item is removed, and the next save then drops a reference the
+user never touched.
+
+## Side-panel collections
+
+Property rows use a 4px vertical gap, including inline Tags and the boundary
+between regular fields and collection fields.
+Keep 16px between populated property lists and the bottom Add property action,
+with spacing on the list so empty lists leave no gap above the action.
+Keep property names on one line. Collection headers use available space up to
+their actions, truncating only the remaining overflow; value rows retain the
+shared label column.
+
+Empty panel values use the shared `Property.Empty` icons with “No status,”
+“No priority,” “Unassigned,” “No due date,” or “No project” for system fields,
+and “Not set” for other fields. Host `getEmptyLabel` overrides apply to single,
+multi-value, and inline fields. Empty select values remain clickable to open
+their picker; empty text, number, and link values retain inline editing through
+an `emptyValue` slot. Boolean toggles and separate collection headers retain
+their existing empty-state behavior.
+
+`side-panel/properties/EntityCollectionProperty.tsx` renders non-user, multi-entity
+properties. Empty collections show only the property header, with no placeholder
+or reserved content area. Their labeled ghost Add button aligns with the shared
+value-selector column unless a longer name needs more room. Populated collections use an icon-only ghost Add button
+at the right, immediately before the pin action. Both use extra-muted ink until
+hovered or keyboard-focused. During compatible app-item drags, the property name
+uses accent ink and a tray-arrow drop icon while the row stays compact.
+Hovering a populated property highlights its existing item list as the dropzone,
+without adding a separate box or shifting items. Empty properties reveal a
+full-width dashed dropzone. Both use 300ms transitions with reduced-motion support.
+This first pass uses direct hover, not pointer proximity. During app-item drags,
+collection Add buttons are hidden with their layout space preserved. Incompatible
+or unavailable collections show no rejection feedback. One target covers the
+name, values, and dropzone, with bounds refreshed as it resizes.
+Drops append a reference using the same entity-type conversion as the picker,
+ignore duplicate references and the owning entity's type-and-ID pair, and retain
+existing values. Picker saves, drops, chip removal, and row removal share a pending
+state only until the save is accepted locally (the bulk save's `onAccepted`:
+written to the cache and queued), never until the server commits it: a queued
+write can wait minutes behind older ones. The save promise the row hands to
+`Property.Root` settles at acceptance too, so an open picker closes then; the
+commit and its reread finish in the background. New references appear immediately as
+pending chips with an inline spinner until then. Removed references
+disappear immediately; a failed save restores the stored values and rereads them
+from the server. Accepted edits stay visible until the query
+reflects them. Subsequent edits use these accepted values rather than stale query
+data. Other values remain visible. Failed saves clear pending additions through
+the existing error flow. Pending chips cannot be opened or removed. After a
+committed save the row rereads the server only when the cache does not
+maintain it (REST-backed or uncached clients). Collection rows
+retain their definition identity through query updates so loading state survives
+refreshed property objects. Dropped items use the drag label while preview metadata loads.
+Read-only, metadata, loading, saving, and open-editor states reject drops.
+Add and value edits stay disabled until the initial collection finishes loading.
+The accessible loading-status region stays mounted outside the collapsing drop
+feedback. Native file uploads are not supported here; the Add action remains
+available for keyboard and touch.
+Saved-item remove controls overlay the chip's right edge on hover or keyboard
+focus and remain visible on touch. They reserve no layout space or change chip
+width. Chip backgrounds use `bg-surface` at `Layer depth={3}`.
+
+A saved chip's name opens its item: a contact, company, task, document,
+channel, chat, email, folder or project. Document and task chips read their
+block from their own preview; the other types open through
+`hooks/usePropertyEntityLink.ts`, which `EntityLinkPill` shares: the
+mention-link navigation, a new split on Shift, and `openProject` for a project.
+A chip never opens the picker: that is the row's Add button, and a chip's
+remove control removes that one value. A value the hook has nothing to open
+for (a person, a call record, a calendar event, a database row) is plain text.
+Viewers who cannot edit still open values.
+
+Collection drop handling and save callbacks stay in the property callers.
+
+The empty dedicated Tags section shows one compact, tag-icon Add tags outline button,
+without a separate message, card, title, or description. The existing tag picker
+handles the action; read-only sections show “No tags added yet” instead.
+Inline Tags property rows retain their compact treatment.
+
+## Side-panel row actions
+
+Compose `PropertyRowActions.Root`, `.Remove`, and `.Pin` through children, in
+that order, so the trash sits left of the pin. When the panel supports an action
+a row cannot take, the action renders an empty slot of the same size, keeping
+every row's pin in one column. Rows with an add button (multi-value layouts and
+collections) wrap the layout in `PropertyRowActions.Provider` and pass `.Remove`
+and `.Pin` as the `actionsBeforeAdd` and `actionsAfterAdd` JSX slots, so the row
+reads trash, add, pin and the add button sits next to the pin. A collection's
+add button stays one element when its first item arrives, because an open picker
+is anchored to it. Each collection row owns one saving signal shared with its
+collection editor and row actions.
+
+## Side-panel header actions
+
+Pass `renderSection` from `SidePanel.Section` to `EntityPropertiesSection` to
+compose its icon-only Add property action directly in the header. The existing
+property provider owns the header action and picker; no action portal is used.
+Read-only sections and `showAddProperty={false}` omit the action.

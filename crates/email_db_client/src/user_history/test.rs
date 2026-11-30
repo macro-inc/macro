@@ -271,3 +271,243 @@ async fn get_thread_summary_info_filter_out_trash(pool: Pool<Postgres>) -> Resul
 
     Ok(())
 }
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("get_thread_summary_info"))
+)]
+async fn get_thread_summary_info_skips_discarded_drafts(pool: Pool<Postgres>) -> Result<()> {
+    const _: &sqlx::migrate::Migrator = &MACRO_DB_MIGRATIONS;
+
+    let link_id = Uuid::parse_str("00000000-0000-0000-0000-00000000001c")?;
+    let replied_thread_id = Uuid::parse_str("00000000-0000-0000-0000-000000000301")?;
+    let draft_only_thread_id = Uuid::parse_str("00000000-0000-0000-0000-000000000309")?;
+
+    // Discarding an Outlook draft keeps its row as a `provider_missing`
+    // tombstone: a newer reply draft in thread 301, and the only message of
+    // thread 309.
+    sqlx::query!(
+        "INSERT INTO email_threads (id, link_id) VALUES ($1, $2)",
+        draft_only_thread_id,
+        link_id
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        r#"
+        INSERT INTO email_messages (id, thread_id, link_id, is_draft, is_sent, from_contact_id,
+                                    internal_date_ts, mailbox_state)
+        VALUES ('00000000-0000-0000-0000-0000000e0622', $1, $3, true, false,
+                '00000000-0000-0000-0000-0000000c0020', '2025-01-11 10:00:00 +00:00',
+                '{"provider_missing": true}'),
+               ('00000000-0000-0000-0000-0000000e0623', $2, $3, true, false,
+                '00000000-0000-0000-0000-0000000c0020', '2025-01-11 10:00:00 +00:00',
+                '{"provider_missing": true}')
+        "#,
+        replied_thread_id,
+        draft_only_thread_id,
+        link_id
+    )
+    .execute(&pool)
+    .await?;
+
+    let result = get_thread_summary_info(
+        &pool,
+        &[link_id],
+        &[replied_thread_id, draft_only_thread_id],
+    )
+    .await?;
+
+    assert!(
+        !result.contains_key(&draft_only_thread_id),
+        "a thread holding only a discarded draft opens as not found, so search must drop it"
+    );
+    let replied = result.get(&replied_thread_id).unwrap();
+    assert!(
+        !replied.is_draft,
+        "a discarded reply draft must not mark its thread as a draft"
+    );
+
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("get_thread_summary_info"))
+)]
+async fn get_thread_summary_info_skips_messages_deleted_at_the_provider(
+    pool: Pool<Postgres>,
+) -> Result<()> {
+    const _: &sqlx::migrate::Migrator = &MACRO_DB_MIGRATIONS;
+
+    let link_id = Uuid::parse_str("00000000-0000-0000-0000-00000000001c")?;
+    let replied_thread_id = Uuid::parse_str("00000000-0000-0000-0000-000000000301")?;
+    let deleted_only_thread_id = Uuid::parse_str("00000000-0000-0000-0000-000000000310")?;
+
+    // A received message deleted at Outlook keeps its row as a
+    // `provider_missing` tombstone: the newest message of thread 301, from
+    // Bob, and the only message of thread 310.
+    sqlx::query!(
+        "INSERT INTO email_threads (id, link_id) VALUES ($1, $2)",
+        deleted_only_thread_id,
+        link_id
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        r#"
+        INSERT INTO email_messages (id, thread_id, link_id, is_draft, is_sent, from_contact_id,
+                                    internal_date_ts, sent_at, snippet, mailbox_state)
+        VALUES ('00000000-0000-0000-0000-0000000e0624', $1, $3, false, false,
+                '00000000-0000-0000-0000-0000000c0021', '2025-01-11 10:00:00 +00:00',
+                '2025-01-11 10:00:00 +00:00', 'Deleted message snippet',
+                '{"in_inbox": true, "provider_missing": true}'),
+               ('00000000-0000-0000-0000-0000000e0625', $2, $3, false, false,
+                '00000000-0000-0000-0000-0000000c0021', '2025-01-11 10:00:00 +00:00',
+                '2025-01-11 10:00:00 +00:00', 'Deleted message snippet',
+                '{"in_inbox": true, "provider_missing": true}')
+        "#,
+        replied_thread_id,
+        deleted_only_thread_id,
+        link_id
+    )
+    .execute(&pool)
+    .await?;
+
+    let result = get_thread_summary_info(
+        &pool,
+        &[link_id],
+        &[replied_thread_id, deleted_only_thread_id],
+    )
+    .await?;
+
+    assert!(
+        !result.contains_key(&deleted_only_thread_id),
+        "a thread holding only a message deleted at the provider shows no message, so search must drop it"
+    );
+    let replied = result.get(&replied_thread_id).unwrap();
+    let latest = DateTime::parse_from_rfc3339("2025-01-10T12:00:00+00:00")?.with_timezone(&Utc);
+    assert_eq!(
+        replied.updated_at, latest,
+        "a deleted message must not be the thread's latest"
+    );
+    assert_eq!(replied.sender, "alice@example.com");
+    assert_eq!(replied.snippet.as_deref(), Some("Latest message snippet"));
+
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("get_thread_summary_info"))
+)]
+async fn get_thread_summary_info_latest_message_without_sender_contact(
+    pool: Pool<Postgres>,
+) -> Result<()> {
+    const _: &sqlx::migrate::Migrator = &MACRO_DB_MIGRATIONS;
+
+    let link_id = Uuid::parse_str("00000000-0000-0000-0000-00000000001c")?;
+    let healthy_thread_id = Uuid::parse_str("00000000-0000-0000-0000-000000000301")?;
+    let no_contact_thread_id = Uuid::parse_str("00000000-0000-0000-0000-000000000310")?;
+    let deleted_contact_thread_id = Uuid::parse_str("00000000-0000-0000-0000-000000000311")?;
+    let deleted_contact_id = Uuid::parse_str("00000000-0000-0000-0000-0000000c0030")?;
+
+    // A message stored without a sender contact, and one whose contact is
+    // later deleted (`from_contact_id` is `ON DELETE SET NULL`).
+    sqlx::query!(
+        "INSERT INTO email_threads (id, link_id) VALUES ($1, $3), ($2, $3)",
+        no_contact_thread_id,
+        deleted_contact_thread_id,
+        link_id
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO email_contacts (id, link_id, email_address) VALUES ($1, $2, 'carol@example.com')",
+        deleted_contact_id,
+        link_id
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        r#"
+        INSERT INTO email_messages (id, thread_id, link_id, is_draft, is_sent, from_contact_id,
+                                    internal_date_ts, sent_at, subject)
+        VALUES ('00000000-0000-0000-0000-0000000e0624', $1, $3, false, false, NULL,
+                '2025-01-12 10:00:00 +00:00', '2025-01-12 10:00:00 +00:00', 'No contact'),
+               ('00000000-0000-0000-0000-0000000e0625', $2, $3, false, false, $4,
+                '2025-01-12 11:00:00 +00:00', '2025-01-12 11:00:00 +00:00', 'Deleted contact')
+        "#,
+        no_contact_thread_id,
+        deleted_contact_thread_id,
+        link_id,
+        deleted_contact_id
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "DELETE FROM email_contacts WHERE id = $1",
+        deleted_contact_id
+    )
+    .execute(&pool)
+    .await?;
+
+    let result = get_thread_summary_info(
+        &pool,
+        &[link_id],
+        &[
+            healthy_thread_id,
+            no_contact_thread_id,
+            deleted_contact_thread_id,
+        ],
+    )
+    .await?;
+
+    assert_eq!(
+        result.len(),
+        3,
+        "a thread without a sender must not drop the batch"
+    );
+    for thread_id in [no_contact_thread_id, deleted_contact_thread_id] {
+        let info = result.get(&thread_id).unwrap();
+        assert_eq!(info.sender, "");
+        assert_eq!(info.pretty_sender, "");
+    }
+    assert_eq!(
+        result
+            .get(&no_contact_thread_id)
+            .unwrap()
+            .subject
+            .as_deref(),
+        Some("No contact")
+    );
+    let healthy = result.get(&healthy_thread_id).unwrap();
+    assert!(!healthy.sender.is_empty());
+    assert!(!healthy.pretty_sender.is_empty());
+
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("get_thread_summary_info"))
+)]
+async fn get_thread_summary_info_reports_whether_mail_was_received(
+    pool: Pool<Postgres>,
+) -> Result<()> {
+    let link_id = Uuid::parse_str("00000000-0000-0000-0000-00000000001c")?;
+    let received = Uuid::parse_str("00000000-0000-0000-0000-000000000301")?;
+    let sent_only = Uuid::parse_str("00000000-0000-0000-0000-000000000302")?;
+    sqlx::query!(
+        "UPDATE email_threads SET has_received_mail = false WHERE id = $1",
+        sent_only
+    )
+    .execute(&pool)
+    .await?;
+
+    let result = get_thread_summary_info(&pool, &[link_id], &[received, sent_only]).await?;
+
+    assert!(result.get(&received).unwrap().has_received_mail);
+    assert!(!result.get(&sent_only).unwrap().has_received_mail);
+    Ok(())
+}

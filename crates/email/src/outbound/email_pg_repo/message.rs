@@ -6,6 +6,7 @@ use crate::domain::{
     ports::RecipientsByMessageId,
 };
 use chrono::{DateTime, Utc};
+use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 use std::collections::HashMap;
 use uuid::Uuid;
@@ -105,10 +106,11 @@ pub(super) async fn recipients_by_message_ids(
     Ok(map)
 }
 
-#[tracing::instrument(err, skip(pool, message_ids))]
+#[tracing::instrument(err, skip_all)]
 pub(super) async fn labels_by_message_ids(
     pool: &PgPool,
     message_ids: &[Uuid],
+    reader: Option<&MacroUserIdStr<'_>>,
 ) -> Result<HashMap<Uuid, Vec<MessageLabel>>, sqlx::Error> {
     if message_ids.is_empty() {
         return Ok(HashMap::new());
@@ -118,21 +120,43 @@ pub(super) async fn labels_by_message_ids(
         DbMessageLabelRow,
         r#"
         SELECT
-            ml.message_id AS "message_id!",
-            l.id,
-            l.link_id,
-            l.provider_label_id,
-            l.name,
-            l.created_at,
-            l.message_list_visibility as "message_list_visibility: _",
-            l.label_list_visibility as "label_list_visibility: _",
-            l.type as "type_: _"
-        FROM email_effective_message_labels ml
-        JOIN email_labels l ON ml.label_id = l.id
-        WHERE ml.message_id = ANY($1)
-        ORDER BY ml.message_id, l.name
+            labels.message_id AS "message_id!",
+            labels.id,
+            labels.link_id,
+            labels.provider_label_id,
+            labels.name,
+            labels.created_at,
+            labels.message_list_visibility as "message_list_visibility: _",
+            labels.label_list_visibility as "label_list_visibility: _",
+            labels.type as "type_: _"
+        FROM (
+            SELECT
+                ml.message_id,
+                l.id,
+                l.link_id,
+                l.provider_label_id,
+                l.name,
+                l.created_at,
+                l.message_list_visibility,
+                l.label_list_visibility,
+                l.type
+            FROM email_effective_message_labels ml
+            JOIN email_labels l ON ml.label_id = l.id
+            WHERE ml.message_id = ANY($1)
+            -- Read before the reader's inboxes are checked: checked inside,
+            -- the planner reads every label to check it first.
+            OFFSET 0
+        ) labels
+        WHERE labels.type = 'System'
+            OR labels.link_id IN (
+                SELECT el.id FROM email_links el WHERE el.macro_id = $2
+                UNION ALL
+                SELECT mul.link_id FROM macro_user_links mul WHERE mul.primary_macro_id = $2
+            )
+        ORDER BY labels.message_id, labels.name
         "#,
         message_ids,
+        reader.map(|reader| reader.as_ref()),
     )
     .fetch_all(pool)
     .await?;
@@ -335,6 +359,7 @@ pub(crate) async fn get_simple_message(
             m.link_id,
             m.thread_id,
             m.provider_thread_id,
+            m.replying_to_id,
             m.headers_jsonb,
             m.is_sent,
             m.is_draft
@@ -367,6 +392,7 @@ pub(crate) async fn get_draft_replying_to(
             m.link_id,
             m.thread_id,
             m.provider_thread_id,
+            m.replying_to_id,
             m.headers_jsonb,
             m.is_sent,
             m.is_draft
@@ -400,7 +426,7 @@ pub(crate) async fn get_draft_replying_to(
 /// mail, a mismatched thread, or someone else's row is never touched even
 /// when the caller's validation read was raced. No matching row is `None`,
 /// not an error — deletes are idempotent.
-#[tracing::instrument(skip(pool, link_ids), err)]
+#[tracing::instrument(skip(pool, link_ids, actor), err)]
 pub(crate) async fn delete_draft_message(
     pool: &PgPool,
     message_id: Uuid,
@@ -410,13 +436,13 @@ pub(crate) async fn delete_draft_message(
 
     expected_generation: i32,
 ) -> Result<Option<DraftDeletion>, sqlx::Error> {
-    let mut tx = pool.begin().await?;
+    let mut tx = super::begin(pool).await?;
 
     let outlook = sqlx::query!(r#"
         SELECT l.id,l.sync_generation FROM email_links l JOIN email_messages m ON m.link_id = l.id
         WHERE m.id = $1 AND m.thread_id = $2 AND l.id = ANY($3) AND l.provider = 'OUTLOOK'
             AND ($4::text = l.macro_id OR EXISTS (SELECT 1 FROM macro_user_links u WHERE u.link_id = l.id AND u.primary_macro_id = $4))
-        FOR UPDATE OF l
+        FOR SHARE OF l
     "#,message_id,thread_db_id,link_ids,actor).fetch_optional(&mut *tx).await?;
 
     // Sender migration must not delete a draft whose delivery was committed
@@ -441,16 +467,20 @@ pub(crate) async fn delete_draft_message(
 
     let operation = sqlx::query!("SELECT state,error_code,checkpoint->>'stage' AS stage,lease_until FROM email_mailbox_drafts WHERE message_id=$1 FOR UPDATE",message_id)
         .fetch_optional(&mut *tx).await?;
-    if operation.as_ref().is_some_and(|operation| {
+    // The Outlook draft worker holds a lease while it writes a save to Outlook.
+    let syncing = operation.as_ref().is_some_and(|operation| {
         operation
             .lease_until
             .is_some_and(|until| until > chrono::Utc::now())
-            || matches!(
+    });
+    if (syncing && outlook.is_none())
+        || operation.as_ref().is_some_and(|operation| {
+            matches!(
                 operation.stage.as_deref(),
                 Some("submitting" | "confirming")
-            )
-            || operation.error_code.as_deref() == Some("send_unknown")
-    }) {
+            ) || operation.error_code.as_deref() == Some("send_unknown")
+        })
+    {
         return Ok(None);
     }
     sqlx::query!(r#"
@@ -462,7 +492,18 @@ pub(crate) async fn delete_draft_message(
     "#,message_id,thread_db_id,link_ids).execute(&mut *tx).await?;
 
     if let Some(link) = outlook {
-        let queued = sqlx::query!(r#"
+        let queued = if syncing {
+            // Leave the worker its lease and checkpoint, so the provider call
+            // it is making is still recorded. It reads the request when that
+            // step ends (`settle_draft` or `fail_draft`) and deletes next.
+            sqlx::query_scalar!(r#"
+                UPDATE email_mailbox_drafts d SET delete_requested = true,actor_id = $3,updated_at = now()
+                FROM email_messages m WHERE d.message_id = $1 AND m.id = d.message_id AND m.link_id = $2 AND m.is_draft AND NOT m.is_sent
+                    AND NOT EXISTS (SELECT 1 FROM email_scheduled_messages WHERE message_id = m.id)
+                RETURNING d.message_id
+            "#,message_id,link.id,actor).fetch_optional(&mut *tx).await?
+        } else {
+            sqlx::query_scalar!(r#"
             INSERT INTO email_mailbox_drafts (message_id,link_id,generation,actor_id,desired_content,base_version,provider_id,delete_requested)
             SELECT m.id,m.link_id,$3,$4,
                 jsonb_build_object('db_id',m.id,'thread_db_id',m.thread_id,'subject',COALESCE(m.subject,''),'to','[]'::jsonb,'cc','[]'::jsonb,'bcc','[]'::jsonb),
@@ -475,7 +516,8 @@ pub(crate) async fn delete_draft_message(
                 error_code = NULL,lease_id=NULL,lease_until=NULL,
                 available_at = now(),updated_at = now()
             RETURNING message_id
-        "#,message_id,link.id,link.sync_generation,actor).fetch_optional(&mut *tx).await?;
+        "#,message_id,link.id,link.sync_generation,actor).fetch_optional(&mut *tx).await?
+        };
         if queued.is_none() {
             return Ok(None);
         }
@@ -545,13 +587,14 @@ pub(super) async fn process_scheduled_message(
         sqlx::query!(
             r#"
             INSERT INTO email_scheduled_messages (
-                link_id, message_id, send_time, sent, actor_id,
+                link_id, message_id, send_time, sent, actor_id, agent_correlation_id,
                 created_at, updated_at
             )
-            VALUES ($1, $2, $3, $4, $5, NOW(), NOW())
+            VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())
             ON CONFLICT (link_id, message_id) DO UPDATE SET
                 send_time = EXCLUDED.send_time,
                 actor_id = EXCLUDED.actor_id,
+                agent_correlation_id = EXCLUDED.agent_correlation_id,
                 updated_at = NOW()
             WHERE NOT email_scheduled_messages.sent AND NOT email_scheduled_messages.processing
             "#,
@@ -560,6 +603,7 @@ pub(super) async fn process_scheduled_message(
             send_time,
             false,
             actor_id,
+            agent_correlation::context::current(),
         )
         .execute(&mut *tx)
         .await?;
@@ -652,6 +696,8 @@ pub(super) async fn insert_draft_attachment(
     attachment: &AttachmentDraft,
 ) -> Result<(), sqlx::Error> {
     // Match send admission's lock order, then read scheduling in a fresh statement.
+    // Locks the draft's message row, not the link.
+    // ast-grep-ignore: email-link-lock-transactions-time-out
     let mut tx = pool.begin().await?;
     let state = sqlx::query!(
         "SELECT is_draft, is_sent FROM email_messages WHERE id = $1 AND link_id = $2 FOR UPDATE",

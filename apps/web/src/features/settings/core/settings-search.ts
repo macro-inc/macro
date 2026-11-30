@@ -3,7 +3,10 @@ import type {
   SettingsTabGroup,
   SettingsTabItem,
 } from '@core/constant/settingsTabsConfig';
-import { NOTIFICATION_EVENT_GROUPS } from '../../notifications/notification-event-catalog';
+import {
+  AGENT_PINGS_EVENT_TYPE,
+  NOTIFICATION_EVENT_GROUPS,
+} from '../../notifications/notification-event-catalog';
 import { settingsTarget } from './settings-target';
 
 type Setting = {
@@ -11,6 +14,10 @@ type Setting = {
   title: string;
   target?: string;
   keywords: string;
+  /** Listed only with `enable-macro-computers` on. */
+  macroComputers?: true;
+  /** The notification event this setting toggles. */
+  eventType?: string;
 };
 export type SettingsSearchResult = Setting & {
   id: string;
@@ -59,6 +66,8 @@ const SETTINGS: Setting[] = [
       title: `${event.label} · ${group.label}`,
       target: group.label,
       keywords: `${group.label} ${event.description}`,
+      macroComputers: event.macroComputers,
+      eventType: event.type,
     }))
   ),
   {
@@ -66,6 +75,13 @@ const SETTINGS: Setting[] = [
     title: 'Email accounts',
     target: 'Accounts',
     keywords: 'gmail connect add inbox sync reconnect remove',
+  },
+  {
+    tab: 'Email',
+    title: 'Email row style',
+    target: 'Display options',
+    keywords:
+      'display options minimalist classic list rows unread bold divider checkbox density',
   },
   {
     tab: 'Email',
@@ -100,8 +116,9 @@ const SETTINGS: Setting[] = [
   },
   {
     tab: 'Harness',
-    title: 'Agent runtimes and credentials',
-    keywords: 'cursor harness runtime api key provider pairing daemon',
+    title: 'Agent machines and credentials',
+    keywords:
+      'cursor harness runtime machine computer api key provider pairing daemon',
   },
   {
     tab: 'Harness',
@@ -168,6 +185,12 @@ const SETTINGS: Setting[] = [
   },
   {
     tab: 'Notifications',
+    title: 'Quiet hours',
+    target: 'Quiet hours',
+    keywords: 'schedule do not disturb dnd silence mute night timezone',
+  },
+  {
+    tab: 'Notifications',
     title: 'Snoozed items',
     target: 'Snoozed items',
     keywords: 'pause resume notifications',
@@ -231,18 +254,6 @@ const SETTINGS: Setting[] = [
     keywords: 'access public private permission',
   },
   {
-    tab: 'Team Connections',
-    title: 'Team GitHub connection',
-    target: 'Connections',
-    keywords: 'repository app install integration',
-  },
-  {
-    tab: 'Team Connections',
-    title: 'Import from Slack',
-    target: 'Connections',
-    keywords: 'slack export channels messages history team',
-  },
-  {
     tab: 'Tags',
     title: 'Personal tags',
     target: 'Personal',
@@ -254,16 +265,78 @@ const SETTINGS: Setting[] = [
     target: 'Team',
     keywords: 'shared label workspace category',
   },
+  // Integrations rows are targeted by name.
   {
     tab: 'Connected',
-    title: 'GitHub account',
-    target: 'Accounts',
-    keywords: 'connect integration repository pull request',
+    title: 'Gmail',
+    target: 'Gmail',
+    keywords: 'email google workspace inbox calendar connect account',
+  },
+  {
+    tab: 'Connected',
+    title: 'Outlook',
+    target: 'Outlook',
+    keywords: 'email microsoft 365 inbox calendar connect account',
+  },
+  {
+    tab: 'Connected',
+    title: 'GitHub',
+    target: 'GitHub',
+    keywords:
+      'connect integration repository pull request code app install team',
+  },
+  {
+    tab: 'Connected',
+    title: 'Slack',
+    target: 'Slack',
+    keywords: 'chat messages channels agent tools mcp connect',
+  },
+  {
+    tab: 'Connected',
+    title: 'Import from Slack',
+    target: 'Slack',
+    keywords: 'slack export channels messages history team',
+  },
+  {
+    tab: 'Connected',
+    title: 'Linear',
+    target: 'Linear',
+    keywords: 'issues tasks projects agent tools mcp connect import',
+  },
+  {
+    tab: 'Connected',
+    title: 'Notion',
+    target: 'Notion',
+    keywords: 'pages wikis docs agent tools mcp connect import',
+  },
+  {
+    tab: 'Connected',
+    title: 'Granola',
+    target: 'Granola',
+    keywords: 'meetings notes transcripts calls import',
+  },
+  {
+    tab: 'Connected',
+    title: 'Claude Code, Codex, and ChatGPT',
+    target: 'Claude Code, Codex, and ChatGPT',
+    keywords: 'ai apps mcp ide setup',
+  },
+  {
+    tab: 'Connected',
+    title: 'Coding agents on your computer',
+    target: 'Coding agents on your computer',
+    keywords: 'local harness hermes openclaw desktop stream sessions',
+  },
+  {
+    tab: 'Connected',
+    title: 'Custom MCP server',
+    keywords: 'add mcp server url integration',
   },
   {
     tab: 'Connected',
     title: 'Agent apps and tools',
-    keywords: 'mcp integration connect external services',
+    keywords:
+      'mcp integration connect external services catalog airtable trello jira asana google drive dropbox',
   },
   {
     tab: 'Agent',
@@ -276,14 +349,33 @@ const SETTINGS: Setting[] = [
     keywords: 'token secret developer authentication',
   },
   {
-    tab: 'Desktop App',
-    title: 'Desktop app version and download',
-    keywords: 'download mac macos linux version latest release updated',
+    tab: 'Account Managers',
+    title: 'See and revoke the agents managing your account',
+    keywords: 'agent manager token access revoke',
   },
   {
-    tab: 'Mobile App',
-    title: 'Mobile app version and download',
-    keywords: 'download phone ios android qr code version build bundle',
+    tab: 'Downloads',
+    title: 'Download the desktop app',
+    target: 'Desktop app',
+    keywords: 'download install mac macos linux computer latest release',
+  },
+  {
+    tab: 'Downloads',
+    title: 'Get the mobile app',
+    target: 'Mobile app',
+    keywords: 'download phone ios android iphone qr code app store play',
+  },
+  {
+    tab: 'Native App',
+    title: 'Version and build',
+    target: 'About',
+    keywords: 'installed version build date bundle about',
+  },
+  {
+    tab: 'Native App',
+    title: 'App updates',
+    target: 'Updates',
+    keywords: 'update upgrade check download install restart',
   },
 ];
 
@@ -334,7 +426,16 @@ function tokenScore(query: string, candidate: string): number {
 export function searchSettings(
   groups: readonly SettingsTabGroup[],
   query: string,
-  options: { emailSignatures?: boolean } = {}
+  options: {
+    /** Phones always show Minimalist rows and leave out the choice. */
+    emailRowStyle?: boolean;
+    outlook?: boolean;
+    macroComputers?: boolean;
+    /** The desktop app's Downloads page has no installers to find. */
+    desktopDownload?: boolean;
+    /** Whether search lists the Agent pings notification setting. */
+    agentNotifications?: boolean;
+  } = {}
 ): SettingsSearchResult[] {
   const tokens = words(query);
   if (!tokens.length) return [];
@@ -353,8 +454,14 @@ export function searchSettings(
     ...SETTINGS.filter(
       (setting) =>
         setting.tab === page.tab &&
-        (options.emailSignatures !== false ||
-          setting.title !== 'Email signatures')
+        (options.emailRowStyle !== false ||
+          setting.title !== 'Email row style') &&
+        (options.outlook !== false || setting.title !== 'Outlook') &&
+        (options.macroComputers !== false || !setting.macroComputers) &&
+        (options.desktopDownload !== false ||
+          setting.title !== 'Download the desktop app') &&
+        (options.agentNotifications !== false ||
+          setting.eventType !== AGENT_PINGS_EVENT_TYPE)
     ).map((setting) => ({
       ...setting,
       target: settingsTarget(setting.target),

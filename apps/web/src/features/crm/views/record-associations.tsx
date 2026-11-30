@@ -1,11 +1,10 @@
 import EmptyStateCallsGraphic from '@design/empty-state-calls.svg';
 import EmptyStateDocGraphic from '@design/empty-state-doc.svg';
-import { createSignal, Show } from 'solid-js';
-import { CrmListEmpty, CrmListSkeleton } from '../components/list-state';
+import { createSignal } from 'solid-js';
+import { CrmListEmpty } from '../components/list-state';
 import { RecordSection } from '../components/record-section';
 import { useCrmContext } from '../context/crm-context';
 import type { CrmRecordScope } from '../core/record';
-import { CrmDatabasesView } from './databases';
 import { RecordItemList } from './record-item-list';
 
 /**
@@ -17,7 +16,15 @@ export function RecordFilesSection(props: { scope?: CrmRecordScope }) {
   const crm = useCrmContext();
   const files = crm.createRecordFiles(() => props.scope);
   return (
-    <RecordSection title="Files" search={search()} onSearchChange={setSearch}>
+    <RecordSection
+      title="Files"
+      search={search()}
+      onSearchChange={setSearch}
+      createAction={{
+        label: 'New note',
+        onClick: () => crm.openCreateItem('notes'),
+      }}
+    >
       <RecordItemList
         source={files}
         search={search()}
@@ -48,7 +55,15 @@ export function RecordCallsSection(props: { scope?: CrmRecordScope }) {
   const crm = useCrmContext();
   const calls = crm.createRecordCalls(() => props.scope);
   return (
-    <RecordSection title="Calls" search={search()} onSearchChange={setSearch}>
+    <RecordSection
+      title="Calls"
+      search={search()}
+      onSearchChange={setSearch}
+      createAction={{
+        label: 'New call',
+        onClick: () => crm.openCreateItem('calls'),
+      }}
+    >
       <RecordItemList
         source={calls}
         search={search()}
@@ -70,18 +85,6 @@ export function RecordCallsSection(props: { scope?: CrmRecordScope }) {
   );
 }
 
-/** Databases require a loaded record so pending details never request workspace scope. */
-export function RecordDatabasesSection(props: { scope?: CrmRecordScope }) {
-  return (
-    <Show
-      when={props.scope}
-      fallback={<CrmListSkeleton label="Loading databases" />}
-    >
-      {(scope) => <CrmDatabasesView scope={scope()} />}
-    </Show>
-  );
-}
-
 /**
  * Items of any type associated with the record: what names it in a
  * Companies or Contacts property and what references it, including through a
@@ -94,7 +97,7 @@ export function RecordReferencesSection(props: { scope?: CrmRecordScope }) {
       source={references}
       pending={!props.scope}
       empty={`Nothing references this ${props.scope?.type ?? 'record'} yet.`}
-      narrowLayout="condensed"
+      panel
     />
   );
 }

@@ -74,22 +74,28 @@ pub(in crate::api::search) async fn resolve_crm_team_receipt(
         .map_err(|e| SearchError::InternalError(e.into()))
 }
 
-/// Builds the CRM search service over the read-only pool. Search and
-/// enrich are both read-only, so the read replica is fine.
+/// Recheck access on primary; existing search and enrichment reads stay on the replica.
 fn search_service(ctx: &SearchHandlerState) -> CrmSearchServiceImpl<CrmSearchRepositoryImpl> {
-    CrmSearchServiceImpl::new(CrmSearchRepositoryImpl::new(ctx.db.0.clone()))
+    CrmSearchServiceImpl::new(
+        CrmSearchRepositoryImpl::new(ctx.db.0.clone()).with_access_pool(ctx.crm_db.clone()),
+    )
 }
 
 /// Name/domain search over the caller's team CRM companies, returning
 /// `SearchHit`s tagged [`SearchEntityType::CrmCompanies`] plus the next
 /// CRM cursor. The hidden gate is enforced inside the CRM service from
 /// the receipt's role — the caller can't widen it.
-#[tracing::instrument(skip(ctx, access, filters), err)]
+#[tracing::instrument(
+    skip(ctx, access, filters, term, excluded_terms),
+    fields(term_len = term.len(), excluded_terms = excluded_terms.len()),
+    err
+)]
 pub(in crate::api::search) async fn search_company_names(
     ctx: &SearchHandlerState,
     access: &CrmTeamReceipt<MemberTeamRole>,
     filters: &CrmCompanyFilters,
     term: String,
+    excluded_terms: &[String],
     limit: u32,
     cursor: SearchCursorOption,
 ) -> Result<(Vec<SearchHit>, SearchCursorOption), SearchError> {
@@ -130,6 +136,7 @@ pub(in crate::api::search) async fn search_company_names(
         .search_company_names(
             access,
             term,
+            excluded_terms,
             &company_ids,
             filters.hidden,
             fetch_limit,

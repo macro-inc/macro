@@ -5,7 +5,7 @@ vi.mock('@core/constant/allBlocks', () => ({
   blockNameToDefaultFile: () => 'Untitled',
   itemToSafeName: (item: { name: string }) => item.name,
 }));
-vi.mock('@core/context/channels', () => ({ useChannelsContext: vi.fn() }));
+vi.mock('@core/context/channels', () => ({ useChannelDirectory: vi.fn() }));
 
 import {
   isDisplayableSoupItem,
@@ -32,7 +32,8 @@ describe('agent session entity mapping', () => {
         pullRequestId: 'linked-pr',
         turnState: 'running',
         threadId: 'thread',
-        isArchived: false,
+        archivedBy: null,
+        archivedAt: null,
         status: 'session/end',
         createdAt: '2026-01-01',
         updatedAt: '2026-01-02',

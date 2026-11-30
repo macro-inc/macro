@@ -1,19 +1,23 @@
 /** @vitest-environment jsdom */
 
 import type { FoldInput } from '@core/agent-fold/client';
+import { holdMobile, MOBILE_DEVICES } from '@core/agent-session/tests/device';
 import type { FoldedStreamEvent } from '@service-agent-fold/generated/types';
 import type {
   AgentSessionLogEntryDto,
   ControlRequest,
 } from '@service-agent-harness/generated/schemas';
 import { err, ok } from 'neverthrow';
-import { Suspense } from 'solid-js';
+import { type JSX, Suspense } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const fold = vi.hoisted(() => ({
   pushSession: vi.fn(),
   readSession: vi.fn(),
   closeSession: vi.fn(),
+}));
+const flags = vi.hoisted(() => ({
+  firstPromptOnCreate: true,
 }));
 const harness = vi.hoisted(() => ({
   create: vi.fn(),
@@ -22,8 +26,34 @@ const harness = vi.hoisted(() => ({
 }));
 
 vi.mock('@core/agent-fold/client', () => fold);
+vi.mock('@core/constant/featureFlags', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('@core/constant/featureFlags')>();
+  return {
+    ...actual,
+    isFeatureEnabled: (flag: Parameters<typeof actual.isFeatureEnabled>[0]) => {
+      if (flag === actual.enableFirstPromptOnCreate) {
+        return flags.firstPromptOnCreate;
+      }
+      return actual.isFeatureEnabled(flag);
+    },
+  };
+});
+const device = vi.hoisted(() => ({ nativeApp: false, touch: false }));
+vi.mock('@core/mobile/isNativeMobilePlatform', () => ({
+  isNativeMobilePlatform: () => device.nativeApp,
+}));
+vi.mock('@core/mobile/isTouchDevice', () => ({
+  isTouchDevice: () => device.touch,
+}));
 vi.mock('@service-agent-harness/client', () => ({
   agentHarnessServiceClient: harness,
+}));
+// These cases count the pending navigation's own acquisitions; holding the
+// session open after a view is `recently-viewed.test.ts`'s concern.
+vi.mock('@core/agent-session/recently-viewed', () => ({
+  isRecentlyViewed: () => false,
+  retainRecentlyViewed: () => {},
 }));
 vi.mock('@queries/soup/normalized-cache', () => ({
   refetchSoupEntity: vi.fn(async () => {}),
@@ -31,17 +61,29 @@ vi.mock('@queries/soup/normalized-cache', () => ({
 vi.mock('@queries/agent-session/queue-sync', () => ({
   subscribeSocketSessionStarted: () => () => {},
 }));
+type LogFollow = { rows: (rows: AgentSessionLogEntryDto[]) => void };
+/** Each session's latest load subscription, which delivers its live rows. */
+const follows = vi.hoisted(() => new Map<string, LogFollow>());
 vi.mock('@queries/agent-session/log', () => ({
   AgentSessionLogUnavailable: class extends Error {},
-  watchAgentSessionLog: () => ({
-    cached: Promise.resolve(undefined),
-    cacheMiss: () => undefined,
-    fetched: Promise.resolve({ bot: { id: 'bot' }, rows: [] }),
-    stop: () => {},
-  }),
-  canFollowAgentSessionLog: () => false,
+  watchAgentSessionLog: (id: string, _policy?: string, follow?: LogFollow) => {
+    if (follow) follows.set(id, follow);
+    return {
+      cached: Promise.resolve(undefined),
+      cacheMiss: () => undefined,
+      fetched: Promise.resolve({ bot: { id: 'bot' }, rows: [] }),
+      stop: () => {},
+    };
+  },
   forgetAgentSessionLog: vi.fn(async () => {}),
 }));
+
+/** A row the log subscription delivers to an open session. */
+function deliver(id: string, row: AgentSessionLogEntryDto) {
+  const follow = follows.get(id);
+  if (!follow) throw new Error(`session ${id} is not followed`);
+  follow.rows([row]);
+}
 vi.mock('@queries/agent-session/session-metadata-sync', () => ({
   subscribeAgentSessionRenamed: () => () => {},
   subscribeAgentSessionUpdated: () => () => {},
@@ -50,6 +92,9 @@ vi.mock('@service-storage/graphql-soup', () => ({
   subscribeGraphqlSoupReconnected: () => () => {},
 }));
 
+const { QueryClient, QueryClientProvider } = await import(
+  '@tanstack/solid-query'
+);
 const { cleanup, render } = await import('@solidjs/testing-library');
 const { AgentSession } = await import('@core/agent-session/AgentSession');
 const { PromptTrace } = await import('@core/agent-session/prompt-telemetry');
@@ -66,17 +111,21 @@ function Destination(props: { id: string }) {
   const resolved = resolveSessionId(() => props.id);
   const live = createAgentSession(resolved.sessionId, {
     userId: () => 'me',
+    provisioning: resolved.pending,
     onAcquire: resolved.acquired,
   });
   return <p>{resolved.error() ?? live.session()?.name}</p>;
 }
 
 const mount = (id: string) =>
-  render(() => (
-    <Suspense>
-      <Destination id={id} />
-    </Suspense>
-  ));
+  render(
+    () => (
+      <Suspense>
+        <Destination id={id} />
+      </Suspense>
+    ),
+    { wrapper: TestQueryClientProvider }
+  );
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -96,9 +145,16 @@ const snapshots = () =>
     .flatMap((call) => call[1] as FoldInput[])
     .filter((input) => input.kind === 'snapshot');
 
+const TestQueryClientProvider = (props: { children: JSX.Element }) => (
+  <QueryClientProvider client={new QueryClient()}>
+    {props.children}
+  </QueryClientProvider>
+);
+
 beforeEach(() => {
   vi.useFakeTimers();
   vi.clearAllMocks();
+  flags.firstPromptOnCreate = true;
   fold.pushSession.mockResolvedValue([]);
   fold.readSession.mockResolvedValue({
     messages: [],
@@ -125,8 +181,10 @@ afterEach(() => {
 });
 
 describe('pending navigation ownership', () => {
+  // A persona delivers its first prompt with a control POST once the session
+  // exists; these cover who owns the fold while that POST is out.
   it('keeps one fold and the prompt trace when the POST finishes before mount', async () => {
-    const id = startPendingSession({ prompt: 'Hello' });
+    const id = startPendingSession({ botId: 'persona', prompt: 'Hello' });
     await settle();
     const beforeMount = AgentSession.get(id);
     const trace = promptTrace();
@@ -149,6 +207,7 @@ describe('pending navigation ownership', () => {
         kind: 'update',
         message: {
           agentSessionId: id,
+          key: '1:user',
           turn: 1,
           author: { kind: 'user', userId: 'me' },
           requestId: request.actionId ?? null,
@@ -164,6 +223,7 @@ describe('pending navigation ownership', () => {
         kind: 'new',
         message: {
           agentSessionId: id,
+          key: '1:agent',
           turn: 1,
           author: { kind: 'agent' },
           requestId: null,
@@ -176,16 +236,11 @@ describe('pending navigation ownership', () => {
         },
       },
     ] satisfies FoldedStreamEvent[]);
-    AgentSession.ingest({
-      agentSessionId: id,
-      entries: [
-        {
-          id: 'confirmed-row',
-          createdAt: new Date().toISOString(),
-          direction: 'to_server',
-          content: { type: 'acp', jsonrpc: '2.0' },
-        } satisfies AgentSessionLogEntryDto,
-      ],
+    deliver(id, {
+      id: 'confirmed-row',
+      createdAt: new Date().toISOString(),
+      direction: 'to_server',
+      content: { type: 'acp', jsonrpc: '2.0' },
     });
     await settle();
     const firstText = stage.mock.calls.findIndex(
@@ -205,7 +260,7 @@ describe('pending navigation ownership', () => {
     const delivery = deferred<ReturnType<typeof accepted>>();
     harness.create.mockReturnValue(creation.promise);
     harness.control.mockReturnValue(delivery.promise);
-    const id = startPendingSession({ prompt: 'Hello' });
+    const id = startPendingSession({ botId: 'persona', prompt: 'Hello' });
     const destination = mount(id);
     creation.resolve(created(id));
     await settle();
@@ -229,7 +284,7 @@ describe('pending navigation ownership', () => {
   it('retains the POST owner when the destination unmounts during delivery', async () => {
     const delivery = deferred<ReturnType<typeof accepted>>();
     harness.control.mockReturnValue(delivery.promise);
-    const id = startPendingSession({ prompt: 'Hello' });
+    const id = startPendingSession({ botId: 'persona', prompt: 'Hello' });
     await settle();
     const destination = mount(id);
     await settle();
@@ -244,7 +299,7 @@ describe('pending navigation ownership', () => {
   });
 
   it('expires a ready session whose navigation never mounts', async () => {
-    const id = startPendingSession({ prompt: 'Hello' });
+    const id = startPendingSession({ botId: 'persona', prompt: 'Hello' });
     await settle();
     expect(AgentSession.get(id)).toBeDefined();
     await vi.advanceTimersByTimeAsync(5 * 60_000);
@@ -257,7 +312,7 @@ describe('pending navigation ownership', () => {
   it('bounds an abandoned create and does not retain a late result', async () => {
     const creation = deferred<ReturnType<typeof created>>();
     harness.create.mockReturnValue(creation.promise);
-    const id = startPendingSession({ prompt: 'Hello' });
+    const id = startPendingSession({ botId: 'persona', prompt: 'Hello' });
     await vi.advanceTimersByTimeAsync(5 * 60_000);
     expect(pendingSession(id)).toBeUndefined();
     creation.resolve(created(id));
@@ -270,7 +325,7 @@ describe('pending navigation ownership', () => {
   it('still delivers a slow create to its mounted destination after registry expiry', async () => {
     const creation = deferred<ReturnType<typeof created>>();
     harness.create.mockReturnValue(creation.promise);
-    const id = startPendingSession({ prompt: 'Hello' });
+    const id = startPendingSession({ botId: 'persona', prompt: 'Hello' });
     const destination = mount(id);
     await vi.advanceTimersByTimeAsync(5 * 60_000);
     expect(pendingSession(id)).toBeUndefined();
@@ -287,7 +342,7 @@ describe('pending navigation ownership', () => {
     harness.control.mockResolvedValue(
       err([{ code: 'HTTP_ERROR', message: 'Runtime is disconnected.' }])
     );
-    const id = startPendingSession({ prompt: 'Hello' });
+    const id = startPendingSession({ botId: 'persona', prompt: 'Hello' });
     await settle();
     expect(pendingSession(id)?.error()).toBe('Runtime is disconnected.');
     expect(AgentSession.get(id)).toBeUndefined();
@@ -302,7 +357,7 @@ describe('pending navigation ownership', () => {
     harness.create.mockResolvedValue(
       err([{ code: 'HTTP_ERROR', message: 'Could not create session.' }])
     );
-    const id = startPendingSession({ prompt: 'Hello' });
+    const id = startPendingSession({ botId: 'persona', prompt: 'Hello' });
     await settle();
     const destination = mount(id);
     expect(pendingSession(id)?.error()).toBe('Could not create session.');
@@ -318,7 +373,12 @@ it('retains submitting context until the first prompt is accepted', async () => 
   harness.control.mockReturnValue(delivery.promise);
   const onDelivered = vi.fn();
   const onFailure = vi.fn();
-  startPendingSession({ prompt: 'Hello', onDelivered, onFailure });
+  startPendingSession({
+    botId: 'persona',
+    prompt: 'Hello',
+    onDelivered,
+    onFailure,
+  });
   await settle();
   expect(onDelivered).not.toHaveBeenCalled();
   delivery.resolve(accepted(harness.control.mock.calls[0][1]));
@@ -357,4 +417,160 @@ it('restores submitting context when speed configuration fails', async () => {
   expect(onDelivered).not.toHaveBeenCalled();
   expect(onFailure).toHaveBeenCalledOnce();
   expect(harness.control).not.toHaveBeenCalled();
+});
+
+describe('first prompt on the create', () => {
+  it("sends the default persona's first prompt with the create and traces it from there", async () => {
+    const id = startPendingSession({ prompt: 'Hello', userId: 'me' });
+    await settle();
+
+    const [request] = harness.create.mock.calls[0];
+    expect(request).toEqual({
+      id,
+      prompt: 'Hello',
+      promptActionId: expect.any(String),
+      promptClientId: expect.any(String),
+    });
+    const actionId: string = request.promptActionId;
+    expect(harness.control).not.toHaveBeenCalled();
+    expect(issue).not.toHaveBeenCalled();
+
+    const destination = mount(id);
+    await settle();
+    expect(
+      fold.pushSession.mock.calls
+        .flatMap((call) => call[1] as FoldInput[])
+        .filter((input) => input.kind === 'speculated')
+    ).toEqual([
+      {
+        kind: 'speculated',
+        actionId,
+        action: { type: 'prompt', prompt: 'Hello' },
+        userId: 'me',
+      },
+    ]);
+    const acceptedAt = stage.mock.calls.findIndex(
+      ([name]) => name === 'accepted'
+    );
+    expect(acceptedAt).toBeGreaterThanOrEqual(0);
+    const trace = stage.mock.contexts[acceptedAt];
+    expect(trace).toBeInstanceOf(PromptTrace);
+
+    fold.pushSession.mockResolvedValueOnce([
+      {
+        kind: 'update',
+        message: {
+          agentSessionId: id,
+          key: '1:user',
+          turn: 1,
+          author: { kind: 'user', userId: 'me' },
+          requestId: actionId,
+          parts: [{ kind: 'text', text: 'Hello' }],
+          stop: null,
+          pending: false,
+          segments: [],
+          phase: null,
+          postedAt: null,
+        },
+      },
+      {
+        kind: 'new',
+        message: {
+          agentSessionId: id,
+          key: '1:agent',
+          turn: 1,
+          author: { kind: 'agent' },
+          requestId: null,
+          parts: [{ kind: 'text', text: 'Ready' }],
+          stop: null,
+          pending: false,
+          segments: [],
+          phase: null,
+          postedAt: null,
+        },
+      },
+    ] satisfies FoldedStreamEvent[]);
+    deliver(id, {
+      id: 'confirmed-row',
+      createdAt: new Date().toISOString(),
+      direction: 'to_server',
+      content: { type: 'acp', jsonrpc: '2.0' },
+    });
+    await settle();
+    const firstText = stage.mock.calls.findIndex(
+      ([name]) => name === 'first_text'
+    );
+    expect(firstText).toBeGreaterThanOrEqual(0);
+    expect(stage.mock.contexts[firstText]).toBe(trace);
+
+    destination.unmount();
+    expect(AgentSession.get(id)).toBeUndefined();
+    expect(fold.closeSession).toHaveBeenCalledExactlyOnceWith(id);
+  });
+
+  it('names the tab the first prompt was typed in', async () => {
+    startPendingSession({ prompt: 'Open the plan', userId: 'me' });
+    await settle();
+
+    const [request] = harness.create.mock.calls[0];
+    expect(request.promptClientId).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+    );
+  });
+
+  it.each(MOBILE_DEVICES)(
+    'names no tab for a first prompt typed on $on',
+    async (mobile) => {
+      holdMobile(device, mobile);
+      startPendingSession({ prompt: 'Open the plan', userId: 'me' });
+      await settle();
+
+      const [request] = harness.create.mock.calls[0];
+      expect(request.prompt).toBe('Open the plan');
+      expect(request).not.toHaveProperty('promptClientId');
+    }
+  );
+
+  it("keeps an effort's first prompt for after the session is configured", async () => {
+    const id = startPendingSession({
+      prompt: 'Hello',
+      effortOverride: { configId: 'effort', value: 'high' },
+    });
+    await settle();
+
+    expect(harness.create.mock.calls[0][0]).toEqual({ id });
+  });
+
+  it('sends the first prompt as a control POST while the rollout is off', async () => {
+    flags.firstPromptOnCreate = false;
+    const id = startPendingSession({ prompt: 'Hello' });
+    await settle();
+
+    expect(harness.create.mock.calls[0][0]).toEqual({ id });
+    expect(harness.control).toHaveBeenCalledOnce();
+    expect(harness.control.mock.calls[0][1]).toMatchObject({
+      type: 'prompt',
+      prompt: 'Hello',
+    });
+  });
+
+  it("keeps a speed's first prompt for after the session is configured", async () => {
+    const id = startPendingSession({
+      prompt: 'Hello',
+      speedOverride: { configId: 'speed', value: 'fast' },
+    });
+    await settle();
+
+    expect(harness.create.mock.calls[0][0]).toEqual({ id });
+  });
+
+  it('releases submitting context once the create carrying the prompt answers', async () => {
+    const onDelivered = vi.fn();
+    const onFailure = vi.fn();
+    startPendingSession({ prompt: 'Hello', onDelivered, onFailure });
+    await settle();
+    expect(onDelivered).toHaveBeenCalledOnce();
+    expect(onFailure).not.toHaveBeenCalled();
+    expect(harness.control).not.toHaveBeenCalled();
+  });
 });

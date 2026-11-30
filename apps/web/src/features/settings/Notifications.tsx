@@ -1,14 +1,19 @@
+import { NotificationSoundSettingsView } from '@app/features/notification-sounds/views/NotificationSoundSettingsView';
 import { useAnalytics } from '@app/lib/analytics/analytics-context';
+import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { toast } from '@core/component/Toast/Toast';
+import { enableAgentNotifications } from '@core/constant/featureFlags';
 import { isNativeMobilePlatform } from '@core/mobile/isNativeMobilePlatform';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { isTauri } from '@core/util/platform';
 import {
   EMAIL_DIGEST_NOTIFICATION_TYPE,
+  listedNotificationEvents,
   NOTIFICATION_EVENT_GROUPS,
 } from '@notifications/notification-event-catalog';
 import { useNotificationSettings } from '@notifications/notification-settings';
+import { notificationsBlockedMessage } from '@notifications/notifications-blocked-message';
 import { openSnoozeNotifications } from '@notifications/SnoozeNotificationsDialog';
+import { useMacroComputersRollout } from '@queries/computers/computers';
 import { queryReadyGate } from '@queries/gate';
 import {
   useNotificationTypePreferencesQuery,
@@ -18,7 +23,6 @@ import {
   useMutedEntitiesQuery,
   useUnmuteItemMutation,
 } from '@queries/notification/unsubscribes';
-import { type as osType } from '@tauri-apps/plugin-os';
 import { ToggleSwitch } from '@ui';
 import { createSignal, For, getOwner, Show } from 'solid-js';
 import { MutedItemRow } from './MutedItemRow';
@@ -32,9 +36,11 @@ import {
 export function Notifications() {
   const dialogOwner = getOwner();
   const analytics = useAnalytics();
+  const macroComputers = useMacroComputersRollout();
   const platformSettings = useNotificationSettings();
   const [pushPending, setPushPending] = createSignal(false);
   const preferencesQuery = useNotificationTypePreferencesQuery();
+  const agentNotifications = useFeatureFlag(enableAgentNotifications);
   const setTypeEnabled = useSetNotificationTypeEnabledMutation();
   const mutedEntitiesQuery = useMutedEntitiesQuery({ limit: 100 });
   const unmuteItem = useUnmuteItemMutation();
@@ -54,7 +60,11 @@ export function Notifications() {
   const snoozedEntities = () =>
     mutedEntities().filter((item) => item.snoozed_until);
   const permanentlyMutedEntities = () =>
-    mutedEntities().filter((item) => !item.snoozed_until);
+    mutedEntities().filter(
+      (item) => !item.snoozed_until && !item.mentions_only
+    );
+  const mentionsOnlyEntities = () =>
+    mutedEntities().filter((item) => item.mentions_only);
 
   const isTypeEnabled = (type: string) => !disabledTypes().has(type);
 
@@ -65,11 +75,7 @@ export function Notifications() {
       analytics.track('notifications_toggled');
       await platformSettings.toggle(enabled);
       if (enabled && !platformSettings.isEnabled()) {
-        toast.failure(
-          isTauri() && osType() === 'macos'
-            ? 'Open System Settings → Notifications → Macro and turn on Allow notifications.'
-            : 'Allow notification permissions, then try again.'
-        );
+        toast.failure(notificationsBlockedMessage());
       }
     } catch (error) {
       console.error('Could not update notification permission', error);
@@ -156,11 +162,18 @@ export function Notifications() {
         </SettingsCard>
       </SettingsSection>
 
+      <NotificationSoundSettingsView />
+
       <For each={NOTIFICATION_EVENT_GROUPS}>
         {(group) => (
           <SettingsSection title={group.label}>
             <SettingsCard>
-              <For each={group.events}>
+              <For
+                each={listedNotificationEvents(group, {
+                  agentNotifications: agentNotifications().enabled,
+                  macroComputers: macroComputers().enabled,
+                })}
+              >
                 {(event) => (
                   <SettingsRow
                     label={event.label}
@@ -237,6 +250,27 @@ export function Notifications() {
           </Show>
         </SettingsCard>
       </SettingsSection>
+
+      <Show when={mentionsOnlyEntities().length > 0}>
+        <SettingsSection
+          title="Mentions only"
+          description="These channels notify you only when someone @mentions you."
+        >
+          <SettingsCard>
+            <For each={mentionsOnlyEntities()}>
+              {(item) => (
+                <MutedItemRow
+                  item={item}
+                  onUnmute={() =>
+                    fireAndForget(unmuteEntity(item), 'notification-settings')
+                  }
+                  pending={unmuteItem.isPending}
+                />
+              )}
+            </For>
+          </SettingsCard>
+        </SettingsSection>
+      </Show>
 
       <SettingsSection
         title="Muted items"

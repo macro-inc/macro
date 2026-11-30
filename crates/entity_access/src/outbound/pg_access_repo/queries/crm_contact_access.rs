@@ -7,18 +7,19 @@ use crate::domain::models::{AccessLevel, CrmEntityAccess, TeamRole};
 use crate::outbound::pg_access_repo::queries::crm_company_access::team_role_to_access_level;
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
 use sqlx::PgPool;
+use std::collections::HashMap;
 use uuid::Uuid;
 
 /// Resolve the access level a user has for a CRM contact, together with the
-/// owning `team_id` (the contact's parent company's team).
+/// owning `team_id`.
 ///
-/// Joins `crm_contacts` through its parent `crm_companies` row to the user's
-/// `team_user` membership on the owning team, so the returned `team_id` is
-/// the team that owns the contact *and* that the user belongs to. Returns
-/// `None` when the user is not on that team, or when the contact (or its
-/// parent company) is hidden and the user is a plain member — hiding a
-/// company cascades to its contacts, so either flag suppresses access.
-#[tracing::instrument(err, skip(pool))]
+/// Joins `crm_contacts` to the user's `team_user` membership on the
+/// contact's team, so the returned `team_id` is the team that owns the
+/// contact *and* that the user belongs to. Returns `None` when the user is
+/// not on that team, or when the contact (or its parent company, if it has
+/// one) is hidden and the user is a plain member — hiding a company
+/// cascades to its contacts, so either flag suppresses access.
+#[tracing::instrument(err, skip(pool, user_id))]
 pub async fn get_crm_contact_access(
     pool: &PgPool,
     contact_id: &Uuid,
@@ -27,15 +28,16 @@ pub async fn get_crm_contact_access(
     let row = sqlx::query!(
         r#"
         SELECT
-            (ct.hidden OR c.hidden) AS "hidden!",
-            c.team_id AS "team_id!",
+            (ct.hidden OR c.hidden IS TRUE) AS "hidden!",
+            ct.team_id AS "team_id!",
             tu.team_role AS "role!: TeamRole"
         FROM crm_contacts ct
-        JOIN crm_companies c
+        LEFT JOIN crm_companies c
             ON c.id = ct.company_id
         JOIN team_user tu
-            ON tu.team_id = c.team_id
+            ON tu.team_id = ct.team_id
            AND tu.user_id = $1
+           AND (tu.crm_access OR tu.team_role <> 'member')
         WHERE ct.id = $2
         "#,
         user_id.as_ref(),
@@ -53,6 +55,25 @@ pub async fn get_crm_contact_access(
     }))
 }
 
+/// The contact each merged contact's old id names now, for the ids a merge
+/// retired. Grants nothing: the caller still checks access to them.
+#[tracing::instrument(err, skip_all, fields(id_count = contact_ids.len()))]
+pub async fn get_merged_crm_contact_ids(
+    pool: &PgPool,
+    contact_ids: &[Uuid],
+) -> Result<HashMap<Uuid, Uuid>, sqlx::Error> {
+    let rows = sqlx::query!(
+        "SELECT retired_id, contact_id FROM crm_contact_aliases WHERE retired_id = ANY($1)",
+        contact_ids,
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| (row.retired_id, row.contact_id))
+        .collect())
+}
+
 /// Resolve team-scoped access to a visible CRM contact owned by the team.
 ///
 /// A hidden contact or hidden parent company is not visible in team scope.
@@ -62,20 +83,22 @@ pub async fn get_team_crm_contact_access(
     contact_id: &Uuid,
     team_id: &Uuid,
 ) -> Result<Option<CrmEntityAccess>, sqlx::Error> {
+    // Keep the PK lookup before the team filter even when statistics are stale.
     sqlx::query_as!(
         CrmEntityAccess,
         r#"
         SELECT
             'view'::"AccessLevel" AS "access_level!: AccessLevel",
-            c.team_id AS "team_id!",
+            ct.team_id AS "team_id!",
             'member'::team_role AS "team_role!: TeamRole"
-        FROM crm_contacts ct
-        JOIN crm_companies c
+        FROM (
+            SELECT team_id, hidden, company_id FROM crm_contacts WHERE id = $1 OFFSET 0
+        ) ct
+        LEFT JOIN crm_companies c
           ON c.id = ct.company_id
-        WHERE ct.id = $1
-          AND c.team_id = $2
+        WHERE ct.team_id = $2
           AND ct.hidden = false
-          AND c.hidden = false
+          AND c.hidden IS NOT TRUE
         "#,
         contact_id,
         team_id,

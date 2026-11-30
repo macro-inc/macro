@@ -21,6 +21,7 @@ import {
 } from '@queries/email/server-sends';
 import { Button } from '@ui';
 import { createEffect, createSignal, For, on, Show } from 'solid-js';
+import { match } from 'ts-pattern';
 
 /**
  * Routine delivery is silent. A send shows here only while it waits on this
@@ -47,6 +48,37 @@ function sendNeedsNotice(intent: EmailSendIntent, offline: boolean) {
   )
     return false;
   return offline || (intent.dispatch?.failures ?? 0) > 0;
+}
+
+/** A failed send's message says what stopped its draft. */
+type FailedSendMessage =
+  | { operationStatus: { issue: string | null } | null }
+  | null
+  | undefined;
+
+function sendFailure(message: FailedSendMessage) {
+  const reason = match(message?.operationStatus?.issue)
+    .with(
+      'DRAFT_CONFLICT',
+      () =>
+        'This draft changed in your mailbox. Cancel to recover it, then choose which version to keep.'
+    )
+    .with(
+      'SEND_REJECTED',
+      () =>
+        'Your mail provider rejected this send. Cancel to recover this draft.'
+    )
+    .with(
+      'ACCESS_REVOKED',
+      () => 'Access to this inbox has changed. Cancel to recover this draft.'
+    )
+    .with(
+      'INVALID_CONTENT',
+      () =>
+        'Your mail provider could not save this draft. Cancel to recover it and edit the message or attachments.'
+    )
+    .otherwise(() => 'Cancel to recover this draft.');
+  return `Send failed before delivery. ${reason}`;
 }
 
 /** App-facing persistent send status, shared by Drafts and conversation hosts. */
@@ -104,9 +136,13 @@ export function QueuedSendStatus(props: {
       }
     >
       {/* Full-frame phone views leave the top inset to their content. This
-          panel sits above that content, so it takes the inset in its place. */}
+          panel sits above that content, so it takes the inset in its place.
+          The sibling rule names `html` outright: `touch:[&~*]` puts a complex
+          selector inside `:where()`, which Chrome treats as a universal
+          sibling rule, so every element inserted anywhere in the app would
+          restyle its parent's whole subtree. */}
       <div
-        class="shrink-0 border-b border-edge-muted p-3 touch:pt-[calc(var(--mobile-content-inset-top,0px)+0.75rem)] touch:[&~*]:[--mobile-content-inset-top:0px]"
+        class="shrink-0 border-b border-edge-muted p-3 touch:pt-[calc(var(--mobile-content-inset-top,0px)+0.75rem)] [html[data-touch-device=true]_&~*]:[--mobile-content-inset-top:0px]"
         aria-label="Queued email sends"
       >
         <For each={visible()}>
@@ -173,7 +209,7 @@ function ServerSendStatus(props: { row: ServerEmailSend }) {
           {status() === 'ACCEPTED'
             ? 'Scheduled'
             : status() === 'FAILED'
-              ? 'Send failed before delivery. Cancel to recover this draft.'
+              ? sendFailure(props.row.attempt.message)
               : status() === 'DELIVERY_UNCONFIRMED'
                 ? 'Delivery unconfirmed. Check sent mail; we will not resend automatically.'
                 : 'Sending'}
@@ -211,7 +247,7 @@ function SendStatus(props: {
     if (status() === 'DELIVERY_UNCONFIRMED')
       return 'Delivery unconfirmed. Your email may already have been sent. Check your sent mail. We will not resend automatically.';
     if (status() === 'FAILED')
-      return 'Send failed before delivery. Cancel to recover this draft.';
+      return sendFailure(settledSendAttempt(props.intent)?.message);
     if (props.intent.dispatch?.paused) return props.intent.dispatch.error;
     if (props.intent.phase === 'failed')
       return 'Send needs attention. Cancel to recover this draft.';

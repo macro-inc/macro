@@ -1,3 +1,4 @@
+use std::str::FromStr;
 use std::{
     collections::{HashMap, HashSet},
     future::Future,
@@ -56,18 +57,23 @@ use super::*;
 use crate::domain::{
     customer_repo::CustomerRepository,
     model::{
-        AcceptedTeamInvite, CustomerError, DueInviteReminder, JoinTeamDirectlyError,
-        PatchTeamRequest, PatchTeamUserRole, RemoveTeamInviteError, RemoveUserFromAllTeamsError,
-        RemoveUserFromTeamError, SeatPlan, SetTeamMemberPlanError, Team, TeamError, TeamInvite,
-        TeamInviteDetails, TeamInviteLinkTeam, TeamInviteLinkToken, TeamInviteSnapshot, TeamMember,
-        TeamPlan, TeamRole, TeamWithMembers, ToggleAutoJoinDomainError,
+        AcceptedTeamInvite, CustomerError, DueInviteReminder, ItemQuantityChange,
+        JoinTeamDirectlyError, PatchTeamRequest, PatchTeamUserRole, RemoveTeamInviteError,
+        RemoveUserFromAllTeamsError, RemoveUserFromTeamError, SeatDowngrade, SeatPlan,
+        SetTeamMemberPlanError, Team, TeamError, TeamInvite, TeamInviteDetails, TeamInviteLinkTeam,
+        TeamInviteLinkToken, TeamInviteSnapshot, TeamMember, TeamPlan, TeamRole, TeamWithMembers,
+        ToggleAutoJoinDomainError,
     },
     owned_entity_cleanup::ClearedTeam,
+    subscription_items::{TeamSubscriptionItems, TeamSubscriptionItemsError},
     team_repo::TeamRepository,
 };
 
+mod crm_member_access;
 mod delete_team;
+mod directory_changes;
 mod invite_link;
+mod team_agent;
 
 use delete_team::{Journal, RecordingOwnedEntityCleanup, Step};
 
@@ -98,6 +104,9 @@ struct MockTeamRepository {
     team_members: Vec<TeamMember<'static>>,
     accepted_invite: Option<AcceptedTeamInvite<'static>>,
     removed_member: Option<TeamMember<'static>>,
+    removed_member_crm_access: bool,
+    crm_access_changes: Arc<Mutex<Vec<(uuid::Uuid, String, String, bool)>>>,
+    rolled_back_crm_access: Arc<Mutex<Vec<bool>>>,
     rollback_accept_calls: Arc<Mutex<usize>>,
     rollback_remove_calls: Arc<Mutex<usize>>,
     fail_rollback_accept: bool,
@@ -127,8 +136,15 @@ struct MockTeamRepository {
     seat_count: i32,
     add_user_to_team_result: Option<TeamMember<'static>>,
     add_user_to_team_calls: Arc<Mutex<usize>>,
+    /// The `seat_included` flag of each `add_user_to_team` call.
+    added_seat_included: Arc<Mutex<Vec<bool>>>,
+    /// What `is_seat_included` answers for every member.
+    seat_included: bool,
+    /// The `seat_included` flag of each `rollback_remove_user_from_team` call.
+    rolled_back_seat_included: Arc<Mutex<Vec<bool>>>,
     remove_user_calls: Arc<Mutex<usize>>,
     auto_join_toggle_calls: Arc<Mutex<Vec<uuid::Uuid>>>,
+    created_auto_join_domains: Arc<Mutex<Vec<Option<String>>>>,
     auto_join_toggle_result: Option<String>,
     fail_auto_join_toggle: bool,
     allow_non_admin_invites: bool,
@@ -145,9 +161,13 @@ struct MockTeamRepository {
     user_teams_after_add: Option<Vec<Team>>,
     journal: Journal,
     invite_link: Arc<Mutex<Option<TeamInviteLinkToken>>>,
+    invite_link_creator: Arc<Mutex<Option<MacroUserIdStr<'static>>>>,
     invite_link_team: Option<TeamInviteLinkTeam>,
     /// What `claim_due_invite_reminders` hands out, once.
     due_invite_reminders: Arc<Mutex<Vec<DueInviteReminder>>>,
+    /// What `get_user_display_name` returns for every user.
+    user_display_name: Option<String>,
+    fail_user_display_name: bool,
 }
 
 impl MockTeamRepository {
@@ -176,6 +196,9 @@ impl MockTeamRepository {
             team_members: Vec::new(),
             accepted_invite: None,
             removed_member: None,
+            removed_member_crm_access: true,
+            crm_access_changes: Arc::new(Mutex::new(Vec::new())),
+            rolled_back_crm_access: Arc::new(Mutex::new(Vec::new())),
             rollback_accept_calls: Arc::new(Mutex::new(0)),
             rollback_remove_calls: Arc::new(Mutex::new(0)),
             fail_rollback_accept: false,
@@ -214,8 +237,12 @@ impl MockTeamRepository {
             seat_count: 0,
             add_user_to_team_result: None,
             add_user_to_team_calls: Arc::new(Mutex::new(0)),
+            added_seat_included: Arc::new(Mutex::new(Vec::new())),
+            seat_included: false,
+            rolled_back_seat_included: Arc::new(Mutex::new(Vec::new())),
             remove_user_calls: Arc::new(Mutex::new(0)),
             auto_join_toggle_calls: Arc::new(Mutex::new(Vec::new())),
+            created_auto_join_domains: Arc::new(Mutex::new(Vec::new())),
             auto_join_toggle_result: Some("example.com".to_string()),
             fail_auto_join_toggle: false,
             allow_non_admin_invites: true,
@@ -230,8 +257,11 @@ impl MockTeamRepository {
             user_teams_after_add: None,
             journal: Journal::default(),
             invite_link: Arc::new(Mutex::new(None)),
+            invite_link_creator: Arc::new(Mutex::new(None)),
             invite_link_team: None,
             due_invite_reminders: Arc::new(Mutex::new(Vec::new())),
+            user_display_name: Some("Olivia Owner".to_string()),
+            fail_user_display_name: false,
         }
     }
 
@@ -262,6 +292,39 @@ impl MockTeamRepository {
 }
 
 impl TeamRepository for MockTeamRepository {
+    async fn set_member_crm_access(
+        &self,
+        team_id: uuid::Uuid,
+        actor: &MacroUserIdStr<'_>,
+        target: &MacroUserIdStr<'_>,
+        enabled: bool,
+    ) -> Result<(), TeamError> {
+        self.crm_access_changes.lock().unwrap().push((
+            team_id,
+            actor.to_string(),
+            target.to_string(),
+            enabled,
+        ));
+        Ok(())
+    }
+
+    fn is_seat_included(
+        &self,
+        _: &uuid::Uuid,
+        _: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<bool, TeamError>> + Send {
+        let seat_included = self.seat_included;
+        async move { Ok(seat_included) }
+    }
+
+    fn get_user_billed_seat(
+        &self,
+        _: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<Option<crate::domain::model::UserTeamSeat>, TeamError>> + Send
+    {
+        async move { Ok(None) }
+    }
+
     fn get_stripe_customer_id(
         &self,
         _: &MacroUserIdStr<'_>,
@@ -369,11 +432,16 @@ impl TeamRepository for MockTeamRepository {
         team_slug: &str,
         _: Option<&stripe::SubscriptionId>,
         _: SeatPlan,
+        auto_join_domain: Option<&str>,
     ) -> impl Future<Output = Result<Team, CreateTeamError>> + Send {
         self.create_team_calls
             .lock()
             .unwrap()
             .push((team_name.to_string(), team_slug.to_string()));
+        self.created_auto_join_domains
+            .lock()
+            .unwrap()
+            .push(auto_join_domain.map(str::to_owned));
         let team = self.created_team.clone();
         async move { Ok(team) }
     }
@@ -404,6 +472,7 @@ impl TeamRepository for MockTeamRepository {
         _: &uuid::Uuid,
         _: &MacroUserIdStr<'_>,
         _: non_empty::NonEmpty<&[Email<Lowercase<'_>>]>,
+        _: bool,
     ) -> impl Future<Output = Result<Vec<TeamInvite<'_>>, InviteUsersToTeamError>> + Send {
         *self.invite_users_to_team_calls.lock().unwrap() += 1;
         let invites = self.invites_to_return.clone();
@@ -469,10 +538,12 @@ impl TeamRepository for MockTeamRepository {
         &self,
         _: &uuid::Uuid,
         _: &MacroUserIdStr<'_>,
-    ) -> impl Future<Output = Result<TeamMember<'static>, RemoveUserFromTeamError>> + Send {
+    ) -> impl Future<Output = Result<RemovedTeamMember<'static>, RemoveUserFromTeamError>> + Send
+    {
         *self.remove_user_calls.lock().unwrap() += 1;
         let reject_owner = self.reject_owner;
         let mut removed_member = self.removed_member.clone();
+        let crm_access = self.removed_member_crm_access;
         if let Some(member) = removed_member.as_mut()
             && let Some((_, _, plan)) = self
                 .patch_team_member_plan_calls
@@ -488,7 +559,9 @@ impl TeamRepository for MockTeamRepository {
             if reject_owner {
                 Err(RemoveUserFromTeamError::CannotRemoveOwner)
             } else {
-                removed_member.ok_or(RemoveUserFromTeamError::UserNotInTeam)
+                removed_member
+                    .map(|member| RemovedTeamMember { member, crm_access })
+                    .ok_or(RemoveUserFromTeamError::UserNotInTeam)
             }
         }
     }
@@ -616,9 +689,18 @@ impl TeamRepository for MockTeamRepository {
 
     fn rollback_remove_user_from_team(
         &self,
-        _: &TeamMember<'_>,
+        removed_member: &RemovedTeamMember<'_>,
+        seat_included: bool,
     ) -> impl Future<Output = Result<(), TeamError>> + Send {
         *self.rollback_remove_calls.lock().unwrap() += 1;
+        self.rolled_back_crm_access
+            .lock()
+            .unwrap()
+            .push(removed_member.crm_access);
+        self.rolled_back_seat_included
+            .lock()
+            .unwrap()
+            .push(seat_included);
         let fail = self.fail_rollback_remove;
         async move {
             if fail {
@@ -676,6 +758,7 @@ impl TeamRepository for MockTeamRepository {
         async move {
             let team = team.ok_or(TeamError::TeamDoesNotExist)?;
             Ok(TeamWithMembers {
+                crm_member_access: HashMap::new(),
                 team,
                 members,
                 scheduled_seat_plans: None,
@@ -715,6 +798,20 @@ impl TeamRepository for MockTeamRepository {
     ) -> impl Future<Output = Result<String, TeamError>> + Send {
         let name = self.team_name.clone();
         async move { Ok(name) }
+    }
+
+    fn get_user_display_name(
+        &self,
+        _: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<Option<String>, TeamError>> + Send {
+        let result = if self.fail_user_display_name {
+            Err(TeamError::StorageLayerError(anyhow::anyhow!(
+                "name lookup failed"
+            )))
+        } else {
+            Ok(self.user_display_name.clone())
+        };
+        async move { result }
     }
 
     fn patch_team(
@@ -892,8 +989,10 @@ impl TeamRepository for MockTeamRepository {
         &self,
         _: &uuid::Uuid,
         _: &MacroUserIdStr<'_>,
+        seat_included: bool,
     ) -> impl Future<Output = Result<Option<TeamMember<'static>>, TeamError>> + Send {
         *self.add_user_to_team_calls.lock().unwrap() += 1;
+        self.added_seat_included.lock().unwrap().push(seat_included);
         let member = self.add_user_to_team_result.clone();
         async move { Ok(member) }
     }
@@ -926,9 +1025,21 @@ impl TeamRepository for MockTeamRepository {
         &self,
         _: &uuid::Uuid,
         token: &TeamInviteLinkToken,
+        created_by: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<(), TeamError>> + Send {
         *self.invite_link.lock().unwrap() = Some(*token);
+        *self.invite_link_creator.lock().unwrap() = Some(created_by.clone().into_owned());
         async { Ok(()) }
+    }
+
+    fn get_team_invite_link_creator(
+        &self,
+        token: &TeamInviteLinkToken,
+    ) -> impl Future<Output = Result<Option<MacroUserIdStr<'static>>, TeamError>> + Send {
+        let creator = (*self.invite_link.lock().unwrap() == Some(*token))
+            .then(|| self.invite_link_creator.lock().unwrap().clone())
+            .flatten();
+        async move { Ok(creator) }
     }
 
     fn delete_team_invite_link(
@@ -950,6 +1061,23 @@ impl TeamRepository for MockTeamRepository {
     }
 }
 
+// -- Recording InviteRewarder --
+
+#[derive(Debug, Default)]
+pub(super) struct RecordingInviteRewarder {
+    pub(super) events: Mutex<Vec<crate::domain::invite_rewards::InviteRewardEvent>>,
+}
+
+impl crate::domain::invite_rewards::InviteRewarder for RecordingInviteRewarder {
+    fn reward_inviter(
+        &self,
+        event: crate::domain::invite_rewards::InviteRewardEvent,
+    ) -> crate::domain::invite_rewards::InviteRewardFuture<'_> {
+        self.events.lock().unwrap().push(event);
+        Box::pin(async { Ok(()) })
+    }
+}
+
 // -- Mock CustomerRepository --
 
 #[derive(Clone)]
@@ -962,7 +1090,9 @@ struct MockCustomerRepository {
     decrement_calls: Arc<Mutex<Vec<(String, u64)>>>,
     seat_plan_calls: Arc<Mutex<Vec<(String, SeatPlan, u64)>>>,
     move_seat_calls: Arc<Mutex<Vec<(String, SeatPlan, SeatPlan)>>>,
-    schedule_calls: Arc<Mutex<Vec<(String, String, Option<SeatPlan>)>>>,
+    schedule_calls: Arc<Mutex<Vec<(String, String, Option<SeatDowngrade>)>>>,
+    /// How often the mocked subscription bills.
+    interval: crate::domain::model::BillingCadence,
     pending_plan: Option<SeatPlan>,
     pending_plans: HashMap<String, crate::domain::model::ScheduledSeatPlan>,
     pending_plans_calls: Arc<Mutex<Vec<String>>>,
@@ -975,6 +1105,8 @@ struct MockCustomerRepository {
     fail_increment: bool,
     fail_decrement: bool,
     no_active_subscription: bool,
+    fail_subscription_lookup: bool,
+    item_change_calls: Arc<Mutex<Vec<(String, Vec<ItemQuantityChange>, String)>>>,
     journal: Journal,
 }
 
@@ -990,6 +1122,7 @@ impl Default for MockCustomerRepository {
             seat_plan_calls: Arc::new(Mutex::new(Vec::new())),
             move_seat_calls: Arc::new(Mutex::new(Vec::new())),
             schedule_calls: Arc::new(Mutex::new(Vec::new())),
+            interval: crate::domain::model::BillingCadence::Month,
             pending_plan: None,
             pending_plans: HashMap::new(),
             pending_plans_calls: Arc::new(Mutex::new(Vec::new())),
@@ -1002,6 +1135,8 @@ impl Default for MockCustomerRepository {
             fail_increment: false,
             fail_decrement: false,
             no_active_subscription: false,
+            fail_subscription_lookup: false,
+            item_change_calls: Arc::new(Mutex::new(Vec::new())),
             journal: Journal::default(),
         }
     }
@@ -1038,7 +1173,7 @@ impl CustomerRepository for MockCustomerRepository {
             .iter()
             .rev()
             .find(|(_, member, _)| member == user.as_ref())
-            .map(|(_, _, plan)| *plan)
+            .map(|(_, _, downgrade)| downgrade.map(|downgrade| downgrade.to))
             .unwrap_or(self.pending_plan);
         Ok(pending.map(|plan| crate::domain::model::ScheduledSeatPlan {
             plan,
@@ -1066,12 +1201,12 @@ impl CustomerRepository for MockCustomerRepository {
         &self,
         sub: &stripe::SubscriptionId,
         user: &MacroUserIdStr<'_>,
-        plan: Option<SeatPlan>,
+        downgrade: Option<SeatDowngrade>,
     ) -> Result<(), CustomerError> {
         self.schedule_calls
             .lock()
             .unwrap()
-            .push((sub.to_string(), user.to_string(), plan));
+            .push((sub.to_string(), user.to_string(), downgrade));
         Ok(())
     }
     async fn upgrade_personal_plan(
@@ -1124,16 +1259,18 @@ impl CustomerRepository for MockCustomerRepository {
     fn get_subscription_id_for_customer(
         &self,
         _: &stripe::CustomerId,
-    ) -> impl Future<Output = Result<stripe::SubscriptionId, CustomerError>> + Send {
+    ) -> impl Future<Output = Result<Option<stripe::SubscriptionId>, CustomerError>> + Send {
         *self.subscription_lookup_calls.lock().unwrap() += 1;
         let no_active_subscription = self.no_active_subscription;
+        let fail_subscription_lookup = self.fail_subscription_lookup;
         let subscription_id = self.subscription_id.clone();
         async move {
-            if no_active_subscription {
-                Err(CustomerError::SubscriptionNotActive)
-            } else {
-                Ok(subscription_id)
+            if fail_subscription_lookup {
+                return Err(CustomerError::StorageLayerError(anyhow::anyhow!(
+                    "stripe subscription lookup failed"
+                )));
             }
+            Ok((!no_active_subscription).then_some(subscription_id))
         }
     }
 
@@ -1209,6 +1346,120 @@ impl CustomerRepository for MockCustomerRepository {
                 Ok(())
             }
         }
+    }
+
+    async fn replay_item_change(&self, _idempotency_key: &str) -> Result<bool, CustomerError> {
+        Ok(false)
+    }
+
+    async fn change_item_quantities(
+        &self,
+        subscription_id: &stripe::SubscriptionId,
+        changes: Vec<ItemQuantityChange>,
+        _proration: crate::domain::model::ItemProration,
+        idempotency_key: &str,
+    ) -> Result<(), CustomerError> {
+        self.item_change_calls.lock().unwrap().push((
+            subscription_id.to_string(),
+            changes,
+            idempotency_key.to_string(),
+        ));
+        Ok(())
+    }
+
+    async fn create_computer_price(
+        &self,
+        _: &stripe::PriceId,
+        _: &str,
+        _: &str,
+    ) -> Result<stripe::PriceId, CustomerError> {
+        unimplemented!("not exercised by team service tests")
+    }
+
+    async fn add_computer_item(
+        &self,
+        _: &stripe::SubscriptionId,
+        _: &stripe::PriceId,
+        _: &str,
+        _: Vec<ItemQuantityChange>,
+        _: crate::domain::model::ItemProration,
+        _: &str,
+    ) -> Result<(), CustomerError> {
+        unimplemented!("not exercised by team service tests")
+    }
+
+    async fn remove_subscription_item(
+        &self,
+        _: &stripe::SubscriptionId,
+        _: &stripe::SubscriptionItemId,
+        _: &str,
+    ) -> Result<crate::domain::model::ItemRemoval, CustomerError> {
+        unimplemented!("not exercised by team service tests")
+    }
+
+    async fn refund_computer_purchase(
+        &self,
+        _: &stripe::SubscriptionId,
+        _: computer_id::ComputerId,
+        _: &str,
+    ) -> Result<Option<crate::domain::model::ComputerPurchaseCredit>, CustomerError> {
+        unimplemented!("not exercised by team service tests")
+    }
+
+    async fn subscription_items(
+        &self,
+        _: &stripe::SubscriptionId,
+    ) -> Result<Vec<crate::domain::model::SubscriptionItemView>, CustomerError> {
+        unimplemented!("not exercised by team service tests")
+    }
+
+    async fn settle_item_change(
+        &self,
+        _: &str,
+        _: Option<&stripe::SubscriptionId>,
+    ) -> Result<crate::domain::model::ItemChangeSettlement, CustomerError> {
+        unimplemented!("not exercised by team service tests")
+    }
+
+    async fn item_change_status(
+        &self,
+        _: &str,
+    ) -> Result<Option<crate::domain::model::ItemChangeStatus>, CustomerError> {
+        unimplemented!("not exercised by team service tests")
+    }
+
+    async fn subscription_terms(
+        &self,
+        _: &stripe::SubscriptionId,
+    ) -> Result<crate::domain::model::SubscriptionTerms, CustomerError> {
+        Ok(crate::domain::model::SubscriptionTerms {
+            current_period_end: chrono::Utc::now() + chrono::Duration::days(10),
+            interval: self.interval,
+            currency: "usd".to_string(),
+            trialing: false,
+        })
+    }
+
+    async fn payment_terms(
+        &self,
+        _: &stripe::SubscriptionId,
+    ) -> Result<crate::domain::model::PaymentTerms, CustomerError> {
+        unimplemented!("not exercised by team service tests")
+    }
+
+    async fn preview_prorations(
+        &self,
+        _: &stripe::SubscriptionId,
+        _: &[stripe::PriceId],
+    ) -> Result<Vec<crate::domain::model::ProratedCharge>, CustomerError> {
+        unimplemented!("not exercised by team service tests")
+    }
+
+    async fn price(
+        &self,
+        _: &stripe::PriceId,
+    ) -> Result<crate::domain::model::PriceInfo, CustomerError> {
+        unimplemented!("not exercised by team service tests")
     }
 
     fn cancel_subscription(
@@ -1442,7 +1693,7 @@ impl UserRolesAndPermissionsService for MockUserRolesAndPermissionsService {
 
     fn update_user_roles_and_permissions_for_subscription(
         &self,
-        _: Email<Lowercase<'_>>,
+        _: &MacroUserIdStr<'_>,
         _: roles_and_permissions::domain::model::SubscriptionStatus,
         _: roles_and_permissions::domain::model::ProductTier,
     ) -> impl Future<Output = Result<(), UserRolesAndPermissionsError>> + Send {
@@ -1642,10 +1893,13 @@ impl MacroEventBroker for RecordingEventBroker {
 
 type ContactPair = (MacroUserIdStr<'static>, MacroUserIdStr<'static>);
 type ContactBatches = Arc<Mutex<Vec<Vec<ContactPair>>>>;
+/// One `directory_changed` call: (users, changed).
+type DirectoryChange = (Vec<String>, Vec<String>);
 
 #[derive(Clone, Default)]
 struct RecordingContactsEnqueuer {
     batches: ContactBatches,
+    directory_changes: Arc<Mutex<Vec<DirectoryChange>>>,
     fail: bool,
 }
 
@@ -1666,6 +1920,23 @@ impl ContactsEnqueuer for RecordingContactsEnqueuer {
         connections: Vec<ContactPair>,
     ) -> Result<(), Self::Err> {
         self.batches.lock().unwrap().push(connections);
+        if self.fail {
+            Err("contacts enqueue failed")
+        } else {
+            Ok(())
+        }
+    }
+
+    async fn directory_changed(
+        &self,
+        users: Vec<MacroUserIdStr<'static>>,
+        changed: Vec<MacroUserIdStr<'static>>,
+    ) -> Result<(), Self::Err> {
+        let ids = |ids: Vec<MacroUserIdStr<'static>>| ids.iter().map(|id| id.to_string()).collect();
+        self.directory_changes
+            .lock()
+            .unwrap()
+            .push((ids(users), ids(changed)));
         if self.fail {
             Err("contacts enqueue failed")
         } else {
@@ -1741,6 +2012,7 @@ impl OpenSeatRelease for RecordingOpenSeatRelease {
 
 fn make_invite(email: &str, invite_id: uuid::Uuid, team_id: uuid::Uuid) -> TeamInvite<'static> {
     TeamInvite {
+        is_agent: false,
         team_id,
         team_invite_id: invite_id,
         email: Email::parse_from_str(email)
@@ -1798,6 +2070,7 @@ fn make_accepted_invite(
                 .into_owned(),
             created_at: chrono::Utc::now(),
             last_sent_at: chrono::Utc::now(),
+            is_agent: false,
         },
     }
 }
@@ -1933,12 +2206,18 @@ fn assert_no_enterprise_join_team_billing_calls(
     );
 }
 
+/// `roster_reads` counts `get_team_by_id`: billing never reads the team, but a
+/// completed removal reads the remaining roster once for the directory change.
 fn assert_no_enterprise_remove_user_billing_calls(
     team_repository: &MockTeamRepository,
     customer_repository: &MockCustomerRepository,
+    roster_reads: usize,
 ) {
     assert_no_enterprise_join_team_billing_calls(team_repository, customer_repository);
-    assert_eq!(*team_repository.get_team_by_id_calls.lock().unwrap(), 0);
+    assert_eq!(
+        *team_repository.get_team_by_id_calls.lock().unwrap(),
+        roster_reads
+    );
 }
 
 fn build_service(
@@ -2079,7 +2358,7 @@ async fn team_event_create_publishes_actual_domain_and_billing_flags() {
     let subscription_id: stripe::SubscriptionId = "sub_test".parse().unwrap();
 
     service
-        .create_team(&owner, "Enterprise Team", Some(&subscription_id))
+        .create_team(&owner, "Enterprise Team", Some(&subscription_id), true)
         .await
         .unwrap();
 
@@ -2090,7 +2369,8 @@ async fn team_event_create_publishes_actual_domain_and_billing_flags() {
     assert_eq!(metadata["team_id"], team_id.to_string());
     assert_eq!(metadata["enterprise"], true);
     assert_eq!(metadata["paid"], true);
-    assert_eq!(metadata["auto_join_domain"], "example.com");
+    // The owner's own work domain, stored with the team.
+    assert_eq!(metadata["auto_join_domain"], "corporate.test");
 }
 
 #[tokio::test]
@@ -2105,7 +2385,7 @@ async fn team_event_create_generic_domain_is_unpaid_without_auto_join() {
     let service = build_service_with_event_broker(team_repository, event_broker.clone());
 
     service
-        .create_team(&owner, "Personal Team", None)
+        .create_team(&owner, "Personal Team", None, true)
         .await
         .unwrap();
 
@@ -2128,7 +2408,7 @@ async fn team_event_create_failure_emits_nothing_and_broker_failure_is_swallowed
 
     assert!(
         service
-            .create_team(&owner, "Failed Team", None)
+            .create_team(&owner, "Failed Team", None, true)
             .await
             .is_err()
     );
@@ -2142,7 +2422,7 @@ async fn team_event_create_failure_emits_nothing_and_broker_failure_is_swallowed
     let service = build_service_with_event_broker(team_repository, RecordingEventBroker::failing());
     assert!(
         service
-            .create_team(&owner, "Successful Team", None)
+            .create_team(&owner, "Successful Team", None, true)
             .await
             .is_ok()
     );
@@ -2178,6 +2458,7 @@ async fn invite_team_event_is_published_only_for_new_lowercase_email() {
         .invite_users_to_team(
             test_team_receipt::<MemberTeamRole>(team_id, &inviter),
             non_empty::NonEmpty::new(emails.as_slice()).unwrap(),
+            false,
         )
         .await
         .unwrap();
@@ -2215,6 +2496,7 @@ async fn invite_team_event_repository_failure_emits_nothing_and_broker_failure_i
             .invite_users_to_team(
                 test_team_receipt::<MemberTeamRole>(team_id, &inviter),
                 non_empty::NonEmpty::new(emails.as_slice()).unwrap(),
+                false,
             )
             .await
             .is_err()
@@ -2232,6 +2514,7 @@ async fn invite_team_event_repository_failure_emits_nothing_and_broker_failure_i
             .invite_users_to_team(
                 test_team_receipt::<MemberTeamRole>(team_id, &inviter),
                 non_empty::NonEmpty::new(emails.as_slice()).unwrap(),
+                false,
             )
             .await
             .is_ok()
@@ -2322,7 +2605,12 @@ async fn team_payment_revoke_removes_exact_premium_roles_from_members() {
         make_team_member(team_id, "macro|member-one@example.com", TeamRole::Member),
         make_team_member(team_id, "macro|member-two@example.com", TeamRole::Admin),
     ];
-    let expected_roles = vec![RoleId::TeamSubscriber, RoleId::SubOpus, RoleId::SubMax];
+    let expected_roles = vec![
+        RoleId::TeamSubscriber,
+        RoleId::SubOpus,
+        RoleId::SubBusiness,
+        RoleId::SubMax,
+    ];
     let mark_sent_calls: Arc<Mutex<Vec<Vec<uuid::Uuid>>>> = Arc::new(Mutex::new(Vec::new()));
     let team_repo = MockTeamRepository::new(Vec::new(), "Test Team", mark_sent_calls)
         .with_team_members(members);
@@ -2351,7 +2639,123 @@ async fn team_payment_revoke_removes_exact_premium_roles_from_members() {
                 expected_roles.clone(),
             ),
             ("macro|member-two@example.com".to_string(), expected_roles),
+            (
+                "macro|owner@example.com".to_string(),
+                vec![RoleId::ProfessionalSubscriber],
+            ),
         ]
+    );
+}
+
+/// A team that took over its owner's personal subscription, as team creation does.
+fn team_on_owner_subscription(team_id: uuid::Uuid) -> MockTeamRepository {
+    let mut team = MockTeamRepository::new(Vec::new(), "Lapsed Team", Default::default())
+        .with_team_members(vec![
+            make_team_member(team_id, "macro|owner@example.com", TeamRole::Owner),
+            make_team_member(team_id, "macro|member@example.com", TeamRole::Member),
+        ]);
+    team.team_subscription_id = Some("sub_team".parse().unwrap());
+    team.stripe_customer_id = Some("cus_owner".parse().unwrap());
+    team
+}
+
+#[tokio::test]
+async fn team_payment_revoke_removes_owner_personal_pro_role_without_live_subscription() {
+    let team_id = uuid::Uuid::from_u128(5002);
+    let no_customer = MockTeamRepository {
+        stripe_customer_id: None,
+        ..team_on_owner_subscription(team_id)
+    };
+    let cases = [
+        // The team's subscription has lapsed and nothing else is live.
+        (
+            team_on_owner_subscription(team_id),
+            MockCustomerRepository {
+                no_active_subscription: true,
+                ..Default::default()
+            },
+        ),
+        (no_customer, MockCustomerRepository::default()),
+    ];
+    for (team, customer) in cases {
+        let roles = MockUserRolesAndPermissionsService::default();
+        let removals = roles.remove_calls.clone();
+        let service = build_member_plan_service(team, customer, roles);
+
+        service
+            .revoke_permissions_for_team_members(&team_id)
+            .await
+            .unwrap();
+
+        let member_roles = team_member_roles_to_remove();
+        assert_eq!(
+            *removals.lock().unwrap(),
+            vec![
+                ("macro|owner@example.com".to_string(), member_roles.clone()),
+                ("macro|member@example.com".to_string(), member_roles),
+                (
+                    "macro|owner@example.com".to_string(),
+                    vec![RoleId::ProfessionalSubscriber],
+                ),
+            ]
+        );
+    }
+}
+
+#[tokio::test]
+async fn team_payment_revoke_keeps_owner_personal_pro_role_while_a_subscription_is_live() {
+    let team_id = uuid::Uuid::from_u128(5003);
+    // Another subscription pays for Pro, or the team's own is live again and
+    // this lapse event arrived late.
+    for live in ["sub_personal", "sub_team"] {
+        let customer = MockCustomerRepository {
+            subscription_id: live.parse().unwrap(),
+            ..Default::default()
+        };
+        let roles = MockUserRolesAndPermissionsService::default();
+        let removals = roles.remove_calls.clone();
+        let service =
+            build_member_plan_service(team_on_owner_subscription(team_id), customer, roles);
+
+        service
+            .revoke_permissions_for_team_members(&team_id)
+            .await
+            .unwrap();
+
+        let removals = removals.lock().unwrap();
+        assert_eq!(removals.len(), 2);
+        assert!(
+            removals
+                .iter()
+                .all(|(_, roles)| !roles.contains(&RoleId::ProfessionalSubscriber))
+        );
+    }
+}
+
+#[tokio::test]
+async fn team_payment_revoke_fails_for_retry_when_owner_subscription_lookup_fails() {
+    let team_id = uuid::Uuid::from_u128(5004);
+    let customer = MockCustomerRepository {
+        fail_subscription_lookup: true,
+        ..Default::default()
+    };
+    let roles = MockUserRolesAndPermissionsService::default();
+    let removals = roles.remove_calls.clone();
+    let service = build_member_plan_service(team_on_owner_subscription(team_id), customer, roles);
+
+    let result = service.revoke_permissions_for_team_members(&team_id).await;
+
+    assert!(matches!(
+        result,
+        Err(RevokePermissionsForTeamMembersError::TeamError(_))
+    ));
+    // Member roles are already gone; the webhook retry removes them again harmlessly.
+    let removals = removals.lock().unwrap();
+    assert_eq!(removals.len(), 2);
+    assert!(
+        removals
+            .iter()
+            .all(|(_, roles)| !roles.contains(&RoleId::ProfessionalSubscriber))
     );
 }
 
@@ -2494,6 +2898,101 @@ async fn failed_initial_usage_reset_keeps_free_roles_for_webhook_retry() {
 }
 
 #[tokio::test]
+async fn set_team_member_plan_defers_max_to_business_with_its_source_plan() {
+    let team_id = uuid::Uuid::from_u128(5101);
+    let admin_id = MacroUserIdStr::parse_from_str("macro|admin@example.com").unwrap();
+    let member_id = "macro|member@example.com";
+    let mark_sent_calls: Arc<Mutex<Vec<Vec<uuid::Uuid>>>> = Arc::new(Mutex::new(Vec::new()));
+    let member = TeamMember {
+        plan: SeatPlan::Max,
+        ..make_team_member(team_id, member_id, TeamRole::Member)
+    };
+    let mut team_repo = MockTeamRepository::new(Vec::new(), "Test Team", mark_sent_calls)
+        .with_team_members(vec![member]);
+    team_repo.team_subscription_id = Some("sub_team".parse().unwrap());
+    let plan_calls = team_repo.patch_team_member_plan_calls.clone();
+    let customer_repo = MockCustomerRepository::default();
+    let move_calls = customer_repo.move_seat_calls.clone();
+    let scheduled = customer_repo.schedule_calls.clone();
+    let service = build_member_plan_service(
+        team_repo,
+        customer_repo,
+        MockUserRolesAndPermissionsService::default(),
+    );
+
+    let member = service
+        .set_team_member_plan(
+            test_team_receipt::<AdminTeamRole>(team_id, &admin_id),
+            &MacroUserIdStr::parse_from_str(member_id).unwrap(),
+            SeatPlan::Business,
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(member.plan, SeatPlan::Max);
+    assert!(move_calls.lock().unwrap().is_empty());
+    assert!(plan_calls.lock().unwrap().is_empty());
+    assert_eq!(
+        *scheduled.lock().unwrap(),
+        vec![(
+            "sub_team".to_string(),
+            member_id.to_string(),
+            Some(SeatDowngrade {
+                from: SeatPlan::Max,
+                to: SeatPlan::Business,
+            })
+        )]
+    );
+}
+
+#[tokio::test]
+async fn set_team_member_plan_moves_premium_to_business_now() {
+    let team_id = uuid::Uuid::from_u128(5102);
+    let admin_id = MacroUserIdStr::parse_from_str("macro|admin@example.com").unwrap();
+    let member_id = "macro|member@example.com";
+    let mark_sent_calls: Arc<Mutex<Vec<Vec<uuid::Uuid>>>> = Arc::new(Mutex::new(Vec::new()));
+    let mut team_repo = MockTeamRepository::new(Vec::new(), "Test Team", mark_sent_calls)
+        .with_team_members(vec![make_team_member(team_id, member_id, TeamRole::Member)]);
+    team_repo.team_subscription_id = Some("sub_team".parse().unwrap());
+    let plan_calls = team_repo.patch_team_member_plan_calls.clone();
+    let customer_repo = MockCustomerRepository::default();
+    let move_calls = customer_repo.move_seat_calls.clone();
+    let roles_service = MockUserRolesAndPermissionsService::default();
+    let upsert_calls = roles_service.upsert_calls.clone();
+    let service = build_member_plan_service(team_repo, customer_repo, roles_service);
+
+    let member = service
+        .set_team_member_plan(
+            test_team_receipt::<AdminTeamRole>(team_id, &admin_id),
+            &MacroUserIdStr::parse_from_str(member_id).unwrap(),
+            SeatPlan::Business,
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(member.plan, SeatPlan::Business);
+    assert_eq!(
+        *move_calls.lock().unwrap(),
+        vec![(
+            "sub_team".to_string(),
+            SeatPlan::Premium,
+            SeatPlan::Business
+        )]
+    );
+    assert_eq!(
+        *plan_calls.lock().unwrap(),
+        vec![(team_id, member_id.to_string(), SeatPlan::Business)]
+    );
+    assert_eq!(
+        *upsert_calls.lock().unwrap(),
+        vec![(
+            member_id.to_string(),
+            vec![RoleId::TeamSubscriber, RoleId::SubBusiness]
+        )]
+    );
+}
+
+#[tokio::test]
 async fn set_team_member_plan_defers_max_downgrade_and_keep_max_cancels_it() {
     let team_id = uuid::Uuid::from_u128(5100);
     let admin_id = MacroUserIdStr::parse_from_str("macro|admin@example.com").unwrap();
@@ -2534,7 +3033,10 @@ async fn set_team_member_plan_defers_max_downgrade_and_keep_max_cancels_it() {
         vec![(
             "sub_team".to_string(),
             member_id.to_string(),
-            Some(SeatPlan::Premium)
+            Some(SeatDowngrade {
+                from: SeatPlan::Max,
+                to: SeatPlan::Premium,
+            })
         )]
     );
     service
@@ -2641,7 +3143,12 @@ async fn set_team_member_plan_upgrades_premium_seat_to_max_and_swaps_tier_role()
         *remove_calls.lock().unwrap(),
         vec![(
             member_id.to_string(),
-            vec![RoleId::SubHaiku, RoleId::SubSonnet, RoleId::SubOpus]
+            vec![
+                RoleId::SubHaiku,
+                RoleId::SubSonnet,
+                RoleId::SubOpus,
+                RoleId::SubBusiness
+            ]
         )]
     );
 }
@@ -2769,7 +3276,11 @@ fn seat_plan_maps_to_tier_roles() {
         SeatPlan::Premium
     );
     assert_eq!(
-        SeatPlan::from_roles(&HashSet::from([RoleId::SubOpus, RoleId::SubMax])),
+        SeatPlan::from_roles(&HashSet::from([
+            RoleId::SubOpus,
+            RoleId::SubBusiness,
+            RoleId::SubMax
+        ])),
         SeatPlan::Max
     );
     assert_eq!(SeatPlan::from_roles(&HashSet::new()), SeatPlan::Premium);
@@ -2827,7 +3338,10 @@ async fn create_team_sets_slug_from_name_or_uses_default() {
             NoOpTeamCrmSettingsRepository,
         );
 
-        service.create_team(&owner, team_name, None).await.unwrap();
+        service
+            .create_team(&owner, team_name, None, true)
+            .await
+            .unwrap();
 
         assert_eq!(
             *create_team_calls.lock().unwrap(),
@@ -2868,7 +3382,7 @@ async fn create_team_creates_default_team_channel() {
     );
 
     service
-        .create_team(&owner, "Requested Team Name", None)
+        .create_team(&owner, "Requested Team Name", None, true)
         .await
         .unwrap();
 
@@ -2926,7 +3440,7 @@ async fn create_team_fails_when_default_team_channel_creation_fails() {
     .with_event_broker(event_broker.clone());
 
     let result = service
-        .create_team(&owner, "Failed Channel Team", None)
+        .create_team(&owner, "Failed Channel Team", None, true)
         .await;
 
     assert!(matches!(result, Err(CreateTeamError::StorageLayerError(_))));
@@ -2961,7 +3475,12 @@ async fn test_create_team_moves_github_installation_to_created_team() {
     );
 
     let created_team = service
-        .create_team(&user_id, "New Team", Some(&"sub_test".parse().unwrap()))
+        .create_team(
+            &user_id,
+            "New Team",
+            Some(&"sub_test".parse().unwrap()),
+            true,
+        )
         .await
         .unwrap();
 
@@ -3000,7 +3519,12 @@ async fn test_create_team_propagates_github_installation_move_failure() {
     );
 
     let err = service
-        .create_team(&user_id, "New Team", Some(&"sub_test".parse().unwrap()))
+        .create_team(
+            &user_id,
+            "New Team",
+            Some(&"sub_test".parse().unwrap()),
+            true,
+        )
         .await
         .err()
         .unwrap();
@@ -3042,6 +3566,7 @@ async fn team_analytics_create_team_emits_created_event_with_team_id() {
             &user_id,
             "Analytics Team",
             Some(&"sub_test".parse().unwrap()),
+            true,
         )
         .await
         .unwrap();
@@ -3092,6 +3617,7 @@ async fn team_analytics_failure_is_swallowed_by_create_team() {
             &user_id,
             "Analytics Team",
             Some(&"sub_test".parse().unwrap()),
+            true,
         )
         .await;
 
@@ -3129,6 +3655,7 @@ async fn team_analytics_create_team_does_not_emit_when_side_effect_fails() {
             &user_id,
             "Analytics Team",
             Some(&"sub_test".parse().unwrap()),
+            true,
         )
         .await
         .err()
@@ -3181,6 +3708,30 @@ async fn test_is_user_premium_without_active_subscription() {
     let service = build_service_for_premium_check(Some("cus_test".parse().unwrap()), true);
 
     assert!(service.is_user_premium(&user_id).await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn test_is_user_premium_surfaces_a_stripe_failure() {
+    let user_id = MacroUserIdStr::parse_from_str("macro|premium@example.com").unwrap();
+    let mut team_repo =
+        MockTeamRepository::new(Vec::new(), "Test Team", Arc::new(Mutex::new(Vec::new())));
+    team_repo.stripe_customer_id = Some("cus_test".parse().unwrap());
+    let service = TeamServiceImpl::new(
+        team_repo,
+        MockCustomerRepository {
+            fail_subscription_lookup: true,
+            ..Default::default()
+        },
+        RecordingChannelService::default(),
+        MockUserRolesAndPermissionsService::default(),
+        Arc::new(MockNotificationIngress::new(HashSet::new())),
+        NoOpCrmEnqueuer,
+        NoOpTeamCrmSettingsRepository,
+    );
+
+    let err = service.is_user_premium(&user_id).await.err().unwrap();
+
+    assert!(matches!(err, TeamError::StorageLayerError(_)));
 }
 
 #[tokio::test]
@@ -3237,7 +3788,7 @@ async fn invite_users_to_team_enterprise_bypasses_billing_and_preserves_side_eff
     let receipt = test_team_receipt::<MemberTeamRole>(team_id, &invited_by);
 
     let result = service
-        .invite_users_to_team(receipt, invites)
+        .invite_users_to_team(receipt, invites, false)
         .await
         .unwrap();
 
@@ -3275,6 +3826,84 @@ async fn invite_users_to_team_enterprise_bypasses_billing_and_preserves_side_eff
             assert_eq!(team_name.as_deref(), Some("Enterprise Team"));
         }
         event => panic!("unexpected event: {event:?}"),
+    }
+}
+
+/// The inviter name each sent invite email carried, in send order.
+fn inviter_names_sent(notification_ingress: &MockNotificationIngress) -> Vec<serde_json::Value> {
+    notification_ingress
+        .recorded_requests
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|request| request["req"]["notification"]["content"]["inviterName"].clone())
+        .collect()
+}
+
+/// Invites one member and returns the inviter names the invite emails carried.
+async fn inviter_names_for_invite(team_repo: MockTeamRepository) -> Vec<serde_json::Value> {
+    let team_id = uuid::Uuid::from_u128(7200);
+    let owner_id = MacroUserIdStr::parse_from_str("macro|owner@example.com").unwrap();
+    let notification_ingress = Arc::new(MockNotificationIngress::new(HashSet::new()));
+    let service = TeamServiceImpl::new(
+        team_repo,
+        MockCustomerRepository::default(),
+        RecordingChannelService::default(),
+        MockUserRolesAndPermissionsService::default(),
+        notification_ingress.clone(),
+        NoOpCrmEnqueuer,
+        NoOpTeamCrmSettingsRepository,
+    );
+
+    let invites = vec![
+        Email::parse_from_str("member@example.com")
+            .unwrap()
+            .lowercase(),
+    ];
+    let invites = non_empty::NonEmpty::new(invites.as_slice()).unwrap();
+    service
+        .invite_users_to_team(
+            test_team_receipt::<MemberTeamRole>(team_id, &owner_id),
+            invites,
+            false,
+        )
+        .await
+        .unwrap();
+
+    inviter_names_sent(&notification_ingress)
+}
+
+fn invite_name_team_repo() -> MockTeamRepository {
+    let team_id = uuid::Uuid::from_u128(7200);
+    MockTeamRepository::new(
+        vec![make_invite(
+            "member@example.com",
+            uuid::Uuid::from_u128(7201),
+            team_id,
+        )],
+        "Acme",
+        Arc::new(Mutex::new(Vec::new())),
+    )
+}
+
+#[tokio::test]
+async fn invite_email_names_the_inviter() {
+    let names = inviter_names_for_invite(invite_name_team_repo()).await;
+    assert_eq!(names, ["Olivia Owner"]);
+}
+
+/// The email falls back to the inviter's address, so neither a missing name
+/// nor a failed lookup stops the invite.
+#[tokio::test]
+async fn invite_email_is_sent_without_the_inviters_name() {
+    let mut unnamed = invite_name_team_repo();
+    unnamed.user_display_name = None;
+    let mut failed = invite_name_team_repo();
+    failed.fail_user_display_name = true;
+
+    for team_repo in [unnamed, failed] {
+        let names = inviter_names_for_invite(team_repo).await;
+        assert_eq!(names, [serde_json::Value::Null]);
     }
 }
 
@@ -3337,6 +3966,7 @@ async fn invitee_plans_for_team(
         .invite_users_to_team(
             test_team_receipt::<MemberTeamRole>(team_id, &owner_id),
             invites,
+            false,
         )
         .await
         .unwrap();
@@ -3409,7 +4039,7 @@ async fn invite_users_to_team_blocked_for_member_when_non_admin_invites_disabled
     let receipt = test_team_receipt::<MemberTeamRole>(team_id, &invited_by);
 
     let error = service
-        .invite_users_to_team(receipt, invites)
+        .invite_users_to_team(receipt, invites, false)
         .await
         .unwrap_err();
 
@@ -3440,6 +4070,7 @@ async fn invite_users_to_team_caps_new_invites_per_day() {
         invited_by: "macro|owner@example.com".to_string(),
         created_at,
         last_sent_at: created_at,
+        is_agent: false,
     };
     let now = chrono::Utc::now();
     // A day-old invite no longer counts toward today's limit.
@@ -3468,6 +4099,7 @@ async fn invite_users_to_team_caps_new_invites_per_day() {
         .invite_users_to_team(
             test_team_receipt::<MemberTeamRole>(team_id, &invited_by),
             non_empty::NonEmpty::new(invite_emails.as_slice()).unwrap(),
+            false,
         )
         .await
         .unwrap_err();
@@ -3513,7 +4145,7 @@ async fn invite_users_to_team_allowed_for_admin_when_non_admin_invites_disabled(
     let receipt = test_team_receipt::<MemberTeamRole>(team_id, &invited_by);
 
     let result = service
-        .invite_users_to_team(receipt, invites)
+        .invite_users_to_team(receipt, invites, false)
         .await
         .unwrap();
 
@@ -3594,7 +4226,7 @@ async fn invite_users_to_team_enterprise_allows_invites_past_former_plan_limit()
     let receipt = test_team_receipt::<MemberTeamRole>(team_id, &invited_by);
 
     let result = service
-        .invite_users_to_team(receipt, invites)
+        .invite_users_to_team(receipt, invites, false)
         .await
         .unwrap();
 
@@ -3643,7 +4275,7 @@ async fn invite_users_to_team_enterprise_status_lookup_failure_precedes_persiste
     let receipt = test_team_receipt::<MemberTeamRole>(team_id, &invited_by);
 
     let error = service
-        .invite_users_to_team(receipt, invites)
+        .invite_users_to_team(receipt, invites, false)
         .await
         .unwrap_err();
 
@@ -3694,7 +4326,7 @@ async fn test_invite_marks_sent_only_for_successful_notifications() {
 
     let receipt = test_team_receipt::<MemberTeamRole>(team_id, &invited_by);
     let result = service
-        .invite_users_to_team(receipt, invites)
+        .invite_users_to_team(receipt, invites, false)
         .await
         .unwrap();
 
@@ -3736,7 +4368,7 @@ async fn test_invite_does_not_call_mark_sent_when_all_notifications_fail() {
 
     let receipt = test_team_receipt::<MemberTeamRole>(team_id, &invited_by);
     service
-        .invite_users_to_team(receipt, invites)
+        .invite_users_to_team(receipt, invites, false)
         .await
         .unwrap();
 
@@ -3777,7 +4409,7 @@ async fn test_invite_marks_all_sent_when_all_notifications_succeed() {
 
     let receipt = test_team_receipt::<MemberTeamRole>(team_id, &invited_by);
     service
-        .invite_users_to_team(receipt, invites)
+        .invite_users_to_team(receipt, invites, false)
         .await
         .unwrap();
 
@@ -3822,7 +4454,7 @@ async fn team_analytics_invite_users_emits_invited_events_with_team_id() {
     let receipt = test_team_receipt::<MemberTeamRole>(team_id, &invited_by);
 
     service
-        .invite_users_to_team(receipt, invites)
+        .invite_users_to_team(receipt, invites, false)
         .await
         .unwrap();
 
@@ -3876,7 +4508,7 @@ async fn team_analytics_invite_users_does_not_emit_when_invite_creation_fails() 
     let receipt = test_team_receipt::<MemberTeamRole>(team_id, &invited_by);
 
     let err = service
-        .invite_users_to_team(receipt, invites)
+        .invite_users_to_team(receipt, invites, false)
         .await
         .err()
         .unwrap();
@@ -4086,55 +4718,40 @@ fn build_crm_enable_service(
     (service, populated)
 }
 
-/// Enabling with backfill enqueues a populate per team member.
+/// A legacy team toggle can no longer authorize other members' mailboxes.
 #[tokio::test]
-async fn test_enable_crm_with_backfill_enqueues_members() {
+async fn legacy_enable_never_enqueues_mailbox_backfill() {
     let team_id = uuid::Uuid::from_u128(7);
     let owner_id = MacroUserIdStr::parse_from_str("macro|owner@example.com").unwrap();
     let (service, populated) = build_crm_enable_service(
         team_id,
         &["macro|owner@example.com", "macro|member@example.com"],
     );
-
-    let receipt = test_team_receipt::<AdminTeamRole>(team_id, &owner_id);
-    let response = service
-        .set_team_crm_enabled(receipt, true, true)
-        .await
-        .unwrap();
-
-    assert!(response.enabled);
-    assert!(response.changed);
-    assert_eq!(response.backfill_enqueued, 2);
-    assert_eq!(response.backfill_failed, 0);
-    assert_eq!(
-        *populated.lock().unwrap(),
-        vec![
-            "macro|owner@example.com".to_string(),
-            "macro|member@example.com".to_string()
-        ]
-    );
+    for backfill in [true, false] {
+        let receipt = test_team_receipt::<AdminTeamRole>(team_id, &owner_id);
+        let response = service
+            .set_team_crm_enabled(receipt, true, backfill)
+            .await
+            .unwrap();
+        assert!(response.enabled);
+        assert!(!response.changed);
+        assert_eq!(response.backfill_enqueued, 0);
+        assert_eq!(response.backfill_failed, 0);
+    }
+    assert!(populated.lock().unwrap().is_empty());
 }
 
-/// Enabling without backfill flips the flag but enqueues nothing.
+/// Old clients cannot invoke the destructive team-wide disable/purge flow.
 #[tokio::test]
-async fn test_enable_crm_without_backfill_skips_enqueue() {
+async fn legacy_disable_is_rejected_without_purging_crm() {
     let team_id = uuid::Uuid::from_u128(7);
     let owner_id = MacroUserIdStr::parse_from_str("macro|owner@example.com").unwrap();
-    let (service, populated) = build_crm_enable_service(
-        team_id,
-        &["macro|owner@example.com", "macro|member@example.com"],
-    );
-
+    let (service, populated) = build_crm_enable_service(team_id, &["macro|owner@example.com"]);
     let receipt = test_team_receipt::<AdminTeamRole>(team_id, &owner_id);
-    let response = service
-        .set_team_crm_enabled(receipt, true, false)
-        .await
-        .unwrap();
-
-    assert!(response.enabled);
-    assert!(response.changed);
-    assert_eq!(response.backfill_enqueued, 0);
-    assert_eq!(response.backfill_failed, 0);
+    assert!(matches!(
+        service.set_team_crm_enabled(receipt, false, false).await,
+        Err(TeamError::BadRequest(_))
+    ));
     assert!(populated.lock().unwrap().is_empty());
 }
 
@@ -4199,6 +4816,7 @@ async fn test_patch_team_rejects_owner_role_assignment() {
     let (service, role_calls, name_calls) = build_service_with_team(team);
 
     let req = PatchTeamRequest {
+        member_crm_access: None,
         name: Some("New Name".to_string()),
         slug: Some("new-team".to_string()),
         user_role_updates: Some(vec![PatchTeamUserRole {
@@ -4240,6 +4858,7 @@ async fn test_patch_team_rejects_owner_downgrade() {
     let (service, role_calls, name_calls) = build_service_with_team(team);
 
     let req = PatchTeamRequest {
+        member_crm_access: None,
         name: None,
         slug: None,
         user_role_updates: Some(vec![PatchTeamUserRole {
@@ -4282,6 +4901,7 @@ async fn test_patch_team_applies_role_updates_and_name() {
     let (service, role_calls, name_calls) = build_service_with_team(team);
 
     let req = PatchTeamRequest {
+        member_crm_access: None,
         name: Some("New Name".to_string()),
         slug: Some("new-team slug".to_string()),
         user_role_updates: Some(vec![
@@ -4343,6 +4963,7 @@ async fn test_patch_team_empty_role_updates() {
     let (service, role_calls, name_calls) = build_service_with_team(team);
 
     let req = PatchTeamRequest {
+        member_crm_access: None,
         name: Some("New Name".to_string()),
         slug: None,
         user_role_updates: Some(Vec::new()),
@@ -4369,6 +4990,7 @@ async fn test_patch_team_metadata_publishes_updated_with_omitted_fields() {
         broker.clone(),
     );
     let request = PatchTeamRequest {
+        member_crm_access: None,
         name: Some("Renamed".to_string()),
         slug: None,
         user_role_updates: None,
@@ -4411,6 +5033,7 @@ async fn test_patch_team_role_only_publishes_previous_role_without_updated_event
     let broker = RecordingEventBroker::default();
     let service = build_service_with_repo_and_broker(repo, broker.clone());
     let request = PatchTeamRequest {
+        member_crm_access: None,
         name: None,
         slug: None,
         user_role_updates: Some(vec![PatchTeamUserRole {
@@ -4461,6 +5084,7 @@ async fn test_patch_team_partial_role_failure_keeps_ordered_success_events() {
     let broker = RecordingEventBroker::default();
     let service = build_service_with_repo_and_broker(repo, broker.clone());
     let request = PatchTeamRequest {
+        member_crm_access: None,
         name: None,
         slug: None,
         user_role_updates: Some(vec![
@@ -4501,6 +5125,7 @@ async fn test_patch_team_repository_failure_does_not_publish_updated() {
     let broker = RecordingEventBroker::default();
     let service = build_service_with_repo_and_broker(repo, broker.clone());
     let request = PatchTeamRequest {
+        member_crm_access: None,
         name: Some("Renamed".to_string()),
         slug: None,
         user_role_updates: None,
@@ -4799,7 +5424,7 @@ async fn test_invite_users_to_team_backfills_legacy_team_subscription() {
     let receipt = test_team_receipt::<MemberTeamRole>(team_id, &owner_id);
 
     service
-        .invite_users_to_team(receipt, invites)
+        .invite_users_to_team(receipt, invites, false)
         .await
         .unwrap();
 
@@ -4816,6 +5441,71 @@ async fn test_invite_users_to_team_backfills_legacy_team_subscription() {
         vec![(team_id, subscription_id.to_string())]
     );
     assert_eq!(*payment_update_calls.lock().unwrap(), vec![(team_id, true)]);
+}
+
+#[tokio::test]
+async fn invite_users_to_team_fails_when_the_owners_subscription_lookup_fails() {
+    let team_id = uuid::Uuid::from_u128(43);
+    let invite_id = uuid::Uuid::from_u128(430);
+    let owner_id = MacroUserIdStr::parse_from_str("macro|owner@example.com").unwrap();
+
+    let mark_sent_calls: Arc<Mutex<Vec<Vec<uuid::Uuid>>>> = Arc::new(Mutex::new(Vec::new()));
+    let mut team_repo = MockTeamRepository::new(
+        vec![make_invite("alice@example.com", invite_id, team_id)],
+        "Legacy Team",
+        mark_sent_calls,
+    )
+    .with_team(Team::new(
+        team_id,
+        "Legacy Team".to_string(),
+        "legacy-team".to_string(),
+        owner_id.clone().into_owned(),
+        false,
+        false,
+    ));
+    team_repo.team_payment_status = false;
+    team_repo.team_subscription_id = None;
+    team_repo.stripe_customer_id = Some("cus_backfill_invite".parse().unwrap());
+    let invitation_persistence_calls = team_repo.invite_users_to_team_calls.clone();
+    let payment_update_calls = team_repo.payment_update_calls.clone();
+
+    let customer_repo = MockCustomerRepository {
+        fail_subscription_lookup: true,
+        ..Default::default()
+    };
+    let convert_calls = customer_repo.convert_calls.clone();
+
+    let service = TeamServiceImpl::new(
+        team_repo,
+        customer_repo,
+        RecordingChannelService::default(),
+        MockUserRolesAndPermissionsService::default(),
+        Arc::new(MockNotificationIngress::new(HashSet::new())),
+        NoOpCrmEnqueuer,
+        NoOpTeamCrmSettingsRepository,
+    );
+
+    let invites = vec![
+        Email::parse_from_str("alice@example.com")
+            .unwrap()
+            .lowercase(),
+    ];
+    let invites = non_empty::NonEmpty::new(invites.as_slice()).unwrap();
+    let receipt = test_team_receipt::<MemberTeamRole>(team_id, &owner_id);
+
+    let err = service
+        .invite_users_to_team(receipt, invites, false)
+        .await
+        .err()
+        .unwrap();
+
+    assert!(matches!(
+        err,
+        InviteUsersToTeamError::CustomerError(CustomerError::StorageLayerError(_))
+    ));
+    assert_eq!(*invitation_persistence_calls.lock().unwrap(), 0);
+    assert!(convert_calls.lock().unwrap().is_empty());
+    assert!(payment_update_calls.lock().unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -5228,6 +5918,106 @@ async fn test_join_team_owner_without_subscription_joins_as_free_team() {
 }
 
 #[tokio::test]
+async fn test_join_team_owner_without_stripe_customer_joins_as_free_team() {
+    let team_id = uuid::Uuid::from_u128(49);
+    let invite_id = uuid::Uuid::from_u128(490);
+    let owner_id = MacroUserIdStr::parse_from_str("macro|owner@example.com").unwrap();
+    let user_id = MacroUserIdStr::parse_from_str("macro|member@example.com").unwrap();
+
+    let mark_sent_calls: Arc<Mutex<Vec<Vec<uuid::Uuid>>>> = Arc::new(Mutex::new(Vec::new()));
+    let mut team_repo = MockTeamRepository::new(Vec::new(), "Legacy Team", mark_sent_calls)
+        .with_team(Team::new(
+            team_id,
+            "Legacy Team".to_string(),
+            "legacy-team".to_string(),
+            owner_id.into_owned(),
+            false,
+            false,
+        ));
+    team_repo.team_payment_status = false;
+    team_repo.team_subscription_id = None;
+    team_repo.stripe_customer_id = None;
+    team_repo.accepted_invite = Some(make_accepted_invite(team_id, invite_id, &user_id));
+    let rollback_accept_calls = team_repo.rollback_accept_calls.clone();
+    let payment_update_calls = team_repo.payment_update_calls.clone();
+
+    let customer_repo = MockCustomerRepository::default();
+    let subscription_lookup_calls = customer_repo.subscription_lookup_calls.clone();
+    let increment_calls = customer_repo.increment_calls.clone();
+    let roles_service = MockUserRolesAndPermissionsService::default();
+
+    let service = TeamServiceImpl::new(
+        team_repo,
+        customer_repo,
+        RecordingChannelService::default(),
+        roles_service.clone(),
+        Arc::new(MockNotificationIngress::new(HashSet::new())),
+        NoOpCrmEnqueuer,
+        NoOpTeamCrmSettingsRepository,
+    );
+
+    let member = service.join_team(&invite_id, &user_id).await.unwrap();
+
+    assert_eq!(member.team_id, team_id);
+    assert_eq!(*rollback_accept_calls.lock().unwrap(), 0);
+    assert_eq!(*subscription_lookup_calls.lock().unwrap(), 0);
+    assert!(payment_update_calls.lock().unwrap().is_empty());
+    assert!(increment_calls.lock().unwrap().is_empty());
+    assert!(roles_service.upsert_calls.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn test_join_team_rolls_back_accept_when_the_subscription_lookup_fails() {
+    let team_id = uuid::Uuid::from_u128(50);
+    let invite_id = uuid::Uuid::from_u128(500);
+    let owner_id = MacroUserIdStr::parse_from_str("macro|owner@example.com").unwrap();
+    let user_id = MacroUserIdStr::parse_from_str("macro|member@example.com").unwrap();
+
+    let mark_sent_calls: Arc<Mutex<Vec<Vec<uuid::Uuid>>>> = Arc::new(Mutex::new(Vec::new()));
+    let mut team_repo = MockTeamRepository::new(Vec::new(), "Legacy Team", mark_sent_calls)
+        .with_team(Team::new(
+            team_id,
+            "Legacy Team".to_string(),
+            "legacy-team".to_string(),
+            owner_id.into_owned(),
+            false,
+            false,
+        ));
+    team_repo.team_payment_status = false;
+    team_repo.team_subscription_id = None;
+    team_repo.stripe_customer_id = Some("cus_backfill_join".parse().unwrap());
+    team_repo.accepted_invite = Some(make_accepted_invite(team_id, invite_id, &user_id));
+    let rollback_accept_calls = team_repo.rollback_accept_calls.clone();
+
+    let customer_repo = MockCustomerRepository {
+        fail_subscription_lookup: true,
+        ..Default::default()
+    };
+    let increment_calls = customer_repo.increment_calls.clone();
+    let roles_service = MockUserRolesAndPermissionsService::default();
+
+    let service = TeamServiceImpl::new(
+        team_repo,
+        customer_repo,
+        RecordingChannelService::default(),
+        roles_service.clone(),
+        Arc::new(MockNotificationIngress::new(HashSet::new())),
+        NoOpCrmEnqueuer,
+        NoOpTeamCrmSettingsRepository,
+    );
+
+    let err = service.join_team(&invite_id, &user_id).await.err().unwrap();
+
+    assert!(matches!(
+        err,
+        JoinTeamError::CustomerError(CustomerError::StorageLayerError(_))
+    ));
+    assert_eq!(*rollback_accept_calls.lock().unwrap(), 1);
+    assert!(increment_calls.lock().unwrap().is_empty());
+    assert!(roles_service.upsert_calls.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn test_join_team_increments_customer_seat_count() {
     let team_id = uuid::Uuid::from_u128(1);
     let invite_id = uuid::Uuid::from_u128(2);
@@ -5275,6 +6065,57 @@ async fn test_join_team_increments_customer_seat_count() {
         vec![(team_id, user_id.as_ref().to_string())]
     );
     assert_eq!(upsert_role_calls.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn joining_an_annual_team_bills_and_records_a_business_seat() {
+    let team_id = uuid::Uuid::from_u128(1);
+    let invite_id = uuid::Uuid::from_u128(2);
+    let user_id = MacroUserIdStr::parse_from_str("macro|member@example.com").unwrap();
+    let subscription_id: stripe::SubscriptionId = "sub_test".parse().unwrap();
+    let mark_sent_calls: Arc<Mutex<Vec<Vec<uuid::Uuid>>>> = Arc::new(Mutex::new(Vec::new()));
+
+    let mut team_repo = MockTeamRepository::new(Vec::new(), "Test Team", mark_sent_calls);
+    team_repo.accepted_invite = Some(make_accepted_invite(team_id, invite_id, &user_id));
+    team_repo.team_subscription_id = Some(subscription_id.clone());
+    let plan_calls = team_repo.patch_team_member_plan_calls.clone();
+
+    let customer_repo = MockCustomerRepository {
+        subscription_id: subscription_id.clone(),
+        interval: crate::domain::model::BillingCadence::Year,
+        ..Default::default()
+    };
+    let seat_changes = customer_repo.seat_plan_calls.clone();
+    let roles_service = MockUserRolesAndPermissionsService::default();
+    let upsert_role_calls = roles_service.upsert_calls.clone();
+
+    let service = TeamServiceImpl::new(
+        team_repo,
+        customer_repo,
+        RecordingChannelService::default(),
+        roles_service,
+        Arc::new(MockNotificationIngress::new(HashSet::new())),
+        NoOpCrmEnqueuer,
+        NoOpTeamCrmSettingsRepository,
+    );
+
+    service.join_team(&invite_id, &user_id).await.unwrap();
+
+    assert_eq!(
+        *plan_calls.lock().unwrap(),
+        vec![(team_id, user_id.as_ref().to_string(), SeatPlan::Business)]
+    );
+    assert_eq!(
+        *seat_changes.lock().unwrap(),
+        vec![(subscription_id.to_string(), SeatPlan::Business, 1)]
+    );
+    assert_eq!(
+        *upsert_role_calls.lock().unwrap(),
+        vec![(
+            user_id.as_ref().to_string(),
+            vec![RoleId::TeamSubscriber, RoleId::SubBusiness]
+        )]
+    );
 }
 
 #[tokio::test]
@@ -5358,6 +6199,33 @@ async fn team_event_invite_join_uses_accepted_invite_snapshot() {
         metadata["join_method"]["invited_by"],
         "macro|owner@example.com"
     );
+}
+
+#[tokio::test]
+async fn accepting_an_invite_rewards_the_inviter_once_per_invite() {
+    let team_id = uuid::Uuid::from_u128(335);
+    let invite_id = uuid::Uuid::from_u128(336);
+    let user_id = MacroUserIdStr::parse_from_str("macro|member@example.com").unwrap();
+    let team_repository = make_enterprise_join_team_repository(team_id, invite_id, &user_id);
+    let rewarder = Arc::new(RecordingInviteRewarder::default());
+    let service = TeamServiceImpl::new(
+        team_repository,
+        MockCustomerRepository::default(),
+        RecordingChannelService::default(),
+        MockUserRolesAndPermissionsService::default(),
+        Arc::new(MockNotificationIngress::new(HashSet::new())),
+        NoOpCrmEnqueuer,
+        NoOpTeamCrmSettingsRepository,
+    )
+    .with_invite_rewarder(rewarder.clone());
+
+    service.join_team(&invite_id, &user_id).await.unwrap();
+
+    let events = rewarder.events.lock().unwrap();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].inviter.as_ref(), "macro|owner@example.com");
+    assert_eq!(events[0].joined, user_id);
+    assert_eq!(events[0].event_key, format!("team-invite:{invite_id}"));
 }
 
 #[tokio::test]
@@ -5557,7 +6425,12 @@ async fn remove_user_from_team_releases_open_seat_before_returning() {
         *roles_service.remove_calls.lock().unwrap(),
         vec![(
             member_id.as_ref().to_string(),
-            vec![RoleId::TeamSubscriber, RoleId::SubOpus, RoleId::SubMax]
+            vec![
+                RoleId::TeamSubscriber,
+                RoleId::SubOpus,
+                RoleId::SubBusiness,
+                RoleId::SubMax
+            ]
         )]
     );
     assert!(roles_service.upsert_calls.lock().unwrap().is_empty());
@@ -5582,6 +6455,8 @@ async fn remove_user_from_team_restores_snapshotted_roles_when_release_fails() {
     });
     team_repo.team_subscription_id = Some(subscription_id.clone());
     let rollback_remove_calls = team_repo.rollback_remove_calls.clone();
+    team_repo.removed_member_crm_access = false;
+    let rolled_back_crm_access = team_repo.rolled_back_crm_access.clone();
 
     let customer_repo = MockCustomerRepository {
         subscription_id: subscription_id.clone(),
@@ -5633,7 +6508,12 @@ async fn remove_user_from_team_restores_snapshotted_roles_when_release_fails() {
         *roles_service.remove_calls.lock().unwrap(),
         vec![(
             member_id.as_ref().to_string(),
-            vec![RoleId::TeamSubscriber, RoleId::SubOpus, RoleId::SubMax]
+            vec![
+                RoleId::TeamSubscriber,
+                RoleId::SubOpus,
+                RoleId::SubBusiness,
+                RoleId::SubMax
+            ]
         )]
     );
     assert_eq!(
@@ -5659,6 +6539,7 @@ async fn remove_user_from_team_restores_snapshotted_roles_when_release_fails() {
         vec![(subscription_id.to_string(), 1)]
     );
     assert_eq!(*rollback_remove_calls.lock().unwrap(), 1);
+    assert_eq!(*rolled_back_crm_access.lock().unwrap(), vec![false]);
     assert!(event_broker.events().is_empty());
 }
 
@@ -5680,6 +6561,8 @@ async fn remove_user_from_team_does_not_release_seat_when_role_removal_fails() {
     });
     team_repo.team_subscription_id = Some(subscription_id.clone());
     let rollback_remove_calls = team_repo.rollback_remove_calls.clone();
+    team_repo.removed_member_crm_access = false;
+    let rolled_back_crm_access = team_repo.rolled_back_crm_access.clone();
 
     let customer_repo = MockCustomerRepository {
         subscription_id: subscription_id.clone(),
@@ -5729,7 +6612,12 @@ async fn remove_user_from_team_does_not_release_seat_when_role_removal_fails() {
         *roles_service.remove_calls.lock().unwrap(),
         vec![(
             member_id.as_ref().to_string(),
-            vec![RoleId::TeamSubscriber, RoleId::SubOpus, RoleId::SubMax]
+            vec![
+                RoleId::TeamSubscriber,
+                RoleId::SubOpus,
+                RoleId::SubBusiness,
+                RoleId::SubMax
+            ]
         )]
     );
     assert!(open_seat_release.releases().is_empty());
@@ -5743,6 +6631,7 @@ async fn remove_user_from_team_does_not_release_seat_when_role_removal_fails() {
         vec![(subscription_id.to_string(), 1)]
     );
     assert_eq!(*rollback_remove_calls.lock().unwrap(), 1);
+    assert_eq!(*rolled_back_crm_access.lock().unwrap(), vec![false]);
     assert!(event_broker.events().is_empty());
 }
 
@@ -6024,6 +6913,8 @@ async fn test_remove_user_from_team_rolls_back_remove_when_customer_decrement_fa
     });
     team_repo.team_subscription_id = Some(subscription_id.clone());
     let rollback_remove_calls = team_repo.rollback_remove_calls.clone();
+    team_repo.removed_member_crm_access = false;
+    let rolled_back_crm_access = team_repo.rolled_back_crm_access.clone();
 
     let customer_repo = MockCustomerRepository {
         subscription_id: subscription_id.clone(),
@@ -6061,6 +6952,7 @@ async fn test_remove_user_from_team_rolls_back_remove_when_customer_decrement_fa
         vec![(subscription_id.to_string(), 1)]
     );
     assert_eq!(*rollback_remove_calls.lock().unwrap(), 1);
+    assert_eq!(*rolled_back_crm_access.lock().unwrap(), vec![false]);
     assert!(remove_channel_calls.lock().unwrap().is_empty());
     assert!(remove_role_calls.lock().unwrap().is_empty());
 }
@@ -6169,6 +7061,8 @@ async fn test_remove_user_from_team_rolls_back_customer_and_remove_when_channel_
     });
     team_repo.team_subscription_id = Some(subscription_id.clone());
     let rollback_remove_calls = team_repo.rollback_remove_calls.clone();
+    team_repo.removed_member_crm_access = false;
+    let rolled_back_crm_access = team_repo.rolled_back_crm_access.clone();
 
     let customer_repo = MockCustomerRepository {
         subscription_id: subscription_id.clone(),
@@ -6212,6 +7106,7 @@ async fn test_remove_user_from_team_rolls_back_customer_and_remove_when_channel_
         vec![(subscription_id.to_string(), 1)]
     );
     assert_eq!(*rollback_remove_calls.lock().unwrap(), 1);
+    assert_eq!(*rolled_back_crm_access.lock().unwrap(), vec![false]);
     assert!(remove_role_calls.lock().unwrap().is_empty());
 }
 
@@ -6799,7 +7694,7 @@ async fn remove_user_from_team_enterprise_bypasses_billing_and_preserves_side_ef
     );
     assert_eq!(*team_repository.remove_user_calls.lock().unwrap(), 1);
     assert_eq!(*team_repository.rollback_remove_calls.lock().unwrap(), 0);
-    assert_no_enterprise_remove_user_billing_calls(&team_repository, &customer_repository);
+    assert_no_enterprise_remove_user_billing_calls(&team_repository, &customer_repository, 1);
     assert_eq!(
         *channels_repository.leave_calls.lock().unwrap(),
         vec![(team_id, member_id.as_ref().to_string())]
@@ -6815,7 +7710,12 @@ async fn remove_user_from_team_enterprise_bypasses_billing_and_preserves_side_ef
         *roles_service.remove_calls.lock().unwrap(),
         vec![(
             member_id.as_ref().to_string(),
-            vec![RoleId::TeamSubscriber, RoleId::SubOpus, RoleId::SubMax]
+            vec![
+                RoleId::TeamSubscriber,
+                RoleId::SubOpus,
+                RoleId::SubBusiness,
+                RoleId::SubMax
+            ]
         )]
     );
     assert_eq!(
@@ -6884,7 +7784,7 @@ async fn remove_user_from_team_enterprise_rolls_back_membership_when_channel_rem
     assert!(event_broker.events().is_empty());
     assert_eq!(*team_repository.remove_user_calls.lock().unwrap(), 1);
     assert_eq!(*team_repository.rollback_remove_calls.lock().unwrap(), 1);
-    assert_no_enterprise_remove_user_billing_calls(&team_repository, &customer_repository);
+    assert_no_enterprise_remove_user_billing_calls(&team_repository, &customer_repository, 0);
     assert_eq!(
         *channels_repository.leave_calls.lock().unwrap(),
         vec![(team_id, member_id.as_ref().to_string())]
@@ -6948,7 +7848,7 @@ async fn remove_user_from_team_enterprise_rolls_back_membership_and_channels_whe
     ));
     assert_eq!(*team_repository.remove_user_calls.lock().unwrap(), 1);
     assert_eq!(*team_repository.rollback_remove_calls.lock().unwrap(), 1);
-    assert_no_enterprise_remove_user_billing_calls(&team_repository, &customer_repository);
+    assert_no_enterprise_remove_user_billing_calls(&team_repository, &customer_repository, 0);
     assert_eq!(
         *channels_repository.leave_calls.lock().unwrap(),
         vec![(team_id, member_id.as_ref().to_string())]
@@ -7015,7 +7915,7 @@ async fn remove_user_from_team_enterprise_status_read_precedes_membership_remova
     );
     assert_eq!(*team_repository.remove_user_calls.lock().unwrap(), 0);
     assert_eq!(*team_repository.rollback_remove_calls.lock().unwrap(), 0);
-    assert_no_enterprise_remove_user_billing_calls(&team_repository, &customer_repository);
+    assert_no_enterprise_remove_user_billing_calls(&team_repository, &customer_repository, 0);
     assert!(channels_repository.leave_calls.lock().unwrap().is_empty());
     assert!(
         channels_repository
@@ -7428,7 +8328,7 @@ async fn create_team_without_subscription_skips_convert_and_defaults_auto_join()
     let user_id = MacroUserIdStr::parse_from_str("macro|owner@example.com").unwrap();
     let mark_sent_calls = Arc::new(Mutex::new(Vec::new()));
     let team_repo = MockTeamRepository::new(Vec::new(), "Free Team", mark_sent_calls);
-    let auto_join_toggle_calls = team_repo.auto_join_toggle_calls.clone();
+    let created_auto_join_domains = team_repo.created_auto_join_domains.clone();
     let created_team_id = *team_repo.created_team.id();
 
     let customer_repo = MockCustomerRepository::default();
@@ -7445,16 +8345,16 @@ async fn create_team_without_subscription_skips_convert_and_defaults_auto_join()
     );
 
     let team = service
-        .create_team(&user_id, "Free Team", None)
+        .create_team(&user_id, "Free Team", None, true)
         .await
         .unwrap();
 
     assert_eq!(*team.id(), created_team_id);
     assert!(convert_calls.lock().unwrap().is_empty());
-    // example.com is not a generic email domain, so auto-join defaults on.
+    // example.com is not a generic email domain, so the team is created with it.
     assert_eq!(
-        *auto_join_toggle_calls.lock().unwrap(),
-        vec![created_team_id]
+        *created_auto_join_domains.lock().unwrap(),
+        vec![Some("example.com".to_owned())]
     );
 }
 
@@ -7463,8 +8363,7 @@ async fn create_team_with_subscription_converts_and_defaults_auto_join() {
     let user_id = MacroUserIdStr::parse_from_str("macro|owner@example.com").unwrap();
     let mark_sent_calls = Arc::new(Mutex::new(Vec::new()));
     let team_repo = MockTeamRepository::new(Vec::new(), "Paid Team", mark_sent_calls);
-    let auto_join_toggle_calls = team_repo.auto_join_toggle_calls.clone();
-    let created_team_id = *team_repo.created_team.id();
+    let created_auto_join_domains = team_repo.created_auto_join_domains.clone();
 
     let customer_repo = MockCustomerRepository::default();
     let convert_calls = customer_repo.convert_calls.clone();
@@ -7481,14 +8380,14 @@ async fn create_team_with_subscription_converts_and_defaults_auto_join() {
 
     let subscription_id: stripe::SubscriptionId = "sub_test".parse().unwrap();
     service
-        .create_team(&user_id, "Paid Team", Some(&subscription_id))
+        .create_team(&user_id, "Paid Team", Some(&subscription_id), true)
         .await
         .unwrap();
 
     assert_eq!(convert_calls.lock().unwrap().len(), 1);
     assert_eq!(
-        *auto_join_toggle_calls.lock().unwrap(),
-        vec![created_team_id]
+        *created_auto_join_domains.lock().unwrap(),
+        vec![Some("example.com".to_owned())]
     );
 }
 
@@ -7497,6 +8396,32 @@ async fn create_team_generic_domain_does_not_default_auto_join() {
     let user_id = MacroUserIdStr::parse_from_str("macro|owner@gmail.com").unwrap();
     let mark_sent_calls = Arc::new(Mutex::new(Vec::new()));
     let team_repo = MockTeamRepository::new(Vec::new(), "Personal Team", mark_sent_calls);
+    let created_auto_join_domains = team_repo.created_auto_join_domains.clone();
+
+    let service = TeamServiceImpl::new(
+        team_repo,
+        MockCustomerRepository::default(),
+        RecordingChannelService::default(),
+        MockUserRolesAndPermissionsService::default(),
+        Arc::new(MockNotificationIngress::new(HashSet::new())),
+        NoOpCrmEnqueuer,
+        NoOpTeamCrmSettingsRepository,
+    );
+
+    service
+        .create_team(&user_id, "Personal Team", None, true)
+        .await
+        .unwrap();
+
+    assert_eq!(*created_auto_join_domains.lock().unwrap(), vec![None]);
+}
+
+#[tokio::test]
+async fn create_team_without_domain_join_leaves_auto_join_off() {
+    let user_id = MacroUserIdStr::parse_from_str("macro|owner@example.com").unwrap();
+    let mark_sent_calls = Arc::new(Mutex::new(Vec::new()));
+    let team_repo = MockTeamRepository::new(Vec::new(), "Closed Team", mark_sent_calls);
+    let created_auto_join_domains = team_repo.created_auto_join_domains.clone();
     let auto_join_toggle_calls = team_repo.auto_join_toggle_calls.clone();
 
     let service = TeamServiceImpl::new(
@@ -7510,10 +8435,11 @@ async fn create_team_generic_domain_does_not_default_auto_join() {
     );
 
     service
-        .create_team(&user_id, "Personal Team", None)
+        .create_team(&user_id, "Closed Team", None, false)
         .await
         .unwrap();
 
+    assert_eq!(*created_auto_join_domains.lock().unwrap(), vec![None]);
     assert!(auto_join_toggle_calls.lock().unwrap().is_empty());
 }
 
@@ -7559,7 +8485,7 @@ async fn invite_users_to_team_free_team_under_cap_skips_billing() {
     let receipt = test_team_receipt::<MemberTeamRole>(team_id, &invited_by);
 
     let result = service
-        .invite_users_to_team(receipt, invites)
+        .invite_users_to_team(receipt, invites, false)
         .await
         .unwrap();
 
@@ -7609,7 +8535,7 @@ async fn invite_users_to_team_free_team_allows_invites_past_former_limit() {
     let receipt = test_team_receipt::<MemberTeamRole>(team_id, &invited_by);
 
     let result = service
-        .invite_users_to_team(receipt, invites)
+        .invite_users_to_team(receipt, invites, false)
         .await
         .unwrap();
 
@@ -7760,6 +8686,113 @@ async fn try_join_team_by_domain_free_team_adds_sixth_member_without_billing_or_
         events[0].envelope["metadata"]["join_method"]["type"],
         "domain_auto_join"
     );
+}
+
+/// A domain auto-join into a legacy team (no team subscription, not marked
+/// paying) whose owner has a Stripe customer, so joining backfills.
+fn legacy_team_domain_join(
+    team_id: uuid::Uuid,
+    user_id: &MacroUserIdStr<'_>,
+) -> MockTeamRepository {
+    let owner_id = MacroUserIdStr::parse_from_str("macro|owner@example.com").unwrap();
+    let member = TeamMember {
+        team_id,
+        user_id: user_id.clone().into_owned(),
+        role: TeamRole::Member,
+        plan: SeatPlan::Premium,
+    };
+    let mut team_repo =
+        MockTeamRepository::new(Vec::new(), "Legacy Team", Arc::new(Mutex::new(Vec::new())))
+            .with_team(Team::new(
+                team_id,
+                "Legacy Team".to_string(),
+                "legacy-team".to_string(),
+                owner_id.into_owned(),
+                false,
+                false,
+            ));
+    team_repo.team_id_for_domain = Some(team_id);
+    team_repo.team_payment_status = false;
+    team_repo.team_subscription_id = None;
+    team_repo.stripe_customer_id = Some("cus_backfill_domain".parse().unwrap());
+    team_repo.add_user_to_team_result = Some(member.clone());
+    team_repo.removed_member = Some(member);
+    team_repo
+}
+
+#[tokio::test]
+async fn try_join_team_by_domain_legacy_team_without_owner_subscription_joins_free() {
+    let team_id = uuid::Uuid::from_u128(7050);
+    let user_id = MacroUserIdStr::parse_from_str("macro|member@example.com").unwrap();
+    let team_repo = legacy_team_domain_join(team_id, &user_id);
+    let remove_user_calls = team_repo.remove_user_calls.clone();
+
+    let customer_repo = MockCustomerRepository {
+        no_active_subscription: true,
+        ..Default::default()
+    };
+    let subscription_lookup_calls = customer_repo.subscription_lookup_calls.clone();
+    let increment_calls = customer_repo.increment_calls.clone();
+    let roles_service = MockUserRolesAndPermissionsService::default();
+
+    let service = TeamServiceImpl::new(
+        team_repo,
+        customer_repo,
+        RecordingChannelService::default(),
+        roles_service.clone(),
+        Arc::new(MockNotificationIngress::new(HashSet::new())),
+        NoOpCrmEnqueuer,
+        NoOpTeamCrmSettingsRepository,
+    );
+
+    let result = service.try_join_team_by_domain(&user_id).await.unwrap();
+
+    assert_eq!(result.unwrap().team_id, team_id);
+    assert_eq!(*subscription_lookup_calls.lock().unwrap(), 1);
+    assert_eq!(*remove_user_calls.lock().unwrap(), 0);
+    assert!(increment_calls.lock().unwrap().is_empty());
+    assert!(roles_service.upsert_calls.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn try_join_team_by_domain_rolls_back_when_the_subscription_lookup_fails() {
+    let team_id = uuid::Uuid::from_u128(7060);
+    let user_id = MacroUserIdStr::parse_from_str("macro|member@example.com").unwrap();
+    let team_repo = legacy_team_domain_join(team_id, &user_id);
+    let remove_user_calls = team_repo.remove_user_calls.clone();
+
+    let customer_repo = MockCustomerRepository {
+        fail_subscription_lookup: true,
+        ..Default::default()
+    };
+    let increment_calls = customer_repo.increment_calls.clone();
+    let roles_service = MockUserRolesAndPermissionsService::default();
+
+    let service = TeamServiceImpl::new(
+        team_repo,
+        customer_repo,
+        RecordingChannelService::default(),
+        roles_service.clone(),
+        Arc::new(MockNotificationIngress::new(HashSet::new())),
+        NoOpCrmEnqueuer,
+        NoOpTeamCrmSettingsRepository,
+    );
+
+    let err = service
+        .try_join_team_by_domain(&user_id)
+        .await
+        .err()
+        .unwrap();
+
+    assert!(matches!(
+        err,
+        JoinTeamDirectlyError::JoinTeamError(JoinTeamError::CustomerError(
+            CustomerError::StorageLayerError(_)
+        ))
+    ));
+    assert_eq!(*remove_user_calls.lock().unwrap(), 1);
+    assert!(increment_calls.lock().unwrap().is_empty());
+    assert!(roles_service.upsert_calls.lock().unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -8206,8 +9239,10 @@ async fn failed_renewal_revocation_waits_for_member_removal_reconciliation() {
         vec![(retained.user_id.to_string(), vec![RoleId::SubOpus])]
     );
     let removals = removals.lock().unwrap();
-    let (user, roles) = removals.last().unwrap();
-    assert_eq!(user, retained.user_id.as_ref());
+    let (_, roles) = removals
+        .iter()
+        .rfind(|(user, _)| user == retained.user_id.as_ref())
+        .unwrap();
     assert!(roles.contains(&RoleId::TeamSubscriber));
     assert!(roles.contains(&RoleId::SubOpus));
 }
@@ -8308,6 +9343,8 @@ async fn failed_renewal_marks_nonpaying_before_releasing_plan_change_guard() {
     );
     assert!(moves.lock().unwrap().is_empty());
     assert!(upserts.lock().unwrap().is_empty());
+    // Release the member's removal, then the owner's personal role removal.
+    resume.notify_one();
     resume.notify_one();
     revoke.await.unwrap().unwrap();
     let result = tokio::time::timeout(std::time::Duration::from_secs(2), upgrade)
@@ -8408,6 +9445,7 @@ fn due_reminder(invite: u128, reminder_number: u8) -> DueInviteReminder {
         enterprise: false,
         paying: true,
         has_subscription: true,
+        is_agent: false,
     }
 }
 
@@ -8453,6 +9491,7 @@ async fn invite_reminders_email_each_claimed_invite() {
         let content = &request["req"]["notification"]["content"];
         assert_eq!(content["reminder"], true);
         assert_eq!(content["teamName"], "Acme");
+        assert_eq!(content["inviterName"], "Olivia Owner");
         assert_eq!(
             content["teamInviteId"],
             uuid::Uuid::from_u128(invite).to_string()
@@ -8558,4 +9597,76 @@ async fn invite_reminders_promise_what_joining_grants() {
 
     let expected: Vec<_> = cases.iter().map(|case| serde_json::json!(case.3)).collect();
     assert_eq!(invitee_plans_sent(&notification_ingress), expected);
+}
+
+#[tokio::test]
+async fn subscription_item_changes_go_to_the_team_subscription() {
+    let mut team_repo = MockTeamRepository::new(vec![], "Team", Arc::new(Mutex::new(Vec::new())));
+    team_repo.team_subscription_id = Some("sub_team".parse().unwrap());
+    let customer_repo = MockCustomerRepository::default();
+    let service = TeamServiceImpl::new(
+        team_repo,
+        customer_repo.clone(),
+        RecordingChannelService::default(),
+        MockUserRolesAndPermissionsService::default(),
+        Arc::new(MockNotificationIngress::new(HashSet::new())),
+        NoOpCrmEnqueuer,
+        NoOpTeamCrmSettingsRepository,
+    );
+    let change = ItemQuantityChange {
+        price_id: stripe::PriceId::from_str("price_computer").unwrap(),
+        delta: 1,
+    };
+
+    service
+        .change_team_subscription_items(
+            &uuid::Uuid::nil(),
+            vec![change.clone()],
+            crate::domain::model::ItemProration::InvoiceNow,
+            "purchase-1",
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(
+        *customer_repo.item_change_calls.lock().unwrap(),
+        vec![(
+            "sub_team".to_string(),
+            vec![change],
+            "purchase-1".to_string()
+        )]
+    );
+}
+
+#[tokio::test]
+async fn subscription_item_changes_need_a_team_subscription() {
+    let team_repo = MockTeamRepository::new(vec![], "Team", Arc::new(Mutex::new(Vec::new())));
+    let customer_repo = MockCustomerRepository::default();
+    let service = TeamServiceImpl::new(
+        team_repo,
+        customer_repo.clone(),
+        RecordingChannelService::default(),
+        MockUserRolesAndPermissionsService::default(),
+        Arc::new(MockNotificationIngress::new(HashSet::new())),
+        NoOpCrmEnqueuer,
+        NoOpTeamCrmSettingsRepository,
+    );
+
+    let result = service
+        .change_team_subscription_items(
+            &uuid::Uuid::nil(),
+            vec![ItemQuantityChange {
+                price_id: stripe::PriceId::from_str("price_computer").unwrap(),
+                delta: 1,
+            }],
+            crate::domain::model::ItemProration::InvoiceNow,
+            "purchase-1",
+        )
+        .await;
+
+    assert!(matches!(
+        result,
+        Err(TeamSubscriptionItemsError::NoSubscription)
+    ));
+    assert!(customer_repo.item_change_calls.lock().unwrap().is_empty());
 }

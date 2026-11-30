@@ -1,8 +1,9 @@
+import { usePending } from '@app/observability/flow';
+import { lazy } from '@core/util/lazy';
 import {
   type Accessor,
   createResource,
   type JSX,
-  lazy,
   Match,
   Show,
   Switch,
@@ -75,6 +76,7 @@ function CanvasDocumentLoader(props: CanvasDocumentProps) {
       }
     }
   );
+  usePending('canvas.parse', () => loaded.loading);
   return (
     <Show when={!loaded.loading} fallback={<Loading />}>
       <Switch>

@@ -1,3 +1,8 @@
+mod backfill;
+mod directory;
+mod lists;
+mod page;
+mod people_search;
 #[cfg(test)]
 mod test;
 
@@ -28,10 +33,12 @@ impl ContactsRepository for DbContactsRepository {
         &self,
         user_id: MacroUserIdStr<'_>,
     ) -> Result<Vec<MacroUserIdStr<'static>>, Report> {
+        // Each pair is stored once with user1 < user2, so the branches are
+        // disjoint and neither repeats a contact.
         let rows = sqlx::query!(
             "
             SELECT user1 AS contact FROM contacts_connections WHERE user2 = $1
-            UNION
+            UNION ALL
             SELECT user2 AS contact FROM contacts_connections WHERE user1 = $1
             ",
             user_id.as_ref()
@@ -68,6 +75,10 @@ impl ContactsRepository for DbContactsRepository {
             return Ok(());
         }
 
+        // Insert in key order so two messages with overlapping pairs wait on
+        // each other instead of deadlocking.
+        let mut connections: Vec<_> = connections.into_iter().collect();
+        connections.sort_by(|a, b| (a.0.as_ref(), a.1.as_ref()).cmp(&(b.0.as_ref(), b.1.as_ref())));
         let (users1, users2): (Vec<_>, Vec<_>) = connections.into_iter().unzip();
 
         let u1: Vec<&str> = users1.iter().map(|u| u.as_ref()).collect();

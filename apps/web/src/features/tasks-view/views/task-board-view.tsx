@@ -1,22 +1,31 @@
+import { TaskTimerCount } from '@app/features/time-tracking/task-timer-count';
+import { useInfiniteScrollSentinel } from '@app/lib/primitives/infinite-scroll-sentinel';
 import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
 import PlusIcon from '@icon/system/regular/plus.svg';
+import SpinnerIcon from '@icon/system/regular/spinner.svg';
+import { startDueEditorFor } from '@property/editors/popover/start-due-editor-for';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
-import { hasValue } from '@property/utils/typeGuards';
+import type { Property } from '@property/types';
+import { formatStartDueCompact, startDueOf } from '@property/utils/start-due';
+import { hasValue, isDateProperty } from '@property/utils/typeGuards';
 import { Button } from '@ui/components/Button';
 import {
   type Accessor,
   createSignal,
   For,
   type JSX,
+  Match,
   Show,
   Suspense,
+  Switch,
 } from 'solid-js';
 import { TaskBoard } from '../components/task-board';
 import {
   TaskBoardColumnIcon,
   TaskBoardProperty,
 } from '../components/task-board-property';
+import { TaskDeadlineMoveDialog } from '../components/task-deadline-move-dialog';
 import { TASK_SORT_OPTIONS } from '../constants';
 import type { TaskBoardData } from '../context/task-board';
 import {
@@ -25,7 +34,9 @@ import {
   type TaskBoardTask,
   toTaskBoardGrouping,
 } from '../core/task-board';
+import { taskDueDateUrgency } from '../core/task-due-date';
 import { createTaskBoard } from '../primitives/create-task-board';
+import { createTaskDeadlineMove } from '../primitives/create-task-deadline-move';
 import { taskBoardFacetId, taskBoardPropertyId } from '../queries/task-board';
 import { useTasksView } from '../tasks-view-context';
 
@@ -46,7 +57,15 @@ export function TaskBoardView(props: {
   ) => JSX.Element;
   ref?: (element: HTMLDivElement) => void;
 }) {
-  const { state, source, showTaskProject, setFacets } = useTasksView();
+  const {
+    state,
+    source,
+    showTaskProject,
+    setFacets,
+    setState,
+    calendar,
+    filterByAssignee,
+  } = useTasksView();
   const grouping = () => toTaskBoardGrouping(state.groupBy);
   const scope = () =>
     JSON.stringify([
@@ -55,7 +74,11 @@ export function TaskBoardView(props: {
       state.search,
       state.facets,
       state.sort,
+      state.dueDate,
+      calendar().today,
+      calendar().timeZone,
     ]);
+  const deadlineMove = createTaskDeadlineMove({ calendar, scope });
   const board = createTaskBoard({
     grouping,
     scope,
@@ -63,16 +86,26 @@ export function TaskBoardView(props: {
     task: props.data.task,
     actions: props.data.actions,
     compareTasks: props.data.compareTasks,
+    prepareMove: deadlineMove.prepare,
   });
   const [readError, setReadError] = createSignal<string>();
   const loading = source.boardLoading ?? source.isLoading;
-  const sortLabel = () =>
-    TASK_SORT_OPTIONS.find(
-      (option) => option.id === (state.sort[0]?.id ?? 'updated_at')
-    )?.label ?? 'Updated';
+  const dropLabel = () => {
+    if (state.search.trim()) return 'Move here';
+
+    const sort =
+      TASK_SORT_OPTIONS.find(
+        (option) => option.id === (state.sort[0]?.id ?? 'updated_at')
+      )?.label ?? 'Updated';
+    return `Board sorted by ${sort}`;
+  };
+  const startDateEnabled = () => props.data.startDatesEnabled();
   const cardPropertyIds = () =>
     CARD_PROPERTY_IDS.filter((id) => {
-      if (id === taskBoardPropertyId(grouping())) {
+      if (
+        id !== SYSTEM_PROPERTY_IDS.DUE_DATE &&
+        id === taskBoardPropertyId(grouping())
+      ) {
         return false;
       }
 
@@ -80,6 +113,10 @@ export function TaskBoardView(props: {
     });
 
   const revealHiddenColumns = () => {
+    if (grouping() === 'due_date') {
+      setState('dueDate', undefined);
+      return;
+    }
     const facets = { ...state.facets };
     delete facets[taskBoardFacetId(grouping())];
     setFacets(facets);
@@ -95,24 +132,12 @@ export function TaskBoardView(props: {
     }
   };
 
-  const loadMore = async (columnId?: string) => {
-    if (columnId === undefined) {
-      await source.loadMore();
-      const error = source.error();
-
-      if (error) {
-        throw error;
-      }
-
-      return;
-    }
-
-    await source.loadMoreGroup(columnId);
-    const error = source.groupError?.(columnId);
-
-    if (error) {
-      throw error;
-    }
+  const startDate = (taskId: string) => {
+    const property = props.data.property(
+      taskId,
+      SYSTEM_PROPERTY_IDS.START_DATE
+    );
+    return property && isDateProperty(property) ? property : undefined;
   };
 
   const renderProperty = (
@@ -121,36 +146,78 @@ export function TaskBoardView(props: {
     id: string,
     iconOnly: boolean,
     includeEmpty = true
-  ) => (
-    <Show when={props.data.property(task().id, id)}>
-      {(property) => (
-        <Show when={includeEmpty || hasValue(property())}>
-          <Suspense fallback={<span class="size-6" />}>
-            <TaskBoardProperty
-              property={property()}
-              taskId={task().id}
-              canEdit={!readOnly() && props.data.canEditProperty(task().id, id)}
-              iconOnly={iconOnly}
-              onSave={async (value, apiValues) => {
-                try {
-                  if (readOnly()) {
-                    throw new Error('Task is no longer editable');
-                  }
+  ) => {
+    // With start dates a card's due date reads as the range and edits both
+    // ends; it shows once either end is set.
+    const isDue = id === SYSTEM_PROPERTY_IDS.DUE_DATE;
+    const timedDue = (due: Property) =>
+      startDateEnabled() && isDateProperty(due) && due.hasTime === true;
+    const datesText = (due: Property) => {
+      if (!isDue || !startDateEnabled()) return undefined;
+      return formatStartDueCompact(startDueOf(startDate(task().id), due));
+    };
+    const editor = isDue
+      ? startDueEditorFor({
+          field: 'due',
+          enabled: startDateEnabled,
+          other: () => startDate(task().id),
+          saveOther: (property, value) =>
+            props.data.saveProperty(task().id, property, value),
+        })
+      : undefined;
 
-                  await props.data.saveProperty(task().id, value, apiValues);
-                } catch (error) {
-                  toast.failure(
-                    `Could not update ${value.displayName.toLowerCase()}`
-                  );
-                  throw error;
+    return (
+      <Show when={props.data.property(task().id, id)}>
+        {(property) => (
+          <Show
+            when={includeEmpty || hasValue(property()) || datesText(property())}
+          >
+            <Suspense fallback={<span class="size-6" />}>
+              <TaskBoardProperty
+                property={property()}
+                taskId={task().id}
+                canEdit={
+                  !readOnly() && props.data.canEditProperty(task().id, id)
                 }
-              }}
-            />
-          </Suspense>
-        </Show>
-      )}
-    </Show>
-  );
+                iconOnly={iconOnly}
+                onFilterByUser={
+                  id === SYSTEM_PROPERTY_IDS.ASSIGNEES
+                    ? filterByAssignee
+                    : undefined
+                }
+                dueDateUrgency={
+                  id === SYSTEM_PROPERTY_IDS.DUE_DATE
+                    ? taskDueDateUrgency(
+                        task().dueDate,
+                        task().closed ?? true,
+                        calendar(),
+                        timedDue(property()) ? { now: Date.now() } : undefined
+                      )
+                    : undefined
+                }
+                valueText={datesText(property())}
+                editor={editor}
+                onSave={async (value, apiValues) => {
+                  try {
+                    if (readOnly()) {
+                      throw new Error('Task is no longer editable');
+                    }
+
+                    await props.data.saveProperty(task().id, value, apiValues);
+                  } catch (error) {
+                    toast.failure(
+                      `Could not update ${value.displayName.toLowerCase()}`
+                    );
+                    throw error;
+                  }
+                }}
+              />
+            </Suspense>
+          </Show>
+        )}
+      </Show>
+    );
+  };
 
   const renderCardContent = (
     task: Accessor<TaskBoardTask>,
@@ -174,6 +241,7 @@ export function TaskBoardView(props: {
         >
           {task().name || 'Untitled task'}
         </button>
+        <TaskTimerCount taskId={task().id} />
         <div data-kanban-no-drag class="flex shrink-0 items-center">
           {renderProperty(task, readOnly, SYSTEM_PROPERTY_IDS.ASSIGNEES, true)}
         </div>
@@ -280,9 +348,7 @@ export function TaskBoardView(props: {
                   </div>
                 </Show>
               </TaskBoard.Header>
-              <TaskBoard.DropOverlay>
-                Board sorted by {sortLabel()}
-              </TaskBoard.DropOverlay>
+              <TaskBoard.DropOverlay>{dropLabel()}</TaskBoard.DropOverlay>
               <TaskBoard.Cards
                 empty={
                   <p class="px-2 py-6 text-center text-xs text-ink-extra-muted">
@@ -290,23 +356,30 @@ export function TaskBoardView(props: {
                   </p>
                 }
                 footer={
-                  <Show when={column().hasMore}>
-                    <div class="py-3">
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        disabled={column().loadingMore}
-                        onClick={() =>
+                  <Switch>
+                    <Match when={column().hasMore}>
+                      <TaskBoardColumnContinuation
+                        isLoading={column().loadingMore}
+                        failed={Boolean(source.groupError?.(column().id))}
+                        onLoad={() =>
                           fireAndForget(
-                            read(() => loadMore(column().id)),
+                            source.loadMoreGroup(column().id),
                             'tasks-view'
                           )
                         }
-                      >
-                        {column().loadingMore ? 'Loading…' : 'Load more tasks'}
-                      </Button>
-                    </div>
-                  </Show>
+                      />
+                    </Match>
+                    {/* Ungrouped results (search) continue from any column's end. */}
+                    <Match when={source.hasMore()}>
+                      <TaskBoardColumnContinuation
+                        isLoading={source.isLoadingMore()}
+                        failed={Boolean(source.error())}
+                        onLoad={() =>
+                          fireAndForget(source.loadMore(), 'tasks-view')
+                        }
+                      />
+                    </Match>
+                  </Switch>
                 }
               >
                 {(task) => {
@@ -333,22 +406,44 @@ export function TaskBoardView(props: {
           )}
         </TaskBoard.Columns>
       </TaskBoard.Root>
-      <Show when={source.hasMore()}>
-        <div class="p-3">
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={source.isLoadingMore()}
-            onClick={() =>
-              fireAndForget(
-                read(() => loadMore()),
-                'tasks-view'
-              )
-            }
-          >
-            {source.isLoadingMore() ? 'Loading…' : 'Load more tasks'}
-          </Button>
-        </div>
+      <TaskDeadlineMoveDialog
+        picker={deadlineMove.picker()}
+        onChange={deadlineMove.select}
+        onApply={deadlineMove.apply}
+        onCancel={deadlineMove.cancel}
+      />
+    </div>
+  );
+}
+
+/** Requests the column's next page while near its visible cards; a failure waits for Retry. */
+function TaskBoardColumnContinuation(props: {
+  isLoading: boolean;
+  failed: boolean;
+  onLoad: () => void;
+}) {
+  const [sentinel, setSentinel] = createSignal<HTMLDivElement>();
+  useInfiniteScrollSentinel({
+    sentinel,
+    hasNextPage: () => !props.failed,
+    isFetchingNextPage: () => props.isLoading,
+    fetchNextPage: () => props.onLoad(),
+  });
+
+  return (
+    <div
+      ref={setSentinel}
+      aria-busy={!props.failed}
+      class="flex flex-wrap items-center justify-center gap-2 py-3 text-xs text-ink-muted"
+    >
+      <Show
+        when={props.failed}
+        fallback={<SpinnerIcon class="size-4 animate-spin" />}
+      >
+        <span>Couldn’t load more tasks.</span>
+        <Button size="sm" variant="secondary" onClick={() => props.onLoad()}>
+          Retry
+        </Button>
       </Show>
     </div>
   );
@@ -377,11 +472,14 @@ function TaskBoardColumnHeader(props: {
   return (
     <>
       <span
-        class="flex size-4 shrink-0 items-center justify-center"
+        class="flex size-5 shrink-0 items-center justify-center"
         aria-hidden="true"
       >
         <Suspense>
-          <TaskBoardColumnIcon grouping={props.grouping} id={props.column.id} />
+          <TaskBoardColumnIcon
+            propertyDefinitionId={taskBoardPropertyId(props.grouping)}
+            id={props.column.id}
+          />
         </Suspense>
       </span>
       <Show

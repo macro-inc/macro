@@ -80,6 +80,61 @@ pub(super) async fn insert_email_link(
     Ok(link_id)
 }
 
+pub(super) async fn consent_to_mailbox(
+    pool: &PgPool,
+    team: Uuid,
+    link: Uuid,
+) -> anyhow::Result<()> {
+    use crate::domain::email_privacy::{EmailPrivacyChange, EmailPrivacyRepository};
+    let user = sqlx::query_scalar!("SELECT macro_id FROM email_links WHERE id = $1", link)
+        .fetch_one(pool)
+        .await?;
+    sqlx::query!("INSERT INTO team_user (team_id, user_id, team_role) VALUES ($1, $2, 'member') ON CONFLICT DO NOTHING", team, user).execute(pool).await?;
+    super::super::CompaniesRepositoryImpl::new(pool.clone())
+        .change_email_privacy(
+            team,
+            &user,
+            EmailPrivacyChange::SetConsent {
+                enabled: true,
+                link_id: Some(link),
+            },
+        )
+        .await?;
+    Ok(())
+}
+
+/// Persist a real non-draft interaction before delivering its CRM job.
+pub(super) async fn insert_interaction(
+    pool: &PgPool,
+    link: Uuid,
+    email: &str,
+    at: chrono::DateTime<chrono::Utc>,
+    sent: bool,
+) -> anyhow::Result<Uuid> {
+    let thread = Uuid::now_v7();
+    let message = Uuid::now_v7();
+    let contact = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO email_threads (id, link_id) VALUES ($1, $2)",
+        thread,
+        link
+    )
+    .execute(pool)
+    .await?;
+    let contact = sqlx::query_scalar!(
+        r#"INSERT INTO email_contacts (id, link_id, email_address) VALUES ($1, $2, $3)
+           ON CONFLICT (link_id, email_address) DO UPDATE SET email_address = EXCLUDED.email_address RETURNING id"#, contact, link, email
+    ).fetch_one(pool).await?;
+    sqlx::query!(
+        r#"INSERT INTO email_messages (id, thread_id, link_id, from_contact_id, internal_date_ts, is_sent, is_draft)
+           VALUES ($1, $2, $3, $4, $5, $6, FALSE)"#, message, thread, link, if sent { None } else { Some(contact) }, at, sent
+    ).execute(pool).await?;
+    if sent {
+        sqlx::query!("INSERT INTO email_message_recipients (message_id, contact_id, recipient_type) VALUES ($1, $2, 'TO')", message, contact).execute(pool).await?;
+    }
+    Ok(thread)
+}
+
 pub(super) async fn insert_contact_with_source(
     pool: &PgPool,
     company_id: Uuid,
@@ -267,7 +322,7 @@ pub(super) async fn fetch_contact_id(
 pub(super) async fn enable_crm_for_team(pool: &PgPool, team_id: Uuid) -> sqlx::Result<()> {
     sqlx::query(
         r#"INSERT INTO team_crm_settings (team_id, crm_enabled) VALUES ($1, TRUE)
-           ON CONFLICT (team_id) DO UPDATE SET crm_enabled = TRUE"#,
+           ON CONFLICT (team_id) DO NOTHING"#,
     )
     .bind(team_id)
     .execute(pool)
@@ -310,4 +365,64 @@ pub(super) async fn insert_contact(
     .execute(pool)
     .await?;
     Ok(contact_id)
+}
+
+/// Records that `retired_id` was merged into `survivor_id`.
+pub(crate) async fn insert_company_alias(pool: &PgPool, retired_id: Uuid, survivor_id: Uuid) {
+    let merge_id = Uuid::now_v7();
+    sqlx::query(
+        r#"
+        INSERT INTO crm_merges (
+            id, team_id, user_id, record_type, request_key, request_fingerprint, survivor_id, source_ids, result
+        )
+        SELECT $1, team_id, 'macro|admin@example.com', 'company', $2, 'fingerprint', $3, ARRAY[$4]::uuid[], '{}'
+        FROM crm_companies WHERE id = $3
+        "#,
+    )
+    .bind(merge_id)
+    .bind(Uuid::now_v7())
+    .bind(survivor_id)
+    .bind(retired_id)
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO crm_company_aliases (retired_id, company_id, merge_id) VALUES ($1, $2, $3)",
+    )
+    .bind(retired_id)
+    .bind(survivor_id)
+    .bind(merge_id)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// Records that `retired_id` was merged into the contact `survivor_id`.
+pub(crate) async fn insert_contact_alias(pool: &PgPool, retired_id: Uuid, survivor_id: Uuid) {
+    let merge_id = Uuid::now_v7();
+    sqlx::query!(
+        r#"
+        INSERT INTO crm_merges (
+            id, team_id, user_id, record_type, request_key, request_fingerprint, survivor_id, source_ids, result
+        )
+        SELECT $1, team_id, 'macro|admin@example.com', 'contact', $2, 'fingerprint', $3, ARRAY[$4::uuid], '{}'
+        FROM crm_contacts WHERE id = $3
+        "#,
+        merge_id,
+        Uuid::now_v7(),
+        survivor_id,
+        retired_id,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "INSERT INTO crm_contact_aliases (retired_id, contact_id, merge_id) VALUES ($1, $2, $3)",
+        retired_id,
+        survivor_id,
+        merge_id,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
 }

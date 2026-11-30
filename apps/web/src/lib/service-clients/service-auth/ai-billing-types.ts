@@ -1,3 +1,5 @@
+import type { CreditPurchaseSnapshot } from './generated/schemas/creditPurchaseSnapshot';
+import type { CreditPurchaseStatus } from './generated/schemas/creditPurchaseStatus';
 /**
  * Hand-written mirrors of the auth service's AI billing OpenAPI types
  * (`crates/ai_billing`). Replace with the orval-generated schemas on the next
@@ -8,7 +10,7 @@
  * caps, packs and `uncovered_cents` are customer cents.
  */
 
-export type AiPlanTier = 'free' | 'premium' | 'max';
+export type AiPlanTier = 'free' | 'premium' | 'business' | 'max';
 
 export type AiDenyReason =
   | 'allowance_exhausted'
@@ -66,13 +68,31 @@ export interface AiUsageSnapshot {
   uncovered_cents: number;
   remaining_cents: number;
   blocked_reason?: AiDenyReason;
+  /** The monthly credit limit on this user's one-time purchases; present for
+   * paid, metered users. */
+  credit_purchase?: CreditPurchaseSnapshot;
+}
+
+/** Outcome of `POST /ai-billing/credits/purchase`. */
+export interface AiCreditPurchaseResult {
+  status: CreditPurchaseStatus;
+  amountCents: number;
+  /** Absent when the server could not read it after the purchase. */
+  snapshot?: AiUsageSnapshot;
 }
 
 export interface AiPlanCatalogEntry {
   tier: AiPlanTier;
+  /** Month-to-month price per seat. */
   monthly_price_cents: number;
+  /** Price per seat per month when billed annually; absent for plans not
+   * sold annually. */
+  annual_price_per_month_cents?: number | null;
   included_ai_cents_per_seat: number;
   purchasable: boolean;
+  /** Monthly Auto-Reload limit a payer on this plan starts from; absent for
+   * plans that cannot reload. */
+  auto_reload_default_monthly_limit_cents?: number | null;
 }
 
 /** Thresholds automatic reload starts from before the payer sets their own. */
@@ -92,7 +112,7 @@ export interface AiPlanCatalog {
   auto_reload_defaults?: AiAutoReloadDefaults;
 }
 
-export type PaidPlan = 'premium' | 'max';
+export type PaidPlan = 'premium' | 'business' | 'max';
 
 /** Authoritative renewal and pending change from GET /user/stripe/plan. */
 export type { SubscriptionStatus } from './generated/schemas/subscriptionStatus';

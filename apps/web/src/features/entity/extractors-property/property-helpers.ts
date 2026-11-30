@@ -165,6 +165,7 @@ export function soupPropertyToProperty(soupProperty: SoupProperty): Property {
     isMetadata: definition.is_metadata,
     isSystemProperty: definition.is_system,
     isRequired: definition.id === SYSTEM_PROPERTY_IDS.STATUS,
+    ...(definition.data_type === 'TAG' ? { isTag: true } : {}),
     options,
     owner: definition.owner,
     specificEntityType: definition.specific_entity_type,
@@ -227,6 +228,9 @@ export function soupPropertyToProperty(soupProperty: SoupProperty): Property {
             ...baseProperty,
             valueType: 'DATE',
             value: new Date(dateVal),
+            ...('has_time' in propertyValue && propertyValue.has_time
+              ? { hasTime: true }
+              : {}),
           };
         }
       }
@@ -372,19 +376,51 @@ export function buildTaskProjectDefaultProperty(): Property {
 }
 
 /**
- * A task's key properties followed by its Project, or the Project placeholder
- * when the task isn't in a project.
+ * Placeholder for a task's or project's Start Date, which only exists once
+ * someone sets one. Lets the dates picker and the details row show and set
+ * it; setting a value upserts the real row.
+ */
+export function buildStartDateDefaultProperty(): Property {
+  return soupPropertyToProperty({
+    id: `pending:${SYSTEM_PROPERTY_IDS.START_DATE}`,
+    definition: {
+      id: SYSTEM_PROPERTY_IDS.START_DATE,
+      display_name: 'Start Date',
+      data_type: 'DATE',
+      is_metadata: false,
+      is_multi_select: false,
+      is_system: true,
+      owner: { scope: 'system' },
+      specific_entity_type: null,
+      created_at: EPOCH_ZERO.toISOString(),
+      updated_at: EPOCH_ZERO.toISOString(),
+    },
+  });
+}
+
+/**
+ * A task's key properties with Project before Assignees, using the Project
+ * placeholder when the task isn't in a project.
  */
 export function withTaskProject(
   keyProperties: Property[],
   properties: Property[]
 ): Property[] {
-  return [
-    ...keyProperties,
+  const project =
     properties.find(
       (property) =>
         property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.PROJECT
-    ) ?? buildTaskProjectDefaultProperty(),
+    ) ?? buildTaskProjectDefaultProperty();
+  const assigneesIndex = keyProperties.findIndex(
+    (property) =>
+      property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.ASSIGNEES
+  );
+  const projectIndex =
+    assigneesIndex < 0 ? keyProperties.length : assigneesIndex;
+  return [
+    ...keyProperties.slice(0, projectIndex),
+    project,
+    ...keyProperties.slice(projectIndex),
   ];
 }
 

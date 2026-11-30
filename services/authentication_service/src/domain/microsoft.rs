@@ -1,10 +1,13 @@
 //! Owner-bound Microsoft linking and serialized refresh-token rotation.
 
 use chrono::{DateTime, Duration, Utc};
+use feature_flags::FeatureFlags;
+use macro_user_id::user_id::MacroUserIdStr;
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex},
 };
+use tracing::Instrument as _;
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
@@ -14,7 +17,30 @@ use token::{EncryptedMicrosoftToken, MicrosoftRefreshToken, MicrosoftTokenCipher
 #[cfg(test)]
 mod test;
 
-#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+/// PostHog flag that admits a user to new Outlook connections when the
+/// deployment switch is on. Reconnecting an existing inbox never reads it.
+pub const OUTLOOK_FLAG: &str = "enable-outlook";
+
+/// The [`OUTLOOK_FLAG`] decision for one user, recorded as `outlook.flag`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
+pub enum OutlookFlag {
+    On,
+    Off,
+    /// The flags could not be loaded; new connections stay closed.
+    Error,
+    /// No flag provider is configured (local and tests); the switch decides.
+    Unconfigured,
+}
+
+impl OutlookFlag {
+    fn admits(self) -> bool {
+        matches!(self, Self::On | Self::Unconfigured)
+    }
+}
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
 pub enum MicrosoftAuthError {
     #[error("a professional subscription is required to link an additional inbox")]
     PaymentRequired,
@@ -74,6 +100,9 @@ pub struct StoredGrant {
     pub owner: String,
     pub email: String,
     pub envelope: EncryptedMicrosoftToken,
+    /// When Microsoft last refused this grant's refresh; `None` once a
+    /// refresh works again.
+    pub refresh_refused_at: Option<DateTime<Utc>>,
 }
 
 /// Verified, non-secret mailbox binding for the email domain's initializer.
@@ -101,6 +130,8 @@ pub struct RefreshedGrant {
 pub struct MicrosoftAccessGrant {
     token: Zeroizing<String>,
     pub scopes: Vec<String>,
+    /// Served from this process's token cache rather than a refresh.
+    pub cached: bool,
 }
 impl MicrosoftAccessGrant {
     pub fn as_str(&self) -> &str {
@@ -165,6 +196,9 @@ pub trait MicrosoftGrantRepository: Send + Sync {
         generation: i64,
         sync_generation: i64,
     ) -> Result<StoredGrant, MicrosoftAuthError>;
+    /// Refuses a grant Microsoft refused less than `REFUSED_REFRESH_RETRY`
+    /// ago, as the lease's current row records it: a request that read the
+    /// grant before another's refusal must not ask Microsoft again.
     async fn acquire_refresh(
         &self,
         grant: &StoredGrant,
@@ -178,12 +212,16 @@ pub trait MicrosoftGrantRepository: Send + Sync {
         envelope: &EncryptedMicrosoftToken,
         scopes: &[String],
     ) -> Result<bool, MicrosoftAuthError>;
+    /// Gives the lease back. `refused` records that Microsoft refused the
+    /// refresh; the grant itself stays, so a later refresh can work again.
+    /// Answers whether the release matched the leased grant version: a lease
+    /// that expired, or a grant that moved on, changes nothing.
     async fn release_refresh(
         &self,
         grant: &StoredGrant,
         lease: Uuid,
-        revoke: bool,
-    ) -> Result<(), MicrosoftAuthError>;
+        refused: bool,
+    ) -> Result<bool, MicrosoftAuthError>;
 }
 
 #[cfg_attr(test, mockall::automock)]
@@ -213,7 +251,10 @@ pub trait MicrosoftIdentityProvider: Send + Sync {
 
 #[async_trait::async_trait]
 pub trait MicrosoftAuth: Send + Sync {
-    fn new_connections_enabled(&self) -> bool;
+    /// Whether `user` may start a new Outlook connection: the deployment
+    /// switch, then their [`OUTLOOK_FLAG`]. Records `outlook.flag` on the
+    /// current span when the flag is read.
+    async fn new_connections_enabled(&self, user: &MacroUserIdStr<'_>) -> bool;
     /// Where an administrator grants Macro's delegated permissions for their
     /// whole directory, for users whose consent attempt needs admin approval.
     fn admin_consent_url(
@@ -233,9 +274,12 @@ pub trait MicrosoftAuth: Send + Sync {
         attempt: Uuid,
         owner: Uuid,
     ) -> Result<CompletedMicrosoftGrant, MicrosoftAuthError>;
+    /// A new connection needs [`Self::new_connections_enabled`] for `user`;
+    /// reconnecting an inbox `owner` can already access does not.
     async fn start_link(
         &self,
         owner: Uuid,
+        user: &MacroUserIdStr<'_>,
         redirect_uri: String,
         return_uri: Option<String>,
         calendar_requested: bool,
@@ -263,6 +307,12 @@ pub trait MicrosoftAuth: Send + Sync {
     ) -> Result<MicrosoftAccessGrant, MicrosoftAuthError>;
 }
 
+/// How long a grant whose refresh Microsoft refused is answered as needing a
+/// reconnect before Microsoft is asked again. A refusal can clear on its own
+/// (a sign-in policy, a consent an administrator grants later), so the grant
+/// is kept and retried at this pace rather than on every token request.
+pub(crate) const REFUSED_REFRESH_RETRY: Duration = Duration::hours(1);
+
 /// Credential retention must not depend on the owner signing in again.
 pub async fn collect_expired_grants(
     repository: &impl MicrosoftGrantRepository,
@@ -279,17 +329,23 @@ struct CachedToken {
     expires_at: DateTime<Utc>,
 }
 
-pub struct MicrosoftAuthService<R, P> {
+pub struct MicrosoftAuthService<R, P, F> {
     connections_enabled: bool,
+    /// `None` when no flag provider is configured; see [`OutlookFlag::Unconfigured`].
+    feature_flags: Option<F>,
     repo: R,
     provider: P,
     cipher: Arc<dyn MicrosoftTokenCipher>,
     cache: Mutex<HashMap<(Uuid, i64), CachedToken>>,
 }
 
-impl<R, P> MicrosoftAuthService<R, P> {
+impl<R, P, F> MicrosoftAuthService<R, P, F> {
     pub fn with_connections_enabled(mut self, enabled: bool) -> Self {
         self.connections_enabled = enabled;
+        self
+    }
+    pub fn with_feature_flags(mut self, feature_flags: Option<F>) -> Self {
+        self.feature_flags = feature_flags;
         self
     }
     pub fn new(repo: R, provider: P, cipher: Arc<dyn MicrosoftTokenCipher>) -> Self {
@@ -299,7 +355,34 @@ impl<R, P> MicrosoftAuthService<R, P> {
             cipher,
             cache: Mutex::new(HashMap::new()),
             connections_enabled: true,
+            feature_flags: None,
         }
+    }
+}
+
+impl<R, P, F: FeatureFlags> MicrosoftAuthService<R, P, F> {
+    async fn outlook_flag(&self, user: &MacroUserIdStr<'_>) -> OutlookFlag {
+        let flag = match &self.feature_flags {
+            None => OutlookFlag::Unconfigured,
+            Some(feature_flags) => match feature_flags.load(user).await {
+                Ok(flags) if flags.is_enabled(OUTLOOK_FLAG) => OutlookFlag::On,
+                Ok(_) => OutlookFlag::Off,
+                Err(error) => {
+                    tracing::warn!(
+                        error = ?error,
+                        flag = OUTLOOK_FLAG,
+                        "feature flags unavailable; new Outlook connections stay closed"
+                    );
+                    OutlookFlag::Error
+                }
+            },
+        };
+        tracing::Span::current().record("outlook.flag", <&str>::from(flag));
+        flag
+    }
+
+    async fn admits_new_connection(&self, user: &MacroUserIdStr<'_>) -> bool {
+        self.connections_enabled && self.outlook_flag(user).await.admits()
     }
 }
 
@@ -346,11 +429,11 @@ fn has_required_scopes(scopes: &[String]) -> bool {
 }
 
 #[async_trait::async_trait]
-impl<R: MicrosoftGrantRepository, P: MicrosoftIdentityProvider> MicrosoftAuth
-    for MicrosoftAuthService<R, P>
+impl<R: MicrosoftGrantRepository, P: MicrosoftIdentityProvider, F: FeatureFlags> MicrosoftAuth
+    for MicrosoftAuthService<R, P, F>
 {
-    fn new_connections_enabled(&self) -> bool {
-        self.connections_enabled
+    async fn new_connections_enabled(&self, user: &MacroUserIdStr<'_>) -> bool {
+        self.admits_new_connection(user).await
     }
     fn admin_consent_url(
         &self,
@@ -393,13 +476,14 @@ impl<R: MicrosoftGrantRepository, P: MicrosoftIdentityProvider> MicrosoftAuth
     async fn start_link(
         &self,
         owner: Uuid,
+        user: &MacroUserIdStr<'_>,
         redirect_uri: String,
         return_uri: Option<String>,
         calendar_requested: bool,
         reconnect: Option<Uuid>,
     ) -> Result<LinkStart, MicrosoftAuthError> {
         let facts = self.repo.connection_facts(owner, reconnect).await?;
-        if !self.connections_enabled && !facts.reconnecting {
+        if !facts.reconnecting && !self.admits_new_connection(user).await {
             return Err(MicrosoftAuthError::NotConfigured);
         }
         if !facts.permits_connection() {
@@ -508,12 +592,20 @@ impl<R: MicrosoftGrantRepository, P: MicrosoftIdentityProvider> MicrosoftAuth
     }
 }
 
-impl<R: MicrosoftGrantRepository, P: MicrosoftIdentityProvider> MicrosoftAuthService<R, P> {
+impl<R: MicrosoftGrantRepository, P: MicrosoftIdentityProvider, F> MicrosoftAuthService<R, P, F> {
     async fn token_for_grant(
         &self,
         grant: StoredGrant,
         force_refresh: bool,
     ) -> Result<MicrosoftAccessGrant, MicrosoftAuthError> {
+        // A refusal another replica recorded answers before this replica's
+        // cached token, so every replica gives the same answer for the grant.
+        if grant
+            .refresh_refused_at
+            .is_some_and(|refused| Utc::now() - refused < REFUSED_REFRESH_RETRY)
+        {
+            return Err(MicrosoftAuthError::ReauthorizationRequired);
+        }
         let key = (grant.id, grant.generation);
         if force_refresh {
             self.cache
@@ -531,12 +623,20 @@ impl<R: MicrosoftGrantRepository, P: MicrosoftIdentityProvider> MicrosoftAuthSer
             return Ok(MicrosoftAccessGrant {
                 token: cached.value.clone(),
                 scopes: cached.scopes.clone(),
+                cached: true,
             });
         }
         let lease = macro_uuid::generate_uuid_v7();
         if !self.repo.acquire_refresh(&grant, lease).await? {
             return Err(MicrosoftAuthError::Busy);
         }
+        let span = tracing::info_span!(
+            "microsoft.token.refresh",
+            microsoft.grant_id = %grant.id,
+            microsoft.grant_generation = grant.generation,
+            microsoft.outcome = tracing::field::Empty,
+            microsoft.refresh_refused = tracing::field::Empty,
+        );
         let result = async {
             let refresh = self
                 .cipher
@@ -587,21 +687,39 @@ impl<R: MicrosoftGrantRepository, P: MicrosoftIdentityProvider> MicrosoftAuthSer
             Ok(MicrosoftAccessGrant {
                 token: refreshed.access_token,
                 scopes: refreshed.scopes,
+                cached: false,
             })
         }
+        .instrument(span.clone())
         .await;
+        let outcome = match &result {
+            Ok(_) => "refreshed",
+            Err(error) => error.into(),
+        };
+        span.record("microsoft.outcome", outcome);
         if let Err(error) = &result {
-            self.repo
-                .release_refresh(
-                    &grant,
-                    lease,
-                    matches!(
-                        error,
-                        MicrosoftAuthError::ReauthorizationRequired
-                            | MicrosoftAuthError::MissingPermissions
-                    ),
-                )
+            let refused = matches!(
+                error,
+                MicrosoftAuthError::ReauthorizationRequired
+                    | MicrosoftAuthError::MissingPermissions
+            );
+            let released = self
+                .repo
+                .release_refresh(&grant, lease, refused)
+                .instrument(span.clone())
                 .await?;
+            let recorded = refused && released;
+            span.record("microsoft.refresh_refused", recorded);
+            if recorded {
+                tracing::warn!(
+                    parent: &span,
+                    grant_id = %grant.id,
+                    grant_generation = grant.generation,
+                    grant_revision = grant.revision,
+                    outcome,
+                    "microsoft refused a grant's refresh; it is kept and retried in an hour"
+                );
+            }
         }
         result
     }

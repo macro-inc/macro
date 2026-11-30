@@ -1,20 +1,16 @@
 import { toast } from '@core/component/Toast/Toast';
-import { PipedreamConnectorIcon } from '@core/pipedream/ConnectorIcon';
-import { createPipedreamCatalogConnect } from '@core/pipedream/catalog';
+import { ConnectedAppIcon } from '@core/connectors/ConnectedAppIcon';
+import { createConnectAction } from '@core/connectors/connect-action';
 import { fireAndForget } from '@core/util/fireAndForget';
+import PlugIcon from '@icon/system/regular/plug.svg';
 import {
-  useDeletePipedreamConnectionMutation,
-  useUpdatePipedreamConnectionMutation,
-} from '@queries/pipedream-connectors';
+  useRemoveConnectorMutation,
+  useUpdateConnectorMutation,
+} from '@queries/connectors';
 import { Button, Dialog, Panel } from '@ui';
-import { createEffect, createSignal, type JSX, on, Show } from 'solid-js';
+import { createSignal, type JSX } from 'solid-js';
 import { match } from 'ts-pattern';
 import { ConnectAction } from '../integration-ui';
-import {
-  readMcpAuthAttempted,
-  writeMcpAuthAttempted,
-} from '../mcp-auth-attempt';
-import { IntegrationRow } from '../primitives';
 import {
   type ConnectionMenuItem,
   ConnectionRowActions,
@@ -23,15 +19,19 @@ import {
   type DisconnectConfirm,
   DisconnectConfirmDialog,
 } from './disconnect-confirm';
+import {
+  IntegrationListRow,
+  type IntegrationStatus,
+} from './integrations-list';
 import type { Leftover } from './model';
-import { useNativeMcpActions } from './native-actions';
 
-function leftoverDisabled(leftover: Leftover): boolean {
-  return match(leftover)
-    .with({ kind: 'native-mcp' }, (row) => row.authenticated && !row.enabled)
-    .with({ kind: 'pipedream' }, (row) => !row.enabled)
-    .exhaustive();
+/** Apps read as agent tools; servers added by URL are custom. */
+export function leftoverCategories(leftover: Leftover): string[] {
+  return leftover.kind === 'server' ? ['Custom MCP'] : ['Agent tools'];
 }
+
+const AGENT_APP_DESCRIPTION =
+  'Agents can use this app when you ask them to. Nothing is copied into Macro.';
 
 export function LeftoverRow(props: { leftover: Leftover }) {
   const [disconnect, setDisconnect] = createSignal<DisconnectConfirm | null>(
@@ -39,115 +39,37 @@ export function LeftoverRow(props: { leftover: Leftover }) {
   );
   const [renaming, setRenaming] = createSignal(false);
   const [nameDraft, setNameDraft] = createSignal('');
-  const native = useNativeMcpActions();
-  const updatePipedream = useUpdatePipedreamConnectionMutation();
-  const deletePipedream = useDeletePipedreamConnectionMutation();
-  const [attempted, setAttempted] = createSignal(
-    props.leftover.kind === 'native-mcp'
-      ? readMcpAuthAttempted(props.leftover.url)
-      : false
-  );
-  const [justStarted, setJustStarted] = createSignal(false);
-  const { connect: connectPipedream, busy: pipedreamConnectBusy } =
-    createPipedreamCatalogConnect({
-      entry: () =>
-        props.leftover.kind === 'pipedream'
-          ? {
-              app_slug: props.leftover.appSlug,
-              display_name: props.leftover.title,
-            }
-          : { app_slug: '', display_name: props.leftover.title },
-    });
+  const update = useUpdateConnectorMutation();
+  const removal = useRemoveConnectorMutation();
+  const { connect, busy: connectBusy } = createConnectAction({
+    key: () => props.leftover.key,
+    name: () => props.leftover.title,
+  });
 
-  createEffect(
-    on(
-      () => {
-        const leftover = props.leftover;
-        return leftover.kind === 'native-mcp' && leftover.authenticated
-          ? leftover.url
-          : null;
-      },
-      (url) => {
-        if (url) writeMcpAuthAttempted(url, false);
-      }
-    )
-  );
+  const busy = () => update.isPending || removal.isPending || connectBusy();
+  const failureNoun = () =>
+    props.leftover.kind === 'server' ? 'server' : 'connector';
 
-  const busy = () =>
-    native.update.isPending ||
-    native.remove.isPending ||
-    native.authorize.isPending ||
-    updatePipedream.isPending ||
-    deletePipedream.isPending ||
-    pipedreamConnectBusy();
-
-  const connectionFailed = () => {
-    const leftover = props.leftover;
-    return (
-      leftover.kind === 'native-mcp' &&
-      !leftover.authenticated &&
-      !justStarted() &&
-      attempted()
+  const setEnabled = (enabled: boolean) =>
+    update.mutate(
+      { key: props.leftover.key, enabled },
+      { onError: () => toast.failure(`Failed to update ${failureNoun()}`) }
     );
-  };
 
-  const toggle = () => {
-    match(props.leftover)
-      .with({ kind: 'native-mcp' }, (leftover) => {
-        native.update.mutate(
-          { url: leftover.url, enabled: !leftover.enabled },
-          { onError: () => toast.failure('Failed to update server') }
-        );
-      })
-      .with({ kind: 'pipedream' }, (leftover) => {
-        updatePipedream.mutate(
-          { app_slug: leftover.appSlug, enabled: !leftover.enabled },
-          { onError: () => toast.failure('Failed to update connector') }
-        );
-      })
-      .exhaustive();
-  };
+  const remove = (connected: boolean) =>
+    removal.mutate(
+      { key: props.leftover.key },
+      {
+        onSuccess: () =>
+          toast.success(connected ? 'Disconnected from Macro' : 'Removed'),
+        onError: () =>
+          toast.failure(
+            connected ? 'Failed to disconnect' : 'Failed to remove'
+          ),
+      }
+    );
 
-  const remove = (connected: boolean) => {
-    const leftover = props.leftover;
-    const ok = connected ? 'Disconnected from Macro' : 'Removed';
-    const fail = connected ? 'Failed to disconnect' : 'Failed to remove';
-    match(leftover)
-      .with({ kind: 'native-mcp' }, (row) => {
-        native.remove.mutate(
-          { url: row.url },
-          {
-            onSuccess: () => toast.success(ok),
-            onError: () => toast.failure(fail),
-          }
-        );
-      })
-      .with({ kind: 'pipedream' }, (row) => {
-        deletePipedream.mutate(
-          { app_slug: row.appSlug },
-          {
-            onSuccess: () => toast.success(ok),
-            onError: () => toast.failure(fail),
-          }
-        );
-      })
-      .exhaustive();
-  };
-
-  const startAuth = () => {
-    const leftover = props.leftover;
-    if (leftover.kind !== 'native-mcp') return;
-    native.startAuth(leftover.url, leftover.title, {
-      onStarted: () => {
-        setAttempted(true);
-        setJustStarted(true);
-      },
-      onFailed: () => {
-        setAttempted(true);
-        setJustStarted(false);
-      },
-    });
-  };
+  const startConnect = () => fireAndForget(connect(), 'connections-settings');
 
   const askRemove = (connected: boolean) =>
     setDisconnect({
@@ -160,18 +82,15 @@ export function LeftoverRow(props: { leftover: Leftover }) {
     });
 
   const openRename = () => {
-    if (props.leftover.kind !== 'native-mcp') return;
     setNameDraft(props.leftover.title);
     setRenaming(true);
   };
 
   const saveRename = () => {
-    const leftover = props.leftover;
-    if (leftover.kind !== 'native-mcp') return;
     const name = nameDraft().trim();
     if (!name) return;
-    native.update.mutate(
-      { url: leftover.url, server_name: name },
+    update.mutate(
+      { key: props.leftover.key, name },
       {
         onSuccess: () => setRenaming(false),
         onError: () => toast.failure('Failed to update server'),
@@ -187,6 +106,7 @@ export function LeftoverRow(props: { leftover: Leftover }) {
     icon: 'disconnect',
   });
 
+  // Only a server added by URL is named by the user.
   const renameItem = (): ConnectionMenuItem => ({
     label: 'Rename',
     onSelect: openRename,
@@ -197,67 +117,94 @@ export function LeftoverRow(props: { leftover: Leftover }) {
   const reconnectItem = (): ConnectionMenuItem => ({
     label: 'Reconnect',
     icon: 'reconnect',
-    onSelect: () => {
-      match(props.leftover)
-        .with({ kind: 'native-mcp' }, () => {
-          startAuth();
-        })
-        .with({ kind: 'pipedream' }, () => {
-          fireAndForget(connectPipedream(), 'connections-settings');
-        })
-        .exhaustive();
-    },
+    onSelect: startConnect,
     disabled: busy(),
   });
 
-  const actions = (): JSX.Element =>
-    match(props.leftover)
-      .with({ kind: 'native-mcp', authenticated: false }, () => (
+  // A server added by URL can count as connected without a sign-in, so its
+  // sign-in stays in reach in every state: on the row while it is not
+  // connected, in the menu otherwise.
+  // A server needs reauth when its grant is dead: a sign-in that never
+  // finished, or an expired token with no refresh. Either way, sign in.
+  const signInAction = () => (
+    <ConnectAction
+      label="Sign in"
+      ariaLabel={`Sign in to ${props.leftover.title}`}
+      onClick={startConnect}
+      loading={connectBusy()}
+      disabled={busy()}
+    />
+  );
+
+  const signInItem = (): ConnectionMenuItem => ({
+    label: 'Sign in',
+    icon: 'reconnect',
+    onSelect: startConnect,
+    disabled: busy(),
+  });
+
+  const serverActions = (): JSX.Element =>
+    match(props.leftover.status)
+      .with('not-connected', 'action-required', () => (
         <ConnectionRowActions
-          primary={
-            <ConnectAction
-              label="Connect"
-              onClick={startAuth}
-              disabled={busy()}
-            />
-          }
-          items={[renameItem(), disconnectItem(false)]}
+          primary={signInAction()}
+          items={[
+            renameItem(),
+            // A server never signed in to holds nothing to disconnect.
+            disconnectItem(props.leftover.status === 'action-required'),
+          ]}
         />
       ))
-      .with({ kind: 'native-mcp', enabled: true }, () => (
+      .with('connected', () => (
         <ConnectionRowActions
           items={[
             {
               label: 'Disable',
-              onSelect: toggle,
+              onSelect: () => setEnabled(false),
               disabled: busy(),
               icon: 'disable',
             },
             renameItem(),
-            reconnectItem(),
+            signInItem(),
             disconnectItem(),
           ]}
         />
       ))
-      .with({ kind: 'native-mcp' }, () => (
+      .with('off', () => (
         <ConnectionRowActions
           primary={
             <ConnectAction
               label="Enable"
               variant="neutral"
-              onClick={toggle}
+              onClick={() => setEnabled(true)}
               disabled={busy()}
             />
           }
-          items={[renameItem(), reconnectItem(), disconnectItem()]}
+          items={[renameItem(), signInItem(), disconnectItem()]}
         />
       ))
-      .with({ kind: 'pipedream', enabled: true }, () => (
+      .exhaustive();
+
+  const appActions = (): JSX.Element =>
+    match(props.leftover.status)
+      .with('not-connected', 'action-required', () => (
+        <ConnectionRowActions
+          primary={
+            <ConnectAction
+              label="Connect"
+              onClick={startConnect}
+              disabled={busy()}
+            />
+          }
+          items={[disconnectItem()]}
+        />
+      ))
+      .with('connected', () => (
         <ConnectionRowActions
           items={[
             {
               label: 'Disable',
-              onSelect: toggle,
+              onSelect: () => setEnabled(false),
               disabled: busy(),
               icon: 'disable',
             },
@@ -266,13 +213,13 @@ export function LeftoverRow(props: { leftover: Leftover }) {
           ]}
         />
       ))
-      .with({ kind: 'pipedream' }, () => (
+      .with('off', () => (
         <ConnectionRowActions
           primary={
             <ConnectAction
               label="Enable"
               variant="neutral"
-              onClick={toggle}
+              onClick={() => setEnabled(true)}
               disabled={busy()}
             />
           }
@@ -281,42 +228,57 @@ export function LeftoverRow(props: { leftover: Leftover }) {
       ))
       .exhaustive();
 
-  const row = (): JSX.Element => {
-    const leftover = props.leftover;
-    const muted = leftoverDisabled(leftover);
-    return match(leftover)
-      .with({ kind: 'native-mcp' }, (item) => (
-        <IntegrationRow
-          class="gap-3 px-4 py-3"
-          title={item.title}
-          description={
-            <>
-              <span class="block truncate">{item.subtitle}</span>
-              <Show when={connectionFailed()}>
-                <span class="block text-failure">Last attempt failed</span>
-              </Show>
-            </>
-          }
-          muted={muted}
-        >
-          {actions()}
-        </IntegrationRow>
-      ))
-      .with({ kind: 'pipedream' }, (item) => (
-        <IntegrationRow
-          class="gap-3 px-4 py-3"
-          icon={
-            <PipedreamConnectorIcon appSlug={item.appSlug} class="size-8" />
-          }
-          title={item.title}
+  const actions = (): JSX.Element =>
+    props.leftover.kind === 'server' ? serverActions() : appActions();
+
+  const status = (): IntegrationStatus =>
+    match(props.leftover.status)
+      .with('connected', () => 'connected' as const)
+      .with('off', () => 'disconnected' as const)
+      .with('action-required', 'not-connected', () => 'attention' as const)
+      .exhaustive();
+
+  const statusLabel = () =>
+    match(props.leftover.status)
+      .with('not-connected', () => 'Not connected')
+      .with('action-required', () =>
+        props.leftover.kind === 'server'
+          ? 'Sign in required'
+          : 'Reconnect required'
+      )
+      .otherwise(() => undefined);
+
+  const row = (): JSX.Element =>
+    match(props.leftover)
+      .with({ kind: 'server' }, (item) => (
+        <IntegrationListRow
+          icon={<PlugIcon />}
+          name={item.title}
+          kind="mcp"
           description={item.subtitle}
-          muted={muted}
+          categories={leftoverCategories(item)}
+          status={status()}
+          statusLabel={statusLabel()}
+          muted={status() === 'disconnected'}
         >
           {actions()}
-        </IntegrationRow>
+        </IntegrationListRow>
+      ))
+      .with({ kind: 'app' }, (item) => (
+        <IntegrationListRow
+          icon={<ConnectedAppIcon appSlug={item.appSlug} class="size-5" />}
+          name={item.title}
+          kind="mcp"
+          description={AGENT_APP_DESCRIPTION}
+          categories={leftoverCategories(item)}
+          status={status()}
+          statusLabel={statusLabel()}
+          muted={status() === 'disconnected'}
+        >
+          {actions()}
+        </IntegrationListRow>
       ))
       .exhaustive();
-  };
 
   return (
     <>
@@ -361,10 +323,10 @@ export function LeftoverRow(props: { leftover: Leftover }) {
               <Button
                 variant="secondary"
                 size="sm"
-                disabled={!nameDraft().trim() || native.update.isPending}
+                disabled={!nameDraft().trim() || update.isPending}
                 onClick={saveRename}
               >
-                {native.update.isPending ? 'Saving...' : 'Save'}
+                {update.isPending ? 'Saving...' : 'Save'}
               </Button>
             </div>
           </Panel.Body>

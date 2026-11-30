@@ -1,3 +1,4 @@
+import { PickerSheet } from '@components/app/mobile/PickerSheet';
 import BellSimpleIcon from '@icon/system/regular/bell-simple.svg';
 import CalendarDotsIcon from '@icon/system/regular/calendar-dots.svg';
 import CalendarXIcon from '@icon/system/regular/calendar-x.svg';
@@ -8,6 +9,7 @@ import RepeatIcon from '@icon/system/regular/repeat.svg';
 import SquaresFourIcon from '@icon/system/regular/squares-four.svg';
 import UsersIcon from '@icon/system/regular/users.svg';
 import VideoCameraIcon from '@icon/system/regular/video-camera.svg';
+import VideoCameraSlashIcon from '@icon/system/regular/video-camera-slash.svg';
 import { Popover } from '@kobalte/core/popover';
 import { useProperty } from '@property/core/context';
 import { Root as PropertyRoot } from '@property/core/Root';
@@ -17,7 +19,7 @@ import { PropertyCaret } from '@property/extractors/PropertyCaret';
 import { PropertyPill } from '@property/extractors/PropertyPill';
 import type { EntityProperty } from '@property/types';
 import type { EventType } from '@service-storage/generated/schemas/eventType';
-import { cn, Layer, Select, Tooltip } from '@ui';
+import { cn, Layer, Select, Tabs, Tooltip } from '@ui';
 import { type Accessor, createMemo, createSignal, For, Show } from 'solid-js';
 import {
   formatReminderOffset,
@@ -233,38 +235,122 @@ function GuestsPopoverEditor(props: {
   return (
     <Show when={ctx.editorOpen()}>
       <EditorPopover portalScope="local">
-        <Show
-          when={props.currentGuests}
-          fallback={
-            <EventGuestPicker
-              options={props.options}
-              selected={props.selected}
-              onChange={props.onChange}
-              onClose={() => ctx.closeEditor()}
-            />
-          }
-        >
-          {(currentGuests) => {
-            const isCurrent = (guest: SelectedEventEditorGuest) =>
-              currentGuests().some(
-                (current) =>
-                  guestEmail(current).toLowerCase() ===
-                  guestEmail(guest).toLowerCase()
-              );
-            return (
-              <AddOnlyGuestsEditor
-                options={props.options}
-                current={currentGuests()}
-                added={props.selected.filter((guest) => !isCurrent(guest))}
-                onAddedChange={(added) =>
-                  props.onChange([...currentGuests(), ...added])
-                }
-                onClose={() => ctx.closeEditor()}
-              />
-            );
-          }}
-        </Show>
+        <GuestsEditor {...props} onClose={() => ctx.closeEditor()} />
       </EditorPopover>
+    </Show>
+  );
+}
+
+/** The add-only editor, or the picker, for guests chosen so far. */
+function GuestsEditor(props: {
+  selected: SelectedEventEditorGuest[];
+  currentGuests?: SelectedEventEditorGuest[];
+  options: Accessor<EventEditorGuestOption[]>;
+  onChange: (selected: SelectedEventEditorGuest[]) => void;
+  onClose: () => void;
+  /** Fill a sized container, such as a sheet, rather than a popover's height. */
+  fillHeight?: boolean;
+}) {
+  return (
+    <Show
+      when={props.currentGuests}
+      fallback={
+        <EventGuestPicker
+          options={props.options}
+          selected={props.selected}
+          onChange={props.onChange}
+          onClose={props.onClose}
+          fillHeight={props.fillHeight}
+        />
+      }
+    >
+      {(currentGuests) => {
+        const isCurrent = (guest: SelectedEventEditorGuest) =>
+          currentGuests().some(
+            (current) =>
+              guestEmail(current).toLowerCase() ===
+              guestEmail(guest).toLowerCase()
+          );
+        return (
+          <AddOnlyGuestsEditor
+            options={props.options}
+            current={currentGuests()}
+            added={props.selected.filter((guest) => !isCurrent(guest))}
+            onAddedChange={(added) =>
+              props.onChange([...currentGuests(), ...added])
+            }
+            onClose={props.onClose}
+          />
+        );
+      }}
+    </Show>
+  );
+}
+
+/**
+ * The guest editor in a sheet stacked over the composer's. Picks stay a
+ * draft until Done; Cancel, or dismissing the sheet, drops them.
+ */
+function GuestsSheetEditor(props: {
+  selected: SelectedEventEditorGuest[];
+  currentGuests?: SelectedEventEditorGuest[];
+  options: Accessor<EventEditorGuestOption[]>;
+  onChange: (selected: SelectedEventEditorGuest[]) => void;
+}) {
+  const ctx = useProperty();
+  // Undefined until the first pick, so each opening starts from the event's guests.
+  const [draft, setDraft] = createSignal<SelectedEventEditorGuest[]>();
+  const shown = () => draft() ?? props.selected;
+  const cancel = () => {
+    setDraft(undefined);
+    ctx.closeEditor();
+  };
+  const done = () => {
+    const picked = draft();
+    if (picked) props.onChange(picked);
+    cancel();
+  };
+
+  return (
+    <PickerSheet.Root open={ctx.editorOpen()} onCancel={cancel}>
+      <PickerSheet.Header title="Guests" onDone={done} />
+      <PickerSheet.Body>
+        <GuestsEditor
+          selected={shown()}
+          currentGuests={props.currentGuests}
+          options={props.options}
+          onChange={setDraft}
+          onClose={cancel}
+          fillHeight
+        />
+      </PickerSheet.Body>
+    </PickerSheet.Root>
+  );
+}
+
+/** The guest pill for a touch sheet: it opens the guests in a sheet of their own. */
+export function EventComposerGuestsSheetPill(
+  props: EventComposerGuestsPillProps
+) {
+  return (
+    <Show
+      when={props.readOnly}
+      fallback={
+        <PropertyRoot
+          property={guestsAsProperty(props.selected)}
+          canEdit={!props.disabled}
+        >
+          <GuestsPillTrigger {...props} />
+          <GuestsSheetEditor
+            selected={props.selected}
+            currentGuests={props.currentGuests}
+            options={props.options}
+            onChange={props.onChange}
+          />
+        </PropertyRoot>
+      }
+    >
+      <ReadOnlyEventComposerGuestsPill {...props} />
     </Show>
   );
 }
@@ -383,6 +469,11 @@ export interface EventComposerConferencePillProps {
   macroCallsEnabled: boolean;
   onChange: (value: EventEditorConferenceChoice) => void;
   disabled?: boolean;
+  /**
+   * The provider keeps the event's meeting, so the only choices are keeping
+   * it or turning it off.
+   */
+  keepOrRemoveOnly?: boolean;
 }
 
 /** Compact selector for adding, replacing, or removing video conferencing. */
@@ -399,7 +490,8 @@ export function EventComposerConferencePill(
   // that read the whole event, so each one is read through its own memo.
   const provider = createMemo(() => props.provider);
   const canKeepExisting = createMemo(() => props.canKeepExisting);
-  const options = createMemo(() => [
+  const keepOrRemoveOnly = createMemo(() => props.keepOrRemoveOnly === true);
+  const anyConferenceOptions = () => [
     ...(includesMacroCall() ? [MACRO_CALL_OPTION] : []),
     ...(provider() === 'microsoft_teams'
       ? [MICROSOFT_TEAMS_OPTION]
@@ -408,7 +500,18 @@ export function EventComposerConferencePill(
         : [GOOGLE_MEET_OPTION]),
     ...(canKeepExisting() ? [EXISTING_CONFERENCING_OPTION] : []),
     NO_CONFERENCING_OPTION,
-  ]);
+  ];
+  const options = createMemo(() =>
+    keepOrRemoveOnly()
+      ? [
+          canKeepExisting()
+            ? EXISTING_CONFERENCING_OPTION
+            : MICROSOFT_TEAMS_OPTION,
+          NO_CONFERENCING_OPTION,
+        ]
+      : anyConferenceOptions()
+  );
+  const removed = () => keepOrRemoveOnly() && props.value === 'none';
   const selectedOption = () =>
     options().find((option) => option.value === props.value) ?? options()[0];
 
@@ -425,17 +528,24 @@ export function EventComposerConferencePill(
         aria-label="Video conferencing"
         class={cn(PROPERTY_TRIGGER_CLASS, 'max-w-48 overflow-hidden')}
       >
-        <VideoCameraIcon class="size-3.5 shrink-0 text-ink-extra-muted" />
+        <Show
+          when={removed()}
+          fallback={
+            <VideoCameraIcon class="size-3.5 shrink-0 text-ink-extra-muted" />
+          }
+        >
+          <VideoCameraSlashIcon class="size-3.5 shrink-0 text-ink-extra-muted" />
+        </Show>
         <Select.Value<EventComposerConferenceOption>>
           {(selectState) => (
             <span
               class={cn(
                 'truncate',
                 PROPERTY_VALUE_CLASS,
-                props.value === 'none' && 'text-ink-extra-muted'
+                props.value === 'none' && !removed() && 'text-ink-extra-muted'
               )}
             >
-              {props.value === 'none'
+              {props.value === 'none' && !removed()
                 ? 'Add meeting link'
                 : selectState.selectedOption().label}
             </span>
@@ -697,11 +807,12 @@ export interface EventComposerKindPillProps {
   readOnly?: boolean;
 }
 
-/** Compact selector for the kind of event being created. */
-export function EventComposerKindPill(props: EventComposerKindPillProps) {
-  // A read-only pill displays whatever type the event has, including
-  // status types the composer cannot create.
-  const options = createMemo<EventComposerKindOption[]>(() =>
+/**
+ * The kinds the composer offers; a read-only event shows whatever type it
+ * has, including status types the composer cannot create.
+ */
+function createEventKindOptions(props: EventComposerKindPillProps) {
+  return createMemo<EventComposerKindOption[]>(() =>
     props.readOnly
       ? [
           {
@@ -711,6 +822,28 @@ export function EventComposerKindPill(props: EventComposerKindPillProps) {
         ]
       : EVENT_KIND_OPTIONS
   );
+}
+
+/** The kinds of event as selectable labels, for a touch sheet. */
+export function EventComposerKindTabs(props: EventComposerKindPillProps) {
+  const options = createEventKindOptions(props);
+  return (
+    <Tabs
+      aria-label="Event kind"
+      options={options()}
+      value={eventKindOf(props.eventType)}
+      onChange={(kind) => {
+        if (!props.readOnly) props.onChange(kind);
+      }}
+      disabled={props.disabled}
+      touch="pills"
+    />
+  );
+}
+
+/** Compact selector for the kind of event being created. */
+export function EventComposerKindPill(props: EventComposerKindPillProps) {
+  const options = createEventKindOptions(props);
   const selectedOption = () =>
     options().find((option) => option.value === eventKindOf(props.eventType)) ??
     options()[0];

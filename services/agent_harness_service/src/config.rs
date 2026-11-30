@@ -13,6 +13,9 @@ use macro_uuid::Uuid;
 
 use secretsmanager_client::LocalOrRemoteSecret;
 
+#[cfg(test)]
+pub(crate) mod test;
+
 macro_env_var::env_vars!(
     /// Local static file bucket, read only when using local AWS.
     pub struct StaticStorageBucket;
@@ -28,19 +31,17 @@ macro_env_var::env_vars!(
     /// Issuer stamped into minted Macro API tokens; must match what the
     /// validators expect.
     pub struct MacroApiTokenIssuer;
-    /// OAuth client ID for the Pipedream API. The same credentials
-    /// `agent_harness_service::cognition` uses: the connections a sandbox spends
-    /// are the ones the person connected in Macro, in the same rows.
-    pub struct PipedreamClientId;
-    /// OAuth client secret for the Pipedream API.
-    pub struct PipedreamClientSecret;
-    /// The Pipedream Connect project ID (`proj_...`).
-    pub struct PipedreamProjectId;
-    /// AES key the `mcp_servers` rows' OAuth credentials are encrypted with -
-    /// the same one `agent_harness_service::cognition` writes them with, so the
-    /// custom MCP servers a person added in Macro are the ones the egress
-    /// proxy can refresh and stamp for their sandboxes.
-    pub struct McpCredentialsKeySecretName;
+    /// Dedicated KMS key the public MCP OAuth broker encrypts the upstream
+    /// tokens behind its authorization codes with.
+    pub struct McpOauthKmsKeyId;
+    /// The authentication service's internal key for billing settlement and
+    /// linked GitHub token lookups.
+    pub struct AuthenticationServiceSecretKey;
+    /// LiveKit project key the speech gateway signs inference-only tokens
+    /// with.
+    pub struct LivekitApiKey;
+    /// LiveKit project secret; never leaves the speech gateway.
+    pub struct LivekitApiSecret;
 );
 
 macro_env_var::maybe_env_vars!(
@@ -53,26 +54,26 @@ macro_env_var::maybe_env_vars!(
     pub struct CodexOauthKmsKeyId;
     /// Rollout gate for sessions owned by a bot.
     pub struct EnableNonUserOwners;
-    /// The authentication service's own internal key, which settlement
-    /// requests for counted usage present. Required while
-    /// `ENABLE_AI_USAGE_BILLING` is true; otherwise unused.
-    pub struct AuthenticationServiceSecretKey;
+    /// CapSolver account key `/brain/captcha` solves with. Unset or empty:
+    /// CAPTCHA solving is off and every solve answers `notConfigured`.
+    pub struct CapsolverApiKey;
+    /// Fireworks key `/brain/fireworks` forwards agent teammates' Kimi K3
+    /// calls with (Doppler `shared_ai`); never leaves the gateway. Unset or
+    /// empty: every call is a 503 `not_configured` and every solver run
+    /// `notConfigured`.
+    pub struct FireworkApiKey;
 );
 
-/// The Pipedream project environment matching this deployment: production in
-/// prd, development everywhere else.
-fn default_pipedream_environment() -> String {
-    match Environment::new_or_prod() {
-        Environment::Production => "production".to_owned(),
-        _ => "development".to_owned(),
-    }
-}
+/// The shortest idle timeout a deployment may set; see
+/// [`Config::agent_session_idle_timeout`].
+pub const MIN_AGENT_SESSION_IDLE_TIMEOUT_SECS: u64 = 30;
 
 /// The configuration parameters for the agent harness service.
 #[derive(macro_config::MacroConfig)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub struct Config {
-    /// Optional TypeSafe key for Command K classification.
+    /// Optional TypeSafe key for Command K classification and for routing
+    /// unmentioned thread replies to agents.
     pub typesafe_api_key: jev::outbound::TypesafeApiKey,
     /// Optional Workers AI account for Clairic extraction and Auto mode's Clef Flash.
     pub cloudflare_account_id: universal_input::outbound::clairic::CloudflareAccountId,
@@ -93,15 +94,23 @@ pub struct Config {
     pub google_client_id: GoogleClientId,
     /// Secret name of the Google OAuth client credential.
     pub google_client_secret_key: GoogleClientSecretKey,
+    /// Token served at `/.well-known/openai-apps-challenge`.
+    pub openai_domain_verification_token: OpenaiDomainVerificationToken,
     /// Browser-reachable FusionAuth origin, when different from the API.
     pub fusionauth_public_url: FusionauthPublicUrl,
-    /// Additional trusted client callback hosts, overriding the built-in list.
+    /// MCP client callback hosts trusted without the consent screen, overriding
+    /// the built-in list.
     pub mcp_allowed_redirect_hosts: McpAllowedRedirectHosts,
 
     /// Hide agent DM contexts from standalone lists. Enable only after all
     /// replicas use the independent for_warming lifecycle marker.
     #[macro_config_default(false)]
     pub hide_agent_dm_sessions: bool,
+    /// Seconds a session's command worker waits for its next command before
+    /// it releases the quiet session from memory and exits. Lowered only to
+    /// exercise the release end to end.
+    #[macro_config_default(900)]
+    pub agent_session_idle_timeout_secs: u64,
     /// Backend feature flags, evaluated using the authenticated session owner.
     pub posthog_api_key: PosthogApiKey,
     /// Same regional origin as the frontend's PostHog project.
@@ -116,14 +125,17 @@ pub struct Config {
     /// service's own policy decides whether it does.
     #[macro_config_default(ai_billing::AiUsageBilling::Disabled)]
     pub enable_ai_usage_billing: ai_billing::AiUsageBilling,
-    /// Key settlement requests present to the authentication service.
-    pub authentication_service_secret_key: AuthenticationServiceSecretKey,
+    /// Required authentication service key or deployed Secrets Manager name.
+    pub authentication_service_secret_key: LocalOrRemoteSecret<AuthenticationServiceSecretKey>,
     /// The free plan's hard monthly AI cap, in cents at provider cost.
     /// Mandatory; set in Doppler.
     pub ai_usage_free_included_allowance_cents: ai_billing::IncludedAllowanceCents,
     /// In-plan AI allowance per Premium seat per period, in cents at provider
     /// cost. Mandatory; set in Doppler.
     pub ai_usage_included_allowance_cents: ai_billing::IncludedAllowanceCents,
+    /// In-plan AI allowance per Business seat per period, in cents at provider
+    /// cost. Mandatory; set in Doppler.
+    pub ai_usage_business_included_allowance_cents: ai_billing::IncludedAllowanceCents,
     /// In-plan AI allowance per Max seat per period, in cents at provider
     /// cost. Mandatory; set in Doppler.
     pub ai_usage_max_included_allowance_cents: ai_billing::IncludedAllowanceCents,
@@ -133,6 +145,20 @@ pub struct Config {
     /// The environment we are in.
     #[macro_config_default(Environment::new_or_prod())]
     pub environment: Environment,
+    /// Optional physical fleet selection; absence attaches no computer fleet.
+    pub computers_fleet: Option<ComputerFleetKind>,
+    /// Dev only: comma-separated Macro user ids that get computers without the
+    /// PostHog flag. Refused in production.
+    pub computers_rollout_allowlist: Option<String>,
+    /// Days a Macro computer whose billing ended keeps its disk before it is
+    /// destroyed; the timers the fleet operator fires use it. The same value
+    /// authentication_service reads.
+    #[macro_config_default(14)]
+    pub computer_retention_days: u32,
+    /// Days a Macro computer keeps running on a past-due subscription before
+    /// it is turned off.
+    #[macro_config_default(7)]
+    pub computer_past_due_grace_days: u32,
     /// Dedicated OAuth encryption key; absent deployments keep Codex unavailable.
     pub codex_oauth_kms_key_id: CodexOauthKmsKeyId,
     /// Comma-separated Kafka bootstrap servers.
@@ -141,6 +167,8 @@ pub struct Config {
     pub database_url: DatabaseUrl,
     /// Shared Redis used for cross-replica command forwarding.
     pub redis_uri: RedisUri,
+    /// KMS key for the public MCP OAuth broker's authorization codes.
+    pub mcp_oauth_kms_key_id: McpOauthKmsKeyId,
     /// Base URL of the Daytona REST API.
     #[macro_config_default(String::from("https://app.daytona.io/api"))]
     pub daytona_api_url: String,
@@ -161,6 +189,14 @@ pub struct Config {
     /// sandboxes advertise no models and managed sessions cannot prompt.
     #[macro_config_default(String::new())]
     pub anthropic_api_key: String,
+    /// LiveKit project key for agent call speech.
+    pub livekit_api_key: LivekitApiKey,
+    /// LiveKit project secret for agent call speech.
+    pub livekit_api_secret: LivekitApiSecret,
+    /// Fireworks key for agent teammates' CAPTCHA model calls; optional.
+    pub firework_api_key: FireworkApiKey,
+    /// CapSolver key for agent teammates' CAPTCHA solves; optional.
+    pub capsolver_api_key: CapsolverApiKey,
     /// Run sandboxes on the local Docker daemon instead of Daytona.
     ///
     /// Default off: a deployed harness must keep using Daytona even if this
@@ -217,6 +253,13 @@ pub struct Config {
     /// Port the control routes are served on.
     #[macro_config_default(8101)]
     pub port: u16,
+    /// Directory holding agent teammates' bare repos: the EFS volume every
+    /// replica mounts in AWS, a compose volume locally. Must exist.
+    pub repo_storage_root: std::path::PathBuf,
+    /// Pushes to an agent repo are refused once it reaches this size.
+    pub max_repo_size_bytes: u64,
+    /// Push budget per agent repo, shared by every replica.
+    pub pushes_per_minute: u32,
     /// Port the sandbox-facing egress proxy is served on.
     ///
     /// The shared gateway forwards `/agent-harness-egress/*` to this listener.
@@ -225,25 +268,8 @@ pub struct Config {
     pub egress_port: u16,
     /// Optional host-reachable egress origin for external runtimes in local stacks.
     pub external_egress_base_url: Option<String>,
-    /// OAuth client ID for the Pipedream API.
-    pub pipedream_client_id: PipedreamClientId,
-    /// OAuth client secret for the Pipedream API.
-    pub pipedream_client_secret: PipedreamClientSecret,
-    /// The Pipedream Connect project ID.
-    pub pipedream_project_id: PipedreamProjectId,
-    /// The Pipedream project environment (`development` or `production`).
-    #[macro_config_default(default_pipedream_environment())]
-    pub pipedream_environment: String,
-    /// Base URL of the Pipedream API.
-    #[macro_config_default(String::from(pipedream_mcp::outbound::api::DEFAULT_API_URL))]
-    pub pipedream_api_url: String,
-    /// URL of Pipedream's remote MCP server.
-    #[macro_config_default(String::from(pipedream_mcp::outbound::api::DEFAULT_MCP_URL))]
-    pub pipedream_mcp_url: String,
     /// RSA key Macro API tokens are signed with.
     pub macro_api_token_private_secret_key: LocalOrRemoteSecret<MacroApiTokenPrivateSecretKey>,
-    /// AES key the custom MCP servers' stored OAuth credentials are encrypted with.
-    pub mcp_credentials_key_secret_name: LocalOrRemoteSecret<McpCredentialsKeySecretName>,
     /// Issuer stamped into minted Macro API tokens.
     pub macro_api_token_issuer: MacroApiTokenIssuer,
     /// S3 bucket the Changes pane's patches are stored in, one object per
@@ -271,6 +297,7 @@ impl Config {
             ai_billing::PlanAllowances {
                 free: self.ai_usage_free_included_allowance_cents,
                 premium: self.ai_usage_included_allowance_cents,
+                business: self.ai_usage_business_included_allowance_cents,
                 max: self.ai_usage_max_included_allowance_cents,
             },
             self.ai_usage_overage_markup_percent,
@@ -288,6 +315,24 @@ impl Config {
             .filter(|value| !value.trim().is_empty())
     }
 
+    /// How long a session's command worker waits for its next command before
+    /// it releases the quiet session and exits. Shorter than
+    /// [`MIN_AGENT_SESSION_IDLE_TIMEOUT_SECS`] is refused rather than
+    /// clamped: a session could then release between any two of its commands
+    /// and every prompt would rebuild it from the log.
+    pub fn agent_session_idle_timeout(&self) -> anyhow::Result<std::time::Duration> {
+        if self.agent_session_idle_timeout_secs < MIN_AGENT_SESSION_IDLE_TIMEOUT_SECS {
+            anyhow::bail!(
+                "AGENT_SESSION_IDLE_TIMEOUT_SECS must be at least \
+                 {MIN_AGENT_SESSION_IDLE_TIMEOUT_SECS} seconds, got {}",
+                self.agent_session_idle_timeout_secs
+            );
+        }
+        Ok(std::time::Duration::from_secs(
+            self.agent_session_idle_timeout_secs,
+        ))
+    }
+
     /// The parsed `ENABLE_NON_USER_OWNERS` gate. Missing is disabled.
     pub fn non_user_owners(&self) -> anyhow::Result<NonUserOwners> {
         NonUserOwners::from_config_value(self.enable_non_user_owners.value())
@@ -295,26 +340,22 @@ impl Config {
     }
 
     /// Where this host's settlement requests go: the authentication service
-    /// while `ENABLE_AI_USAGE_BILLING` is true, which then requires
-    /// `AUTHENTICATION_SERVICE_SECRET_KEY`; nowhere otherwise.
+    /// while `ENABLE_AI_USAGE_BILLING` is true; nowhere otherwise.
     pub fn settlement_route(&self) -> anyhow::Result<ai_billing::composition::SettlementRoute> {
-        let client = self
-            .authentication_service_secret_key
-            .value()
-            .filter(|key| !key.trim().is_empty())
-            .map(|key| {
-                anyhow::Ok(std::sync::Arc::new(
-                    authentication_service_client::AuthServiceClient::new(
-                        key.to_owned(),
-                        macro_service_urls::AuthServiceUrl::new()?.to_string(),
-                    ),
-                ))
-            })
-            .transpose()?;
         Ok(ai_billing::composition::SettlementRoute::from_policy(
             self.enable_ai_usage_billing,
-            client,
+            Some(std::sync::Arc::new(self.auth_service_client()?)),
         )?)
+    }
+
+    /// The authentication service client, using the required resolved key.
+    pub fn auth_service_client(
+        &self,
+    ) -> anyhow::Result<authentication_service_client::AuthServiceClient> {
+        Ok(authentication_service_client::AuthServiceClient::new(
+            self.authentication_service_secret_key.as_ref().to_owned(),
+            macro_service_urls::AuthServiceUrl::new()?.to_string(),
+        ))
     }
 
     /// Load the configuration from the environment.
@@ -344,10 +385,170 @@ macro_env_var::env_vars! {
     pub struct GoogleClientId;
     /// Public MCP OAuth configuration.
     pub struct GoogleClientSecretKey;
+    /// OpenAI domain verification token for the ChatGPT Apps Directory,
+    /// served at `/.well-known/openai-apps-challenge`.
+    pub struct OpenaiDomainVerificationToken;
 }
 macro_env_var::maybe_env_vars! {
     /// Optional public MCP OAuth configuration.
     pub struct FusionauthPublicUrl;
     /// Optional public MCP OAuth configuration.
     pub struct McpAllowedRedirectHosts;
+}
+
+/// Explicit selection shared by startup and Doppler validation.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ComputerFleetKind {
+    /// Firecracker hosts, one per `hosted_runtime_host` row with a connection.
+    Firecracker,
+    /// The local Docker daemon; local stacks only.
+    Docker,
+    /// Retired: Incus hosts are gone. A control plane still configured for
+    /// them attaches no fleet, as with `COMPUTERS_FLEET` unset.
+    // TODO: remove once COMPUTERS_FLEET=incus and the COMPUTERS_INCUS_* keys
+    // are deleted from Doppler dev/prd.
+    Incus,
+}
+
+/// Required settings for the selected fleet; unselected groups are not loaded.
+pub enum ComputerFleetConfig {
+    Firecracker(FirecrackerFleetSettings),
+    Docker(DockerFleetSettings),
+}
+
+/// Required Firecracker fleet configuration; each host's address and pinned
+/// certificate are on its `hosted_runtime_host` row.
+#[derive(macro_config::MacroConfig)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub struct FirecrackerFleetSettings {
+    pub computers_control_plane_id: String,
+    pub computers_image: String,
+    pub computers_agent_image: String,
+    pub computers_firecracker_client_cert: String,
+    pub computers_firecracker_client_key: String,
+}
+
+impl FirecrackerFleetSettings {
+    pub fn validate(&self) -> macro_config::MacroConfigResult<()> {
+        for (name, value) in [
+            (
+                "COMPUTERS_CONTROL_PLANE_ID",
+                self.computers_control_plane_id.as_str(),
+            ),
+            ("COMPUTERS_IMAGE", self.computers_image.as_str()),
+            ("COMPUTERS_AGENT_IMAGE", self.computers_agent_image.as_str()),
+            (
+                "COMPUTERS_FIRECRACKER_CLIENT_CERT",
+                self.computers_firecracker_client_cert.as_str(),
+            ),
+            (
+                "COMPUTERS_FIRECRACKER_CLIENT_KEY",
+                self.computers_firecracker_client_key.as_str(),
+            ),
+        ] {
+            if value.trim().is_empty() {
+                return Err(macro_config::MacroConfigError::MissingRequiredValue(name));
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Config {
+    /// Docker fleets are local infrastructure, never a deployed fallback.
+    pub fn validate_fleet_selection(&self) -> macro_config::MacroConfigResult<()> {
+        if matches!(self.computers_fleet, Some(ComputerFleetKind::Docker))
+            && !matches!(self.environment, Environment::Local)
+        {
+            return Err(macro_config::MacroConfigError::Deserialize(
+                "COMPUTERS_FLEET=docker is only available in local environments".to_owned(),
+            ));
+        }
+        Ok(())
+    }
+
+    /// The computers rollout allowlist; refused in production.
+    pub fn computer_rollout_allowlist(
+        &self,
+    ) -> macro_config::MacroConfigResult<hosted_runtimes::domain::rollout::RolloutAllowlist> {
+        hosted_runtimes::outbound::rollout_allowlist::configured(
+            self.computers_rollout_allowlist.as_deref(),
+            self.environment,
+        )
+        .map_err(|error| macro_config::MacroConfigError::Deserialize(error.to_string()))
+    }
+
+    /// Macro computers' retention and past-due grace.
+    pub fn computer_billing_policy(
+        &self,
+    ) -> macro_config::MacroConfigResult<hosted_runtimes::domain::lifecycle::BillingPolicy> {
+        hosted_runtimes::domain::lifecycle::BillingPolicy::from_days(
+            self.computer_retention_days,
+            self.computer_past_due_grace_days,
+        )
+        .map_err(|error| macro_config::MacroConfigError::Deserialize(error.to_string()))
+    }
+
+    /// Load only the required settings for the explicitly selected fleet.
+    pub fn computer_fleet(&self) -> macro_config::MacroConfigResult<Option<ComputerFleetConfig>> {
+        self.validate_fleet_selection()?;
+        match self.computers_fleet {
+            Some(ComputerFleetKind::Firecracker) => {
+                let settings: FirecrackerFleetSettings = macro_config::load()?;
+                settings.validate()?;
+                Ok(Some(ComputerFleetConfig::Firecracker(settings)))
+            }
+            Some(ComputerFleetKind::Incus) => {
+                tracing::error!("COMPUTERS_FLEET=incus is retired; no computer fleet is attached");
+                Ok(None)
+            }
+            Some(ComputerFleetKind::Docker) => {
+                let settings: DockerFleetSettings = macro_config::load()?;
+                settings.validate()?;
+                Ok(Some(ComputerFleetConfig::Docker(settings)))
+            }
+            None => Ok(None),
+        }
+    }
+}
+
+/// Required Docker fleet configuration.
+#[derive(macro_config::MacroConfig)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub struct DockerFleetSettings {
+    pub computers_control_plane_id: String,
+    pub computers_host_name: String,
+    pub computers_image: String,
+    pub computers_agent_image: String,
+    pub computers_docker_network: String,
+    pub computers_docker_enrollment_dir: String,
+    pub computers_docker_memory_gb: u32,
+}
+
+impl DockerFleetSettings {
+    pub fn validate(&self) -> macro_config::MacroConfigResult<()> {
+        for (name, value) in [
+            (
+                "COMPUTERS_CONTROL_PLANE_ID",
+                self.computers_control_plane_id.as_str(),
+            ),
+            ("COMPUTERS_HOST_NAME", self.computers_host_name.as_str()),
+            ("COMPUTERS_IMAGE", self.computers_image.as_str()),
+            ("COMPUTERS_AGENT_IMAGE", self.computers_agent_image.as_str()),
+            (
+                "COMPUTERS_DOCKER_NETWORK",
+                self.computers_docker_network.as_str(),
+            ),
+            (
+                "COMPUTERS_DOCKER_ENROLLMENT_DIR",
+                self.computers_docker_enrollment_dir.as_str(),
+            ),
+        ] {
+            if value.trim().is_empty() {
+                return Err(macro_config::MacroConfigError::MissingRequiredValue(name));
+            }
+        }
+        Ok(())
+    }
 }

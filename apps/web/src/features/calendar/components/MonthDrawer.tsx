@@ -1,32 +1,40 @@
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
+import { isMobile } from '@core/mobile/isMobile';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import { Button, CalendarMonthMenu, Dropdown, formatCalendarMonth } from '@ui';
 import { createSignal, Match, Switch } from 'solid-js';
-import { useCalendarPager } from './CalendarPagerContext';
+import { useCalendarNavigation } from '../context/calendar-navigation-context';
 
 type MonthDrawerProps = {
   month: Date;
 };
 
+const FORMAT_MONTH = new Intl.DateTimeFormat(undefined, { month: 'long' })
+  .format;
+
 /** Month selector that uses a dropdown on desktop and a drawer on touch. */
 export function MonthDrawer(props: MonthDrawerProps) {
-  const calendarPager = useCalendarPager();
+  const navigation = useCalendarNavigation();
   const [open, setOpen] = createSignal(false);
 
   const selectMonth = (month: Date) => {
     setOpen(false);
-    calendarPager.navigateToDate(month);
+    navigation.navigateToDate(month);
   };
 
   const goToToday = () => {
     setOpen(false);
-    calendarPager.navigateToToday();
+    navigation.navigateToToday();
   };
 
   const triggerContent = () => (
     <>
-      <span class="min-w-0 truncate">{formatCalendarMonth(props.month)}</span>
+      <span class="min-w-0 truncate">
+        {isMobile()
+          ? FORMAT_MONTH(props.month)
+          : formatCalendarMonth(props.month)}
+      </span>
       <CaretDownIcon class="size-3 shrink-0 text-ink-muted" />
     </>
   );

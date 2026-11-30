@@ -21,7 +21,6 @@ impl<
     PromptComposer,
     Egress,
     Lifecycle,
-    Mentions,
     Notifier,
 > AgentSessionNotificationRecipient
     for AgentHarnessService<
@@ -33,7 +32,6 @@ impl<
         PromptComposer,
         Egress,
         Lifecycle,
-        Mentions,
         Notifier,
     >
 where
@@ -45,7 +43,6 @@ where
     PromptComposer: AgentPromptComposer,
     Egress: SandboxEgressProvisioner,
     Lifecycle: AgentSessionLifecyclePublisher,
-    Mentions: PromptMentions,
     Notifier: AgentSessionNotifier,
 {
     async fn present_tool(
@@ -191,6 +188,7 @@ where
         action_id: AgentActionId,
         prompt: String,
         actor: Option<MacroUserIdStr<'static>>,
+        prompter: agent_session::domain::model::PrompterKind,
     ) -> agent_session::domain::error::Result<()> {
         self.execute(
             id,
@@ -198,6 +196,7 @@ where
                 action_id,
                 prompt,
                 actor,
+                prompter,
             },
         )
         .await
@@ -269,7 +268,6 @@ impl<
     PromptComposer,
     Egress,
     Lifecycle,
-    Mentions,
     Notifier,
 > agent_session::domain::ports::SessionTurnObserver
     for AgentHarnessService<
@@ -281,7 +279,6 @@ impl<
         PromptComposer,
         Egress,
         Lifecycle,
-        Mentions,
         Notifier,
     >
 where
@@ -293,7 +290,6 @@ where
     PromptComposer: AgentPromptComposer,
     Egress: SandboxEgressProvisioner,
     Lifecycle: AgentSessionLifecyclePublisher,
-    Mentions: PromptMentions,
     Notifier: AgentSessionNotifier,
 {
     fn signal(&self, id: AgentSessionId, signal: TurnSignal) {
@@ -308,6 +304,11 @@ where
             },
         ));
     }
+
+    /// The queue has nothing to do when a runtime closes: an idle session
+    /// stays idle, and a later prompt relaunches it. Auto-archive hears this
+    /// fact through its own observer.
+    fn runtime_closed(&self, _id: AgentSessionId) {}
 }
 
 impl<
@@ -319,7 +320,6 @@ impl<
     PromptComposer,
     Egress,
     Lifecycle,
-    Mentions,
     Notifier,
 > crate::domain::ports::HeldToolCallObserver
     for AgentHarnessService<
@@ -331,7 +331,6 @@ impl<
         PromptComposer,
         Egress,
         Lifecycle,
-        Mentions,
         Notifier,
     >
 where
@@ -343,7 +342,6 @@ where
     PromptComposer: AgentPromptComposer,
     Egress: SandboxEgressProvisioner,
     Lifecycle: AgentSessionLifecyclePublisher,
-    Mentions: PromptMentions,
     Notifier: AgentSessionNotifier,
 {
     /// Through [`execute`](AgentHarnessService::execute), not `execute_here`:
@@ -363,7 +361,6 @@ impl<
     PromptComposer,
     Egress,
     Lifecycle,
-    Mentions,
     Notifier,
 >
     AgentHarnessInner<
@@ -375,7 +372,6 @@ impl<
         PromptComposer,
         Egress,
         Lifecycle,
-        Mentions,
         Notifier,
     >
 where
@@ -387,7 +383,6 @@ where
     PromptComposer: AgentPromptComposer,
     Egress: SandboxEgressProvisioner,
     Lifecycle: AgentSessionLifecyclePublisher,
-    Mentions: PromptMentions,
     Notifier: AgentSessionNotifier,
 {
     /// Resolve current permission policy, failing closed if lookup fails.
@@ -423,6 +418,29 @@ where
             });
         }
         Ok(self.permission_policy_for(bot).await)
+    }
+
+    /// Hand a live session its current permission policy before a turn, so a
+    /// withdrawn bypass applies from the next prompt rather than the next
+    /// attach. A session attached nowhere here takes it when it attaches.
+    pub(super) async fn refresh_permission_policy(&self, session_id: AgentSessionId) {
+        let refreshed = async {
+            let session = self.sessions.get_session(session_id).await?;
+            let policy = self
+                .permission_policy_for_session(session_id, session.bot_id)
+                .await?;
+            self.sessions
+                .set_permission_policy(session_id, policy)
+                .await
+        }
+        .await;
+        if let Err(error) = refreshed {
+            tracing::warn!(
+                error = ?error,
+                %session_id,
+                "could not refresh a session's permission policy; it keeps the one it has"
+            );
+        }
     }
 
     /// The MCP servers to advertise when reattaching to an existing container.

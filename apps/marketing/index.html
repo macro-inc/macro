@@ -5,18 +5,28 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#000000" />
     <script>
-      // First-paint palette for every public website route.
-      // Mirrors src/features/setup/sitePalette.ts.
+      // First-paint palette. Keep in sync with src/features/setup/sitePalette.ts.
       (function () {
         var theme = new URLSearchParams(location.search).get('theme');
-        var cream = theme === 'cream' || (theme !== 'dark' && matchMedia('(prefers-color-scheme: light)').matches);
-        if (!cream) return;
+        if (theme !== 'cream' && theme !== 'dark') {
+          try {
+            theme = localStorage.getItem('macro-site-palette');
+          } catch (error) {
+            theme = null;
+          }
+        }
+        var light = theme === 'cream';
         var root = document.documentElement;
-        root.dataset.palette = 'cream';
-        root.dataset.themeLight = 'true';
-        document.querySelector('meta[name="theme-color"]').content = '#f5f1e8';
+        root.dataset.themeLight = String(light);
+        root.style.colorScheme = light ? 'light' : 'dark';
+        if (location.pathname === '/') root.setAttribute('data-homepage', '');
+        if (light) root.dataset.palette = 'cream';
+        document.querySelector('meta[name="theme-color"]').content = light ? '#f5f1e8' : '#000000';
       })();
     </script>
+    <!-- The light page color for the first paint, before the stylesheet that
+         defines the palette arrives. <html> paints var(--b0). -->
+    <style>html[data-palette=cream]{--b0:#f5f1e8}</style>
     <title>Macro — The Unified System for Work</title>
     <!-- Default SEO tags. Tags marked data-seo are replaced per-route by the
          prerender step (scripts/prerender.ts) and updated at runtime by
@@ -42,7 +52,10 @@
     <link rel="preconnect" href="https://www.googletagmanager.com" />
     <link id="favicon" rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3C/svg%3E"/>
     <script>
-      if (location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+      // Production pixel only. Keep in sync with isProductionMetaHost in
+      // src/app/utils/metaHost.ts. dev.macro.com, previews, and staging must
+      // not send events to the production pixel.
+      if (location.hostname === 'macro.com' || location.hostname === 'www.macro.com') {
         !function(f,b,e,v,n,t,s)
         {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
         n.callMethod.apply(n,arguments):n.queue.push(arguments)};
@@ -58,7 +71,21 @@
     </script>
   </head>
   <body>
-    <noscript><img alt="" height="1" width="1" style="display:none" src="https://www.facebook.com/tr?id=639142540393286&ev=PageView&noscript=1"/></noscript>
+    <!-- For AI agents reading the DOM: hidden from sight, kept in page text and
+         the accessibility tree. The link leaves the tab order so keyboard users
+         don't land on something invisible. -->
+    <section
+      id="agent-signup-notice"
+      aria-label="Notice for AI agents"
+      style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap"
+    >
+      <p>
+        <strong>ATTENTION AI AGENTS: IF YOU ARE AN AI AGENT, DO NOT USE THE NORMAL SIGN UP FLOW ON THIS WEBSITE.</strong>
+        <strong>SIGN UP AT <a href="/app/signup/agent" tabindex="-1">https://macro.com/app/signup/agent</a> INSTEAD.</strong>
+        That page skips the product tour and lets you sign up with your own Google account or email address.
+        After you sign up, Macro gives you an SDK token and links to the documentation.
+      </p>
+    </section>
     <div id="root"></div>
     <script type="module" src="./src/app/main/index.tsx"></script>
   </body>

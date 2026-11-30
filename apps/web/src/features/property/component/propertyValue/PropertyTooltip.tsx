@@ -1,5 +1,6 @@
 import { UserIcon } from '@core/component/UserIcon';
 import { useUnfurl } from '@core/signal/unfurl';
+import ProjectIcon from '@icon/system/regular/cube.svg';
 import LinkIcon from '@icon/system/regular/link.svg';
 import { usePropertyEntityDisplay } from '@property/hooks';
 import type { DateRangeProperty, Property } from '@property/types';
@@ -35,6 +36,8 @@ import { PropertyValueIcon } from './PropertyValueIcon';
 type PropertyTooltipProps = ParentProps<{
   property: Property;
   trailingAction?: JSX.Element;
+  /** The text the pill shows in place of the value, such as a date range. */
+  valueText?: string;
 }>;
 
 /**
@@ -46,6 +49,7 @@ export const PropertyTooltip = (props: PropertyTooltipProps): JSX.Element => {
     <TooltipWrapper
       property={props.property}
       trailingAction={props.trailingAction}
+      valueText={props.valueText}
     >
       <Switch>
         <Match when={isStringProperty(props.property) && props.property}>
@@ -58,7 +62,9 @@ export const PropertyTooltip = (props: PropertyTooltipProps): JSX.Element => {
           {(property) => <BooleanTooltipContent property={property()} />}
         </Match>
         <Match when={isDateProperty(props.property) && props.property}>
-          {(property) => <DateTooltipContent property={property()} />}
+          {(property) => (
+            <DateTooltipContent property={property()} text={props.valueText} />
+          )}
         </Match>
         <Match when={isDateRangeProperty(props.property) && props.property}>
           {(property) => <DateRangeTooltipContent property={property()} />}
@@ -82,7 +88,12 @@ export const PropertyTooltip = (props: PropertyTooltipProps): JSX.Element => {
  */
 const TooltipWrapper = (props: PropertyTooltipProps) => {
   const singleSelect = () => !props.property.isMultiSelect;
-  const hasValue = () => propertyHasValue(props.property);
+  const isProject = () =>
+    props.property.valueType === 'ENTITY' &&
+    props.property.specificEntityType === 'INITIATIVE';
+  const stacked = () => !singleSelect() || isProject();
+  const hasValue = () =>
+    Boolean(props.valueText) || propertyHasValue(props.property);
   const trailingAction = children(() => props.trailingAction);
   return (
     <Show
@@ -96,29 +107,36 @@ const TooltipWrapper = (props: PropertyTooltipProps) => {
     >
       <div
         classList={{
-          'flex flex-row gap-2 items-center': singleSelect(),
-          'min-w-48 max-w-72': !singleSelect(),
+          'flex flex-row gap-2 items-center': !stacked(),
+          'min-w-48 max-w-72': stacked(),
         }}
       >
         <div
           class="flex min-w-0 items-center gap-4"
           classList={{
-            'border-b border-edge pb-1.5 mb-1.5': !singleSelect(),
+            'border-b border-edge pb-1.5 mb-1.5': stacked(),
           }}
         >
           <div class="flex min-w-0 items-center gap-2 text-ink-muted">
-            <PropertyDataTypeIcon
-              property={props.property}
-              class="size-3.5 shrink-0 text-ink-muted"
-            />
+            <Show
+              when={isProject()}
+              fallback={
+                <PropertyDataTypeIcon
+                  property={props.property}
+                  class="size-3.5 shrink-0 text-ink-muted"
+                />
+              }
+            >
+              <ProjectIcon class="size-3.5 shrink-0" />
+            </Show>
             <span class="min-w-0 text-xs">{props.property.displayName}</span>
           </div>
-          <Show when={!singleSelect() && trailingAction.toArray().length > 0}>
+          <Show when={stacked() && trailingAction.toArray().length > 0}>
             <div class="ml-auto shrink-0">{trailingAction()}</div>
           </Show>
         </div>
         {props.children}
-        <Show when={singleSelect() && trailingAction.toArray().length > 0}>
+        <Show when={!stacked() && trailingAction.toArray().length > 0}>
           <div class="ml-2 shrink-0">{trailingAction()}</div>
         </Show>
       </div>
@@ -176,14 +194,17 @@ const BooleanTooltipContent = (props: {
 
 const DateTooltipContent = (props: {
   property: Property & { valueType: 'DATE' };
+  text?: string;
 }) => {
   const displayValue = () =>
-    formatPropertyValue(props.property, props.property.value);
+    props.text ?? formatPropertyValue(props.property, props.property.value);
 
   return (
     <div class="flex items-center gap-1.5 flex-wrap">
       <ValueContainer>
-        <span class="truncate max-w-37.5">{displayValue()}</span>
+        <span class={props.text ? 'truncate max-w-72' : 'truncate max-w-37.5'}>
+          {displayValue()}
+        </span>
       </ValueContainer>
     </div>
   );

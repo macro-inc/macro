@@ -1,7 +1,6 @@
 //! Authenticated, bounded HTTP calls to the scheduled-action service.
 use crate::domain::{
     RoutineConfiguration, RoutineDetails, RoutineInfo, RoutineRunStarted, RoutineService,
-    RoutineTarget,
 };
 use anyhow::{Context, Result, bail, ensure};
 use async_trait::async_trait;
@@ -13,6 +12,26 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::{sync::Arc, time::Duration};
 use uuid::Uuid;
+
+/// The scheduler's rejection text, which names a safe cause such as a deleted
+/// agent. Bounded so a proxy's error page cannot flood the tool result.
+async fn rejection_reason(mut response: reqwest::Response) -> String {
+    const MAX_REASON_BYTES: usize = 300;
+    let mut body = Vec::new();
+    while body.len() < MAX_REASON_BYTES {
+        match response.chunk().await {
+            Ok(Some(chunk)) => body.extend_from_slice(&chunk),
+            _ => break,
+        }
+    }
+    let reason = String::from_utf8_lossy(&body[..body.len().min(MAX_REASON_BYTES)]);
+    let reason = reason.trim();
+    if reason.is_empty() {
+        "no reason given".to_owned()
+    } else {
+        reason.to_owned()
+    }
+}
 
 /// Reusable client; internal credentials never come from model arguments.
 pub struct RoutineClient {
@@ -64,48 +83,90 @@ impl RoutineClient {
         path: &str,
         body: Option<Value>,
     ) -> Result<Vec<u8>> {
+        let mut trace_headers = reqwest::header::HeaderMap::new();
+        macro_tower_layers::inject_trace_headers(&mut trace_headers);
         let mut request = self
             .client
             .request(method, self.base.join(path)?)
+            .headers(trace_headers)
             .header(INTERNAL_API_KEY_HEADER, self.key.clone())
             .header(INTERNAL_MACRO_USER_ID_HEADER, user.as_ref());
         if let Some(body) = body {
             request = request.json(&body);
         }
         let mut response = request.send().await.context("Routine request failed. Check ListRoutines before retrying a creation; the write may have succeeded.")?;
-        match response.status().as_u16() {
-            200..=299 => {
-                const MAX_RESPONSE_BYTES: usize = 2 * 1024 * 1024;
-                ensure!(
-                    response
-                        .content_length()
-                        .is_none_or(|length| length <= MAX_RESPONSE_BYTES as u64),
-                    "Routine response is too large."
-                );
-                let mut body = Vec::new();
-                while let Some(chunk) = response.chunk().await? {
-                    ensure!(
-                        body.len() + chunk.len() <= MAX_RESPONSE_BYTES,
-                        "Routine response is too large."
-                    );
-                    body.extend_from_slice(&chunk);
-                }
-                Ok(body)
-            }
+        let status = response.status().as_u16();
+        match status {
+            200..=299 => read_bounded(&mut response, MAX_RESPONSE_BYTES).await,
             400 => bail!(
-                "Invalid routine configuration or unavailable model/agent. Check the schedule and select an accessible agent from ListAgents using its bot.botId."
+                "Invalid routine ({}). Check the triggers and steps; select agents from ListAgents using their bot.botId.",
+                rejection_reason(response).await
             ),
             422 => bail!(
-                "Invalid routine configuration, or a required app is not connected or unusable by the selected agent. Ask the user to connect each app in requiredApps (DiscoverConnectors gives a link) or remove it."
+                "Invalid routine configuration, or a required app is not connected or unusable by the selected agent ({}). Ask the user to connect each app in requiredApps (DiscoverConnectors gives a link) or remove it.",
+                rejection_reason(response).await
             ),
-            401 | 403 | 404 => bail!("Routine or target is unavailable to this user."),
-            402 => bail!("The user's AI allowance is exhausted, so the routine cannot run now."),
+            401 | 403 | 404 => bail!(
+                "Routine or target is unavailable to this user ({}).",
+                rejection_reason(response).await
+            ),
+            402 => {
+                let body = read_bounded(&mut response, MAX_REFUSAL_BYTES)
+                    .await
+                    .unwrap_or_default();
+                match serde_json::from_slice::<PlanRefusal>(&body) {
+                    Ok(PlanRefusal {
+                        error,
+                        code: PlanRefusalCode::RoutineLimitReached,
+                    }) => bail!(
+                        "Routine not saved as active: {error} Tell the user. They can pause or delete routines they no longer need, or upgrade their plan. Do not pause or delete routines to make room unless they ask."
+                    ),
+                    Err(_) => bail!(
+                        "The user's AI allowance is exhausted, so the routine cannot run now."
+                    ),
+                }
+            }
             409 => bail!("Routine is running or changed. Read it again before editing."),
             _ => bail!(
                 "Routine service is unavailable. Check ListRoutines before retrying a creation."
             ),
         }
     }
+}
+
+const MAX_RESPONSE_BYTES: usize = 2 * 1024 * 1024;
+/// Refusal bodies are short; a longer one is not read.
+const MAX_REFUSAL_BYTES: usize = 16 * 1024;
+
+async fn read_bounded(response: &mut reqwest::Response, max: usize) -> Result<Vec<u8>> {
+    ensure!(
+        response
+            .content_length()
+            .is_none_or(|length| length <= max as u64),
+        "Routine response is too large."
+    );
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await? {
+        ensure!(
+            body.len() + chunk.len() <= max,
+            "Routine response is too large."
+        );
+        body.extend_from_slice(&chunk);
+    }
+    Ok(body)
+}
+
+/// A 402 the scheduler sends for a plan limit rather than an AI allowance.
+#[derive(Deserialize)]
+struct PlanRefusal {
+    error: String,
+    code: PlanRefusalCode,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum PlanRefusalCode {
+    RoutineLimitReached,
 }
 #[derive(Deserialize)]
 struct WireRoutine {
@@ -118,12 +179,13 @@ struct WireRoutine {
 }
 impl From<WireRoutine> for RoutineInfo {
     fn from(r: WireRoutine) -> Self {
+        let configuration = RoutineConfiguration::from_saved(&r.name, &r.trigger, &r.task);
         Self {
             id: r.id,
             name: r.name,
             enabled: r.enabled,
-            trigger: r.trigger,
-            task: r.task,
+            not_editable_here: configuration.as_ref().err().map(ToString::to_string),
+            configuration: configuration.ok(),
             next_run_at: r.next_run_at,
         }
     }
@@ -135,7 +197,7 @@ impl RoutineService for RoutineClient {
         user: &MacroUserIdStr<'static>,
         config: &RoutineConfiguration,
     ) -> Result<RoutineInfo> {
-        let mut body = configuration_body(config, Utc::now())?;
+        let mut body = configuration_body(config, Utc::now(), None)?;
         body["enabled"] = true.into();
         Ok(self
             .request::<WireRoutine>(user, Method::POST, "scheduled-actions", Some(body))
@@ -180,12 +242,18 @@ impl RoutineService for RoutineClient {
         id: Uuid,
         config: &RoutineConfiguration,
     ) -> Result<RoutineInfo> {
+        // A replacement is built against what is saved: it must not drop what
+        // these tools can't state, and it keeps the saved apps unless told.
+        let saved = self
+            .request::<WireRoutine>(user, Method::GET, &format!("scheduled-actions/{id}"), None)
+            .await?;
+        RoutineConfiguration::from_saved(&saved.name, &saved.trigger, &saved.task)?;
         Ok(self
             .request::<WireRoutine>(
                 user,
                 Method::PUT,
                 &format!("scheduled-actions/{id}"),
-                Some(configuration_body(config, Utc::now())?),
+                Some(configuration_body(config, Utc::now(), Some(&saved.task))?),
             )
             .await?
             .into())
@@ -238,28 +306,19 @@ struct WireExecution {
     #[serde(default)]
     resource: Option<Value>,
 }
-fn configuration_body(config: &RoutineConfiguration, now: DateTime<Utc>) -> Result<Value> {
+fn configuration_body(
+    config: &RoutineConfiguration,
+    now: DateTime<Utc>,
+    saved_task: Option<&Value>,
+) -> Result<Value> {
     config.validate(now)?;
-    let (schedule, timezone) = config.schedule.cron(now)?;
-    let mcp_servers: Vec<Value> = config
-        .required_apps
-        .iter()
-        .map(|app| serde_json::json!({ "app_slug": app.app_slug, "server_name": app.name }))
-        .collect();
-    let mut task = serde_json::json!({
-        "prompt": "",
-        "user_prompt": config.instructions,
-        "mcp_servers": mcp_servers,
-    });
-    match &config.target {
-        RoutineTarget::Model { model } => task["model"] = model.clone().into(),
-        RoutineTarget::Agent { agent_id } => {
-            task["agent"] = serde_json::json!({ "bot_id": agent_id })
-        }
-    }
-    Ok(
-        serde_json::json!({ "name": config.name, "kind": "Agent", "trigger": { "type": "cron", "schedule": schedule, "timezone": timezone }, "task": task }),
-    )
+    Ok(serde_json::json!({
+        "name": config.name,
+        "kind": "Agent",
+        "trigger": config.trigger(now)?,
+        "task": config.task(saved_task),
+    }))
 }
+
 #[cfg(test)]
 mod test;

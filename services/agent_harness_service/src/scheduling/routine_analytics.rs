@@ -51,6 +51,7 @@ impl From<&FinishedRoutineRun> for RunProperties {
             target: match run.target {
                 RunTarget::Model => "model",
                 RunTarget::Agent => "agent",
+                RunTarget::Steps => "steps",
                 RunTarget::Unknown => "unknown",
             },
             outcome: match run.end {
@@ -58,6 +59,7 @@ impl From<&FinishedRoutineRun> for RunProperties {
                 RunEnd::Failed => "failed",
                 RunEnd::Interrupted => "interrupted",
                 RunEnd::AiLimitReached => "ai_limit_reached",
+                RunEnd::Stopped => "stopped",
             },
             duration_ms: run.duration.num_milliseconds(),
         }

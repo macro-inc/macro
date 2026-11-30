@@ -4,7 +4,8 @@ import type { EntityData } from '@entity';
 import type { PersistenceKey } from '@queries/persistence';
 import type { InputAttachmentTracker as Tracker } from './attachment-tracker';
 
-export type InputAttachmentKind = 'video' | 'image' | 'document';
+/** `audio` is only a recorded voice memo; picked audio files stay documents. */
+export type InputAttachmentKind = 'video' | 'image' | 'audio' | 'document';
 
 export type InputAttachmentData = {
   id: string;
@@ -104,7 +105,8 @@ export type InputHandle = {
   /** Read the current draft, including restored persisted content. */
   snapshot: () => InputSnapshot;
   clear: () => void;
-  focus: () => void;
+  /** Recheck an optional guard if focus must wait for the editor to connect. */
+  focus: (options?: { when?: () => boolean }) => void;
   send: () => Promise<boolean>;
   attachFiles: (files: File[]) => Promise<void>;
   restoreSnapshot: (

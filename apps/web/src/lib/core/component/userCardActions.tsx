@@ -1,3 +1,4 @@
+import { createScreenUserCardAction } from '@app/features/agent-screen/screen-user-action';
 import { createCrmUserCardAction } from '@app/features/crm/crm-user-action';
 import { createBotSettingsUserCardAction } from '@app/features/settings/bot-settings-user-action';
 import { useSplitLayout } from '@components/app/split-layout/layout';
@@ -5,10 +6,10 @@ import { toast } from '@core/component/Toast/Toast';
 import { isBotPrincipalId } from '@core/constant/macroAgent';
 import { useUserId } from '@core/context/user';
 import { useIsConnectedSecondaryInbox } from '@core/user';
+import { useOpenDirectMessage } from '@core/util/open-direct-message';
 import WideChat from '@icon/system/regular/chat.svg';
 import CopyIcon from '@icon/system/regular/copy.svg';
 import WideTask from '@icon/system/regular/list-checks.svg';
-import { useGetOrCreateDirectMessageMutation } from '@queries/channel/get-or-create-dm';
 import {
   type Accessor,
   type Component,
@@ -31,6 +32,7 @@ type UserCardActionId =
   | 'open-contact'
   | 'open-settings'
   | 'dm'
+  | 'view-screen'
   | 'assign-task';
 
 export type UserCardAction = {
@@ -69,10 +71,8 @@ export function useUserCardActions(
 ): Accessor<UserCardAction[]> {
   const currentUserId = useUserId();
   const isConnectedSecondaryInbox = useIsConnectedSecondaryInbox();
-  const { openWithSplit, popoverSplit } = useSplitLayout();
-  const getOrCreateDmMutation = useGetOrCreateDirectMessageMutation({
-    onError: () => toast.failure('Failed to open direct message'),
-  });
+  const { popoverSplit } = useSplitLayout();
+  const openDm = useOpenDirectMessage();
 
   const userId = () => target().id;
   const canTreatAsUser = () =>
@@ -86,6 +86,7 @@ export function useUserCardActions(
 
   const contactAction = createCrmUserCardAction(() => target().email);
   const settingsAction = createBotSettingsUserCardAction(userId);
+  const screenAction = createScreenUserCardAction(userId);
 
   const copyAction = (
     id: UserCardActionId,
@@ -114,15 +115,7 @@ export function useUserCardActions(
     event.stopPropagation();
     const recipientId = userId();
     if (!recipientId) return;
-    const preferNewSplit = event.shiftKey;
-    // The mutation's onError callback handles failure feedback.
-    const { channel_id } = await getOrCreateDmMutation.mutateAsync({
-      recipient_id: recipientId,
-    });
-    openWithSplit(
-      { type: 'channel', id: channel_id },
-      { preferNewSplit, reopen: 'latest' }
-    );
+    await openDm(recipientId, { preferNewSplit: event.shiftKey });
   };
 
   const openTaskComposer = (event: MouseEvent) => {
@@ -166,6 +159,9 @@ export function useUserCardActions(
         onSelect: openDirectMessage,
       });
     }
+
+    const screen = screenAction();
+    if (screen) actions.push(screen);
 
     if (canTreatAsUser()) {
       actions.push({

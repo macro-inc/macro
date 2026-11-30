@@ -11,6 +11,22 @@ use super::platform::open_pending_browser;
 use super::quickstart::{Quickstart, QuickstartAction};
 use super::ui;
 use crate::config::Config;
+use crate::daemon::InheritedAgent;
+use crate::profiles::ConfigSelection;
+use crate::update::{self, StagedUpdate};
+
+/// What the caller does once the panel hands over to an updated macrod.
+#[cfg(unix)]
+pub struct Restart {
+    /// The new binary, in place.
+    pub installed: update::Installed,
+    /// The running agent, for the new binary to keep relaying.
+    pub agent: Option<InheritedAgent>,
+}
+
+/// Windows never restarts into an update; the launcher starts it next time.
+#[cfg(not(unix))]
+pub type Restart = std::convert::Infallible;
 
 #[cfg(test)]
 mod test;
@@ -18,8 +34,15 @@ mod test;
 /// Spinner cadence and input latency budget.
 const TICK: Duration = Duration::from_millis(120);
 
-/// Run the control panel - and the daemon inside it - until the user quits.
-pub async fn run(config_path: &Path, logs: LogBuffer) -> rootcause::Result<()> {
+/// Run the control panel - and the daemon inside it - until the user quits,
+/// or until a self-update is installed and the caller should relaunch.
+/// `inherited` is the agent a previous macrod handed over.
+pub async fn run(
+    selection: &ConfigSelection,
+    logs: LogBuffer,
+    inherited: Option<InheritedAgent>,
+) -> rootcause::Result<Option<Restart>> {
+    let config_path = selection.path.as_path();
     let (input_tx, mut input_rx) = tokio::sync::mpsc::unbounded_channel();
     // A dedicated thread owns the blocking crossterm read; the loop below
     // stays async and free to poll the network.
@@ -31,6 +54,7 @@ pub async fn run(config_path: &Path, logs: LogBuffer) -> rootcause::Result<()> {
         }
     });
 
+    let colors = ui::ColorSupport::detect();
     let mut terminal = ratatui::init();
     let existing_config = match Config::load(config_path) {
         Ok(config) => Some(config),
@@ -52,6 +76,7 @@ pub async fn run(config_path: &Path, logs: LogBuffer) -> rootcause::Result<()> {
     } else {
         match run_quickstart(
             &mut terminal,
+            colors,
             config_path,
             existing_config.as_ref(),
             &mut input_rx,
@@ -67,26 +92,27 @@ pub async fn run(config_path: &Path, logs: LogBuffer) -> rootcause::Result<()> {
     };
     if needs_quickstart && !quickstarted {
         ratatui::restore();
-        return Ok(());
+        return Ok(None);
     }
     if !config_path.exists() {
         ratatui::restore();
-        return Ok(());
+        return Ok(None);
     }
-    let mut app = match App::load(config_path, logs) {
+    let mut app = match App::load(selection, logs, inherited) {
         Ok(app) => app,
         Err(error) => {
             ratatui::restore();
             return Err(error);
         }
     };
-    let outcome = run_loop(&mut terminal, &mut app, &mut input_rx, quickstarted).await;
+    let outcome = run_loop(&mut terminal, colors, &mut app, &mut input_rx, quickstarted).await;
     ratatui::restore();
     outcome
 }
 
 async fn run_quickstart(
     terminal: &mut ratatui::DefaultTerminal,
+    colors: ui::ColorSupport,
     config_path: &Path,
     existing_config: Option<&Config>,
     input: &mut tokio::sync::mpsc::UnboundedReceiver<TermEvent>,
@@ -97,7 +123,10 @@ async fn run_quickstart(
     };
     loop {
         terminal
-            .draw(|frame| ui::render_quickstart(frame, &quickstart, config_path))
+            .draw(|frame| {
+                ui::render_quickstart(frame, &quickstart, config_path);
+                colors.fit_buffer(frame.buffer_mut());
+            })
             .context("failed to draw Quickstart")?;
         let Some(event) = input.recv().await else {
             return Ok(false);
@@ -134,7 +163,10 @@ async fn run_quickstart(
                     // returns.
                     quickstart.status = Some((format!("Installing {}...", install.package), false));
                     terminal
-                        .draw(|frame| ui::render_quickstart(frame, &quickstart, config_path))
+                        .draw(|frame| {
+                            ui::render_quickstart(frame, &quickstart, config_path);
+                            colors.fit_buffer(frame.buffer_mut());
+                        })
                         .context("failed to draw Quickstart")?;
                     if let Err(error) = install.run().await {
                         quickstart.status = Some((error, true));
@@ -143,17 +175,11 @@ async fn run_quickstart(
                 }
                 let saved = if existing_config.is_some() {
                     ConfigForm::load(config_path).and_then(|mut form| {
-                        form.apply_quickstart(&agent, &workspace, quickstart.scope);
-                        form.set_permission_bypass(quickstart.allow_permission_bypass);
+                        form.apply_quickstart(&agent, &workspace);
                         form.save()
                     })
                 } else {
-                    ConfigForm::create(config_path, &agent, &workspace).and_then(|()| {
-                        let mut form = ConfigForm::load(config_path)?;
-                        form.set_scope(quickstart.scope);
-                        form.set_permission_bypass(quickstart.allow_permission_bypass);
-                        form.save()
-                    })
+                    ConfigForm::create(config_path, &agent, &workspace)
                 };
                 match saved {
                     Ok(()) => {
@@ -175,11 +201,14 @@ fn config_is_working(config: &Config) -> bool {
 
 async fn run_loop(
     terminal: &mut ratatui::DefaultTerminal,
+    colors: ui::ColorSupport,
     app: &mut App,
     input: &mut tokio::sync::mpsc::UnboundedReceiver<TermEvent>,
     pair_on_start: bool,
-) -> rootcause::Result<()> {
+) -> rootcause::Result<Option<Restart>> {
     let mut tick = tokio::time::interval(TICK);
+    let mut poller = update::start_poller(app.config.update.auto);
+    let mut staged: Option<StagedUpdate> = None;
     // Paired already? Start serving before the first frame.
     if app.paired() {
         app.restart_daemon().await;
@@ -192,7 +221,10 @@ async fn run_loop(
 
     loop {
         terminal
-            .draw(|frame| ui::render(frame, app))
+            .draw(|frame| {
+                ui::render(frame, app);
+                colors.fit_buffer(frame.buffer_mut());
+            })
             .context("failed to draw the terminal UI")?;
 
         tokio::select! {
@@ -200,7 +232,10 @@ async fn run_loop(
                 match event {
                     Some(TermEvent::Key(key)) => app.on_key(key).await,
                     Some(_) => {}
-                    None => return Ok(()),
+                    None => {
+                        tracing::info!("terminal input closed; exiting");
+                        return Ok(None);
+                    }
                 }
                 apply_pending_browser(app);
             }
@@ -211,12 +246,58 @@ async fn run_loop(
                 if matches!(app.mode, Mode::Normal) {
                     app.maybe_refresh().await;
                 }
+                if let Some(update) = poller.as_mut().and_then(|poller| poller.staged.try_recv().ok()) {
+                    poller = None;
+                    if cfg!(windows) {
+                        // Installed beside this one; the launcher starts it next time.
+                        app.update_ready = Some(update.tag().to_owned());
+                    } else {
+                        app.ok(format!("macrod {} is ready; restarting once no turn is running", update.tag()));
+                        staged = Some(update);
+                    }
+                }
+                #[cfg(unix)]
+                if let Some(installed) = install_when_idle(app, &mut staged) {
+                    let agent = match app.daemon.take() {
+                        Some(daemon) => daemon.hand_off().await,
+                        None => None,
+                    };
+                    return Ok(Some(Restart { installed, agent }));
+                }
             }
         }
 
         if app.quit {
+            tracing::info!("quit from the panel");
             app.stop_daemon().await;
-            return Ok(());
+            return Ok(None);
+        }
+    }
+}
+
+/// Swap in a staged update once nothing would be cut short: no agent turn
+/// running and no edit, pairing, or install open in the panel.
+///
+/// The agent process survives the restart, but the service ends a turn
+/// when its runtime connection closes, so a turn in flight would still be
+/// cut off in Macro: the swap waits for one to finish.
+#[cfg(unix)]
+fn install_when_idle(
+    app: &mut App,
+    staged: &mut Option<StagedUpdate>,
+) -> Option<update::Installed> {
+    let idle = matches!(app.mode, Mode::Normal)
+        && app.daemon.as_ref().is_none_or(|daemon| daemon.is_idle());
+    if !idle {
+        return None;
+    }
+    let update = staged.take()?;
+    let tag = update.tag().to_owned();
+    match update.swap() {
+        Ok(installed) => Some(installed),
+        Err(error) => {
+            app.fail(format!("Could not install macrod {tag}: {error}"));
+            None
         }
     }
 }

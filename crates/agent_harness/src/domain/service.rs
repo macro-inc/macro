@@ -19,14 +19,19 @@ mod test;
 mod admission;
 mod deliver;
 mod external_replies;
+mod idle;
 mod lifecycle;
 mod lifecycle_events;
 mod open;
 mod present;
 mod queue;
+mod reattach;
 mod session_mcp;
 mod warm;
 
+pub use idle::IDLE_RELEASE_NO_RETRY_FLAG;
+
+use feature_flags::FeatureFlags;
 use futures::FutureExt as _;
 use std::sync::Arc;
 
@@ -64,8 +69,8 @@ use crate::domain::model::{
 use crate::domain::pending::PendingCommands;
 use crate::domain::ports::{
     AgentPromptComposer, AgentSessionNotifier, CodingAgentSource, CommandForwarder,
-    ContainerManager, MessagePromptContext, PermissionPolicySource, PromptMentions,
-    RuntimeConnections, SandboxEgressProvisioner, SessionAnnouncer,
+    ContainerManager, MessagePromptContext, PermissionPolicySource, RuntimeConnections,
+    SandboxEgressProvisioner, SessionAnnouncer,
 };
 use crate::domain::queue::{InFlightTurn, QueueError, QueuedEntry, SessionQueues};
 use crate::domain::sandbox::SandboxResizeEffect;
@@ -129,7 +134,6 @@ struct AgentHarnessInner<
     PromptComposer,
     Egress,
     Lifecycle,
-    Mentions,
     Notifier,
 > {
     sessions: Sessions,
@@ -167,6 +171,11 @@ struct AgentHarnessInner<
     /// in this process. A restart starts empty; resume and the first local
     /// command restore from the session store.
     hydrated: DashSet<AgentSessionId>,
+    /// Shared by every dial this replica serves: how many sessions may be
+    /// attaching and restoring at once.
+    reattach_permits: tokio::sync::Semaphore,
+    /// Each harness's latest dial, cancelled when the harness dials again.
+    dials: DashMap<harness_id::HarnessId, reattach::Dial>,
     /// The sessions with a command admitted and not yet resolved, and which
     /// turn it opened once dispatch names one. Marked the moment a
     /// turn-occupying action is admitted (queue.rs's `enqueue_then_dispatch`),
@@ -182,8 +191,6 @@ struct AgentHarnessInner<
     busy: PendingCommands,
     /// Where lifecycle facts go.
     lifecycle_publisher: Lifecycle,
-    /// Who a prompt names.
-    mentions: Mentions,
     /// Where the notifications a fact warrants go.
     notifier: Notifier,
     /// How a running turn's reply was last reported, keyed by session: the
@@ -201,6 +208,12 @@ struct AgentHarnessInner<
     /// The shape each reply message was last shown with, so a report that
     /// changes nothing it shows does not rewrite it.
     presented_shapes: DashMap<macro_uuid::Uuid, Vec<crate::domain::presenter::SegmentShape>>,
+    /// How long a session's command worker waits for its next command before
+    /// it releases the quiet session and exits.
+    worker_idle_timeout: std::time::Duration,
+    /// Whether an idle release that kept its session is tried again; `None`
+    /// always retries.
+    idle_release_retry: Option<Arc<dyn idle::IdleReleaseRetry>>,
 }
 
 /// One handle on the orchestrator's state, shared by the service's clones
@@ -214,7 +227,6 @@ type SharedInner<
     PromptComposer,
     Egress,
     Lifecycle,
-    Mentions,
     Notifier,
 > = Arc<
     AgentHarnessInner<
@@ -226,7 +238,6 @@ type SharedInner<
         PromptComposer,
         Egress,
         Lifecycle,
-        Mentions,
         Notifier,
     >,
 >;
@@ -241,7 +252,6 @@ pub struct AgentHarnessService<
     PromptComposer,
     Egress,
     Lifecycle,
-    Mentions,
     Notifier,
 > {
     inner: SharedInner<
@@ -253,7 +263,6 @@ pub struct AgentHarnessService<
         PromptComposer,
         Egress,
         Lifecycle,
-        Mentions,
         Notifier,
     >,
     workers: Arc<SessionWorkers>,
@@ -276,7 +285,6 @@ impl<
     PromptComposer,
     Egress,
     Lifecycle,
-    Mentions,
     Notifier,
 > Clone
     for AgentHarnessService<
@@ -288,7 +296,6 @@ impl<
         PromptComposer,
         Egress,
         Lifecycle,
-        Mentions,
         Notifier,
     >
 {
@@ -313,7 +320,6 @@ impl<
     PromptComposer,
     Egress,
     Lifecycle,
-    Mentions,
     Notifier,
 >
     AgentHarnessService<
@@ -325,7 +331,6 @@ impl<
         PromptComposer,
         Egress,
         Lifecycle,
-        Mentions,
         Notifier,
     >
 where
@@ -337,7 +342,6 @@ where
     PromptComposer: AgentPromptComposer,
     Egress: SandboxEgressProvisioner,
     Lifecycle: AgentSessionLifecyclePublisher,
-    Mentions: PromptMentions,
     Notifier: AgentSessionNotifier,
 {
     /// Build the orchestrator from its ports.
@@ -360,7 +364,6 @@ where
         defaults: impl Into<HarnessDefaults>,
         lifecycle_publisher: Lifecycle,
         pending: PendingCommands,
-        mentions: Mentions,
         notifier: Notifier,
     ) -> Self {
         Self {
@@ -389,13 +392,16 @@ where
                 defaults: defaults.into(),
                 queues: SessionQueues::new(),
                 hydrated: DashSet::new(),
+                reattach_permits: tokio::sync::Semaphore::new(reattach::REATTACH_CONCURRENCY),
+                dials: DashMap::new(),
                 busy: pending,
                 lifecycle_publisher,
-                mentions,
                 notifier,
                 projections: DashMap::new(),
                 typing_phases: DashMap::new(),
                 presented_shapes: DashMap::new(),
+                worker_idle_timeout: queue::WORKER_IDLE_TIMEOUT,
+                idle_release_retry: None,
             }),
             workers: Arc::new(DashMap::new()),
             repositories: None,
@@ -416,6 +422,31 @@ where
         self
     }
 
+    /// Release quiet sessions and retire their command workers after
+    /// `timeout` with no command, instead of
+    /// [`queue::WORKER_IDLE_TIMEOUT`]. Set before cloning the harness.
+    pub fn with_worker_idle_timeout(mut self, timeout: std::time::Duration) -> Self {
+        Arc::get_mut(&mut self.inner)
+            .expect("configure the idle timeout before cloning the harness")
+            .worker_idle_timeout = timeout;
+        self
+    }
+
+    /// Read [`IDLE_RELEASE_NO_RETRY_FLAG`] for each session owner before an
+    /// idle release that kept the session is tried again; without flags it
+    /// always is. Set before cloning the harness.
+    pub fn with_idle_release_flags<Flags: FeatureFlags + 'static>(
+        mut self,
+        flags: Option<Flags>,
+    ) -> Self {
+        Arc::get_mut(&mut self.inner)
+            .expect("configure idle release flags before cloning the harness")
+            .idle_release_retry = flags.map(|flags| {
+            Arc::new(idle::FlaggedIdleReleaseRetry(flags)) as Arc<dyn idle::IdleReleaseRetry>
+        });
+        self
+    }
+
     /// Configure durable system-event delivery before cloning the harness.
     pub fn with_notifications(
         mut self,
@@ -425,6 +456,18 @@ where
             .expect("configure outbox before cloning harness")
             .notification_store = Some(store);
         self
+    }
+
+    /// How many sessions have a command worker in this process right now.
+    #[must_use]
+    pub fn command_workers(&self) -> usize {
+        self.workers.len()
+    }
+
+    /// How many sessions have their durable queue loaded in this process.
+    #[must_use]
+    pub fn hydrated_sessions(&self) -> usize {
+        self.inner.hydrated.len()
     }
 
     /// Reconcile durable events through the same routed worker as user prompts.
@@ -768,7 +811,6 @@ impl<
     PromptComposer,
     Egress,
     Lifecycle,
-    Mentions,
     Notifier,
 > ForwardedCommands
     for AgentHarnessService<
@@ -780,7 +822,6 @@ impl<
         PromptComposer,
         Egress,
         Lifecycle,
-        Mentions,
         Notifier,
     >
 where
@@ -792,7 +833,6 @@ where
     PromptComposer: AgentPromptComposer,
     Egress: SandboxEgressProvisioner,
     Lifecycle: AgentSessionLifecyclePublisher,
-    Mentions: PromptMentions,
     Notifier: AgentSessionNotifier,
 {
     async fn execute_forwarded(

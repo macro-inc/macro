@@ -21,8 +21,8 @@ use serde_json::json;
 use system_properties::SystemPropertyKey;
 use trigger_context::{
     CallSnapshot, CallStartedSnapshot, ChannelType, ContextMessage, ContextPerson, ContextThread,
-    DiscussionContext, DiscussionSurface, EmailSnapshot, ReplyTarget, RoutineEvent, TaskSnapshot,
-    TranscriptLine,
+    DiscussionContext, DiscussionSurface, EmailSnapshot, PullRequestChange, ReplyTarget,
+    RoutineEvent, TaskSnapshot, TranscriptLine,
 };
 
 use super::super::{ChannelMessage, EventContent, MAX_TRANSCRIPT_CHARS};
@@ -70,6 +70,9 @@ fn segment(speaker_id: &str, content: &str, minute: u32) -> CallRecordTranscript
 
 fn ended_call(transcript: Vec<CallRecordTranscriptSegment>) -> CallRecord {
     CallRecord {
+        discussion: call::domain::models::CallDiscussion::CallChat {
+            call_id: Uuid::parse_str(CALL_ID).unwrap(),
+        },
         call_id: Uuid::parse_str(CALL_ID).unwrap(),
         channel_id: Some(Uuid::parse_str("01928f3e-6a2b-7c3d-8e4f-0000000c4a77").unwrap()),
         room_name: Some("room".into()),
@@ -281,7 +284,9 @@ fn a_task_status_change_carries_the_task_as_it_reads_now() {
                 is_multi_select: false,
                 is_system: true,
                 value: Some(PropertyValue::Date(
-                    Utc.with_ymd_and_hms(2026, 10, 9, 0, 0, 0).unwrap(),
+                    models_properties::shared::DateValue::new(
+                        Utc.with_ymd_and_hms(2026, 10, 9, 0, 0, 0).unwrap(),
+                    ),
                 )),
                 options: Vec::new(),
             },
@@ -323,6 +328,7 @@ fn a_task_status_change_carries_the_task_as_it_reads_now() {
                 markdown: "Steps: open login on Safari 17.".into(),
                 status: Some("In review".into()),
                 priority: Some("High".into()),
+                start: None,
                 due: Some(Utc.with_ymd_and_hms(2026, 10, 9, 0, 0, 0).unwrap()),
                 assignees: vec![ContextPerson {
                     id: "macro|sam@example.com".into(),
@@ -331,7 +337,53 @@ fn a_task_status_change_carries_the_task_as_it_reads_now() {
                 }],
                 project: None,
             },
+            pull_request: None,
         }
+    );
+}
+
+#[test]
+fn a_status_change_from_a_pull_request_names_it_and_who_acted() {
+    let event: EventReference = serde_json::from_value(json!({
+        "event_id": "01928f3e-6a2b-7c3d-8e4f-0123456789cd",
+        "event_name": "task.status_changed",
+        "entity_id": "01928f3e-6a2b-7c3d-8e4f-000000007a5c",
+        "message_id": null,
+        "change_source": {
+            "type": "github_pull_request",
+            "url": "https://github.com/my-org/my-repo/pull/42",
+            "account": { "id": "444", "login": "someone-else" },
+        },
+    }))
+    .unwrap();
+    let content = EventContent::Document {
+        document: DocumentBasic {
+            document_id: "01928f3e-6a2b-7c3d-8e4f-000000007a5c".into(),
+            document_name: "Login page crashes on Safari".into(),
+            owner: Owner::User(MacroUserIdStr::parse_from_str("macro|dana@example.com").unwrap()),
+            file_type: Some("md".into()),
+            sub_type: Some(DocumentSubType::Task),
+            branched_from_id: None,
+            branched_from_version_id: None,
+            document_family_id: None,
+            project_id: None,
+            deleted_at: None,
+        },
+        properties: Vec::new(),
+        markdown: None,
+    };
+
+    let RoutineEvent::TaskStatusChanged { pull_request, .. } =
+        routine_event(&event, content).unwrap()
+    else {
+        panic!("expected a task status change");
+    };
+    assert_eq!(
+        pull_request,
+        Some(PullRequestChange {
+            url: "https://github.com/my-org/my-repo/pull/42".into(),
+            github_login: "someone-else".into(),
+        })
     );
 }
 
@@ -353,7 +405,7 @@ fn a_received_email_carries_its_headers_and_reply_free_body() {
         subject: Some("Invoice #42".into()),
         snippet: Some("Please find attached".into()),
         from: Some(ContactInfo {
-            email: "billing@vendor.com".into(),
+            email: "billing@vendor.example".into(),
             name: Some("Vendor Billing".into()),
             photo_url: Some("https://example.com/p.png".into()),
         }),
@@ -376,6 +428,7 @@ fn a_received_email_carries_its_headers_and_reply_free_body() {
             photo_url: None,
         }],
         labels: vec![ParsedLabel {
+            id: None,
             provider_id: "INBOX".into(),
             name: "Inbox".into(),
         }],
@@ -401,7 +454,7 @@ fn a_received_email_carries_its_headers_and_reply_free_body() {
             email: EmailSnapshot {
                 thread_id: Uuid::parse_str("01928f3e-6a2b-7c3d-8e4f-00000000e7a1").unwrap(),
                 subject: "Invoice #42".into(),
-                from: "Vendor Billing <billing@vendor.com>".into(),
+                from: "Vendor Billing <billing@vendor.example>".into(),
                 to: vec![
                     "dana@example.com".into(),
                     "Accounts Payable <ap@example.com>".into(),
@@ -430,6 +483,7 @@ fn a_channel_reply_carries_its_thread_through_the_message() {
     .unwrap();
     let at = |minute| Utc.with_ymd_and_hms(2026, 10, 8, 14, minute, 0).unwrap();
     let prompt = Message {
+        kind: messages::domain::models::MessageKind::Message,
         id: prompt_id,
         parent: MessageParent::Channel(channel_id),
         thread_id: Some(root_id),
@@ -438,6 +492,7 @@ fn a_channel_reply_carries_its_thread_through_the_message() {
         imported_author: None,
         bot_profile: None,
         mentions: Vec::new(),
+        triggered_via: None,
         triggered_by: None,
         content: "Still broken on Safari 17, can someone look?".into(),
         created_at: at(4),
@@ -451,6 +506,7 @@ fn a_channel_reply_carries_its_thread_through_the_message() {
         channel: ChannelMetadata {
             channel_type: ChannelKind::Public,
             channel_name: "eng".into(),
+            named: true,
         },
         message: Some(ChannelMessage {
             message: prompt.clone(),
@@ -465,6 +521,7 @@ fn a_channel_reply_carries_its_thread_through_the_message() {
                     deleted_at: None,
                 },
                 root: Message {
+                    kind: messages::domain::models::MessageKind::Message,
                     id: root_id,
                     parent: MessageParent::Channel(channel_id),
                     thread_id: None,
@@ -473,6 +530,7 @@ fn a_channel_reply_carries_its_thread_through_the_message() {
                     imported_author: None,
                     bot_profile: None,
                     mentions: Vec::new(),
+                    triggered_via: None,
                     triggered_by: None,
                     content: "Login crashes on Safari".into(),
                     created_at: at(1),
@@ -484,6 +542,7 @@ fn a_channel_reply_carries_its_thread_through_the_message() {
                 },
                 replies: vec![
                     Message {
+                        kind: messages::domain::models::MessageKind::Message,
                         id: answer_id,
                         parent: MessageParent::Channel(channel_id),
                         thread_id: Some(root_id),
@@ -492,6 +551,7 @@ fn a_channel_reply_carries_its_thread_through_the_message() {
                         imported_author: None,
                         bot_profile: None,
                         mentions: Vec::new(),
+                        triggered_via: None,
                         triggered_by: None,
                         content: "Fixed in #812".into(),
                         created_at: at(2),
@@ -502,6 +562,7 @@ fn a_channel_reply_carries_its_thread_through_the_message() {
                         reactions: Vec::new(),
                     },
                     Message {
+                        kind: messages::domain::models::MessageKind::Message,
                         id: deleted_id,
                         parent: MessageParent::Channel(channel_id),
                         thread_id: Some(root_id),
@@ -510,6 +571,7 @@ fn a_channel_reply_carries_its_thread_through_the_message() {
                         imported_author: None,
                         bot_profile: None,
                         mentions: Vec::new(),
+                        triggered_via: None,
                         triggered_by: None,
                         content: "oops".into(),
                         created_at: at(3),
@@ -521,6 +583,7 @@ fn a_channel_reply_carries_its_thread_through_the_message() {
                     },
                     prompt,
                     Message {
+                        kind: messages::domain::models::MessageKind::Message,
                         id: later_id,
                         parent: MessageParent::Channel(channel_id),
                         thread_id: Some(root_id),
@@ -529,6 +592,7 @@ fn a_channel_reply_carries_its_thread_through_the_message() {
                         imported_author: None,
                         bot_profile: None,
                         mentions: Vec::new(),
+                        triggered_via: None,
                         triggered_by: None,
                         content: "Looking".into(),
                         created_at: at(5),
@@ -552,6 +616,7 @@ fn a_channel_reply_carries_its_thread_through_the_message() {
         routine_event(&event, content).unwrap(),
         RoutineEvent::ChannelMessagePosted {
             discussion: DiscussionContext {
+                agent_request: None,
                 surface: DiscussionSurface::Channel {
                     id: channel_id,
                     name: Some("eng".into()),
@@ -568,6 +633,7 @@ fn a_channel_reply_carries_its_thread_through_the_message() {
                             author: ana.clone(),
                             content: "Login crashes on Safari".into(),
                             posted_at: at(1),
+                            attachments: Vec::new(),
                         },
                         ContextMessage {
                             id: answer_id,
@@ -578,12 +644,14 @@ fn a_channel_reply_carries_its_thread_through_the_message() {
                             },
                             content: "Fixed in #812".into(),
                             posted_at: at(2),
+                            attachments: Vec::new(),
                         },
                         ContextMessage {
                             id: prompt_id,
                             author: ana,
                             content: "Still broken on Safari 17, can someone look?".into(),
                             posted_at: at(4),
+                            attachments: Vec::new(),
                         },
                     ],
                     messages_omitted: false,
@@ -592,4 +660,75 @@ fn a_channel_reply_carries_its_thread_through_the_message() {
             },
         }
     );
+}
+
+#[test]
+fn a_labeled_email_names_only_the_labels_its_thread_gained() {
+    let thread_id = Uuid::parse_str("01928f3e-6a2b-7c3d-8e4f-00000000e7a1").unwrap();
+    let invoices = Uuid::parse_str("01928f3e-6a2b-7c3d-8e4f-0000000001b1").unwrap();
+    let finance = Uuid::parse_str("01928f3e-6a2b-7c3d-8e4f-0000000001b2").unwrap();
+    let received_at = Utc.with_ymd_and_hms(2026, 11, 24, 9, 0, 0).unwrap();
+    let event: EventReference = serde_json::from_value(json!({
+        "event_id": "01928f3e-6a2b-7c3d-8e4f-0123456789ab",
+        "event_name": "email.labeled",
+        "entity_id": thread_id,
+        "message_id": null,
+        "labels_gained": [invoices],
+    }))
+    .unwrap();
+    let label = |id: Uuid, name: &str| ParsedLabel {
+        id: Some(id),
+        provider_id: format!("Label_{name}"),
+        name: name.into(),
+    };
+    let content = EventContent::Email(Some(ParsedMessage {
+        draft_generation: 0,
+        db_id: Uuid::now_v7(),
+        link_id: Uuid::nil(),
+        thread_db_id: thread_id,
+        subject: Some("Invoice #42".into()),
+        snippet: None,
+        from: Some(ContactInfo {
+            email: "billing@vendor.example".into(),
+            name: None,
+            photo_url: None,
+        }),
+        to: Vec::new(),
+        cc: Vec::new(),
+        bcc: Vec::new(),
+        labels: vec![
+            label(finance, "Finance"),
+            label(invoices, "Finance/Invoices"),
+        ],
+        body_parsed: Some("Your invoice for October is $420.".into()),
+        body_text: None,
+        body_html_sanitized: None,
+        body_macro: None,
+        body_replyless: None,
+        internal_date_ts: Some(received_at),
+        sent_at: None,
+        is_read: false,
+        is_starred: false,
+        is_sent: false,
+        is_draft: false,
+        has_attachments: false,
+        created_at: received_at,
+        updated_at: received_at,
+    }));
+
+    assert_eq!(
+        routine_event(&event, content).unwrap(),
+        RoutineEvent::EmailLabeled {
+            email: EmailSnapshot {
+                thread_id,
+                subject: "Invoice #42".into(),
+                from: "billing@vendor.example".into(),
+                to: Vec::new(),
+                received_at,
+                body: "Your invoice for October is $420.".into(),
+            },
+            labels: vec!["Finance/Invoices".into()],
+        }
+    );
+    assert!(routine_event(&event, EventContent::Email(None)).is_err());
 }

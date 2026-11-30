@@ -4,7 +4,7 @@ import {
   defineQueryFilters,
   queryStateFrom,
 } from '@app/features/next-soup/filters/filter-store';
-import { useChannelsContext } from '@core/context/channels';
+import { useFlow, usePending } from '@app/observability/flow';
 import { useUserId } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
@@ -13,22 +13,32 @@ import {
   isChannelEntity,
   isChannelThreadEntity,
 } from '@entity';
+import type { QueryAccount } from '@queries/auth/account-scope';
+import { useQueryAccount } from '@queries/auth/use-query-account';
+import {
+  registerChannelListNotificationRefresh,
+  useChannelsByIdsQuery,
+} from '@queries/channel/by-ids';
+import type { DirectoryChannel } from '@queries/channel/directory-core';
+
+export {
+  channelsByIdsQueryArgs,
+  useChannelsByIdsQuery,
+} from '@queries/channel/by-ids';
+
+import { queryReadyGate } from '@queries/gate';
 import {
   type SoupAstItemsQueryArgs,
   type SoupAstParams,
   useSoupAstItemsQuery,
 } from '@queries/soup/items';
-import { type Accessor, createEffect, createMemo } from 'solid-js';
+import { type Accessor, createEffect, createMemo, on, untrack } from 'solid-js';
 import { sortChannels } from './core/channel-sort';
 import { channelThreadsQueryArgs } from './core/channel-threads-query';
-import {
-  applySupportChannelVisibility,
-  channelEntityFromListItem,
-  isSupportChannel,
-  isSupportChannelName,
-} from './core/support-channels';
+import { channelTypesShownBy } from './core/channel-types';
 import type {
   ChannelListSort,
+  ChannelsGroup,
   ChannelsQueryScope,
   ChannelsSortGroup,
 } from './types';
@@ -42,9 +52,6 @@ const THREAD_CHANNELS_PAGE_SIZE = 100;
  * scrolling the rail loads the rest.
  */
 const THREAD_CHANNELS_AUTO_PAGES = 5;
-/** Pages Recent loads on its own after hiding support conversations. */
-const HIDDEN_SUPPORT_AUTO_PAGES = 8;
-const HIDDEN_SUPPORT_MIN_VISIBLE = 30;
 
 const CHANNELS_QUERY_PARAMS = {
   limit: 100,
@@ -63,6 +70,11 @@ type ChannelsListScope = ChannelsQueryScope | 'search';
 
 export type ChannelsSourceScope = ChannelsListScope | 'threads';
 
+type ChannelListSnapshot = {
+  account: QueryAccount | undefined;
+  items: ChannelEntity[];
+  source: 'shared-list' | 'soup' | 'none';
+};
 export type ChannelsSources = Record<ChannelsSourceScope, ChannelsDataSource>;
 
 export const CHANNELS_QUERY_DEFINITIONS = {
@@ -132,53 +144,36 @@ export function filterChannelsForScope(
   return channels.filter(CHANNELS_QUERY_DEFINITIONS[scope].matches);
 }
 
-/**
- * Fetch specific channels by id, for labelled channels the paginated Channels
- * source has not reached yet. Page through the requested IDs independently
- * of the main list so broad smart tags include all their matched channels.
- */
-export function channelsByIdsQueryArgs(
-  channelIds: readonly string[]
-): SoupAstItemsQueryArgs {
-  return {
-    params: {
-      ...CHANNELS_QUERY_PARAMS,
-      limit: Math.min(500, Math.max(1, channelIds.length)),
-      sort_method: 'created_at',
-    },
-    body: compileToAst(
-      queryStateFrom(
-        defineQueryFilters({
-          include: { channelId: [...channelIds] },
-        })
-      )
-    ),
-  };
-}
+/** A built-in group's full membership among the viewer's joined channels,
+ * without changing the rail's loaded pages. */
+export function channelGroupIds(
+  group: ChannelsGroup,
+  excludedIds: readonly string[],
+  channels: readonly Pick<
+    DirectoryChannel,
+    'id' | 'channelType' | 'isParticipant'
+  >[]
+): string[] {
+  const excluded = new Set(excludedIds);
+  const members = channels.filter((channel) => {
+    if (!channel.isParticipant || excluded.has(channel.id)) {
+      return false;
+    }
 
-export function useChannelsByIdsQuery(channelIds: Accessor<readonly string[]>) {
-  const query = useSoupAstItemsQuery(
-    () => channelsByIdsQueryArgs(channelIds()),
-    // Rail rows need only bounded unread evidence, like the channel lists.
-    () => ({
-      enabled: channelIds().length > 0,
-      staleTime: 30_000,
-      graphqlProjection: 'channel-list',
-    })
-  );
-  // Drive the external paginated query until all requested matches are loaded.
-  createEffect(() => {
-    if (
-      !query.isEnabled ||
-      query.isLoading ||
-      query.isFetching ||
-      query.error ||
-      !query.hasNextPage
-    )
-      return;
-    fireAndForget(query.fetchNextPage(), 'channels-view');
+    if (group === 'team_channels') {
+      return channel.channelType === 'team';
+    }
+
+    if (group === 'direct_messages') {
+      return channel.channelType === 'direct_message';
+    }
+
+    return (
+      channel.channelType !== 'team' && channel.channelType !== 'direct_message'
+    );
   });
-  return query;
+
+  return [...new Set(members.map((channel) => channel.id))];
 }
 
 /**
@@ -193,15 +188,15 @@ export function resolveReferencedChannels(
   previous: ChannelEntity[],
   lookup: {
     isEnabled: boolean;
-    isLoading: boolean;
+    isPending: boolean;
     error: unknown;
-    entities: readonly EntityData[] | undefined;
+    data: { entities: readonly EntityData[] } | undefined;
   }
 ): ChannelEntity[] {
-  if (!lookup.isEnabled || lookup.isLoading || lookup.error || !lookup.entities)
+  if (!lookup.isEnabled || lookup.error || !queryReadyGate(lookup))
     return previous;
 
-  return lookup.entities.filter(isChannelEntity);
+  return lookup.data.entities.filter(isChannelEntity);
 }
 
 export function deduplicateChannels(
@@ -243,8 +238,7 @@ export function resolveSelectedChannel(
  */
 function useThreadChannelsDataSource(
   enabled: Accessor<boolean>,
-  sortMethod: Accessor<ChannelListSort>,
-  hideSupportChannels: Accessor<boolean>
+  sortMethod: Accessor<ChannelListSort>
 ): ChannelsDataSource {
   const userId = useUserId();
   const threadsQuery = useSoupAstItemsQuery(
@@ -290,12 +284,10 @@ function useThreadChannelsDataSource(
         .filter(isChannelEntity)
         .map((channel) => [channel.id, channel])
     );
-    const listed = sortChannels(
+    return sortChannels(
       channelIds().flatMap((id) => byId.get(id) ?? []),
       sortMethod()
     );
-    if (!hideSupportChannels()) return listed;
-    return listed.filter((channel) => !isSupportChannel(channel));
   }, []);
 
   return {
@@ -334,128 +326,226 @@ function useChannelsDataSource(
   scope: ChannelsListScope,
   enabled: Accessor<boolean>,
   sortMethod: Accessor<ChannelListSort | undefined>,
-  hideSupportChannels: Accessor<boolean>
+  cachedChannels: Accessor<readonly ChannelEntity[]>
 ): ChannelsDataSource {
-  const list = useChannelsContext();
+  const account = useQueryAccount();
+  const sourceEnabled = () => enabled() && account() !== undefined;
   const query = useSoupAstItemsQuery(
     () => channelsQueryArgs(scope, sortMethod()),
     () => ({
-      enabled: enabled(),
+      enabled: sourceEnabled(),
       staleTime: 30_000,
       graphqlProjection: 'channel-list',
     })
   );
-  const extra = createMemo(() => {
-    if (!hideSupportChannels() || scope !== 'channels') return [];
-    return list
-      .channels()
-      .filter(
-        (channel) =>
-          channel.channel_type !== 'direct_message' &&
-          !isSupportChannelName(channel.name)
-      )
-      .map(channelEntityFromListItem);
-  });
-  const items = createMemo<ChannelEntity[]>((previous) => {
-    if (!query.isEnabled || query.isPending) return previous;
-
-    const channels = applySupportChannelVisibility(
-      scope,
-      filterChannelsForScope(
-        scope,
-        (query.data?.entities ?? []).filter(isChannelEntity)
-      ),
-      extra(),
-      hideSupportChannels()
+  const isEnabled = () => sourceEnabled() && query.isEnabled;
+  const cachedItems = createMemo(() => {
+    if (!sourceEnabled()) return [];
+    if (query.hasPageData) return [];
+    const channels = cachedChannels().filter(
+      (channel) => channel.isParticipant !== false
     );
-
-    if (scope === 'recents' || scope === 'search') return channels;
-
     return sortChannels(
-      channels,
+      filterChannelsForScope(scope, channels),
       sortMethod() ?? CHANNELS_QUERY_DEFINITIONS[scope].params.sort_method
-    );
-  }, []);
-  createEffect(() => {
-    if (
-      !hideSupportChannels() ||
-      scope !== 'recents' ||
-      !query.isEnabled ||
-      query.isLoading ||
-      query.isFetching ||
-      query.error ||
-      !query.hasNextPage
-    ) {
-      return;
-    }
-    const loaded = query.data?.entities.length ?? 0;
-    if (loaded >= CHANNELS_QUERY_PARAMS.limit * HIDDEN_SUPPORT_AUTO_PAGES) {
-      return;
-    }
-    if (items().length >= HIDDEN_SUPPORT_MIN_VISIBLE) return;
-    fireAndForget(query.fetchNextPage(), 'channels-view');
+    ).slice(0, CHANNELS_QUERY_PARAMS.limit);
   });
+  registerChannelListNotificationRefresh(
+    query,
+    channelTypesShownBy(CHANNELS_QUERY_DEFINITIONS[scope].filters)
+  );
+  const snapshot = createMemo<ChannelListSnapshot>(
+    (previous) => {
+      const owner = account();
+      const sameAccount =
+        owner !== undefined &&
+        previous.account?.userId === owner.userId &&
+        previous.account.session === owner.session;
+      const previousItems = sameAccount ? previous.items : [];
+      if (!owner || !isEnabled())
+        return { account: owner, items: [], source: 'none' };
+      const data = query.isPending ? undefined : query.data;
+      const seeded = !query.hasPageData;
+      const cached = seeded ? cachedItems() : [];
+      if (data === undefined && cached.length === 0) {
+        return {
+          account: owner,
+          items: previousItems,
+          source: previousItems.length ? previous.source : 'none',
+        };
+      }
+      // A partial local index can enrich the seed but cannot remove its rows.
+      // Only a cached or fetched page for this input establishes membership.
+      const local = (data?.entities ?? []).filter(isChannelEntity);
+      const channels = filterChannelsForScope(
+        scope,
+        seeded ? deduplicateChannels([local, cached]) : local
+      );
+      const sorted =
+        scope === 'recents' && !seeded
+          ? channels
+          : sortChannels(
+              channels,
+              sortMethod() ??
+                CHANNELS_QUERY_DEFINITIONS[scope].params.sort_method
+            );
+      let source: ChannelListSnapshot['source'] = 'soup';
+      if (cached.length) source = 'shared-list';
+      else if (seeded && channels.length === 0) source = 'none';
+      return {
+        account: owner,
+        source,
+        items: seeded ? sorted.slice(0, CHANNELS_QUERY_PARAMS.limit) : sorted,
+      };
+    },
+    { account: undefined, items: [], source: 'none' }
+  );
+  const items = () => snapshot().items;
+  const flow = useFlow();
+  let recordedDisplay = false;
+  createEffect(
+    on(
+      () => [isEnabled(), snapshot()] as const,
+      ([active, display]) => {
+        if (!active) {
+          recordedDisplay = false;
+          return;
+        }
+        if (recordedDisplay || display.source === 'none') return;
+        recordedDisplay = true;
+        const cacheHit =
+          display.source === 'shared-list' ||
+          !query.hasPageData ||
+          query.isFetching;
+        let source = 'network';
+        if (display.source === 'shared-list') source = 'shared-list';
+        else if (cacheHit) source = 'normalized';
+        flow.span.setAttr(`channels.sidebar.${scope}.cache_hit`, cacheHit);
+        flow.span.setAttr(`channels.sidebar.${scope}.source`, source);
+        flow.span.setAttr(
+          `channels.sidebar.${scope}.rows`,
+          display.items.length
+        );
+      }
+    )
+  );
+  usePending(
+    `channels.sidebar.${scope}.render`,
+    () => isEnabled() && query.isLoading && items().length === 0
+  );
 
   return {
     items,
-    isLoading: () => query.isEnabled && query.isLoading && items().length === 0,
-    isFetching: () => query.isEnabled && query.isFetching,
-    error: () => (query.isEnabled ? (query.error ?? undefined) : undefined),
-    hasMore: () => query.isEnabled && query.hasNextPage,
-    isLoadingMore: () => query.isEnabled && query.isFetchingNextPage,
+    isLoading: () => isEnabled() && query.isLoading && items().length === 0,
+    isFetching: () => isEnabled() && query.isFetching,
+    // The live query hides a network failure behind its local cache rows,
+    // which are empty when the list was never cached. Until a cached or
+    // fetched page answers, an empty list after a failed fetch is unknown, not
+    // "no conversations"; a page that answered empty is.
+    error: () => {
+      if (!isEnabled()) return undefined;
+      const unanswered =
+        !query.hasPageData &&
+        (items().length === 0 || snapshot().source === 'shared-list');
+      return query.error ?? (unanswered ? query.fetchError : null) ?? undefined;
+    },
+    hasMore: () => isEnabled() && query.hasNextPage,
+    isLoadingMore: () => isEnabled() && query.isFetchingNextPage,
     loadMore: async () => {
-      if (!query.isEnabled || query.isFetchingNextPage || !query.hasNextPage) {
+      if (!isEnabled() || query.isFetchingNextPage || !query.hasNextPage) {
         return;
       }
 
       await query.fetchNextPage();
     },
     refresh: async () => {
-      if (!query.isEnabled) return;
+      if (!isEnabled()) return;
       await query.refresh();
     },
   };
 }
 
-export function useChannelsSources(
+function createAccountChannelsSources(
   enabled: (scope: ChannelsSourceScope) => boolean,
   sortBy: (group: ChannelsSortGroup) => ChannelListSort,
-  hideSupportChannels: Accessor<boolean> = () => false
+  cachedChannels: Accessor<readonly ChannelEntity[]> = () => []
 ): ChannelsSources {
   return {
     team_channels: useChannelsDataSource(
       'team_channels',
       () => enabled('team_channels'),
-      () => sortBy('team_channels')
+      () => sortBy('team_channels'),
+      cachedChannels
     ),
     channels: useChannelsDataSource(
       'channels',
       () => enabled('channels'),
       () => sortBy('channels'),
-      hideSupportChannels
+      cachedChannels
     ),
     direct_messages: useChannelsDataSource(
       'direct_messages',
       () => enabled('direct_messages'),
       () => sortBy('direct_messages'),
-      hideSupportChannels
+      cachedChannels
     ),
     recents: useChannelsDataSource(
       'recents',
       () => enabled('recents'),
       () => undefined,
-      hideSupportChannels
+      cachedChannels
     ),
     search: useChannelsDataSource(
       'search',
       () => enabled('search'),
       () => undefined,
-      hideSupportChannels
+      cachedChannels
     ),
     threads: useThreadChannelsDataSource(
       () => enabled('threads'),
-      () => sortBy('threads'),
-      hideSupportChannels
+      () => sortBy('threads')
     ),
+  };
+}
+
+/** Retire observers with their login session, without clearing account caches. */
+export function useChannelsSources(
+  enabled: (scope: ChannelsSourceScope) => boolean,
+  sortBy: (group: ChannelsSortGroup) => ChannelListSort,
+  cachedChannels: Accessor<readonly ChannelEntity[]> = () => []
+): ChannelsSources {
+  const account = useQueryAccount();
+  const sources = createMemo(
+    on(account, (owner) => {
+      if (!owner) return;
+      return untrack(() =>
+        createAccountChannelsSources(enabled, sortBy, cachedChannels)
+      );
+    })
+  );
+  const scopedSource = (scope: ChannelsSourceScope): ChannelsDataSource => {
+    const current = () => sources()?.[scope];
+    return {
+      items: () => current()?.items() ?? [],
+      isLoading: () => current()?.isLoading() ?? false,
+      isFetching: () => current()?.isFetching() ?? false,
+      error: () => current()?.error(),
+      hasMore: () => current()?.hasMore() ?? false,
+      isLoadingMore: () => current()?.isLoadingMore() ?? false,
+      loadMore: async () => {
+        await current()?.loadMore();
+      },
+      refresh: async () => {
+        await current()?.refresh();
+      },
+    };
+  };
+  return {
+    team_channels: scopedSource('team_channels'),
+    channels: scopedSource('channels'),
+    direct_messages: scopedSource('direct_messages'),
+    recents: scopedSource('recents'),
+    search: scopedSource('search'),
+    threads: scopedSource('threads'),
   };
 }

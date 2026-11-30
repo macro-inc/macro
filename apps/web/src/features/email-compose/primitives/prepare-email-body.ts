@@ -3,15 +3,20 @@ import {
   normalizeContentId,
   staticFileIdsByContentId,
 } from '@app/features/email-message/core/inline-images';
+import { readReceiptPixelPrefixes } from '@app/features/email-message/core/read-receipt';
 import { convertBookingLinkMentionsToLinks } from '@core/component/LexicalMarkdown/utils/convertBookingLinkMentionsToLinks';
 import { convertDocumentMentionsToLinks } from '@core/component/LexicalMarkdown/utils/convertDocumentMentionsToLinks';
-import { staticFileReferenceEndpoint } from '@core/constant/servers';
+import {
+  EMAIL_SERVICE_EMBEDDED_HOSTS,
+  staticFileReferenceEndpoint,
+} from '@core/constant/servers';
+import { hasLayoutTable } from '@core/email';
 import { encodeBase64UrlUtf8 } from '@core/util/base64';
 import { formatEmailDate } from '@core/util/date';
 import { $generateHtmlFromNodes, $generateNodesFromDOM } from '@lexical/html';
-import { $createQuoteNode } from '@lexical/rich-text';
+import { $createQuoteNode, $isQuoteNode } from '@lexical/rich-text';
 import { $dfsIterator } from '@lexical/utils';
-import { sanitizeEmailHtml } from '@macro-inc/email-renderer';
+import { type ImagePolicy, sanitizeEmailHtml } from '@macro-inc/email-renderer';
 import type { DocumentMentionInfo } from '@macro-inc/lexical-core';
 import {
   $createClassedBlockNode,
@@ -32,11 +37,18 @@ import {
   type LexicalEditor,
   type LexicalNode,
 } from 'lexical';
-import type { ReplyType } from '../core/reply-type';
+import { FORWARDED_MESSAGE_HEADER, type ReplyType } from '../core/reply-type';
 import { TOGGLE_APPEND_EMAIL_THREAD_COMMAND } from './email-editor-commands';
 import { flattenConsecutiveParagraphs } from './flatten-consecutive-paragraphs';
 
 export { TOGGLE_APPEND_EMAIL_THREAD_COMMAND } from './email-editor-commands';
+
+// Quotes always drop Macro pixels: the composer would count an open, and a
+// reply or forward must not carry the original's pixel to new recipients.
+const QUOTED_IMAGES: ImagePolicy = {
+  remote: 'allow',
+  hiddenUrlPrefixes: readReceiptPixelPrefixes(EMAIL_SERVICE_EMBEDDED_HOSTS),
+};
 
 export function clearEmailBody(editor: LexicalEditor | undefined) {
   if (!editor) return;
@@ -64,7 +76,7 @@ function buildHeaderDescriptor(
 
   if (replyType === 'forward') {
     const lines: string[] = [];
-    lines.push('---------- Forwarded message ----------');
+    lines.push(FORWARDED_MESSAGE_HEADER);
     const fromName = replyingTo.from?.name ?? replyingTo.from?.email ?? '';
     const fromEmail = replyingTo.from?.email ?? '';
     lines.push(`From: ${fromName} <${fromEmail}>`);
@@ -193,7 +205,7 @@ const $appendPreviousEmail = (
   } else {
     const parser = new DOMParser();
     const dom = parser.parseFromString(
-      sanitizeEmailHtml(replyingToBodyHTML),
+      sanitizeEmailHtml(replyingToBodyHTML, QUOTED_IMAGES),
       'text/html'
     );
     linkInlineImages(dom, replyingTo);
@@ -205,8 +217,9 @@ const $appendPreviousEmail = (
       const htmlNode = $createHtmlRenderNode({
         html: dom.documentElement.innerHTML,
         // Same branch the message view takes: personal or table-less emails
-        // get theme-adapted colors, table-layout emails get a white panel
-        adaptColors: Boolean(isPersonal) || !hasTable,
+        // get theme-adapted colors, table-layout emails get a white panel. A
+        // table inside the signature doesn't count as a table layout.
+        adaptColors: Boolean(isPersonal) || !hasLayoutTable(dom),
       });
       quoteNode.append(htmlNode);
     } else {
@@ -261,6 +274,25 @@ function removeAppendedThread(
     },
     { discrete: true }
   );
+}
+
+/** Whether the appended thread forwards or quotes, read from its header. */
+export function appendedThreadKind(
+  editor: LexicalEditor,
+  replyingToId: string
+): 'forward' | 'reply' | undefined {
+  return editor.read(() => {
+    for (const node of $findPreviousEmailNode(replyingToId)) {
+      if (!node) continue;
+      const header = node
+        .getChildren()
+        .filter((child) => !$isQuoteNode(child))
+        .map((child) => child.getTextContent())
+        .join('');
+      return header.includes(FORWARDED_MESSAGE_HEADER) ? 'forward' : 'reply';
+    }
+    return undefined;
+  });
 }
 
 export function registerToggleAppendedThread(editor: LexicalEditor) {
@@ -349,10 +381,14 @@ async function _appendItemsAsMacroMentions(
 
 function getAppendedReplyElement(
   replyingTo: EmailMessage,
-  replyType: ReplyType | undefined
+  replyType: ReplyType | undefined,
+  reopenable = false
 ) {
   const wrapper = document.createElement('div');
   wrapper.classList.add('macro_quote', 'gmail_quote');
+  // The editor imports only marked blocks as its appended thread; unmarked, a
+  // reopened draft would append the thread a second time.
+  if (reopenable) wrapper.setAttribute('data-classed-block', 'true');
   const spacing = document.createElement('p');
   spacing.textContent = '\n';
   wrapper.appendChild(spacing);
@@ -377,7 +413,7 @@ function getAppendedReplyElement(
     quote.textContent = replyingTo.body_text ?? '';
   } else {
     const innerDom = new DOMParser().parseFromString(
-      sanitizeEmailHtml(replyingToBodyHTML),
+      sanitizeEmailHtml(replyingToBodyHTML, QUOTED_IMAGES),
       'text/html'
     );
     linkInlineImages(innerDom, replyingTo);
@@ -409,16 +445,21 @@ function applyMediaScale(container: Element) {
   });
 }
 
+type AppendedReply = {
+  replyType: ReplyType | undefined;
+  replyingTo: EmailMessage;
+  /** For a saved draft: mark the thread so reopening it recognises it. */
+  reopenable?: boolean;
+};
+
 export function prepareEmailBody(
   editor: LexicalEditor | undefined,
   // if this argument is provided, we append the message being replied to the html email body
-  appendReply?: {
-    replyType: ReplyType | undefined;
-    replyingTo: EmailMessage;
-  }
+  appendReply?: AppendedReply
 ): {
   bodyHtml: string;
   bodyText: string;
+  hasWrittenContent: boolean;
   mentions: DocumentMentionInfo[];
 } | null {
   if (!editor) return null;
@@ -436,13 +477,11 @@ export function prepareEmailBody(
  */
 export function prepareEmailBodyFromHtml(
   generatedHtml: string,
-  appendReply?: {
-    replyType: ReplyType | undefined;
-    replyingTo: EmailMessage;
-  }
+  appendReply?: AppendedReply
 ): {
   bodyHtml: string;
   bodyText: string;
+  hasWrittenContent: boolean;
   mentions: DocumentMentionInfo[];
 } {
   const parsed = new DOMParser().parseFromString(generatedHtml, 'text/html');
@@ -468,7 +507,8 @@ export function prepareEmailBodyFromHtml(
   if (appendReply && !parsed.body.querySelector('.macro_quote')) {
     const appendedReplyElement = getAppendedReplyElement(
       appendReply.replyingTo,
-      appendReply.replyType
+      appendReply.replyType,
+      appendReply.reopenable
     );
     parsed.body.appendChild(appendedReplyElement);
   }
@@ -476,8 +516,40 @@ export function prepareEmailBodyFromHtml(
   const html = encodeBase64UrlUtf8(parsed.body.outerHTML);
   const bodyHtml = html;
   const bodyText = parsed.body.firstChild?.textContent ?? '';
+  const hasWrittenContent = bodyHasWrittenContent(parsed.body);
 
-  return { bodyHtml, bodyText, mentions };
+  return { bodyHtml, bodyText, hasWrittenContent, mentions };
+}
+
+/** Media that is content on its own, with no text around it. */
+const STANDALONE_MEDIA_SELECTOR = 'img, video, audio, iframe, svg';
+
+/**
+ * Whether any block outside the quoted thread holds text or media. Every
+ * block counts, not just the first: a reply can open with an image, an empty
+ * line before a list, or a heading. The free plan's watermark, which Send
+ * Later saves with the draft and a reopened draft wraps in a block, is not
+ * the user's writing either.
+ */
+function bodyHasWrittenContent(body: HTMLElement): boolean {
+  return Array.from(body.childNodes).some((block) => {
+    if (block instanceof Element) {
+      if (block.classList.contains('macro_quote')) return false;
+
+      const isMedia =
+        block.matches(STANDALONE_MEDIA_SELECTOR) ||
+        block.querySelector(STANDALONE_MEDIA_SELECTOR) !== null;
+      if (isMedia) return true;
+    }
+
+    return textWithoutWatermark(block).trim() !== '';
+  });
+}
+
+function textWithoutWatermark(node: Node): string {
+  if (!(node instanceof Element)) return node.textContent ?? '';
+  if (node.classList.contains('macro-watermark-node')) return '';
+  return Array.from(node.childNodes).map(textWithoutWatermark).join('');
 }
 
 /**
@@ -487,12 +559,11 @@ export function prepareEmailBodyFromHtml(
  * alive — reply recipients are auto-derived, so the reply path omits it.
  */
 export function hasDraftContent(
-  bodyText: string,
+  hasBody: boolean,
   subject: string | undefined,
   attachmentCount: number,
   recipientCount?: number
 ): boolean {
-  const hasBody = bodyText.trim() !== '';
   const hasAttachments = attachmentCount > 0;
   const hasRecipients = (recipientCount ?? 0) > 0;
   const trimmedSubject = subject?.trim() ?? '';

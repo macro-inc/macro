@@ -6,10 +6,12 @@ mod export;
 mod guest_policy;
 mod invitations;
 mod join_requests;
+mod nul_characters;
 #[cfg(feature = "outlook")]
 mod outlook;
 mod replacement;
 mod source_access;
+mod sync_health;
 
 use change_log::ChangeLogBatch;
 
@@ -24,7 +26,8 @@ use uuid::Uuid;
 
 use crate::domain::{
     changes::CalendarChangeOp,
-    ics::CalendarEventExport,
+    ics::{CalendarEventExport, content_without_macro_call},
+    labels::EventCopy,
     models::{
         ActorInboxes, AlignedGuestCopy, AppliedGoogleGrant, AttendeeResponseStatus,
         CALENDAR_SYNC_FAILURE_BADGE_THRESHOLD, CalendarAttendee, CalendarBackfillClaim,
@@ -34,14 +37,14 @@ use crate::domain::{
         CalendarEventSourceContent, CalendarEventUpsert, CalendarGrantBinding, CalendarGrantIntent,
         CalendarLinkTokenIdentity, CalendarMentionEvent, CalendarMentionPreview,
         CalendarMentionRequestItem, CalendarMentionViewerCopy, CalendarOccurrence,
-        CalendarOccurrenceCursor, CalendarProvider, CalendarReminderFiring, CalendarSyncStatus,
-        CalendarWatchRelease, ConferenceProvider, DisconnectedCalendar, DueCalendarReminder,
-        EventDetails, EventReminderOverride, EventReminders, EventStart, EventStatus, EventTime,
-        EventTransparency, EventType, EventVisibility, GOOGLE_CALENDAR_SCOPES,
-        GoogleCalendarSyncSnapshot, GoogleScopeSet, GoogleWatchChannel, GuestPolicy, MeetingCopy,
-        OccurrenceException, OccurrenceListing, OccurrenceRange, OwnedInbox, ProviderCalendar,
-        StoredGoogleCalendar, TeamOutOfOffice, ViewerCapabilities, VisibleCalendar,
-        is_system_calendar,
+        CalendarOccurrenceCursor, CalendarProvider, CalendarReminderFiring, CalendarSyncFailure,
+        CalendarSyncStatus, CalendarWatchRelease, ConferenceProvider, DisconnectedCalendar,
+        DueCalendarReminder, EventDetails, EventReminderOverride, EventReminders, EventStart,
+        EventStatus, EventTime, EventTransparency, EventType, EventVisibility,
+        GOOGLE_CALENDAR_SCOPES, GoogleCalendarSyncSnapshot, GoogleScopeSet, GoogleWatchChannel,
+        GuestPolicy, MeetingCopy, OccurrenceException, OccurrenceListing, OccurrenceRange,
+        OwnedInbox, ProviderCalendar, StoredGoogleCalendar, TeamOutOfOffice, ViewerCapabilities,
+        VisibleCalendar, is_google_subscription, is_system_calendar,
     },
     ports::{
         CalendarBackfillRepository, CalendarEventChange, CalendarEventWrite,
@@ -250,7 +253,7 @@ impl PgCalendarRepository {
         let mut log = ChangeLogBatch::default();
         let id = upsert_calendar_tx(&mut tx, &mut log, email_link_id, account_id, calendar, None)
             .await?
-            .0
+            .row
             .id;
         log.commit(tx).await?;
         Ok(id)
@@ -320,6 +323,8 @@ struct VisibleCalendarRow {
     unconfirmed_reply: bool,
     provider: String,
     online_meeting_providers: Vec<String>,
+    contributes_to_availability: bool,
+    web_subscription: bool,
 }
 
 fn visible_calendar(row: VisibleCalendarRow) -> VisibleCalendar {
@@ -346,7 +351,12 @@ fn visible_calendar(row: VisibleCalendarRow) -> VisibleCalendar {
         color: row.color,
         is_primary: row.is_primary,
         is_writable: matches!(row.access_role.as_deref(), Some("owner" | "writer")),
-        is_subscription: is_system_calendar(&row.provider_calendar_id),
+        is_subscription: if outlook {
+            row.web_subscription
+        } else {
+            is_google_subscription(&row.provider_calendar_id)
+        },
+        contributes_to_availability: row.contributes_to_availability,
         sync_error: VisibleCalendar::sync_issue(
             row.last_sync_error,
             row.consecutive_sync_failures,
@@ -410,11 +420,12 @@ struct OccurrenceJoinRow {
 
 /// A preview batch carries up to 100 events, so each description is capped
 /// well above what the hover card shows; clients sanitize what arrives.
-const MENTION_PREVIEW_DESCRIPTION_MAX_CHARS: i32 = 4000;
+const MENTION_PREVIEW_DESCRIPTION_MAX_CHARS: u16 = 4000;
 
 struct MentionPreviewRow {
     mention_exists: bool,
     resolved_event_id: Option<Uuid>,
+    viewer_calendar_ids: Option<Vec<Uuid>>,
     is_channel_shared: Option<bool>,
     is_snapshot: Option<bool>,
     inbox_organizes: Option<bool>,
@@ -863,6 +874,7 @@ impl CalendarRepository for PgCalendarRepository {
             #[cfg(test)]
             CalendarEventWrite::Fixture(upsert) => upsert,
         };
+        nul_characters::remove_from_upsert(&mut upsert);
         let source = upsert.source.details();
         let source_kind = upsert.source.kind();
         let source_link_id = source.email_link_id;
@@ -1189,6 +1201,9 @@ impl CalendarRepository for PgCalendarRepository {
         let cursor_starts_at = cursor.as_ref().map(|cursor| cursor.starts_at);
         let cursor_event_id = cursor.as_ref().map(|cursor| cursor.event_id);
         let cursor_occurrence_key = cursor.as_ref().map(|cursor| cursor.occurrence_key.as_str());
+
+        // Materialize the owner set so Postgres can use owner_id in each
+        // occurrence index condition alongside the time window.
         let rows = sqlx::query_as!(
             OccurrenceJoinRow,
             r#"
@@ -1243,13 +1258,13 @@ impl CalendarRepository for PgCalendarRepository {
             LEFT JOIN calendar_event_overrides override
                 ON override.event_id = occurrence.event_id
                AND override.recurrence_id = occurrence.recurrence_id
-            WHERE occurrence.owner_id IN (
+            WHERE occurrence.owner_id = ANY(ARRAY(
                     SELECT $1::text
                     UNION
                     SELECT link.child_macro_id
                     FROM macro_user_links link
                     WHERE link.primary_macro_id = $1
-              )
+              ))
               AND event.status <> 'cancelled'
               AND NOT occurrence.is_cancelled
               AND (
@@ -1345,7 +1360,11 @@ impl CalendarRepository for PgCalendarRepository {
         super::pg_team::list_team_out_of_office(&self.pool, requester_id, range, limit).await
     }
 
-    #[tracing::instrument(skip(self, requester_id, items), err)]
+    #[tracing::instrument(
+        skip(self, requester_id, items),
+        fields(channel_shared_count = tracing::field::Empty),
+        err
+    )]
     async fn mention_previews(
         &self,
         requester_id: &str,
@@ -1370,15 +1389,35 @@ impl CalendarRepository for PgCalendarRepository {
             SELECT
                 (mentioned.id IS NOT NULL) AS "mention_exists!",
                 viewer_event.id AS "resolved_event_id?",
+                ARRAY(
+                    SELECT viewer_source.calendar_id
+                    FROM calendar_event_sources viewer_source
+                    JOIN calendars viewer_calendar
+                        ON viewer_calendar.id = viewer_source.calendar_id
+                    JOIN calendar_accounts viewer_account
+                        ON viewer_account.id = viewer_source.account_id
+                    WHERE viewer_source.event_id = viewer_event.id
+                      AND NOT viewer_calendar.is_deleted
+                      AND viewer_account.sync_status <> 'disabled'
+                    ORDER BY
+                        viewer_source.id = calendar_event_canonical_source_id(viewer_event.id) DESC,
+                        viewer_source.id
+                ) AS "viewer_calendar_ids?",
                 viewer_event.is_channel_shared AS "is_channel_shared?",
                 viewer_event.is_snapshot AS "is_snapshot?",
                 viewer_event.inbox_organizes AS "inbox_organizes?",
                 viewer_event.inbox_attends AS "inbox_attends?",
                 COALESCE(occurrence_override.title, viewer_event.title) AS "title?",
-                left(
-                    COALESCE(occurrence_override.description, viewer_event.description),
-                    $5
-                ) AS "description?",
+                -- A channel share is capped after its Macro call comes out,
+                -- since the join line closes the description.
+                CASE
+                    WHEN viewer_event.is_channel_shared
+                        THEN COALESCE(occurrence_override.description, viewer_event.description)
+                    ELSE left(
+                        COALESCE(occurrence_override.description, viewer_event.description),
+                        $5
+                    )
+                END AS "description?",
                 COALESCE(occurrence_override.location, viewer_event.location) AS "location?",
                 viewer_event.organizer_email AS "organizer_email?",
                 viewer_event.organizer_name AS "organizer_name?",
@@ -1555,12 +1594,18 @@ impl CalendarRepository for PgCalendarRepository {
             &event_ids,
             &occurrence_keys as &[Option<String>],
             now,
-            MENTION_PREVIEW_DESCRIPTION_MAX_CHARS,
+            i32::from(MENTION_PREVIEW_DESCRIPTION_MAX_CHARS),
         )
         .fetch_all(&self.pool)
         .await
         .map_err(report)?;
 
+        tracing::Span::current().record(
+            "channel_shared_count",
+            rows.iter()
+                .filter(|row| row.is_channel_shared == Some(true))
+                .count(),
+        );
         rows.into_iter().map(mention_preview_from_row).collect()
     }
 
@@ -1739,7 +1784,7 @@ impl CalendarRepository for PgCalendarRepository {
         let mut tx = self.pool.begin().await.map_err(report)?;
         fence_google_mutation_tx(&mut tx, key, lease_token, Some(account_id)).await?;
         let mut log = ChangeLogBatch::default();
-        let (calendar, team_ooo_changed) = upsert_calendar_tx(
+        let upserted = upsert_calendar_tx(
             &mut tx,
             &mut log,
             key.email_link_id,
@@ -1749,7 +1794,7 @@ impl CalendarRepository for PgCalendarRepository {
         )
         .await?;
         log.commit(tx).await?;
-        stored_google_calendar(calendar, team_ooo_changed)
+        stored_google_calendar(upserted.row, upserted.team_ooo_changed)
     }
 
     #[tracing::instrument(skip(self, sync), fields(job_id = %key.job_id), err)]
@@ -1793,7 +1838,8 @@ impl CalendarRepository for PgCalendarRepository {
         if !sync.cancelled_provider_event_ids.is_empty() {
             // A cancelled recurring master retires its expanded instances via
             // provider_recurring_event_id, matching Google's tombstone shape.
-            let affected_event_ids = sqlx::query_scalar!(
+            let removed = sqlx::query_as!(
+                RemovedSources,
                 r#"
                 WITH deleted_sources AS (
                     DELETE FROM calendar_event_sources source
@@ -1804,10 +1850,13 @@ impl CalendarRepository for PgCalendarRepository {
                             source.provider_event_id = ANY($3::text[])
                             OR source.provider_recurring_event_id = ANY($3::text[])
                       )
-                    RETURNING source.event_id
+                    RETURNING source.event_id, source.event_type
                 )
-                SELECT DISTINCT event_id AS "event_id!"
+                SELECT
+                    event_id AS "event_id!",
+                    bool_or(event_type = 'out_of_office') AS "out_of_office!"
                 FROM deleted_sources
+                GROUP BY event_id
                 "#,
                 account_id,
                 sync.calendar_id,
@@ -1816,20 +1865,15 @@ impl CalendarRepository for PgCalendarRepository {
             .fetch_all(&mut *tx)
             .await
             .map_err(report)?;
-            if !affected_event_ids.is_empty() {
+            if !removed.is_empty() {
                 source_access::invalidate_account_freshness(&mut tx, account_id).await?;
             }
-            for event_id in affected_event_ids {
-                if let Some(outcome) =
-                    restore_best_source_or_delete(&mut tx, &mut log, event_id).await?
-                {
-                    retired.push(outcome);
-                }
-            }
+            retired.extend(retire_removed_sources(&mut tx, &mut log, removed).await?);
         }
 
         if let Some(observed_provider_event_ids) = &sync.observed_provider_event_ids {
-            let affected_event_ids = sqlx::query_scalar!(
+            let removed = sqlx::query_as!(
+                RemovedSources,
                 r#"
                 WITH deleted_sources AS (
                     DELETE FROM calendar_event_sources source
@@ -1837,10 +1881,13 @@ impl CalendarRepository for PgCalendarRepository {
                       AND source.account_id = $1
                       AND source.calendar_id = $2
                       AND NOT (source.provider_event_id = ANY($3::text[]))
-                    RETURNING source.event_id
+                    RETURNING source.event_id, source.event_type
                 )
-                SELECT DISTINCT event_id AS "event_id!"
+                SELECT
+                    event_id AS "event_id!",
+                    bool_or(event_type = 'out_of_office') AS "out_of_office!"
                 FROM deleted_sources
+                GROUP BY event_id
                 "#,
                 account_id,
                 sync.calendar_id,
@@ -1849,16 +1896,10 @@ impl CalendarRepository for PgCalendarRepository {
             .fetch_all(&mut *tx)
             .await
             .map_err(report)?;
-            if !affected_event_ids.is_empty() {
+            if !removed.is_empty() {
                 source_access::invalidate_account_freshness(&mut tx, account_id).await?;
             }
-            for event_id in affected_event_ids {
-                if let Some(outcome) =
-                    restore_best_source_or_delete(&mut tx, &mut log, event_id).await?
-                {
-                    retired.push(outcome);
-                }
-            }
+            retired.extend(retire_removed_sources(&mut tx, &mut log, removed).await?);
         }
 
         let has_materialized_range = sync.materialized_range.is_some();
@@ -1880,6 +1921,7 @@ impl CalendarRepository for PgCalendarRepository {
                 synced_at = now(),
                 last_sync_error = NULL,
                 last_sync_error_at = NULL,
+                last_sync_error_kind = NULL,
                 consecutive_sync_failures = 0,
                 materialized_starts_at = CASE
                     WHEN $4 THEN $5
@@ -1946,6 +1988,7 @@ impl CalendarRepository for PgCalendarRepository {
         lease_token: Uuid,
         account_id: Uuid,
         calendar_id: Uuid,
+        kind: CalendarSyncFailure,
         message: &str,
     ) -> Result<(), Report> {
         let mut tx = self.pool.begin().await.map_err(report)?;
@@ -1955,6 +1998,7 @@ impl CalendarRepository for PgCalendarRepository {
             r#"
             UPDATE calendars
             SET last_sync_error = $3,
+                last_sync_error_kind = $4,
                 last_sync_error_at = now(),
                 consecutive_sync_failures = consecutive_sync_failures + 1,
                 updated_at = now()
@@ -1966,6 +2010,7 @@ impl CalendarRepository for PgCalendarRepository {
             calendar_id,
             account_id,
             message,
+            sync_health::stored_sync_failure(kind),
         )
         .fetch_optional(&mut *tx)
         .await
@@ -1973,9 +2018,9 @@ impl CalendarRepository for PgCalendarRepository {
         // Clients see a calendar's error only once it crosses the badge
         // threshold, so only a newly shown or reworded badge is a change.
         let mut log = ChangeLogBatch::default();
-        let badged_after =
-            failures.is_some_and(|failures| failures >= CALENDAR_SYNC_FAILURE_BADGE_THRESHOLD);
-        if badged_after && badged_before.as_deref() != Some(message) {
+        if failures.is_some_and(|failures| {
+            failure_changes_sync_error_badge(badged_before.as_deref(), failures, message)
+        }) {
             log.record(
                 key.email_link_id,
                 CalendarChangeOp::UpsertCalendar(calendar_id),
@@ -2128,7 +2173,8 @@ impl CalendarRepository for PgCalendarRepository {
         let mut tx = self.pool.begin().await.map_err(report)?;
         fence_google_mutation_tx(&mut tx, key, lease_token, Some(account_id)).await?;
 
-        let affected_event_ids = sqlx::query_scalar!(
+        let removed = sqlx::query_as!(
+            RemovedSources,
             r#"
             WITH deleted_sources AS (
                 DELETE FROM calendar_event_sources source
@@ -2138,10 +2184,13 @@ impl CalendarRepository for PgCalendarRepository {
                         source.calendar_id IS NULL
                         OR NOT (source.calendar_id = ANY($2::uuid[]))
                   )
-                RETURNING source.event_id
+                RETURNING source.event_id, source.event_type
             )
-            SELECT DISTINCT event_id AS "event_id!"
+            SELECT
+                event_id AS "event_id!",
+                bool_or(event_type = 'out_of_office') AS "out_of_office!"
             FROM deleted_sources
+            GROUP BY event_id
             "#,
             account_id,
             &calendar_ids,
@@ -2149,16 +2198,10 @@ impl CalendarRepository for PgCalendarRepository {
         .fetch_all(&mut *tx)
         .await
         .map_err(report)?;
-        if !affected_event_ids.is_empty() {
+        if !removed.is_empty() {
             source_access::invalidate_account_freshness(&mut tx, account_id).await?;
         }
-        for event_id in affected_event_ids {
-            if let Some(outcome) =
-                restore_best_source_or_delete(&mut tx, &mut log, event_id).await?
-            {
-                retired.push(outcome);
-            }
-        }
+        retired.extend(retire_removed_sources(&mut tx, &mut log, removed).await?);
 
         let flipped_calendars = sqlx::query!(
             r#"
@@ -2301,10 +2344,20 @@ impl CalendarRepository for PgCalendarRepository {
                 event_id: row.id,
                 owner_id: row.owner_id,
                 deleted: false,
+                team_ooo_changed: true,
             }
         }));
+        // One event can land here twice; either report can carry the hint.
+        let ooo_changed = retired
+            .iter()
+            .filter(|outcome| outcome.team_ooo_changed)
+            .map(|outcome| outcome.event_id)
+            .collect::<HashSet<_>>();
         let mut announced = HashSet::new();
-        retired.retain(|outcome| announced.insert(outcome.event_id));
+        retired.retain_mut(|outcome| {
+            outcome.team_ooo_changed = ooo_changed.contains(&outcome.event_id);
+            announced.insert(outcome.event_id)
+        });
 
         log.commit(tx).await?;
         Ok(retired)
@@ -2648,10 +2701,14 @@ impl CalendarRepository for PgCalendarRepository {
                 calendar.last_sync_error,
                 EXISTS(SELECT 1 FROM calendar_outlook_declines d
                     WHERE d.mailbox_key=calendar_outlook_mailbox_key(link.id) AND d.provider_calendar_id=calendar.provider_calendar_id AND d.confirmed_at IS NULL AND d.submitted_at<now()-interval '5 minutes') AS "unconfirmed_reply!",
-                calendar.consecutive_sync_failures,account.provider,calendar.online_meeting_providers
+                calendar.consecutive_sync_failures,account.provider,calendar.online_meeting_providers,
+                COALESCE(preference.contributes_to_availability, true) AS "contributes_to_availability!",
+                calendar.web_subscription
             FROM email_links link
             JOIN calendar_accounts account ON account.email_link_id = link.id
             JOIN calendars calendar ON calendar.account_id = account.id
+            LEFT JOIN calendar_availability_preferences preference
+                ON preference.calendar_id = calendar.id AND preference.user_id = $1
             WHERE NOT calendar.is_deleted
               AND account.sync_status <> 'disabled'
               AND (
@@ -2677,6 +2734,55 @@ impl CalendarRepository for PgCalendarRepository {
         .await
         .map_err(report)?;
         Ok(rows.into_iter().map(visible_calendar).collect())
+    }
+
+    #[tracing::instrument(skip(self, event_ids), fields(event_count = event_ids.len()), err)]
+    async fn event_copies(&self, event_ids: &[Uuid]) -> Result<Vec<EventCopy>, Report> {
+        let rows = sqlx::query!(
+            r#"
+            SELECT
+                event.id,
+                event.source_link_id,
+                event.status,
+                event.organizer_email,
+                event.is_read_only,
+                event.is_snapshot,
+                event.guests_can_modify,
+                event.guests_can_invite_others,
+                event.guests_can_see_other_guests
+            FROM calendar_events event
+            WHERE event.id = ANY($1)
+            "#,
+            event_ids,
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(report)?;
+        let mut attendees = fetch_attendees(&self.pool, event_ids).await?;
+        let mut source_contents = fetch_source_contents(&self.pool, event_ids).await?;
+        Ok(rows
+            .into_iter()
+            .map(|row| EventCopy {
+                event_id: row.id,
+                link_id: row.source_link_id,
+                status: event_status(&row.status),
+                organizer_email: row.organizer_email,
+                is_read_only: row.is_read_only,
+                is_snapshot: row.is_snapshot,
+                guest_policy: GuestPolicy {
+                    can_modify: row.guests_can_modify,
+                    can_invite_others: row.guests_can_invite_others,
+                    can_see_other_guests: row.guests_can_see_other_guests,
+                },
+                attendees: attendees.remove(&row.id).unwrap_or_default(),
+                calendar_ids: source_contents
+                    .remove(&row.id)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|source| source.calendar_id)
+                    .collect(),
+            })
+            .collect())
     }
 
     #[tracing::instrument(skip(self, requester_id), err)]
@@ -2729,7 +2835,8 @@ impl CalendarRepository for PgCalendarRepository {
         let cancelled = [provider_event_id.to_string()];
         // A deleted recurring master retires its expanded instances via
         // provider_recurring_event_id, matching Google's tombstone shape.
-        let affected_event_ids = sqlx::query_scalar!(
+        let removed = sqlx::query_as!(
+            RemovedSources,
             r#"
             WITH deleted_sources AS (
                 DELETE FROM calendar_event_sources source
@@ -2740,10 +2847,13 @@ impl CalendarRepository for PgCalendarRepository {
                         source.provider_event_id = ANY($3::text[])
                         OR source.provider_recurring_event_id = ANY($3::text[])
                   )
-                RETURNING source.event_id
+                RETURNING source.event_id, source.event_type
             )
-            SELECT DISTINCT event_id AS "event_id!"
+            SELECT
+                event_id AS "event_id!",
+                bool_or(event_type = 'out_of_office') AS "out_of_office!"
             FROM deleted_sources
+            GROUP BY event_id
             "#,
             account_id,
             calendar_id,
@@ -2752,16 +2862,49 @@ impl CalendarRepository for PgCalendarRepository {
         .fetch_all(&mut *tx)
         .await
         .map_err(report)?;
-        let mut retired = Vec::new();
-        for event_id in affected_event_ids {
-            if let Some(outcome) =
-                restore_best_source_or_delete(&mut tx, &mut log, event_id).await?
-            {
-                retired.push(outcome);
-            }
-        }
+        let retired = retire_removed_sources(&mut tx, &mut log, removed).await?;
         log.commit(tx).await?;
         Ok(retired)
+    }
+}
+
+impl PgCalendarRepository {
+    /// Turn one link's Google calendar off if its grant still lacks the
+    /// capability. The link row is the lock a grant or disconnect takes, so a
+    /// link one of them holds is left to the next round; the scopes row is
+    /// locked too, so a grant that committed since this statement's snapshot
+    /// is re-checked rather than read stale.
+    async fn disable_google_account_without_capability(
+        &self,
+        email_link_id: Uuid,
+        required_scopes: &[String],
+    ) -> Result<bool, Report> {
+        let mut tx = self.pool.begin().await.map_err(report)?;
+        let locked = sqlx::query_scalar!(
+            r#"
+            SELECT link.id
+            FROM email_links link
+            JOIN calendar_accounts account ON account.email_link_id = link.id
+            JOIN email_link_google_scopes scopes ON scopes.link_id = link.id
+            WHERE link.id = $1
+              AND account.provider = 'google'
+              AND account.sync_status <> 'disabled'
+              AND NOT scopes.granted_scopes @> $2::text[]
+            FOR UPDATE OF link, scopes SKIP LOCKED
+            "#,
+            email_link_id,
+            required_scopes,
+        )
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(report)?;
+        if locked.is_none() {
+            return Ok(false);
+        }
+        let mut log = ChangeLogBatch::default();
+        disable_calendar_capability_tx(&mut tx, &mut log, email_link_id).await?;
+        log.commit(tx).await?;
+        Ok(true)
     }
 }
 
@@ -2876,6 +3019,50 @@ impl GoogleCalendarSyncRepository for PgCalendarRepository {
         .map_err(report)?;
         Ok(reaped as usize)
     }
+
+    #[tracing::instrument(skip(self), err)]
+    async fn disable_google_accounts_without_calendar_capability(&self) -> Result<usize, Report> {
+        let required_scopes = GOOGLE_CALENDAR_SCOPES.map(str::to_owned);
+        // A grant from before Macro narrowed its calendar scopes still
+        // reports the broad scope, which never counts as the capability, so
+        // nothing syncs the account; Outlook's claim maintenance treats the
+        // same gap this way. Each account gets its own transaction, since
+        // removing a large calendar holds a lock per event until commit, and
+        // a round takes a few so the scheduler's other work is not held up.
+        let candidates = sqlx::query_scalar!(
+            r#"
+            SELECT account.email_link_id
+            FROM calendar_accounts account
+            JOIN email_link_google_scopes scopes ON scopes.link_id = account.email_link_id
+            WHERE account.provider = 'google'
+              AND account.sync_status <> 'disabled'
+              AND NOT scopes.granted_scopes @> $1::text[]
+            ORDER BY account.email_link_id
+            LIMIT 10
+            "#,
+            &required_scopes,
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(report)?;
+        let mut disabled = 0;
+        for email_link_id in candidates {
+            match self
+                .disable_google_account_without_capability(email_link_id, &required_scopes)
+                .await
+            {
+                Ok(true) => {
+                    disabled += 1;
+                    tracing::info!(%email_link_id, "turned off a Google calendar without the calendar capability");
+                }
+                Ok(false) => {}
+                Err(error) => {
+                    tracing::warn!(%email_link_id, error = ?error, "could not turn off a Google calendar without the calendar capability");
+                }
+            }
+        }
+        Ok(disabled)
+    }
 }
 
 async fn fence_google_mutation_tx(
@@ -2929,6 +3116,22 @@ async fn fence_google_mutation_tx(
     Ok(())
 }
 
+/// A calendar `upsert_calendar_tx` stored, and what the provider's view of it
+/// changed.
+struct UpsertedCalendar {
+    row: StoredCalendarRow,
+    /// Teammates' cached out-of-office rows may no longer hold.
+    team_ooo_changed: bool,
+    /// The provider gives the account another role on the calendar than the
+    /// stored one.
+    #[cfg(feature = "outlook")]
+    role_changed: bool,
+    /// The calendar was not certified for team reads, or holds a source
+    /// written since its last committed sync under another role.
+    #[cfg(feature = "outlook")]
+    needs_verification: bool,
+}
+
 async fn upsert_calendar_tx(
     tx: &mut Transaction<'_, Postgres>,
     log: &mut ChangeLogBatch,
@@ -2936,10 +3139,14 @@ async fn upsert_calendar_tx(
     account_id: Uuid,
     calendar: ProviderCalendar,
     provider_sync: Option<CalendarProvider>,
-) -> Result<(StoredCalendarRow, bool), Report> {
+) -> Result<UpsertedCalendar, Report> {
     // Snapshot the reminder-relevant state before the upsert: a change to the
     // default reminders or the zone that anchors all-day starts invalidates
     // the firing schedule of every event that follows this calendar.
+    // A source under another role counts only if written since the last
+    // committed sync. A full snapshot keeps a stored copy newer than Google's
+    // and its old role, and reading the calendar again keeps it again, so
+    // counting older sources would rebuild such a calendar on every poll.
     let previous = sqlx::query!(
         r#"
         SELECT
@@ -2948,6 +3155,7 @@ async fn upsert_calendar_tx(
                 SELECT 1 FROM calendar_event_sources source
                 WHERE source.calendar_id = calendars.id
                   AND source.provider_access_role IS DISTINCT FROM calendars.access_role
+                  AND source.last_seen_at >= calendars.synced_at
             )) AS "needs_verification!"
         FROM calendars
         WHERE account_id = $1 AND provider_calendar_id = $2
@@ -2979,13 +3187,20 @@ async fn upsert_calendar_tx(
     // The migration preserves old workers' incremental state; this strict
     // worker invalidates it before requesting the verified snapshot.
     // Old sources remain ineligible for team reads until verified.
-    // Outlook maintains its own cursor/coverage state and does not yet certify
-    // snapshots for team sharing. Do not erase its coverage on every discovery
-    // merely because its Google snapshot certificate remains unset.
-    let access_changed = previous.as_ref().is_some_and(|previous| {
-        previous.access_role != calendar.access_role
-            || (provider_sync != Some(CalendarProvider::Outlook) && previous.needs_verification)
-    });
+    // Outlook keeps its coverage while it verifies: its discovery runs apart
+    // from its rounds, and a full scan of a large calendar spans many of them,
+    // so clearing coverage on each discovery would mark the calendar syncing
+    // until that scan ends. Its discovery schedules the full scan instead
+    // (`outlook::rescan_for_verification`), and the round that finishes it
+    // certifies the calendar.
+    let role_changed = previous
+        .as_ref()
+        .is_some_and(|previous| previous.access_role != calendar.access_role);
+    let needs_verification = previous
+        .as_ref()
+        .is_some_and(|previous| previous.needs_verification);
+    let access_changed =
+        role_changed || (provider_sync != Some(CalendarProvider::Outlook) && needs_verification);
     let row = sqlx::query_as!(
         StoredCalendarRow,
         r#"
@@ -3018,6 +3233,10 @@ async fn upsert_calendar_tx(
             last_sync_error_at = CASE
                 WHEN calendars.is_deleted THEN NULL
                 ELSE calendars.last_sync_error_at
+            END,
+            last_sync_error_kind = CASE
+                WHEN calendars.is_deleted THEN NULL
+                ELSE calendars.last_sync_error_kind
             END,
             consecutive_sync_failures = CASE
                 WHEN calendars.is_deleted THEN 0
@@ -3058,10 +3277,14 @@ async fn upsert_calendar_tx(
     if visibly_changed {
         log.record(email_link_id, CalendarChangeOp::UpsertCalendar(row.id));
     }
-    Ok((
+    Ok(UpsertedCalendar {
         row,
-        visibly_changed || reminders_invalidated || access_changed,
-    ))
+        team_ooo_changed: visibly_changed || reminders_invalidated || access_changed,
+        #[cfg(feature = "outlook")]
+        role_changed,
+        #[cfg(feature = "outlook")]
+        needs_verification,
+    })
 }
 
 /// The sync error a calendar shows clients, if any, locking its row for the
@@ -3086,6 +3309,16 @@ async fn visible_calendar_sync_error_tx(
         row.last_sync_error
             .filter(|_| row.consecutive_sync_failures >= CALENDAR_SYNC_FAILURE_BADGE_THRESHOLD)
     }))
+}
+
+/// Whether a failure stored as `message`, leaving `failures` in a row, newly
+/// shows or rewords the badge that `shown_before` held.
+fn failure_changes_sync_error_badge(
+    shown_before: Option<&str>,
+    failures: i32,
+    message: &str,
+) -> bool {
+    failures >= CALENDAR_SYNC_FAILURE_BADGE_THRESHOLD && shown_before != Some(message)
 }
 
 fn stored_google_calendar(
@@ -3144,7 +3377,7 @@ impl CalendarBackfillRepository for PgCalendarRepository {
         let lease_token = Uuid::now_v7();
         let required_scopes = GOOGLE_CALENDAR_SCOPES.map(str::to_owned);
         let mut tx = self.pool.begin().await.map_err(report)?;
-        let claimed_account_id = sqlx::query_scalar!(
+        let claimed = sqlx::query!(
             r#"
             UPDATE calendar_backfill_jobs
             SET status = 'running',
@@ -3177,7 +3410,7 @@ impl CalendarBackfillRepository for PgCalendarRepository {
                       AND lease_expires_at < now()
                   )
               )
-            RETURNING account_id
+            RETURNING account_id, started_at AS "started_at!"
             "#,
             key.job_id,
             key.email_link_id,
@@ -3187,8 +3420,8 @@ impl CalendarBackfillRepository for PgCalendarRepository {
         .fetch_optional(&mut *tx)
         .await
         .map_err(report)?;
-        if let Some(account_id) = claimed_account_id {
-            let Some(account_id) = account_id else {
+        if let Some(claimed) = claimed {
+            let Some(account_id) = claimed.account_id else {
                 tx.rollback().await.map_err(report)?;
                 return Err(rootcause::report!(
                     "Google Calendar backfill job has no calendar account"
@@ -3198,6 +3431,7 @@ impl CalendarBackfillRepository for PgCalendarRepository {
             return Ok(CalendarBackfillClaim::Claimed {
                 lease_token,
                 account_id,
+                round_started_at: claimed.started_at,
             });
         }
 
@@ -3242,10 +3476,18 @@ impl CalendarBackfillRepository for PgCalendarRepository {
     ) -> Result<(), Report> {
         let mut tx = self.pool.begin().await.map_err(report)?;
         fence_google_mutation_tx(&mut tx, key, lease_token, None).await?;
+        // A ready, synced account has nothing a viewer should wait for, so the
+        // run leaves it ready, as on Outlook. That includes a re-grant that
+        // kept calendar access: its sync tokens survive. Every other state is
+        // still catching up: a first import, a retry, or a return from
+        // `disabled` or `reauth_required`.
         sqlx::query!(
             r#"
             UPDATE calendar_accounts
-            SET sync_status = 'syncing',
+            SET sync_status = CASE
+                    WHEN sync_status = 'ready' AND last_synced_at IS NOT NULL THEN 'ready'
+                    ELSE 'syncing'
+                END,
                 updated_at = now()
             WHERE email_link_id = $1
             "#,
@@ -3371,6 +3613,52 @@ impl CalendarBackfillRepository for PgCalendarRepository {
     ) -> Result<CalendarBackfillFailureOutcome, Report> {
         self.persist_google_backfill_failure(key, Some(lease_token), disposition, message)
             .await
+    }
+
+    #[tracing::instrument(skip(self), err)]
+    async fn defer_google_backfill(
+        &self,
+        key: CalendarBackfillJobKey,
+        lease_token: Uuid,
+    ) -> Result<(), Report> {
+        let required_scopes = GOOGLE_CALENDAR_SCOPES.map(str::to_owned);
+        // started_at stays, so the round's next delivery skips what this one
+        // synced; the account keeps its status and error, as nothing failed.
+        let deferred = sqlx::query!(
+            r#"
+            UPDATE calendar_backfill_jobs
+            SET status = 'pending',
+                lease_token = NULL,
+                lease_expires_at = NULL,
+                updated_at = now()
+            WHERE id = $1
+              AND email_link_id = $2
+              AND kind = 'google_calendar'
+              AND status = 'running'
+              AND lease_token = $3
+              AND lease_expires_at > now()
+              AND EXISTS (
+                    SELECT 1
+                    FROM email_link_google_scopes scopes
+                    WHERE scopes.link_id = calendar_backfill_jobs.email_link_id
+                      AND scopes.grant_version = calendar_backfill_jobs.grant_version
+                      AND scopes.granted_scopes @> $4::text[]
+              )
+            "#,
+            key.job_id,
+            key.email_link_id,
+            lease_token,
+            &required_scopes,
+        )
+        .execute(&self.pool)
+        .await
+        .map_err(report)?;
+        if deferred.rows_affected() != 1 {
+            return Err(rootcause::report!(
+                "Google Calendar backfill lease was lost"
+            ));
+        }
+        Ok(())
     }
 }
 
@@ -4111,7 +4399,8 @@ async fn apply_canonical_projection(
 /// Rewrite an event from its next-best remaining source, or delete it when no
 /// source on a live calendar is left, reporting which happened.
 ///
-/// `None` means the row was already gone before this call.
+/// `None` means the row was already gone before this call. The report cannot
+/// tell what was removed, so it leaves the team hint uncertain.
 async fn restore_best_source_or_delete(
     tx: &mut Transaction<'_, Postgres>,
     log: &mut ChangeLogBatch,
@@ -4169,6 +4458,7 @@ async fn restore_best_source_or_delete(
             event_id,
             owner_id: identity.owner_id,
             deleted: true,
+            team_ooo_changed: true,
         }));
     };
 
@@ -4191,7 +4481,34 @@ async fn restore_best_source_or_delete(
         event_id,
         owner_id: identity.owner_id,
         deleted: false,
+        team_ooo_changed: true,
     }))
+}
+
+/// One event that lost sources, and whether any of them was out of office.
+struct RemovedSources {
+    event_id: Uuid,
+    out_of_office: bool,
+}
+
+/// Settles the fate of each event that lost sources. The team overlay reads
+/// sources by this same typed `event_type`, so only removing an out-of-office
+/// source can withdraw a row teammates hold.
+async fn retire_removed_sources(
+    tx: &mut Transaction<'_, Postgres>,
+    log: &mut ChangeLogBatch,
+    removed: Vec<RemovedSources>,
+) -> Result<Vec<RetiredCalendarEvent>, Report> {
+    let mut retired = Vec::new();
+    for source in removed {
+        if let Some(outcome) = restore_best_source_or_delete(tx, log, source.event_id).await? {
+            retired.push(RetiredCalendarEvent {
+                team_ooo_changed: source.out_of_office,
+                ..outcome
+            });
+        }
+    }
+    Ok(retired)
 }
 
 async fn replace_attendees(
@@ -4854,6 +5171,18 @@ fn mention_preview_from_row(row: MentionPreviewRow) -> Result<CalendarMentionPre
         return Ok(CalendarMentionPreview::NoAccess);
     };
     let is_channel_shared = row.is_channel_shared.unwrap_or_default();
+    let (description, location) = if is_channel_shared {
+        let (description, location) = content_without_macro_call(row.description, row.location);
+        let description = description.map(|description| {
+            description
+                .chars()
+                .take(usize::from(MENTION_PREVIEW_DESCRIPTION_MAX_CHARS))
+                .collect()
+        });
+        (description, location)
+    } else {
+        (row.description, row.location)
+    };
     let time = if row.occurrence_key.is_some() {
         row_time(
             row.occurrence_starts_at,
@@ -4876,6 +5205,10 @@ fn mention_preview_from_row(row: MentionPreviewRow) -> Result<CalendarMentionPre
     Ok(CalendarMentionPreview::Accessible(Box::new(
         CalendarMentionEvent {
             viewer_event_id: (!is_channel_shared).then_some(resolved_event_id),
+            viewer_calendar_ids: row
+                .viewer_calendar_ids
+                .filter(|_| !is_channel_shared)
+                .unwrap_or_default(),
             viewer_copy: (!is_channel_shared).then(|| {
                 CalendarMentionViewerCopy::classify(
                     row.is_snapshot.unwrap_or_default(),
@@ -4884,13 +5217,11 @@ fn mention_preview_from_row(row: MentionPreviewRow) -> Result<CalendarMentionPre
                 )
             }),
             title: row.title.unwrap_or_default(),
-            description: row
-                .description
-                .filter(|description| !description.trim().is_empty()),
+            description: description.filter(|description| !description.trim().is_empty()),
             time,
             occurrence_key: row.occurrence_key,
             is_recurring: !row.recurrence_lines.unwrap_or_default().is_empty(),
-            location: row.location,
+            location,
             organizer_email: row.organizer_email,
             organizer_name: row.organizer_name,
             attendee_count: usize::try_from(row.attendee_count.unwrap_or_default())

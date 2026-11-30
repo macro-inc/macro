@@ -3,6 +3,7 @@ import { OwnerLabel } from '@entity/owner/owner-display';
 import UserPlusIcon from '@icon/system/regular/user-plus.svg';
 import {
   type CalendarJoinRequest,
+  isAlreadyAnswered,
   useCalendarJoinRequestsQuery,
   useRespondToCalendarJoinRequestMutation,
 } from '@queries/calendar/join-requests';
@@ -29,12 +30,21 @@ export function EventJoinRequests(props: {
   const pending = () => (queryReadyGate(requests) ? requests.data : []);
 
   const respond = useRespondToCalendarJoinRequestMutation({
-    onSuccess: (request) =>
+    onSuccess: (request, { decision }) => {
+      if (isAlreadyAnswered(request, decision)) {
+        toast.alert(
+          request.status === 'accepted'
+            ? `Already answered: ${request.requesterEmail} was invited`
+            : 'Already answered: this request was declined'
+        );
+        return;
+      }
       toast.success(
         request.status === 'accepted'
           ? `Invited ${request.requesterEmail}`
           : 'Declined the request'
-      ),
+      );
+    },
     onError: (error) =>
       toast.failure(
         isGuestInviteRefused(error)
@@ -55,7 +65,7 @@ export function EventJoinRequests(props: {
       >
         <span
           aria-hidden="true"
-          class="flex size-5 shrink-0 items-center justify-center rounded bg-ink/10 text-ink-muted sm:size-4"
+          class="flex size-5 shrink-0 items-center justify-center rounded bg-control text-ink-muted sm:size-4"
         >
           <UserPlusIcon class="size-3" />
         </span>

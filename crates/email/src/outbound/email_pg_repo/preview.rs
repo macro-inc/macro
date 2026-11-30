@@ -1,6 +1,5 @@
 use crate::domain::models::{
-    Attachment, Contact, EmailThreadPreview, Label, PreviewCursorQuery, PreviewView,
-    PreviewViewStandardLabel,
+    Attachment, Contact, Label, PreviewCursorQuery, PreviewView, PreviewViewStandardLabel,
 };
 use doppleganger::{Doppleganger, Mirror};
 use either::Either;
@@ -12,13 +11,15 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 use super::db_types::{AttachmentDbRow, LabelDbRow, ThreadPreviewCursorDbRow};
+use super::{PreviewReadError, RuleDiscoveryPort};
 
-#[tracing::instrument(err, skip(pool, query), fields(link_count = query.link_ids.len(), view = %query.view))]
+#[tracing::instrument(err, skip(pool, query, user_id, discovery), fields(link_count = query.link_ids.len(), view = query.view.span_value()))]
 pub(super) async fn previews_for_view_cursor(
     pool: &PgPool,
     query: PreviewCursorQuery,
     user_id: MacroUserIdStr<'static>,
-) -> Result<Vec<EmailThreadPreview>, sqlx::Error> {
+    discovery: Option<&RuleDiscoveryPort>,
+) -> Result<crate::domain::models::PreviewCursorPage, PreviewReadError> {
     let PreviewCursorQuery {
         view,
         link_ids,
@@ -28,10 +29,11 @@ pub(super) async fn previews_for_view_cursor(
     } = query;
 
     let query = query.split_option();
+    let mut continue_below = None;
 
-    Ok(match (view, query) {
+    let rows = match (view, query) {
         (view, Either::Right(dynamic_query)) => {
-            super::dynamic::dynamic_email_thread_cursor(
+            let (rows, below) = super::dynamic::dynamic_email_thread_page_with_discovery(
                 pool,
                 &link_ids,
                 limit,
@@ -39,8 +41,11 @@ pub(super) async fn previews_for_view_cursor(
                 dynamic_query,
                 user_id.as_ref(),
                 team_id,
+                discovery,
             )
-            .await?
+            .await?;
+            continue_below = below;
+            rows
         }
         (PreviewView::StandardLabel(PreviewViewStandardLabel::Inbox), Either::Left(query)) => {
             super::preview_views::new_inbox::new_inbox_preview_cursor(
@@ -49,14 +54,19 @@ pub(super) async fn previews_for_view_cursor(
             .await?
         }
         (
-            view @ PreviewView::StandardLabel(PreviewViewStandardLabel::Sent),
+            view @ PreviewView::StandardLabel(
+                PreviewViewStandardLabel::Sent
+                | PreviewViewStandardLabel::All
+                | PreviewViewStandardLabel::Spam
+                | PreviewViewStandardLabel::Trash,
+            ),
             Either::Left(query),
         ) => {
-            // Sent always uses the dynamic builder, even with no filter;
+            // Use the same per-inbox ordered scan for filtered and unfiltered mail;
             // CalendarOnly(false) is the documented no-op literal.
             let query =
                 query.map_filter(|()| Arc::new(Expr::Literal(EmailLiteral::CalendarOnly(false))));
-            super::dynamic::dynamic_email_thread_cursor(
+            super::dynamic::dynamic_email_thread_cursor_with_discovery(
                 pool,
                 &link_ids,
                 limit,
@@ -64,6 +74,7 @@ pub(super) async fn previews_for_view_cursor(
                 query,
                 user_id.as_ref(),
                 team_id,
+                discovery,
             )
             .await?
         }
@@ -73,10 +84,6 @@ pub(super) async fn previews_for_view_cursor(
         }
         (PreviewView::StandardLabel(PreviewViewStandardLabel::Starred), Either::Left(query)) => {
             super::preview_views::starred::starred_preview_cursor(pool, &link_ids, limit, &query)
-                .await?
-        }
-        (PreviewView::StandardLabel(PreviewViewStandardLabel::All), Either::Left(query)) => {
-            super::preview_views::all_mail::all_mail_preview_cursor(pool, &link_ids, limit, &query)
                 .await?
         }
         (PreviewView::StandardLabel(PreviewViewStandardLabel::Important), Either::Left(query)) => {
@@ -101,39 +108,32 @@ pub(super) async fn previews_for_view_cursor(
             )
             .await?
         }
-    }
-    .into_iter()
-    .map(|row: ThreadPreviewCursorDbRow| row.into_preview())
-    .collect())
+    };
+    Ok(crate::domain::models::PreviewCursorPage {
+        previews: rows
+            .into_iter()
+            .map(|row: ThreadPreviewCursorDbRow| row.into_preview())
+            .collect(),
+        continue_below,
+    })
 }
 
-#[tracing::instrument(err, skip(pool, thread_ids))]
+/// Attachments of the given threads, oldest first.
+///
+/// The query walks thread ids to messages and messages to attachments
+/// through their indexes. Each step is a lateral subquery with `OFFSET 0`
+/// so the planner can't hash-join `email_attachments`: with a plain join,
+/// a thread-id set whose estimated message count is high enough switched
+/// the plan to reading the whole attachments table, about 2.6M blocks per
+/// call, to return a few dozen rows.
+#[tracing::instrument(err, skip(pool, thread_ids), fields(thread_count = thread_ids.len()))]
 pub(super) async fn attachments_by_thread_ids(
     pool: &PgPool,
     thread_ids: &[Uuid],
 ) -> Result<Vec<Attachment>, sqlx::Error> {
-    Ok(sqlx::query_as!(
+    Ok(sqlx::query_file_as!(
         AttachmentDbRow,
-        r#"
-        SELECT
-            a.id,
-            a.message_id,
-            a.provider_attachment_id,
-            a.filename,
-            a.mime_type,
-            a.size_bytes,
-            a.content_id,
-            a.created_at,
-            m.thread_id
-        FROM
-            email_attachments a
-        JOIN
-            email_messages m ON a.message_id = m.id
-        WHERE
-            m.thread_id = ANY($1)
-        ORDER BY
-            a.created_at ASC
-        "#,
+        "src/outbound/email_pg_repo/preview/attachments_by_thread_ids.sql",
         thread_ids
     )
     .fetch_all(pool)
@@ -179,31 +179,54 @@ pub(super) async fn contacts_by_thread_ids(
     .collect())
 }
 
-#[tracing::instrument(err, skip(pool, thread_ids))]
+#[tracing::instrument(err, skip_all)]
 pub(super) async fn labels_by_thread_ids(
     pool: &PgPool,
     thread_ids: &[Uuid],
+    reader: Option<&MacroUserIdStr<'_>>,
 ) -> Result<Vec<Label>, sqlx::Error> {
     Ok(sqlx::query_as!(
         LabelDbRow,
         r#"
-    SELECT DISTINCT ON (l.id, m.thread_id)
-        l.id,
-        m.thread_id as "thread_id!",
-        l.link_id,
-        l.provider_label_id,
-        l.name,
-        l.created_at,
-        l.message_list_visibility as "message_list_visibility: _",
-        l.label_list_visibility as "label_list_visibility: _",
-        l.type as "type_: _"
-    FROM
-         email_messages m
-    JOIN email_effective_message_labels ml ON m.id = ml.message_id
-    JOIN email_labels l ON ml.label_id = l.id
-    WHERE m.thread_id = ANY($1)
+    SELECT
+        labels.id,
+        labels.thread_id as "thread_id!",
+        labels.link_id,
+        labels.provider_label_id,
+        labels.name,
+        labels.created_at,
+        labels.message_list_visibility as "message_list_visibility: _",
+        labels.label_list_visibility as "label_list_visibility: _",
+        labels.type as "type_: _"
+    FROM (
+        SELECT DISTINCT ON (l.id, m.thread_id)
+            l.id,
+            m.thread_id,
+            l.link_id,
+            l.provider_label_id,
+            l.name,
+            l.created_at,
+            l.message_list_visibility,
+            l.label_list_visibility,
+            l.type
+        FROM
+             email_messages m
+        JOIN email_effective_message_labels ml ON m.id = ml.message_id
+        JOIN email_labels l ON ml.label_id = l.id
+        WHERE m.thread_id = ANY($1)
+        -- Read before the reader's inboxes are checked: checked inside, the
+        -- planner reads every label to check it first.
+        OFFSET 0
+    ) labels
+    WHERE labels.type = 'System'
+        OR labels.link_id IN (
+            SELECT el.id FROM email_links el WHERE el.macro_id = $2
+            UNION ALL
+            SELECT mul.link_id FROM macro_user_links mul WHERE mul.primary_macro_id = $2
+        )
     "#,
-        thread_ids
+        thread_ids,
+        reader.map(|reader| reader.as_ref()),
     )
     .fetch_all(pool)
     .await?

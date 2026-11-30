@@ -1,18 +1,13 @@
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { UserIcon } from '@core/component/UserIcon';
 import { hasValidHotkey } from '@core/hotkey/utils';
 import { type CrmContactEntity, Entity, type EntityData } from '@entity';
+import ProjectIcon from '@icon/system/regular/cube.svg';
 import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import WideStar from '@icon/system/regular/sparkle.svg';
-import ProjectIcon from '@icon/system/regular/stack.svg';
 import Terminal from '@icon/system/regular/terminal.svg?component-solid';
-import {
-  BULK_DOCUMENT_WAKEUP_FEATURE_FLAG,
-  enqueueDocumentWakeup,
-  isWakeableDocument,
-} from '@queries/preview';
+import { enqueueDocumentWakeup, isWakeableDocument } from '@queries/preview';
 import { CommandMenuListItem, Hotkey } from '@ui';
 import { createEffect, For, Match, Show, Switch } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
@@ -138,10 +133,7 @@ function CommandDisplay(props: { item: CommandMenuItem }) {
 }
 
 function EntityDisplay(props: { entity: EntityData }) {
-  const bulkWakeupEnabled = useFeatureFlag(BULK_DOCUMENT_WAKEUP_FEATURE_FLAG);
-
   createEffect(() => {
-    if (!bulkWakeupEnabled().enabled) return;
     if (!isWakeableDocument(props.entity)) return;
 
     enqueueDocumentWakeup(props.entity);
@@ -169,7 +161,9 @@ function ContactDisplay(props: { contact: CrmContactEntity }) {
       <span class="truncate">
         <Show when={showEmail()} fallback={props.contact.email}>
           {props.contact.name}
-          <span class="ml-[0.5em] opacity-50">{props.contact.email}</span>
+          {/* An en space is the 0.5em gap; unlike a margin, Safari's truncated-text tooltip keeps it. */}
+          {' '}
+          <span class="opacity-50">{props.contact.email}</span>
         </Show>
       </span>
     </div>
@@ -184,12 +178,19 @@ function UserDisplay(props: { item: UserItem }) {
   return (
     <div class="flex items-center gap-2 flex-1 min-w-0">
       <div class="size-5 mobile:scale-150 flex items-center justify-center shrink-0">
-        <UserIcon id={props.item.id} size="sm" isDeleted={false} />
+        <UserIcon
+          id={props.item.id}
+          name={props.item.data.name}
+          size="sm"
+          isDeleted={false}
+        />
       </div>
       <span class="truncate">
         <Show when={showEmail()} fallback={email()}>
           {name()}
-          <span class="ml-[0.5em] opacity-50">{email()}</span>
+          {/* An en space is the 0.5em gap; unlike a margin, Safari's truncated-text tooltip keeps it. */}
+          {' '}
+          <span class="opacity-50">{email()}</span>
         </Show>
       </span>
     </div>
@@ -225,11 +226,17 @@ function AskAiDisplay(props: { item: AskAiItem }) {
 export function ItemDisplay(props: { item: CommandMenuItem }) {
   return (
     <Switch>
-      <Match when={props.item.kind === 'initiative' && props.item}>
-        {(item) => (
+      <Match
+        when={
+          isEntityItem(props.item) &&
+          props.item.data.type === 'initiative' &&
+          props.item.data
+        }
+      >
+        {(project) => (
           <div class="flex items-center gap-2 flex-1 min-w-0">
             <ProjectIcon class="size-4 mobile:scale-150 text-ink-muted shrink-0" />
-            <span class="truncate">{item().name}</span>
+            <span class="truncate">{project().name}</span>
             <span class="ml-auto text-xs text-ink-muted">
               {t('commandMenu.projectBadge')}
             </span>

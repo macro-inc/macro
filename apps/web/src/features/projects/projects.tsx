@@ -4,18 +4,22 @@ import {
   makeCopyLinkAction,
 } from '@app/features/next-soup/actions';
 import { TasksCreateAction } from '@app/features/tasks-view/tasks-create-action';
-import { ShowFeatureFlag, useFeatureFlag } from '@app/lib/analytics/posthog';
+import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { createSearchParams } from '@app/lib/split-router';
+import { usePending } from '@app/observability/flow';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import {
   useSplitPanelOrThrow,
   withSplitPanelOwner,
 } from '@components/app/split-layout/layoutUtils';
-import { enableGantt, enableProjects } from '@core/constant/featureFlags';
+import {
+  enableEntityAppearance,
+  enableGantt,
+  enableTaskStartDate,
+} from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
-import { fireAndForget } from '@core/util/fireAndForget';
 import { usePropertyUserDisplay } from '@property/hooks/usePropertyUserDisplay';
 import { queryClient } from '@queries/client';
 import {
@@ -28,16 +32,21 @@ import {
   createEffect,
   createSignal,
   ErrorBoundary,
+  type JSX,
   on,
   onCleanup,
   type ParentProps,
   Show,
   Suspense,
 } from 'solid-js';
+import { useChangeEntityIcon } from '../entity-appearance/entity-appearance';
+import { useProjectSavedViews } from './context/project-saved-views-context';
 import {
+  type ProjectsContext,
   ProjectsProvider,
   useProjectsContext,
 } from './context/projects-context';
+import type { ProjectScope } from './core/project';
 import {
   createProjectCollection,
   type ProjectListActivation,
@@ -48,34 +57,24 @@ import { ProjectShareLauncher } from './project-share';
 import { createProjectSources } from './queries/project-sources';
 import { ProjectAssignment } from './views/project-assignment';
 import { ProjectsCollection } from './views/projects-collection';
-import {
-  ProjectsSidebar,
-  type ProjectsSidebarProps,
-} from './views/projects-sidebar';
 
-function createProjectReadGate() {
-  // Each source invokes this under its own owner, which can outlive this view.
-  const flag = useFeatureFlag(enableProjects);
-  return () => flag().enabled;
-}
-
-function createProjectsContext() {
+/** The production capabilities, for hosts outside the Projects view. */
+export function createProjectsContext(): ProjectsContext {
   const userId = useUserId();
-  return createProjectSources(
-    initiativeClient,
-    { client: getGraphqlSoupClient, cacheHost: getGraphqlSoupCacheHost },
-    queryClient,
-    userId,
-    createProjectReadGate
-  );
+  const startDates = useFeatureFlag(enableTaskStartDate);
+  return {
+    ...createProjectSources(
+      initiativeClient,
+      { client: getGraphqlSoupClient, cacheHost: getGraphqlSoupCacheHost },
+      queryClient,
+      userId
+    ),
+    startDatesEnabled: () => startDates().enabled,
+  };
 }
 
 export function Projects(props: ParentProps) {
-  return (
-    <ShowFeatureFlag flag={enableProjects}>
-      <ProjectsContent>{props.children}</ProjectsContent>
-    </ShowFeatureFlag>
-  );
+  return <ProjectsContent>{props.children}</ProjectsContent>;
 }
 
 function ProjectsContent(props: ParentProps) {
@@ -107,6 +106,9 @@ function ProjectsContent(props: ParentProps) {
 type ProjectsTabProps = {
   onOpen: (id: string, event?: MouseEvent, newSplit?: boolean) => void;
   search?: Parameters<typeof createProjectCollection>[0]['search'];
+  scope?: () => ProjectScope;
+  title?: string;
+  mobileNavigation?: JSX.Element;
 };
 
 export function ProjectsTab(props: ProjectsTabProps) {
@@ -117,18 +119,11 @@ export function ProjectsTab(props: ProjectsTabProps) {
   );
 }
 
-export function ProjectsSidebarSection(props: ProjectsSidebarProps) {
-  return (
-    <Projects>
-      <ProjectsSidebar {...props} />
-    </Projects>
-  );
-}
-
 function ProjectsCollectionHost(props: ProjectsTabProps) {
   const panel = useSplitPanelOrThrow();
   const layout = useSplitLayout();
   const context = useProjectsContext();
+  const savedViews = useProjectSavedViews();
   const ganttFlag = useFeatureFlag(enableGantt);
   const [search, setSearch] = createSearchParams(projectCollectionSearch);
   const activation = withSplitPanelOwner(
@@ -145,23 +140,49 @@ function ProjectsCollectionHost(props: ProjectsTabProps) {
   onCleanup(() => {
     if (activation.current === open) activation.current = undefined;
   });
+  const persistence = createProjectCollectionPersistence(panel.handle);
   const collection = withSplitPanelOwner(
     listOwnedSlotName('initiatives:collection'),
     () =>
       createProjectCollection({
-        ...createProjectCollectionPersistence(panel.handle),
+        ...persistence,
+        captureState: (read) =>
+          persistence.captureState(() => {
+            const snapshot = read();
+            if (!savedViews) return snapshot;
+            return {
+              ...snapshot,
+              ...savedViews.persistentSettings(),
+              search: savedViews.selectedId() ? '' : snapshot.search,
+            };
+          }),
         createSource: context.createCollectionSource,
         search: props.search,
+        settings: savedViews
+          ? { value: savedViews.settings, update: savedViews.updateSettings }
+          : undefined,
+        scope: () => savedViews?.scope() ?? props.scope?.() ?? 'all',
+        enabled: savedViews?.ready,
         userId: context.userId,
         onOpen: (id, metadata) => activation.current?.(id, metadata),
       })
   );
+  usePending('projects.collection', () => {
+    if (savedViews && !savedViews.ready()) return false;
+    return collection.state().kind === 'loading';
+  });
   // URL history restores the entry snapshot, not the latest layout selection.
   const entryLayout = collection.layout();
   createEffect(
     on(
-      () => search.layout,
-      (layout) => collection.setLayout(layout ?? entryLayout)
+      () => [search.layout, savedViews?.selectedId()] as const,
+      ([layout, savedViewId], previous) => {
+        // A saved definition owns its raw layout, including the phone List fallback.
+        if (savedViewId) return;
+        const leavingSavedView = previous?.[1] !== undefined;
+        const fallback = leavingSavedView ? 'list' : entryLayout;
+        collection.setLayout(layout ?? fallback);
+      }
     )
   );
   const displayCollection = {
@@ -172,19 +193,23 @@ function ProjectsCollectionHost(props: ProjectsTabProps) {
       return selected;
     },
   };
-  const copyLink = makeCopyLinkAction();
-  const copyId = makeCopyEntityIdAction();
+  const copyLink = makeCopyLinkAction({ silent: true });
+  const copyId = makeCopyEntityIdAction({ silent: true });
+  const changeIcon = useChangeEntityIcon();
+  const appearanceFlag = useFeatureFlag(enableEntityAppearance);
   const [sharing, setSharing] = createSignal<string>();
   return (
     <>
       <ProjectsCollection
         createAction={
           <Show when={!isTouchDevice()}>
-            <TasksCreateAction presentation="toolbar" projectsEnabled />
+            <TasksCreateAction presentation="toolbar" />
           </Show>
         }
         onOpen={open}
         collection={displayCollection}
+        title={props.title}
+        mobileNavigation={props.mobileNavigation}
         ganttEnabled={ganttFlag().enabled}
         createAssigneeName={(id) => usePropertyUserDisplay(id).name}
         onCreate={(initialDraft) =>
@@ -199,11 +224,21 @@ function ProjectsCollectionHost(props: ProjectsTabProps) {
         canOpenInNewSplit={() =>
           globalSplitManager()?.canAppendSplit() ?? false
         }
-        onCopyLink={(id) =>
-          fireAndForget(copyLink.executeByBlock(id, 'initiative'), 'projects')
-        }
-        onCopyId={(id) => fireAndForget(copyId.executeById(id), 'projects')}
+        onCopyLink={(id) => copyLink.executeByBlock(id, 'initiative')}
+        onCopyId={(id) => copyId.executeById(id)}
         onShare={(projectId) => setSharing(projectId)}
+        onChangeIcon={
+          appearanceFlag().enabled
+            ? (project) =>
+                changeIcon({
+                  type: 'initiative',
+                  id: project.id,
+                  name: project.name,
+                  ownerId: '',
+                  appearance: project.appearance,
+                })
+            : undefined
+        }
       />
       <Show when={sharing()} keyed>
         {(projectId) => (

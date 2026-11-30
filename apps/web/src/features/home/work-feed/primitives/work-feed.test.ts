@@ -1,8 +1,10 @@
 import type { EntityData } from '@entity';
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
+import { ATTENTION_FEED_RESUBSCRIBE_DELAY_MS } from '@queries/attention-feed/live-attention-feed';
+import { createFakeAttentionFeedClient } from '@queries/attention-feed/tests/fake-client';
 import { createRoot } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { WorkFeedPageState, WorkFeedScope } from '../core/work-feed';
-import { createFakeWorkFeedClient } from '../tests/fake-client';
 import {
   documentEntry,
   invalidatedPatch,
@@ -10,7 +12,7 @@ import {
   upsertedPatch,
   workFeedPage,
 } from '../tests/wire';
-import { createWorkFeed, WORK_FEED_RESUBSCRIBE_DELAY_MS } from './work-feed';
+import { createWorkFeed } from './work-feed';
 
 // Row mapping imports allBlocks, which loads every block module; one of them
 // opens a websocket that jsdom rejects after the test ends.
@@ -50,7 +52,7 @@ function setup(
   mutationData: Record<string, unknown> = {},
   options: { cache?: boolean; state?: WorkFeedPageState } = {}
 ) {
-  const fake = createFakeWorkFeedClient(mutationData);
+  const fake = createFakeAttentionFeedClient(mutationData);
   const revalidateNotifications = vi.fn(async () => {});
   let feed!: ReturnType<typeof createWorkFeed>;
   const dispose = createRoot((rootDispose) => {
@@ -86,6 +88,28 @@ const docC = documentEntry({
 });
 
 describe('createWorkFeed', () => {
+  it('keeps a delayed subscription patch stamped with its source across a same-access baseline correction', async () => {
+    vi.useFakeTimers();
+    const generation = cacheSessionGeneration.capture();
+    const { fake, itemIds } = setup();
+    await flush();
+    fake.queries[0].resolve(workFeedPage([docA, docB]));
+    await flush();
+    cacheSessionGeneration.initialize('corrected-feed-owner-generation');
+    fake.subscriptions[0].next({ workFeedUpdates: [upsertedPatch(docC)] });
+    await flush();
+    expect(itemIds()).toEqual([
+      'document:doc-a',
+      'document:doc-c',
+      'document:doc-b',
+    ]);
+    expect(fake.writes).toHaveLength(1);
+    expect(fake.writes[0].generation).toBe(generation);
+    expect(fake.writes[0].generation).not.toBe(
+      cacheSessionGeneration.capture()
+    );
+  });
+
   it('writes live changes into the cached pages without a read', async () => {
     vi.useFakeTimers();
     const { fake, itemIds } = setup();
@@ -307,7 +331,7 @@ describe('createWorkFeed', () => {
     await flush();
 
     fake.subscriptions[0].fail('work feed subscription ended');
-    await vi.advanceTimersByTimeAsync(WORK_FEED_RESUBSCRIBE_DELAY_MS - 1);
+    await vi.advanceTimersByTimeAsync(ATTENTION_FEED_RESUBSCRIBE_DELAY_MS - 1);
     expect(fake.subscriptions).toHaveLength(1);
 
     const reads = fake.queries.length;

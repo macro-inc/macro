@@ -266,10 +266,13 @@ function readFiring(trigger: Element): Firing {
       tail: `· ${taskTitle} changed`,
       destination: taskDestination,
     }))
-    .with('email_received', () => {
+    .with(P.union('email_received', 'email_labeled'), (type) => {
       const from = attribute(email, 'from');
+      const labeled = type === 'email_labeled';
+      const fallback = labeled ? '· email labeled' : '· email received';
+      const what = labeled ? 'labeled email' : 'email';
       return {
-        tail: from ? `· email from ${senderName(from)}` : '· email received',
+        tail: from ? `· ${what} from ${senderName(from)}` : fallback,
         destination: email
           ? {
               kind: 'email_thread' as const,
@@ -322,6 +325,19 @@ function readFiring(trigger: Element): Firing {
       tail: `· ${callTitle} ended`,
       destination: callDestination,
     }))
+    .with('github', () => {
+      const delivery = child(event, 'github');
+      const name = [attribute(delivery, 'event'), attribute(delivery, 'action')]
+        .filter(Boolean)
+        .join(' ');
+      const repository = attribute(delivery, 'repository');
+      return {
+        tail: repository
+          ? `· GitHub ${name} in ${repository}`
+          : `· GitHub ${name}`,
+        destination: undefined,
+      };
+    })
     .otherwise(() => ({ tail: undefined, destination: undefined }));
 }
 
@@ -358,13 +374,28 @@ export function promptOrigin(contextText: string): PromptOrigin | undefined {
     };
   };
 
+  // An agent that asked on a person's behalf names both, ahead of the place.
+  const request = discussion && child(discussion, 'agent_request');
+  const asker = discussion && attribute(child(discussion, 'sender'), 'name');
+  const person = attribute(request && child(request, 'on_behalf_of'), 'name');
+  const agentLead =
+    request && asker && person
+      ? (verb: string) => `${verb} by ${asker} for ${person} in`
+      : undefined;
+
   return match(attribute(trigger, 'kind'))
-    .with('mentioned', () => fromDiscussion('via @mention in'))
+    .with('mentioned', () =>
+      fromDiscussion(agentLead?.('Started') ?? 'via @mention in')
+    )
     .with('follow_up', () =>
-      match(attribute(trigger, 'addressed_by'))
-        .with('explicit_reply', () => fromDiscussion('via reply in'))
-        .with('inferred', () => fromDiscussion('via message in', '(inferred)'))
-        .otherwise(() => fromDiscussion('via @mention in'))
+      agentLead
+        ? fromDiscussion(agentLead('Asked'))
+        : match(attribute(trigger, 'addressed_by'))
+            .with('explicit_reply', () => fromDiscussion('via reply in'))
+            .with('inferred', () =>
+              fromDiscussion('via message in', '(inferred)')
+            )
+            .otherwise(() => fromDiscussion('via @mention in'))
     )
     .with('conversation', () => fromDiscussion('via message in'))
     .with('task_assigned', () => {

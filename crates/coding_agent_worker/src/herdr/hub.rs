@@ -33,7 +33,6 @@ mod test;
 /// is many small updates per message, so this is sized in updates, not turns.
 const BACKLOG_LIMIT: usize = 20_000;
 const TITLE_LIMIT: usize = 48;
-const DISPLAY_AGENT: &str = "Macro agent";
 
 type Owner = MacroUserIdStr<'static>;
 
@@ -83,7 +82,7 @@ impl Hub {
             web_url: web_url.trim_end_matches('/').to_owned(),
         });
         let launcher = Launcher {
-            cli: HerdrCli::new(&herdr.bin, herdr.workspace_id.clone()),
+            cli: herdr.cli(),
             workspace: workspace.to_owned(),
             pane_command: pane_command(&socket),
             windows: HashMap::new(),
@@ -359,14 +358,52 @@ impl HubState {
     }
 }
 
-/// The first line of a prompt, short enough for a tab label.
+/// The first line of a prompt, short enough for a tab label. Leading Macro
+/// elements (`<macrod-runtime>…</macrod-runtime>`, `<m-agent-context>`,
+/// `<m-user-mention>`) are hidden from the operator, so the title starts after them; a
+/// prompt that is nothing but such elements, or one left unclosed, has none.
 pub(crate) fn title_from(text: &str) -> Option<String> {
-    let line = text.lines().map(str::trim).find(|line| !line.is_empty())?;
+    let mut rest = text.trim_start();
+    while opening_tag(rest).is_ok() {
+        rest = hidden_element(rest).ok()?.0.trim_start();
+    }
+    let line = rest.lines().map(str::trim).find(|line| !line.is_empty())?;
     let mut title: String = line.chars().take(TITLE_LIMIT).collect();
     if line.chars().count() > TITLE_LIMIT {
         title.push('…');
     }
     Some(title)
+}
+
+/// `<macrod-runtime>` or `<m-…>`: the opening tags of Macro's prompt
+/// elements, which carry no attributes. Other markup is the operator's text.
+fn opening_tag(input: &str) -> nom::IResult<&str, &str> {
+    use nom::Parser as _;
+    let name = nom::branch::alt((
+        nom::bytes::complete::tag("macrod-runtime"),
+        nom::combinator::recognize((
+            nom::bytes::complete::tag("m-"),
+            nom::bytes::complete::take_while1(|character: char| {
+                character.is_ascii_lowercase() || character.is_ascii_digit() || character == '-'
+            }),
+        )),
+    ));
+    nom::sequence::delimited(
+        nom::character::complete::char('<'),
+        name,
+        nom::character::complete::char('>'),
+    )
+    .parse(input)
+}
+
+/// A whole `<name>…</name>` element.
+fn hidden_element(input: &str) -> nom::IResult<&str, &str> {
+    use nom::Parser as _;
+    let (rest, name) = opening_tag(input)?;
+    let close = format!("</{name}>");
+    let (rest, _) = nom::bytes::complete::take_until(close.as_str()).parse(rest)?;
+    let (rest, _) = nom::bytes::complete::tag(close.as_str()).parse(rest)?;
+    Ok((rest, name))
 }
 
 struct Launcher {
@@ -389,18 +426,9 @@ impl Launcher {
     async fn handle(&mut self, work: Work) -> Result<(), super::cli::HerdrError> {
         match work {
             Work::Open { session } => {
-                let window = self
-                    .cli
-                    .open_window(&self.workspace, "macro", false)
-                    .await?;
                 let mut command = self.pane_command.clone();
                 command.extend(["--session".to_owned(), session.clone()]);
-                self.cli
-                    .run_in_pane(&window.pane_id, &shell_words::join(&command))
-                    .await?;
-                self.cli
-                    .report_title(&window.pane_id, DISPLAY_AGENT, None)
-                    .await?;
+                let window = self.cli.open_viewer(&self.workspace, &command).await?;
                 tracing::info!(
                     %session,
                     tab = %window.tab_id,
@@ -419,17 +447,14 @@ impl Launcher {
                 };
                 self.seq += 1;
                 self.cli
-                    .report_state(&window.pane_id, state, message.as_deref(), self.seq)
+                    .report_state(window, state, message.as_deref(), self.seq)
                     .await?;
             }
             Work::Title { session, title } => {
                 let Some(window) = self.windows.get(&session) else {
                     return Ok(());
                 };
-                self.cli.rename_tab(&window.tab_id, &title).await?;
-                self.cli
-                    .report_title(&window.pane_id, DISPLAY_AGENT, Some(&title))
-                    .await?;
+                self.cli.name_viewer(window, &title).await?;
             }
         }
         Ok(())

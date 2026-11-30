@@ -1,7 +1,7 @@
 import { normalizeFacetSelection } from '@app/features/soup/filters/facets';
 import { type Accessor, createEffect, on } from 'solid-js';
 import { produce, type SetStoreFunction, type Store } from 'solid-js/store';
-import { TASK_DEFAULT_GROUP_BY } from '../constants';
+import { isTaskDateSort, TASK_DEFAULT_GROUP_BY } from '../constants';
 import { DEFAULT_TASK_FACET_SELECTION } from '../filters/task-facets';
 import type { TasksTabSearchParams } from '../tasks-tab-search';
 import type { TaskSortId, TasksTab, TasksViewState } from '../types';
@@ -25,6 +25,8 @@ export function createTasksViewSearch(options: {
   const entryTab = state.tab;
   const entryGroupBy = state.groupBy;
   const entryLayout = state.layout;
+  const entryDueDate = state.dueDate ? { ...state.dueDate } : undefined;
+  const entryStartDate = state.startDate ? { ...state.startDate } : undefined;
 
   createEffect(
     on(
@@ -35,11 +37,30 @@ export function createTasksViewSearch(options: {
           search.sort,
           search.sortReversed,
           search.groupBy,
+          search.dueDate,
+          search.dueStart,
+          search.dueEnd,
+          search.startDate,
+          search.startFrom,
+          search.startTo,
           options.nonListLayoutsEnabled?.() ?? true,
           search.savedView,
           state.savedViewActive,
         ] as const,
-      ([tab, layout, sort, sortReversed, groupBy, nonListLayoutsEnabled]) => {
+      ([
+        tab,
+        layout,
+        sort,
+        sortReversed,
+        groupBy,
+        dueDate,
+        dueStart,
+        dueEnd,
+        startDate,
+        startFrom,
+        startTo,
+        nonListLayoutsEnabled,
+      ]) => {
         if (!options.enabled) return;
         const savedViewActive = Boolean(
           search.savedView || state.savedViewActive
@@ -59,6 +80,8 @@ export function createTasksViewSearch(options: {
                 DEFAULT_TASK_FACET_SELECTION
               );
               draft.collapsedGroupIds = [];
+              draft.dueDate = undefined;
+              draft.startDate = undefined;
             }
 
             draft.layout =
@@ -72,16 +95,52 @@ export function createTasksViewSearch(options: {
                 : tab === entryTab
                   ? entryGroupBy
                   : TASK_DEFAULT_GROUP_BY[tab]);
+            const reversed =
+              !(sort && isTaskDateSort(sort)) && sortReversed === 'true';
             if (!savedViewActive) {
               draft.sort = sort
-                ? [{ id: sort, reversed: sortReversed === 'true' }]
+                ? [{ id: sort, reversed }]
                 : entrySort.map((item) => ({ ...item }));
             } else if (
               sort &&
               (draft.sort[0]?.id !== sort ||
-                !!draft.sort[0]?.reversed !== (sortReversed === 'true'))
+                !!draft.sort[0]?.reversed !== reversed)
             ) {
-              draft.sort = [{ id: sort, reversed: sortReversed === 'true' }];
+              draft.sort = [{ id: sort, reversed }];
+            }
+            if (!savedViewActive) {
+              if (dueDate === 'range') {
+                const validRange =
+                  (dueStart || dueEnd) &&
+                  (!dueStart || !dueEnd || dueStart <= dueEnd);
+                draft.dueDate = validRange
+                  ? { type: 'range', start: dueStart, end: dueEnd }
+                  : undefined;
+              } else if (dueDate === 'any') {
+                draft.dueDate = undefined;
+              } else if (dueDate) {
+                draft.dueDate = { type: dueDate };
+              } else if (tab === entryTab && entryDueDate) {
+                draft.dueDate = { ...entryDueDate };
+              } else {
+                draft.dueDate = undefined;
+              }
+              if (startDate === 'range') {
+                const validRange =
+                  (startFrom || startTo) &&
+                  (!startFrom || !startTo || startFrom <= startTo);
+                draft.startDate = validRange
+                  ? { type: 'range', start: startFrom, end: startTo }
+                  : undefined;
+              } else if (startDate === 'any') {
+                draft.startDate = undefined;
+              } else if (startDate) {
+                draft.startDate = { type: startDate };
+              } else if (tab === entryTab && entryStartDate) {
+                draft.startDate = { ...entryStartDate };
+              } else {
+                draft.startDate = undefined;
+              }
             }
           })
         );
@@ -112,12 +171,31 @@ export function createTasksViewSearch(options: {
       if (args[0] === 'groupBy') {
         options.setSearch({ groupBy: state.groupBy });
       }
+
+      if (args[0] === 'dueDate') {
+        const filter = state.dueDate;
+        options.setSearch({
+          dueDate: filter?.type ?? 'any',
+          dueStart: filter?.type === 'range' ? filter.start : undefined,
+          dueEnd: filter?.type === 'range' ? filter.end : undefined,
+        });
+      }
+
+      if (args[0] === 'startDate') {
+        const filter = state.startDate;
+        options.setSearch({
+          startDate: filter?.type ?? 'any',
+          startFrom: filter?.type === 'range' ? filter.start : undefined,
+          startTo: filter?.type === 'range' ? filter.end : undefined,
+        });
+      }
     },
   });
 
   const setPrimarySort = (id: TaskSortId) => {
     const current = state.sort[0];
-    const reversed = current?.id === id ? !current.reversed : false;
+    const reversed =
+      !isTaskDateSort(id) && current?.id === id ? !current.reversed : false;
 
     options.setState('sort', [{ id, reversed }]);
     if (!options.enabled) return;

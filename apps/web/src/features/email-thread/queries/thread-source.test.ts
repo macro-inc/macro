@@ -1,3 +1,4 @@
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import type { ThreadQueryData, ThreadQueryResult } from '@queries/email/thread';
 import type { ApiMessage, ApiThread } from '@service-email/generated/schemas';
 import { batch, createRoot, createSignal } from 'solid-js';
@@ -7,6 +8,9 @@ import { invitationFixture } from '../../email-message/core/calendar-invitation-
 const invalidateInvitations = vi.hoisted(() => vi.fn());
 vi.mock('@queries/calendar/invitations', () => ({
   invalidateInvitationScheduling: invalidateInvitations,
+}));
+vi.mock('@queries/email/local-draft-source', () => ({
+  createLocalDraftSource: () => ({ drafts: () => [], ready: () => true }),
 }));
 
 function message(id: string, overrides: Partial<ApiMessage> = {}): ApiMessage {
@@ -38,6 +42,7 @@ function thread(messages: ApiMessage[]): ApiThread {
     link_id: 'inbox',
     access_level: 'owner',
     inbox_visible: true,
+    has_received_mail: true,
     is_read: true,
     created_at: '2026-09-01T10:00:00Z',
     updated_at: '2026-09-01T10:00:00Z',
@@ -47,6 +52,42 @@ function thread(messages: ApiMessage[]): ApiThread {
 
 import { createThreadSnapshot } from '../primitives/thread-snapshot';
 import { createEmailThreadSource, toEmailThread } from './thread-source';
+
+it('keeps both pending and identity-resolving threads across a same-access baseline correction', () =>
+  createRoot((dispose) => {
+    try {
+      const [pending, setPending] = createSignal(false);
+      const [resolved, setResolved] = createSignal('thread');
+      const original = thread([message('draft', { is_draft: true })]);
+      const waiting = createEmailThreadSource(() => 'thread', {
+        resolvedThreadId: 'thread',
+        get isSuccess() {
+          return !pending();
+        },
+        isError: false,
+        get data() {
+          return pending() ? undefined : { thread: original, hasMore: false };
+        },
+      } as ThreadQueryResult<ThreadQueryData>);
+      const adopting = createEmailThreadSource(() => 'thread', {
+        resolvedThreadId: 'thread',
+        isSuccess: true,
+        isError: false,
+        get data() {
+          return { thread: { ...original, db_id: resolved() }, hasMore: false };
+        },
+      } as ThreadQueryResult<ThreadQueryData>);
+      expect(waiting.thread()?.messages[0].db_id).toBe('draft');
+      expect(adopting.thread()?.messages[0].db_id).toBe('draft');
+      cacheSessionGeneration.initialize('same-access-owner-generation');
+      setPending(true);
+      setResolved('canonical-thread');
+      expect(waiting.thread()?.messages[0].db_id).toBe('draft');
+      expect(adopting.thread()?.messages[0].db_id).toBe('draft');
+    } finally {
+      dispose();
+    }
+  }));
 
 it('keeps a reopened local draft through server identity adoption and rejects another route', () =>
   createRoot((dispose) => {
@@ -123,6 +164,35 @@ it('keeps a reopened local draft through server identity adoption and rejects an
   }));
 
 describe('thread query adaptation', () => {
+  it('drops a retained thread while its replacement read is pending after retirement', async () => {
+    const { source, setReady, dispose } = createRoot((dispose) => {
+      const [ready, setReady] = createSignal(true);
+      const source = createEmailThreadSource(() => 'thread', {
+        resolvedThreadId: 'thread',
+        get isSuccess() {
+          return ready();
+        },
+        isError: false,
+        get data() {
+          return ready()
+            ? {
+                thread: { ...thread([message('cached')]), db_id: 'thread' },
+                hasMore: false,
+              }
+            : undefined;
+        },
+      } as ThreadQueryResult<ThreadQueryData>);
+      return { source, setReady, dispose };
+    });
+    try {
+      expect(source.thread()?.db_id).toBe('thread');
+      setReady(false);
+      await cacheSessionGeneration.transition(async () => {});
+      expect(source.thread()).toBeUndefined();
+    } finally {
+      dispose();
+    }
+  });
   it('preserves saved invitations through the explicit cached message projection', () => {
     const invitations = [invitationFixture];
     expect(

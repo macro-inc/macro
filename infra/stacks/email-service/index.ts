@@ -17,6 +17,7 @@ import {
 } from '../../packages/shared';
 import { get_coparse_api_vpc } from '../../packages/vpc';
 import { EmailAttachmentsBucket } from './attachments-bucket';
+import { EmailFocusWorker } from './focus_worker';
 import { EmailPubSubWorkers } from './pubsub_workers';
 import { EmailRefreshHandler } from './refresh_lambda';
 import {
@@ -36,7 +37,6 @@ export const coparse_api_vpc = get_coparse_api_vpc();
 
 const JWT_SECRET_KEY = config.require(`jwt_secret_key`);
 
-const APOLLO_API_KEY_SECRET_NAME = config.require(`apollo_api_key_secret_name`);
 const jwtSecretKeyArn: pulumi.Output<string> = aws.secretsmanager
   .getSecretVersionOutput({ secretId: JWT_SECRET_KEY })
   .apply((secret) => secret.arn);
@@ -110,10 +110,6 @@ const macroDbUrlArn: pulumi.Output<string> = aws.secretsmanager
   .getSecretVersionOutput({ secretId: MACRO_DB_URL_SECRET_NAME })
   .apply((secret) => secret.arn);
 
-const apolloApiKeySecretArn: pulumi.Output<string> = aws.secretsmanager
-  .getSecretVersionOutput({ secretId: APOLLO_API_KEY_SECRET_NAME })
-  .apply((secret) => secret.arn);
-
 const inbox_sync_queue = new Queue('email-service-gmail-webhook', {
   tags,
   maxReceiveCount: 3,
@@ -171,6 +167,22 @@ const link_manager_queue = new Queue('email-service-refresh', {
 export const linkManagerQueueArn = pulumi.interpolate`${link_manager_queue.queue.arn}`;
 export const linkManagerQueueName = pulumi.interpolate`${link_manager_queue.queue.name}`;
 
+// The link manager's maintenance lane: the refresh handler's periodic refreshes,
+// health polls and removal sweeps, on consumers of their own. The sweep's purges
+// run for minutes each, so on the queue above they held every consumer a
+// person's inbox removal waits for.
+const link_maintenance_queue = new Queue('email-service-link-maintenance', {
+  tags,
+  visibilityTimeoutSeconds: 300,
+  alarm: {
+    // The daily removal sweep backs this queue up for hours on its own.
+    approximateAgeOfOldestMessageThreshold: 21600, // 6 hours
+  },
+});
+
+export const linkMaintenanceQueueArn = pulumi.interpolate`${link_maintenance_queue.queue.arn}`;
+export const linkMaintenanceQueueName = pulumi.interpolate`${link_maintenance_queue.queue.name}`;
+
 const scheduled_queue = new Queue('email-service-scheduled', {
   tags,
 });
@@ -201,6 +213,28 @@ const crm_cleanup_queue = new Queue('email-service-crm-cleanup', {
 
 export const crmCleanupQueueArn = pulumi.interpolate`${crm_cleanup_queue.queue.arn}`;
 export const crmCleanupQueueName = pulumi.interpolate`${crm_cleanup_queue.queue.name}`;
+
+// CRM contact population runs on its own workers, never on backfill or inbox
+// sync. Each message's group is its mailbox, so SQS hands out one population
+// per mailbox at a time. Workers back off by hiding a message, and each back-off
+// costs a receive on the next delivery, so the redrive limit only catches a
+// message that never settles. The delay is a margin for a backfilled thread to
+// commit before its contacts are read; producers also ask again after it.
+const crm_population_queue = new Queue('email-service-crm-population', {
+  tags,
+  fifoQueue: true,
+  fifoHighThroughput: true,
+  maxReceiveCount: 100,
+  visibilityTimeoutSeconds: 60,
+  delaySeconds: 10,
+  messageRetentionSeconds: 1209600, // 14 days, so a rollback doesn't lose work
+  alarm: {
+    approximateAgeOfOldestMessageThreshold: 21600, // 6 hours
+  },
+});
+
+export const crmPopulationQueueArn = pulumi.interpolate`${crm_population_queue.queue.arn}`;
+export const crmPopulationQueueName = pulumi.interpolate`${crm_population_queue.queue.name}`;
 
 // Nightly at 08:00 UTC (midnight PT): EventBridge sends a static StartJob
 // payload straight to the crm cleanup queue; the pubsub worker creates the
@@ -282,7 +316,6 @@ const secretKeyArns = [
   macroDbUrlArn,
   MACRO_API_TOKENS.macroApiTokenPublicKeyArn,
   cloudfrontSecretKey.arn,
-  apolloApiKeySecretArn,
 ];
 
 const queueArns = [
@@ -292,10 +325,12 @@ const queueArns = [
   gmailOpsQueueArn,
   gmailOpsRetryQueueArn,
   linkManagerQueueArn,
+  linkMaintenanceQueueArn,
   scheduledQueueArn,
   searchEventQueueArn,
   backfillQueueArn,
   crmCleanupQueueArn,
+  crmPopulationQueueArn,
   sfsUploaderQueueArn,
   sfsDeleteQueueArn,
   contactsQueueArn,
@@ -437,6 +472,19 @@ new EmailPubSubWorkers('email-pubsub-workers', {
   dopplerEcsEnvironment,
 });
 
+// Classifies signal threads for the Focus view. It reads mail only for inboxes
+// whose owner has the enable-email-focus PostHog flag (POSTHOG_API_KEY in
+// Doppler), and idles while TYPESAFE_API_KEY is unset.
+new EmailFocusWorker('email-focus-worker', {
+  vpc: coparse_api_vpc,
+  tags,
+  ecsClusterArn: cloudStorageClusterArn,
+  role: emailServiceRole,
+  platform: { family: 'linux', architecture: 'amd64' },
+  containerEnvVars,
+  dopplerEcsEnvironment,
+});
+
 const DELETE_UNUSED_AFTER_DAYS = config.require(`delete_unused_after_days`);
 const DELETE_INACTIVE_AFTER_DAYS = config.require(`delete_inactive_after_days`);
 const INBOX_HEALTH_POLL_INTERVAL_HOURS = config.require(
@@ -444,7 +492,9 @@ const INBOX_HEALTH_POLL_INTERVAL_HOURS = config.require(
 );
 
 const emailRefreshHandler = new EmailRefreshHandler('email-refresh-handler', {
-  queueArns: [linkManagerQueueArn],
+  // The handler sends only to the maintenance queue. It keeps the other queue
+  // so a handler released before the split can still send there mid-rollout.
+  queueArns: [linkManagerQueueArn, linkMaintenanceQueueArn],
   vpc: coparse_api_vpc,
   envVars: {
     DATABASE_URL: pulumi.interpolate`${MACRO_DB_URL}`,

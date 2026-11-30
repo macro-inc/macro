@@ -1,7 +1,8 @@
 import { toast } from '@core/component/Toast/Toast';
-import { AppConnectionContext } from '@core/pipedream/connection-context';
+import { AppConnectionContext } from '@core/connectors/connection-context';
 import { reportAgentSessionAppConnected } from '@queries/agent-session/app-connections';
-import { connectPipedreamApp } from '@queries/pipedream-connectors';
+import { appConnectorKey, connectConnector } from '@queries/connectors';
+import { isSessionArchived } from '@service-agent-harness/session-archive';
 import type { ParentProps } from 'solid-js';
 import { useAgentSession } from '../context/AgentSessionContext';
 import { createConnectorContinuation } from '../primitives/create-connector-continuation';
@@ -16,15 +17,16 @@ export function AgentConnections(props: ParentProps) {
       state.loadFailed() ||
       state.session()?.canEdit !== true ||
       state.session()?.ownerId !== state.userId() ||
-      state.session()?.isArchived === true ||
+      isSessionArchived(state.session()) ||
       !['idle', 'disconnected'].includes(state.turn()) ||
       state.queue.entries().length > 0,
     revision: () =>
       `${state.sessionId()}:${state
         .messages()
-        .map((message) => `${message.turn}:${message.author.kind}`)
+        .map((message) => message.key)
         .join(',')}`,
-    connect: connectPipedreamApp,
+    connect: async (app) =>
+      await connectConnector({ key: appConnectorKey(app.appSlug) }),
     resume: async (app) => {
       const sessionId = state.sessionId();
       if (!sessionId) throw new Error('No agent session to continue');

@@ -1,9 +1,10 @@
-import { UnknownContent } from '@block-unknown/component/UnknownContent';
+import { UnknownFilePreview } from '@block-unknown/component/UnknownFilePreview';
 import { getPermissions } from '@core/component/SharePermissions';
 import { useShareModal } from '@core/component/TopBar/shareModal';
 import { createFileDownload } from '@core/util/createFileDownload';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { catchToResult } from '@core/util/result';
+import { invalidateDocumentLoadBundle } from '@queries/storage/documentLoad/documentLoadBundle';
 import { getFileDocumentBlob } from '@queries/storage/file-document';
 import type { JSX } from 'solid-js';
 import { FileDetailLayout, FileDetailLoadGate } from '../components/FileDetail';
@@ -65,7 +66,8 @@ export function UnknownDetailDocument(props: {
         operations,
         download,
       })}
-      <UnknownContent
+      <UnknownFilePreview
+        file={props.data.documentMetadata}
         fileName={props.data.documentMetadata.documentName}
         onShare={openShare}
         onDownload={() =>
@@ -82,6 +84,7 @@ export function UnknownDetail(props: {
 }) {
   return (
     <FileDetailLoadGate
+      recover={invalidateDocumentLoadBundle}
       documentId={props.documentId}
       entityType="unknown"
       label="file"

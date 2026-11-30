@@ -1,7 +1,11 @@
 use models_opensearch::SearchIndex;
 
-use super::properties::IndexedProperty;
-use crate::{Result, date_format::EpochMillis, error::OpensearchClientError};
+use super::properties::{IndexedProperty, PropertyUpdate};
+use crate::{
+    Result,
+    date_format::EpochMillis,
+    error::{OpensearchClientError, OpensearchOperation},
+};
 
 /// The arguments for upserting a project into the opensearch index.
 ///
@@ -34,7 +38,7 @@ fn resolve_destination(index_override: Option<&str>) -> &str {
 /// Upsert a single project doc. Full-overwrite `index` semantics so omitted
 /// optional fields (e.g. `parent_project_id`) get cleared on Some→None
 /// transitions.
-#[tracing::instrument(skip(client, args), fields(project_id=%args.project_id), err)]
+#[tracing::instrument(skip(client, args), fields(project_id=%args.project_id))]
 pub(crate) async fn upsert_project(
     client: &opensearch::OpenSearch,
     args: &UpsertProjectArgs,
@@ -43,7 +47,7 @@ pub(crate) async fn upsert_project(
     let index = resolve_destination(index_override);
     let body = serde_json::to_value(args).map_err(|err| OpensearchClientError::Unknown {
         details: err.to_string(),
-        method: Some("upsert_project".to_string()),
+        operation: OpensearchOperation::UpsertProject,
     })?;
 
     let response = client
@@ -51,9 +55,8 @@ pub(crate) async fn upsert_project(
         .body(body)
         .send()
         .await
-        .map_err(|err| OpensearchClientError::Unknown {
-            details: err.to_string(),
-            method: Some("upsert_project".to_string()),
+        .map_err(|err| {
+            OpensearchClientError::request_failed(OpensearchOperation::UpsertProject, &err)
         })?;
 
     let status_code = response.status_code();
@@ -62,14 +65,9 @@ pub(crate) async fn upsert_project(
         return Ok(());
     }
 
-    let body =
-        response
-            .text()
-            .await
-            .map_err(|err| OpensearchClientError::DeserializationFailed {
-                details: err.to_string(),
-                method: Some("upsert_project".to_string()),
-            })?;
+    let body = response.text().await.map_err(|err| {
+        OpensearchClientError::deserialization_failed(OpensearchOperation::UpsertProject, &err)
+    })?;
 
     tracing::error!(
         status_code=?status_code,
@@ -80,27 +78,27 @@ pub(crate) async fn upsert_project(
 
     Err(OpensearchClientError::Unknown {
         details: body,
-        method: Some("upsert_project".to_string()),
+        operation: OpensearchOperation::UpsertProject,
     })
 }
 
 /// Update only the denormalized `properties` on an existing project doc.
 /// Used when an entity's properties change independently of its metadata.
-/// A missing doc (404) is treated as a no-op — the next full upsert will
-/// include the properties.
+/// A missing doc (404) changes nothing and is [`PropertyUpdate::NotIndexed`]:
+/// the next full upsert will include the properties.
 pub(crate) async fn update_project_properties(
     client: &opensearch::OpenSearch,
     project_id: &str,
     properties: &[IndexedProperty],
     index_override: Option<&str>,
-) -> Result<()> {
+) -> Result<PropertyUpdate> {
     use serde_json::json;
 
     let index = resolve_destination(index_override);
     let properties_value =
         serde_json::to_value(properties).map_err(|err| OpensearchClientError::Unknown {
             details: err.to_string(),
-            method: Some("update_project_properties".to_string()),
+            operation: OpensearchOperation::UpdateProjectProperties,
         })?;
     let body = json!({ "doc": { "properties": properties_value } });
 
@@ -109,24 +107,24 @@ pub(crate) async fn update_project_properties(
         .body(body)
         .send()
         .await
-        .map_err(|err| OpensearchClientError::DeserializationFailed {
-            details: err.to_string(),
-            method: Some("update_project_properties".to_string()),
+        .map_err(|err| {
+            OpensearchClientError::request_failed(
+                OpensearchOperation::UpdateProjectProperties,
+                &err,
+            )
         })?;
 
     let status_code = response.status_code();
     if status_code.is_success() {
         tracing::trace!(project_id=%project_id, "project properties updated");
-        return Ok(());
+        return Ok(PropertyUpdate::Applied);
     }
-    let body =
-        response
-            .text()
-            .await
-            .map_err(|err| OpensearchClientError::DeserializationFailed {
-                details: err.to_string(),
-                method: Some("update_project_properties".to_string()),
-            })?;
+    let body = response.text().await.map_err(|err| {
+        OpensearchClientError::deserialization_failed(
+            OpensearchOperation::UpdateProjectProperties,
+            &err,
+        )
+    })?;
 
     // A *missing document* 404 is a no-op: the doc isn't indexed yet, so the
     // next full upsert will include its properties. A *missing index* 404
@@ -140,7 +138,7 @@ pub(crate) async fn update_project_properties(
                 project_id=%project_id,
                 "project not indexed yet; skipping property update"
             );
-            return Ok(());
+            return Ok(PropertyUpdate::NotIndexed);
         }
     }
 
@@ -153,6 +151,6 @@ pub(crate) async fn update_project_properties(
 
     Err(OpensearchClientError::Unknown {
         details: body,
-        method: Some("update_project_properties".to_string()),
+        operation: OpensearchOperation::UpdateProjectProperties,
     })
 }

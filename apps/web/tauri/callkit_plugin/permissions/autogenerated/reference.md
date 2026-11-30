@@ -10,6 +10,19 @@
 <tr>
 <td>
 
+`call-kit:allow-audio-output`
+
+</td>
+<td>
+
+Read, select and watch audio output for the active call.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `call-kit:allow-abort-join`
 
 </td>
@@ -62,6 +75,32 @@ Denies the can_use_full_screen_intent command without any pre-configured scope.
 <tr>
 <td>
 
+`call-kit:allow-configure-tracing`
+
+</td>
+<td>
+
+Enables the configure_tracing command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`call-kit:deny-configure-tracing`
+
+</td>
+<td>
+
+Denies the configure_tracing command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `call-kit:allow-end-active-call`
 
 </td>
@@ -107,6 +146,32 @@ Enables the get_active_call_state command without any pre-configured scope.
 <td>
 
 Denies the get_active_call_state command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`call-kit:allow-get-audio-output`
+
+</td>
+<td>
+
+Enables the get_audio_output command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`call-kit:deny-get-audio-output`
+
+</td>
+<td>
+
+Denies the get_audio_output command without any pre-configured scope.
 
 </td>
 </tr>
@@ -192,6 +257,32 @@ Denies the open_full_screen_intent_settings command without any pre-configured s
 <tr>
 <td>
 
+`call-kit:allow-open-microphone-settings`
+
+</td>
+<td>
+
+Enables the open_microphone_settings command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`call-kit:deny-open-microphone-settings`
+
+</td>
+<td>
+
+Denies the open_microphone_settings command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `call-kit:allow-prepare-join`
 
 </td>
@@ -263,6 +354,58 @@ Enables the remove_listener command without any pre-configured scope.
 <td>
 
 Denies the remove_listener command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`call-kit:allow-request-microphone-permission`
+
+</td>
+<td>
+
+Enables the request_microphone_permission command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`call-kit:deny-request-microphone-permission`
+
+</td>
+<td>
+
+Denies the request_microphone_permission command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`call-kit:allow-select-audio-output`
+
+</td>
+<td>
+
+Enables the select_audio_output command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`call-kit:deny-select-audio-output`
+
+</td>
+<td>
+
+Denies the select_audio_output command without any pre-configured scope.
 
 </td>
 </tr>
@@ -445,6 +588,32 @@ Enables the switch_camera command without any pre-configured scope.
 <td>
 
 Denies the switch_camera command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`call-kit:allow-watch-audio-output`
+
+</td>
+<td>
+
+Enables the watch_audio_output command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`call-kit:deny-watch-audio-output`
+
+</td>
+<td>
+
+Denies the watch_audio_output command without any pre-configured scope.
 
 </td>
 </tr>

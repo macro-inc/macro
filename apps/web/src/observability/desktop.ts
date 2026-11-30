@@ -1,8 +1,19 @@
+import { installedNativeBuild } from '@app/lib/tauri/native-build';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { getPlatform, isTauri } from '@core/util/platform';
-import { type Attributes, Telemetry } from '@macro-inc/observability';
+import {
+  type Attribute,
+  type Attributes,
+  type ResourceAttributes,
+  Telemetry,
+} from '@macro-inc/observability';
+import { raceTimeout } from '@solid-primitives/promise';
 import { invoke } from '@tauri-apps/api/core';
-import type { BundleReloadDiagnostics } from './generated/bundle-reloads';
+import { type Result, ResultAsync } from 'neverthrow';
+import type {
+  BundleReloadDiagnostics,
+  BundleStartup,
+} from './generated/bundle-updater';
 import type { EventSnapshot } from './generated/native-diagnostics';
 
 export type ProcessMemory = {
@@ -40,6 +51,8 @@ export type DesktopSnapshot = {
     | (Pick<BundleReloadDiagnostics, 'dispatches' | 'lastSource'> &
         Partial<BundleReloadDiagnostics>)
     | null;
+  /** Absent on older binaries; null when startup skipped bundle storage. */
+  bundleStartup?: BundleStartup | null;
   /** Absent on older native binaries; also gates the diagnostic write command. */
   recentEvents?: EventSnapshot;
 };
@@ -91,20 +104,40 @@ export function memoryAttributes(sample: MemorySample): Attributes {
   return attributes;
 }
 
+const desktopResourceReaders: Record<
+  string,
+  (snapshot: DesktopSnapshot) => Attribute | undefined
+> = {
+  'service.instance.id': (snapshot) => snapshot.identity.instanceId,
+  native_instance_id: (snapshot) => snapshot.identity.instanceId,
+  'macro.recording.id': (snapshot) =>
+    snapshot.identity.recordingId ?? undefined,
+  'macro.recording.enabled': (snapshot) =>
+    snapshot.identity.recordingId !== null,
+  'macro.native.version': (snapshot) => snapshot.identity.nativeVersion,
+  'macro.native.pid': (snapshot) => snapshot.identity.hostPid,
+};
+
 export function desktopResourceAttributes(
   snapshot: DesktopSnapshot
-): Attributes {
+): Attributes;
+export function desktopResourceAttributes(
+  snapshot: Promise<DesktopSnapshot | undefined>
+): ResourceAttributes;
+export function desktopResourceAttributes(
+  snapshot: DesktopSnapshot | Promise<DesktopSnapshot | undefined>
+): ResourceAttributes {
   return {
     'app.runtime': 'tauri',
     'app.platform': getPlatform(),
-    'service.instance.id': snapshot.identity.instanceId,
-    native_instance_id: snapshot.identity.instanceId,
-    'macro.recording.id': snapshot.identity.recordingId ?? undefined,
-    'macro.recording.enabled': snapshot.identity.recordingId !== null,
-    'macro.native.version': snapshot.identity.nativeVersion,
-    'os.type':
-      snapshot.identity.os === 'macos' ? 'darwin' : snapshot.identity.os,
-    'macro.native.pid': snapshot.identity.hostPid,
+    ...Object.fromEntries(
+      Object.entries(desktopResourceReaders).map(([key, read]) => [
+        key,
+        snapshot instanceof Promise
+          ? snapshot.then((value) => (value ? read(value) : undefined))
+          : read(snapshot),
+      ])
+    ),
   };
 }
 
@@ -198,6 +231,32 @@ export function createMemoryRecording(
       clearTimeout(timer);
     },
   };
+}
+
+/**
+ * `macro.native.build` from what the binary reported: a positive integer, else
+ * absent. 0 is the binary saying it could not read its own build.
+ */
+export function nativeBuildAttribute(build: unknown): number | undefined {
+  return typeof build === 'number' && Number.isSafeInteger(build) && build > 0
+    ? build
+    : undefined;
+}
+
+/**
+ * The native build for the resource, shared with the mail cache's lookup so it
+ * costs no IPC of its own. Export waits for it, so it gives up after the same
+ * deadline as the diagnostics snapshot.
+ */
+export async function readNativeBuildAttribute(): Promise<number | undefined> {
+  // `raceTimeout` leaves a rejection of its input unhandled, so it races a
+  // lookup that cannot reject.
+  const build = await raceTimeout(lookupNativeBuild(), 3000);
+  return build?.isOk() ? nativeBuildAttribute(build.value) : undefined;
+}
+
+async function lookupNativeBuild(): Promise<Result<unknown, undefined>> {
+  return await ResultAsync.fromPromise(installedNativeBuild(), () => undefined);
 }
 
 export async function readDesktopDiagnostics(): Promise<

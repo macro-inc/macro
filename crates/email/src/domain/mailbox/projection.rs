@@ -1,13 +1,23 @@
 //! Durable downstream projection and live-mail notification policy.
 
-use super::{MailboxError, MailboxKey};
+use super::retry::message_retry;
+use super::telemetry::{
+    claim_failed, elapsed_ms, record_deferred, record_done, record_failed,
+    record_projection_abandoned, span_int,
+};
+use super::{MailboxError, MailboxKey, MessageRetry, UNFINISHED_CLAIM_LIMIT};
 use crate::domain::events::*;
 use crate::domain::models::calendar_invitation::CalendarInvitation;
-use email_api_client::domain::models::CalendarPart;
+use crate::domain::models::label::LabelsGained;
+use email_api_client::domain::models::{CalendarPart, EmailApiError};
 use macro_user_id::user_id::MacroUserIdStr;
-use models_email::service::{link::Link, message::Message};
+use models_email::service::{
+    link::{Link, UserProvider},
+    message::Message,
+};
 use serde::{Deserialize, Serialize};
-use std::{collections::HashSet, future::Future};
+use std::{collections::HashSet, future::Future, time::Instant};
+use tracing::{Instrument, Span};
 use uuid::Uuid;
 
 #[cfg(test)]
@@ -27,6 +37,8 @@ pub enum ProjectionEvent {
     },
     Message {
         #[serde(default)]
+        agent_correlation_id: Option<Uuid>,
+        #[serde(default)]
         actor: Option<MacroUserIdStr<'static>>,
         message_id: Uuid,
         thread_id: Uuid,
@@ -41,22 +53,68 @@ pub enum ProjectionEvent {
         #[serde(default)]
         version: Option<String>,
         calendar_parts: Vec<CalendarPart>,
+        #[serde(default)]
+        labels_gained: Option<LabelsGained>,
+        #[serde(default)]
+        traceparent: Option<String>,
     },
     Absent {
         message_id: Uuid,
         thread_id: Uuid,
     },
     Organization {
+        #[serde(default)]
+        agent_correlation_id: Option<Uuid>,
         thread_id: Uuid,
         #[serde(default)]
         actor: Option<MacroUserIdStr<'static>>,
         #[serde(default)]
         action: Option<crate::domain::models::mailbox_action::MailboxAction>,
+        /// Routine whose run wrote the action, from its signed token.
+        #[serde(default)]
+        routine_id: Option<Uuid>,
+        #[serde(default)]
+        labels_gained: Option<LabelsGained>,
+        #[serde(default)]
+        traceparent: Option<String>,
     },
     LinkConnected {
         actor_id: String,
         is_new: bool,
     },
+}
+
+impl ProjectionEvent {
+    fn agent_correlation_id(&self) -> Option<Uuid> {
+        match self {
+            Self::Message {
+                agent_correlation_id,
+                ..
+            }
+            | Self::Organization {
+                agent_correlation_id,
+                ..
+            } => *agent_correlation_id,
+            _ => None,
+        }
+    }
+
+    fn routine_id(&self) -> Option<Uuid> {
+        match self {
+            Self::Organization { routine_id, .. } => *routine_id,
+            _ => None,
+        }
+    }
+
+    /// The trace of the read or request that wrote this event.
+    fn traceparent(&self) -> Option<&str> {
+        match self {
+            Self::Message { traceparent, .. } | Self::Organization { traceparent, .. } => {
+                traceparent.as_deref()
+            }
+            _ => None,
+        }
+    }
 }
 
 pub struct ProjectionLease {
@@ -65,6 +123,11 @@ pub struct ProjectionLease {
     pub mailbox: MailboxKey,
     pub event: ProjectionEvent,
     pub from_current_generation: bool,
+    /// Claims of this event so far, including this one.
+    pub attempts: i32,
+    /// Claims in a row before this one that ended without recording an
+    /// outcome: their worker stopped while it held the lease.
+    pub unfinished_claims: i32,
 }
 
 pub struct ProjectedMessage {
@@ -106,6 +169,8 @@ pub struct CorrespondenceContact {
 pub struct CorrespondenceProjection {
     pub link_id: Uuid,
     pub owner: MacroUserIdStr<'static>,
+    /// The inbox's provider, which names the contacts list its people join.
+    pub provider: UserProvider,
     pub is_sent: bool,
     pub contacts: Vec<CorrespondenceContact>,
     pub connections: Vec<MacroUserIdStr<'static>>,
@@ -124,10 +189,15 @@ pub trait MailboxProjectionRepository: Send + Sync + 'static {
         &self,
         lease: &ProjectionLease,
     ) -> impl Future<Output = Result<Option<ProjectionContext>, MailboxError>> + Send;
+    /// Deletes an event that was delivered (`None`) or given up
+    /// (`MessageRetry::Abandon`), or makes it due again after the retry's
+    /// delay, giving the claim back to `attempts` when the failure is not
+    /// counted. Giving up an event this lease no longer holds is `Stale`, so
+    /// only the worker that deleted it logs the abandonment.
     fn finish_projection(
         &self,
         lease: &ProjectionLease,
-        success: bool,
+        retry: Option<MessageRetry>,
     ) -> impl Future<Output = Result<(), MailboxError>> + Send;
 }
 
@@ -188,6 +258,44 @@ pub trait MailboxAttachmentAccess: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Vec<u8>, MailboxError>> + Send;
 }
 
+/// Counted failures after which an attachment the provider refuses outright
+/// (gone, forbidden, malformed), or whose data the database refuses, is
+/// abandoned.
+const PERMANENT_ATTACHMENT_FAILURES: i16 = 3;
+
+/// Counted failures after which an attachment that keeps failing for any
+/// other reason is abandoned. At the projection's backoff (`message_retry`'s)
+/// that is about a day of one event's retries.
+const ATTACHMENT_FAILURES: i16 = 50;
+
+/// How many counted failures abandon an attachment whose download or upload
+/// failed with `error`, or `None` when the failure is not counted against it.
+/// An abandoned attachment is no longer stored: it reads as one that cannot be
+/// fetched, and opening it still tries.
+///
+/// As for a message (`message_retry`), throttling and credential failures
+/// belong to the mailbox, and a lost lease or a lock timeout to the worker, so
+/// they are not counted. Unlike a message read, a transient download failure
+/// is: Graph can cut the same attachment's download every time while the
+/// mailbox's other reads succeed, and the message it belongs to is already
+/// stored.
+pub fn attachment_failure_limit(error: &MailboxError) -> Option<i16> {
+    match error {
+        MailboxError::Provider(
+            EmailApiError::RateLimited { .. }
+            | EmailApiError::CredentialsUnavailable { .. }
+            | EmailApiError::AuthRequired,
+        )
+        | MailboxError::Stale => None,
+        _ if error.is_lock_timeout() => None,
+        MailboxError::Provider(
+            EmailApiError::Permanent { .. } | EmailApiError::Forbidden | EmailApiError::NotFound,
+        )
+        | MailboxError::Unstorable(_) => Some(PERMANENT_ATTACHMENT_FAILURES),
+        _ => Some(ATTACHMENT_FAILURES),
+    }
+}
+
 pub struct MailboxProjectionService<R, E> {
     repo: R,
     effects: E,
@@ -202,18 +310,118 @@ impl<R: MailboxProjectionRepository, E: MailboxProjectionEffects> MailboxProject
         let Some(lease) = self
             .repo
             .claim_projection(macro_uuid::generate_uuid_v7())
-            .await?
+            .await
+            .map_err(|error| claim_failed("project", error))?
         else {
             return Ok(false);
         };
-        let result =
-            super::maintain_lease(self.project(&lease), || self.repo.renew_projection(&lease))
-                .await;
-        self.repo.finish_projection(&lease, result.is_ok()).await?;
-        result.map(|()| true)
+        let span = tracing::info_span!(
+            "outlook.sync.project",
+            mailbox.link_id = %lease.mailbox.link_id,
+            mailbox.sync_generation = lease.mailbox.sync_generation,
+            outlook.event = lease.event.kind(),
+            outlook.attempts = lease.attempts,
+            outlook.crm_jobs = tracing::field::Empty,
+            outlook.refreshes = tracing::field::Empty,
+            outlook.reindex_events = tracing::field::Empty,
+            outlook.attachment_upload_ms = tracing::field::Empty,
+            outlook.outcome = tracing::field::Empty,
+            outlook.defer_reason = tracing::field::Empty,
+            outlook.defer_seconds = tracing::field::Empty,
+            outlook.effect = tracing::field::Empty,
+            outlook.attachment_id = tracing::field::Empty,
+            otel.status_description = tracing::field::Empty,
+        );
+        crate::trace_context::adopt(&span, lease.event.traceparent());
+        let attribution = agent_correlation::context::Attribution {
+            correlation_id: lease.event.agent_correlation_id(),
+            routine_id: lease.event.routine_id(),
+            ..Default::default()
+        };
+        if lease.unfinished_claims >= UNFINISHED_CLAIM_LIMIT {
+            return self.abandon_unfinished(&lease).instrument(span).await;
+        }
+        agent_correlation::context::scope_attribution(
+            attribution,
+            self.project_leased(&lease).instrument(span),
+        )
+        .await
     }
 
-    async fn project(&self, lease: &ProjectionLease) -> Result<(), MailboxError> {
+    /// Gives up on an event without projecting it, since projecting it is the
+    /// likely cause of the workers that stopped. A later event for the link
+    /// carries newer state and supersedes it.
+    async fn abandon_unfinished(&self, lease: &ProjectionLease) -> Result<bool, MailboxError> {
+        let span = Span::current();
+        let error = MailboxError::ClaimsUnfinished(lease.unfinished_claims);
+        self.repo
+            .finish_projection(lease, Some(MessageRetry::Abandon))
+            .await
+            .inspect_err(|finish| record_failed(&span, lease.mailbox.link_id, finish))?;
+        record_projection_abandoned(
+            &span,
+            lease.mailbox.link_id,
+            lease.id,
+            lease.event.kind(),
+            lease.attempts,
+            &error,
+        );
+        Err(error)
+    }
+
+    /// Projects a claimed event and records its outcome. A failure is retried
+    /// and given up as a message read is (`message_retry`): the event's
+    /// effects either succeed again on a retry or fail the same way, and a
+    /// later event for the link carries newer state.
+    async fn project_leased(&self, lease: &ProjectionLease) -> Result<bool, MailboxError> {
+        let span = Span::current();
+        let mut effects = EffectCounts::default();
+        let result = super::maintain_lease(self.project(lease, &mut effects), || {
+            self.repo.renew_projection(lease)
+        })
+        .await;
+        span.record("outlook.crm_jobs", span_int(effects.crm_jobs));
+        span.record("outlook.refreshes", i64::from(effects.refreshes));
+        span.record("outlook.reindex_events", i64::from(effects.reindex_events));
+        span.record("outlook.attachment_upload_ms", effects.attachment_upload_ms);
+        let Err(error) = result else {
+            self.repo
+                .finish_projection(lease, None)
+                .await
+                .inspect_err(|finish| record_failed(&span, lease.mailbox.link_id, finish))?;
+            record_done(&span, "imported");
+            return Ok(true);
+        };
+
+        let retry = message_retry(&error, lease.attempts);
+        self.repo
+            .finish_projection(lease, Some(retry))
+            .await
+            .inspect_err(|finish| record_failed(&span, lease.mailbox.link_id, finish))?;
+        match retry {
+            _ if matches!(error, MailboxError::Stale) => {
+                record_failed(&span, lease.mailbox.link_id, &error);
+            }
+            MessageRetry::After { seconds, .. } => {
+                record_deferred(&span, lease.mailbox.link_id, &error, seconds);
+            }
+            MessageRetry::Abandon => record_projection_abandoned(
+                &span,
+                lease.mailbox.link_id,
+                lease.id,
+                lease.event.kind(),
+                lease.attempts,
+                &error,
+            ),
+        }
+        Err(error)
+    }
+
+    async fn project(
+        &self,
+        lease: &ProjectionLease,
+        effects: &mut EffectCounts,
+    ) -> Result<(), MailboxError> {
         let Some(context) = self.repo.projection_context(lease).await? else {
             return Ok(());
         };
@@ -257,11 +465,13 @@ impl<R: MailboxProjectionRepository, E: MailboxProjectionEffects> MailboxProject
                             .with_event_id(lease.id),
                         )
                         .await?;
+                    effects.reindex_events += 1;
                 }
                 if *self_photo {
                     self.effects
                         .photo_refresh(context.link.id, &context.viewers)
                         .await?;
+                    effects.refreshes += 1;
                 }
             }
             ProjectionEvent::LinkConnected { is_new, .. } => {
@@ -288,29 +498,45 @@ impl<R: MailboxProjectionRepository, E: MailboxProjectionEffects> MailboxProject
                         .as_ref()
                         .is_some_and(|message| message.is_present)
                 {
+                    let started = Instant::now();
                     self.effects
                         .attachments(lease.mailbox, &context, true)
                         .await?;
+                    effects.attachment_upload_ms += elapsed_ms(started);
                 }
                 return Ok(());
             }
             ProjectionEvent::Absent { thread_id, .. } => {
-                self.reindex(&context.link, *thread_id).await?;
+                self.reindex(&context.link, *thread_id, effects).await?;
             }
             ProjectionEvent::Organization {
                 thread_id,
                 actor,
                 action,
+                labels_gained,
+                ..
             } => {
+                // A category Macro wrote reports what the thread gained on its
+                // own event; one first seen confirming that write, on a label
+                // event of the provider's.
                 if let (Some(actor), Some(action)) = (actor, action) {
-                    self.effects
-                        .publish(
-                            organization_event(&context.link, *thread_id, actor.clone(), action)
-                                .with_event_id(lease.id),
-                        )
+                    let event =
+                        organization_event(&context.link, *thread_id, actor.clone(), action)
+                            .with_event_id(lease.id);
+                    let event = match labels_gained {
+                        Some(gained) => event.with_labels_gained(
+                            gained.message_id,
+                            gained.label_ids.clone(),
+                            gained.automated,
+                        ),
+                        None => event,
+                    };
+                    self.effects.publish(event).await?;
+                } else if let Some(gained) = labels_gained {
+                    self.publish_gained(&context.link, *thread_id, gained)
                         .await?;
                 }
-                self.reindex(&context.link, *thread_id).await?;
+                self.reindex(&context.link, *thread_id, effects).await?;
             }
             ProjectionEvent::Message {
                 actor,
@@ -322,6 +548,7 @@ impl<R: MailboxProjectionRepository, E: MailboxProjectionEffects> MailboxProject
                 was_draft,
                 version,
                 calendar_parts,
+                labels_gained,
                 ..
             } => {
                 let Some(current) = &context.message else {
@@ -336,13 +563,35 @@ impl<R: MailboxProjectionRepository, E: MailboxProjectionEffects> MailboxProject
                                 .invitations(*message_id, &invitation_snapshots(calendar_parts))
                                 .await?;
                         }
-                        self.effects.contacts(correspondence(&context)).await?;
+                        let correspondence = correspondence(&context);
+                        let crm_jobs = correspondence.contacts.len();
+                        self.effects.contacts(correspondence).await?;
+                        effects.crm_jobs += crm_jobs;
                     }
-                    if !import
-                        && let Some(event) =
-                            live_event(&context, *is_new, *is_new_thread, *was_draft, actor.clone())
-                    {
+                    // Received mail reports what it gave its thread on its own
+                    // event; sent mail and a stored message, on a label event of
+                    // the provider's; mail arriving in spam or trash, nowhere.
+                    let gained = labels_gained.as_ref().filter(|_| !import);
+                    let event =
+                        live_event(&context, *is_new, *is_new_thread, *was_draft, actor.clone())
+                            .filter(|_| !import);
+                    let (carried, apart) =
+                        match (event.as_ref().map(EmailMacroEvent::arrival_gains), gained) {
+                            (Some(ArrivalGains::OnThisEvent), Some(gained)) => {
+                                (gained.label_ids.clone(), None)
+                            }
+                            (Some(ArrivalGains::OnLabelEvent) | None, gained) => {
+                                (Vec::new(), gained)
+                            }
+                            _ => (Vec::new(), None),
+                        };
+                    if let Some(event) = event {
+                        let event = event.with_arrival_labels(carried);
                         self.effects.publish(event.with_event_id(lease.id)).await?;
+                    }
+                    if let Some(gained) = apart {
+                        self.publish_gained(&context.link, *thread_id, gained)
+                            .await?;
                     }
                     if should_notify(import, *is_new, current) {
                         for notification in notifications(lease, &context) {
@@ -350,34 +599,100 @@ impl<R: MailboxProjectionRepository, E: MailboxProjectionEffects> MailboxProject
                         }
                     }
                 }
-                self.reindex(&context.link, *thread_id).await?;
+                self.reindex(&context.link, *thread_id, effects).await?;
                 self.effects
                     .refresh(context.link.id, &context.viewers)
                     .await?;
+                effects.refreshes += 1;
                 if current.is_present {
+                    let started = Instant::now();
                     self.effects
                         .attachments(lease.mailbox, &context, import)
                         .await?;
+                    effects.attachment_upload_ms += elapsed_ms(started);
                 }
                 return Ok(());
             }
         }
         self.effects
             .refresh(context.link.id, &context.viewers)
+            .await?;
+        effects.refreshes += 1;
+        Ok(())
+    }
+
+    /// Publish the categories a thread gained from the provider.
+    async fn publish_gained(
+        &self,
+        link: &Link,
+        thread_id: Uuid,
+        gained: &LabelsGained,
+    ) -> Result<(), MailboxError> {
+        tracing::info!(
+            link_id = %link.id,
+            %thread_id,
+            labels = span_int(gained.label_ids.len()),
+            "thread gained categories in Outlook"
+        );
+        self.effects
+            .publish(
+                EmailMacroEvent::thread_labels_updated(ThreadLabelsUpdatedMetadata {
+                    link_id: link.id,
+                    owner: link.macro_id.clone(),
+                    actor: None,
+                    thread_id,
+                    added: Vec::new(),
+                    removed: Vec::new(),
+                    origin: EmailEventOrigin::ProviderSync,
+                    message_id: gained.message_id,
+                    labels_gained: gained.label_ids.clone(),
+                    automated: gained.automated,
+                })
+                .with_event_id(gained.event_id),
+            )
             .await
     }
 
-    async fn reindex(&self, link: &Link, thread: Uuid) -> Result<(), MailboxError> {
+    async fn reindex(
+        &self,
+        link: &Link,
+        thread: Uuid,
+        effects: &mut EffectCounts,
+    ) -> Result<(), MailboxError> {
         self.effects
-            .publish(EmailMacroEvent::threads_reindex_requested(
-                ThreadsReindexRequestedMetadata {
-                    link_id: link.id,
-                    owner: link.macro_id.clone(),
-                    thread_ids: vec![thread],
-                    reason: ThreadsReindexReason::ProviderChanged,
-                },
+            .publish(EmailMacroEvent::thread_reindex_requested(
+                link.id,
+                link.macro_id.clone(),
+                thread,
             ))
-            .await
+            .await?;
+        effects.reindex_events += 1;
+        Ok(())
+    }
+}
+
+/// Downstream effects one projection produced, for its span.
+#[derive(Default)]
+struct EffectCounts {
+    crm_jobs: usize,
+    refreshes: u32,
+    reindex_events: u32,
+    attachment_upload_ms: i64,
+}
+
+impl ProjectionEvent {
+    /// The event's kind, as its payload's `kind` tag names it.
+    fn kind(&self) -> &'static str {
+        match self {
+            Self::LinkChanged => "link_changed",
+            Self::AttachmentRecheck { .. } => "attachment_recheck",
+            Self::ReauthorizationRequired => "reauthorization_required",
+            Self::ContactsChanged { .. } => "contacts_changed",
+            Self::Message { .. } => "message",
+            Self::Absent { .. } => "absent",
+            Self::Organization { .. } => "organization",
+            Self::LinkConnected { .. } => "link_connected",
+        }
     }
 }
 
@@ -464,6 +779,7 @@ fn live_event(
             attachment_count: message.attachments.len() as u32,
             is_spam_or_trash: current.in_trash || current.in_junk,
             received_at: message.internal_date_ts,
+            labels_gained: Vec::new(),
         }))
     }
 }
@@ -489,6 +805,7 @@ fn correspondence(context: &ProjectionContext) -> CorrespondenceProjection {
     let mut result = CorrespondenceProjection {
         link_id: context.link.id,
         owner: context.link.macro_id.clone(),
+        provider: context.link.provider,
         is_sent: false,
         contacts: Vec::new(),
         connections: Vec::new(),
@@ -648,6 +965,9 @@ fn organization_event(
                 added,
                 removed,
                 origin,
+                message_id: None,
+                labels_gained: Vec::new(),
+                automated: false,
             })
         }
     }

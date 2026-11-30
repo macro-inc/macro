@@ -24,6 +24,7 @@ use ai_toolset::RequestContext;
 use ai_usage::{UsageContext, UsageRecorder};
 use futures::StreamExt;
 use macro_env_var::env_var;
+use macro_service_urls::GoogleGenerativeAiApiUrl;
 use rig_agent::agent::{Agent, AgentBuilder, MultiTurnStreamItem};
 use rig_agent::streaming::StreamingPrompt;
 use rig_agent::tool::server::ToolServerHandle;
@@ -43,10 +44,11 @@ use super::openai::{CompatibleCompletionModel, OpenAiChatCompletionsModel, OpenA
 use super::types::Model;
 use super::usage_amount::usage_amount;
 use super::{ModelSpeed, PredefinedModel, ReasoningEffort};
-use crate::agent_loop::{SystemPrompt, ToolSearch};
+use crate::agent_loop::ToolSearch;
 use crate::error::AgentError;
 use crate::hook::{BridgeInputs, StreamBridge};
 use crate::stream::{ChatCompletionStream, StreamPart};
+use crate::system_prompt::SystemPrompt;
 use crate::telemetry::{ChatSpanHook, GenAiContext, TracedModel};
 
 env_var! {
@@ -76,6 +78,9 @@ const FIREWORKS_PROVIDER: &str = "fireworks";
 const FIREWORKS_BASE_URL: &str = "https://api.fireworks.ai/inference/v1";
 /// Provider segment Google Gemini is registered under (native GenerateContent).
 const GOOGLE_PROVIDER: &str = "google";
+/// Output cap for OpenAI-compatible Chat Completions hosts, whose limits
+/// differ per host and model.
+const COMPATIBLE_MAX_TOKENS: u64 = 16_000;
 
 /// A routed model id bound to the provider client that serves it.
 pub(crate) enum RoutedModel<'a, H = MeteredHttpClient> {
@@ -136,10 +141,21 @@ impl<'a, H: HttpClientExt + Clone + Default + std::fmt::Debug + 'static> RoutedM
         system_prompt: &SystemPrompt,
         tool_search: &ToolSearch,
         max_turns: usize,
-        max_tokens: u64,
+        max_tokens: Option<u64>,
         telemetry: &GenAiContext,
     ) -> ProviderAgent<H> {
         let joined = system_prompt.joined();
+        // Unset means the model's maximum. Anthropic requires the field, so it
+        // gets the model's cap. The Responses and Gemini APIs default to the
+        // model's maximum when it's left out. OpenAI-compatible hosts default
+        // to their own, often small, limit, so they keep a fixed one.
+        let max_tokens = match &self {
+            RoutedModel::Anthropic(m) => Some(max_tokens.unwrap_or_else(|| m.max_output_tokens())),
+            RoutedModel::OpenAiChatCompletions(_) => {
+                Some(max_tokens.unwrap_or(COMPATIBLE_MAX_TOKENS))
+            }
+            RoutedModel::Gemini(_) | RoutedModel::OpenAiResponses(_) => max_tokens,
+        };
         let system_prompt_text = joined.as_str();
         match self {
             RoutedModel::Anthropic(m) => {
@@ -428,8 +444,11 @@ impl ModelRouter {
         // ride the compatible-provider registry: a `<provider>/` segment routes
         // to the client registered under that name. Gemini uses GenerateContent
         // so tool-call thought signatures survive the multi-step tool loop.
+        // Google's host unless `OVERRIDE_GOOGLE_GENERATIVE_AI_API_URL` names
+        // `crates/model_emulator`, which a local stack runs in its place.
         let gemini = gemini::Client::builder()
             .api_key(env.google_generative_ai_api_key.to_string())
+            .base_url(GoogleGenerativeAiApiUrl::new()?.as_str())
             .http_client(MeteredHttpClient::new(
                 http.clone(),
                 GOOGLE_PROVIDER,
@@ -502,11 +521,14 @@ impl ModelRouter<MeteredHttpClient> {
                 router.anthropic = Arc::new(
                     anthropic::Client::builder()
                         .api_key(api_key)
-                        .http_client(AnthropicPromptLayout::new(MeteredHttpClient::new(
-                            http,
-                            ANTHROPIC_PROVIDER,
-                            WireProtocol::Anthropic,
-                        )))
+                        .http_client(AnthropicPromptLayout::new(
+                            MeteredHttpClient::new(
+                                http,
+                                ANTHROPIC_PROVIDER,
+                                WireProtocol::Anthropic,
+                            )
+                            .with_agent_api_key(),
+                        ))
                         .build()?,
                 );
             }
@@ -514,11 +536,10 @@ impl ModelRouter<MeteredHttpClient> {
                 router.openai = Arc::new(
                     openai::Client::builder()
                         .api_key(api_key)
-                        .http_client(MeteredHttpClient::new(
-                            http,
-                            OPENAI_PROVIDER,
-                            WireProtocol::Responses,
-                        ))
+                        .http_client(
+                            MeteredHttpClient::new(http, OPENAI_PROVIDER, WireProtocol::Responses)
+                                .with_agent_api_key(),
+                        )
                         .build()?,
                 );
             }
@@ -627,7 +648,7 @@ fn build_agent<M: CompletionModel>(
     handle: ToolServerHandle,
     system_prompt: &str,
     max_turns: usize,
-    max_tokens: u64,
+    max_tokens: Option<u64>,
     telemetry: &GenAiContext,
 ) -> Agent<TracedModel<M>> {
     let mut builder = AgentBuilder::new(TracedModel::new(model, telemetry.clone()))
@@ -635,8 +656,10 @@ fn build_agent<M: CompletionModel>(
         .record_content_telemetry(false)
         .tool_server_handle(handle)
         .default_max_turns(max_turns)
-        .max_tokens(max_tokens)
         .preamble(system_prompt);
+    if let Some(max_tokens) = max_tokens {
+        builder = builder.max_tokens(max_tokens);
+    }
     if let Some(params) = thinking {
         builder = builder.additional_params(params);
     }
@@ -683,7 +706,7 @@ where
         .stream_prompt(prompt)
         .history(history)
         .max_turns(max_turns)
-        .max_invalid_tool_call_retries(crate::hook::MAX_INVALID_TOOL_CALL_RETRIES)
+        .max_invalid_tool_call_retries(crate::hook::RIG_INVALID_TOOL_CALL_RETRIES)
         .add_hook(bridge)
         .add_hook(ChatSpanHook(telemetry.clone()))
         .await;
@@ -745,6 +768,7 @@ where
     impl StreamLiveness {
         fn new(span: tracing::Span, telemetry: GenAiContext) -> Self {
             telemetry.take_run_first_chunk();
+            telemetry.take_run_model_calls();
             Self {
                 span,
                 telemetry,
@@ -765,6 +789,10 @@ where
         // attribute, which every numeric query would then silently miss.
         fn drop(&mut self) {
             self.span.record("agent.stream.items", self.items);
+            self.span.record(
+                "agent.stream.model_calls",
+                self.telemetry.take_run_model_calls(),
+            );
             if let Some((time_to_first_chunk, kind)) = self.telemetry.take_run_first_chunk() {
                 self.span
                     .record("agent.stream.first_chunk_ms", millis(time_to_first_chunk));
@@ -796,7 +824,10 @@ where
     let records_per_call = financial_context
         .as_ref()
         .is_some_and(MeteringContext::records_per_call);
-    let driver = tokio::spawn(
+    // Content withheld from this run's spans stays withheld in its driver.
+    let withheld = genai_telemetry::content_withheld();
+    let driver = tokio::spawn(genai_telemetry::withhold_content_if(
+        withheld,
         MeteringContext::carry(financial_context, async move {
             let mut liveness = StreamLiveness::new(agent_span.clone(), telemetry.clone());
 
@@ -881,7 +912,7 @@ where
         // `execute_tool` spans from inside this task, and they belong under
         // the run, not at the root of a trace of their own.
         .instrument(driver_span),
-    );
+    ));
 
     // Abort the driver when the consumer drops the returned stream (e.g. on
     // cancellation), which drops `rig_stream` and cancels any in-flight tool —
@@ -1018,7 +1049,7 @@ impl ProviderAgent {
         model: M,
         system_prompt: &str,
         max_turns: usize,
-        max_tokens: u64,
+        max_tokens: Option<u64>,
         handle: ToolServerHandle,
         telemetry: GenAiContext,
     ) -> Self

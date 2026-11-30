@@ -1,23 +1,15 @@
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
-import { useEmail, useUserContext } from '@core/context/user';
+import { useUserContext } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
-import { useContacts } from '@core/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { createEffectOnEntityTypeNotification } from '@notifications';
-import { InlineFetchedEntityTagsPill } from '@property/tags';
-import { clearSavedDraftThreadCache } from '@queries/email/draft-cache';
-import type { ThreadQueryTransport } from '@queries/email/thread';
-import {
-  type Accessor,
-  createEffect,
-  createMemo,
-  onCleanup,
-  Suspense,
-} from 'solid-js';
+import { InlineFetchedEntityTagsPill, LabelsMenuPill } from '@property/tags';
+import { useInboxEmail } from '@queries/email/inbox-email';
+import { useShownThreadLabels } from '@queries/email/thread-labels';
+import { Suspense } from 'solid-js';
 import { useCalendarPreferences } from '../calendar/utils/preferences';
 import { createEmailComposeContext } from '../email-compose/compose-adapter';
 import { createEmailComposeHost } from '../email-compose/compose-host-adapter';
-import { convertContactInfoToEmailRecipient } from '../email-compose/core/recipient-conversion';
 import {
   createEmailAttachmentOpener,
   downloadEmailAttachment,
@@ -28,10 +20,12 @@ import type {
   EmailMessage,
 } from '../email-message/core/email-message';
 import { operationSettled } from '../email-message/core/message-operation';
+import { showsReadReceiptPixel } from '../email-message/core/read-receipt';
 import { EmailMessageOperation } from '../email-message/email-message-operation';
 import { createEmailRenderingContext } from '../email-message/rendering-adapter';
 import { EmailSenderIcon } from '../email-message/sender-icon-adapter';
 import type { InvitationRenderOptions } from '../email-message/views/email-message';
+import { SuggestionDraftOrigin } from '../suggestions/draft-origin';
 import {
   type CalendarInvitationOpenTarget,
   EmailCalendarInvitation,
@@ -43,6 +37,7 @@ import type {
 import type { EmailThreadOrganizationStatus } from './context/email-thread-view-context';
 import { EmailThreadOperations } from './email-thread-operations';
 import { createOptimisticThreadSend } from './primitives/optimistic-send';
+import { createThreadReadReceipts } from './read-receipts';
 import { createThreadActionAdapter } from './thread-action-adapter';
 import {
   EmailThreadSurface,
@@ -54,7 +49,6 @@ export type EmailThreadProps = Omit<
   'context' | 'emailRendering'
 > & {
   source: EmailThreadSource;
-  threadTransport: Accessor<ThreadQueryTransport>;
   openCalendar?: (target: CalendarInvitationOpenTarget) => void;
 };
 
@@ -63,21 +57,18 @@ export function EmailThread(props: EmailThreadProps) {
   // The host's load gate already owns the live query. Reuse its source so
   // mounting the body does not start a second disk read/network request.
   const [calendarPreferences] = useCalendarPreferences();
-  const contacts = useContacts();
-  const viewerEmail = useEmail();
   const user = useUserContext();
-  const compose = createEmailComposeContext({
-    threadTransport: props.threadTransport,
-  });
+  const compose = createEmailComposeContext();
   const source = createOptimisticThreadSend(props.source, compose);
+  const viewerEmail = useInboxEmail(() => source.thread()?.link_id);
   const threadContext: EmailThreadContext = {
     source,
     viewerEmail,
     viewerLoading: user.isLoading,
     isTouch: isTouchDevice,
-    recipients: createMemo(() =>
-      contacts().map((contact) => convertContactInfoToEmailRecipient(contact))
-    ),
+    // Thread addresses remain scoped to the thread; personal suggestions come
+    // from each open composer's directory source, not a retained address book.
+    recipients: () => [],
     createCommands: (snapshot) =>
       createThreadActionAdapter(source.id, snapshot),
   };
@@ -106,6 +97,12 @@ export function EmailThread(props: EmailThreadProps) {
         message.operation && !operationSettled(message.operation) ? (
           <EmailMessageOperation message={message} />
         ) : undefined,
+      renderDraftOrigin: (draftId: string) => (
+        <SuggestionDraftOrigin
+          draftId={draftId}
+          thread={{ id: props.threadId(), name: props.title }}
+        />
+      ),
       renderTags: () => (
         <Suspense
           fallback={
@@ -115,11 +112,11 @@ export function EmailThread(props: EmailThreadProps) {
           <InlineFetchedEntityTagsPill
             entityId={props.threadId()}
             entityType="THREAD"
-            class="bg-surface-2"
             showAddButton
           />
         </Suspense>
       ),
+      renderLabels: () => <EmailThreadLabels threadId={props.threadId()} />,
       renderInvitation: (
         message: EmailMessage,
         invitation: CalendarInvitation,
@@ -142,6 +139,9 @@ export function EmailThread(props: EmailThreadProps) {
       renderAvatar: (message: EmailMessage) => (
         <EmailSenderIcon message={message} />
       ),
+      readReceipt: createThreadReadReceipts(() => props.threadId()),
+      showReadReceiptPixel: (message: EmailMessage) =>
+        showsReadReceiptPixel(message, compose.accounts.inboxes()),
     },
   };
   const rendering = createEmailRenderingContext();
@@ -157,10 +157,6 @@ export function EmailThread(props: EmailThreadProps) {
         void source.refresh().catch(compose.notices.reportError);
     }
   );
-  createEffect(() => {
-    const id = props.threadId();
-    onCleanup(() => clearSavedDraftThreadCache(id));
-  });
   return (
     <EmailThreadSurface
       {...props}
@@ -168,4 +164,9 @@ export function EmailThread(props: EmailThreadProps) {
       emailRendering={rendering}
     />
   );
+}
+
+function EmailThreadLabels(props: { threadId: string }) {
+  const labels = useShownThreadLabels(() => props.threadId);
+  return <LabelsMenuPill labels={labels()} />;
 }

@@ -14,10 +14,12 @@ use macro_authorization::{
 };
 use macro_uuid::Uuid;
 
-use crate::domain::models::CreateScheduledAction;
+use crate::domain::models::ActionConfiguration;
 use crate::domain::ports::RoutineTemplateService;
 use crate::domain::templates::{RoutineTemplate, ShareRoutineTemplate};
-use crate::inbound::axum_router::{ScheduledActionApiError, ScheduledActionResponse};
+use crate::inbound::axum_router::{
+    RoutineLimitErrorBody, ScheduledActionApiError, ScheduledActionResponse,
+};
 
 pub struct RoutineTemplateRouterState<T, Svc, Auth> {
     pub service: Arc<T>,
@@ -49,8 +51,8 @@ impl<T, Svc, Auth> FromRef<RoutineTemplateRouterState<T, Svc, Auth>>
     }
 }
 
-/// Like routine creation, a team bot reaches the domain so its non-user owner
-/// gets the explicit `OwnerNotUserError` instead of a generic 403.
+/// Let the domain apply the rollout to the creation principal; a team bot
+/// without an acting user has no enabled user rollout.
 impl<T, Svc, Auth> FromRef<RoutineTemplateRouterState<T, Svc, Auth>> for NonUserOwners {
     fn from_ref(_state: &RoutineTemplateRouterState<T, Svc, Auth>) -> Self {
         NonUserOwners::Enabled
@@ -163,14 +165,19 @@ where
 )]
 pub async fn get_template<T, Svc, Auth>(
     State(state): State<RoutineTemplateRouterState<T, Svc, Auth>>,
-    _user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+    user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
     Path(id): Path<Uuid>,
 ) -> Result<Json<RoutineTemplate>, ScheduledActionApiError>
 where
     T: RoutineTemplateService,
     Auth: MacroAuthorizationService,
 {
-    Ok(Json(state.service.get_template(id).await?))
+    Ok(Json(
+        state
+            .service
+            .get_template(&user.authorization.user.macro_user_id, id)
+            .await?,
+    ))
 }
 
 #[utoipa::path(
@@ -179,11 +186,12 @@ where
     tag = "scheduled actions",
     operation_id = "activate_scheduled_action_template",
     params(("id" = String, Path, description = "ID of the shared routine")),
-    request_body = CreateScheduledAction,
+    request_body = ActionConfiguration,
     responses(
         (status = 201, body = ScheduledActionResponse),
         (status = 400, body = String),
         (status = 401, body = String),
+        (status = 402, body = RoutineLimitErrorBody, description = "The owner's plan allows no more active routines"),
         (status = 403, body = String),
         (status = 404, body = String, description = "The routine is not shared"),
         (status = 500, body = String),
@@ -193,7 +201,12 @@ pub async fn activate_template<T, Svc, Auth>(
     State(state): State<RoutineTemplateRouterState<T, Svc, Auth>>,
     Path(id): Path<Uuid>,
     CreationPrincipalExtractor { principal, .. }: CreationPrincipalExtractor<Auth>,
-    body: Result<Json<CreateScheduledAction>, JsonRejection>,
+    user: Result<
+        macro_authorization::MacroAuthorizationExtractor<Auth, macro_authorization::UserOrInternal>,
+        macro_authorization::MacroAuthorizationRejection,
+    >,
+    headers: axum::http::HeaderMap,
+    body: Result<Json<ActionConfiguration>, JsonRejection>,
 ) -> Result<impl IntoResponse, ScheduledActionApiError>
 where
     T: RoutineTemplateService,
@@ -201,7 +214,14 @@ where
     Auth: MacroAuthorizationService,
 {
     let Json(req) = body.map_err(ScheduledActionApiError::InvalidRequest)?;
-    let created = state.service.activate_template(&principal, id, req).await?;
+    let requester = crate::inbound::axum_router::requester(
+        user.as_ref().ok().map(|user| &user.authorization),
+        &headers,
+    );
+    let created = state
+        .service
+        .activate_template(&principal, id, req, requester)
+        .await?;
     Ok((
         StatusCode::CREATED,
         Json(ScheduledActionResponse::from(created)),

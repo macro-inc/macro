@@ -250,6 +250,62 @@ async fn resyncing_an_unchanged_thread_rewrites_no_messages(
     Ok(())
 }
 
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("links"))
+)]
+async fn synced_threads_record_whether_they_have_received_mail(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    use crate::messages::insert::test::SyncedMessage;
+
+    let link_id = Uuid::parse_str("00000000-0000-0000-0000-000000000001")?;
+    let ts = chrono::DateTime::<Utc>::from_timestamp(1_790_000_000, 0).expect("valid timestamp");
+    for (provider_id, to, is_sent, expected) in [
+        ("sent-only", "user1@macro.com", true, false),
+        ("sent-to-self", "sender@macro.com", true, true),
+        ("received", "user1@macro.com", false, true),
+    ] {
+        let thread_db_id = Uuid::now_v7();
+        let mut message = SyncedMessage {
+            provider_id,
+            global_id: provider_id,
+            in_reply_to: None,
+            to: &[to],
+            cc: &[],
+            labels: &[],
+            body: "body",
+        }
+        .build(link_id, thread_db_id);
+        message.is_sent = is_sent;
+        let thread = thread::Thread {
+            db_id: thread_db_id,
+            provider_id: Some(provider_id.to_string()),
+            link_id,
+            inbox_visible: false,
+            is_read: true,
+            latest_inbound_message_ts: None,
+            latest_outbound_message_ts: None,
+            latest_non_spam_message_ts: Some(ts),
+            created_at: ts,
+            updated_at: ts,
+            messages: vec![message],
+        };
+
+        let thread_id = insert_thread_and_messages(&pool, thread, link_id).await?;
+
+        let has_received_mail = sqlx::query_scalar!(
+            "SELECT has_received_mail FROM email_threads WHERE id = $1",
+            thread_id
+        )
+        .fetch_one(&pool)
+        .await?;
+        assert_eq!(has_received_mail, expected, "{provider_id}");
+    }
+
+    Ok(())
+}
+
 /// The live inbox-sync path funnels through here, so it needs the same
 /// protection from unstorable provider values as the backfill path.
 #[sqlx::test(
@@ -491,8 +547,10 @@ async fn a_message_that_cannot_be_stored_is_skipped_and_the_rest_of_its_thread_i
 ) -> anyhow::Result<()> {
     let link_id = Uuid::parse_str("00000000-0000-0000-0000-000000000001")?;
     let mut messages = backfilled_messages(link_id);
-    // Postgres text can't hold NUL, so this message fails identically every time.
-    messages[0].body_text = Some("broken \0 body".to_string());
+    // Postgres timestamps start in 4713 BC, so this message fails identically every time.
+    messages[0].internal_date_ts = chrono::NaiveDate::from_ymd_opt(-10_000, 1, 1)
+        .and_then(|date| date.and_hms_opt(0, 0, 0))
+        .map(|date| date.and_utc());
 
     let (thread_id, skipped) = insert_backfilled_thread(
         &pool,
@@ -512,6 +570,40 @@ async fn a_message_that_cannot_be_stored_is_skipped_and_the_rest_of_its_thread_i
         vec![0]
     );
     assert_eq!(thread_message_count(&pool, thread_id).await?, 1);
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("links"))
+)]
+async fn a_message_with_nul_characters_is_written_without_them(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let link_id = Uuid::parse_str("00000000-0000-0000-0000-000000000001")?;
+    let mut messages = backfilled_messages(link_id);
+    messages[0].subject = Some("Quarterly\0 report".to_string());
+    messages[0].body_text = Some("parent\0 body".to_string());
+
+    let (thread_id, skipped) = insert_backfilled_thread(
+        &pool,
+        "backfill-thread",
+        link_id,
+        &mut messages,
+        data_exception,
+    )
+    .await?
+    .expect("the thread is new");
+
+    assert!(skipped.is_empty(), "the message is stored, not skipped");
+    let stored = sqlx::query!(
+        "SELECT subject,body_text FROM email_messages WHERE thread_id = $1 AND provider_id = 'backfill-parent'",
+        thread_id
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(stored.subject.as_deref(), Some("Quarterly report"));
+    assert_eq!(stored.body_text.as_deref(), Some("parent body"));
     Ok(())
 }
 

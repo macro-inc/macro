@@ -1,3 +1,4 @@
+pub(crate) mod eml;
 pub(crate) mod get;
 pub(crate) mod labels;
 
@@ -6,8 +7,6 @@ use axum::routing::{get, patch, post};
 use email::inbound::axum::send_router::send_router;
 
 use crate::api::ApiContext;
-
-const BATCH_UPDATE_MESSAGE_LIMIT: usize = 10;
 
 pub fn router(_state: ApiContext) -> Router<ApiContext> {
     // Every route resolves its own inbox — send via EmailLinkExtractor, label
@@ -22,4 +21,5 @@ pub fn router(_state: ApiContext) -> Router<ApiContext> {
         .route("/labels", patch(labels::handler))
         .route("/batch", post(get::batch_handler))
         .route("/{id}", get(get::handler))
+        .route("/{id}/eml", get(eml::handler))
 }

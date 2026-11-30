@@ -1,3 +1,5 @@
+mod telemetry;
+
 use crate::api::context::{ApiContext, AuthorizationService};
 use crate::api::folders_query::DssFoldersQueryReader;
 use agent_session::outbound::postgres::PgAgentSessionRepo;
@@ -5,6 +7,7 @@ use async_graphql::{Data, http::GraphiQLSource};
 use async_graphql_axum::{GraphQLRequest, GraphQLResponse};
 use axum::{
     Router,
+    body::HttpBody,
     extract::{OriginalUri, State},
     http::{StatusCode, request::Parts},
     response::{Html, IntoResponse, Response},
@@ -12,7 +15,7 @@ use axum::{
 };
 use axum_extra::extract::Cached;
 use bots::outbound::pg_bots_repo::PgBotsRepo;
-use complete_graph::GraphqlRequestParts;
+use complete_graph::{GraphqlRequestParts, MAIL_CACHE_PROFILE_HEADER, MailCacheProfile};
 use entity_registry::OwnerGrantPolicy;
 use entity_registry_db_utils::OwnedEntityRegistrar;
 use graphql_soup::email_mutation_thread_loader;
@@ -27,8 +30,8 @@ mod websocket;
 
 use websocket::GraphqlWebSocketUpgrade;
 
-const GRAPHQL_PATH: &str = "/soup/graphql";
-const GRAPHQL_SUBSCRIPTION_PATH: &str = "/soup/graphql/ws";
+pub(crate) const GRAPHQL_PATH: &str = "/soup/graphql";
+pub(crate) const GRAPHQL_SUBSCRIPTION_PATH: &str = "/soup/graphql/ws";
 
 pub(crate) fn router() -> Router<ApiContext> {
     Router::new()
@@ -48,7 +51,6 @@ fn graphiql_source(endpoint: &str) -> String {
         .finish()
 }
 
-#[tracing::instrument(skip_all, name = "graphql.execute")]
 async fn graphql_handler(
     State(state): State<ApiContext>,
     Cached(auth): Cached<
@@ -56,23 +58,42 @@ async fn graphql_handler(
     >,
     request_parts: Parts,
     request: GraphQLRequest,
-) -> GraphQLResponse {
+) -> Response {
     let acting_user = auth
         .authorization
         .as_ref()
         .and_then(UserOrInternalServiceAuthorization::acting_user);
-    let request = graphql_query_context_data(
-        request.into_inner(),
-        &state,
-        acting_user.map(|user| user.macro_user_id.clone()),
-        acting_user.and_then(|user| user.user_context.organization_id.map(i64::from)),
-        acting_user.and_then(opaque_viewer_id),
+    let mail_profile = MailCacheProfile::from_advertised(
+        request_parts
+            .headers
+            .get(MAIL_CACHE_PROFILE_HEADER)
+            .and_then(|value| value.to_str().ok()),
     );
-    state
-        .graphql_soup_schema
-        .execute(request.data(GraphqlRequestParts::new(request_parts)))
-        .await
-        .into()
+    let result = telemetry::observe(request.into_inner(), acting_user.is_some(), |request| {
+        let request = graphql_query_context_data(
+            request,
+            &state,
+            acting_user.map(|user| user.macro_user_id.clone()),
+            acting_user.and_then(|user| user.user_context.organization_id.map(i64::from)),
+            acting_user.and_then(opaque_viewer_id),
+        );
+        state.graphql_soup_schema.execute(
+            request
+                .data(mail_profile)
+                .data(GraphqlRequestParts::new(request_parts)),
+        )
+    })
+    .await;
+    graphql_response(result)
+}
+
+#[tracing::instrument(skip_all, name = "graphql.serialize", fields(response_bytes = tracing::field::Empty))]
+fn graphql_response(result: async_graphql::Response) -> Response {
+    let response = GraphQLResponse::from(result).into_response();
+    if let Some(bytes) = response.body().size_hint().exact() {
+        tracing::Span::current().record("response_bytes", bytes);
+    }
+    response
 }
 
 async fn subscription_handler(
@@ -145,7 +166,7 @@ fn insert_graphql_context_data(
 ) {
     data.insert(state.clone());
     let saved_views: std::sync::Arc<dyn saved_views::domain::SavedViewApi> =
-        std::sync::Arc::new(crate::service::saved_views::service(state.db.clone()));
+        state.saved_views.clone();
     data.insert(saved_views);
 
     let Some(macro_user_id) = macro_user_id else {
@@ -160,7 +181,10 @@ fn insert_graphql_context_data(
         state.properties_service.clone(),
         state.entity_access_service.clone(),
         macro_user_id.clone(),
-    );
+    )
+    .with_managed_team_definitions(properties::ManagedTeamDefinitions::new(
+        crate::api::context::managed_team_property_definitions(),
+    ));
     let email_content_reader = complete_graph::EmailServiceEmailContentReader::new(
         state.soup_router_state.email_service(),
         state.entity_access_service.clone(),
@@ -181,14 +205,23 @@ fn insert_graphql_context_data(
         state.projects_state.service.clone(),
     )));
     data.insert(state.channel_service.clone());
+    data.insert(complete_graph::ChannelQueryContext::new(
+        state.channel_service.clone(),
+    ));
     data.insert(state.graphql_initiative_context.clone());
+    data.insert(state.graphql_database_rows_context.clone());
     data.insert(state.graphql_scheduled_action_context.clone());
+    data.insert(state.graphql_contacts_context.clone());
     data.insert(state.graphql_calendar_context.clone());
     data.insert(state.graphql_calendar_mutation_context.clone());
     data.insert(state.graphql_work_feed_context.clone());
+    data.insert(state.graphql_registered_work_context.clone());
+    data.insert(state.graphql_notification_inbox_context.clone());
+    data.insert(state.graphql_active_notification_ids_context.clone());
     data.insert(state.graphql_initiative_entity_loader.clone());
     data.insert(state.graphql_agent_session_entity_loader.clone());
     data.insert(state.graphql_primary_soup_item_loader.clone());
+    data.insert(state.graphql_primary_channel_soup.clone());
     data.insert(graphql_initiative::initiative_loader(
         state.graphql_initiative_context.clone(),
         macro_user_id.clone(),
@@ -197,11 +230,19 @@ fn insert_graphql_context_data(
         state.graphql_crm_context.clone(),
         macro_user_id.clone(),
     ));
+    data.insert(state.graphql_time_tracking_context.clone());
+    data.insert(state.graphql_time_report_context.clone());
+    data.insert(graphql_time_tracking::time_entries_loader(
+        state.graphql_time_tracking_context.clone(),
+        macro_user_id.clone(),
+    ));
     data.insert(state.graphql_notification_reader.clone());
+    data.insert(state.graphql_notification_writer.clone());
     data.insert(state.soup_router_state.email_service());
     data.insert(state.entity_access_service.clone());
     data.insert(state.graphql_soup_item_loader.clone());
     data.insert(state.agent_session_log_subscriptions.clone());
+    data.insert(state.agent_session_activity_subscriptions.clone());
     // Mutation replies must read their committed state from the primary email
     // service. Ordinary Soup lists and subscriptions retain their own reader.
     data.insert(email_mutation_thread_loader(
@@ -236,6 +277,13 @@ fn insert_graphql_context_data(
         viewer_id,
         email_content_reader,
     ));
+    data.insert(complete_graph::EmailFocusContext(
+        state.email_focus_reader.clone(),
+    ));
+    data.insert(complete_graph::email_thread_focus_loader(
+        macro_user_id.clone(),
+        state.email_focus_reader.clone(),
+    ));
     data.insert(complete_graph::entity_favorite_loader(
         macro_user_id.clone(),
         state.favorites_service.clone(),
@@ -257,3 +305,6 @@ fn insert_graphql_context_data(
         state.activity_reader.clone(),
     ));
 }
+
+#[cfg(test)]
+mod test;

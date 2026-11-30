@@ -1,9 +1,14 @@
 #[cfg(feature = "ports")]
 pub(crate) mod contact_listing;
 pub mod grouping;
+/// Numeric property and timestamp sort positions.
+pub mod sort;
+pub use sort::{DynamicSort, DynamicSortValue};
 
 #[cfg(feature = "ports")]
-mod exclusions;
+mod channel_directory;
+#[cfg(feature = "ports")]
+pub(crate) mod exclusions;
 
 #[cfg(all(test, feature = "ports"))]
 mod test;
@@ -63,7 +68,8 @@ use {
 /// Deliberately Soup's own type rather than one borrowed from the paginator:
 /// `Paginator` already exposes `sort_asc`/`sort_desc`, so this only has to name
 /// the choice, and doing it here keeps the shared pagination crate untouched.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum SoupSortDirection {
     /// Smallest sort value first — oldest, or soonest for a future timestamp.
     Asc,
@@ -100,18 +106,7 @@ pub struct SimpleSortRequest<'a> {
     pub(crate) user_id: MacroUserIdStr<'a>,
 }
 
-/// Parameters for grouped soup queries.
-#[derive(Debug)]
-pub struct GroupedSortRequest<'a> {
-    /// the limit of the number of items to return
-    pub limit: u16,
-    /// the cursor/query
-    pub cursor: Query<Uuid, SimpleSortMethod, EntityFilterAst>,
-    /// the id of the user
-    pub user_id: MacroUserIdStr<'a>,
-    /// grouping configuration
-    pub grouping: GroupingConfig,
-}
+pub use grouping::query::GroupedSortRequest;
 
 #[cfg(feature = "ports")]
 #[cfg_attr(
@@ -131,6 +126,8 @@ pub(crate) enum SimpleSortQuery {
     ItemsFilter(Query<Uuid, SimpleSortMethod, EntityFilterAst>),
     /// we filter out items based on the input [EntityFilterAst] IN ADDITION to ANY items that DO have a [Frecency] score
     ItemsAndFrecencyFilter(Query<Uuid, SimpleSortMethod, (Frecency, EntityFilterAst)>),
+    /// Property sorting through the same dynamic source query.
+    Property(Query<Uuid, DynamicSort, EntityFilterAst>),
 }
 
 #[cfg(feature = "ports")]
@@ -175,6 +172,7 @@ impl SimpleSortQuery {
             SimpleSortQuery::FilterFrecency(query) => query.sort_method(),
             SimpleSortQuery::ItemsFilter(query) => query.sort_method(),
             SimpleSortQuery::ItemsAndFrecencyFilter(query) => query.sort_method(),
+            SimpleSortQuery::Property(_) => &SimpleSortMethod::UpdatedAt,
         }
     }
 }
@@ -201,6 +199,8 @@ pub enum SoupQuery<T> {
     /// Query filtered and sorted by the user's latest notification per
     /// entity (the inbox's notified-at surface).
     Notified(NotifiedQueryInner<T>),
+    /// Numeric property ordering through the dynamic SQL query.
+    Property(Query<Uuid, DynamicSort, T>),
 }
 
 impl<T> SoupQuery<T> {
@@ -221,6 +221,7 @@ impl<T> SoupQuery<T> {
             SoupQuery::Notified(NotifiedQueryInner(i)) => {
                 SoupQuery::Notified(NotifiedQueryInner(i.map_filter(f)))
             }
+            SoupQuery::Property(query) => SoupQuery::Property(query.map_filter(f)),
         }
     }
 }
@@ -321,6 +322,7 @@ impl<T> SoupQuery<T> {
             SoupQuery::Frecency(FrecencyQueryInner(query)) => query.filter(),
             SoupQuery::Touched(TouchedQueryInner(query)) => query.filter(),
             SoupQuery::Notified(NotifiedQueryInner(query)) => query.filter(),
+            SoupQuery::Property(query) => query.filter(),
         }
     }
 }
@@ -340,6 +342,9 @@ impl SoupQuery<EntityFilters> {
             )),
             SoupQuery::Notified(NotifiedQueryInner(query)) => Ok(SoupQuery::Notified(
                 NotifiedQueryInner(query.try_map_filter(EntityFilterAst::new_from_filters)?),
+            )),
+            SoupQuery::Property(query) => Ok(SoupQuery::Property(
+                query.try_map_filter(EntityFilterAst::new_from_filters)?,
             )),
         }
     }
@@ -376,6 +381,24 @@ pub struct SoupRequest<T> {
     /// Empty when the caller has no inboxes — `build_email_request` returns
     /// `None` so the email branch is skipped, unless the request is CRM-scoped.
     pub link_ids: Vec<Uuid>,
+}
+
+/// A filter input that can be converted without constructing a query.
+pub trait IntoSoupFilterAst {
+    /// Convert filters into the authoritative entity AST.
+    fn into_filter_ast(self) -> Result<Option<EntityFilterAst>, ExpandErr>;
+}
+
+impl IntoSoupFilterAst for EntityFilters {
+    fn into_filter_ast(self) -> Result<Option<EntityFilterAst>, ExpandErr> {
+        EntityFilterAst::new_from_filters(self)
+    }
+}
+
+impl IntoSoupFilterAst for EntityFilterAst {
+    fn into_filter_ast(self) -> Result<Option<EntityFilterAst>, ExpandErr> {
+        Ok(if self.is_empty() { None } else { Some(self) })
+    }
 }
 
 /// trait which defines a type which can be fallibly converted into a SoupRequest with ast
@@ -441,6 +464,45 @@ impl<T> SoupRequest<T> {
     }
 }
 
+/// The largest page a channel directory read may ask for.
+pub const CHANNEL_DIRECTORY_PAGE_LIMIT: u16 = 100;
+
+#[cfg(feature = "ports")]
+impl SoupRequest<EntityFilterAst> {
+    /// Whether this is a channel directory page: an initial page or a
+    /// continuation of a timestamp-sorted Soup, newest first, at most
+    /// [`CHANNEL_DIRECTORY_PAGE_LIMIT`] items, with channel threads left out
+    /// and a channel filter the request bounds (`channel_directory::bounded`).
+    /// It carries no `favorites_only: true`, which Soup turns into the ids of
+    /// every favorite, and no CRM association of any kind (company, contact
+    /// or activity), whether the request's association or a `CrmAssociated`
+    /// literal anywhere in its document filter, under NOT too. Soup resolves
+    /// each such record before any source query, reading a company's or a
+    /// contact's references through the channel repository; it rewrites a
+    /// document literal into the record's document ids, and the request's
+    /// association also restricts every source to the record's entities,
+    /// the channel filter to as many channel ids as the record holds. A CRM
+    /// email scope is a separate field the email leg reads, and stays
+    /// allowed. Only such a page may read its channels from the primary
+    /// database, where its channel query is the REST channel list's joined
+    /// query or, for named ids whose filter tests participation without
+    /// requiring it, the named read those ids bound.
+    ///
+    /// Newest first because the channel query fetches descending and an
+    /// ascending page reverses that slice, so its next page would read nearly
+    /// the same rows again.
+    pub fn is_channel_directory_page(&self) -> bool {
+        let filter = self.cursor.filter();
+        self.limit <= CHANNEL_DIRECTORY_PAGE_LIMIT
+            && self.sort_direction == SoupSortDirection::Desc
+            && matches!(self.cursor, SoupQuery::Simple(_))
+            && filter.favorites_only != Some(true)
+            && filter.crm_associations().is_empty()
+            && exclusions::channel_thread(Some(filter))
+            && channel_directory::bounded(filter.channel_filter.as_deref())
+    }
+}
+
 #[cfg(feature = "ports")]
 impl SoupRequest<Option<EntityFilterAst>> {
     /// take the parts of the [SoupRequest] that are only relevant to email
@@ -456,8 +518,9 @@ impl SoupRequest<Option<EntityFilterAst>> {
         let entity_ast = self.entity_ast();
         let crm_scope = entity_ast.and_then(|a| a.email_filter.crm_scope.clone());
 
-        // A CRM scope reads teammates' threads, which email authorizes against
-        // the scope, so a viewer without a mailbox of their own still sees them.
+        // CRM access is separate from mailbox contribution: a viewer without a
+        // mailbox still reads team-contributed threads, which email authorizes
+        // against the CRM scope and filters by consent and exclusions.
         if self.link_ids.is_empty() && crm_scope.is_none() {
             return None;
         }
@@ -483,6 +546,7 @@ impl SoupRequest<Option<EntityFilterAst>> {
             macro_id: self.user.clone(),
             limit: Some(self.limit as u32),
             query: match &self.cursor {
+                SoupQuery::Property(_) => return None,
                 SoupQuery::Simple(SimpleQueryInner(Query::Sort(t, f))) => Some(Query::Sort(
                     *t,
                     with_properties_filter(
@@ -531,6 +595,7 @@ impl SoupRequest<Option<EntityFilterAst>> {
     /// The request's entity filter ast, regardless of cursor position.
     pub(crate) fn entity_ast(&self) -> Option<&EntityFilterAst> {
         match &self.cursor {
+            SoupQuery::Property(query) => query.filter().as_ref(),
             SoupQuery::Simple(SimpleQueryInner(Query::Sort(_, f))) => f.as_ref(),
             SoupQuery::Simple(SimpleQueryInner(Query::Cursor(CursorWithValAndFilter {
                 filter,
@@ -572,6 +637,7 @@ impl SoupRequest<Option<EntityFilterAst>> {
             user_id: self.user.clone(),
             limit: self.limit as u32,
             query: match &self.cursor {
+                SoupQuery::Property(_) => return None,
                 SoupQuery::Simple(SimpleQueryInner(Query::Sort(t, f))) => Some(Query::Sort(
                     *t,
                     with_call_properties_filter(
@@ -605,7 +671,8 @@ impl SoupRequest<Option<EntityFilterAst>> {
     }
 
     /// Returns `None` (skipping the CRM sub-request) for no-team users,
-    /// Frecency cursors, or a malformed team-receipt uuid.
+    /// Frecency cursors, a malformed team-receipt uuid, or a company filter
+    /// pinned to the nil id.
     pub(crate) fn build_crm_company_request(
         &self,
         team_receipt: &Option<EntityAccessReceipt<MemberTeamRole>>,
@@ -634,6 +701,7 @@ impl SoupRequest<Option<EntityFilterAst>> {
             Option<&EntityFilterAst>,
             Option<CrmCompanySoupCursor>,
         ) = match &self.cursor {
+            SoupQuery::Property(_) => return None,
             SoupQuery::Simple(SimpleQueryInner(Query::Sort(t, f))) => (*t, f.as_ref(), None),
             SoupQuery::Simple(SimpleQueryInner(Query::Cursor(CursorWithValAndFilter {
                 id,
@@ -670,6 +738,17 @@ impl SoupRequest<Option<EntityFilterAst>> {
             // set. Skip the CRM sub-request rather than over-include.
             return None;
         }
+        // The CRM query matches `id = ANY(ids)` when ids are given, so ids that
+        // are all nil match no company. Read the extract rather than the tree:
+        // it flattens `And` into the id list, and the skip must answer exactly
+        // what the query would have. A request for hidden companies must still
+        // reach the CRM service's admin check.
+        if extract.hidden != Some(true)
+            && !extract.ids.is_empty()
+            && extract.ids.iter().all(Uuid::is_nil)
+        {
+            return None;
+        }
 
         Some(GetCrmCompaniesRequest {
             access,
@@ -693,6 +772,7 @@ impl SoupRequest<Option<EntityFilterAst>> {
             limit: Some(self.limit as u32),
             include_frecency: false,
             query: match &self.cursor {
+                SoupQuery::Property(_) => return None,
                 SoupQuery::Simple(SimpleQueryInner(Query::Sort(t, f))) => Some(Query::Sort(
                     *t,
                     f.as_ref().and_then(|f| f.channel_filter.clone()),
@@ -732,6 +812,7 @@ impl SoupRequest<Option<EntityFilterAst>> {
             return None;
         }
         let query = match &self.cursor {
+            SoupQuery::Property(_) => return None,
             SoupQuery::Simple(SimpleQueryInner(Query::Sort(t, f))) => Some(Query::Sort(
                 *t,
                 f.as_ref().and_then(|f| f.channel_thread_filter.clone()),
@@ -780,6 +861,7 @@ impl SoupRequest<Option<EntityFilterAst>> {
             return None;
         }
         match &self.cursor {
+            SoupQuery::Property(_) => None,
             SoupQuery::Simple(SimpleQueryInner(Query::Sort(t, f))) => Some(Query::Sort(
                 *t,
                 f.as_ref()
@@ -940,21 +1022,24 @@ pub struct NotifiedEntity {
     pub notified_at: chrono::DateTime<chrono::Utc>,
 }
 
-/// Which reasons admit an entity to the work feed.
+/// How the attention candidate query keys the notifications that place its
+/// candidates.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum WorkFeedSoupMode {
-    /// Live notifications plus the viewer's own work.
-    Work,
-    /// Live notifications only.
-    Attention,
+pub enum AttentionKeying {
+    /// A channel notification naming a thread root (`secondary_event_item`
+    /// of type `channel_message`) keys to a `channel_message` candidate on
+    /// it, like the notified-at feed; others key to their own entity.
+    ThreadScoped,
+    /// Every notification keys to the entity it is filed under.
+    FiledEntity,
 }
 
-/// Keyset position for a work feed page: the sort time and entity id of the
-/// last candidate the previous page walked.
+/// Keyset position for an attention feed page: the sort time and entity id
+/// of the last candidate the previous page walked.
 ///
 /// Like [`NotifiedPagePosition`], the id stays the raw stored string.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct WorkFeedPagePosition {
+pub struct AttentionPagePosition {
     /// The last candidate's sort time: the later of its attention and
     /// own-work timestamps.
     pub sort_at: chrono::DateTime<chrono::Utc>,
@@ -962,17 +1047,19 @@ pub struct WorkFeedPagePosition {
     pub entity_id: String,
 }
 
-/// Parameters for one page of work feed candidates.
+/// Parameters for one page of attention feed candidates.
 #[derive(Debug)]
-pub struct WorkFeedCandidateRequest<'a> {
+pub struct AttentionCandidateRequest<'a> {
     /// User whose feed is listed; also the access-check subject.
     pub user_id: MacroUserIdStr<'a>,
     /// Maximum candidates to return.
     pub limit: u16,
-    /// Whether own work admits candidates.
-    pub mode: WorkFeedSoupMode,
+    /// Whether the viewer's own work admits candidates besides attention.
+    pub own_work: bool,
+    /// How notifications key to candidates.
+    pub keying: AttentionKeying,
     /// Resume after this position; `None` for the first page.
-    pub after: Option<WorkFeedPagePosition>,
+    pub after: Option<AttentionPagePosition>,
     /// Entity types the caller asked for. Narrowed further by the filter
     /// and by which hydration legs are active.
     pub types: &'a [EntityType],
@@ -985,17 +1072,24 @@ pub struct WorkFeedCandidateRequest<'a> {
     pub foreign_entity_sources: &'a [SourceId],
     /// Entity types whose candidates the domain can hydrate for this request.
     pub hydratable: NotifiedHydratableTypes,
+    /// Whether CRM company and contact candidates can be hydrated: the viewer
+    /// has a CRM team receipt.
+    pub crm: bool,
     /// Restrict the feed to these candidate keys, for recomputing known items.
     pub only: Option<&'a [Entity<'static>]>,
+    /// Treat every `only` key as if a notification about it were pending now:
+    /// asks whether a new notification would be listed, before it exists.
+    /// Meaningful only with `only` and without own work.
+    pub assume_attention: bool,
 }
 
-/// One work feed candidate and the timestamps of its two reasons.
+/// One attention feed candidate and the timestamps of its two reasons.
 ///
 /// Each candidate carries the reason that places it in the feed: its
 /// `sort_at` is the later of the two timestamps, and exactly one of the
 /// candidate query's two streams emits it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct WorkFeedCandidate {
+pub struct AttentionCandidate {
     /// The candidate's entity; channel-thread candidates are keyed on their
     /// thread root as a `channel_message`, like the notified-at feed.
     pub entity: Entity<'static>,
@@ -1010,48 +1104,53 @@ pub struct WorkFeedCandidate {
     pub sort_at: chrono::DateTime<chrono::Utc>,
 }
 
-/// Request for one page of the hydrated work feed.
+/// Request for one page of a hydrated attention feed: Home's work feed or
+/// the notifications inbox.
 #[derive(Debug, Clone)]
-pub struct WorkFeedSoupRequest {
+pub struct AttentionSoupRequest {
     /// User whose feed is listed.
     pub user: MacroUserIdStr<'static>,
     /// Every inbox the caller can read.
     pub link_ids: Vec<Uuid>,
     /// Maximum items to return.
     pub limit: u16,
-    /// Whether own work admits items.
-    pub mode: WorkFeedSoupMode,
+    /// Whether the viewer's own work admits items besides attention.
+    pub own_work: bool,
+    /// How notifications key to candidates.
+    pub keying: AttentionKeying,
     /// Entity types to include.
     pub types: Vec<EntityType>,
     /// Membership filters, folded into the candidate gates and applied in
     /// full by each domain's hydration leg.
     pub filter: EntityFilterAst,
     /// Resume after this position; `None` for the first page.
-    pub after: Option<WorkFeedPagePosition>,
+    pub after: Option<AttentionPagePosition>,
     /// Restrict the feed to these candidate keys, for recomputing known items.
     pub only: Option<Vec<Entity<'static>>>,
+    /// See [`AttentionCandidateRequest::assume_attention`].
+    pub assume_attention: bool,
 }
 
-/// One hydrated work feed item and its reason timestamps.
+/// One hydrated attention feed item and its reason timestamps.
 #[derive(Debug)]
-pub struct WorkFeedSoupItem {
+pub struct AttentionSoupItem {
     /// The authorized Soup item with its server facts.
     pub hydration: SoupProjectionHydration,
-    /// See [`WorkFeedCandidate::attention_at`].
+    /// See [`AttentionCandidate::attention_at`].
     pub attention_at: Option<chrono::DateTime<chrono::Utc>>,
-    /// See [`WorkFeedCandidate::touched_at`].
+    /// See [`AttentionCandidate::touched_at`].
     pub touched_at: Option<chrono::DateTime<chrono::Utc>>,
-    /// See [`WorkFeedCandidate::sort_at`].
+    /// See [`AttentionCandidate::sort_at`].
     pub sort_at: chrono::DateTime<chrono::Utc>,
 }
 
-/// One page of the hydrated work feed.
+/// One page of a hydrated attention feed.
 #[derive(Debug)]
-pub struct WorkFeedSoupPage {
+pub struct AttentionSoupPage {
     /// The page's items, newest first.
-    pub items: Vec<WorkFeedSoupItem>,
+    pub items: Vec<AttentionSoupItem>,
     /// Where the next page starts; `None` once the feed is exhausted.
-    pub next: Option<WorkFeedPagePosition>,
+    pub next: Option<AttentionPagePosition>,
 }
 
 /// Whether the notified-at candidate query can fold this calendar filter.
@@ -1132,7 +1231,8 @@ fn map_properties_to_call(expr: &Expr<PropertiesLiteral>) -> Expr<CallLiteral> {
     }
 }
 
-/// An entity whose Companies or Contacts property names a CRM record.
+/// An entity whose Companies or Contacts property names a CRM record, or a
+/// task whose custom entity property does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CrmPropertyEdge {
     /// The entity type the property row is stored under.
@@ -1259,6 +1359,8 @@ pub struct SoupProjectionHydration<Item = SoupItem<()>> {
     pub item: Item,
     /// Relation-backed document facts unavailable in direct Soup fields.
     pub document_server_facts: Option<SoupDocumentServerFacts>,
+    /// Signed property key produced by the same query; null for missing values.
+    pub sort_key: Option<f64>,
 }
 
 impl<Item> SoupProjectionHydration<Item> {
@@ -1270,6 +1372,7 @@ impl<Item> SoupProjectionHydration<Item> {
         SoupProjectionHydration {
             item: map(self.item),
             document_server_facts: self.document_server_facts,
+            sort_key: self.sort_key,
         }
     }
 }

@@ -90,6 +90,10 @@ pub(crate) struct World {
         Vec<std::collections::HashMap<TableId, databases::domain::models::TableVersion>>,
     /// The filter of every Soup read, in order.
     pub(crate) soup_reads: Vec<EntityFilterAst>,
+    /// Companies merged away, and the companies they were merged into.
+    pub(crate) merged_companies: std::collections::HashMap<Uuid, Uuid>,
+    /// Contacts merged away, and the contacts they were merged into.
+    pub(crate) merged_contacts: std::collections::HashMap<Uuid, Uuid>,
 }
 
 /// One table row, its cells keyed by property definition.
@@ -130,6 +134,13 @@ pub(crate) fn sql(
 pub(crate) struct FakeDatabases(pub(crate) Shared);
 
 impl DatabasesService for FakeDatabases {
+    async fn set_appearance(
+        &self,
+        _receipt: EntityAccessReceipt<EditAccessLevel>,
+        _appearance: model_entity::EntityAppearance,
+    ) -> Result<model_entity::EntityAppearance, DatabaseError> {
+        Err(DatabaseError::Unauthorized)
+    }
     async fn apply_ops_with_changes(
         &self,
         _receipt: EntityAccessReceipt<EditAccessLevel>,
@@ -247,11 +258,13 @@ impl DatabasesService for FakeDatabases {
 
     async fn create_database(&self, input: CreateDatabase) -> Result<Database, DatabaseError> {
         let database = Database {
+            appearance: None,
             id: DatabaseId::new(),
             name: input.name.clone(),
             owner_id: input.owner_id.to_string(),
             created_at: Utc::now(),
             trashed_at: None,
+            project_id: None,
         };
         self.0.lock().unwrap().created.push(input);
         Ok(database)
@@ -261,9 +274,16 @@ impl DatabasesService for FakeDatabases {
     }
     async fn get_database(
         &self,
-        _: EntityAccessReceipt<ViewAccessLevel>,
+        receipt: EntityAccessReceipt<ViewAccessLevel>,
     ) -> Result<DatabaseDetail, DatabaseError> {
-        unimplemented!("SQL reads every database at once")
+        self.0
+            .lock()
+            .unwrap()
+            .databases
+            .iter()
+            .find(|database| database.database.id.to_string() == receipt.entity().entity_id)
+            .cloned()
+            .ok_or(DatabaseError::NotFound)
     }
     async fn rename_database(
         &self,
@@ -459,6 +479,28 @@ impl EntityAccessService for FakeAccess {
     ) -> Result<Option<UserTeamInfo>, AccessError> {
         unimplemented!("SQL never touches teams")
     }
+
+    async fn merged_crm_company_ids(
+        &self,
+        company_ids: &[Uuid],
+    ) -> Result<std::collections::HashMap<Uuid, Uuid>, AccessError> {
+        let world = self.0.lock().unwrap();
+        Ok(company_ids
+            .iter()
+            .filter_map(|id| world.merged_companies.get(id).map(|into| (*id, *into)))
+            .collect())
+    }
+
+    async fn merged_crm_contact_ids(
+        &self,
+        contact_ids: &[Uuid],
+    ) -> Result<std::collections::HashMap<Uuid, Uuid>, AccessError> {
+        let world = self.0.lock().unwrap();
+        Ok(contact_ids
+            .iter()
+            .filter_map(|id| world.merged_contacts.get(id).map(|into| (*id, *into)))
+            .collect())
+    }
 }
 
 /// Answers the world's rows, newest first, in one page, filtered the way
@@ -631,6 +673,9 @@ impl SoupService for FakeSoup {
                     .take(10)
                     .enumerate()
                     .map(move |(index, member)| ItemGroupingInfo {
+                        sort_key: None,
+                        display_order: None,
+                        document_server_facts: None,
                         key: key.clone(),
                         total_group_count,
                         index_in_group: index + 1,
@@ -674,6 +719,15 @@ impl SoupService for FakeSoup {
     {
         unimplemented!("SQL never reads frecency")
     }
+    async fn group_labels<'a>(
+        &'a self,
+        _user_id: MacroUserIdStr<'a>,
+        _group_by: &'a soup::domain::models::grouping::GroupByField,
+        _keys: &'a [String],
+    ) -> Result<soup::domain::models::grouping::GroupLabels, SoupErr> {
+        Ok(Default::default())
+    }
+
     async fn caller_tag_sets<'a>(
         &self,
         _: MacroUserIdStr<'a>,
@@ -701,6 +755,14 @@ impl ContactsService for FakeContacts {
     }
 
     async fn add_contact_nodes(&self, _: ContactsNodes) -> Result<(), rootcause::Report> {
+        unimplemented!("SQL never adds contacts")
+    }
+
+    async fn invite_contact(
+        &self,
+        _: MacroUserIdStr<'static>,
+        _: MacroUserIdStr<'static>,
+    ) -> Result<(), rootcause::Report> {
         unimplemented!("SQL never adds contacts")
     }
 }

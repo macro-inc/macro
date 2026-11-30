@@ -1,3 +1,8 @@
+import { AppearanceGlyph } from '@app/features/entity-appearance/components/appearance-glyph';
+import {
+  appearanceColor,
+  type EntityAppearance,
+} from '@app/features/entity-appearance/core/appearance';
 import { ICON_SIZE_CLASSES } from './entity-icon-sizes';
 
 export { ICON_SIZE_CLASSES } from './entity-icon-sizes';
@@ -53,7 +58,6 @@ import PenNibBold from '@icon/system/bold/pen-nib-bold.svg';
 import PhoneCallBold from '@icon/system/bold/phone-call-bold.svg';
 import ShapesBold from '@icon/system/bold/shapes-bold.svg';
 import SparkleBold from '@icon/system/bold/sparkle-bold.svg';
-import StackBold from '@icon/system/bold/stack-bold.svg';
 import SpreadsheetBold from '@icon/system/bold/table-bold.svg';
 import TableBold from '@icon/system/bold/table-bold.svg';
 import UsersBold from '@icon/system/bold/users-bold.svg';
@@ -68,6 +72,7 @@ import Calendar from '@icon/system/regular/calendar.svg';
 import ClipboardText from '@icon/system/regular/clipboard-text.svg';
 import ClockClockwise from '@icon/system/regular/clock-clockwise.svg';
 import Code from '@icon/system/regular/code.svg';
+import ProjectIcon from '@icon/system/regular/cube.svg';
 import Database from '@icon/system/regular/database.svg';
 import Email from '@icon/system/regular/envelope.svg';
 import EmailRead from '@icon/system/regular/envelope-open.svg';
@@ -89,18 +94,20 @@ import GlobeIcon from '@icon/system/regular/globe.svg';
 import HashStraight from '@icon/system/regular/hash-straight.svg';
 import FileImage from '@icon/system/regular/image.svg';
 import ListChecks from '@icon/system/regular/list-checks.svg';
+import LockSimple from '@icon/system/regular/lock-simple.svg';
 import PaintBrushBroad from '@icon/system/regular/paint-brush-broad.svg';
 import PenNib from '@icon/system/regular/pen-nib.svg';
 import PhoneCall from '@icon/system/regular/phone-call.svg';
 import Shapes from '@icon/system/regular/shapes.svg';
 import Sparkle from '@icon/system/regular/sparkle.svg';
-import Stack from '@icon/system/regular/stack.svg';
 import Spreadsheet from '@icon/system/regular/table.svg';
 import Table from '@icon/system/regular/table.svg';
 import Users from '@icon/system/regular/users.svg';
 import UsersThree from '@icon/system/regular/users-three.svg';
+import BookmarkSimple from '@phosphor/bookmark-simple.svg';
 import ChatsCircle from '@phosphor/chats-circle.svg';
 import FigmaLogo from '@phosphor/figma-logo.svg';
+import BookmarkSimpleBold from '@phosphor-icons/core/bold/bookmark-simple-bold.svg';
 import ChatsCircleBold from '@phosphor-icons/core/bold/chats-circle-bold.svg';
 import FigmaLogoBold from '@phosphor-icons/core/bold/figma-logo-bold.svg';
 import type { PreviewItem } from '@queries/preview';
@@ -142,7 +149,8 @@ export type EntityWithValidIcon =
   | 'html'
   | 'initiative'
   | 'reminder'
-  | 'external_chat';
+  | 'external_chat'
+  | 'saved_view';
 
 const ARCHIVE_EXTENSIONS = new Set(
   Object.values(FileTypeMap)
@@ -151,6 +159,13 @@ const ARCHIVE_EXTENSIONS = new Set(
 );
 
 export const ENTITY_ICON_CONFIGS: Record<EntityWithValidIcon, IconConfig> = {
+  saved_view: {
+    icon: BookmarkSimple,
+    boldIcon: BookmarkSimpleBold,
+    foreground: 'text-current',
+    background: 'bg-ink/20',
+    prettyName: 'Saved view',
+  },
   // A chat glyph until the provider is known; see `providerIcon`.
   external_chat: {
     icon: ChatsCircle,
@@ -265,8 +280,8 @@ export const ENTITY_ICON_CONFIGS: Record<EntityWithValidIcon, IconConfig> = {
     prettyName: 'Organization',
   },
   private: {
-    icon: HashStraight,
-    boldIcon: HashStraightBold,
+    icon: LockSimple,
+    boldIcon: LockSimple,
     foreground: 'text-communication',
     background: 'bg-communication/20',
     prettyName: 'Private Channel',
@@ -468,8 +483,8 @@ export const ENTITY_ICON_CONFIGS: Record<EntityWithValidIcon, IconConfig> = {
     prettyName: 'Task',
   },
   initiative: {
-    icon: Stack,
-    boldIcon: StackBold,
+    icon: ProjectIcon,
+    boldIcon: ProjectIcon,
     foreground: 'text-task',
     background: 'bg-task/20',
     prettyName: 'Project',
@@ -553,6 +568,8 @@ function validateEntity(entity: string): EntityWithValidIcon {
 }
 
 export type EntityIconProps = {
+  /** Shared per-entity presentation overrides; category icons omit this. */
+  appearance?: EntityAppearance | null;
   /**
    * Either the name of a block itself – like 'chat' or 'write' – or a file
    * type opened by a block – like 'py', 'pdf', etc. Or a set of known types
@@ -611,9 +628,15 @@ export function EntityIcon(props: EntityIconProps) {
         props.useBackground && 'p-[20%]',
         props.class
       )}
+      style={{
+        color: appearanceColor(props.appearance?.color),
+        'container-type': 'inline-size',
+      }}
     >
       {/* size-full: Safari needs a CSS size, not the SVG's % attributes. */}
-      <Dynamic component={config().icon} class="size-full" />
+      <AppearanceGlyph appearance={props.appearance}>
+        <Dynamic component={config().icon} class="size-full" />
+      </AppearanceGlyph>
     </div>
   );
 }
@@ -680,7 +703,7 @@ function providerIcon(
   };
 }
 
-type EntityIconData = Pick<EntityData, 'type'> & {
+type EntityIconData = { type: EntityData['type'] | 'saved_view' } & {
   channelType?: ChannelEntity['channelType'];
   fileType?: DocumentEntity['fileType'] | null;
   subType?: DocumentEntity['subType'];
@@ -705,7 +728,11 @@ export function getEntityIconType(entity: EntityIconData): EntityWithValidIcon {
       { type: 'channel' },
       { type: 'channel_message' },
       { type: 'channel_thread' },
-      (e) => (e.channelType === 'direct_message' ? 'direct_message' : 'channel')
+      (e) => {
+        if (e.channelType === 'direct_message') return 'direct_message';
+        if (e.channelType === 'private') return 'private';
+        return 'channel';
+      }
     )
     .with({ type: 'email' }, (e) =>
       e.hasIcsAttachment ? 'emailInvite' : e.isRead ? 'emailRead' : 'email'
@@ -732,6 +759,9 @@ export function getEntityIconType(entity: EntityIconData): EntityWithValidIcon {
     .with({ type: 'crm_contact' }, () => 'contact')
     .with({ type: 'database' }, () => 'database')
     .with({ type: 'form' }, () => 'form')
+    .with({ type: 'saved_view' }, () => 'saved_view')
+    .with({ type: 'harness' }, () => 'default')
+    .with({ type: 'team' }, () => 'default')
     .exhaustive(() => 'default');
 }
 

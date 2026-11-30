@@ -10,15 +10,14 @@ import {
 } from '@components/app/split-layout/entry-persistence';
 import type { Accessor } from 'solid-js';
 import { z } from 'zod';
+import { TASK_TAB_IDS } from './core/task-navigation';
 import { DEFAULT_TASK_FACET_SELECTION } from './filters/task-facets';
 import type { TasksViewState } from './types';
 
 export const TASKS_ENTRY_STATE_KEY = 'tasks.view';
 export const TASKS_LIST_ENTRY_STATE_KEY = 'tasks.listState';
 
-const taskTabSchema = z
-  .enum(['my-tasks', 'created-by-me', 'team-tasks', 'projects'])
-  .catch('my-tasks');
+const taskTabSchema = z.enum(TASK_TAB_IDS).catch('my-tasks');
 
 const taskGroupBySchema = z.enum([
   'none',
@@ -27,16 +26,71 @@ const taskGroupBySchema = z.enum([
   'assignee',
   'project',
   'date',
+  'due_date',
+  'start_date',
 ]);
 
 const taskSortSchema = z.array(
   z.object({
-    id: z.enum(['updated_at', 'created_at', 'viewed_at']),
+    id: z.enum([
+      'updated_at',
+      'created_at',
+      'viewed_at',
+      'title',
+      'status',
+      'priority',
+      'due_date_earliest',
+      'due_date_latest',
+      'start_date_earliest',
+      'start_date_latest',
+    ]),
     reversed: z.boolean().optional(),
   })
 );
 
 const taskFacetsSchema = z.record(z.string(), z.array(z.string()));
+
+const taskDateRangeSchema = z
+  .object({
+    type: z.literal('range'),
+    start: z.iso.date().optional(),
+    end: z.iso.date().optional(),
+  })
+  .refine(
+    (range) =>
+      Boolean(range.start || range.end) &&
+      (!range.start || !range.end || range.start <= range.end)
+  );
+
+const taskDueDateFilterSchema = z.union([
+  z.object({
+    type: z.enum([
+      'overdue',
+      'today',
+      'tomorrow',
+      'next_7_days',
+      'later',
+      'has_due_date',
+      'no_due_date',
+    ]),
+  }),
+  taskDateRangeSchema,
+]);
+
+const taskStartDateFilterSchema = z.union([
+  z.object({
+    type: z.enum([
+      'started',
+      'today',
+      'tomorrow',
+      'next_7_days',
+      'later',
+      'has_start_date',
+      'no_start_date',
+    ]),
+  }),
+  taskDateRangeSchema,
+]);
 
 const tasksEntryStateSchemaWithDefaults = z.object({
   version: z.literal(1).default(1),
@@ -48,6 +102,8 @@ const tasksEntryStateSchemaWithDefaults = z.object({
   facets: taskFacetsSchema.default(
     normalizeFacetSelection(DEFAULT_TASK_FACET_SELECTION)
   ),
+  dueDate: taskDueDateFilterSchema.optional().catch(undefined),
+  startDate: taskStartDateFilterSchema.optional().catch(undefined),
   collapsedGroupIds: z.array(z.string()).default([]),
 });
 
@@ -62,6 +118,8 @@ const DEFAULT_TASKS_ENTRY_STATE = {
   sort: [{ id: 'updated_at' }],
   facets: normalizeFacetSelection(DEFAULT_TASK_FACET_SELECTION),
   collapsedGroupIds: [],
+  dueDate: undefined,
+  startDate: undefined,
 } satisfies TasksEntryState;
 
 const tasksListStateSchemaWithDefaults = z.object({
@@ -94,6 +152,14 @@ function selectEntryState(state: TasksViewState): TasksEntryState {
       state.savedViewActive ? DEFAULT_TASK_FACET_SELECTION : state.facets
     ),
     collapsedGroupIds: [...state.collapsedGroupIds],
+    dueDate:
+      !state.savedViewActive && state.dueDate
+        ? { ...state.dueDate }
+        : undefined,
+    startDate:
+      !state.savedViewActive && state.startDate
+        ? { ...state.startDate }
+        : undefined,
   };
 }
 
@@ -120,6 +186,8 @@ function createTasksEntryStorage(options: {
         groupBy: restored.groupBy,
         sort: restored.sort.map((item) => ({ ...item })),
         facets: normalizeFacetSelection(restored.facets),
+        dueDate: restored.dueDate,
+        startDate: restored.startDate,
         collapsedGroupIds: [...restored.collapsedGroupIds],
       };
     },

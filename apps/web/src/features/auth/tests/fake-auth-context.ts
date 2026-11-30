@@ -7,7 +7,6 @@ import type {
   AuthUser,
   SsoProvider,
 } from '../context/auth-context';
-import type { MobileWelcomeResult } from '../core/mobile-welcome';
 
 /** The fake auth backend's state. Plain JSON, so a harness can persist it. */
 export type FakeAuthWorld = {
@@ -33,7 +32,6 @@ export type FakeAuthWorld = {
   sessionTokens: Record<string, string>;
   /** Pending email login across a page reload. */
   pendingEmail: string | undefined;
-  mobileWelcome: MobileWelcomeResult['t'];
   failures: Partial<Record<'sendCode' | 'verify', string>>;
 };
 
@@ -51,7 +49,6 @@ export function defaultFakeAuthWorld(): FakeAuthWorld {
     autoCode: false,
     sessionTokens: {},
     pendingEmail: undefined,
-    mobileWelcome: 'sent',
     failures: {},
   };
 }
@@ -63,6 +60,7 @@ const userFor = (
   id: `macro|${email}`,
   email,
   tutorialComplete: account?.tutorialComplete ?? false,
+  isAgent: false,
 });
 
 /**
@@ -93,6 +91,9 @@ export function createFakeAuth(
   const [events, setEvents] = createSignal<FakeAuthEvent[]>([]);
   const [notifications, setNotifications] = createSignal<string[]>([]);
   const [calls, setCalls] = createSignal<string[]>([]);
+  const [identifiedUsers, setIdentifiedUsers] = createSignal<
+    Parameters<AuthContext['identify']>[0][]
+  >([]);
   const call = (name: string) => setCalls((list) => [...list, name]);
 
   const update = (change: (draft: FakeAuthWorld) => void) => {
@@ -125,8 +126,8 @@ export function createFakeAuth(
         return options.ssoRedirect(provider, intent, email);
       signIn(email);
     },
-    sendEmailCode: async ({ email, password }) => {
-      call(`sendCode:${email}`);
+    sendEmailCode: async ({ email, password, isAgent }) => {
+      call(isAgent ? `sendAgentCode:${email}` : `sendCode:${email}`);
       const failure = world.failures.sendCode;
       if (failure !== undefined) return { t: 'failed', message: failure };
       const expected = world.passwordAccounts[email];
@@ -176,19 +177,22 @@ export function createFakeAuth(
     completeLogin: async () => {
       call('completeLogin');
     },
-    sendMobileWelcomeEmail: async (email) => {
-      call(`mobileWelcome:${email}`);
-      const outcome = world.mobileWelcome;
-      return outcome === 'sent'
-        ? { t: 'sent', alreadySent: false }
-        : { t: outcome };
+    identify: (user) => {
+      call(`identify:${user.id}`);
+      setIdentifiedUsers((list) => [...list, user]);
     },
-    identify: (user) => call(`identify:${user.id}`),
-    trackMobileSignupLead: (email) => call(`lead:${email}`),
     pageView: (name) => call(`pageView:${name}`),
     track: (event, data) => setEvents((list) => [...list, { event, data }]),
     notifyFailure: (message) => setNotifications((list) => [...list, message]),
   };
 
-  return { context, world, update, events, notifications, calls };
+  return {
+    context,
+    world,
+    update,
+    events,
+    notifications,
+    calls,
+    identifiedUsers,
+  };
 }

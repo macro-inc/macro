@@ -1,20 +1,18 @@
-import { SidePanel } from '@components/app/side-panel/SidePanel';
-import { useIsAuthenticated } from '@core/auth';
-import type { BlockAlias, BlockName } from '@core/block';
-import { PopupPreview } from '@core/component/DocumentPreview';
-import { HoverCard } from '@core/component/HoverCard';
-import { openDocument } from '@core/component/LexicalMarkdown/component/core/BlockLink';
-import { itemToBlockName } from '@core/constant/allBlocks';
-import { useSplitNavigationHandler } from '@core/util/useSplitNavigationHandler';
+import { t } from '@app/lib/i18n';
+import {
+  SidePanel,
+  type SidePanelSectionLayout,
+} from '@components/app/side-panel/SidePanel';
+import { fireAndForget } from '@core/util/fireAndForget';
 import Plus from '@icon/system/regular/plus.svg';
-import PushPinIcon from '@icon/system/regular/push-pin.svg';
-import PushPinSlashIcon from '@icon/system/regular/push-pin-slash.svg';
-import TrashIcon from '@icon/system/regular/trash.svg';
-import DeleteIcon from '@icon/system/regular/x.svg';
+import { Telemetry } from '@macro-inc/observability';
 import { Property as PropertyNS, useProperty } from '@property';
 import { AddPropertyButton } from '@property/component/AddPropertyButton';
+import { EntityLinkPill } from '@property/component/EntityLinkPill';
 import { Modals } from '@property/component/modal';
+import { ProjectLinkPill } from '@property/component/ProjectLinkPill';
 import { PropertyValueIcon } from '@property/component/propertyValue/PropertyValueIcon';
+import { SourceLinkPill } from '@property/component/SourceLinkPill';
 import {
   PropertiesProvider,
   type PropertySaveHandler,
@@ -22,20 +20,26 @@ import {
 } from '@property/context/PropertiesContext';
 import { resolvePinnedPropertyIds } from '@property/core/pinned-property-ids';
 import { useAllProperties } from '@property/editor/hooks/useAllProperties';
+import { StartDueEditor } from '@property/editors/popover/StartDueEditor';
 import { useEntityProperties, usePropertyEntityDisplay } from '@property/hooks';
+import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import { isTaggableEntityType, TagsRow } from '@property/tags';
 import type {
+  DateApiValue,
+  DateProperty,
   Property,
   PropertyApiValues,
   PropertyDefinitionDomain,
 } from '@property/types';
-import { getEntityValues, hasValue } from '@property/utils';
-import { isAccessiblePreviewItem, useItemPreview } from '@queries/preview';
+import { getEntityValues, hasValue, isDateProperty } from '@property/utils';
+import { type DateField, dateFieldOf } from '@property/utils/start-due';
 import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
 import { useTagsQuery } from '@queries/properties/tags';
 import type { EntityType } from '@service-properties/generated/schemas/entityType';
+import { Key } from '@solid-primitives/keyed';
 import { Badge, Button, Layer } from '@ui';
 import { cn } from '@ui/utils/classname';
+import { ResultAsync } from 'neverthrow';
 import {
   createEffect,
   createMemo,
@@ -44,10 +48,14 @@ import {
   type JSX,
   Match,
   Show,
-  Suspense,
   Switch,
 } from 'solid-js';
 import { match } from 'ts-pattern';
+import {
+  type CollectionSaveOutcome,
+  EntityCollectionProperty,
+} from './EntityCollectionProperty';
+import { isPendingProperty, PropertyRowActions } from './PropertyRowActions';
 
 export interface EntityPropertiesSectionProps {
   entityId: string;
@@ -59,6 +67,7 @@ export interface EntityPropertiesSectionProps {
   propertyFilter?: (property: Property) => boolean;
   getEmptyLabel?: (property: Property) => JSX.Element | undefined;
   showAddProperty?: boolean;
+  renderSection?: SidePanelSectionLayout;
   showTags?: boolean;
   defaultPinnedPropertyIds?: () => readonly string[];
   /** Keep required fields attached without hiding other entity properties. */
@@ -86,52 +95,35 @@ export interface EntityPropertiesSectionProps {
    * team has its own stage set.
    */
   hidePropertyDefinitionIds?: string[];
+  /** Start Date and Due Date rows open one picker for both, each on its own end. */
+  pairStartAndDue?: () => boolean;
 }
 
-export interface EntityTagsSectionProps {
-  entityId: string;
-  entityType: EntityType;
-  canEdit: boolean;
-  order?: number;
-}
-
-export function EntityTagsSection(props: EntityTagsSectionProps) {
-  const tagsQuery = useTagsQuery();
-  const isAuthenticated = useIsAuthenticated();
-
-  return (
-    <Show when={isTaggableEntityType(props.entityType)}>
-      <SidePanel.Section id="tags" title="Tags" defaultOpen order={props.order}>
-        <Show
-          when={isAuthenticated() !== false && !tagsQuery.isError}
-          fallback={
-            <span class="text-xs text-ink-extra-muted">Tags unavailable</span>
-          }
-        >
-          <Suspense fallback={<SidePanel.Loading />}>
-            <div class="text-xs">
-              <TagsRow
-                entityId={props.entityId}
-                entityType={props.entityType}
-                canEdit={props.canEdit}
-                triggerVariant="pill"
-              />
-            </div>
-          </Suspense>
-        </Show>
-      </SidePanel.Section>
-    </Show>
-  );
-}
+export {
+  EntityTagsSection,
+  type EntityTagsSectionProps,
+} from './EntityTagsSection';
 
 export function EntityPropertiesSection(props: EntityPropertiesSectionProps) {
-  const { properties, isLoading, error, refetch, addProperty, removeProperty } =
-    useEntityProperties(
-      props.entityId,
-      props.entityType,
-      props.includeMetadata ?? false
-    );
-  const allProperties = useAllProperties();
+  const {
+    properties,
+    isLoading,
+    error,
+    refetch,
+    isCacheMaintained,
+    addProperty,
+    removeProperty,
+  } = useEntityProperties(
+    props.entityId,
+    props.entityType,
+    props.includeMetadata ?? false
+  );
+  // The definitions this entity can take: the same list Add property asks for,
+  // so it is already loaded when the picker opens.
+  const allProperties = useAllProperties(
+    () => true,
+    () => props.entityType
+  );
   const [pendingDefinitionIds, setPendingDefinitionIds] = createSignal<
     Set<string>
   >(new Set());
@@ -184,6 +176,11 @@ export function EntityPropertiesSection(props: EntityPropertiesSectionProps) {
     // Pins control the title row only. The panel lists every assigned property.
     const visible = mergedProperties().filter((property) => {
       if (tagDefinitionIds().has(property.propertyDefinitionId)) {
+        return false;
+      }
+      // Time logged is the sum of a task's entries: the Time pill shows and
+      // changes it, never a generic number row.
+      if (property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.TIME_LOGGED) {
         return false;
       }
       if (props.propertyFilter && !props.propertyFilter(property)) {
@@ -248,7 +245,7 @@ export function EntityPropertiesSection(props: EntityPropertiesSectionProps) {
         return next;
       });
     }
-    refetch();
+    fireAndForget(refetch(), 'property-added-refresh');
   };
 
   const removePendingProperty = (property: Property) => {
@@ -266,7 +263,7 @@ export function EntityPropertiesSection(props: EntityPropertiesSectionProps) {
       next.delete(definitionId);
       return next;
     });
-    refetch();
+    fireAndForget(refetch(), 'property-add-failed-refresh');
   };
 
   createEffect(() => {
@@ -289,7 +286,11 @@ export function EntityPropertiesSection(props: EntityPropertiesSectionProps) {
   });
 
   const saveMutation = useBulkSaveEntityPropertiesMutation();
-  const saveOne = async (property: Property, apiValues: PropertyApiValues) => {
+  const savePropertyValues = async (
+    property: Property,
+    apiValues: PropertyApiValues,
+    onAccepted?: () => void
+  ) => {
     await saveMutation.mutateAsync({
       properties: [
         {
@@ -299,8 +300,26 @@ export function EntityPropertiesSection(props: EntityPropertiesSectionProps) {
           apiValues,
         },
       ],
+      onAccepted,
     });
-    await props.onPropertiesChanged?.();
+  };
+  const saveOne = async (property: Property, apiValues: PropertyApiValues) => {
+    await savePropertyValues(property, apiValues);
+    // The value is saved; a refresh failing afterwards is not a failed save.
+    const refreshed = await ResultAsync.fromPromise(
+      Promise.resolve(props.onPropertiesChanged?.()),
+      (error) => error
+    );
+    if (refreshed.isErr()) {
+      Telemetry.error(refreshed.error, { surface: 'property-side-panel' });
+    }
+  };
+  const refreshCollection = async (outcome: CollectionSaveOutcome) => {
+    // The cache already holds a committed save; a network read could bring a
+    // lagging replica's older value back. A failed save or an uncached client
+    // has only the server to read from.
+    if (outcome === 'failed' || !isCacheMaintained()) await refetch();
+    if (outcome === 'saved') await props.onPropertiesChanged?.();
   };
 
   const saveHandler: PropertySaveHandler = {
@@ -309,126 +328,218 @@ export function EntityPropertiesSection(props: EntityPropertiesSectionProps) {
       saveOne(property, { valueType: 'DATE', value: date }),
   };
 
-  return (
+  const dateEnd = (field: DateField): DateProperty | undefined => {
+    const definitionId =
+      field === 'start'
+        ? SYSTEM_PROPERTY_IDS.START_DATE
+        : SYSTEM_PROPERTY_IDS.DUE_DATE;
+    const property = mergedProperties().find(
+      (candidate) => candidate.propertyDefinitionId === definitionId
+    );
+    return property && isDateProperty(property) ? property : undefined;
+  };
+  const otherDateEnd = (property: Property) => {
+    if (!props.pairStartAndDue?.()) return undefined;
+    const field = dateFieldOf(property.propertyDefinitionId);
+    if (!field) return undefined;
+    return dateEnd(field === 'start' ? 'due' : 'start');
+  };
+
+  const canShowProperties = () => !error() || properties().length > 0;
+  const renderContent = () => (
     <Show
-      when={!error()}
+      when={canShowProperties()}
       fallback={
         <div class="text-failure-ink text-center py-4 text-xs">{error()}</div>
       }
     >
-      <div class="text-xs">
-        <PropertiesProvider
-          entityId={props.entityId}
-          entityType={props.entityType}
-          canEdit={props.canEdit}
-          documentName={props.documentName}
-          properties={filteredProperties}
-          onRefresh={refetch}
-          onPropertyAdded={handlePropertyAdded}
-          onPropertyAddFailed={handlePropertyAddFailed}
-          onPropertyDeleted={refetch}
-          onPropertyUnpinned={
-            props.onPropertyUnpinned ? unpinProperty : undefined
+      <div class="flex flex-col gap-1 text-xs">
+        <Show when={isLoading()}>
+          <SidePanel.Loading />
+        </Show>
+
+        <Show
+          when={
+            props.showTags !== false && isTaggableEntityType(props.entityType)
           }
-          pinnedPropertyIds={titlePinnedIds}
-          addProperty={addEntityProperty}
-          removeProperty={removeEntityProperty}
-          saveHandler={saveHandler}
         >
-          <Show when={isLoading()}>
-            <SidePanel.Loading />
-          </Show>
+          <div class="flex items-center gap-3">
+            <span class="w-(--sidepanel-label-width) shrink-0 text-ink-muted">
+              Tags
+            </span>
+            <TagsRow
+              entityId={props.entityId}
+              entityType={props.entityType}
+              canEdit={props.canEdit}
+            />
+          </div>
+        </Show>
 
-          <Show
-            when={
-              props.showTags !== false && isTaggableEntityType(props.entityType)
-            }
+        <Show when={gridProperties().length > 0}>
+          <SidePanel.Grid
+            class={cn(
+              'auto-rows-[minmax(1.75rem,auto)] gap-y-1',
+              collectionProperties().length === 0 &&
+                props.canEdit &&
+                props.showAddProperty !== false &&
+                'mb-3'
+            )}
           >
-            <div class="mb-2 flex items-center gap-3">
-              <span class="text-ink-muted">Tags</span>
-              <TagsRow
-                entityId={props.entityId}
-                entityType={props.entityType}
-                canEdit={props.canEdit}
-              />
-            </div>
-          </Show>
+            <Key each={gridProperties()} by="propertyDefinitionId">
+              {(property) => (
+                <SidePanelPropertyRow
+                  entityId={props.entityId}
+                  getEmptyLabel={props.getEmptyLabel}
+                  property={property()}
+                  otherDateEnd={() => otherDateEnd(property())}
+                  saveOtherDateEnd={(end, value) => saveOne(end, value)}
+                  canRemoveFromEntity={
+                    !defaultPinnedDefinitionIds().has(
+                      property().propertyDefinitionId
+                    ) &&
+                    !(
+                      isPendingProperty(property()) &&
+                      props
+                        .defaultProperties?.()
+                        .some(
+                          (placeholder) =>
+                            placeholder.propertyDefinitionId ===
+                            property().propertyDefinitionId
+                        )
+                    )
+                  }
+                  canPinPendingProperty={props
+                    .defaultTitlePropertyDefinitionIds?.()
+                    .includes(property().propertyDefinitionId)}
+                  onRemovePendingProperty={removePendingProperty}
+                  onPropertyPinned={
+                    props.onPropertyPinned ? pinProperty : undefined
+                  }
+                />
+              )}
+            </Key>
+          </SidePanel.Grid>
+        </Show>
 
-          <Show when={gridProperties().length > 0}>
-            <SidePanel.Grid class="auto-rows-[minmax(1.75rem,auto)]">
-              <For each={gridProperties()}>
-                {(property) => (
-                  <SidePanelPropertyRow
-                    entityId={props.entityId}
-                    getEmptyLabel={props.getEmptyLabel}
-                    property={property}
-                    canRemoveFromEntity={
-                      !defaultPinnedDefinitionIds().has(
-                        property.propertyDefinitionId
-                      ) &&
-                      !(
-                        isPendingProperty(property) &&
-                        props
-                          .defaultProperties?.()
-                          .some(
-                            (placeholder) =>
-                              placeholder.propertyDefinitionId ===
-                              property.propertyDefinitionId
-                          )
-                      )
-                    }
-                    canPinPendingProperty={props
-                      .defaultTitlePropertyDefinitionIds?.()
-                      .includes(property.propertyDefinitionId)}
-                    onRemovePendingProperty={removePendingProperty}
-                    onPropertyPinned={
-                      props.onPropertyPinned ? pinProperty : undefined
-                    }
-                  />
-                )}
-              </For>
-            </SidePanel.Grid>
-          </Show>
-
-          <Show when={collectionProperties().length > 0}>
-            <div class="flex flex-col gap-2 pb-2">
-              <For each={collectionProperties()}>
-                {(property) => (
-                  <EntityCollectionProperty
-                    entityId={props.entityId}
-                    property={property}
-                    canRemoveFromEntity={
-                      !defaultPinnedDefinitionIds().has(
-                        property.propertyDefinitionId
-                      )
-                    }
-                    onRemovePendingProperty={removePendingProperty}
-                    onPropertyPinned={
-                      props.onPropertyPinned ? pinProperty : undefined
-                    }
-                  />
-                )}
-              </For>
-            </div>
-          </Show>
-
-          <Show when={props.canEdit && props.showAddProperty !== false}>
-            <div
-              class={cn(
-                'flex items-center',
-                filteredProperties().length > 0 && 'mt-2'
+        <Show when={collectionProperties().length > 0}>
+          <div
+            class={cn(
+              'flex flex-col gap-1',
+              props.canEdit && props.showAddProperty !== false && 'mb-3'
+            )}
+          >
+            <For
+              each={collectionProperties().map(
+                (property) => property.propertyDefinitionId
               )}
             >
-              <AddPropertyButton size="xs" class="m-px gap-1.5" />
-            </div>
-          </Show>
-          <Modals />
-        </PropertiesProvider>
+              {(definitionId) => {
+                const saving = createSignal(false);
+                return (
+                  <Show
+                    when={collectionProperties().find(
+                      (property) =>
+                        property.propertyDefinitionId === definitionId
+                    )}
+                  >
+                    {(property) => (
+                      <PropertyRowActions.Provider
+                        saving={saving}
+                        onRefresh={refetch}
+                        canRemoveFromEntity={
+                          !defaultPinnedDefinitionIds().has(
+                            property().propertyDefinitionId
+                          )
+                        }
+                        property={property()}
+                        onRemovePendingProperty={removePendingProperty}
+                        onPropertyPinned={
+                          props.onPropertyPinned ? pinProperty : undefined
+                        }
+                      >
+                        <EntityCollectionProperty
+                          entityId={props.entityId}
+                          loading={isLoading()}
+                          onSave={savePropertyValues}
+                          onRefresh={refreshCollection}
+                          property={property()}
+                          saving={saving}
+                          actionsBeforeAdd={<PropertyRowActions.Remove />}
+                          actionsAfterAdd={<PropertyRowActions.Pin />}
+                        />
+                      </PropertyRowActions.Provider>
+                    )}
+                  </Show>
+                );
+              }}
+            </For>
+          </div>
+        </Show>
+
+        <Show when={props.canEdit && props.showAddProperty !== false}>
+          <div class="flex items-center">
+            <AddPropertyButton size="xs" class="m-px gap-1.5" />
+          </div>
+        </Show>
       </div>
     </Show>
   );
+
+  return (
+    <PropertiesProvider
+      entityId={props.entityId}
+      entityType={props.entityType}
+      canEdit={props.canEdit}
+      documentName={props.documentName}
+      properties={filteredProperties}
+      onRefresh={refetch}
+      onPropertyAdded={handlePropertyAdded}
+      onPropertyAddFailed={handlePropertyAddFailed}
+      onPropertyDeleted={refetch}
+      onPropertyUnpinned={props.onPropertyUnpinned ? unpinProperty : undefined}
+      pinnedPropertyIds={titlePinnedIds}
+      addProperty={addEntityProperty}
+      removeProperty={removeEntityProperty}
+      saveHandler={saveHandler}
+    >
+      {props.renderSection
+        ? props.renderSection(
+            renderContent,
+            <Show
+              when={
+                canShowProperties() &&
+                props.canEdit &&
+                props.showAddProperty !== false
+              }
+            >
+              <AddPropertyHeaderAction />
+            </Show>
+          )
+        : renderContent()}
+      <Modals />
+    </PropertiesProvider>
+  );
 }
 
+function AddPropertyHeaderAction() {
+  const ctx = usePropertiesContext();
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-xs"
+      class="text-ink-extra-muted"
+      aria-label={t('common.addProperty')}
+      title={t('common.addProperty')}
+      onClick={(event) => {
+        event.stopPropagation();
+        ctx.openPropertySelector();
+      }}
+    >
+      <Plus class="size-4" />
+    </Button>
+  );
+}
 function propertyFromPendingDefinition(
   definition: PropertyDefinitionDomain
 ): Property | undefined {
@@ -517,6 +628,12 @@ function SidePanelPropertyRow(props: {
   onRemovePendingProperty: (property: Property) => void;
   onPropertyPinned?: (propertyId: string) => void;
   property: Property;
+  /** The other end of a Start Date or Due Date row that opens both. */
+  otherDateEnd?: () => DateProperty | undefined;
+  saveOtherDateEnd?: (
+    property: DateProperty,
+    value: DateApiValue
+  ) => Promise<unknown>;
 }) {
   const ctx = usePropertiesContext();
   const t = () => props.property.valueType;
@@ -528,11 +645,14 @@ function SidePanelPropertyRow(props: {
   const isInputType = () =>
     t() === 'STRING' || t() === 'NUMBER' || t() === 'LINK' || t() === 'BOOLEAN';
   const isMultilineRow = () => t() === 'STRING' && hasValue(props.property);
+  const hasInlineAddAction = () =>
+    isMultiValueRow() &&
+    !(t() === 'ENTITY' && props.property.specificEntityType === 'USER');
 
   return (
     <div class="contents group/property-row">
       <span
-        class={cn('text-ink-muted truncate', {
+        class={cn('min-w-0 truncate text-ink-muted', {
           'self-start pt-[0.3125rem]': isMultilineRow(),
           'self-center': !isMultilineRow(),
         })}
@@ -552,164 +672,118 @@ function SidePanelPropertyRow(props: {
             property={props.property}
             canEdit={ctx.canEdit}
             onSave={ctx.saveHandler.saveProperty}
-            onRefresh={ctx.onRefresh}
           >
-            <Switch
-              fallback={
-                <SinglePill
-                  getEmptyLabel={props.getEmptyLabel}
-                  property={props.property}
-                />
-              }
-            >
-              <Match when={isInputType()}>
-                <InputValue />
-              </Match>
-              <Match when={isMultiValueRow()}>
-                <MultiValue property={props.property} />
-              </Match>
-            </Switch>
-            <PropertyNS.PopoverEditor
-              entitySelfFilter={{
-                entityType: ctx.entityType,
-                blockId: props.entityId,
-              }}
-            />
+            {(property) => (
+              <>
+                <Switch
+                  fallback={
+                    <SinglePill
+                      getEmptyLabel={props.getEmptyLabel}
+                      property={property()}
+                    />
+                  }
+                >
+                  <Match when={isInputType()}>
+                    <InputValue
+                      property={property()}
+                      getEmptyLabel={props.getEmptyLabel}
+                    />
+                  </Match>
+                  <Match when={isMultiValueRow()}>
+                    <PropertyRowActions.Provider
+                      canRemoveFromEntity={props.canRemoveFromEntity}
+                      canPinPendingProperty={props.canPinPendingProperty}
+                      property={props.property}
+                      onRemovePendingProperty={props.onRemovePendingProperty}
+                      onPropertyPinned={props.onPropertyPinned}
+                    >
+                      <MultiValue
+                        property={property()}
+                        getEmptyLabel={props.getEmptyLabel}
+                        actionsBeforeAdd={<PropertyRowActions.Remove />}
+                        actionsAfterAdd={<PropertyRowActions.Pin />}
+                      />
+                    </PropertyRowActions.Provider>
+                  </Match>
+                </Switch>
+                <Show
+                  when={props.otherDateEnd?.()}
+                  fallback={
+                    <PropertyNS.PopoverEditor
+                      entitySelfFilter={{
+                        entityType: ctx.entityType,
+                        blockId: props.entityId,
+                      }}
+                    />
+                  }
+                >
+                  {(other) => (
+                    <StartDueEditor
+                      field={
+                        dateFieldOf(props.property.propertyDefinitionId) ??
+                        'due'
+                      }
+                      other={() => props.otherDateEnd?.() ?? other()}
+                      saveOther={(end, value) =>
+                        props.saveOtherDateEnd?.(end, value) ??
+                        Promise.resolve()
+                      }
+                    />
+                  )}
+                </Show>
+              </>
+            )}
           </PropertyNS.Root>
-          <PropertyRowActions
-            canRemoveFromEntity={props.canRemoveFromEntity}
-            canPinPendingProperty={props.canPinPendingProperty}
-            property={props.property}
-            onRemovePendingProperty={props.onRemovePendingProperty}
-            onPropertyPinned={props.onPropertyPinned}
-          />
+          <Show when={!hasInlineAddAction()}>
+            <PropertyRowActions.Root
+              canRemoveFromEntity={props.canRemoveFromEntity}
+              canPinPendingProperty={props.canPinPendingProperty}
+              property={props.property}
+              onRemovePendingProperty={props.onRemovePendingProperty}
+              onPropertyPinned={props.onPropertyPinned}
+            >
+              <PropertyRowActions.Remove />
+              <PropertyRowActions.Pin />
+            </PropertyRowActions.Root>
+          </Show>
         </div>
       </div>
     </div>
   );
 }
 
-function isPendingProperty(property: Property): boolean {
-  return property.propertyId.startsWith('pending:');
-}
-
-function PropertyRowActions(props: {
-  canRemoveFromEntity: boolean;
-  canPinPendingProperty?: boolean;
-  onRemovePendingProperty: (property: Property) => void;
-  onPropertyPinned?: (propertyId: string) => void;
+function EmptyPropertyValue(props: {
   property: Property;
+  getEmptyLabel?: (property: Property) => JSX.Element | undefined;
 }) {
-  const ctx = usePropertiesContext();
-  const [isSaving, setIsSaving] = createSignal(false);
-
-  const canRemove = () =>
-    props.canRemoveFromEntity &&
-    ctx.canEdit &&
-    !props.property.isMetadata &&
-    (isPendingProperty(props.property) || Boolean(ctx.removeProperty));
-  const canPin = () =>
-    ctx.canEdit &&
-    !props.property.isMetadata &&
-    (!isPendingProperty(props.property) ||
-      props.canPinPendingProperty === true) &&
-    Boolean(
-      props.onPropertyPinned && ctx.onPropertyUnpinned && ctx.pinnedPropertyIds
-    );
-  const isPinned = () =>
-    ctx.pinnedPropertyIds?.().includes(props.property.propertyId) ?? false;
-  const pinLabel = () => (isPinned() ? 'Unpin from title' : 'Pin below title');
-  const hasActions = () => canRemove() || canPin();
-
-  const stopRowInteraction = (event: MouseEvent) => {
-    event.preventDefault();
-    event.stopPropagation();
-  };
-
-  const togglePin = (event: MouseEvent) => {
-    stopRowInteraction(event);
-    if (!canPin() || isSaving()) return;
-    if (isPinned()) {
-      ctx.onPropertyUnpinned?.(
-        props.property.propertyId,
-        props.property.propertyDefinitionId
-      );
-    } else {
-      props.onPropertyPinned?.(props.property.propertyId);
-    }
-  };
-
-  const removeFromEntity = async (event: MouseEvent) => {
-    stopRowInteraction(event);
-    if (!canRemove() || isSaving()) return;
-
-    if (isPendingProperty(props.property)) {
-      props.onRemovePendingProperty(props.property);
-      return;
-    }
-
-    const remove = ctx.removeProperty;
-    if (!remove) return;
-
-    setIsSaving(true);
-    try {
-      await remove(props.property.propertyId);
-      ctx.onPropertyUnpinned?.(
-        props.property.propertyId,
-        props.property.propertyDefinitionId
-      );
-      ctx.onRefresh();
-    } finally {
-      setIsSaving(false);
-    }
-  };
+  const label = () =>
+    props.getEmptyLabel?.(props.property) ??
+    match(props.property.propertyDefinitionId)
+      .with(SYSTEM_PROPERTY_IDS.ASSIGNEES, () => 'Unassigned')
+      .with(SYSTEM_PROPERTY_IDS.STATUS, () => 'No status')
+      .with(SYSTEM_PROPERTY_IDS.PRIORITY, () => 'No priority')
+      .with(SYSTEM_PROPERTY_IDS.DUE_DATE, () => 'No due date')
+      .with(SYSTEM_PROPERTY_IDS.PROJECT, () => 'No project')
+      .otherwise(() => 'Not set');
 
   return (
-    <Show when={hasActions()}>
-      <div
-        class={cn(
-          'flex shrink-0 items-center gap-0.5',
-          'transition-opacity',
-          canPin() && isPinned()
-            ? 'pointer-events-auto opacity-100'
-            : 'pointer-events-none opacity-0',
-          'group-hover/property-row:pointer-events-auto group-hover/property-row:opacity-100 group-focus-within/property-row:pointer-events-auto group-focus-within/property-row:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100',
-          'touch:pointer-events-auto touch:opacity-100'
-        )}
-        onMouseDown={stopRowInteraction}
-      >
-        <Show when={canPin()}>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            title={pinLabel()}
-            aria-label={pinLabel()}
-            aria-pressed={isPinned()}
-            disabled={isSaving()}
-            onClick={togglePin}
-          >
-            <Show when={isPinned()} fallback={<PushPinIcon class="size-4" />}>
-              <PushPinSlashIcon class="size-4" />
-            </Show>
-          </Button>
-        </Show>
-        <Show when={canRemove()}>
-          <button
-            type="button"
-            title="Remove from entity"
-            aria-label="Remove from entity"
-            disabled={isSaving()}
-            class="flex size-5 items-center justify-center rounded-full text-ink-muted outline-none ring-0 shadow-none hover:bg-hover hover:text-failure-ink focus:outline-none focus-visible:outline-none focus-visible:ring-0 disabled:pointer-events-none disabled:opacity-50"
-            onClick={removeFromEntity}
-          >
-            <TrashIcon class="size-3" />
-          </button>
-        </Show>
-      </div>
-    </Show>
+    <PropertyNS.Empty
+      propertyDefinitionId={props.property.propertyDefinitionId}
+      label={label()}
+      iconClass={
+        props.property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.PROJECT
+          ? 'touch:size-4'
+          : undefined
+      }
+    />
   );
 }
 
+/**
+ * One value in a pill that opens the picker. A single referenced item other
+ * than a person splits it instead: its name opens the item and a caret opens
+ * the picker, so a viewer who cannot edit still gets the link.
+ */
 function SinglePill(props: {
   getEmptyLabel?: (property: Property) => JSX.Element | undefined;
   property: Property;
@@ -730,49 +804,104 @@ function SinglePill(props: {
     }
   );
 
-  return (
-    <PropertyNS.Tooltip property={props.property}>
-      <PropertyNS.Pill class="w-fit overflow-hidden">
+  const pill = () => (
+    <PropertyNS.Pill class="w-fit overflow-hidden">
+      <Show
+        when={!empty()}
+        fallback={
+          <EmptyPropertyValue
+            property={props.property}
+            getEmptyLabel={props.getEmptyLabel}
+          />
+        }
+      >
         <Show
-          when={!empty()}
+          when={isNonUserEntity() && entity()}
           fallback={
-            <SidePanel.EmptyPill
-              label={props.getEmptyLabel?.(props.property)}
-            />
+            <>
+              <PropertyNS.Icon
+                property={props.property}
+                class={
+                  props.property.propertyDefinitionId ===
+                    SYSTEM_PROPERTY_IDS.STATUS ||
+                  props.property.propertyDefinitionId ===
+                    SYSTEM_PROPERTY_IDS.PRIORITY
+                    ? 'size-4 shrink-0'
+                    : 'size-3 shrink-0'
+                }
+              />
+              <PropertyNS.Text property={props.property} class="min-w-0" />
+            </>
           }
         >
-          <Show
-            when={isNonUserEntity() && entity()}
-            fallback={
-              <>
-                <PropertyNS.Icon
-                  property={props.property}
-                  class="size-3 shrink-0"
-                />
-                <PropertyNS.Text property={props.property} class="min-w-0" />
-              </>
-            }
-          >
-            <span class="shrink-0 flex items-center">
-              {entityDisplay.icon()}
-            </span>
-            <span class="min-w-0 truncate">{entityDisplay.name()}</span>
-          </Show>
+          <span class="shrink-0 flex items-center">{entityDisplay.icon()}</span>
+          <span class="min-w-0 truncate">{entityDisplay.name()}</span>
         </Show>
-        <PropertyNS.Caret />
-      </PropertyNS.Pill>
+      </Show>
+      <PropertyNS.Caret />
+    </PropertyNS.Pill>
+  );
+
+  return (
+    <PropertyNS.Tooltip property={props.property}>
+      <Switch fallback={pill()}>
+        <Match
+          when={
+            props.property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.SOURCE
+          }
+        >
+          <SourceLinkPill
+            property={props.property}
+            showSourceIcon={false}
+            variant="ghost"
+            iconClass="touch:size-4"
+            fallback={pill()}
+          />
+        </Match>
+        <Match when={entity()?.entity_type === 'INITIATIVE'}>
+          <ProjectLinkPill
+            property={props.property}
+            variant="ghost"
+            iconClass="touch:size-4"
+            fallback={pill()}
+          />
+        </Match>
+        <Match when={entity()}>
+          <EntityLinkPill
+            property={props.property}
+            variant="ghost"
+            iconClass="touch:size-4"
+            fallback={pill()}
+            openLabel={(name) => t('entityActions.openEntityNamed', { name })}
+            changeLabel={t('entityActions.changeEntity', {
+              property: props.property.displayName,
+            })}
+          />
+        </Match>
+      </Switch>
     </PropertyNS.Tooltip>
   );
 }
 
-function UserStackPill(props: { property: Property }) {
+function UserStackPill(props: {
+  property: Property;
+  getEmptyLabel?: (property: Property) => JSX.Element | undefined;
+}) {
   const empty = () => !hasValue(props.property);
 
   return (
     <PropertyNS.Tooltip property={props.property}>
       <Layer depth={2}>
         <PropertyNS.Pill class="w-fit">
-          <Show when={!empty()} fallback={<SidePanel.EmptyPill />}>
+          <Show
+            when={!empty()}
+            fallback={
+              <EmptyPropertyValue
+                property={props.property}
+                getEmptyLabel={props.getEmptyLabel}
+              />
+            }
+          >
             <PropertyNS.UserStack property={props.property} maxUsers={3} />
             <span class="min-w-0 truncate">
               <PropertyNS.Text property={props.property} />
@@ -785,369 +914,104 @@ function UserStackPill(props: { property: Property }) {
   );
 }
 
-function MultiValue(props: { property: Property }) {
+function MultiValue(props: {
+  property: Property;
+  getEmptyLabel?: (property: Property) => JSX.Element | undefined;
+  /** Row actions shown before the add button; the trash goes here. */
+  actionsBeforeAdd: JSX.Element;
+  /** Row actions shown after the add button; the pin goes here. */
+  actionsAfterAdd: JSX.Element;
+}) {
   const ctx = usePropertiesContext();
+  const propertyCtx = useProperty();
   const isReadOnly = () => !ctx.canEdit || props.property.isMetadata;
-  const isEntity = () => props.property.valueType === 'ENTITY';
+  // Multi-value entity properties other than people render as collections
+  // (`EntityCollectionProperty`) and never reach this row.
   const isUserEntity = () =>
-    isEntity() && props.property.specificEntityType === 'USER';
+    props.property.valueType === 'ENTITY' &&
+    props.property.specificEntityType === 'USER';
 
   return (
     <Show
       when={!isUserEntity()}
-      fallback={<UserStackPill property={props.property} />}
+      fallback={
+        <UserStackPill
+          property={props.property}
+          getEmptyLabel={props.getEmptyLabel}
+        />
+      }
     >
       <PropertyNS.Tooltip property={props.property}>
-        <Show
-          when={!isEntity()}
-          fallback={<NonUserEntityValue property={props.property} />}
-        >
-          <div class="flex flex-wrap items-center gap-1.5">
-            <PropertyNS.Chips
-              property={props.property}
-              renderChip={(chip) => (
-                <Layer depth={2}>
-                  <Badge variant="ghost" size="sm" class="max-w-35">
-                    <PropertyValueIcon
-                      optionId={chip.key}
-                      class="size-3 shrink-0"
-                    />
-                    <span class="truncate">{chip.label}</span>
-                  </Badge>
-                </Layer>
-              )}
-            />
-            <Show when={!isReadOnly()}>
-              <PropertyNS.Pill
-                class="size-6 p-0"
+        <div class="flex flex-wrap items-center gap-1.5">
+          <Show when={!hasValue(props.property)}>
+            <PropertyNS.Pill class="w-fit overflow-hidden">
+              <EmptyPropertyValue
+                property={props.property}
+                getEmptyLabel={props.getEmptyLabel}
+              />
+              <PropertyNS.Caret />
+            </PropertyNS.Pill>
+          </Show>
+          <PropertyNS.Chips
+            property={props.property}
+            renderChip={(chip) => (
+              <Layer depth={2}>
+                <Badge variant="ghost" size="sm" class="max-w-35">
+                  <PropertyValueIcon
+                    optionId={chip.key}
+                    class={
+                      props.property.propertyDefinitionId ===
+                        SYSTEM_PROPERTY_IDS.STATUS ||
+                      props.property.propertyDefinitionId ===
+                        SYSTEM_PROPERTY_IDS.PRIORITY
+                        ? 'size-4 shrink-0'
+                        : 'size-3 shrink-0'
+                    }
+                  />
+                  <span class="truncate">{chip.label}</span>
+                </Badge>
+              </Layer>
+            )}
+          />
+          <div class="flex shrink-0 items-center gap-0.5">
+            {props.actionsBeforeAdd}
+            <Show when={!isReadOnly() && hasValue(props.property)}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                class="text-ink-extra-muted"
                 aria-label={`Add ${props.property.displayName}`}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  propertyCtx.openEditor(event.currentTarget);
+                }}
               >
-                <Plus class="size-3" />
-              </PropertyNS.Pill>
+                <Plus class="size-4" />
+              </Button>
             </Show>
+            {props.actionsAfterAdd}
           </div>
-        </Show>
+        </div>
       </PropertyNS.Tooltip>
     </Show>
   );
 }
 
-function NonUserEntityValue(props: { property: Property }) {
-  const ctx = usePropertiesContext();
-  const propertyCtx = useProperty();
-  const entities = () => getEntityValues(props.property);
-  const isReadOnly = () => !ctx.canEdit || props.property.isMetadata;
-
-  const handleRemoveEntity = async (entityId: string) => {
-    const remaining = entities().filter(
-      (entity) => entity.entity_id !== entityId
-    );
-    await ctx.saveHandler.saveProperty(props.property, {
-      valueType: 'ENTITY',
-      refs: remaining.length > 0 ? remaining : null,
-    });
-    ctx.onRefresh();
-  };
-
-  return (
-    <div class="flex flex-wrap gap-1 justify-start items-start w-full min-w-0">
-      <For each={entities()}>
-        {(entityRef) => (
-          <NonUserEntityChip
-            property={props.property}
-            entityId={entityRef.entity_id}
-            entityType={entityRef.entity_type}
-            specificMessageId={entityRef.specific_message_id}
-            canEdit={!isReadOnly()}
-            onRemove={() => handleRemoveEntity(entityRef.entity_id)}
-            onEdit={(anchor) => {
-              if (isReadOnly()) return;
-              propertyCtx.openEditor(anchor);
-            }}
-          />
-        )}
-      </For>
-      <Show
-        when={!isReadOnly()}
-        fallback={
-          <Show when={entities().length === 0}>
-            <Badge variant="ghost" size="sm">
-              <SidePanel.EmptyPill />
-            </Badge>
-          </Show>
-        }
-      >
-        <Show when={entities().length === 0 || props.property.isMultiSelect}>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={`Add ${props.property.displayName}`}
-            onClick={(event) => {
-              event.stopPropagation();
-              propertyCtx.openEditor(event.currentTarget);
-            }}
-          >
-            <Plus class="size-3" />
-          </Button>
-        </Show>
-      </Show>
-    </div>
-  );
-}
-
-function EntityCollectionProperty(props: {
-  canRemoveFromEntity: boolean;
-  entityId: string;
-  onRemovePendingProperty: (property: Property) => void;
-  onPropertyPinned?: (propertyId: string) => void;
+function InputValue(props: {
   property: Property;
+  getEmptyLabel?: (property: Property) => JSX.Element | undefined;
 }) {
-  const ctx = usePropertiesContext();
-
-  return (
-    <PropertyNS.Root
-      property={props.property}
-      canEdit={ctx.canEdit}
-      onSave={ctx.saveHandler.saveProperty}
-      onRefresh={ctx.onRefresh}
-    >
-      <EntityCollectionPropertyBody
-        canRemoveFromEntity={props.canRemoveFromEntity}
-        property={props.property}
-        onRemovePendingProperty={props.onRemovePendingProperty}
-        onPropertyPinned={props.onPropertyPinned}
-      />
-      <PropertyNS.PopoverEditor
-        entitySelfFilter={{
-          entityType: ctx.entityType,
-          blockId: props.entityId,
-        }}
-      />
-    </PropertyNS.Root>
-  );
-}
-
-function EntityCollectionPropertyBody(props: {
-  canRemoveFromEntity: boolean;
-  onRemovePendingProperty: (property: Property) => void;
-  onPropertyPinned?: (propertyId: string) => void;
-  property: Property;
-}) {
-  const ctx = usePropertiesContext();
-  const propertyCtx = useProperty();
-  const entities = () => getEntityValues(props.property);
-  const isReadOnly = () => !ctx.canEdit || props.property.isMetadata;
-
-  const handleRemoveEntity = async (entityId: string) => {
-    const remaining = entities().filter(
-      (entity) => entity.entity_id !== entityId
-    );
-    await ctx.saveHandler.saveProperty(props.property, {
-      valueType: 'ENTITY',
-      refs: remaining.length > 0 ? remaining : null,
-    });
-    ctx.onRefresh();
-  };
-
-  return (
-    <div class="group/property-row min-w-0 py-2">
-      <div class="flex items-center justify-between gap-2">
-        <span
-          class="min-w-0 truncate text-ink-muted"
-          title={props.property.displayName}
-        >
-          {props.property.displayName}
-        </span>
-        <div class="ml-auto flex shrink-0 items-center gap-1">
-          <Show when={!isReadOnly()}>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              class="size-5"
-              aria-label={`Add ${props.property.displayName}`}
-              onClick={(event) => {
-                event.stopPropagation();
-                propertyCtx.openEditor(event.currentTarget);
-              }}
-            >
-              <Plus class="size-3" />
-            </Button>
-          </Show>
-          <PropertyRowActions
-            canRemoveFromEntity={props.canRemoveFromEntity}
-            property={props.property}
-            onRemovePendingProperty={props.onRemovePendingProperty}
-            onPropertyPinned={props.onPropertyPinned}
-          />
-        </div>
-      </div>
-      <div class="mt-2 flex flex-wrap gap-1.5">
-        <For
-          each={entities()}
-          fallback={<span class="text-ink-extra-muted">Empty</span>}
-        >
-          {(entityRef) => (
-            <NonUserEntityChip
-              property={props.property}
-              entityId={entityRef.entity_id}
-              entityType={entityRef.entity_type}
-              specificMessageId={entityRef.specific_message_id}
-              canEdit={!isReadOnly()}
-              onRemove={() => handleRemoveEntity(entityRef.entity_id)}
-              onEdit={(anchor) => {
-                if (isReadOnly()) return;
-                propertyCtx.openEditor(anchor);
-              }}
-            />
-          )}
-        </For>
-      </div>
-    </div>
-  );
-}
-
-function NonUserEntityChip(props: {
-  property: Property;
-  entityId: string;
-  entityType: EntityType;
-  specificMessageId?: string | null;
-  canEdit?: boolean;
-  onRemove?: () => void;
-  onEdit?: (anchor?: HTMLElement) => void;
-}) {
-  let containerRef: HTMLDivElement | undefined;
-  const { name, icon } = usePropertyEntityDisplay(
-    () => props.entityId,
-    () => props.entityType,
-    {
-      specificMessageId: () => props.specificMessageId,
-    }
-  );
-  const previewBlockType = () =>
-    getDocumentPreviewFallbackBlockType(props.entityType);
-  const isDocumentPreviewEntity = () =>
-    props.entityType === 'DOCUMENT' || props.entityType === 'TASK';
-
-  const openEditor = (event: MouseEvent) => {
-    if (!props.canEdit || !props.onEdit) return;
-    event.stopPropagation();
-    props.onEdit(containerRef);
-  };
-
-  return (
-    <Layer depth={2}>
-      <div
-        ref={containerRef}
-        class="inline-flex min-w-0 max-w-full border h-7 items-stretch border-edge-muted rounded-md bg-surface text-ink overflow-clip"
-      >
-        <Show
-          when={isDocumentPreviewEntity()}
-          fallback={
-            <button
-              type="button"
-              class="flex min-w-0 max-w-full items-center gap-1.5 px-2 text-left"
-              onClick={openEditor}
-              disabled={!props.canEdit}
-            >
-              <span class="shrink-0 flex items-center">{icon()}</span>
-              <span class="min-w-0 truncate">{name()}</span>
-            </button>
-          }
-        >
-          <DocumentEntityChipButton
-            entityId={props.entityId}
-            fallbackBlockType={previewBlockType()}
-            icon={icon()}
-            name={name()}
-          />
-        </Show>
-        <Show when={props.canEdit && props.onRemove}>
-          <div class="border-l border-edge-muted" />
-          <Button
-            variant="ghost"
-            type="button"
-            size="icon-sm"
-            class="flex w-6 p-1 h-full shrink-0 rounded-none text-ink-muted not-disabled:hover:text-failure-ink"
-            onClick={(event) => {
-              event.stopPropagation();
-              props.onRemove?.();
-            }}
-            aria-label={`Remove ${name()}`}
-          >
-            <DeleteIcon class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
-          </Button>
-        </Show>
-      </div>
-    </Layer>
-  );
-}
-
-function DocumentEntityChipButton(props: {
-  entityId: string;
-  fallbackBlockType: BlockName | BlockAlias | undefined;
-  icon: JSX.Element;
-  name: string;
-}) {
-  const [item] = useItemPreview(() => ({
-    id: props.entityId,
-    type: 'document',
-  }));
-  const blockType = () => {
-    const preview = item();
-    if (isAccessiblePreviewItem(preview)) {
-      return itemToBlockName(preview);
-    }
-    return props.fallbackBlockType;
-  };
-  const navHandlers = useSplitNavigationHandler<HTMLButtonElement>((event) => {
-    const targetBlockType = blockType();
-    if (!targetBlockType) return;
-    event.stopPropagation();
-    openDocument(targetBlockType, props.entityId, {}, event.shiftKey);
-  });
-
-  return (
-    <button
-      type="button"
-      class="flex min-w-0 max-w-full items-center gap-1.5 px-2 text-left"
-      {...navHandlers}
-    >
-      <span class="shrink-0 flex items-center">{props.icon}</span>
-      <HoverCard
-        trigger={<span class="truncate">{props.name}</span>}
-        content={
-          <PopupPreview
-            mouseEnter={() => {}}
-            mouseLeave={() => {}}
-            documentInfo={{
-              id: props.entityId,
-              name: props.name,
-              type: blockType() ?? 'unknown',
-              params: {},
-              isOpenable: true,
-            }}
-          />
-        }
-        triggerClass="min-w-0 truncate"
-      />
-    </button>
-  );
-}
-
-function getDocumentPreviewFallbackBlockType(
-  entityType: EntityType
-): BlockName | BlockAlias | undefined {
-  if (entityType === 'TASK') return 'task';
-  if (entityType === 'DOCUMENT') return undefined;
-  return undefined;
-}
-
-function InputValue() {
   return (
     <div class="min-w-0 max-w-full overflow-hidden">
-      <PropertyNS.Display />
+      <PropertyNS.InlineEditor
+        emptyValue={
+          <EmptyPropertyValue
+            property={props.property}
+            getEmptyLabel={props.getEmptyLabel}
+          />
+        }
+      />
     </div>
   );
 }

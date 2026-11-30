@@ -122,7 +122,9 @@ fn soup_row(row: &Row) -> SoupItem<SoupPropertiesField> {
                         Cell::Text(text) => PropertyValue::Str(text.clone()),
                         Cell::Number(number) => PropertyValue::Num(*number),
                         Cell::Bool(checked) => PropertyValue::Bool(*checked),
-                        Cell::Date(date) => PropertyValue::Date(*date),
+                        Cell::Date(date) => {
+                            PropertyValue::Date(models_properties::shared::DateValue::new(*date))
+                        }
                         Cell::DateRange(range) => PropertyValue::DateRange(
                             models_properties::shared::DateRange::new(range.start, range.end)
                                 .unwrap(),
@@ -207,6 +209,9 @@ impl SoupService for ReplaySoup {
         Ok(bins
             .into_iter()
             .map(|bin| ItemGroupingInfo {
+                sort_key: None,
+                display_order: None,
+                document_server_facts: None,
                 key: match bin.key {
                     None => String::new(),
                     Some(Cell::Options(ids)) => ids[0].to_string(),
@@ -271,6 +276,15 @@ impl SoupService for ReplaySoup {
     {
         unimplemented!("rows never read frecency")
     }
+    async fn group_labels<'a>(
+        &'a self,
+        _user_id: MacroUserIdStr<'a>,
+        _group_by: &'a soup::domain::models::grouping::GroupByField,
+        _keys: &'a [String],
+    ) -> Result<soup::domain::models::grouping::GroupLabels, SoupErr> {
+        Ok(Default::default())
+    }
+
     async fn caller_tag_sets<'a>(
         &self,
         _: MacroUserIdStr<'a>,
@@ -290,6 +304,14 @@ impl ContactsService for NoContacts {
         unimplemented!("no transcript reads people")
     }
     async fn add_contact_nodes(&self, _: ContactsNodes) -> Result<(), rootcause::Report> {
+        unimplemented!("no transcript adds contacts")
+    }
+
+    async fn invite_contact(
+        &self,
+        _: MacroUserIdStr<'static>,
+        _: MacroUserIdStr<'static>,
+    ) -> Result<(), rootcause::Report> {
         unimplemented!("no transcript adds contacts")
     }
 }

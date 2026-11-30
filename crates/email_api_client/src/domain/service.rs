@@ -16,6 +16,7 @@ mod labels;
 pub mod mailbox;
 mod messages;
 pub use messages::SEPARATE_LABEL_WRITES_BELOW;
+mod raw_message;
 mod send;
 mod subscription;
 mod sync;
@@ -93,7 +94,7 @@ where
     /// token if the provider rejects it, and logs a failure in the calling
     /// operation's span.
     ///
-    /// Callers declare `retry_count = 0` on their span; a retry sets it to 1.
+    /// Callers declare `retry_count = tracing::field::Empty` on their span; a retry sets it to 1.
     /// Like every provider call, they also declare the empty fields that
     /// [`Self::admit`] records.
     async fn read_with_token<O, F, Fut>(
@@ -207,7 +208,7 @@ where
 fn log_operation_error(error: &EmailApiError) {
     match error {
         EmailApiError::RateLimited {
-            origin: RateLimitOrigin::Local,
+            origin: RateLimitOrigin::Local | RateLimitOrigin::Gate(_),
             ..
         } => tracing::debug!(error = %error),
         EmailApiError::RateLimited { origin, .. } => {

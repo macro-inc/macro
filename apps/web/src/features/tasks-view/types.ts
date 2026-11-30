@@ -1,12 +1,17 @@
 import type { FacetSelection, SortSelection } from '@app/features/soup';
 import type { TaskComposerContext } from '../task-composer/core/context';
+import type {
+  TaskDueDateFilter,
+  TaskStartDateFilter,
+} from './core/task-due-date';
 
 export type TaskCreateOptions = {
   dueDate?: Date;
   composerContext?: TaskComposerContext;
 };
 
-export type TaskTab = 'my-tasks' | 'created-by-me' | 'team-tasks' | 'projects';
+export type ProjectTab = 'projects' | 'my-projects' | 'created-projects';
+export type TaskTab = 'my-tasks' | 'created-by-me' | 'team-tasks' | ProjectTab;
 export type TasksTab = TaskTab;
 
 export type TaskGroupBy =
@@ -15,9 +20,21 @@ export type TaskGroupBy =
   | 'priority'
   | 'assignee'
   | 'project'
-  | 'date';
+  | 'date'
+  | 'due_date'
+  | 'start_date';
 
-export type TaskSortId = 'updated_at' | 'created_at' | 'viewed_at';
+export type TaskSortId =
+  | 'updated_at'
+  | 'created_at'
+  | 'viewed_at'
+  | 'title'
+  | 'status'
+  | 'priority'
+  | 'due_date_earliest'
+  | 'due_date_latest'
+  | 'start_date_earliest'
+  | 'start_date_latest';
 
 /** Scopes a task list to tasks whose entity-reference property points at an entity. */
 export type TaskReferenceScope = {
@@ -46,6 +63,8 @@ export type TasksViewState = {
   groupBy: TaskGroupBy;
   sort: SortSelection<TaskSortId>[];
   facets: FacetSelection;
+  dueDate?: TaskDueDateFilter;
+  startDate?: TaskStartDateFilter;
   collapsedGroupIds: string[];
   collapsedSidebarSectionIds: string[];
   /** Transient marker: never persist saved-view filter drafts in entry history. */

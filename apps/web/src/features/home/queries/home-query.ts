@@ -7,7 +7,6 @@ import {
   type FacetSelection,
   mergeAst,
   NIL_UUID,
-  type TargetExpr,
 } from '@app/features/soup/filters';
 import type { SoupAstBody, SoupAstItemsQueryArgs } from '@queries/soup/items';
 import { startOfDay, subWeeks } from 'date-fns';
@@ -16,23 +15,9 @@ import { HOME_FACETS, type HomeFacetContext } from '../home-facets';
 import type { HomeTab } from '../types';
 
 export type HomeQueryCapabilities = {
-  calendar: boolean;
   foreignEntities: boolean;
   notifiedSort: boolean;
-  snippets: boolean;
 };
-
-function documentClause(
-  expressions: TargetExpr[],
-  capabilities: HomeQueryCapabilities
-): TargetExpr {
-  if (capabilities.snippets) return clause.and(...expressions);
-
-  return clause.and(
-    ...expressions,
-    clause.not(clause.eq('subType', 'snippet'))
-  );
-}
 
 function signalClause(
   capabilities: HomeQueryCapabilities,
@@ -42,12 +27,9 @@ function signalClause(
   const recent = subWeeks(startOfDay(now), 2).toISOString();
 
   const filters: FacetClause = {
-    df: documentClause(
-      [
-        clause.eq('documentDone', false),
-        clause.eq('documentUpdatedAt', { gte: recent }),
-      ],
-      capabilities
+    df: clause.and(
+      clause.eq('documentDone', false),
+      clause.eq('documentUpdatedAt', { gte: recent })
     ),
     ef: clause.and(
       clause.eq('emailDone', false),
@@ -75,6 +57,10 @@ function signalClause(
       clause.eq('folderDone', false),
       clause.eq('folderUpdatedAt', { gte: recent })
     ),
+    // Projects with a not-done notification (an access request, a
+    // discussion). Off by default server-side, so this literal is also what
+    // opts them into the feed.
+    if: clause.eq('initiativeDone', false),
   };
 
   if (capabilities.foreignEntities) {
@@ -85,9 +71,7 @@ function signalClause(
     );
   }
 
-  if (capabilities.calendar) {
-    filters.calf = clause.eq('calendarEventDone', false);
-  }
+  filters.calf = clause.eq('calendarEventDone', false);
 
   return confine(filters);
 }
@@ -161,6 +145,18 @@ export function buildHomeQuery(
     context.facetContext
   );
   const body: SoupAstBody = mergeAst(base, refinements);
+
+  // Type facets exclude entity targets by nil-filling their ids; projects are
+  // opt-in instead, so a type selection without them drops their clause, and
+  // so does Noise, which lists emails only: a facet's own project clause
+  // would otherwise be the opt-in.
+  const types = context.facets.type ?? [];
+  if (
+    context.tab === 'noise' ||
+    (types.length > 0 && !types.includes('initiatives'))
+  ) {
+    delete body.if;
+  }
 
   if (context.tab === 'signal' || context.tab === 'noise') {
     body.emailView = 'inbox';

@@ -1,5 +1,8 @@
 /**
- * A bare tool row with an icon, a compact result, and lazy result disclosure.
+ * A bare tool row, a compact result, and lazy result disclosure, shaped like
+ * the session's other activity rows: the label, its detail beside it in a
+ * dimmer tone, and a caret after them on hover. No icon and no indent, so a
+ * run of calls reads as a quiet list in line with the prose around it.
  *
  * Ported from opencode's
  * `packages/session-ui/src/v2/components/basic-tool-v2.tsx`
@@ -7,25 +10,25 @@
  * and the `Tool` card idiom.
  */
 
-import CaretRight from '@icon/system/regular/caret-right.svg';
-import Wrench from '@icon/system/regular/wrench.svg';
 import { Collapsible } from '@kobalte/core/collapsible';
 import { Tooltip } from '@ui/components/Tooltip';
 import { createSignal, For, type JSX, Show } from 'solid-js';
+import { DisclosureCaret } from './DisclosureCaret';
 import { TextShimmer } from './TextShimmer';
 import { isToolActive, type ToolStatus } from './types';
 
 export interface ToolCardProps {
-  icon?: JSX.Element;
   title: JSX.Element | string;
   /** Mono, truncated detail next to the title (a path, a command, ...). */
   subtitle?: string;
+  /** A short title that never truncates; the subtitle gives way instead. */
+  fixedTitle?: boolean;
   /** Compact `key=value` details after the subtitle. */
   args?: Record<string, string>;
-  /** Right-aligned slot before the chevron (status text, counts, ...). */
+  /** Status text or counts after the detail. A failure is never named here. */
   trailing?: JSX.Element;
   status: ToolStatus;
-  /** Fade the whole card, the chat block's failed-tool treatment. */
+  /** Fade the whole card, for an outcome the row can't vouch for. */
   muted?: boolean;
   /** Controlled open state; omit to let the card manage its own. */
   open?: boolean;
@@ -50,66 +53,54 @@ export function ToolCard(props: ToolCardProps) {
   // Reading children to inspect them mounts expensive bodies even while closed.
   // Conditional callers supply presence separately; Kobalte mounts the body.
   const hasChildren = () => props.hasContent ?? 'children' in props;
-  const summary = () =>
-    props.trailing ??
-    (props.status === 'failed'
-      ? 'Failed'
-      : props.status === 'completed'
-        ? 'Succeeded'
-        : undefined);
 
   const row = (expandable: boolean) => (
     <>
-      <span
-        aria-hidden="true"
-        class="flex size-4 shrink-0 items-center justify-center text-ink-extra-muted [&>svg]:size-4"
-      >
-        {props.icon ?? <Wrench />}
+      {/* The detail gives way first: it shrinks a hundredfold faster, so a
+          label truncates only once its detail is gone. */}
+      <span class={props.fixedTitle ? 'shrink-0' : 'min-w-0 truncate'}>
+        {/* A fixed title never truncates, so a tooltip would only repeat it
+            (and cover the transcript under a row that just settled). */}
+        {typeof props.title === 'string' && props.fixedTitle ? (
+          <TextShimmer text={props.title} active={active()} />
+        ) : typeof props.title === 'string' ? (
+          <Tooltip
+            label={props.title}
+            as="span"
+            class="min-w-0 max-w-full truncate"
+          >
+            <TextShimmer text={props.title} active={active()} truncate />
+          </Tooltip>
+        ) : (
+          props.title
+        )}
       </span>
-      <span class="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
-        <span class="min-w-0 truncate text-ink-muted">
-          {typeof props.title === 'string' ? (
-            <Tooltip
-              label={props.title}
-              as="span"
-              class="min-w-0 max-w-full truncate"
-            >
-              <TextShimmer text={props.title} active={active()} />
-            </Tooltip>
-          ) : (
-            props.title
-          )}
+      <Show when={props.subtitle}>
+        {(subtitle) => (
+          <Tooltip
+            label={subtitle()}
+            as="span"
+            class="min-w-0 shrink-[100] truncate text-ink-disabled"
+          >
+            {/* The trigger is a flex box, which can't draw an ellipsis itself. */}
+            <span class="truncate">{subtitle()}</span>
+          </Tooltip>
+        )}
+      </Show>
+      <For each={Object.entries(props.args ?? {})}>
+        {([key, value]) => (
+          <span class="min-w-0 shrink-[100] truncate text-ink-disabled">
+            {key}={value}
+          </span>
+        )}
+      </For>
+      <Show when={props.trailing}>
+        <span class="shrink-0 whitespace-nowrap tabular-nums text-ink-disabled">
+          {props.trailing}
         </span>
-        <Show when={props.subtitle}>
-          {(subtitle) => (
-            <>
-              <span aria-hidden="true" class="shrink-0 text-ink-placeholder">
-                ·
-              </span>
-              <Tooltip label={subtitle()} as="span" class="min-w-0 truncate">
-                <span class="truncate font-mono">{subtitle()}</span>
-              </Tooltip>
-            </>
-          )}
-        </Show>
-        <For each={Object.entries(props.args ?? {})}>
-          {([key, value]) => (
-            <span class="min-w-0 truncate font-mono text-ink-extra-muted">
-              {key}={value}
-            </span>
-          )}
-        </For>
-      </span>
-      <Show when={summary() || expandable}>
-        <span class="ml-auto flex shrink-0 items-center gap-2 whitespace-nowrap text-xs tabular-nums text-ink-extra-muted">
-          {summary()}
-          <Show when={expandable}>
-            <CaretRight
-              aria-hidden="true"
-              class="size-3.5 shrink-0 text-ink-extra-muted group-data-expanded:rotate-90"
-            />
-          </Show>
-        </span>
+      </Show>
+      <Show when={expandable}>
+        <DisclosureCaret open={open()} />
       </Show>
     </>
   );
@@ -124,20 +115,18 @@ export function ToolCard(props: ToolCardProps) {
       <Show
         when={hasChildren()}
         fallback={
-          <div class="flex min-h-8 w-full min-w-0 items-center gap-2 py-1 text-left text-sm leading-6">
+          <div class="flex min-h-8 w-full min-w-0 items-center gap-1.5 py-1 text-left text-sm leading-6">
             {row(false)}
           </div>
         }
       >
         <Collapsible open={open()} onOpenChange={setOpen}>
-          <Collapsible.Trigger class="group flex min-h-8 w-full min-w-0 items-center gap-2 py-1 text-left text-sm leading-6 outline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">
+          <Collapsible.Trigger class="group flex min-h-8 w-full min-w-0 items-center gap-1.5 py-1 text-left text-sm leading-6 outline-offset-2 not-touch:hover:text-ink-muted focus-visible:outline-2 focus-visible:outline-accent">
             {row(true)}
           </Collapsible.Trigger>
           <Collapsible.Content class="data-closed:hidden">
             <Show when={open()}>
-              <div class="min-w-0 pb-2 pl-6 text-xs leading-5">
-                {props.children}
-              </div>
+              <div class="min-w-0 pb-2 text-xs leading-5">{props.children}</div>
             </Show>
           </Collapsible.Content>
         </Collapsible>

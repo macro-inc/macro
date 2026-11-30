@@ -1,6 +1,6 @@
 import { ROUTER_BASE } from '@app/constants/routerBase';
 import { AgentsViewSkeleton } from '@app/features/agents-view/agents-view-skeleton';
-import { MobileWebSignup } from '@app/features/auth/auth';
+import { AgentSignup } from '@app/features/auth/auth';
 import { CalendarViewSkeleton } from '@app/features/calendar-view/calendar-view-skeleton';
 import { ChannelInviteAcceptance } from '@app/features/channel-invitations/ChannelInviteAcceptance';
 import { ChannelsViewSkeleton } from '@app/features/channels-view/channels-view-skeleton';
@@ -30,18 +30,24 @@ import {
   splitContentFromLocation,
   upgradeLegacyPath,
 } from '@components/app/split-layout/split-router/legacy-route';
+import { isMobile } from '@core/mobile/isMobile';
 import { isNativeMobilePlatform } from '@core/mobile/isNativeMobilePlatform';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
+import { lazy } from '@core/util/lazy';
 import { lazyNamed } from '@core/util/lazyNamed';
 import { isTauri } from '@core/util/platform';
 import { transformShortIdInUrlPathname } from '@core/util/url';
-import { lazy } from 'solid-js';
+import type { JSX } from 'solid-js';
 import { paneRoute } from './app-route';
 import { BasePathComponent } from './BasePath';
 import {
   ActivityRouteView,
+  AgentScreenRouteView,
   AgentsRouteView,
+  BookingLinksRouteView,
   CalendarRouteView,
+  CalendarSearchRouteView,
+  CalendarSettingsRouteView,
   CallDetailRouteView,
   CallsCallDetail,
   CallsRouteView,
@@ -51,32 +57,41 @@ import {
   DriveCallRouteView,
   DriveDetailView,
   DriveRouteView,
+  EmailComposeRouteView,
   EmailDetailRouteView,
+  ExternalChatRouteView,
+  ExternalRouteView,
   FoldersRouteView,
   FormRespondRoutePage,
+  ForYouRouteView,
   HomeEntityDetailRouteView,
   MailRouteView,
   MeetingRouter,
   NotFound,
+  NotificationsCalendarRouteView,
+  NotificationsRouteView,
   PartnersRouteView,
+  PasswordsRouteView,
   PrDetailRouteView,
   ProjectDetailRouteView,
   ProjectTaskRouteView,
   RecentRouteView,
   ReviewsPrDetailRouteView,
   ReviewsRouteView,
-  RoutineCreateRouteView,
   SearchRouteView,
   SettingsRouteView,
   TasksDetailRouteView,
   TasksRouteView,
+  TasksTimeTaskRouteView,
 } from './lazy-route-views';
 import {
   BookingReceiptRoutePage,
   EmailCallback,
   EmailLinkCallback,
+  GithubConnectRoutePage,
   LoginPage,
   LoginPopupSuccess,
+  MobileEmailSignupRedirect,
   OnboardingPage,
   PublicBookingRoutePage,
   SignupPage,
@@ -84,8 +99,14 @@ import {
   WelcomePage,
 } from './pages';
 import {
+  accountManagerRoute,
   activityRoute,
   agentChatsRoute,
+  agentScreenRoute,
+  agentSetupDoneRoute,
+  agentSetupRoute,
+  agentSignupRoute,
+  agentsArchiveRoute,
   agentsRoute,
   agentsViewRoute,
   appRoute,
@@ -93,6 +114,8 @@ import {
   baseRoute,
   bookingLinksRoute,
   bookingReceiptRoute,
+  calendarSearchRoute,
+  calendarSettingsRoute,
   calendarSplitRoute,
   callDetailRoute,
   callsCallRoute,
@@ -102,9 +125,19 @@ import {
   channelsSplitRoute,
   codersRoute,
   companiesRoute,
+  crmItemRoute,
+  crmPipelineItemRoute,
+  crmPipelineRecordFileItemRoute,
+  crmPipelineRecordItemRoute,
   crmPipelineRecordRoute,
+  crmPipelineRetiredDatabaseRoute,
+  crmPipelineRetiredRecordDatabasesRoute,
   crmPipelineRoute,
+  crmRecordFileItemRoute,
+  crmRecordItemRoute,
   crmRecordRoute,
+  crmRetiredDatabaseRoute,
+  crmRetiredRecordDatabasesRoute,
   debugRoutes,
   driveCallRoute,
   driveFolderDocumentRoute,
@@ -113,6 +146,7 @@ import {
   driveSplitRoute,
   driveTabDocumentRoute,
   driveTabRoute,
+  emailComposeRoute,
   emailSignupCallbackRoute,
   emailSplitRoute,
   emailThreadRoute,
@@ -120,6 +154,8 @@ import {
   externalRoute,
   foldersRoute,
   formRespondRoute,
+  forYouRoute,
+  githubConnectRoute,
   homeCalendarRoute,
   homeChannelRoute,
   homeDocumentRoute,
@@ -127,6 +163,7 @@ import {
   homeSplitRoute,
   inboxLinkCallbackRoute,
   internalInviteLinksRoute,
+  internalSystemStatusRoute,
   inviteRoute,
   legacyContentRoute,
   loginPopupSuccessRoute,
@@ -134,8 +171,11 @@ import {
   meetRoute,
   mobileEmailSignupRoute,
   notFoundRoute,
+  notificationsCalendarRoute,
+  notificationsRoute,
   onboardingRoute,
   partnersRoute,
+  passwordsRoute,
   prDetailRoute,
   projectDetailRoute,
   projectTaskRoute,
@@ -154,6 +194,8 @@ import {
   taskSlugRoute,
   tasksProjectsRoute,
   tasksSplitRoute,
+  tasksTimeRoute,
+  tasksTimeTaskRoute,
   teamInviteRoute,
   welcomeRoute,
 } from './routes';
@@ -165,22 +207,25 @@ import {
   withMeetingShell,
 } from './shells';
 
-const ExternalChatRouteView = lazyNamed(
-  () => import('@app/features/external-view/route-views'),
-  'ExternalChatRouteView'
+const AccountManagerPage = lazyNamed(
+  () => import('@app/features/account-manager/account-manager-page'),
+  'AccountManagerPage'
 );
-
+const AgentSetupPage = lazyNamed(
+  () => import('@app/features/agent-setup/agent-setup-page'),
+  'AgentSetupPage'
+);
+const AgentSetupDonePage = lazyNamed(
+  () => import('@app/features/agent-setup/agent-setup-page'),
+  'AgentSetupDonePage'
+);
 const { Router, Route } = SplitRouter;
 
 // Views under appRoute load lazily (lazy-route-views.ts); auth and booking
 // pages render outside it and load with the app.
-const BookingLinksRouteView = lazyNamed(
-  () => import('@app/features/scheduling/route-views'),
-  'BookingLinksRouteView'
-);
-const ExternalRouteView = lazyNamed(
-  () => import('@app/features/external-view/route-views'),
-  'ExternalRouteView'
+const SystemStatusDashboard = lazyNamed(
+  () => import('@app/features/system-status/views/SystemStatusDashboard'),
+  'SystemStatusDashboard'
 );
 
 /** Debug views stay behind the registry's lazy import. */
@@ -193,34 +238,17 @@ function debugView(componentId: string) {
   });
 }
 
-export function AppRouterView() {
+/**
+ * The app's routes, as `<SplitRouter.Route>` elements; read once by the
+ * router, and by tests that need the real route table.
+ */
+export function appRouteElements(): JSX.Element {
   const debugRouteElements = debugRoutes.map(({ componentId, route }) => (
     <Route definition={route} component={debugView(componentId)} />
   ));
 
   return (
-    <Router
-      history={(routes) =>
-        useSolidRouterHistory({
-          base: ROUTER_BASE,
-          mode: isTauri() ? 'hash' : 'path',
-          transformPath: (path) =>
-            upgradeLegacyPath(routes, transformShortIdInUrlPathname(path)),
-        })
-      }
-      paneStore={createMemoryPaneStore()}
-      policy={createAppPanePolicy({
-        manager: globalSplitManager,
-        toContent: splitContentFromLocation,
-        defaultLocation: () => ({
-          route: paneRoute({ id: 'view-home', params: {} }),
-        }),
-        stacked: isNativeMobilePlatform,
-      })}
-      middleware={createAppSplitRouterMiddleware({ isTouchDevice })}
-      globalSearch={['referral_code']}
-      defaultRoute={() => ({ matches: [{ id: baseRoute.id, params: {} }] })}
-    >
+    <>
       <Route definition={baseRoute} component={BasePathComponent} />
       <Route definition={publicRoute} component={FocusedShell}>
         <Route
@@ -243,6 +271,16 @@ export function AppRouterView() {
       <Route definition={authRoute} component={AuthShell}>
         <Route definition={taskSlugRoute} component={TaskSlugPage} />
         <Route definition={signupRoute} component={SignupPage} />
+        <Route definition={agentSignupRoute} component={AgentSignup} />
+        <Route
+          definition={accountManagerRoute}
+          component={AccountManagerPage}
+        />
+        <Route definition={agentSetupRoute} component={AgentSetupPage} />
+        <Route
+          definition={agentSetupDoneRoute}
+          component={AgentSetupDonePage}
+        />
         <Route
           definition={emailSignupCallbackRoute}
           component={EmailCallback}
@@ -255,17 +293,25 @@ export function AppRouterView() {
           definition={loginPopupSuccessRoute}
           component={LoginPopupSuccess}
         />
+        <Route
+          definition={githubConnectRoute}
+          component={GithubConnectRoutePage}
+        />
         <Route definition={loginRoute} component={LoginPage} />
         <Route definition={welcomeRoute} component={WelcomePage} />
         <Route
           definition={mobileEmailSignupRoute}
-          component={MobileWebSignup}
+          component={MobileEmailSignupRedirect}
         />
         <Route definition={onboardingRoute} component={OnboardingPage} />
         <Route definition={inviteRoute} component={InviteWelcome} />
         <Route
           definition={internalInviteLinksRoute}
           component={InviteLinksPortal}
+        />
+        <Route
+          definition={internalSystemStatusRoute}
+          component={SystemStatusDashboard}
         />
         <Route definition={teamInviteRoute} component={TeamInviteAcceptance} />
         <Route
@@ -301,7 +347,8 @@ export function AppRouterView() {
         <Route definition={settingsRoute} component={SettingsRouteView} />
         <Route
           definition={routineCreateRoute}
-          component={RoutineCreateRouteView}
+          component={AgentsRouteView}
+          loading={AgentsViewSkeleton}
         />
         <Route
           definition={routineDetailRoute}
@@ -310,6 +357,11 @@ export function AppRouterView() {
         />
         <Route
           definition={routinesRoute}
+          component={AgentsRouteView}
+          loading={AgentsViewSkeleton}
+        />
+        <Route
+          definition={agentsArchiveRoute}
           component={AgentsRouteView}
           loading={AgentsViewSkeleton}
         />
@@ -348,8 +400,19 @@ export function AppRouterView() {
           />
         </Route>
         <Route definition={recentRoute} component={RecentRouteView} />
+        <Route definition={forYouRoute} component={ForYouRouteView} />
         <Route definition={activityRoute} component={ActivityRouteView} />
         <Route definition={partnersRoute} component={PartnersRouteView} />
+        <Route definition={passwordsRoute} component={PasswordsRouteView} />
+        <Route
+          definition={notificationsRoute}
+          component={NotificationsRouteView}
+        >
+          <Route
+            definition={notificationsCalendarRoute}
+            component={NotificationsCalendarRouteView}
+          />
+        </Route>
         <Route
           definition={agentsViewRoute}
           component={AgentsRouteView}
@@ -360,6 +423,10 @@ export function AppRouterView() {
           component={MailRouteView}
           loading={EmailViewSkeleton}
         >
+          <Route
+            definition={emailComposeRoute}
+            component={EmailComposeRouteView}
+          />
           <Route
             definition={emailThreadRoute}
             component={EmailDetailRouteView}
@@ -380,6 +447,12 @@ export function AppRouterView() {
             />
           </Route>
           <Route definition={tasksProjectsRoute} />
+          <Route definition={tasksTimeRoute}>
+            <Route
+              definition={tasksTimeTaskRoute}
+              component={TasksTimeTaskRouteView}
+            />
+          </Route>
           <Route
             definition={taskDetailRoute}
             component={TasksDetailRouteView}
@@ -410,6 +483,14 @@ export function AppRouterView() {
           />
         </Route>
         <Route
+          definition={calendarSearchRoute}
+          component={CalendarSearchRouteView}
+        />
+        <Route
+          definition={calendarSettingsRoute}
+          component={CalendarSettingsRouteView}
+        />
+        <Route
           definition={calendarSplitRoute}
           component={CalendarRouteView}
           loading={CalendarViewSkeleton}
@@ -429,11 +510,22 @@ export function AppRouterView() {
           <Route definition={callsCallRoute} component={CallsCallDetail} />
         </Route>
         <Route definition={callDetailRoute} component={CallDetailRouteView} />
+        <Route definition={agentScreenRoute} component={AgentScreenRouteView} />
         <Route definition={companiesRoute} component={CompaniesRouteView}>
           <Route definition={crmPipelineRoute}>
+            <Route definition={crmPipelineItemRoute} />
             <Route definition={crmPipelineRecordRoute} />
+            <Route definition={crmPipelineRecordItemRoute} />
+            <Route definition={crmPipelineRecordFileItemRoute} />
+            <Route definition={crmPipelineRetiredDatabaseRoute} />
+            <Route definition={crmPipelineRetiredRecordDatabasesRoute} />
           </Route>
+          <Route definition={crmItemRoute} />
           <Route definition={crmRecordRoute} />
+          <Route definition={crmRecordItemRoute} />
+          <Route definition={crmRecordFileItemRoute} />
+          <Route definition={crmRetiredDatabaseRoute} />
+          <Route definition={crmRetiredRecordDatabasesRoute} />
         </Route>
         <Route definition={foldersRoute} component={FoldersRouteView} />
         <Route definition={searchRoute} component={SearchRouteView} />
@@ -443,6 +535,35 @@ export function AppRouterView() {
         <Route definition={legacyContentRoute} />
         <Route definition={notFoundRoute} component={NotFound} />
       </Route>
+    </>
+  );
+}
+
+export function AppRouterView() {
+  return (
+    <Router
+      history={(routes) =>
+        useSolidRouterHistory({
+          base: ROUTER_BASE,
+          mode: isTauri() ? 'hash' : 'path',
+          transformPath: (path) =>
+            upgradeLegacyPath(routes, transformShortIdInUrlPathname(path)),
+        })
+      }
+      paneStore={createMemoryPaneStore()}
+      policy={createAppPanePolicy({
+        manager: globalSplitManager,
+        toContent: splitContentFromLocation,
+        defaultLocation: () => ({
+          route: paneRoute({ id: 'view-home', params: {} }),
+        }),
+        stacked: isNativeMobilePlatform,
+      })}
+      middleware={createAppSplitRouterMiddleware({ isTouchDevice, isMobile })}
+      globalSearch={['referral_code']}
+      defaultRoute={() => ({ matches: [{ id: baseRoute.id, params: {} }] })}
+    >
+      {appRouteElements()}
     </Router>
   );
 }

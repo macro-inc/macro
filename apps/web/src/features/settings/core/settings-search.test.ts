@@ -69,12 +69,36 @@ describe('individual settings search', () => {
       false
     );
   });
-  it('omits disabled signature controls', () => {
+  it('finds the email row style except on phones', () => {
+    const rowStyle = (options?: { emailRowStyle: boolean }) =>
+      searchSettings(SETTINGS_TAB_GROUPS, 'row style', options).some(
+        (result) => result.title === 'Email row style'
+      );
+    expect(rowStyle()).toBe(true);
+    expect(rowStyle({ emailRowStyle: false })).toBe(false);
+  });
+  it('finds the desktop download only where Downloads offers it', () => {
+    const desktopDownload = (options?: { desktopDownload: boolean }) =>
+      searchSettings(SETTINGS_TAB_GROUPS, 'download mac', options).some(
+        (result) => result.title === 'Download the desktop app'
+      );
+    expect(desktopDownload()).toBe(true);
+    expect(desktopDownload({ desktopDownload: false })).toBe(false);
+  });
+  it('lists the Agent pings setting only while agent notifications are on', () => {
+    const agentPings = (agentNotifications?: boolean) =>
+      searchSettings(SETTINGS_TAB_GROUPS, 'agent pings', {
+        agentNotifications,
+      }).filter((result) => result.title.startsWith('Agent pings'));
+
+    expect(agentPings(true)).toMatchObject([{ tab: 'Notifications' }]);
+    expect(agentPings(false)).toEqual([]);
+    // Other notification settings stay searchable.
     expect(
-      searchSettings(SETTINGS_TAB_GROUPS, 'signature', {
-        emailSignatures: false,
-      }).some((result) => result.title === 'Email signatures')
-    ).toBe(false);
+      searchSettings(SETTINGS_TAB_GROUPS, 'routine runs', {
+        agentNotifications: false,
+      })[0]
+    ).toMatchObject({ tab: 'Notifications' });
   });
   it('finds the team members page for inviting people', () => {
     for (const query of ['invite', 'members', 'team members', 'teammates']) {
@@ -88,9 +112,23 @@ describe('individual settings search', () => {
       target: 'pending-invites',
     });
   });
-  it('finds team connections apart from personal integrations', () => {
-    expect(search('slack import')[0].tab).toBe('Team Connections');
-    expect(search('team github')[0].tab).toBe('Team Connections');
+  it('finds team connections on Integrations', () => {
+    expect(search('slack import')[0].tab).toBe('Connected');
+    expect(search('team github')[0].tab).toBe('Connected');
+  });
+  it('finds and targets each integration row by name', () => {
+    expect(search('granola')[0]).toMatchObject({
+      tab: 'Connected',
+      target: 'granola',
+    });
+    expect(search('outlook')[0]).toMatchObject({
+      tab: 'Connected',
+      target: 'outlook',
+    });
+    expect(search('claude code')[0]).toMatchObject({
+      tab: 'Connected',
+      target: 'claude-code-codex-and-chatgpt',
+    });
   });
   it('has no results for empty or unrelated queries', () => {
     expect(search('  ')).toEqual([]);
@@ -103,6 +141,7 @@ describe('individual settings search', () => {
     if (!billing) throw new Error('Billing tab missing');
     const groups = [
       {
+        id: 'personal',
         label: '個人',
         items: [{ ...billing, label: '請求', englishLabel: 'Billing' }],
       },

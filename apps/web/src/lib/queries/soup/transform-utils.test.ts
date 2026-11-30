@@ -1,6 +1,9 @@
+import { canMarkNotDone } from '@app/features/next-soup/actions/can-mark-not-done';
+import type { UnifiedSearchResponseItem } from '@service-search/generated/models';
 import type { SoupApiItem } from '@service-storage/generated/schemas';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  createSearchResponseItemMapper,
   isDisplayableSoupItem,
   mapApiSoupItemToEntity,
 } from './transform-utils';
@@ -9,8 +12,35 @@ vi.mock('@core/constant/allBlocks', () => ({
   blockNameToDefaultFile: {},
   itemToSafeName: vi.fn(),
 }));
-vi.mock('@core/context/channels', () => ({ useChannelsContext: vi.fn() }));
+vi.mock('@core/context/channels', () => ({ useChannelDirectory: vi.fn() }));
 vi.mock('@core/user', () => ({ emailToId: vi.fn() }));
+
+it('preserves channel team identity for section assignment checks', () => {
+  const item = {
+    tag: 'channel',
+    frecency_score: 0,
+    is_favorited: false,
+    data: {
+      channel: {
+        id: 'channel',
+        name: 'Design',
+        channel_type: 'team',
+        team_id: 'team',
+        owner_id: 'owner',
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+      },
+      participants: [],
+      is_participant: true,
+    },
+  } satisfies SoupApiItem;
+
+  expect(mapApiSoupItemToEntity(item)).toMatchObject({
+    type: 'channel',
+    channelType: 'team',
+    teamId: 'team',
+  });
+});
 
 describe('email soup entities', () => {
   it.each([true, false])(
@@ -131,6 +161,102 @@ describe('email soup entities', () => {
       type: 'email',
       hasFileAttachment,
     });
+  });
+
+  it.each([
+    [false, false],
+    [true, true],
+    [undefined, true],
+  ])(
+    'an archived row with received mail %s offers Mark not done: %s',
+    (hasReceivedMail, offered) => {
+      // GraphQL rows carry the flag beyond the REST preview type.
+      const data = {
+        id: 'email',
+        ownerId: 'owner',
+        properties: [],
+        attachments: [],
+        labels: [],
+        participants: [],
+        createdAt: '2026-09-01T00:00:00Z',
+        updatedAt: '2026-09-01T00:00:00Z',
+        sortTs: '2026-09-01T00:00:00Z',
+        inboxVisible: false,
+        hasReceivedMail,
+        isDraft: false,
+        isRead: true,
+        isImportant: false,
+        isSignal: false,
+      };
+      const item = {
+        tag: 'emailThread',
+        frecency_score: 0,
+        is_favorited: false,
+        data,
+      } satisfies SoupApiItem;
+      const entity = mapApiSoupItemToEntity(item);
+      expect(entity).toMatchObject({ type: 'email', done: true });
+      expect(canMarkNotDone(entity)).toBe(offered);
+    }
+  );
+});
+
+describe('email search results', () => {
+  it.each([true, false])(
+    'carries whether a thread out of the inbox ever received mail (%s)',
+    (hasReceivedMail) => {
+      const result = {
+        type: 'email',
+        id: 'thread',
+        thread_id: 'thread',
+        link_id: 'inbox',
+        owner_id: 'owner',
+        user_id: 'owner',
+        name: 'Quarterly invoice',
+        participants: [],
+        email_message_search_results: [],
+        created_at: '2026-09-01T00:00:00Z',
+        updated_at: '2026-09-01T00:00:00Z',
+        inbox_visible: false,
+        has_received_mail: hasReceivedMail,
+        is_draft: false,
+        is_important: false,
+        is_read: true,
+      } satisfies UnifiedSearchResponseItem;
+
+      const [entity] = createSearchResponseItemMapper([])(result, 'invoice');
+
+      expect(entity).toMatchObject({
+        type: 'email',
+        done: true,
+        hasReceivedMail,
+      });
+      expect(entity && canMarkNotDone(entity)).toBe(hasReceivedMail);
+    }
+  );
+
+  it('treats a result without the field (an older server or a saved tool result) as received', () => {
+    const result = {
+      type: 'email',
+      id: 'thread',
+      thread_id: 'thread',
+      link_id: 'inbox',
+      owner_id: 'owner',
+      user_id: 'owner',
+      name: 'Quarterly invoice',
+      participants: [],
+      email_message_search_results: [],
+      created_at: '2026-09-01T00:00:00Z',
+      updated_at: '2026-09-01T00:00:00Z',
+      inbox_visible: false,
+      is_draft: false,
+      is_important: false,
+      is_read: true,
+    } satisfies UnifiedSearchResponseItem;
+
+    const [entity] = createSearchResponseItemMapper([])(result, 'invoice');
+
+    expect(entity && canMarkNotDone(entity)).toBe(true);
   });
 });
 

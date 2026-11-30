@@ -1,4 +1,3 @@
-use crate::messages::delete::MessageDeletion;
 use crate::messages::get::{draft_exists_with_id, filter_existing_provider_message_ids};
 use crate::messages::scheduled::get::get_scheduled_db_messages_by_link_id;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
@@ -324,83 +323,6 @@ async fn get_scheduled_db_messages_returns_empty_for_nonexistent_link(
     Ok(())
 }
 
-async fn fetch_calendar_flag(pool: &Pool<Postgres>, thread_id: Uuid) -> anyhow::Result<bool> {
-    Ok(sqlx::query_scalar!(
-        "SELECT has_calendar_attachment FROM email_threads WHERE id = $1",
-        thread_id
-    )
-    .fetch_one(pool)
-    .await?)
-}
-
-#[sqlx::test(
-    migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../fixtures", scripts("sync_thread_calendar_flag"))
-)]
-async fn delete_message_clears_calendar_flag_when_last_ics_message_removed(
-    pool: Pool<Postgres>,
-) -> anyhow::Result<()> {
-    let thread_id = Uuid::parse_str("00000000-0000-0000-0000-00000000b201")?;
-    let ics_message_id = Uuid::parse_str("00000000-0000-0000-0000-00000000b501")?;
-    let fusionauth_user_id = "00000000-0000-0000-0000-000000000b01";
-
-    // Establish the flag from the fixture's .ics attachment.
-    let mut conn = pool.acquire().await?;
-    crate::threads::update::sync_thread_calendar_flag(&mut conn, thread_id).await?;
-    drop(conn);
-    assert!(fetch_calendar_flag(&pool, thread_id).await?);
-
-    let message = crate::messages::get_simple_messages::get_simple_message(
-        &pool,
-        &ics_message_id,
-        fusionauth_user_id,
-    )
-    .await?
-    .expect("fixture message present");
-
-    let mut tx = pool.begin().await?;
-    let deletion = crate::messages::delete::delete_message_with_tx(&mut tx, &message).await?;
-    tx.commit().await?;
-
-    // The thread survives (a second message remains) and the flag flips off
-    // because its attachments cascaded away with the message.
-    assert_eq!(
-        deletion,
-        MessageDeletion::Deleted {
-            deleted_thread: None
-        }
-    );
-    assert!(!fetch_calendar_flag(&pool, thread_id).await?);
-    Ok(())
-}
-
-#[sqlx::test(
-    migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../fixtures", scripts("sync_thread_calendar_flag"))
-)]
-async fn delete_message_reports_already_deleted_message(
-    pool: Pool<Postgres>,
-) -> anyhow::Result<()> {
-    let ics_message_id = Uuid::parse_str("00000000-0000-0000-0000-00000000b501")?;
-    let fusionauth_user_id = "00000000-0000-0000-0000-000000000b01";
-
-    let message = crate::messages::get_simple_messages::get_simple_message(
-        &pool,
-        &ics_message_id,
-        fusionauth_user_id,
-    )
-    .await?
-    .expect("fixture message present");
-
-    let mut conn = pool.acquire().await?;
-    let first = crate::messages::delete::delete_message_with_tx(&mut conn, &message).await?;
-    let second = crate::messages::delete::delete_message_with_tx(&mut conn, &message).await?;
-
-    assert!(matches!(first, MessageDeletion::Deleted { .. }));
-    assert_eq!(second, MessageDeletion::AlreadyDeleted);
-    Ok(())
-}
-
 const READ_STATUS_LINK: &str = "00000000-0000-0000-0000-000000000e11";
 const READ_STATUS_OTHER_LINK: &str = "00000000-0000-0000-0000-000000000e12";
 const READ_STATUS_MSG_A: &str = "00000000-0000-0000-0000-00000000e611";
@@ -460,7 +382,7 @@ async fn update_message_read_status_batch_scopes_to_owning_link(
     let message_id = Uuid::parse_str(READ_STATUS_MSG_A)?;
 
     // Ids that belong to a different link than the one supplied must not be updated,
-    // and the mismatch is loud rather than silently absorbed.
+    // and the returned count exposes the mismatch to the domain.
     let result = crate::messages::update::update_message_read_status_batch(
         &pool,
         vec![message_id],
@@ -469,7 +391,7 @@ async fn update_message_read_status_batch_scopes_to_owning_link(
     )
     .await;
 
-    assert!(result.is_err());
+    assert_eq!(result?, 0);
     assert!(!fetch_is_read(&pool, message_id).await?);
 
     Ok(())
@@ -582,6 +504,242 @@ async fn parsed_reads_preserve_restored_draft_generation(
             .unwrap()
             .draft_generation,
         2
+    );
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("get_thread_summary_info"))
+)]
+async fn parsed_thread_pages_omit_messages_missing_at_the_provider(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    use crate::messages::get_parsed::get_paginated_parsed_messages_by_thread_id;
+    let link_id = Uuid::parse_str("00000000-0000-0000-0000-00000000001c")?;
+    let thread_id = Uuid::parse_str("00000000-0000-0000-0000-000000000301")?;
+    let shown: std::collections::HashSet<Uuid> =
+        get_paginated_parsed_messages_by_thread_id(&pool, thread_id, 0, 100)
+            .await?
+            .into_iter()
+            .map(|message| message.db_id)
+            .collect();
+    assert!(!shown.is_empty());
+
+    // Outlook no longer has these: a received message deleted there and a
+    // draft discarded there. Both stay as tombstones.
+    for (id, is_draft) in [
+        ("00000000-0000-0000-0000-0000000e0627", false),
+        ("00000000-0000-0000-0000-0000000e0628", true),
+    ] {
+        sqlx::query!(
+            r#"
+            INSERT INTO email_messages (id, thread_id, link_id, is_draft, is_sent, mailbox_state)
+            VALUES ($1, $2, $3, $4, false, '{"in_inbox":true,"provider_missing":true}'::jsonb)
+            "#,
+            Uuid::parse_str(id)?,
+            thread_id,
+            link_id,
+            is_draft
+        )
+        .execute(&pool)
+        .await?;
+    }
+
+    let after: std::collections::HashSet<Uuid> =
+        get_paginated_parsed_messages_by_thread_id(&pool, thread_id, 0, 100)
+            .await?
+            .into_iter()
+            .map(|message| message.db_id)
+            .collect();
+    assert_eq!(
+        after, shown,
+        "a message missing at the provider, draft or not, is left out of its thread"
+    );
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("get_thread_summary_info"))
+)]
+async fn get_message_sender_and_pretty_sender_skips_messages_without_sender_contact(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    const _: &sqlx::migrate::Migrator = &MACRO_DB_MIGRATIONS;
+    let link_id = Uuid::parse_str("00000000-0000-0000-0000-00000000001c")?;
+    let thread_id = Uuid::parse_str("00000000-0000-0000-0000-000000000301")?;
+    let with_contact_id = Uuid::parse_str("00000000-0000-0000-0000-0000000e0601")?;
+    let without_contact_id = Uuid::parse_str("00000000-0000-0000-0000-0000000e0626")?;
+
+    sqlx::query!(
+        r#"
+        INSERT INTO email_messages (id, thread_id, link_id, is_draft, is_sent, from_contact_id)
+        VALUES ($1, $2, $3, false, false, NULL)
+        "#,
+        without_contact_id,
+        thread_id,
+        link_id
+    )
+    .execute(&pool)
+    .await?;
+
+    let senders = crate::messages::get::get_message_sender_and_pretty_sender(
+        &pool,
+        &[link_id],
+        &[with_contact_id, without_contact_id],
+    )
+    .await?;
+
+    assert_eq!(senders.len(), 1);
+    assert!(!senders.contains_key(&without_contact_id));
+    let sender = senders.get(&with_contact_id).unwrap();
+    assert_eq!(sender.sender, "alice@example.com");
+    assert_eq!(sender.pretty_sender, "Alice Smith");
+
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("get_thread_summary_info"))
+)]
+async fn parsed_search_messages_are_excluded_by_their_mailbox_facts(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    use crate::messages::get_parsed_search::{
+        get_paginated_parsed_search_messages_by_thread_id, get_parsed_search_message_by_id,
+        get_parsed_search_messages_by_thread_ids,
+    };
+    let link_id = Uuid::parse_str("00000000-0000-0000-0000-00000000001c")?;
+    let thread_id = Uuid::parse_str("00000000-0000-0000-0000-000000000301")?;
+    let trash_label = Uuid::parse_str("00000000-0000-0000-0000-0000000a0001")?;
+    let gmail_trash = Uuid::parse_str("00000000-0000-0000-0000-0000000e0630")?;
+    let outlook_trash = Uuid::parse_str("00000000-0000-0000-0000-0000000e0631")?;
+    let outlook_junk_pending = Uuid::parse_str("00000000-0000-0000-0000-0000000e0632")?;
+    let outlook_missing = Uuid::parse_str("00000000-0000-0000-0000-0000000e0633")?;
+    let outlook_restore_pending = Uuid::parse_str("00000000-0000-0000-0000-0000000e0634")?;
+    let command_id = Uuid::parse_str("00000000-0000-0000-0000-0000000c0001")?;
+
+    // A Gmail message in Trash by its label; Outlook messages by their folder
+    // state, confirmed or still pending an organization command.
+    for (id, state) in [
+        (gmail_trash, None),
+        (outlook_trash, Some(r#"{"in_inbox":false,"in_trash":true}"#)),
+        (
+            outlook_junk_pending,
+            Some(r#"{"in_inbox":true,"in_junk":false}"#),
+        ),
+        (
+            outlook_missing,
+            Some(r#"{"in_inbox":true,"provider_missing":true}"#),
+        ),
+        (
+            outlook_restore_pending,
+            Some(r#"{"in_inbox":false,"in_trash":true}"#),
+        ),
+    ] {
+        sqlx::query!(
+            r#"
+            INSERT INTO email_messages (id, thread_id, link_id, is_draft, is_sent, mailbox_state)
+            VALUES ($1, $2, $3, false, false, $4::text::jsonb)
+            "#,
+            id,
+            thread_id,
+            link_id,
+            state
+        )
+        .execute(&pool)
+        .await?;
+    }
+    sqlx::query!(
+        "INSERT INTO email_message_labels (message_id, label_id) VALUES ($1, $2)",
+        gmail_trash,
+        trash_label
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        r#"
+        INSERT INTO email_mailbox_commands (id, link_id, generation, actor_id, intent, status)
+        VALUES ($1, $2, 0, 'macro|owner@example.com', '{"kind":"junk","value":true}', 'pending')
+        "#,
+        command_id,
+        link_id
+    )
+    .execute(&pool)
+    .await?;
+    for (id, attribute, desired) in [
+        (outlook_junk_pending, "in_junk", "true"),
+        (outlook_restore_pending, "in_trash", "false"),
+    ] {
+        sqlx::query!(
+            r#"
+            INSERT INTO email_pending_mailbox_state (message_id, attribute, command_id, desired)
+            VALUES ($1, $2, $3, $4::text::jsonb)
+            "#,
+            id,
+            attribute,
+            command_id,
+            desired
+        )
+        .execute(&pool)
+        .await?;
+    }
+
+    let expected = std::collections::HashSet::from([
+        gmail_trash,
+        outlook_trash,
+        outlook_junk_pending,
+        outlook_missing,
+    ]);
+    let excluded = |messages: Vec<models_email::service::message::ParsedSearchMessage>| {
+        messages
+            .into_iter()
+            .filter(|message| message.excluded_from_search)
+            .map(|message| message.db_id)
+            .collect::<std::collections::HashSet<_>>()
+    };
+    assert_eq!(
+        excluded(
+            get_paginated_parsed_search_messages_by_thread_id(&pool, thread_id, 0, 100).await?
+        ),
+        expected,
+        "a page of a thread"
+    );
+    assert_eq!(
+        excluded(get_parsed_search_messages_by_thread_ids(&pool, &[thread_id]).await?),
+        expected,
+        "a batch of threads"
+    );
+    for id in [
+        gmail_trash,
+        outlook_trash,
+        outlook_junk_pending,
+        outlook_missing,
+    ] {
+        let message = get_parsed_search_message_by_id(&pool, &id)
+            .await?
+            .expect("the message exists");
+        assert!(message.excluded_from_search, "{id} read by id");
+    }
+    let restored = get_parsed_search_message_by_id(&pool, &outlook_restore_pending)
+        .await?
+        .expect("the message exists");
+    assert!(
+        !restored.excluded_from_search,
+        "a pending move out of Trash counts before Outlook confirms it"
+    );
+
+    let deleted = Uuid::parse_str("00000000-0000-0000-0000-0000000e0635")?;
+    assert_eq!(
+        crate::messages::get_parsed_search::fetch_excluded_from_search(
+            &pool,
+            &[outlook_restore_pending, deleted]
+        )
+        .await?,
+        std::collections::HashSet::from([deleted]),
+        "a message deleted after the loader read it is left out"
     );
     Ok(())
 }

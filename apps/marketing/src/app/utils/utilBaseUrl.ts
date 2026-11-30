@@ -1,33 +1,12 @@
-export const APP_BASE_URL =
-  import.meta.env.VITE_APP_BASE_URL || 'https://macro.com';
+import { resolveAppBaseUrl } from './appBaseUrl';
+
+export const APP_BASE_URL = resolveAppBaseUrl(
+  import.meta.env.VITE_APP_BASE_URL
+);
 
 export const GOOGLE_SSO_URL =
   import.meta.env.VITE_GOOGLE_SSO_URL ||
   'https://gateway.macro.com/auth/login/sso?idp_name=google_gmail';
-
-// Auth-service base URL, used for the unauthenticated endpoints the site calls
-// directly (mobile email capture). Derived from the SSO URL so a stack that
-// points VITE_GOOGLE_SSO_URL at a gateway /auth route also talks to the same
-// /auth route here; VITE_AUTH_SERVICE_URL overrides it.
-const resolveAuthServiceBaseUrl = (): string => {
-  const override = import.meta.env.VITE_AUTH_SERVICE_URL;
-  if (override) return override.replace(/\/$/, '');
-  try {
-    const url = new URL(GOOGLE_SSO_URL);
-    const authBasePath = url.pathname
-      .replace(/\/login\/sso\/?$/, '')
-      .replace(/\/$/, '');
-    return `${url.origin}${authBasePath}`;
-  } catch {
-    return 'https://gateway.macro.com/auth';
-  }
-};
-
-export const AUTH_SERVICE_BASE_URL = resolveAuthServiceBaseUrl();
-
-/** Auth-service endpoint URL (e.g. `/mobile-welcome-email`). */
-export const buildAuthServiceUrl = (path: string): string =>
-  `${AUTH_SERVICE_BASE_URL}${path}`;
 
 // Ad-attribution params forwarded into the app, where rootPreload cookies them
 // and PostHog picks them up as campaign properties.
@@ -74,13 +53,23 @@ const attributionParams = captureAttributionParams();
 /** App URL (e.g. `/app/welcome`) with any captured attribution params appended. */
 export const buildAppUrl = (path: string): string => {
   const url = new URL(`${APP_BASE_URL}${path}`);
-  attributionParams.forEach((value, key) => url.searchParams.set(key, value));
+  for (const [key, value] of attributionParams) {
+    url.searchParams.set(key, value);
+  }
   return url.toString();
+};
+
+/** The same, as a path on this origin, so a preview site stays on itself. */
+export const buildAppPath = (path: string): string => {
+  const url = new URL(buildAppUrl(path));
+  return `${url.pathname}${url.search}`;
 };
 
 /** Google SSO URL with any captured attribution params appended. */
 export const buildGoogleSsoUrl = (): string => {
   const url = new URL(GOOGLE_SSO_URL);
-  attributionParams.forEach((value, key) => url.searchParams.set(key, value));
+  for (const [key, value] of attributionParams) {
+    url.searchParams.set(key, value);
+  }
   return url.toString();
 };

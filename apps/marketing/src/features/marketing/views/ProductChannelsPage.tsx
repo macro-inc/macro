@@ -1,122 +1,79 @@
 import { setPageSeo } from '../../../app/utils/utilSeo';
-import {
-  ChannelAgentDemo,
-  ChannelHero,
-  ChannelPermissionsDemo,
-  ChannelSharedWorkDemo,
-  ChannelThreadDemo,
-} from '../components/channels/ChannelStories';
 import { FeatureComparisons } from '../components/comparisons/FeatureComparisons';
-import { DemoInteractionBoundary } from '../components/DemoInteractionBoundary';
 import { FeaturePageFaq, FeaturePageSection } from '../components/FeaturePage';
+import { FeaturePhoneScreens } from '../components/FeatureScreenshot';
 import { HomepageClosing } from '../components/HomepageClosing';
-import {
-  ContextGraphic,
-  LinkedWorkGraphic,
-  ThreadGraphic,
-} from '../components/product/ProductGraphics';
 import { ProductHero, ProductPage } from '../components/product/ProductPage';
-import { TaskAgentsGraphic } from '../components/tasks/TasksFeatureGraphics';
 import { chatComparisons } from '../core/feature-comparisons';
+import { featureScreens, phoneScreens } from '../core/feature-screens';
 
 export function RouteChannels() {
   setPageSeo({
-    title: 'Macro Chat: Bring the Work into the Conversation',
+    title: 'Macro Chat — Focused team chat',
     description:
-      'Share documents, tasks, and email threads in team chat. Channel members get access, work stays linked to its discussion, and follow-ups wait in one inbox.',
+      'Macro channels are filed into Signal or Noise with an actual inbox like email. Mention work to share it with the channel or create tasks from the conversation.',
     path: '/channels',
   });
   return (
     <ProductPage>
       <ProductHero
         product="Chat"
-        title={['Team chat connected to', 'the rest of your work.']}
-        description={[
-          '@mention a doc, task, person, or company',
-          'and the whole channel can open it natively.',
-        ]}
+        title="Chat for people and agents."
+        description="Chat puts your teammates and AI agents in the same channels and DMs with inline threads, Signal and Noise filtering, and workspace mentions."
         cta="channels_hero_get_started"
+        tutorial="chat"
       />
-      <ChannelHero />
-      <nav class="feature-page-jump-links" aria-label="On this page">
-        <a href="#shared-work">
-          <LinkedWorkGraphic />
-          <span>Open the work</span>
-        </a>
-        <a href="#channel-access">
-          <ContextGraphic />
-          <span>Channel access</span>
-        </a>
-        <a href="#channel-agents">
-          <TaskAgentsGraphic />
-          <span>Agents</span>
-        </a>
-        <a href="#catch-up">
-          <ThreadGraphic />
-          <span>Catch up</span>
-        </a>
-      </nav>
       <FeaturePageSection
         id="shared-work"
-        title={['Open all your work', 'straight from chat.']}
-        description="Share work in your team channels. Click on a document, task, email, company, person, or any file to see it beside your chat."
-      >
-        <DemoInteractionBoundary
-          class="feature-page-visual channel-wide-demo"
-          render={() => <ChannelSharedWorkDemo />}
-        />
-      </FeaturePageSection>
+        title="Integrated with everything else."
+        description="Channels are already where work happens. Mention Macro Mail, Macro Docs, or Macro Tasks right in the thread. Turn any message into a task or bring in Macro Agents without leaving the conversation."
+        screen={featureScreens['shared-work']}
+      />
       <FeaturePageSection
         id="channel-access"
-        title={['Easily share files', 'with your team.']}
-        description="After sharing files in a conversation, anyone in that chat automatically gets access. Anyone added later will gain access, and anyone you remove will lose access."
-      >
-        <DemoInteractionBoundary
-          class="feature-page-visual"
-          render={() => <ChannelPermissionsDemo />}
-        />
-      </FeaturePageSection>
+        title="@mention to share with the right people."
+        description="Anything you @mention in a channel is automatically shared with its members. Join a channel, gain access; leave, lose it. No permission-request dance."
+        screen={featureScreens['channel-access']}
+      />
       <FeaturePageSection
         id="channel-agents"
-        title={['Bring your agents', 'into the conversation.']}
-        description="Tag your agent to ask for help, add context, assign a task, or get something done. You can use the Macro agent or bring your own."
-      >
-        <DemoInteractionBoundary
-          class="feature-page-visual"
-          render={() => <ChannelAgentDemo />}
-        />
-      </FeaturePageSection>
+        title="Macro Agents are first-class like humans."
+        description="Tag Macro Agents in a thread and they read the full conversation plus every linked file, email, and task. You can also let them chime in automatically when they can help."
+        screen={featureScreens['channel-agents']}
+      />
       <FeaturePageSection
-        id="catch-up"
-        title={['Read and reply to', 'every thread inline.']}
-        description="Read replies inline, follow the full thread, and respond without opening each conversation."
-      >
-        <span id="channel-threads" />
-        <span id="chat-inbox" />
-        <DemoInteractionBoundary
-          class="feature-page-visual"
-          render={() => <ChannelThreadDemo />}
-        />
-      </FeaturePageSection>
+        id="channel-threads"
+        title="Built for focused technical conversations."
+        description="The first few replies show up inline and the rest tuck cleanly into a thread. It reads like a structured forum and feels as fast as iMessage without Slack’s buried sidebars."
+        screen={featureScreens['channel-threads']}
+      />
+      <FeaturePageSection
+        id="chat-inbox"
+        title="A real inbox like Macro Mail."
+        description="Slack has no real inbox, only read and unread. Macro keeps messages waiting for later so you don’t have to remember to reply and you mark them done as you go. Mark a channel as Signal or Noise to decide what reaches your main inbox."
+        screen={featureScreens['chat-inbox']}
+      />
+      <FeaturePhoneScreens screens={phoneScreens['channels']} product="Chat" />
       <FeatureComparisons
         title="Compare Team Chat Apps"
         comparisons={chatComparisons}
       />
       <FeaturePageFaq
+        guide={{ href: '/channels#guide', label: 'chat' }}
         id="channels-faq-title"
         title="Questions about Macro Chat"
         items={[
           {
             q: 'How do I start a channel with my team?',
-            a: 'Create a channel and invite people by name or email. Choose a team channel for conversations teammates can discover, or a private channel for invited people only.',
+            a: 'Create a channel and invite people by name or email. Choose a team channel for conversations teammates can discover or a private channel for invited people only.',
           },
           {
             q: 'Can I bring conversations from another app?',
             a: (
               <>
-                See <a href="/migrate">migration options</a> for supported
-                imports and what carries over. Importing conversation history is
-                separate from keeping another app in sync.
+                See <a href="/docs/switch-to-macro">migration options</a> for
+                supported imports and what carries over. Importing conversation
+                history is separate from keeping another app in sync.
               </>
             ),
           },
@@ -126,7 +83,7 @@ export function RouteChannels() {
               <>
                 Yes. Mention workspace items to open them beside the
                 conversation. A shared email includes the thread and later
-                replies, but does not let recipients send from your mailbox. See{' '}
+                replies but does not let recipients send from your mailbox. See{' '}
                 <a href="/email">email sharing</a>.
               </>
             ),
@@ -143,7 +100,7 @@ export function RouteChannels() {
           },
           {
             q: 'Who can see a channel and its files?',
-            a: 'Team channels are discoverable by the team; private channels are limited to invited members. New members can read the channel’s history. Sharing files in a channel gives members access, so check membership before sharing sensitive work.',
+            a: 'Your team can discover team channels; private channels are only visible to invited members. New members can read the history and open files shared with the channel.',
           },
           {
             q: 'Can I mute a busy channel?',
@@ -154,8 +111,7 @@ export function RouteChannels() {
             a: (
               <>
                 Yes. Macro has a free plan with usage limits. See{' '}
-                <a href="/pricing">plans and limits</a> before choosing a plan
-                for your team.
+                <a href="/pricing">plans and limits</a> for details.
               </>
             ),
           },

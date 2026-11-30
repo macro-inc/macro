@@ -10,7 +10,6 @@ import {
   createSearchState,
   useOptionalSearchContext,
 } from '@app/features/soup/search';
-import { enableSnippets, isFeatureEnabled } from '@core/constant/featureFlags';
 import type { EntityData } from '@entity';
 import type { NotificationSource } from '@notifications';
 import {
@@ -73,27 +72,24 @@ export function createDriveDataSource(options: {
 }): DriveListSource {
   const { selection, userId, notificationSource } = options;
 
-  const searchContext = useOptionalSearchContext();
+  const entityPool = useOptionalSearchContext()?.entityPool(() =>
+    Boolean(selection().search.trim())
+  );
   const databasesQuery = useDatabasesQuery();
-  const includesDatabases = () => {
-    const current = selection();
-    return (
-      options.databasesEnabled() &&
-      current.location.kind === 'tab' &&
-      current.location.tab !== 'recent' &&
-      current.scope !== 'attachments'
-    );
+  // Databases and forms come from their own lists, in file tabs and in the
+  // folder they are filed in.
+  const listsDatabasesAndForms = () => {
+    const { location, scope } = selection();
+    if (scope === 'attachments') return false;
+    return location.kind === 'tab'
+      ? location.tab !== 'recent'
+      : Boolean(location.id);
   };
+  const includesDatabases = () =>
+    options.databasesEnabled() && listsDatabasesAndForms();
   const formsQuery = useFormsQuery();
-  const includesForms = () => {
-    const current = selection();
-    return (
-      options.formsEnabled() &&
-      current.location.kind === 'tab' &&
-      current.location.tab !== 'recent' &&
-      current.scope !== 'attachments'
-    );
-  };
+  const includesForms = () =>
+    options.formsEnabled() && listsDatabasesAndForms();
   // Wait for the forms list, which names the databases made for polls.
   const databaseEntities = () =>
     includesDatabases() &&
@@ -124,7 +120,6 @@ export function createDriveDataSource(options: {
         selection: selection(),
         userId: userId(),
         facetContext: facetContext(),
-        snippetsEnabled: isFeatureEnabled(enableSnippets),
       }),
     () => {
       // Bind optimistic cache membership to this query, not a later location.
@@ -167,7 +162,7 @@ export function createDriveDataSource(options: {
       }
     }
 
-    return (searchContext?.entityPool() ?? []).filter(({ data: entity }) => {
+    return (entityPool?.() ?? []).filter(({ data: entity }) => {
       if (!driveEntityMatchesLocation(entity, selection(), userId()))
         return false;
       if (!matchesFacets(entity)) return false;

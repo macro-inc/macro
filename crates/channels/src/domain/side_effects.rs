@@ -1,9 +1,11 @@
 //! Domain policies for channel side effects.
 
 use crate::domain::{
+    access_requests::ChannelAccessRequest,
     broker_events::{
-        ChannelCreatedMetadata, ChannelDeletedMetadata, ChannelMacroEvent,
-        ChannelParticipantAddedMetadata, ChannelParticipantRemovedMetadata, ChannelUpdatedMetadata,
+        ChannelAccessRequestedMetadata, ChannelCreatedMetadata, ChannelDeletedMetadata,
+        ChannelMacroEvent, ChannelParticipantAddedMetadata, ChannelParticipantRemovedMetadata,
+        ChannelUpdatedMetadata,
     },
     events::ChannelEvent,
     mention_events::{EntityRef, MentionMacroEvent, MentionMetadata},
@@ -50,6 +52,15 @@ pub enum ChannelRealtimeEffect {
         recipients: Vec<MacroUserIdStr<'static>>,
         /// Channel whose picture changed.
         channel_id: Uuid,
+    },
+    /// Refresh a request to join after it was made or answered.
+    AccessRequestChanged {
+        /// Participants and the requester.
+        recipients: Vec<MacroUserIdStr<'static>>,
+        /// Channel the request is for.
+        channel_id: Uuid,
+        /// The changed attempt.
+        request_id: Uuid,
     },
 }
 
@@ -124,6 +135,10 @@ pub struct ThreadNotificationContext {
     pub participants: Vec<MacroUserIdStr<'static>>,
     /// Sender of the thread parent message.
     pub parent_sender_id: Option<MacroUserIdStr<'static>>,
+    /// People connected to the call, when the thread belongs to a live call.
+    /// The thread is the call's chat, so they hear about its messages like
+    /// followers do, even before they post in it.
+    pub connected_call_participants: Vec<MacroUserIdStr<'static>>,
 }
 
 /// Notification requested by the channel domain.
@@ -167,6 +182,10 @@ pub enum ChannelNotificationEffect {
         sender_profile_picture_url: Option<String>,
         /// Users that should receive the notification.
         recipient_ids: HashSet<MacroUserIdStr<'static>>,
+        /// Members the reply @mentions, left out of `recipient_ids` because
+        /// they get a mention notification. Ingress adds back each one who
+        /// turned mentions off for the channel.
+        mention_fallback_ids: HashSet<MacroUserIdStr<'static>>,
     },
     /// A reaction was added to a user's message.
     Reaction {
@@ -206,6 +225,28 @@ pub enum ChannelNotificationEffect {
         /// Optional sender profile picture URL.
         sender_profile_picture_url: Option<String>,
         /// Users that should receive the notification.
+        recipient_ids: HashSet<MacroUserIdStr<'static>>,
+        /// Members the message @mentions, left out of `recipient_ids` because
+        /// they get a mention notification. Ingress adds back each one who
+        /// turned mentions off for the channel.
+        mention_fallback_ids: HashSet<MacroUserIdStr<'static>>,
+    },
+    /// Someone asked to join a channel.
+    AccessRequested {
+        /// The new attempt.
+        request: ChannelAccessRequest,
+        /// Optional requester profile picture URL.
+        sender_profile_picture_url: Option<String>,
+        /// Channel display metadata.
+        metadata: ChannelMetadata,
+        /// Participants who may answer it.
+        recipient_ids: HashSet<MacroUserIdStr<'static>>,
+    },
+    /// A request to join was answered or withdrawn; its notifications are done.
+    AccessRequestResolved {
+        /// The resolved attempt, which is also its notification id.
+        request_id: Uuid,
+        /// Participants who were notified about it.
         recipient_ids: HashSet<MacroUserIdStr<'static>>,
     },
     /// Participants were invited to a channel.
@@ -301,12 +342,12 @@ where
 {
     fn dispatch(&self, event: ChannelEvent) {
         let handler = self.handler.clone();
-        tokio::spawn(
+        tokio::spawn(agent_correlation::context::capture(
             async move {
                 handler.handle(event).await;
             }
             .instrument(tracing::info_span!("channel.side_effects")),
-        );
+        ));
     }
 }
 
@@ -320,6 +361,7 @@ where
 {
     async fn handle(&self, event: ChannelEvent) {
         let contact_sync_users = contact_sync_users_for_event(&event);
+        let interactions = interactions_for_event(&event);
         let broker_events = broker_events_for_event(&event);
         let mention_broker_events = mention_broker_events_for_event(&event);
 
@@ -356,21 +398,22 @@ where
                 has_attachments,
                 notification_policy,
             } => {
-                if notification_policy == PostMessageNotificationPolicy::Silent {
-                    return;
+                // A silent post skips only notifications; its mention events
+                // below still publish.
+                if notification_policy != PostMessageNotificationPolicy::Silent {
+                    let bot_profile = self.bot_profile_for_message(&message).await;
+                    self.send_message_posted_notifications(PostedMessageNotificationInputs {
+                        channel_id,
+                        metadata,
+                        participants,
+                        message,
+                        mentions,
+                        has_attachments,
+                        bot_profile,
+                        notification_policy,
+                    })
+                    .await;
                 }
-                let bot_profile = self.bot_profile_for_message(&message).await;
-                self.send_message_posted_notifications(PostedMessageNotificationInputs {
-                    channel_id,
-                    metadata,
-                    participants,
-                    message,
-                    mentions,
-                    has_attachments,
-                    bot_profile,
-                    notification_policy,
-                })
-                .await;
             }
             ChannelEvent::ReactionAdded {
                 channel_id,
@@ -421,6 +464,39 @@ where
                 }
             }
             ChannelEvent::ParticipantJoined { .. } => {}
+            ChannelEvent::MembersAutoJoined { .. } => {}
+            ChannelEvent::AccessRequested {
+                request,
+                participant_user_ids,
+                metadata,
+                ..
+            } => {
+                self.publish_access_request_change(&request, &participant_user_ids)
+                    .await;
+                let sender_profile_picture_url = self
+                    .context
+                    .get_sender_profile_picture_url(request.requester_id.clone())
+                    .await;
+                self.send_notification(ChannelNotificationEffect::AccessRequested {
+                    request,
+                    sender_profile_picture_url,
+                    metadata,
+                    recipient_ids: participant_user_ids.into_iter().collect(),
+                })
+                .await;
+            }
+            ChannelEvent::AccessRequestResolved {
+                request,
+                participant_user_ids,
+            } => {
+                self.publish_access_request_change(&request, &participant_user_ids)
+                    .await;
+                self.send_notification(ChannelNotificationEffect::AccessRequestResolved {
+                    request_id: request.id,
+                    recipient_ids: participant_user_ids.into_iter().collect(),
+                })
+                .await;
+            }
         }
 
         if let Some(users) = contact_sync_users
@@ -428,6 +504,19 @@ where
         {
             let err: anyhow::Error = err.into();
             tracing::error!(error=?err, "unable to enqueue channel contact sync");
+        }
+        if let Some(Interactions { users, peers }) = interactions {
+            let user_count = users.len();
+            let peer_count = peers.len();
+            if let Err(err) = self.contacts.record_interactions(users, peers).await {
+                let err: anyhow::Error = err.into();
+                tracing::error!(
+                    error=?err,
+                    user_count,
+                    peer_count,
+                    "unable to record channel interactions"
+                );
+            }
         }
 
         // Published after the other side effects so broker latency never
@@ -459,9 +548,16 @@ where
     N: ChannelNotificationSender + Clone,
     K: ChannelContactsDispatcher + Clone,
 {
-    /// Resolve the public bot profile when the message sender is a bot.
+    /// Resolve the public bot profile when the message sender is a bot. A post
+    /// a user made through a client, such as an MCP client, is that client's.
     async fn bot_profile_for_message(&self, message: &MutatedMessage) -> Option<BotSenderProfile> {
         let bot_id = message.sender_id.as_bot()?.bot_id();
+        if let Some(client) = &message.triggered_via {
+            return Some(BotSenderProfile {
+                name: client.clone(),
+                avatar_url: None,
+            });
+        }
         if bot_id == bot_id::MACRO_AI_BOT_ID {
             return Some(BotSenderProfile {
                 name: bot_id::MACRO_AI_NAME.to_string(),
@@ -469,6 +565,28 @@ where
             });
         }
         self.context.get_bot_sender_profile(bot_id).await
+    }
+
+    /// Tell participants and the requester to refresh a request to join.
+    async fn publish_access_request_change(
+        &self,
+        request: &ChannelAccessRequest,
+        participant_user_ids: &[MacroUserIdStr<'static>],
+    ) {
+        let mut recipients = participant_user_ids.to_vec();
+        recipients.push(request.requester_id.clone());
+        if let Err(error) = self
+            .realtime
+            .publish(ChannelRealtimeEffect::AccessRequestChanged {
+                recipients,
+                channel_id: request.channel_id,
+                request_id: request.id,
+            })
+            .await
+        {
+            let error: anyhow::Error = error.into();
+            tracing::error!(error=?error, "unable to publish channel access request change");
+        }
     }
 
     async fn send_notification(&self, effect: ChannelNotificationEffect) {
@@ -557,7 +675,7 @@ where
             // Bot first messages fall through to a regular channel-message
             // notification; invites (which can email unregistered users) are
             // only sent on behalf of user senders.
-            self.send_first_message_invites(channel_id, &message, context)
+            self.send_first_message_invites(channel_id, &message, has_attachments, context)
                 .await;
         } else {
             self.send_channel_message_notification(channel_id, &message, has_attachments, &context)
@@ -585,7 +703,7 @@ where
             .map_err(Into::into)?;
         let is_first_top_level_message = message_count <= 1 && message.thread_id.is_none();
 
-        let (user_mentions, document_mention_ids) = mentions.into_iter().fold(
+        let (mut user_mentions, document_mention_ids) = mentions.into_iter().fold(
             (Vec::new(), Vec::new()),
             |(mut users, mut docs), mention| {
                 match mention.entity_type.as_str() {
@@ -598,6 +716,22 @@ where
                 (users, docs)
             },
         );
+        // Someone in a call can be outside its channel (a guest); only members
+        // may hear about channel messages.
+        let channel_members: HashSet<&str> = participants
+            .iter()
+            .filter(|participant| participant.left_at.is_none())
+            .map(|participant| participant.user_id.as_str())
+            .collect();
+        // Naming someone to an agent in an agent DM says who the agent should
+        // work with; it is not a message to them, and they cannot open the
+        // conversation anyway. Only its member still hears that it was named.
+        if self
+            .is_agent_dm(channel_id, &metadata, &user_mentions)
+            .await
+        {
+            user_mentions.retain(|user_id| channel_members.contains(user_id.as_str()));
+        }
         let document_mentions = self.load_document_mentions(document_mention_ids).await;
         let thread_context = self
             .load_thread_notification_context(message.thread_id)
@@ -607,6 +741,21 @@ where
             .map(|user_id| user_id.as_ref().to_string())
             .into_iter()
             .chain(user_mentions.iter().cloned())
+            .collect::<Vec<_>>();
+        let thread_audience = thread_context
+            .participants
+            .iter()
+            .map(|user_id| user_id.as_ref())
+            .chain(
+                thread_context
+                    .connected_call_participants
+                    .iter()
+                    .map(|user_id| user_id.as_ref())
+                    .filter(|user_id| channel_members.contains(user_id)),
+            )
+            .map(str::to_owned)
+            .collect::<HashSet<_>>()
+            .into_iter()
             .collect::<Vec<_>>();
         let recipients_without_sender = recipients_excluding(
             participants
@@ -622,6 +771,14 @@ where
             excluded_user_ids.iter().map(String::as_str),
         )
         .collect();
+        let mentioned_members = recipients_excluding(
+            user_mentions
+                .iter()
+                .map(String::as_str)
+                .filter(|user_id| channel_members.contains(user_id)),
+            sender.as_user().map(|user_id| user_id.as_ref()),
+        )
+        .collect();
 
         Ok(PostedMessageNotificationContext {
             metadata,
@@ -630,11 +787,36 @@ where
             user_mentions,
             document_mentions,
             thread_context,
+            thread_audience,
             excluded_user_ids,
             recipients_without_sender,
             recipients_without_sender_and_mentions,
+            mentioned_members,
             is_first_top_level_message,
         })
+    }
+
+    /// Whether a posted message is in an agent DM, looked up only when that
+    /// could change who it notifies: a direct message that names somebody.
+    /// A failed lookup notifies as in any DM.
+    async fn is_agent_dm(
+        &self,
+        channel_id: Uuid,
+        metadata: &ChannelMetadata,
+        user_mentions: &[String],
+    ) -> bool {
+        if metadata.channel_type != ChannelType::DirectMessage || user_mentions.is_empty() {
+            return false;
+        }
+
+        self.context
+            .is_agent_dm(channel_id)
+            .await
+            .map_err(Into::<anyhow::Error>::into)
+            .inspect_err(|error| {
+                tracing::warn!(error = ?error, %channel_id, "unable to tell whether a DM is an agent DM");
+            })
+            .unwrap_or(false)
     }
 
     async fn load_document_mentions(
@@ -715,6 +897,23 @@ where
             return;
         }
 
+        // A mention inside a thread is thread news, like the reply carrying it:
+        // the notification is filed against the thread root, so sending it to
+        // the whole channel would pull members who never joined the thread into
+        // it. A top-level mention still reaches everyone, who see the message in
+        // the channel anyway.
+        let recipient_ids = match message.thread_id {
+            Some(_) => recipients_excluding(
+                context.thread_audience.iter().map(String::as_str),
+                context.sender.as_user().map(|user_id| user_id.as_ref()),
+            )
+            .collect(),
+            None => context.recipients_without_sender.clone(),
+        };
+        if recipient_ids.is_empty() {
+            return;
+        }
+
         for document in &context.document_mentions {
             self.send_notification(ChannelNotificationEffect::DocumentMention {
                 mention: ChannelMentionNotification {
@@ -728,7 +927,7 @@ where
                     sender: context.sender.clone(),
                 },
                 document: document.clone(),
-                recipient_ids: context.recipients_without_sender.clone(),
+                recipient_ids: recipient_ids.clone(),
             })
             .await;
         }
@@ -742,7 +941,7 @@ where
         has_attachments: bool,
         context: &PostedMessageNotificationContext,
     ) {
-        if context.thread_context.participants.is_empty() {
+        if context.thread_audience.is_empty() {
             tracing::warn!(thread_id = %thread_id, "thread participants is empty, but message has thread id");
             return;
         }
@@ -758,14 +957,22 @@ where
             metadata: context.metadata.clone(),
             sender_profile_picture_url: context.sender_profile_picture_url.clone(),
             recipient_ids: recipients_excluding(
-                context
-                    .thread_context
-                    .participants
-                    .iter()
-                    .map(|participant| participant.as_ref()),
+                context.thread_audience.iter().map(String::as_str),
                 context.excluded_user_ids.iter().map(String::as_str),
             )
             .collect(),
+            // Only members who follow the thread hear about its replies.
+            mention_fallback_ids: context
+                .mentioned_members
+                .iter()
+                .filter(|user_id| {
+                    context
+                        .thread_audience
+                        .iter()
+                        .any(|id| id == user_id.as_ref())
+                })
+                .cloned()
+                .collect(),
         })
         .await;
     }
@@ -774,14 +981,16 @@ where
         &self,
         channel_id: Uuid,
         message: &MutatedMessage,
-        context: PostedMessageNotificationContext,
+        has_attachments: bool,
+        mut context: PostedMessageNotificationContext,
     ) {
         let Some(invited_by_user_id) = context.sender.as_user().cloned() else {
             return;
         };
-        let recipient_user_ids: Vec<_> = context
+        let mut recipient_user_ids: Vec<_> = context
             .recipients_without_sender_and_mentions
-            .into_iter()
+            .iter()
+            .cloned()
             .collect();
         let existing_user_ids = match self
             .context
@@ -795,6 +1004,31 @@ where
                 return;
             }
         };
+
+        // A DM or group chat is created by its first message, so that message is
+        // the first its members hear of it: notify them as every later message
+        // does, so it counts as unread and shows its text. Only people without an
+        // account still get the invitation, which emails them (for a DM, the
+        // fallback when the immediate DM email could not be queued).
+        if context.metadata.is_dm_or_group_chat() {
+            context
+                .recipients_without_sender_and_mentions
+                .retain(|id| existing_user_ids.contains(id.as_ref()));
+            if !context.recipients_without_sender_and_mentions.is_empty() {
+                self.send_channel_message_notification(
+                    channel_id,
+                    message,
+                    has_attachments,
+                    &context,
+                )
+                .await;
+            }
+            recipient_user_ids.retain(|id| !existing_user_ids.contains(id.as_ref()));
+            if recipient_user_ids.is_empty() {
+                return;
+            }
+        }
+
         self.send_invite_notification(InviteNotificationRequest {
             message_id: (context.metadata.channel_type == ChannelType::DirectMessage)
                 .then_some(message.id),
@@ -825,6 +1059,7 @@ where
             metadata: context.metadata.clone(),
             sender_profile_picture_url: context.sender_profile_picture_url.clone(),
             recipient_ids: context.recipients_without_sender_and_mentions.clone(),
+            mention_fallback_ids: context.mentioned_members.clone(),
         })
         .await;
     }
@@ -922,9 +1157,14 @@ struct PostedMessageNotificationContext {
     user_mentions: Vec<String>,
     document_mentions: Vec<ChannelDocumentMention>,
     thread_context: ThreadNotificationContext,
+    /// Who hears about a thread's messages: its followers and, for a live
+    /// call's thread, the channel members connected to the call.
+    thread_audience: Vec<String>,
     excluded_user_ids: Vec<String>,
     recipients_without_sender: HashSet<MacroUserIdStr<'static>>,
     recipients_without_sender_and_mentions: HashSet<MacroUserIdStr<'static>>,
+    /// Channel members the message @mentions, other than its sender.
+    mentioned_members: HashSet<MacroUserIdStr<'static>>,
     is_first_top_level_message: bool,
 }
 
@@ -979,6 +1219,94 @@ fn contact_sync_users_for_event(event: &ChannelEvent) -> Option<HashSet<MacroUse
     }
 }
 
+/// People who gained each other as "interacted on Macro" contacts: every user
+/// with every peer, both ways.
+#[derive(Debug, PartialEq, Eq)]
+struct Interactions {
+    users: Vec<MacroUserIdStr<'static>>,
+    peers: Vec<MacroUserIdStr<'static>>,
+}
+
+impl Interactions {
+    /// `None` when the event pairs nobody with anyone but themselves.
+    fn between(
+        users: Vec<MacroUserIdStr<'static>>,
+        peers: Vec<MacroUserIdStr<'static>>,
+    ) -> Option<Self> {
+        let pairs_someone = users
+            .iter()
+            .any(|user| peers.iter().any(|peer| peer != user));
+        pairs_someone.then_some(Self { users, peers })
+    }
+}
+
+/// Who the event makes "interacted on Macro" contacts.
+///
+/// Sharing a channel counts from the moment two people are both in it, so
+/// creation pairs everyone and each later arrival pairs the newcomers with
+/// the active members, who are already paired with each other. A DM counts
+/// only once a person posts in it: Macro opens DMs on its own (teammates,
+/// inbox contacts), so an empty one is never something two people did
+/// together. The Macro system bot's channels (the signup support channel)
+/// never count. Bots, call guests and other non-person ids never become
+/// contacts.
+fn interactions_for_event(event: &ChannelEvent) -> Option<Interactions> {
+    match event {
+        ChannelEvent::ChannelCreated {
+            channel_type,
+            actor,
+            participant_user_ids,
+            ..
+        } => {
+            let system_created = actor
+                .as_bot()
+                .is_some_and(|bot| bot.bot_id() == bot_id::MACRO_SYSTEM_BOT_ID);
+            if *channel_type == ChannelType::DirectMessage || system_created {
+                return None;
+            }
+            Interactions::between(participant_user_ids.clone(), participant_user_ids.clone())
+        }
+        ChannelEvent::ParticipantsAdded {
+            channel_type,
+            recipient_user_ids,
+            active_participant_user_ids,
+            ..
+        } if *channel_type != ChannelType::DirectMessage => Interactions::between(
+            recipient_user_ids.clone(),
+            active_participant_user_ids.clone(),
+        ),
+        ChannelEvent::ParticipantJoined {
+            channel_type,
+            user_id,
+            active_participant_user_ids,
+            ..
+        } if *channel_type != ChannelType::DirectMessage => {
+            let joiner = user_id.as_user()?.clone();
+            Interactions::between(vec![joiner], active_participant_user_ids.clone())
+        }
+        ChannelEvent::MembersAutoJoined {
+            added_user_ids,
+            active_participant_user_ids,
+            ..
+        } => Interactions::between(added_user_ids.clone(), active_participant_user_ids.clone()),
+        ChannelEvent::MessagePosted {
+            metadata,
+            participants,
+            message,
+            ..
+        } if metadata.channel_type == ChannelType::DirectMessage => {
+            let sender = message.sender_id.as_user()?.clone();
+            let others = recipients_excluding(
+                participants.iter().map(|p| p.user_id.as_str()),
+                [sender.as_ref()],
+            )
+            .collect();
+            Interactions::between(vec![sender], others)
+        }
+        _ => None,
+    }
+}
+
 /// Map an internal channel event to the wire events published to the
 /// `macro.channels` topic.
 fn broker_events_for_event(event: &ChannelEvent) -> Vec<ChannelMacroEvent> {
@@ -1017,10 +1345,15 @@ fn broker_events_for_event(event: &ChannelEvent) -> Vec<ChannelMacroEvent> {
             previous_name: previous_name.clone(),
             channel_name: channel_name.clone(),
         })],
-        ChannelEvent::ChannelDeleted { channel_id, actor } => {
+        ChannelEvent::ChannelDeleted {
+            channel_id,
+            actor,
+            participant_user_ids,
+        } => {
             vec![ChannelMacroEvent::deleted(ChannelDeletedMetadata {
                 channel_id: *channel_id,
                 actor: actor.clone(),
+                participant_user_ids: participant_user_ids.clone(),
             })]
         }
         // Message facts travel on `macro.messages` with their parent.
@@ -1070,9 +1403,24 @@ fn broker_events_for_event(event: &ChannelEvent) -> Vec<ChannelMacroEvent> {
                 removed_user_ids: removed_user_ids.clone(),
             },
         )],
-        ChannelEvent::EntityMentionCreated { .. } | ChannelEvent::EntityMentionDeleted { .. } => {
-            Vec::new()
+        ChannelEvent::AccessRequested {
+            request,
+            requester_name,
+            ..
+        } => {
+            vec![ChannelMacroEvent::access_requested(
+                ChannelAccessRequestedMetadata {
+                    channel_id: request.channel_id,
+                    request_id: request.id,
+                    requester_id: request.requester_id.clone(),
+                    requester_name: requester_name.clone(),
+                },
+            )]
         }
+        ChannelEvent::EntityMentionCreated { .. }
+        | ChannelEvent::EntityMentionDeleted { .. }
+        | ChannelEvent::AccessRequestResolved { .. }
+        | ChannelEvent::MembersAutoJoined { .. } => Vec::new(),
     }
 }
 

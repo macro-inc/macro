@@ -4,10 +4,20 @@ import type { EntityData } from './entity';
 
 export type EntityDragOperation = 'move' | 'copy';
 
+/** The selection a row belongs to while it is dragged. */
+export type EntityDragSelection = {
+  /** What the drag carries: the whole selection for a selected row, else the row. */
+  entities: Accessor<EntityData[]>;
+  /** The list's current selection, whether or not it holds the dragged row. */
+  selected: Accessor<EntityData[]>;
+  clear: () => void;
+};
+
 export type EntityDragData = EntityData & {
   dragType: 'entity';
   operation: Accessor<EntityDragOperation>;
   splitId?: string;
+  selection?: EntityDragSelection;
 };
 
 export type EntityDragEvent = DragEvent & {
@@ -25,11 +35,14 @@ const ENTITY_DRAG_TYPES = [
   'document',
   'email',
   'project',
+  'initiative',
   'call',
   'crm_company',
   'crm_contact',
   'routine',
   'calendar_event',
+  'database',
+  'form',
   'foreign',
 ] as const satisfies readonly EntityData['type'][];
 

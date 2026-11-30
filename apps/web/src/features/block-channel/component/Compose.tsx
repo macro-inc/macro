@@ -1,70 +1,35 @@
 import { useAgentDmRecipients } from '@app/features/agent-dms/agent-dm-recipients';
-import { selectConversationRecipients } from '@app/features/agent-dms/core/personas';
+import { channelListName } from '@channel/group-chat-name';
+import { buildPostMessageRequest, type InputSnapshot } from '@channel/Input';
+import { DraftComposer } from '@channel/Input/DraftComposer';
 import {
-  applyInlineFormat,
-  applyNodeFormat,
-  buildPostMessageRequest,
-  createConfiguredChannelMarkdownEditor,
-  createInputAttachmentTracker,
-  createInputState,
-  createMentionsTracker,
-  FormatButtons,
-  Input,
-  type InputSnapshot,
-  uploadInputAttachments,
-} from '@channel/Input';
-import { ChannelInputContainer } from '@channel/Input/ChannelInputContainer';
-import { FloatRegionOrInline } from '@components/app/mobile/float-regions/FloatRegion';
+  createMessageRecipients,
+  postToExistingChannel,
+} from '@channel/message-recipients';
 import { SplitHeaderLeft } from '@components/app/split-layout/components/SplitHeader';
 import {
   SplitHeaderBadge,
   StaticSplitLabel,
 } from '@components/app/split-layout/components/SplitLabel';
 import { SplitToolbarLeft } from '@components/app/split-layout/components/SplitToolbar';
-import { useMacroMentionLinkResolver } from '@components/app/split-layout/split-router/mention-links';
-import { ComposerEditor } from '@core/component/LexicalMarkdown/component/ComposerEditor';
-import { createComposerLayout } from '@core/component/LexicalMarkdown/utils/create-composer-layout';
 import { RecipientSelector } from '@core/component/RecipientSelector';
 import { ENABLE_AGENT_DMS } from '@core/constant/featureFlags';
-import { isTouchDevice } from '@core/mobile/isTouchDevice';
-import { useCombinedRecipients } from '@core/signal/useCombinedRecipient';
-import {
-  getDisplayName,
-  tryMacroId,
-  type WithCustomUserInput,
-} from '@core/user';
+import { getDisplayName, tryMacroId } from '@core/user';
 import { useSendMessageToPeople } from '@core/util/channels';
 import { getDestinationFromOptions } from '@core/util/destination';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { isPlatform } from '@core/util/platform';
-import {
-  chatRuleset,
-  handleFileFolderDrop,
-  uploadFile,
-} from '@core/util/upload';
 import InfoIcon from '@icon/system/regular/info.svg';
-import { Telemetry } from '@macro-inc/observability';
 import { useCreateChannelMutation } from '@queries/channel/channels';
 import { useGetOrCreateDirectMessageMutation } from '@queries/channel/get-or-create-dm';
-import { ComposerSurface } from '@ui';
-import { createEffect, createMemo, createSignal, on, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, on } from 'solid-js';
 
 export function ChannelCompose() {
-  const [layout, setLayout] = createSignal<HTMLDivElement>();
   const [channelName, setChannelName] = createSignal<string>('');
 
-  const { users: humanOptions } = useCombinedRecipients();
   const agentOptions = ENABLE_AGENT_DMS ? useAgentDmRecipients() : () => [];
-  const destinationOptions = () => [...humanOptions(), ...agentOptions()];
-  const [selectedRecipients, setSelectedRecipients] = createSignal<
-    WithCustomUserInput<'user' | 'contact' | 'agent'>[]
-  >([]);
-
-  const selectRecipients = (
-    next: WithCustomUserInput<'user' | 'contact' | 'agent'>[]
-  ) => {
-    setSelectedRecipients(selectConversationRecipients(next));
-  };
+  const messageRecipients = createMessageRecipients();
+  const selectedRecipients = messageRecipients.selected;
+  const selectedChannel = messageRecipients.selectedChannel;
 
   const selectedRecipientCount = createMemo(() => selectedRecipients().length);
 
@@ -96,6 +61,13 @@ export function ChannelCompose() {
 
   const previewName = createMemo(() => {
     const recipients = selectedRecipients();
+    const channel = selectedChannel();
+    if (channel) {
+      return channelListName({
+        name: channel.data.name ?? '',
+        channelType: channel.data.channel_type,
+      });
+    }
     if (recipients.length === 0) {
       return 'Draft message';
     } else if (recipients.length === 1) {
@@ -105,7 +77,7 @@ export function ChannelCompose() {
       const names = recipients
         .slice(0, 2)
         .map((r) => {
-          if (r.kind === 'agent') return r.data.name;
+          if (r.kind === 'agent' || r.kind === 'channel') return r.data.name;
           if (r.kind === 'user') {
             return getDisplayName(tryMacroId(r.data.id));
           }
@@ -121,18 +93,14 @@ export function ChannelCompose() {
     }
   });
 
-  const [error, setError] = createSignal<string>();
-
   const { sendToUsers, sendToChannel } = useSendMessageToPeople();
   const createChannelMutation = useCreateChannelMutation();
   const createDm = useGetOrCreateDirectMessageMutation();
 
   async function handleSend(snapshot: InputSnapshot) {
-    setError(undefined);
     const recipients = selectedRecipients();
 
     if (recipients.length === 0) {
-      setError('Please select at least one recipient');
       throw new Error('Please select at least one recipient');
     }
 
@@ -141,131 +109,68 @@ export function ChannelCompose() {
       snapshot,
     });
 
-    try {
-      const persona = recipients.find(
-        (recipient) => recipient.kind === 'agent'
-      );
-      if (persona) {
-        const dm = await createDm.mutateAsync({
-          recipient_id: `bot|${persona.data.id}`,
-        });
-        const sent = await sendToChannel({
-          channelId: dm.channel_id,
-          content,
-          mentions,
-          attachments,
-          navigate: { navigate: true, mergeHistory: true },
-        });
-        if (!sent)
-          throw new Error(
-            'Could not send your message. Your draft has been kept.'
-          );
-        return;
-      }
-      if (
-        destination.type === 'users' &&
-        channelName() &&
-        destination.users.length > 1
-      ) {
-        const { id } = await createChannelMutation.mutateAsync({
-          channel_type: 'private',
-          name: channelName() ?? null,
-          participants: destination.users,
-        });
-        await sendToChannel({
-          channelId: id,
-          content,
-          mentions,
-          attachments,
-          navigate: { navigate: true, mergeHistory: true },
-        });
-      } else {
-        await sendToUsers({
-          users: destination.users,
-          content,
-          mentions,
-          attachments,
-          navigate: { navigate: true, mergeHistory: true },
-        });
-      }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to send message');
-      throw e;
+    if (destination.type === 'channel') {
+      const sent = await postToExistingChannel(sendToChannel, {
+        span: 'channels.compose_send_to_channel',
+        channelId: destination.id,
+        content,
+        mentions,
+        attachments,
+      });
+      // The message is in: a failed navigation must not keep the draft, or
+      // sending it again would post it twice.
+      fireAndForget(sent.navigateToChannel(), 'channel-compose');
+      return;
+    }
+
+    const persona = recipients.find((recipient) => recipient.kind === 'agent');
+    if (persona) {
+      const dm = await createDm.mutateAsync({
+        recipient_id: `bot|${persona.data.id}`,
+      });
+      const sent = await sendToChannel({
+        channelId: dm.channel_id,
+        content,
+        mentions,
+        attachments,
+        navigate: { navigate: true, mergeHistory: true },
+      });
+      if (!sent)
+        throw new Error(
+          'Could not send your message. Your draft has been kept.'
+        );
+      return;
+    }
+    if (
+      destination.type === 'users' &&
+      channelName() &&
+      destination.users.length > 1
+    ) {
+      const { id } = await createChannelMutation.mutateAsync({
+        channel_type: 'private',
+        name: channelName() ?? null,
+        participants: destination.users,
+      });
+      await sendToChannel({
+        channelId: id,
+        content,
+        mentions,
+        attachments,
+        navigate: { navigate: true, mergeHistory: true },
+      });
+    } else {
+      await sendToUsers({
+        users: destination.users,
+        content,
+        mentions,
+        attachments,
+        navigate: { navigate: true, mergeHistory: true },
+      });
     }
   }
 
-  const mentionsTracker = createMentionsTracker();
-  const attachmentTracker = createInputAttachmentTracker();
-  let clearComposer = () => {};
-
-  const inputState = createInputState({
-    initialInput: { mode: 'channel' as const },
-    mentions: mentionsTracker.mentions,
-    attachmentTracker,
-    clearComposer: () => clearComposer(),
-    attachFiles: async (files) => {
-      await uploadInputAttachments({
-        files,
-        tracker: attachmentTracker,
-        uploadFile: async (file) =>
-          uploadFile(file, chatRuleset, { hideProgressIndicator: true }),
-      });
-    },
-    clearInput: () => markdownEditor.controls.clear(),
-    callbacks: { onSend: handleSend },
-  });
-
-  const send = async () => {
-    try {
-      await inputState.commands.send();
-    } catch (sendError) {
-      // `handleSend` shows its own failures in the compose error and rethrows.
-      if (error()) return;
-      setError('Failed to send message');
-      Telemetry.error(sendError, { surface: 'channel-compose' });
-    }
-  };
-
-  const [scrollContainer, setScrollContainer] = createSignal<HTMLElement>();
-
-  const markdownEditor = createConfiguredChannelMarkdownEditor({
-    namespace: 'compose-input-markdown',
-    resolveAppLink: useMacroMentionLinkResolver(),
-    enableMentions: true,
-    scrollContainer,
-    onMentionCreate: (mention) => mentionsTracker.onMentionCreate(mention),
-    onMentionRemove: (mention) => mentionsTracker.onMentionRemove(mention),
-    onChange: (markdown) => inputState.setValue(markdown),
-    onEnter: () => {
-      if (isTouchDevice()) return false;
-      fireAndForget(send(), 'channel-compose');
-      return true;
-    },
-    sendMessage: () => fireAndForget(send(), 'channel-compose'),
-    onPasteFilesAndDirs: (files, directories) => {
-      fireAndForget(
-        handleFileFolderDrop(files, directories, (entries) =>
-          inputState.commands.attachFiles(entries.map((e) => e.file))
-        ),
-        'channel-compose'
-      );
-    },
-  });
-  clearComposer = () => markdownEditor.controls.clear();
-  const { isCompact: oneLineInput } = createComposerLayout(
-    markdownEditor.buildHandle().lexical,
-    {
-      container: layout,
-      mode: () =>
-        inputState.view().showFormatRibbon ||
-        inputState.view().attachments?.length
-          ? 'expanded'
-          : 'auto',
-    }
-  );
-
   const placeholder = createMemo(() => {
-    const name = channelName();
+    const name = channelName() || (selectedChannel() && previewName());
     return name ? `Send message to ${name}` : 'Send message';
   });
 
@@ -300,14 +205,16 @@ export function ChannelCompose() {
                 }
               }}
             />
-            <RecipientSelector<'user' | 'contact' | 'agent'>
-              options={destinationOptions}
+            <RecipientSelector<'user' | 'contact' | 'agent' | 'channel'>
+              options={agentOptions}
+              createSource={messageRecipients.createSource}
               selectedOptions={selectedRecipients()}
-              setSelectedOptions={selectRecipients}
+              setSelectedOptions={messageRecipients.select}
+              full={messageRecipients.isFull()}
               placeholder={
                 ENABLE_AGENT_DMS
-                  ? 'To: People, agents, or email addresses'
-                  : 'To: Macro users or email addresses'
+                  ? 'To: People, agents, channels, or email addresses'
+                  : 'To: Macro users, channels, or email addresses'
               }
               triedToSubmit={triedToSubmit}
               focusOnMount
@@ -324,83 +231,7 @@ export function ChannelCompose() {
             </div>
           </div>
         </div>
-        {/* Full-frame mobile: error + composer float in the bottom accessory
-            region above the dock; desktop renders them inline as before. */}
-        <FloatRegionOrInline region="accessory">
-          <Show when={error()}>
-            <div class="shrink-0 w-full @min-[40rem]:px-4 touch:px-(--mobile-chrome-gutter)">
-              <div class="mx-auto w-full macro-message-width macro-message-padding">
-                <div class="text-sm font-mono text-failure-ink">{error()}</div>
-              </div>
-            </div>
-          </Show>
-          {/* ChannelInputContainer owns the mobile chrome gutter, so drop the
-              desktop px-2 there. */}
-          <div class="px-2 touch:px-0">
-            <ChannelInputContainer>
-              <Input.Root
-                input={inputState.view()}
-                commands={inputState.commands}
-              >
-                <ComposerSurface>
-                  <Input.DropZone
-                    onDragStart={(valid) => inputState.setIsDraggedOver(valid)}
-                    onDragEnd={() => inputState.setIsDraggedOver(false)}
-                  >
-                    <Input.Layout ref={setLayout} oneLineInput={oneLineInput()}>
-                      <Input.DropOverlay />
-                      <Input.Layout.Body>
-                        <Input.FormatRibbon>
-                          <FormatButtons
-                            selectionState={() => markdownEditor.selection}
-                            onInlineFormat={(format) =>
-                              applyInlineFormat(markdownEditor.lexical, format)
-                            }
-                            onNodeFormat={(format) =>
-                              applyNodeFormat(markdownEditor.lexical, format)
-                            }
-                          />
-                        </Input.FormatRibbon>
-                        <Input.Layout.Editor
-                          ref={setScrollContainer}
-                          on:click={(event) => {
-                            if (!isTouchDevice()) {
-                              event.stopPropagation();
-                              markdownEditor.controls.focus();
-                            }
-                          }}
-                        >
-                          <Input.Editor>
-                            <ComposerEditor
-                              config={markdownEditor}
-                              placeholder={placeholder()}
-                              autofocus={false}
-                              class="text-base"
-                            />
-                          </Input.Editor>
-                        </Input.Layout.Editor>
-                        <Input.Attachments kind="media" />
-                        <Input.Attachments kind="document" />
-                      </Input.Layout.Body>
-
-                      <Input.Layout.ActionsLeft>
-                        <Show
-                          when={!isPlatform('ios')}
-                          fallback={<Input.AttachNativeMediaAction />}
-                        >
-                          <Input.AttachFilesAction />
-                        </Show>
-                      </Input.Layout.ActionsLeft>
-                      <Input.Layout.ActionsRight>
-                        <Input.SendAction />
-                      </Input.Layout.ActionsRight>
-                    </Input.Layout>
-                  </Input.DropZone>
-                </ComposerSurface>
-              </Input.Root>
-            </ChannelInputContainer>
-          </div>
-        </FloatRegionOrInline>
+        <DraftComposer placeholder={placeholder()} onSend={handleSend} />
       </div>
     </>
   );

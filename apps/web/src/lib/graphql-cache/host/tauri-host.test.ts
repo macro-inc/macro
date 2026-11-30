@@ -1,10 +1,23 @@
+import { Telemetry } from '@macro-inc/observability';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TEST_AUTHORITY_GENERATION, testAuthority } from '../authority-fixture';
 
 const invokeMock = vi.hoisted(() => vi.fn());
+const authorityMock = vi.hoisted(() => vi.fn());
 const listenMock = vi.hoisted(() => vi.fn());
 const emitMock = vi.hoisted(() => vi.fn());
+const requestIdMock = vi.hoisted(() => vi.fn());
 
-vi.mock('@tauri-apps/api/core', () => ({ invoke: invokeMock }));
+vi.mock('@tauri-apps/api/core', () => ({
+  invoke: (command: string, args: Record<string, unknown> = {}) => {
+    // Request ids differ per call: recorded apart, so payload checks omit them.
+    const { requestId, ...payload } = args;
+    if (requestId !== undefined) requestIdMock(command, requestId);
+    if (command === 'graphql_cache_current_authority')
+      return authorityMock(String(payload.identity));
+    return invokeMock(command, payload);
+  },
+}));
 vi.mock('@tauri-apps/api/event', () => ({
   listen: listenMock,
   emit: emitMock,
@@ -45,10 +58,15 @@ describe('createTauriCacheHost', () => {
 
   afterEach(async () => {
     await vi.dynamicImportSettled();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   beforeEach(() => {
     vi.clearAllMocks();
+    authorityMock.mockImplementation(async (identity: string) =>
+      testAuthority(identity)
+    );
     eventCallbacks = new Map();
     invokeMock.mockResolvedValue(null);
     emitMock.mockResolvedValue(undefined);
@@ -56,6 +74,293 @@ describe('createTauriCacheHost', () => {
       eventCallbacks.set(event, cb);
       return Promise.resolve(unlisten);
     });
+  });
+
+  it('samples request tracing without creating a span for each notification', async () => {
+    const span = vi.spyOn(Telemetry, 'span');
+    const host = createTauriCacheHost({ scope: 'scope-1' });
+    await host.readQuery({ query: '{ x }' });
+    // Initialization, initial authority, and read; stable reads need no recheck.
+    expect(span.mock.calls).toEqual([
+      ['graphql_cache.ipc.request', { sampling: 'perf' }],
+      ['graphql_cache.ipc.request', { sampling: 'perf' }],
+      ['graphql_cache.ipc.request', { sampling: 'perf' }],
+    ]);
+    const notify = eventCallbacks.get('graphql-cache://cache-changed')!;
+    for (let revision = 1; revision <= 100; revision++) {
+      notify({ payload: { revision: String(revision) } });
+    }
+    expect(span).toHaveBeenCalledTimes(3);
+    host.dispose();
+  });
+
+  it('starts a record deletion in the context it was called in', async () => {
+    const host = createTauriCacheHost({ scope: 'scope-1' });
+    await host.readQuery({ query: '{ x }' });
+    invokeMock.mockImplementation(async (command: string) =>
+      command === 'graphql_cache_delete_records'
+        ? { revision: '2', affectedOps: [] }
+        : null
+    );
+    let inCaller = false;
+    const openedInCaller: boolean[] = [];
+    const span = Telemetry.span.bind(Telemetry);
+    vi.spyOn(Telemetry, 'span').mockImplementation(((
+      ...args: Parameters<typeof span>
+    ) => {
+      openedInCaller.push(inCaller);
+      return span(...args);
+    }) as typeof Telemetry.span);
+    vi.spyOn(Telemetry, 'captureContext').mockReturnValue({
+      run: (work) => {
+        inCaller = true;
+        try {
+          return work();
+        } finally {
+          inCaller = false;
+        }
+      },
+    });
+
+    await host.deleteRecords(['GraphqlSoupDocument:1'], 'generation-1');
+
+    expect(invokeMock).toHaveBeenCalledWith('graphql_cache_delete_records', {
+      keys: ['GraphqlSoupDocument:1'],
+      generation: 'generation-1',
+      traceparent: undefined,
+    });
+    expect(openedInCaller).toEqual([true]);
+    host.dispose();
+  });
+
+  it('coalesces identical pending reads, but preserves operation registration and write barriers', async () => {
+    const host = createTauriCacheHost({ scope: 'scope-1' });
+    await host.readQuery({ query: '{ warm }' });
+    invokeMock.mockClear();
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === 'graphql_cache_read') await gate;
+      return { kind: 'miss' };
+    });
+    const first = host.readQuery({ opKey: 1, query: '{ x }' });
+    const duplicate = host.readQuery({ opKey: 1, query: '{ x }' });
+    const otherOperation = host.readQuery({ opKey: 2, query: '{ x }' });
+    await host.writeQuery({
+      generation: TEST_AUTHORITY_GENERATION,
+      query: '{ x }',
+      data: {},
+    });
+    const afterWrite = host.readQuery({ opKey: 1, query: '{ x }' });
+    release();
+    await Promise.all([first, duplicate, otherOperation, afterWrite]);
+    expect(
+      invokeMock.mock.calls.filter(
+        ([command]) => command === 'graphql_cache_read'
+      )
+    ).toHaveLength(3);
+    await host.readQuery({ opKey: 1, query: '{ x }' });
+    expect(
+      invokeMock.mock.calls.filter(
+        ([command]) => command === 'graphql_cache_read'
+      )
+    ).toHaveLength(4);
+    host.dispose();
+  });
+
+  it('invalidates pending read reuse when native changes arrive', async () => {
+    const host = createTauriCacheHost({ scope: 'scope-1' });
+    await host.readQuery({ query: '{ warm }' });
+    invokeMock.mockClear();
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let started = () => {};
+    const invoked = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    invokeMock.mockImplementation(async () => {
+      started();
+      await gate;
+      return { kind: 'miss' };
+    });
+    const first = host.readQuery({ query: '{ x }' });
+    await invoked;
+    eventCallbacks.get('graphql-cache://cache-changed')!({
+      payload: { revision: INITIAL_CACHE_REVISION },
+    });
+    const second = host.readQuery({ query: '{ x }' });
+    release();
+    await Promise.all([first, second]);
+    expect(invokeMock).toHaveBeenCalledTimes(2);
+    host.dispose();
+  });
+
+  it('uses dedicated person commands and never turns a missing writer into success', async () => {
+    const scope = {
+      identity: 'macro|viewer@example.com',
+      storageGeneration: '00000000-0000-4000-8000-000000000001',
+    };
+    const update = {
+      scope,
+      epoch: '00000000-0000-4000-8000-000000000002',
+      action: { kind: 'commit' },
+    } as const;
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === 'graphql_cache_people_context')
+        throw new Error(`Command ${command} not found`);
+      return null;
+    });
+    const host = createTauriCacheHost({ scope: 'scope-1' });
+    if (!host.people) throw new Error('Missing person transport');
+    await expect(host.people.context(scope)).resolves.toEqual({
+      kind: 'unsupported',
+    });
+    await expect(
+      host.people.update(update, TEST_AUTHORITY_GENERATION)
+    ).rejects.toThrow('unsupported');
+    expect(
+      invokeMock.mock.calls.some(
+        ([command]) =>
+          command === 'graphql_cache_write' ||
+          command === 'graphql_cache_hydrate' ||
+          command === 'graphql_cache_people_update'
+      )
+    ).toBe(false);
+    host.dispose();
+  });
+
+  it('keeps person scope errors fatal and emits only committed hydration hints', async () => {
+    const scope = {
+      identity: 'macro|viewer@example.com',
+      storageGeneration: '00000000-0000-4000-8000-000000000001',
+    };
+    const update = {
+      scope,
+      epoch: '00000000-0000-4000-8000-000000000002',
+      action: { kind: 'commit' },
+    } as const;
+    let stale = true;
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === 'graphql_cache_people_update') {
+        if (stale) throw new Error('cache hydration scope changed');
+        return { revision: '8', revisionAdvanced: true };
+      }
+      return null;
+    });
+    const host = createTauriCacheHost({ scope: 'scope-1' });
+    if (!host.people) throw new Error('Missing person transport');
+    await expect(
+      host.people.update(update, TEST_AUTHORITY_GENERATION)
+    ).rejects.toThrow('cache hydration scope changed');
+    expect(emitMock).not.toHaveBeenCalled();
+    stale = false;
+    await expect(
+      host.people.update(update, TEST_AUTHORITY_GENERATION)
+    ).resolves.toBe('8');
+    expect(invokeMock).toHaveBeenLastCalledWith('graphql_cache_people_update', {
+      generation: TEST_AUTHORITY_GENERATION,
+      update,
+      traceparent: undefined,
+    });
+    expect(emitMock).toHaveBeenCalledWith('graphql-cache://cache-hydrated', {
+      authorityGeneration: TEST_AUTHORITY_GENERATION,
+      revision: '8',
+      searchChangedBuckets: ['person'],
+    });
+    await host.people.update(update, TEST_AUTHORITY_GENERATION);
+    expect(emitMock).toHaveBeenCalledTimes(1);
+    host.dispose();
+  });
+
+  it('never sends scoped hydration to an older native engine', async () => {
+    invokeMock.mockImplementation(async (command: string) =>
+      command === 'graphql_cache_search'
+        ? { documents: [], nextCursor: null }
+        : null
+    );
+    const host = createTauriCacheHost({ scope: 'scope-1' });
+    await expect(
+      host.hydrateQuery({
+        generation: TEST_AUTHORITY_GENERATION,
+        query: '{ user { id } }',
+        data: {},
+        hydrationScope: {
+          identity: 'viewer',
+          storageGeneration: '00000000-0000-4000-8000-000000000001',
+        },
+      })
+    ).rejects.toThrow('unsupported');
+    expect(
+      invokeMock.mock.calls.some(
+        ([command]) => command === 'graphql_cache_hydrate'
+      )
+    ).toBe(false);
+    host.dispose();
+  });
+
+  it('passes the complete captured scope to a supporting native engine', async () => {
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === 'graphql_cache_search')
+        return { projectionVersion: 5, documents: [], nextCursor: null };
+      if (command === 'graphql_cache_hydrate_scoped')
+        return {
+          kind: 'data',
+          data: {},
+          revision: INITIAL_CACHE_REVISION,
+          revisionAdvanced: false,
+        };
+      return null;
+    });
+    const host = createTauriCacheHost({ scope: 'scope-1' });
+    const scope = {
+      identity: 'viewer',
+      storageGeneration: '00000000-0000-4000-8000-000000000001',
+    };
+    await host.hydrateQuery({
+      generation: TEST_AUTHORITY_GENERATION,
+      query: '{ user { id } }',
+      data: {},
+      hydrationScope: scope,
+    });
+    expect(invokeMock).toHaveBeenCalledWith(
+      'graphql_cache_hydrate_scoped',
+      expect.objectContaining({
+        request: expect.objectContaining({ hydrationScope: scope }),
+      })
+    );
+    host.dispose();
+  });
+
+  it('never downgrades to an unguarded write when the scoped native command is absent', async () => {
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === 'graphql_cache_search')
+        return { projectionVersion: 5, documents: [], nextCursor: null };
+      if (command === 'graphql_cache_hydrate_scoped')
+        throw new Error('Command graphql_cache_hydrate_scoped not found');
+      return null;
+    });
+    const host = createTauriCacheHost({ scope: 'scope-1' });
+    await expect(
+      host.hydrateQuery({
+        generation: TEST_AUTHORITY_GENERATION,
+        query: '{ user { id } }',
+        data: {},
+        hydrationScope: {
+          identity: 'viewer',
+          storageGeneration: '00000000-0000-4000-8000-000000000001',
+        },
+      })
+    ).rejects.toThrow('not found');
+    expect(
+      invokeMock.mock.calls.some(
+        ([command]) => command === 'graphql_cache_hydrate'
+      )
+    ).toBe(false);
+    host.dispose();
   });
 
   it('reads the database generation after native initialization', async () => {
@@ -67,7 +372,6 @@ describe('createTauriCacheHost', () => {
     await expect(host.currentStorageGeneration()).resolves.toBe(generation);
     expect(invokeMock.mock.calls.map(([command]) => command)).toEqual([
       'graphql_cache_init_with_schema',
-      'graphql_cache_inspect_mutations',
       'graphql_cache_current_storage_generation',
     ]);
     host.dispose();
@@ -81,7 +385,10 @@ describe('createTauriCacheHost', () => {
     notify({ payload: { revision: INITIAL_CACHE_REVISION } });
     expect(changed).not.toHaveBeenCalled();
     notify({ payload: { revision: INITIAL_CACHE_REVISION, reset: true } });
-    expect(changed).toHaveBeenCalledExactlyOnceWith({ storage: 'reset' });
+    expect(changed).toHaveBeenCalledExactlyOnceWith({
+      storage: 'reset',
+      queue: 'reset',
+    });
     host.dispose();
   });
 
@@ -141,16 +448,47 @@ describe('createTauriCacheHost', () => {
     expect(onInitializationError).toHaveBeenCalledWith(
       expect.objectContaining({ message: 'init failed' })
     );
+    // A failed engine never opens, but its readiness waiters settle.
+    await expect(host.whenReady?.()).resolves.toBeUndefined();
+    expect(host.isReady?.()).toBe(false);
     host.dispose();
+  });
+
+  it('reports readiness once native initialization completes', async () => {
+    const init = Promise.withResolvers<null>();
+    invokeMock.mockImplementation((command: string) =>
+      command === 'graphql_cache_init_with_schema'
+        ? init.promise
+        : Promise.resolve(null)
+    );
+    const host = createTauriCacheHost({ scope: 'scope-1' });
+    expect(host.isReady?.()).toBe(false);
+    const ready = host.whenReady?.();
+    init.resolve(null);
+    await ready;
+    expect(host.isReady?.()).toBe(true);
+    host.dispose();
+    expect(host.isReady?.()).toBe(false);
+  });
+
+  it('settles readiness waiters when disposed before native initialization completes', async () => {
+    invokeMock.mockImplementation((command: string) =>
+      command === 'graphql_cache_init_with_schema'
+        ? new Promise(() => {})
+        : Promise.resolve(null)
+    );
+    const host = createTauriCacheHost({ scope: 'scope-1' });
+    const ready = host.whenReady?.();
+    host.dispose();
+    await ready;
+    expect(host.isReady?.()).toBe(false);
   });
 
   it('preserves the old queue and refuses writes when an OTA outpaces the native runtime', async () => {
     const onInitializationError = vi.fn();
-    invokeMock.mockImplementation(async (command: string) => {
-      if (command === 'graphql_cache_inspect_mutations')
-        throw 'Command graphql_cache_inspect_mutations not found';
-      return null;
-    });
+    authorityMock.mockRejectedValue(
+      new Error('Command graphql_cache_current_authority not found')
+    );
     const host = createTauriCacheHost({
       scope: 'old-native',
       onInitializationError,
@@ -161,6 +499,7 @@ describe('createTauriCacheHost', () => {
     await expect(
       host.enqueueOptimisticMutation(
         {
+          generation: TEST_AUTHORITY_GENERATION,
           uuid: '00000000-0000-4000-8000-000000000001',
           query: 'mutation Save { save { id } }',
           data: {},
@@ -175,7 +514,32 @@ describe('createTauriCacheHost', () => {
     );
     expect(invokeMock.mock.calls.map(([command]) => command)).toEqual([
       'graphql_cache_init_with_schema',
-      'graphql_cache_inspect_mutations',
+    ]);
+    host.dispose();
+  });
+
+  it('asks for an app update instead of running an older compiled-in schema', async () => {
+    const onInitializationError = vi.fn();
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === 'graphql_cache_init_with_schema')
+        throw 'Command graphql_cache_init_with_schema not found';
+      return null;
+    });
+    const host = createTauriCacheHost({
+      scope: 'pre-sdl-native',
+      onInitializationError,
+    });
+    await vi.waitFor(() =>
+      expect(onInitializationError).toHaveBeenCalledOnce()
+    );
+    expect(onInitializationError).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'NativeCacheUpgradeRequiredError',
+        message: expect.stringContaining('use the local cache'),
+      })
+    );
+    expect(invokeMock.mock.calls.map(([command]) => command)).toEqual([
+      'graphql_cache_init_with_schema',
     ]);
     host.dispose();
   });
@@ -306,7 +670,11 @@ describe('createTauriCacheHost', () => {
           kind: 'miss',
         });
         await expect(
-          host.hydrateQuery({ query: '{ x }', data: { x: 1 } })
+          host.hydrateQuery({
+            generation: TEST_AUTHORITY_GENERATION,
+            query: '{ x }',
+            data: { x: 1 },
+          })
         ).resolves.toEqual({
           kind: 'void',
           revision: INITIAL_CACHE_REVISION,
@@ -495,6 +863,7 @@ describe('createTauriCacheHost', () => {
     );
 
     const result = await host.writeQuery({
+      generation: TEST_AUTHORITY_GENERATION,
       opKey: 3,
       registerDependencies: true,
       query: '{ x }',
@@ -511,6 +880,7 @@ describe('createTauriCacheHost', () => {
     });
     expect(result).toEqual(writeResult);
     expect(invokeMock).toHaveBeenCalledWith('graphql_cache_write', {
+      generation: TEST_AUTHORITY_GENERATION,
       originOpId: `${host.clientId}:3`,
       registration: {
         opId: `${host.clientId}:3`,
@@ -545,15 +915,18 @@ describe('createTauriCacheHost', () => {
 
     await expect(
       host.hydrateQuery({
+        generation: TEST_AUTHORITY_GENERATION,
         query: 'query Backfill { items @cacheOnly { id } cursor }',
         data: { items: [{ id: '1' }], cursor: 'next' },
         identity: 'user-1',
       })
     ).resolves.toEqual(hydration);
     expect(emitMock).toHaveBeenCalledWith('graphql-cache://cache-hydrated', {
+      authorityGeneration: TEST_AUTHORITY_GENERATION,
       revision: '1',
     });
     expect(invokeMock).toHaveBeenCalledWith('graphql_cache_hydrate', {
+      generation: TEST_AUTHORITY_GENERATION,
       query: 'query Backfill { items @cacheOnly { id } cursor }',
       operationName: undefined,
       variables: undefined,
@@ -576,7 +949,11 @@ describe('createTauriCacheHost', () => {
         command === 'graphql_cache_hydrate' ? hydration : null
       );
       await expect(
-        host.hydrateQuery({ query: '{ x }', data: { x: 1 } })
+        host.hydrateQuery({
+          generation: TEST_AUTHORITY_GENERATION,
+          query: '{ x }',
+          data: { x: 1 },
+        })
       ).resolves.toEqual(hydration);
       expect(emitMock).not.toHaveBeenCalled();
       host.dispose();
@@ -597,10 +974,26 @@ describe('createTauriCacheHost', () => {
         : null
     );
     for (let i = 0; i < 4; i++)
-      await host.hydrateQuery({ query: '{ x }', data: { x: 1 } });
+      await host.hydrateQuery({
+        generation: TEST_AUTHORITY_GENERATION,
+        query: '{ x }',
+        data: { x: 1 },
+      });
     expect(emitMock.mock.calls).toEqual([
-      ['graphql-cache://cache-hydrated', { revision: '9007199254740993' }],
-      ['graphql-cache://cache-hydrated', { revision: '9007199254740994' }],
+      [
+        'graphql-cache://cache-hydrated',
+        {
+          revision: '9007199254740993',
+          authorityGeneration: TEST_AUTHORITY_GENERATION,
+        },
+      ],
+      [
+        'graphql-cache://cache-hydrated',
+        {
+          revision: '9007199254740994',
+          authorityGeneration: TEST_AUTHORITY_GENERATION,
+        },
+      ],
     ]);
     expect(invokeMock).not.toHaveBeenCalledWith(
       'graphql_cache_current_revision',
@@ -621,7 +1014,11 @@ describe('createTauriCacheHost', () => {
           ? { kind: 'void', revision: '7' }
           : null
       );
-      await host.hydrateQuery({ query: '{ x }', data: { x: 1 } });
+      await host.hydrateQuery({
+        generation: TEST_AUTHORITY_GENERATION,
+        query: '{ x }',
+        data: { x: 1 },
+      });
       expect(emitMock).not.toHaveBeenCalled();
       host.dispose();
     }
@@ -645,13 +1042,22 @@ describe('createTauriCacheHost', () => {
             }
           : null
       );
-      await host.hydrateQuery({ query: '{ x }', data: { x: 1 } });
+      await host.hydrateQuery({
+        generation: TEST_AUTHORITY_GENERATION,
+        query: '{ x }',
+        data: { x: 1 },
+      });
       expect(emitMock).toHaveBeenCalledWith('graphql-cache://cache-hydrated', {
+        authorityGeneration: TEST_AUTHORITY_GENERATION,
         revision: '7',
         searchChangedBuckets,
       });
       eventCallbacks.get('graphql-cache://cache-hydrated')?.({
-        payload: { revision: '7', searchChangedBuckets },
+        payload: {
+          revision: '7',
+          searchChangedBuckets,
+          authorityGeneration: TEST_AUTHORITY_GENERATION,
+        },
       });
       expect(listener).toHaveBeenCalledWith('7', { searchChangedBuckets });
       host.dispose();
@@ -709,7 +1115,11 @@ describe('createTauriCacheHost', () => {
     invokeMock.mockResolvedValue(hydration);
     emitMock.mockRejectedValueOnce(new Error('notification failed'));
     await expect(
-      host.hydrateQuery({ query: '{ x }', data: { x: 1 } })
+      host.hydrateQuery({
+        generation: TEST_AUTHORITY_GENERATION,
+        query: '{ x }',
+        data: { x: 1 },
+      })
     ).resolves.toEqual(hydration);
     expect(emitMock).toHaveBeenCalledOnce();
     warning.mockRestore();
@@ -757,6 +1167,7 @@ describe('createTauriCacheHost', () => {
     };
     const begun = await host.enqueueOptimisticMutation(
       {
+        generation: TEST_AUTHORITY_GENERATION,
         uuid: '00000000-0000-4000-8000-000000000004',
         query: 'mutation { m }',
         data: { m: 1 },
@@ -783,6 +1194,7 @@ describe('createTauriCacheHost', () => {
 
     const claim = { owner: 'runner', generation: '2' };
     await host.commitOptimisticWrite('1', claim, {
+      generation: TEST_AUTHORITY_GENERATION,
       query: 'mutation { m }',
       data: { m: 2 },
     });
@@ -868,6 +1280,7 @@ describe('createTauriCacheHost', () => {
   });
 
   it('delivers only own-client op keys from the broadcast event', async () => {
+    vi.useFakeTimers();
     const host = createTauriCacheHost({ scope: 'scope-1' });
     const seen: number[][] = [];
     host.onOpsAffected((opKeys) => seen.push(opKeys));
@@ -884,14 +1297,75 @@ describe('createTauriCacheHost', () => {
         keys: ['A:1'],
       },
     });
+    await vi.advanceTimersByTimeAsync(0);
     expect(seen).toEqual([[5, 8]]);
 
     // No delivery when nothing matches this client.
     eventCallbacks.get('graphql-cache://ops-affected')?.({
       payload: { opIds: ['other-client:9'], keys: ['A:1'] },
     });
+    await vi.advanceTimersByTimeAsync(0);
     expect(seen).toEqual([[5, 8]]);
   });
+
+  it('coalesces invalidations and preserves ordered patches and disposal', async () => {
+    vi.useFakeTimers();
+    const host = createTauriCacheHost({ scope: 'scope-1' });
+    const seen = vi.fn();
+    host.onOpsAffected(seen);
+    await host.authority!.current();
+    const notify = eventCallbacks.get('graphql-cache://ops-affected')!;
+    for (let i = 0; i < 100; i++) {
+      notify({ payload: { opIds: [`${host.clientId}:5`] } });
+    }
+    expect(seen).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(seen).toHaveBeenCalledExactlyOnceWith([5]);
+    seen.mockClear();
+    notify({ payload: { opIds: [`${host.clientId}:6`] } });
+    const patches = [{ kind: 'invalidate', key: 'Entity:1' }];
+    notify({
+      payload: {
+        opIds: [`${host.clientId}:5`],
+        fieldChanges: patches,
+        authorityGeneration: TEST_AUTHORITY_GENERATION,
+      },
+    });
+    expect(seen.mock.calls).toEqual([[[6]], [[5], patches]]);
+    notify({ payload: { opIds: [`${host.clientId}:7`] } });
+    host.dispose();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(seen).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    { event: 'cache-changed', payload: { revision: '7', reset: true } },
+    { event: 'cache-hydrated', payload: { revision: '7' } },
+    {
+      event: 'mutation-settled',
+      payload: { transactionId: '1', status: 'committed' },
+    },
+  ])(
+    'flushes invalidations before $event observers run',
+    ({ event, payload }) => {
+      vi.useFakeTimers();
+      const host = createTauriCacheHost({ scope: 'scope-1' });
+      const seen: string[] = [];
+      host.onOpsAffected(() => seen.push('affected'));
+      host.onCacheChanged(() => seen.push('changed'), {
+        includeHydration: true,
+      });
+      host.onCacheGenerationChanged(() => seen.push('generation'));
+      host.onMutationSettled(() => seen.push('settled'));
+      eventCallbacks.get('graphql-cache://ops-affected')!({
+        payload: { opIds: [`${host.clientId}:5`] },
+      });
+      eventCallbacks.get(`graphql-cache://${event}`)!({ payload });
+      expect(seen[0]).toBe('affected');
+      expect(seen.length).toBeGreaterThan(1);
+      host.dispose();
+    }
+  );
 
   it('delivers cache change notifications', async () => {
     const host = createTauriCacheHost({ scope: 'scope-1' });
@@ -966,6 +1440,101 @@ describe('createTauriCacheHost', () => {
     }
   });
 
+  it('abandons natively only the read it stopped waiting for', async () => {
+    vi.useFakeTimers();
+    try {
+      const host = createTauriCacheHost({
+        scope: 'scope-1',
+        requestTimeoutMs: 50,
+      });
+      invokeMock.mockImplementation(
+        (command: string, args: Record<string, unknown>) => {
+          if (command === 'graphql_cache_read' && args.query === '{ hung }')
+            return new Promise(() => {});
+          // Binaries without the command reject it; nothing may surface.
+          if (command === 'graphql_cache_abandon')
+            return Promise.reject(
+              new Error('Command graphql_cache_abandon not found')
+            );
+          return Promise.resolve(
+            command === 'graphql_cache_read' ? { kind: 'miss' } : null
+          );
+        }
+      );
+
+      await host.readQuery({ query: '{ answered }' });
+      const hung = host.readQuery({ query: '{ hung }' });
+      const assertion = expect(hung).rejects.toThrow(
+        'graphql cache ipc timeout: graphql_cache_read'
+      );
+      await vi.dynamicImportSettled();
+      await vi.advanceTimersByTimeAsync(60);
+      await assertion;
+
+      const sent = requestIdMock.mock.calls.filter(
+        ([command]) => command === 'graphql_cache_read'
+      );
+      expect(sent).toHaveLength(2);
+      const [[, answered], [, timedOut]] = sent;
+      expect(answered).not.toBe(timedOut);
+      expect(
+        requestIdMock.mock.calls.filter(
+          ([command]) => command === 'graphql_cache_abandon'
+        )
+      ).toEqual([['graphql_cache_abandon', timedOut]]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    'graphql_cache_people_context',
+    'graphql_cache_people_search',
+  ] as const)(
+    'rejects hung person reads after the timeout: %s',
+    async (command) => {
+      vi.useFakeTimers();
+      try {
+        const host = createTauriCacheHost({
+          scope: 'scope-1',
+          requestTimeoutMs: 50,
+        });
+        if (!host.people) throw new Error('Missing person transport');
+        const scope = {
+          identity: 'macro|viewer@example.com',
+          storageGeneration: '00000000-0000-4000-8000-000000000001',
+        };
+        invokeMock.mockImplementation((command: string) =>
+          command === 'graphql_cache_init_with_schema' ||
+          command === 'graphql_cache_inspect_mutations'
+            ? Promise.resolve(null)
+            : new Promise(() => {})
+        );
+
+        const read =
+          command === 'graphql_cache_people_context'
+            ? host.people.context(scope)
+            : host.people.search({
+                scope,
+                query: '',
+                excluded: [],
+                limit: 2,
+                mode: 'command',
+                nowMs: 0,
+              });
+        const assertion = expect(read).rejects.toThrow(
+          `graphql cache ipc timeout: ${command}`
+        );
+        await vi.dynamicImportSettled();
+        await vi.advanceTimersByTimeAsync(60);
+        await assertion;
+        host.dispose();
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
+
   it('does not time out an uncertain durable enqueue', async () => {
     vi.useFakeTimers();
     try {
@@ -984,6 +1553,7 @@ describe('createTauriCacheHost', () => {
       void host
         .enqueueOptimisticMutation(
           {
+            generation: TEST_AUTHORITY_GENERATION,
             uuid: '00000000-0000-4000-8000-000000000101',
             query: 'mutation Rename { rename { id } }',
             data: {},
@@ -1002,6 +1572,147 @@ describe('createTauriCacheHost', () => {
       await vi.advanceTimersByTimeAsync(60);
 
       expect(settled).toBe(false);
+      host.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('delivers the outcome of durable commands that outlast the read timeout', async () => {
+    vi.useFakeTimers();
+    try {
+      const answers = new Map<string, (value: unknown) => void>();
+      invokeMock.mockImplementation((command: string) =>
+        command === 'graphql_cache_init_with_schema' ||
+        command === 'graphql_cache_inspect_mutations'
+          ? Promise.resolve(null)
+          : new Promise((resolve) => answers.set(command, resolve))
+      );
+      const host = createTauriCacheHost({
+        scope: 'scope-1',
+        requestTimeoutMs: 50,
+      });
+
+      const write = host.writeQuery({
+        generation: TEST_AUTHORITY_GENERATION,
+        query: '{ x }',
+        data: { x: 1 },
+      });
+      const hydrate = host.hydrateQuery({
+        generation: TEST_AUTHORITY_GENERATION,
+        query: '{ x }',
+        data: { x: 1 },
+      });
+      const commit = host.commitOptimisticWrite(
+        '7',
+        { owner: 'runner', generation: '2' },
+        {
+          generation: TEST_AUTHORITY_GENERATION,
+          query: 'mutation { m }',
+          data: { m: 1 },
+        }
+      );
+      const deletion = host.deleteRecords(['A:1']);
+      await vi.dynamicImportSettled();
+      // The engine is still applying earlier work long after a read would
+      // have given up; these commands commit regardless of who is waiting.
+      await vi.advanceTimersByTimeAsync(5_000);
+      answers.get('graphql_cache_write')?.({
+        changed: ['A:1'],
+        affectedOps: [],
+        reset: false,
+        revision: '3',
+      });
+      answers.get('graphql_cache_hydrate')?.({
+        kind: 'void',
+        revision: '4',
+        revisionAdvanced: false,
+      });
+      answers.get('graphql_cache_commit_optimistic_write')?.({
+        kind: 'committed',
+        changed: [],
+        affectedOps: [],
+        reset: false,
+        revision: '5',
+      });
+      answers.get('graphql_cache_delete_records')?.({
+        revision: '6',
+        affectedOps: [],
+      });
+
+      await expect(write).resolves.toEqual({
+        changed: ['A:1'],
+        affectedOps: [],
+        reset: false,
+        revision: '3',
+      });
+      await expect(hydrate).resolves.toEqual({
+        kind: 'void',
+        revision: '4',
+        revisionAdvanced: false,
+      });
+      await expect(commit).resolves.toEqual({
+        kind: 'committed',
+        changed: [],
+        affectedOps: [],
+        reset: false,
+        revision: '5',
+      });
+      await expect(deletion).resolves.toEqual({
+        revision: '6',
+        affectedOps: [],
+      });
+      host.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not time out reads whose deadline passed while the page was stalled', async () => {
+    vi.useFakeTimers();
+    try {
+      let now = 0;
+      vi.spyOn(performance, 'now').mockImplementation(() => now);
+      let answerWatch: (value: unknown) => void = () => {};
+      invokeMock.mockImplementation((command: string) => {
+        if (command === 'graphql_cache_watch')
+          return new Promise((resolve) => {
+            answerWatch = resolve;
+          });
+        if (command === 'graphql_cache_read') return new Promise(() => {});
+        return Promise.resolve(null);
+      });
+      const host = createTauriCacheHost({
+        scope: 'scope-1',
+        requestTimeoutMs: 50,
+      });
+
+      const watch = host.watchQuery?.({ opKey: 1, query: '{ x }' });
+      const read = host.readQuery({ query: '{ y }' });
+      const readTimedOut = expect(read).rejects.toThrow(
+        'graphql cache ipc timeout: graphql_cache_read'
+      );
+      await vi.dynamicImportSettled();
+      // The page stops running for 20 s. The engine answered meanwhile, but
+      // that answer is queued behind the overdue deadline timer.
+      now = 20_000;
+      await vi.advanceTimersByTimeAsync(50);
+      answerWatch({ kind: 'hit', data: { x: 1 }, revision: '2' });
+
+      await expect(watch).resolves.toEqual({
+        kind: 'hit',
+        data: { x: 1 },
+        revision: '2',
+      });
+      const stillWaiting = Symbol('still waiting');
+      await expect(Promise.race([read, stillWaiting])).resolves.toBe(
+        stillWaiting
+      );
+      // An engine that still does not answer once the page runs on time
+      // fails the read as before.
+      now += 50;
+      await vi.advanceTimersByTimeAsync(50);
+      await readTimedOut;
       host.dispose();
     } finally {
       vi.useRealTimers();
@@ -1095,18 +1806,21 @@ describe('createTauriCacheHost', () => {
           { request: rangeArgs }
         );
         const commit = { deletedEventKeys: ['GraphqlCalendarEvent:e2'] };
-        await expect(host.calendarCommit(commit)).resolves.toEqual({
+        await expect(
+          host.calendarCommit(commit, TEST_AUTHORITY_GENERATION)
+        ).resolves.toEqual({
           kind: 'committed',
           revision: '5',
           changed: ['GraphqlCalendarEvent:e2'],
         });
         expect(invokeMock).toHaveBeenLastCalledWith(
           'graphql_cache_calendar_commit',
-          { commit }
+          { commit, generation: TEST_AUTHORITY_GENERATION }
         );
         invokeMock.mockResolvedValue(null);
         const enqueued = host.enqueueOptimisticMutation(
           {
+            generation: TEST_AUTHORITY_GENERATION,
             query: 'mutation M { m }',
             data: {},
             uuid: '00000000-0000-4000-8000-000000000001',
@@ -1140,7 +1854,9 @@ describe('createTauriCacheHost', () => {
         await expect(host.calendarRange(rangeArgs)).resolves.toEqual({
           kind: 'unsupported',
         });
-        await expect(host.calendarCommit({ reset: true })).resolves.toEqual({
+        await expect(
+          host.calendarCommit({ reset: true }, TEST_AUTHORITY_GENERATION)
+        ).resolves.toEqual({
           kind: 'unsupported',
         });
         expect(
@@ -1176,4 +1892,15 @@ describe('createTauriCacheHost', () => {
       }
     });
   });
+});
+
+vi.mock('../authority', async (original) => {
+  const actual = await original<typeof import('../authority')>();
+  return {
+    ...actual,
+    createAuthorityObserver: (identity: string) => ({
+      ...actual.createAuthorityObserver(identity),
+      verified: () => true,
+    }),
+  };
 });

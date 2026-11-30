@@ -6,6 +6,7 @@ import {
 } from '@app/features/calendar-view/calendar-url';
 import { toast } from '@core/component/Toast/Toast';
 import { writeClipboardData } from '@core/util/dataTransfer';
+import { getWebOrigin } from '@core/util/webOrigin';
 
 /** What a copied event needs to come back as a mention or a deep link. */
 export type CalendarMentionTarget = {
@@ -41,23 +42,16 @@ function mentionHtml(target: CalendarMentionTarget): string {
   return span.outerHTML;
 }
 
-/**
- * Deep link to one event on the singleton Calendar view, using the same
- * host convention as the copy-link actions elsewhere in the app.
- */
+/** Deep link to one event on the singleton Calendar view. */
 export function calendarEventDeepLink(target: {
   eventId: string;
   occurrenceKey?: string;
 }): string {
-  let hostname = window.location.hostname.replace('www.', '').toLowerCase();
-  if (hostname === 'localhost') {
-    hostname = 'dev.macro.com';
-  }
   const params = new URLSearchParams({
     [calendarFocusedEventSearchKey()]: target.eventId,
   });
   const path = calendarPath(getPreferredCalendarPeriodView());
-  return `https://${hostname}/app${path}?${params.toString()}`;
+  return `${getWebOrigin()}/app${path}?${params.toString()}`;
 }
 
 /**
@@ -65,17 +59,19 @@ export function calendarEventDeepLink(target: {
  * deep link fallback (plain flavor). Must be called from a user gesture.
  */
 export async function copyCalendarEventMentionTarget(
-  target: CalendarMentionTarget
+  target: CalendarMentionTarget,
+  options: { silent?: boolean } = {}
 ) {
   const written = await writeClipboardData({
     'text/html': mentionHtml(target),
     'text/plain': calendarEventDeepLink(target),
   });
   if (written) {
-    toast.success('Copied event to clipboard');
+    if (!options.silent) toast.success('Copied event to clipboard');
   } else {
     toast.failure('Failed to copy event');
   }
+  return written;
 }
 
 /** Copy a calendar-grid event, pinning the instance when it repeats. */

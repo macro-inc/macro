@@ -1,3 +1,7 @@
+import { useInlinePreviewLayout } from '@app/components/view-shell/use-inline-preview-layout';
+import { TutorialSidebarItem } from '@app/features/video-tutorials';
+import { usePending } from '@app/observability/flow';
+import { markRowNotificationsSeenOnOpen } from '@notifications/mark-row-seen';
 import '@entity/composed/ListEntity.css';
 import {
   createListController,
@@ -22,13 +26,14 @@ import { DEBUG_SETTING_KEYS, useDebugSetting } from '@app/lib/debugSettings';
 import { makePersistedState } from '@app/lib/persistence';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { PullToRefresh } from '@components/app/mobile/PullToRefresh';
+import { holdRowPress } from '@components/app/mobile/rowPress';
 import { SwipableRowProvider } from '@components/app/mobile/SwipableRow';
 import type { PreviewSelection } from '@components/app/previewTarget';
 import {
   useSplitPanelOrThrow,
   withSplitPanelOwner,
 } from '@components/app/split-layout/layoutUtils';
-import { useChannelsContext } from '@core/context/channels';
+import { loadedChannel, useChannelDirectory } from '@core/context/channels';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
@@ -52,16 +57,12 @@ import {
   type Setter,
   Show,
   Switch,
+  untrack,
 } from 'solid-js';
 import { Virtualizer, type VirtualizerHandle } from 'virtua/solid';
-import {
-  persistSoupNavigationTouchHighlight,
-  soupNavigationTouchHighlight,
-} from '../../next-soup/soup-view/soup-navigation-touch-highlight';
 import { InboxListEntity } from '../../next-soup/soup-view/views/inbox/InboxListEntity';
 import {
   markChannelNotificationsSeenOnOpen,
-  markRowNotificationsSeenOnOpen,
   openEntityInSplitFromUnifiedList,
 } from '../../next-soup/utils';
 import { useHomeView } from '../home-view-context';
@@ -98,20 +99,45 @@ type HomeListProps = {
   onPreviewActivate?: () => void;
 };
 
+/**
+ * Home's tutorial entry, a sidebar item like the rail's rows under it. Touch
+ * devices show no tutorials.
+ */
+function HomeTutorial() {
+  return (
+    <div class="mx-(--sidebar-gutter) my-(--sidebar-row-gap) empty:hidden">
+      <TutorialSidebarItem tutorial="home" />
+    </div>
+  );
+}
+
 /** Compact notification list used by the Notifications workspace. */
 export function HomeList(props: HomeListProps) {
-  const channels = useChannelsContext();
-  const channelName = (entity: WithNotification<EntityData>) =>
-    entity.type === 'channel_thread'
-      ? getChannelThreadName(entity, channels.channelsById())
-      : undefined;
-  const { state } = useHomeView();
+  const inlinePreviewLayout = useInlinePreviewLayout();
+  const directory = useChannelDirectory();
+  const channelName = (entity: WithNotification<EntityData>) => {
+    if (entity.type !== 'channel_thread') return undefined;
+    const current = loadedChannel(directory.lookup(entity.channelId));
+    return getChannelThreadName(
+      entity,
+      current ? { [current.id]: current } : {}
+    );
+  };
+  const {
+    state,
+    composerFocusRequest,
+    registerListFocus,
+    startedSessionToHighlight,
+    clearStartedSessionToHighlight,
+  } = useHomeView();
   const panel = useSplitPanelOrThrow();
   const notificationSource = useGlobalNotificationSource();
 
   const source = withSplitPanelOwner(listOwnedSlotName('data-source'), () =>
     useHomeDataSource(state)
   );
+
+  usePending('home.items', source.isLoading);
 
   const list = withSplitPanelOwner(listOwnedSlotName('controller'), () =>
     createListController<HomeDataSourceItem, HomeListActivationMetadata>({
@@ -134,6 +160,7 @@ export function HomeList(props: HomeListProps) {
       controller: list,
       handle: panel.handle,
       openEntityInSplit: (entity, options) => {
+        markRowNotificationsSeenOnOpen(entity, notificationSource);
         fireAndForget(
           openEntityInSplitFromUnifiedList(entity, {
             splitHandle: panel.handle,
@@ -169,12 +196,19 @@ export function HomeList(props: HomeListProps) {
     const newSplit =
       metadata?.newSplit === true || metadata?.event?.shiftKey === true;
 
-    if (!isTouchDevice() && !newSplit) {
-      markEntitySeen(sourceRow.entity);
+    if (inlinePreviewLayout() && !newSplit) {
+      if (!isNonMemberChannelEntity(sourceRow.entity)) {
+        markChannelNotificationsSeenOnOpen(
+          sourceRow.entity,
+          notificationSource
+        );
+      }
       showPreview(sourceRow.entity, { activate: true });
       props.onPreviewActivate?.();
-      // Home keeps the keyboard only when the item opened in Home itself.
-      if (panel.isPanelActive()) listRoot()?.focus({ preventScroll: true });
+      // Home keeps the keyboard only when the item opened in Home itself,
+      // and gives it to a conversation's composer.
+      if (panel.isPanelActive() && !composerFocusRequest())
+        listRoot()?.focus({ preventScroll: true });
       return;
     }
 
@@ -195,11 +229,15 @@ export function HomeList(props: HomeListProps) {
   }
 
   function showPreview(
-    entity: WithNotification<EntityData>,
+    entity: WithNotification<EntityData> | undefined,
     options?: { activate?: boolean }
   ) {
+    if (entity) markRowNotificationsSeenOnOpen(entity, notificationSource);
+    // A runtime opens in Settings → Machines; it has no preview.
     props.onPreviewEntityChange(
-      entity?.type === 'initiative' ? undefined : entity,
+      entity?.type === 'harness' || entity?.type === 'team'
+        ? undefined
+        : entity,
       options
     );
   }
@@ -217,8 +255,8 @@ export function HomeList(props: HomeListProps) {
   ) {
     markEntitySeen(entity);
 
-    const finishTouchHighlight = options.event
-      ? persistSoupNavigationTouchHighlight(options.event)
+    const releaseRowPress = options.event
+      ? holdRowPress(options.event)
       : undefined;
 
     try {
@@ -229,7 +267,7 @@ export function HomeList(props: HomeListProps) {
         mergeHistory: options.mergeHistory,
       });
     } finally {
-      finishTouchHighlight?.();
+      releaseRowPress?.();
     }
   }
 
@@ -242,6 +280,9 @@ export function HomeList(props: HomeListProps) {
   const forceEmptyState = useDebugSetting(
     DEBUG_SETTING_KEYS.FORCE_EMPTY_STATES
   );
+
+  // The tutorial introduces Home; search results are not Home's list.
+  const showsTutorial = () => state.tab === 'signal' && !state.search.trim();
 
   let scrollOffset = DEFAULT_HOME_LIST_STATE.scrollOffset;
   const readListState = (): HomeListStateSnapshot => ({
@@ -301,15 +342,27 @@ export function HomeList(props: HomeListProps) {
 
     return ({ entity }) => {
       previewAfterNavigation.clear();
-      props.onPreviewEntityChange(
-        entity?.type === 'initiative' ? undefined : entity
-      );
+      showPreview(entity);
     };
   };
 
   const [listRoot, setListRoot] = createSignal<HTMLDivElement>();
+  // Esc from a previewed conversation returns to its row, which stays the
+  // list's focused row while the preview shows it.
+  registerListFocus(() => {
+    const root = listRoot();
+    if (!root?.isConnected) return false;
+    root.focus({ preventScroll: true });
+    return true;
+  });
   const [collapseRow, setCollapseRow] =
     createSignal<(rowId: string) => Promise<void>>();
+  const [expandRow, setExpandRow] = createSignal<(rowId: string) => void>();
+  /** The swipe rows showing an entity; rows are keyed by occurrence. */
+  const rowIdsOf = (entityId: string) =>
+    rows().flatMap((row) =>
+      row.kind === 'entity' && row.entity.id === entityId ? [row.id] : []
+    );
 
   const actionState = toEntityActionListState({
     controller: list,
@@ -321,14 +374,14 @@ export function HomeList(props: HomeListProps) {
         if (!collapse) return;
 
         // Actions target entities; swipe rows are keyed by notification occurrence.
-        await Promise.all(
-          rows().flatMap((row) =>
-            row.kind === 'entity' && row.entity.id === entityId
-              ? [collapse(row.id)]
-              : []
-          )
-        );
+        await Promise.all(rowIdsOf(entityId).map((rowId) => collapse(rowId)));
       },
+    },
+    // Own work stays in the feed after a done; its folded row comes back.
+    expand: (entityId) => {
+      const expand = expandRow();
+      if (!expand) return;
+      for (const rowId of rowIdsOf(entityId)) expand(rowId);
     },
     onFocus: (target) => {
       if (target) {
@@ -349,7 +402,7 @@ export function HomeList(props: HomeListProps) {
         previewAfterNavigation.clear();
 
         const row = event.result?.item;
-        if (!isTouchDevice() && row?.kind === 'entity') {
+        if (inlinePreviewLayout() && row?.kind === 'entity') {
           previewAfterNavigation(row.entity);
         }
 
@@ -470,6 +523,24 @@ export function HomeList(props: HomeListProps) {
     setPersistedListState((current) => ({ ...current, scrollOffset: 0 }));
   });
 
+  // The composer's new session is shown like a clicked row once it is
+  // listed, without taking the keyboard from the conversation it opened.
+  createEffect(() => {
+    const id = startedSessionToHighlight();
+    if (!id) return;
+    const row = rows().find(
+      (row) =>
+        row.kind === 'entity' &&
+        row.entity.type === 'agent_session' &&
+        row.entity.id === id
+    );
+    if (!row) return;
+    clearStartedSessionToHighlight();
+    untrack(() =>
+      list.focus.set(row.id, { reason: 'programmatic', force: true })
+    );
+  });
+
   createEffect(() => {
     rows();
     if (source.isLoading()) return;
@@ -550,6 +621,7 @@ export function HomeList(props: HomeListProps) {
           <SwipableRowProvider
             container={viewport}
             setCollapseEntity={setCollapseRow}
+            setExpandEntity={setExpandRow}
             canSwipeLeft={(rowId) => {
               const row = swipeRowsById().get(rowId);
               return row ? markDoneActionFor(row) !== undefined : false;
@@ -601,32 +673,38 @@ export function HomeList(props: HomeListProps) {
                   ref={setEmptyViewport}
                   class="min-h-0 flex-1 overflow-y-auto pb-[max(1rem,var(--mobile-content-inset-bottom,0px))]"
                 >
+                  {/* A new account's Home starts empty, when the tutorial
+                      matters most. Touch devices show no tutorial, so there
+                      the empty state keeps its own top inset. */}
+                  <Show when={showsTutorial()}>
+                    <HomeTutorial />
+                  </Show>
                   <HomeEmptyState />
                 </div>
               </Match>
 
               <Match when={true}>
                 <div
-                  ref={(element) => {
-                    setViewport(element);
-                    soupNavigationTouchHighlight(element);
-                  }}
+                  ref={setViewport}
                   class="scrollbar-hidden min-h-0 flex-1 overflow-y-auto overscroll-none pb-[max(0.5rem,var(--mobile-content-inset-bottom,0px))]"
                   onScroll={checkNearEnd}
                 >
-                  {/* The spacer scrolls away; the viewport stays behind the filters. */}
-                  <div
-                    ref={setTopSpacer}
-                    aria-hidden="true"
-                    class="h-0 touch:h-(--mobile-content-inset-top)"
-                  />
+                  {/* The spacer scrolls away; the viewport stays behind the filters.
+                      It holds the touch inset and the pinned tutorial row. */}
+                  <div ref={setTopSpacer}>
+                    <div
+                      aria-hidden="true"
+                      class="h-0 touch:h-(--mobile-content-inset-top)"
+                    />
+                    <Show when={showsTutorial()}>
+                      <HomeTutorial />
+                    </Show>
+                  </div>
                   <Virtualizer
                     ref={registerVirtualizer}
                     data={rows()}
                     scrollRef={viewport()}
-                    startMargin={
-                      isTouchDevice() ? (topSpacerSize.height ?? 0) : 0
-                    }
+                    startMargin={topSpacerSize.height ?? 0}
                     bufferSize={500}
                     itemSize={isTouchDevice() ? 44 : 36}
                     keepMounted={

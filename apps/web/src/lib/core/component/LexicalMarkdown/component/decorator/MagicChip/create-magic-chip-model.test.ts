@@ -104,6 +104,7 @@ function createModel(props: MagicChipDecoratorProps) {
 const prompt: FoldedMessage = {
   requestId: null,
   agentSessionId: 'session',
+  key: '0:user',
   turn: 0,
   author: { kind: 'user', userId: 'macro|wolf@macro.com' },
   parts: [{ kind: 'text', text: 'Say hi' }],
@@ -117,6 +118,7 @@ const prompt: FoldedMessage = {
 const response: FoldedMessage = {
   requestId: null,
   agentSessionId: 'session',
+  key: '0:agent',
   turn: 0,
   author: { kind: 'agent' },
   parts: [{ kind: 'text', text: 'Hi!' }],
@@ -239,6 +241,7 @@ describe('createMagicChipModel', () => {
         {
           ...openResponse,
           turn: 4,
+          key: '4:agent',
           parts: [
             {
               kind: 'tool_use',
@@ -401,6 +404,33 @@ describe('createMagicChipModel', () => {
     }
   );
 
+  it.each([
+    ['in-memory', 'GPT-6.2 Sol'],
+    ['macrod', 'GPT-5.6'],
+  ])(
+    'names the model of a %s session last run on GPT-5.6 %s',
+    async (harness, shown) => {
+      serviceClient.get.mockResolvedValue({
+        isOk: () => true,
+        isErr: () => false,
+        value: {
+          status: { kind: 'disconnected' },
+          harness,
+          model: 'openai/gpt-5.6',
+          canEdit: true,
+        },
+      });
+      let model!: ReturnType<typeof createMagicChipModel>;
+      const dispose = createRoot((dispose) => {
+        model = createModel(props);
+        return dispose;
+      });
+      await settle();
+      expect(model.header()?.model).toBe(shown);
+      dispose();
+    }
+  );
+
   it.each(['in-memory', 'macro-inmem', 'sandbox'])(
     'names the %s session Macro Agent, not Macro Agent Agent',
     async (harness) => {
@@ -468,6 +498,7 @@ describe('createMagicChipModel', () => {
       {
         ...openResponse,
         turn: 3,
+        key: '3:agent',
         parts: [{ kind: 'text', text: 'Newest stream' }],
       },
     ]);
@@ -479,6 +510,7 @@ describe('createMagicChipModel', () => {
       {
         ...response,
         turn: 1,
+        key: '1:agent',
         parts: [{ kind: 'text', text: 'Late old patch' }],
       },
     ]);
@@ -487,6 +519,7 @@ describe('createMagicChipModel', () => {
       {
         ...response,
         turn: 3,
+        key: '3:agent',
         parts: [{ kind: 'text', text: 'Newest answer' }],
       },
     ]);

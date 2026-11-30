@@ -19,7 +19,7 @@ pub mod local;
 pub(crate) mod managed_containers;
 pub mod namespace;
 pub mod notifications;
-pub mod prompt_mentions;
+pub mod primary_calendar_time_zones;
 pub(crate) mod provision;
 pub mod routing;
 pub mod runtime_registry;

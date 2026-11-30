@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 test('keeps the mobile editor focused as forms appear above it and Enter adds a line', async ({
   page,
 }) => {
-  await page.goto('/?mobile-search&eligible&legacy');
+  await page.goto('/?mobile-search&eligible');
   await page
     .getByRole('button', { name: 'Open mobile search', exact: true })
     .tap();
@@ -12,7 +12,7 @@ test('keeps the mobile editor focused as forms appear above it and Enter adds a 
     exact: true,
   });
   const original = await input.elementHandle();
-  await input.fill('notification clicks are broken');
+  await input.fill('notification clicks are broken on iOS');
   const title = page.getByRole('textbox', { name: 'Title', exact: true });
   await expect(title).toBeVisible();
   await expect(input).toBeFocused();
@@ -21,14 +21,14 @@ test('keeps the mobile editor focused as forms appear above it and Enter adds a 
   await input.press('Enter');
   await input.pressSequentially('priority urgent');
   await expect(input).toHaveValue(
-    'notification clicks are broken\npriority urgent'
+    'notification clicks are broken on iOS\npriority urgent'
   );
   expect(
     await original?.evaluate((element) => element === document.activeElement)
   ).toBe(true);
   await title.fill('Fix mobile notification routing');
   await input.fill(
-    'notification clicks are broken\npriority urgent\nInclude Android\nInclude iOS\nInclude tablets\nCheck navigation\nAdd regression coverage'
+    'notification clicks are broken on iOS\npriority urgent\nInclude Android\nInclude iOS\nInclude tablets\nCheck navigation\nAdd regression coverage'
   );
   await expect(title).toHaveText('Fix mobile notification routing');
   const description = page.getByRole('textbox', {
@@ -77,12 +77,12 @@ test('keeps the mobile editor focused as forms appear above it and Enter adds a 
   expect(await original?.evaluate((element) => element.isConnected)).toBe(true);
 });
 
-test('replaces the normal results and filter tabs with the card until the input is cleared', async ({
+test('replaces the normal results and search starters with the card until the input is cleared', async ({
   page,
 }) => {
   const failures: string[] = [];
   page.on('pageerror', (error) => failures.push(error.message));
-  await page.goto('/?mobile-search&eligible&legacy');
+  await page.goto('/?mobile-search&eligible');
   await page
     .getByRole('button', { name: 'Open mobile search', exact: true })
     .tap();
@@ -90,29 +90,29 @@ test('replaces the normal results and filter tabs with the card until the input 
     name: 'Search or create',
     exact: true,
   });
-  const filters = page.locator('header[aria-label="Search filters"]');
+  const starters = page.locator('header[aria-label="Search with"]');
   const results = page.getByRole('region', {
     name: 'Search results',
     exact: true,
   });
   await input.fill('John');
-  await expect(filters).toBeVisible();
+  await expect(starters).toBeVisible();
   await expect(results).toBeVisible();
   const original = await input.elementHandle();
-  await input.fill('notification clicks are broken');
+  await input.fill('notification clicks are broken on iOS');
   await expect(
     page.getByRole('button', { name: 'Create task', exact: true })
   ).toBeEnabled();
-  await expect(filters).not.toBeVisible();
+  await expect(starters).not.toBeVisible();
   await expect(results).not.toBeVisible();
   await input.fill('short');
-  await expect(filters).not.toBeVisible();
+  await expect(starters).not.toBeVisible();
   await expect(results).not.toBeVisible();
   expect(
     await original?.evaluate((element) => element === document.activeElement)
   ).toBe(true);
   await input.fill('');
-  await expect(filters).toBeVisible();
+  await expect(starters).toBeVisible();
   await expect(
     page.getByRole('button', { name: 'Create task', exact: true })
   ).not.toBeVisible();
@@ -123,7 +123,7 @@ test('replaces the normal results and filter tabs with the card until the input 
 test('keeps mobile email unsent until Send and submits the visible draft once', async ({
   page,
 }) => {
-  await page.goto('/?mobile-search&eligible&legacy');
+  await page.goto('/?mobile-search&eligible');
   await page
     .getByRole('button', { name: 'Open mobile search', exact: true })
     .tap();
@@ -131,7 +131,7 @@ test('keeps mobile email unsent until Send and submits the visible draft once', 
     name: 'Search or create',
     exact: true,
   });
-  await input.fill('Email John that I’ll be late');
+  await input.fill('Email John that I’ll be late today');
   const send = page.getByRole('button', { name: 'Send email', exact: true });
   await expect(send).toBeEnabled();
   await expect(page.getByTestId('command-submission-count')).toHaveText('0');
@@ -152,7 +152,7 @@ test('keeps mobile email unsent until Send and submits the visible draft once', 
 test('waits for IME composition before predicting from the mobile editor', async ({
   page,
 }) => {
-  await page.goto('/?mobile-search&eligible&legacy');
+  await page.goto('/?mobile-search&eligible');
   await page
     .getByRole('button', { name: 'Open mobile search', exact: true })
     .tap();
@@ -165,7 +165,7 @@ test('waits for IME composition before predicting from the mobile editor', async
     textarea.dispatchEvent(
       new CompositionEvent('compositionstart', { bubbles: true })
     );
-    textarea.value = 'notification clicks are broken';
+    textarea.value = 'notification clicks are broken on iOS';
     textarea.dispatchEvent(
       new InputEvent('input', { bubbles: true, isComposing: true })
     );
@@ -176,7 +176,7 @@ test('waits for IME composition before predicting from the mobile editor', async
   ).not.toBeVisible();
   await input.dispatchEvent('compositionend');
   await expect(page.getByTestId('mobile-query')).toHaveText(
-    'notification clicks are broken'
+    'notification clicks are broken on iOS'
   );
   await expect(
     page.getByRole('button', { name: 'Create task', exact: true })
@@ -184,10 +184,10 @@ test('waits for IME composition before predicting from the mobile editor', async
   await expect(input).toBeFocused();
 });
 
-test('uses live global search filters on mobile and opens a filtered hit directly', async ({
+test('writes the search filters into Search for on mobile and opens a filtered hit directly', async ({
   page,
 }) => {
-  await page.goto('/?mobile-search&eligible&legacy');
+  await page.goto('/?mobile-search&eligible');
   await page
     .getByRole('button', { name: 'Open mobile search', exact: true })
     .tap();
@@ -196,9 +196,9 @@ test('uses live global search filters on mobile and opens a filtered hit directl
     exact: true,
   });
   await input.fill('search messages from julia in #sales about budget');
-  const filters = page.getByLabel('Search filters');
-  await expect(filters.getByText('Channels', { exact: true })).toBeVisible();
-  await expect(filters.getByText('Julia Jones', { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('textbox', { name: 'Search for', exact: true })
+  ).toHaveText('type:channel in:#sales from:julia@macro.com budget');
   const results = page.getByRole('listbox', {
     name: 'Search results',
     exact: true,
@@ -206,7 +206,7 @@ test('uses live global search filters on mobile and opens a filtered hit directl
   await expect(results.getByRole('option')).toHaveCount(1);
   await expect(results).toContainText('Julia shared the budget');
   await expect(page.getByTestId('global-search-requests')).toContainText(
-    '"sender_ids":["macro|julia@macro.com"]'
+    '"query":"type:channel from:julia@macro.com budget"'
   );
   await expect(page.getByTestId('global-search-requests')).toContainText(
     '"channel_ids":["sales-channel"]'
@@ -233,12 +233,12 @@ test('keeps ordinary mobile search when the rollout flag is off and closes clean
     .getByRole('button', { name: 'Open mobile search', exact: true })
     .tap();
   const input = page.getByRole('textbox', { name: 'Search', exact: true });
-  await input.fill('notification clicks are broken');
+  await input.fill('notification clicks are broken on iOS');
   await input.press('End');
   await input.press('Enter');
   await input.pressSequentially('priority urgent');
   await expect(input).toHaveValue(
-    'notification clicks are broken\npriority urgent'
+    'notification clicks are broken on iOS\npriority urgent'
   );
   await expect(input).toBeFocused();
   await expect(

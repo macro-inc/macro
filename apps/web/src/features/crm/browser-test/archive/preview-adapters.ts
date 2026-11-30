@@ -1,0 +1,457 @@
+import type { EntityData } from '@entity';
+import type { storageServiceClient as Storage } from '@service-storage/client';
+import type { CrmCompanyResponse } from '@service-storage/generated/schemas/crmCompanyResponse';
+import type { CrmContactResponse } from '@service-storage/generated/schemas/crmContactResponse';
+import { QueryClient } from '@tanstack/solid-query';
+import { err, ok } from 'neverthrow';
+import { type Accessor, createSignal } from 'solid-js';
+import type {
+  CompanyContactsFilter,
+  ItemListSource,
+} from '../../context/crm-sources';
+import {
+  useCompanyQuery,
+  useEditCompanyDomainMutation,
+  useSetCompanyHiddenMutation,
+  useSetCompanyNameMutation,
+  useSetEmailSyncMutation,
+} from '../../queries/companies';
+import { useCompanyContactsQuery } from '../../queries/company-contacts';
+import {
+  useSetContactCompanyMutation,
+  useSetContactEmailMutation,
+} from '../../queries/contact-edit';
+import {
+  useContactQuery,
+  useSetContactHiddenMutation,
+  useSetContactNameMutation,
+} from '../../queries/contacts';
+import { companyContactsPage } from '../company-contacts-page';
+
+export const NIL_UUID = '00000000-0000-0000-0000-000000000000';
+export const analytics = { track() {} };
+export async function invalidateCachedCrmContacts() {}
+// The company picker's server search answers with nothing, so the fixture's
+// own companies are all it lists and no request leaves the page.
+export const searchClient = {
+  async search() {
+    return ok({ results: [], next_cursor: null });
+  },
+};
+export async function fetchCrmContacts() {
+  return { contacts: [], nextCursor: null };
+}
+// This fixture verifies REST/UI integration; normalized-cache fencing has separate exchange tests.
+export const prepareCrmVisibilityWrite = () => ({
+  isCurrent: () => true,
+  async commit() {},
+  async invalidate() {},
+});
+export const prepareCrmContactEdit = prepareCrmVisibilityWrite;
+export const client = new QueryClient({
+  defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+});
+export const [selectedContact, selectContact] = createSignal('contact-1');
+export const [role, setRole] = createSignal('admin');
+export const [writes, setWrites] = createSignal(0);
+export const [message, setMessage] = createSignal('');
+let failNext = false;
+let release: (() => void) | undefined;
+let hold = false;
+const params = new URLSearchParams(location.search);
+let company: CrmCompanyResponse = {
+  id: 'company-1',
+  name: params.get('companyName') ?? 'Example company',
+  teamId: 'team-1',
+  hidden: params.has('companyArchived'),
+  emailSync: !params.has('companyArchived'),
+  // `domains=a,b` lists them in that order; `domains=` gives none.
+  domains: (params.get('domains')?.split(',') ?? ['example.com'])
+    .filter(Boolean)
+    .map((domain, index) => ({
+      id: `domain-${index + 1}`,
+      companyId: 'company-1',
+      domain,
+      createdAt: '2026-10-15',
+    })),
+  createdAt: '2026-10-15',
+  updatedAt: '2026-10-15',
+  contacts: [],
+};
+const PERSONAL_DOMAIN = 'example.net';
+// `independent` is a business address away from the company's domain.
+const domain = params.has('personal')
+  ? PERSONAL_DOMAIN
+  : params.has('independent')
+    ? 'example.org'
+    : 'example.com';
+const isPersonal = (email: string | null | undefined) =>
+  !!email?.endsWith(`@${PERSONAL_DOMAIN}`);
+/** The identity fields the server derives from a contact's addresses. */
+function identity(
+  emails: string[],
+  companyId: string | null | undefined
+): Pick<
+  CrmContactResponse,
+  | 'email'
+  | 'emails'
+  | 'personalEmail'
+  | 'companyId'
+  | 'companyDomain'
+  | 'companyDomainEmails'
+> {
+  const companyDomainEmails = companyId
+    ? emails.filter((email) => email.endsWith('@example.com'))
+    : [];
+  return {
+    email: emails[0] ?? null,
+    emails,
+    personalEmail: isPersonal(emails[0]),
+    companyId: companyId ?? null,
+    companyDomain: companyDomainEmails.length > 0,
+    companyDomainEmails,
+  };
+}
+let contacts: CrmContactResponse[] = ['Example person', 'Second person'].map(
+  (name, index) => {
+    const emails = params.has('empty')
+      ? []
+      : [
+          `person${index + 1}@${domain}`,
+          ...(params.has('several') && index === 0
+            ? [
+                `person1@${PERSONAL_DOMAIN}`,
+                params.has('long')
+                  ? 'person1.with.a.much.longer.mailbox.name@example.org'
+                  : 'person1.alt@example.org',
+              ].filter((email) => email !== `person1@${domain}`)
+            : []),
+        ];
+    const full = identity(
+      emails,
+      params.has('empty') || params.has('unlinked') ? null : company.id
+    );
+    return {
+      id: `contact-${index + 1}`,
+      name,
+      // `legacy` stands in for a server that predates the address list.
+      ...(params.has('legacy')
+        ? {
+            email: full.email,
+            companyId: full.companyId,
+            personalEmail: full.personalEmail,
+          }
+        : full),
+      hidden:
+        params.has('legacyParent') && index === 0
+          ? false
+          : company.hidden || index === 1 || params.has('archived'),
+      createdAt: '2026-10-15',
+      updatedAt: '2026-10-15',
+      firstInteraction: '2026-10-15',
+      lastInteraction: '2026-10-15',
+    };
+  }
+);
+/** Apply a committed identity change to one contact and return its response. */
+function commit(
+  contactId: string,
+  change: (contact: CrmContactResponse) => {
+    emails: string[];
+    companyId: string | null | undefined;
+  }
+) {
+  contacts = contacts.map((contact) => {
+    if (contact.id !== contactId) return contact;
+    const next = change(contact);
+    const full = identity(next.emails, next.companyId);
+    return {
+      ...contact,
+      ...(params.has('legacy')
+        ? {
+            email: full.email,
+            companyId: full.companyId,
+            personalEmail: full.personalEmail,
+          }
+        : full),
+      updatedAt: new Date().toISOString(),
+    };
+  });
+  return ok({ ...contacts.find((contact) => contact.id === contactId)! });
+}
+const held = (contact: CrmContactResponse) =>
+  contact.emails ?? (contact.email ? [contact.email] : []);
+const takenByAnother = (contactId: string, email: string) =>
+  contacts.some(
+    (contact) => contact.id !== contactId && held(contact).includes(email)
+  );
+async function save() {
+  setWrites((value) => value + 1);
+  if (hold)
+    await new Promise<void>((resolve) => {
+      release = resolve;
+    });
+  hold = false;
+  if (failNext || role() === 'member') {
+    failNext = false;
+    return false;
+  }
+  return true;
+}
+function companyNamed(companyId: string): CrmCompanyResponse {
+  return companyId === 'company-2'
+    ? { ...company, id: companyId, name: 'Second company' }
+    : company;
+}
+export const storageServiceClient = {
+  async getCompany({ companyId, includeContacts = true }) {
+    const selected = companyNamed(companyId);
+    return ok({
+      ...selected,
+      contacts: includeContacts
+        ? contacts
+            .filter((contact) => contact.companyId === companyId)
+            .map((contact) => ({ ...contact }))
+        : [],
+    });
+  },
+  async listCompanyContactsPage({ companyId, ...params }) {
+    return ok(
+      companyContactsPage(
+        contacts,
+        companyNamed(companyId),
+        role() !== 'member',
+        params
+      )
+    );
+  },
+  async getContact({ contactId }) {
+    return ok({ ...contacts.find((contact) => contact.id === contactId)! });
+  },
+  async setContactEmail({ contactId, email }) {
+    const address = email.trim().toLowerCase();
+    if (!(await save()) || takenByAnother(contactId, address))
+      return err([{ code: 'CONFLICT', message: 'Save rejected' }]);
+    return commit(contactId, (contact) => ({
+      emails: [address, ...held(contact).filter((other) => other !== address)],
+      companyId: contact.companyId,
+    }));
+  },
+  async addContactEmail({ contactId, email }) {
+    const address = email.trim().toLowerCase();
+    // A server that predates the address list has no such route.
+    if (params.has('legacy'))
+      return err([{ code: 'NOT_FOUND', message: 'No route' }]);
+    if (!(await save()) || takenByAnother(contactId, address))
+      return err([{ code: 'CONFLICT', message: 'Save rejected' }]);
+    return commit(contactId, (contact) => ({
+      emails: [...held(contact).filter((other) => other !== address), address],
+      companyId: contact.companyId,
+    }));
+  },
+  async removeContactEmail({ contactId, email }) {
+    const current = contacts.find((contact) => contact.id === contactId);
+    if (!(await save()) || current?.companyDomainEmails?.join() === email)
+      return err([{ code: 'BAD_REQUEST', message: 'Save rejected' }]);
+    return commit(contactId, (contact) => ({
+      emails: held(contact).filter((other) => other !== email),
+      companyId: contact.companyId,
+    }));
+  },
+  async setContactCompany({ contactId, companyId }) {
+    if (!(await save()))
+      return err([{ code: 'FORBIDDEN', message: 'Save rejected' }]);
+    return commit(contactId, (contact) => ({
+      emails: held(contact),
+      companyId,
+    }));
+  },
+  async unlinkContactCompany({ contactId }) {
+    const current = contacts.find((contact) => contact.id === contactId);
+    if (!(await save()) || current?.companyDomain)
+      return err([{ code: 'BAD_REQUEST', message: 'Save rejected' }]);
+    return commit(contactId, (contact) => ({
+      emails: held(contact),
+      companyId: null,
+    }));
+  },
+  async setContactHidden({ contactId, hidden }) {
+    if (!(await save()))
+      return err([{ code: 'FORBIDDEN', message: 'Save rejected' }]);
+    contacts = contacts.map((contact) =>
+      contact.id === contactId ? { ...contact, hidden } : contact
+    );
+    return ok(undefined);
+  },
+  async setCompanyHidden({ hidden }) {
+    if (!(await save()))
+      return err([{ code: 'FORBIDDEN', message: 'Save rejected' }]);
+    company = {
+      ...company,
+      hidden,
+      emailSync: hidden ? false : company.emailSync,
+    };
+    contacts = contacts.map((contact) => ({ ...contact, hidden }));
+    return ok(undefined);
+  },
+  async addCompanyDomain({ domain }) {
+    const added = domain.trim().toLowerCase();
+    // Another company of the team already has this one.
+    if (added === 'example.net')
+      return err([{ code: 'CONFLICT', message: 'Second company' }]);
+    if (!(await save()))
+      return err([{ code: 'BAD_REQUEST', message: 'Save rejected' }]);
+    if (!company.domains.some((held) => held.domain === added))
+      company = {
+        ...company,
+        domains: [
+          ...company.domains,
+          {
+            id: `domain-${company.domains.length + 1}`,
+            companyId: company.id,
+            domain: added,
+            createdAt: '2026-11-23',
+          },
+        ],
+      };
+    return ok({ ...company, contacts: [] });
+  },
+  async removeCompanyDomain({ domain }) {
+    // The company is named after its primary domain.
+    if (company.domains[0]?.domain === domain)
+      return err([{ code: 'BAD_REQUEST', message: 'Save rejected' }]);
+    if (!(await save()))
+      return err([{ code: 'FORBIDDEN', message: 'Save rejected' }]);
+    company = {
+      ...company,
+      domains: company.domains.filter((held) => held.domain !== domain),
+    };
+    return ok({ ...company, contacts: [] });
+  },
+  async setCompanyName({ name }) {
+    company = { ...company, name };
+    return ok(undefined);
+  },
+  async setContactName({ contactId, name }) {
+    contacts = contacts.map((contact) =>
+      contact.id === contactId ? { ...contact, name } : contact
+    );
+    return ok(undefined);
+  },
+  async setEmailSync({ emailSync }) {
+    company = { ...company, emailSync };
+    return ok(undefined);
+  },
+} satisfies Pick<
+  typeof Storage,
+  | 'setContactEmail'
+  | 'addContactEmail'
+  | 'removeContactEmail'
+  | 'setContactCompany'
+  | 'unlinkContactCompany'
+  | 'getCompany'
+  | 'listCompanyContactsPage'
+  | 'getContact'
+  | 'setCompanyHidden'
+  | 'setContactHidden'
+  | 'setCompanyName'
+  | 'addCompanyDomain'
+  | 'removeCompanyDomain'
+  | 'setContactName'
+  | 'setEmailSync'
+>;
+const deps = {
+  client,
+  storage: storageServiceClient as unknown as typeof Storage,
+};
+const references: EntityData[] = ['Kickoff notes', 'Pricing review'].map(
+  (name, index) => ({
+    type: 'document',
+    id: `reference-${index + 1}`,
+    name,
+    fileType: 'md',
+    ownerId: '',
+    updatedAt: '2026-10-15T12:00:00Z',
+  })
+);
+export const useCrmContext = () => ({
+  userId: () => 'user-1',
+  isTeamAdmin: () => () => role() !== 'member',
+  createCompanySource: (id: Accessor<string>) => useCompanyQuery(deps, id),
+  createCompanyContactsSource: (
+    filter: Accessor<CompanyContactsFilter | undefined>
+  ) => useCompanyContactsQuery(deps, filter),
+  createContactSource: (id: Accessor<string>) => useContactQuery(deps, id),
+  hideCompany: () => useSetCompanyHiddenMutation(deps),
+  hideContact: () => useSetContactHiddenMutation(deps),
+  renameCompany: () => useSetCompanyNameMutation(deps),
+  renameContact: () => useSetContactNameMutation(deps),
+  editContactEmail: () => useSetContactEmailMutation(deps),
+  editContactCompany: () => useSetContactCompanyMutation(deps),
+  editCompanyDomain: () => useEditCompanyDomainMutation(deps),
+  setEmailSync: () => useSetEmailSyncMutation(deps),
+  createRecordReferences: (): ItemListSource => ({
+    isPending: false,
+    isEnabled: true,
+    isLoading: false,
+    data: { entities: params.has('refs') ? references : [] },
+    hasNextPage: false,
+    isFetchingNextPage: false,
+    isError: false,
+    isFetchNextPageError: false,
+    fetchNextPage: async () => undefined,
+    refetch: async () => undefined,
+  }),
+  createNavigation: () => ({
+    openWithSplit(target: { id: string }) {
+      location.search = `?kind=company&companyArchived&opened=${target.id}`;
+    },
+  }),
+  copyRecordLink: async () => true,
+  contactInitials: (name: string) =>
+    name
+      .split(' ')
+      .map((part) => part[0])
+      .join(''),
+  feedback: { success: setMessage, failure: setMessage },
+  openCreateContact() {},
+});
+Object.assign(window, {
+  archiveFixture: {
+    failNext() {
+      failNext = true;
+    },
+    holdNext() {
+      hold = true;
+    },
+    release() {
+      release?.();
+    },
+    setRole,
+    selectContact,
+    writes,
+    snapshot: () => ({ company, contacts }),
+  },
+});
+
+// Pipelines are off here, so the headers never render this.
+export const AddToPipeline = () => null;
+
+export const useFeatureFlag = () => () => ({ enabled: true, loading: false });
+
+declare global {
+  interface Window {
+    archiveFixture: {
+      failNext(): void;
+      holdNext(): void;
+      release(): void;
+      setRole(value: string): void;
+      selectContact(value: string): void;
+      writes(): number;
+      snapshot(): {
+        company: CrmCompanyResponse;
+        contacts: CrmContactResponse[];
+      };
+    };
+  }
+}

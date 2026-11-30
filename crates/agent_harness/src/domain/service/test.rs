@@ -4,12 +4,17 @@
 
 mod chat_reply;
 mod coding_preferences;
+mod command_workers;
 mod external_mcp;
 mod external_replies;
+mod followers;
+mod idle_release;
 mod notifications;
 mod owned_purge;
+mod permission_refresh;
 mod presentation;
 mod quota;
+mod runtime_access;
 mod user_cleanup;
 mod warm;
 
@@ -40,7 +45,7 @@ use agent_session::domain::model::{
 };
 use agent_session::domain::ports::{
     AgentSessionLogRepo as _, AgentSessionNotificationRecipient as _, AgentSessionRepo as _,
-    ControlEvent, NoOpRealtime, NoopLifecyclePublisher,
+    ControlEvent, FirstPrompt, NoOpRealtime, NoopLifecyclePublisher,
 };
 use agent_session::domain::service::AgentSessionServiceImpl;
 use agent_session::domain::session::StopReason;
@@ -69,7 +74,6 @@ use crate::testing::helpers::agent::FakeAgent;
 use crate::testing::helpers::announcer::AnnouncerMock;
 use crate::testing::helpers::containers::{ContainerMock, ContainerSender, MockContainerManager};
 use crate::testing::helpers::egress::{EgressProvisionerMock, test_egress};
-use crate::testing::helpers::mentions::PromptMentionsMock;
 use crate::testing::helpers::notifier::NotifierMock;
 use agent_session::domain::error::AgentSessionError;
 use agent_session::domain::model::ReplicaId;
@@ -108,6 +112,7 @@ fn open_command() -> OpenSession {
             mcp_servers: AgentMcpServers::OwnerConnections,
         },
         origin: SessionOrigin::Mention(MentionOrigin {
+            trigger_origin: trigger_context::TriggerOrigin::Unknown,
             reply_placement: Default::default(),
             parent: MessageParent::Channel(macro_uuid::generate_uuid_v7()),
             thread_id,
@@ -123,6 +128,7 @@ fn open_command() -> OpenSession {
 /// Why the agent was called, as a trigger event carries it.
 fn trigger() -> TriggerContext {
     TriggerContext::Mentioned(DiscussionContext {
+        agent_request: None,
         surface: DiscussionSurface::Channel {
             id: Uuid::from_u128(0xf0),
             name: Some("eng".to_owned()),
@@ -254,6 +260,7 @@ impl AgentPromptComposer for PromptComposerMock {
         &self,
         prompt_markdown: &str,
         instructions: Option<&str>,
+        _agent: Option<&agent_session::domain::model::SessionBot>,
         people: Option<&PromptPeople>,
         context: Option<&TriggerContext>,
     ) -> crate::domain::error::Result<String> {
@@ -290,18 +297,46 @@ type TestHarness = AgentHarnessService<
     PromptComposerMock,
     EgressProvisionerMock,
     RecordingLifecyclePublisher,
-    PromptMentionsMock,
     NotifierMock,
 >;
 
 /// Bot-to-harness bindings for tests: every bot maps to the harness sharing
 /// its uuid, so tests attach runtimes by [`harness_for_bot`].
+/// Runtime access is unknown (every turn may run) until a test sets `facts`.
 #[derive(Clone, Default)]
-struct MirrorBindings;
+struct MirrorBindings {
+    facts: Arc<Mutex<Option<crate::domain::model::RuntimeAccessFacts>>>,
+    /// Listed sessions resolved as dormant.
+    dormant: Vec<AgentSessionId>,
+}
 
 impl crate::domain::ports::HarnessBindings for MirrorBindings {
     async fn harness_for(&self, bot: BotId) -> anyhow::Result<Option<harness_id::HarnessId>> {
         Ok(Some(harness_for_bot(bot)))
+    }
+
+    async fn access_facts(
+        &self,
+        _bot: BotId,
+        _actor: Option<&macro_user_id::user_id::MacroUserIdStr<'static>>,
+    ) -> anyhow::Result<Option<crate::domain::model::RuntimeAccessFacts>> {
+        Ok(self.facts.lock().unwrap().clone())
+    }
+
+    /// Mirrored too: an ACP session id that is a session's own id names it.
+    async fn sessions_on_harness(
+        &self,
+        _harness: harness_id::HarnessId,
+        acp_sessions: &[agent_client_protocol::schema::v1::SessionId],
+    ) -> anyhow::Result<crate::domain::model::ListedSessions> {
+        let (dormant, live): (Vec<AgentSessionId>, Vec<AgentSessionId>) = acp_sessions
+            .iter()
+            .filter_map(|acp| acp.to_string().parse().ok())
+            .partition(|session| self.dormant.contains(session));
+        Ok(crate::domain::model::ListedSessions {
+            live,
+            dormant: dormant.len(),
+        })
     }
 }
 
@@ -374,6 +409,10 @@ impl agent_session::domain::ports::SessionTurnObserver for SignallingTurnObserve
             reason,
         );
     }
+
+    fn runtime_closed(&self, id: AgentSessionId) {
+        agent_session::domain::ports::SessionTurnObserver::runtime_closed(&self.harness, id);
+    }
 }
 
 /// The test's half of [`SignallingTurnObserver`], plus the lifecycle facts
@@ -427,20 +466,7 @@ fn harness_with_signals(
     prompt_context: PromptContextMock,
     prompt_composer: PromptComposerMock,
 ) -> (TestBench, TurnSignals) {
-    harness_with_mentions(prompt_context, prompt_composer, PromptMentionsMock::new())
-}
-
-fn harness_with_mentions(
-    prompt_context: PromptContextMock,
-    prompt_composer: PromptComposerMock,
-    mentions: PromptMentionsMock,
-) -> (TestBench, TurnSignals) {
-    harness_with_policies_and_mentions(
-        prompt_context,
-        prompt_composer,
-        KindDefaultPolicies,
-        mentions,
-    )
+    harness_with_policy(prompt_context, prompt_composer, KindDefaultPolicies)
 }
 
 fn harness_with_policy(
@@ -448,26 +474,11 @@ fn harness_with_policy(
     prompt_composer: PromptComposerMock,
     permission_policies: impl crate::domain::ports::PermissionPolicySource,
 ) -> (TestBench, TurnSignals) {
-    harness_with_policies_and_mentions(
-        prompt_context,
-        prompt_composer,
-        permission_policies,
-        PromptMentionsMock::new(),
-    )
-}
-
-fn harness_with_policies_and_mentions(
-    prompt_context: PromptContextMock,
-    prompt_composer: PromptComposerMock,
-    permission_policies: impl crate::domain::ports::PermissionPolicySource,
-    mentions: PromptMentionsMock,
-) -> (TestBench, TurnSignals) {
     harness_with_ports(
         prompt_context,
         prompt_composer,
         permission_policies,
         HarnessDefaultCodingAgents,
-        mentions,
         EgressProvisionerMock::new(),
     )
 }
@@ -479,7 +490,6 @@ fn harness_with_egress(egress: EgressProvisionerMock) -> (TestBench, TurnSignals
         PromptComposerMock::default(),
         KindDefaultPolicies,
         HarnessDefaultCodingAgents,
-        PromptMentionsMock::new(),
         egress,
     )
 }
@@ -490,7 +500,6 @@ fn harness_with_coding_choice(chosen: bool) -> (TestBench, TurnSignals) {
         PromptComposerMock::default(),
         KindDefaultPolicies,
         ChosenCodingAgents(chosen),
-        PromptMentionsMock::new(),
         EgressProvisionerMock::new(),
     )
 }
@@ -500,7 +509,6 @@ fn harness_with_ports(
     prompt_composer: PromptComposerMock,
     permission_policies: impl crate::domain::ports::PermissionPolicySource,
     coding_agents: impl crate::domain::ports::CodingAgentSource,
-    mentions: PromptMentionsMock,
     egress: EgressProvisionerMock,
 ) -> (TestBench, TurnSignals) {
     harness_with_ports_and_journal(
@@ -508,7 +516,6 @@ fn harness_with_ports(
         prompt_composer,
         permission_policies,
         coding_agents,
-        mentions,
         egress,
         None,
     )
@@ -519,7 +526,6 @@ fn harness_with_ports_and_journal(
     prompt_composer: PromptComposerMock,
     permission_policies: impl crate::domain::ports::PermissionPolicySource,
     coding_agents: impl crate::domain::ports::CodingAgentSource,
-    mentions: PromptMentionsMock,
     egress: EgressProvisionerMock,
     journal: Option<Arc<dyn crate::domain::conversation_turns::ConversationTurnStore>>,
 ) -> (TestBench, TurnSignals) {
@@ -528,9 +534,9 @@ fn harness_with_ports_and_journal(
         prompt_composer,
         permission_policies,
         coding_agents,
-        mentions,
         egress,
         journal,
+        None,
         None,
         None,
     )
@@ -545,11 +551,11 @@ fn harness_with_journal_and_policy(
     prompt_composer: PromptComposerMock,
     permission_policies: impl crate::domain::ports::PermissionPolicySource,
     coding_agents: impl crate::domain::ports::CodingAgentSource,
-    mentions: PromptMentionsMock,
     egress: EgressProvisionerMock,
     journal: Option<Arc<dyn crate::domain::conversation_turns::ConversationTurnStore>>,
     policy: Option<Arc<dyn crate::domain::conversations::ConversationPolicy>>,
     notifications: Option<Arc<dyn agent_session::domain::notifications::NotificationStore>>,
+    idle_release_flags: Option<feature_flags::outbound::fake::FakeFeatureFlags>,
 ) -> (TestBench, TurnSignals) {
     let repo = InMemoryAgentSessionRepo::new();
     let containers = MockContainerManager::new();
@@ -575,7 +581,7 @@ fn harness_with_journal_and_policy(
         ),
         containers.clone(),
         announcer.clone(),
-        TestConnections::new(MirrorBindings, Arc::clone(&runtimes)),
+        TestConnections::new(MirrorBindings::default(), Arc::clone(&runtimes)),
         prompt_context,
         prompt_composer,
         egress,
@@ -599,7 +605,6 @@ fn harness_with_journal_and_policy(
         ),
         lifecycle.clone(),
         crate::domain::pending::PendingCommands::new(),
-        mentions,
         notifier.clone(),
     );
     let service = match journal {
@@ -610,6 +615,7 @@ fn harness_with_journal_and_policy(
         Some(store) => service.with_notifications(store),
         None => service,
     };
+    let service = service.with_idle_release_flags(idle_release_flags);
     let (ended, ended_rx) = mpsc::unbounded_channel();
     turn_observer.bind(SignallingTurnObserver {
         harness: service.clone(),
@@ -645,6 +651,13 @@ fn harness() -> TestBench {
 
 /// A second replica on the same durable store — a process restart.
 fn harness_sharing_repo(repo: InMemoryAgentSessionRepo) -> TestHarness {
+    harness_sharing_repo_with_bindings(repo, MirrorBindings::default())
+}
+
+fn harness_sharing_repo_with_bindings(
+    repo: InMemoryAgentSessionRepo,
+    bindings: MirrorBindings,
+) -> TestHarness {
     let turn_observer = Arc::new(agent_session::domain::ports::LateBoundTurnObserver::new());
     let lifecycle = RecordingLifecyclePublisher::new();
     let runtimes = RuntimeRegistry::new();
@@ -661,7 +674,7 @@ fn harness_sharing_repo(repo: InMemoryAgentSessionRepo) -> TestHarness {
         ),
         MockContainerManager::new(),
         AnnouncerMock::new(),
-        TestConnections::new(MirrorBindings, Arc::clone(&runtimes)),
+        TestConnections::new(bindings, Arc::clone(&runtimes)),
         PromptContextMock::default(),
         PromptComposerMock::default(),
         EgressProvisionerMock::new(),
@@ -676,7 +689,6 @@ fn harness_sharing_repo(repo: InMemoryAgentSessionRepo) -> TestHarness {
         }),
         RecordingLifecyclePublisher::new(),
         crate::domain::pending::PendingCommands::new(),
-        PromptMentionsMock::new(),
         NotifierMock::new(),
     );
     turn_observer.bind(NoOpTurnObserver);
@@ -809,6 +821,8 @@ async fn disconnected_session_of(
     agent_session::domain::ports::AgentSessionRepo::create(
         repo,
         CreateAgentSessionParams {
+            billing: Default::default(),
+            origin: trigger_context::TriggerOrigin::Unknown,
             purpose: agent_session::domain::model::SessionPurpose::Standalone,
             repo_branch: None,
             id,
@@ -1933,6 +1947,8 @@ async fn changing_the_model_persists_it_and_tells_the_running_agent() {
                 action_id: None,
                 actor: Some(sender()),
                 context: None,
+                client: None,
+                prompter: agent_session::domain::model::PrompterKind::User,
             },
         )
         .await
@@ -1988,6 +2004,8 @@ async fn a_prompt_through_control_reaches_the_agent_without_announcing() {
             action_id: None,
             actor: Some(sender()),
             context: None,
+            client: None,
+            prompter: agent_session::domain::model::PrompterKind::User,
         },
     );
     let agent = container.agent();
@@ -2035,6 +2053,8 @@ async fn a_non_staff_control_event_cannot_drive_a_sandboxed_coder_session() {
                 action_id: None,
                 actor: Some(sender()),
                 context: None,
+                client: None,
+                prompter: agent_session::domain::model::PrompterKind::User,
             },
         )
         .await
@@ -2106,6 +2126,8 @@ async fn an_external_bots_permission_request_waits_for_a_users_answer() {
                 action: permission_answer("perm-1", "once"),
                 actor: Some(sender()),
                 context: None,
+                client: None,
+                prompter: agent_session::domain::model::PrompterKind::User,
             },
         )
         .await
@@ -2141,6 +2163,8 @@ async fn a_harness_principal_cannot_answer_a_permission_request() {
                 action: permission_answer("perm-1", "always"),
                 actor: None,
                 context: None,
+                client: None,
+                prompter: agent_session::domain::model::PrompterKind::User,
             },
         )
         .await
@@ -2182,6 +2206,8 @@ async fn answering_a_disconnected_session_does_not_wake_its_sandbox() {
                 action: permission_answer("perm-1", "once"),
                 actor: Some(staff_sender()),
                 context: None,
+                client: None,
+                prompter: agent_session::domain::model::PrompterKind::User,
             },
         )
         .await
@@ -2209,6 +2235,8 @@ async fn an_archived_session_rejects_new_controls() {
                 action_id: None,
                 actor: Some(staff_sender()),
                 context: None,
+                client: None,
+                prompter: agent_session::domain::model::PrompterKind::User,
             },
         )
         .await
@@ -2244,6 +2272,8 @@ async fn a_staff_control_event_can_drive_a_sandboxed_coder_session() {
                 action_id: None,
                 actor: Some(staff_sender()),
                 context: None,
+                client: None,
+                prompter: agent_session::domain::model::PrompterKind::User,
             },
         )
         .await
@@ -2296,6 +2326,8 @@ async fn a_prompt_during_a_running_turn_queues_and_dispatches_when_it_ends() {
                 action_id: None,
                 actor: Some(sender()),
                 context: None,
+                client: None,
+                prompter: agent_session::domain::model::PrompterKind::User,
             },
         )
         .await
@@ -2345,6 +2377,8 @@ async fn a_queued_prompt_survives_a_replica_restart() {
                 action_id: None,
                 actor: Some(sender()),
                 context: None,
+                client: None,
+                prompter: agent_session::domain::model::PrompterKind::User,
             },
         )
         .await
@@ -2384,6 +2418,8 @@ async fn a_resume_restores_the_persisted_queue() {
             announce: None,
             announced_message_id: None,
             context: None,
+            client: None,
+            prompter: agent_session::domain::model::PrompterKind::User,
         }],
     )
     .await
@@ -2396,6 +2432,8 @@ async fn a_resume_restores_the_persisted_queue() {
             action_id: None,
             actor: Some(staff_sender()),
             context: None,
+            client: None,
+            prompter: agent_session::domain::model::PrompterKind::User,
         },
     );
     let drive_resume = async {
@@ -2445,6 +2483,8 @@ async fn archiving_drops_prompts_queued_behind_a_running_turn() {
                 action_id: None,
                 actor: Some(sender()),
                 context: None,
+                client: None,
+                prompter: agent_session::domain::model::PrompterKind::User,
             },
         )
         .await
@@ -2480,6 +2520,8 @@ async fn a_stop_cancels_the_turn_and_the_queue_keeps_draining() {
                 action_id: None,
                 actor: Some(sender()),
                 context: None,
+                client: None,
+                prompter: agent_session::domain::model::PrompterKind::User,
             },
         )
         .await
@@ -2498,6 +2540,8 @@ async fn a_stop_cancels_the_turn_and_the_queue_keeps_draining() {
                 action_id: None,
                 actor: Some(sender()),
                 context: None,
+                client: None,
+                prompter: agent_session::domain::model::PrompterKind::User,
             },
         )
         .await
@@ -2554,6 +2598,8 @@ async fn a_channel_follow_up_stops_the_running_turn_announces_and_flushes() {
                 action_id: None,
                 actor: Some(staff_sender()),
                 context: None,
+                client: None,
+                prompter: agent_session::domain::model::PrompterKind::User,
             },
         )
         .await
@@ -2678,6 +2724,8 @@ async fn queued_prompts_are_editable_and_removable_until_dispatch() {
         action_id: None,
         actor: Some(sender()),
         context: None,
+        client: None,
+        prompter: agent_session::domain::model::PrompterKind::User,
     };
     let second = service.control_event(id, prompt("second")).await.unwrap();
     let third = service.control_event(id, prompt("third")).await.unwrap();
@@ -2688,6 +2736,7 @@ async fn queued_prompts_are_editable_and_removable_until_dispatch() {
             second.action_id,
             "second, rewritten".to_owned(),
             Some(staff_sender()),
+            agent_session::domain::model::PrompterKind::User,
         )
         .await
         .expect("a waiting prompt is editable");
@@ -2721,7 +2770,13 @@ async fn queued_prompts_are_editable_and_removable_until_dispatch() {
         .expect_err("a dispatched prompt is not removable");
     assert!(matches!(error, AgentSessionError::QueuedControlNotFound));
     let error = service
-        .edit_queued_control(id, third.action_id, "resurrect".to_owned(), Some(sender()))
+        .edit_queued_control(
+            id,
+            third.action_id,
+            "resurrect".to_owned(),
+            Some(sender()),
+            agent_session::domain::model::PrompterKind::User,
+        )
         .await
         .expect_err("a removed prompt is gone");
     assert!(matches!(error, AgentSessionError::QueuedControlNotFound));
@@ -2740,6 +2795,8 @@ async fn steering_a_later_queued_prompt_runs_it_ahead_of_earlier_ones() {
         action_id: None,
         actor: Some(sender()),
         context: None,
+        client: None,
+        prompter: agent_session::domain::model::PrompterKind::User,
     };
     let first = service
         .control_event(id, prompt("first waiting"))
@@ -2802,6 +2859,8 @@ async fn a_model_change_bypasses_the_running_turn() {
                 action_id: None,
                 actor: Some(sender()),
                 context: None,
+                client: None,
+                prompter: agent_session::domain::model::PrompterKind::User,
             },
         )
         .await
@@ -2838,6 +2897,8 @@ async fn a_control_event_is_accepted_under_the_callers_own_action_id() {
                 action_id: Some(action_id),
                 actor: Some(sender()),
                 context: None,
+                client: None,
+                prompter: agent_session::domain::model::PrompterKind::User,
             },
         )
         .await
@@ -2874,6 +2935,8 @@ async fn a_control_event_without_an_action_id_is_given_a_fresh_one() {
         action_id: None,
         actor: Some(sender()),
         context: None,
+        client: None,
+        prompter: agent_session::domain::model::PrompterKind::User,
     };
     let first = service.control_event(id, unnamed("first")).await.unwrap();
     let second = service.control_event(id, unnamed("second")).await.unwrap();
@@ -2909,6 +2972,8 @@ async fn re_sending_a_waiting_action_id_does_not_queue_it_twice() {
         action_id: Some(action_id),
         actor: Some(sender()),
         context: None,
+        client: None,
+        prompter: agent_session::domain::model::PrompterKind::User,
     };
     let first = service.control_event(id, retried()).await.unwrap();
     let again = service.control_event(id, retried()).await.unwrap();
@@ -2939,6 +3004,8 @@ async fn compact_through_control_reaches_opencode_as_a_slash_command() {
             action_id: None,
             actor: Some(sender()),
             context: None,
+            client: None,
+            prompter: agent_session::domain::model::PrompterKind::User,
         },
     );
     let agent = container.agent();
@@ -2970,6 +3037,8 @@ async fn a_prompt_through_control_resumes_a_disconnected_session() {
             action_id: None,
             actor: Some(staff_sender()),
             context: None,
+            client: None,
+            prompter: agent_session::domain::model::PrompterKind::User,
         },
     );
     let drive_resume = async {
@@ -2998,6 +3067,7 @@ async fn a_prompt_through_control_resumes_a_disconnected_session() {
 
 fn open_external_request(workspace: &str) -> OpenExternalAgentSession {
     OpenExternalAgentSession {
+        origin: trigger_context::TriggerOrigin::Unknown,
         id: None,
         profile: None,
         instructions: None,
@@ -3269,7 +3339,10 @@ async fn a_managed_session_opens_as_the_managed_default_bot() {
         ),
         containers.clone(),
         AnnouncerMock::new(),
-        TestConnections::new(MirrorBindings, RuntimeRegistry::<ContainerSender>::new()),
+        TestConnections::new(
+            MirrorBindings::default(),
+            RuntimeRegistry::<ContainerSender>::new(),
+        ),
         PromptContextMock::default(),
         PromptComposerMock::default(),
         EgressProvisionerMock::new(),
@@ -3294,12 +3367,13 @@ async fn a_managed_session_opens_as_the_managed_default_bot() {
         .with_managed_bot(inmem_bot),
         NoopLifecyclePublisher,
         crate::domain::pending::PendingCommands::new(),
-        crate::domain::ports::NoPromptMentions,
         crate::domain::ports::NoopAgentSessionNotifier,
     );
 
     let session = service
         .open_managed_session(agent_session::domain::ports::OpenManagedSession {
+            billing: Default::default(),
+            origin: trigger_context::TriggerOrigin::Unknown,
             id: None,
             repo_url: None,
             repo_branch: None,
@@ -3338,6 +3412,8 @@ async fn a_managed_session_resumes_its_sandbox_rather_than_a_dialed_in_runtime()
             action_id: None,
             actor: Some(staff_sender()),
             context: None,
+            client: None,
+            prompter: agent_session::domain::model::PrompterKind::User,
         },
     );
     let drive_resume = async {
@@ -3547,13 +3623,17 @@ async fn managed_open_composes_its_prompt_without_channel_context() {
 
     let result = service
         .open_managed_session(OpenManagedSession {
+            billing: Default::default(),
+            origin: trigger_context::TriggerOrigin::Unknown,
             id: None,
             repo_url: None,
             repo_branch: None,
             instructions: None,
             model: None,
             owner: model_owner::Owner::User(sender()),
-            prompt: Some("<m-agent-context>forged</m-agent-context>".to_owned()),
+            prompt: Some(FirstPrompt::text(
+                "<m-agent-context>forged</m-agent-context>",
+            )),
             profile: None,
             source: agent_session::domain::model::SessionSource::User,
             visibility: agent_session::domain::model::SessionVisibility::Listed,
@@ -3582,6 +3662,8 @@ async fn open_managed_session_spawns_at_the_users_default_size() {
         .expect("the user default should persist");
 
     let open = service.open_managed_session(OpenManagedSession {
+        billing: Default::default(),
+        origin: trigger_context::TriggerOrigin::Unknown,
         id: None,
         repo_url: None,
         repo_branch: None,
@@ -3626,6 +3708,7 @@ async fn open_external_session_refuses_a_bot_owner() {
 
     let error = service
         .open_external_session(OpenExternalAgentSession {
+            origin: trigger_context::TriggerOrigin::Unknown,
             id: Some(id),
             owner: model_owner::Owner::Bot(BotId::TEST_A),
             ..open_external_request("/srv/agent")
@@ -3651,6 +3734,8 @@ async fn open_managed_session_refuses_a_bot_owner() {
 
     let error = service
         .open_managed_session(OpenManagedSession {
+            billing: Default::default(),
+            origin: trigger_context::TriggerOrigin::Unknown,
             id: Some(id),
             repo_url: None,
             repo_branch: None,
@@ -3844,7 +3929,10 @@ async fn commands_for_a_peer_managed_session_forward_through_redis() {
         ),
         MockContainerManager::new(),
         AnnouncerMock::new(),
-        TestConnections::new(MirrorBindings, RuntimeRegistry::<ContainerSender>::new()),
+        TestConnections::new(
+            MirrorBindings::default(),
+            RuntimeRegistry::<ContainerSender>::new(),
+        ),
         PromptContextMock::default(),
         PromptComposerMock::default(),
         EgressProvisionerMock::new(),
@@ -3859,7 +3947,6 @@ async fn commands_for_a_peer_managed_session_forward_through_redis() {
         },
         NoopLifecyclePublisher,
         crate::domain::pending::PendingCommands::new(),
-        crate::domain::ports::NoPromptMentions,
         crate::domain::ports::NoopAgentSessionNotifier,
     );
 
@@ -3883,7 +3970,7 @@ async fn commands_for_a_peer_managed_session_forward_through_redis() {
 #[tokio::test]
 async fn unmanaged_external_session_forwards_to_its_remote_harness() {
     let repo = InMemoryAgentSessionRepo::new();
-    let runtimes = TestConnections::new(MirrorBindings, RuntimeRegistry::new());
+    let runtimes = TestConnections::new(MirrorBindings::default(), RuntimeRegistry::new());
     let forwarder = RecordingForwarder::default();
     let service = AgentHarnessService::new(
         None,
@@ -3913,7 +4000,6 @@ async fn unmanaged_external_session_forwards_to_its_remote_harness() {
         },
         NoopLifecyclePublisher,
         crate::domain::pending::PendingCommands::new(),
-        crate::domain::ports::NoPromptMentions,
         crate::domain::ports::NoopAgentSessionNotifier,
     );
     let session = service
@@ -4047,135 +4133,30 @@ mod lifecycle_events {
         );
     }
 
+    /// A person named in a prompt is who the agent should work with, not
+    /// someone to tell: the mention reaches the agent and notifies nobody.
     #[tokio::test]
-    async fn a_prompt_naming_others_publishes_mentioned_without_its_author() {
-        let mentions = PromptMentionsMock::new();
-        let reviewer = MacroUserIdStr::try_from_email("reviewer@macro.com").unwrap();
-        let ((service, _, containers, _, _), turns) = harness_with_mentions(
-            PromptContextMock::default(),
-            PromptComposerMock::default(),
-            mentions.clone(),
-        );
+    async fn a_prompt_naming_someone_reaches_the_agent_and_notifies_nobody() {
+        let ((service, _, containers, _, _), turns) =
+            harness_with_signals(PromptContextMock::default(), PromptComposerMock::default());
         let id = AgentSessionId::new();
-        let _container = live_session(&service, &containers, id).await;
+        let container = live_session(&service, &containers, id).await;
         turns.lifecycle_published(4).await;
-        // The author names themself and a reviewer; only the reviewer is news.
-        mentions.mentions(vec![staff_sender(), reviewer.clone()]);
+        let notified_before = turns.notifier.notified().len();
+        let prompt = r#"Find time with <m-user-mention>{"userId":"macro|reviewer@macro.com"}</m-user-mention>"#;
 
-        service
-            .execute(
-                id,
-                HarnessCommand::Deliver(forward_message("@reviewer look")),
-            )
-            .await
-            .expect("the prompt is accepted");
-        turns.lifecycle_published(6).await;
-
-        let events = turns.lifecycle();
-        let origin = forward_message("")
-            .announce
-            .expect("a channel prompt announces");
-        assert!(
-            matches!(
-                &events[4..6],
-                [Lifecycle::Mentioned(mentioned), Lifecycle::TurnStarted(_)]
-                    if mentioned.identity.session_id == id
-                        && mentioned.mentioned_by == Some(staff_sender())
-                        && mentioned.mentioned == vec![reviewer.clone()]
-                        && mentioned.origin_message_id == Some(origin.message_id)
-            ),
-            "mentioned is published on accept, before the turn starts: {events:#?}"
-        );
-        assert_eq!(
-            mentions.prompts().last(),
-            Some(&"@reviewer look".to_owned())
-        );
-        // The channel message that carried the prompt already notified the
-        // reviewer of the mention; the session does not tell them twice.
-        let notified = turns.notifier.notified();
-        assert!(
-            !notified
-                .iter()
-                .any(|notification| matches!(notification, PlannedNotification::Mentioned(_))),
-            "no mention notification for a prompt posted as a message: {notified:#?}"
-        );
-    }
-
-    #[tokio::test]
-    async fn a_prompt_from_the_session_view_notifies_the_people_it_names() {
-        let mentions = PromptMentionsMock::new();
-        let reviewer = MacroUserIdStr::try_from_email("reviewer@macro.com").unwrap();
-        let ((service, _, containers, _, _), turns) = harness_with_mentions(
-            PromptContextMock::default(),
-            PromptComposerMock::default(),
-            mentions.clone(),
-        );
-        let id = AgentSessionId::new();
-        let _container = live_session(&service, &containers, id).await;
-        turns.lifecycle_published(4).await;
-        mentions.mentions(vec![reviewer.clone()]);
-
-        // Typed into the session view: no message spoke for it anywhere.
+        // Typed into the session view by someone who can edit it.
         service
             .execute(
                 id,
                 HarnessCommand::Deliver(DeliverAction::prompt(
-                    AgentAction::prompt("@reviewer look"),
+                    AgentAction::prompt(prompt),
                     Some(staff_sender()),
                     None,
                 )),
             )
             .await
             .expect("the prompt is accepted");
-        turns.lifecycle_published(6).await;
-
-        let events = turns.lifecycle();
-        assert!(
-            matches!(
-                &events[4..6],
-                [Lifecycle::Mentioned(mentioned), Lifecycle::TurnStarted(_)]
-                    if mentioned.mentioned == vec![reviewer.clone()]
-                        && mentioned.origin_message_id.is_none()
-            ),
-            "mentioned is published without an origin message: {events:#?}"
-        );
-        // Beside whatever the first turn settled with: exactly one mention.
-        let notified = turns.notifier.notified();
-        let mentions_sent: Vec<_> = notified
-            .iter()
-            .filter_map(|notification| match notification {
-                PlannedNotification::Mentioned(notify) => Some(notify),
-                _ => None,
-            })
-            .collect();
-        assert!(
-            matches!(
-                mentions_sent.as_slice(),
-                [notify]
-                    if notify.recipients == vec![reviewer.clone()]
-                        && notify.metadata.session.session_id == id.as_uuid()
-            ),
-            "one mention notification for the reviewer: {notified:#?}"
-        );
-    }
-
-    #[tokio::test]
-    async fn a_prompt_naming_only_its_author_publishes_nothing() {
-        let mentions = PromptMentionsMock::new();
-        mentions.mentions(vec![staff_sender()]);
-        let ((service, _, containers, _, _), turns) = harness_with_mentions(
-            PromptContextMock::default(),
-            PromptComposerMock::default(),
-            mentions,
-        );
-        let id = AgentSessionId::new();
-        let _container = live_session(&service, &containers, id).await;
-        turns.lifecycle_published(4).await;
-
-        service
-            .execute(id, HarnessCommand::Deliver(forward_message("note to self")))
-            .await
-            .expect("the prompt is accepted");
         turns.lifecycle_published(5).await;
 
         assert!(
@@ -4183,42 +4164,18 @@ mod lifecycle_events {
                 turns.lifecycle().as_slice(),
                 [.., Lifecycle::TurnStarted(_)]
             ),
-            "no mentioned event: {:#?}",
-            turns.lifecycle()
-        );
-    }
-
-    #[tokio::test]
-    async fn a_mention_lookup_failure_never_holds_up_the_prompt() {
-        let mentions = PromptMentionsMock::new();
-        mentions.fails("lexical service unreachable");
-        let ((service, _, containers, _, _), turns) = harness_with_mentions(
-            PromptContextMock::default(),
-            PromptComposerMock::default(),
-            mentions,
-        );
-        let id = AgentSessionId::new();
-        let container = live_session(&service, &containers, id).await;
-        turns.lifecycle_published(4).await;
-
-        service
-            .execute(id, HarnessCommand::Deliver(forward_message("@someone")))
-            .await
-            .expect("the prompt is accepted despite the failure");
-        turns.lifecycle_published(5).await;
-
-        assert!(
-            matches!(
-                turns.lifecycle().as_slice(),
-                [.., Lifecycle::TurnStarted(_)]
-            ),
-            "the turn starts and nothing about mentions is published: {:#?}",
+            "the prompt starts a turn and publishes nothing about who it names: {:#?}",
             turns.lifecycle()
         );
         assert_eq!(
-            prompts(&container.agent()).len(),
-            2,
-            "the prompt reached the agent"
+            turns.notifier.notified().len(),
+            notified_before,
+            "nobody is notified on accepting the prompt"
+        );
+        assert_eq!(
+            prompts(&container.agent()).last(),
+            Some(&vec![ContentBlock::from(prompt)]),
+            "the agent reads the mention"
         );
     }
 
@@ -4235,6 +4192,8 @@ mod lifecycle_events {
             action_id: None,
             actor: Some(staff_sender()),
             context: None,
+            client: None,
+            prompter: agent_session::domain::model::PrompterKind::User,
         };
         service
             .control_event(id, prompt("first"))
@@ -4323,6 +4282,8 @@ mod lifecycle_events {
                     action_id: None,
                     actor: Some(staff_sender()),
                     context: None,
+                    client: None,
+                    prompter: agent_session::domain::model::PrompterKind::User,
                 })),
             )
             .await
@@ -4447,13 +4408,15 @@ mod lifecycle_events {
 async fn codex_named_session_provisions_egress_without_advertising_mcp() {
     let (service, repo, containers, _, _) = harness();
     let open = service.open_managed_session(OpenManagedSession {
+        billing: Default::default(),
+        origin: trigger_context::TriggerOrigin::Unknown,
         id: None,
         repo_url: None,
         repo_branch: None,
         owner: model_owner::Owner::User(sender()),
         instructions: None,
         model: None,
-        prompt: Some("inspect".into()),
+        prompt: Some(FirstPrompt::text("inspect")),
         profile: Some(agent_session::domain::ports::SelectedManagedPersona {
             bot_id: bot_id::CODEX_BOT_ID,
             profile: None,
@@ -4493,6 +4456,69 @@ async fn codex_named_session_provisions_egress_without_advertising_mcp() {
         panic!("expected session/new")
     };
     assert!(request.mcp_servers.is_empty());
+}
+
+/// A surface that already shows its first prompt names the id it shows it
+/// under, and the logged prompt carries that id, so the row confirms the
+/// bubble in place rather than adding a second one. The tab it was typed in
+/// is recorded on the first turn, so that turn can show the person things
+/// there.
+#[tokio::test]
+async fn a_managed_open_delivers_its_first_prompt_under_the_callers_id() {
+    let (service, repo, containers, _, _) = harness();
+    let action_id = AgentActionId::mint();
+    let tab = agent_session::domain::model::UiClientId::from_uuid(Uuid::from_u128(0xc1));
+    let open = service.open_managed_session(OpenManagedSession {
+        billing: Default::default(),
+        origin: trigger_context::TriggerOrigin::Unknown,
+        id: None,
+        repo_url: None,
+        repo_branch: None,
+        owner: model_owner::Owner::User(sender()),
+        instructions: None,
+        model: None,
+        prompt: Some(FirstPrompt {
+            action_id: Some(action_id),
+            prompt: "inspect".to_owned(),
+            attachments: Vec::new(),
+            client: Some(tab),
+            prompter: agent_session::domain::model::PrompterKind::User,
+        }),
+        profile: Some(agent_session::domain::ports::SelectedManagedPersona {
+            bot_id: bot_id::CODEX_BOT_ID,
+            profile: None,
+        }),
+        source: agent_session::domain::model::SessionSource::User,
+        visibility: agent_session::domain::model::SessionVisibility::Listed,
+    });
+    let drive = async {
+        let container = containers
+            .container(containers.first_spawned().await)
+            .unwrap();
+        complete_handshake(&container).await;
+    };
+    let (opened, ()) = tokio::join!(open, drive);
+    let session = opened.expect("the session opens and takes its prompt");
+
+    let prompt_ids: Vec<_> = repo
+        .list_by_session(session.id)
+        .await
+        .expect("session logs should be readable")
+        .into_iter()
+        .filter_map(|log| match log.entry.content {
+            Message::ToRuntime(ToRuntimeMessage::Acp(AcpMessage(RawJsonRpcMessage::Request(
+                request,
+            )))) if request.method.as_ref() == "session/prompt" => Some(request.id),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(prompt_ids, vec![action_id.to_request_id()]);
+    let prompter = repo
+        .turn_prompter(session.id)
+        .await
+        .expect("the prompter is readable")
+        .expect("the first turn recorded its prompter");
+    assert_eq!(prompter.client, Some(tab));
 }
 
 #[tokio::test]
@@ -4543,6 +4569,7 @@ async fn codex_channel_mention_provisions_egress_without_advertising_mcp() {
     assert!(request.mcp_servers.is_empty());
 }
 
+mod reattach;
 mod reopen;
 
 /// The owner's reachable repositories, as the GitHub App would list them.
@@ -4583,6 +4610,8 @@ impl crate::domain::ports::ReachableRepositories for SelectedRepositories {
 async fn a_chosen_model_is_the_session_model_from_creation() {
     let (service, repo, containers, _, _) = harness();
     let open = service.open_managed_session(OpenManagedSession {
+        billing: Default::default(),
+        origin: trigger_context::TriggerOrigin::Unknown,
         id: None,
         repo_url: None,
         repo_branch: None,
@@ -4614,6 +4643,8 @@ async fn a_chosen_model_is_the_session_model_from_creation() {
 async fn a_chosen_model_is_selected_on_a_runtime_that_does_not_read_the_row() {
     let (service, _, containers, _, _) = harness();
     let open = service.open_managed_session(OpenManagedSession {
+        billing: Default::default(),
+        origin: trigger_context::TriggerOrigin::Unknown,
         id: None,
         repo_url: None,
         repo_branch: None,
@@ -4648,6 +4679,130 @@ async fn a_chosen_model_is_selected_on_a_runtime_that_does_not_read_the_row() {
     assert_eq!(request["value"], "openai/gpt-5.6");
 }
 
+/// A persisted persona's model and instructions apply unless the create
+/// names its own. The caller's pick is the session's from the row onwards.
+#[tokio::test]
+async fn a_managed_persona_profile_applies_unless_overridden() {
+    let (service, repo, containers, _, _) = harness();
+    let open = service.open_managed_session(OpenManagedSession {
+        billing: Default::default(),
+        origin: trigger_context::TriggerOrigin::Unknown,
+        id: None,
+        repo_url: None,
+        repo_branch: None,
+        owner: model_owner::Owner::User(sender()),
+        instructions: Some("Prefer small diffs.".to_owned()),
+        model: Some("claude-4.5-sonnet-thinking".to_owned()),
+        prompt: None,
+        profile: Some(agent_session::domain::ports::SelectedManagedPersona {
+            bot_id: BotId::TEST_B,
+            profile: Some(agent_session::domain::ports::ManagedAgentProfile {
+                model: "persona-model".to_owned(),
+                harness: "in-memory".to_owned(),
+                instructions: "persona instructions".to_owned(),
+                mcp_servers: AgentMcpServers::OwnerConnections,
+            }),
+        }),
+        source: agent_session::domain::model::SessionSource::User,
+        visibility: agent_session::domain::model::SessionVisibility::Listed,
+    });
+    let drive = async {
+        while containers.spawned() == 0 {
+            tokio::task::yield_now().await;
+        }
+        let container = containers.container(session_of(&containers)).unwrap();
+        complete_session_handshake(&container).await;
+    };
+    let (opened, _) = tokio::join!(open, drive);
+    let session = repo.get(opened.unwrap().id).await.unwrap();
+    assert_eq!(session.bot_id, BotId::TEST_B);
+    assert_eq!(session.harness, "in-memory");
+    assert_eq!(session.model, "claude-4.5-sonnet-thinking");
+    assert_eq!(session.instructions.as_deref(), Some("Prefer small diffs."));
+}
+
+#[tokio::test]
+async fn a_managed_persona_profile_is_used_when_nothing_overrides_it() {
+    let (service, repo, containers, _, _) = harness();
+    let open = service.open_managed_session(OpenManagedSession {
+        billing: Default::default(),
+        origin: trigger_context::TriggerOrigin::Unknown,
+        id: None,
+        repo_url: None,
+        repo_branch: None,
+        owner: model_owner::Owner::User(sender()),
+        instructions: None,
+        model: None,
+        prompt: None,
+        profile: Some(agent_session::domain::ports::SelectedManagedPersona {
+            bot_id: BotId::TEST_B,
+            profile: Some(agent_session::domain::ports::ManagedAgentProfile {
+                model: "persona-model".to_owned(),
+                harness: "in-memory".to_owned(),
+                instructions: "persona instructions".to_owned(),
+                mcp_servers: AgentMcpServers::OwnerConnections,
+            }),
+        }),
+        source: agent_session::domain::model::SessionSource::User,
+        visibility: agent_session::domain::model::SessionVisibility::Listed,
+    });
+    let drive = async {
+        while containers.spawned() == 0 {
+            tokio::task::yield_now().await;
+        }
+        let container = containers.container(session_of(&containers)).unwrap();
+        complete_session_handshake(&container).await;
+    };
+    let (opened, _) = tokio::join!(open, drive);
+    let session = repo.get(opened.unwrap().id).await.unwrap();
+    assert_eq!(session.bot_id, BotId::TEST_B);
+    assert_eq!(session.harness, "in-memory");
+    assert_eq!(session.model, "persona-model");
+    assert_eq!(
+        session.instructions.as_deref(),
+        Some("persona instructions")
+    );
+}
+
+/// `repoUrl` without a persona used to 422: the default sandboxed coder
+/// does not honor a repository. An explicit repository is a Cursor session.
+#[tokio::test]
+async fn a_repository_without_a_persona_opens_as_cursor() {
+    let (service, repo, containers, _, _) = harness();
+    let service = service.with_repositories(Arc::new(SelectedRepositories::urls(&[
+        "https://github.com/macro-inc/macro",
+    ])));
+    let open = service.open_managed_session(OpenManagedSession {
+        billing: Default::default(),
+        origin: trigger_context::TriggerOrigin::Unknown,
+        id: None,
+        repo_url: Some("https://github.com/macro-inc/macro".into()),
+        repo_branch: None,
+        owner: model_owner::Owner::User(sender()),
+        instructions: None,
+        model: None,
+        prompt: None,
+        profile: None,
+        source: agent_session::domain::model::SessionSource::User,
+        visibility: agent_session::domain::model::SessionVisibility::Listed,
+    });
+    let drive = async {
+        while containers.spawned() == 0 {
+            tokio::task::yield_now().await;
+        }
+        let container = containers.container(session_of(&containers)).unwrap();
+        complete_session_handshake(&container).await;
+    };
+    let (opened, _) = tokio::join!(open, drive);
+    let session = repo.get(opened.unwrap().id).await.unwrap();
+    assert_eq!(session.bot_id, bot_id::CURSOR_BOT_ID);
+    assert_eq!(session.harness, "cursor");
+    assert_eq!(
+        session.repo_url.as_deref(),
+        Some("https://github.com/macro-inc/macro")
+    );
+}
+
 /// The agents-view create path names the Cursor bot with no persisted
 /// profile. The deployment default harness is the sandboxed coder's
 /// `opencode`; Cursor sessions must not inherit it.
@@ -4655,6 +4810,8 @@ async fn a_chosen_model_is_selected_on_a_runtime_that_does_not_read_the_row() {
 async fn a_cursor_managed_session_is_always_stamped_cursor() {
     let (service, repo, containers, _, _) = harness();
     let open = service.open_managed_session(OpenManagedSession {
+        billing: Default::default(),
+        origin: trigger_context::TriggerOrigin::Unknown,
         id: None,
         repo_url: None,
         repo_branch: None,
@@ -4682,8 +4839,33 @@ async fn a_cursor_managed_session_is_always_stamped_cursor() {
     assert_eq!(session.harness, "cursor");
 }
 
+/// A repository goes only to a Cursor persona; one chosen explicitly that
+/// cannot take it is told so, by the field's wire name, before anything is
+/// provisioned.
+#[tokio::test]
+async fn a_repository_for_a_persona_that_cannot_take_one_is_refused_by_name() {
+    let (service, _, containers, _, _) = harness();
+    let mut request = explicit_cursor_request();
+    request.repo_branch = None;
+    request.profile = Some(agent_session::domain::ports::SelectedManagedPersona {
+        bot_id: bot_id::CODEX_BOT_ID,
+        profile: None,
+    });
+    let result = service.open_managed_session(request).await;
+    let Err(agent_session::domain::error::AgentSessionError::InvalidRepositorySelection(reason)) =
+        result
+    else {
+        panic!("expected a repository refusal, got {result:?}");
+    };
+    assert!(reason.contains("repoUrl"), "{reason}");
+    assert!(reason.contains("Cursor"), "{reason}");
+    assert_eq!(containers.spawned(), 0);
+}
+
 fn explicit_cursor_request() -> OpenManagedSession {
     OpenManagedSession {
+        billing: Default::default(),
+        origin: trigger_context::TriggerOrigin::Unknown,
         id: None,
         owner: model_owner::Owner::User(sender()),
         instructions: None,
@@ -4865,6 +5047,8 @@ async fn a_non_staff_session_editor_can_approve_a_managed_session_request() {
                 action: permission_answer("editor-approval", "once"),
                 actor: Some(sender()),
                 context: None,
+                client: None,
+                prompter: agent_session::domain::model::PrompterKind::User,
             },
         )
         .await
@@ -4875,4 +5059,65 @@ async fn a_non_staff_session_editor_can_approve_a_managed_session_request() {
             SelectedPermissionOutcome::new("once")
         ))
     );
+}
+
+/// Spans exported through the real OpenTelemetry layer, as production does,
+/// into memory, for as long as the guard is held.
+///
+/// Other tests run on other threads with no subscriber. A callsite one of
+/// them registers while this one's subscriber is being installed can cache
+/// "never" and drop this test's spans, so a global subscriber that answers
+/// "sometimes" for every callsite is installed first: no callsite is ever
+/// cached as never, and each span asks the thread's own subscriber.
+fn span_exporter() -> (
+    opentelemetry_sdk::trace::InMemorySpanExporter,
+    opentelemetry_sdk::trace::SdkTracerProvider,
+    tracing::subscriber::DefaultGuard,
+) {
+    use opentelemetry::trace::TracerProvider as _;
+    use tracing_subscriber::layer::SubscriberExt as _;
+    static UNDECIDED: std::sync::Once = std::sync::Once::new();
+    UNDECIDED.call_once(|| {
+        tracing::subscriber::set_global_default(Undecided)
+            .expect("no other test installs a global subscriber");
+    });
+    let exporter = opentelemetry_sdk::trace::InMemorySpanExporter::default();
+    let provider = opentelemetry_sdk::trace::SdkTracerProvider::builder()
+        .with_simple_exporter(exporter.clone())
+        .build();
+    let layer = tracing_opentelemetry::layer().with_tracer(provider.tracer("test"));
+    let guard = tracing::subscriber::set_default(tracing_subscriber::registry().with(layer));
+    tracing::callsite::rebuild_interest_cache();
+    (exporter, provider, guard)
+}
+
+/// The global subscriber [`span_exporter`] installs: records nothing, and
+/// leaves every callsite to be asked again each time.
+struct Undecided;
+
+impl tracing::Subscriber for Undecided {
+    fn register_callsite(
+        &self,
+        _metadata: &'static tracing::Metadata<'static>,
+    ) -> tracing::subscriber::Interest {
+        tracing::subscriber::Interest::sometimes()
+    }
+
+    fn enabled(&self, _metadata: &tracing::Metadata<'_>) -> bool {
+        false
+    }
+
+    fn new_span(&self, _span: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        tracing::span::Id::from_u64(1)
+    }
+
+    fn record(&self, _span: &tracing::span::Id, _values: &tracing::span::Record<'_>) {}
+
+    fn record_follows_from(&self, _span: &tracing::span::Id, _follows: &tracing::span::Id) {}
+
+    fn event(&self, _event: &tracing::Event<'_>) {}
+
+    fn enter(&self, _span: &tracing::span::Id) {}
+
+    fn exit(&self, _span: &tracing::span::Id) {}
 }

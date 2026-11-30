@@ -19,6 +19,9 @@ import type { ConsentScopes } from '@service-auth/client';
 import {
   ALREADY_INITIALIZED_CODE,
   emailClient,
+  INBOX_BEING_REMOVED_CODE,
+  INBOX_CHANGED_CODE,
+  INBOX_IDENTITY_CONFLICT_CODE,
   NO_GMAIL_GRANT_CODE,
   SHARED_INBOX_CONFLICT_CODE,
 } from '@service-email/client';
@@ -30,6 +33,14 @@ import type { UseQueryResult } from '@tanstack/solid-query';
 import { err, okAsync, ResultAsync } from 'neverthrow';
 import { createMemo, createSignal, getOwner } from 'solid-js';
 import { inboxAuthorizationUrl } from './consent';
+import {
+  announceAlreadyConnected,
+  announceConsentCancelled,
+  announceLinkedInbox,
+  INBOX_CHANGED_MESSAGE,
+  INBOX_IDENTITY_CONFLICT_MESSAGE,
+  type InboxAddition,
+} from './link-outcome';
 import { selectEmailProvider } from './ProviderDialog';
 import { rememberInboxLinkReturn } from './return-layout';
 import { requestShareInboxConfirmation } from './share-conflict';
@@ -60,6 +71,12 @@ type EmailInitError =
   | { tag: 'NoGmailGrant' }
   /** The mailbox is already connected by another user; confirm to share it. */
   | { tag: 'SharedInboxConflict'; emailAddress: string; ownerEmail: string }
+  /** The mailbox is still being removed from Macro; retry once that finishes. */
+  | { tag: 'InboxBeingRemoved' }
+  /** The Microsoft mailbox signed in at consent is not the one an inbox at that address syncs. */
+  | { tag: 'IdentityConflict' }
+  /** The inbox changed while it was being connected; connecting again works. */
+  | { tag: 'Changed' }
   | { tag: 'FailedToInitialize'; message: string };
 
 function parseSharedInboxConflict(message: string): {
@@ -90,18 +107,18 @@ function parseSharedInboxConflict(message: string): {
  * Pass `forceShare` to confirm promoting a mailbox another user already connected into
  * a shared inbox, after the user accepts the `SharedInboxConflict` prompt.
  *
- * @returns ok if syncing was started, err if syncing failed
+ * @returns ok with the id of the inbox now accessible, err if syncing failed
  */
 function initEmailLink(args?: {
   linkId?: string;
   forceShare?: boolean;
-}): ResultAsync<void, EmailInitError> {
+}): ResultAsync<string, EmailInitError> {
   return ResultAsync.fromSafePromise(
     emailClient.init({ linkId: args?.linkId, forceShare: args?.forceShare })
   ).andThen((initResult) => {
     if (initResult.isErr()) {
       if (isPaymentRequired(initResult.error))
-        return err<void, EmailInitError>({ tag: 'PaymentRequired' });
+        return err<string, EmailInitError>({ tag: 'PaymentRequired' });
       const conflict = initResult.error.find(
         (e) => e.code === SHARED_INBOX_CONFLICT_CODE
       );
@@ -110,19 +127,30 @@ function initEmailLink(args?: {
           tag: 'SharedInboxConflict',
           ...parseSharedInboxConflict(conflict.message),
         };
-        return err<void, EmailInitError>(conflictError);
+        return err<string, EmailInitError>(conflictError);
       }
       if (initResult.error.some((e) => e.code === NO_GMAIL_GRANT_CODE)) {
-        return err<void, EmailInitError>({ tag: 'NoGmailGrant' });
+        return err<string, EmailInitError>({ tag: 'NoGmailGrant' });
+      }
+      if (initResult.error.some((e) => e.code === INBOX_BEING_REMOVED_CODE)) {
+        return err<string, EmailInitError>({ tag: 'InboxBeingRemoved' });
+      }
+      if (
+        initResult.error.some((e) => e.code === INBOX_IDENTITY_CONFLICT_CODE)
+      ) {
+        return err<string, EmailInitError>({ tag: 'IdentityConflict' });
+      }
+      if (initResult.error.some((e) => e.code === INBOX_CHANGED_CODE)) {
+        return err<string, EmailInitError>({ tag: 'Changed' });
       }
       const error: EmailInitError = initResult.error.some(
         (e) => e.code === ALREADY_INITIALIZED_CODE
       )
         ? { tag: 'AlreadyInitialized' }
         : { tag: 'FailedToInitialize', message: 'Failed to initialize' };
-      return err<void, EmailInitError>(error);
+      return err<string, EmailInitError>(error);
     }
-    return okAsync<void, EmailInitError>(undefined);
+    return okAsync<string, EmailInitError>(initResult.value.link_id);
   });
 }
 
@@ -225,6 +253,13 @@ function isTooManyPendingLinks(
 const TOO_MANY_PENDING_LINKS_MESSAGE =
   'Too many inbox connections in progress.';
 
+type AddInboxOptions = {
+  scopes?: ConsentScopes;
+  provider?: 'GMAIL' | 'OUTLOOK';
+  reconnectLinkId?: string;
+  emailAddress?: string;
+};
+
 /**
  * Starts the add-inbox flow: fetches the selected provider's authorization URL and
  * navigates the browser to the OAuth consent page. The callback returns to
@@ -245,6 +280,10 @@ const TOO_MANY_PENDING_LINKS_MESSAGE =
  * deep link; web navigates the page. Both stash the current layout against the
  * new link id so the callback restores it. Native mobile needs no stash: its
  * layout never unmounts.
+ *
+ * A plain add (mailbox consent, no account named) also records the inboxes
+ * already connected, so a chooser that returns one of them is reported as
+ * already connected instead of as a new account.
  */
 export function useAddInboxFlow() {
   const owner = getOwner();
@@ -253,11 +292,15 @@ export function useAddInboxFlow() {
   const { query, initEmailLink } = useEmailLinks();
   const { showPaywall } = usePaywallState();
 
-  const completeNativeLink = async (linkId: string, forceShare: boolean) => {
+  const completeNativeLink = async (
+    linkId: string,
+    forceShare: boolean,
+    addition: InboxAddition | undefined
+  ) => {
     await initEmailLink({ linkId, forceShare }).match(
-      async () => {
+      async (connectedLinkId) => {
         await query.refetch();
-        toast.success('Account connected');
+        announceLinkedInbox(connectedLinkId, addition);
       },
       async (error) => {
         if (error.tag === 'PaymentRequired') {
@@ -266,6 +309,7 @@ export function useAddInboxFlow() {
         }
         if (error.tag === 'AlreadyInitialized') {
           await query.refetch();
+          announceAlreadyConnected(addition?.provider);
           return;
         }
         if (error.tag === 'SharedInboxConflict' && !forceShare) {
@@ -273,8 +317,19 @@ export function useAddInboxFlow() {
             emailAddress: error.emailAddress,
             ownerEmail: error.ownerEmail,
             onShare: () =>
-              fireAndForget(completeNativeLink(linkId, true), 'add-inbox'),
+              fireAndForget(
+                completeNativeLink(linkId, true, addition),
+                'add-inbox'
+              ),
           });
+          return;
+        }
+        if (error.tag === 'IdentityConflict') {
+          toast.failure(INBOX_IDENTITY_CONFLICT_MESSAGE);
+          return;
+        }
+        if (error.tag === 'Changed') {
+          toast.failure(INBOX_CHANGED_MESSAGE);
           return;
         }
         toast.failure('Failed to add inbox');
@@ -299,6 +354,7 @@ export function useAddInboxFlow() {
   const startNativeFlow = async (
     scopes: ConsentScopes,
     provider: 'GMAIL' | 'OUTLOOK',
+    addition: InboxAddition | undefined,
     reconnectLinkId?: string,
     emailAddress?: string
   ) => {
@@ -326,28 +382,47 @@ export function useAddInboxFlow() {
       inboxAuthorizationUrl(result.value.authorization_url, emailAddress)
     );
     if (!auth.success) {
-      if (auth.error !== 'User canceled login') {
-        toast.failure('Failed to add inbox');
-      }
+      if (auth.error === 'User canceled login') announceConsentCancelled();
+      else toast.failure('Failed to add inbox');
       return;
     }
 
-    await completeNativeLink(result.value.link_id, false);
+    await completeNativeLink(result.value.link_id, false, addition);
   };
 
-  return async (options?: {
-    scopes?: ConsentScopes;
-    provider?: 'GMAIL' | 'OUTLOOK';
-    reconnectLinkId?: string;
-    emailAddress?: string;
-  }) => {
+  // Reconnects, account hints, and calendar consent may target an existing
+  // inbox on purpose, so only a plain add compares against connected ones.
+  const plainAddition = async (
+    provider: 'GMAIL' | 'OUTLOOK',
+    scopes: ConsentScopes,
+    options: AddInboxOptions | undefined
+  ): Promise<InboxAddition | undefined> => {
+    if (scopes !== 'gmail' || options?.reconnectLinkId || options?.emailAddress)
+      return undefined;
+    // Without the current list, an existing inbox would read as a new one.
+    const links = queryReadyGate(query)
+      ? query.data.links
+      : (await query.refetch()).data?.links;
+    if (!links) return undefined;
+    return {
+      provider,
+      connectedInboxes: links.map((link) => ({
+        id: link.id,
+        emailAddress: link.email_address,
+      })),
+    };
+  };
+
+  return async (options?: AddInboxOptions) => {
     const scopes = options?.scopes ?? 'gmail';
     const provider = options?.provider ?? (await selectEmailProvider(owner));
     if (!provider) return;
+    const addition = await plainAddition(provider, scopes, options);
     if (isNativeMobilePlatform()) {
       await startNativeFlow(
         scopes,
         provider,
+        addition,
         options?.reconnectLinkId,
         options?.emailAddress
       );
@@ -369,6 +444,8 @@ export function useAddInboxFlow() {
       // Preserve the layout so either callback can put it back.
       rememberInboxLinkReturn(result.value.link_id, {
         url: `${toBaseRelative(window.location.pathname)}${window.location.search}${window.location.hash}`,
+        scopes,
+        addition,
       });
       const authorizationUrl = inboxAuthorizationUrl(
         result.value.authorization_url,
@@ -414,7 +491,11 @@ export function useEmailLinks() {
     query: query,
     isConnected: () => hasEmailLinks(query),
     initEmailLink: (args?: { linkId?: string; forceShare?: boolean }) =>
-      initEmailLink(args).map(startEmailPolling).map(invalidations),
+      initEmailLink(args).map(async (linkId) => {
+        startEmailPolling();
+        await invalidations();
+        return linkId;
+      }),
     disconnect: () => disconnectEmail().andTee(invalidations),
     resyncInbox: (linkId: string) =>
       resyncInbox(linkId).andTee(() => invalidateEmailLinks()),

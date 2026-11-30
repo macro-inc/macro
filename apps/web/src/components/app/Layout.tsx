@@ -1,5 +1,4 @@
 import { ViewSwitcherContext } from '@app/components/view-shell';
-import { ROUTER_BASE_CONCAT } from '@app/constants/routerBase';
 import Banner from '@app/features/auth/banner/Banner';
 import { CalendarPermissionPrompt } from '@app/features/auth/CalendarPermissionPrompt';
 import { GithubReauthenticationPrompt } from '@app/features/auth/GithubReauthenticationPrompt';
@@ -16,6 +15,7 @@ import {
   companyCreation,
   contactCreation,
 } from '@app/features/crm/creation-adapter';
+import { recordMerge } from '@app/features/crm/crm-merge';
 import { DevStatusBar } from '@app/features/devtools/DevStatusBar';
 import { GlobalBulkEditEntityModal } from '@app/features/entity/bulk-edit/BulkEditEntityModal';
 import {
@@ -23,11 +23,13 @@ import {
   isAddInboxDialogOpen,
 } from '@app/features/inbox/AddInboxDialog';
 import { MacroMcpSetupModal } from '@app/features/integrations/mcp-setup/MacroMcpSetupModal';
-import { onboardingRedirectPath } from '@app/features/onboarding/core/next-target';
 import { AiUsageLimitDialog } from '@app/features/paywall/AiUsageLimitDialog';
 import { observeAiUsageLimitMutations } from '@app/features/paywall/ai-usage-limit-handling';
+import { observeRoutineLimitMutations } from '@app/features/paywall/routine-limit-handling';
 import { MobileSettingsProvider } from '@app/features/settings/context/mobile-settings';
 import { NativeShareSheet } from '@app/features/sharing/native-share-sheet/NativeShareSheet';
+import { StatusBanner } from '@app/features/system-status/components/StatusBanner';
+import { useBannerStatus } from '@app/features/system-status/primitives/use-banner-status';
 import { ShowFeatureFlag } from '@app/lib/analytics/posthog';
 import { mountGlobalFocusListener } from '@app/signal/focus';
 import { CreateChannelModal } from '@channel/CreateChannelModal';
@@ -43,44 +45,46 @@ import {
 import { useIsAuthenticated } from '@core/auth';
 import { UserCardDrawer } from '@core/component/UserCardDrawer';
 import { useAiUsageLimitState } from '@core/constant/AiUsageLimitState';
-import { enableDatabases } from '@core/constant/featureFlags';
+import {
+  enableTimeTracking,
+  enableWhatsappLinked,
+} from '@core/constant/featureFlags';
 import { usePaywallState } from '@core/constant/PaywallState';
 import { attachGlobalDOMScope } from '@core/hotkey/hotkeys';
 import { isMobile } from '@core/mobile/isMobile';
-import { isNativeMobilePlatform } from '@core/mobile/isNativeMobilePlatform';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
+import { useNativeNavigationEdge } from '@core/mobile/nativeNavigationEdge';
 import { virtualKeyboardVisible } from '@core/mobile/virtualKeyboard';
 import { hasLoginCookie, updateCookie } from '@core/util/cookies';
+import { lazy } from '@core/util/lazy';
 import { lazyNamed } from '@core/util/lazyNamed';
 import { isDesktopPlatform, isPlatform } from '@core/util/platform';
 import { useDesktopZoom } from '@macro/tauri/zoom';
-import { useUserInfoQuery } from '@queries/auth/user-info';
 import { queryClient } from '@queries/client';
-import { useLocation, useNavigate } from '@solidjs/router';
+import { useLocation } from '@solidjs/router';
 import { type as osType } from '@tauri-apps/plugin-os';
 import { cn } from '@ui';
 import {
   createEffect,
   createMemo,
-  lazy,
   onCleanup,
   onMount,
   type ParentProps,
   Show,
   Suspense,
 } from 'solid-js';
-import { installIconMotion } from '../icon/system/icon-motion';
 import { BundleUpdateProgressBar } from './BundleUpdateProgressBar';
 import { DesktopTitleBar } from './DesktopTitleBar';
+import { useFirstRunSetup } from './FirstRunSetup';
 import GlobalShortcuts from './GlobalHotkeys';
-import { InitialInteractiveOnboardingModal } from './InitialInteractiveOnboardingModal';
 import { ItemDndProvider } from './ItemDragAndDrop';
 import { FloatRegion } from './mobile/float-regions/FloatRegion';
 import { FloatRegionHost } from './mobile/float-regions/FloatRegionHost';
-import { installGlassPress } from './mobile/glassPress';
 import { MobileDockRow } from './mobile/MobileDockRow';
+import { installRowPress } from './mobile/rowPress';
 import { SwipeDownDismissKeyboard } from './mobile/SwipeDownDismissKeyboard';
 import { SessionExpiredRedirect } from './SessionExpiredRedirect';
+import { useCloseTabShortcut } from './tab-layout/close-tab-shortcut';
 import { useAppSquishHandlers } from './useAppSquishHandlers';
 
 const StarterDatabase = lazy(async () => {
@@ -95,6 +99,11 @@ const StarterDatabase = lazy(async () => {
 const Paywall = lazyNamed(
   () => import('@app/features/paywall/Paywall'),
   'Paywall'
+);
+const WhatsAppHistoryImportPrompt = lazyNamed(
+  () =>
+    import('@app/features/whatsapp-linked/components/history-import-prompt'),
+  'WhatsAppHistoryImportPrompt'
 );
 const LocalRuntimeHost = lazyNamed(
   () => import('@app/features/local-runtime/local-runtime-host'),
@@ -117,6 +126,10 @@ const CreateContactModal = lazyNamed(
   () => import('@app/features/crm/crm-create'),
   'CreateContactModal'
 );
+const CrmMergeModal = lazyNamed(
+  () => import('@app/features/crm/crm-merge-dialog'),
+  'CrmMergeModal'
+);
 
 /** True from the first time `opened` is, so a dialog loads on first open and can animate closed. */
 function hasOpened(opened: () => boolean) {
@@ -135,11 +148,13 @@ export function RootFrame(props: ParentProps) {
   const location = useLocation();
 
   onCleanup(observeAiUsageLimitMutations(queryClient));
+  onCleanup(observeRoutineLimitMutations(queryClient));
 
   useAppSquishHandlers();
   // Here rather than in GlobalShortcuts so zoom also works on the pages that
   // render without app chrome (login, booking, meetings).
   useDesktopZoom();
+  useCloseTabShortcut();
 
   // save last_path to cookie
   createEffect(() => {
@@ -158,8 +173,7 @@ export function RootFrame(props: ParentProps) {
   });
 
   onMount(() => {
-    onCleanup(installGlassPress());
-    onCleanup(installIconMotion());
+    onCleanup(installRowPress());
     if (sessionStorage.getItem('showUpgradeModal') === 'true') {
       showPaywall();
       sessionStorage.removeItem('showUpgradeModal');
@@ -174,7 +188,7 @@ export function RootFrame(props: ParentProps) {
     <MobileSettingsProvider>
       <div
         class={cn(
-          'relative flex flex-col justify-between not-touch:bg-page w-dvw h-[calc(var(--dvh,1dvh)*100)] pl-(--safe-left) pr-(--safe-right)',
+          'relative flex flex-col justify-between not-touch:bg-page touch:bg-panel w-dvw h-[calc(var(--dvh,1dvh)*100)] pl-(--safe-left) pr-(--safe-right)',
           hasOverlayTitleBar && 'pt-[40px]'
         )}
       >
@@ -212,37 +226,28 @@ export function PageContent(props: ParentProps) {
 }
 
 /**
- * Sends first-time desktop users into the onboarding flow at /onboarding.
- * App chrome runs it, so it fires on any app destination (marketing SSO lands
- * on /app, not /login) and never on the onboarding pages themselves.
- */
-function useNewOnboardingRedirect() {
-  const userInfoQuery = useUserInfoQuery();
-  const navigate = useNavigate();
-  const location = useLocation();
-  createEffect(() => {
-    if (isMobile() || isNativeMobilePlatform()) return;
-    // A pending read would suspend the chrome; wait for the user instead.
-    const data = userInfoQuery.isSuccess ? userInfoQuery.data : undefined;
-    if (data?.authenticated !== true || data.tutorialComplete !== false) {
-      return;
-    }
-    // Preserve the deep link the user arrived on (a shared doc, an invite)
-    // as ?next, and a lifecycle-email ?step, so finish() and the flow can
-    // resume. Base-relative so navigate() can resolve it against the router.
-    const target =
-      location.pathname.slice(ROUTER_BASE_CONCAT.length - 1) + location.search;
-    navigate(onboardingRedirectPath(target), { replace: true });
-  });
-}
-
-/**
  * The app's chrome — rail, hotkeys, command menu, launcher, global modals,
  * and the mobile dock — around a page. Route shells supply the providers and
  * content; auth, booking, and meeting pages render without this chrome.
  */
+const MobileCallIsland = lazyNamed(
+  () => import('../../features/channel/Call/views/MobileCallIsland'),
+  'MobileCallIsland'
+);
+const RunningTimerBanner = lazyNamed(
+  () => import('../../features/time-tracking/running-timer-indicator'),
+  'RunningTimerBanner'
+);
+
 export function AppChrome(props: ParentProps) {
   const isAuthenticated = useIsAuthenticated();
+  const navigationEdge = useNativeNavigationEdge();
+  const dockEdge = (): 'left' | 'right' | 'bottom' =>
+    SearchState.isOpen() ? 'bottom' : navigationEdge();
+  const navigationInset = (side: 'left' | 'right') =>
+    isTouchDevice() && isAuthenticated() && dockEdge() === side
+      ? 'var(--native-navigation-content-inset, calc(var(--mobile-chrome-button-size) + 2 * var(--mobile-chrome-gutter)))'
+      : '0px';
   // A login cookie shows the rail while sign-in is confirmed; a stale one
   // goes through SessionExpiredRedirect instead of leaving the app blank.
   const sidebarVisible = () =>
@@ -252,27 +257,33 @@ export function AppChrome(props: ParentProps) {
 
   // Route mailto: links (via openExternalUrl) to the in-app email composer.
   registerMailtoComposerHandler();
-  useNewOnboardingRedirect();
+  useFirstRunSetup();
+  const { status: systemStatus, dismiss: dismissSystemStatus } =
+    useBannerStatus();
 
   const companyDialogUsed = hasOpened(companyCreation.open);
   const contactDialogUsed = hasOpened(
     () => contactCreation.target() !== undefined
   );
+  const mergeDialogUsed = hasOpened(recordMerge.open);
 
   return (
     <SidebarVisibilityContext.Provider value={sidebarVisible}>
       <Show when={isAuthenticated() === true}>
-        <ShowFeatureFlag flag={enableDatabases}>
-          <Suspense>
-            <StarterDatabase />
-          </Suspense>
-        </ShowFeatureFlag>
+        <Suspense>
+          <StarterDatabase />
+        </Suspense>
       </Show>
       <Suspense>
         <Show when={isAuthenticated()}>
           <GithubReauthenticationPrompt />
           <GmailReauthenticationPrompt />
           <CalendarPermissionPrompt />
+          <ShowFeatureFlag flag={enableWhatsappLinked}>
+            <Suspense>
+              <WhatsAppHistoryImportPrompt />
+            </Suspense>
+          </ShowFeatureFlag>
           <GlobalShortcuts />
           <Show when={!isTouchDevice()}>
             <GoToHotkeys />
@@ -301,6 +312,11 @@ export function AppChrome(props: ParentProps) {
               <CreateContactModal />
             </Suspense>
           </Show>
+          <Show when={mergeDialogUsed()}>
+            <Suspense>
+              <CrmMergeModal />
+            </Suspense>
+          </Show>
           <Show when={isAddInboxDialogOpen()}>
             <AddInboxDialog />
           </Show>
@@ -311,7 +327,20 @@ export function AppChrome(props: ParentProps) {
           </Show>
         </Show>
       </Suspense>
-      <div class="min-h-0 flex-1 flex">
+      <Show when={systemStatus()}>
+        {(status) => (
+          <StatusBanner {...status()} onDismiss={dismissSystemStatus} />
+        )}
+      </Show>
+      {/* The banner already sits below the status bar on touch devices. */}
+      <div
+        class="min-h-0 flex-1 flex"
+        style={{
+          'padding-left': navigationInset('left'),
+          'padding-right': navigationInset('right'),
+        }}
+        classList={{ 'touch:[--safe-top:0px]': systemStatus() !== undefined }}
+      >
         <ItemDndProvider>
           {/* The rail and each view's switcher share the rail preferences. */}
           <SidebarPrefsProvider>
@@ -329,7 +358,15 @@ export function AppChrome(props: ParentProps) {
         </ItemDndProvider>
       </div>
       <Show when={isTouchDevice() && isAuthenticated()}>
-        <FloatRegionHost />
+        <FloatRegionHost navigationEdge={dockEdge()} />
+        <Suspense>
+          <MobileCallIsland />
+        </Suspense>
+        <ShowFeatureFlag flag={enableTimeTracking}>
+          <Suspense>
+            <RunningTimerBanner />
+          </Suspense>
+        </ShowFeatureFlag>
         <Suspense>
           <UserCardDrawer />
         </Suspense>
@@ -348,10 +385,9 @@ export function AppChrome(props: ParentProps) {
           region="dock"
           active={() => !virtualKeyboardVisible() || SearchState.isOpen()}
         >
-          <MobileDockRow />
+          <MobileDockRow vertical={dockEdge() !== 'bottom'} />
         </FloatRegion>
       </Show>
-      <InitialInteractiveOnboardingModal />
       <Suspense>
         <Show when={isAuthenticated()}>
           <Launcher open={createMenuOpen()} onOpenChange={setCreateMenuOpen} />

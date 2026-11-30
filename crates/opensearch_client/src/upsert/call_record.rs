@@ -3,17 +3,21 @@ use std::collections::HashSet;
 use models_opensearch::SearchIndex;
 
 use super::BulkUpsertResult;
-use crate::upsert::properties::IndexedProperty;
-use crate::{Result, date_format::EpochMillis, error::OpensearchClientError};
+use crate::upsert::properties::{IndexedProperty, PropertyUpdate};
+use crate::{
+    Result,
+    date_format::EpochMillis,
+    error::{OpensearchClientError, OpensearchOperation},
+};
 
 #[cfg(test)]
 mod test;
 
 /// Relation name for parent docs in the call_records join field.
-const PARENT_RELATION: &str = "call";
+pub(crate) const PARENT_RELATION: &str = "call";
 
 /// Relation name for child (segment) docs in the call_records join field.
-const CHILD_RELATION: &str = "segment";
+pub(crate) const CHILD_RELATION: &str = "segment";
 
 #[derive(Debug, serde::Serialize)]
 pub struct UpsertCallRecordSegmentArgs {
@@ -44,7 +48,7 @@ fn resolve_destination(index_override: Option<&str>) -> &str {
     index_override.unwrap_or(SearchIndex::CallRecords.as_ref())
 }
 
-#[tracing::instrument(skip(client), err)]
+#[tracing::instrument(skip(client))]
 pub(crate) async fn upsert_call_record_segment(
     client: &opensearch::OpenSearch,
     args: &UpsertCallRecordSegmentArgs,
@@ -56,7 +60,7 @@ pub(crate) async fn upsert_call_record_segment(
         .map(|_| ())
 }
 
-#[tracing::instrument(skip(client, segments), err)]
+#[tracing::instrument(skip(client, segments))]
 pub(crate) async fn bulk_upsert_call_record_segments(
     client: &opensearch::OpenSearch,
     segments: &[UpsertCallRecordSegmentArgs],
@@ -149,26 +153,27 @@ async fn bulk_upsert_call_record_segments_inner(
         client,
         index,
         bulk_body,
-        "bulk_upsert_call_record_segments_inner",
+        OpensearchOperation::BulkUpsertCallRecordSegments,
     )
     .await
 }
 
 /// Update only the denormalized `properties` on an existing parent call doc,
 /// without touching segments. Used when a call's properties change
-/// independently of its content. A missing doc (404) is treated as a no-op —
-/// the next segment upsert will include the properties.
+/// independently of its content. A missing doc (404) changes nothing and is
+/// [`PropertyUpdate::NotIndexed`]: the next segment upsert will include the
+/// properties.
 pub(crate) async fn update_call_record_properties(
     client: &opensearch::OpenSearch,
     call_id: &str,
     properties: &[IndexedProperty],
-) -> Result<()> {
+) -> Result<PropertyUpdate> {
     use serde_json::json;
 
     let properties_value =
         serde_json::to_value(properties).map_err(|err| OpensearchClientError::Unknown {
             details: err.to_string(),
-            method: Some("update_call_record_properties".to_string()),
+            operation: OpensearchOperation::UpdateCallRecordProperties,
         })?;
     let body = json!({ "doc": { "properties": properties_value } });
 
@@ -181,24 +186,24 @@ pub(crate) async fn update_call_record_properties(
         .body(body)
         .send()
         .await
-        .map_err(|err| OpensearchClientError::DeserializationFailed {
-            details: err.to_string(),
-            method: Some("update_call_record_properties".to_string()),
+        .map_err(|err| {
+            OpensearchClientError::request_failed(
+                OpensearchOperation::UpdateCallRecordProperties,
+                &err,
+            )
         })?;
 
     let status_code = response.status_code();
     if status_code.is_success() {
         tracing::trace!(call_id=%call_id, "call record properties updated");
-        return Ok(());
+        return Ok(PropertyUpdate::Applied);
     }
-    let body =
-        response
-            .text()
-            .await
-            .map_err(|err| OpensearchClientError::DeserializationFailed {
-                details: err.to_string(),
-                method: Some("update_call_record_properties".to_string()),
-            })?;
+    let body = response.text().await.map_err(|err| {
+        OpensearchClientError::deserialization_failed(
+            OpensearchOperation::UpdateCallRecordProperties,
+            &err,
+        )
+    })?;
 
     // A *missing document* 404 is a no-op: the call isn't indexed yet, so the
     // next segment upsert will include its properties. A *missing index* 404
@@ -212,7 +217,7 @@ pub(crate) async fn update_call_record_properties(
                 call_id=%call_id,
                 "call record not indexed yet; skipping property update"
             );
-            return Ok(());
+            return Ok(PropertyUpdate::NotIndexed);
         }
     }
 
@@ -225,6 +230,6 @@ pub(crate) async fn update_call_record_properties(
 
     Err(OpensearchClientError::Unknown {
         details: body,
-        method: Some("update_call_record_properties".to_string()),
+        operation: OpensearchOperation::UpdateCallRecordProperties,
     })
 }

@@ -1,32 +1,56 @@
 import EmptyStateEmailGraphic from '@design/empty-state-email.svg';
 import { Tabs } from '@ui';
-import { createSignal } from 'solid-js';
+import { createMemo, createSignal } from 'solid-js';
 import { CrmListEmpty } from '../components/list-state';
-import { RecordSection } from '../components/record-section';
+import {
+  RecordSection,
+  RecordSectionFilters,
+} from '../components/record-section';
 import { useCrmContext } from '../context/crm-context';
 import type {
   CrmEmailSignal as EmailSignalView,
   CrmEmailScope as EmailView,
 } from '../context/crm-sources';
-import type { CrmContact as CrmContactResponse } from '../core/contact';
+import {
+  type CrmContact as CrmContactResponse,
+  contactEmails,
+} from '../core/contact';
 import { RecordItemList } from './record-item-list';
 import { useContactEmailsQuery } from './use-crm';
 
 export function ContactEmailsSection(props: { contact?: CrmContactResponse }) {
-  const email = () => props.contact?.email;
+  const email = () => props.contact?.email ?? undefined;
+  // The list covers every address; a new email goes to the primary.
+  const emails = createMemo(
+    () => (props.contact ? contactEmails(props.contact) : []),
+    [],
+    { equals: (a, b) => a.join('\n') === b.join('\n') }
+  );
   const [search, setSearch] = createSignal('');
   const crm = useCrmContext();
   const [view, setView] = createSignal<EmailView>('team');
   const [signalView, setSignalView] = createSignal<EmailSignalView>('all');
-  const emailsQuery = useContactEmailsQuery(email, view, signalView);
+  const emailsQuery = useContactEmailsQuery(emails, view, signalView);
 
   return (
     <RecordSection
       title="Emails"
       search={search()}
       onSearchChange={setSearch}
+      createAction={{
+        label: 'New email',
+        onClick: () => crm.openEmailComposer(email()),
+      }}
       actions={
-        <>
+        <RecordSectionFilters
+          activeCount={
+            Number(signalView() !== 'all') + Number(view() !== 'team')
+          }
+          onClear={() => {
+            setSignalView('all');
+            setView('team');
+          }}
+        >
           <Tabs
             aria-label="Email importance"
             size="sm"
@@ -49,7 +73,7 @@ export function ContactEmailsSection(props: { contact?: CrmContactResponse }) {
             value={view()}
             onChange={setView}
           />
-        </>
+        </RecordSectionFilters>
       }
     >
       <RecordItemList
@@ -64,7 +88,7 @@ export function ContactEmailsSection(props: { contact?: CrmContactResponse }) {
             description="Email this contact to start a conversation."
             action={{
               label: 'New email',
-              onClick: () => crm.openEmailComposer(props.contact?.email),
+              onClick: () => crm.openEmailComposer(email()),
             }}
           />
         }

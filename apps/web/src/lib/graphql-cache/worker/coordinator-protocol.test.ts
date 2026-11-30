@@ -24,6 +24,28 @@ import {
   validateTabToCoordinatorEnvelope,
 } from './coordinator-protocol';
 
+it('validates guarded hydration without stripping or weakening its scope', () => {
+  const request = {
+    id: 1,
+    kind: 'hydrate',
+    query: '{ user { id } }',
+    data: {},
+    hydrationScope: {
+      identity: 'viewer',
+      storageGeneration: '00000000-0000-4000-8000-000000000001',
+    },
+  };
+  expect(isCacheRequest(request)).toBe(true);
+  for (const hydrationScope of [
+    { identity: 'viewer' },
+    { ...request.hydrationScope, storageGeneration: 'bad' },
+    { ...request.hydrationScope, identity: '' },
+    null,
+  ]) {
+    expect(isCacheRequest({ ...request, hydrationScope })).toBe(false);
+  }
+});
+
 const version = {
   coordinatorVersion: CACHE_COORDINATOR_PROTOCOL_VERSION,
 } as const;
@@ -182,6 +204,7 @@ describe('coordinator runtime protocol', () => {
       ...version,
       kind: 'cache-unavailable',
       reason: 'another app version holds the database',
+      unavailableReason: 'files-busy',
     };
     const superseded = {
       ...version,
@@ -194,12 +217,23 @@ describe('coordinator runtime protocol', () => {
       tabId: 'tab',
       ownerEpoch: 2,
     };
-    for (const valid of [cacheUnavailable, superseded, removeStale]) {
+    for (const valid of [
+      cacheUnavailable,
+      { ...cacheUnavailable, unavailableReason: 'recovery-failed' },
+      { ...version, kind: 'pong' },
+      superseded,
+      removeStale,
+    ]) {
       expect(validateCoordinatorToTabEnvelope(valid).ok).toBe(true);
     }
     for (const invalid of [
       { ...cacheUnavailable, reason: '' },
+      { ...cacheUnavailable, superseded: true },
+      { ...cacheUnavailable, unavailableReason: undefined },
+      { ...version, kind: 'pong', extra: true },
+      { ...cacheUnavailable, unavailableReason: 'disk on fire' },
       { ...superseded, reason: '' },
+      { ...superseded, superseded: true },
       { ...superseded, buildTime: 1 },
       { ...removeStale, ownerEpoch: 0 },
     ]) {
@@ -313,6 +347,26 @@ describe('coordinator runtime protocol', () => {
     expect(mail({ cursor: 'row', through: 'row' })).toBe(false);
     expect(mail({ through: 'x'.repeat(4097) })).toBe(false);
     expect(mail({ unexpected: true })).toBe(false);
+    const baseline = [
+      {
+        key: 'GraphqlSoupEmailThread:one',
+        sortTimestamp: '2026-01-01T00:00:00Z',
+      },
+    ];
+    expect(valid({ ...request, mail: { view: 'INBOX' }, baseline })).toBe(true);
+    expect(
+      valid({ ...request, mail: { view: 'INBOX', through: 'row' }, baseline })
+    ).toBe(true);
+    expect(
+      valid({ ...request, mail: { view: 'INBOX', cursor: 'row' }, baseline })
+    ).toBe(false);
+    expect(
+      valid({
+        ...request,
+        mail: { view: 'INBOX' },
+        baseline: Array(5001).fill(baseline[0]),
+      })
+    ).toBe(false);
   });
 
   it('validates calendar range, commit, and uncertain-event requests', () => {
@@ -528,14 +582,21 @@ describe('coordinator runtime protocol', () => {
       })
     ).toBe(false);
 
-    const selectionRequest = (keys: string[]) =>
+    const selectionRequest = (keys: string[], priority?: string) =>
       isCacheRequest({
         id: 2,
         kind: 'read-records-by-keys',
         document: 'fragment Item on GraphqlSoupDocument { name }',
         fragmentName: 'Item',
         keys,
+        ...(priority ? { priority } : {}),
       });
+    expect(selectionRequest(['GraphqlSoupDocument:one'], 'typed-search')).toBe(
+      true
+    );
+    expect(selectionRequest(['GraphqlSoupDocument:one'], 'user-visible')).toBe(
+      false
+    );
     expect(selectionRequest(['ROOT_QUERY'])).toBe(false);
     expect(selectionRequest([`Thing:${'x'.repeat(1024)}`])).toBe(false);
   });
@@ -598,6 +659,8 @@ describe('coordinator runtime protocol', () => {
 
   it.each([
     { ...version, kind: 'registered', tabId: 'tab' },
+    { ...version, kind: 'registered', tabId: 'tab', ownerElsewhere: true },
+    { ...version, kind: 'registered', tabId: 'tab', coordinatorLockName: 'a' },
     {
       ...version,
       kind: 'become-owner',
@@ -630,12 +693,41 @@ describe('coordinator runtime protocol', () => {
       kind: 'engine-replaced',
       ownerEpoch: 2,
       openOutcome: 'opened-existing',
+      queue: 'preserved',
     },
     { ...version, kind: 'protocol-error', error: 'bad envelope' },
-    { ...version, kind: 'terminal-error', error: 'recovery exhausted' },
+    { ...version, kind: 'connection-closed', reason: 'tab messageerror' },
   ])('accepts coordinator-to-tab envelope $kind', (message) => {
     expect(validateCoordinatorToTabEnvelope(message).ok).toBe(true);
   });
+
+  it.each([false, 'yes', null])(
+    'rejects a registration whose ownerElsewhere is %s',
+    (ownerElsewhere) => {
+      expect(
+        validateCoordinatorToTabEnvelope({
+          ...version,
+          kind: 'registered',
+          tabId: 'tab',
+          ownerElsewhere,
+        }).ok
+      ).toBe(false);
+    }
+  );
+
+  it.each(['', 1, null])(
+    'rejects a registration whose coordinatorLockName is %s',
+    (coordinatorLockName) => {
+      expect(
+        validateCoordinatorToTabEnvelope({
+          ...version,
+          kind: 'registered',
+          tabId: 'tab',
+          coordinatorLockName,
+        }).ok
+      ).toBe(false);
+    }
+  );
 
   it.each([
     'opened-existing',
@@ -651,11 +743,40 @@ describe('coordinator runtime protocol', () => {
         kind: 'engine-replaced',
         ownerEpoch: 2,
         openOutcome,
+        queue: openOutcome === 'opened-existing' ? 'preserved' : 'reset',
       };
       expect(validateCoordinatorToTabEnvelope(message)).toEqual({
         ok: true,
         value: message,
       });
+    }
+  );
+
+  it.each([undefined, null, true, 'kept'])(
+    'rejects an engine whose queue state is %s',
+    (queue) => {
+      expect(
+        validateCoordinatorToTabEnvelope({
+          ...version,
+          kind: 'engine-replaced',
+          ownerEpoch: 2,
+          openOutcome: 'reset-storage-uncertain',
+          queue,
+        }).ok
+      ).toBe(false);
+      expect(
+        validateEngineToCoordinatorEnvelope({
+          ...version,
+          kind: 'engine-ready',
+          tabId: 'tab',
+          ownerEpoch: 1,
+          ownerLockName: 'owner-lock',
+          ownerLockHeld: true,
+          databaseActionProof: 'wiped-before-open',
+          openOutcome: 'reset-storage-uncertain',
+          queue,
+        }).ok
+      ).toBe(false);
     }
   );
 
@@ -723,8 +844,30 @@ describe('coordinator runtime protocol', () => {
         ownerLockHeld: true,
         databaseActionProof: 'wiped-before-open',
         openOutcome: 'reset-storage-uncertain',
+        queue: 'preserved',
       }).ok
     ).toBe(true);
+    for (const [ownerLockClientId, ok] of [
+      ['client', true],
+      [undefined, true],
+      ['', false],
+      [1, false],
+    ] as const) {
+      expect(
+        validateEngineToCoordinatorEnvelope({
+          ...version,
+          kind: 'engine-ready',
+          tabId: 'tab',
+          ownerEpoch: 1,
+          ownerLockName: 'owner-lock',
+          ownerLockHeld: true,
+          ownerLockClientId,
+          databaseActionProof: 'opened-existing',
+          openOutcome: 'opened-existing',
+          queue: 'preserved',
+        }).ok
+      ).toBe(ok);
+    }
     expect(
       validateEngineToCoordinatorEnvelope({
         ...version,
@@ -735,6 +878,7 @@ describe('coordinator runtime protocol', () => {
         ownerLockHeld: false,
         databaseActionProof: 'wiped-before-open',
         openOutcome: 'reset-storage-uncertain',
+        queue: 'preserved',
       }).ok
     ).toBe(false);
     expect(
@@ -853,10 +997,10 @@ describe('coordinator runtime protocol', () => {
     // The current versions moved past the unversioned name, so the lock
     // names the versioned database that builds before them never held.
     expect(databaseOwnerLockName('scope')).toBe(
-      'macro:turso-opfs:v1:29:graphql-cache:scope:s4.v4.t11'
+      'macro:turso-opfs:v1:29:graphql-cache:scope:s4.v4.t12'
     );
     expect(databaseOwnerLockName('é')).toBe(
-      'macro:turso-opfs:v1:26:graphql-cache:é:s4.v4.t11'
+      'macro:turso-opfs:v1:26:graphql-cache:é:s4.v4.t12'
     );
   });
 
@@ -886,7 +1030,7 @@ describe('coordinator runtime protocol', () => {
     });
     expect(CACHE_STORAGE_VERSION).toEqual({
       schemaCompatibilityEpoch: rustConstant(
-        'crates/client/cache-core/src/codec.rs',
+        'crates/client/cache-schema/src/lib.rs',
         'CACHE_SCHEMA_COMPATIBILITY_EPOCH'
       ),
       formatVersion: rustConstant(

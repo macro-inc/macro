@@ -1,24 +1,57 @@
+import { SearchBar } from '@app/components/view-shell';
 import { toast } from '@core/component/Toast/Toast';
 import {
   clearPendingConnectApp,
   pendingConnectApp,
-} from '@core/pipedream/pendingConnect';
+} from '@core/connectors/pendingConnect';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { connectPipedreamApp } from '@queries/pipedream-connectors';
-import { Button } from '@ui';
+import PlusIcon from '@icon/system/regular/plus.svg';
 import {
+  appConnectorKey,
+  connectConnector,
+  createConnectorCatalogSearch,
+  GITHUB_CONNECTOR_KEY,
+  readConnectors,
+} from '@queries/connectors';
+import { makeEventListener } from '@solid-primitives/event-listener';
+import { Button } from '@ui';
+import { ResultAsync } from 'neverthrow';
+import {
+  type Accessor,
   createEffect,
+  createMemo,
   createSignal,
+  For,
   on,
-  type ParentProps,
+  onCleanup,
   Show,
   Suspense,
 } from 'solid-js';
-import { SettingsPage, SettingsSurface } from '../primitives';
-import { ConnectedView } from './ConnectedView';
-import { DiscoverView } from './DiscoverView';
-import { capabilitiesFor, type ProviderId } from './model';
-import { PipedreamAiProvider } from './PipedreamAiProvider';
+import { SettingsPage } from '../primitives';
+import { AddCustomMcpDialog } from './add-custom-mcp-dialog';
+import { AiProviderPage } from './ai-provider';
+import { CatalogRows } from './catalog-rows';
+import {
+  aiAppItems,
+  type IntegrationItemHosts,
+  useAgentProviderItem,
+  useEmailItems,
+  useGithubItem,
+  useGranolaItem,
+} from './integration-items';
+import {
+  IntegrationItemRow,
+  IntegrationsListHeader,
+  matchesIntegration,
+} from './integrations-list';
+import { LeftoverRow, leftoverCategories } from './leftover-row';
+import {
+  type ConnectionsModel,
+  capabilityFor,
+  type Leftover,
+  type ProviderId,
+} from './model';
+import { CATALOG_HIDDEN_SLUGS, OWN_ROW_APPS } from './provider-meta';
 import { SlackChannelImportFlow } from './slack-channel-import/SlackChannelImportFlow';
 import { useConnectionsModel } from './use-connections-model';
 import {
@@ -27,49 +60,9 @@ import {
   useConnectionsView,
 } from './view-state';
 
-function IntegrationSetupCallouts(props: {
-  onOpenMacroMcp: () => void;
-  onOpenLocalAgents?: () => void;
-}) {
-  return (
-    <div class="flex flex-col gap-2">
-      <SettingsSurface class="flex items-center justify-between gap-4 px-4 py-2">
-        <p class="text-base font-medium text-ink">
-          Use Macro in your favorite AI harness with the official Macro MCP
-        </p>
-        <Button
-          variant="ghost"
-          size="md"
-          aria-label="Set up Macro in AI apps"
-          onClick={props.onOpenMacroMcp}
-        >
-          Set up
-        </Button>
-      </SettingsSurface>
-      <Show when={props.onOpenLocalAgents}>
-        <SettingsSurface class="flex items-center justify-between gap-4 px-4 py-2">
-          <p class="text-base font-medium text-ink">
-            Stream sessions from your local AI harness to Macro
-          </p>
-          <Button
-            variant="ghost"
-            size="md"
-            aria-label="Set up local agents"
-            onClick={props.onOpenLocalAgents}
-          >
-            Set up
-          </Button>
-        </SettingsSurface>
-      </Show>
-    </div>
-  );
-}
-
-type IntegrationsViewProps = ParentProps<{
-  onOpenMacroMcp: () => void;
-  onOpenLocalAgents?: () => void;
+type IntegrationsViewProps = IntegrationItemHosts & {
   initialProvider?: ProviderId;
-}>;
+};
 
 export function IntegrationsView(props: IntegrationsViewProps) {
   const view = createConnectionsViewState({ provider: props.initialProvider });
@@ -80,8 +73,29 @@ export function IntegrationsView(props: IntegrationsViewProps) {
   );
 }
 
+/**
+ * Whether GitHub is connected or only switched off, by the server's answer;
+ * unknown reads as not connected.
+ */
+async function githubAlreadyHeld(): Promise<boolean> {
+  const connectors = await ResultAsync.fromPromise(readConnectors(), () => ({
+    kind: 'connectors-unavailable' as const,
+  }));
+  return (
+    connectors.isOk() &&
+    connectors.value.some(
+      (connector) =>
+        connector.key === GITHUB_CONNECTOR_KEY &&
+        (connector.status === 'connected' || connector.status === 'disabled')
+    )
+  );
+}
+
 function ConnectionsContent(props: IntegrationsViewProps) {
-  const { model, ready, error, partialError, retry } = useConnectionsModel();
+  const { model, ready, error, retry } = useConnectionsModel();
+  // A consent finished in the system browser leaves the page visible, so the
+  // queries' visibility-based focus refetch never fires on return.
+  makeEventListener(window, 'focus', retry);
   const view = useConnectionsView();
   const [importSlackChannels, setImportSlackChannels] = createSignal(false);
   // External entry points request a connector or the complete channel import flow.
@@ -99,106 +113,74 @@ function ConnectionsContent(props: IntegrationsViewProps) {
       );
     })
   );
+  let disposed = false;
+  onCleanup(() => {
+    disposed = true;
+  });
   async function connectRequestedApp(appSlug: string) {
     try {
-      const outcome = await connectPipedreamApp({ appSlug });
-      if (outcome === 'unsupported')
-        toast.failure('Connectors are not available on this deployment');
+      const key = appConnectorKey(appSlug);
+      // A request to connect a GitHub that is already held means its agent
+      // tools are switched off: show them instead of connecting again.
+      const alreadyHeld =
+        key === GITHUB_CONNECTOR_KEY && (await githubAlreadyHeld());
+      // The user left Connections while the read was pending; starting
+      // authorization now would navigate away from their newer work.
+      if (disposed) return;
+      if (alreadyHeld) {
+        view.openProvider('github');
+        return;
+      }
+      await connectConnector({ key });
     } catch {
       toast.failure(`Failed to connect ${appSlug}`);
     }
   }
   const slackConnected = () =>
-    capabilitiesFor(model(), 'slack').some(
-      (capability) =>
-        capability.mechanism === 'pipedream' &&
-        capability.status === 'connected'
-    );
+    capabilityFor(model(), 'slack')?.status === 'connected';
 
   return (
     <Show
       when={importSlackChannels()}
       fallback={
         <Show
-          when={!error()}
+          when={ready() && view.provider()}
+          keyed
           fallback={
             <SettingsPage
               title="Integrations"
-              onBack={view.provider() ? view.closeProvider : undefined}
-              backLabel="Integrations"
+              bodyClass="mt-6 gap-4"
+              contentClass="max-w-none px-8"
             >
-              <IntegrationSetupCallouts
-                onOpenMacroMcp={props.onOpenMacroMcp}
-                onOpenLocalAgents={props.onOpenLocalAgents}
-              />
-              {props.children}
-              <div class="flex items-center gap-3 text-sm text-ink-muted">
-                Couldn't load Connections.
-                <Button variant="secondary" size="sm" onClick={retry}>
-                  Retry
-                </Button>
-              </div>
+              <Show when={error()}>
+                <div
+                  role="status"
+                  class="flex items-center gap-3 text-sm text-ink-muted"
+                >
+                  Couldn't load agent tools.
+                  <Button variant="secondary" size="sm" onClick={retry}>
+                    Retry
+                  </Button>
+                </div>
+              </Show>
+              <Show
+                when={ready() || error()}
+                fallback={
+                  <p class="text-sm text-ink-muted">Loading integrations…</p>
+                }
+              >
+                <Suspense>
+                  <IntegrationsOverview
+                    {...props}
+                    model={model}
+                    agentToolsAvailable={!error()}
+                  />
+                </Suspense>
+              </Show>
             </SettingsPage>
           }
         >
-          <Show
-            when={ready() && view.provider()}
-            keyed
-            fallback={
-              <SettingsPage title="Integrations" bodyClass="mt-6 gap-6">
-                <IntegrationSetupCallouts
-                  onOpenMacroMcp={props.onOpenMacroMcp}
-                  onOpenLocalAgents={props.onOpenLocalAgents}
-                />
-                {props.children}
-                <Show when={partialError()}>
-                  <div
-                    role="status"
-                    class="flex items-center gap-3 text-sm text-ink-muted"
-                  >
-                    Some connections couldn't be loaded.
-                    <Button variant="secondary" size="sm" onClick={retry}>
-                      Retry
-                    </Button>
-                  </div>
-                </Show>
-                <Show
-                  when={ready()}
-                  fallback={
-                    <p class="text-sm text-ink-muted">Loading Connections…</p>
-                  }
-                >
-                  <section
-                    aria-label="Agent Integrations"
-                    class="flex min-w-0 flex-col gap-4"
-                  >
-                    <h2 class="text-lg font-medium text-ink">
-                      Agent Integrations
-                    </h2>
-                    <section
-                      aria-label="Installed integrations"
-                      class="min-w-0 w-full"
-                    >
-                      <h3 class="mb-2 text-base font-medium text-ink">
-                        Installed
-                      </h3>
-                      <ConnectedView model={model()} />
-                    </section>
-                    <section
-                      aria-label="Available integrations"
-                      class="min-w-0 w-full"
-                    >
-                      <DiscoverView model={model()} />
-                    </section>
-                  </section>
-                </Show>
-              </SettingsPage>
-            }
-          >
-            {(provider) => (
-              <PipedreamAiProvider model={model()} provider={provider} />
-            )}
-          </Show>
+          {(provider) => <AiProviderPage model={model()} provider={provider} />}
         </Show>
       }
     >
@@ -216,5 +198,167 @@ function ConnectionsContent(props: IntegrationsViewProps) {
         </Suspense>
       </Show>
     </Show>
+  );
+}
+
+function leftoverMatches(leftover: Leftover, query: string): boolean {
+  return matchesIntegration(
+    {
+      name: leftover.title,
+      description: leftover.kind === 'server' ? leftover.subtitle : '',
+      categories: leftoverCategories(leftover),
+    },
+    query
+  );
+}
+
+/**
+ * Every integration in one list: custom MCP servers first, then those in use,
+ * then the rest, then the app catalog. One search filters all of them.
+ */
+function IntegrationsOverview(
+  props: IntegrationsViewProps & {
+    model: Accessor<ConnectionsModel>;
+    /** False when connector records failed to load. */
+    agentToolsAvailable: boolean;
+  }
+) {
+  const [query, setQuery] = createSignal('');
+  const [addingCustom, setAddingCustom] = createSignal(false);
+  const view = useConnectionsView();
+  const catalog = createConnectorCatalogSearch(() => CATALOG_HIDDEN_SLUGS);
+  const search = (value: string) => {
+    setQuery(value);
+    catalog.onSearchInput(value);
+  };
+
+  const agentTools = [
+    useAgentProviderItem(props.model, 'slack'),
+    useAgentProviderItem(props.model, 'linear'),
+    useAgentProviderItem(props.model, 'notion'),
+  ];
+  const emailItems = useEmailItems(props);
+  const otherItems = [
+    useGithubItem(props.model),
+    ...agentTools,
+    useGranolaItem(),
+    ...aiAppItems(props),
+  ];
+  // Agent tool rows need connector records; without them their state is unknown.
+  const matching = () =>
+    [...emailItems(), ...otherItems].filter(
+      (item) =>
+        (props.agentToolsAvailable || !agentTools.includes(item)) &&
+        matchesIntegration(item, query())
+    );
+  const inUse = () => matching().filter((item) => item.status !== 'available');
+  const available = () =>
+    matching().filter((item) => item.status === 'available');
+  const leftovers = () =>
+    props.model().leftovers.filter((row) => leftoverMatches(row, query()));
+  // Servers the user added themselves lead the list.
+  const customLeftovers = () =>
+    leftovers().filter((leftover) => leftover.kind === 'server');
+  // An app with a row of its own above (Granola) shows only there.
+  const otherLeftovers = () =>
+    leftovers().filter(
+      (leftover) =>
+        leftover.kind === 'app' && !OWN_ROW_APPS.has(leftover.appSlug)
+    );
+
+  // Every app the user holds already has a row above.
+  const alreadyHave = createMemo(
+    () =>
+      new Set<string>([
+        ...props.model().capabilities.map((row) => row.provider),
+        ...props
+          .model()
+          .leftovers.flatMap((leftover) =>
+            leftover.kind === 'app' ? [leftover.appSlug] : []
+          ),
+      ])
+  );
+  const catalogEntries = createMemo(() =>
+    props.agentToolsAvailable
+      ? catalog.entries().filter(
+          (entry) =>
+            !alreadyHave().has(entry.slug) &&
+            matchesIntegration(
+              {
+                name: entry.name,
+                description: `${entry.description ?? ''} ${entry.slug}`,
+                categories: entry.categories ?? [],
+              },
+              query()
+            )
+        )
+      : []
+  );
+  const nothingMatches = () =>
+    matching().length === 0 &&
+    leftovers().length === 0 &&
+    catalogEntries().length === 0 &&
+    !catalog.query.isFetching;
+
+  return (
+    <>
+      <div class="flex items-center gap-2">
+        <SearchBar
+          size="sm"
+          label="Search integrations"
+          placeholder="Search integrations"
+          value={query()}
+          onValueChange={search}
+          onEscape={() => search('')}
+          class="min-w-0 flex-1"
+        />
+        <Show when={props.agentToolsAvailable}>
+          <Button
+            variant="secondary"
+            size="md"
+            onClick={() => setAddingCustom(true)}
+          >
+            <PlusIcon class="size-4" /> Add custom
+          </Button>
+        </Show>
+      </div>
+      <div
+        role="table"
+        aria-label="Integrations"
+        class="@container/integrations -mx-3 flex min-w-0 flex-col"
+      >
+        <IntegrationsListHeader />
+        <div
+          role="rowgroup"
+          class="flex flex-col [&>[role=row]:not(:first-child)]:border-t [&>[role=row]:not(:first-child)]:border-ink/5"
+        >
+          <For each={customLeftovers()}>
+            {(leftover) => <LeftoverRow leftover={leftover} />}
+          </For>
+          <For each={inUse()}>
+            {(item) => <IntegrationItemRow item={item} />}
+          </For>
+          <For each={otherLeftovers()}>
+            {(leftover) => <LeftoverRow leftover={leftover} />}
+          </For>
+          <For each={available()}>
+            {(item) => <IntegrationItemRow item={item} />}
+          </For>
+          <Show when={props.agentToolsAvailable}>
+            <CatalogRows catalog={catalog} entries={catalogEntries} />
+          </Show>
+        </div>
+        <Show when={nothingMatches()}>
+          <p class="px-3 py-6 text-sm text-ink-muted">
+            No integrations match “{query().trim()}”.
+          </p>
+        </Show>
+      </div>
+      <AddCustomMcpDialog
+        open={addingCustom()}
+        onOpenChange={setAddingCustom}
+        onAdded={view.showOverview}
+      />
+    </>
   );
 }

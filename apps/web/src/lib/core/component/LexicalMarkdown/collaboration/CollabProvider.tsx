@@ -8,15 +8,17 @@ import {
 } from '@core/component/LexicalMarkdown/collaboration/LexicalAwareness';
 import { $reconcileLexicalState } from '@core/component/LexicalMarkdown/collaboration/reconcile';
 import { useRemoteCursors } from '@core/component/LexicalMarkdown/collaboration/remote-cursor';
-import type { MarkdownEditorErrors } from '@core/component/LexicalMarkdown/constants';
+import { MarkdownEditorErrors } from '@core/component/LexicalMarkdown/constants';
 import type { PluginManager } from '@core/component/LexicalMarkdown/plugins';
 import {
   initializeEditorEmpty,
   initializeEditorWithVersionedState,
   isStateEmpty,
   loroSyncState,
+  recordChangedBlocks,
 } from '@core/component/LexicalMarkdown/utils';
 import { useUserId } from '@core/context/user';
+import { fireAndForget } from '@core/util/fireAndForget';
 import {
   $isCodeHighlightNode,
   $isCodeNode,
@@ -37,6 +39,7 @@ import { createWALSyncSource } from '@macro-inc/collaboration/collab/wal';
 import {
   $isCustomCodeNode,
   $updateAllNodeIds,
+  COLLAB_SELECTION_TAG,
   COLLABORATION_TAG,
   CustomCodeNode,
   LOCAL_STATUS_TAG,
@@ -68,16 +71,10 @@ import {
   onCleanup,
   type Setter,
 } from 'solid-js';
+import { FLUSH_COLLABORATION_COMMAND } from './flush';
 
 type MutatedNodes = UpdateListenerPayload['mutatedNodes'];
-
-/** Hooks into the caller's tracing, all optional. */
-export type CollabObservability = {
-  /** Resume the caller's open span for this session id, if any. */
-  resumeSpan?: (id: string) => Span | undefined;
-  /** End the caller's span for this session id. */
-  endSpan?: (id: string) => void;
-};
+type LoroState = Parameters<LoroManager['syncToLoro']>[0];
 
 export type CollabProviderProps = {
   editor: LexicalEditor;
@@ -102,12 +99,14 @@ export type CollabProviderProps = {
    */
   sourceReady: Accessor<boolean>;
   canEdit: Accessor<boolean | undefined>;
-  canComment: Accessor<boolean | undefined>;
   /** External error state; the engine stops when it becomes non-null. */
   editorError: Accessor<MarkdownEditorErrors | null>;
-  observability?: CollabObservability;
+  /** Caller-owned load context; the provider never ends it. */
+  span?: Span;
   /** Optional status UI (e.g. the md block's CollabStatus chrome). */
   statusChrome?: JSX.Element;
+  /** Called after the viewer's own content change is written to the session. */
+  onLocalEdit?: () => void;
 };
 
 export const FROM_LORO_TAG = 'from-loro';
@@ -133,10 +132,6 @@ export function CollabProvider(props: CollabProviderProps) {
 
   if (!syncSource()) return null;
 
-  const resumeSpan = (id: string): Span | undefined =>
-    props.observability?.resumeSpan?.(id);
-  const endSpan = (id: string): void => props.observability?.endSpan?.(id);
-
   const awareness = createAwareness(
     loroManager.peerIdStr,
     userId(),
@@ -146,11 +141,16 @@ export function CollabProvider(props: CollabProviderProps) {
     }
   );
 
-  const readOnly = () => !(props.canEdit() || props.canComment());
+  // A session that cannot edit writes nothing to the shared document. The
+  // server refuses its updates, even state the editor derives on its own, and
+  // a refused update would hold the WAL, and every comment flushed behind it,
+  // forever. Comment marks are published from a separate peer instead.
+  const readOnly = () => !props.canEdit();
 
   const walSyncer = createWALSyncSource(syncSource()!);
   const syncEngine = createSyncEngine({
     loroManager,
+    parentSpan: props.span,
     awareness,
     syncs: { wal: walSyncer, live: syncSource()! },
     bindings: {
@@ -163,6 +163,52 @@ export function CollabProvider(props: CollabProviderProps) {
       syncSource()!.documentId
     ),
   });
+  const writeStateToLoro: typeof syncEngine.syncStateToLoro = async (state) => {
+    if (!readOnly()) await syncEngine.syncStateToLoro(state);
+  };
+
+  // Top-level blocks the editor changed since the last write from the update
+  // listener; writes compare only these with the stored state.
+  let changedBlocks = new Set<NodeKey>();
+
+  /** Writes `state`, keeping the stored derived fields of the content it leaves unchanged. */
+  const writeEditorState = (
+    state: EditorState,
+    changed?: ReadonlySet<NodeKey>
+  ) =>
+    writeStateToLoro(
+      (stored) =>
+        loroSyncState(state, {
+          stored: stored as unknown as SerializedEditorState | undefined,
+          changedBlocks: changed,
+        }) as unknown as LoroState
+    );
+
+  onCleanup(
+    props.editor.registerCommand(
+      FLUSH_COLLABORATION_COMMAND,
+      (complete) => {
+        const state = props.editor.getEditorState();
+        const flush = async () => {
+          try {
+            if (!syncEngine.isRunning()) {
+              complete(false);
+              return;
+            }
+            await writeEditorState(state);
+            await walSyncer.flush();
+            complete((await walSyncer.summary()).dirty === 0);
+          } catch (error) {
+            Telemetry.error(error, { surface: 'comment-flush' });
+            complete(false);
+          }
+        };
+        fireAndForget(flush(), 'comment-flush');
+        return true;
+      },
+      COMMAND_PRIORITY_NORMAL
+    )
+  );
 
   const { refreshRemoteCursors, RemoteCursorsOverlay } = useRemoteCursors({
     loroManager: loroManager,
@@ -217,6 +263,7 @@ export function CollabProvider(props: CollabProviderProps) {
         // Queue microtask after this `editor.update` to ensure that all the nodeIds are updated
         queueMicrotask(() => {
           props.editor.update(() => {
+            $addUpdateTag(COLLAB_SELECTION_TAG);
             $updateAllNodeIds(props.mappings);
             // If we import a remote update, it's possible that the update
             // has shifted out own selection / cursor. We need to re-position our local
@@ -371,8 +418,11 @@ export function CollabProvider(props: CollabProviderProps) {
           discrete: true,
           tag: CODE_HIGHLIGHT_IDS_TAG,
           onUpdate: async () => {
-            const stateToSync = loroSyncState(props.editor.getEditorState());
-            await syncEngine.syncStateToLoro(stateToSync as any);
+            // The update listener has recorded this update's blocks already.
+            await writeEditorState(
+              props.editor.getEditorState(),
+              new Set(changedBlocks)
+            );
             $afterSyncCursorUpdate(loroManager);
           },
         }
@@ -424,8 +474,12 @@ export function CollabProvider(props: CollabProviderProps) {
       }
 
       // Clean the state to remove any state properties that should not be synced
-      const stateToSync = loroSyncState(state);
-      await syncEngine.syncStateToLoro(stateToSync as any);
+      if (!readOnly()) {
+        const changed = changedBlocks;
+        changedBlocks = new Set();
+        await writeEditorState(state, changed);
+        if (changed.size > 0) props.onLocalEdit?.();
+      }
     }
 
     $afterSyncCursorUpdate(loroManager);
@@ -438,7 +492,13 @@ export function CollabProvider(props: CollabProviderProps) {
   function lexicalStateSyncPlugin() {
     return mergeRegister(
       props.editor.registerUpdateListener(
-        ({ editorState, tags, mutatedNodes }) => {
+        ({ editorState, tags, mutatedNodes, dirtyElements, dirtyLeaves }) => {
+          recordChangedBlocks(
+            editorState,
+            dirtyElements,
+            dirtyLeaves,
+            changedBlocks
+          );
           syncLexicalToLoro(editorState, mutatedNodes, tags).catch(
             reportSyncError
           );
@@ -448,8 +508,9 @@ export function CollabProvider(props: CollabProviderProps) {
       props.editor.registerCommand(
         FORCE_SYNC_COMMAND,
         () => {
-          const stateToSync = loroSyncState(props.editor.getEditorState());
-          syncEngine.syncStateToLoro(stateToSync as any).catch(reportSyncError);
+          writeEditorState(props.editor.getEditorState()).catch(
+            reportSyncError
+          );
           return true;
         },
         COMMAND_PRIORITY_NORMAL
@@ -498,16 +559,16 @@ export function CollabProvider(props: CollabProviderProps) {
             message: 'CollabProvider: manager initialized, initializing editor',
           });
 
-          //TODO: some more descriptive user facing error should be displayed here
           if (!state) {
             logSyncService({
               documentId: syncSource()!.documentId,
               level: 'error',
               context: {},
               message:
-                'editor init: no state from loroManager — editor will NOT become ready (skeleton stays)',
+                'editor init: no state from loroManager — showing the empty-source error',
             });
-            endSpan(syncSource()!.documentId);
+            props.span?.error('Editor initial state is missing');
+            props.setEditorError(MarkdownEditorErrors.EMPTY_SOURCE);
             return;
           }
 
@@ -549,8 +610,8 @@ export function CollabProvider(props: CollabProviderProps) {
                 message:
                   'editor init: initializeEditorWithVersionedState failed',
               });
+              props.span?.error('Editor initialization failed');
               props.setEditorError(initError);
-              endSpan(syncSource()!.documentId);
               return;
             }
           }
@@ -558,13 +619,11 @@ export function CollabProvider(props: CollabProviderProps) {
           // Start the sync engine
           startSync();
           // Remove drafts that earlier sessions left in the shared document.
-          if (hasAbandonedDrafts && !readOnly()) {
+          if (hasAbandonedDrafts) {
             props.editor.dispatchCommand(FORCE_SYNC_COMMAND, undefined);
           }
           props.setEditorReady(true);
-          const documentId = syncSource()!.documentId;
-          resumeSpan(documentId)?.event('editor.ready');
-          endSpan(documentId);
+          props.span?.event('editor.ready');
           logSyncService({
             documentId: syncSource()!.documentId,
             level: 'info',
@@ -595,8 +654,6 @@ export function CollabProvider(props: CollabProviderProps) {
   onCleanup(() => {
     syncEngine.stop();
     walSyncer.destroy();
-    const documentId = syncSource()?.documentId;
-    if (documentId) endSpan(documentId);
   });
 
   return (

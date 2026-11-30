@@ -13,10 +13,12 @@ use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 
 use crate::domain::model::{
-    NotionDataSource, NotionId, NotionPage, NotionUser, PageMarkdown, Paged, SearchHit,
-    SearchObject,
+    NotionDataSource, NotionId, NotionPage, NotionUser, PageMarkdown, Paged, RowsNext, RowsPage,
+    SearchHit, SearchObject,
 };
 use crate::domain::ports::{NotionApi, NotionError};
+
+use crate::domain::views::{NotionView, ViewList, ViewScope};
 
 mod wire;
 
@@ -82,6 +84,15 @@ pub enum NotionRead {
     },
     /// `GET /v1/databases/{id}`.
     Database(NotionId),
+    /// `GET /v1/views`, scoped to a database or data source.
+    ListViews {
+        /// Which container or source to list.
+        scope: ViewScope,
+        /// Pagination cursor.
+        cursor: Option<String>,
+    },
+    /// `GET /v1/views/{id}` with full saved configuration.
+    RetrieveView(NotionId),
     /// `GET /v1/users`, one page of members.
     Users {
         /// Where the previous page of members ended.
@@ -99,6 +110,8 @@ impl NotionRead {
             | Self::PageProperty { .. }
             | Self::DataSource(_)
             | Self::Database(_)
+            | Self::ListViews { .. }
+            | Self::RetrieveView(_)
             | Self::Users { .. } => Method::GET,
         }
     }
@@ -120,6 +133,14 @@ impl NotionRead {
             Self::DataSource(id) => format!("/v1/data_sources/{id}"),
             Self::QueryDataSource { id, .. } => format!("/v1/data_sources/{id}/query"),
             Self::Database(id) => format!("/v1/databases/{id}"),
+            Self::ListViews { scope, cursor } => {
+                let query = match scope {
+                    ViewScope::Database(id) => format!("database_id={id}"),
+                    ViewScope::DataSource(id) => format!("data_source_id={id}"),
+                };
+                with_cursor(format!("/v1/views?{query}&page_size={PAGE_SIZE}"), cursor)
+            }
+            Self::RetrieveView(id) => format!("/v1/views/{id}"),
             Self::Users { cursor } => {
                 with_cursor(format!("/v1/users?page_size={PAGE_SIZE}"), cursor)
             }
@@ -135,6 +156,8 @@ impl NotionRead {
             | Self::PageProperty { .. }
             | Self::DataSource(_)
             | Self::Database(_)
+            | Self::ListViews { .. }
+            | Self::RetrieveView(_)
             | Self::Users { .. } => None,
         }
     }
@@ -396,15 +419,43 @@ impl<Transport: NotionTransport> NotionApi for NotionRestClient<Transport> {
             .collect())
     }
 
+    async fn list_views(
+        &self,
+        scope: &ViewScope,
+        cursor: Option<String>,
+    ) -> Result<Paged<NotionId>, NotionError> {
+        let list: ViewList = self
+            .request(NotionRead::ListViews {
+                scope: scope.clone(),
+                cursor,
+            })
+            .await?;
+        let incomplete = list.request_status.as_ref().is_some_and(|status| {
+            status.get("type").and_then(serde_json::Value::as_str) != Some("complete")
+        });
+        if incomplete || (list.has_more && list.next_cursor.is_none()) {
+            return Err(NotionError::IncompleteViewList);
+        }
+        Ok(Paged {
+            results: list.results.into_iter().map(|view| view.id).collect(),
+            next_cursor: list.next_cursor.filter(|_| list.has_more),
+        })
+    }
+
+    async fn retrieve_view(&self, id: &NotionId) -> Result<NotionView, NotionError> {
+        self.request(NotionRead::RetrieveView(id.clone())).await
+    }
+
     /// Rows oldest first. Notion caps one query at 10,000 rows; past the cap
     /// the cursor restarts the query from the last row's creation time, so
     /// rows created in that same instant come again and callers draining the
-    /// query de-duplicate by id.
+    /// query de-duplicate by id. A cap that makes no progress (more rows
+    /// created in one instant than the cap) truncates the query.
     async fn query_data_source(
         &self,
         id: &NotionId,
         cursor: Option<String>,
-    ) -> Result<Paged<NotionPage>, NotionError> {
+    ) -> Result<RowsPage, NotionError> {
         let cursor = match cursor {
             Some(cursor) => serde_json::from_str::<QueryCursor>(&cursor)
                 .map_err(|error| NotionError::Decode(format!("query cursor: {error}")))?,
@@ -432,32 +483,25 @@ impl<Transport: NotionTransport> NotionApi for NotionRestClient<Transport> {
         let rows = self.pages(&list).await?;
 
         let next = match list.next() {
-            Some(start) => Some(QueryCursor {
+            Some(start) => QueryCursor {
                 start_cursor: Some(start),
                 created_on_or_after: cursor.created_on_or_after,
-            }),
+            }
+            .resume()?,
             None if list.incomplete() => match rows.last() {
-                Some(last) if Some(last.created) != cursor.created_on_or_after => {
-                    Some(QueryCursor {
-                        start_cursor: None,
-                        created_on_or_after: Some(last.created),
-                    })
+                Some(last) if Some(last.created) != cursor.created_on_or_after => QueryCursor {
+                    start_cursor: None,
+                    created_on_or_after: Some(last.created),
                 }
+                .resume()?,
                 _ => {
                     tracing::warn!(data_source = %id, "query stopped at Notion's cap without progress; rows are missing");
-                    None
+                    RowsNext::Truncated
                 }
             },
-            None => None,
+            None => RowsNext::End,
         };
-        let next_cursor = next
-            .map(|next| serde_json::to_string(&next))
-            .transpose()
-            .map_err(|error| NotionError::Decode(format!("query cursor: {error}")))?;
-        Ok(Paged {
-            results: rows,
-            next_cursor,
-        })
+        Ok(RowsPage { rows, next })
     }
 
     async fn users(&self, cursor: Option<String>) -> Result<Paged<NotionUser>, NotionError> {
@@ -494,6 +538,15 @@ struct QueryCursor {
     start_cursor: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     created_on_or_after: Option<DateTime<Utc>>,
+}
+
+impl QueryCursor {
+    /// More rows, from this cursor.
+    fn resume(&self) -> Result<RowsNext, NotionError> {
+        let cursor = serde_json::to_string(self)
+            .map_err(|error| NotionError::Decode(format!("query cursor: {error}")))?;
+        Ok(RowsNext::More { cursor })
+    }
 }
 
 enum Failure {

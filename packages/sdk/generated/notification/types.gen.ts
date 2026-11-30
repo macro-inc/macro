@@ -5,6 +5,13 @@ export type ClientOptions = {
 };
 
 /**
+ * Whose account an agent signs in to: the Postgres `agent_provider` enum of
+ * `provider_accounts.provider` and `harness_account_logins.provider`. New
+ * providers add a value there.
+ */
+export type AgentProvider = 'claude';
+
+/**
  * Someone named the recipient in a prompt to an agent session.
  */
 export type AgentSessionMentionedMetadata = AgentSessionNotificationRef & {
@@ -112,6 +119,39 @@ export type AgentSessionWaitingForInputMetadata = AgentSessionNotificationRef & 
     turn: number;
 };
 
+/**
+ * The account a team's Macro computer signed an agent in to is about to
+ * stop working, or has. Sent to whoever signed it in and to the team's
+ * admins and owner, who can sign it in again from Settings → Machines.
+ */
+export type AgentSignInExpiryMetadata = {
+    /**
+     * The agent whose sign-in is running out.
+     */
+    agent: AgentProvider;
+    /**
+     * The computer's name when the notice was sent.
+     */
+    computerName: string;
+    /**
+     * When the sign-in expires or expired; absent when the agent rejected it.
+     */
+    expiresAt?: string | null;
+    /**
+     * The computer's harness, whose runtime row holds the sign-in.
+     */
+    harnessId: string;
+    /**
+     * How close the sign-in is to no longer working.
+     */
+    stage: AgentSignInExpiryStage;
+};
+
+/**
+ * How close a computer's agent sign-in is to no longer working.
+ */
+export type AgentSignInExpiryStage = 'expires_soon' | 'expires_today' | 'expired';
+
 export type AiResponseMetadata = {
     messageId: string;
     summary: string;
@@ -173,6 +213,23 @@ export type BulkGetByEventItemIdsRequest = {
      * The event item IDs to filter notifications by.
      */
     eventItemIds: Array<string>;
+};
+
+export type BulkItem = {
+    item_id: string;
+    item_type: EntityType;
+};
+
+export type BulkRemoveItemsRequest = {
+    items: Array<BulkItem>;
+};
+
+export type BulkSetItemsRequest = {
+    items: Array<BulkItem>;
+    /**
+     * A future resume time. Omit to mute indefinitely.
+     */
+    snoozed_until?: string | null;
 };
 
 /**
@@ -258,6 +315,20 @@ export type CallStartedMetadata = {
      * Profile picture URL of the user who started the call, when available.
      */
     sender_profile_picture_url?: string | null;
+};
+
+/**
+ * A person asked to join a channel the recipient participates in.
+ */
+export type ChannelAccessRequestedMetadata = CommonChannelMetadata & {
+    /**
+     * The attempt to join, which is also this notification's id.
+     */
+    requestId: string;
+    /**
+     * Optional requester profile picture URL.
+     */
+    senderProfilePictureUrl?: string | null;
 };
 
 /**
@@ -353,6 +424,34 @@ export type ChannelMessageSendMetadata = CommonChannelMetadata & {
     senderProfilePictureUrl?: string | null;
 };
 
+/**
+ * A channel notification a user can turn off for one channel.
+ *
+ * Each kind is one notification event type, which is also its wire form.
+ * A message that mentions a document follows the kind of its message: a
+ * top-level message outside a thread, a thread reply inside one (its
+ * producer says which, see [`crate::domain::models::request`]). Channel
+ * invites are not here: they reach people as they join, before they could
+ * have chosen anything.
+ */
+export type ChannelNotificationKind = 'channel_message_send' | 'channel_message_reply' | 'channel_mention' | 'channel_message_reaction' | 'call_started' | 'channel_access_requested';
+
+/**
+ * One channel's own notification settings.
+ */
+export type ChannelNotificationSettingsResponse = {
+    channelId: string;
+    /**
+     * The channel's own settings: exactly the kinds it notifies for,
+     * whatever its sections say. `null` follows the sections.
+     */
+    enabled: Array<ChannelNotificationKind> | null;
+    /**
+     * The channel notifies even when the sections holding it are muted.
+     */
+    overridesSectionMute: boolean;
+};
+
 export type ChannelReplyMetadata = CommonChannelMetadata & {
     /**
      * The message content
@@ -379,6 +478,24 @@ export type ChannelReplyMetadata = CommonChannelMetadata & {
      * The sender id of the reply, when sent by a user
      */
     userId?: string | null;
+};
+
+/**
+ * A Chat sidebar section a user can set notifications for. The catch-all
+ * "All channels" section has no settings and is not one of these.
+ */
+export type ChannelSection = {
+    /**
+     * The section's `channel_label` id.
+     */
+    labelId: string;
+    type: 'label';
+} | {
+    type: 'favorites';
+} | {
+    type: 'direct_messages';
+} | {
+    type: 'team_channels';
 };
 
 export type ChannelType = 'public' | 'private' | 'directMessage' | 'team';
@@ -432,6 +549,64 @@ export type CommentedOnDocumentMetadata = {
 export type CommonChannelMetadata = {
     channelName?: string;
     channelType: ChannelType;
+};
+
+/**
+ * The agent teammate a computer was bought for, so its inviter hears about
+ * the agent rather than the machine.
+ */
+export type ComputerSetupAgent = {
+    /**
+     * The agent's name.
+     */
+    name: string;
+    /**
+     * The agent's Macro user id, to open a DM with it.
+     */
+    userId: string;
+};
+
+/**
+ * A team's Macro computer finished first-time setup, or could not be set
+ * up. Sent to its buyer, who continues (or retries) from the setup flow.
+ */
+export type ComputerSetupMetadata = {
+    agent?: null | ComputerSetupAgent;
+    /**
+     * The computer that was set up.
+     */
+    computerId: string;
+    /**
+     * The computer's name when the notice was sent.
+     */
+    computerName: string;
+    /**
+     * The computer's harness, once macrod has connected.
+     */
+    harnessId?: string | null;
+    /**
+     * Ready, or why setup failed.
+     */
+    outcome: ComputerSetupOutcome;
+};
+
+/**
+ * How a computer's first setup ended.
+ */
+export type ComputerSetupOutcome = {
+    kind: 'ready';
+} | {
+    /**
+     * Why, in the words the computer's status shows.
+     */
+    failureReason: string;
+    kind: 'failed';
+    /**
+     * Setup gave up a second time, so the computer was released and its
+     * purchase refunded (and an agent teammate taken back): there is
+     * nothing to retry.
+     */
+    released?: boolean;
 };
 
 /**
@@ -496,6 +671,28 @@ export type CrmDiscussionMetadata = {
  * Why a CRM discussion notification was delivered.
  */
 export type CrmDiscussionReason = 'mention' | 'reply' | 'owner';
+
+/**
+ * Why someone's CRM email sharing rules changed without them.
+ */
+export type CrmEmailSharingChangeReason = 'companies_merged';
+
+/**
+ * Metadata for a notice that the recipient's CRM email sharing rules
+ * changed because of a teammate's action. It names no company, count or
+ * person: the recipient may not be able to see them, and their rules show
+ * what changed.
+ */
+export type CrmEmailSharingChangedMetadata = {
+    /**
+     * Why they changed.
+     */
+    reason: CrmEmailSharingChangeReason;
+    /**
+     * The team whose CRM the rules share mail with.
+     */
+    teamId: string;
+};
 
 /**
  * Request to register or unregister a device for push notifications.
@@ -613,7 +810,7 @@ export type EntityAccessRequestedMetadata = {
 /**
  * The type of an entity in Macro
  */
-export type EntityType = 'user' | 'chat' | 'channel' | 'channel_message' | 'document' | 'project' | 'email_thread' | 'calendar_event' | 'team' | 'call' | 'foreign_entity' | 'static_file' | 'crm_company' | 'crm_contact' | 'crm_pipeline' | 'reminder' | 'skill' | 'agent_session' | 'scheduled_action' | 'initiative' | 'database' | 'database_row' | 'form' | 'external_chat';
+export type EntityType = 'user' | 'chat' | 'channel' | 'channel_message' | 'document' | 'project' | 'email_thread' | 'calendar_event' | 'team' | 'call' | 'foreign_entity' | 'static_file' | 'crm_company' | 'crm_contact' | 'crm_pipeline' | 'reminder' | 'harness' | 'skill' | 'agent_session' | 'scheduled_action' | 'initiative' | 'database' | 'database_row' | 'form' | 'external_chat';
 
 /**
  * A plain old json error response for use with axum.
@@ -966,6 +1163,15 @@ export type InviteToTeamMetadata = {
      */
     inviteePlan?: InviteePlan;
     /**
+     * The inviter's display name, when they have set one. It is user-provided, so it is shown
+     * on one line, capped, and escaped; the email falls back to the inviter's address.
+     */
+    inviterName?: string | null;
+    /**
+     * Whether the invite creates an agent account.
+     */
+    isAgent?: boolean;
+    /**
      * Whether this email reminds the invitee of an invite they have not answered.
      */
     reminder?: boolean;
@@ -1021,6 +1227,21 @@ export type ItemSharedMetadata = {
      * List of user IDs that the item is shared with
      */
     userIds: Array<string>;
+};
+
+export type ListChannelNotificationSettingsResponse = {
+    /**
+     * Every channel with settings; any other channel follows its sections.
+     */
+    channels: Array<ChannelNotificationSettingsResponse>;
+};
+
+export type ListSectionNotificationSettingsResponse = {
+    /**
+     * Every section with settings; any other section allows everything and
+     * is unmuted.
+     */
+    sections: Array<SectionNotificationSettingsResponse>;
 };
 
 export type MacroUserIdStr = string;
@@ -1176,6 +1397,12 @@ export type NotifEvent = {
     tag: 'inbox_reauth_required';
 } | {
     /**
+     * A teammate's action changed the user's CRM email sharing rules.
+     */
+    content: CrmEmailSharingChangedMetadata;
+    tag: 'crm_email_sharing_changed';
+} | {
+    /**
      * A user was invited to a team.
      */
     content: InviteToTeamMetadata;
@@ -1280,6 +1507,52 @@ export type NotifEvent = {
      */
     content: CalendarEventJoinRequestMetadata;
     tag: 'calendar_event_join_request';
+} | {
+    /**
+     * Someone asked to join a channel the user participates in.
+     */
+    content: ChannelAccessRequestedMetadata;
+    tag: 'channel_access_requested';
+} | {
+    /**
+     * An agent asked for access to a vault item the user manages.
+     */
+    content: PasswordAccessRequestedMetadata;
+    tag: 'password_access_requested';
+} | {
+    /**
+     * One of the user's routines finished a run, successfully or not.
+     */
+    content: RoutineRunFinishedMetadata;
+    tag: 'routine_run_finished';
+} | {
+    /**
+     * An agent's sign-in on one of the team's Macro computers is about
+     * to expire, expired, or was rejected.
+     */
+    content: AgentSignInExpiryMetadata;
+    tag: 'agent_sign_in_expiry';
+} | {
+    /**
+     * A Macro computer the user bought finished first-time setup, or
+     * could not be set up.
+     */
+    content: ComputerSetupMetadata;
+    tag: 'computer_setup';
+} | {
+    /**
+     * Someone, usually agent code through the SDK, sent the user a
+     * notification they wrote.
+     */
+    content: PingMetadata;
+    tag: 'ping';
+} | {
+    /**
+     * A runtime's owner removed the user's access to it, and agents of
+     * theirs living there stopped.
+     */
+    content: RuntimeAccessRemovedMetadata;
+    tag: 'runtime_access_removed';
 };
 
 /**
@@ -1317,6 +1590,121 @@ export type NotificationState = 'unseen' | 'seen' | 'done';
  * newtype wrapper for the the typename of a Notification
  */
 export type NotificationTypeName = string;
+
+/**
+ * An agent asked for access to a team vault item. Sent to the item's current
+ * human creator and the team's current administrators, with the agent as
+ * sender. Carries the item name and opaque ids only, never values.
+ */
+export type PasswordAccessRequestedMetadata = {
+    /**
+     * Requested item.
+     */
+    itemId: string;
+    /**
+     * Item display name when the request was made.
+     */
+    itemName: string;
+    /**
+     * Request under review.
+     */
+    requestId: string;
+    /**
+     * Team owning the item.
+     */
+    teamId: string;
+};
+
+/**
+ * The agent a ping reads as being from, as it was when sent.
+ */
+export type PingAgent = {
+    /**
+     * The agent's avatar.
+     */
+    avatarUrl?: string | null;
+    /**
+     * A string on the wire: system bots have fixed ids that are not RFC 4122
+     * uuids.
+     */
+    id: string;
+    /**
+     * The agent's display name.
+     */
+    name: string;
+};
+
+/**
+ * What a ping opens.
+ */
+export type PingLink = {
+    /**
+     * The entity's id.
+     */
+    entityId: string;
+    /**
+     * One of document, chat, channel, channel_message, project, initiative,
+     * email_thread, calendar_event, crm_company, crm_contact or
+     * agent_session: the kinds the inbox lists. A channel message is filed
+     * under its channel and opens at the message. Each recipient's inbox
+     * must also list it: their access comes from a share the inbox reads
+     * (not a link share or an attachment), it is not deleted, a session is
+     * listed, and an email thread is the recipient's own Signal mail in
+     * their inbox. Anyone else is skipped as `not_listed`.
+     */
+    entityType: EntityType;
+};
+
+/**
+ * The channel message a ping points at.
+ */
+export type PingMessage = {
+    /**
+     * The message.
+     */
+    messageId: string;
+    /**
+     * The top-level message it replies to; absent when it is top-level
+     * itself.
+     */
+    threadId?: string | null;
+};
+
+/**
+ * A notification written by its sender: their words, and the entity it
+ * opens. The sender is the notification's `sender_id`, or nobody when people
+ * notify themselves. One about a channel message is filed under the
+ * message's channel and names the message.
+ */
+export type PingMetadata = {
+    agent?: null | PingAgent;
+    /**
+     * What the sender wrote.
+     */
+    body: string;
+    /**
+     * The linked entity's name when it was sent, for a push to show under
+     * who sent it. Absent when it has none that reads the same to every
+     * recipient, such as a direct message.
+     */
+    entityName?: string | null;
+    message?: null | PingMessage;
+};
+
+/**
+ * Who a ping was sent to. A notified recipient's own
+ * preferences can still keep it from them; that is theirs to know.
+ */
+export type PingOutcome = {
+    /**
+     * The recipients it was queued for, in the order they were named.
+     */
+    notified: Array<string>;
+    /**
+     * The recipients it was not sent to.
+     */
+    skipped: Array<SkippedRecipient>;
+};
 
 /**
  * the value we send as the payload in the ios notification
@@ -1482,6 +1870,134 @@ export type RepliedToDocumentCommentThreadMetadata = {
 export type RequestedAccessLevel = 'view' | 'comment' | 'edit';
 
 /**
+ * One of the recipient's routines finished a run. Every run notifies,
+ * whether it succeeded or failed.
+ */
+export type RoutineRunFinishedMetadata = {
+    /**
+     * The apps the routine needs connected, by name, when the run failed
+     * because one of them is not. Empty for every other run.
+     */
+    appsToConnect?: Array<string>;
+    /**
+     * How the run ended.
+     */
+    outcome: RoutineRunOutcome;
+    /**
+     * The routine that ran.
+     */
+    routineId: string;
+    /**
+     * The routine's name when it ran.
+     */
+    routineName: string;
+};
+
+/**
+ * How a routine run ended, as its notification reports it.
+ */
+export type RoutineRunOutcome = 'succeeded' | 'failed';
+
+/**
+ * A runtime's owner removed the recipient's access to it, or lowered it to
+ * Read, and agents the recipient keeps living there stopped.
+ */
+export type RuntimeAccessRemovedMetadata = {
+    /**
+     * The recipient's agents living on the runtime, which stopped. Never
+     * empty: without one there is nothing to tell them.
+     */
+    agents: Array<StoppedAgent>;
+    /**
+     * The runtime's name.
+     */
+    runtimeName: string;
+};
+
+/**
+ * Whether a section is muted.
+ */
+export type SectionMute = {
+    state: 'unmuted';
+} | {
+    state: 'muted';
+} | {
+    state: 'snoozed';
+    /**
+     * When the section notifies again.
+     */
+    until: string;
+};
+
+/**
+ * One section's settings. They apply to every channel the section holds for
+ * the user: a channel notifies for a kind when any of its sections allows
+ * it, and its sections mute it only when all of them are muted.
+ */
+export type SectionNotificationSettingsResponse = {
+    /**
+     * Kinds the section does not allow.
+     */
+    disabled: Array<ChannelNotificationKind>;
+    mute: SectionMute;
+    section: ChannelSection;
+};
+
+/**
+ * A notification written by the caller.
+ */
+export type SendPingRequest = {
+    /**
+     * What to tell them, at most 280 characters once trimmed: one or two
+     * sentences, since `link` holds the detail.
+     */
+    body: string;
+    /**
+     * What the notification opens; the caller must be able to see it.
+     */
+    link: PingLink;
+    /**
+     * Who gets it, at most 100; the caller when omitted or empty. Anyone
+     * who cannot already see `link`, or whose inbox would not list it, is
+     * skipped, never given access.
+     */
+    recipientIds?: Array<string>;
+};
+
+/**
+ * Why a recipient was left out of a ping.
+ */
+export type SkipReason = 'no_access' | 'not_listed' | 'recipient_limit';
+
+/**
+ * A recipient a ping was not sent to.
+ */
+export type SkippedRecipient = {
+    /**
+     * Why they were left out.
+     */
+    reason: SkipReason;
+    /**
+     * The recipient.
+     */
+    userId: string;
+};
+
+/**
+ * One of the recipient's agents that stopped with their runtime access.
+ */
+export type StoppedAgent = {
+    /**
+     * The agent's bot id.
+     */
+    botId: string;
+    /**
+     * The agent's display name.
+     */
+    name: string;
+};
+
+/**
  * Metadata for when a user is assigned to a task
  */
 export type TaskAssignedMetadata = {
@@ -1506,6 +2022,45 @@ export type UnsubscribeItemPathParams = {
     item_type: EntityType;
 };
 
+/**
+ * A change to one channel's settings. A channel either follows its sections
+ * for every kind or has its own setting for all of them.
+ */
+export type UpdateChannelNotificationSettingsRequest = {
+    /**
+     * Give the channel its own settings: exactly these kinds notify,
+     * whatever its sections say. Omit to keep the current kinds.
+     */
+    enabled?: Array<ChannelNotificationKind> | null;
+    /**
+     * Drop the channel's own kinds so it follows its sections again. Can't
+     * be combined with `enabled`.
+     */
+    inherit?: boolean;
+    /**
+     * Keep notifying while the sections holding the channel are muted.
+     * Omit to keep the current value.
+     */
+    overridesSectionMute?: boolean | null;
+};
+
+/**
+ * A change to one section's settings. Kinds the change does not name keep
+ * their setting.
+ */
+export type UpdateSectionNotificationSettingsRequest = {
+    /**
+     * Kinds to stop allowing.
+     */
+    disable?: Array<ChannelNotificationKind>;
+    /**
+     * Kinds to allow.
+     */
+    enable?: Array<ChannelNotificationKind>;
+    mute?: null | SectionMute;
+    section: ChannelSection;
+};
+
 export type UserUnsubscribe = {
     /**
      * The item id
@@ -1515,6 +2070,10 @@ export type UserUnsubscribe = {
      * The item type
      */
     item_type: string;
+    /**
+     * The item still notifies the user when a message @mentions them directly.
+     */
+    mentions_only?: boolean;
     /**
      * None for permanent mutes; notifications resume automatically at this deadline.
      */
@@ -1536,6 +2095,120 @@ export type HealthHandlerResponses = {
 };
 
 export type HealthHandlerResponse = HealthHandlerResponses[keyof HealthHandlerResponses];
+
+export type ListChannelNotificationSettingsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/notification_settings/channels';
+};
+
+export type ListChannelNotificationSettingsErrors = {
+    401: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type ListChannelNotificationSettingsError = ListChannelNotificationSettingsErrors[keyof ListChannelNotificationSettingsErrors];
+
+export type ListChannelNotificationSettingsResponses = {
+    200: ListChannelNotificationSettingsResponse;
+};
+
+export type ListChannelNotificationSettingsResponse2 = ListChannelNotificationSettingsResponses[keyof ListChannelNotificationSettingsResponses];
+
+export type ResetChannelNotificationSettingsData = {
+    body?: never;
+    path: {
+        /**
+         * The channel the settings apply to.
+         */
+        channel_id: string;
+    };
+    query?: never;
+    url: '/notification_settings/channels/{channel_id}';
+};
+
+export type ResetChannelNotificationSettingsErrors = {
+    401: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type ResetChannelNotificationSettingsError = ResetChannelNotificationSettingsErrors[keyof ResetChannelNotificationSettingsErrors];
+
+export type ResetChannelNotificationSettingsResponses = {
+    200: EmptyResponse;
+};
+
+export type ResetChannelNotificationSettingsResponse = ResetChannelNotificationSettingsResponses[keyof ResetChannelNotificationSettingsResponses];
+
+export type UpdateChannelNotificationSettingsData = {
+    body: UpdateChannelNotificationSettingsRequest;
+    path: {
+        /**
+         * The channel the settings apply to.
+         */
+        channel_id: string;
+    };
+    query?: never;
+    url: '/notification_settings/channels/{channel_id}';
+};
+
+export type UpdateChannelNotificationSettingsErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type UpdateChannelNotificationSettingsError = UpdateChannelNotificationSettingsErrors[keyof UpdateChannelNotificationSettingsErrors];
+
+export type UpdateChannelNotificationSettingsResponses = {
+    200: ChannelNotificationSettingsResponse;
+};
+
+export type UpdateChannelNotificationSettingsResponse = UpdateChannelNotificationSettingsResponses[keyof UpdateChannelNotificationSettingsResponses];
+
+export type ListSectionNotificationSettingsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/notification_settings/sections';
+};
+
+export type ListSectionNotificationSettingsErrors = {
+    401: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type ListSectionNotificationSettingsError = ListSectionNotificationSettingsErrors[keyof ListSectionNotificationSettingsErrors];
+
+export type ListSectionNotificationSettingsResponses = {
+    200: ListSectionNotificationSettingsResponse;
+};
+
+export type ListSectionNotificationSettingsResponse2 = ListSectionNotificationSettingsResponses[keyof ListSectionNotificationSettingsResponses];
+
+export type UpdateSectionNotificationSettingsData = {
+    body: UpdateSectionNotificationSettingsRequest;
+    path?: never;
+    query?: never;
+    url: '/notification_settings/sections';
+};
+
+export type UpdateSectionNotificationSettingsErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type UpdateSectionNotificationSettingsError = UpdateSectionNotificationSettingsErrors[keyof UpdateSectionNotificationSettingsErrors];
+
+export type UpdateSectionNotificationSettingsResponses = {
+    200: SectionNotificationSettingsResponse;
+};
+
+export type UpdateSectionNotificationSettingsResponse = UpdateSectionNotificationSettingsResponses[keyof UpdateSectionNotificationSettingsResponses];
 
 export type GetUnsubscribesData = {
     body?: never;
@@ -1611,6 +2284,11 @@ export type UnsubscribeItemData = {
          * A future resume time. Omit to mute indefinitely.
          */
         snoozed_until?: string | null;
+        /**
+         * Keep notifying for messages that @mention the user directly and silence
+         * the rest. Channels only; cannot be combined with `snoozed_until`.
+         */
+        mentions_only?: boolean;
     };
     url: '/unsubscribe/item/{item_type}/{item_id}';
 };
@@ -1628,6 +2306,48 @@ export type UnsubscribeItemResponses = {
 };
 
 export type UnsubscribeItemResponse = UnsubscribeItemResponses[keyof UnsubscribeItemResponses];
+
+export type RemoveUnsubscribeItemsData = {
+    body: BulkRemoveItemsRequest;
+    path?: never;
+    query?: never;
+    url: '/unsubscribe/items';
+};
+
+export type RemoveUnsubscribeItemsErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type RemoveUnsubscribeItemsError = RemoveUnsubscribeItemsErrors[keyof RemoveUnsubscribeItemsErrors];
+
+export type RemoveUnsubscribeItemsResponses = {
+    200: EmptyResponse;
+};
+
+export type RemoveUnsubscribeItemsResponse = RemoveUnsubscribeItemsResponses[keyof RemoveUnsubscribeItemsResponses];
+
+export type UnsubscribeItemsData = {
+    body: BulkSetItemsRequest;
+    path?: never;
+    query?: never;
+    url: '/unsubscribe/items';
+};
+
+export type UnsubscribeItemsErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type UnsubscribeItemsError = UnsubscribeItemsErrors[keyof UnsubscribeItemsErrors];
+
+export type UnsubscribeItemsResponses = {
+    200: EmptyResponse;
+};
+
+export type UnsubscribeItemsResponse = UnsubscribeItemsResponses[keyof UnsubscribeItemsResponses];
 
 export type RemoveUnsubscribeAllData = {
     body?: never;
@@ -1702,6 +2422,82 @@ export type ListTypedNotificationsResponses = {
 };
 
 export type ListTypedNotificationsResponse = ListTypedNotificationsResponses[keyof ListTypedNotificationsResponses];
+
+export type BulkDeleteUserNotificationsV2Data = {
+    body: NotificationBulkRequest;
+    path?: never;
+    query?: never;
+    url: '/v1/user_notifications/bulk';
+};
+
+export type BulkDeleteUserNotificationsV2Errors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type BulkDeleteUserNotificationsV2Error = BulkDeleteUserNotificationsV2Errors[keyof BulkDeleteUserNotificationsV2Errors];
+
+export type BulkDeleteUserNotificationsV2Responses = {
+    200: unknown;
+};
+
+export type BulkMarkNotificationsDoneData = {
+    body: NotificationBulkRequest;
+    path?: never;
+    query?: never;
+    url: '/v1/user_notifications/bulk/done';
+};
+
+export type BulkMarkNotificationsDoneErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type BulkMarkNotificationsDoneError = BulkMarkNotificationsDoneErrors[keyof BulkMarkNotificationsDoneErrors];
+
+export type BulkMarkNotificationsDoneResponses = {
+    200: unknown;
+};
+
+export type BulkMarkNotificationsSeenData = {
+    body: NotificationBulkRequest;
+    path?: never;
+    query?: never;
+    url: '/v1/user_notifications/bulk/seen';
+};
+
+export type BulkMarkNotificationsSeenErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type BulkMarkNotificationsSeenError = BulkMarkNotificationsSeenErrors[keyof BulkMarkNotificationsSeenErrors];
+
+export type BulkMarkNotificationsSeenResponses = {
+    200: unknown;
+};
+
+export type BulkMarkNotificationsUndoneData = {
+    body: NotificationBulkRequest;
+    path?: never;
+    query?: never;
+    url: '/v1/user_notifications/bulk/undone';
+};
+
+export type BulkMarkNotificationsUndoneErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type BulkMarkNotificationsUndoneError = BulkMarkNotificationsUndoneErrors[keyof BulkMarkNotificationsUndoneErrors];
+
+export type BulkMarkNotificationsUndoneResponses = {
+    200: unknown;
+};
 
 export type BulkGetTypedNotificationsByEventItemIdsData = {
     body: BulkGetByEventItemIdsRequest;
@@ -1843,6 +2639,70 @@ export type EnableNotificationTypeResponses = {
     200: unknown;
 };
 
+export type SendPingData = {
+    body: SendPingRequest;
+    path?: never;
+    query?: never;
+    url: '/v1/user_notifications/send';
+};
+
+export type SendPingErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    /**
+     * Agent notifications are not enabled for the caller
+     */
+    403: ErrorResponse;
+    /**
+     * The link does not exist or the caller cannot see it
+     */
+    404: ErrorResponse;
+    /**
+     * The sender has notified too many recipients this hour; `Retry-After` says when to try again
+     */
+    429: ErrorResponse;
+    500: ErrorResponse;
+    /**
+     * Whether agent notifications are enabled for the caller could not be checked; try again
+     */
+    503: ErrorResponse;
+};
+
+export type SendPingError = SendPingErrors[keyof SendPingErrors];
+
+export type SendPingResponses = {
+    /**
+     * Queued for the recipients who can see the link
+     */
+    200: PingOutcome;
+};
+
+export type SendPingResponse = SendPingResponses[keyof SendPingResponses];
+
+export type DeleteUserNotificationV2Data = {
+    body?: never;
+    path: {
+        /**
+         * ID of the notification
+         */
+        notification_id: string;
+    };
+    query?: never;
+    url: '/v1/user_notifications/{notification_id}';
+};
+
+export type DeleteUserNotificationV2Errors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type DeleteUserNotificationV2Error = DeleteUserNotificationV2Errors[keyof DeleteUserNotificationV2Errors];
+
+export type DeleteUserNotificationV2Responses = {
+    200: unknown;
+};
+
 export type GetTypedNotificationByIdData = {
     body?: never;
     path: {
@@ -1869,103 +2729,3 @@ export type GetTypedNotificationByIdResponses = {
 };
 
 export type GetTypedNotificationByIdResponse = GetTypedNotificationByIdResponses[keyof GetTypedNotificationByIdResponses];
-
-export type BulkDeleteUserNotificationsV2Data = {
-    body: NotificationBulkRequest;
-    path?: never;
-    query?: never;
-    url: '/v2/user_notifications/bulk';
-};
-
-export type BulkDeleteUserNotificationsV2Errors = {
-    400: ErrorResponse;
-    401: ErrorResponse;
-    500: ErrorResponse;
-};
-
-export type BulkDeleteUserNotificationsV2Error = BulkDeleteUserNotificationsV2Errors[keyof BulkDeleteUserNotificationsV2Errors];
-
-export type BulkDeleteUserNotificationsV2Responses = {
-    200: unknown;
-};
-
-export type BulkMarkNotificationsDoneData = {
-    body: NotificationBulkRequest;
-    path?: never;
-    query?: never;
-    url: '/v2/user_notifications/bulk/done';
-};
-
-export type BulkMarkNotificationsDoneErrors = {
-    400: ErrorResponse;
-    401: ErrorResponse;
-    500: ErrorResponse;
-};
-
-export type BulkMarkNotificationsDoneError = BulkMarkNotificationsDoneErrors[keyof BulkMarkNotificationsDoneErrors];
-
-export type BulkMarkNotificationsDoneResponses = {
-    200: unknown;
-};
-
-export type BulkMarkNotificationsSeenData = {
-    body: NotificationBulkRequest;
-    path?: never;
-    query?: never;
-    url: '/v2/user_notifications/bulk/seen';
-};
-
-export type BulkMarkNotificationsSeenErrors = {
-    400: ErrorResponse;
-    401: ErrorResponse;
-    500: ErrorResponse;
-};
-
-export type BulkMarkNotificationsSeenError = BulkMarkNotificationsSeenErrors[keyof BulkMarkNotificationsSeenErrors];
-
-export type BulkMarkNotificationsSeenResponses = {
-    200: unknown;
-};
-
-export type BulkMarkNotificationsUndoneData = {
-    body: NotificationBulkRequest;
-    path?: never;
-    query?: never;
-    url: '/v2/user_notifications/bulk/undone';
-};
-
-export type BulkMarkNotificationsUndoneErrors = {
-    400: ErrorResponse;
-    401: ErrorResponse;
-    500: ErrorResponse;
-};
-
-export type BulkMarkNotificationsUndoneError = BulkMarkNotificationsUndoneErrors[keyof BulkMarkNotificationsUndoneErrors];
-
-export type BulkMarkNotificationsUndoneResponses = {
-    200: unknown;
-};
-
-export type DeleteUserNotificationV2Data = {
-    body?: never;
-    path: {
-        /**
-         * ID of the notification
-         */
-        notification_id: string;
-    };
-    query?: never;
-    url: '/v2/user_notifications/{notification_id}';
-};
-
-export type DeleteUserNotificationV2Errors = {
-    400: ErrorResponse;
-    401: ErrorResponse;
-    500: ErrorResponse;
-};
-
-export type DeleteUserNotificationV2Error = DeleteUserNotificationV2Errors[keyof DeleteUserNotificationV2Errors];
-
-export type DeleteUserNotificationV2Responses = {
-    200: unknown;
-};

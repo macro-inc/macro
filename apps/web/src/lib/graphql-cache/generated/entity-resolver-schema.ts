@@ -2,6 +2,13 @@
 
 export const entityResolverSchema = {
   CompleteMutationRoot: {
+    addPropertyOption: {
+      targets: ['GraphqlPropertyOption'],
+      argumentPaths: [
+        ['input', 'id'],
+        ['input', 'propertyDefinitionId'],
+      ],
+    },
     createSavedView: {
       targets: ['GraphqlSavedView'],
       argumentPaths: [
@@ -52,6 +59,13 @@ export const entityResolverSchema = {
       targets: ['GraphqlSoupInitiative'],
       argumentPaths: [['initiativeId']],
     },
+    updatePropertyOption: {
+      targets: ['GraphqlPropertyOption'],
+      argumentPaths: [
+        ['input', 'optionId'],
+        ['input', 'propertyDefinitionId'],
+      ],
+    },
     updateSavedView: {
       targets: ['GraphqlSavedView'],
       argumentPaths: [
@@ -91,11 +105,17 @@ export const entityResolverSchema = {
         'GraphqlSoupDocument',
         'GraphqlSoupEmailThread',
         'GraphqlSoupForeignEntity',
+        'GraphqlSoupHarness',
         'GraphqlSoupInitiative',
         'GraphqlSoupProject',
         'GraphqlSoupReminder',
+        'GraphqlSoupTeam',
       ],
       argumentPaths: [['input', 'entityId']],
+    },
+    visibleInitiative: {
+      targets: ['GraphqlSoupInitiative'],
+      argumentPaths: [['initiativeId']],
     },
   },
 } as const;
@@ -104,6 +124,7 @@ export type GeneratedEntityResolverSchema = typeof entityResolverSchema;
 export type GeneratedEntityResolverTarget =
   | 'GraphqlChannelActivity'
   | 'GraphqlProperty'
+  | 'GraphqlPropertyOption'
   | 'GraphqlSavedView'
   | 'GraphqlSoupAgentSession'
   | 'GraphqlSoupCalendarEvent'
@@ -117,9 +138,11 @@ export type GeneratedEntityResolverTarget =
   | 'GraphqlSoupDocument'
   | 'GraphqlSoupEmailThread'
   | 'GraphqlSoupForeignEntity'
+  | 'GraphqlSoupHarness'
   | 'GraphqlSoupInitiative'
   | 'GraphqlSoupProject'
-  | 'GraphqlSoupReminder';
+  | 'GraphqlSoupReminder'
+  | 'GraphqlSoupTeam';
 export type GeneratedEntityResolverArgumentPath =
   | readonly ['id']
   | readonly ['initiativeId']
@@ -128,6 +151,7 @@ export type GeneratedEntityResolverArgumentPath =
   | readonly ['input', 'id']
   | readonly ['input', 'labelId']
   | readonly ['input', 'messageId']
+  | readonly ['input', 'optionId']
   | readonly ['input', 'propertyDefinitionId']
   | readonly ['input', 'sharedTeamId']
   | readonly ['input', 'sharing', 'teamId']

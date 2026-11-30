@@ -199,8 +199,8 @@ document `nc` (name contains) literal was added for scoped task search.
 
 **Resolution.** `SoupImpl` resolves every named record before any source query:
 `CrmService::resolve_association` authorizes the record with the viewer-scoped
-contact-listing policy (membership of a CRM-enabled team; hidden companies and
-contacts only for admins and owners; team-scoped bots restricted to their team)
+contact-listing policy (team membership, independent of email consent; hidden
+companies and contacts only for admins and owners; team-scoped bots restricted to their team)
 and returns the company with all of its visible contacts, or the single contact.
 An invisible record is `404` (`SoupErr::CrmRecordNotFound`), never an empty
 page. Edges are then read as complete sets: `SoupRepo::crm_property_edges`
@@ -245,8 +245,9 @@ literal (names only, complete cursor pagination) instead of the search service.
 Both detail views add a References section to the floating information panel,
 listing the full union (all sources plus CRM contacts) with loading, empty,
 error/retry, and load-more states, through `createRecordReferences` in the CRM
-context. Its rows use the shared list's condensed narrow layout (icon and name)
-so task properties do not crowd the panel; the full-width tabs are unchanged.
+context. Its rows are the side panel's own compact item rows (icon and name,
+12px, like a document's References), so task properties do not crowd the panel;
+the full-width tabs are unchanged.
 
 **Sources References cannot list.** Initiatives and database rows are opt-in
 Soup sources, like agent sessions and CRM contacts: the association constrains

@@ -2,6 +2,7 @@ import {
   attachmentLimitBytes,
   MACRO_EMAIL_SIGNATURE,
 } from '@app/features/email-compose/core/constants';
+import { startUiOperation } from '@app/observability/ui-operation';
 import { setEditorStateFromHtml } from '@core/component/LexicalMarkdown/utils/setEditorStateFromHtml';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { $generateHtmlFromNodes } from '@lexical/html';
@@ -17,6 +18,7 @@ import {
   createMemo,
   createSignal,
   on,
+  onCleanup,
 } from 'solid-js';
 import { unwrap } from 'solid-js/store';
 import type { MessageOperationSourceFactory } from '../../email-message/context/message-operation-source';
@@ -25,7 +27,9 @@ import type {
   EmailMessage,
 } from '../../email-message/core/email-message';
 import {
+  operationBlocksDiscard,
   operationBlocksEditing,
+  operationBlocksInboxSwitch,
   operationBlocksSending,
   operationSending,
 } from '../../email-message/core/message-operation';
@@ -40,8 +44,9 @@ import type {
   EmailDraftStorage,
   EmailEditorFiles,
   PersistedEmailIdentity,
+  QueuedSend,
 } from '../context/compose-capabilities';
-import { decodeBase64Utf8 } from '../core/decode-base64';
+import { draftEditorHtml } from '../core/draft-editor-html';
 import type { EmailRecipient } from '../core/email-recipient';
 import { fromInboxOptions } from '../core/email-sender';
 import { plainTextToHtml } from '../core/plain-text-to-html';
@@ -70,14 +75,19 @@ import {
 import { createDraftAutosave } from './draft-autosave';
 import { observeDraftIdentity } from './draft-identity';
 import {
+  createAlreadySentSettlement,
   createDraftPersistence,
   deleteDraftForDiscard,
+  type KeptAsNewDraftReason,
+  recordKeptAsNewDraft,
+  type SentDraft,
 } from './draft-persistence';
 import { observeDraftRestoration } from './draft-restoration';
 import { createDraftSaveNotice } from './draft-save-notice';
 import { createDraftSession } from './draft-session';
 import { createDraftTransfer } from './draft-transfer';
 import { createEmailSendSchedule } from './email-send-schedule';
+import { announceQueuedSend } from './queued-send-notice';
 import {
   pendingInlineMedia,
   refuseSend,
@@ -246,20 +256,36 @@ export function createEmailComposer(props: EmailComposerOptions) {
   const currentDraftId = session.draftId;
   const [sentDraftId, setSentDraftId] = createSignal<string>();
   const currentThreadId = session.threadId;
+  // A reload reopens the draft this composer opened, which this device can
+  // read even while its save is queued. A draft the composer creates or moves
+  // to is recorded only once the server confirms it.
+  const confirmedDraftId = createMemo<string | undefined>((previous) => {
+    const identity = session.identity();
+    if (identity.kind === 'none') return undefined;
+    return session.serverConfirmed() ? identity.draftId : previous;
+  }, initialDraftId);
+  createEffect(
+    on(confirmedDraftId, (draftId) => props.host?.recordDraft?.(draftId))
+  );
   const sendLocked = () =>
     props.delivery.sendLocked?.(currentDraftId() ?? sentDraftId()) ?? false;
-  observeDraftIdentity(
-    props.drafts,
+  observeDraftIdentity({
+    storage: props.drafts,
     session,
-    props.notices,
-    () => {
+    notices: props.notices,
+    recover: () => {
       if (persistencePaused()) return;
       if (props.drafts.retryDraft) {
         void retryDraft().catch(props.notices.reportError);
-      } else detachFromObsoleteDraft('Saving your edits as a new draft.');
+      } else
+        detachFromObsoleteDraft(
+          'save-rejected',
+          persistence.unsavedEdits(editVersion),
+          'Saving your edits as a new draft.'
+        );
     },
-    handleAlreadySent,
-    async () => {
+    onAlreadySent: handleAlreadySent,
+    onConfirmed: async () => {
       if (
         sendLocked() ||
         schedule.state().type === 'scheduled' ||
@@ -270,14 +296,14 @@ export function createEmailComposer(props: EmailComposerOptions) {
       const draftId = session.draftId();
       if (draftId && session.serverConfirmed())
         await attachmentPersistence.upload(draftId);
-    }
-  );
+    },
+    onAcknowledged: (local) => persistence.acknowledged(local),
+  });
   const persistedInboxId = session.inboxId;
   const [movingInbox, setMovingInbox] = createSignal(false);
   let draftTransfer: ReturnType<typeof createDraftTransfer> | undefined;
   let identityVersion = 0;
   let editVersion = 0;
-  let persistedEditVersion = 0;
   const lifecycle = props.draftLifecycle.observe({
     draftId: () => (session.serverConfirmed() ? currentDraftId() : undefined),
     threadId: currentThreadId,
@@ -346,7 +372,7 @@ export function createEmailComposer(props: EmailComposerOptions) {
     }
     if (
       !hasDraftContent(
-        prepared.bodyText,
+        prepared.hasWrittenContent,
         form.subject(),
         form.attachments.list().length,
         form.recipients().to.length +
@@ -413,9 +439,11 @@ export function createEmailComposer(props: EmailComposerOptions) {
   }
 
   function handleAlreadySent() {
+    // Abort an awaiting Send directly, as a failed save that reads the draft
+    // as sent does.
     identityVersion += 1;
     autosave.cancel();
-    resetState();
+    fireAndForget(settleAlreadySent(), 'email-compose');
   }
 
   const persistence = createDraftPersistence({
@@ -444,14 +472,12 @@ export function createEmailComposer(props: EmailComposerOptions) {
     try {
       if (!draftToSave) {
         await persistence.remove({ inboxId });
-        if (generation === identityVersion)
-          persistedEditVersion = Math.max(persistedEditVersion, revision);
+        if (generation === identityVersion) persistence.saved(revision);
         return;
       }
       const saved = await persistence.save({ draft: draftToSave, inboxId });
       if (generation !== identityVersion || !saved) return;
-      if (saved.persistence !== 'queued')
-        persistedEditVersion = Math.max(persistedEditVersion, revision);
+      if (saved.persistence !== 'queued') persistence.saved(revision);
       return saved.draftId;
     } catch (error) {
       if (generation === identityVersion)
@@ -481,18 +507,23 @@ export function createEmailComposer(props: EmailComposerOptions) {
   );
   const currentOperation = () => {
     const live = operationSource?.operation();
-    return live === undefined ? props.draft?.operation : live;
+    // The opened draft's operation stops applying once a discard drops it.
+    return live === undefined && currentDraftId() === props.draft?.db_id
+      ? props.draft?.operation
+      : live;
   };
   const deliveryBlocked = () =>
     operationSource?.needsReload?.() ||
     operationBlocksSending(currentOperation());
+  const inboxSwitchBlocked = () =>
+    operationSource?.needsReload?.() ||
+    operationBlocksInboxSwitch(currentOperation());
   const operationBlocked = () =>
     operationSource?.needsReload?.() ||
     operationBlocksEditing(currentOperation());
-  const persistencePaused = () =>
+  const composerBusy = () =>
     restoring() ||
     sendLocked() ||
-    operationBlocked() ||
     submitting() ||
     discarding() ||
     movingInbox() ||
@@ -500,6 +531,15 @@ export function createEmailComposer(props: EmailComposerOptions) {
     completed() ||
     schedule?.pending() ||
     schedule?.state().type === 'scheduled';
+  const editingPaused = () => operationBlocked() || composerBusy();
+  // Until the composer settles a draft the server says was sent, edits still
+  // count, so it can keep what the sent message lacks, but nothing is saved.
+  const persistencePaused = () => editingPaused() || session.alreadySent();
+  // A mailbox conflict or unconfirmed write locks editing, not discarding.
+  const discardBlocked = () =>
+    composerBusy() ||
+    !!operationSource?.needsReload?.() ||
+    operationBlocksDiscard(currentOperation());
 
   const autosave = createDraftAutosave({
     ...createDraftSaveNotice(props.notices.feedback),
@@ -517,6 +557,7 @@ export function createEmailComposer(props: EmailComposerOptions) {
         draft: snapshot.draft,
         inboxId: snapshot.inboxId,
         attachments: snapshot.attachments,
+        edit: snapshot.revision,
       });
     },
     paused: persistencePaused,
@@ -537,7 +578,10 @@ export function createEmailComposer(props: EmailComposerOptions) {
     },
     setPending: setRestoring,
     restore: (draft, change, restoredPersistence, local, attachments) => {
-      persistence.restored(local);
+      persistence.restored(local, {
+        edit: editVersion,
+        persistence: restoredPersistence,
+      });
       setDraftGeneration(draft.draft_generation ?? 0);
       session.dispatch({
         type: 'seeded',
@@ -549,9 +593,8 @@ export function createEmailComposer(props: EmailComposerOptions) {
       form.restoreDraft(draft);
       if (attachments) form.attachments.replace(attachments);
       setIncludeSignature(change.includeSignature !== false);
-      const bodyHtml = draft.body_html_sanitized
-        ? decodeBase64Utf8(draft.body_html_sanitized)
-        : plainTextToHtml(draft.body_text ?? '');
+      const bodyHtml =
+        draftEditorHtml(draft) ?? plainTextToHtml(draft.body_text ?? '');
       setRestoredBodyHtml(bodyHtml);
       const currentEditor = editor();
       if (currentEditor) setEditorStateFromHtml(currentEditor, bodyHtml);
@@ -622,7 +665,7 @@ export function createEmailComposer(props: EmailComposerOptions) {
     return true;
   };
   const markDirtyAndScheduleSave = () => {
-    if (persistencePaused()) return;
+    if (editingPaused()) return;
     editVersion += 1;
     setDraftDirty(true);
     autosave.schedule();
@@ -716,8 +759,35 @@ export function createEmailComposer(props: EmailComposerOptions) {
 
   // --- Send ---
 
-  const [validationError, setValidationError] =
-    createSignal<ComposeValidationError | null>(null);
+  const sendRequirements: {
+    error: ComposeValidationError;
+    met: () => boolean;
+  }[] = [
+    {
+      error: {
+        type: 'no_recipient',
+        message: 'Please select at least one recipient',
+      },
+      met: () => form.recipients().to.length > 0,
+    },
+    {
+      error: { type: 'no_message', message: 'Please enter a message' },
+      met: () => !!content().trim(),
+    },
+    {
+      error: { type: 'no_subject', message: 'Please enter a subject' },
+      met: () => !!form.subject()?.trim(),
+    },
+    {
+      error: {
+        type: 'no_link',
+        message: 'Unable to find linked email account. Select a sending inbox.',
+      },
+      met: () => !!link(),
+    },
+  ];
+  const [refusedRequirement, setRefusedRequirement] =
+    createSignal<(typeof sendRequirements)[number]>();
 
   // Snapshot the form before any watermark so an undo can reopen it as it was.
   const rememberForUndo = (draftId: string, inboxId: string) => {
@@ -773,65 +843,108 @@ export function createEmailComposer(props: EmailComposerOptions) {
     props.host?.showDraft?.(draftId);
   };
 
+  let stopWatchingSend: (() => void) | undefined;
+  let disposed = false;
+  const stopFollowingSend = () => {
+    stopWatchingSend?.();
+    stopWatchingSend = undefined;
+  };
+  onCleanup(() => {
+    disposed = true;
+    stopFollowingSend();
+  });
+  // A send that settles after its composer closed leaves the user where they went.
+  const showSentThread = (threadId: string) => {
+    if (disposed) return;
+    try {
+      props.host?.showThread?.(threadId);
+    } catch (error) {
+      props.notices.reportError(error);
+    }
+  };
+  // A thread minted with a new draft has no server row to open until the
+  // server accepts the send and names it.
+  const followSentThread = (send: QueuedSend) => {
+    stopFollowingSend();
+    if (disposed) return;
+    stopWatchingSend = props.delivery.watchSentThread?.(send, (threadId) => {
+      stopWatchingSend = undefined;
+      showSentThread(threadId);
+    });
+  };
+
   // Undo retains the inbox used by the send even after navigation.
-  const undoSend = (
+  const undoSend = async (
     draftId: string,
     threadId: string | undefined,
     inboxId: string | undefined,
-    sendAttemptId?: string
-  ) =>
-    props.delivery.undoSend({
-      sendAttemptId,
-      threadId,
-      draftId,
-      inboxId,
-      onUndone: (result) =>
-        restoreAfterUndoSend(draftId, threadId, inboxId, result?.draftRestored),
-    });
+    send?: QueuedSend
+  ) => {
+    // The thread waits while Undo runs; a send Undo could not stop still opens it.
+    const following = stopWatchingSend !== undefined;
+    stopFollowingSend();
+    let undone = false;
+    try {
+      await props.delivery.undoSend({
+        sendAttemptId: send?.sendAttemptId,
+        threadId,
+        draftId,
+        inboxId,
+        onUndone: (result) => {
+          undone = true;
+          return restoreAfterUndoSend(
+            draftId,
+            threadId,
+            inboxId,
+            result?.draftRestored
+          );
+        },
+      });
+    } finally {
+      if (following && !undone && send) followSentThread(send);
+    }
+  };
 
   const afterSend = (
     identity: PersistedEmailIdentity,
-    inboxId: string | undefined
+    inboxId: string | undefined,
+    /** The thread handle the server had not confirmed when Send was pressed. */
+    unconfirmedThreadId: string | undefined
   ) => {
     const draftId = identity.draftId;
     const threadId = identity.threadId;
+    const send = identity.sendAttemptId
+      ? { sendAttemptId: identity.sendAttemptId, inboxId: identity.inboxId }
+      : undefined;
     // The outbox delivers an online send right away; offline it waits on this device.
     const offline = props.connectivity.looksOffline();
     if (draftId) endUndoSend(draftId);
-    try {
-      const toastId = props.notices.feedback.success(
-        offline ? 'Email queued to send' : 'Email sent',
-        {
-          actions: draftId
-            ? [
-                {
-                  label: 'Undo',
-                  onClick: () => {
-                    if (toastId != null)
-                      props.notices.feedback.dismiss(toastId);
-                    void undoSend(
-                      draftId,
-                      threadId ?? undefined,
-                      inboxId,
-                      identity.sendAttemptId
-                    ).catch(props.notices.reportError);
-                  },
-                },
-              ]
-            : undefined,
-          duration: 5_000,
-        }
-      );
-    } catch (error) {
-      props.notices.reportError(error);
-    }
-    try {
-      // The server has no thread to show until an offline send goes out.
-      if (offline) props.host?.goBack?.();
-      else if (threadId) props.host?.showThread?.(threadId);
-    } catch (error) {
-      props.notices.reportError(error);
-    }
+    announceQueuedSend({
+      notices: props.notices,
+      delivery: props.delivery,
+      sendAttemptId: identity.sendAttemptId,
+      queuedOffline: offline,
+      undo: draftId
+        ? () => {
+            void undoSend(draftId, threadId ?? undefined, inboxId, send).catch(
+              props.notices.reportError
+            );
+          }
+        : undefined,
+    });
+    // The server has no thread to show until an offline send goes out.
+    if (offline) {
+      try {
+        props.host?.goBack?.();
+      } catch (error) {
+        props.notices.reportError(error);
+      }
+    } else if (
+      threadId &&
+      (identity.persistence !== 'queued' || threadId !== unconfirmedThreadId)
+    )
+      showSentThread(threadId);
+    else if (send) followSentThread(send);
   };
 
   const onSubmit = async () => {
@@ -846,46 +959,17 @@ export function createEmailComposer(props: EmailComposerOptions) {
       draftTransfer?.pending() ||
       completed() ||
       terminalState() ||
-      sendLocked()
+      sendLocked() ||
+      // The composer is settling a draft the server says was sent.
+      session.alreadySent()
     )
       return;
-    setValidationError(null);
-
+    const refused = sendRequirements.find((requirement) => !requirement.met());
+    setRefusedRequirement(refused);
     const currentEditor = editor();
     const currentLink = link();
     const recipients = form.recipients();
-
-    if (!recipients.to.length) {
-      setValidationError({
-        type: 'no_recipient',
-        message: 'Please select at least one recipient',
-      });
-      return;
-    }
-
-    if (!content().trim()) {
-      setValidationError({
-        type: 'no_message',
-        message: 'Please enter a message',
-      });
-      return;
-    }
-
-    if (!form.subject()?.trim()) {
-      setValidationError({
-        type: 'no_subject',
-        message: 'Please enter a subject',
-      });
-      return;
-    }
-
-    if (!currentLink) {
-      setValidationError({
-        type: 'no_link',
-        message: 'Unable to find linked email account. Select a sending inbox.',
-      });
-      return;
-    }
+    if (refused || !currentLink) return;
 
     const offline = sendRefusalBeforeSave(
       props.connectivity,
@@ -911,7 +995,8 @@ export function createEmailComposer(props: EmailComposerOptions) {
     }
     if (scheduleAction === 'schedule' || scheduleAction === 'update') {
       const result = await schedule.submit();
-      if (result === 'scheduled') {
+      // Another composer may have cancelled the schedule while it committed.
+      if (result === 'scheduled' && schedule.state().type === 'scheduled') {
         const scheduledDraftId = currentDraftId();
         if (scheduledDraftId) rememberForUndo(scheduledDraftId, currentLink.id);
         setCompleted(true);
@@ -928,6 +1013,14 @@ export function createEmailComposer(props: EmailComposerOptions) {
     setSendPhase('preparing');
     const sendOperation = ++sendOperationVersion;
     const sendGeneration = identityVersion;
+    // Send to the composer's sent state; an early return cancels it.
+    const sendUi = startUiOperation('email.send', {
+      attributes: {
+        'email.send.queued':
+          props.delivery.queueActive?.(activeInboxId()) ?? false,
+      },
+    });
+    let sent = false;
     try {
       // Durable sends need the latest local copy, without waiting for a server save.
       const epochBeforeSave = session.epoch();
@@ -949,8 +1042,17 @@ export function createEmailComposer(props: EmailComposerOptions) {
       } else {
         try {
           await autosave.save();
-        } catch {
-          // Legacy standalone sends can proceed without a saved draft.
+        } catch (error) {
+          // Legacy standalone sends can proceed without a saved draft. A
+          // durable send pins the local copy it saved, so a failed local write
+          // would leave Undo an older one; a failed server save alone does not.
+          if (
+            props.delivery.queueActive?.(activeInboxId()) &&
+            autosave.localSaveState() === 'failed'
+          ) {
+            props.notices.reportError(error);
+            return refuseSend(props.notices, 'draft-not-saved');
+          }
         }
       }
       // Already sent from another device: the composer was reset mid-save.
@@ -1055,7 +1157,13 @@ export function createEmailComposer(props: EmailComposerOptions) {
         setCompleted(true);
         session.dispatch({ type: 'reset' });
         setDraftGeneration(0);
-        afterSend(result, currentLink.id);
+        afterSend(
+          result,
+          currentLink.id,
+          identity.kind === 'handle' ? identity.threadId : undefined
+        );
+        sent = true;
+        sendUi.afterPaint();
       } finally {
         if (
           sendGeneration === identityVersion &&
@@ -1064,10 +1172,12 @@ export function createEmailComposer(props: EmailComposerOptions) {
           cleanupWatermark();
       }
     } catch (error) {
+      sendUi.finish('error');
       if (sendGeneration !== identityVersion) return;
       props.notices.reportError(error);
       if (!completed()) props.notices.feedback.failure('Failed to send email');
     } finally {
+      if (!sent) sendUi.cancel();
       if (sendOperation === sendOperationVersion) setSendPhase('idle');
     }
   };
@@ -1110,9 +1220,19 @@ export function createEmailComposer(props: EmailComposerOptions) {
       );
       return false;
     }
-    if (persistencePaused() || scheduling()) return false;
+    if (discardBlocked() || scheduling()) return false;
     setDiscarding(true);
     autosave.cancel();
+    // A standalone draft owns its thread, so nothing is left to show. Leave
+    // first, because a queued save or delete can take minutes and the
+    // optimistic delete empties a draft-only thread around this composer.
+    // Discarding keeps autosave paused, so disposal cannot save it again.
+    // A host that cannot leave must not keep the draft from being deleted.
+    try {
+      props.host?.goBack?.();
+    } catch (error) {
+      props.notices.reportError(error);
+    }
     try {
       // A first save may still be creating the draft. Delete its returned ID
       // after it settles so discard cannot leave an orphan behind.
@@ -1128,25 +1248,31 @@ export function createEmailComposer(props: EmailComposerOptions) {
             inboxId: activeInboxId(),
           });
         } catch (error) {
-          await reportPersistenceFailure(error, 'delete');
-          setDiscarding(false);
-          void lifecycle.refresh().catch(props.notices.reportError);
-          throw error;
+          // The draft went out meanwhile, so nothing is left to discard: the
+          // discard drops the text as asked instead of failing.
+          if (!session.alreadySent()) {
+            await reportPersistenceFailure(error, 'delete');
+            setDiscarding(false);
+            void lifecycle.refresh().catch(props.notices.reportError);
+            throw error;
+          }
+          props.notices.reportError(error);
         }
       }
       identityVersion += 1;
       resetState();
-      // A standalone draft owns its thread; after discard there is no
-      // conversation left to display. Reset before leaving so disposal cannot
-      // flush the deleted draft back into the save queue.
-      props.host?.goBack?.();
       return true;
     } finally {
       setDiscarding(false);
     }
   };
 
-  const detachFromObsoleteDraft = (message: string) => {
+  const detachFromObsoleteDraft = (
+    reason: KeptAsNewDraftReason,
+    unsavedEdits: number,
+    message: string
+  ) => {
+    recordKeptAsNewDraft(reason, { draftId: session.draftId(), unsavedEdits });
     identityVersion += 1;
     autosave.cancel();
     session.dispatch({ type: 'reset' });
@@ -1156,7 +1282,6 @@ export function createEmailComposer(props: EmailComposerOptions) {
     schedule.detach();
     setCompleted(false);
     setTerminalState(undefined);
-    persistedEditVersion = 0;
     props.notices.feedback.alert(message);
     if (omittedAttachments) {
       props.notices.feedback.alert(
@@ -1204,8 +1329,11 @@ export function createEmailComposer(props: EmailComposerOptions) {
         return;
 
       if (state.type === 'scheduled') {
-        if (editVersion > persistedEditVersion) {
+        const unsavedEdits = persistence.unsavedEdits(editVersion);
+        if (unsavedEdits > 0) {
           detachFromObsoleteDraft(
+            'scheduled-elsewhere',
+            unsavedEdits,
             'This email was scheduled in another tab. Your newer text was kept as a new draft.'
           );
           return;
@@ -1240,42 +1368,67 @@ export function createEmailComposer(props: EmailComposerOptions) {
 
       if (handledTerminalIdentity === `${state.draftId}:${state.type}`) return;
       handledTerminalIdentity = `${state.draftId}:${state.type}`;
-      // Only a confirmed schedule makes a delivery "the scheduled email"; any
-      // other draft was sent from another tab or device.
-      const wasScheduled = schedule.state().type === 'scheduled';
-      if (editVersion > persistedEditVersion) {
-        detachFromObsoleteDraft(
-          state.type !== 'sent'
-            ? 'The draft changed elsewhere. Your newer text was kept as a new draft.'
-            : wasScheduled
-              ? 'The scheduled email was sent while you were editing. Your newer text was kept as a new draft and was not sent.'
-              : 'This email was already sent. Your newer text was kept as a new draft and was not sent.'
-        );
-        return;
-      }
-
-      identityVersion += 1;
-      autosave.cancel();
-      session.dispatch({ type: 'reset' });
-      setDraftGeneration(0);
-      schedule.detach();
-      setCompleted(true);
-      setTerminalState(state.type);
-      if (state.type === 'sent') {
-        if (wasScheduled)
-          props.notices.feedback.success('Scheduled email sent');
-        props.host?.showThread?.(state.threadId);
-      } else {
-        props.notices.feedback.alert('This draft is no longer available.');
-        props.host?.goBack?.();
-      }
+      settleTerminal(state);
     })
   );
+
+  /**
+   * The draft was sent or deleted elsewhere. Edits it lacks are kept as a
+   * new draft (true); without any, the composer leaves the draft.
+   */
+  function settleTerminal(state: SentDraft | { type: 'missing' }): boolean {
+    // Only a confirmed schedule makes a delivery "the scheduled email"; any
+    // other draft was sent from another tab or device.
+    const wasScheduled = schedule.state().type === 'scheduled';
+    const unsavedEdits = persistence.unsavedEdits(
+      editVersion,
+      state.type === 'sent' ? state.sentCopy : undefined
+    );
+    // Edits that emptied the draft leave nothing to keep. Without its editor
+    // the composer cannot tell, and keeps them.
+    if (unsavedEdits > 0 && (!editor() || collectDraft())) {
+      detachFromObsoleteDraft(
+        state.type === 'sent' ? 'sent-elsewhere' : 'changed-elsewhere',
+        unsavedEdits,
+        state.type !== 'sent'
+          ? 'The draft changed elsewhere. Your newer text was kept as a new draft.'
+          : wasScheduled
+            ? 'The scheduled email was sent while you were editing. Your newer text was kept as a new draft and was not sent.'
+            : 'This email was already sent. Your newer text was kept as a new draft and was not sent.'
+      );
+      return true;
+    }
+
+    identityVersion += 1;
+    autosave.cancel();
+    session.dispatch({ type: 'reset' });
+    setDraftGeneration(0);
+    schedule.detach();
+    setCompleted(true);
+    setTerminalState(state.type);
+    if (state.type === 'sent') {
+      if (wasScheduled) props.notices.feedback.success('Scheduled email sent');
+      if (state.threadId) props.host?.showThread?.(state.threadId);
+    } else {
+      props.notices.feedback.alert('This draft is no longer available.');
+      props.host?.goBack?.();
+    }
+    return false;
+  }
+
+  const settleAlreadySent = createAlreadySentSettlement({
+    session,
+    read: lifecycle.refreshIdentity,
+    notices: props.notices,
+    superseded: () => disposed || discarding(),
+    settle: settleTerminal,
+  });
 
   draftTransfer = createDraftTransfer({
     draftGeneration,
     onTransferred: () => setDraftGeneration(0),
     session,
+    persistence,
     drafts: props.drafts,
     attachments: form.attachments,
     save: () => autosave.save(),
@@ -1284,17 +1437,27 @@ export function createEmailComposer(props: EmailComposerOptions) {
       autosave.cancel();
     },
   });
+  // The move has committed, so a host that cannot show it must not turn the
+  // switch into a failed inbox change.
+  const showMovedDraft = (moved: { draftId: string; threadId: string }) => {
+    try {
+      props.host?.showMovedDraft?.(moved);
+    } catch (error) {
+      props.notices.reportError(error);
+    }
+  };
   const selectInbox = async (inboxId: string, senderEmail?: string) => {
     if (
       sendLocked() ||
       restoring() ||
-      (!draftTransfer?.pending() && deliveryBlocked()) ||
+      (!draftTransfer?.pending() && inboxSwitchBlocked()) ||
       submitting() ||
       discarding() ||
       movingInbox() ||
       completed() ||
       schedule.state().type === 'scheduled' ||
-      scheduling()
+      scheduling() ||
+      session.alreadySent()
     )
       return;
     setMovingInbox(true);
@@ -1310,13 +1473,18 @@ export function createEmailComposer(props: EmailComposerOptions) {
         );
       }
       autosave.cancel();
-      if (sourceInboxId && sourceInboxId !== inboxId) {
-        await draftTransfer?.move(destination, sourceInboxId);
-      }
+      const moved =
+        sourceInboxId && sourceInboxId !== inboxId
+          ? await draftTransfer?.move(destination, sourceInboxId)
+          : undefined;
       form.setSelectedInbox(inboxId, senderEmail);
       editVersion += 1;
       setDraftDirty(true);
-      await autosave.save();
+      // The save captures the new sender before the host can unmount this
+      // composer to show the moved draft.
+      const saved = autosave.save();
+      if (moved) showMovedDraft(moved);
+      await saved;
     } catch (error) {
       props.notices.reportError(error);
       props.notices.feedback.failure(
@@ -1357,9 +1525,8 @@ export function createEmailComposer(props: EmailComposerOptions) {
         : undefined;
     }
 
-    if (draft.body_html_sanitized) {
-      return decodeBase64Utf8(draft.body_html_sanitized);
-    }
+    const html = draftEditorHtml(draft);
+    if (html) return html;
 
     if (draft.body_text) {
       return plainTextToHtml(draft.body_text);
@@ -1415,12 +1582,12 @@ export function createEmailComposer(props: EmailComposerOptions) {
 
     // Form state (write)
     setRecipients: (field, value) => {
-      if (persistencePaused() || scheduling()) return;
+      if (editingPaused() || scheduling()) return;
       form.setRecipients(field, value);
       markDirtyAndScheduleSave();
     },
     setSubject: (value) => {
-      if (persistencePaused() || scheduling()) return;
+      if (editingPaused() || scheduling()) return;
       form.setSubject(value);
       markDirtyAndScheduleSave();
     },
@@ -1463,6 +1630,8 @@ export function createEmailComposer(props: EmailComposerOptions) {
       terminalState() !== undefined ||
       scheduling() ||
       schedule.state().type === 'scheduled',
+    deleteDisabled: () =>
+      discardBlocked() || hasInboxError() || terminalState() !== undefined,
     primaryActionDisabled: () =>
       sendLocked() ||
       deliveryBlocked() ||
@@ -1475,7 +1644,8 @@ export function createEmailComposer(props: EmailComposerOptions) {
       terminalState() !== undefined ||
       scheduling() ||
       attachmentLinks.uploading() ||
-      schedule.action() === 'unavailable',
+      schedule.action() === 'unavailable' ||
+      session.alreadySent(),
     isSending: () =>
       submitting() || scheduling() || operationSending(currentOperation()),
     hasDraft: () => currentDraftId() != null,
@@ -1502,10 +1672,9 @@ export function createEmailComposer(props: EmailComposerOptions) {
 
     // Validation
     validationError: (type) => {
-      if (type === 'no_link' && link()) return undefined;
-      const error = validationError();
-      if (error?.type === type) return error;
-      return undefined;
+      const refused = refusedRequirement();
+      if (refused?.error.type !== type || refused.met()) return undefined;
+      return refused.error;
     },
 
     // Recipients
@@ -1515,6 +1684,7 @@ export function createEmailComposer(props: EmailComposerOptions) {
     // Display
     fromAddress: () => form.senderEmail() ?? link()?.email_address,
     fromInboxes: () => fromInboxOptions(props.accounts.inboxes()),
+    inboxesLoading: props.accounts.loading,
     selectedInboxId: () => link()?.id,
     // Persist immediately on a sender switch so the draft moves to the new
     // inbox even without a text edit.

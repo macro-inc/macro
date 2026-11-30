@@ -6,14 +6,14 @@ pub use mailbox::*;
 use std::future::Future;
 
 use models_email::email::service::label::Label;
-use models_email::service::contact::{Contact, ContactList};
+use models_email::service::contact::Contact;
 use models_email::service::link::Link;
 use uuid::Uuid;
 
 use super::models::{
-    AccessToken, ApiOperationKind, CalendarPart, ChangeBatch, EmailApiError,
-    MessageWithCalendarParts, ProviderSubscription, RateLimitRefusal, RequestPermit, SendRequest,
-    SentIds, SyncCursor, ThreadListPage, TokenError, TokenFreshness,
+    AccessToken, ApiOperationKind, CalendarPart, ChangePage, ContactPage, EmailApiError,
+    MessageIdPage, MessageWithCalendarParts, ProviderSubscription, RateLimitRefusal, RequestPermit,
+    SendRequest, SentIds, SyncCursor, ThreadListPage, TokenError, TokenFreshness,
 };
 
 #[cfg(test)]
@@ -27,12 +27,14 @@ pub trait MailboxSyncClient: Send + Sync + 'static {
         access_token: &AccessToken,
     ) -> impl Future<Output = Result<u64, EmailApiError>> + Send;
 
-    /// Returns mailbox changes that follow `cursor`.
-    fn list_changes(
+    /// Returns one page of the mailbox changes that follow `cursor`. Pass the
+    /// previous page's `next_page_token` to continue.
+    fn list_changes_page(
         &self,
         access_token: &AccessToken,
         cursor: &SyncCursor,
-    ) -> impl Future<Output = Result<ChangeBatch, EmailApiError>> + Send;
+        page_token: Option<&str>,
+    ) -> impl Future<Output = Result<ChangePage, EmailApiError>> + Send;
 }
 
 /// Mailbox push-notification subscription capabilities.
@@ -75,6 +77,18 @@ pub trait MailboxMessageClient: Send + Sync + 'static {
         limit: u32,
         label_ids: &[&str],
     ) -> impl Future<Output = Result<Vec<String>, EmailApiError>> + Send;
+
+    /// Lists one page of up to `max_results` identifiers of messages
+    /// received at or after `since`, newest first, carrying all requested
+    /// provider labels; `page_token` continues a previous page.
+    fn list_messages_since(
+        &self,
+        access_token: &AccessToken,
+        max_results: u32,
+        label_ids: &[&str],
+        since: chrono::DateTime<chrono::Utc>,
+        page_token: Option<&str>,
+    ) -> impl Future<Output = Result<MessageIdPage, EmailApiError>> + Send;
 
     /// Lists the message identifiers belonging to a provider thread.
     fn get_message_ids_for_thread(
@@ -206,6 +220,16 @@ pub trait MailboxAttachmentClient: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Vec<u8>, EmailApiError>> + Send;
 }
 
+/// Original message source capability.
+pub trait MailboxRawMessageClient: Send + Sync + 'static {
+    /// Fetches a message's original RFC 822 bytes.
+    fn get_raw_message(
+        &self,
+        access_token: &AccessToken,
+        provider_message_id: &str,
+    ) -> impl Future<Output = Result<Vec<u8>, EmailApiError>> + Send;
+}
+
 /// Mailbox contact synchronization capabilities.
 pub trait MailboxContactsClient: Send + Sync + 'static {
     /// Fetches and normalizes the mailbox owner's contact record.
@@ -215,21 +239,24 @@ pub trait MailboxContactsClient: Send + Sync + 'static {
         link_id: Uuid,
     ) -> impl Future<Output = Result<Contact, EmailApiError>> + Send;
 
-    /// Fetches and normalizes primary contacts from an optional synchronization token.
-    fn list_contacts(
+    /// Fetches and normalizes one page of primary contacts from an optional
+    /// synchronization token. Pass the previous page's `next_page_token` to continue.
+    fn list_contacts_page(
         &self,
         access_token: &AccessToken,
         link_id: Uuid,
         sync_token: Option<&str>,
-    ) -> impl Future<Output = Result<ContactList, EmailApiError>> + Send;
+        page_token: Option<&str>,
+    ) -> impl Future<Output = Result<ContactPage, EmailApiError>> + Send;
 
-    /// Fetches and normalizes automatically collected contacts.
-    fn list_other_contacts(
+    /// Fetches and normalizes one page of automatically collected contacts.
+    fn list_other_contacts_page(
         &self,
         access_token: &AccessToken,
         link_id: Uuid,
         sync_token: Option<&str>,
-    ) -> impl Future<Output = Result<ContactList, EmailApiError>> + Send;
+        page_token: Option<&str>,
+    ) -> impl Future<Output = Result<ContactPage, EmailApiError>> + Send;
 }
 
 /// Blocked-sender management capabilities.
@@ -370,11 +397,12 @@ impl MailboxSyncClient for NoOpMailboxClient {
         Err(unavailable())
     }
 
-    async fn list_changes(
+    async fn list_changes_page(
         &self,
         _: &AccessToken,
         _: &SyncCursor,
-    ) -> Result<ChangeBatch, EmailApiError> {
+        _: Option<&str>,
+    ) -> Result<ChangePage, EmailApiError> {
         Err(unavailable())
     }
 }
@@ -413,6 +441,17 @@ impl MailboxMessageClient for NoOpMailboxClient {
         _: u32,
         _: &[&str],
     ) -> Result<Vec<String>, EmailApiError> {
+        Err(unavailable())
+    }
+
+    async fn list_messages_since(
+        &self,
+        _: &AccessToken,
+        _: u32,
+        _: &[&str],
+        _: chrono::DateTime<chrono::Utc>,
+        _: Option<&str>,
+    ) -> Result<MessageIdPage, EmailApiError> {
         Err(unavailable())
     }
 
@@ -524,26 +563,34 @@ impl MailboxAttachmentClient for NoOpMailboxClient {
     }
 }
 
+impl MailboxRawMessageClient for NoOpMailboxClient {
+    async fn get_raw_message(&self, _: &AccessToken, _: &str) -> Result<Vec<u8>, EmailApiError> {
+        Err(unavailable())
+    }
+}
+
 impl MailboxContactsClient for NoOpMailboxClient {
     async fn get_self_contact(&self, _: &AccessToken, _: Uuid) -> Result<Contact, EmailApiError> {
         Err(unavailable())
     }
 
-    async fn list_contacts(
+    async fn list_contacts_page(
         &self,
         _: &AccessToken,
         _: Uuid,
         _: Option<&str>,
-    ) -> Result<ContactList, EmailApiError> {
+        _: Option<&str>,
+    ) -> Result<ContactPage, EmailApiError> {
         Err(unavailable())
     }
 
-    async fn list_other_contacts(
+    async fn list_other_contacts_page(
         &self,
         _: &AccessToken,
         _: Uuid,
         _: Option<&str>,
-    ) -> Result<ContactList, EmailApiError> {
+        _: Option<&str>,
+    ) -> Result<ContactPage, EmailApiError> {
         Err(unavailable())
     }
 }

@@ -6,6 +6,9 @@ pub mod calendar_service_mutations;
 /// Meeting-link adapter over the call domain service.
 #[cfg(feature = "call-meetings")]
 pub mod call_meeting_links;
+/// Connection-gateway adapter for the calendar refresh ports.
+#[cfg(feature = "gateway-refresh")]
+pub mod gateway_refresh;
 /// Google Calendar API adapter.
 #[cfg(feature = "google")]
 pub mod google;
@@ -15,9 +18,6 @@ pub mod notification_notifier;
 /// PostgreSQL calendar repository.
 #[cfg(feature = "postgres")]
 pub mod pg;
-/// PostgreSQL meeting-note links and audience facts.
-#[cfg(all(feature = "postgres", feature = "notes"))]
-pub mod pg_notes;
 /// PostgreSQL facts for team-calendar sharing.
 #[cfg(feature = "postgres")]
 pub mod pg_team;
