@@ -4249,6 +4249,12 @@ export type LogoutData = {
     url: '/logout';
 };
 
+export type LogoutErrors = {
+    403: ErrorResponse;
+};
+
+export type LogoutError = LogoutErrors[keyof LogoutErrors];
+
 export type LogoutResponses = {
     200: EmptyResponse;
 };

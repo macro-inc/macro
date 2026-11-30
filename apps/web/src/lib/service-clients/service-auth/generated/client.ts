@@ -3495,9 +3495,15 @@ export const ssoLogin = async (
 /**
  * Answers 200 with or without a session, and with an expired or invalid
 one, so a browser can always be signed out: a page that must start
-signed out (a sign-up the native app opened) relies on it. Only `POST`
-takes no credential, so another site cannot sign a browser out with a
-plain link or image.
+signed out (a sign-up the native app opened) relies on it.
+
+Because it takes no credential, it refuses (403, cookies untouched) a
+request whose `Origin` is not one of Macro's own: a browser stores the
+expired cookies even from a cross-site form post, so any site could
+otherwise sign its visitors out. A request without an `Origin` (the
+native apps' HTTP client, a non-browser caller) cannot be forged by
+another site. Only `POST` takes no credential, so a plain link or image
+cannot sign anyone out either.
  * @summary Ends the caller's session: expires the access and refresh token cookies
 and, for a live FusionAuth session, ends that too.
  */
@@ -3506,11 +3512,19 @@ export type logoutResponse200 = {
   status: 200;
 };
 
+export type logoutResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
 export type logoutResponseSuccess = logoutResponse200 & {
   headers: Headers;
 };
+export type logoutResponseError = logoutResponse403 & {
+  headers: Headers;
+};
 
-export type logoutResponse = logoutResponseSuccess;
+export type logoutResponse = logoutResponseSuccess | logoutResponseError;
 
 export const getLogoutUrl = () => {
   return `/logout`;
