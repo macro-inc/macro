@@ -99,6 +99,12 @@ export interface DatabaseQueryResult {
   statement: QueryStatement;
 }
 
+/** Scope for one read-only SQL statement. */
+export interface DatabaseReadOptions {
+  /** Default database for unqualified table names; visible databases remain joinable. */
+  database?: Database;
+}
+
 /** @internal Execute through the generated client and hydrate resource references. */
 export async function queryDatabases(
   client: MacroClient,
@@ -120,6 +126,30 @@ export async function queryDatabases(
       },
     }),
   );
+  return hydrate(client, databaseById, options, response);
+}
+
+/** @internal Run one `SELECT` through the read-only route, which refuses any write, and hydrate resource references. */
+export async function readDatabases(
+  client: MacroClient,
+  databaseById: typeof Database.byId,
+  sql: string,
+  options: DatabaseReadOptions = {},
+): Promise<DatabaseQueryResult> {
+  const response = unwrap(
+    await client.storage.readDatabases({
+      body: { sql, databaseId: options.database?.id },
+    }),
+  );
+  return hydrate(client, databaseById, options, response);
+}
+
+function hydrate(
+  client: MacroClient,
+  databaseById: typeof Database.byId,
+  options: DatabaseQueryOptions,
+  response: SqlOutcome,
+): DatabaseQueryResult {
   const databases = new Map<string, Set<Database>>();
   for (const handle of [
     options.database,
