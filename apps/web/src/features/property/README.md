@@ -339,6 +339,19 @@ without a separate message, card, title, or description. The existing tag picker
 handles the action; read-only sections show “No tags added yet” instead.
 Inline Tags property rows retain their compact treatment.
 
+## Side-panel placeholder rows
+
+`EntityPropertiesSection` lists `defaultProperties` placeholders (`pending:`
+ids) for definitions the item doesn't carry yet; a fetched row of the same
+definition replaces its placeholder, and the first save upserts the real row.
+A task's panel (`block-md/component/sidepanel/task-default-properties.ts`)
+passes Project, Start Date with start dates on, and Companies and Contacts
+for members who get the task composer's Customer / Contact pill
+(`crmAccessAllowed`). A placeholder offers no remove action until it holds a
+value; removing the set row brings the placeholder back. Companies and
+Contacts placeholders are collection rows, ranked first among them so a row
+doesn't move when it is set, and are never pinned by default.
+
 ## Side-panel row actions
 
 Compose `PropertyRowActions.Root`, `.Remove`, and `.Pin` through children, in

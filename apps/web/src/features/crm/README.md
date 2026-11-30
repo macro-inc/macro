@@ -267,7 +267,10 @@ fetching details or capturing navigation history. Record contexts isolate drafts
 
 The workspace activity tabs are labelled Sales Tasks, Sales Email, Sales Notes and
 Sales Calls. CRM supplies its composer context, and the task composer and Universal
-Input's task mode show the Customer / Contact pill.
+Input's task mode show the Customer / Contact pill. The same members get empty
+Companies and Contacts rows in every task's Properties panel, desktop and phone
+(`block-md/component/sidepanel/task-default-properties.ts`), so linking an
+existing task to a record needs no Add property.
 The standard record task action still associates the task with its record.
 The registry and launcher never read this flag. With no supplied context, the
 standard composer opens immediately. Each opening snapshots its

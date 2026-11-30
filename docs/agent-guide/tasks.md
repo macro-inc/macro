@@ -233,6 +233,13 @@ No due date, or No project with the shared empty-value icons; custom fields show
 Not set. Click the empty value to open its existing picker or inline editor.
 The Properties panel also uses 16px Project icons on touch, for both assigned
 and empty values, without changing desktop sizes.
+Members with CRM access (those who get the composer's **Customer / Contact**
+pill) also see **Companies** and **Contacts** on every task, on desktop and in
+the phone sheet, empty until set: each row's **Add** opens its company or
+contact picker, and the first pick saves the property. They are the first list
+rows, above Subtasks, Depends On and Relevant Docs, and offer no remove action
+until they hold a value; removing a set row brings the empty row back. Neither
+is pinned below the title by default. A member denied CRM access sees neither.
 Enter activates a pill or any other document control holding focus, including one
 that gets focus back when its picker or menu closes, however it closed. After a
 mouse click on a control, Enter still moves to the editor. Tab reaches an editable
