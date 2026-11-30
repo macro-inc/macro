@@ -993,6 +993,53 @@ describe('createNotificationInboxSource', () => {
     expect(rowIds()).not.toContain('document:doc-b#top_level');
   });
 
+  it('keeps cleared rows hidden when a live change still being written lands after the read that follows the clear', async () => {
+    vi.useFakeTimers();
+    const { fake, feed } = await loaded({
+      ClearNotificationInbox: {
+        clearNotificationInbox: {
+          clear: wireClear('DONE', {
+            rowTypes: ['DISCUSSION_MESSAGES', 'TASK'],
+          }),
+        },
+      },
+      NotificationInboxClears: clearReads([]),
+    });
+    // The cache is slow to answer, as with a large page.
+    let answerRead: () => void = () => {};
+    const readQuery = fake.host.readQuery.bind(fake.host);
+    fake.host.readQuery = async (args) => {
+      const read = await readQuery(args);
+      await new Promise<void>((resolve) => {
+        answerRead = resolve;
+      });
+      return read;
+    };
+
+    const clearing = feed.clear({
+      rowTypes: ['discussion_messages', 'task'],
+      unreadOnly: false,
+    });
+    const watched = watchRowIds(feed);
+    // The server removes doc-a as it clears; writing that starts now.
+    fake.subscriptions[0].next({
+      notificationInboxUpdates: [removedPatch('document:doc-a')],
+    });
+    await clearing;
+    await flush();
+    // The read after the clear lands first: nothing is left.
+    fake.queries.at(-1)?.resolve(inboxPage([]));
+    await flush();
+    answerRead();
+    await flush();
+    answerRead();
+    await flush();
+    fake.queries.at(-1)?.resolve(inboxPage([]));
+    await flush();
+
+    expect(watched.ever().size).toBe(0);
+  });
+
   it('hides the rows of a clear another device started, as soon as it hears of it', async () => {
     vi.useFakeTimers();
     const { fake, hintClear, rowIds } = await loaded({

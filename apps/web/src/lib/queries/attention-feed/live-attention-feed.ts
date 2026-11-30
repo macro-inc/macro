@@ -88,10 +88,14 @@ export function createLiveAttentionFeed<
   // only once that one has landed.
   let reading: Promise<void> | undefined;
   let readAgain = false;
+  // The batch being written. It read the pages before writing them back, so
+  // a read that lands meanwhile would be overwritten with what it replaced.
+  let writing: Promise<void> | undefined;
   const readUntilCurrent = async () => {
     try {
       do {
         readAgain = false;
+        await writing;
         await query.refetch({ requestPolicy: 'network-only' });
         options.onRefetched?.();
       } while (readAgain);
@@ -99,6 +103,7 @@ export function createLiveAttentionFeed<
       console.warn('Attention feed refresh failed', error);
     } finally {
       reading = undefined;
+      fireAndForget(writePending(), surface);
     }
   };
   const refetch = (): Promise<void> => {
@@ -111,7 +116,8 @@ export function createLiveAttentionFeed<
   };
 
   // Batches are written in arrival order, and only between page reads, so a
-  // read that started before a batch cannot land over it.
+  // read that started before a batch cannot land over it, and a read waits
+  // for a batch being written, which cannot land over the read.
   let pending: { patches: Patch[]; generation: string }[] = [];
   createEffect(
     on(
@@ -121,18 +127,10 @@ export function createLiveAttentionFeed<
       }
     )
   );
-  let writing = false;
-  const writePending = async () => {
-    if (writing || pending.length === 0 || query.isFetching) return;
-    const host = options.cacheHost();
-    const batch = pending.shift();
-    if (!batch) return;
-    // Without the cache there are no pages to place changes in.
-    if (!host) {
-      fireAndForget(refetch(), surface);
-      return;
-    }
-    writing = true;
+  const writeBatch = async (
+    host: Pick<CacheHost, 'readQuery' | 'writeQuery'>,
+    batch: { patches: Patch[]; generation: string }
+  ) => {
     try {
       const pages = query.data?.cursors ?? [];
       const placed = await writeAttentionFeedPatches(
@@ -147,11 +145,26 @@ export function createLiveAttentionFeed<
     } catch (error) {
       console.warn('Attention feed update failed', error);
       fireAndForget(refetch(), surface);
-    } finally {
-      writing = false;
-      fireAndForget(writePending(), surface);
     }
   };
+  async function writePending(): Promise<void> {
+    if (writing || reading || pending.length === 0 || query.isFetching) return;
+    const host = options.cacheHost();
+    const batch = pending.shift();
+    if (!batch) return;
+    // Without the cache there are no pages to place changes in.
+    if (!host) {
+      fireAndForget(refetch(), surface);
+      return;
+    }
+    writing = writeBatch(host, batch);
+    try {
+      await writing;
+    } finally {
+      writing = undefined;
+    }
+    await writePending();
+  }
   createEffect(
     on(
       () => query.isFetching,
