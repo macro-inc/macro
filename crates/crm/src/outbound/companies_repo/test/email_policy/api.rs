@@ -62,6 +62,7 @@ impl JwtValidator for Credential {
                 agent_id: (token == "agent").then_some(bot_id::BotId::new_from_uuid(AGENT)),
                 agent_via: None,
                 routine_id: None,
+                artifact_id: None,
             },
         })
     }

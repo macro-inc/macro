@@ -37,6 +37,7 @@ impl JwtValidator for Credentials {
                 agent_id: None,
                 agent_via: None,
                 routine_id: None,
+                artifact_id: None,
                 user_id: OWNER.into(),
                 fusion_user_id: "fusion-owner".into(),
                 organization_id: None,
@@ -80,6 +81,7 @@ impl HarnessAuthorizer for Credentials {
                 agent_id: None,
                 agent_via: None,
                 routine_id: None,
+                artifact_id: None,
                 macro_user_id: MacroUserIdStr::try_from(OWNER).unwrap(),
                 user_context: model_user::UserContext {
                     user_id: OWNER.into(),

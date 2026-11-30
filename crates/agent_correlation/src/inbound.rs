@@ -128,20 +128,24 @@ fn verified_api_tokens(
     Ok(verified)
 }
 
-/// The narrower of two scopes: a routine dry run's (reads only) is
-/// narrowest, then a generation session's, then a run's that sends nothing.
+/// The narrower of two scopes: the reads-only ones (a routine dry run's, a
+/// page's at "Can view") are narrowest, then a generation session's, then a
+/// page's at "Can use", then a run's that sends nothing.
 fn narrowest(first: Option<SessionScope>, second: Option<SessionScope>) -> Option<SessionScope> {
+    let rank = |scope: SessionScope| match scope {
+        SessionScope::DryRun => 0,
+        SessionScope::ArtifactView => 1,
+        SessionScope::Generation => 2,
+        SessionScope::ArtifactUse => 3,
+        SessionScope::NoSend => 4,
+    };
     match (first, second) {
-        (Some(SessionScope::DryRun), _) | (_, Some(SessionScope::DryRun)) => {
-            Some(SessionScope::DryRun)
-        }
-        (Some(SessionScope::Generation), _) | (_, Some(SessionScope::Generation)) => {
-            Some(SessionScope::Generation)
-        }
-        (Some(SessionScope::NoSend), _) | (_, Some(SessionScope::NoSend)) => {
-            Some(SessionScope::NoSend)
-        }
-        (None, None) => None,
+        (Some(first), Some(second)) => Some(if rank(second) < rank(first) {
+            second
+        } else {
+            first
+        }),
+        (first, second) => first.or(second),
     }
 }
 
@@ -172,19 +176,29 @@ async fn other_tokens_scope(
     Ok(scope)
 }
 
+/// The scope `token` signs. An artifact's credential that signs no scope is
+/// held to reads, as a scope this build doesn't know is.
+fn signed_scope(token: &MacroApiToken) -> SignedScope {
+    match SignedScope::from_claim(token.agent_scope.as_deref()) {
+        SignedScope::Unscoped if token.artifact_id.is_some() => SignedScope::Unknown,
+        scope => scope,
+    }
+}
+
 /// The scope `token` signs, or a refusal when the request is outside it. The
 /// signature is the claim's authority, so this needs no lookup.
 fn checked_signed_scope(
     token: Option<&MacroApiToken>,
     parts: &Parts,
 ) -> Result<SignedScope, CorrelationRejection> {
-    let scope = SignedScope::from_claim(token.and_then(|token| token.agent_scope.as_deref()));
+    let scope = token.map_or(SignedScope::Unscoped, signed_scope);
     if !scope.allows(parts.method.as_str(), parts.uri.path()) {
         tracing::warn!(
             ?scope,
             method = %parts.method,
             agent_correlation_id = ?token.and_then(|token| token.agent_correlation_id),
             agent_session_id = ?token.and_then(|token| token.agent_session_id),
+            artifact_id = ?token.and_then(|token| token.artifact_id),
             "refused a request outside its credential's signed scope"
         );
         return Err(CorrelationRejection(CorrelationError::OutOfScope));
@@ -304,9 +318,9 @@ async fn propagate_request(
         Err(rejection) => return rejection.into_response(),
     };
     let token = tokens.authenticating;
-    let program = token
-        .as_ref()
-        .is_some_and(|token| token.agent_id.is_some() || token.routine_id.is_some());
+    let program = token.as_ref().is_some_and(|token| {
+        token.agent_id.is_some() || token.routine_id.is_some() || token.artifact_id.is_some()
+    });
     let signed = match checked_signed_scope(token.as_ref(), &parts) {
         Ok(signed) => signed,
         Err(rejection) => return rejection.into_response(),
@@ -332,6 +346,7 @@ async fn propagate_request(
         return CorrelationRejection(CorrelationError::OutOfScope).into_response();
     }
     let correlation_id = correlation.map(|(id, _)| id);
+    let artifact_id = token.as_ref().and_then(|token| token.artifact_id);
     // Handlers read the scope stored with the correlation, else the one the
     // credential signs (the harness signs the stored one).
     // The routine claim needs no lookup: the token's signature is its authority.
@@ -354,6 +369,7 @@ async fn propagate_request(
             "agent_sdk_request",
             agent_correlation_id = correlation_id.map(|id| id.to_string()),
             routine_id = attribution.routine_id.map(|id| id.to_string()),
+            artifact_id = artifact_id.map(|id| id.to_string()),
         ))
         .await
 }
@@ -415,7 +431,7 @@ async fn refuse_signed_scopes_request(
     // Every verified token the request carries, so an unscoped one beside a
     // scoped one gains nothing.
     for token in tokens.authenticating.iter().chain(&tokens.others) {
-        let scope = SignedScope::from_claim(token.agent_scope.as_deref());
+        let scope = signed_scope(token);
         if scope != SignedScope::Unscoped {
             tracing::warn!(
                 ?scope,

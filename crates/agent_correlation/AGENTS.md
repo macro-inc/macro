@@ -34,11 +34,22 @@ code, not in its prompt. The harness also signs the scope into the credential
   `no_send` to that; the harness test
   `the_generation_scope_matches_the_sdk_catalog` keeps the lists in step with
   the SDK's operation catalog. A new POST read or session tool route updates
-  them. Credentials are not a scope's to decide: a token that signs
-  `agent_scope` authenticates as `ScopedMacroApiJwt`, which
-  `AccountHolderOrInternal` refuses on every route that issues a credential.
-  `SignedScope` reads the `agent_scope` claim; a name this build doesn't know
-  allows only reads. `ANY_WRITE` lists paths that run any write whatever the
+  them. An artifact's page has two scopes of its own, so a later change for
+  pages leaves background runs alone: `artifact_view` ("Can view") allows
+  what `dry_run` does, and `artifact_use` ("Can use" and above) what
+  `no_send` does less `PERMANENT_DELETES` (purging from the trash, and
+  deleting what has no trash: files, initiatives, call records, sessions,
+  routines, passwords, the account and the like). `ArtifactScope` is the
+  pair a page's credential may sign. The harness tests
+  `the_artifact_scopes_start_from_the_background_scopes_over_the_sdk_catalog`
+  and `an_artifact_page_deletes_nothing_for_good` (every delete-like SDK
+  write is refused or reviewed) hold them to the catalog; a new delete
+  route updates them. Credentials are not a scope's to decide: a token that
+  signs `agent_scope` or `artifact_id` authenticates as `ScopedMacroApiJwt`,
+  which `AccountHolderOrInternal` refuses on every route that issues a
+  credential. `SignedScope` reads the `agent_scope` claim; a name this build
+  doesn't know, or a page's credential that signs none, allows only reads,
+  so a page's scope fails safe on a service deployed before it. `ANY_WRITE` lists paths that run any write whatever the
   method (DSS GraphQL, by POST or its WebSocket); every scope, and an unknown
   one, is refused them. No scope may share (`allows_sharing`).
 - `src/context.rs`: async context (`Attribution`: correlation, routine, the
@@ -48,7 +59,8 @@ code, not in its prompt. The harness also signs the scope into the credential
   scope each message. `current_routine()` feeds
   `macro_event_broker::Event.routine_id`, which keeps routines from starting
   on routine writes. `by_program()` is true for any credential signed for an
-  agent or a routine (`program`, set by `propagate`) or a correlated call, and
+  agent, a routine or an artifact's page (`program`, set by `propagate`) or a
+  correlated call, and
   inside `as_program`, which in-process agent tools use; email label events
   carry it as `automated` so labels a program adds start no routine. `may_share` says whether the request may change who can
   see an item. `entity_access_db_utils::scoped_grants` checks it wherever

@@ -112,6 +112,7 @@ pub async fn handler(
             // No scope to keep: `AccountHolderOrInternal` refuses this route
             // to every credential that signs one (`ScopedMacroApiJwt`).
             agent_scope: None,
+            artifact_id: None,
             agent_id: authorization
                 .authorization
                 .user

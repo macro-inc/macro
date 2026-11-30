@@ -77,6 +77,7 @@ mod approve_pairing_route {
                     agent_id: agent.map(|_| bot_id::MACRO_AI_BOT_ID),
                     agent_via: None,
                     routine_id: routine.map(|_| uuid::Uuid::nil()),
+                    artifact_id: None,
                     user_id: user_id.to_owned(),
                     fusion_user_id: "fusion-user".to_owned(),
                     organization_id: None,
