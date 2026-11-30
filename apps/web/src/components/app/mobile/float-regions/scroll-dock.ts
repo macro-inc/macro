@@ -180,19 +180,22 @@ export function createScrollDockBehavior(options: ScrollDockBehaviorOptions) {
         );
         listen('keydown', (event) => {
           const target = event.target;
+          if (!(target instanceof Element)) return;
+          // Bubbled caret keys belong to the nearest editor boundary, not the page.
+          const editor = target.closest(
+            '[contenteditable], [data-keyboard-input], [role="textbox"]'
+          );
           const editing =
-            target instanceof Element &&
-            (isEditableInput(target) || target instanceof HTMLSelectElement);
+            isEditableInput(target) ||
+            isEditableInput(editor) ||
+            target instanceof HTMLSelectElement;
           const activating =
             (event.key === ' ' || event.key === 'Enter') &&
-            target instanceof Element &&
             target.closest('button, input, select, [role="button"]');
           // Arrow/Page keys on buttons still scroll natively. Editing and
           // activation keys instead cause caret or imperative focus movement.
           const followingLink =
-            event.key === 'Enter' &&
-            target instanceof Element &&
-            target.closest('a[href]');
+            event.key === 'Enter' && target.closest('a[href]');
           if (
             event.defaultPrevented ||
             editing ||

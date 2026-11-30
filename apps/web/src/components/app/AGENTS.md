@@ -35,7 +35,7 @@ search state in a detail route.
 ## Scroll-driven bottom dock
 
 - Opt a view in with `useScrollDock(scroller)` from `mobile/float-regions/scroll-dock`; let the pane infer active ownership unless a host supplies a guard.
-- Keep visibility at FloatRegionHost and reuse scroll-intent direction with the 12px threshold; reveal for top, ownership loss/unmount, drawers, keyboard and dock focus.
+- Keep visibility at FloatRegionHost and reuse scroll-intent direction with the 12px threshold; exclude editor descendants from keyboard scroll intent while respecting noneditable boundaries, and reveal for top, ownership loss/unmount, drawers, keyboard and dock focus.
 - Call `suppressProgrammaticScroll()` before imperative jumps/restores or pass a programmatic accessor; clear suppression only on fresh user input.
 - Register controlled and uncontrolled MobileDrawer open accessors in the existing float-region registry, including PickerSheet, without document-wide mutation observers.
 - Preserve the reserved bottom inset and side navigation; translate the inert hidden dock and non-dock stack together, keep header chrome unchanged and honor reduced motion.

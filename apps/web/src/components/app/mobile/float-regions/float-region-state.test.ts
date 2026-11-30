@@ -327,3 +327,58 @@ it('counts native page keys on a focused button but ignores activation and edito
     fixture.dispose();
   }
 });
+
+it.each([
+  ['contenteditable', 'true'],
+  ['contenteditable', ''],
+  ['contenteditable', 'plaintext-only'],
+  ['data-keyboard-input', ''],
+  ['role', 'textbox'],
+])(
+  'ignores caret-driven scrolling from a child of %s=%s',
+  (attribute, value) => {
+    const fixture = scrollDockFixture();
+    const editor = document.createElement('div');
+    editor.setAttribute(attribute, value);
+    const child = document.createElement('span');
+    child.tabIndex = 0;
+    editor.append(child);
+    const button = document.createElement('button');
+    fixture.scroller.append(editor, button);
+    try {
+      fixture.wheel(130, 30);
+      child.focus();
+      fixture.key(90, 'ArrowUp', child);
+      expect(fixture.behavior.hidden()).toBe(true);
+      button.focus();
+      fixture.key(60, 'PageUp', button);
+      expect(fixture.behavior.hidden()).toBe(false);
+      child.focus();
+      fixture.key(300, 'ArrowDown', child);
+      expect(fixture.behavior.hidden()).toBe(false);
+    } finally {
+      fixture.dispose();
+    }
+  }
+);
+
+it('keeps native page keys within a noneditable region of an editor', () => {
+  const fixture = scrollDockFixture();
+  const editor = document.createElement('div');
+  editor.setAttribute('contenteditable', 'true');
+  const region = document.createElement('div');
+  region.setAttribute('contenteditable', 'false');
+  const child = document.createElement('button');
+  region.append(child);
+  editor.append(region);
+  fixture.scroller.append(editor);
+  try {
+    child.focus();
+    fixture.key(130, 'ArrowDown', child);
+    expect(fixture.behavior.hidden()).toBe(true);
+    fixture.key(100, 'PageUp', child);
+    expect(fixture.behavior.hidden()).toBe(false);
+  } finally {
+    fixture.dispose();
+  }
+});
