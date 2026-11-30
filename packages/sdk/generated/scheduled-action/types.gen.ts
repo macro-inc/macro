@@ -1223,6 +1223,26 @@ export type RewriteSuggestion = {
 };
 
 /**
+ * Stable code clients match on.
+ */
+export type RoutineAppsCode = 'apps_not_connected' | 'apps_unsupported';
+
+/**
+ * A run refused over the apps its routine requires.
+ */
+export type RoutineAppsErrorBody = {
+    /**
+     * The routine's apps by name, each once.
+     */
+    apps: Array<string>;
+    code: RoutineAppsCode;
+    /**
+     * Human-readable explanation naming the apps.
+     */
+    error: string;
+};
+
+/**
  * What saving a routine would find wrong, without saving it: the answer to
  * `POST /scheduled-actions/check`.
  */
@@ -3053,6 +3073,10 @@ export type ExecuteScheduledActionNowErrors = {
      * Action is already running
      */
     409: string;
+    /**
+     * The routine's apps aren't all connected, or its agent can't use apps
+     */
+    422: RoutineAppsErrorBody;
     500: string;
     /**
      * AI usage validation unavailable; retry later
