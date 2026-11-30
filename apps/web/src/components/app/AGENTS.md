@@ -40,6 +40,10 @@ search state in a detail route.
 - Register controlled and uncontrolled MobileDrawer open accessors in the existing float-region registry, including PickerSheet, without document-wide mutation observers.
 - Preserve the reserved bottom inset and side navigation; translate the inert hidden dock and non-dock stack together, keep header chrome unchanged and honor reduced motion.
 
+## Picker search
+
+Use PickerSheet.Search for the tall filled search in phone picker bodies and immediate-selection sheets; keep desktop popover searches unchanged.
+
 ## Checks
 
 From `apps/web`:

@@ -22,6 +22,7 @@ afterEach(() => {
 
 function renderPicker() {
   const [open, setOpen] = createSignal(false);
+  const [query, setQuery] = createSignal('');
   render(() => (
     <>
       <input aria-label="Title" />
@@ -29,7 +30,11 @@ function renderPicker() {
       <PickerSheet.Root open={open()} onCancel={() => setOpen(false)}>
         <PickerSheet.Header title="Guests" onDone={() => setOpen(false)} />
         <PickerSheet.Body>
-          <input type="text" aria-label="Search" />
+          <PickerSheet.Search
+            label="Search"
+            value={query()}
+            onValueChange={setQuery}
+          />
         </PickerSheet.Body>
       </PickerSheet.Root>
     </>

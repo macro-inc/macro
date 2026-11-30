@@ -1,7 +1,8 @@
 import { t } from '@app/lib/i18n';
 import { triggerFocusInput } from '@core/directive/focusInput';
 import { isEditableInput } from '@core/util/isEditableInput';
-import { Button } from '@ui';
+import MagnifyingGlass from '@icon/system/regular/magnifying-glass.svg';
+import { Button, InputGroup } from '@ui';
 import {
   type Accessor,
   createComputed,
@@ -177,6 +178,30 @@ function Header(props: {
   );
 }
 
+/** Shared filled search for picker bodies and immediate-selection mobile sheets. */
+function Search(props: {
+  label: string;
+  value: string;
+  onValueChange: (value: string) => void;
+}) {
+  return (
+    <div class="shrink-0 px-4 py-2">
+      <InputGroup size="xl" variant="value">
+        <InputGroup.Addon>
+          <MagnifyingGlass class="size-5" />
+        </InputGroup.Addon>
+        <InputGroup.Input
+          type="text"
+          aria-label={props.label}
+          placeholder={props.label}
+          value={props.value}
+          onInput={(event) => props.onValueChange(event.currentTarget.value)}
+        />
+      </InputGroup>
+    </div>
+  );
+}
+
 /**
  * The rest of the sheet, for the picker to fill: give its list `min-h-0
  * flex-1` and its own scroll rather than a popover's capped height. It mounts
@@ -204,10 +229,11 @@ function Body(props: { children: JSX.Element }) {
  * ```tsx
  * <PickerSheet.Root open={open()} onCancel={close}>
  *   <PickerSheet.Header title="Guests" onDone={applyAndClose} />
+ *   <PickerSheet.Search label="Search" value={query()} onValueChange={setQuery} />
  *   <PickerSheet.Body>
- *     <GuestPicker fillHeight ... />
+ *     <GuestOptions fillHeight ... />
  *   </PickerSheet.Body>
  * </PickerSheet.Root>
  * ```
  */
-export const PickerSheet = { Root, Header, Body };
+export const PickerSheet = { Root, Header, Search, Body };
