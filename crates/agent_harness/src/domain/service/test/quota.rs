@@ -27,6 +27,29 @@ impl AiAdmissionService for AdmissionMock {
     }
 }
 
+/// Every agent has a usable Anthropic key. The harness only asks for the
+/// provider; decrypting is the in-memory runtime's business.
+struct AnthropicKeys;
+
+#[async_trait::async_trait]
+impl agent_api_keys::domain::AgentKeys for AnthropicKeys {
+    async fn usable_provider(
+        &self,
+        _bot_id: macro_uuid::Uuid,
+        _user: &MacroUserIdStr<'_>,
+    ) -> agent_api_keys::domain::Result<Option<agent_api_keys::domain::ModelProvider>> {
+        Ok(Some(agent_api_keys::domain::ModelProvider::Anthropic))
+    }
+
+    async fn usable_key(
+        &self,
+        _bot_id: macro_uuid::Uuid,
+        _user: &MacroUserIdStr<'_>,
+    ) -> agent_api_keys::domain::Result<Option<agent_api_keys::domain::UsableAgentKey>> {
+        Ok(None)
+    }
+}
+
 fn denied() -> AiAdmissionError {
     AiAdmissionError::Denied(DenyReason::AllowanceExhausted)
 }
@@ -815,4 +838,109 @@ fn admission_errors_keep_the_session_error_classification() {
             AgentSessionError::Admission(error) if error == failure)
         );
     }
+}
+
+#[tokio::test]
+async fn an_agent_with_its_own_key_opens_without_spending_the_allowance() {
+    let (service, repo, admission) = bench(Some(denied()));
+    let service = service.with_agent_keys(Arc::new(AnthropicKeys));
+    let mut open = open_command();
+    open.bot_id = BotId::TEST_A;
+    open.runtime.kind = AgentKind::InMemory;
+    open.runtime.harness = "in-memory".into();
+    mention_origin_mut(&mut open).sender = staff_sender();
+    // Admitted, the open creates its row; the runtime then fails so nothing
+    // waits on a handshake.
+    service
+        .inner
+        .containers
+        .fail_next_spawn("no runtime in this test");
+    let id = AgentSessionId::new();
+    let result = service.execute_here(id, HarnessCommand::Open(open)).await;
+    assert!(!matches!(result, Err(HarnessError::Admission(_))));
+    assert!(repo.get(id).await.is_ok());
+    assert!(admission.calls.lock().unwrap().is_empty());
+}
+
+/// A team agent's managed open, as the composer and routines send it.
+fn keyed_agent_open(id: AgentSessionId) -> OpenManagedSession {
+    use agent_session::domain::ports::{ManagedAgentProfile, SelectedManagedPersona};
+    OpenManagedSession {
+        billing: Default::default(),
+        origin: trigger_context::TriggerOrigin::Unknown,
+        id: Some(id),
+        owner: Owner::User(sender()),
+        repo_url: None,
+        repo_branch: None,
+        instructions: None,
+        model: None,
+        prompt: None,
+        profile: Some(SelectedManagedPersona {
+            bot_id: BotId::TEST_A,
+            profile: Some(ManagedAgentProfile {
+                model: "anthropic/claude-opus-5-5".to_owned(),
+                harness: "in-memory".to_owned(),
+                instructions: String::new(),
+                mcp_servers: AgentMcpServers::OwnerConnections,
+            }),
+        }),
+        source: agent_session::domain::model::SessionSource::User,
+        visibility: agent_session::domain::model::SessionVisibility::Listed,
+    }
+}
+
+#[tokio::test]
+async fn an_agent_with_its_own_key_opens_a_managed_session_without_spending_the_allowance() {
+    let (service, repo, admission) = bench(Some(denied()));
+    let service = service.with_agent_keys(Arc::new(AnthropicKeys));
+    let id = AgentSessionId::new();
+    service
+        .open_managed_session(keyed_agent_open(id))
+        .await
+        .unwrap();
+    assert!(repo.get(id).await.is_ok());
+    assert!(admission.calls.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn the_same_managed_open_without_a_key_spends_the_allowance() {
+    let (service, repo, admission) = bench(Some(denied()));
+    let id = AgentSessionId::new();
+    let result = service.open_managed_session(keyed_agent_open(id)).await;
+    assert!(matches!(result, Err(AgentSessionError::Admission(_))));
+    assert!(repo.get(id).await.is_err());
+    assert_eq!(
+        *admission.calls.lock().unwrap(),
+        [(sender().to_string(), AiFeature::AgentSession)]
+    );
+}
+
+#[tokio::test]
+async fn an_agent_with_its_own_key_takes_turns_without_spending_the_allowance() {
+    let (service, repo, admission) = bench(Some(denied()));
+    let service = service.with_agent_keys(Arc::new(AnthropicKeys));
+    let id = session(&repo, BotId::TEST_A, "in-memory", Owner::User(sender())).await;
+    service.inner.busy.admit(id);
+    let result = service
+        .execute_here(id, HarnessCommand::Deliver(action(AgentAction::Compact)))
+        .await
+        .unwrap();
+    assert_eq!(result, CommandOutcome::Queued);
+    assert!(admission.calls.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_key_never_exempts_a_sandboxed_coder_from_the_allowance() {
+    let (service, _, admission) = bench(Some(denied()));
+    let service = service.with_agent_keys(Arc::new(AnthropicKeys));
+    let mut open = open_command();
+    open.bot_id = bot_id::MACRO_CODER_BOT_ID;
+    open.runtime.kind = AgentKind::SandboxedCoder;
+    open.runtime.harness = "opencode".into();
+    mention_origin_mut(&mut open).sender = staff_sender();
+    let result = service
+        .execute_here(AgentSessionId::new(), HarnessCommand::Open(open))
+        .await;
+    assert!(matches!(result, Err(HarnessError::Admission(_))));
+    assert_eq!(admission.calls.lock().unwrap().len(), 1);
 }

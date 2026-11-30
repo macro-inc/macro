@@ -184,28 +184,43 @@ where
 
     pub(super) async fn admit_session(&self, session: &AgentSession) -> Result<()> {
         let kind = AgentKind::for_session(session.bot_id, &session.harness);
-        if !macro_funded(kind) || self.runs_on_agent_key(kind, session).await {
+        if !macro_funded(kind) {
             return Ok(());
         }
         // Never use the actor or a system fallback for a missing user owner.
-        self.admission
-            .admit(session.owner_user()?, AiFeature::AgentSession)
-            .await?;
+        self.admit_agent_session(kind, session.bot_id, session.owner_user()?)
+            .await
+    }
+
+    /// Admit Macro-funded agent work for `owner`, unless the agent runs on its
+    /// own usable key: then nothing in the session spends the owner's
+    /// allowance, so opening it and each of its turns pass.
+    async fn admit_agent_session(
+        &self,
+        kind: AgentKind,
+        bot: BotId,
+        owner: &MacroUserIdStr<'_>,
+    ) -> Result<()> {
+        if !self.runs_on_agent_key(kind, bot, owner).await {
+            self.admission.admit(owner, AiFeature::AgentSession).await?;
+        }
         Ok(())
     }
 
-    /// Whether an in-memory session's agent runs on its own usable key, so
-    /// its turns never spend the owner's allowance. A failed lookup leaves the
-    /// allowance gate in place.
-    async fn runs_on_agent_key(&self, kind: AgentKind, session: &AgentSession) -> bool {
+    /// Whether an in-memory agent runs on its own usable key for sessions
+    /// `owner` owns, so they never spend the owner's allowance. A failed
+    /// lookup leaves the allowance gate in place.
+    async fn runs_on_agent_key(
+        &self,
+        kind: AgentKind,
+        bot: BotId,
+        owner: &MacroUserIdStr<'_>,
+    ) -> bool {
         if kind != AgentKind::InMemory {
             return false;
         }
-        let Ok(owner) = session.owner_user() else {
-            return false;
-        };
         self.agent_keys
-            .usable_provider(session.bot_id.as_uuid(), owner)
+            .usable_provider(bot.as_uuid(), owner)
             .await
             .inspect_err(
                 |error| tracing::error!(error = ?error, "could not read the agent's API key"),
@@ -328,10 +343,11 @@ where
         harness: &str,
         owner: &MacroUserIdStr<'static>,
     ) -> Result<()> {
-        if macro_funded(AgentKind::for_session(bot, harness)) {
-            self.admission.admit(owner, AiFeature::AgentSession).await?;
+        let kind = AgentKind::for_session(bot, harness);
+        if !macro_funded(kind) {
+            return Ok(());
         }
-        Ok(())
+        self.admit_agent_session(kind, bot, owner).await
     }
 }
 

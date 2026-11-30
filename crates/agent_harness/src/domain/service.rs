@@ -676,8 +676,8 @@ where
     }
 
     /// Let in-memory sessions of agents with their own usable API key past
-    /// the allowance gate: their turns never run on Macro usage. Configure
-    /// before sharing the harness.
+    /// the allowance gate, when they open and on every turn: they never run
+    /// on Macro usage. Configure before sharing the harness.
     pub fn with_agent_keys(
         mut self,
         agent_keys: Arc<dyn agent_api_keys::domain::AgentKeys>,
