@@ -1,5 +1,6 @@
 import { useMaybeSoup } from '@app/features/next-soup/soup-context';
 import { restoreSoupFocus } from '@app/features/next-soup/utils';
+import { globalSplitManager } from '@app/signal/splitLayout';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -106,10 +107,15 @@ export function useNotificationStackActions(props: NotificationActionsProps) {
       label: 'Mark Done',
       undo: async () => {
         dismiss();
+        const splitAtUndo = globalSplitManager()?.activeSplitId();
         if (!(await context.written)) return;
         // The stack shows again as the undone write starts, so focus finds it.
+        // Someone who moved to another split while the done was pending keeps
+        // their focus there.
         const undone = executeMarkNotificationsUndone(ids);
-        restoreFocus();
+        if (globalSplitManager()?.activeSplitId() === splitAtUndo) {
+          restoreFocus();
+        }
         await undone;
       },
       redo: () => executeMarkNotificationsDone(ids),

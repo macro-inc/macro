@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
     Object.assign(vi.fn(), { release: vi.fn() })
   ),
   restoreFocus: vi.fn(async (_id?: string) => {}),
+  activeSplit: 'split-1',
   toast: {
     success: vi.fn(() => 7),
     dismiss: vi.fn(),
@@ -26,6 +27,9 @@ vi.mock('@app/features/next-soup/soup-context', () => ({
 }));
 vi.mock('@app/features/next-soup/utils', () => ({
   restoreSoupFocus: mocks.restoreFocus,
+}));
+vi.mock('@app/signal/splitLayout', () => ({
+  globalSplitManager: () => ({ activeSplitId: () => mocks.activeSplit }),
 }));
 vi.mock('@core/component/Toast/Toast', () => ({ toast: mocks.toast }));
 vi.mock(
@@ -78,6 +82,7 @@ function mount() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.activeSplit = 'split-1';
 });
 afterEach(() => {
   for (const dispose of cleanup.splice(0)) dispose();
@@ -130,6 +135,25 @@ describe('useNotificationStackActions', () => {
     expect(mocks.restoreFocus).toHaveBeenCalledExactlyOnceWith('channel-1');
     expect(mocks.override.mock.results[0].value).not.toHaveBeenCalled();
     expect(undo.canRedo()).toBe(true);
+  });
+
+  it('leaves focus alone when another split took it while the done was pending', async () => {
+    let land!: () => void;
+    mocks.done.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        land = resolve;
+      })
+    );
+    const { actions, undo } = mount();
+    actions.markStackAsDone();
+    await vi.waitFor(() => expect(undo.canUndo()).toBe(true));
+
+    const reversal = undo.undo();
+    mocks.activeSplit = 'split-2';
+    land();
+    await reversal;
+    expect(mocks.undone).toHaveBeenCalledExactlyOnceWith(['n1', 'n2']);
+    expect(mocks.restoreFocus).not.toHaveBeenCalled();
   });
 
   it.each([false, true])(
