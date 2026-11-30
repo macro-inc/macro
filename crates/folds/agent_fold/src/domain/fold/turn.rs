@@ -5,6 +5,7 @@ use crate::domain::model::{Author, FailureNotice, FoldedMessage, MessagePart, St
 use agent_client_protocol::RawJsonRpcParams;
 use agent_client_protocol::schema::v1::{Error, PromptRequest, RequestId};
 use agent_runtime_protocol::domain::action::AgentActionId;
+use agent_runtime_protocol::domain::turn::failure_message;
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use non_empty::NonEmpty;
@@ -295,7 +296,7 @@ impl FoldState {
             None => self.mint_agent_message(turn.id),
         };
         self.messages[agent].stop = Some(StopReason::Failed {
-            message: error.message.clone(),
+            message: failure_message(&error.message, error.data.as_ref()),
             notice: FailureNotice::from_error_data(error.data.as_ref()),
         });
         self.messages[agent].posted_at = self.finished_at(logged_at);

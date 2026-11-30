@@ -3,6 +3,9 @@ use agent_client_protocol::JsonRpcNotification;
 use agent_client_protocol::schema::v1::SessionId;
 use serde::{Deserialize, Serialize};
 
+#[cfg(test)]
+mod test;
+
 /// A turn failure the person who prompted can act on, in their terms.
 ///
 /// A runtime attaches this to the `session/prompt` error as its `data`; the
@@ -34,6 +37,48 @@ impl FailureNotice {
     #[must_use]
     pub fn from_error_data(data: Option<&serde_json::Value>) -> Option<Self> {
         data.and_then(|data| serde_json::from_value(data.clone()).ok())
+    }
+}
+
+/// The longest runtime detail a failed turn's message carries, in characters.
+const MAX_FAILURE_DETAIL_CHARS: usize = 2_000;
+
+/// The text a failed prompt reads as: the error's message, followed by the
+/// detail the runtime put in its `data` when that is readable text.
+///
+/// ACP runtimes built on the Rust and Python SDKs (codex-acp, Hermes, our own
+/// in-memory agent) answer every failure with the generic JSON-RPC
+/// `-32603 "Internal error"` and carry the actual reason in `data`: a bare
+/// string, or an object's `details` or `message`. Without it the person sees
+/// only "Internal error" and has nothing to act on. A `data` that is a
+/// [`FailureNotice`] is shown as the notice instead, and anything else (a
+/// debugging payload with no text field) adds nothing.
+#[must_use]
+pub fn failure_message(message: &str, data: Option<&serde_json::Value>) -> String {
+    if FailureNotice::from_error_data(data).is_some() {
+        return message.to_owned();
+    }
+    let detail = data
+        .and_then(|data| match data {
+            serde_json::Value::String(text) => Some(text.as_str()),
+            serde_json::Value::Object(fields) => ["details", "message"]
+                .into_iter()
+                .find_map(|field| fields.get(field)?.as_str()),
+            _ => None,
+        })
+        .map(str::trim)
+        .filter(|detail| !detail.is_empty() && !message.contains(detail));
+    let Some(detail) = detail else {
+        return message.to_owned();
+    };
+    let detail = match detail.char_indices().nth(MAX_FAILURE_DETAIL_CHARS) {
+        Some((end, _)) => format!("{}…", &detail[..end]),
+        None => detail.to_owned(),
+    };
+    if message.trim().is_empty() {
+        detail
+    } else {
+        format!("{message}: {detail}")
     }
 }
 
