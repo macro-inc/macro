@@ -222,6 +222,9 @@ const claudeSandbox = {
     }),
 };
 
+/** Who drives the screen, for the desktop tools' spans. */
+const screen = browserPorts(base).driving;
+
 const claudeAgent = agentClaude({
   query,
   claude,
@@ -236,7 +239,7 @@ const claudeAgent = agentClaude({
   guards,
   wakeId: () => Bun.randomUUIDv7(),
   trace,
-  screenDriver: async () => (await browserPorts(base).driving.driver()).kind,
+  screenDriver: async () => (await screen.driver()).kind,
   sandbox: claudeSandbox,
   record: async (entry) => {
     await base.log.event(wakesLog, entry);

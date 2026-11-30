@@ -67,8 +67,9 @@ const blocked = (driver: Driver): ComputerOutcome =>
 /**
  * Runs one step on the browser's newest tab, in a `browser.step` span,
  * unless the owner or the CAPTCHA solver is driving the screen. A browser
- * that never handed over a tab is `unavailable`; a step that failed on the
- * tab is an `error`.
+ * that never handed over a tab (it didn't answer, or had no page) is
+ * `unavailable`; anything that failed once it had (the step, or the
+ * disconnect after it) is an `error`.
  */
 export const step = async (
   { driver, withTab, trace }: StepPorts,

@@ -178,7 +178,11 @@ export const agentClaude = ({
         )
       )
     );
-    const desktop = desktopActions({ trace, driver: screenDriver });
+    const desktop = desktopActions({
+      trace,
+      driver: screenDriver,
+      parent: span.traceparent(),
+    });
     const abort = new AbortController();
     let late = false;
     let session: string | undefined;

@@ -9,6 +9,7 @@ import type { Trace } from '../claude.ts';
 import { agentClaude } from '../claude.ts';
 import {
   desktopAction,
+  desktopActions,
   desktopServer,
   desktopStatus,
   type ScreenDriver,
@@ -71,7 +72,7 @@ const session =
     calls: readonly {
       readonly tool: string;
       readonly input: unknown;
-      readonly finish: 'ok' | 'error result' | 'failure' | 'none';
+      readonly finish: 'ok' | 'error result' | 'failure' | 'interrupt' | 'none';
     }[],
     denied: string[]
   ) =>
@@ -107,7 +108,7 @@ const session =
                 : { content: [], isError: true },
             tool_use_id: id,
           });
-        if (finish === 'failure')
+        if (finish === 'failure' || finish === 'interrupt')
           await call(hooksOf(params.options, 'PostToolUseFailure'), {
             ...base,
             hook_event_name: 'PostToolUseFailure',
@@ -115,6 +116,7 @@ const session =
             tool_input: input,
             tool_use_id: id,
             error: 'X11 connection refused to :1',
+            is_interrupt: finish === 'interrupt',
           });
       }
       // It never produces a message: the wake ends without a result.
@@ -245,11 +247,17 @@ test('a desktop server that is down: the failed call is an error span, without t
   await agent({
     trace,
     query: session(
-      [{ tool: desktopTool('screenshot'), input: {}, finish: 'failure' }],
+      [
+        { tool: desktopTool('screenshot'), input: {}, finish: 'failure' },
+        { tool: desktopTool('key'), input: {}, finish: 'interrupt' },
+      ],
       []
     ),
   }).wake(wake);
   expect(desktopSpans(spans)[0]?.fields['computer.outcome']).toBe('error');
+  expect(desktopSpans(spans)[1]?.fields['computer.outcome']).toBe(
+    'interrupted'
+  );
   expect(JSON.stringify(spans)).not.toContain('X11');
 });
 
@@ -318,4 +326,60 @@ test("the desktop server's availability is its MCP status, or absent", () => {
   expect(desktopStatus([{ name: 'agent', status: 'connected' }])).toBe(
     'absent'
   );
+});
+
+test('overlapping calls end independently, under the wake span, and settle waits for a span still reading who drives', async () => {
+  const parents: (string | undefined)[] = [];
+  const { spans, trace: record } = recording();
+  const trace: Trace = (name, run, parent) => {
+    parents.push(parent);
+    return record(name, run, parent);
+  };
+  const driving = Promise.withResolvers<ScreenDriver>();
+  const actions = desktopActions({
+    trace,
+    driver: () => driving.promise,
+    parent: '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01',
+  });
+  actions.start('toolu_a', desktopTool('screenshot'));
+  actions.start('toolu_b', desktopTool('click'));
+  actions.finish('toolu_b', 'interrupted');
+  actions.finish('toolu_a', 'ok');
+  let settled = false;
+  const settling = actions.settle().then(() => {
+    settled = true;
+  });
+  await Promise.resolve();
+  expect(settled).toBe(false);
+  driving.resolve('agent');
+  await settling;
+  expect(
+    spans.map(({ fields }) => [
+      fields['computer.action'],
+      fields['computer.outcome'],
+    ])
+  ).toEqual([
+    ['screenshot', 'ok'],
+    ['click', 'interrupted'],
+  ]);
+  expect(parents).toEqual([
+    '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01',
+    '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01',
+  ]);
+});
+
+test('a screen driver that cannot be read is unknown, and the action is still recorded', async () => {
+  const { spans, trace } = recording();
+  const actions = desktopActions({
+    trace,
+    driver: async () => {
+      throw new Error('EACCES');
+    },
+    parent: undefined,
+  });
+  actions.start('toolu_a', desktopTool('screenshot'));
+  actions.finish('toolu_a', 'ok');
+  await actions.settle();
+  expect(spans[0]?.fields['computer.driver']).toBe('unknown');
+  expect(spans[0]?.fields['computer.outcome']).toBe('ok');
 });

@@ -21,7 +21,11 @@ export type ComputerOutcome =
   | 'blocked_owner_control'
   /** The CAPTCHA solver held the browser, so it didn't run. */
   | 'blocked_solver'
-  /** The tool wasn't there to act: the browser didn't answer, or the desktop server isn't connected. */
+  /**
+   * The browser never handed over a tab (it didn't answer, or had no page).
+   * A desktop server that isn't connected offers no tools to call, so its
+   * absence is the wake's `computer.desktop_status` instead.
+   */
   | 'unavailable'
   /** A guard refused the tool call. */
   | 'refused'
@@ -57,7 +61,8 @@ export const desktopAction = (tool: string): string | undefined =>
 
 /**
  * The desktop server's state as the session reports it at the start: its MCP
- * status (`connected`, `failed`, `pending`, ...), or `absent` when the
+ * status (`connected`, `failed`, or `pending` while it is still starting:
+ * Claude Code connects stdio servers in the background), or `absent` when the
  * computer didn't configure it.
  */
 export const desktopStatus = (
@@ -74,7 +79,6 @@ export const failedResult = (response: unknown): boolean =>
 
 type Started = {
   readonly finish: (outcome: ComputerOutcome) => void;
-  readonly done: Promise<void>;
 };
 
 /**
@@ -86,12 +90,24 @@ type Started = {
 export const desktopActions = ({
   trace,
   driver,
+  parent,
 }: {
   readonly trace: Trace;
   /** Who drives the screen now. */
   readonly driver: () => Promise<ScreenDriver>;
+  /** The wake span's `traceparent`: hooks run from the SDK's stream reader, so the parent is explicit. */
+  readonly parent: string | undefined;
 }) => {
+  const driverOrUnknown = async (): Promise<ScreenDriver | 'unknown'> => {
+    try {
+      return await driver();
+    } catch {
+      return 'unknown';
+    }
+  };
   const open = new Map<string, Started>();
+  /** Every span this wake started, so `settle` waits for them all to end. */
+  const spans: Promise<void>[] = [];
 
   const finish = (toolUseId: string, outcome: ComputerOutcome) => {
     const started = open.get(toolUseId);
@@ -106,27 +122,35 @@ export const desktopActions = ({
       const action = desktopAction(tool);
       if (action === undefined || open.has(toolUseId)) return;
       const ended = Promise.withResolvers<ComputerOutcome>();
-      const done = trace(desktopSpan, async (span) => {
-        span.set(computerAttributes.family, 'desktop');
-        span.set(computerAttributes.action, action);
-        span.set(
-          computerAttributes.driver,
-          await driver().catch(() => 'unknown')
-        );
-        const outcome = await ended.promise;
-        span.set(computerAttributes.outcome, outcome);
-        if (outcome === 'error') span.fail?.('desktop_action_failed');
-      });
-      open.set(toolUseId, { finish: ended.resolve, done });
+      const traced = trace(
+        desktopSpan,
+        async (span) => {
+          span.set(computerAttributes.family, 'desktop');
+          span.set(computerAttributes.action, action);
+          span.set(computerAttributes.driver, await driverOrUnknown());
+          const outcome = await ended.promise;
+          span.set(computerAttributes.outcome, outcome);
+          if (outcome === 'error') span.fail?.('desktop_action_failed');
+        },
+        parent
+      );
+      const done = (async () => {
+        try {
+          await traced;
+        } catch {
+          // Telemetry never fails the wake: a span's own failure is dropped.
+        }
+      })();
+      spans.push(done);
+      open.set(toolUseId, { finish: ended.resolve });
     },
     /** Ends a started call's span with how it went. */
     finish,
     /** Ends every span still open, as abandoned, and waits for them. */
     settle: async (): Promise<void> => {
-      const pending = [...open.values()];
+      for (const started of open.values()) started.finish('abandoned');
       open.clear();
-      for (const started of pending) started.finish('abandoned');
-      await Promise.all(pending.map(({ done }) => done));
+      await Promise.all(spans);
     },
   };
 };
