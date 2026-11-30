@@ -19,7 +19,7 @@ in
       inputs = [
         {
           id = "share";
-          query = q.prometheus ''${generations ''outcome="failed"''} / (${generations ''outcome!="cancelled"''} + 20)'';
+          query = q.prometheus "${generations ''outcome="failed"''} / (${generations ''outcome!="cancelled"''} + 20)";
         }
       ];
       window = 3600;

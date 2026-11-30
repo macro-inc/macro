@@ -85,15 +85,16 @@ in
       translation = "Restores from a golden image or a hibernation snapshot that succeeded, per host and source: each minute's p95 duration in seconds (Datadog divides its nanoseconds by 1e9), averaged over the minutes of the last 10 that had one. The derived metric reads the host agent's `firecracker_host.launch` spans, which reach the cluster's traces only once the host sends them there; no data until then. A p95 here is within a histogram bucket, Datadog's within 1%.";
     })
   ]
-  ++ map
-    (
-      operation:
-      hostAgent "firecracker-${operation}-failures" "[PROD] Firecracker ${operation} failures"
-        "`firecracker_host.operation.failures` counter (`operation:${operation}`)"
-    )
-    [
-      "create"
-      "hibernate"
-      "wake"
-    ];
+  ++
+    map
+      (
+        operation:
+        hostAgent "firecracker-${operation}-failures" "[PROD] Firecracker ${operation} failures"
+          "`firecracker_host.operation.failures` counter (`operation:${operation}`)"
+      )
+      [
+        "create"
+        "hibernate"
+        "wake"
+      ];
 }

@@ -4,7 +4,9 @@ let
   sold =
     scope: by:
     let
-      gauge = name: ''max${by} (computer_capacity_${name}{deployment_environment="prod", scope="${scope}", resource="sold_units"})'';
+      gauge =
+        name:
+        ''max${by} (computer_capacity_${name}{deployment_environment="prod", scope="${scope}", resource="sold_units"})'';
     in
     "avg_over_time((100 * ${gauge "allocated"} / ${gauge "total"})[15m:1m])";
   capacity =

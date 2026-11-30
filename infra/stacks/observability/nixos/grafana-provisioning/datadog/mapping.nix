@@ -94,6 +94,13 @@ let
             "; it fires only while `${entry.recovery}` is past the threshold too (no value there keeps the state), and once firing it resolves only when both are back"
         }${
           lib.optionalString (entry ? known) "; while `${entry.known}` is false the rule keeps its state"
+        }${
+          lib.optionalString (entry ? resolve)
+            "; once firing, a rule resolves only when the value is no longer ${
+              lib.concatMapStringsSep ", or for warning " (
+                severity: "${entry.comparator} ${builtins.toJSON entry.resolve.${severity}}"
+              ) (datadog.severities entry)
+            }, Datadog's recovery threshold"
         }."
         "- Translation: ${entry.translation}"
       ]

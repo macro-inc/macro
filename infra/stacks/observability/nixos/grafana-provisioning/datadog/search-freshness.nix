@@ -30,7 +30,9 @@ let
   rounds = filter: ''search_freshness_probe_rounds_total{deployment_environment="prod"${filter}}'';
   rotation = '', operation!="crowded_prefix"'';
   inMimir = service: " No data until ${service} sends its metrics to the cluster: ${appMetrics}";
-  probeInMimir = inMimir "search-freshness-probe" + " The probe doesn't run in prod yet either (`PROBE_RUNS_IN_PROD` in the Datadog source).";
+  probeInMimir =
+    inMimir "search-freshness-probe"
+    + " The probe doesn't run in prod yet either (`PROBE_RUNS_IN_PROD` in the Datadog source).";
   laneOnly = "CloudWatch's reading has the lane only, not Datadog's";
   monitor =
     attrs:
@@ -193,7 +195,7 @@ in
       inputs = [
         {
           id = "rounds";
-          query = q.prometheus ''sum by (entity_type) ${counted (rounds ''${rotation}, outcome="late"'') "15m"}'';
+          query = q.prometheus "sum by (entity_type) ${counted (rounds ''${rotation}, outcome="late"'') "15m"}";
         }
       ];
       window = 900;
@@ -208,7 +210,7 @@ in
       inputs = [
         {
           id = "rounds";
-          query = q.prometheus ''sum by (entity_type) ${counted (rounds ''${rotation}, outcome="unseen"'') "30m"}'';
+          query = q.prometheus "sum by (entity_type) ${counted (rounds ''${rotation}, outcome="unseen"'') "30m"}";
         }
       ];
       window = 1800;
@@ -223,7 +225,7 @@ in
       inputs = [
         {
           id = "rounds";
-          query = q.prometheus ''sum by (entity_type) ${counted (rounds '', operation="crowded_prefix", outcome="unseen"'') "30m"}'';
+          query = q.prometheus "sum by (entity_type) ${counted (rounds '', operation="crowded_prefix", outcome="unseen"'') "30m"}";
         }
       ];
       window = 1800;
@@ -238,7 +240,7 @@ in
       inputs = [
         {
           id = "share";
-          query = q.prometheus ''sum by (entity_type, operation) ${counted (rounds '', outcome!~"seen|late|unseen|fixture_missing"'') "15m"} / sum by (entity_type, operation) ${counted (rounds '', outcome!="fixture_missing"'') "15m"}'';
+          query = q.prometheus "sum by (entity_type, operation) ${counted (rounds '', outcome!~"seen|late|unseen|fixture_missing"'') "15m"} / sum by (entity_type, operation) ${counted (rounds '', outcome!="fixture_missing"'') "15m"}";
         }
       ];
       window = 900;

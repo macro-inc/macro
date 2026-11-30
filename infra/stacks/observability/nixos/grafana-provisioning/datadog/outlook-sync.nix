@@ -28,7 +28,8 @@ let
     filter:
     ''histogram_count(sum(sum_over_time(macro_outlook_graph_request_seconds{deployment_environment="prod"${filter}}[15m])))'';
   tokens =
-    filter: ''sum(sum_over_time(macro_outlook_token_acquire{deployment_environment="prod"${filter}}[1h]))'';
+    filter:
+    ''sum(sum_over_time(macro_outlook_token_acquire{deployment_environment="prod"${filter}}[1h]))'';
   # Mailboxes needing reauthorization that reported in each five-minute
   # bucket, at the most of the two buckets of a 10-minute window.
   reauth =

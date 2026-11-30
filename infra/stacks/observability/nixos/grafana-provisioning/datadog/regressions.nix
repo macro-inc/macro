@@ -2,64 +2,161 @@
 #
 # Datadog's per-service anomaly monitors, as a band of 3 standard deviations
 # around the service's mean over the day before the alert window, which every
-# five-minute count in the window must clear. Datadog's `count_default_zero`
-# reads a five-minute window without a count as 0, so the day's mean and
-# spread count those windows as 0 and a window without a count keeps the
-# alert window under the band.
+# five-minute value in the window must clear. Datadog's `count_default_zero`
+# reads a five-minute window without a count as 0, so for counts the day's
+# mean and spread count those windows as 0, and a window without a count
+# keeps the alert window under the band.
+#
+# The span counts and latencies come from the span metrics the cluster's
+# trace sampler computes from every span before it samples
+# (`traces_spanmetrics_*`). On dev they match Datadog's server request
+# counts to within 1% a day. Prod spans don't reach the cluster yet: the
+# services' Rust entrypoint sends their traces to Grafana in dev only.
 { q, ... }:
 let
-  anomaly =
+  by = "service";
+  # How many standard deviations above the day's mean the lowest of the last
+  # six five-minute values is, when all six have one (+1 keeps a flat day
+  # finite). `five` is the five-minute value per service. For a count,
+  # `total` is the day's sum, read once, and a window without a count is 0;
+  # for a latency the day's values are averaged over the windows that have
+  # one.
+  deviations =
     {
-      series,
-      by ? "service",
+      five,
+      total ? null,
     }:
     let
-      five = "sum by (${by}) (sum_over_time(${series}[5m]))";
-      # Each five-minute count of the last 30 minutes, the lowest when all
-      # six have one.
       recent = "(min_over_time((${five})[30m:5m]) and on (${by}) count_over_time((${five})[30m:5m]) >= 6)";
-      # The day before, as 288 five-minute counts.
-      mean = "(sum by (${by}) (sum_over_time(${series}[1d] offset 30m)) / 288)";
-      square = "(sum_over_time(((${five}) ^ 2)[1d:5m] offset 30m) / 288)";
+      mean = if total != null then "(${total} / 288)" else "avg_over_time((${five})[1d:5m] offset 30m)";
+      square =
+        if total != null then
+          "(sum_over_time(((${five}) ^ 2)[1d:5m] offset 30m) / 288)"
+        else
+          "avg_over_time(((${five}) ^ 2)[1d:5m] offset 30m)";
     in
-    # How many standard deviations above the mean the lowest count is (+1
-    # keeps a flat day finite).
     "(${recent} - on (${by}) ${mean}) / on (${by}) sqrt(clamp_min(${square} - on (${by}) ${mean} ^ 2, 0) + 1)";
+  # Span counts per service over a range, from a selector's counter.
+  spans =
+    selector: range: offset:
+    "sum by (${by}) (increase(traces_spanmetrics_calls_total{${selector}}[${range}]${offset}))";
+  spanCount = selector: {
+    five = spans selector "5m" "";
+    total = spans selector "1d" " offset 30m";
+  };
+  errors =
+    kind:
+    ''deployment_environment="prod", span_kind="SPAN_KIND_${kind}", status_code="STATUS_CODE_ERROR"'';
   band =
     attrs:
     {
-      datadogId = null;
       route = "notify";
       environment = "prod";
       interval = "5m";
       window = 1800;
       comparator = ">=";
       critical = 3;
+      tagLabels.service = by;
       # Datadog's recovery window: it resolves once 15 minutes pass with no
       # point outside the band.
       keepFiringFor = "15m";
     }
     // attrs;
+  agile = "Datadog's agile model also follows the weekly and daily pattern and adjusts to level shifts, so it fires on less than this band does after a lasting rise.";
+  shape =
+    what:
+    "Datadog's `anomalies(…, 'agile', 3)` on ${what} per service, with its whole 30-minute alert window above the band, as a band of 3 standard deviations around the service's mean over the day before the window, which each five-minute value of the window must clear. It keeps firing for 15 minutes after the window last cleared the band, for Datadog's 15-minute recovery window.";
+  noProdSpans = "No data until the services' prod spans reach the cluster.";
 in
 {
   source = "monitors/regressions.ts";
   interval = "1m";
   monitors = [
     (band {
+      monitor = "apm-server-error-anomaly";
+      datadogId = 23404594;
+      name = "[PROD] HTTP server errors abnormally high";
+      service = "apm";
+      inputs = [
+        {
+          id = "deviations";
+          query = q.prometheus (deviations (spanCount (errors "SERVER")));
+        }
+      ];
+      translation = "${shape "the count of failed server spans (Datadog's `trace.http.server.request.errors`)"} The span metrics count server spans of every protocol, where Datadog's counts HTTP ones. ${agile} ${noProdSpans}";
+      comparison = "No prod series to compare yet; Datadog alerted 252 times across services in its last 15 days (2026-11-15 to 11-30). The counts agree: on dev, the day to 2026-11-30 07:00 UTC, 32450 failed server spans for cloud-storage-service here and 32278 in Datadog, 24872 and 24735 for authentication-service.";
+    })
+    (band {
+      monitor = "apm-internal-error-anomaly";
+      datadogId = 23404595;
+      name = "[PROD] Internal span errors abnormally high";
+      service = "apm";
+      inputs = [
+        {
+          id = "deviations";
+          query = q.prometheus (deviations (spanCount ''${errors "INTERNAL"}, service!="web-app"''));
+        }
+      ];
+      translation = "${shape "the count of failed internal spans (Datadog's `trace.Internal.errors`), web-app excepted"} Datadog computes trace metrics from a service's top-level spans only, so it counts an internal span when it starts the service's part of a trace (a job, a worker round); the span metrics count every failed internal span, nested ones too, so their counts run several times higher and the band follows them. ${agile} ${noProdSpans}";
+      comparison = "No prod series to compare yet; Datadog alerted 208 times across services in its last 15 days (2026-11-15 to 11-30). On dev, the day to 2026-11-30 07:00 UTC, 84245 failed internal spans for cloud-storage-service here against Datadog's 9483, as Datadog counts top-level spans only.";
+    })
+    (band {
+      monitor = "apm-consumer-error-anomaly";
+      datadogId = 23404597;
+      name = "[PROD] Queue consumer errors abnormally high";
+      service = "apm";
+      inputs = [
+        {
+          id = "deviations";
+          query = q.prometheus (deviations (spanCount (errors "CONSUMER")));
+        }
+      ];
+      translation = "${shape "the count of failed consumer spans (Datadog's `trace.Consumer.errors`)"} ${agile} ${noProdSpans}";
+      comparison = "No prod series to compare yet; Datadog alerted once in its last 15 days (2026-11-15 to 11-30). On dev, the day to 2026-11-30 07:00 UTC, 210 failed consumer spans for agent-harness-service here and 215 in Datadog.";
+    })
+    (band {
+      monitor = "apm-latency-anomaly";
+      datadogId = 23404598;
+      name = "[PROD] HTTP latency abnormally high";
+      service = "apm";
+      inputs = [
+        {
+          id = "deviations";
+          query =
+            let
+              served = ''{deployment_environment="prod", span_kind="SPAN_KIND_SERVER", service=~"cloud-storage-service|authentication-service"}'';
+            in
+            q.prometheus (deviations {
+              # Fixed buckets or a native histogram, whichever the sampler
+              # writes.
+              five = "histogram_quantile(0.95, sum by (le, ${by}) (increase(traces_spanmetrics_latency_bucket${served}[5m]))) or histogram_quantile(0.95, sum by (${by}) (increase(traces_spanmetrics_latency${served}[5m])))";
+            });
+        }
+      ];
+      translation = "${shape "each five-minute p95 server span duration, for cloud-storage-service and authentication-service"} The p95 is interpolated within the span metrics' buckets (doubling from 2 ms to 16 s, or a native histogram's finer ones), where Datadog's is within 1%; the band is in seconds. ${agile} ${noProdSpans}";
+      comparison = "No prod series to compare yet; Datadog alerted 64 times across the two services in its last 15 days (2026-11-15 to 11-30).";
+    })
+    (band {
       monitor = "error-logs-anomaly";
       datadogId = 23404596;
       name = "[PROD] Error logs abnormally high";
       service = "logs";
-      tagLabels.service = "service";
       inputs = [
         {
           id = "deviations";
-          query = q.prometheus (anomaly {
-            series = ''macro_logs_errors{deployment_environment="prod"}'';
-          });
+          query =
+            let
+              logs =
+                range: offset:
+                ''sum by (${by}) (sum_over_time(macro_logs_errors{deployment_environment="prod"}[${range}]${offset}))'';
+            in
+            q.prometheus (deviations {
+              five = logs "5m" "";
+              total = logs "1d" " offset 30m";
+            });
         }
       ];
-      translation = "Datadog's `anomalies(…, 'agile', 3)` on the prod error log count per service, with its whole 30-minute alert window above the band, as a band of 3 standard deviations around the service's mean over the day before the window, which each five-minute count of the window must clear. `macro_logs_errors` is derived from the same log records (`status:error` as error level; `service` without the environment Datadog has in some names). It keeps firing for 15 minutes after the window last cleared the band, for Datadog's 15-minute recovery window. Datadog's agile model also follows the weekly and daily pattern and adjusts to level shifts, so it fires on less than this band does after a lasting rise. No data until the services' prod logs reach the cluster.";
+      translation = "${shape "the prod error log count"} `macro_logs_errors` is derived from the same log records (`status:error` as error level; `service` without the environment Datadog has in some names). ${agile} No data until the services' prod logs reach the cluster.";
       comparison = "Nothing to compare yet: Datadog's monitor was alerting on 2026-11-30 and the rule has no prod series. On dev's counts the same band fires when a quiet day turns busy, for as long as the day before stays quiet (cloud-storage-service 2026-11-28 21:42 to 11-29 00:27 UTC), and on 8 of dev's 13 services in the two days to 11-30.";
     })
   ];
