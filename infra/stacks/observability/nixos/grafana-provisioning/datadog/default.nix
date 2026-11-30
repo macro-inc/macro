@@ -9,10 +9,17 @@
 # - Ported: `inputs` (each a query and the reducer that makes it one value per
 #   series), the `value` computed from them, and Datadog's `comparator`,
 #   `critical` and optional `warning`, `window` (the range the inputs read) and
-#   `delay` (Datadog's evaluation delay). `translation` says what differs from
-#   Datadog's query, `comparison` what running beside it has shown so far.
-#   A monitor split into several rules (per region, per instance) has an entry
-#   per `part`.
+#   `delay` (Datadog's evaluation delay). An input can read its own `window`,
+#   ending `endsBefore` seconds earlier (an anomaly band's history, a
+#   forecast's starting point). `translation` says what differs from Datadog's
+#   query, `comparison` what running beside it has shown so far. A monitor split
+#   into several rules (per region, per instance) has an entry per `part`. Its
+#   rules evaluate every `interval`, the file's unless the monitor sets one; a
+#   monitor with its own interval goes in a group of its own. `tagLabels` maps
+#   a tag in Datadog's name (`{{tablename.name}}`) to the series label that
+#   holds it.
+# - Already a Grafana rule: `status = "in-grafana"`, the `grafanaRules` uids
+#   and the `reason` (where the rule lives and how it differs).
 # - Not ported: `status = "not-ported"` and the `reason`.
 #
 # MAPPING.md, rendered by the observability cluster's flake, lists them all.
@@ -81,16 +88,22 @@ let
           "CloudWatch ${region}: `${namespace} ${metricName} {${dims}} ${statistic}` per minute";
       };
     # A metric math expression (SEARCH and friends). Series are labelled
-    # `Series` only, by the name CloudWatch gives them.
+    # `Series` only, by the name CloudWatch gives them, or by `label`: a
+    # dynamic label such as `${PROP('Dim.TableName')}` (`''${` in a Nix
+    # string) names each series by a dimension.
     cloudwatchMath =
       {
         expression,
         region ? "us-east-1",
+        label ? null,
       }:
       {
         datasourceUid = "cloudwatch";
         model = {
           inherit expression region;
+        }
+        // lib.optionalAttrs (label != null) { inherit label; }
+        // {
           # Unused by an expression, but Grafana refuses a query without one.
           statistic = "Average";
           period = "60";
@@ -123,7 +136,54 @@ let
       };
   };
 
-  files = map (file: import file { inherit lib q; }) [
+  # Datadog's `forecast(…, 'linear', interval='60m', history='1w')` read
+  # `hours` ahead: the least-squares line through a week of hourly points
+  # (`expression` gives them, a series per `label`), taken at its highest
+  # (`toward = "up"`, for `max(next_…)`) or lowest point between now and then.
+  # For points x₁…xₙ, CloudWatch's RUNNING_SUM averages to Σ(n−i+1)·xᵢ / n,
+  # which with their mean and count gives the slope per hour,
+  # (6(n+1)·mean − 12·running) / ((n+1)(n−1)).
+  linearForecast =
+    {
+      expression,
+      label,
+      hours,
+      toward,
+    }:
+    let
+      points = q.cloudwatchMath { inherit expression label; };
+      slope = "(6 * ($points + 1) * $mean - 12 * $running) / (($points + 1) * ($points - 1))";
+    in
+    {
+      inputs = [
+        {
+          id = "points";
+          reducer = "count";
+          query = points;
+        }
+        {
+          id = "mean";
+          reducer = "mean";
+          query = points;
+        }
+        {
+          id = "running";
+          reducer = "mean";
+          query = q.cloudwatchMath {
+            expression = "RUNNING_SUM(${expression})";
+            inherit label;
+          };
+        }
+      ];
+      # The line now (the week's mean sits at its middle, (n−1)/2 hours ago),
+      # moved `hours` along it if it heads `toward` the threshold.
+      value = "$mean + ${slope} * (($points - 1) / 2 + ${toString hours} * (${slope} ${
+        if toward == "up" then ">" else "<"
+      } 0))";
+      window = 604800;
+    };
+
+  files = map (file: import file { inherit lib q linearForecast; }) [
     ./computers.nix
     ./stripe-inbox.nix
     ./rds.nix
@@ -136,9 +196,23 @@ let
     ./ai-providers.nix
     ./firecracker.nix
     ./macrodb.nix
+    ./dynamodb.nix
+    ./opensearch.nix
+    ./redis.nix
+    ./queues.nix
   ];
 
   ported = monitor: (monitor.status or "ported") == "ported";
+
+  intervalOf = file: monitor: monitor.interval or file.interval;
+
+  # `monitors/rds.ts` → `Datadog rds`, and `Datadog rds every 5m` for its
+  # monitors that set their own interval.
+  groupName =
+    file: interval:
+    "Datadog ${lib.removeSuffix ".ts" (baseNameOf file.source)}${
+      lib.optionalString (interval != file.interval) " every ${interval}"
+    }";
 
   # Datadog's `{{tag.name}}` (the group's tag value) in a monitor name: `f`
   # gets the tag as a Grafana label name.
@@ -237,7 +311,10 @@ let
         inherit (monitor) environment service;
       };
       annotations = {
-        summary = templated (tag: "{{ $labels.${tag} }}") monitor.name + part;
+        # A tag is the label of the same name unless `tagLabels` names the
+        # series label it became (`Series`, `DBInstanceIdentifier`).
+        summary =
+          templated (tag: "{{ $labels.${(monitor.tagLabels or { }).${tag} or tag} }}") monitor.name + part;
         description = "Shadow of Datadog monitor `${monitor.monitor}` (${monitor.route} in Datadog): it notifies, never pages, until it has fired when Datadog did. Value {{ $values.B.Value }}, fires ${threshold monitor severity}. ${monitor.translation}";
         datadog_source = sourceUrl file.source;
         mapping_url = mappingUrl;
@@ -249,10 +326,14 @@ let
         map (input: {
           refId = "${input.id}_query";
           inherit (input.query) datasourceUid;
-          relativeTimeRange = {
-            from = monitor.window + delay;
-            to = delay;
-          };
+          relativeTimeRange =
+            let
+              to = delay + (input.endsBefore or 0);
+            in
+            {
+              from = (input.window or monitor.window) + to;
+              inherit to;
+            };
           model =
             input.query.model
             // {
@@ -289,6 +370,8 @@ in
   inherit
     files
     ported
+    intervalOf
+    groupName
     uid
     severities
     threshold
@@ -296,19 +379,25 @@ in
     sourceUrl
     ;
 
-  # Rule groups, one per Datadog source file, in their own folder.
+  # Rule groups, one per Datadog source file and interval, in their own folder.
   groups = lib.concatMap (
     file:
     let
-      rules = lib.concatMap (rulesOf file) (builtins.filter ported file.monitors);
+      monitors = builtins.filter ported file.monitors;
     in
-    lib.optional (rules != [ ]) {
-      orgId = 1;
-      # `monitors/rds.ts` → `Datadog rds`.
-      name = "Datadog ${lib.removeSuffix ".ts" (baseNameOf file.source)}";
-      folder = "Datadog shadow";
-      inherit (file) interval;
-      inherit rules;
-    }
+    lib.concatMap (
+      interval:
+      let
+        rules = lib.concatMap (rulesOf file) (
+          builtins.filter (monitor: intervalOf file monitor == interval) monitors
+        );
+      in
+      lib.optional (rules != [ ]) {
+        orgId = 1;
+        name = groupName file interval;
+        folder = "Datadog shadow";
+        inherit interval rules;
+      }
+    ) (lib.unique ([ file.interval ] ++ map (intervalOf file) monitors))
   ) files;
 }

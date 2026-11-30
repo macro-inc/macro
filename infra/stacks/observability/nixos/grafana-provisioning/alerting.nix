@@ -249,49 +249,6 @@ let
   invites = [
     (lokiQuery ''sum by (sender_id) (count_over_time({service_name="notification-service",deployment_environment="dev"} | json | notification_event_type="channel_invite" | message="processing message" | sender_id!="" | __error__="" [1h]))'')
   ];
-  lambdaMetric = refId: id: metricName: {
-    inherit refId;
-    datasourceUid = "cloudwatch";
-    relativeTimeRange = {
-      from = 15300;
-      to = 900;
-    };
-    model = {
-      inherit refId id metricName;
-      region = "us-east-1";
-      namespace = "AWS/Lambda";
-      dimensions.FunctionName = [ "document-text-extractor-dev" ];
-      statistic = "Sum";
-      period = "300";
-      matchExact = true;
-      metricQueryType = 0;
-      metricEditorMode = 0;
-      queryMode = "Metrics";
-    };
-  };
-  extractor = [
-    (lambdaMetric "Errors" "errors" "Errors")
-    (lambdaMetric "Invocations" "invocations" "Invocations")
-    {
-      refId = "A";
-      datasourceUid = "cloudwatch";
-      relativeTimeRange = {
-        from = 15300;
-        to = 900;
-      };
-      model = {
-        refId = "A";
-        id = "error_ratio";
-        statistic = "Sum";
-        region = "us-east-1";
-        expression = "IF(TIME_SERIES(SUM(invocations)) > 0, 100 * TIME_SERIES(SUM(errors)) / TIME_SERIES(SUM(invocations)), 0)";
-        period = "300";
-        metricQueryType = 0;
-        metricEditorMode = 1;
-        queryMode = "Metrics";
-      };
-    }
-  ];
 in
 {
   contactPoints = {
@@ -484,12 +441,6 @@ in
         folder = "Macro";
         interval = "1m";
         rules = [
-          (rule "dd-1291772-critical" "[DEV] Document text extractor failing" "1291772" extractor "critical"
-            "$B > 80"
-          )
-          (rule "dd-1291772-warning" "[DEV] Document text extractor warning" "1291772" extractor "warning"
-            "$B > 50 && $B <= 80"
-          )
           (rule "dd-1013923-critical" "[DEV] Increased number of errors for DSS" "1013923" dss "critical"
             "$B > 200"
           )
@@ -507,6 +458,19 @@ in
       }
     ]
     ++ datadog.groups;
+    # Grafana keeps a provisioned rule removed from its file until told to
+    # delete it; deleting a rule that is already gone does nothing.
+    # dd-1291772 is the Datadog shadow `document-text-extractor-dev` now.
+    deleteRules =
+      map
+        (uid: {
+          orgId = 1;
+          inherit uid;
+        })
+        [
+          "dd-1291772-critical"
+          "dd-1291772-warning"
+        ];
   };
   # The SLO rules, as a document of their own: they are nearly half a
   # megabyte, so the cluster keeps them out of the ConfigMap that holds the

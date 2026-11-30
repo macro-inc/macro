@@ -6,6 +6,7 @@
 let
   datadog = import ./. { inherit lib; };
   inherit (datadog) files ported;
+  inGrafana = monitor: (monitor.status or "ported") == "in-grafana";
 
   duration =
     seconds:
@@ -57,18 +58,28 @@ let
     entry: input:
     let
       delay = entry.delay or 0;
+      before = input.endsBefore or 0;
     in
     "- `${input.id}`: ${
       if input.query.datasourceUid == "cloudwatch" then
-        "${input.reducer or "last"} over ${duration entry.window}"
+        "${input.reducer or "last"} over ${duration (input.window or entry.window)}${
+          lib.optionalString (before > 0) ", ending ${duration before} earlier"
+        }"
       else
         "instant query"
     }${lib.optionalString (delay > 0) ", ${duration delay} late"}. ${input.query.text}";
 
   portedEntry =
-    entry:
+    file: entry:
+    let
+      interval = datadog.intervalOf file entry;
+    in
     lib.concatStringsSep "\n" (
-      [ "- Rules: ${rules entry}" ]
+      [
+        "- Rules: ${rules entry}${
+          lib.optionalString (interval != file.interval) ", in `${datadog.groupName file interval}`"
+        }"
+      ]
       ++ map (input entry) entry.inputs
       ++ [
         "- Value: `${entry.value or ("$" + (builtins.head entry.inputs).id)}`${
@@ -79,7 +90,7 @@ let
     );
 
   section =
-    entries:
+    file: entries:
     let
       first = builtins.head entries;
       header = [
@@ -99,13 +110,24 @@ let
           ]
           ++ (
             if first ? part then
-              map (entry: "#### ${entry.part}\n\n${portedEntry entry}\n") entries
+              map (entry: "#### ${entry.part}\n\n${portedEntry file entry}\n") entries
             else
               [
-                (portedEntry first)
+                (portedEntry file first)
                 ""
               ]
           )
+        else if inGrafana first then
+          [
+            "Already a Grafana rule: ${
+              lib.concatMapStringsSep ", " (uid: "`${uid}`") first.grafanaRules
+            }. ${first.reason}"
+            ""
+          ]
+          ++ lib.optionals (first ? comparison) [
+            "Comparison: ${first.comparison}"
+            ""
+          ]
         else
           [
             "Not ported. ${first.reason}"
@@ -126,6 +148,8 @@ let
     "| `${first.monitor}` | ${datadogLink first} | ${first.route} | ${
       if ported first then
         "ported, ${toString ruleCount} rule${lib.optionalString (ruleCount != 1) "s"}"
+      else if inGrafana first then
+        "already a Grafana rule"
       else
         "not ported"
     } |";
@@ -161,7 +185,11 @@ in
 
   Of ${toString (builtins.length allMonitors)} monitors, ${
     count (entries: ported (builtins.head entries))
-  } are ported and ${count (entries: !(ported (builtins.head entries)))} not.
+  } are ported, ${
+    count (entries: inGrafana (builtins.head entries))
+  } were Grafana rules already and ${
+    count (entries: !(ported (builtins.head entries) || inGrafana (builtins.head entries)))
+  } are not ported.
 
   | Monitor | Datadog | Route | Grafana |
   | --- | --- | --- | --- |
@@ -169,11 +197,18 @@ in
 
   ${lib.concatMapStringsSep "\n" (
     file:
+    let
+      intervals = lib.unique (map (datadog.intervalOf file) (builtins.filter ported file.monitors));
+    in
     "## `${file.source}`\n\n${
-      if builtins.any ported file.monitors then
-        "Rule group `Datadog ${lib.removeSuffix ".ts" (baseNameOf file.source)}`, every ${file.interval}."
-      else
+      if intervals == [ ] then
         "No rule group: none of its monitors listed here is ported."
+      else
+        "Rule group${lib.optionalString (builtins.length intervals > 1) "s"} ${
+          lib.concatMapStringsSep ", " (
+            interval: "`${datadog.groupName file interval}` (every ${interval})"
+          ) intervals
+        }."
     }\n\n"
-    + lib.concatMapStringsSep "\n" section (byMonitor file.monitors)
+    + lib.concatMapStringsSep "\n" (section file) (byMonitor file.monitors)
   ) files}''
