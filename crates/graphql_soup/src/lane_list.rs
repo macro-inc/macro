@@ -316,10 +316,13 @@ impl SoupLaneLists {
         Ok(page)
     }
 
-    /// Limits what the next page's statements fetch to what the stream will
-    /// still send of the lane.
-    pub fn limit_next_page(&self, room: LaneRoom) {
+    /// Starts the next page: limits what its statements fetch to what the
+    /// stream will still send of the lane, and forgets whether an earlier
+    /// page was listed. A page that timed out was dropped before its stream
+    /// read that, and it belongs to no later page.
+    pub fn start_page(&self, room: LaneRoom) {
         *lock(&self.room) = room;
+        *lock(&self.listed) = None;
     }
 
     /// Whether the page served since the last call came from what the list

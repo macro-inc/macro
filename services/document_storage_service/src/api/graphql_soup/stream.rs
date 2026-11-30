@@ -248,7 +248,7 @@ impl PageExecutor for SchemaPageExecutor {
         budget: PageBudget,
         room: LaneRoom,
     ) -> Result<serde_json::Value, Self::Error> {
-        self.lane_lists.limit_next_page(graphql_soup::LaneRoom {
+        self.lane_lists.start_page(graphql_soup::LaneRoom {
             items: room.items,
             pages: room.pages,
         });

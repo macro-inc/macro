@@ -484,6 +484,22 @@ async fn a_lane_whose_statements_are_slow_keeps_them_to_a_page() {
 }
 
 #[tokio::test]
+async fn a_page_reads_only_whether_it_was_listed() {
+    let soup = ChunkedSoup::default();
+    soup.script(vec![((1..=4).map(document).collect(), None)]);
+    let lists = SoupLaneLists::default();
+
+    let first = page(&lists, &soup, 2, None).await;
+    assert_eq!(lists.take_listed(), Some(false));
+    // This page is served from the list, and its stream drops it (it timed
+    // out) before reading that.
+    page(&lists, &soup, 2, first.next_cursor.as_deref()).await;
+
+    lists.start_page(LaneRoom::default());
+    assert_eq!(lists.take_listed(), None);
+}
+
+#[tokio::test]
 async fn a_list_fetches_no_more_than_the_stream_will_send() {
     let soup = ChunkedSoup::default();
     soup.script(vec![
@@ -494,7 +510,7 @@ async fn a_list_fetches_no_more_than_the_stream_will_send() {
 
     let first = page(&lists, &soup, 2, None).await;
     // The lane reaches its most items three items on.
-    lists.limit_next_page(LaneRoom {
+    lists.start_page(LaneRoom {
         items: Some(3),
         pages: None,
     });

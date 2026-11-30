@@ -69,7 +69,7 @@ viewer pattern), which apply to every type defined here.
   for pages that select only `__typename id` (Soup still returns them
   expanded, and the list holds them) and 5,000 with projection facts
   for any other, and never more than the stream will still send of the lane
-  (`limit_next_page`, from the lane's `maxItems` and the stream's `maxPages`).
+  (`start_page`, from the lane's `maxItems` and the stream's `maxPages`).
   Each statement stamps its rows; rows with fields are served for at most 30
   seconds (`ITEM_LIST_MAX_AGE`), and the list is read again once its oldest
   row is older. `take_listed` says whether the last page needed no
