@@ -188,7 +188,8 @@ in
   How a rule reads: each input is queried over its window, ending its delay
   before now (Datadog's evaluation delay), and reduced to one value per
   series; the value is computed from them, and the rule fires when it passes
-  the threshold. Warning and critical are exclusive bands. No datapoints
+  the threshold. Warning and critical are exclusive bands, except where a
+  translation says the warning can fire while a critical holds. No datapoints
   never fires and resolves a firing rule, unless noted. Grafana ends a
   CloudWatch query on the next whole minute, so each CloudWatch input starts
   a minute later than its window says, to read exactly that window. Rule state history is in Loki,
