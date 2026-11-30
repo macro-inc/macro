@@ -149,6 +149,23 @@ describe('regionFromDrag', () => {
     ).toEqual({ x: 0.8, y: 0.8, width: 0.2, height: 0.2 });
   });
 
+  it('never rounds a region that reaches the edge past the frame', () => {
+    // 4px into a 640px frame is 0.00625: rounding the edge and the size
+    // separately would give 0.0063 + 0.9938.
+    const region = regionFromDrag(
+      { x: 4, y: 3 },
+      { x: 900, y: 700 },
+      { width: 640, height: 480 }
+    );
+
+    expect(region).toEqual({
+      x: 0.0063,
+      y: 0.0063,
+      width: 0.9937,
+      height: 0.9937,
+    });
+  });
+
   it('treats a click or a sliver as no region', () => {
     expect(regionFromDrag({ x: 100, y: 100 }, { x: 104, y: 300 }, frame)).toBe(
       null

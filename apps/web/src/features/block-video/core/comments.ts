@@ -163,9 +163,12 @@ export function frameRect(stage: Size, video: Size): Rect | undefined {
   };
 }
 
-const clampUnit = (value: number) => Math.max(0, Math.min(1, value));
+/** Regions are stored to this many steps across the frame. */
+const REGION_STEPS = 10_000;
 
-const roundFraction = (value: number) => Math.round(value * 10000) / 10000;
+/** A position along the frame as a whole number of steps, inside the frame. */
+const toSteps = (value: number, extent: number) =>
+  Math.round(Math.max(0, Math.min(1, value / extent)) * REGION_STEPS);
 
 /**
  * The region a drag between two points of the frame covers, in either
@@ -179,19 +182,20 @@ export function regionFromDrag(
 ): VideoRegion | null {
   if (!(frame.width > 0 && frame.height > 0)) return null;
 
-  const left = clampUnit(Math.min(from.x, to.x) / frame.width);
-  const right = clampUnit(Math.max(from.x, to.x) / frame.width);
-  const top = clampUnit(Math.min(from.y, to.y) / frame.height);
-  const bottom = clampUnit(Math.max(from.y, to.y) / frame.height);
+  // Edges are rounded as whole steps and the size taken between them, so a
+  // region that reaches the frame's edge never rounds past it.
+  const left = toSteps(Math.min(from.x, to.x), frame.width);
+  const right = toSteps(Math.max(from.x, to.x), frame.width);
+  const top = toSteps(Math.min(from.y, to.y), frame.height);
+  const bottom = toSteps(Math.max(from.y, to.y), frame.height);
 
-  const width = right - left;
-  const height = bottom - top;
-  if (width < MIN_REGION_FRACTION || height < MIN_REGION_FRACTION) return null;
+  const minimum = MIN_REGION_FRACTION * REGION_STEPS;
+  if (right - left < minimum || bottom - top < minimum) return null;
 
   return {
-    x: roundFraction(left),
-    y: roundFraction(top),
-    width: roundFraction(width),
-    height: roundFraction(height),
+    x: left / REGION_STEPS,
+    y: top / REGION_STEPS,
+    width: (right - left) / REGION_STEPS,
+    height: (bottom - top) / REGION_STEPS,
   };
 }

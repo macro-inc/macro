@@ -2149,9 +2149,9 @@ file. A type the browser cannot play shows "This video format can’t be played
 here" in place of the player; Download stays in the header.
 
 - **Player** (`video-player`): the frame (`video-frame`) plays and pauses on
-  click. With the player focused: Space or `k` plays and pauses, the arrow
-  keys move five seconds, `,` and `.` step one frame back and forward, `m`
-  mutes, `f` goes full screen. The control row (`video-controls`) has the same
+  click. With the player focused: Space plays and pauses, the left and right
+  arrow keys move five seconds, `,` and `.` step one frame back and forward,
+  and `f` goes full screen. The control row (`video-controls`) has the same
   actions, the clock, and playback speed.
 - **Timeline** (`video-timeline`): the scrubber, with a mark
   (`video-timeline-marker`) at every moment that has open comments. Comments

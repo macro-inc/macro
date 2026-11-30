@@ -58,6 +58,12 @@ shows them with `MessageThread`, and posts through
   the comment is posted there even if playback has moved.
 - Playback state is `block-call`'s `createRecordingPlayback`; it accepts only
   `RECORDING_PLAYBACK_RATES`.
+- Lists render by thread id (`listedIds`), never by thread object: the store
+  rebuilds every thread when any comment changes, and a card rendered by
+  object would drop the reply being written in it.
+- The player's keys are registered with the app's hotkey engine on the
+  player's own scope (`video-stage.tsx`); a raw `keydown` handler never sees
+  a key another scope has registered.
 - The timeline's marks and the slider thumb share one track width; keep the
   marks' container unpadded or they drift from the thumb.
 

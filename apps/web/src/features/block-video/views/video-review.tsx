@@ -7,7 +7,7 @@
 import { t } from '@app/lib/i18n';
 import CommentsIcon from '@icon/system/regular/chat-circle.svg';
 import { Button, Layer } from '@ui';
-import { createSignal, Show } from 'solid-js';
+import { createSignal } from 'solid-js';
 import type { VideoCommentStore } from '../context/video-comments';
 import { createVideoSession } from '../primitives/create-video-session';
 import { CommentsPanel } from './shared/comments-panel';
@@ -45,16 +45,16 @@ export function DesktopVideoReview(props: {
             </Button>
           </VideoStage>
         </div>
-        <Show when={commentsShown()}>
-          <Layer offset={1}>
-            <aside
-              class="@[1108px]/video:h-auto h-[45%] @[1108px]/video:w-[480px] min-w-0 shrink-0 overflow-hidden rounded-2xl bg-surface light-mode:shadow-md light-mode:ring-1 light-mode:ring-edge-frame light-mode:ring-inset"
-              aria-label={t('video.comments')}
-            >
-              <CommentsPanel review={session.review} />
-            </aside>
-          </Layer>
-        </Show>
+        {/* Hidden, not unmounted: a comment being written stays written. */}
+        <Layer offset={1}>
+          <aside
+            class="@[1108px]/video:h-auto h-[45%] @[1108px]/video:w-[480px] min-w-0 shrink-0 overflow-hidden rounded-2xl bg-surface light-mode:shadow-md light-mode:ring-1 light-mode:ring-edge-frame light-mode:ring-inset"
+            classList={{ hidden: !commentsShown() }}
+            aria-label={t('video.comments')}
+          >
+            <CommentsPanel review={session.review} />
+          </aside>
+        </Layer>
       </div>
     </div>
   );

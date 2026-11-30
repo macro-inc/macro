@@ -6,6 +6,7 @@
  * video); a root with no anchor is a comment on the video as a whole.
  */
 
+import { fireAndForget } from '@core/util/fireAndForget';
 import { markdownToPlainText } from '@macro-inc/lexical-core';
 import { useMessageRootsQuery } from '@queries/messages/document-messages';
 import { usePatchThreadMutation } from '@queries/messages/mutations';
@@ -77,6 +78,9 @@ export function useVideoCommentSource(options: {
     parent,
     /** Whether the roots have loaded (a link resolves against them). */
     loaded: () => query.isSuccess,
+    loading: () => query.isPending,
+    failed: () => query.isError,
+    retry: () => fireAndForget(query.refetch(), 'video-comments'),
     root: (id: string) => roots().find((item) => item.id === id),
     threads,
     setResolved: async (rootId: string, resolved: boolean) => {

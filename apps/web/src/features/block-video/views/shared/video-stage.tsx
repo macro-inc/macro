@@ -1,12 +1,14 @@
 /**
  * The player: the frame with its regions, the timeline with its comment
- * marks, and the controls. The frame takes clicks (play and pause), drags
- * that draw a region, and the keyboard once it has focus.
+ * marks, and the controls. The frame takes clicks (play and pause) and drags
+ * that draw a region; the player takes the keyboard once it has focus.
  */
 
 import { t } from '@app/lib/i18n';
 import { RECORDING_PLAYBACK_RATES } from '@block-call/primitives/recording-playback';
 import { toast } from '@core/component/Toast/Toast';
+import { registerHotkey, useHotkeyDOMScope } from '@core/hotkey/hotkeys';
+import type { ValidHotkey } from '@core/hotkey/types';
 import { createElementSize } from '@solid-primitives/resize-observer';
 import { Button } from '@ui';
 import { createSignal, type JSX, Show } from 'solid-js';
@@ -51,54 +53,75 @@ export function VideoStage(props: {
     return props.drawOnPausedFrame && paused && review().store.canComment();
   };
 
-  const onKeyDown = (event: KeyboardEvent) => {
-    // Controls inside the player keep their own keys.
-    if (event.target !== event.currentTarget) return;
-    if (event.metaKey || event.ctrlKey || event.altKey) return;
+  // The player's keys go through the app's hotkey engine, which sees every
+  // key first. They apply while the player itself has focus; a button or the
+  // scrubber inside it keeps its own keys.
+  const [attachHotkeys, hotkeyScope] = useHotkeyDOMScope('video-player');
+  const playerFocused = () => document.activeElement === session().player();
+  const playerHotkey = (
+    hotkey: ValidHotkey,
+    description: () => string,
+    run: () => void,
+    condition: () => boolean = playerFocused
+  ) =>
+    registerHotkey({
+      scopeId: hotkeyScope,
+      hotkey,
+      description,
+      condition,
+      keyDownHandler: () => {
+        run();
+        return true;
+      },
+    });
 
-    switch (event.key) {
-      case ' ':
-      case 'k':
-        playback().toggle();
-        break;
-      case 'ArrowLeft':
-        playback().skip(-SKIP_SECONDS);
-        break;
-      case 'ArrowRight':
-        playback().skip(SKIP_SECONDS);
-        break;
-      case ',':
-        session().stepFrame(-1);
-        break;
-      case '.':
-        session().stepFrame(1);
-        break;
-      case 'm':
-        playback().toggleMute();
-        break;
-      case 'f':
-        playback().fullscreen();
-        break;
-      case 'Escape':
-        if (!review().drawing()) return;
-        review().cancelRegion();
-        break;
-      default:
-        return;
-    }
-
-    event.preventDefault();
-    event.stopPropagation();
-  };
+  playerHotkey(
+    'space',
+    () => (playback().paused() ? t('video.play') : t('video.pause')),
+    () => playback().toggle()
+  );
+  playerHotkey(
+    'arrowleft',
+    () => t('video.skipBack'),
+    () => playback().skip(-SKIP_SECONDS)
+  );
+  playerHotkey(
+    'arrowright',
+    () => t('video.skipForward'),
+    () => playback().skip(SKIP_SECONDS)
+  );
+  playerHotkey(
+    ',',
+    () => t('video.previousFrame'),
+    () => session().stepFrame(-1)
+  );
+  playerHotkey(
+    '.',
+    () => t('video.nextFrame'),
+    () => session().stepFrame(1)
+  );
+  playerHotkey(
+    'f',
+    () => t('video.fullscreen'),
+    () => playback().fullscreen()
+  );
+  playerHotkey(
+    'escape',
+    () => t('video.cancelRegion'),
+    () => review().cancelRegion(),
+    () => review().drawing()
+  );
 
   return (
     <section
-      ref={session().setPlayer}
+      ref={(element) => {
+        session().setPlayer(element);
+        attachHotkeys(element);
+      }}
       class="portal-scope flex size-full min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl bg-panel outline-none fullscreen:rounded-none"
       aria-label={t('video.player')}
       tabIndex={0}
       data-testid="video-player"
-      onKeyDown={onKeyDown}
     >
       <div
         ref={setStage}

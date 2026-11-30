@@ -6,6 +6,7 @@
  */
 
 import { t } from '@app/lib/i18n';
+import { MessageLoadError } from '@core/messages/MessageLoadError';
 import { formatVideoTimestamp } from '@core/util/duration';
 import { fireAndForget } from '@core/util/fireAndForget';
 import CheckCircleIcon from '@icon/system/regular/check-circle.svg';
@@ -185,8 +186,7 @@ export function CommentsPanel(props: { review: VideoReview }) {
         list
           ?.querySelector(`[data-thread="${CSS.escape(threadId)}"]`)
           ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-      },
-      { defer: true }
+      }
     )
   );
 
@@ -217,7 +217,14 @@ export function CommentsPanel(props: { review: VideoReview }) {
       </div>
       <div class="scrollbar-hidden min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <Switch>
-          <Match when={!store().loaded()}>
+          <Match when={store().failed()}>
+            <div class="px-3 py-3">
+              <MessageLoadError onRetry={store().retry}>
+                {t('video.commentsFailed')}
+              </MessageLoadError>
+            </div>
+          </Match>
+          <Match when={store().loading()}>
             <div class="flex flex-col gap-3 px-6 py-3" aria-busy="true">
               <div class="skeleton-shimmer h-4 w-2/3 rounded bg-skeleton" />
               <div class="skeleton-shimmer h-4 w-1/2 rounded bg-skeleton" />
@@ -247,8 +254,16 @@ export function CommentsPanel(props: { review: VideoReview }) {
           </Match>
           <Match when={review().listed().length > 0}>
             <ul ref={list} class="flex flex-col gap-1 px-3 pb-6">
-              <For each={review().listed()}>
-                {(thread) => <ThreadCard review={review()} thread={thread} />}
+              {/* By id: a card keeps its thread's reply box and draft while
+                  the comments around it change. */}
+              <For each={review().listedIds()}>
+                {(threadId) => (
+                  <Show when={review().thread(threadId)}>
+                    {(thread) => (
+                      <ThreadCard review={review()} thread={thread()} />
+                    )}
+                  </Show>
+                )}
               </For>
             </ul>
           </Match>

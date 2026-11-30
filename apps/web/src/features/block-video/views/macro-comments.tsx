@@ -99,7 +99,9 @@ export function useMacroComments(options: {
 
   return {
     threads: source.threads,
-    loaded: source.loaded,
+    loading: source.loading,
+    failed: source.failed,
+    retry: source.retry,
     canComment: options.canComment,
     setResolved: source.setResolved,
     Thread,

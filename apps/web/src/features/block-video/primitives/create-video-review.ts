@@ -53,6 +53,9 @@ export interface ShownRegion {
   open: boolean;
 }
 
+const sameIds = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((id, index) => id === b[index]);
+
 /** Marks closer than this fraction of the timeline share one mark. */
 const MARKER_MIN_GAP = 0.012;
 
@@ -79,25 +82,55 @@ export function createVideoReview(options: {
     inPlaybackOrder(filterThreads(store.threads(), state.filter))
   );
 
+  // The store hands out new thread objects whenever any comment changes.
+  // Lists render by id, which stays the same, so a card with a reply being
+  // written is never rebuilt under its writer.
+  const listedIds = createMemo(() => listed().map((thread) => thread.id), [], {
+    equals: sameIds,
+  });
+
+  const byId = createMemo(
+    () => new Map(store.threads().map((thread) => [thread.id, thread]))
+  );
+
   const markers = createMemo(() =>
     timelineMarkers(listed(), playback.duration() * 1000, MARKER_MIN_GAP)
   );
 
+  // Which threads show their region changes only as playback crosses a
+  // comment, not on every tick, so the boxes on the frame keep their
+  // elements (and a press on one lasts until it is released).
+  const regionThreadIds = createMemo(
+    () => {
+      const now = timeMs();
+      return listed()
+        .filter((thread) => {
+          if (!thread.anchor?.region) return false;
+          return thread.id === state.openThread || isAtPlayhead(thread, now);
+        })
+        .map((thread) => thread.id);
+    },
+    [],
+    { equals: sameIds }
+  );
+
+  const draftRegionShown = createMemo(() => {
+    const draft = state.region;
+    return !!draft && Math.abs(timeMs() - draft.timeMs) <= SAME_FRAME_MS;
+  });
+
   const regions = createMemo((): ShownRegion[] => {
-    const now = timeMs();
     const shown: ShownRegion[] = [];
 
-    for (const thread of listed()) {
-      const region = thread.anchor?.region;
-      const open = thread.id === state.openThread;
+    for (const threadId of regionThreadIds()) {
+      const region = byId().get(threadId)?.anchor?.region;
       if (!region) continue;
-      if (!open && !isAtPlayhead(thread, now)) continue;
 
-      shown.push({ threadId: thread.id, region, open });
+      shown.push({ threadId, region, open: threadId === state.openThread });
     }
 
     const draft = state.region;
-    if (draft && Math.abs(now - draft.timeMs) <= SAME_FRAME_MS) {
+    if (draft && draftRegionShown()) {
       shown.push({ threadId: undefined, region: draft.region, open: true });
     }
 
@@ -116,16 +149,20 @@ export function createVideoReview(options: {
     playback.seek(thread.anchor.timeMs / 1000);
   };
 
+  // A followed link waits for its thread: a long discussion loads in pages,
+  // and a comment that has just arrived is not in a cached list yet.
+  const followed = createMemo(() => {
+    const link = store.linked?.();
+    return link && byId().has(link.threadId) ? link : undefined;
+  });
+
   // Following a comment link (navigation, an external event) shows its
   // thread at its moment.
   createEffect(
-    on(
-      () => store.linked?.(),
-      (link) => {
-        const thread = store.threads().find((t) => t.id === link?.threadId);
-        if (thread) reveal(thread);
-      }
-    )
+    on(followed, (link) => {
+      const thread = link && byId().get(link.threadId);
+      if (thread) reveal(thread);
+    })
   );
 
   return {
@@ -136,6 +173,9 @@ export function createVideoReview(options: {
     countOf: (filter: CommentFilter) =>
       filterThreads(store.threads(), filter).length,
     listed,
+    listedIds,
+    /** The thread with this id, as it is now. */
+    thread: (threadId: string) => byId().get(threadId),
     markers,
     regions,
     openThread: () => state.openThread,

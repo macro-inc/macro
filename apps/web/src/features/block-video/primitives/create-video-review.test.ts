@@ -23,14 +23,16 @@ const REGION = { x: 0.1, y: 0.2, width: 0.3, height: 0.4 };
 
 /** A review over threads and a playhead the test moves by hand. */
 function setup(initial: VideoCommentThread[], canComment = true) {
-  const [threads] = createSignal(initial);
+  const [threads, setThreads] = createSignal(initial);
   const [linked, setLinked] = createSignal<{ threadId: string }>();
   const [time, setTime] = createSignal(0);
   const [paused, setPaused] = createSignal(false);
 
   const store: VideoCommentStore = {
     threads,
-    loaded: () => true,
+    loading: () => false,
+    failed: () => false,
+    retry: () => {},
     canComment: () => canComment,
     setResolved: async () => {},
     Thread: () => null,
@@ -47,7 +49,7 @@ function setup(initial: VideoCommentThread[], canComment = true) {
     },
   });
 
-  return { review, time, setTime, paused, setPaused, setLinked };
+  return { review, time, setTime, paused, setPaused, setLinked, setThreads };
 }
 
 /** Runs a test body under an owner, as a mounted view would. */
@@ -199,6 +201,34 @@ describe('createVideoReview', () => {
       expect(review.filter()).toBe('open');
       expect(review.openThread()).toBe('new');
       expect(review.draftRegion()).toBeNull();
+    }));
+
+  it('follows a comment link once its thread has loaded', () =>
+    inRoot(async () => {
+      const { review, time, setLinked, setThreads } = setup([]);
+
+      setLinked({ threadId: 'late' });
+      await Promise.resolve();
+      expect(review.openThread()).toBeUndefined();
+
+      setThreads([thread('late', 15_000)]);
+      await Promise.resolve();
+      expect(review.openThread()).toBe('late');
+      expect(time()).toBe(15);
+    }));
+
+  it('keeps listing the same ids while the threads themselves are rebuilt', () =>
+    inRoot(() => {
+      const { review, setThreads } = setup([thread('a', 1000)]);
+      const ids = review.listedIds();
+      const regions = review.regions();
+
+      // A reply arrived: every thread is a new object with the same id.
+      setThreads([thread('a', 1000, { replyCount: 1 })]);
+
+      expect(review.listedIds()).toBe(ids);
+      expect(review.regions()).toBe(regions);
+      expect(review.thread('a')?.replyCount).toBe(1);
     }));
 
   it('follows a comment link to its thread', () =>

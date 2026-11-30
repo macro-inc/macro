@@ -24,8 +24,11 @@ export interface VideoCommentComposerProps {
 export interface VideoCommentStore {
   /** Every thread on the video, as it is now. */
   threads: Accessor<VideoCommentThread[]>;
-  /** Whether the threads have loaded at least once. */
-  loaded: Accessor<boolean>;
+  /** The threads are being read for the first time. */
+  loading: Accessor<boolean>;
+  /** The threads could not be read; `retry` reads them again. */
+  failed: Accessor<boolean>;
+  retry: () => void;
   /** Whether this person may post, reply, and resolve. */
   canComment: Accessor<boolean>;
   setResolved: (threadId: string, resolved: boolean) => Promise<void>;

@@ -85,7 +85,9 @@ export function createMemoryComments(options: { canComment: boolean }) {
 
   const store: VideoCommentStore = {
     threads,
-    loaded: () => true,
+    loading: () => false,
+    failed: () => false,
+    retry: () => {},
     canComment: () => options.canComment,
     async setResolved(threadId, resolved) {
       change(threadId, (item) => ({
