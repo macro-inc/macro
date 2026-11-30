@@ -271,11 +271,12 @@ pub struct PipelineRecordPreviews {
     pub records: Vec<PipelineRecord>,
 }
 
-/// Name the companies or contacts a pipeline's rows reference, for anyone who
-/// can view the pipeline: a team member without CRM access sees which record
-/// each row is, though the records still don't open for them. A record the
-/// pipeline doesn't reference, or that the viewer's team membership wouldn't
-/// show, is left out.
+/// Name the companies or contacts a pipeline's rows reference.
+///
+/// For anyone who can view the pipeline: a team member without CRM access
+/// sees which record each row is, though the records still don't open for
+/// them. A record the pipeline doesn't reference, or that the viewer's team
+/// membership wouldn't show, is left out.
 #[utoipa::path(post, path = "/crm/pipelines/{id}/previews", operation_id = "preview_crm_pipeline_records",
     request_body = PipelineRecordPreviewsRequest, params(("id" = Uuid, Path)),
     responses((status = 200, body = PipelineRecordPreviews), (status = 400, description = "More than 100 ids")))]

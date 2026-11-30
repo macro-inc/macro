@@ -388,6 +388,17 @@ tools/HTTP/GraphQL surfaces over them.
   `companies_repo/test/previews.rs` compares them for every role and caller,
   including revocation and regrant on the same session and contact-page route.
 
+- `POST /crm/pipelines/{id}/previews` (`PipelineService::record_previews`)
+  and the workflows' `row_records` name the records a pipeline's rows
+  reference for anyone with View on it, a member denied CRM access included:
+  `PipelineRepo::record_names` applies the `/crm/previews` visibility without
+  the CRM access flag (current membership of the record's team, no hidden
+  record for a member), so change it with `companies_repo/previews.rs`. The
+  route checks each id against the pipeline's primary cells
+  (`referencing_rows`, at most 100 ids); `row_records` takes rows already read
+  through the receipt and skips that probe, which reads about 60 buffers per
+  id. The grant never opens a record.
+
 - Keep team/visibility filters outside the per-history-ID `LIMIT` in
   `list_companies_for_soup.sql`, so stale team estimates cannot replace the
   `crm_companies_id_text_idx` lookup with a team scan for every viewed record.

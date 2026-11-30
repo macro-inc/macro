@@ -476,6 +476,9 @@ export const storageExcluded = [
   'patchViewHandler',
   'postItemsSoup',
   'postItemsSoupAstGrouped',
+  // Names for a pipeline board's chips, a web-app batch preview; SDK pipeline
+  // entries already carry each record's name and detail.
+  'previewCrmPipelineRecords',
   // Chip titles for a page of CRM records, a web-app batch preview; the SDK
   // reads companies and contacts by handle.
   'previewCrmRecords',
