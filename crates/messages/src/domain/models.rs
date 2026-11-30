@@ -136,6 +136,10 @@ pub struct VideoRegion {
 }
 
 impl VideoRegion {
+    /// How far past the frame's far edge a rectangle may reach: two decimal
+    /// fractions that add up to the whole frame can sum a rounding error over.
+    const EDGE_TOLERANCE: f64 = 1e-9;
+
     /// Whether the rectangle has an area and lies inside the frame.
     pub fn is_valid(&self) -> bool {
         [self.x, self.y, self.width, self.height]
@@ -145,8 +149,8 @@ impl VideoRegion {
             && self.y >= 0.0
             && self.width > 0.0
             && self.height > 0.0
-            && self.x + self.width <= 1.0
-            && self.y + self.height <= 1.0
+            && self.x + self.width <= 1.0 + Self::EDGE_TOLERANCE
+            && self.y + self.height <= 1.0 + Self::EDGE_TOLERANCE
     }
 }
 

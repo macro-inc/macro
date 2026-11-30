@@ -2301,6 +2301,10 @@ fn video_anchor_regions_stay_inside_the_frame() {
     };
     assert!(with(0.0, 0.0, 1.0, 1.0).is_ok());
     assert!(with(0.25, 0.5, 0.5, 0.25).is_ok());
+    // Reaches the far edge: 0.1 + 0.9 and its like must not fail on a
+    // floating-point sum just over one.
+    assert!(with(0.1, 0.7, 0.9, 0.3).is_ok());
+    assert!(with(0.0063, 0.0063, 0.9937, 0.9937).is_ok());
     let invalid = [
         (-0.1, 0.0, 0.5, 0.5),
         (0.0, -0.1, 0.5, 0.5),
