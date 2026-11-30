@@ -36,8 +36,12 @@ export type SuggestionRowProps = {
   parts: SuggestionItemParts;
   /** Whether a turned-on row's saved routine is on; undefined while unknown. */
   routineEnabled?: boolean;
-  /** Take it up: run it, open its chat or item, or turn its routine on. */
-  onAccept(): void;
+  /**
+   * Take it up: run it, open its chat or item, or turn its routine on.
+   * `suggestion` is the one the person pressed it on, whose version is what
+   * they approved, even if the feed changed while the dialog closed.
+   */
+  onAccept(suggestion: Suggestion): void;
   /** Look at what Macro would do, or is doing, without taking it up. */
   onLook(): void;
   /** Open what a settled one left. */
@@ -60,7 +64,7 @@ function RowLine(props: { class?: string; children: JSX.Element }) {
     <Cut>
       <Item.Description
         class={cn(
-          'flex min-w-0 items-center gap-1.5 truncate text-[13px] leading-[18px] text-ink-placeholder',
+          'flex min-w-0 items-center gap-1.5 truncate text-[13px] leading-[18px] text-ink-disabled',
           props.class
         )}
       >
@@ -248,7 +252,7 @@ function StateLine(props: SuggestionRowProps) {
         </RowLine>
       </Match>
       <Match when={props.entry.state === 'dismissed'}>
-        <RowLine class="text-ink-placeholder">
+        <RowLine class="text-ink-disabled">
           <span class="truncate">
             {t(
               suggestion().status === 'running'
@@ -294,7 +298,7 @@ function StateLine(props: SuggestionRowProps) {
         </RowLine>
       </Match>
       <Match when={props.entry.state === 'done'}>
-        <RowLine class="text-ink-placeholder">
+        <RowLine class="text-ink-disabled">
           <span class="truncate">
             {runReport(suggestion()) ??
               routineSentence(suggestion()) ??
@@ -437,7 +441,11 @@ function rowActions(
         disabled: stopping(suggestion),
         run: props.onStop,
       }
-    : { label: acceptLabel(entry), busy: entry.busy, run: props.onAccept };
+    : {
+        label: acceptLabel(entry),
+        busy: entry.busy,
+        run: () => props.onAccept(suggestion),
+      };
 
   return {
     primary,
@@ -498,7 +506,7 @@ function RowEnd(props: {
               {props.children}
             </span>
             <span
-              class="pointer-events-none col-start-1 row-start-1 text-xs leading-4 font-medium whitespace-nowrap text-ink-placeholder transition-opacity group-focus-within/suggestion:opacity-0 group-has-[[data-expanded]]/suggestion:opacity-0 not-touch:group-hover/suggestion:opacity-0"
+              class="pointer-events-none col-start-1 row-start-1 text-xs leading-4 font-medium whitespace-nowrap text-ink-disabled transition-opacity group-focus-within/suggestion:opacity-0 group-has-[[data-expanded]]/suggestion:opacity-0 not-touch:group-hover/suggestion:opacity-0"
               data-suggestion-time
             >
               {time()}
@@ -574,7 +582,7 @@ function StateEnd(props: SuggestionRowProps & { actions(): RowActions }) {
       <Match when={props.entry.state === 'done'}>
         <RowEnd>
           <span
-            class="text-xs leading-4 font-medium whitespace-nowrap text-ink-placeholder"
+            class="text-xs leading-4 font-medium whitespace-nowrap text-ink-disabled"
             data-suggestion-time
           >
             {doneTime(suggestion().stateChangedAt)}
@@ -660,7 +668,7 @@ function StateEnd(props: SuggestionRowProps & { actions(): RowActions }) {
           hover={
             <SuggestionMenu
               title={suggestion().title}
-              groups={[[props.actions().primary], ...props.actions().more]}
+              groups={props.actions().more}
               size="icon-sm"
             />
           }
@@ -674,8 +682,9 @@ function StateEnd(props: SuggestionRowProps & { actions(): RowActions }) {
  * One suggestion as a row, the same height in every state: a tile in the
  * colour its generation picked (or how it stands), its title over one light
  * line, and its controls. Pressing a row that waits or runs opens its dialog,
- * which holds its actions; its "…" menu holds them too. Pressing a settled
- * row opens what it left.
+ * which holds its actions; its "…" menu holds all but the main one, which
+ * only the dialog offers, beside what the run sends. Pressing a settled row
+ * opens what it left.
  */
 export function SuggestionRow(props: SuggestionRowProps) {
   let row: HTMLDivElement | undefined;
@@ -687,9 +696,14 @@ export function SuggestionRow(props: SuggestionRowProps) {
     afterClose = run;
     setDialogOpen(false);
   };
+  // The dialog has no trigger for Kobalte to hand focus back to, so the row's
+  // title takes it, before the action runs and moves it on.
   const runAfterClose = () => {
     const run = afterClose;
     afterClose = undefined;
+    row
+      ?.querySelector<HTMLElement>('[data-suggestion-press]')
+      ?.focus({ preventScroll: true });
     run?.();
   };
   const actions = () => rowActions(props, () => handoff.pressed());
@@ -718,7 +732,7 @@ export function SuggestionRow(props: SuggestionRowProps) {
           'truncate text-ink',
           props.entry.state === 'markedDone' && 'text-ink-muted line-through',
           props.entry.state === 'done' && 'text-ink-muted',
-          props.entry.state === 'dismissed' && 'text-ink-placeholder'
+          props.entry.state === 'dismissed' && 'text-ink-disabled'
         )}
       >
         {props.entry.state === 'routineOn'

@@ -127,28 +127,29 @@ for (const theme of ['dark', 'light']) {
     await page.goto(`/?scenario=topics&theme=${theme}`);
 
     const groups = page.locator('[data-suggestion-group]');
-    // In the order of their first rows; a topic with a single row has no group.
+    // In the order of their first rows, a section of one row too.
     await expect(groups.locator('h2')).toHaveText([
-      'Acme renewal',
-      'Spring offsite',
+      'Customers',
+      'Events',
+      'Marketing',
     ]);
     await expect(
       page
-        .getByRole('group', { name: 'Acme renewal' })
+        .getByRole('group', { name: 'Customers' })
         .locator('[data-suggestion]')
     ).toHaveCount(3);
     await expect(
-      page
-        .getByRole('group', { name: 'Spring offsite' })
-        .locator('[data-suggestion]')
+      page.getByRole('group', { name: 'Events' }).locator('[data-suggestion]')
     ).toHaveCount(2);
+    await expect(
+      page
+        .getByRole('group', { name: 'Marketing' })
+        .locator('[data-suggestion="suggestion-review"]')
+    ).toBeVisible();
     // The rows in no section come first, under no heading.
     const rest = page.locator('[data-suggestion-group=""]');
-    await expect(rest.locator('[data-suggestion]')).toHaveCount(4);
+    await expect(rest.locator('[data-suggestion]')).toHaveCount(3);
     await expect(rest.locator('h2')).toHaveCount(0);
-    await expect(
-      rest.locator('[data-suggestion="suggestion-review"]')
-    ).toBeVisible();
     await expect(
       page.locator('[data-suggestion-group]').first()
     ).toHaveAttribute('data-suggestion-group', '');
@@ -164,10 +165,10 @@ test('the sidebar lists topics with their counts, and choosing one shows its row
 }) => {
   await page.goto('/?scenario=topics');
   const topics = page.locator('[data-for-you-topic]');
-  await expect(topics).toHaveText(['Acme renewal3', 'Spring offsite2']);
+  await expect(topics).toHaveText(['Customers3', 'Events2', 'Marketing1']);
 
   await topics.first().click();
-  await expect(title(page)).toHaveText('Acme renewal');
+  await expect(title(page)).toHaveText('Customers');
   await expect(rows(page)).toHaveCount(3);
   await expect(page.locator('[data-suggestion-group] h2')).toHaveCount(0);
   await expect(topics.first()).toHaveAttribute('aria-current', 'page');
@@ -176,13 +177,13 @@ test('the sidebar lists topics with their counts, and choosing one shows its row
     'page'
   );
 
-  await topics.last().click();
-  await expect(title(page)).toHaveText('Spring offsite');
+  await topics.nth(1).click();
+  await expect(title(page)).toHaveText('Events');
 
   await topics.first().click();
-  await expect(title(page)).toHaveText('Acme renewal');
+  await expect(title(page)).toHaveText('Customers');
   await page.reload();
-  await expect(title(page)).toHaveText('Acme renewal');
+  await expect(title(page)).toHaveText('Customers');
   await expect(rows(page)).toHaveCount(3);
 
   await sidebarList(page, 'toDo').click();
@@ -193,50 +194,48 @@ test('the sidebar lists topics with their counts, and choosing one shows its row
 test('a topic stays together while its rows settle, and its count follows', async ({
   page,
 }) => {
-  await page.goto('/?scenario=topics&topic=event:offsite');
+  await page.goto('/?scenario=topics&topic=area:events');
   await expect(rows(page)).toHaveCount(2);
   const composer = row(page, 'suggestion-composer');
   await fromMenu(page, composer, 'Dismiss');
   await expect(composer).toHaveAttribute('data-suggestion-state', 'dismissed');
-  await expect(page.locator('[data-for-you-topic="event:offsite"]')).toHaveText(
-    'Spring offsite1'
+  await expect(page.locator('[data-for-you-topic="area:events"]')).toHaveText(
+    'Events1'
   );
   await expect(rows(page)).toHaveCount(2);
 
   await sidebarList(page, 'today').click();
   await expect(
-    page
-      .getByRole('group', { name: 'Spring offsite' })
-      .locator('[data-suggestion]')
+    page.getByRole('group', { name: 'Events' }).locator('[data-suggestion]')
   ).toHaveCount(2);
 });
 
 test('a link to a topic that groups nothing shows Today', async ({ page }) => {
-  await page.goto('/?scenario=topics&topic=project:launch');
+  await page.goto('/?scenario=topics&topic=area:legal');
   await expect(title(page)).toHaveText('Today');
   await expect(rows(page)).toHaveCount(9);
 });
 
 test('a topic asked for is shown while it groups rows', async ({ page }) => {
-  await page.goto('/?scenario=topics&list=done&topic=event:offsite');
-  await expect(title(page)).toHaveText('Spring offsite');
+  await page.goto('/?scenario=topics&list=done&topic=area:events');
+  await expect(title(page)).toHaveText('Events');
   await page.getByRole('button', { name: 'Lose topic' }).click();
   await expect(title(page)).toHaveText('Today');
   await page.getByRole('button', { name: 'Read feed' }).click();
-  await expect(title(page)).toHaveText('Spring offsite');
+  await expect(title(page)).toHaveText('Events');
 });
 
 test('a topic missing from a cached feed is still asked for once it is read again', async ({
   page,
 }) => {
-  await page.goto('/?scenario=cached&topic=customer:acme');
+  await page.goto('/?scenario=cached&topic=area:customers');
   await expect(title(page)).toHaveText('Today');
-  await expect(page).toHaveURL(/topic=customer/);
+  await expect(page).toHaveURL(/topic=area(:|%3A)customers/);
 
   await page.getByRole('button', { name: 'Read feed' }).click();
-  await expect(title(page)).toHaveText('Acme renewal');
+  await expect(title(page)).toHaveText('Customers');
   await expect(rows(page)).toHaveCount(3);
-  await expect(page).toHaveURL(/topic=customer/);
+  await expect(page).toHaveURL(/topic=area(:|%3A)customers/);
 });
 
 test('a linked row that a feed read moves under a topic is not scrolled to again', async ({
@@ -262,20 +261,20 @@ test('reading the feed again leaves a topic where it was scrolled to', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 260 });
-  await page.goto('/?scenario=topics&topic=customer:acme');
+  await page.goto('/?scenario=topics&topic=area:customers');
   await expect(rows(page)).toHaveCount(3);
-  const scroller = page.locator('section[aria-label="Acme renewal"]');
+  const scroller = page.locator('section[aria-label="Customers"]');
   await scroller.evaluate((element) => element.scrollTo({ top: 60 }));
   await page.getByRole('button', { name: 'Read feed' }).click();
   await expect(rows(page)).toHaveCount(3);
   expect(await scroller.evaluate((element) => element.scrollTop)).toBe(60);
 
   // Choosing another topic still starts it at its top.
-  await page.locator('[data-for-you-topic="event:offsite"]').click();
-  await expect(title(page)).toHaveText('Spring offsite');
+  await page.locator('[data-for-you-topic="area:events"]').click();
+  await expect(title(page)).toHaveText('Events');
   expect(
     await page
-      .locator('section[aria-label="Spring offsite"]')
+      .locator('section[aria-label="Events"]')
       .evaluate((element) => element.scrollTop)
   ).toBe(0);
 });
@@ -317,11 +316,8 @@ test('pointing at a to-do swaps its age for its menu, without moving anything, a
   );
   expect(await review.boundingBox()).toEqual(before);
   await review.locator('[data-suggestion-menu]').click();
-  await expect(page.getByRole('menuitem')).toHaveText([
-    'Open',
-    'Mark done',
-    'Dismiss',
-  ]);
+  // Not its main action: that is in its dialog, beside what it sends.
+  await expect(page.getByRole('menuitem')).toHaveText(['Mark done', 'Dismiss']);
   await page.screenshot({ path: testInfo.outputPath('menu.png') });
   // The menu holds the row open while the pointer leaves it.
   await page.mouse.move(0, 0);
@@ -332,7 +328,29 @@ test('pointing at a to-do swaps its age for its menu, without moving anything, a
   const reply = row(page, 'suggestion-reply');
   await reply.hover();
   await reply.locator('[data-suggestion-menu]').click();
-  await expect(page.getByRole('menuitem')).toHaveText(['Open', 'Dismiss']);
+  await expect(page.getByRole('menuitem')).toHaveText(['Dismiss']);
+});
+
+test("a row's menu keeps its focused item through a feed read", async ({
+  page,
+}) => {
+  await page.goto('/?scenario=topics');
+  const review = row(page, 'suggestion-review');
+  await review.locator('[data-suggestion-menu]').press('Enter');
+  await page.keyboard.press('End');
+  const dismiss = page.getByRole('menuitem', { name: 'Dismiss', exact: true });
+  await expect(dismiss).toBeFocused();
+  // Read the feed without moving focus out of the menu.
+  await page.evaluate(() => {
+    for (const element of document.querySelectorAll('footer button')) {
+      if (element.textContent?.trim() === 'Read feed') {
+        element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      }
+    }
+  });
+  await expect(dismiss).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(review).toHaveAttribute('data-suggestion-state', 'dismissed');
 });
 
 test('a row keeps room for its age, so a cut title never runs into it', async ({
@@ -680,6 +698,55 @@ test('Run on a suggestion that changed shows the new text and starts nothing unt
   await inDialog(page, suggestion, 'Run');
   await expect(suggestion).toHaveAttribute('data-suggestion-state', 'running');
   await expect(suggestion.locator('[data-suggestion-changed]')).toHaveCount(0);
+});
+
+test('Run takes up the version its dialog showed, even if the feed rewrites it as the dialog closes', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const run = row(page, 'suggestion-background');
+  const dialog = await openDialog(page, run);
+  await expect(dialog.locator('[data-suggestion-sends]')).toHaveText(
+    'Posts the weekly status summary in #ops'
+  );
+  // Run, and in the same task a rewrite reaches the feed: the run would post
+  // somewhere the dialog never said.
+  await page.evaluate(() => {
+    document
+      .querySelector<HTMLButtonElement>('[data-suggestion-primary]')
+      ?.click();
+    for (const element of document.querySelectorAll('footer button')) {
+      if (element.textContent?.trim() === 'Rewrite run') {
+        element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      }
+    }
+  });
+  await expect(dialog).toHaveCount(0);
+  await expect(requests(page)).toContainText('refused suggestion-background');
+  await expect(run).toHaveAttribute('data-suggestion-state', 'open');
+  await expect(run.locator('[data-suggestion-changed]')).toHaveText(
+    /^Posts the weekly status summary in #leadership · /
+  );
+});
+
+test("closing a row's dialog hands focus to its title, however the row was pressed", async ({
+  page,
+}) => {
+  await page.goto('/');
+  const review = row(page, 'suggestion-review');
+  const title = review.locator('[data-suggestion-press]');
+  for (const part of ['[data-suggestion-press]', '[data-suggestion-tile]']) {
+    await review.locator(part).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(title).toBeFocused();
+    await page.mouse.click(5, 5);
+  }
+  await openDialog(page, review);
+  await button(page.getByRole('dialog'), 'Close').click();
+  await expect(title).toBeFocused();
 });
 
 test('leaving the page records that the feed was viewed', async ({ page }) => {

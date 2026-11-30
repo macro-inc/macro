@@ -1,7 +1,7 @@
 import { t } from '@app/lib/i18n';
 import DotsThreeIcon from '@icon/system/regular/dots-three.svg';
 import { cn, Dropdown } from '@ui';
-import { For, Show } from 'solid-js';
+import { Index, Show } from 'solid-js';
 
 /** Something the person can do with a suggestion, from its row's menu or its dialog. */
 export type RowAction = {
@@ -18,7 +18,8 @@ export type RowAction = {
  * A suggestion's "…" menu: its actions in groups, split by lines. The chosen
  * action runs once the menu has closed and handed focus back to its trigger,
  * so focus the action moves (to the Undo that replaces the row's controls)
- * isn't taken back by the closing menu.
+ * isn't taken back by the closing menu. Its items are kept by place, so a
+ * feed read that rebuilds the actions keeps the one that has focus.
  */
 export function SuggestionMenu(props: {
   title: string;
@@ -50,34 +51,34 @@ export function SuggestionMenu(props: {
         onCloseAutoFocus={runChosen}
       >
         <Dropdown.Group>
-          <For each={props.groups}>
+          <Index each={props.groups}>
             {(group, index) => (
               <>
-                <Show when={index() > 0}>
+                <Show when={index > 0}>
                   <Dropdown.Separator class="my-1.5 h-px border-0 bg-edge-muted" />
                 </Show>
-                <For each={group}>
+                <Index each={group()}>
                   {(action) => (
                     <Dropdown.Item
-                      disabled={action.disabled || action.busy}
+                      disabled={action().disabled || action().busy}
                       onSelect={() => {
-                        chosen = action;
+                        chosen = action();
                       }}
                     >
                       <Dropdown.ItemLabel
                         class={cn(
                           'min-w-0 flex-1 truncate',
-                          action.destructive && 'text-failure-ink'
+                          action().destructive && 'text-failure-ink'
                         )}
                       >
-                        {action.label}
+                        {action().label}
                       </Dropdown.ItemLabel>
                     </Dropdown.Item>
                   )}
-                </For>
+                </Index>
               </>
             )}
-          </For>
+          </Index>
         </Dropdown.Group>
       </Dropdown.Content>
     </Dropdown>

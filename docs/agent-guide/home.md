@@ -338,21 +338,21 @@ opening Agents → Routines. The page shows the chosen list under its name and
 the date as rows, each 56px: a tile with the icon and colour the generation
 picked (else the kind's), a title that stands out, and one light line, cut
 where the row ends (hover shows the rest). Today sorts its rows into
-sections, areas of the person's work such as Security or Hiring, when two or
-more rows share one: the rows in none come first with no heading, then each
-section under its name. The sidebar's **Topics** lists the same sections with
+sections, areas of the person's work such as Security or Hiring, one row or
+more: the rows in none come first with no heading, then each section under
+its name. The sidebar's **Topics** lists the same sections with
 how many of their rows wait; choosing one shows its rows alone
 (`sN.forYou.topic`; one that groups nothing shows Today). With no section,
 Today is one flat list. The other lists are always flat.
 
 A row that waits or runs has no action button: its age sits on the right,
 and pointing at the row or focusing in it swaps the age for a **…** menu.
-Pressing the row opens a dialog (a drawer on phones) with its title and
+Pressing the row opens a dialog with its title and
 summary, what a run sends, what taking it up does (the prompt, the routine's
 sentence and when it runs, the drafted reply), the items it is about (each
 opens), and its actions: the main one as a button and the rest in its own
-**…** menu, the same ones the row's menu holds. Every action closes the
-dialog. The main action is **Run**, **Open chat**, **Turn on**, **Retry**,
+**…** menu, the same ones the row's menu holds. Only the dialog offers the
+main one, beside what a run sends. Every action closes the dialog. The main action is **Run**, **Open chat**, **Turn on**, **Retry**,
 **Open** or **Open draft**, or **Stop** while a run is under way; the menus
 add a look where there is one (**Edit in chat**, **Open session**, **Review
 routine**), **Mark done** where taking it up finishes it, and **Dismiss**

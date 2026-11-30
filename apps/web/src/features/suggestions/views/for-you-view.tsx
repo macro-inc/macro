@@ -204,8 +204,7 @@ export function ForYouView(props: {
     });
   };
 
-  const accept = async (entry: FeedEntry) => {
-    const suggestion = entry.suggestion;
+  const accept = async (suggestion: Suggestion) => {
     const taken = await props.feed.accept(suggestion);
     if (!taken || suggestion.kind !== 'routine') return;
 
@@ -268,7 +267,9 @@ export function ForYouView(props: {
           const routineId = savedRoutineId(entry().suggestion);
           return routineId ? props.routines.enabled(routineId) : undefined;
         })()}
-        onAccept={() => fireAndForget(accept(entry()), 'suggestions.accept')}
+        onAccept={(suggestion) =>
+          fireAndForget(accept(suggestion), 'suggestions.accept')
+        }
         onLook={() =>
           fireAndForget(props.feed.look(entry().suggestion), 'suggestions')
         }

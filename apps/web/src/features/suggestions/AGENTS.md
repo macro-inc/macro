@@ -141,10 +141,12 @@ only, behind `enable-suggestions`.
   all caught up" above whatever settled here.
 - Sections are the server's topics (`suggestion.topic`, `feed.topics` with
   each one's name): areas of the person's work a generation sorts its
-  suggestions into. The page decides only which to show. One groups rows from
-  two, in Today alone, in the order of its first row, and a row that settled
-  during the visit still counts towards the two, so a section doesn't come
-  apart while the person works through it. Rows in no shown section come
+  suggestions into. The page decides only which to show: every area
+  (`area:*`; earlier generations' sender and event topics group nothing until
+  the feed is generated again) with a row, one row or more (an area keeps its place night to night, so a lone row
+  still goes under its heading), in Today alone, in the order of its first
+  row; a row that settled during the visit still counts, so a section doesn't
+  come apart while the person works through it. Rows in no shown section come
   first, with no heading, then each section under its name; with no section
   Today is one flat list. A topic's `reason`, which earlier generations wrote,
   isn't shown. The sidebar lists the same sections with how many of their rows
@@ -158,8 +160,9 @@ only, behind `enable-suggestions`.
 - Every row is one `components/suggestion-row.tsx`: an `Item size="sm"`
   with `border-0`, 56px whatever its state (`h-14`), a 32px tile, a
   `text-ink` semibold `text-sm` title and one much lighter 13px line
-  (`text-ink-placeholder`): the title stands out, the line stays out of the
-  way. Both stay on one line, cut where the row ends; pointing at a cut line
+  (`text-ink-disabled`, the lightest ink that still reads at 4.5:1 on the
+  page in both themes; the age uses it too): the title stands out, the line
+  stays out of the way. Both stay on one line, cut where the row ends; pointing at a cut line
   shows all of it (`Cut`). A failed action or a rewritten suggestion replaces
   the line with its note, after what the run sends (`SendsFirst`). The rows
   sit flat on the page: no cards, outlines, or local surfaces.
@@ -171,20 +174,30 @@ only, behind `enable-suggestions`.
   shows how it stands.
 - A row that waits or runs has no action button. Pressing it (anywhere but
   its own controls) opens `components/suggestion-dialog.tsx`: the app's
-  `Dialog` (a drawer on phones) with the tile, title and summary, what a run
+  `Dialog` with the tile, title and summary, what a run
   sends (first, since Run is the approval), what taking it up does (the run's
   or chat's prompt, the routine's sentence and when-line, the reply's draft),
   the items it is about (each opens it, `feed.openAbout`), how a run stands,
   and its actions: a `primary` button for the main one and a "…" menu for the
   rest. Every action closes the dialog first. Opening it takes nothing up.
+  The dialog has no Kobalte trigger, so on close (`onCloseAutoFocus`) the
+  row's title takes focus, however the row was pressed, before the action
+  runs. Accept takes the suggestion the
+  dialog showed when its main action was pressed (`onAccept(suggestion)`),
+  not the row's entry after the dialog closed: a feed read in between can
+  bring a newer `updatedAt`, which would pass the server's version check for
+  text the person never saw.
 - At rest a waiting row shows only its age, right-aligned (`RowEnd`).
   Pointing at it or focusing in it shows its "…" menu
   (`components/suggestion-menu.tsx`, `data-suggestion-hover`), which holds
-  the same actions as its dialog: the main one, then a look where there is one
+  the dialog's actions but its main one, so taking a suggestion up always
+  goes through the dialog and what its run sends: a look where there is one
   (Edit in chat, Open session, Review routine), then Mark done where taking it
   up finishes it (`doneWhenTakenUp`; never a reply, whose person's reply
   finishes it, or a run, which taking up starts) and Dismiss (Stop the run and
-  dismiss while it runs). The age and the menu share one cell, which keeps
+  dismiss while it runs). Its items are kept by place (`Index`), so a feed
+  read that rebuilds the actions keeps the focused one. The age and the menu
+  share one cell, which keeps
   room for the wider of them while either is hidden, so nothing in the row
   moves and a cut title never runs under the age; the menu stays shown while
   it is open.

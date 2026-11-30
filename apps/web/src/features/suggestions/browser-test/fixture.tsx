@@ -83,19 +83,19 @@ const ALL: Suggestion[] = [
 ];
 
 const TOPICS: Topic[] = [
-  { key: 'event:offsite', name: 'Spring offsite' },
-  { key: 'customer:acme', name: 'Acme renewal' },
-  { key: 'project:launch', name: 'Launch page' },
+  { key: 'area:events', name: 'Events' },
+  { key: 'area:customers', name: 'Customers' },
+  { key: 'area:marketing', name: 'Marketing' },
 ];
 const TOPIC_OF: Record<string, string> = {
-  'suggestion-drafted-reply': 'customer:acme',
-  'suggestion-composer': 'event:offsite',
-  'suggestion-reply': 'customer:acme',
-  'suggestion-review': 'project:launch',
-  'suggestion-quiet': 'event:offsite',
-  'suggestion-running': 'customer:acme',
+  'suggestion-drafted-reply': 'area:customers',
+  'suggestion-composer': 'area:events',
+  'suggestion-reply': 'area:customers',
+  'suggestion-review': 'area:marketing',
+  'suggestion-quiet': 'area:events',
+  'suggestion-running': 'area:customers',
 };
-/** `ALL`, some of it in topics: two with several rows, one with a single row. */
+/** `ALL`, some of it in sections: two with several rows, one with a single row. */
 const IN_TOPICS: Suggestion[] = ALL.map((suggestion) => {
   const topic = TOPICS.find(({ key }) => key === TOPIC_OF[suggestion.id]);
 
@@ -171,6 +171,19 @@ function Fixture() {
       )
     );
 
+  // A generation rewrites the background run: it now posts elsewhere.
+  const rewriteRun = () =>
+    change('suggestion-background', (suggestion) =>
+      match(suggestion)
+        .returnType<Suggestion>()
+        .with({ kind: 'prompt' }, (prompt) => ({
+          ...prompt,
+          sends: 'Posts the weekly status summary in #leadership',
+          updatedAt: REWRITTEN_AT,
+        }))
+        .otherwise((other) => other)
+    );
+
   // Dismissed here, to put back when the dismissal is undone.
   let dismissedHere: Suggestion[] = [];
   // Reply suggestions opened here, which the person's reply makes done.
@@ -188,6 +201,12 @@ function Fixture() {
     refresh: async () => {},
     accept: async ({ id, updatedAt }) => {
       record(`accept ${id}`);
+      // As the server: a version older than the one listed is refused.
+      const listed = suggestions()?.find((suggestion) => suggestion.id === id);
+      if (scenario !== 'changed' && listed && listed.updatedAt !== updatedAt) {
+        record(`refused ${id}`);
+        return 'changed';
+      }
       if (scenario === 'accept-refused') throw new Error('refused');
       if (scenario === 'slow-accept') {
         await new Promise((done) => setTimeout(done, 800));
@@ -443,6 +462,9 @@ function Fixture() {
           </button>
           <button type="button" onClick={sendReplies}>
             Send replies
+          </button>
+          <button type="button" onClick={rewriteRun}>
+            Rewrite run
           </button>
           <button type="button" onClick={finishGeneration}>
             Finish generation
