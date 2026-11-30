@@ -21,6 +21,7 @@ import {
   isDisplayableSoupItem,
   mapApiSoupItemToEntity,
 } from '@queries/soup/transform-utils';
+import { applyCachedPullRequestUpdate } from '@queries/storage/pr-mention-sync';
 import { storageServiceClient } from '@service-storage/client';
 import type { SoupApiItem } from '@service-storage/generated/schemas';
 import type { InfiniteData } from '@tanstack/solid-query';
@@ -128,7 +129,12 @@ async function readGroupPage(
   );
 
   return {
-    items: response.items,
+    items: Object.fromEntries(
+      Object.entries(response.items).map(([id, item]) => [
+        id,
+        applyCachedPullRequestUpdate(item),
+      ])
+    ),
     group: parseGroupMeta(response.group),
   };
 }

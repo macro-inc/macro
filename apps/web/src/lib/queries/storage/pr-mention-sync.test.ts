@@ -45,6 +45,7 @@ import {
   reviewsMergeabilityKeys,
 } from './keys';
 import {
+  applyCachedPullRequestUpdate,
   handlePullRequestUpdated,
   invalidatePullRequestMentions,
 } from './pr-mention-sync';
@@ -119,6 +120,45 @@ it.each(['check_run', 'closed'] as const)(
     unsubscribe();
   }
 );
+it.each(['checks', 'closed'])(
+  'reconciles a late group page after an unseen PR %s update',
+  async (event) => {
+    const staleItem: SoupApiItem = {
+      tag: 'foreignEntity',
+      data: entity,
+      frecency_score: 3,
+      is_favorited: false,
+    };
+    const updated = {
+      ...entity,
+      updatedAt: '2026-09-14T00:01:00Z',
+      metadata: {
+        status: event === 'closed' ? 'closed' : 'open',
+        checks: [
+          { id: 1, name: 'ci', status: 'completed', conclusion: 'failure' },
+        ],
+      },
+    };
+    await handlePullRequestUpdated(updated);
+    expect(
+      getSoupNormalizer().getObjectById(soupNormKey(entity.id))
+    ).toBeFalsy();
+
+    const reconciled = applyCachedPullRequestUpdate(staleItem);
+    expect(reconciled).toMatchObject({ data: updated, frecency_score: 3 });
+    expect(reviewsStatusFilter(['open'])(reconciled)).toBe(event !== 'closed');
+
+    const newer: SoupApiItem = {
+      ...staleItem,
+      data: {
+        ...entity,
+        updatedAt: '2026-09-14T00:02:00Z',
+      },
+    };
+    expect(applyCachedPullRequestUpdate(newer)).toBe(newer);
+  }
+);
+
 it('removes closed PRs only from status-filtered flat pages and keeps their cursors', async () => {
   const key = soupKeys.astItems({ params: { limit: 100 }, body: {} }).queryKey;
   const item: SoupApiItem = {

@@ -9,6 +9,7 @@ import {
 } from '@queries/soup/normalized-cache';
 import type {
   ForeignEntity,
+  SoupApiItem,
   StoredGithubPullRequest,
 } from '@service-storage/generated/schemas';
 import { getForeignEntityResponse } from '@service-storage/generated/zod';
@@ -101,6 +102,29 @@ export async function handlePullRequestUpdated(
   queryClient.invalidateQueries({
     predicate: (query) => refreshedHashes.has(query.queryHash),
   });
+}
+
+/** A late page read must not replace a newer gateway snapshot, even if the
+ * pull request was not in a loaded page when the update arrived. */
+export function applyCachedPullRequestUpdate(item: SoupApiItem): SoupApiItem {
+  if (
+    item.tag !== 'foreignEntity' ||
+    item.data.foreignEntitySource !== 'github_pull_request'
+  ) {
+    return item;
+  }
+  const cached = pullRequestUpdatedSchema.safeParse(
+    queryClient.getQueryData(
+      pullRequestMentionKeys.foreignEntity(item.data.id).queryKey
+    )
+  );
+  if (
+    cached.success &&
+    Date.parse(cached.data.updatedAt) >= Date.parse(item.data.updatedAt)
+  ) {
+    return { ...item, data: cached.data };
+  }
+  return item;
 }
 
 export function invalidatePullRequestMentions(): void {
