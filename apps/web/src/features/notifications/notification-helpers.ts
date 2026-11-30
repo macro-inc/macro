@@ -4,10 +4,7 @@ import {
   toNotificationEntityRef,
   updateNotificationsForEntities,
 } from '@queries/notification/entity-mutations';
-import {
-  bulkMarkNotificationsAsDone,
-  bulkMarkNotificationsAsUndone,
-} from '@queries/notification/user-notifications';
+import { bulkMarkNotificationsAsDone } from '@queries/notification/user-notifications';
 import { type Accessor, createEffect, createMemo, onCleanup } from 'solid-js';
 import { isMatching, P } from 'ts-pattern';
 import { DOCUMENT_COMMENT_EVENT_TYPES } from './document-comment-notification';
@@ -295,23 +292,6 @@ export async function executeMarkNotificationsDone(
   const rollback = setDoneOverride(notificationIds, true);
   try {
     await bulkMarkNotificationsAsDone(notificationIds);
-  } catch (err) {
-    rollback();
-    throw err;
-  }
-}
-
-/**
- * Optimistically flips the override to `false` and fires the bulk-undone API.
- * On failure the override is re-applied so the UI stays consistent with the
- * server. Used as a mutation's undoFn.
- */
-export async function executeMarkNotificationsUndone(
-  notificationIds: string[]
-): Promise<void> {
-  const rollback = setDoneOverride(notificationIds, false);
-  try {
-    await bulkMarkNotificationsAsUndone(notificationIds);
   } catch (err) {
     rollback();
     throw err;
