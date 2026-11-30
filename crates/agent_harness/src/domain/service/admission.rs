@@ -10,6 +10,7 @@ use agent_session::domain::events::{
 };
 use ai_billing::AiAdmissionError;
 use ai_usage::AiFeature;
+use tracing::Instrument as _;
 
 impl<
     Sessions,
@@ -219,15 +220,26 @@ where
         if kind != AgentKind::InMemory {
             return false;
         }
-        self.agent_keys
+        let span = tracing::info_span!(
+            "agent.admission.agent_key",
+            bot_id = %bot,
+            agent.admission.agent_key = tracing::field::Empty,
+        );
+        let usable = self
+            .agent_keys
             .usable_provider(bot.as_uuid(), owner)
+            .instrument(span.clone())
             .await
-            .inspect_err(
-                |error| tracing::error!(error = ?error, "could not read the agent's API key"),
-            )
+            .inspect_err(|error| {
+                span.in_scope(|| {
+                    tracing::error!(error = ?error, "could not read the agent's API key");
+                });
+            })
             .ok()
             .flatten()
-            .is_some()
+            .is_some();
+        span.record("agent.admission.agent_key", usable);
+        usable
     }
 
     pub(super) async fn admit_session_id(&self, session_id: AgentSessionId) -> Result<()> {

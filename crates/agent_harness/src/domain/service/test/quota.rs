@@ -50,6 +50,28 @@ impl agent_api_keys::domain::AgentKeys for AnthropicKeys {
     }
 }
 
+/// A key lookup that always fails.
+struct UnreadableKeys;
+
+#[async_trait::async_trait]
+impl agent_api_keys::domain::AgentKeys for UnreadableKeys {
+    async fn usable_provider(
+        &self,
+        _bot_id: macro_uuid::Uuid,
+        _user: &MacroUserIdStr<'_>,
+    ) -> agent_api_keys::domain::Result<Option<agent_api_keys::domain::ModelProvider>> {
+        Err(agent_api_keys::domain::AgentKeyError::Cipher)
+    }
+
+    async fn usable_key(
+        &self,
+        _bot_id: macro_uuid::Uuid,
+        _user: &MacroUserIdStr<'_>,
+    ) -> agent_api_keys::domain::Result<Option<agent_api_keys::domain::UsableAgentKey>> {
+        Err(agent_api_keys::domain::AgentKeyError::Cipher)
+    }
+}
+
 fn denied() -> AiAdmissionError {
     AiAdmissionError::Denied(DenyReason::AllowanceExhausted)
 }
@@ -942,5 +964,16 @@ async fn a_key_never_exempts_a_sandboxed_coder_from_the_allowance() {
         .execute_here(AgentSessionId::new(), HarnessCommand::Open(open))
         .await;
     assert!(matches!(result, Err(HarnessError::Admission(_))));
+    assert_eq!(admission.calls.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn an_unreadable_key_leaves_the_allowance_gate_in_place() {
+    let (service, repo, admission) = bench(Some(denied()));
+    let service = service.with_agent_keys(Arc::new(UnreadableKeys));
+    let id = AgentSessionId::new();
+    let result = service.open_managed_session(keyed_agent_open(id)).await;
+    assert!(matches!(result, Err(AgentSessionError::Admission(_))));
+    assert!(repo.get(id).await.is_err());
     assert_eq!(admission.calls.lock().unwrap().len(), 1);
 }

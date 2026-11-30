@@ -42,9 +42,10 @@ of the agent runs on it instead of Macro's allowance. See the crate doc in
 - A key counts only while the agent is in-memory, its model's provider is the
   key's, and its owner's plan includes keys. Otherwise the agent runs on Macro
   usage and the key stays stored (shown and removable).
-- Every allowance gate on an agent session asks `usable_provider` first: the
-  harness when a session opens and on each turn it admits
-  (`agent_harness` `service/admission.rs`), and the in-memory runtime per turn.
+- Every allowance gate on an agent session asks `AgentKeys` first: the
+  harness (`usable_provider`) when a session opens and on each turn it admits
+  (`agent_harness` `service/admission.rs`), and the in-memory runtime
+  (`usable_key`) per turn.
   A new gate on session work must too, or a keyed agent is refused when its
   owner's allowance runs out.
 - Prefixes are enforced twice: `ProviderApiKey::parse` and the
