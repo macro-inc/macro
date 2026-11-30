@@ -1323,14 +1323,19 @@ call appears once rather than also as its backing channel call. Conversations
 remain in their ordinary sections. With no live calls, the section is absent.
 
 Each row shows the conversation name (or **Call with …** for a quick call) and
-**Join**, or **Open** for the call already joined. Join targets that exact call
-session; Open returns to its call tab. A ringing channel call has a separate
-**Dismiss** action that stops ringing across devices without joining or ending
-the call. Its Live row remains joinable after dismissal, until the call ends.
+**Join**, or **Open** for the call already joined. Choosing an unjoined channel
+or DM call opens its Call tab's waiting room without connecting; only **Join call**
+there joins that exact session, even if another call starts in the channel.
+Quick calls open their meeting-link setup screen. Open returns to the existing
+live view without joining again. Click, Enter, and Space use the same action.
+A ringing channel call has a separate **Dismiss** action that stops ringing across
+devices without joining or ending the call. Its Live row remains available after
+dismissal, until the call ends.
 
 Verify with two signed-in sessions in a test-only conversation: start a call,
-check that its Live row precedes the sections, join from that row, and leave all
-participants to check that it disappears without reloading. Start two calls to
+check that its Live row precedes the sections, open its waiting room, confirm no
+connection starts until Join call, and leave all participants to check that the
+row disappears without reloading. Start two calls to
 check newest-first ordering, and dismiss a ring without joining. Repeat with
 the sidebar flag off. At 390×844, keep the existing in-row Join/Decline and live
 indicators: the standalone desktop Live section does not appear on touch.

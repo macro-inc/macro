@@ -58,12 +58,13 @@ function ParticipantNamesLine(props: { ids: string[] }) {
 
 function JoinCallEmptyState(props: {
   channelId: string;
+  callId?: string;
   isJoining: boolean;
   onJoin: (callId?: string) => void;
 }) {
   const activeCallQuery = useActiveCallQuery(() => props.channelId);
   const callRecordQuery = useLiveCallRecordQuery(
-    () => activeCallQuery.data?.callId ?? ''
+    () => props.callId ?? activeCallQuery.data?.callId ?? ''
   );
   const participantIds = createMemo(
     () =>
@@ -92,7 +93,9 @@ function JoinCallEmptyState(props: {
         variant="primary"
         size="lg"
         class="px-5"
-        onClick={() => props.onJoin(activeCallQuery.data?.callId)}
+        onClick={() =>
+          props.onJoin(props.callId ?? activeCallQuery.data?.callId)
+        }
         disabled={props.isJoining}
       >
         <PhoneIcon class="size-5" />
@@ -104,6 +107,8 @@ function JoinCallEmptyState(props: {
 
 export function ChannelCallTab(props: {
   channelId: string;
+  /** A sidebar selection stays bound to this session even if another starts. */
+  callId?: string;
   /**
    * When true, show a "Joining call…" placeholder if we aren't yet
    * connected to this channel's call. Used for auto-join flows (e.g.
@@ -131,7 +136,7 @@ export function ChannelCallTab(props: {
   const channel = useChannel(props.channelId);
   const [outsideCount, setOutsideCount] = createSignal(0);
 
-  async function handleJoin(callId?: string) {
+  async function handleJoin(callId = props.callId) {
     try {
       await call.joinCall(
         'user',
@@ -164,6 +169,7 @@ export function ChannelCallTab(props: {
       fallback={
         <JoinCallEmptyState
           channelId={props.channelId}
+          callId={props.callId}
           isJoining={call.isJoining()}
           onJoin={handleJoin}
         />

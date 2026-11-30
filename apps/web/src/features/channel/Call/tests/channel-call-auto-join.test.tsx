@@ -1,7 +1,9 @@
-import { render, waitFor } from '@solidjs/testing-library';
+import { cleanup, render, screen, waitFor } from '@solidjs/testing-library';
+import userEvent from '@testing-library/user-event';
 import { createSignal } from 'solid-js';
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { ChannelCallAutoJoin } from '../ChannelCallAutoJoin';
+import { ChannelCallTab } from '../ChannelCallTab';
 import type { CallJoinIntent } from '../call-lifecycle';
 
 const call = vi.hoisted(() => ({
@@ -16,8 +18,29 @@ vi.mock('@channel/Channel/ChannelTabContext', () => ({
   useChannelTab: () => ({ setActiveTab: vi.fn() }),
 }));
 vi.mock('../use-call', () => ({
-  useCall: () => ({ ...call, isLeaving: () => false }),
+  useCall: () => ({
+    ...call,
+    isLeaving: () => false,
+    isInThisChannel: () => false,
+    joinError: () => null,
+    callCtx: { activeCallId: () => null },
+  }),
 }));
+vi.mock('@core/context/channels', () => ({
+  useChannel: () => () => undefined,
+}));
+vi.mock('@core/component/UserGroup', () => ({ UserGroup: () => null }));
+vi.mock('@queries/call/call', () => ({
+  useActiveCallQuery: () => ({ data: { callId: 'replacement-call' } }),
+  useLiveCallRecordQuery: () => ({ data: { participants: [] } }),
+}));
+vi.mock('../CallOverlay', () => ({ CallOverlay: () => null }));
+vi.mock('../discussion/CallDiscussionContent', () => ({
+  CallDiscussionContent: () => null,
+}));
+vi.mock('../views/ActiveCallHeader', () => ({ ActiveCallHeader: () => null }));
+
+afterEach(cleanup);
 
 it('retains a newer navigation target while an earlier join fails', async () => {
   const first: CallJoinIntent = { kind: 'join', callId: 'first-call' };
@@ -58,4 +81,19 @@ it('retains a newer navigation target while an earlier join fails', async () => 
   resolveSecond();
   await waitFor(() => expect(handled).toHaveBeenCalledOnce());
   view.unmount();
+});
+
+it('joins only the selected waiting-room session after an explicit Join', async () => {
+  call.isJoining = () => false;
+  call.joinCall.mockReset();
+  render(() => (
+    <ChannelCallTab channelId="channel-id" callId="selected-call" />
+  ));
+  expect(call.joinCall).not.toHaveBeenCalled();
+
+  await userEvent.click(screen.getByRole('button', { name: 'Join call' }));
+  expect(call.joinCall).toHaveBeenCalledExactlyOnceWith('user', {
+    kind: 'join',
+    callId: 'selected-call',
+  });
 });
