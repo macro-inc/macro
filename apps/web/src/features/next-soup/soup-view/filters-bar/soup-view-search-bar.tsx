@@ -54,7 +54,8 @@ import {
 
 /**
  * `inline` draws the editor alone, with no pill, icon or clear button, for a
- * bar that frames the field itself (find in a channel).
+ * bar that frames the field itself (find in a channel). Its rows span that
+ * bar: they sit under the nearest positioned box around the field.
  */
 type SearchbarVariant = 'filled' | 'secondary' | 'inline';
 
@@ -420,10 +421,10 @@ export function SearchbarInput(
     <div
       ref={wrapper}
       class={cn(
-        'relative min-w-0',
+        'min-w-0',
         inline()
           ? 'flex-1'
-          : 'w-full items-center shrink-0 grow mobile:-order-2'
+          : 'relative w-full items-center shrink-0 grow mobile:-order-2'
       )}
       data-search-bar-wrapper
       data-no-focus-restore
@@ -498,7 +499,7 @@ export function SearchbarInput(
             <div
               class={cn(
                 'absolute top-full left-0 z-item-options-menu w-full',
-                inline() ? 'mt-2 min-w-64' : 'mt-1'
+                inline() ? 'mt-2' : 'mt-1'
               )}
             >
               {suggestions()}
