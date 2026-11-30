@@ -14,6 +14,13 @@ import type {
   Woke,
 } from '@macro-inc/muppet/core/agent';
 import { z } from 'zod';
+import {
+  desktopActions,
+  desktopStatus,
+  desktopStatusAttribute,
+  failedResult,
+  type ScreenDriver,
+} from './computer.ts';
 import { type Guard, refusal } from './guard.ts';
 
 /** The name of the agent's own MCP server, which no server it is given may take. */
@@ -26,18 +33,42 @@ export type TraceSpan = {
   readonly set: (name: string, value: string | number | boolean) => void;
   /** This span's W3C trace context, for a child process. */
   readonly traceparent: () => string | undefined;
+  /** Marks the span failed (error status), with a category, never error text. */
+  readonly fail?: (category: string) => void;
 };
 
-/** Runs `run` inside a span named `name` (the Telemetry facade, injected). */
+/**
+ * Runs `run` inside a span named `name` (the Telemetry facade, injected): a
+ * child of the active span, or of `parent` (a W3C `traceparent` another run
+ * or process recorded) when one is given.
+ */
 export type Trace = <Value>(
   name: string,
-  run: (span: TraceSpan) => Promise<Value>
+  run: (span: TraceSpan) => Promise<Value>,
+  parent?: string
 ) => Promise<Value>;
 
 /** A trace that records nothing. */
 export const passthrough: Trace = (_name, run) =>
   run({ set: () => undefined, traceparent: () => undefined });
 const server = capabilityServer;
+
+/**
+ * Marks this query's model requests as the agent's main loop (Claude Code
+ * sends `ANTHROPIC_CUSTOM_HEADERS` with each), so the harness gives it, and
+ * no side query, the notices of a person taking over its screen.
+ */
+export const mainLoop = (
+  env: Readonly<Record<string, string>>
+): Record<string, string> => {
+  const header = 'x-macro-agent-loop: main';
+  const given = env.ANTHROPIC_CUSTOM_HEADERS;
+  return {
+    ...env,
+    ANTHROPIC_CUSTOM_HEADERS:
+      given === undefined || given === '' ? header : `${given}\n${header}`,
+  };
+};
 
 /** The SDK's `query`, as much of it as a wake uses. */
 export type Query = (params: {
@@ -73,6 +104,7 @@ export const agentClaude = ({
   sandbox,
   wakeId,
   trace = passthrough,
+  screenDriver = async () => 'agent',
 }: {
   /** The SDK's `query`, injected. */
   readonly query: Query;
@@ -104,6 +136,8 @@ export const agentClaude = ({
   readonly wakeId: () => string;
   /** Runs `run` inside a span named `name`; spans record ids, counts and outcomes, never content. */
   readonly trace?: Trace;
+  /** Who drives the computer's screen, recorded on each desktop action's span. */
+  readonly screenDriver?: () => Promise<ScreenDriver>;
 }): Agent => {
   const wakeOnce = async (
     { request, systemPrompt, event, state }: WakeContext,
@@ -137,11 +171,18 @@ export const agentClaude = ({
     });
 
     const { budgetUsd, timeoutMs, cwd, directories } = profile(event);
-    const env = Object.fromEntries(
-      Object.entries(await environment()).flatMap(([name, value]) =>
-        value === undefined ? [] : [[name, value]]
+    const env = mainLoop(
+      Object.fromEntries(
+        Object.entries(await environment()).flatMap(([name, value]) =>
+          value === undefined ? [] : [[name, value]]
+        )
       )
     );
+    const desktop = desktopActions({
+      trace,
+      driver: screenDriver,
+      parent: span.traceparent(),
+    });
     const abort = new AbortController();
     let late = false;
     let session: string | undefined;
@@ -196,6 +237,9 @@ export const agentClaude = ({
                       environment: env,
                       event,
                     });
+                    desktop.start(input.tool_use_id, input.tool_name);
+                    if (reason !== undefined)
+                      desktop.finish(input.tool_use_id, 'refused');
                     return reason === undefined
                       ? {}
                       : {
@@ -209,6 +253,34 @@ export const agentClaude = ({
                 ],
               },
             ],
+            PostToolUse: [
+              {
+                hooks: [
+                  async (input) => {
+                    if (input.hook_event_name === 'PostToolUse')
+                      desktop.finish(
+                        input.tool_use_id,
+                        failedResult(input.tool_response) ? 'error' : 'ok'
+                      );
+                    return {};
+                  },
+                ],
+              },
+            ],
+            PostToolUseFailure: [
+              {
+                hooks: [
+                  async (input) => {
+                    if (input.hook_event_name === 'PostToolUseFailure')
+                      desktop.finish(
+                        input.tool_use_id,
+                        input.is_interrupt === true ? 'interrupted' : 'error'
+                      );
+                    return {};
+                  },
+                ],
+              },
+            ],
           },
           // The agent runs unattended, so nothing waits on approval; the guards are the limit.
           permissionMode: 'bypassPermissions',
@@ -218,6 +290,7 @@ export const agentClaude = ({
         // The session id ties this wake to its transcript, so it can be traced while it runs.
         if (message.type === 'system' && message.subtype === 'init') {
           session = message.session_id;
+          span.set(desktopStatusAttribute, desktopStatus(message.mcp_servers));
           await record({
             event: event.name,
             phase: 'start',
@@ -252,6 +325,7 @@ export const agentClaude = ({
       return { kind: 'failed', error: `timed out after ${timeoutMs}ms` };
     } finally {
       cancel();
+      await desktop.settle();
     }
   };
   return {

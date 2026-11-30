@@ -15,11 +15,7 @@ import {
   type NotificationEntityRef,
   toNotificationEntityRef,
 } from '@queries/notification/entity-mutations';
-import {
-  type UndoHandle,
-  useMutationUndoContext,
-  useUndoableMutation,
-} from '@queries/undo';
+import { type UndoHandle, useMutationUndoContext } from '@queries/undo';
 import { useMutation } from '@tanstack/solid-query';
 import type {
   EntityActionListState,
@@ -117,61 +113,42 @@ type DelegatedMarkDoneVariables = ToastVariables & {
   undo: { current?: () => Promise<void> };
 };
 
-/** Shows rows a delegated done hid; replaced by each redo. */
-type DelegatedMarkDoneContext = { show: () => void };
+type DelegatedMarkDoneContext = {
+  /** Shows rows a delegated done hid; replaced by each redo. */
+  show: () => void;
+  /** Settles once the first commit lands, which an earlier Undo waits for. */
+  commit: PendingDoneUndo;
+  committed: boolean;
+  handle?: UndoHandle;
+};
 
-/** The "Marked as done" toast with Undo for a delegated done, and focus
- * restoration on undo. */
-function delegatedDoneUndoLifecycle(
+/** The "Marked as done" notice with Undo; returns its toast id. */
+function showMarkedDoneToast(
+  message: string,
   handle: UndoHandle,
-  variables: ToastVariables
+  show: typeof toast.success = toast.success
 ) {
-  variables.onUndoHandle?.(handle);
-  const firstEntityId = variables.entities[0]?.id;
-  const count = variables.entities.length;
-  const message =
-    count > 1
-      ? t('entityActions.toastMarkedDoneCount', { count })
-      : t('entityActions.toastMarkedDone');
-  let toastId: number | undefined;
-
-  const showToast = () => {
-    if (variables.silent) return;
-    toastId = toast.success(message, {
-      dismissStyle: 'icon',
-      actionLayout: 'inline',
-      actions: [
-        {
-          label: t('entityActions.undo'),
-          icon: ArrowCounterClockwise,
-          onClick: () => {
-            fireAndForget(
-              handle.undo({
-                onError: () =>
-                  toast.failure(t('entityActions.toastUndoFailed')),
-              }),
-              'next-soup'
-            );
-          },
+  return show(message, {
+    dismissStyle: 'icon',
+    actionLayout: 'inline',
+    actions: [
+      {
+        label: t('entityActions.undo'),
+        icon: ArrowCounterClockwise,
+        onClick: () => {
+          fireAndForget(
+            handle.undo({
+              onError: () => toast.failure(t('entityActions.toastUndoFailed')),
+            }),
+            'next-soup'
+          );
         },
-      ],
-      duration: 3_000,
-      stack: true,
-      hideOnMobile: true,
-    });
-  };
-
-  showToast();
-
-  return {
-    onUndone: () => {
-      if (toastId !== undefined) toast.dismiss(toastId);
-      variables.restoreFocus?.();
-      fireAndForget(restoreSoupFocus(firstEntityId), 'next-soup');
-      variables.navigateBack?.();
-    },
-    onRedone: showToast,
-  };
+      },
+    ],
+    duration: 3_000,
+    stack: true,
+    hideOnMobile: true,
+  });
 }
 
 /** Says what was saved: rows that stayed open, or only their notifications. */
@@ -267,28 +244,11 @@ export const makeMarkDoneAction = (options: MakeMarkDoneOptions) => {
       const failed = context.operation.hasFailures();
       const partial = failed || context.operation.hasNoopRows();
       const message = markDoneToastMessage(total, context.operation);
-      toastId = (partial ? toast.alert : toast.success)(message, {
-        dismissStyle: 'icon',
-        actionLayout: 'inline',
-        actions: [
-          {
-            label: t('entityActions.undo'),
-            icon: ArrowCounterClockwise,
-            onClick: () => {
-              fireAndForget(
-                handle.undo({
-                  onError: () =>
-                    toast.failure(t('entityActions.toastUndoFailed')),
-                }),
-                'next-soup'
-              );
-            },
-          },
-        ],
-        duration: 3_000,
-        stack: true,
-        hideOnMobile: true,
-      });
+      toastId = showMarkedDoneToast(
+        message,
+        handle,
+        partial ? toast.alert : toast.success
+      );
     };
     const stackHandle = pushUndo({
       label: 'Mark Done',
@@ -365,41 +325,103 @@ export const makeMarkDoneAction = (options: MakeMarkDoneOptions) => {
     })
   );
 
+  // Announced as the rows hide, like the entity path. An Undo before the
+  // commit lands brings the rows back only once its reversal has landed too:
+  // shown earlier, the list's removal of the committed rows would hide them
+  // again until then.
+  const registerDelegatedUndo = (
+    variables: DelegatedMarkDoneVariables,
+    context: DelegatedMarkDoneContext
+  ) => {
+    const firstEntityId = variables.entities[0]?.id;
+    const count = variables.entities.length;
+    let toastId: number | undefined;
+    let disposed = false;
+    const dismiss = () => {
+      if (toastId !== undefined) toast.dismiss(toastId);
+    };
+    const showToast = () => {
+      if (variables.silent || disposed) return;
+      const message =
+        count > 1
+          ? t('entityActions.toastMarkedDoneCount', { count })
+          : t('entityActions.toastMarkedDone');
+      toastId = showMarkedDoneToast(message, handle);
+    };
+    const stackHandle = pushUndo({
+      label: 'Mark Done',
+      undo: async () => {
+        dismiss();
+        const committed = context.committed;
+        if (committed) context.show();
+        if (!(await context.commit.result)) return;
+        await variables.undo.current?.();
+        if (!committed) context.show();
+      },
+      redo: async () => {
+        const show = variables.prepared.hide();
+        context.show = show;
+        try {
+          const { undo } = await variables.prepared.commit();
+          variables.undo.current = undo;
+        } catch (err) {
+          show();
+          throw err;
+        }
+      },
+      onUndone: () => {
+        variables.restoreFocus?.();
+        fireAndForget(restoreSoupFocus(firstEntityId), 'next-soup');
+        variables.navigateBack?.();
+      },
+      onRedone: showToast,
+    });
+    const handle: UndoHandle = {
+      ...stackHandle,
+      dispose: () => {
+        disposed = true;
+        stackHandle.dispose();
+        dismiss();
+      },
+    };
+    context.handle = handle;
+    hotkeyGroup?.addDisposer(handle.dispose);
+    showToast();
+    variables.onUndoHandle?.(handle);
+  };
+
   // Rows of a delegating list complete as that list's items: hidden at
   // once, committed and undone through the delegate.
-  const delegatedMutation = useUndoableMutation<
+  const delegatedMutation = useMutation<
     void,
     Error,
     DelegatedMarkDoneVariables,
     DelegatedMarkDoneContext
   >(() => ({
-    hotkeyGroup,
-    onMutate: (variables) => ({ show: variables.prepared.hide() }),
+    onMutate: (variables) => {
+      const context: DelegatedMarkDoneContext = {
+        show: variables.prepared.hide(),
+        commit: createPendingDoneUndo(),
+        committed: false,
+      };
+      registerDelegatedUndo(variables, context);
+      return context;
+    },
     mutationFn: async (variables) => {
       const { undo } = await variables.prepared.commit();
       variables.undo.current = undo;
     },
+    onSuccess: (_data, _variables, context) => {
+      if (!context) return;
+      context.committed = true;
+      context.commit.finish(true);
+    },
     onError: (_err, _variables, context) => {
+      context?.handle?.dispose();
       context?.show();
+      context?.commit.finish(false);
       toast.failure(t('entityActions.toastMarkDoneFailed'));
     },
-    undoFn: async (variables, context) => {
-      context?.show();
-      await variables.undo.current?.();
-    },
-    redoFn: async (variables, context) => {
-      const show = variables.prepared.hide();
-      if (context) context.show = show;
-      try {
-        const { undo } = await variables.prepared.commit();
-        variables.undo.current = undo;
-      } catch (err) {
-        show();
-        throw err;
-      }
-    },
-    undoLabel: 'Mark Done',
-    onPushed: delegatedDoneUndoLifecycle,
   }));
 
   const canExecute = (entity: EntityData): boolean => {

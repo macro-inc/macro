@@ -298,6 +298,20 @@ pub trait AccessRepository: Clone + Send + Sync + 'static {
         user_id: Option<&MacroUserId<Lowercase<'_>>>,
     ) -> impl Future<Output = Result<Option<CrmEntityAccess>, AccessError>> + Send;
 
+    /// The company each merged company's old id names now, for the ids a
+    /// merge retired. Grants nothing.
+    fn get_merged_crm_company_ids(
+        &self,
+        company_ids: &[Uuid],
+    ) -> impl Future<Output = Result<HashMap<Uuid, Uuid>, AccessError>> + Send;
+
+    /// The contact each merged contact's old id names now, for the ids a
+    /// merge retired. Grants nothing.
+    fn get_merged_crm_contact_ids(
+        &self,
+        contact_ids: &[Uuid],
+    ) -> impl Future<Output = Result<HashMap<Uuid, Uuid>, AccessError>> + Send;
+
     /// Get the access level a user has for a CRM contact, with the contact's
     /// owning `team_id` (its parent company's team).
     ///
@@ -698,6 +712,35 @@ pub trait EntityAccessService: Clone + Send + Sync + 'static {
         user_org_id: Option<i64>,
     ) -> impl Future<Output = Result<EntityPermission, AccessError>> + Send;
 
+    /// Get the user's permission for each of `entities`, in their order.
+    ///
+    /// Every result is what [`Self::get_entity_permission`] returns for that
+    /// entity. Implementations may override this to share lookups across the
+    /// batch. The default preserves correctness for test and alternate
+    /// adapters by delegating to the single-entity API.
+    fn get_entity_permissions<'a>(
+        &'a self,
+        user_id: &'a MacroUserId<Lowercase<'_>>,
+        user_org_id: Option<i64>,
+        entities: &'a [model_entity::Entity<'_>],
+    ) -> impl Future<Output = Vec<Result<EntityPermission, AccessError>>> + Send + 'a {
+        async move {
+            let mut permissions = Vec::with_capacity(entities.len());
+            for entity in entities {
+                permissions.push(
+                    self.get_entity_permission(
+                        Some(user_id),
+                        &entity.entity_id,
+                        entity.entity_type,
+                        user_org_id,
+                    )
+                    .await,
+                );
+            }
+            permissions
+        }
+    }
+
     /// Resolve a user's permission for a CRM company or contact **together
     /// with the entity's owning `team_id` and the user's role on that team**
     /// — all resolved from the same ownership lookup that grants access.
@@ -717,6 +760,50 @@ pub trait EntityAccessService: Clone + Send + Sync + 'static {
         entity_id: &str,
         entity_type: EntityType,
     ) -> impl Future<Output = Result<(EntityPermission, Uuid, TeamRole), AccessError>> + Send;
+
+    /// The company each merged company's old id names now, for the ids a
+    /// merge retired; see [`Self::current_entity_id`].
+    fn merged_crm_company_ids(
+        &self,
+        _company_ids: &[Uuid],
+    ) -> impl Future<Output = Result<HashMap<Uuid, Uuid>, AccessError>> + Send {
+        async { Ok(HashMap::new()) }
+    }
+
+    /// The contact each merged contact's old id names now, for the ids a
+    /// merge retired; see [`Self::current_entity_id`].
+    fn merged_crm_contact_ids(
+        &self,
+        _contact_ids: &[Uuid],
+    ) -> impl Future<Output = Result<HashMap<Uuid, Uuid>, AccessError>> + Send {
+        async { Ok(HashMap::new()) }
+    }
+
+    /// The id of the entity an id names now: for a company or contact merged
+    /// away, the record it was merged into; for anything else, the id itself.
+    ///
+    /// Grants nothing. Every access check here is for exactly the id it is
+    /// given, so a caller that accepts old ids resolves first, then
+    /// authorizes, reads and writes the returned id only.
+    fn current_entity_id(
+        &self,
+        entity_id: &str,
+        entity_type: EntityType,
+    ) -> impl Future<Output = Result<String, AccessError>> + Send {
+        async move {
+            let Ok(record_id) = entity_id.parse::<Uuid>() else {
+                return Ok(entity_id.to_owned());
+            };
+            let merged = match entity_type {
+                EntityType::CrmCompany => self.merged_crm_company_ids(&[record_id]).await?,
+                EntityType::CrmContact => self.merged_crm_contact_ids(&[record_id]).await?,
+                _ => return Ok(entity_id.to_owned()),
+            };
+            Ok(merged
+                .get(&record_id)
+                .map_or_else(|| entity_id.to_owned(), Uuid::to_string))
+        }
+    }
 
     /// Get all user IDs that have access to a given entity.
     ///

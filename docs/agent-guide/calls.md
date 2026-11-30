@@ -37,9 +37,16 @@ Check a stale incoming notification and a disconnect during permission setup:
 neither may create or join a replacement call. These joins work for signed-in
 human sessions with `enable-programmatic-calls` off as well as on.
 
-Channel navigation carries `join_call=<callId>` for a selected call,
+Channel navigation uses `open_call_tab=<callId>` to show a selected call's
+waiting room without joining, and `open_call_tab=true` to return to its call tab.
+The waiting room retains that session across channel history restoration and
+failed joins, including on native. A failure stays with its selected session;
+opening another waiting room does not show the earlier failure. An already-joined
+return keeps the native live-surface behavior.
+A refused Join distinguishes another connecting or active call from an ended session.
+Explicit Join uses `join_call=<callId>` for a selected call,
 `join_call=true` to look up a live session without creating one, and
-`join_call=start` only for an explicit new-call action. Each intent is consumed
+`join_call=start` only for an explicit new-call action. Each join intent is consumed
 once. A retry retains the original call ID, including after a Start request
 allocated a session but media connection failed. If Start timed out before its
 response arrived, Retry waits for that request instead of sending another Start.
@@ -96,6 +103,8 @@ Browser calls play a clear two-note ascending chime when you or another
 participant joins, and a descending chime when someone deliberately leaves.
 Both last under half a second. Joining an occupied call plays only your own
 join chime. Reconnects and recovery rejoins stay silent.
+Cues arriving within 1.5 seconds share one sound, including rapid leave/rejoin
+cycles. Suppressed announcements are remembered, not queued for later playback.
 
 **Settings → Notifications → Sounds → Call sounds** is on by default, independent
 of the notification-sounds switch. Join and Leave preview buttons play the fixed
@@ -103,7 +112,9 @@ cues. The shared volume slider and quiet-hours schedule apply. Guest browser
 calls use the default settings because they have no signed-in device profile.
 
 Call cues follow the speaker selected in the call controls; notification sounds
-and settings previews still use the system-default output. Mouse, touch, Enter,
+and settings previews still use the system-default output. Outside a call, or
+with no speaker selected, cues play without taking the device's audio session,
+so music or podcasts from other apps keep playing on iPhone. Mouse, touch, Enter,
 and Space activation unlock audio, including when enabling sounds. A browser
 that cannot resume audio promptly drops the cue rather than replaying it on a
 later click.
@@ -114,6 +125,21 @@ are best-effort: crashes, abrupt tab closure, legacy clients, and native CallKit
 sessions do not announce departures or joins. Native channel calls need a bridge
 extension before they can send or play these cues. Do not infer a leave from a
 missing participant, because recovery uses the same RTC removal events.
+
+Incoming channel-call ringing keeps its original 30-second deadline when duplicate
+start events arrive. Expiry, answer, decline, and end resolutions silence every
+tab and prevent delayed starts from restarting that ring, including answers on
+another device. Resolved calls also reject late system notifications, including
+notifications waiting for a caller name. Late starts cannot restore an ended call
+to the active-call cache; answered or declined calls can still remain active.
+Ring coordination owns the deadline and joined-state checks;
+the audio loop only repeats the phrase while that ownership remains active.
+`call.sound.play` traces record the cue kind and count; incoming rings also carry
+the opaque call ID, a scheduled outcome, and the audio-context state. Scheduling
+a ring does not prove audible playback, especially while the context is suspended.
+Remote participation playback nests `call.sound.play` and
+`audio.cue.play` under the presence receive span. The audio span distinguishes
+scheduled playback from audio that was not ready.
 
 To verify, join one browser call from two participants. Check each self join,
 the first participant hearing the second join, and both sides of a deliberate

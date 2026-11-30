@@ -1,3 +1,4 @@
+import 'fake-indexeddb/auto';
 import {
   claimOf,
   createMemoryHistory,
@@ -9,16 +10,29 @@ import {
   formatPanePath,
   routeParams,
 } from '@app/lib/split-router';
+import { SplitRouterProvider } from '@app/lib/split-router/solid/context';
+import { PaneScope } from '@app/lib/split-router/solid/pane-scope';
 import {
   projectDetailRoute,
   projectTaskRoute,
   taskDetailRoute,
   tasksProjectsRoute,
   tasksSplitRoute,
+  tasksTimeRoute,
+  tasksTimeTaskRoute,
 } from '@app/routes/routes';
-import { createRoot } from 'solid-js';
+import { PROPERTY_OPTION_IDS } from '@property/constants';
+import { render } from '@solidjs/testing-library';
+import { createEffect, createRoot } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
+import type { SavedView } from '../saved-views/core/saved-view';
 import { projectDetailSearch } from './project-detail-search';
+import { tasksTabSearchCodec } from './tasks-tab-search';
+import {
+  type TasksViewContext,
+  TasksViewProvider,
+  useTasksView,
+} from './tasks-view-context';
 
 vi.mock('@service-storage/websocket', () => ({
   storageWS: { reconnectIfDisconnected: vi.fn() },
@@ -31,6 +45,39 @@ vi.mock('@service-connection/websocket', () => ({
   createConnectionWebsocketEffect: vi.fn(),
 }));
 
+// Keep application services outside the regression; navigation, search, persistence,
+// and saved-view reconciliation run through their production implementations.
+vi.mock('@components/app/split-layout/layoutUtils', () => ({
+  useSplitPanelOrThrow: () => ({
+    handle: {
+      currentEntryState: () => undefined,
+      registerEntryStateCaptor: () => () => {},
+    },
+  }),
+  withSplitPanelOwner: (_slot: string, create: () => unknown) => create(),
+}));
+vi.mock('@app/components/view-shell/use-inline-preview-layout', () => ({
+  useInlinePreviewLayout: () => () => true,
+}));
+vi.mock('@components/app/createPreviewSelectionGuard', () => ({
+  createPreviewSelectionGuard: () =>
+    Object.assign(() => true, { canSelect: () => true }),
+}));
+vi.mock('@components/app/GlobalAppState', () => ({
+  useGlobalNotificationSource: () => undefined,
+}));
+vi.mock('@core/context/user', () => ({ useUserId: () => () => 'viewer' }));
+vi.mock('@app/lib/analytics/posthog', () => ({
+  useFeatureFlag: () => () => ({ enabled: true }),
+}));
+vi.mock('@property/hooks/useStartDateEnabled', () => ({
+  useStartDatesOff: () => () => false,
+}));
+vi.mock('@property/tags/tag-sets-context', () => ({
+  useTagSets: () => () => [],
+  useTagSetsReady: () => () => true,
+}));
+
 const projectId = '01a0cf92-3101-7e21-9a20-6e21058d20e0';
 const manifest = createRoutesManifest({
   definitions: [
@@ -39,6 +86,7 @@ const manifest = createRoutesManifest({
       children: [
         { ...projectDetailRoute, children: [projectTaskRoute] },
         tasksProjectsRoute,
+        { ...tasksTimeRoute, children: [tasksTimeTaskRoute] },
         taskDetailRoute,
       ],
     },
@@ -149,6 +197,25 @@ describe('project routes in Tasks', () => {
     expect(claimOf(manifest, route)).toBe('block:md:task-1');
   });
 
+  it('keeps My week beside a task opened from it and claims the task document', () => {
+    const segments = ['tasks', 'time', 'week', 'task', 'task-1'];
+    const route = decodePane(manifest, segments)!;
+    expect(formatPanePath(manifest, route)).toBe(`/${segments.join('/')}`);
+    expect(route.matches.map((match) => match.id)).toEqual([
+      'view-tasks',
+      'tasks-time',
+      'tasks-time-task',
+    ]);
+    expect(routeParams(route)).toEqual({ timeView: 'week', taskId: 'task-1' });
+    expect(claimOf(manifest, route)).toBe('block:md:task-1');
+  });
+
+  it('resolves Time as its view instead of a task named time', () => {
+    const route = decodePane(manifest, ['tasks', 'time', 'team'])!;
+    expect(route.matches.at(-1)?.id).toBe('tasks-time');
+    expect(routeParams(route)).toEqual({ timeView: 'team' });
+  });
+
   it('resolves Projects as a collection instead of a task named projects', () => {
     const route = decodePane(manifest, ['tasks', 'projects'])!;
     expect(route.matches.at(-1)?.id).toBe('tasks-projects');
@@ -163,4 +230,167 @@ describe('project routes in Tasks', () => {
       value: { discussionId },
     });
   });
+});
+
+describe.each([
+  ['saved task lists', '/tasks', false],
+  ['saved task details', '/tasks/task-1', false],
+  ['edited saved task lists', '/tasks', true],
+] as const)('leaving %s', (_label, path, edited) => {
+  it.each([
+    ['my-tasks', 'priority'],
+    ['created-by-me', 'status'],
+    ['team-tasks', 'priority'],
+    ['my-projects', 'status'],
+    ['created-projects', 'status'],
+    ['projects', 'status'],
+  ] as const)(
+    'navigates to %s without editing the saved filters',
+    async (tab, groupBy) => {
+      const record: SavedView = {
+        id: '10000000-0000-4000-8000-000000000001',
+        ownerId: 'viewer',
+        name: 'Saved view',
+        sharedTeamId: null,
+        revision: 1,
+        config: {
+          kind: 'tasks',
+          version: 1,
+          layout: 'board',
+          groupBy: 'assignee',
+          sort: [{ id: 'created_at', reversed: true }],
+          dueDate: { type: 'overdue' },
+          startDate: { type: 'started' },
+          filters: {
+            statusOptionIds: [],
+            priorityOptionIds: [PROPERTY_OPTION_IDS.PRIORITY.URGENT],
+            assignees: [],
+            creators: [],
+            tags: [],
+          },
+        },
+      };
+      const originalConfig = structuredClone(record.config);
+      const history = createMemoryHistory(
+        `${path}?s0.tasks.savedView=${record.id}`
+      );
+      const { router, dispose } = createRoot((dispose) => ({
+        router: createSplitRouter({
+          routes: {
+            definitions: [
+              {
+                ...tasksSplitRoute,
+                children: [taskDetailRoute, tasksProjectsRoute],
+              },
+            ],
+            defaultRoute: () => ({
+              matches: [{ id: tasksSplitRoute.id, params: {} }],
+            }),
+          },
+          history,
+          paneStore: createMemoryPaneStore(),
+          policy: {
+            placeNewPane: () => ({ insertAt: 0 }),
+            closeAction: () => ({ type: 'keep' }),
+            activate: () => {},
+          },
+        }),
+        dispose,
+      }));
+      let view!: TasksViewContext;
+      const dirtyStates: boolean[] = [];
+      const Capture = () => {
+        view = useTasksView();
+        createEffect(() => {
+          const selection = view.savedViews?.view();
+          if (selection?.kind === 'saved') dirtyStates.push(selection.dirty);
+        });
+        return null;
+      };
+      let unmount = () => {};
+      try {
+        await router.ready;
+        const pane = router.panes()[0]!;
+        ({ unmount } = render(() => (
+          <SplitRouterProvider router={router}>
+            <PaneScope pane={pane}>
+              <TasksViewProvider
+                savedViewSource={() => ({
+                  data: () => record,
+                  viewerId: () => 'viewer',
+                  loading: () => false,
+                  error: () => undefined,
+                  refresh: async () => {},
+                })}
+                sourceFactory={() => ({
+                  items: () => [],
+                  isLoading: () => false,
+                  isFetching: () => false,
+                  isLoadingMore: () => false,
+                  error: () => undefined,
+                  refresh: async () => {},
+                  hasMore: () => false,
+                  loadMore: async () => {},
+                  loadMoreGroup: async () => {},
+                  sortsSearchResults: false,
+                })}
+              >
+                <Capture />
+              </TasksViewProvider>
+            </PaneScope>
+          </SplitRouterProvider>
+        )));
+        await router.settled();
+        expect(view.savedViews?.view()).toMatchObject({
+          kind: 'saved',
+          dirty: false,
+        });
+        expect(view.state.facets.priority).toEqual(['urgent']);
+
+        if (edited) {
+          view.setState('facets', { priority: ['low'] });
+          view.setState('dueDate', { type: 'today' });
+          expect(view.savedViews?.view()).toMatchObject({
+            kind: 'saved',
+            dirty: true,
+          });
+        }
+        dirtyStates.length = 0;
+
+        view.setTab(tab);
+        await router.settled();
+        const selected = tasksTabSearchCodec.parse(
+          router.entry(pane)?.location.search?.tasks
+        );
+        expect(selected.value.savedView).toBeUndefined();
+        expect(selected.value.tab).toBe(tab);
+        expect(view.state.savedViewActive).toBe(false);
+        expect(view.state.tab).toBe(tab);
+        expect(view.selectedTask()).toBeUndefined();
+        expect(view.state.facets.priority).toBeUndefined();
+        expect(view.state.dueDate).toBeUndefined();
+        expect(view.state.startDate).toBeUndefined();
+        expect(view.state.groupBy).toBe(groupBy);
+        expect(dirtyStates).not.toContain(true);
+        expect(record.config).toEqual(originalConfig);
+
+        await router.navigatePane(pane, -1);
+        await router.settled();
+        expect(view.savedViews?.view()).toMatchObject({
+          kind: 'saved',
+          dirty: false,
+        });
+        expect(view.state.facets.priority).toEqual(['urgent']);
+        expect(view.state.dueDate).toEqual({ type: 'overdue' });
+        expect(view.state.startDate).toEqual({ type: 'started' });
+        expect(view.state.layout).toBe('board');
+        expect(view.state.groupBy).toBe('assignee');
+        expect(view.state.sort).toEqual([{ id: 'created_at', reversed: true }]);
+      } finally {
+        unmount();
+        router.dispose();
+        dispose();
+      }
+    }
+  );
 });

@@ -243,6 +243,16 @@ pub(crate) type DssPipelineWorkflowState =
         AuthorizationService,
     >;
 
+/// Merging duplicate CRM records, across every owner of rows that name them.
+pub(crate) type DssMergeService = crm::domain::record_merge::service::RecordMergeService<
+    crm::outbound::record_merge::PgRecordMergeRepository<DatabasesServiceType>,
+>;
+pub(crate) type DssMergeState = crm::inbound::record_merge::MergeRouterState<
+    DssMergeService,
+    EntityAccessService,
+    AuthorizationService,
+>;
+
 pub(crate) type DssCrmState = crm::inbound::axum_router::CrmRouterState<
     DssCrmService,
     DssCrmStageService,
@@ -690,11 +700,31 @@ pub(crate) type TimeTrackingServiceType = time_tracking::domain::service::TimeTr
     time_tracking::outbound::pg_time_repo::PgTimeTrackingRepository,
     EntityAccessService,
     time_tracking::outbound::kafka_events::BrokerTimeEntryEventPublisher<DssEventBroker>,
+    time_tracking::outbound::gateway_updates::GatewayTimeTrackingUpdates,
 >;
 
 /// Type alias for the time tracking router state.
 pub(crate) type DssTimeTrackingState = time_tracking::inbound::axum_router::TimeTrackingRouterState<
     TimeTrackingServiceType,
+    EntityAccessService,
+    AuthorizationService,
+>;
+
+/// Type alias for the time report service.
+pub(crate) type TimeReportServiceType =
+    time_tracking::domain::report_service::TimeReportServiceImpl<
+        time_tracking::outbound::pg_report_repo::PgTimeReportRepository,
+        EntityAccessService,
+        time_tracking::outbound::project_tasks::SystemPropertyProjectTasks<
+            system_properties::SystemPropertiesServiceImpl<
+                system_properties::PgSystemPropertiesRepository,
+            >,
+        >,
+    >;
+
+/// Type alias for the time report router state.
+pub(crate) type DssTimeReportState = time_tracking::inbound::report_router::TimeReportRouterState<
+    TimeReportServiceType,
     EntityAccessService,
     AuthorizationService,
 >;
@@ -1034,6 +1064,7 @@ pub(crate) struct ApiContext {
     #[from_ref(skip)]
     pub channel_sections_state: DssChannelLabelsState,
     pub time_tracking_state: DssTimeTrackingState,
+    pub time_report_state: DssTimeReportState,
     pub user_api_key_state: DssUserApiKeyState,
     pub account_manager_state: DssAccountManagerState,
     pub reminders_state: DssRemindersState,
@@ -1044,6 +1075,8 @@ pub(crate) struct ApiContext {
     pub initiative_activity_state: DssInitiativeActivityState,
     pub graphql_crm_context: graphql_crm::CrmGraphqlContext,
     pub graphql_initiative_context: graphql_initiative::InitiativeGraphqlContext,
+    pub graphql_time_tracking_context: graphql_time_tracking::TimeTrackingGraphqlContext,
+    pub graphql_time_report_context: graphql_time_tracking::TimeReportGraphqlContext,
     pub graphql_database_rows_context: graphql_databases::DatabaseRowsGraphqlContext,
     pub graphql_scheduled_action_context: graphql_scheduled_action::ScheduledActionGraphqlContext,
     pub graphql_contacts_context: graphql_contacts::ContactsGraphqlContext,
@@ -1062,6 +1095,11 @@ pub(crate) struct ApiContext {
     /// The Soup lists with their channels read from the primary, for pages
     /// that ask `channelReads: PRIMARY`.
     pub graphql_primary_channel_soup: graphql_soup::PrimaryChannelSoup<
+        <DssGraphqlSoupSchema as complete_graph::SoupSchemaService>::Service,
+    >,
+    /// The Soup lists on the sync stream's own replica connections, for
+    /// stream pages only.
+    pub graphql_sync_stream_soup: graphql_soup::SyncStreamSoup<
         <DssGraphqlSoupSchema as complete_graph::SoupSchemaService>::Service,
     >,
     pub graphql_soup_item_loader: graphql_soup::SoupItemDataLoader,
@@ -1112,6 +1150,13 @@ pub(crate) struct ApiContext {
     pub call_state: DssCallState,
     pub call_webhook_state: DssCallWebhookState,
     pub call_public_rate_limiter: DssWebhookRateLimiter,
+    /// Redis counters behind each user's streamed sync budget, over one
+    /// shared connection: every stream page charges it.
+    pub sync_stream_budget: rate_limit::RedisRateLimitAdapter<redis::aio::ConnectionManager>,
+    /// The operator's switch that turns the streamed sync off.
+    pub sync_stream_switch: std::sync::Arc<
+        crate::api::graphql_soup::stream::switch::SyncStreamSwitch<PostHogFeatureFlags>,
+    >,
     pub webhook_state: DssWebhookState,
     pub sse_stream_state: DssSseStreamState,
     pub call_internal_state: DssCallInternalState,
@@ -1121,6 +1166,7 @@ pub(crate) struct ApiContext {
     pub owned_purge_state: DssOwnedPurgeState,
     pub pipeline_state: DssPipelineState,
     pub pipeline_workflow_state: DssPipelineWorkflowState,
+    pub merge_state: DssMergeState,
 }
 
 env_var! {
@@ -1135,10 +1181,14 @@ impl From<&ApiContext> for PropertiesHandlerState {
             ctx.entity_access_service.clone(),
             ctx.authorization_state.clone(),
         )
-        .with_managed_team_definitions([
-            crm::domain::stages::CRM_TEAM_STAGE_DEFINITION_NAME.to_string(),
-        ])
+        .with_managed_team_definitions(managed_team_property_definitions())
     }
+}
+
+/// Team property definitions another feature manages from its own settings,
+/// which the generic property writes (REST and GraphQL) refuse.
+pub(crate) fn managed_team_property_definitions() -> [String; 1] {
+    [crm::domain::stages::CRM_TEAM_STAGE_DEFINITION_NAME.to_string()]
 }
 
 impl FromRef<ApiContext> for PropertiesHandlerState {

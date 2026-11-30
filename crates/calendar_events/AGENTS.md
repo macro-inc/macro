@@ -72,6 +72,12 @@ reminder dispatch, team availability, and provider/Postgres persistence.
   occurrence projections, not separate events — don't model them as new entities.
 - Imported point (non-recurring) events must survive sync and cache round-trips
   unchanged (#7762) — a regression here silently drops user events.
+- Occurrence reads (`list_occurrences`, team out-of-office) reject a window
+  outside the materialized range (now − 365 to now + 730 days). The streamed
+  sync plans its calendar windows a day inside
+  `OccurrenceRange::historical_sync`, which the document storage service
+  passes to `soup_sync_stream`, so its pages stay inside the range when they
+  run later; change the range there.
 - Normalize imported Google all-day events with matching start/end dates to one
   day in the adapter, including recurring instances and overrides; preserve the
   raw provider payload and keep reversed dates invalid.
@@ -445,7 +451,16 @@ reminder dispatch, team availability, and provider/Postgres persistence.
   (`SYSTEM_CALENDAR_SYNC_INTERVAL`), as Google's system calendars do. Sync
   health gives them the same day, so booking does not read them as stale.
   A read-only calendar someone shared keeps two-minute rounds, and so does
-  one subscribed from the web, which Graph lists as shared with no owner. A first import (a calendar never synced, in a scan from
+  one subscribed from the web, which Graph lists as shared with no owner.
+  Discovery marks that one `calendars.web_subscription`
+  (`OutlookCalendar::is_web_subscription`: read-only, not the default, no
+  owner), and logs an `UpsertCalendar` when the mark changes, since calendar
+  caches refetch a calendar only when the log names it.
+  `VisibleCalendar::is_subscription`, which draws the web's subscription icon
+  and the agent's `isSubscription`, reads it for Outlook and the calendar id
+  for Google (`is_google_subscription`: system calendars, and calendars added
+  by URL under `@import.calendar.google.com`, whatever role Google reports).
+  The sync's cadence still follows `system_calendar` only. A first import (a calendar never synced, in a scan from
   scratch) lists this month and next first (`OccurrenceRange::near_window`,
   a `calendarView` snapshot on any calendar, with
   `OutlookCalendarLease::near_window` set), then the whole window in a scan of
@@ -535,6 +550,12 @@ reminder dispatch, team availability, and provider/Postgres persistence.
   `disabled`, local copy removed), the maintenance Outlook runs on each claim.
   The calendar view names the inbox with a Reconnect prompt even while another
   inbox works, and a new grant re-imports it.
+- Every write that re-arms a `calendar_sync_outbox` row (`published_at = NULL`)
+  also sets `armed_at = now()` and decides `routine`: true for a sync of an
+  already synced account, false for an import someone waits on, unchanged when
+  it only re-delivers the same round (the reaper). The drain publishes by
+  those two columns (`services/calendar_service`'s `AGENTS.md`), so a re-arm
+  that skips them puts its row in the wrong place in the queue.
 - The team out-of-office overlay (`src/outbound/pg_team/ooo.rs`) starts from
   the viewer's teammates and reaches sources through
   `calendar_event_sources_out_of_office_idx` on the source's typed

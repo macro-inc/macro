@@ -122,6 +122,15 @@ labeled rather than inferred. Canvas and file breadcrumb names follow live
 renames, including the tab title and title menu. Rename an open canvas and confirm
 its header updates immediately without reloading or remounting the editor.
 
+A document title saves 400ms after the last keystroke, and at once when the
+document closes. Create a document, type part of its title, pause, type the
+rest quickly, press Enter and type into the body: the whole title stays and
+survives a reload. The saved name never replaces a title with a save waiting
+or in flight, so delay GraphQL responses by about 1.5s to check it. After the
+title's save succeeds, a rename made elsewhere during it can show once the
+title has no newer edits; if the save reports a failure, the typed title stays
+on screen.
+
 Editable documents show matching **Add tags** and **Add property** pills below
 the title. Once tags are applied, **Add tags** becomes the existing tag name or
 count pill; clicking it reopens the picker. **Add property** opens the shared
@@ -2573,10 +2582,11 @@ Macro people and groups are pinned. The PostHog `disable-crm-contact-search`
 kill switch removes contact results and disables their search while leaving
 companies and Macro users available; existing contact mentions still work.
 Override locally with `VITE_DISABLE_CRM_CONTACT_SEARCH=true`. Results include cached companies even if they are
-absent from the first 500 companies in the REST Quick Access feed; the REST feed
-remains a fallback. Cache search covers synchronized companies, not the entire CRM.
+absent from the first 500 companies of the company suggestion feed, a GraphQL
+Soup page (`QUICK_ACCESS_CRM_COMPANIES_ARGS`); that page remains a fallback. Cache
+search covers synchronized companies, not the entire CRM.
 
-To verify, search for a cached company absent from that REST page, select it, and
+To verify, search for a cached company absent from that GraphQL page, select it, and
 check that the inserted company mention points to the correct company. Also check
 searching by domain and that an open picker updates when companies finish hydrating.
 Discard unsent test drafts rather than sending them.
@@ -2654,7 +2664,10 @@ the type can't link to CRM records. **Create** still creates the property.
 A name that is exactly a built-in property's (`Contacts`, `Status`, `Owner`, in
 any case) cannot be used: the note says the name belongs to a built-in
 property, **Create** is disabled, and **Use <name>** appears when that property
-applies to the item being edited.
+applies to the item being edited. A name already used by another of your (or
+your team's) properties is refused on **Create** with "A property with that
+name already exists", and repeated option values with "Duplicate values not
+allowed".
 Calls are linked automatically
 when they end, from their participants and the invitees of the calendar event
 carrying the meeting link; verify on a finished call's `Properties`.
@@ -2780,7 +2793,9 @@ Title navigation preserves the reference's block parameters, including message,
 thread, annotation, and document locations.
 Click the card frame to select its editor node; controls and embedded content
 handle their own clicks. Full embeds remain vertically resizable and scroll
-inside the inset preview. When verifying, check a canvas embed, a metadata-only
+inside the inset preview. Panning and zooming a canvas embed are local to the
+open preview. A previously saved canvas view supplies the initial position.
+When verifying, check a canvas embed, a metadata-only
 reference, and an editable task, including resize, menu actions, and keyboard
 access to the title and property controls.
 
@@ -2939,9 +2954,8 @@ preview replies per thread. Expand a thread to load its replies;
 `Load earlier messages` pages backward. Live updates preserve unsent replies
 and edits while updating the surrounding thread.
 
-Discussion and comment headers include the date for older messages (for example,
-`Yesterday at 4:37 PM` or `09/24/26 at 4:37 PM`). Regular channel timelines retain
-their date dividers and time-only message headers.
+Discussion and comment headers show when a message was sent
+[as channels do](channels.md#message-times).
 
 When verifying `@` mentions, compare the same person query in the document body
 and the Discussion composer: shared contacts use the same recent-interaction
@@ -3250,6 +3264,11 @@ from `apps/web`. In traces, `editor.undo` / `editor.redo` carry
 `document.id` and `editor.node_count`; the `editor.history.loro` child covers
 Loro's undo and the mirror read, and `editor.history.apply` lasts until the
 reconciled editor update commits.
+
+For in-place collaborative edits, open a disposable Markdown document in two
+editors. Change an existing equation in one, then type alongside it in the
+other. Verify both editors show the new equation and the added text, and
+reload one editor to confirm the two edits persisted.
 
 ### Task mention status
 

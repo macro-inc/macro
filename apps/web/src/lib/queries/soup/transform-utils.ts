@@ -1,3 +1,4 @@
+import { UNKNOWN_CHANNEL_NAME } from '@channel/group-chat-name';
 import {
   blockNameToDefaultFile,
   itemToSafeName,
@@ -291,8 +292,7 @@ export function mapChannelSearchResultItem(
   channels: ReadonlyArray<{ id: string; name?: string | null }>
 ): WithSearch<ChannelMessageEntity>[] {
   const channelWithLatest = channels.find((c) => c.id === result.channel_id);
-  const channelName =
-    channelWithLatest?.name ?? blockNameToDefaultFile('channel');
+  const channelName = channelWithLatest?.name ?? UNKNOWN_CHANNEL_NAME;
   const channelType = result.channel_type as ChannelType;
   const ownerId = result.owner_id ?? '';
 
@@ -491,6 +491,7 @@ export const createSearchResponseItemMapper = (
             isImportant: result.is_important,
             isDraft: result.is_draft,
             done: !result.inbox_visible,
+            hasReceivedMail: result.has_received_mail,
             participants,
             search,
             snippet: result.snippet ?? undefined,
@@ -535,7 +536,7 @@ export const createSearchResponseItemMapper = (
           channel?.name ??
           (search.nameHighlight
             ? extractSearchSnippet(search.nameHighlight)
-            : blockNameToDefaultFile('channel'));
+            : UNKNOWN_CHANNEL_NAME);
         return [
           {
             type: 'channel',
@@ -555,7 +556,8 @@ export const createSearchResponseItemMapper = (
       case 'channelMessage': {
         const channelName =
           channels.find((c) => c.id === result.channel_id)?.name ??
-          blockNameToDefaultFile('channel');
+          result.channel_name ??
+          UNKNOWN_CHANNEL_NAME;
         const search = getSearchData({ type: 'channel', results: [result] });
         const content = search.contentHitData?.[0]?.content ?? '';
         return [

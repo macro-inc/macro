@@ -120,6 +120,7 @@ import {
   type InputSnapshot,
 } from '../Input';
 import { ChannelInputContainer } from '../Input/ChannelInputContainer';
+import { hasStoredDraft } from '../Input/stored-draft';
 import { hasSendableInputContent } from '../Input/utils/sendable-content';
 import {
   decodeSystemActivityRow,
@@ -135,6 +136,7 @@ import { isUnifiedInputMode } from '../unified-input-mode';
 import { ActiveCallMessage } from './ActiveCallMessage';
 import { ChannelDropZone } from './ChannelDropZone';
 import { ChannelLoading } from './ChannelLoading';
+import { ChannelFindField } from './channel-find-field';
 import { createChannelDragState } from './create-channel-drag-state';
 import { createChannelFindBar } from './create-channel-find-bar';
 import { createChannelHotkeys } from './create-channel-hotkeys';
@@ -151,6 +153,7 @@ import {
 } from './create-target-message-controller';
 import { DirectMessageEmptyState } from './DirectMessageEmptyState';
 import { buildChannelMessageListMeta } from './message-list-meta';
+import { replyTargetStorage } from './reply-target-storage';
 import { ScrollToBottomOverlay } from './ScrollToBottomOverlay';
 import {
   ThreadList,
@@ -213,6 +216,16 @@ export type ChannelHandle = {
 /** A composer that stays where it is, for a surface with no floating chrome. */
 function InPlaceRegion(props: ParentProps) {
   return <>{props.children}</>;
+}
+
+/** Where a channel's reply binding is kept. A call's panel keeps its binding to the call's thread instead. */
+function channelReplyTargetStorage(
+  channelId: string,
+  inCallPanel: boolean,
+  hasReplyDraft: (threadId: string) => boolean
+) {
+  if (inCallPanel) return undefined;
+  return replyTargetStorage(channelId, hasReplyDraft);
 }
 
 export function Channel(props: ChannelProps) {
@@ -336,9 +349,6 @@ export function Channel(props: ChannelProps) {
     channelId: props.channelId,
     ready: () =>
       !callPanel && !isTouchDevice() && threadListNavigation() !== undefined,
-    unread: unread.notifications,
-    unreadStatus: unread.notificationsStatus,
-    retryUnread: unread.retryNotifications,
     pane: threadListContainerEl,
     goToMessage: (threadId, replyId) => goToMessage(threadId, replyId),
   });
@@ -427,8 +437,18 @@ export function Channel(props: ChannelProps) {
     callPanel.onViewChannel();
   };
 
+  // A reply's draft is stored by thread, under the same key in both input
+  // modes; an open reply comes back with it when the channel opens again.
+  const hasReplyDraft = (threadId: string) =>
+    hasStoredDraft({ channelId: `channel:${props.channelId}`, threadId });
+
   const unifiedInput = createUnifiedInputManager({
     initialReplyTarget: props.initialMessagesStateSnapshot?.replyTarget,
+    storage: channelReplyTargetStorage(
+      props.channelId,
+      !!callPanel,
+      hasReplyDraft
+    ),
     defaultThreadId: callPanel?.rootId,
     // Clear any highlight left by tapping the reply flag's navigate action.
     onReplyThreadReleased: (threadId) => releaseSelectionAndTarget(threadId),
@@ -445,7 +465,11 @@ export function Channel(props: ChannelProps) {
   };
 
   const threadManager = createThreadManager(
-    props.initialMessagesStateSnapshot?.threads
+    props.initialMessagesStateSnapshot?.threads,
+    {
+      hasReplyDraft: (threadId) =>
+        !usesUnifiedInput() && hasReplyDraft(threadId),
+    }
   );
   if (callPanel) {
     threadManager.getOrCreateThreadState(callPanel.rootId).setIsExpanded(true);
@@ -571,7 +595,10 @@ export function Channel(props: ChannelProps) {
   ) => {
     const threadId = message.thread_id ?? message.id;
     const state = threadManager.getOrCreateThreadState(threadId);
-    const beforeSnapshot = state.replyInputState();
+    // An open reply box holds a draft it restored from storage without
+    // reporting it, so ask the box first; the quote goes above that draft.
+    const beforeSnapshot =
+      state.replyInputHandle?.()?.snapshot() ?? state.replyInputState();
     const nextSnapshot: InputSnapshot = {
       value: buildReplyTargetValue({
         channelId: props.channelId,
@@ -705,6 +732,7 @@ export function Channel(props: ChannelProps) {
 
   const findBar = createChannelFindBar({
     channelId: () => props.channelId,
+    viewerId: userId,
     goToMessage,
     clearSelection,
     isMessageLoaded: (id) => messageIndex.keys.includes(id),
@@ -935,7 +963,14 @@ export function Channel(props: ChannelProps) {
                         class="absolute top-2 right-3 z-10 w-80 max-w-[calc(100%-1.5rem)] touch:top-[calc(var(--mobile-content-inset-top,0)+0.5rem)]"
                         controller={findBar}
                         direction="desc"
-                      />
+                      >
+                        <FindBar.SubmitButton />
+                        <ChannelFindField />
+                        <FindBar.Count />
+                        <FindBar.PreviousButton />
+                        <FindBar.NextButton />
+                        <FindBar.CloseButton />
+                      </FindBar>
                     </Show>
                     <Show
                       when={rowKeys().length > 0}
@@ -954,12 +989,7 @@ export function Channel(props: ChannelProps) {
                       <div
                         class={cn(
                           'relative flex-1 min-h-0',
-                          callPanel && '[container-type:size]',
-                          // Contains layout, so only while its checks may show.
-                          !callPanel &&
-                            !isTouchDevice() &&
-                            notificationGutter.flagOn() &&
-                            '@container/channel-pane'
+                          callPanel && '[container-type:size]'
                         )}
                         ref={setThreadListContainerEl}
                       >
@@ -1094,9 +1124,6 @@ export function Channel(props: ChannelProps) {
                                               hideTriggeredBy={
                                                 !!channel()?.agentDm
                                               }
-                                              gutter={notificationGutter.threadGutter(
-                                                item.id
-                                              )}
                                               data={m}
                                               parent={() => ({
                                                 type: 'channel',
@@ -1343,6 +1370,9 @@ export function Channel(props: ChannelProps) {
                                     .reply_count ?? 0) > 0
                                 }
                                 plain={isDefaultCallThread()}
+                                // A call's thread stays as the call chat
+                                // was: dictation only.
+                                voiceMemos={!isDefaultCallThread()}
                                 placeholder={
                                   isDefaultCallThread()
                                     ? t('calls.messageThisCall')
@@ -1374,6 +1404,7 @@ export function Channel(props: ChannelProps) {
                                 autofocus={props.autofocus}
                                 onEscape={focusMessageList}
                                 collapsible
+                                features={{ voiceMemos: true }}
                                 input={{
                                   mode: 'channel',
                                   id: `channel-input-${props.channelId}`,

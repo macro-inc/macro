@@ -26,7 +26,7 @@ spec:
   template:
     metadata:
       annotations:
-        checksum/config: e65db8750e500c37d513919b059b04353457aa94b2add4b204f372ce614d0d35
+        checksum/config: 038a05c3996cae418dc03abe30a48be40f6874ba670af8301cff61cdb3a2bd3a
       labels:
         app.kubernetes.io/component: query-frontend
         app.kubernetes.io/instance: tempo

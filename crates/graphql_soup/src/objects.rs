@@ -41,6 +41,13 @@ use uuid::Uuid;
 
 use crate::loaders::SoupItemDataLoader;
 
+/// Request data marking that the request's loaders cache their values, so a
+/// Soup page may load its items' per-item data up front
+/// ([`SoupEntityEdges::prefetch_page`]). Inserted for streamed sync pages,
+/// which are query-only.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SoupPagePrefetch;
+
 /// Opaque, version-framed server-fact supplement selected only by cache-aware
 /// Soup operations.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -104,11 +111,35 @@ pub trait SoupEntityEdges: ObjectType + Clone + Send + Sync + 'static {
         email_thread_id: Uuid,
     ) -> impl Future<Output = async_graphql::Result<Option<String>>> + Send;
 
+    /// Loads what a page's items read per item, for all of them in one batch
+    /// per loader, into the request's loaders: `ctx` is the `soup` field's
+    /// context, whose `items` selection says what is read; `edges` are the
+    /// items' edges and `email_thread_ids` the page's threads. Each item's
+    /// fields then read the loaders' cache, instead of batching whatever few
+    /// keys reach a loader within its delay. Called only when the request's
+    /// loaders cache ([`SoupPagePrefetch`]); the default loads nothing.
+    fn prefetch_page(
+        ctx: &Context<'_>,
+        edges: Vec<Self>,
+        email_thread_ids: Vec<Uuid>,
+    ) -> impl Future<Output = ()> + Send {
+        let _ = (ctx, edges, email_thread_ids);
+        async {}
+    }
+
     /// Additional fields attached only to initiative entities.
     type InitiativeEdges: ObjectType + Clone + Send + Sync + 'static;
 
     /// Construct initiative-specific detail fields without loading them.
     fn initiative_edges(initiative_id: Uuid) -> Self::InitiativeEdges;
+
+    /// Additional fields attached only to document entities, tasks included.
+    type DocumentEdges: ObjectType + Clone + Send + Sync + 'static;
+
+    /// Construct document-specific fields without loading them; `is_task`
+    /// says whether the document is a task, so task-only fields of any other
+    /// document can answer without a read.
+    fn document_edges(document_id: Uuid, is_task: bool) -> Self::DocumentEdges;
 
     /// Additional fields attached only to agent-session entities.
     type AgentSessionEdges: ObjectType + Clone + Send + Sync + 'static;
@@ -184,6 +215,22 @@ impl<E: SoupEntityEdges> SoupPage<E> {
                 .collect(),
             next_cursor: page.next_cursor,
         }
+    }
+
+    /// The edges of the page's items, in page order.
+    pub(crate) fn edges(&self) -> Vec<E> {
+        self.items.iter().map(|item| item.edges().clone()).collect()
+    }
+
+    /// The page's email threads, in page order.
+    pub(crate) fn email_thread_ids(&self) -> Vec<Uuid> {
+        self.items
+            .iter()
+            .filter_map(|item| match item {
+                GraphqlSoupEntity::EmailThread(thread) => Some(thread.0.thread.id),
+                _ => None,
+            })
+            .collect()
     }
 
     /// Construct a GraphQL page from frecency-enriched Soup items.
@@ -493,6 +540,29 @@ impl<E> GraphqlSoupEntity<E>
 where
     E: SoupEntityEdges,
 {
+    /// The edges this entity resolves its composed fields through.
+    fn edges(&self) -> &E {
+        match self {
+            Self::Document(entity) => &entity.1,
+            Self::Chat(entity) => &entity.1,
+            Self::Project(entity) => &entity.1,
+            Self::Initiative(entity) => &entity.1,
+            Self::EmailThread(entity) => &entity.1,
+            Self::Channel(entity) => &entity.1,
+            Self::ChannelMessage(entity) => &entity.1,
+            Self::Call(entity) => &entity.1,
+            Self::CalendarEvent(entity) => &entity.1,
+            Self::CrmCompany(entity) => &entity.1,
+            Self::CrmContact(entity) => &entity.1,
+            Self::ForeignEntity(entity) => &entity.1,
+            Self::AgentSession(entity) => &entity.1,
+            Self::DatabaseRow(entity) => &entity.1,
+            Self::Harness(entity) => &entity.1,
+            Self::Team(entity) => &entity.1,
+            Self::Reminder(entity) => &entity.1,
+        }
+    }
+
     /// Return the concrete GraphQL object name associated with a Soup entity type.
     fn graphql_type_name_for(entity_type: model_entity::EntityType) -> Option<String> {
         let entity_type = GraphqlSoupEntityType::try_new(entity_type)?;
@@ -877,6 +947,15 @@ where
     /// The edges.
     async fn edges(&self) -> E {
         self.1.clone()
+    }
+
+    /// Document-specific fields supplied by the composition crate.
+    #[graphql(flatten)]
+    async fn document_edges(&self) -> E::DocumentEdges {
+        E::document_edges(
+            self.0.id,
+            matches!(self.0.sub_type, Some(SoupDocumentSubType::Task { .. })),
+        )
     }
 
     /// The viewer's frecency score for this entity, when loaded.

@@ -64,6 +64,7 @@ mod scheduled_actions;
 mod soup_patches;
 mod stale_client;
 mod team_activity;
+mod time_entries;
 mod work_feed;
 
 const VALID_USER_ID: &str = "macro|user@example.com";
@@ -1678,6 +1679,7 @@ impl TestHarness {
             .data(graphql_email::email_content_loader(
                 user_id.clone(),
                 self.email_content_reader.clone(),
+                graphql_email::EmailContentLimits::PER_OPERATION,
             ))
             .data(graphql_email::email_thread_metadata_loader(
                 user_id.clone(),

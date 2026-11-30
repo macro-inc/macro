@@ -90,6 +90,16 @@ the entity-access domain service.
   as `Arc<sqlx::Error>`; `anyhow_access_error` classifies both forms, so route
   new callers' errors through it.
 - `ExternalChat` resolves ordinary entity-access/link/team grants through `external_chat_access_level`; its extractor reads `chat_id`.
+- `get_entity_permissions` answers many entities for one signed-in user:
+  every UUID document in two statements (`get_documents_access`), owned email threads in one, and anything else
+  through the single-entity lookup. `get_documents_access` repeats the sources
+  of `get_document_access`; change both together (`document_access/test.rs`
+  compares their answers).
+- `EntityAccessServiceImpl::for_one_query` gives a service for one read-only
+  request: `get_entity_permissions` and `generate_document_view_access_receipts`
+  then read each document's access once between them (DSS builds one per
+  stream page for its permission and property loaders). Never keep one past
+  that request; it would miss sharing changes.
 
 ## Related
 
@@ -97,5 +107,13 @@ the entity-access domain service.
   · Skill: `cloud-storage-hexagonal-architecture`
 
 - CRM company/contact receipts and audiences require current `team_user.crm_access` or an admin/owner role. Single, list and batched pipeline reads resolve fresh sharing sources so CRM denial removes only team grants; direct and channel grants remain. The email thread requester check is separate from contributor consent.
+- A merged CRM company's old id lives in `crm_company_aliases`, a merged
+  contact's in `crm_contact_aliases`. Access checks are for exactly the id they
+  are given and never follow it. A boundary that accepts old ids calls
+  `EntityAccessService::current_entity_id` (or the batched
+  `merged_crm_company_ids` / `merged_crm_contact_ids`) first, then authorizes,
+  reads and writes the returned id, so a receipt can't authorize one record
+  while the write names another. A wrapper service (`ViewOnlyAccess`) must
+  delegate both lookups: their defaults answer that nothing was merged.
 - Source and grant lookups used by live activity checks have a local 15-second statement timeout. Keep team-bot company/contact lookups fenced by record ID before filtering team ownership; stale statistics otherwise favor team-wide scans.
 - Keep fresh pipeline channel-source lookups parameterized through the fenced viewer row; stale statistics can otherwise choose a scan of all channel memberships.
