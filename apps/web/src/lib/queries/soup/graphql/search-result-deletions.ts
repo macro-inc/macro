@@ -47,7 +47,10 @@ function dropAgainWhenLoaded(
   const cache = queryClient.getQueryCache();
   const loading = new Set(
     cache
-      .findAll({ queryKey: soupKeys.search._def, fetchStatus: 'fetching' })
+      .findAll({
+        queryKey: soupKeys.search._def,
+        predicate: (query) => query.state.fetchStatus !== 'idle',
+      })
       .map((query) => query.queryHash)
   );
   if (loading.size === 0) return;
