@@ -23,6 +23,7 @@ let
   dev = dashboard ./dashboards.nix;
   aws = import ./aws { inherit lib; };
   slo = dashboard ./slo/dashboards.nix;
+  fromDatadog = import ./datadog-dashboards { inherit lib; };
   provider = name: files: {
     inherit name files;
     folder = "Macro";
@@ -126,5 +127,10 @@ in
     ])
     # CloudWatch views of every AWS service we run (./aws), in their own folder.
     ((provider "macro-aws" aws.files) // { folder = "AWS"; })
-  ];
+  ]
+  # Datadog's dashboards, ported: a provider (so a ConfigMap) each, which
+  # keeps every ConfigMap well under Kubernetes' 1 MiB.
+  ++ map (
+    file: provider "macro-dd-${lib.removeSuffix ".json" file.name}" [ file ]
+  ) fromDatadog.dashboards;
 }

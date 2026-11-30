@@ -39,6 +39,13 @@ Paths below `grafana-provisioning/` are under `nixos/`.
   Render the cluster: it writes `datadog/MAPPING.md`, the per-monitor list of
   rules and comparisons. Shadow rules notify and never page; record what
   running beside Datadog showed in the entry's `comparison`.
+- Port or change a Datadog dashboard's Grafana copy: its file in
+  `grafana-provisioning/datadog-dashboards/`, one per `datadog.Dashboard` in
+  `infra/stacks/monitoring`, listed in that directory's `default.nix`; panels
+  are built with `lib.nix` (the panel format is its header). Give every panel a
+  `status` (where it has data, how close it is to Datadog's), link latency and
+  error panels to their traces or logs, and render the cluster: it writes
+  `datadog-dashboards/MAPPING.md`. Keep a panel's band equal to its monitor's.
 - Change the Macro computers fleet dashboard
   (`grafana-provisioning/computers-dashboard.nix`) or the Firecracker hosts:
   capacity one (`grafana-provisioning/firecracker-capacity-dashboard.nix`).

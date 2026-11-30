@@ -18,7 +18,7 @@ is in `infra/k8s/observability/cluster`.
 | Log Explorer | Explore → Loki, or **Drilldown → Logs**. |
 | Metrics Explorer | Explore → Prometheus, or **Drilldown → Metrics**. |
 | Monitors | Alerting → Alert rules (defined in Nix under `infra/stacks/observability/nixos/grafana-provisioning/`). |
-| Dashboards | Dashboards → folder **Macro**. They are provisioned from Nix; change them there, not in the UI. |
+| Dashboards | Dashboards → folder **Macro**. Datadog's dashboards have copies there, tagged `from-datadog` (agent sessions is covered by **AI and agents**); `datadog-dashboards/MAPPING.md` (under `infra/stacks/observability/nixos/grafana-provisioning/`) maps every panel to its Datadog one. They are provisioned from Nix; change them there, not in the UI. |
 | Deploy tracking | Purple deploy markers on the Service dashboards, from CI's deploy jobs. |
 | LLM Observability | Dashboard **AI and agents**. |
 
