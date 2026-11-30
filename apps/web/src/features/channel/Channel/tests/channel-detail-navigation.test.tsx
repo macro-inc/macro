@@ -5,7 +5,12 @@ import {
   directoryParticipant,
 } from '@queries/channel/tests/directory-channel';
 import { cleanup, render } from '@solidjs/testing-library';
-import { type Accessor, createComputed, type JSX } from 'solid-js';
+import {
+  type Accessor,
+  createComputed,
+  createSignal,
+  type JSX,
+} from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChannelTargetRequest } from '../ChannelSurface';
 import { useChannelTab } from '../ChannelTabContext';
@@ -18,6 +23,11 @@ const mocks = vi.hoisted(() => ({
   joinRequested: false,
   channel: undefined as DirectoryChannel | undefined,
   dmWork: [] as { direct: boolean; members: readonly string[] }[],
+  restoredMessages: [] as unknown[],
+  entryState: undefined as Record<string, unknown> | undefined,
+  navigationCause: 'fresh',
+  captors: new Map<string, () => unknown>(),
+  surfaceSnapshot: undefined as unknown,
 }));
 
 const analytics = vi.hoisted(() => ({ pageView: vi.fn(), track: vi.fn() }));
@@ -45,10 +55,14 @@ vi.mock('@app/lib/analytics/analytics-context', () => ({
 vi.mock('@channel/Channel/ChannelSurface', () => ({
   ChannelSurface: (props: {
     targetRequest?: ChannelTargetRequest;
+    initialMessagesState?: unknown;
+    ref?: (api: { getMessagesStateSnapshot: () => unknown }) => void;
     children?: JSX.Element;
   }) => {
     // The real surface navigates on each fresh request object; record them all.
     createComputed(() => mocks.requests.push(props.targetRequest));
+    mocks.restoredMessages.push(props.initialMessagesState);
+    props.ref?.({ getMessagesStateSnapshot: () => mocks.surfaceSnapshot });
     return props.children;
   },
   ChannelMessages: () => null,
@@ -104,7 +118,17 @@ vi.mock('@components/app/GlobalAppState', () => ({
 }));
 vi.mock('@components/app/split-layout/layoutUtils', () => ({
   useSplitDisplayName: () => {},
-  useSplitPanelOrThrow: () => ({ splitHotkeyScope: 'test-scope' }),
+  useSplitPanelOrThrow: () => ({
+    splitHotkeyScope: 'test-scope',
+    handle: {
+      currentEntryState: () => mocks.entryState,
+      lastNavigationCause: () => mocks.navigationCause,
+      registerEntryStateCaptor: (key: string, getter: () => unknown) => {
+        mocks.captors.set(key, getter);
+        return () => mocks.captors.delete(key);
+      },
+    },
+  }),
 }));
 vi.mock('@solid-primitives/resize-observer', () => ({
   createElementSize: () => ({ width: 0, height: 0 }),
@@ -157,6 +181,11 @@ beforeEach(() => {
   mocks.joinRequested = false;
   mocks.channel = undefined;
   mocks.dmWork.length = 0;
+  mocks.restoredMessages.length = 0;
+  mocks.entryState = undefined;
+  mocks.navigationCause = 'fresh';
+  mocks.captors.clear();
+  mocks.surfaceSnapshot = undefined;
 });
 afterEach(cleanup);
 
@@ -283,5 +312,94 @@ describe('channel detail navigation', () => {
       kind: 'message',
       messageId: 'message-2',
     });
+  });
+});
+
+describe('channel detail history', () => {
+  const CAPTURED_MESSAGES = {
+    scroll: {
+      scrollOffset: 1200,
+      isNearBottom: false,
+      anchor: { key: 'read-message', offset: 40 },
+    },
+  };
+  const DEEP_LINK: ChannelTargetRequest = {
+    kind: 'message',
+    messageId: 'deep-link',
+  };
+  const captured = (channelId: string) => ({
+    'channel.detail': { channelId, messages: CAPTURED_MESSAGES },
+  });
+  const renderAt = (target?: ChannelTargetRequest) =>
+    render(() => (
+      <ChannelDetail channelId={CHANNEL_ID} target={target}>
+        {() => null}
+      </ChannelDetail>
+    ));
+
+  it.each(['history-back', 'history-forward'])(
+    'returns to the captured position on %s instead of the entry target',
+    (cause) => {
+      mocks.navigationCause = cause;
+      mocks.entryState = captured(CHANNEL_ID);
+      renderAt(DEEP_LINK);
+      expect(mocks.requests).toEqual([undefined]);
+      expect(mocks.restoredMessages).toEqual([CAPTURED_MESSAGES]);
+    }
+  );
+
+  it('jumps to the target of a fresh open even with captured state', () => {
+    mocks.entryState = captured(CHANNEL_ID);
+    renderAt(DEEP_LINK);
+    expect(messageRequests()).toEqual([DEEP_LINK]);
+    expect(mocks.restoredMessages).toEqual([undefined]);
+  });
+
+  it('ignores a position captured in another conversation', () => {
+    mocks.navigationCause = 'history-back';
+    mocks.entryState = captured('other-channel');
+    renderAt(DEEP_LINK);
+    expect(messageRequests()).toEqual([DEEP_LINK]);
+    expect(mocks.restoredMessages).toEqual([undefined]);
+  });
+
+  it('keeps the entry target on history-back when no position was captured', () => {
+    mocks.navigationCause = 'history-back';
+    mocks.entryState = {
+      'channel.detail': { channelId: CHANNEL_ID, messages: {} },
+    };
+    renderAt(DEEP_LINK);
+    expect(messageRequests()).toEqual([DEEP_LINK]);
+    expect(mocks.restoredMessages).toEqual([undefined]);
+  });
+
+  it('navigates to a target that changes after a restore', () => {
+    mocks.navigationCause = 'history-back';
+    mocks.entryState = captured(CHANNEL_ID);
+    const [target, setTarget] = createSignal<ChannelTargetRequest | undefined>(
+      DEEP_LINK
+    );
+    render(() => (
+      <ChannelDetail channelId={CHANNEL_ID} target={target()}>
+        {() => null}
+      </ChannelDetail>
+    ));
+    expect(messageRequests()).toEqual([]);
+
+    setTarget({ kind: 'message', messageId: 'next-link' });
+    expect(messageRequests()).toEqual([
+      { kind: 'message', messageId: 'next-link' },
+    ]);
+  });
+
+  it('captures the position with its conversation for the history entry', () => {
+    mocks.surfaceSnapshot = CAPTURED_MESSAGES;
+    const view = renderAt();
+    expect(mocks.captors.get('channel.detail')?.()).toEqual({
+      channelId: CHANNEL_ID,
+      messages: CAPTURED_MESSAGES,
+    });
+    view.unmount();
+    expect(mocks.captors.has('channel.detail')).toBe(false);
   });
 });

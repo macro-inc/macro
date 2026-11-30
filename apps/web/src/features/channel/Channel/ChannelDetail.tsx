@@ -71,16 +71,19 @@ import {
   onMount,
   Show,
   Switch,
+  untrack,
 } from 'solid-js';
 import {
   ActiveCallHeader,
   JoinableCallStatus,
 } from '../Call/views/ActiveCallHeader';
+import type { MessageTimelineStateSnapshot } from './Channel';
 import { ChannelDetailLayout } from './ChannelDetailLayout';
 import { ChannelLoading } from './ChannelLoading';
 import {
   ChannelMessages,
   ChannelSurface,
+  type ChannelSurfaceApi,
   type ChannelTargetRequest,
 } from './ChannelSurface';
 import { ChannelTabProvider, useChannelTab } from './ChannelTabContext';
@@ -88,6 +91,7 @@ import { ChannelLiveIndicators } from './ChannelTopBarLiveIndicators';
 import { ChannelAskMacroButton } from './channel-ask-macro';
 import { withChannelTabIcons } from './channel-tab-icons';
 import { type ChannelTabId, DEFAULT_CHANNEL_TAB } from './channel-tabs';
+import { historyRestoreSnapshot } from './history-restore';
 import {
   isOpenCallTabRequested,
   parseCallJoinIntent,
@@ -99,6 +103,14 @@ import {
   normalizeChannelTab,
   useChannelTabItems,
 } from './use-channel-tab-items';
+
+const CHANNEL_DETAIL_ENTRY_KEY = 'channel.detail';
+
+/** The conversation's position, kept on its host's history entry. */
+type ChannelDetailEntryState = {
+  channelId: string;
+  messages?: MessageTimelineStateSnapshot;
+};
 
 export type ChannelDetailContext = {
   channelId: string;
@@ -493,13 +505,37 @@ function ChannelDetailContent(props: ChannelDetailProps) {
     return `${location}:${props.navigationRequest ?? 0}`;
   };
 
+  // Back or Forward returns to where the reader left this conversation, not
+  // to the target its history entry was opened at. The host stays mounted
+  // while its list switches conversations, so the captured state names its
+  // channel and restores only into that one.
+  const capturedEntry = untrack(() => panel.handle.currentEntryState())?.[
+    CHANNEL_DETAIL_ENTRY_KEY
+  ] as ChannelDetailEntryState | undefined;
+  const restoredMessages = historyRestoreSnapshot(
+    untrack(() => panel.handle.lastNavigationCause()),
+    capturedEntry?.channelId === channelId ? capturedEntry.messages : undefined
+  );
+  let surfaceApi: ChannelSurfaceApi | undefined;
+  onCleanup(
+    panel.handle.registerEntryStateCaptor(
+      CHANNEL_DETAIL_ENTRY_KEY,
+      (): ChannelDetailEntryState => ({
+        channelId,
+        messages: surfaceApi?.getMessagesStateSnapshot(),
+      })
+    )
+  );
+
   // The surface navigates on a fresh request object. The host's `target` is
   // value-semantic, so it only produces one when its value changes; a mention
-  // chip or notification arriving through the block handle always does.
+  // chip or notification arriving through the block handle always does. A
+  // restored position replaces the current target, and since `lastTargetKey`
+  // starts at it, only a later change of target navigates.
   let lastTargetKey = targetKey();
   const [targetRequest, setTargetRequest] = createSignal<
     ChannelTargetRequest | undefined
-  >(requestFromTarget(props.target));
+  >(restoredMessages ? undefined : requestFromTarget(props.target));
 
   createComputed(() => {
     const key = targetKey();
@@ -587,7 +623,14 @@ function ChannelDetailContent(props: ChannelDetailProps) {
   });
 
   return (
-    <ChannelSurface channelId={channelId} targetRequest={targetRequest()}>
+    <ChannelSurface
+      channelId={channelId}
+      targetRequest={targetRequest()}
+      initialMessagesState={restoredMessages}
+      ref={(api) => {
+        surfaceApi = api;
+      }}
+    >
       <DebugSuspense name="ChannelDetail.call-event-sync">
         <CallEventSync />
       </DebugSuspense>
