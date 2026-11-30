@@ -390,7 +390,9 @@ export interface CacheWasmModule {
       fingerprint: string,
       durationMs: number,
       success: boolean,
-      io?: CacheStorageIo
+      io?: CacheStorageIo,
+      /** The template text, the first time this worker reports the fingerprint. */
+      template?: string
     ) => void,
     cappedCheckpoint?: (checkpoint: CacheCappedCheckpoint) => void
   ): void;
@@ -465,11 +467,12 @@ export function loadCacheWasm(): Promise<CacheWasmModule> {
           }
           wasmMemory = exports.memory;
           mod.setSlowQueryCallback?.(
-            (queryFingerprint, durationMs, success, io) => {
+            (queryFingerprint, durationMs, success, io, queryTemplate) => {
               telemetry.record({
                 name: 'graphql_cache.slow_query',
                 operationCategory: 'storage',
                 queryFingerprint,
+                queryTemplate,
                 durationMs,
                 outcome: success ? 'success' : 'error',
                 ...(io ? storageIoFields(io) : {}),

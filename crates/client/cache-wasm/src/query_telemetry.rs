@@ -58,12 +58,20 @@ impl QueryTelemetry for BrowserQueryTelemetry {
         opfs_io()
     }
 
-    fn slow_query(&self, fingerprint: &str, duration_ms: f64, success: bool, io: StorageIo) {
-        let arguments = js_sys::Array::of4(
+    fn slow_query(
+        &self,
+        fingerprint: &str,
+        duration_ms: f64,
+        success: bool,
+        io: StorageIo,
+        template: Option<&str>,
+    ) {
+        let arguments = js_sys::Array::of5(
             &JsValue::from_str(fingerprint),
             &JsValue::from_f64(duration_ms),
             &JsValue::from_bool(success),
             &io_object(io),
+            &template.map_or(JsValue::UNDEFINED, JsValue::from_str),
         );
         // A broken/throwing JS telemetry sink must never change SQL results.
         let _ = self.slow_query.apply(&JsValue::UNDEFINED, &arguments);
@@ -90,11 +98,12 @@ impl QueryTelemetry for BrowserQueryTelemetry {
     }
 }
 
-/// Install the worker's payload-free storage telemetry before opening the
-/// cache. `slow_query` is called only for statement executions strictly
-/// longer than 200 milliseconds, with the OPFS writes and flushes made during
-/// them; `capped_checkpoint` for each WAL copy run right after the COMMIT that
-/// took the WAL to its cap.
+/// Install the worker's storage telemetry before opening the cache.
+/// `slow_query` is called only for statement executions strictly longer than
+/// 200 milliseconds, with the statement's fingerprint, duration, outcome, the
+/// OPFS writes and flushes made during it and, the first time the fingerprint
+/// is reported, its template text (never bound values); `capped_checkpoint`
+/// for each WAL copy run right after the COMMIT that took the WAL to its cap.
 #[wasm_bindgen(js_name = setSlowQueryCallback)]
 pub fn set_slow_query_callback(slow_query: Function, capped_checkpoint: Option<Function>) {
     set_query_telemetry(Some(Rc::new(BrowserQueryTelemetry {

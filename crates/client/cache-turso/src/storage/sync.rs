@@ -44,12 +44,13 @@ fn write_lane(
     )?;
     // A page's members go in a few multi-row statements (`insert_batches`
     // sizes), not one per key; a key already a member stays as it is.
+    let member = crate::sql!("({placeholders})", placeholders = Sql::placeholders(2));
     let mut members = members.iter();
     for size in insert_batches(members.len()) {
-        let rows = vec!["(?, ?)"; size].join(", ");
-        let sql = format!(
-            "INSERT INTO sync_members (lane, record_key) VALUES {rows} ON CONFLICT DO NOTHING"
-        );
+        let mut sql = Sql::new();
+        sql.push("INSERT INTO sync_members (lane, record_key) VALUES ")
+            .push(Sql::repeat(&member, size, ", "))
+            .push(" ON CONFLICT DO NOTHING");
         let values = members
             .by_ref()
             .take(size)
@@ -138,7 +139,7 @@ fn validate_member_indexes(connection: &Db) -> Result<(), TursoStorageError> {
     validate_primary_index(connection, primary, &[(0, "lane"), (1, "record_key")])?;
     let columns = driver::query(
         connection,
-        &format!("PRAGMA index_info('{}')", NAMED_INDEXES[0]),
+        &crate::sql!("PRAGMA index_info('{index}')", index = NAMED_INDEXES[0]),
         Vec::new(),
     )
     .map_err(TursoStorageError::initialization)?;

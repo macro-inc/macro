@@ -392,7 +392,14 @@ impl QueryTelemetry for Recorder {
         }
     }
 
-    fn slow_query(&self, fingerprint: &str, _duration_ms: f64, _success: bool, io: StorageIo) {
+    fn slow_query(
+        &self,
+        fingerprint: &str,
+        _duration_ms: f64,
+        _success: bool,
+        io: StorageIo,
+        _template: Option<&str>,
+    ) {
         self.slow.borrow_mut().push((fingerprint.to_owned(), io));
     }
 
