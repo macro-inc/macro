@@ -5,6 +5,7 @@ use entity_access::domain::models::{
     EntityAccessReceipt, EntityPermission, EntityType, MemberParticipantRole, OwnerAccessLevel,
     RequiredPermission, ViewAccessLevel, ViewOnly,
 };
+use model_file_type::{FileAssociation, FileType};
 use uuid::Uuid;
 
 #[cfg(test)]
@@ -359,13 +360,13 @@ impl<R: MessageRepository, E: MessageEventPublisher> MessageService<R, E> {
             input.mentions = self.mentions.extract(&input.content).await?;
         }
         validate_post(&parent, &input)?;
-        if let Some((file_type, error)) = input.anchor.as_ref().and_then(required_file_type)
-            && self
+        if let Some((accepts, error)) = input.anchor.as_ref().and_then(required_file_type)
+            && !self
                 .repo
                 .document_file_type(&parent.entity_id())
                 .await?
                 .as_deref()
-                != Some(file_type)
+                .is_some_and(accepts)
         {
             return Err(MessageError::Invalid(error));
         }
@@ -1160,6 +1161,14 @@ fn validate_post(parent: &MessageParent, input: &PostMessage) -> Result<(), Mess
     {
         return Err(MessageError::Invalid("invalid design comment position"));
     }
+    if let Some(NewThreadAnchor::Video {
+        region: Some(region),
+        ..
+    }) = &input.anchor
+        && !region.is_valid()
+    {
+        return Err(MessageError::Invalid("invalid video comment region"));
+    }
     Ok(())
 }
 
@@ -1171,20 +1180,32 @@ const CALL_ROOT_TEXT: &str = "started a call";
 
 const FIG_ANCHOR_ID_LIMIT: usize = 512;
 
-/// The document file type an anchor kind belongs to, with the error for any
-/// other document. Markdown and PDF anchors are tied to their documents by
-/// the annotations and marks they name instead.
-fn required_file_type(anchor: &NewThreadAnchor) -> Option<(&'static str, &'static str)> {
+/// The documents an anchor kind belongs to, as a test of the document's file
+/// type, with the error for any other document. Markdown and PDF anchors are
+/// tied to their documents by the annotations and marks they name instead.
+fn required_file_type(anchor: &NewThreadAnchor) -> Option<(fn(&str) -> bool, &'static str)> {
     match anchor {
         NewThreadAnchor::Spreadsheet { .. } => Some((
-            "spreadsheet",
+            |file_type| file_type == "spreadsheet",
             "spreadsheet anchors require a native spreadsheet",
         )),
-        NewThreadAnchor::Fig { .. } => Some(("fig", "fig anchors require a design")),
+        NewThreadAnchor::Fig { .. } => Some((
+            |file_type| file_type == "fig",
+            "fig anchors require a design",
+        )),
+        NewThreadAnchor::Video { .. } => {
+            Some((is_video_file_type, "video anchors require a video"))
+        }
         NewThreadAnchor::Markdown { .. }
         | NewThreadAnchor::PdfHighlight { .. }
         | NewThreadAnchor::PdfPlaceable { .. } => None,
     }
+}
+
+fn is_video_file_type(file_type: &str) -> bool {
+    file_type
+        .parse::<FileType>()
+        .is_ok_and(|file_type| matches!(file_type.macro_app_path(), FileAssociation::Video(_)))
 }
 
 fn valid_fig_anchor_id(id: &str) -> bool {

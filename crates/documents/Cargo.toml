@@ -42,6 +42,7 @@ ai_tools = [
   "dep:schemars",
   "dep:sha2",
   "document_create_adapters",
+  "messages/json-schema",
   "outbound",
   "ports",
 ]
