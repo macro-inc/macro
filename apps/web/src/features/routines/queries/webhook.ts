@@ -1,5 +1,5 @@
 import { throwOnErr } from '@core/util/result';
-import { Telemetry } from '@macro-inc/observability';
+import { Telemetry, type TraceContext } from '@macro-inc/observability';
 import { queryClient } from '@queries/client';
 import { queryReadyGate } from '@queries/gate';
 import { scheduledActionClient } from '@service-scheduled-action/client';
@@ -13,6 +13,12 @@ import type { RoutineWebhookState } from '../core/webhook';
 import { scheduledActionKeys } from './keys';
 
 type Minted = MintedWebhookResponse & { scheduleId: string };
+
+/**
+ * A URL change and the trace context of the click that asked for it, taken
+ * before the mutation's awaits, so its span joins that interaction.
+ */
+type WebhookChange = { scheduleId: string; parent: TraceContext };
 
 /** The routine's URL without its secret; `null` when it has none. */
 async function fetchWebhook(scheduleId: string): Promise<WebhookInfo | null> {
@@ -42,27 +48,34 @@ async function setWebhook(scheduleId: string, webhook: WebhookInfo | null) {
   queryClient.setQueryData(queryKey, webhook);
 }
 
-async function mintWebhook(scheduleId: string): Promise<Minted> {
-  return Telemetry.span('routine.webhook.create', async (span) => {
-    span.setAttr('routine.id', scheduleId);
-    const minted = await throwOnErr(() =>
-      scheduledActionClient.mintWebhook(scheduleId)
-    );
-    span.setAttr('routine.webhook.hook_id', minted.hookId);
-    await setWebhook(scheduleId, {
-      hookId: minted.hookId,
-      createdAt: minted.createdAt,
-    });
-    return { ...minted, scheduleId };
-  });
+async function mintWebhook({
+  scheduleId,
+  parent,
+}: WebhookChange): Promise<Minted> {
+  return parent.run(() =>
+    Telemetry.span('routine.webhook.create', async (span) => {
+      span.setAttr('routine.id', scheduleId);
+      const minted = await throwOnErr(() =>
+        scheduledActionClient.mintWebhook(scheduleId)
+      );
+      span.setAttr('routine.webhook.hook_id', minted.hookId);
+      await setWebhook(scheduleId, {
+        hookId: minted.hookId,
+        createdAt: minted.createdAt,
+      });
+      return { ...minted, scheduleId };
+    })
+  );
 }
 
-async function removeWebhook(scheduleId: string) {
-  return Telemetry.span('routine.webhook.delete', async (span) => {
-    span.setAttr('routine.id', scheduleId);
-    await throwOnErr(() => scheduledActionClient.removeWebhook(scheduleId));
-    await setWebhook(scheduleId, null);
-  });
+async function removeWebhook({ scheduleId, parent }: WebhookChange) {
+  return parent.run(() =>
+    Telemetry.span('routine.webhook.delete', async (span) => {
+      span.setAttr('routine.id', scheduleId);
+      await throwOnErr(() => scheduledActionClient.removeWebhook(scheduleId));
+      await setWebhook(scheduleId, null);
+    })
+  );
 }
 
 /**
@@ -108,15 +121,22 @@ export function createRoutineWebhook(
       create: () => {
         if (!id) return;
         const asked = closed;
-        create.mutate(id, {
-          onSuccess: (fresh) => {
-            if (asked === closed) setMinted(fresh);
-            create.reset();
-          },
-        });
+        create.mutate(
+          { scheduleId: id, parent: Telemetry.captureContext() },
+          {
+            onSuccess: (fresh) => {
+              if (asked === closed) setMinted(fresh);
+              create.reset();
+            },
+          }
+        );
       },
       remove: () => {
-        if (id) remove.mutate(id, { onSuccess: () => setMinted(undefined) });
+        if (!id) return;
+        remove.mutate(
+          { scheduleId: id, parent: Telemetry.captureContext() },
+          { onSuccess: () => setMinted(undefined) }
+        );
       },
     };
   };
