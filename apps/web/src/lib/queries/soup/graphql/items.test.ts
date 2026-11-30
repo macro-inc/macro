@@ -195,7 +195,6 @@ type CachedDocument = {
   id: string;
   name?: string;
   facet?: string;
-  done?: boolean;
   /** The state of the viewer's notification about it, none if deleted. */
   notificationState?: 'UNSEEN' | 'SEEN' | 'DONE';
   createdAt: string;
@@ -3339,7 +3338,6 @@ describe('createGraphqlSoupItemsQuery', () => {
   });
 
   describe('feed inserts', () => {
-    const NOT_DONE = { documentFilter: { literal: { comp: false } } };
     const NIL_ID = '00000000-0000-0000-0000-000000000000';
     const ACTIVE = {
       or: {
@@ -3347,6 +3345,7 @@ describe('createGraphqlSoupItemsQuery', () => {
         right: { literal: { notificationState: 'SEEN' } },
       },
     };
+    const ACTIVE_DOCUMENTS = { documentFilter: ACTIVE };
     // Home's Signal tab: a Mail view whose filters name kinds the cache
     // cannot evaluate beside the ones it can.
     const HOME_FILTERS = {
@@ -3379,8 +3378,7 @@ describe('createGraphqlSoupItemsQuery', () => {
     // engine evaluates neither kind; the real rules are pinned in
     // `soup_filter_cache_adapter`). A record matches a list when its kind's
     // filter is not the excluding one, it has the facet the list's filters
-    // name, it is not done when they exclude done rows, and its notification
-    // is in a state they name, when they name any.
+    // name, and its notification is in a state they name, when they name any.
     function deviceCache() {
       const records = new Map<string, CachedDocument>();
       const listeners = new Set<(revision: CacheRevision) => void>();
@@ -3422,12 +3420,10 @@ describe('createGraphqlSoupItemsQuery', () => {
         if (record.__typename !== 'GraphqlSoupDocument') return true;
         const literal = (
           filters as {
-            documentFilter?: { literal?: { facet?: string; comp?: boolean } };
+            documentFilter?: { literal?: { facet?: string } };
           }
         ).documentFilter?.literal;
-        if (literal?.facet !== undefined && literal.facet !== record.facet)
-          return false;
-        return !(literal?.comp === false && record.done);
+        return literal?.facet === undefined || literal.facet === record.facet;
       };
       entityFilterMock.mockImplementation(
         async (args: {
@@ -3735,10 +3731,10 @@ describe('createGraphqlSoupItemsQuery', () => {
 
     it('reads inserted rows in no loading phase, and none for a list without a feed', async () => {
       const cache = deviceCache();
-      cache.put(row('doc'));
+      cache.put(row('doc', { notificationState: 'UNSEEN' }));
       usePendingMock.mockClear();
       const plain = mountFeed('updated_at');
-      const feed = mountFeed('notified_at', { filters: NOT_DONE });
+      const feed = mountFeed('notified_at', { filters: ACTIVE_DOCUMENTS });
       const cachePhases = () =>
         usePendingMock.mock.calls.filter(([name]) => name === 'soup.cache');
       try {
