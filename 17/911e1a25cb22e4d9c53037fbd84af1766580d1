@@ -1,0 +1,32 @@
+apps/web/src/macrocn/families/pptx-ribbon.tsx
+  s_4173ff91ac3cbc::t_7939ec3e902c02 1-214,218
+  s_4173ff91ac3cbc::t_d69a62c4a962e0 215-217
+  s_4173ff91ac3cbc::t_edb3fe53dc092c 219-221
+  s_e6e5c676a1e603::t_92a3ff6e486ef9 222-231
+apps/web/src/macrocn/stories/curated/block-pptx/Ribbon.story.tsx
+  s_e6e5c676a1e603::t_16dc55c381340d 1-101
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "17911e1a25cb22e4d9c53037fbd84af1766580d1",
+  "prompts": {},
+  "sessions": {
+    "s_4173ff91ac3cbc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5b02e460-3733-4868-9c3e-2a94244a1324",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_e6e5c676a1e603": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6f285cf7-b7a3-4f19-913f-5bf91b390acb",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
