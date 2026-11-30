@@ -1,0 +1,55 @@
+apps/web/src/macrocn/stories/curated/channel/Message.story.tsx
+  s_4173ff91ac3cbc::t_4ac3dd3743ac7d 1-4,6-40,42-132,134,137-140,144-147,149,152-178,180-211
+  s_4173ff91ac3cbc::t_5fb0db1eb69af4 5,41,179
+  s_4173ff91ac3cbc::t_682fd21d10773b 133,135-136,141-143,148,150-151
+apps/web/src/macrocn/stories/curated/channel/Thread.story.tsx
+  s_4173ff91ac3cbc::t_5fb0db1eb69af4 2-3,14-20,31-32
+  s_4173ff91ac3cbc::t_a73b2a12577236 1,4-13,21-30,33-122,125-127,129-173
+  s_4173ff91ac3cbc::t_b0b58e14b5b837 123-124,128
+apps/web/src/macrocn/fixtures/index.ts
+  s_4173ff91ac3cbc::t_5fb0db1eb69af4 7
+apps/web/src/macrocn/fixtures/chat.ts
+  s_4173ff91ac3cbc::t_3e6f9e54809f1d 1-106,120,131-132,139,147,152-154
+  s_4173ff91ac3cbc::t_5fb0db1eb69af4 165-171
+  s_4173ff91ac3cbc::t_075b8e4e2f0493 107-119,121-130,133-138,140-146,148-151,155-164,172-180
+apps/web/src/macrocn/families/channel-directory.tsx
+  s_4173ff91ac3cbc::t_9ca840df26f537 1,3-12
+  s_4173ff91ac3cbc::t_5fb0db1eb69af4 2
+apps/web/src/macrocn/families/channeldirectory.tsx
+  s_4173ff91ac3cbc::t_9ca840df26f537 1-2,5-71
+  s_4173ff91ac3cbc::t_5fb0db1eb69af4 3-4
+apps/web/src/macrocn/families/message.tsx
+  s_4173ff91ac3cbc::t_0946ae5f670e10 1-46
+apps/web/src/macrocn/stories/curated/channel/Input.story.tsx
+  s_4173ff91ac3cbc::t_272b9562126070 1-171
+apps/web/src/macrocn/families/channel-tab.tsx
+  s_4173ff91ac3cbc::t_5fb0db1eb69af4 2
+  s_4173ff91ac3cbc::t_9ca840df26f537 1,3-24
+apps/web/src/macrocn/stories/curated/channels-view/ChannelsRail.story.tsx
+  s_4173ff91ac3cbc::t_5fb0db1eb69af4 67-70
+  s_4173ff91ac3cbc::t_91a2b670c498d6 1-9,11-53,57-66,71-75,79-94,98-113,117-178
+  s_4173ff91ac3cbc::t_53dd3cde2a5b8f 10,54-56,76-78,95-97,114-116
+apps/web/src/macrocn/families/channels-rail.tsx
+  s_4173ff91ac3cbc::t_5fb0db1eb69af4 1
+  s_4173ff91ac3cbc::t_f4da75d7283d2b 2-219
+apps/web/src/macrocn/families/input.tsx
+  s_4173ff91ac3cbc::t_0946ae5f670e10 1-23
+apps/web/src/macrocn/families/standalone-thread.tsx
+  s_4173ff91ac3cbc::t_12009da6274971 1-49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4e4e1288a86a5f6c9e804d28eab502efaa5495ad",
+  "prompts": {},
+  "sessions": {
+    "s_4173ff91ac3cbc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5b02e460-3733-4868-9c3e-2a94244a1324",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
