@@ -659,6 +659,16 @@ export const authServiceClient = {
     ).map((result) => result);
   },
 
+  /** Emails the signed-in user a link to open their workspace on a computer. Sent once per address. */
+  async sendDesktopLinkEmail() {
+    return (
+      await fetchWithAuth<SendMobileWelcomeEmailResponse>(
+        `${authHost}/user/desktop_link_email`,
+        { method: 'POST' }
+      )
+    ).map((result) => result);
+  },
+
   async patchAiConsent(args: { aiDataConsent: boolean }) {
     return (
       await fetchWithAuth<EmptyResponse>(`${authHost}/user/ai_consent`, {

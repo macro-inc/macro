@@ -5,15 +5,22 @@ use axum::{
     response::{IntoResponse, Response},
     routing::post,
 };
+use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
+use macro_user_id::user_id::MacroUserId;
 use model::response::ErrorResponse;
 use thiserror::Error;
 use tower::ServiceBuilder;
 use tracing::Level;
 use utoipa::ToSchema;
 
-use crate::api::{context::ApiContext, middleware, utils::default_redirect_url};
+use crate::api::{
+    context::{ApiContext, AuthorizationService},
+    middleware,
+    utils::default_redirect_url,
+};
 
 const DESKTOP_EMAIL_SUBJECT: &str = "Continue onboarding on desktop";
+const WORKSPACE_READY_SUBJECT: &str = "Your Macro workspace is ready";
 
 #[derive(Debug, Error)]
 pub enum SendMobileWelcomeEmailError {
@@ -212,6 +219,73 @@ pub async fn handler(
     Ok(Json(SendMobileWelcomeEmailResponse { sent: true }))
 }
 
+/// Emails someone who just finished onboarding in a phone browser the link to
+/// their workspace. The last onboarding screen on a phone tells them to open
+/// Macro on their computer; this puts that link in their inbox.
+///
+/// Sent once per address: it shares the lead capture's claim, so the screen
+/// mounting again, or a former lead who already got a desktop link, sends
+/// nothing. Unlike the lead capture it tells Loops nothing: the account
+/// already exists, and `mobile_lead_captured` would enroll it in the lead
+/// nurture.
+#[tracing::instrument(skip(ctx, user_context), err(level = Level::INFO), fields(user_id=user_context.authorization.user.user_context.user_id))]
+pub async fn desktop_link_handler(
+    State(ctx): State<ApiContext>,
+    user_context: MacroAuthorizationExtractor<AuthorizationService, UserOrInternal>,
+) -> Result<Json<SendMobileWelcomeEmailResponse>, SendMobileWelcomeEmailError> {
+    let user_id =
+        MacroUserId::parse_from_str(&user_context.authorization.user.user_context.user_id)
+            .map_err(|_| SendMobileWelcomeEmailError::InvalidEmail)?
+            .lowercase();
+    let email = user_id.email_str().to_string();
+    if !email_validator::is_valid_email(&email) {
+        return Err(SendMobileWelcomeEmailError::InvalidEmail);
+    }
+
+    let lowercase_email = loops_client::normalize_email(&email);
+    let blocked_emails =
+        macro_db_client::blocked_email::get_blocked_emails(&ctx.db, &[&lowercase_email]).await?;
+    if !blocked_emails.is_empty() {
+        return Err(SendMobileWelcomeEmailError::EmailBlocked);
+    }
+
+    let inserted =
+        mobile_welcome_email_db_client::mobile_welcome_email::insert_mobile_welcome_email(
+            &ctx.db,
+            &lowercase_email,
+        )
+        .await?;
+    if !inserted {
+        return Ok(Json(SendMobileWelcomeEmailResponse { sent: false }));
+    }
+
+    let url = default_redirect_url().to_string();
+    if let Err(e) = ctx
+        .ses_client
+        .send_email(
+            "auth@macro.com",
+            &email,
+            WORKSPACE_READY_SUBJECT,
+            &workspace_ready_email_html(&url),
+        )
+        .await
+    {
+        tracing::error!(error=?e, "failed to send workspace-ready email");
+        if let Err(release_err) =
+            mobile_welcome_email_db_client::mobile_welcome_email::delete_mobile_welcome_email(
+                &ctx.db,
+                &lowercase_email,
+            )
+            .await
+        {
+            tracing::error!(error=?release_err, "failed to release mobile welcome email claim");
+        }
+        return Err(SendMobileWelcomeEmailError::InternalError(e));
+    }
+
+    Ok(Json(SendMobileWelcomeEmailResponse { sent: true }))
+}
+
 /// Gmail domains accepted despite being generic: Macro connects Gmail inboxes,
 /// so a Gmail lead can finish signing up on desktop.
 const ALLOWED_PERSONAL_DOMAINS: &[&str] = &["gmail.com", "googlemail.com"];
@@ -290,7 +364,46 @@ fn escape_html_attr(value: &str) -> String {
 }
 
 fn desktop_email_html(url: &str) -> String {
-    let url = escape_html_attr(url);
+    email_html(&EmailCopy {
+        subject: DESKTOP_EMAIL_SUBJECT,
+        preheader: "Open this link on desktop to finish signing up for Macro.",
+        body: "Macro is a better experience on desktop. Open this link to finish signing up — it only takes a minute.",
+        button: "Continue on desktop",
+        footer: "If you didn't request this, you can safely ignore this email.",
+        url,
+    })
+}
+
+fn workspace_ready_email_html(url: &str) -> String {
+    email_html(&EmailCopy {
+        subject: WORKSPACE_READY_SUBJECT,
+        preheader: "Open Macro on your computer to get started.",
+        body: "You set up Macro on your phone. It works best on a computer: open this link there and sign in with this email address.",
+        button: "Open Macro",
+        footer: "You're getting this because you just signed up for Macro.",
+        url,
+    })
+}
+
+struct EmailCopy<'a> {
+    subject: &'a str,
+    preheader: &'a str,
+    body: &'a str,
+    button: &'a str,
+    footer: &'a str,
+    url: &'a str,
+}
+
+fn email_html(copy: &EmailCopy<'_>) -> String {
+    let url = escape_html_attr(copy.url);
+    let EmailCopy {
+        subject,
+        preheader,
+        body,
+        button,
+        footer,
+        ..
+    } = copy;
     format!(
         r##"<!doctype html>
 <html lang="en">
@@ -300,11 +413,11 @@ fn desktop_email_html(url: &str) -> String {
     <meta name="x-apple-disable-message-reformatting" />
     <meta name="color-scheme" content="light" />
     <meta name="supported-color-schemes" content="light" />
-    <title>{DESKTOP_EMAIL_SUBJECT}</title>
+    <title>{subject}</title>
   </head>
   <body style="margin:0;padding:0;width:100%;background-color:#f5f5f4;">
     <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;">
-      Open this link on desktop to finish signing up for Macro.
+      {preheader}
     </div>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#f5f5f4" style="font-family:Arial,Helvetica,sans-serif;color:#222222;">
       <tr>
@@ -315,16 +428,16 @@ fn desktop_email_html(url: &str) -> String {
                 <a href="https://macro.com" style="text-decoration:none;">
                   <img src="https://macro.com/app/macro-email-icon.png" width="48" height="48" alt="Macro" style="display:block;border:0;" />
                 </a>
-                <h1 style="margin:36px 0 16px;font-size:28px;line-height:36px;font-weight:600;letter-spacing:-0.5px;color:#222222;">{DESKTOP_EMAIL_SUBJECT}</h1>
-                <p style="margin:0 0 20px;font-size:16px;line-height:26px;color:#525252;">Macro is a better experience on desktop. Open this link to finish signing up — it only takes a minute.</p>
+                <h1 style="margin:36px 0 16px;font-size:28px;line-height:36px;font-weight:600;letter-spacing:-0.5px;color:#222222;">{subject}</h1>
+                <p style="margin:0 0 20px;font-size:16px;line-height:26px;color:#525252;">{body}</p>
                 <table role="presentation" cellpadding="0" cellspacing="0" style="margin:28px 0 8px;">
                   <tr>
                     <td bgcolor="#222222" style="border-radius:6px;text-align:center;">
-                      <a href="{url}" style="display:inline-block;padding:14px 24px;border:1px solid #222222;border-radius:6px;color:#ffffff;background-color:#222222;font-size:15px;line-height:20px;font-weight:600;text-decoration:none;">Continue on desktop</a>
+                      <a href="{url}" style="display:inline-block;padding:14px 24px;border:1px solid #222222;border-radius:6px;color:#ffffff;background-color:#222222;font-size:15px;line-height:20px;font-weight:600;text-decoration:none;">{button}</a>
                     </td>
                   </tr>
                 </table>
-                <p style="margin:28px 0 0;font-size:14px;line-height:22px;color:#737373;">If you didn't request this, you can safely ignore this email.</p>
+                <p style="margin:28px 0 0;font-size:14px;line-height:22px;color:#737373;">{footer}</p>
               </td>
             </tr>
             <tr>
@@ -451,6 +564,15 @@ mod tests {
         let html = desktop_email_html("https://macro.com/app/signup");
         assert!(html.contains(r#"href="https://macro.com/app/signup""#));
         assert!(html.contains(DESKTOP_EMAIL_SUBJECT));
+    }
+
+    #[test]
+    fn workspace_ready_email_links_to_the_app() {
+        let html = workspace_ready_email_html("https://macro.com/app");
+        assert!(html.contains(r#"href="https://macro.com/app""#));
+        assert!(html.contains(WORKSPACE_READY_SUBJECT));
+        assert!(html.contains("Open Macro"));
+        assert!(!html.contains("Continue on desktop"));
     }
 
     #[test]

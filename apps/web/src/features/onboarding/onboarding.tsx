@@ -2,7 +2,9 @@ import { InviteOfferPanel } from '@app/features/gtm-invite/InviteOfferPanel';
 import { isMobile } from '@core/mobile/isMobile';
 import { isNativeMobilePlatform } from '@core/mobile/isNativeMobilePlatform';
 import { storeListingUrl } from '@core/mobile/native-update-link';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { useUserInfoQuery } from '@queries/auth/user-info';
+import { authServiceClient } from '@service-auth/client';
 import { useNavigate, useSearchParams } from '@solidjs/router';
 import type { JSX } from 'solid-js';
 import { createEffect, createSignal, onMount, Show } from 'solid-js';
@@ -43,8 +45,12 @@ export function Onboarding(props: { next?: string }) {
   const storePlatform = phoneStorePlatform(navigator.userAgent);
   const [handoffTarget, setHandoffTarget] = createSignal<string>();
   const finished = (target: string) => {
-    if (isMobile() && !isNativeMobilePlatform()) setHandoffTarget(target);
-    else navigate(target, { replace: true });
+    if (isMobile() && !isNativeMobilePlatform()) {
+      setHandoffTarget(target);
+      // The handoff screen says to open Macro on a computer; email them the
+      // link so it is waiting there. The server sends it once per address.
+      fireAndForget(authServiceClient.sendDesktopLinkEmail(), 'onboarding');
+    } else navigate(target, { replace: true });
   };
   const flow = () => (
     <OnboardingFlowView

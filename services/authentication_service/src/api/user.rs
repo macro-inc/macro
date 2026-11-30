@@ -91,5 +91,9 @@ fn router_with_auth(state: ApiContext) -> Router<ApiContext> {
         .route("/organization", get(get_user_organization::handler))
         .route("/group", patch(patch_user_group::handler))
         .route("/onboarding", patch(patch_user_onboarding::handler))
+        .route(
+            "/desktop_link_email",
+            post(crate::api::mobile_welcome_email::desktop_link_handler),
+        )
         .layer(CookieManagerLayer::new())
 }
