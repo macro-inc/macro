@@ -86,7 +86,7 @@ const SETTINGS: Setting[] = [
   {
     tab: 'Email',
     title: 'Mark email as read when opened',
-    target: 'Reading',
+    target: 'Behavior',
     keywords: 'read unread open click automatically manually mark seen',
   },
   {

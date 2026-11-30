@@ -146,9 +146,9 @@ regression, which also covers the sample (`?view=settings` in the fixture), is
 
 ### Mark email as read when opened
 
-**Settings → Email → Reading → Mark as read when opened** is on by default and
-saves immediately on this device, on desktop and phone. Turned off, opening a
-thread leaves it unread until **Mark as read** is chosen; see
+**Settings → Email → Behavior → Mark as read when opened** is on by default
+and saves immediately on this device, on desktop and phone. Turned off,
+opening a thread leaves it unread until **Mark as read** is chosen; see
 [reading a thread](email.md).
 
 ### Notification permission prompt

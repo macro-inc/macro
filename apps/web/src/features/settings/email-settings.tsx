@@ -62,12 +62,8 @@ export function EmailSettings(props: { displayOptions: boolean }) {
           <EmailDisplayOptions />
         </SettingsSection>
       </Show>
-      <SettingsSection
-        title={t('settingsEmail.reading')}
-        target="Reading"
-        description={t('settingsEmail.readingDescription')}
-      >
-        <EmailReadingOptions />
+      <SettingsSection title={t('settingsEmail.behavior')} target="Behavior">
+        <EmailBehaviorOptions />
       </SettingsSection>
       <SettingsSection
         title="Signatures"
@@ -166,13 +162,10 @@ export function EmailDisplayOptions() {
   );
 }
 
-function EmailReadingOptions() {
+function EmailBehaviorOptions() {
   return (
     <SettingsCard>
-      <SettingsRow
-        label={t('settingsEmail.markReadOnOpen')}
-        description={t('settingsEmail.markReadOnOpenDescription')}
-      >
+      <SettingsRow label={t('settingsEmail.markReadOnOpen')}>
         <ToggleSwitch
           size="md"
           label={t('settingsEmail.markReadOnOpen')}
