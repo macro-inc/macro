@@ -31,6 +31,9 @@ vi.mock(import('@core/constant/featureFlags'), async (importOriginal) => ({
     return localMode.enabled;
   },
 }));
+const ownedTeam = { name: 'Acme', ownerId: FAKE_VIEWER_ID };
+const joinedTeam = { name: 'Acme', ownerId: 'another-user' };
+
 function catalogSuggestion(
   id: string,
   key: string,
@@ -294,9 +297,7 @@ describe('onboarding flow', () => {
     await heading('Built for teams.');
     click('Create team & invite 2');
     await screen.findByText("You're on Acme");
-    expect(fake.world.teams).toEqual([
-      { name: 'Acme', ownerId: FAKE_VIEWER_ID },
-    ]);
+    expect(fake.world.teams).toEqual([ownedTeam]);
 
     click('Copy invite link');
     await waitFor(() =>
@@ -321,7 +322,7 @@ describe('onboarding flow', () => {
     const { fake } = setup({
       resume: 'team',
       world: {
-        teams: [{ name: 'Acme', ownerId: FAKE_VIEWER_ID }],
+        teams: [ownedTeam],
         failures: { teamInviteLink: 'Not an admin' },
       },
     });
@@ -612,7 +613,7 @@ describe('onboarding flow', () => {
   it('takes an existing teammate to their deep link and durably skips workspace setup', async () => {
     const { fake, navigate } = setup({
       next: '/channel/launch',
-      world: { teams: [{ name: 'Acme', ownerId: 'another-user' }] },
+      world: { teams: [joinedTeam] },
     });
 
     await waitFor(() =>
@@ -631,7 +632,7 @@ describe('onboarding flow', () => {
     saveStep('previous-user', 'team');
     saveNext('/channel/previous-user');
     const { navigate } = setup({
-      world: { teams: [{ name: 'Acme', ownerId: 'another-user' }] },
+      world: { teams: [joinedTeam] },
     });
     await waitFor(() =>
       expect(navigate).toHaveBeenCalledExactlyOnceWith('/home')
@@ -641,7 +642,7 @@ describe('onboarding flow', () => {
   it('lets the teammate retry a failed completion without starting workspace setup', async () => {
     const { fake, navigate } = setup({
       world: {
-        teams: [{ name: 'Acme', ownerId: 'another-user' }],
+        teams: [joinedTeam],
         failures: { completion: 'Save failed' },
       },
     });
@@ -661,7 +662,7 @@ describe('onboarding flow', () => {
   it('passes over the team step for an owner who already created their team', async () => {
     const { fake } = setup({
       resume: 'tools',
-      world: { teams: [{ name: 'Acme', ownerId: FAKE_VIEWER_ID }] },
+      world: { teams: [ownedTeam] },
     });
     await heading('Connect your tools.');
     click('Continue');
@@ -679,7 +680,7 @@ describe('onboarding flow', () => {
     const { navigate } = setup({
       resume: 'tools',
       world: {
-        teams: [{ name: 'Acme', ownerId: FAKE_VIEWER_ID }],
+        teams: [ownedTeam],
         viewer: {
           id: FAKE_VIEWER_ID,
           email: 'ada@acme.com',
@@ -699,7 +700,7 @@ describe('onboarding flow', () => {
   it('confirms an existing owner’s team', async () => {
     const { fake } = setup({
       resume: 'team',
-      world: { teams: [{ name: 'Acme', ownerId: FAKE_VIEWER_ID }] },
+      world: { teams: [ownedTeam] },
     });
     await screen.findByText("You're on Acme");
     expect(fake.events()).toContainEqual({
@@ -712,7 +713,7 @@ describe('onboarding flow', () => {
     const { navigate, redirect } = setup({
       resume: 'plan',
       world: {
-        teams: [{ name: 'Acme', ownerId: FAKE_VIEWER_ID }],
+        teams: [ownedTeam],
         viewer: {
           id: FAKE_VIEWER_ID,
           email: 'ada@acme.com',
@@ -739,7 +740,7 @@ describe('onboarding flow', () => {
     const { fake, navigate } = setup({
       resume: 'team',
       world: {
-        teams: [{ name: 'Acme', ownerId: FAKE_VIEWER_ID }],
+        teams: [ownedTeam],
         viewer: {
           id: FAKE_VIEWER_ID,
           email: 'ada@acme.com',
@@ -777,7 +778,7 @@ describe('onboarding flow', () => {
     const { fake, navigate } = setup({
       resume: 'team',
       world: {
-        teams: [{ name: 'Acme', ownerId: FAKE_VIEWER_ID }],
+        teams: [ownedTeam],
         viewer: {
           id: FAKE_VIEWER_ID,
           email: 'ada@acme.com',

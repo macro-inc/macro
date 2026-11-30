@@ -2,10 +2,11 @@ import { LOCAL_ONLY } from '@core/constant/featureFlags';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
   createEffect,
+  createMemo,
   createSignal,
   Match,
+  on,
   onCleanup,
-  onMount,
   Show,
   Switch,
 } from 'solid-js';
@@ -106,12 +107,19 @@ export function OnboardingFlowView(props: {
     context.startSuggestionGeneration();
   });
 
-  // Leaving is the host's decision; the flow only reports why.
-  createEffect(() => {
-    const status = flow.status();
-    if (status.t === 'signed-out') props.onSignedOut();
-    else if (status.t === 'complete') props.onNavigate(finish.afterTarget());
-  });
+  const openJoinedWorkspace = () =>
+    fireAndForget(finish.bypass('joined_team', props.onNavigate), 'onboarding');
+  const status = createMemo(() => flow.status().t);
+  createEffect(
+    on(status, (state) => {
+      if (state === 'signed-out') props.onSignedOut();
+      else if (state === 'complete') props.onNavigate(finish.afterTarget());
+      else if (state === 'joined-team') {
+        clearSignupDraft();
+        openJoinedWorkspace();
+      }
+    })
+  );
 
   let content!: HTMLDivElement;
   let stopMotion: (() => void) | undefined;
@@ -248,19 +256,14 @@ export function OnboardingFlowView(props: {
     >
       <div ref={content} class="flex flex-col gap-8">
         <Switch fallback={<StepFallback />}>
-          <Match when={flow.status().t === 'team-error'}>
+          <Match when={status() === 'team-error'}>
             <p role="alert">Couldn't load your team.</p>
             <ContinueButton label="Try again" onClick={teamDirectory.retry} />
           </Match>
-          <Match when={flow.status().t === 'joined-team'}>
-            <OpenTeamWorkspace
-              opening={finish.finishing()}
-              onOpen={() =>
-                fireAndForget(
-                  finish.bypass('joined_team', props.onNavigate),
-                  'onboarding'
-                )
-              }
+          <Match when={status() === 'joined-team' && !finish.finishing()}>
+            <ContinueButton
+              label="Open workspace"
+              onClick={openJoinedWorkspace}
             />
           </Match>
           <Match when={storyStep()}>
@@ -322,17 +325,5 @@ export function OnboardingFlowView(props: {
         </Switch>
       </div>
     </OnboardingShell>
-  );
-}
-
-function OpenTeamWorkspace(props: { opening: boolean; onOpen: () => void }) {
-  onMount(() => {
-    clearSignupDraft();
-    props.onOpen();
-  });
-  return (
-    <Show when={!props.opening} fallback={<StepFallback />}>
-      <ContinueButton label="Open workspace" onClick={props.onOpen} />
-    </Show>
   );
 }

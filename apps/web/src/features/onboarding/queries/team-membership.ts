@@ -19,22 +19,20 @@ export function useOnboardingTeams(userId: Accessor<string | undefined>) {
           previous || (query.isSuccess && query.isFetchedAfterMount),
         false
       );
-      return {
-        teams: (): Loadable<readonly Team[]> => {
-          if (!verified()) return { t: query.isError ? 'error' : 'loading' };
-          return loadableQuery(query, (data) =>
-            data.map((team) => ({ name: team.name, ownerId: team.owner_id }))
-          );
-        },
-        refetch: () => query.refetch(),
-      };
+      return { query, verified };
     })
   );
   return {
-    teams: (): Loadable<readonly Team[]> =>
-      membership()?.teams() ?? { t: 'loading' },
+    teams: (): Loadable<readonly Team[]> => {
+      const current = membership();
+      if (!current?.verified())
+        return { t: current?.query.isError ? 'error' : 'loading' };
+      return loadableQuery(current.query, (data) =>
+        data.map((team) => ({ name: team.name, ownerId: team.owner_id }))
+      );
+    },
     refetch: async () => {
-      await membership()?.refetch();
+      await membership()?.query.refetch();
     },
   };
 }

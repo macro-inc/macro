@@ -46,6 +46,7 @@ import {
   useCreateTeamWithInvitesMutation,
   userTeamsQueryOptions,
 } from '@queries/team/teams';
+import { createMemo } from 'solid-js';
 import { match } from 'ts-pattern';
 import { applyWorkspaceAccent } from './apply-workspace-accent';
 import type {
@@ -205,16 +206,14 @@ export function createAppOnboardingContext(): OnboardingContext {
     });
 
   const viewer = () => toViewerState(userInfo);
-  const needsOnboarding = () => {
-    const state = viewer();
-    return state.t === 'signed-in' && !state.viewer.tutorialComplete;
-  };
-  const membership = useOnboardingTeams(() => {
+  const onboardingUserId = createMemo(() => {
     const state = viewer();
     return state.t === 'signed-in' && !state.viewer.tutorialComplete
       ? state.viewer.id
       : undefined;
   });
+  const needsOnboarding = () => !!onboardingUserId();
+  const membership = useOnboardingTeams(onboardingUserId);
   return {
     viewer,
     refreshViewer: async () => {

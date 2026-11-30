@@ -91,13 +91,11 @@ export function createOnboardingFlow(
     const state = entry();
     return state.t === 'signed-in' ? state.viewer : undefined;
   };
-  const signedInId = () => {
-    const session = context.viewer();
-    return session.t === 'signed-in' ? session.viewer.id : undefined;
-  };
   const savedStep = createMemo(() => {
-    const id = signedInId();
-    return id ? readSavedStep(id) : undefined;
+    const session = context.viewer();
+    return session.t === 'signed-in'
+      ? readSavedStep(session.viewer.id)
+      : undefined;
   });
   const needsOnboarding = () => viewer()?.tutorialComplete === false;
 

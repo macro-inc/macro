@@ -1,83 +1,62 @@
-import { cleanup, render, screen, waitFor } from '@solidjs/testing-library';
+import { userTeamsQueryOptions } from '@queries/team/teams';
+import { cleanup, renderHook, waitFor } from '@solidjs/testing-library';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
-import { createSignal } from 'solid-js';
+import { ok } from 'neverthrow';
+import { type Accessor, createSignal } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
 import { useOnboardingTeams } from './team-membership';
 
 const fetchTeams = vi.hoisted(() => vi.fn());
-vi.mock('@queries/team/teams', () => ({
-  userTeamsQueryOptions: (id: string) => ({
-    queryKey: ['teams', id],
-    queryFn: fetchTeams,
-  }),
+vi.mock('@service-auth/client', () => ({
+  authServiceClient: { getUserTeams: fetchTeams },
 }));
 
-afterEach(cleanup);
+const team = { name: 'Team', owner_id: 'owner' };
+const ready = { t: 'ready', value: [{ name: 'Team', ownerId: 'owner' }] };
+const client = new QueryClient({
+  defaultOptions: { queries: { staleTime: Infinity, retry: false } },
+});
+afterEach(() => {
+  cleanup();
+  client.clear();
+});
 
-function Membership(props: { userId: string }) {
-  const membership = useOnboardingTeams(() => props.userId);
-  return <output>{JSON.stringify(membership.teams())}</output>;
+function mountMembership(userId: Accessor<string>) {
+  return renderHook(() => useOnboardingTeams(userId), {
+    wrapper: (props) => (
+      <QueryClientProvider client={client}>
+        {props.children}
+      </QueryClientProvider>
+    ),
+  }).result;
 }
 
 it('waits for a fresh team list and retains it after a background refresh fails', async () => {
-  const client = new QueryClient({
-    defaultOptions: { queries: { staleTime: Infinity, retry: false } },
-  });
-  client.setQueryData(['teams', 'viewer'], []);
-  const read = Promise.withResolvers<{ name: string; owner_id: string }[]>();
-  fetchTeams.mockReturnValueOnce(read.promise);
-  render(() => (
-    <QueryClientProvider client={client}>
-      <Membership userId="viewer" />
-    </QueryClientProvider>
-  ));
-  expect(screen.getByRole('status').textContent).toBe(
-    JSON.stringify({ t: 'loading' })
-  );
-  await waitFor(() => expect(fetchTeams).toHaveBeenCalledOnce());
-  read.resolve([{ name: 'Team', owner_id: 'owner' }]);
-  const ready = JSON.stringify({
-    t: 'ready',
-    value: [{ name: 'Team', ownerId: 'owner' }],
-  });
-  await waitFor(() =>
-    expect(screen.getByRole('status').textContent).toBe(ready)
-  );
+  const key = userTeamsQueryOptions('viewer').queryKey;
+  client.setQueryData(key, []);
+  fetchTeams.mockResolvedValueOnce(ok([team]));
+  const { teams } = mountMembership(() => 'viewer');
+  expect(teams()).toEqual({ t: 'loading' });
+  await waitFor(() => expect(teams()).toEqual(ready));
+
   fetchTeams.mockRejectedValueOnce(new Error('Offline'));
-  await client.invalidateQueries({ queryKey: ['teams'] });
-  await waitFor(() =>
-    expect(client.getQueryState(['teams', 'viewer'])?.status).toBe('error')
-  );
-  expect(screen.getByRole('status').textContent).toBe(ready);
+  await client.invalidateQueries({
+    queryKey: userTeamsQueryOptions().queryKey,
+  });
+  expect(client.getQueryState(key)?.status).toBe('error');
+  expect(teams()).toEqual(ready);
 });
 
 it('waits for the new account’s own membership when identity changes', async () => {
   const [userId, setUserId] = createSignal('first');
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  });
-  const second = Promise.withResolvers<never[]>();
-  fetchTeams
-    .mockResolvedValueOnce([{ name: 'Team', owner_id: 'first' }])
-    .mockReturnValueOnce(second.promise);
-  render(() => (
-    <QueryClientProvider client={client}>
-      <Membership userId={userId()} />
-    </QueryClientProvider>
-  ));
-  await waitFor(() =>
-    expect(screen.getByRole('status').textContent).toContain(
-      '"ownerId":"first"'
-    )
-  );
+  fetchTeams.mockResolvedValueOnce(ok([team])).mockResolvedValueOnce(ok([]));
+  const { teams } = mountMembership(userId);
+  await waitFor(() => expect(teams()).toEqual(ready));
+  client.setQueryData(userTeamsQueryOptions('second').queryKey, []);
   setUserId('second');
-  expect(screen.getByRole('status').textContent).toBe(
-    JSON.stringify({ t: 'loading' })
-  );
-  second.resolve([]);
-  await waitFor(() =>
-    expect(screen.getByRole('status').textContent).toBe(
-      JSON.stringify({ t: 'ready', value: [] })
-    )
-  );
+  expect(teams()).toEqual({ t: 'loading' });
+  await waitFor(() => expect(teams()).toEqual({ t: 'ready', value: [] }));
+  expect(client.getQueryData(userTeamsQueryOptions('first').queryKey)).toEqual([
+    team,
+  ]);
 });
