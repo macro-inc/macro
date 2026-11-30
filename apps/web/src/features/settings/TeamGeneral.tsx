@@ -20,7 +20,7 @@ import {
   usePatchTeamMutation,
 } from '@queries/team/teams';
 import type { Team as TeamSummary } from '@service-auth/generated/schemas/team';
-import { Button, Dialog, Panel, Tabs, Tooltip } from '@ui';
+import { Button, Dialog, Panel, Spinner, Tabs, Tooltip } from '@ui';
 import { createSignal, Show } from 'solid-js';
 import {
   SettingsCard,
@@ -402,7 +402,7 @@ export function TeamGeneral(props: { team: TeamSummary }) {
                       when={uploadingIcon()}
                       fallback={<UploadIcon class="size-4" />}
                     >
-                      <SpinnerIcon class="size-4 animate-spin" />
+                      <Spinner size="sm" decorative />
                     </Show>
                     {iconUrl() ? 'Replace' : 'Upload'}
                   </Button>

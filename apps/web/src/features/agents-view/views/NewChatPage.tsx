@@ -868,7 +868,7 @@ export function NewChatPage(props: {
           <div class="greeting">
             <ComposerGreeting
               wireframe={coding()}
-              iconUrl={team()?.icon_url ?? undefined}
+              iconUrl={teamName() ? (team()?.icon_url ?? undefined) : undefined}
             >
               <Show when={mode()} keyed>
                 {(currentMode) => (
