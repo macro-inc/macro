@@ -232,8 +232,8 @@ to send them the link too.
 A signed-out invitee who opens an emailed or link invite is sent to
 `/app/login?redirect=/team-invite?…`; once signed in or signed up (including
 desktop Google sign-in, whose `macro:///login` callback carries the redirect)
-they return to the invite before onboarding, so they join first and onboarding
-opens on the team. Channel invites (`/channel-invite`) also open before
+they return to the invite to join. Members enter their existing workspace
+without going through workspace creation. Channel invites (`/channel-invite`) also open before
 onboarding. Other `?redirect=` deep links, such as meetings, return there after
 sign-in, or after onboarding for a new account.
 An unanswered invite gets up to two reminder emails, with subjects starting

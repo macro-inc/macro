@@ -73,7 +73,7 @@ test('a new user signs up, connects everything, and starts the trial', async ({
     tutorialComplete: true,
     licensed: true,
   });
-  expect(world.teams).toEqual([{ name: 'Acme' }]);
+  expect(world.teams).toMatchObject([{ name: 'Acme' }]);
   expect(world.connectors).toEqual([{ slug: 'linear', status: 'connected' }]);
 });
 
@@ -298,18 +298,16 @@ test('an invite’s free months replace the trial and keep its promotion', async
   expect((await fakeWorld(page)).viewer?.licensed).toBe(true);
 });
 
-test('an existing team member just confirms and moves on', async ({ page }) => {
-  await openFixture(page, '/?view=flow', { teams: [{ name: 'Acme' }] });
-  await page.evaluate(() => {
-    localStorage.setItem(
-      'onboarding-flow-step',
-      JSON.stringify({ user: 'macro|ada@acme.com', step: 'team' })
-    );
+test('a teammate enters their workspace and stays there on reload', async ({
+  page,
+}) => {
+  await openFixture(page, '/?view=flow', {
+    teams: [{ name: 'Acme', ownerId: 'another-user' }],
   });
-  await page.reload();
-  await expect(page.getByText("You're on Acme")).toBeVisible();
-  await page.getByRole('button', { name: 'Continue' }).click();
-  await expect(heading(page, 'Free Claude & GPT for 30 days.')).toBeVisible();
+  await expectLanded(page, 'Entered Macro at /home');
+  expect((await fakeWorld(page)).viewer?.tutorialComplete).toBe(true);
+  await page.goto('/?view=flow');
+  await expectLanded(page, 'Entered Macro at /home');
 });
 
 test('a personal address refers friends instead of creating a team', async ({

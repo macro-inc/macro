@@ -1,6 +1,7 @@
 import {
   type Accessor,
   createEffect,
+  createMemo,
   createSignal,
   on,
   untrack,
@@ -9,6 +10,7 @@ import type {
   Loadable,
   OnboardingContext,
   OnboardingRecord,
+  TeamDirectorySource,
   Viewer,
 } from '../context/onboarding-context';
 import type { CheckoutReturn } from '../core/checkout';
@@ -36,6 +38,8 @@ type FlowCapabilities = Pick<
 export type FlowStatus =
   | { t: 'loading' }
   | { t: 'signed-out' }
+  | { t: 'team-error' }
+  | { t: 'joined-team' }
   /** Onboarding is already done; the host should leave. */
   | { t: 'complete' }
   | { t: 'active'; viewer: Viewer; step: OnboardingStep };
@@ -52,6 +56,7 @@ export function createOnboardingFlow(
     /** Raw `?step` from the entry link. Unknown values are ignored. */
     requestedStep: Accessor<string | undefined>;
     record: Accessor<Loadable<OnboardingRecord>>;
+    teams: TeamDirectorySource['teams'];
     /** Whether the viewer signed up with Google (has an inbox) or an email code. */
     signupMethod: Accessor<'google' | 'email_code' | undefined>;
     /** While leaving, a completed tutorial is the flow's own doing. */
@@ -67,10 +72,33 @@ export function createOnboardingFlow(
     return current ? ONBOARDING_STEPS.indexOf(current) : -1;
   };
 
+  // Workspace setup belongs to the person creating it. A teammate who
+  // joined it can enter the app, including on a later visit to Home.
+  const entry = createMemo(() => {
+    const session = context.viewer();
+    if (session.t !== 'signed-in') return session;
+    if (session.viewer.tutorialComplete && !options.finishing())
+      return { t: 'complete' } as const;
+    if (options.checkoutReturn()) return session;
+    const teams = options.teams();
+    if (teams.t === 'loading') return teams;
+    if (teams.t === 'error') return { t: 'team-error' } as const;
+    if (teams.value.some((team) => team.ownerId !== session.viewer.id))
+      return { t: 'joined-team' } as const;
+    return session;
+  });
   const viewer = (): Viewer | undefined => {
-    const state = context.viewer();
+    const state = entry();
     return state.t === 'signed-in' ? state.viewer : undefined;
   };
+  const signedInId = () => {
+    const session = context.viewer();
+    return session.t === 'signed-in' ? session.viewer.id : undefined;
+  };
+  const savedStep = createMemo(() => {
+    const id = signedInId();
+    return id ? readSavedStep(id) : undefined;
+  });
   const needsOnboarding = () => viewer()?.tutorialComplete === false;
 
   // Restore once per viewer. Checkout, then a Google sign-up return, then
@@ -79,7 +107,7 @@ export function createOnboardingFlow(
     if (!userId || step()) return;
     const draft = readSignupDraft();
     const initial = restoreOnboardingStep(
-      draft?.authenticating ? 'work' : readSavedStep(userId),
+      draft?.authenticating ? 'work' : savedStep(),
       options.checkoutReturn() !== undefined,
       options.requestedStep()
     );
@@ -123,10 +151,12 @@ export function createOnboardingFlow(
   let repairing = false;
   createEffect(() => {
     const record = options.record();
+    const session = context.viewer();
     if (
       repairing ||
       options.finishing() ||
-      !needsOnboarding() ||
+      session.t !== 'signed-in' ||
+      session.viewer.tutorialComplete ||
       record.t !== 'ready' ||
       record.value.status !== 'completed'
     )
@@ -138,16 +168,12 @@ export function createOnboardingFlow(
   });
 
   const status = (): FlowStatus => {
-    const state = context.viewer();
-    if (state.t === 'loading') return { t: 'loading' };
-    if (state.t === 'signed-out') return { t: 'signed-out' };
-    if (!state.viewer.tutorialComplete || options.finishing()) {
-      const current = step();
-      return current
-        ? { t: 'active', viewer: state.viewer, step: current }
-        : { t: 'loading' };
-    }
-    return { t: 'complete' };
+    const state = entry();
+    if (state.t !== 'signed-in') return state;
+    const current = step();
+    return current
+      ? { t: 'active', viewer: state.viewer, step: current }
+      : { t: 'loading' };
   };
 
   /** Show `next` and save it as the step to resume. */

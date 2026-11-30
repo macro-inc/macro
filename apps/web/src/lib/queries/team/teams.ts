@@ -39,9 +39,11 @@ function fetchTeam() {
   return throwOnErr(() => authServiceClient.getTeam());
 }
 
-export const userTeamsQueryOptions = () =>
+export const userTeamsQueryOptions = (userId?: string) =>
   queryOptions({
-    queryKey: teamKeys.userTeams.queryKey,
+    queryKey: userId
+      ? [...teamKeys.userTeams.queryKey, userId]
+      : teamKeys.userTeams.queryKey,
     queryFn: fetchUserTeams,
   });
 

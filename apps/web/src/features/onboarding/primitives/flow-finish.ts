@@ -63,6 +63,7 @@ export function createFlowFinish(
     skipped: boolean;
     target: string;
     onCompleted: () => void;
+    onNavigate?: (target: string) => void;
   }) => {
     if (finishing()) return;
     setFinishing(true);
@@ -78,7 +79,7 @@ export function createFlowFinish(
     input.onCompleted();
     // Stay finishing: the flow now reads as complete, and dropping the flag
     // would let it navigate a second time, after the saved deep link is gone.
-    options.onNavigate(input.target);
+    (input.onNavigate ?? options.onNavigate)(input.target);
   };
 
   // Targets resolve before completing: completion clears the saved deep link.
@@ -125,9 +126,10 @@ export function createFlowFinish(
     /** Finish after checkout confirmed payment, recording the tier Stripe returned. */
     finishPremium: (tier: PaidPlanTier = 'premium') => complete(tier, false),
     /** Leave from any step, recorded server-side as skipped. */
-    bypass: (step: string) =>
+    bypass: (step: string, onNavigate?: (target: string) => void) =>
       leave({
         skipped: true,
+        onNavigate,
         target: afterTarget(),
         onCompleted: () => context.track('onboarding_v4_bypassed', { step }),
       }),

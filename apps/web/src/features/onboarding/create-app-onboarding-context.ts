@@ -17,6 +17,10 @@ import {
   useCreateCheckoutSessionMutation,
   useTrialEligibilityQuery,
 } from '@queries/auth';
+import {
+  assertQueryAccount,
+  currentQueryAccount,
+} from '@queries/auth/account-scope';
 import { useCompleteTutorialMutation } from '@queries/auth/tutorial';
 import { type UserInfoData, useUserInfoQuery } from '@queries/auth/user-info';
 import { queryClient } from '@queries/client';
@@ -41,7 +45,6 @@ import { useSendReferralInvitesMutation } from '@queries/team/referrals';
 import {
   useCreateTeamWithInvitesMutation,
   userTeamsQueryOptions,
-  useUserTeamsQuery,
 } from '@queries/team/teams';
 import { match } from 'ts-pattern';
 import { applyWorkspaceAccent } from './apply-workspace-accent';
@@ -65,6 +68,7 @@ import {
   useSuggestionGenerationEnabled,
 } from './queries/routine-suggestions';
 import { useTeamContacts } from './queries/team-contacts';
+import { useOnboardingTeams } from './queries/team-membership';
 import { createOnboardingToolCatalog } from './queries/tool-catalog';
 import { createOnboardingToolConnect } from './queries/tool-connect';
 
@@ -205,6 +209,12 @@ export function createAppOnboardingContext(): OnboardingContext {
     const state = viewer();
     return state.t === 'signed-in' && !state.viewer.tutorialComplete;
   };
+  const membership = useOnboardingTeams(() => {
+    const state = viewer();
+    return state.t === 'signed-in' && !state.viewer.tutorialComplete
+      ? state.viewer.id
+      : undefined;
+  });
   return {
     viewer,
     refreshViewer: async () => {
@@ -279,14 +289,10 @@ export function createAppOnboardingContext(): OnboardingContext {
     },
 
     createTeamDirectory: (input) => {
-      const teams = useUserTeamsQuery();
       const invites = useUserInvitesQuery();
       const suggestions = useTeamContacts(input.domain, input.ownEmail);
       return {
-        teams: () =>
-          loadableQuery(teams, (data) =>
-            data.map((team) => ({ name: team.name }))
-          ),
+        teams: membership.teams,
         invites: () =>
           loadableQuery(invites, (data) =>
             (data.invites ?? []).map((invite) => ({
@@ -296,7 +302,7 @@ export function createAppOnboardingContext(): OnboardingContext {
           ),
         contacts: suggestions.contacts,
         retry: () => {
-          fireAndForget(teams.refetch(), 'onboarding');
+          fireAndForget(membership.refetch(), 'onboarding');
           fireAndForget(invites.refetch(), 'onboarding');
           fireAndForget(suggestions.retry(), 'onboarding');
         },
@@ -405,8 +411,12 @@ export function createAppOnboardingContext(): OnboardingContext {
       // Finish the row before publishing tutorialComplete, which lets the
       // auth gate unmount onboarding. The tutorial mutation updates its cache
       // from the successful PATCH; a racing refetch isn't a completion check.
+      const account = currentQueryAccount();
+      assertQueryAccount(account);
       await completeOnboarding.mutateAsync({ skipped });
+      assertQueryAccount(account);
       await completeTutorial.mutateAsync();
+      assertQueryAccount(account);
       return { t: 'completed' };
     },
     routineSuggestionsEnabled,

@@ -8,9 +8,8 @@ export type PostAuthTarget =
   | { t: 'navigate'; to: string };
 
 /**
- * Invite pages answer before onboarding. Joining first means onboarding opens
- * already on the team, instead of burying the invite six steps in, where
- * most invitees quit before reaching it.
+ * Invite pages answer before onboarding. After a team join the member enters their existing
+ * workspace.
  */
 function isInvitePath(path: string): boolean {
   return /^\/(team|channel)-invite(\?|$)/.test(path);

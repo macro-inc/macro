@@ -338,7 +338,7 @@ export function createFakeOnboarding(
       );
       fail('createTeam');
       update((draft) => {
-        draft.teams = [{ name }];
+        draft.teams = [{ name, ownerId: FAKE_VIEWER_ID }];
       });
     },
     joinTeam: async (inviteId) => {
@@ -347,7 +347,10 @@ export function createFakeOnboarding(
       update((draft) => {
         const invite = draft.invites.find((item) => item.id === inviteId);
         draft.invites = draft.invites.filter((item) => item.id !== inviteId);
-        if (invite) draft.teams = [{ name: `${invite.invitedBy}'s team` }];
+        if (invite)
+          draft.teams = [
+            { name: `${invite.invitedBy}'s team`, ownerId: invite.invitedBy },
+          ];
       });
     },
     copyTeamInviteLink: async () => {

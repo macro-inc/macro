@@ -5,10 +5,12 @@ import {
   createSignal,
   Match,
   onCleanup,
+  onMount,
   Show,
   Switch,
 } from 'solid-js';
 import { BypassButton } from '../components/bypass-button';
+import { ContinueButton } from '../components/controls';
 import {
   animateStepChange,
   focusStepHeading,
@@ -26,6 +28,7 @@ import {
   type StepOutcome,
 } from '../core/steps';
 import { createFlowFinish } from '../primitives/flow-finish';
+import { clearSignupDraft } from '../primitives/flow-storage';
 import { createOnboardingFlow } from '../primitives/onboarding-flow';
 import { EmailStep } from './email-step';
 import { PlanComparisonView } from './plan-comparison-view';
@@ -81,6 +84,7 @@ export function OnboardingFlowView(props: {
   const flow = createOnboardingFlow(context, {
     checkoutReturn: () => props.checkoutReturn,
     requestedStep: () => props.step,
+    teams: teamDirectory.teams,
     record,
     signupMethod: () => {
       const accounts = emailAccounts.accounts();
@@ -244,6 +248,21 @@ export function OnboardingFlowView(props: {
     >
       <div ref={content} class="flex flex-col gap-8">
         <Switch fallback={<StepFallback />}>
+          <Match when={flow.status().t === 'team-error'}>
+            <p role="alert">Couldn't load your team.</p>
+            <ContinueButton label="Try again" onClick={teamDirectory.retry} />
+          </Match>
+          <Match when={flow.status().t === 'joined-team'}>
+            <OpenTeamWorkspace
+              opening={finish.finishing()}
+              onOpen={() =>
+                fireAndForget(
+                  finish.bypass('joined_team', props.onNavigate),
+                  'onboarding'
+                )
+              }
+            />
+          </Match>
           <Match when={storyStep()}>
             {(story) => (
               <StoryStageView
@@ -303,5 +322,17 @@ export function OnboardingFlowView(props: {
         </Switch>
       </div>
     </OnboardingShell>
+  );
+}
+
+function OpenTeamWorkspace(props: { opening: boolean; onOpen: () => void }) {
+  onMount(() => {
+    clearSignupDraft();
+    props.onOpen();
+  });
+  return (
+    <Show when={!props.opening} fallback={<StepFallback />}>
+      <ContinueButton label="Open workspace" onClick={props.onOpen} />
+    </Show>
   );
 }

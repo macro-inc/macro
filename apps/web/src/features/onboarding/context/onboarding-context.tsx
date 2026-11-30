@@ -77,7 +77,7 @@ export type ConnectedToolsSource = {
   retry(): void;
 };
 
-export type Team = { name: string };
+export type Team = { name: string; ownerId: string };
 export type TeamInvite = { id: string; invitedBy: string };
 
 export type TeamDirectorySource = {

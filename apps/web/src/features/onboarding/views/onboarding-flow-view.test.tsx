@@ -9,6 +9,7 @@ import type { EmailAccount } from '../core/email-accounts';
 import type { OnboardingStep } from '../core/steps';
 import {
   readSavedStep,
+  saveNext,
   saveSignupDraft,
   saveStep,
 } from '../primitives/flow-storage';
@@ -293,7 +294,9 @@ describe('onboarding flow', () => {
     await heading('Built for teams.');
     click('Create team & invite 2');
     await screen.findByText("You're on Acme");
-    expect(fake.world.teams).toEqual([{ name: 'Acme' }]);
+    expect(fake.world.teams).toEqual([
+      { name: 'Acme', ownerId: FAKE_VIEWER_ID },
+    ]);
 
     click('Copy invite link');
     await waitFor(() =>
@@ -318,7 +321,7 @@ describe('onboarding flow', () => {
     const { fake } = setup({
       resume: 'team',
       world: {
-        teams: [{ name: 'Acme' }],
+        teams: [{ name: 'Acme', ownerId: FAKE_VIEWER_ID }],
         failures: { teamInviteLink: 'Not an admin' },
       },
     });
@@ -590,23 +593,75 @@ describe('onboarding flow', () => {
   });
 
   it('joins a pending team invite instead of creating a team', async () => {
-    const { fake } = setup({
+    const { fake, navigate } = setup({
       resume: 'team',
       world: { invites: [{ id: 'inv-1', invitedBy: 'Grace' }] },
     });
     await screen.findByText('Grace invited you to their team');
     click('Join');
-    await screen.findByText("You're on Grace's team");
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledExactlyOnceWith('/home')
+    );
+    expect(fake.world.viewer?.tutorialComplete).toBe(true);
     expect(fake.events()).toContainEqual({
       event: 'onboarding_v4_team',
       data: { action: 'joined_invite' },
     });
   });
 
-  it('passes over the team step for someone who already joined a team', async () => {
+  it('takes an existing teammate to their deep link and durably skips workspace setup', async () => {
+    const { fake, navigate } = setup({
+      next: '/channel/launch',
+      world: { teams: [{ name: 'Acme', ownerId: 'another-user' }] },
+    });
+
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledExactlyOnceWith('/channel/launch')
+    );
+    expect(fake.world.viewer?.tutorialComplete).toBe(true);
+    expect(
+      fake.calls().filter((call) => call === 'completeOnboarding:skipped')
+    ).toHaveLength(1);
+    expect(
+      fake.events().some(({ event }) => event === 'onboarding_v4_started')
+    ).toBe(false);
+  });
+
+  it('discards a different account’s saved destination when entering a joined workspace', async () => {
+    saveStep('previous-user', 'team');
+    saveNext('/channel/previous-user');
+    const { navigate } = setup({
+      world: { teams: [{ name: 'Acme', ownerId: 'another-user' }] },
+    });
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledExactlyOnceWith('/home')
+    );
+  });
+
+  it('lets the teammate retry a failed completion without starting workspace setup', async () => {
+    const { fake, navigate } = setup({
+      world: {
+        teams: [{ name: 'Acme', ownerId: 'another-user' }],
+        failures: { completion: 'Save failed' },
+      },
+    });
+
+    await waitFor(() => expect(fake.notifications()).toHaveLength(1));
+    expect(navigate).not.toHaveBeenCalled();
+    expect(fake.world.viewer?.tutorialComplete).toBe(false);
+    fake.update((world) => {
+      delete world.failures.completion;
+    });
+    click('Open workspace');
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledExactlyOnceWith('/home')
+    );
+  });
+
+  it('passes over the team step for an owner who already created their team', async () => {
     const { fake } = setup({
       resume: 'tools',
-      world: { teams: [{ name: 'Acme' }] },
+      world: { teams: [{ name: 'Acme', ownerId: FAKE_VIEWER_ID }] },
     });
     await heading('Connect your tools.');
     click('Continue');
@@ -620,11 +675,11 @@ describe('onboarding flow', () => {
     await heading('Connect your tools.');
   });
 
-  it('finishes from the tools step for a licensed member of a team', async () => {
+  it('finishes from the tools step for a licensed team owner', async () => {
     const { navigate } = setup({
       resume: 'tools',
       world: {
-        teams: [{ name: 'Acme' }],
+        teams: [{ name: 'Acme', ownerId: FAKE_VIEWER_ID }],
         viewer: {
           id: FAKE_VIEWER_ID,
           email: 'ada@acme.com',
@@ -641,10 +696,10 @@ describe('onboarding flow', () => {
     expect(screen.queryByText("You're on Acme")).toBeNull();
   });
 
-  it('confirms an existing team membership', async () => {
+  it('confirms an existing owner’s team', async () => {
     const { fake } = setup({
       resume: 'team',
-      world: { teams: [{ name: 'Acme' }] },
+      world: { teams: [{ name: 'Acme', ownerId: FAKE_VIEWER_ID }] },
     });
     await screen.findByText("You're on Acme");
     expect(fake.events()).toContainEqual({
@@ -653,11 +708,11 @@ describe('onboarding flow', () => {
     });
   });
 
-  it('finishes for a licensed team member without showing trial or Free offers', async () => {
+  it('finishes for a licensed team owner without showing trial or Free offers', async () => {
     const { navigate, redirect } = setup({
       resume: 'plan',
       world: {
-        teams: [{ name: 'Acme' }],
+        teams: [{ name: 'Acme', ownerId: FAKE_VIEWER_ID }],
         viewer: {
           id: FAKE_VIEWER_ID,
           email: 'ada@acme.com',
@@ -680,11 +735,11 @@ describe('onboarding flow', () => {
     expect(redirect).not.toHaveBeenCalled();
   });
 
-  it('finishes a licensed member directly on the team step while saving', async () => {
+  it('finishes a licensed owner directly on the team step while saving', async () => {
     const { fake, navigate } = setup({
       resume: 'team',
       world: {
-        teams: [{ name: 'Acme' }],
+        teams: [{ name: 'Acme', ownerId: FAKE_VIEWER_ID }],
         viewer: {
           id: FAKE_VIEWER_ID,
           email: 'ada@acme.com',
@@ -718,11 +773,11 @@ describe('onboarding flow', () => {
     );
   });
 
-  it('lets a licensed member retry a failed save from the team step', async () => {
+  it('lets a licensed owner retry a failed save from the team step', async () => {
     const { fake, navigate } = setup({
       resume: 'team',
       world: {
-        teams: [{ name: 'Acme' }],
+        teams: [{ name: 'Acme', ownerId: FAKE_VIEWER_ID }],
         viewer: {
           id: FAKE_VIEWER_ID,
           email: 'ada@acme.com',
@@ -775,6 +830,7 @@ describe('onboarding flow', () => {
     const { fake, navigate } = setup({
       world: {
         record: { status: 'completed', suggestedTeamDomain: undefined },
+        failures: { teams: 'Read failed' },
       },
     });
     await waitFor(() => expect(fake.calls()).toContain('repairTutorial'));
