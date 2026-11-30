@@ -1,6 +1,6 @@
 import { queryClient } from '@queries/client';
 import { fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
-import { QueryClientProvider } from '@tanstack/solid-query';
+import { onlineManager, QueryClientProvider } from '@tanstack/solid-query';
 import { err, ok } from 'neverthrow';
 import { createSignal, Show } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -22,6 +22,7 @@ const interactions = vi.hoisted(
       name: string;
       attributes: unknown;
       runs: number;
+      failed: boolean;
       ended: boolean;
     }[]
 );
@@ -31,6 +32,7 @@ vi.mock('@app/observability/flow', () => ({
       name,
       attributes: options.attributes,
       runs: 0,
+      failed: false,
       ended: false,
     };
     interactions.push(record);
@@ -39,6 +41,9 @@ vi.mock('@app/observability/flow', () => ({
         run: <T,>(work: () => T) => {
           record.runs += 1;
           return work();
+        },
+        error: () => {
+          record.failed = true;
         },
       },
       end: () => {
@@ -73,6 +78,7 @@ function mount() {
 }
 
 afterEach(() => {
+  onlineManager.setOnline(true);
   interactions.length = 0;
   queryClient.clear();
   for (const fn of Object.values(client)) fn.mockReset();
@@ -222,6 +228,7 @@ it('traces a URL change from its click until it settles, after its panel closed 
         name: 'routine.webhook.create_url',
         attributes: { 'routine.id': 'routine' },
         runs: 1,
+        failed: false,
         ended: false,
       },
     ])
@@ -229,6 +236,7 @@ it('traces a URL change from its click until it settles, after its panel closed 
   panel.unmount();
   answer(err([{ code: 'INTERNAL', message: '' }]));
   await waitFor(() => expect(interactions[0]?.ended).toBe(true));
+  expect(interactions[0]?.failed).toBe(true);
 
   mount();
   fireEvent.click(await screen.findByRole('button', { name: 'Delete URL' }));
@@ -237,7 +245,22 @@ it('traces a URL change from its click until it settles, after its panel closed 
       name: 'routine.webhook.delete_url',
       attributes: { 'routine.id': 'routine' },
       runs: 1,
+      failed: false,
       ended: true,
     })
   );
+});
+
+it('sends a URL change made offline at once, so its interaction ends', async () => {
+  client.getWebhook.mockResolvedValue(ok({ webhook: WEBHOOK }));
+  client.mintWebhook.mockResolvedValue(err([{ code: 'NETWORK', message: '' }]));
+  mount();
+  const button = await screen.findByRole('button', { name: 'New URL' });
+  onlineManager.setOnline(false);
+
+  fireEvent.click(button);
+  await waitFor(() => expect(interactions[0]?.ended).toBe(true));
+  expect(client.mintWebhook).toHaveBeenCalledOnce();
+  expect(interactions[0]?.failed).toBe(true);
+  expect(screen.getByRole('alert')).toBeTruthy();
 });

@@ -1,6 +1,10 @@
 import { beginInteraction, type Interaction } from '@app/observability/flow';
-import { throwOnErr } from '@core/util/result';
-import { Telemetry } from '@macro-inc/observability';
+import {
+  type ResultError,
+  ThrownResultError,
+  throwOnErr,
+} from '@core/util/result';
+import { type Span, Telemetry } from '@macro-inc/observability';
 import { queryClient } from '@queries/client';
 import { queryReadyGate } from '@queries/gate';
 import { scheduledActionClient } from '@service-scheduled-action/client';
@@ -9,6 +13,7 @@ import type {
   WebhookInfo,
 } from '@service-scheduled-action/generated/schemas';
 import { queryOptions, useMutation, useQuery } from '@tanstack/solid-query';
+import type { Result } from 'neverthrow';
 import { type Accessor, createSignal, onCleanup } from 'solid-js';
 import type { RoutineWebhookState } from '../core/webhook';
 import { scheduledActionKeys } from './keys';
@@ -18,7 +23,7 @@ type Minted = MintedWebhookResponse & { scheduleId: string };
 /**
  * A URL change and the interaction of the click that asked for it, begun
  * before the mutation's awaits: the request's span is its child, and the
- * interaction ends when the mutation settles.
+ * interaction ends when the mutation settles, marked failed when it failed.
  */
 type WebhookChange = { scheduleId: string; interaction: Interaction };
 
@@ -26,11 +31,24 @@ function clicked(name: string, scheduleId: string): Interaction {
   return beginInteraction(name, { attributes: { 'routine.id': scheduleId } });
 }
 
-const endInteraction = (
+function endInteraction(
   _result: unknown,
-  _error: unknown,
+  error: unknown,
   { interaction }: WebhookChange
-) => interaction.end();
+) {
+  if (error) interaction.span.error('routine webhook change failed');
+  interaction.end();
+}
+
+/** `request`'s answer, with `span` marked failed when it is an error. */
+async function failingSpan<T, E extends string>(
+  span: Span,
+  request: PromiseLike<Result<T, ResultError<E>[]>>
+): Promise<Result<T, ResultError<E>[]>> {
+  const answer = await request;
+  if (answer.isErr()) span.error(new ThrownResultError(answer.error));
+  return answer;
+}
 
 /** The routine's URL without its secret; `null` when it has none. */
 async function fetchWebhook(scheduleId: string): Promise<WebhookInfo | null> {
@@ -68,7 +86,7 @@ async function mintWebhook({
     Telemetry.span('routine.webhook.create', async (span) => {
       span.setAttr('routine.id', scheduleId);
       const minted = await throwOnErr(() =>
-        scheduledActionClient.mintWebhook(scheduleId)
+        failingSpan(span, scheduledActionClient.mintWebhook(scheduleId))
       );
       span.setAttr('routine.webhook.hook_id', minted.hookId);
       await setWebhook(scheduleId, {
@@ -84,7 +102,9 @@ async function removeWebhook({ scheduleId, interaction }: WebhookChange) {
   return interaction.span.run(() =>
     Telemetry.span('routine.webhook.delete', async (span) => {
       span.setAttr('routine.id', scheduleId);
-      await throwOnErr(() => scheduledActionClient.removeWebhook(scheduleId));
+      await throwOnErr(() =>
+        failingSpan(span, scheduledActionClient.removeWebhook(scheduleId))
+      );
       await setWebhook(scheduleId, null);
     })
   );
@@ -111,14 +131,19 @@ export function createRoutineWebhook(
   let closed = 0;
   // The mutation's own `onSettled` runs even when the panel unmounts first,
   // unlike a callback passed to `mutate`, so the interaction always ends.
+  // Offline, a change fails at once instead of pausing: a paused mutation
+  // would hold the click's interaction open until the network came back, or
+  // forever if the mutation cache were cleared meanwhile.
   const create = useMutation(() => ({
     mutationFn: mintWebhook,
     onSettled: endInteraction,
+    networkMode: 'always',
     gcTime: 0,
   }));
   const remove = useMutation(() => ({
     mutationFn: removeWebhook,
     onSettled: endInteraction,
+    networkMode: 'always',
   }));
   return () => {
     const id = scheduleId();
