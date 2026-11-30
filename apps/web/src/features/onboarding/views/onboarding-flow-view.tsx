@@ -25,7 +25,7 @@ import {
   previousOnboardingStep,
   type StepOutcome,
 } from '../core/steps';
-import { joinedTeamName } from '../core/team';
+import { joinedTeamName, type Welcome } from '../core/team';
 import { createFlowFinish } from '../primitives/flow-finish';
 import { createOnboardingFlow } from '../primitives/onboarding-flow';
 import { EmailStep } from './email-step';
@@ -139,14 +139,18 @@ export function OnboardingFlowView(props: {
     return target === 'team' && teams.t === 'ready' && teams.value.length > 0;
   };
   // Someone who already joined a team is welcomed to it instead of being asked
-  // to create a workspace. The welcome waits for the confirmed team list so it
-  // never flashes the creation copy first; a failed read keeps that copy
-  // rather than holding up setup.
-  const joinedTeam = () => {
+  // to create a workspace. The welcome waits for the team list so it never
+  // flashes the creation copy first. When the list can't be read (offline, or
+  // the read failed) it welcomes them to Macro, promising neither, rather
+  // than holding up setup.
+  const welcome = (): Welcome => {
     const teams = teamDirectory.teams();
+    if (teams.t === 'error') return { t: 'unknown' };
     const viewer = context.viewer();
-    if (teams.t !== 'ready' || viewer.t !== 'signed-in') return undefined;
-    return joinedTeamName(teams.value, viewer.viewer.id);
+    if (teams.t !== 'ready' || viewer.t !== 'signed-in')
+      return { t: 'workspace' };
+    const name = joinedTeamName(teams.value, viewer.viewer.id);
+    return name ? { t: 'team', name } : { t: 'workspace' };
   };
   const welcomeAwaitsTeams = () =>
     storyStep() === 'welcome' && teamDirectory.teams().t === 'loading';
@@ -264,7 +268,7 @@ export function OnboardingFlowView(props: {
             {(story) => (
               <StoryStageView
                 step={story()}
-                teamName={joinedTeam()}
+                welcome={welcome()}
                 onNext={() => advance()}
                 onWorkspaceContinue={(color) => {
                   const viewer = context.viewer();

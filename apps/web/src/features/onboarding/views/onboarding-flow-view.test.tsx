@@ -165,14 +165,24 @@ describe('onboarding flow', () => {
     expect(screen.queryByRole('heading', { name: /Welcome to/ })).toBeNull();
   });
 
-  it('shows workspace creation when the team list cannot load', async () => {
+  it('welcomes to Macro, promising neither, when the team list cannot load', async () => {
     setup({
       world: {
         teams: [{ name: 'Northwind', ownerId: FAKE_INVITER_ID }],
         failures: { teams: 'Offline' },
       },
     });
-    await heading('Create your workspace');
+    await heading('Welcome to Macro');
+    expect(
+      screen.getByText(
+        'Choose your accent color. You’ll connect your accounts and tools next.'
+      )
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole('heading', { name: 'Create your workspace' })
+    ).toBeNull();
+    click('Get started');
+    await heading('Which features do you want to try first?');
   });
 
   it('walks every step and finishes with Free', async () => {

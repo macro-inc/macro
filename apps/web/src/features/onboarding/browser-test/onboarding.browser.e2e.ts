@@ -232,6 +232,25 @@ test('a long team name wraps inside a phone screen', async ({ page }) => {
   await proofShot(page, 'teammate-long-name-phone');
 });
 
+test('a team list that cannot be read promises neither a team nor a workspace', async ({
+  page,
+}) => {
+  const seenHeadings = await recordHeadings(page);
+  // Offline, or the read failed: the viewer may have joined a team.
+  await openFixture(page, '/?view=flow&teamsLatency=800', {
+    teams: [{ name: 'Northwind', ownerId: 'macro|owner@example.com' }],
+    failures: { teams: 'Offline' },
+  });
+  await expect(heading(page, 'Welcome to Macro')).toBeVisible();
+  await expect(
+    page.getByText(
+      'Choose your accent color. You’ll connect your accounts and tools next.'
+    )
+  ).toBeVisible();
+  expect(await seenHeadings()).toEqual(['Welcome to Macro']);
+  await proofShot(page, 'unread-teams-welcome-desktop');
+});
+
 test('a new user without a team still creates a workspace', async ({
   page,
 }) => {

@@ -1,5 +1,5 @@
 import type { QueryAccount } from '@queries/auth/account-scope';
-import { userTeamsQueryOptions } from '@queries/team/teams';
+import { teamKeys } from '@queries/team/keys';
 import type { Team } from '@service-auth/generated/schemas/team';
 import { cleanup, renderHook, waitFor } from '@solidjs/testing-library';
 import {
@@ -20,6 +20,7 @@ const viewer = vi.hoisted(() => {
   const joiner = { userId: 'macro|joiner@example.com', session: 1 };
   return {
     joiner,
+    account: (): QueryAccount | undefined => joiner,
     setAccount: (_account: QueryAccount | undefined) => {},
   };
 });
@@ -28,9 +29,22 @@ vi.mock('@queries/auth/use-query-account', async () => {
   const [account, setAccount] = createSignal<QueryAccount | undefined>(
     viewer.joiner
   );
+  viewer.account = account;
   viewer.setAccount = setAccount;
   return { useQueryAccount: () => account };
 });
+// The app's guard compares with the signed-in account; here, the viewer's.
+vi.mock('@queries/auth/account-scope', () => ({
+  assertQueryAccount: (account: QueryAccount | undefined) => {
+    const current = viewer.account();
+    if (
+      !account ||
+      account.userId !== current?.userId ||
+      account.session !== current.session
+    )
+      throw new Error('Query account changed');
+  },
+}));
 
 const northwind: Team = {
   id: 'team-1',
@@ -47,9 +61,9 @@ const ready = {
 };
 const failure = err([{ code: 'INTERNAL_SERVER_ERROR', message: 'Down' }]);
 const client = new QueryClient({
-  defaultOptions: { queries: { staleTime: Infinity, retry: false } },
+  defaultOptions: { queries: { retry: false } },
 });
-const key = userTeamsQueryOptions().queryKey;
+const sharedKey = teamKeys.userTeams.queryKey;
 afterEach(() => {
   cleanup();
   client.clear();
@@ -80,8 +94,8 @@ function heldRead(teams: Team[]) {
   return { answer: () => answer() };
 }
 
-it('waits for a fresh list over one cached before a join', async () => {
-  client.setQueryData(key, []);
+it('reads the list once on entry, never the list cached before a join', async () => {
+  client.setQueryData(sharedKey, []);
   fetchTeams.mockResolvedValueOnce(ok([northwind]));
   const { teams } = mountTeams();
   expect(teams()).toEqual({ t: 'loading' });
@@ -89,81 +103,42 @@ it('waits for a fresh list over one cached before a join', async () => {
   expect(fetchTeams).toHaveBeenCalledOnce();
 });
 
-it('keeps the confirmed list through a failed background refresh', async () => {
-  fetchTeams.mockResolvedValueOnce(ok([northwind]));
-  const { teams } = mountTeams();
-  await waitFor(() => expect(teams()).toEqual(ready));
-
-  fetchTeams.mockResolvedValueOnce(failure);
-  await client.refetchQueries({ queryKey: key });
-  expect(client.getQueryState(key)?.status).toBe('error');
-  expect(teams()).toEqual(ready);
-});
-
-it('replaces a read already in flight instead of joining it', async () => {
-  client.setQueryData(key, []);
+it('is neither joined nor cancelled by readers of the shared list', async () => {
+  // A read of the shared list started before the join, still out.
   const earlier = heldRead([]);
-  fetchTeams.mockResolvedValueOnce(ok([northwind]));
-  // A read started before the join, still in flight when onboarding opens.
   const earlierRead = client.fetchQuery({
-    ...userTeamsQueryOptions(),
-    staleTime: 0,
+    queryKey: sharedKey,
+    queryFn: () => fetchTeams(),
   });
+  const entry = heldRead([northwind]);
   const { teams } = mountTeams();
-  await waitFor(() => expect(teams()).toEqual(ready));
+  await waitFor(() => expect(fetchTeams).toHaveBeenCalledTimes(2));
+  // Creating a team cancels reads of the shared list.
+  await client.cancelQueries({ queryKey: sharedKey });
   earlier.answer();
   await earlierRead.catch(() => undefined);
-  expect(teams()).toEqual(ready);
-  expect(fetchTeams).toHaveBeenCalledTimes(2);
-});
-
-it('reads again after a read in flight with nothing cached', async () => {
-  // Nothing cached, so TanStack would hand onboarding this earlier read.
-  const earlier = heldRead([]);
-  fetchTeams.mockResolvedValueOnce(ok([northwind]));
-  const earlierRead = client.fetchQuery(userTeamsQueryOptions());
-  const { teams } = mountTeams();
   expect(teams()).toEqual({ t: 'loading' });
-  earlier.answer();
-  await earlierRead;
+  entry.answer();
   await waitFor(() => expect(teams()).toEqual(ready));
-  expect(fetchTeams).toHaveBeenCalledTimes(2);
 });
 
-it('reads again when another reader cancels the read on entry', async () => {
-  client.setQueryData(key, []);
-  heldRead([]);
-  fetchTeams.mockResolvedValueOnce(ok([northwind]));
+it("never shows the previous account's list after a sign-in in place", async () => {
+  const first = heldRead([northwind]);
   const { teams } = mountTeams();
   await waitFor(() => expect(fetchTeams).toHaveBeenCalledOnce());
-  // Cancelling puts the list cached before the join back.
-  await client.cancelQueries({ queryKey: key });
+
+  const second = heldRead([]);
+  viewer.setAccount({ userId: 'macro|other@example.com', session: 2 });
+  await waitFor(() => expect(fetchTeams).toHaveBeenCalledTimes(2));
+  first.answer();
+  await new Promise((resolve) => setTimeout(resolve, 0));
   expect(teams()).toEqual({ t: 'loading' });
-  await waitFor(() => expect(teams()).toEqual(ready));
-  expect(fetchTeams).toHaveBeenCalledTimes(2);
+
+  second.answer();
+  await waitFor(() => expect(teams()).toEqual({ t: 'ready', value: [] }));
 });
 
-it('never stands in a cached list for a failed read on entry', async () => {
-  // Possibly another account's, after a sign-in in place.
-  client.setQueryData(key, [northwind]);
-  fetchTeams.mockResolvedValueOnce(failure);
-  const { teams } = mountTeams();
-  expect(teams()).toEqual({ t: 'loading' });
-  await waitFor(() => expect(teams()).toEqual({ t: 'error' }));
-});
-
-it('reports an error when the read on entry fails, until a retry reads it', async () => {
-  fetchTeams.mockResolvedValueOnce(failure);
-  const { teams, refetch } = mountTeams();
-  expect(teams()).toEqual({ t: 'loading' });
-  await waitFor(() => expect(teams()).toEqual({ t: 'error' }));
-
-  fetchTeams.mockResolvedValueOnce(ok([northwind]));
-  await refetch();
-  expect(teams()).toEqual(ready);
-});
-
-it('reads again for an account that signs in in place', async () => {
+it('reads again for a sign-in in place after the list landed', async () => {
   fetchTeams.mockResolvedValueOnce(ok([northwind]));
   const { teams } = mountTeams();
   await waitFor(() => expect(teams()).toEqual(ready));
@@ -176,7 +151,40 @@ it('reads again for an account that signs in in place', async () => {
   expect(fetchTeams).toHaveBeenCalledTimes(2);
 });
 
-it('stops waiting while offline and shows the list once back online', async () => {
+it('keeps the list already read through a failed retry', async () => {
+  fetchTeams.mockResolvedValueOnce(ok([northwind]));
+  const { teams, refetch } = mountTeams();
+  await waitFor(() => expect(teams()).toEqual(ready));
+
+  fetchTeams.mockResolvedValueOnce(failure);
+  await refetch();
+  expect(fetchTeams).toHaveBeenCalledTimes(2);
+  expect(teams()).toEqual(ready);
+});
+
+it('reports an error when the read fails, until a retry reads it', async () => {
+  fetchTeams.mockResolvedValueOnce(failure);
+  const { teams, refetch } = mountTeams();
+  expect(teams()).toEqual({ t: 'loading' });
+  await waitFor(() => expect(teams()).toEqual({ t: 'error' }));
+
+  fetchTeams.mockResolvedValueOnce(ok([northwind]));
+  await refetch();
+  expect(teams()).toEqual(ready);
+});
+
+it('reads again on reconnecting after a failed read', async () => {
+  fetchTeams.mockResolvedValueOnce(failure);
+  const { teams } = mountTeams();
+  await waitFor(() => expect(teams()).toEqual({ t: 'error' }));
+
+  fetchTeams.mockResolvedValueOnce(ok([northwind]));
+  onlineManager.setOnline(false);
+  onlineManager.setOnline(true);
+  await waitFor(() => expect(teams()).toEqual(ready));
+});
+
+it('reports an error while offline and reads once back online', async () => {
   onlineManager.setOnline(false);
   fetchTeams.mockResolvedValueOnce(ok([northwind]));
   const { teams } = mountTeams();
@@ -185,4 +193,48 @@ it('stops waiting while offline and shows the list once back online', async () =
 
   onlineManager.setOnline(true);
   await waitFor(() => expect(teams()).toEqual(ready));
+});
+
+it('adds a team created here without reading again', async () => {
+  fetchTeams.mockResolvedValueOnce(ok([]));
+  const { teams, adopt } = mountTeams();
+  await waitFor(() => expect(teams()).toEqual({ t: 'ready', value: [] }));
+
+  const mine = { name: 'Mine', ownerId: viewer.joiner.userId };
+  await adopt(mine);
+  await waitFor(() => expect(teams()).toEqual({ t: 'ready', value: [mine] }));
+  expect(fetchTeams).toHaveBeenCalledOnce();
+});
+
+it('keeps a created team over a read that was out before it', async () => {
+  fetchTeams.mockResolvedValueOnce(ok([]));
+  const { teams, refetch, adopt } = mountTeams();
+  await waitFor(() => expect(teams()).toEqual({ t: 'ready', value: [] }));
+
+  const older = heldRead([]);
+  const retry = refetch();
+  await waitFor(() => expect(fetchTeams).toHaveBeenCalledTimes(2));
+  const mine = { name: 'Mine', ownerId: viewer.joiner.userId };
+  await adopt(mine);
+  older.answer();
+  await retry;
+  expect(teams()).toEqual({ t: 'ready', value: [mine] });
+});
+
+it('replaces the list after a join, never keeping the one from before it', async () => {
+  fetchTeams.mockResolvedValueOnce(ok([]));
+  const { teams, replace } = mountTeams();
+  await waitFor(() => expect(teams()).toEqual({ t: 'ready', value: [] }));
+
+  const joined = heldRead([northwind]);
+  const replacing = replace();
+  await waitFor(() => expect(teams()).toEqual({ t: 'loading' }));
+  joined.answer();
+  await replacing;
+  await waitFor(() => expect(teams()).toEqual(ready));
+
+  // A failed read after a join is an error, not the list before it.
+  fetchTeams.mockResolvedValueOnce(failure);
+  await replace();
+  await waitFor(() => expect(teams()).toEqual({ t: 'error' }));
 });

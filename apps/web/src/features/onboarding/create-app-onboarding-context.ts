@@ -184,11 +184,16 @@ export function createAppOnboardingContext(): OnboardingContext {
   // A team created on this step: its optimistic placeholder is in the teams
   // cache until creation settles, so the invite link waits for the real id.
   let createdTeam: Promise<string | undefined> | undefined;
-  // One team list per onboarding entry, read again once: the team step shares
-  // the flow's, so it neither reads again nor waits on a second read. It lives
-  // as long as the context, whichever step asks for it first.
+  // One team list per onboarding entry: the team step shares the flow's, so
+  // it neither reads again nor waits on a second read. It lives as long as
+  // the context, whichever step asks for it first.
   const owner = getOwner();
   let entryTeams: ReturnType<typeof useOnboardingTeams> | undefined;
+  const onboardingTeams = () => {
+    entryTeams ??= runWithOwner(owner, useOnboardingTeams);
+    if (!entryTeams) throw new Error('Onboarding could not read its teams');
+    return entryTeams;
+  };
 
   const currentTeamId = async () =>
     (await createdTeam) ??
@@ -285,9 +290,7 @@ export function createAppOnboardingContext(): OnboardingContext {
     },
 
     createTeamDirectory: (input) => {
-      entryTeams ??= runWithOwner(owner, useOnboardingTeams);
-      if (!entryTeams) throw new Error('Onboarding could not read its teams');
-      const teams = entryTeams;
+      const teams = onboardingTeams();
       const invites = useUserInvitesQuery();
       const suggestions = useTeamContacts(input.domain, input.ownEmail);
       return {
@@ -315,10 +318,15 @@ export function createAppOnboardingContext(): OnboardingContext {
         notifyDomain,
       });
       createdTeam = createdTeamId(creation);
-      await creation;
+      const team = await creation;
+      await onboardingTeams().adopt({
+        name: team.name,
+        ownerId: team.owner_id,
+      });
     },
     joinTeam: async (inviteId) => {
       await joinTeam.mutateAsync({ teamInviteId: inviteId });
+      await onboardingTeams().replace();
     },
     copyTeamInviteLink: async () => {
       const url = linkUrl(teamInviteLinkToken());
