@@ -8,6 +8,7 @@ import {
 import { openExternalUrl } from '@core/util/url';
 import GitMerge from '@icon/system/regular/git-merge.svg';
 import GitPullRequest from '@icon/system/regular/git-pull-request.svg';
+import { isAllowedLinkUrl } from '@macro-inc/lexical-core/utils/link-url';
 import { usePullRequestByGithubKeyQuery } from '@queries/storage/pr-mention';
 import { buttonClasses } from '@ui';
 import { type Component, createMemo, Show } from 'solid-js';
@@ -104,10 +105,12 @@ export const MagicChipPullRequest: Component<{ url: string }> = (props) => {
   // The chip opens the PR on GitHub, never the PR block. A plain click goes
   // through openExternalUrl so the desktop and mobile apps hand it to the
   // system browser; modified clicks keep the browser's own link behavior.
+  // `internal-link` keeps an editor's link hover menu off the chip, and only
+  // a link-scheme URL becomes the href a modified click follows.
   return (
     <>
       <a
-        href={props.url}
+        href={isAllowedLinkUrl(props.url) ? props.url : undefined}
         target="_blank"
         rel="noopener noreferrer"
         aria-label={label()}
@@ -116,7 +119,7 @@ export const MagicChipPullRequest: Component<{ url: string }> = (props) => {
           size: 'sm',
           fullWidth: true,
           class:
-            'h-8 min-w-0 flex-1 justify-start rounded-lg bg-hover p-2 transition-none not-touch:not-disabled:hover:bg-active not-touch:not-disabled:hover:bg-none not-disabled:active:bg-none',
+            'internal-link h-8 min-w-0 flex-1 justify-start rounded-lg bg-hover p-2 transition-none not-touch:not-disabled:hover:bg-active not-touch:not-disabled:hover:bg-none not-disabled:active:bg-none',
         })}
         data-magic-chip-pull-request={props.url}
         on:click={(event) => {
