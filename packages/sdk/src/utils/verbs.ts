@@ -251,6 +251,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       passwordsAgentDisclose passwordsAgentMyRequest passwordsAgentTotpCode
       exportCrmPipelineCsv getBatchCallRecordPreview getCallRecording getCrmPipelineCsv getDatabaseQuery getDocumentMarkdown getInitiativeActivity getInitiativeDescription getSavedViewDefinition readCanvasScene readDesign readIllustratorDocument readPhotoshopDocument readPresentation readSpreadsheet readWordDocument
       getTaskTemplate getTimer getTimeSummary exportTime
+      getArtifact getArtifactVersion getArtifactVersionFiles
     `,
     listed: `
       listAccountManagers listAgents listBots listBotChannels listBotTokens listOccurrences
@@ -265,7 +266,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       getPinsHandler getProjectContentHandler recentlyDeleted listEmailReminders listUserApiKeys
       listWebhooks whatsappChats
       getCallParticipants getLiveCalls listCrmRecordPipelineEntries listHarnessDirectory listHarnessResidents listSavedViewDefinitions pageInitiatives
-      listTaskTemplates listTimeEntries
+      listTaskTemplates listTimeEntries listArtifactVersions
     `,
     searched: `
       searchContacts taskSimilaritySearchHandler passwordsAgentSearch
@@ -290,7 +291,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       createTaskHandler externalChatAdd createForm createHarnessPairing createInitiative
       entityMessageCreate createProjectHandler createUserApiKey createWebhook
       createSavedViewDefinition createSpreadsheet saveDatabaseQuery startCall
-      createTaskTemplate passwordsAgentCreate
+      createTaskTemplate passwordsAgentCreate createArtifact publishArtifactVersion
     `,
     edited: `
       passwordsAgentUpdate passwordsAgentSetTotp
@@ -340,7 +341,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     `,
     uploaded: 'uploadFile externalChatUpload',
     archived: 'trashCrmPipeline',
-    restored: 'revertDeleteDocument revertDeleteProject',
+    restored: 'revertDeleteDocument revertDeleteProject restoreArtifactVersion',
     shared: `
       meetingShare toggleShareWithTeam shareCrmPipeline accessRequestsDirect
       shareWithChannel

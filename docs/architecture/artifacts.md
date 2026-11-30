@@ -279,8 +279,13 @@ the person who asked, which is what the channel share looks for.
 
 `macro.artifacts` in the SDK (`packages/sdk/src/entities/artifacts`), which
 code-mode agents and SDK users share: `create`, `byId`, and on an `Artifact`
-(a `Document`) `current`, `versions`, `files` (read back), `publish` and
-`restore`. `POST /view` is the web frame's and is skipped there.
+(a `Document`) `current`, `versions`, `pageVersion`, `files` (read back),
+`publish` and `restoreVersion`. `publish` sends every file of the new version
+and is refused when someone saved after its base version. The namespace's
+`@agent` guidance tells agents what a page cannot do (no network, CDN, forms or
+popups; relative URLs) and never to write workspace data into a page's files.
+`POST /view` is the web frame's and is skipped there. There is no AI tool for
+the channel bot yet: an agent in a channel publishes through code mode.
 
 ## Traces
 

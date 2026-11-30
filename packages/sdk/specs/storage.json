@@ -949,6 +949,536 @@
         }
       }
     },
+    "/artifacts": {
+      "post": {
+        "tags": ["artifacts"],
+        "summary": "Create an artifact with its first version. Link sharing starts off.",
+        "operationId": "create_artifact",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateArtifactRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/artifacts/{document_id}": {
+      "get": {
+        "tags": ["artifacts"],
+        "summary": "The artifact and the version it serves.",
+        "operationId": "get_artifact",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "The artifact document",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/artifacts/{document_id}/versions": {
+      "get": {
+        "tags": ["artifacts"],
+        "summary": "The artifact's versions, newest first.",
+        "operationId": "list_artifact_versions",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "The artifact document",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactVersionsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["artifacts"],
+        "summary": "Save a new version, live at once. Needs edit access.",
+        "operationId": "publish_artifact_version",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "The artifact document",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishArtifactVersionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactVersionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The base version is not the current one",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/artifacts/{document_id}/versions/{number}": {
+      "get": {
+        "tags": ["artifacts"],
+        "summary": "One version's file table.",
+        "operationId": "get_artifact_version",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "The artifact document",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "description": "The version number",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactVersionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/artifacts/{document_id}/versions/{number}/files": {
+      "get": {
+        "tags": ["artifacts"],
+        "summary": "Every file of a version with its bytes, so an agent can read back the\nsource it will change.",
+        "operationId": "get_artifact_version_files",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "The artifact document",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "description": "The version number",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactFilesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/artifacts/{document_id}/versions/{number}/restore": {
+      "post": {
+        "tags": ["artifacts"],
+        "summary": "Save an old version again as the newest. Needs edit access.",
+        "operationId": "restore_artifact_version",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "The artifact document",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "description": "The version to restore",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreArtifactVersionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactVersionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The base version is not the current one",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/artifacts/{document_id}/view": {
+      "post": {
+        "tags": ["artifacts"],
+        "summary": "A frame URL and a content token for the caller to see a version. The\ntoken lasts minutes; the frame asks again before it expires.",
+        "operationId": "view_artifact",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "The artifact document",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ViewArtifactRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactViewResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/bots": {
       "get": {
         "tags": ["bots"],
@@ -34775,6 +35305,422 @@
           }
         }
       },
+      "ArtifactDeclares": {
+        "type": "object",
+        "description": "What a version declares to Macro before its page runs. It never lists the\ncalls the page makes: those run as the viewer and are limited by the\nviewer's level, not by a declaration.",
+        "properties": {
+          "database": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The artifact's own database, when it keeps data."
+          },
+          "modelCalls": {
+            "type": "boolean",
+            "description": "Whether the page asks for model calls billed to the owner."
+          },
+          "props": {
+            "type": "object",
+            "description": "Typed inputs set by whoever embeds the artifact.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ArtifactPropDeclaration"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "shared": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Names of the reads the owner shares with everyone who can open it."
+          }
+        }
+      },
+      "ArtifactFileContentResponse": {
+        "type": "object",
+        "description": "One file read back.",
+        "required": ["path", "sha256", "size", "contentType", "contentBase64"],
+        "properties": {
+          "contentBase64": {
+            "type": "string",
+            "description": "Its bytes, base64."
+          },
+          "contentType": {
+            "type": "string",
+            "description": "The content type it is served with."
+          },
+          "path": {
+            "type": "string",
+            "description": "Its path."
+          },
+          "sha256": {
+            "type": "string",
+            "description": "Lowercase hex SHA-256."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Size in bytes.",
+            "minimum": 0
+          }
+        }
+      },
+      "ArtifactFileInput": {
+        "type": "object",
+        "description": "One file of a save: its bytes, or the hash of bytes an earlier version of\nthis artifact stores.",
+        "required": ["path"],
+        "properties": {
+          "contentBase64": {
+            "type": ["string", "null"],
+            "description": "The file's bytes, base64. Give this or `sha256`."
+          },
+          "path": {
+            "type": "string",
+            "description": "Relative path, `/`-separated."
+          },
+          "sha256": {
+            "type": ["string", "null"],
+            "description": "The SHA-256 of bytes an earlier version stores, to reuse them."
+          }
+        }
+      },
+      "ArtifactFilesResponse": {
+        "type": "object",
+        "description": "`GET /artifacts/{document_id}/versions/{number}/files`.",
+        "required": ["version", "files"],
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtifactFileContentResponse"
+            },
+            "description": "Every file, by path."
+          },
+          "version": {
+            "$ref": "#/components/schemas/u32",
+            "description": "The version read."
+          }
+        }
+      },
+      "ArtifactPageRequest": {
+        "type": "object",
+        "description": "The page a save describes.",
+        "required": ["files"],
+        "properties": {
+          "declares": {
+            "$ref": "#/components/schemas/ArtifactDeclares",
+            "description": "What the version declares."
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtifactFileInput"
+            },
+            "description": "Every file of the version, `index.html` included."
+          },
+          "message": {
+            "type": ["string", "null"],
+            "description": "What changed."
+          },
+          "runtime": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ArtifactRuntimeVersion",
+                "description": "The runtime contract to pin; the current one when omitted."
+              }
+            ]
+          },
+          "scenes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtifactScene"
+            },
+            "description": "Entry points other than `index.html`."
+          }
+        }
+      },
+      "ArtifactPropDeclaration": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Free text.",
+            "required": ["type"],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": ["string"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A number.",
+            "required": ["type"],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": ["number"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "True or false.",
+            "required": ["type"],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": ["boolean"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A Macro entity, such as a project, chosen by whoever embeds it.",
+            "required": ["entity_type", "type"],
+            "properties": {
+              "entity_type": {
+                "type": "string",
+                "description": "The entity type, as Macro names it (`project`, `document`, …)."
+              },
+              "type": {
+                "type": "string",
+                "enum": ["entity"]
+              }
+            }
+          }
+        ],
+        "description": "The type of a property a host sets when it embeds the artifact."
+      },
+      "ArtifactPublisherResponse": {
+        "type": "object",
+        "description": "Who saved a version.",
+        "required": ["userId"],
+        "properties": {
+          "botId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The bot that saved it for them."
+          },
+          "userId": {
+            "type": "string",
+            "description": "The person."
+          }
+        }
+      },
+      "ArtifactResponse": {
+        "type": "object",
+        "description": "An artifact and the version it serves.",
+        "required": ["documentId", "name", "current"],
+        "properties": {
+          "current": {
+            "$ref": "#/components/schemas/ArtifactVersionResponse",
+            "description": "The served version."
+          },
+          "documentId": {
+            "type": "string",
+            "description": "The artifact document."
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name."
+          }
+        }
+      },
+      "ArtifactRuntimeVersion": {
+        "type": "string",
+        "description": "The runtime contract a version pins. The serving edge injects the stub\nfor exactly this contract, so a page keeps the runtime it was written for\nafter a newer one ships.",
+        "enum": ["1"]
+      },
+      "ArtifactScene": {
+        "type": "object",
+        "description": "A named entry point into a version: a page a host can open on its own,\nsuch as one screen of a flow.",
+        "required": ["id", "title", "path"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Slug, unique within the version."
+          },
+          "path": {
+            "type": "string",
+            "description": "The HTML file the scene opens."
+          },
+          "title": {
+            "type": "string",
+            "description": "What a person sees in the scene picker."
+          }
+        }
+      },
+      "ArtifactStoredFile": {
+        "type": "object",
+        "description": "One stored file of a version. The bytes live once per artifact, under\ntheir SHA-256, so a file unchanged across versions is stored once.",
+        "required": ["sha256", "size", "contentType"],
+        "properties": {
+          "contentType": {
+            "type": "string",
+            "description": "The content type it is served with, chosen from its extension."
+          },
+          "sha256": {
+            "type": "string",
+            "description": "Lowercase hex SHA-256 of the bytes."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Size in bytes.",
+            "minimum": 0
+          }
+        }
+      },
+      "ArtifactVersionResponse": {
+        "type": "object",
+        "description": "A version with its file table.",
+        "required": [
+          "number",
+          "files",
+          "scenes",
+          "runtime",
+          "declares",
+          "publisher",
+          "createdAt"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When."
+          },
+          "declares": {
+            "$ref": "#/components/schemas/ArtifactDeclares",
+            "description": "What it declares."
+          },
+          "files": {
+            "type": "object",
+            "description": "Path → stored file.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ArtifactStoredFile"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "message": {
+            "type": ["string", "null"],
+            "description": "What changed."
+          },
+          "number": {
+            "$ref": "#/components/schemas/u32",
+            "description": "Its number."
+          },
+          "publisher": {
+            "$ref": "#/components/schemas/ArtifactPublisherResponse",
+            "description": "Who saved it."
+          },
+          "runtime": {
+            "$ref": "#/components/schemas/ArtifactRuntimeVersion",
+            "description": "The runtime contract it pins."
+          },
+          "scenes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtifactScene"
+            },
+            "description": "Entry points other than `index.html`."
+          }
+        }
+      },
+      "ArtifactVersionSummaryResponse": {
+        "type": "object",
+        "description": "A version in the history.",
+        "required": [
+          "number",
+          "publisher",
+          "createdAt",
+          "fileCount",
+          "totalSize"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When."
+          },
+          "fileCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many files it holds.",
+            "minimum": 0
+          },
+          "message": {
+            "type": ["string", "null"],
+            "description": "What changed."
+          },
+          "number": {
+            "$ref": "#/components/schemas/u32",
+            "description": "Its number."
+          },
+          "publisher": {
+            "$ref": "#/components/schemas/ArtifactPublisherResponse",
+            "description": "Who saved it."
+          },
+          "totalSize": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Their total size in bytes.",
+            "minimum": 0
+          }
+        }
+      },
+      "ArtifactVersionsResponse": {
+        "type": "object",
+        "description": "`GET /artifacts/{document_id}/versions`.",
+        "required": ["versions"],
+        "properties": {
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtifactVersionSummaryResponse"
+            },
+            "description": "Newest first."
+          }
+        }
+      },
+      "ArtifactViewResponse": {
+        "type": "object",
+        "description": "What a host needs to show a version.",
+        "required": ["version", "frameUrl", "pageUrl", "token", "expiresAt"],
+        "properties": {
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the token stops working."
+          },
+          "frameUrl": {
+            "type": "string",
+            "description": "The frame document to embed."
+          },
+          "pageUrl": {
+            "type": "string",
+            "description": "The page the frame loads, carrying the token."
+          },
+          "scene": {
+            "type": ["string", "null"],
+            "description": "The scene opened."
+          },
+          "token": {
+            "type": "string",
+            "description": "The content token, to renew in place before `expiresAt`."
+          },
+          "version": {
+            "$ref": "#/components/schemas/u32",
+            "description": "The version shown."
+          }
+        }
+      },
       "AttachmentChange": {
         "oneOf": [
           {
@@ -40271,6 +41217,30 @@
             "description": "Team owner. Omit for a private, user-owned agent."
           }
         }
+      },
+      "CreateArtifactRequest": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ArtifactPageRequest",
+            "description": "Version 1."
+          },
+          {
+            "type": "object",
+            "required": ["name"],
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "The artifact's name."
+              },
+              "projectId": {
+                "type": ["string", "null"],
+                "format": "uuid",
+                "description": "The folder to file it in."
+              }
+            }
+          }
+        ],
+        "description": "`POST /artifacts`."
       },
       "CreateBotRequest": {
         "type": "object",
@@ -50478,6 +51448,7 @@
           "md",
           "spreadsheet",
           "canvas",
+          "artifact",
           "coffee",
           "cson",
           "iced",
@@ -62040,6 +63011,25 @@
         ],
         "description": "Property value (service representation).\n\nRepresents the actual value stored for an entity property.\nThis is serialized to/from JSONB in the database."
       },
+      "PublishArtifactVersionRequest": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ArtifactPageRequest",
+            "description": "The new version."
+          },
+          {
+            "type": "object",
+            "required": ["baseVersion"],
+            "properties": {
+              "baseVersion": {
+                "$ref": "#/components/schemas/u32",
+                "description": "The version this save was made from: the current one, or the save is\nrefused with 409."
+              }
+            }
+          }
+        ],
+        "description": "`POST /artifacts/{document_id}/versions`."
+      },
       "QueryDefinition": {
         "type": "object",
         "description": "A versioned query definition.",
@@ -62624,6 +63614,21 @@
             "format": "int64",
             "description": "Responses saved.",
             "minimum": 0
+          }
+        }
+      },
+      "RestoreArtifactVersionRequest": {
+        "type": "object",
+        "description": "`POST /artifacts/{document_id}/versions/{number}/restore`.",
+        "required": ["baseVersion"],
+        "properties": {
+          "baseVersion": {
+            "$ref": "#/components/schemas/u32",
+            "description": "The current version, or the restore is refused with 409."
+          },
+          "message": {
+            "type": ["string", "null"],
+            "description": "What the restore says in the history; \"Restored version N\" when\nomitted."
           }
         }
       },
@@ -71838,6 +72843,27 @@
           }
         }
       },
+      "ViewArtifactRequest": {
+        "type": "object",
+        "description": "`POST /artifacts/{document_id}/view`.",
+        "properties": {
+          "scene": {
+            "type": ["string", "null"],
+            "description": "The scene to open; `index.html` when omitted."
+          },
+          "version": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/u32",
+                "description": "The version to show; the current one when omitted."
+              }
+            ]
+          }
+        }
+      },
       "ViewChange": {
         "oneOf": [
           {
@@ -73027,6 +74053,11 @@
         "type": "string",
         "description": "Z-order moves.",
         "enum": ["front", "back", "forward", "backward"]
+      },
+      "u32": {
+        "type": "integer",
+        "format": "int32",
+        "minimum": 0
       }
     }
   },
@@ -73038,6 +74069,10 @@
     {
       "name": "forms",
       "description": "Macro Forms: questionnaires over a database table"
+    },
+    {
+      "name": "artifacts",
+      "description": "Agent-written HTML pages kept as versioned Macro documents"
     }
   ]
 }
