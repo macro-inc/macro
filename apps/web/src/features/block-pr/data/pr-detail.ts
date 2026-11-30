@@ -2,12 +2,12 @@ import { usePending } from '@app/observability/flow';
 import { queryReadyGate } from '@queries/gate';
 import { useRefreshGithubPullRequest } from '@queries/storage/github-pull-requests';
 import { githubPullRequestChangesKeys } from '@queries/storage/keys';
-import type { Accessor } from 'solid-js';
+import { type Accessor, createEffect, on } from 'solid-js';
 import {
   prMergeOptionsQueryKey,
   usePrMergeOptionsQuery,
 } from './merge-options';
-import { usePrMergeabilityQuery } from './mergeability';
+import { prMergeabilityQueryKey, usePrMergeabilityQuery } from './mergeability';
 import { createPrDiscussionSource } from './prDiscussionSource';
 import {
   type PrForeignEntityData,
@@ -16,7 +16,10 @@ import {
 } from './queries';
 
 /** Shared data model for routed, split, and embedded PR page hosts. */
-export function usePrDetail(foreignEntityId: Accessor<string>) {
+export function usePrDetail(
+  foreignEntityId: Accessor<string>,
+  options: { mergeOptions?: Accessor<boolean> } = {}
+) {
   const query = usePrForeignEntityQuery(foreignEntityId);
   const discussionSource = createPrDiscussionSource();
   const data = (): PrForeignEntityData | undefined =>
@@ -28,11 +31,21 @@ export function usePrDetail(foreignEntityId: Accessor<string>) {
   usePending('pr.mergeability', () => mergeabilityQuery.isLoading);
   const mergeability = () =>
     mergeabilityQuery.isPending ? undefined : mergeabilityQuery.data?.state;
+  const mergeOptionsReference = () =>
+    options.mergeOptions?.() ? data()?.prRef : undefined;
   const mergeOptionsQuery = usePrMergeOptionsQuery(
     foreignEntityId,
-    () => data()?.prRef
+    mergeOptionsReference
   );
-  usePending('pr.merge_options', () => mergeOptionsQuery.isLoading);
+  createEffect(
+    on(
+      () => Boolean(mergeOptionsReference()),
+      (enabled) => {
+        if (enabled)
+          usePending('pr.merge_options', () => mergeOptionsQuery.isLoading);
+      }
+    )
+  );
   const mergeOptions = () =>
     queryReadyGate(mergeOptionsQuery) ? mergeOptionsQuery.data : undefined;
   const changeCounts = () => {
@@ -58,6 +71,7 @@ export function usePrDetail(foreignEntityId: Accessor<string>) {
       const id = foreignEntityId();
       return [
         prForeignEntityQueryKey(id),
+        prMergeabilityQueryKey(id),
         prMergeOptionsQueryKey(id),
         githubPullRequestChangesKeys.summary(id).queryKey,
       ];

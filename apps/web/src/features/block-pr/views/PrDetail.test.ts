@@ -1,14 +1,21 @@
 import { throwOnErr } from '@core/util/result';
 import { queryClient } from '@queries/client';
+import {
+  fetchGithubPullRequestMergeability,
+  fetchGithubPullRequestMergeOptions,
+} from '@queries/storage/github-pull-requests';
 import { storageServiceClient } from '@service-storage/client';
 import type { StoredGithubPullRequest } from '@service-storage/generated/schemas/storedGithubPullRequest';
 import { ok } from 'neverthrow';
 import { createRoot } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({
-  refreshedKeys: undefined as (() => readonly unknown[]) | undefined,
-}));
+const mocks = vi.hoisted(
+  (): {
+    refreshedKeys?: () => readonly unknown[];
+    data?: PrForeignEntityData;
+  } => ({})
+);
 
 vi.mock('@queries/client', async () => {
   const { QueryClient } = await import('@tanstack/solid-query');
@@ -76,13 +83,19 @@ vi.mock('@service-storage/client', () => ({
 }));
 vi.mock('../data/queries', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../data/queries')>()),
-  usePrForeignEntityQuery: () => ({ isPending: true }),
+  usePrForeignEntityQuery: () => ({
+    isPending: mocks.data === undefined,
+    data: mocks.data,
+  }),
   prForeignEntityQueryKey: (id: string) => ['pr-foreign-entity', id],
 }));
 
 import { githubPullRequestChangesKeys } from '@queries/storage/keys';
 import { usePrDetail } from '../data/pr-detail';
-import { prForeignEntityQueryOptions } from '../data/queries';
+import {
+  type PrForeignEntityData,
+  prForeignEntityQueryOptions,
+} from '../data/queries';
 
 describe('PR refresh wiring', () => {
   it('passes the PR details and changes summary keys to the refresh', () => {
@@ -91,6 +104,7 @@ describe('PR refresh wiring', () => {
       usePrDetail(() => id);
       expect(mocks.refreshedKeys?.()).toEqual([
         ['pr-foreign-entity', id],
+        ['github-pr', 'mergeability', id],
         ['github-pr', 'merge-options', id],
         githubPullRequestChangesKeys.summary(id).queryKey,
       ]);
@@ -126,6 +140,51 @@ async function mapStoredPr(overrides: Partial<StoredGithubPullRequest> = {}) {
   });
 }
 
+it.each([false, true])(
+  'loads merge options only for an opting-in host (%s)',
+  async (enabled) => {
+    queryClient.clear();
+    const data = await mapStoredPr({ status: 'open' });
+    mocks.data = data;
+    vi.mocked(fetchGithubPullRequestMergeability).mockResolvedValue(
+      'mergeable'
+    );
+    let started: (() => void) | undefined;
+    const requested = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    const read = vi
+      .mocked(fetchGithubPullRequestMergeOptions)
+      .mockImplementation(async () => {
+        started?.();
+        return {
+          allowedMergeMethods: ['squash'],
+          defaultMergeMethod: 'squash',
+          autoMergeAllowed: true,
+          autoMerge: null,
+          mergeQueue: { required: false, mergeMethod: null, entry: null },
+          viewerCanEnableAutoMerge: true,
+          viewerCanDisableAutoMerge: false,
+        };
+      });
+    const dispose = createRoot((dispose) => {
+      usePrDetail(
+        () => data.id,
+        enabled ? { mergeOptions: () => true } : undefined
+      );
+      return dispose;
+    });
+    try {
+      if (enabled) await requested;
+      expect(read).toHaveBeenCalledTimes(enabled ? 1 : 0);
+    } finally {
+      dispose();
+      mocks.data = undefined;
+      queryClient.clear();
+      read.mockReset();
+    }
+  }
+);
 describe('PR detail data', () => {
   it('maps opened date, branch comparison, and linked users', async () => {
     const data = await mapStoredPr({
