@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT file.value AS \"file!: Json<StoredFile>\"\n            FROM artifact_versions version\n            CROSS JOIN LATERAL jsonb_each(version.files) AS file\n            WHERE version.document_id = $1\n              AND file.value ->> 'sha256' = $2\n            LIMIT 1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "file!: Json<StoredFile>",
+        "type_info": "Jsonb"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "0f73f9aa92ff8660ce45ce3605149e17f72f088c3f1b8fe4840afbb763199ecf"
+}

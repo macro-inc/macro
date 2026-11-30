@@ -1,0 +1,77 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                document_id,\n                number,\n                files AS \"files: Json<BTreeMap<String, StoredFile>>\",\n                scenes AS \"scenes: Json<Vec<Scene>>\",\n                runtime,\n                declares AS \"declares: Json<Declares>\",\n                message,\n                user_id,\n                bot_id,\n                created_at\n            FROM artifact_versions\n            WHERE document_id = $1 AND number = $2\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "document_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "number",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 2,
+        "name": "files: Json<BTreeMap<String, StoredFile>>",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 3,
+        "name": "scenes: Json<Vec<Scene>>",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 4,
+        "name": "runtime",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "declares: Json<Declares>",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 6,
+        "name": "message",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "user_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "bot_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 9,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "5a63a8ece717cee2f2666326ec009c3dcf8a7037d27fa6a5efc93f638e9cdc6c"
+}
