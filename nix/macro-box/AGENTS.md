@@ -39,7 +39,12 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   own `bun.lock` (one fixed-output fetch), with `@macro-inc/teammate`,
   `@macro-inc/muppet` and `@macro-inc/observability` (TypeScript source) and
   `@macro-inc/sdk` (built against those packages) beside them. Evaluation
-  fails when the teammate's `muppetApi` exceeds muppet's `apiLevel`. The runtime also supplies the starter
+  fails when the teammate's `muppetApi` exceeds muppet's `apiLevel`; that
+  is the teammate's compatibility check, since both ship in one runtime.
+  `start-agent`'s and the updater's `muppetApi` checks read the agent
+  repository's own `package.json`, which the thin starter leaves without
+  one (level 0); checking the repository's `teammate` version against the
+  runtime's is the semver rollout's job. The runtime also supplies the starter
   dependency manifest for service-only compatibility checks. The
   `macro-agent-runtime-update` root helper stages immutable bundles and
   keeps the atomic selection and recovery journal in `/home/.macro-agent-runtime`.
