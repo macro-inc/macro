@@ -1,7 +1,7 @@
 import '@app/index.css';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
-import { ChannelsContextProvider } from '@core/context/channels';
+import { ChannelDirectoryProvider } from '@core/context/channels';
 import { EmailLinksContextProvider } from '@core/context/emailLinks';
 import { QuickAccessProvider, useQuickAccess } from '@core/context/quickAccess';
 import { QuickAccessContextProvider } from '@core/context/quickAccess/context';
@@ -18,6 +18,7 @@ import { UserContextProvider } from '@core/context/user';
 import { useHotKeyRoot } from '@core/hotkey/hotkeys';
 import { EntityProvider, type SnippetEntity } from '@entity';
 import { SupportedNodeTypes } from '@macro-inc/lexical-core';
+import { staticChannelDirectory } from '@queries/channel/directory';
 import { queryClient } from '@queries/client';
 import { snippetRawKeys } from '@queries/storage/keys';
 import { QueryClientProvider } from '@tanstack/solid-query';
@@ -189,13 +190,15 @@ render(
           <EntityProvider>
             <UserContextProvider>
               <EmailLinksContextProvider>
-                <ChannelsContextProvider>
+                <ChannelDirectoryProvider
+                  directory={staticChannelDirectory(() => [])}
+                >
                   <QuickAccessProvider>
                     <SuppliedSnippetCatalog>
                       <Fixture />
                     </SuppliedSnippetCatalog>
                   </QuickAccessProvider>
-                </ChannelsContextProvider>
+                </ChannelDirectoryProvider>
               </EmailLinksContextProvider>
             </UserContextProvider>
           </EntityProvider>
