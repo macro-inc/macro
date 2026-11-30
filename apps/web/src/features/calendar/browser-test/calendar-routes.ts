@@ -166,8 +166,8 @@ export interface CalendarServer {
 /**
  * Answers the calendar's routes as the gateway mounts them: occurrence reads
  * from the storage service (the `CalendarOccurrences` GraphQL read a calendar
- * without the local cache makes, and the REST listing the first sync reads),
- * the calendar list and event changes under `/calendar`. A change is applied
+ * without the local cache makes, its first sync included), the calendar list
+ * and event changes under `/calendar`. A change is applied
  * to `events` before it is answered, as the provider's answer carries the
  * saved event.
  */
@@ -178,14 +178,11 @@ export async function answerCalendar(
   await serveFromNode(page);
   let waiting: Route[] | undefined;
   let onHeld: (() => void) | undefined;
-  const occurrences = (route: Route) =>
-    route.request().url().includes('/items/soup/graphql')
-      ? { json: calendarOccurrencesAnswer(server.events) }
-      : {
-          json: { hasMore: false, items: server.events, syncStatus: 'ready' },
-        };
+  const occurrences = () => ({
+    json: calendarOccurrencesAnswer(server.events),
+  });
   const answerOccurrences = (route: Route) => {
-    if (!waiting) return route.fulfill(occurrences(route));
+    if (!waiting) return route.fulfill(occurrences());
     waiting.push(route);
     onHeld?.();
   };
@@ -205,13 +202,12 @@ export async function answerCalendar(
         release: async () => {
           waiting = undefined;
           await Promise.all(
-            routes.map((route) => route.fulfill(occurrences(route)))
+            routes.map((route) => route.fulfill(occurrences()))
           );
         },
       };
     },
   };
-  await page.route('**/dss/calendar-events?*', answerOccurrences);
   // Soup's other GraphQL reads fall through to the refusal in `serveFromNode`.
   await page.route('**/dss/items/soup/graphql', (route) =>
     isCalendarOccurrencesRead(route.request())

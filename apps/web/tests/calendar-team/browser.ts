@@ -107,8 +107,8 @@ const bobOutOfOffice = {
   ownerId: BOB,
   time: { kind: 'allDay', startDate: fixtureDate, endDate: nextDate },
 };
-// A calendar without the local cache reads its own occurrences over GraphQL;
-// the first sync still reads the REST listing.
+// A calendar without the local cache reads its own occurrences, its first
+// sync included, over GraphQL.
 const isOwnOccurrencesRead = (path: string, request: Request) =>
   path === '/dss/items/soup/graphql' && isCalendarOccurrencesRead(request);
 
@@ -229,13 +229,6 @@ await page.route('**/*', async (route) => {
   }
   if (isOwnOccurrencesRead(path, request))
     return respond(calendarOccurrencesAnswer([ownPoint]));
-  if (path === '/dss/calendar-events')
-    return respond({
-      items: [ownPoint],
-      hasMore: false,
-      nextCursor: null,
-      syncStatus: 'ready',
-    });
   const fixture = bootstrapResponses.get(`${request.method()} ${path}`);
   if (fixture) return respond(fixture.body, fixture.status);
   unknown.push(`${request.method()} ${path}`);
