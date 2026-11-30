@@ -143,28 +143,27 @@ type MenuItemProps =
 export const MENU_ITEM_CLASS = `group rounded-lg w-full flex items-center gap-2 text-left text-ink font-normal cursor-default outline-none data-[highlighted]:bg-ink/5 data-disabled:opacity-50 data-disabled:cursor-not-allowed ${isMobile() ? 'py-2 px-1.5 text-base' : 'p-1.5 px-2 text-sm'}`;
 
 function MenuItemIcon(props: Pick<BaseMenuItemProps, 'icon' | 'iconClass'>) {
+  const iconComponent = () =>
+    typeof props.icon === 'function' ? props.icon : undefined;
   return (
-    <Show when={props.icon}>
-      {typeof props.icon === 'function' ? (
-        isMobile() ? (
+    <Switch fallback={props.icon}>
+      <Match when={iconComponent() && isMobile()}>
+        <Dynamic
+          component={iconComponent()}
+          class={cn('shrink-0 size-5', props.iconClass)}
+        />
+      </Match>
+      {/* A 14px icon in a 16px slot keeps labels aligned with checkbox and
+          radio items while the icon stays lighter than the text. */}
+      <Match when={iconComponent()}>
+        <span class="flex size-4 shrink-0 items-center justify-center">
           <Dynamic
-            component={props.icon}
-            class={cn('shrink-0 size-5', props.iconClass)}
+            component={iconComponent()}
+            class={cn('shrink-0 size-3.5', props.iconClass)}
           />
-        ) : (
-          // A 14px icon in a 16px slot keeps labels aligned with checkbox
-          // and radio items while the icon stays lighter than the text.
-          <span class="flex size-4 shrink-0 items-center justify-center">
-            <Dynamic
-              component={props.icon}
-              class={cn('shrink-0 size-3.5', props.iconClass)}
-            />
-          </span>
-        )
-      ) : (
-        props.icon
-      )}
-    </Show>
+        </span>
+      </Match>
+    </Switch>
   );
 }
 
