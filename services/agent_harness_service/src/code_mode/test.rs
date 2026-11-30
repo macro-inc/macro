@@ -634,7 +634,7 @@ fn every_sdk_host_holds_a_scoped_credential_to_its_scope() {
 
 /// An artifact's page at "Can view" may call exactly the SDK operations a
 /// dry run may, and at "Can use" exactly those a run that sends nothing may,
-/// less the deletes that can't be undone.
+/// less the deletes that can't be undone and changes to the team's members.
 #[test]
 fn the_artifact_scopes_start_from_the_background_scopes_over_the_sdk_catalog() {
     for (key, operation) in code_execution::domain::operations() {
@@ -645,14 +645,15 @@ fn the_artifact_scopes_start_from_the_background_scopes_over_the_sdk_catalog() {
             SessionScope::DryRun.allows(method, &path),
             "{key} ({method} {path})"
         );
-        let purges = SessionScope::permanent_deletes()
+        let refused_to_pages = SessionScope::permanent_deletes()
             .iter()
+            .chain(SessionScope::team_membership_changes())
             .any(|(listed, template)| {
                 *listed == method && agent_correlation::scope::matches(&path, template)
             });
         assert_eq!(
             SessionScope::ArtifactUse.allows(method, &path),
-            SessionScope::NoSend.allows(method, &path) && !purges,
+            SessionScope::NoSend.allows(method, &path) && !refused_to_pages,
             "{key} ({method} {path})"
         );
     }

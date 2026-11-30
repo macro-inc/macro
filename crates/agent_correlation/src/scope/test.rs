@@ -253,8 +253,6 @@ fn a_run_that_sends_nothing_reaches_nobody() {
             "/agent-sessions/a/code-executions/b/connected-apps/slack/send/calls",
         ),
         ("POST", "/team/invite"),
-        // Removing a teammate reaches them.
-        ("DELETE", "/auth/team/remove/01a1"),
         ("POST", "/notification/v1/user_notifications/send"),
         ("POST", "/notification/user_notifications/send"),
         ("POST", "/user_notifications/send"),
@@ -388,6 +386,7 @@ fn a_page_that_can_view_reads_as_a_dry_run_does() {
     let mut requests: Vec<(&str, &str)> = [
         SENDS,
         PERMANENT_DELETES,
+        TEAM_MEMBERSHIP_CHANGES,
         ANY_WRITE,
         GENERATION_WRITES,
         POST_READS,
@@ -426,6 +425,7 @@ fn a_page_that_can_use_deletes_nothing_for_good() {
     let scope = SessionScope::ArtifactUse;
     for (method, template) in SessionScope::permanent_deletes()
         .iter()
+        .chain(SessionScope::team_membership_changes())
         .chain(SessionScope::sends())
         .chain(ANY_WRITE)
     {
@@ -452,8 +452,9 @@ fn a_page_that_can_use_deletes_nothing_for_good() {
         assert!(scope.allows(method, path), "{method} {path}");
         assert!(SessionScope::NoSend.allows(method, path), "{method} {path}");
     }
-    // Background runs keep the deletes a page is refused.
+    // Background runs keep the deletes and team changes a page is refused.
     assert!(SessionScope::NoSend.allows("DELETE", "/dss/documents/01a1/permanent"));
+    assert!(SessionScope::NoSend.allows("DELETE", "/auth/team/remove/01a1"));
     assert!(!scope.allows_sharing());
 }
 

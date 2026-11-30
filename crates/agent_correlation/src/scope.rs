@@ -196,7 +196,6 @@ const SENDS: &[(&str, &str)] = &[
     ("POST", "/web/search"),
     ("POST", "/team/invite"),
     ("POST", "/team/invite-link"),
-    ("DELETE", "/team/remove/{id}"),
     ("POST", "/team/domain-notice"),
     ("POST", "/referral/send"),
     ("POST", "/mobile-welcome-email"),
@@ -283,6 +282,11 @@ const PERMANENT_DELETES: &[(&str, &str)] = &[
 /// over its WebSocket, which opens with a GET. The SDK sends neither. Paths
 /// as document storage mounts them (its `items` router); its tests hold
 /// them to the mount.
+/// Changes to who is in the team, which reach the people added or removed. A
+/// page at "Can use" never makes them. Background runs are not held to this
+/// list.
+const TEAM_MEMBERSHIP_CHANGES: &[(&str, &str)] = &[("DELETE", "/team/remove/{id}")];
+
 const ANY_WRITE: &[(&str, &str)] = &[
     ("POST", "/items/soup/graphql"),
     ("GET", "/items/soup/graphql/ws"),
@@ -375,13 +379,19 @@ impl SessionScope {
         PERMANENT_DELETES
     }
 
+    /// The changes to who is in the team, which a page at "Can use" never
+    /// makes.
+    pub fn team_membership_changes() -> &'static [(&'static str, &'static str)] {
+        TEAM_MEMBERSHIP_CHANGES
+    }
+
     /// Whether a request with `method` to `path` is inside the scope. Reads
     /// by method are, unless the path runs writes too ([`ANY_WRITE`]). A
     /// generation session makes other requests only on its list or
     /// [`POST_READS`], and a dry run or a page at "Can view" only on
     /// [`POST_READS`]; a run that sends nothing makes any but the ones that
     /// reach someone else, and a page at "Can use" neither those nor
-    /// [`PERMANENT_DELETES`]. `path` may
+    /// [`PERMANENT_DELETES`] nor [`TEAM_MEMBERSHIP_CHANGES`]. `path` may
     /// carry one service prefix before the SDK's path. Credentials are not
     /// decided here: a scoped
     /// credential is a `ScopedMacroApiJwt`, which `AccountHolderOrInternal`
@@ -399,7 +409,9 @@ impl SessionScope {
             }
             Self::NoSend => !listed(SENDS, method, path),
             Self::ArtifactUse => {
-                !listed(SENDS, method, path) && !listed(PERMANENT_DELETES, method, path)
+                !listed(SENDS, method, path)
+                    && !listed(PERMANENT_DELETES, method, path)
+                    && !listed(TEAM_MEMBERSHIP_CHANGES, method, path)
             }
             Self::DryRun | Self::ArtifactView => listed(POST_READS, method, path),
         }
