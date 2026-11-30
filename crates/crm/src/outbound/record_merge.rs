@@ -1736,13 +1736,23 @@ impl<F> std::fmt::Debug for FlaggedMerge<F> {
 impl<F: feature_flags::FeatureFlags + Send + Sync> crate::domain::record_merge::service::MergeGate
     for FlaggedMerge<F>
 {
-    #[tracing::instrument(name = "crm.merge.availability", skip_all)]
-    async fn enabled_for(&self, user: macro_user_id::user_id::MacroUserIdStr<'_>) -> bool {
+    #[tracing::instrument(name = "crm.merge.availability", skip_all, fields(outcome = tracing::field::Empty))]
+    async fn enabled_for(
+        &self,
+        user: macro_user_id::user_id::MacroUserIdStr<'_>,
+    ) -> Result<bool, MergeError> {
+        let span = tracing::Span::current();
         match self.0.load(&user).await {
-            Ok(flags) => flags.is_enabled(crate::domain::record_merge::MERGE_FLAG),
+            Ok(flags) => {
+                let enabled = flags.is_enabled(crate::domain::record_merge::MERGE_FLAG);
+                span.record("outcome", if enabled { "on" } else { "off" });
+                Ok(enabled)
+            }
+            // An unread flag is not an off one: the caller tries again.
             Err(error) => {
+                span.record("outcome", "unknown");
                 tracing::warn!(error = ?error, "failed to load the merge flag");
-                false
+                Err(MergeError::AvailabilityUnknown)
             }
         }
     }

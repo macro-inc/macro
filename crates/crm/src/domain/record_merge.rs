@@ -369,6 +369,10 @@ pub enum MergeError {
     /// Merging is not enabled for the caller.
     #[error("merging records is not available")]
     Unavailable,
+    /// Whether merging is enabled for the caller couldn't be read; nothing
+    /// was changed, and the same request can be sent again.
+    #[error("couldn't check whether merging is available; nothing was changed, try again")]
+    AvailabilityUnknown,
     /// A record is missing, in another team, or not visible to the caller.
     #[error("a record to merge is unavailable")]
     RecordUnavailable,
@@ -411,6 +415,7 @@ impl MergeError {
         match self {
             Self::PermissionRequired => "merge_permission_required",
             Self::Unavailable => "merge_unavailable",
+            Self::AvailabilityUnknown => "merge_availability_unknown",
             Self::RecordUnavailable => "record_unavailable",
             Self::RecordHidden(_) => "record_hidden",
             Self::AlreadyMerged { .. } => "record_already_merged",

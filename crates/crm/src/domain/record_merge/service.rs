@@ -62,11 +62,13 @@ pub trait RecordMergeRepository: CrmMemberAccess + Send + Sync + 'static {
     ) -> impl Future<Output = Result<MergeCommitted, MergeError>> + Send;
 }
 
-/// The rollout gate. Missing or failed evaluations keep merging off.
+/// The rollout gate. A missing evaluation keeps merging off; a failed one is
+/// neither on nor off, so the caller can try again.
 #[async_trait::async_trait]
 pub trait MergeGate: std::fmt::Debug + Send + Sync {
-    /// Whether the user may merge records.
-    async fn enabled_for(&self, user: MacroUserIdStr<'_>) -> bool;
+    /// Whether the user may merge records, or
+    /// [`MergeError::AvailabilityUnknown`] when that couldn't be read.
+    async fn enabled_for(&self, user: MacroUserIdStr<'_>) -> Result<bool, MergeError>;
 }
 
 /// Publishes what a commit changed in other domains. Best effort: a failed
@@ -226,7 +228,7 @@ impl<R: RecordMergeRepository> RecordMergeService<R> {
             .cloned()
             .ok_or(MergeError::PermissionRequired)?;
         let enabled = match &self.gate {
-            Some(gate) => gate.enabled_for(actor.clone()).await,
+            Some(gate) => gate.enabled_for(actor.clone()).await?,
             None => false,
         };
         if !enabled {

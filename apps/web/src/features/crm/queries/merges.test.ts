@@ -222,6 +222,27 @@ it('changes nothing locally when a commit is refused', async () => {
   expect(effects.refresh).not.toHaveBeenCalled();
 });
 
+it('reads an unchecked rollout as its own refusal, not an unconfirmed merge', async () => {
+  const commands = commandsWith({
+    commitCrmMerge: vi.fn(async () =>
+      err([{ code: 'merge_availability_unknown', message: 'try again' }])
+    ),
+  });
+
+  const answer = await commands.commit({
+    survivorId: 'kept',
+    sourceIds: ['old'],
+    revision: 'r',
+    requestKey: 'key',
+    sharingRules: 'keep',
+  });
+
+  expect(answer).toMatchObject({
+    ok: false,
+    refusal: { code: 'merge_availability_unknown' },
+  });
+});
+
 it('drops the merged company’s unopened reads, so its next open fetches and moves', async () => {
   const merged = crmKeys.company('old-1').queryKey;
   const mergedPeople = crmKeys.companyContacts('old-1').queryKey;

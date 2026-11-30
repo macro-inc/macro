@@ -150,7 +150,9 @@ tools/HTTP/GraphQL surfaces over them.
   `enable-crm-merge` flag) are one use case for every record type: review
   (`POST /crm/merges/preview`, read-only, one snapshot), then commit with the
   review's revision and a request key (`POST /crm/merges`); `PreviewMerge` and
-  `MergeRecords` are the tools. Admins and owners only. The commit takes the
+  `MergeRecords` are the tools. Admins and owners only. A flag that couldn't
+  be read refuses with `merge_availability_unknown` (503: send the same
+  request again), never `merge_unavailable`. The commit takes the
   privacy lock first, then the request-key check, then the CRM locks in
   writer order, recomputes the review and refuses a changed one
   (`merge_preview_stale`). Every owner moves its own rows through a function

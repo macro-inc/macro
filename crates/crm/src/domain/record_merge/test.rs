@@ -431,13 +431,14 @@ mod service {
         }
     }
 
+    /// The rollout as read: on, off, or unreadable (`None`).
     #[derive(Debug)]
-    struct Gate(bool);
+    struct Gate(Option<bool>);
 
     #[async_trait::async_trait]
     impl MergeGate for Gate {
-        async fn enabled_for(&self, _: MacroUserIdStr<'_>) -> bool {
-            self.0
+        async fn enabled_for(&self, _: MacroUserIdStr<'_>) -> Result<bool, MergeError> {
+            self.0.ok_or(MergeError::AvailabilityUnknown)
         }
     }
 
@@ -534,7 +535,7 @@ mod service {
         effects: &Arc<Effects>,
     ) -> RecordMergeService<Arc<Repo>> {
         RecordMergeService::new(repo.clone())
-            .with_gate(Arc::new(Gate(enabled)))
+            .with_gate(Arc::new(Gate(Some(enabled))))
             .with_effects(effects.clone())
     }
 
@@ -595,6 +596,35 @@ mod service {
             *effects.0.lock().unwrap(),
             1,
             "a commit publishes what it changed"
+        );
+    }
+
+    #[tokio::test]
+    async fn an_unreadable_rollout_asks_to_try_again_instead_of_reading_as_off() {
+        let repo = Arc::new(Repo::default());
+        let effects = Arc::new(Effects::default());
+        let unknown = RecordMergeService::new(repo.clone())
+            .with_gate(Arc::new(Gate(None)))
+            .with_effects(effects.clone());
+        let targets = command().targets;
+
+        assert!(matches!(
+            unknown.preview(&receipt(TeamRole::Admin), &targets).await,
+            Err(MergeError::AvailabilityUnknown)
+        ));
+        assert!(matches!(
+            unknown.commit(&receipt(TeamRole::Admin), &command()).await,
+            Err(MergeError::AvailabilityUnknown)
+        ));
+        assert!(matches!(
+            service(&repo, false, &effects)
+                .preview(&receipt(TeamRole::Admin), &targets)
+                .await,
+            Err(MergeError::Unavailable)
+        ));
+        assert!(
+            repo.calls.lock().unwrap().is_empty(),
+            "nothing is reviewed or merged while the rollout is unknown"
         );
     }
 

@@ -567,6 +567,59 @@ it('keeps the review after an unconfirmed commit and retries it under the same k
   expect(second.requestKey).toBe(first.requestKey);
 });
 
+it('keeps the review when merging’s availability couldn’t be checked, and merges on the next try', async () => {
+  const commit = vi
+    .fn()
+    .mockResolvedValueOnce({
+      ok: false,
+      refusal: { code: 'merge_availability_unknown' },
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      value: { survivorId: 'kept', mergedIds: ['old'] },
+    });
+  fixture.commands = {
+    review: vi.fn(async () => ({ ok: true as const, value: review() })),
+    commit,
+  };
+  open();
+  await reviewKeeping('Kept Co');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Merge 2 companies' }));
+  await screen.findByText(
+    'We couldn’t check whether merging is on for your team. Try again.'
+  );
+  expect(
+    screen.queryByText('Merging companies isn’t available for your team yet.')
+  ).toBeNull();
+  expect(fixture.commands.review).toHaveBeenCalledTimes(1);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Merge 2 companies' }));
+  await vi.waitFor(() => expect(onMerged).toHaveBeenCalled());
+  expect(commit).toHaveBeenCalledTimes(2);
+});
+
+it('offers Try again when the review couldn’t check merging’s availability', async () => {
+  const reviewed = vi
+    .fn()
+    .mockResolvedValueOnce({
+      ok: false,
+      refusal: { code: 'merge_availability_unknown' },
+    })
+    .mockResolvedValueOnce({ ok: true, value: review() });
+  fixture.commands = { review: reviewed, commit: vi.fn() };
+  open();
+  fireEvent.click(screen.getByRole('radio', { name: /Kept Co/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Review merge' }));
+
+  await screen.findByText(
+    'We couldn’t check whether merging is on for your team. Try again.'
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  await screen.findByRole('button', { name: 'Merge 2 companies' });
+  expect(reviewed).toHaveBeenCalledTimes(2);
+});
+
 it('retries an unconfirmed commit with the sharing choice it sent, which stays locked', async () => {
   const commit = vi
     .fn()
