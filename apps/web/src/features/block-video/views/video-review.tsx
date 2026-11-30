@@ -34,6 +34,7 @@ export function DesktopVideoReview(props: {
             videoUrl={props.videoUrl}
             session={session}
             drawOnPausedFrame
+            volumeLevel
           >
             <Button
               variant="ghost"

@@ -23,6 +23,8 @@ export function MobileVideoReview(props: {
           videoUrl={props.videoUrl}
           session={session}
           drawOnPausedFrame={false}
+          // Phones and tablets set volume with their own keys.
+          volumeLevel={false}
         />
       </div>
       <aside

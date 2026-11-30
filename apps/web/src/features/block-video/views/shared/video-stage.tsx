@@ -29,6 +29,8 @@ export function VideoStage(props: {
    * Off where a drag is also how the page scrolls.
    */
   drawOnPausedFrame: boolean;
+  /** Show a volume level beside mute. */
+  volumeLevel: boolean;
   /** The host's actions in the control row. */
   children?: JSX.Element;
 }) {
@@ -192,6 +194,7 @@ export function VideoStage(props: {
           playback={playback()}
           rates={RECORDING_PLAYBACK_RATES}
           onStepFrame={session().stepFrame}
+          volumeLevel={props.volumeLevel}
           menuMount={playback().isFullscreen() ? session().player() : undefined}
         >
           {props.children}

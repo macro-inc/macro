@@ -12,6 +12,7 @@ export default {
   rate: '{{rate}}×',
   mute: 'Mute',
   unmute: 'Unmute',
+  volume: 'Volume',
   fullscreen: 'Full screen',
   comments: 'Comments',
   showComments: 'Show comments',

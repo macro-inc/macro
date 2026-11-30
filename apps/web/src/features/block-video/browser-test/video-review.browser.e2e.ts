@@ -210,6 +210,24 @@ test.describe('desktop', () => {
     ).toContainText('The logo is cut off');
   });
 
+  test('the volume level sets how loud the video plays', async ({ page }) => {
+    await openPaused(page);
+    const level = page
+      .getByTestId('video-volume')
+      .getByRole('slider', { name: 'Volume' });
+    await expect(level).toHaveAttribute('aria-valuenow', '1');
+
+    await level.focus();
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowLeft');
+
+    await expect
+      .poll(() =>
+        video(page).evaluate((element: HTMLVideoElement) => element.volume)
+      )
+      .toBeCloseTo(0.9, 2);
+  });
+
   test('a comment on the whole video carries no moment', async ({ page }) => {
     await openPaused(page);
 
@@ -340,6 +358,9 @@ test.describe('phone', () => {
     const panel = await page.getByTestId('video-comments-panel').boundingBox();
     if (!player || !panel) throw new Error('The review is not on screen');
     expect(panel.y).toBeGreaterThanOrEqual(player.y + player.height - 1);
+
+    // Volume is the device's own keys here, so there is no level to drag.
+    await expect(page.getByTestId('video-volume')).toHaveCount(0);
 
     // A drag on the paused frame is not a region until the tool is chosen.
     await dragOnFrame(page, [0.25, 0.25], [0.75, 0.6]);

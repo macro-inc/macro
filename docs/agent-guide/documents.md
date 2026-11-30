@@ -2152,7 +2152,8 @@ here" in place of the player; Download stays in the header.
   click. With the player focused: Space plays and pauses, the left and right
   arrow keys move five seconds, `,` and `.` step one frame back and forward,
   and `f` goes full screen. The control row (`video-controls`) has the same
-  actions, the clock, and playback speed.
+  actions, the clock, playback speed, mute, and on desktop a volume level
+  (`video-volume`; touch devices use their own volume keys).
 - **Timeline** (`video-timeline`): the scrubber, with a mark
   (`video-timeline-marker`) at every moment that has open comments. Comments
   too close together to mark apart share one mark, which shows their count.
