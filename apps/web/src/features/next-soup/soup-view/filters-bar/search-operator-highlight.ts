@@ -1,5 +1,6 @@
 import {
   type SearchOperatorBinding,
+  type SearchOperatorScope,
   searchOperatorSpans,
 } from '@app/features/next-soup/core/search-operators';
 import type { LexicalEditor } from 'lexical';
@@ -62,30 +63,39 @@ function position(segments: Segment[], offset: number, atEnd: boolean) {
 /** The ranges of the typed operators in a field's text. */
 export function operatorRanges(
   root: HTMLElement,
-  bindings: readonly SearchOperatorBinding[] = []
+  bindings: readonly SearchOperatorBinding[] = [],
+  scope?: SearchOperatorScope
 ): Range[] {
   const { text, segments } = fieldText(root);
-  return searchOperatorSpans(text, bindings).flatMap(({ start, end }) => {
-    const from = position(segments, start, false);
-    const to = position(segments, end, true);
-    if (!from || !to) return [];
-    const range = document.createRange();
-    range.setStart(from.node, from.offset);
-    range.setEnd(to.node, to.offset);
-    return [range];
-  });
+  return searchOperatorSpans(text, bindings, scope).flatMap(
+    ({ start, end }) => {
+      const from = position(segments, start, false);
+      const to = position(segments, end, true);
+      if (!from || !to) return [];
+      const range = document.createRange();
+      range.setStart(from.node, from.offset);
+      range.setEnd(to.node, to.offset);
+      return [range];
+    }
+  );
 }
 
 /**
  * Draws the typed operators in a Search field's editor, in the accent colour,
- * with the tokens `bindings` holds among them.
+ * with the tokens `bindings` holds among them, as read in the field's scope.
  */
 export const searchOperatorHighlights =
-  (bindings: () => readonly SearchOperatorBinding[]) =>
+  (
+    bindings: () => readonly SearchOperatorBinding[],
+    scope: () => SearchOperatorScope | undefined = () => undefined
+  ) =>
   (editor: LexicalEditor): (() => void) => {
     const draw = () => {
       const root = editor.getRootElement();
-      fieldRanges.set(editor, root ? operatorRanges(root, bindings()) : []);
+      fieldRanges.set(
+        editor,
+        root ? operatorRanges(root, bindings(), scope()) : []
+      );
       redraw();
     };
     const unregisterUpdate = editor.registerUpdateListener(draw);
