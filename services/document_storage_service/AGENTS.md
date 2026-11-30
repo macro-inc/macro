@@ -264,8 +264,10 @@ threads, pins, recents, notifications, folders, activity.
 ## Passwords vault
 
 `/passwords` hosts human-only team vault routes, with policy in `passwords`.
-Provision `OPENBAO_ADDRESS`, `PASSWORDS_JWT_ISSUER` and `PASSWORDS_JWT_KMS_KEY_ID`
-(a KMS key ARN; local stacks use a LocalStack alias) together. Partial configuration fails startup; absent configuration denies vault work.
+The vault address is the typed `OpenBaoServiceUrl` (`macro_service_urls`; local
+stacks override it in-network). `PASSWORDS_JWT_ISSUER` and `PASSWORDS_JWT_KMS_KEY_ID`
+(a KMS key ARN; local stacks use a LocalStack alias) are required: the service
+does not start without them, so both belong in the `dev` and `prd` Doppler configs.
 The OpenBao provider and the in-DSS provisioner share one `LoginSigner` over that key.
 Human requests evaluate `enable-passwords-v1` for their authenticated user only;
 missing, disabled or failed evaluations fail closed. Local explicitly enables it.
@@ -297,11 +299,11 @@ vault actor only for a person's own session (`CredentialOrigin::Session`, the
 feeds `passwordVaultUpdates` (`ApiContext::graphql_password_vault_hints`).
 
 `src/passwords_cleanup.rs` retries explicit item deletion and TOTP generation erasure
-every minute. Empty passes require no provider configuration; retained work checks
-provider readiness and failed erasure keeps its journal.
+every minute. Empty passes do no provider work; failed erasure of retained work
+keeps its journal.
 The task tracker cancels and drains the worker. Membership/account deletion never
 erases vault items. Internal `/internal/passwords/teams/{team}` DELETE accepts only
-service credentials and provider readiness, independently of user rollout. Team cleanup skips
+service credentials, independently of user rollout. Team cleanup skips
 RPC only on authoritative empty metadata rechecked under the existing team lease;
 the returned guard stays in the deletion proof through team-row deletion. Retained
 state requires acknowledged purge before ordinary cleanup; release the guard before RPC.

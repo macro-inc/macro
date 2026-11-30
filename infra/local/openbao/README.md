@@ -28,8 +28,9 @@ LocalStack provisioning creates the asymmetric P-256 KMS key
 `alias/macro-local-passwords-jwt` that the document storage service signs its
 ES256 JWTs with, and writes its public half to
 `infra/local/generated/<instance>/passwords-jwt.public.pem`. The local service
-environment gets `OPENBAO_ADDRESS`, `PASSWORDS_JWT_KMS_KEY_ID` (that alias), and
-`PASSWORDS_JWT_ISSUER`; no private key leaves LocalStack. Tearing LocalStack
+environment gets `OVERRIDE_OPEN_BAO_SERVICE_URL` (`http://openbao:8200`),
+`PASSWORDS_JWT_KMS_KEY_ID` (that alias), and `PASSWORDS_JWT_ISSUER`; no private
+key leaves LocalStack. Tearing LocalStack
 down replaces the key, so rerun the bootstrap below for each team afterwards.
 Generated environment files are ignored by git. Applications receive no OpenBao root token.
 

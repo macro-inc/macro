@@ -58,10 +58,10 @@ Do not add plaintext values to any metadata record, errors or tracing fields.
 
 - Human admission evaluates `enable-passwords-v1` only for the authenticated user.
   Missing, disabled or failed evaluations deny requests; no service identity is evaluated.
-  Local composition explicitly enables the user flag. Provider configuration remains required.
+  Local composition explicitly enables the user flag.
 - Cleanup, reconciliation and trusted internal team purge never evaluate flags.
-  Empty maintenance passes need no provider configuration; retained erasure work checks
-  provider readiness and keeps its journals on failure.
+  Empty maintenance passes do no provider work; retained erasure work keeps its
+  journals on failure.
 - Require session origin and authoritative `User.isAgent=false`; session-shaped
   agent accounts never gain access through direct or team grants.
 - Keep `Record.user_id` as immutable creator. New items get a team Edit grant
@@ -151,9 +151,9 @@ Do not add plaintext values to any metadata record, errors or tracing fields.
   authenticate span `outcome=not_provisioned`. `reconcile`, every write's first
   provider call, hands it to `domain/service/vault_setup.rs` behind the
   `VaultSetup` port; DSS is the provisioner's only caller.
-  - DSS composes `OpenBaoVaultSetup` whenever OpenBao is configured, and
-    `NoVaultSetup` otherwise: then it stays 409 `vault_not_provisioned` and
-    nothing is recorded.
+  - DSS always composes `OpenBaoVaultSetup`; its configuration is required at
+    startup. `NoVaultSetup` is a test double: a missing namespace stays 409
+    `vault_not_provisioned` and nothing is recorded.
   - `OpenBaoVaultSetup` logs in per call at root `auth/macro-provisioner/login`
     (role `provisioner`) with a JWT from the shared `LoginSigner`, `sub` and
     `aud` `macro-openbao-provisioner`, 60 s, no `team_id`. It is
@@ -234,8 +234,7 @@ metadata revision, so losing a lease cannot restore stale grants or TOTP pointer
   the agent's responsible human, never the agent's own, because rollout targeting
   never matches an agent account (off, missing or failed → `404`), then directory
   admission: enabled, live computer, path team (`403 invalid_agent`), wake
-  (`400 invalid_session_attribution`), provider configuration presence (`503`),
-  and only then catalog, policy, kind and provider I/O. An unknown caller and a
+  (`400 invalid_session_attribution`), and only then catalog, policy, kind and provider I/O. An unknown caller and a
   disabled rollout share the `404`, so a non-agent learns nothing about rollout.
   Authority is rechecked after provider reads (disclosure, codes and an update's
   own read); writes are authorized when staged and are not retroactive. Body
@@ -391,9 +390,9 @@ those tags and a code-mode catalog entry.
   before skipping RPC. Any retained item, intent, enrollment or tombstone requires
   guarded internal team purge. Recheck empty under the existing team lease and
   retain its opaque guard through team deletion; release before RPC if data appears.
-  Missing provider configuration or failed purge blocks ordinary cleanup effects.
+  A failed purge blocks ordinary cleanup effects.
 - Retain bounded explicit item-delete retries and TOTP cleanup journals; jobs
-  discover retained work independently of user flags and require provider readiness before erasure.
+  discover retained work independently of user flags.
 - Namespace cleanup uses parent JWT mount `macro-lifecycle`, per-team role
   `team-<team-id>` and exact namespace read/delete policy. Require GET 404 to
   acknowledge asynchronous erasure; never use runtime bootstrap credentials.
