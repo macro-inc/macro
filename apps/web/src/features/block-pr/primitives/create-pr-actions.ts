@@ -107,7 +107,8 @@ export function createPrActions(
     canMerge: (target) => {
       if (otherWritePending()) return false;
       const current = detail();
-      if (!current || current.id !== target.foreignEntityId) return true;
+      if (!current) return true;
+      if (current.id !== target.foreignEntityId) return false;
       return pullRequestReadyToMerge({
         status: current.pullRequest.status,
         draft: current.pullRequest.draft,

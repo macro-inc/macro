@@ -76,7 +76,11 @@ export function MergePullRequestButton(props: {
   const action = createMergePullRequestAction({
     onMerged: props.onMerged,
     confirm: (target) => confirmMergePullRequest(target, owner),
-    canMerge: () =>
+    canMerge: (target) =>
+      target.owner === props.target.owner &&
+      target.repo === props.target.repo &&
+      target.number === props.target.number &&
+      target.foreignEntityId === props.target.foreignEntityId &&
       pullRequestReadyToMerge({
         status: props.status,
         draft: props.draft,

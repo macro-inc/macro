@@ -280,6 +280,35 @@ describe('MergePullRequestButton', () => {
     expect(authServiceClient.mergeGithubPullRequest).not.toHaveBeenCalled();
   });
 
+  it('rejects a confirmation after the chip switches to another PR', async () => {
+    let confirm: ((value: boolean) => void) | undefined;
+    const confirmation = new Promise<boolean>((resolve) => {
+      confirm = resolve;
+    });
+    vi.mocked(confirmDialog).mockReturnValue(confirmation);
+    const [current, setCurrent] = createSignal(target);
+    render(() => (
+      <QueryClientProvider client={queryClient}>
+        <MergePullRequestButton
+          target={current()}
+          status="open"
+          draft={false}
+          checks={passingChecks}
+        />
+      </QueryClientProvider>
+    ));
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: `Merge pull request #${target.number}`,
+      })
+    );
+    setCurrent({ ...target, number: target.number + 1 });
+    confirm?.(true);
+    await confirmation;
+    expect(queryClient.isMutating()).toBe(0);
+    expect(authServiceClient.mergeGithubPullRequest).not.toHaveBeenCalled();
+  });
+
   it('retries unknown mergeability three times and resets the budget on invalidation', async () => {
     vi.useFakeTimers();
     vi.mocked(
