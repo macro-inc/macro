@@ -21,6 +21,7 @@ export function usePrDetail(
   options: { mergeOptions?: Accessor<boolean> } = {}
 ) {
   const query = usePrForeignEntityQuery(foreignEntityId);
+  usePending('pr.detail', () => query.isLoading);
   const discussionSource = createPrDiscussionSource();
   const data = (): PrForeignEntityData | undefined =>
     query.isPending ? undefined : query.data;
