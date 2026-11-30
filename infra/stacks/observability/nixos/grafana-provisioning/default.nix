@@ -104,6 +104,16 @@ in
         dashboard = slo.slo;
       }
     ])
+    (provider "macro-apm" [
+      {
+        name = "apm-services.json";
+        dashboard = dashboard ./apm/services.nix;
+      }
+      {
+        name = "apm-service.json";
+        dashboard = dashboard ./apm/service.nix;
+      }
+    ])
     (provider "macro" [
       {
         name = "dev.json";

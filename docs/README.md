@@ -32,6 +32,9 @@ Agent guidance per SDK area: [`@routing` and `@agent`](architecture/agent-sdk-gu
 
 MCP servers: [public MCP and the ChatGPT server](architecture/mcp-surfaces.md).
 
+Observability: [Grafana for Datadog users](guides/grafana-for-datadog-users.md)
+(service pages, traces, logs and queries in Grafana).
+
 Bots: [building a bot](guides/bots.md) (set one up in the app, then search and
 post from the TypeScript SDK).
 
