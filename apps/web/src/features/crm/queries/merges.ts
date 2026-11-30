@@ -26,7 +26,10 @@ import type {
   MergeRecordType,
   MergeRefusal,
 } from '../core/merge';
-import { refreshCrmCreateLists } from './create-refresh';
+import {
+  refreshCrmCompanyEditLists,
+  refreshCrmCreateLists,
+} from './create-refresh';
 import type { CrmCreateDependencies } from './dependencies';
 import { crmKeys } from './keys';
 
@@ -154,12 +157,10 @@ export async function refreshAfterMerge(
     client.invalidateQueries({ queryKey: crmKeys._def }),
     client.invalidateQueries({ queryKey: soupKeys._def }),
   ]);
-  if (graphql)
-    await refreshCrmCreateLists(
-      graphql.hasLiveCache,
-      graphql,
-      graphql.contactsOnly
-    );
+  if (graphql?.contactsOnly)
+    await refreshCrmCreateLists(graphql.hasLiveCache, 'contact', graphql);
+  else if (graphql)
+    await refreshCrmCompanyEditLists(graphql.hasLiveCache, graphql);
   else await refreshActiveGraphqlSoupQueries();
 }
 

@@ -160,6 +160,24 @@ function refreshedLists(unmaintainedOnly?: boolean) {
   return options.where;
 }
 
+/** A company edit reads company lists the cache cannot keep current, and
+ * every contact list: contact rows carry the company name and ID. */
+function companyEditRefreshes(unmaintainedOnly: boolean) {
+  expect(refreshGraphqlLists).toHaveBeenCalledTimes(2);
+  const [[companies], [contacts]] = refreshGraphqlLists.mock
+    .calls as unknown as [
+    { where: (body: unknown) => boolean; unmaintainedOnly?: boolean },
+  ][];
+  expect(companies?.unmaintainedOnly).toBe(unmaintainedOnly);
+  expect(contacts?.unmaintainedOnly).toBeUndefined();
+  for (const [body, expected] of [
+    [COMPANIES, [true, false]],
+    [CONTACTS, [false, true]],
+    [NO_CRM, [false, false]],
+  ] as const)
+    expect([companies?.where(body), contacts?.where(body)]).toEqual(expected);
+}
+
 it('reads GraphQL lists that can show contacts again after a contact create', async () => {
   creates.contact.mockResolvedValue(confirmed('contact-1'));
   const mutations = mount();
@@ -287,10 +305,7 @@ it('reads GraphQL lists that can show the company again after a rename', async (
 
   await mutations.rename.mutateAsync({ companyId: 'company-1', name: 'Acme' });
 
-  const where = refreshedLists(false);
-  expect(where(COMPANIES)).toBe(true);
-  expect(where(CONTACTS)).toBe(true);
-  expect(where(NO_CRM)).toBe(false);
+  companyEditRefreshes(false);
 });
 
 it('skips a duplicate company list read after the network exchange revalidates', async () => {
@@ -320,9 +335,7 @@ it.each(['add', 'remove'] as const)(
       change,
     });
 
-    const where = refreshedLists(true);
-    expect(where(COMPANIES)).toBe(true);
-    expect(where(NO_CRM)).toBe(false);
+    companyEditRefreshes(true);
     expect(client.getQueryData(key)).toEqual({
       id: 'company-1',
       name: 'Acme',

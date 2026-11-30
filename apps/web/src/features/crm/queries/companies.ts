@@ -34,6 +34,7 @@ import type { CompanyDomainChange } from '../core/company';
 import { contactCompanySummary } from '../core/contact';
 import {
   invalidateCrmCreateQueries,
+  refreshCrmCompanyEditLists,
   refreshCrmCreateLists,
 } from './create-refresh';
 import type {
@@ -360,7 +361,7 @@ export function useSetCompanyNameMutation(deps: CrmCreateDependencies) {
             queryKey: crmKeys.company(companyId).queryKey,
           }),
           deps.client.invalidateQueries({ queryKey: soupKeys._def }),
-          outcome && refreshCrmCreateLists(deps.hasLiveCache(), outcome),
+          outcome && refreshCrmCompanyEditLists(deps.hasLiveCache(), outcome),
         ]);
       },
     }),
@@ -444,7 +445,7 @@ async function editCompanyDomain(
           queryKey: crmKeys.companyContacts(companyId).queryKey,
         }),
         deps.client.invalidateQueries({ queryKey: soupKeys._def }),
-        refreshCrmCreateLists(deps.hasLiveCache(), outcome),
+        refreshCrmCompanyEditLists(deps.hasLiveCache(), outcome),
       ])
     );
   });

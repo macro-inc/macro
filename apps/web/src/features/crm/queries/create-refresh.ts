@@ -32,6 +32,27 @@ export function refreshCrmCreateLists(
   });
 }
 
+/** A company rename, domain edit or merge also changes the company name and
+ * ID its contacts' rows carry, which the returned company row cannot update,
+ * so contact lists read again even when the cache maintains them. */
+export async function refreshCrmCompanyEditLists(
+  hasLiveCache: boolean,
+  outcome?: {
+    cacheRevalidates: boolean;
+    listsReadAgain: boolean;
+  }
+) {
+  if (outcome?.cacheRevalidates || outcome?.listsReadAgain) return;
+  await Promise.all([
+    refreshActiveGraphqlSoupQueries({
+      where: (body) =>
+        listCanIncludeCrmCompanies(body) && !listCanIncludeCrmContacts(body),
+      unmaintainedOnly: hasLiveCache,
+    }),
+    refreshActiveGraphqlSoupQueries({ where: listCanIncludeCrmContacts }),
+  ]);
+}
+
 /**
  * Lists outside the normalized cache that a create can add a row to: REST
  * and grouped Soup pages whose filter can list the record, contact search for
