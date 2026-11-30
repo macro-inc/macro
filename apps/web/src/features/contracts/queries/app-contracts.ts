@@ -9,7 +9,8 @@ import type {
 } from '../context/contracts-context';
 import { buildExecutedPdf } from './executed-pdf';
 import { openPdfDocument } from './pdf-document';
-import { createServerContracts, createServerSigning } from './server-contracts';
+import { createServerContracts } from './server-contracts';
+import { createServerSigning } from './server-signing';
 
 /**
  * The signed-in account's contracts, kept by the contracts service and read

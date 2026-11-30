@@ -12,10 +12,11 @@ knows, and the server decides what a link opens.
 
 Packets live on the server: `crates/contracts`, behind the document storage
 service's `/contracts` routes, which also mails recipients their invitation,
-reminders and a link to the completed packet. `queries/server-contracts.ts`
-implements the two contracts in `context/` over those routes:
-`ContractsContext` for the workspace and `SigningContext` for a signing
-link. The transport is `lib/service-clients/service-storage/contracts.ts`
+reminders and a link to the completed packet. Two adapters implement the
+contracts in `context/` over those routes: `queries/server-contracts.ts` is
+`ContractsContext` for the workspace, `queries/server-signing.ts` is
+`SigningContext` for a signing link, and `queries/server-shared.ts` holds
+what both use (reading answers and refusals, the opened-PDF cache). The transport is `lib/service-clients/service-storage/contracts.ts`
 (`storageServiceClient.contracts` for the sender, `.contractSigning` for the
 holder of a link); `queries/app-contracts.ts` gives the adapter the real
 client and the app's query client. Nothing above `queries/` knows where
@@ -48,8 +49,9 @@ fixture stops showing what production does.
   written with `block-pptx/core/pdf`. It receives the certificate as words
   (`components/certificate-sheet.ts`), so it knows no language.
 - `context/contracts-context.tsx`: what the views need from a host.
-- `queries/server-contracts.ts`: the production adapter, and
-  `queries/packet-schema.ts`, the zod shapes every response is read with.
+- `queries/server-contracts.ts` and `queries/server-signing.ts`: the
+  production adapters, and `queries/packet-schema.ts`, the zod shapes every
+  response is read with.
 - `contracts.tsx` / `signing.tsx`: production wiring for `/contracts` and
   `/sign#<secret>`.
 - `drive-document-source.tsx`: the app's Choose from Drive control, passed
@@ -66,8 +68,9 @@ fixture stops showing what production does.
 
 - Add a packet transition: the server first (`crates/contracts/AGENTS.md`),
   then `service-storage/contracts.ts` with the regenerated types →
-  `context/contracts-context.tsx` → `queries/server-contracts.ts` (+ test
-  over the fake client in `tests/server-store.ts`) → `core/lifecycle.ts`
+  `context/contracts-context.tsx` → `queries/server-contracts.ts` or
+  `queries/server-signing.ts` (+ test over the fake clients in
+  `tests/server-store.ts`) → `core/lifecycle.ts`
   (+ test) and `queries/local-contracts.ts` for the test double → the view.
 - Add a field kind: `core/packet.ts` `FIELD_KINDS` → `core/fields.ts` →
   `components/field-kind.tsx` → `components/signing-field.tsx` →
@@ -178,7 +181,8 @@ fixture stops showing what production does.
   put the older packet back. The query reconciles by id, so views get store
   proxies: read them, never clone or keep one as a snapshot.
 - A refused request is JSON `{ code, message, fieldIds? }`.
-  `toContractsError` maps every `ContractsErrorCode` to the feature's error
+  `toContractsError` (`queries/server-shared.ts`) maps every
+  `ContractsErrorCode` to the feature's error
   kinds; a code it lists nowhere fails to compile there.
 - A party's link to a completed packet opens the `completed` session: the
   documents, the certificate and the PDF, and no signing. The local adapter
