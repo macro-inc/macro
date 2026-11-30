@@ -871,7 +871,10 @@ a Notion sync every 30 minutes. Rows mirror the source: editing a synced cell
 is overwritten on the next change, and a row deleted in Macro comes back. A
 column you delete or retype stops syncing (listed in `detachedColumns`); new
 Notion properties add columns. Writes act as the sync's creator and stop with
-`status.failure = "creator_lost_access"` if they lose edit access. Verify by
+`status.failure = "creator_lost_access"` if they lose edit access. Rows the
+table refuses (a value a column doesn't allow) are left out and retried after
+the other rows on every run; the sync then reads
+`status = { state: "partial", skippedRows }` instead of `synced`. Verify by
 running a sync and reading the table, then changing the source and choosing run.
 
 ## Side panel and activity

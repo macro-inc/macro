@@ -177,8 +177,16 @@ pub enum SyncFailure {
 pub enum SyncStatus {
     /// It has not run yet.
     Pending,
-    /// Its last run succeeded.
+    /// Its last run wrote every row.
     Synced,
+    /// Its last run finished, but the table refused some rows, such as a
+    /// value a column does not allow. Every run tries them again, after the
+    /// rest.
+    #[serde(rename_all = "camelCase")]
+    Partial {
+        /// The source rows the table does not hold as the source has them.
+        skipped_rows: u32,
+    },
     /// Its last run failed; it tries again on its schedule.
     Failed {
         /// Why.
@@ -309,6 +317,9 @@ pub struct FinishedRun {
     pub detached_columns: Vec<DetachedColumn>,
     /// `None` when the run succeeded.
     pub failure: Option<SyncFailure>,
+    /// The source rows a successful run left unwritten because the table
+    /// refused them.
+    pub skipped_rows: u32,
     /// When it runs next, unless something marks it due sooner.
     pub next_run_in: std::time::Duration,
 }
