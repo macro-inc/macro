@@ -1039,6 +1039,7 @@ fn check_problem(error: anyhow::Error) -> Result<String> {
     use agent_session::domain::routines::RoutineSessionError;
     let theirs = match error.downcast_ref::<ActionPolicyError>() {
         Some(ActionPolicyError::NotFound | ActionPolicyError::UpdateConflict) => false,
+        Some(policy @ ActionPolicyError::NulCharacter(_)) => return Ok(policy.for_caller()),
         Some(_) => true,
         None => {
             error.downcast_ref::<TargetValidationError>().is_some()

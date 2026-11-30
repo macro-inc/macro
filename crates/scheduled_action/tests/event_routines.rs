@@ -1003,7 +1003,8 @@ async fn a_routine_holding_a_nul_is_refused_with_where_it_is(pool: PgPool) {
     let mut input = cron_action();
     input["task"]["user_prompt"] = json!("Strip [\u{0}-\u{1f}] from each message");
     let refusal = "the task, at `user_prompt` contains a NUL character (U+0000), which a routine \
-                   can't store: remove it, or in code write the escape \\u0000 instead";
+                   can't store: remove it, or where code needs one, write it as the six \
+                   characters \\u0000 in the code's text";
 
     let (status, body) = request_text(&h.app, "POST", "/scheduled-actions", input.clone()).await;
     assert_eq!((status, body.as_str()), (StatusCode::BAD_REQUEST, refusal));

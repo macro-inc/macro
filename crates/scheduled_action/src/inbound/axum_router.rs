@@ -1015,7 +1015,7 @@ impl IntoResponse for ScheduledActionApiError {
                 | ActionPolicyError::NotSubRoutine
                 | ActionPolicyError::NulCharacter(_) => StatusCode::BAD_REQUEST,
             };
-            return (status, policy.to_string()).into_response();
+            return (status, policy.for_caller()).into_response();
         }
         if let Some(draft) = error.downcast_ref::<InvalidDraft>() {
             return (StatusCode::BAD_REQUEST, draft.to_string()).into_response();

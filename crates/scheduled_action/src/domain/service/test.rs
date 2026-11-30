@@ -771,8 +771,8 @@ fn assert_policy<T: std::fmt::Debug>(result: Result<T>, expected: ActionPolicyEr
             .unwrap_err()
             .downcast_ref::<ActionPolicyError>()
             .unwrap()
-            .to_string(),
-        expected.to_string()
+            .for_caller(),
+        expected.for_caller()
     );
 }
 

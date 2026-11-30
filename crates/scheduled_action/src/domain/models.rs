@@ -333,13 +333,27 @@ pub enum ActionPolicyError {
          change one to"
     )]
     OwnerIdentityNeedsPerson,
-    /// A NUL character in the routine, at the place named for its author:
-    /// the store can't hold one (`nul_characters`).
-    #[error(
-        "{0} contains a NUL character (U+0000), which a routine can't store: remove it, \
-         or in code write the escape \\u0000 instead"
-    )]
+    /// A NUL character in the routine, which the store can't hold
+    /// (`nul_characters`). The place, for its author, is told to the caller
+    /// alone ([`ActionPolicyError::for_caller`]): it can name a knob or key
+    /// the author wrote, and this text is recorded on spans.
+    #[error("the routine contains a NUL character (U+0000), which a routine can't store")]
     NulCharacter(String),
+}
+
+impl ActionPolicyError {
+    /// What the caller is told: the error, and for a NUL character where it
+    /// is and how to fix it.
+    pub fn for_caller(&self) -> String {
+        match self {
+            Self::NulCharacter(place) => format!(
+                "{place} contains a NUL character (U+0000), which a routine can't store: remove \
+                 it, or where code needs one, write it as the six characters \\u0000 in the \
+                 code's text"
+            ),
+            other => other.to_string(),
+        }
+    }
 }
 
 /// Most active sub-routines one routine can have; finished one-time ones

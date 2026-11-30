@@ -211,22 +211,22 @@ async fn a_run_creating_a_sub_routine_that_holds_a_nul_is_told_where_it_is() {
     let service = service(false);
     let parent = top_level(&service, "parent").await;
     start_run(&service, &parent, PARENT_RUN);
-    let existing = create(&service, "Send 1", from_code(&parent), Some("send-1"))
+    let existing = create(&service, "Digest 1", from_code(&parent), Some("digest-1"))
         .await
         .unwrap()
         .into_action();
     // The source a run's code built, where an escape became U+0000 itself.
     let input = ActionConfiguration {
-        name: "Send 1".into(),
+        name: "Digest 1".into(),
         task: json!({ "steps": [{
             "type": "code",
-            "title": "Send the follow-up",
+            "title": "Post the digest",
             "source": "const clean = (s: string) => s.replace(/[\u{0}-\\u001f]/g, '');",
         }] }),
         ..configuration(false)
     };
 
-    for key in [None, Some("send-1")] {
+    for key in [None, Some("digest-1")] {
         let refused = service
             .create_action_from(
                 &user_principal(),
@@ -237,14 +237,14 @@ async fn a_run_creating_a_sub_routine_that_holds_a_nul_is_told_where_it_is() {
             .await;
         assert_policy(
             refused,
-            ActionPolicyError::NulCharacter("the code of step 1 \"Send the follow-up\"".into()),
+            ActionPolicyError::NulCharacter("the code of step 1".into()),
         );
     }
     // Nothing new, and the keyed one as it was.
     assert_eq!(stored_actions(&service).len(), 2);
     assert_eq!(stored(&service, existing.id.unwrap()).task, existing.task);
     assert!(matches!(
-        SubRoutineKey::new("send-\u{0}1"),
+        SubRoutineKey::new("digest-\u{0}1"),
         Err(ActionPolicyError::NulCharacter(_))
     ));
 }

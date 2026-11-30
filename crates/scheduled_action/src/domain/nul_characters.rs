@@ -3,7 +3,14 @@
 //! checking refuse it first and say where it is, so its author can fix it.
 //! Nothing is stripped: a NUL in code means something there, and removing it
 //! would save code other than what was checked.
+//!
+//! A place is named by structure (step numbers, valid knob names, keys
+//! shaped like field names), never by a step's title or a key that may be
+//! its author's text. It is told to the caller alone
+//! (`ActionPolicyError::for_caller`); the error's own text, which spans
+//! record, names no place.
 
+use routine_program::KnobName;
 use serde_json::Value;
 
 use super::models::{ActionConfiguration, ActionPolicyError};
@@ -29,7 +36,7 @@ pub(crate) fn refuse_nul_in_key(key: &str) -> Result<(), ActionPolicyError> {
 }
 
 /// Where `input` holds a NUL character, for its author, e.g. `the code of
-/// step 2 "Send the follow-up"`.
+/// step 2`.
 fn nul_place(input: &ActionConfiguration) -> Option<String> {
     if input.name.contains('\0') {
         return Some("the name".to_owned());
@@ -42,10 +49,12 @@ fn nul_place(input: &ActionConfiguration) -> Option<String> {
     }
     // Serialized as saving stores them; a value that won't serialize is
     // refused by saving's other checks.
+    // Its filters are sorted when read, so an index wouldn't be the
+    // author's: the path names the field alone.
     if let Ok(trigger) = serde_json::to_value(&input.trigger)
         && let Some(path) = nul_path(&trigger)
     {
-        return Some(format!("the trigger, at `{}`", render(&path)));
+        return Some(format!("the trigger, at `{}`", render_field(&path)));
     }
     if let Some(appearance) = &input.appearance
         && let Ok(appearance) = serde_json::to_value(appearance)
@@ -54,6 +63,16 @@ fn nul_place(input: &ActionConfiguration) -> Option<String> {
         return Some("the appearance".to_owned());
     }
     None
+}
+
+/// Where `task` holds a NUL, as [`refuse_nul`] names it.
+pub(crate) fn nul_in_task(task: &Value) -> Option<String> {
+    task_place(task)
+}
+
+/// Whether any string or key in `value` holds a NUL.
+pub(crate) fn holds_nul(value: &Value) -> bool {
+    nul_path(value).is_some()
 }
 
 /// A NUL in a task, named by its step when it is in one.
@@ -72,12 +91,7 @@ fn task_place(task: &Value) -> Option<String> {
     let number = index + 1;
     let label = match step.get("type").and_then(Value::as_str) {
         Some("agent") => format!("step {number} (Ask AI)"),
-        _ => match step.get("title").and_then(Value::as_str).map(printable) {
-            Some(title) if !title.trim().is_empty() => {
-                format!("step {number} \"{}\"", title.trim())
-            }
-            _ => format!("step {number}"),
-        },
+        _ => format!("step {number}"),
     };
     let field = path.get(2..).unwrap_or_default();
     Some(match field {
@@ -94,10 +108,10 @@ fn task_place(task: &Value) -> Option<String> {
                 .and_then(|knobs| knobs.get(knob))
                 .and_then(|knob| knob.get("name"))
                 .and_then(Value::as_str)
-                .map(printable)
+                .and_then(|name| KnobName::try_from(name.to_owned()).ok())
             {
-                Some(name) if !name.is_empty() => format!("knob `{name}` of {label}"),
-                _ => format!("{label}, at `{}`", render(field)),
+                Some(name) => format!("knob `{name}` of {label}"),
+                None => format!("a knob of {label}, at `{}`", render(field)),
             }
         }
         _ => format!("{label}, at `{}`", render(field)),
@@ -132,8 +146,18 @@ fn nul_path(value: &Value) -> Option<Vec<Segment>> {
     }
 }
 
-/// `path` as `knobs[0].value`, without the NUL it may name.
+/// `path` as `knobs[0].value`, a key that isn't shaped like a field's name
+/// as `*`.
 fn render(path: &[Segment]) -> String {
+    render_with(path, |index| format!("[{index}]"))
+}
+
+/// `path` as `filters[].condition`: the field, at whichever index.
+fn render_field(path: &[Segment]) -> String {
+    render_with(path, |_| "[]".to_owned())
+}
+
+fn render_with(path: &[Segment], index: impl Fn(usize) -> String) -> String {
     let mut rendered = String::new();
     for segment in path {
         match segment {
@@ -141,15 +165,23 @@ fn render(path: &[Segment]) -> String {
                 if !rendered.is_empty() {
                     rendered.push('.');
                 }
-                rendered.push_str(&printable(key));
+                rendered.push_str(field_name(key).unwrap_or("*"));
             }
-            Segment::Index(index) => rendered.push_str(&format!("[{index}]")),
+            Segment::Index(at) => rendered.push_str(&index(*at)),
         }
     }
     rendered
 }
 
-/// `text` without NUL characters, so a message naming it can be stored.
-fn printable(text: &str) -> String {
-    text.replace('\0', "")
+/// `key` when it is shaped like a field's name (`user_prompt`, `slug`): an
+/// ASCII letter or `_`, then up to 31 more or digits. Anything else may be
+/// its author's text, and holds a NUL when the NUL is in the key.
+fn field_name(key: &str) -> Option<&str> {
+    let mut chars = key.chars();
+    let valid = key.len() <= 32
+        && chars
+            .next()
+            .is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_');
+    valid.then_some(key)
 }

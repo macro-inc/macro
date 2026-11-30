@@ -5,7 +5,7 @@ use crate::domain::models::{ActionKind, RunVisibility};
 
 fn routine(task: Value) -> ActionConfiguration {
     ActionConfiguration {
-        name: "Support follow-up".into(),
+        name: "Weekly digest".into(),
         trigger: serde_json::from_value(
             json!({"type": "cron", "schedule": "0 0 9 * * *", "timezone": "UTC"}),
         )
@@ -25,7 +25,7 @@ fn program(steps: Value) -> ActionConfiguration {
 
 fn refused(input: &ActionConfiguration) -> String {
     match refuse_nul(input) {
-        Err(error @ ActionPolicyError::NulCharacter(_)) => error.to_string(),
+        Err(error @ ActionPolicyError::NulCharacter(_)) => error.for_caller(),
         other => panic!("expected a NUL refusal, got {other:?}"),
     }
 }
@@ -38,20 +38,42 @@ const SEND: &str = "const clean = (s: string) => s.replace(/[\\\u{0}-\\u001f]/g,
 fn names_the_code_step_that_holds_one() {
     let input = program(json!([
         { "type": "code", "title": "Pick a message", "source": "export async function main() {}" },
-        { "type": "code", "title": "Send the follow-up", "source": SEND },
+        { "type": "code", "title": "Post the digest", "source": SEND },
     ]));
 
     assert_eq!(
         refused(&input),
-        "the code of step 2 \"Send the follow-up\" contains a NUL character (U+0000), which a \
-         routine can't store: remove it, or in code write the escape \\u0000 instead"
+        "the code of step 2 contains a NUL character (U+0000), which a routine can't store: \
+         remove it, or where code needs one, write it as the six characters \\u0000 in the \
+         code's text"
+    );
+}
+
+#[test]
+fn the_error_spans_record_names_no_place() {
+    let input = program(json!([
+        { "type": "code", "title": "Post the digest", "source": SEND,
+          "knobs": [{ "type": "text", "name": "janeDoe", "label": "Label", "value": "a\u{0}b" }] },
+    ]));
+    let Err(error) = refuse_nul(&input) else {
+        panic!("expected a NUL refusal");
+    };
+
+    assert_eq!(
+        error.to_string(),
+        "the routine contains a NUL character (U+0000), which a routine can't store"
+    );
+    assert!(
+        error
+            .for_caller()
+            .starts_with("the code of step 1 contains")
     );
 }
 
 #[test]
 fn accepts_the_escape_written_as_text() {
     let input = program(json!([
-        { "type": "code", "title": "Send the follow-up", "source": "s.replace(/[\\u0000-\\u001f]/g, '')" },
+        { "type": "code", "title": "Post the digest", "source": "s.replace(/[\\u0000-\\u001f]/g, '')" },
     ]));
 
     assert!(refuse_nul(&input).is_ok());
@@ -87,17 +109,17 @@ fn names_each_other_place_saving_stores() {
                     "knobs": [{ "type": "text", "name": "label", "label": "Label", "value": nul }],
                 },
             ])),
-            "knob `label` of step 2 \"Label it\"",
+            "knob `label` of step 2",
         ),
         (
             program(json!([{ "type": "code", "title": "Lab\u{0}el it", "source": "x" }])),
-            "the title of step 1 \"Label it\"",
+            "the title of step 1",
         ),
         (
             program(
                 json!([{ "type": "code", "title": "Label it", "source": "x", "sentence": nul }]),
             ),
-            "the sentence of step 1 \"Label it\"",
+            "the sentence of step 1",
         ),
         (
             routine(json!({ "model": "m", "prompt": "", "user_prompt": nul })),
@@ -111,7 +133,22 @@ fn names_each_other_place_saving_stores() {
         ),
         (
             program(json!([{ "type": "code", "title": "x", "source": "x", "s\u{0}": 1 }])),
-            "step 1 \"x\", at `s`",
+            "step 1, at `*`",
+        ),
+        // A key or knob name that isn't shaped like a field's name may be
+        // its author's text, and isn't quoted.
+        (
+            routine(
+                json!({ "model": "m", "prompt": "", "user_prompt": "x", "inputs": { "someone@example.com": nul } }),
+            ),
+            "the task, at `inputs.*`",
+        ),
+        (
+            program(json!([{
+                "type": "code", "title": "x", "source": "x",
+                "knobs": [{ "type": "text", "name": "Their name", "label": "Label", "value": nul }],
+            }])),
+            "a knob of step 1, at `knobs[0].value`",
         ),
     ];
     for (input, place) in cases {
@@ -120,8 +157,12 @@ fn names_each_other_place_saving_stores() {
             message.starts_with(&format!("{place} contains a NUL character")),
             "{message}"
         );
-        // The message itself can be stored, as a check's problem is.
+        // The message itself can be stored, as a check's problem is, and
+        // names no text its author wrote.
         assert!(!message.contains('\0'));
+        assert!(!message.contains("Label it"), "{message}");
+        assert!(!message.contains("example.com"), "{message}");
+        assert!(!message.contains("Their name"), "{message}");
     }
 }
 
@@ -135,7 +176,7 @@ fn names_a_trigger_that_holds_one() {
     .unwrap();
 
     assert!(
-        refused(&input).starts_with("the trigger, at `filters[0].condition` contains"),
+        refused(&input).starts_with("the trigger, at `filters[].condition` contains"),
         "{}",
         refused(&input)
     );
@@ -144,8 +185,8 @@ fn names_a_trigger_that_holds_one() {
 #[test]
 fn refuses_a_key_that_holds_one() {
     assert!(matches!(
-        refuse_nul_in_key("channel-\u{0}1"),
+        refuse_nul_in_key("item-\u{0}1"),
         Err(ActionPolicyError::NulCharacter(place)) if place == "the key"
     ));
-    assert!(refuse_nul_in_key("channel-1").is_ok());
+    assert!(refuse_nul_in_key("item-1").is_ok());
 }

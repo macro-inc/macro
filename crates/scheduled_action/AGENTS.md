@@ -524,13 +524,18 @@ that listener is ready. Cancellation can stop the gate before startup finishes.
   option or entity ids it gained), so runs of routines with one keep it in
   `event_context`; other runs drop it (`EventFilters::run_event`). Free text and
   dates are never kept, so those properties only support any-change filters.
-- PostgreSQL text and `jsonb` can't hold U+0000. Saving, checking and a
-  sub-routine key refuse a routine holding one with a 400 `NulCharacter`
-  naming the place (`domain/nul_characters.rs`), never strip it: in code the
+- PostgreSQL text and `jsonb` can't hold U+0000. Saving and a sub-routine
+  key refuse a routine holding one with a 400 `NulCharacter` naming the place
+  by structure (step number, knob name, field path; never a title, since
+  spans record it), and checking reports the same problem
+  (`domain/nul_characters.rs`). Configuration is never stripped: in code the
   character means something, and the escape `\u0000` written as text saves.
-  What a run recorded (`action_execution_record.result`) is kept with NULs
-  removed (`outbound/stored_json.rs`); any other new `jsonb` write of run or
-  agent output needs the same.
+  A code upgrade's rewrite holding one pauses the routine without keeping the
+  rewrite, and a shared template's description and variables refuse one.
+  What a run recorded (`action_execution_record.result`) is kept with each NUL
+  replaced by U+FFFD (`outbound/stored_json.rs`); any other new `jsonb` write
+  of run or agent output needs the same. A draft's kept check still can't
+  hold a routine with one (its check reports the problem to the session).
 - Enabling a GitHub trigger needs the owner's GitHub link
   (`with_github_links`); without it the service returns `GithubNotLinked`.
 - GitHub presets do not configure subscriptions: use `../github/README.md`

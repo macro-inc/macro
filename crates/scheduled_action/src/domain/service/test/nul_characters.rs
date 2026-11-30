@@ -25,12 +25,12 @@ fn checking(repo: &Arc<FakeRepo>) -> impl ScheduledActionService {
 fn code_routine(source: &str) -> ActionConfiguration {
     program_configuration(
         json!({ "type": "cron", "schedule": "0 0 9 * * *", "timezone": "UTC" }),
-        json!([{ "type": "code", "title": "Send the follow-up", "source": source }]),
+        json!([{ "type": "code", "title": "Post the digest", "source": source }]),
     )
 }
 
 fn nul_refusal() -> ActionPolicyError {
-    ActionPolicyError::NulCharacter("the code of step 1 \"Send the follow-up\"".into())
+    ActionPolicyError::NulCharacter("the code of step 1".into())
 }
 
 #[tokio::test]
@@ -71,7 +71,7 @@ async fn checking_reports_the_nul_saving_would_refuse() {
         .unwrap();
 
     assert!(!check.ok);
-    assert_eq!(check.problems, [nul_refusal().to_string()]);
+    assert_eq!(check.problems, [nul_refusal().for_caller()]);
 }
 
 #[tokio::test]
@@ -90,7 +90,7 @@ async fn updating_refuses_a_nul_and_keeps_the_stored_routine() {
     for input in [
         code_routine(NUL_SOURCE),
         ActionConfiguration {
-            name: "Support\u{0} follow-up".into(),
+            name: "Weekly\u{0} digest".into(),
             ..code_routine("export async function main() {}")
         },
     ] {
