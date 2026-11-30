@@ -1,0 +1,63 @@
+apps/web/src/macrocn/stories/curated/entity/row-frame.tsx
+  s_1edb9a8557bf4d::t_ad3493ec9884d3 1-47
+apps/web/src/macrocn/stories/curated/entity/entity-actions.story.tsx
+  s_1edb9a8557bf4d::t_0eb539ce908908 1-4,7-82,85-93,96-112,115-117,120-126,129-130,133-149,152-154,157-162,165-168,171-187,190-192,195-200,203-205,208-218,221-236,239-243,246-248,251-255,257,260-262,265-274,276-294,296-345,347-377,379-386
+  s_1edb9a8557bf4d::t_6382c7513732fb 5-6
+  s_1edb9a8557bf4d::t_d3f2e8fa3b5e96 83-84,94-95,113-114,118-119,127-128,131-132,150-151,155-156,163-164,169-170,188-189,193-194,201-202,206-207,219-220,237-238,244-245,249-250,256,258-259,263-264,275,295,346,378
+apps/web/src/macrocn/stories/curated/entity/list-entity-layouts.story.tsx
+  s_1edb9a8557bf4d::t_21b2ff420797db 1-290
+apps/web/src/macrocn/fixtures/settings.ts
+  s_1edb9a8557bf4d::t_d9d666baec4f1f 1-49
+apps/web/src/macrocn/fixtures/list-rows.ts
+  s_1edb9a8557bf4d::t_7f4493f9cf0a13 1-7,9-12,15-450
+  s_1edb9a8557bf4d::t_b7beec06873993 14
+  s_1edb9a8557bf4d::t_9e5414b32b0313 8,13
+apps/web/src/macrocn/stories/curated/entity/notifications.story.tsx
+  s_1edb9a8557bf4d::t_8485babe7bc3b3 1-122,124,126-165,167,169-238,240,242-287
+  s_4173ff91ac3cbc::t_92db2d51910d26 123,125,166,168,239,241
+apps/web/src/macrocn/stories/curated/entity/dialog-frame.tsx
+  s_1edb9a8557bf4d::t_c2f173fe44f1a7 1-11,13-23
+  s_4173ff91ac3cbc::t_76cd28c6ae575f 12
+apps/web/src/macrocn/stories/curated/entity/list-entity-parts.story.tsx
+  s_1edb9a8557bf4d::t_68fa76fe13731b 1-595,597-614
+  s_e7c146f8110fa4::t_34ccd4b7c7c331 596
+apps/web/src/macrocn/stories/curated/entity/entity-parts.story.tsx
+  s_1edb9a8557bf4d::t_2911f0dcebcdd7 1-20,22-237,239-247,249-460,462,464-497,499-502,504-507
+  s_4173ff91ac3cbc::t_73f6bcc5e9ec35 21,238,248,461,463,498,503
+apps/web/src/macrocn/fixtures/index.ts
+  s_4173ff91ac3cbc::t_1306ca5eb82b1e 9,13
+apps/web/src/macrocn/stories/curated/entity/selection-previews.ts
+  s_e7c146f8110fa4::t_71d46cbd8249fb 1-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8db82cac4a29a508d71f8644a8f719c9272023b0",
+  "prompts": {},
+  "sessions": {
+    "s_1edb9a8557bf4d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dc8834a7-e562-4d92-971a-b077d2ee0838",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_4173ff91ac3cbc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5b02e460-3733-4868-9c3e-2a94244a1324",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_e7c146f8110fa4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dd52abe7-479d-4345-b21a-2435a4a73ba4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
