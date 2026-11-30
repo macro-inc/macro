@@ -92,6 +92,7 @@ pub(crate) async fn setup_and_serve(state: ApiContext) -> anyhow::Result<()> {
             SwaggerUi::new("/dss/docs")
                 .url("/dss/api-doc/openapi.json", swagger::ApiDoc::openapi()),
         );
+    let app = serve_artifact_content_by_host(app, &state);
 
     let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{}", state.config.port))
         .await
@@ -111,6 +112,30 @@ pub(crate) async fn setup_and_serve(state: ApiContext) -> anyhow::Result<()> {
         .context("error starting service");
     sync_sessions.shutdown().await;
     result
+}
+
+/// Send every request for the artifact content domain to its content router,
+/// before any other routing, CORS or authentication: artifact pages run code
+/// their viewers did not write, so on those hosts nothing of the API answers,
+/// and the content router answers on no other host.
+fn serve_artifact_content_by_host(app: Router, state: &ApiContext) -> Router {
+    let service = state.artifacts_state.service.clone();
+    app.layer(axum::middleware::from_fn(
+        move |request: Request, next: Next| {
+            let service = service.clone();
+            async move {
+                use artifacts::domain::api::ArtifactsApi as _;
+                use artifacts::inbound::content_router;
+
+                match content_router::request_host(&request) {
+                    Some(host) if service.origins().owns(&host) => {
+                        content_router::serve(service, request).await
+                    }
+                    _ => next.run(request).await,
+                }
+            }
+        },
+    ))
 }
 
 /// Where [`items_router`] is mounted.
@@ -442,6 +467,10 @@ fn api_router(state: ApiContext) -> Router {
         .nest(
             "/forms",
             forms::inbound::axum_router::forms_router(state.forms_state.clone()),
+        )
+        .nest(
+            "/artifacts",
+            artifacts::inbound::axum_router::artifacts_router(state.artifacts_state.clone()),
         )
         .nest(
             "/collab_surfaces",

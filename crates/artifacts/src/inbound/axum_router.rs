@@ -761,6 +761,44 @@ where
     Ok(Json(view.into()))
 }
 
+/// The OpenAPI description of the `/artifacts` routes.
+#[derive(utoipa::OpenApi)]
+#[openapi(
+    paths(
+        create_artifact_handler,
+        get_artifact_handler,
+        list_versions_handler,
+        publish_version_handler,
+        get_version_handler,
+        get_files_handler,
+        restore_version_handler,
+        view_handler,
+    ),
+    components(schemas(
+        CreateArtifactRequest,
+        PublishVersionRequest,
+        RestoreVersionRequest,
+        ViewArtifactRequest,
+        FileInput,
+        PageRequest,
+        ArtifactResponse,
+        VersionResponse,
+        VersionsResponse,
+        VersionSummaryResponse,
+        PublisherResponse,
+        FilesResponse,
+        FileContentResponse,
+        ArtifactViewResponse,
+        StoredFile,
+        Scene,
+        Declares,
+        crate::domain::models::PropDeclaration,
+        RuntimeVersion,
+    )),
+    tags((name = "artifacts", description = "Agent-written HTML pages kept as versioned Macro documents"))
+)]
+pub struct ArtifactsApiDoc;
+
 /// The `/artifacts` routes, to nest at `/artifacts`.
 pub fn artifacts_router<T, D, Svc, Auth, S>(
     state: ArtifactsRouterState<T, D, Svc, Auth>,

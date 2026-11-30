@@ -7057,6 +7057,7 @@ dependencies = [
  "ai_usage",
  "analytics_client",
  "anyhow",
+ "artifacts",
  "async-graphql",
  "async-graphql-axum",
  "async-trait",

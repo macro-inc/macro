@@ -2007,6 +2007,32 @@ async fn run_server() -> anyhow::Result<()> {
             lexical_client.clone(),
         ),
     );
+    // Artifacts are documents whose files live in the document bucket and
+    // are served from their own origins; content tokens are signed with the
+    // document permission secret under their own audience and issuer.
+    let artifact_documents = crate::outbound::artifacts::DssArtifactDocuments::new(
+        document_creator.clone(),
+        document_service.clone(),
+    );
+    let artifacts_state = artifacts::inbound::axum_router::ArtifactsRouterState {
+        service: Arc::new(artifacts::domain::service::ArtifactService::new(
+            artifacts::outbound::pg_versions::PgArtifactVersions::new(db.clone()),
+            artifacts::outbound::s3_objects::S3ArtifactObjects::new(
+                macro_aws_config::s3_client().await,
+                config.document_storage_bucket.to_string(),
+            ),
+            artifact_documents.clone(),
+            artifacts::outbound::flagged_rollout::FlaggedArtifacts(flags.clone()),
+            artifacts::domain::token::ContentTokens::new(
+                config.document_permission_jwt.as_ref().as_bytes(),
+            ),
+            crate::outbound::artifacts::content_origins(config.environment)?,
+        )),
+        documents: Arc::new(artifact_documents),
+        access_service: entity_access_service.clone(),
+        authorization_state: authorization_state.clone(),
+        non_user_owners: non_user_owners.clone(),
+    };
     // Forms' ids are their surfaces' ids, so the public surface API asks the
     // forms domain which ids are taken.
     let collab_surface_service = Arc::new(
@@ -2935,6 +2961,7 @@ async fn run_server() -> anyhow::Result<()> {
             entity_access_service.clone(),
             authorization_state.clone(),
         ),
+        artifacts_state,
         database_starter_state: databases::inbound::starter_router::DatabaseStarterRouterState::new(
             Arc::new(databases::domain::starter::DatabaseStarterServiceImpl::new(
                 databases::outbound::pg_starter::PgDatabaseStarterRepo::new(

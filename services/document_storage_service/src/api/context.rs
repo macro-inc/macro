@@ -799,6 +799,23 @@ pub(crate) type FormsServiceType = forms::wiring::PgFormsService<
     CollabSurfaceServiceType,
 >;
 
+/// Artifacts: versions in Postgres, files in the document bucket, documents
+/// through the documents domain, rolled out by `enable-artifacts`.
+pub(crate) type ArtifactServiceType = artifacts::domain::service::ArtifactService<
+    artifacts::outbound::pg_versions::PgArtifactVersions,
+    artifacts::outbound::s3_objects::S3ArtifactObjects,
+    crate::outbound::artifacts::DssArtifactDocuments,
+    artifacts::outbound::flagged_rollout::FlaggedArtifacts<PostHogFeatureFlags>,
+>;
+
+/// The `/artifacts` routes' state.
+pub(crate) type DssArtifactsState = artifacts::inbound::axum_router::ArtifactsRouterState<
+    ArtifactServiceType,
+    crate::outbound::artifacts::DssArtifactDocuments,
+    EntityAccessService,
+    AuthorizationService,
+>;
+
 /// Forms use the same authentication and entity-access services as databases.
 pub(crate) type DssFormsState = forms::inbound::axum_router::FormsRouterState<
     FormsServiceType,
@@ -1107,6 +1124,7 @@ pub(crate) struct ApiContext {
     pub sql_state: DssSqlState,
     pub database_webhooks_state: DssDatabaseWebhooksState,
     pub forms_state: DssFormsState,
+    pub artifacts_state: DssArtifactsState,
     pub database_starter_state: DssDatabaseStarterState,
     pub collab_surface_state: DssCollabSurfaceState,
     pub foreign_entity_state: DssForeignEntityState,
