@@ -316,6 +316,7 @@ export function createGraphqlSoupSubscriptionsLifecycle(
    * host without a break: the socket stayed open and the subscriptions that
    * write the cache stayed attached. Undefined while they do not. */
   updatesLiveSince(): number | undefined;
+  receivesSoupUpdates(): boolean;
   dispose(): void;
 } {
   let currentClient: Pick<Client, 'subscription' | 'query'> | undefined;
@@ -327,6 +328,7 @@ export function createGraphqlSoupSubscriptionsLifecycle(
   let generation = 0;
   let signaledFailure = false;
   let connections = 0;
+  let soupUpdatesActive = false;
   let stopWatchingForReattach: (() => void) | undefined;
   let socketOpen = false;
   // The set writes the cache (it holds SoupUpdates), and none of its
@@ -358,6 +360,7 @@ export function createGraphqlSoupSubscriptionsLifecycle(
     attached = false;
     setLiveSince(undefined);
     generation += 1;
+    soupUpdatesActive = false;
     stopWatchingForReattach?.();
     stopWatchingForReattach = undefined;
     for (const unsubscribe of unsubscribes) unsubscribe();
@@ -403,12 +406,12 @@ export function createGraphqlSoupSubscriptionsLifecycle(
       const activityHandler = activity;
       const channelHandler = channels;
 
-      const subscriptions =
-        host && !host.disabled
-          ? LIVE_UPDATE_SUBSCRIPTIONS
-          : LIVE_UPDATE_SUBSCRIPTIONS.filter(
-              ({ document }) => document !== SoupUpdatesDocument
-            );
+      soupUpdatesActive = !!host && !host.disabled;
+      const subscriptions = soupUpdatesActive
+        ? LIVE_UPDATE_SUBSCRIPTIONS
+        : LIVE_UPDATE_SUBSCRIPTIONS.filter(
+            ({ document }) => document !== SoupUpdatesDocument
+          );
       const setGeneration = generation;
       // A subscription that failed or ended misses what follows, and no
       // reconnect of the socket brings it back: only a new set does, on the
@@ -430,11 +433,25 @@ export function createGraphqlSoupSubscriptionsLifecycle(
       };
       attached = host !== undefined && !host.disabled;
       unsubscribes = subscriptions.map(({ document, errorMessage }) => {
+        // A Soup updates stream that ends without an error fell behind while
+        // the socket stays up: the channel lists reconcile now. After an error
+        // they reconcile when the next set attaches.
+        const end = (clean: boolean) => {
+          if (
+            setGeneration === generation &&
+            document === SoupUpdatesDocument &&
+            soupUpdatesActive
+          ) {
+            soupUpdatesActive = false;
+            if (clean) channelHandler.reconnect();
+          }
+          lost();
+        };
         const subscription = pipe(
           client.subscription(document, {}),
           // The server can end one with no result at all (a subscriber
           // that fell behind), which urql passes on only as the end.
-          onEnd(lost),
+          onEnd(() => end(true)),
           subscribe((result) => {
             if (document === ActivityUpdatesDocument) {
               activityHandler.onResult(
@@ -457,7 +474,11 @@ export function createGraphqlSoupSubscriptionsLifecycle(
                 ),
                 'graphql-soup-subscriptions'
               );
-              channelHandler.onSoupUpdates(patches);
+              channelHandler.onSoupUpdates(
+                patches,
+                metadata?.source === 'live-network' &&
+                  metadata.cacheEffectsApplied === true
+              );
             }
             if (
               document === NotificationUpdatesDocument &&
@@ -489,7 +510,7 @@ export function createGraphqlSoupSubscriptionsLifecycle(
             // An error may have ended the subscription, or dropped what it
             // delivered: urql gives no end after a GraphQL error. urql ends a
             // subscription with a final `hasNext: false` result.
-            if (result.error || result.hasNext === false) lost();
+            if (result.error || result.hasNext === false) end(!result.error);
             const metadata = normalizedCacheResultMetadata(result);
             if (
               metadata?.source === 'live-network' &&
@@ -501,6 +522,7 @@ export function createGraphqlSoupSubscriptionsLifecycle(
         return () => subscription.unsubscribe();
       });
       markLive();
+      if (resubscribed && soupUpdatesActive) channelHandler.reconnect();
     },
     connected: () => {
       signaledFailure = false;
@@ -526,6 +548,7 @@ export function createGraphqlSoupSubscriptionsLifecycle(
       const since = liveSince();
       return currentHost && !currentHost.disabled ? since : undefined;
     },
+    receivesSoupUpdates: () => soupUpdatesActive,
     dispose() {
       if (options.suspendOnPagehide) {
         removeEventListener('pagehide', onPagehide);
