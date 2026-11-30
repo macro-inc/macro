@@ -869,7 +869,8 @@ servers come first, then integrations in use (connected, off, or needing
 attention), then the rest, then the app catalog. The columns follow the list's
 width, so the name keeps room in a split: below an 860px list Category hides;
 below 640px Status hides too and its dot moves beside the name. A name's badges
-wrap under it whenever it would otherwise show less than 6rem.
+wrap under it whenever the name would otherwise show less than 6rem, or less
+than its whole width when it is shorter.
 
 - **Gmail** and **Outlook**: one row each; connected accounts appear as the
   description. **Connect** (or **Add account** with multi-inbox) starts that
