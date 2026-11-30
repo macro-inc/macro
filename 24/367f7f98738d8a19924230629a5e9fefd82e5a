@@ -1,0 +1,22 @@
+apps/web/src/macrocn/components/CoveragePanel.tsx
+  s_4b94250d487b7a::t_029098432c5685 139,142-143,151-158
+apps/web/src/macrocn/STRATEGIES.md
+  s_4b94250d487b7a::t_9c403f7c7a2bdf 138-139
+  s_4b94250d487b7a::t_7ebf15e406591e 140
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "24367f7f98738d8a19924230629a5e9fefd82e5a",
+  "prompts": {},
+  "sessions": {
+    "s_4b94250d487b7a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41b5bad9-9e2f-4fcf-8cf8-584d5a3355da",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
