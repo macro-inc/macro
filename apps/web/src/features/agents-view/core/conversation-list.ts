@@ -28,16 +28,33 @@ export function sortConversations<
   );
 }
 
-/** Waiting takes precedence over every other active-list section. */
-export function partitionWaitingConversations<Item>(
+/** Favorites identify a conversation by entity type as well as id. */
+export function favoriteConversationIdentity(item: {
+  type: string;
+  id: string;
+}): string {
+  return `${item.type}:${item.id}`;
+}
+
+/**
+ * Pin Waiting on you, then Favorites, preserving the given order in each.
+ * Waiting takes precedence: a waiting favorite stays under Waiting on you.
+ */
+export function partitionPinnedConversations<
+  Item extends Pick<AgentConversationEntity, 'type' | 'id'>,
+>(
   items: readonly Item[],
-  factsOf: (item: Item) => ConversationFacts
-): { waiting: Item[]; conversations: Item[] } {
+  factsOf: (item: Item) => ConversationFacts,
+  favorites: ReadonlySet<string>
+): { waiting: Item[]; favorites: Item[]; conversations: Item[] } {
   const waiting: Item[] = [];
+  const pinned: Item[] = [];
   const conversations: Item[] = [];
   for (const item of items) {
     if (factsOf(item).state === 'waiting') waiting.push(item);
+    else if (favorites.has(favoriteConversationIdentity(item)))
+      pinned.push(item);
     else conversations.push(item);
   }
-  return { waiting, conversations };
+  return { waiting, favorites: pinned, conversations };
 }

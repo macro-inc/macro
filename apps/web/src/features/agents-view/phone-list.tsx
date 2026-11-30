@@ -7,7 +7,6 @@ import { t } from '@app/lib/i18n';
 import { unreadFilterFn } from '@entity/utils/filter';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import StarIcon from '@icon/system/regular/star.svg';
-import { useFavoritesData } from '@queries/favorites/favorites';
 import { isSessionArchived } from '@service-agent-harness/session-archive';
 import { Button, EmptyStatePanel } from '@ui';
 import { createEffect, createMemo, For, on, Show } from 'solid-js';
@@ -29,6 +28,7 @@ import {
 import type { AgentConversationEntity } from './core/recent-conversations';
 import type { RosterAgent } from './core/roster';
 import { createConversationList } from './primitives/conversation-list';
+import { useFavoriteConversationIdentities } from './primitives/favorite-conversations';
 import { PhoneListHeader } from './views/mobile/phone-list-header';
 import { ConversationContextMenu } from './views/shared/conversation-context-menu/conversation-context-menu';
 import { PhoneConversationRow } from './views/shared/phone-conversation-row/phone-conversation-row';
@@ -89,15 +89,7 @@ export function PhoneAgentsList(props: {
       }
     )
   );
-  const favorites = useFavoritesData({ entityType: ['chat', 'agent_session'] });
-  const identities = createMemo(
-    () =>
-      new Set(
-        favorites()?.favorites.map(
-          (favorite) => `${favorite.entityType}:${favorite.entityId}`
-        ) ?? []
-      )
-  );
+  const identities = useFavoriteConversationIdentities();
   const facts = (row: AgentConversationEntity) =>
     conversationFacts(row, props.modeForConversation(row), unreadFilterFn(row));
   const listState = createConversationList({
