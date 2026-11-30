@@ -100,8 +100,16 @@ export const settle = async (
   readonly final: 'reported' | 'fallback_posted' | 'fallback_failed' | 'none';
 }> => {
   const { tasks, post, clock, schedules } = context;
+  const unschedule = async (): Promise<void> => {
+    await schedules.remove(taskId);
+    await schedules.remove(quietName(taskId));
+  };
   const record = await tasks.read(taskId);
-  if (record === undefined) return { final: 'none' };
+  // Handed over before records were kept: nothing to say, but it never fires again.
+  if (record === undefined) {
+    await unschedule();
+    return { final: 'none' };
+  }
   const final = finalOf(record);
   const reported = final?.delivery.status === 'posted';
   const fallback =
@@ -119,9 +127,10 @@ export const settle = async (
     outcome: final?.outcome === 'failed' ? 'failed' : ending,
     ...(fallback === undefined ? {} : { fallback }),
   };
+  // Recorded as finished before its schedules go: a restart in between
+  // still finds it settled, never running with nothing left to check it.
   await tasks.saveRun(taskId, run);
-  await schedules.remove(taskId);
-  await schedules.remove(quietName(taskId));
+  await unschedule();
   for (const old of await tasks.all())
     if (finishedLongAgo(old, clock.now())) await tasks.remove(old.task.id);
   if (reported) return { final: 'reported' };
