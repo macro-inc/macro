@@ -230,15 +230,15 @@ alloy-ingest ── tap: spans and logs some metric reads, before sampling ─�
   every error span and error-or-worse log record of a backend service (not the
   browser, local stacks or CI), labelled by issue: service, operation (route,
   queue, span name, or the logging module), error type and the message's first
-  line with its values (numbers, ids, URLs, emails, quoted words) replaced, at
-  most 160 characters. `issue` is a hash of those. Mimir's ruler records each
-  issue's 5-minute counts and when it was first and last seen (rule namespace
-  `errors`); Grafana's "Error tracking" dashboard and two shadow alerts per
-  environment (a new issue, a spiking one) read them
+  line with credentials and values (numbers, ids, URLs, emails, quoted words)
+  replaced, at most 160 characters. `issue` is a hash of those. Mimir's ruler
+  records each issue's 5-minute counts and when it was first and last seen
+  (rule namespace `errors`); Grafana's "Error tracking" dashboard and two
+  shadow alerts per environment (a new issue, a spiking one) read them
   (`infra/stacks/observability/nixos/grafana-provisioning/error-tracking.nix`).
-  A message is a label: what the normalisation misses makes series, until the
-  metric's 20k cap. An error that fails several nested spans is an issue per
-  span.
+  A message is a label, which alerts drop: what the normalisation misses makes
+  series, until the metric's 20k cap. An error that fails several nested spans
+  is an issue per span.
 - Not Loki's ruler: a rule would read every service's logs each minute, and a
   quantile of logs can't be summed over time.
 - Not Tempo's metrics generator: it sees only the traces the sampler keeps and
