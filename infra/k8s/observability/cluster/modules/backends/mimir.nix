@@ -100,8 +100,8 @@ let
       max_global_series_per_user = 450000;
       # So that one metric whose label turns out to be free text can't take
       # them all. The span metrics, by endpoint, peer and status, expect about
-      # 15k each at prod; their connector caps each service at 1000 per
-      # replica, so a bad sender can take more.
+      # 15k each at prod; their connector caps series per service and
+      # sampler replica, not per metric, so a bad sender can take more.
       max_global_series_per_metric = 50000;
       # OTLP delta counts and histograms are stored as they come instead of
       # refused; queries sum them with sum_over_time. Experimental in Mimir.
