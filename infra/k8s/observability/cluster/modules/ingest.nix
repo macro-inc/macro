@@ -2,7 +2,7 @@
 # infra/stacks/observability/nixos/ingest.alloy with the cluster's addresses
 # swapped in: it checks the bearer token (the secret's `otlp_token`), then
 # sends logs to Loki, traces to the sampler (./sampler) and metrics to Mimir.
-# Two replicas in different zones; the edge reaches them through their Service.
+# Three replicas, one per zone; the edge reaches them through their Service.
 #
 # The cluster adds CloudWatch Logs from Amazon Data Firehose on
 # `macro.ingest.firehosePort` (./ingest-firehose.alloy), which join the OTLP
@@ -107,7 +107,11 @@ in
 
         controller = {
           type = "deployment";
-          replicas = 2;
+          # One in each zone, so each edge zone has its own (the Service
+          # below) and the third is a spare. With two, the edge zone without
+          # one sent to both, and one replica took three quarters of the
+          # spans: 44k of 59k a second at prod's busiest minute.
+          replicas = 3;
           updateStrategy = workload.surgeOne;
           topologySpreadConstraints = workload.spread selector;
           podDisruptionBudget = {
@@ -190,7 +194,7 @@ in
       })
     ];
 
-    # The edge, in the same zones, sends to the replica in its own zone.
+    # The edge sends to the replica in its own zone.
     resources.services.${name}.spec.trafficDistribution = "PreferSameZone";
 
     resources.networkPolicies.${name}.spec = {

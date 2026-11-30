@@ -12,7 +12,7 @@ metadata:
   namespace: observability
 spec:
   minReadySeconds: 10
-  replicas: 2
+  replicas: 3
   selector:
     matchLabels:
       app.kubernetes.io/instance: alloy-ingest

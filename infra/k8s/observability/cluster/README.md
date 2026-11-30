@@ -30,7 +30,7 @@ modules/*.nix ──nix run .#render──▶ manifests/prod/ (committed) ──
 | `grafana` | `observability` | Grafana, two replicas on RDS Postgres with HA alerting between them, provisioned from the host's `nixos/grafana-provisioning`. Sends no notification until the switch, except the watchdog heartbeat (below). |
 | `edge` | `observability` | nginx, the only target of the ALB: Grafana and Argo CD by hostname, OTLP to `alloy-ingest`, basic-auth remote write and Loki push. Runs only in the ALB's zones. |
 | `query-gateway` | `observability` | nginx between Grafana's datasources and the backends: only query endpoints and methods pass, and Grafana's alert state history push. |
-| `alloy-ingest` | `observability` | Two Alloys running the host's `nixos/ingest.alloy`: check the OTLP token, send logs to Loki, metrics to Mimir and traces to the sampler. |
+| `alloy-ingest` | `observability` | Three Alloys, one per zone, running the host's `nixos/ingest.alloy`: check the OTLP token, send logs to Loki, metrics to Mimir and traces to the sampler. |
 | `derived-metrics` | `observability` | Two Alloys that compute the metrics Datadog derives from spans and write them to Mimir ("Derived metrics"). |
 | `alloy-sampler` | `observability` | Three Alloys that each see whole traces: count span metrics and service graphs, keep or drop each trace, send the kept ones to Tempo ("Trace sampling" below). |
 
@@ -347,9 +347,13 @@ TraceQL metrics and Drilldown → Traces see only the sampled traces; use the
 span metrics for rates and errors. An exemplar can point at a trace that was
 dropped.
 
-A load test of 38,000 spans a second (synthetic, about 1 KB each, on x86) took
-0.7 cores of ingest and 1.5 of sampler over three replicas, each holding 80,000
-traces in 1.8 GiB, with nothing refused or pushed out.
+A load test at prod's busiest minute, 57,500 spans a second (synthetic, about
+1 KB each, sent from a pod through the ALB), held for ten minutes on six nodes
+with nothing refused, dropped too early or discarded by Tempo. Each sampler
+held up to 42,000 traces in 3.3 GiB at most; the busiest node reached 8.8 of
+14 GiB. With two ingest replicas one took 44,000 spans a second on 1.9 cores
+and 0.004% of spans timed out at the client after 15 s; ingest now runs one
+replica per zone. On three nodes the same test ran one out of memory at 45,000.
 
 Watch `otelcol_processor_tail_sampling_*` and `otelcol_exporter_*_failed_*`
 (`job="observability/alloy"`): a trace dropped too early means `NUM_TRACES` is
@@ -361,7 +365,8 @@ cluster's addresses; Grafana runs the host's `grafana.nix` settings and
 `grafana-provisioning`. A change to those host files changes this render too
 (CI watches them).
 
-Every one runs two replicas in different zones with a PodDisruptionBudget,
+Every one runs two replicas in different zones (ingest three, one per zone, so
+each edge zone has its own) with a PodDisruptionBudget,
 surge-first rolling updates, readiness probes and a `preStop` pause, so a
 rollout or a drained node never drops traffic. From the switch on
 (`macro.edge.albReadinessGate`), the edge's pods also carry the load balancer
