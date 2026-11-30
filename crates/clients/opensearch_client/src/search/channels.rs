@@ -56,6 +56,11 @@ impl SearchQueryConfig for ChannelMessageSearchConfig {
 #[derive(Default)]
 pub(crate) struct ChannelMessageQueryBuilder {
     inner: SearchQueryBuilder<ChannelMessageSearchConfig>,
+    /// No words to match: only the filters choose messages.
+    no_terms: bool,
+    /// Whether a search of senders alone, with no words, lists their messages
+    /// instead of being refused.
+    lists_senders_alone: bool,
     thread_ids: Vec<String>,
     mentions: Vec<String>,
     sender_ids: Vec<String>,
@@ -64,6 +69,7 @@ pub(crate) struct ChannelMessageQueryBuilder {
 impl ChannelMessageQueryBuilder {
     pub fn new(terms: Vec<String>) -> Self {
         Self {
+            no_terms: terms.is_empty(),
             // Channel messages are single-doc-per-message, so every term
             // must match the same document.
             inner: SearchQueryBuilder::new(terms).term_combine(TermCombine::And),
@@ -86,6 +92,13 @@ impl ChannelMessageQueryBuilder {
         self
     }
 
+    /// Lists the senders' messages when there are no words, as find in a
+    /// channel does for `from:` alone.
+    pub fn lists_senders_alone(mut self) -> Self {
+        self.lists_senders_alone = true;
+        self
+    }
+
     // Copy function signature from SearchQueryBuilder
     delegate_methods! {
         fn ids(ids: Vec<String>) -> Self;
@@ -100,7 +113,13 @@ impl ChannelMessageQueryBuilder {
 
     /// Builds the main bool query for the index
     pub fn build_bool_query<'a>(&'a self) -> Result<BoolQueryBuilder<'a>> {
-        let mut content_bool_query = self.inner.build_content_bool_query()?;
+        let senders_alone =
+            self.lists_senders_alone && self.no_terms && !self.sender_ids.is_empty();
+        let mut content_bool_query = if senders_alone {
+            self.inner.build_access_bool_query()?
+        } else {
+            self.inner.build_content_bool_query()?
+        };
 
         // CUSTOM ATTRIBUTES SECTION
         // Add thread_ids to must clause if provided
@@ -176,7 +195,10 @@ fn build_channel_search_request(
         sender_ids: args.sender_ids.clone(),
     };
 
-    let query_builder: ChannelMessageQueryBuilder = channel_search_args.into();
+    // The channel's own search reads only the channels it is given
+    // (`ids_only`), so senders alone list their messages there and nowhere
+    // else.
+    let query_builder = ChannelMessageQueryBuilder::from(channel_search_args).lists_senders_alone();
     let bool_query = query_builder.build_bool_query()?;
     let query: QueryType = bool_query.build().into();
     let query = query.to_owned();

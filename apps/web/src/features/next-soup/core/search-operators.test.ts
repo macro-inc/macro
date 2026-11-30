@@ -6,6 +6,7 @@ import {
   isUnfinishedSearchOperator,
   leavesOutName,
   readSearchOperators,
+  type SearchOperatorScope,
   searchBindingsIn,
   searchOperatorIndexes,
   searchOperatorSpans,
@@ -352,5 +353,51 @@ describe('searchOperatorSpans', () => {
 
   it('leaves words, invalid values and half-typed operators plain', () => {
     expect(drawn('type:tasks status: assignee:ana@ launch')).toEqual([]);
+  });
+});
+
+describe('a field that searches channel messages only', () => {
+  const CHANNELS: SearchOperatorScope = {
+    kinds: ['channel'],
+    operators: ['from'],
+  };
+  const drawn = (text: string, scope?: SearchOperatorScope) =>
+    searchOperatorSpans(text, [], scope).map(({ start, end }) =>
+      text.slice(start, end)
+    );
+
+  it('reads from: as their sender, as the Search view does beside type:channel', () => {
+    const scoped = readSearchOperators(
+      splitSearchTerms('from:me launch'),
+      true,
+      [],
+      CHANNELS
+    );
+    expect(scoped.groups.map((group) => group.name)).toEqual(['from']);
+    expect(scoped.terms).toEqual(['launch']);
+    expect(read('type:channel from:me launch').groups).toHaveLength(2);
+    // Everywhere else it is Mail's from:, a word to the service.
+    expect(read('from:me launch').groups).toEqual([]);
+  });
+
+  it('searches only channels, and nothing once an operator leaves them out', () => {
+    const indexes = (text: string) =>
+      searchOperatorIndexes(searchQueryParts(text, [], CHANNELS).read);
+    expect(indexes('launch')).toEqual(['channels']);
+    expect(indexes('type:channel from:me')).toEqual(['channels']);
+    expect(indexes('status:completed launch')).toEqual([]);
+    expect(indexes('type:doc')).toEqual([]);
+    expect(indexes('tag:finance')).toEqual([]);
+  });
+
+  it('draws a person by address and a bare name as the Search view does', () => {
+    expect(drawn('from:ana@example.com launch', CHANNELS)).toEqual([
+      'from:ana@example.com',
+    ]);
+    expect(drawn('"from:me" launch', CHANNELS)).toEqual(['"from:me"']);
+    // A bare name names nobody a channel can match: a word, left plain.
+    expect(drawn('from:ana launch', CHANNELS)).toEqual([]);
+    expect(drawn('type:channel from:ana launch')).toEqual(['type:channel']);
+    expect(drawn('from:ana launch')).toEqual(['from:ana']);
   });
 });

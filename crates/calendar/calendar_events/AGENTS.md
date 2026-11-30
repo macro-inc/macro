@@ -550,6 +550,12 @@ reminder dispatch, team availability, and provider/Postgres persistence.
   `disabled`, local copy removed), the maintenance Outlook runs on each claim.
   The calendar view names the inbox with a Reconnect prompt even while another
   inbox works, and a new grant re-imports it.
+- Every write that re-arms a `calendar_sync_outbox` row (`published_at = NULL`)
+  also sets `armed_at = now()` and decides `routine`: true for a sync of an
+  already synced account, false for an import someone waits on, unchanged when
+  it only re-delivers the same round (the reaper). The drain publishes by
+  those two columns (`services/calendar_service`'s `AGENTS.md`), so a re-arm
+  that skips them puts its row in the wrong place in the queue.
 - The team out-of-office overlay (`src/outbound/pg_team/ooo.rs`) starts from
   the viewer's teammates and reaches sources through
   `calendar_event_sources_out_of_office_idx` on the source's typed

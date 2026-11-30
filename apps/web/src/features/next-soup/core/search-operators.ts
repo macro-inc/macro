@@ -78,6 +78,16 @@ export const SEARCH_OPERATOR_NAMES = [
 
 export type SearchOperatorName = (typeof SEARCH_OPERATOR_NAMES)[number];
 
+/**
+ * A field that searches some kinds of item only, as find in a channel
+ * searches its messages: its operators read as they would beside a `type:`
+ * naming those kinds, and only `operators` are offered as they are typed.
+ */
+export type SearchOperatorScope = {
+  kinds: readonly SearchOperatorType[];
+  operators: readonly SearchOperatorName[];
+};
+
 /** `me`, or the user an address names. */
 export type SearchOperatorPerson = { me: true } | { me: false; userId: string };
 
@@ -427,12 +437,14 @@ export type SearchOperators = {
  * Reads the operators out of `terms`. `reachesChannels` says whether the
  * search can reach channels or calls; `in:#` names channels only while the
  * other operators leave channels or calls to search too, and is otherwise a
- * Mail label.
+ * Mail label. A `scope` narrows the search as a `type:` naming its kinds
+ * would.
  */
 export function readSearchOperators(
   terms: readonly string[],
   reachesChannels = true,
-  bindings: readonly SearchOperatorBinding[] = []
+  bindings: readonly SearchOperatorBinding[] = [],
+  scope?: SearchOperatorScope
 ): SearchOperators {
   const read = entries(terms, bindings);
   const typeKinds = read.flatMap((entry) =>
@@ -440,9 +452,10 @@ export function readSearchOperators(
       ? [applies(entry.group)]
       : []
   );
+  const scoped = scope?.kinds.reduce((kinds, type) => kinds | KINDS[type], 0);
   const types =
-    typeKinds.length > 0
-      ? typeKinds.reduce((all, kinds) => all & kinds, ALL_KINDS)
+    typeKinds.length > 0 || scoped !== undefined
+      ? typeKinds.reduce((all, kinds) => all & kinds, scoped ?? ALL_KINDS)
       : undefined;
   // `from:` is the email operator unless `type:` leaves email out and names
   // channels or calls, whose senders and speakers it then names.
@@ -645,11 +658,15 @@ function groupTermIndexes(
  * Mail's operators still being typed are left out only where email is
  * searched; elsewhere they are words, as on the service.
  */
-function readQuery(text: string, bindings: readonly SearchOperatorBinding[]) {
+function readQuery(
+  text: string,
+  bindings: readonly SearchOperatorBinding[],
+  scope: SearchOperatorScope | undefined
+) {
   const read = (tokens: QueryToken[]) => {
     const readable = readTokens(tokens);
     const terms = readable.map(({ term }) => term);
-    const operators = readSearchOperators(terms, true, bindings);
+    const operators = readSearchOperators(terms, true, bindings, scope);
     const searchesEmail = searchOperatorIndexes(operators).includes('email');
     return { tokens, readable, terms, read: operators, searchesEmail };
   };
@@ -684,14 +701,19 @@ export function leavesOutName(
   return leftOutWords.some((word) => lowered.includes(word.toLowerCase()));
 }
 
-/** Reads a Search query, as typed in its field, with the opener's bindings. */
+/**
+ * Reads a Search query, as typed in its field, with the opener's bindings,
+ * in the field's `scope` when it searches less than everything.
+ */
 export function searchQueryParts(
   text: string,
-  bindings: readonly SearchOperatorBinding[] = []
+  bindings: readonly SearchOperatorBinding[] = [],
+  scope?: SearchOperatorScope
 ): SearchQueryParts {
   const { tokens, readable, terms, read, searchesEmail } = readQuery(
     text,
-    bindings
+    bindings,
+    scope
   );
   // The request carries one tag group by id, any or all of it. Bound tag
   // groups it can't hold as one (a group of alternatives beside another)
@@ -776,9 +798,10 @@ export type SearchOperatorSpan = { start: number; end: number };
  */
 export function searchOperatorSpans(
   text: string,
-  bindings: readonly SearchOperatorBinding[] = []
+  bindings: readonly SearchOperatorBinding[] = [],
+  scope?: SearchOperatorScope
 ): SearchOperatorSpan[] {
-  const { readable, read, searchesEmail } = readQuery(text, bindings);
+  const { readable, read, searchesEmail } = readQuery(text, bindings, scope);
   // The words the operators leave, counted, so of two equal tokens only the
   // one read as an operator is drawn.
   const words = new Map<string, number>();

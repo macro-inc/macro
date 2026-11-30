@@ -367,6 +367,43 @@ pub async fn name_handler(
     }))
 }
 
+/// The terms a channel search matches, and how many it dropped as wordless.
+#[derive(Debug, PartialEq)]
+struct ChannelSearchTerms {
+    terms: Vec<String>,
+    dropped: usize,
+}
+
+/// Reads a channel search's terms. An exact match treats the query as a
+/// single phrase (as if double-quoted) so multi-word input matches the literal
+/// phrase; other match types split on whitespace and AND the resulting terms.
+/// A search for one sender's messages needs no word: with none, it lists them.
+fn channel_search_terms(
+    query: Option<String>,
+    terms: Option<Vec<String>>,
+    match_type: MatchType,
+    names_senders: bool,
+) -> Result<ChannelSearchTerms, SearchError> {
+    let raw_terms = match (query, terms) {
+        (Some(q), _) if !q.trim().is_empty() => vec![q.trim().to_string()],
+        (_, Some(t)) if !t.is_empty() => t,
+        _ if names_senders => Vec::new(),
+        _ => return Err(SearchError::NoQueryOrTermsProvided),
+    };
+    let terms = if match_type == MatchType::Exact {
+        raw_terms
+    } else {
+        split_search_terms(&raw_terms)
+    };
+    let split_count = terms.len();
+    let terms = drop_wordless_terms(terms, match_type);
+    let dropped = split_count - terms.len();
+    if (terms.is_empty() && !names_senders) || terms.iter().any(|term| term.trim().is_empty()) {
+        return Err(SearchError::NoQueryOrTermsProvided);
+    }
+    Ok(ChannelSearchTerms { terms, dropped })
+}
+
 /// Channel content search.
 #[utoipa::path(
     post,
@@ -416,29 +453,14 @@ pub async fn handler(
         return Err(SearchError::InvalidPageSize);
     }
 
-    let raw_terms = match (req.query, req.terms) {
-        (Some(q), _) if !q.trim().is_empty() => vec![q.trim().to_string()],
-        (_, Some(t)) if !t.is_empty() => t,
-        _ => return Err(SearchError::NoQueryOrTermsProvided),
-    };
-    // An exact match treats the query as a single phrase (as if double-quoted)
-    // so multi-word input matches the literal phrase. Other match types split on
-    // whitespace and AND the resulting terms.
-    let terms = if req.match_type == MatchType::Exact {
-        raw_terms
-    } else {
-        split_search_terms(&raw_terms)
-    };
-    let split_count = terms.len();
-    let terms = drop_wordless_terms(terms, req.match_type);
-    record_term_counts(
-        &tracing::Span::current(),
-        terms.len(),
-        split_count - terms.len(),
-    );
-    if terms.is_empty() || terms.iter().any(|term| term.trim().is_empty()) {
-        return Err(SearchError::NoQueryOrTermsProvided);
-    }
+    let filters = req.filters.unwrap_or_default();
+    let ChannelSearchTerms { terms, dropped } = channel_search_terms(
+        req.query,
+        req.terms,
+        req.match_type,
+        !filters.sender_ids.is_empty(),
+    )?;
+    record_term_counts(&tracing::Span::current(), terms.len(), dropped);
 
     let cursor = query_params
         .cursor
@@ -448,7 +470,6 @@ pub async fn handler(
         .map(|c| SearchCursorOption::NotDone(Some(c)))
         .unwrap_or_default();
 
-    let filters = req.filters.unwrap_or_default();
     if filters.channel_ids.is_empty() {
         return Err(SearchError::NoChannelIds);
     }

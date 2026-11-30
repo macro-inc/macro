@@ -979,6 +979,30 @@ The Magic Chip that streams the agent's reply stays inside the message column: l
 thoughts, file paths, and unbreakable tokens wrap or truncate instead of expanding the
 thread past the chat's right edge.
 
+## Find in a channel
+
+`Cmd+F` in a channel (its message list or composer) opens the find bar at the
+top right of the messages. Its field is the Search field's editor
+(`ChannelFindField` over `SearchbarInput`, `variant="inline"`), read in a
+channel scope (`CHANNEL_FIND_SCOPE`): operators read as they do beside
+`type:channel` in the Search view, so `from:me` and `from:<address>` are drawn
+as operators, and the only rows offered are `from:`, `me` and people, and
+`From <person>` for a word of three letters or more that starts someone's
+name. Enter on an active row writes it; otherwise Enter submits, then steps to
+the next match (Shift+Enter the previous one), the arrows step when no row is
+shown, and Escape hides the rows first and then closes the bar.
+
+The request (`readChannelFindQuery`) sends `from:` people as
+`/search/channel`'s `sender_ids` (`me` is the viewer) and the remaining words
+as its query, so only the words are highlighted; a sender alone (`from:me`,
+or a person picked from the rows) lists their messages in the channel, in the
+find bar's thread order (`ChannelSortTimestamp.thread`: newest thread first,
+a thread's matches together). `OR` joins two people; two `from:` naming
+different people match nothing. A bare name
+(`from:tod`) is a word, as in the Search view. Any other operator
+(`tag:`, `status:`, `type:doc`, `in:#`) matches nothing, with no request:
+one channel can't apply it. Mail's operators stay words.
+
 ## Message scrolling and navigation
 
 Thread rails end at the last reply avatar when there is no inline composer or

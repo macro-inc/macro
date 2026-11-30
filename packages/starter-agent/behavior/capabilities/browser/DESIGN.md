@@ -8,7 +8,7 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
 | File         | What it holds                                                                                   |
 | ------------ | ----------------------------------------------------------------------------------------------- |
 | `config.ts`  | The endpoint (from startup) and the screenshots directory.                                      |
-| `browse.ts`  | The steps over muppet's `Tab`, each a `browser.step` span. Pure.                                |
+| `browse.ts`  | The steps over muppet's `Tab`, each a `browser.step` span, refused while someone else drives. Pure. |
 | `context.ts` | The real port: muppet's `withTab` on the endpoint, and the driver files.                        |
 | `driver.ts`  | Who drives the screen: the agent, its owner (the harness's take-over file), or the CAPTCHA solver. |
 | `index.ts`   | `openPage`, `readPage`, `clickOn`, `typeInto`, `pasteInto`, `pressKey`, `screenshotPage`.       |
@@ -21,7 +21,10 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
 - **A secret never passes through the agent:** `copySecret` puts it on the display's clipboard,
   `pasteInto` focuses the field and sends Chromium's `paste` editing command, which reads that
   clipboard. Typing a password with `typeInto` is what the docs tell it never to do.
-- **Spans** carry the step's kind, the host and the outcome: never page text, typed text,
-  selectors, or a path or query, which can carry tokens.
+- **Spans** carry the step's kind, the host, who drove the screen (`agent`, `owner`, `solver`) and
+  the outcome (`ok`, `blocked_owner_control`, `blocked_solver`, `unavailable` when the browser never
+  answered, `error`), as `computer.*` attributes shared with the desktop server's `desktop.action`
+  spans (`behavior/agent/computer.ts`): never page text, typed text, selectors, a path or query,
+  which can carry tokens, or who took over.
 - **On a call, a share shows this browser** (the calls area's `share_screen`): what it is signed
   in to is visible to everyone on the call. Passwords are pasted, never shown.
