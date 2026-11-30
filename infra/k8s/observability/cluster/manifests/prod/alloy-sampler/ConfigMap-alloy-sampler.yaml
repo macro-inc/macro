@@ -51,11 +51,17 @@ data:
           `set(attributes["macro.apm.on"], true) where not (IsMatch(resource.attributes["deployment.environment"], "^(ci|local)$") or IsMatch(attributes["deployment.environment"], "^(ci|local)$"))`,
           `set(attributes["macro.apm.method"], attributes["http.request.method"]) where attributes["macro.apm.on"] == true`,
           `set(attributes["macro.apm.method"], attributes["http.method"]) where attributes["macro.apm.on"] == true and attributes["macro.apm.method"] == nil`,
+          `set(attributes["macro.apm.method"], "_OTHER") where attributes["macro.apm.on"] == true and attributes["macro.apm.method"] != nil and not IsMatch(attributes["macro.apm.method"], "^(GET|HEAD|POST|PUT|DELETE|CONNECT|OPTIONS|TRACE|PATCH)$")`,
+          `set(attributes["macro.apm.template"], attributes["url.template"]) where attributes["macro.apm.on"] == true and kind == SPAN_KIND_CLIENT`,
+          `replace_pattern(attributes["macro.apm.template"], "[?#].*$", "")`,
+          `replace_pattern(attributes["macro.apm.template"], "/[^/{}]{5,}[0-9][^/{}]*", "/{id}")`,
+          `replace_pattern(attributes["macro.apm.template"], "/[^/{}]*[0-9][^/{}]{5,}", "/{id}")`,
           `set(attributes["macro.apm.url"], true) where attributes["macro.apm.on"] == true and (attributes["http.url"] != nil or attributes["url.full"] != nil or attributes["url.path"] != nil or attributes["http.target"] != nil)`,
           `set(attributes["macro.apm.operation"], name) where attributes["macro.apm.on"] == true and kind == SPAN_KIND_INTERNAL and not IsMatch(name, "/")`,
           `set(attributes["macro.apm.endpoint"], Concat([attributes["macro.apm.method"], attributes["http.route"]], " ")) where attributes["macro.apm.on"] == true and kind == SPAN_KIND_SERVER and attributes["http.route"] != nil and attributes["macro.apm.method"] != nil`,
           `set(attributes["macro.apm.endpoint"], attributes["http.route"]) where attributes["macro.apm.on"] == true and kind == SPAN_KIND_SERVER and attributes["http.route"] != nil and attributes["macro.apm.endpoint"] == nil`,
-          `set(attributes["macro.apm.endpoint"], Concat([attributes["macro.apm.method"], attributes["url.template"]], " ")) where attributes["macro.apm.on"] == true and kind == SPAN_KIND_CLIENT and attributes["url.template"] != nil and attributes["macro.apm.method"] != nil`,
+          `set(attributes["macro.apm.endpoint"], Concat([attributes["macro.apm.method"], attributes["macro.apm.template"]], " ")) where attributes["macro.apm.on"] == true and attributes["macro.apm.template"] != nil and attributes["macro.apm.method"] != nil`,
+          `set(attributes["macro.apm.endpoint"], attributes["macro.apm.template"]) where attributes["macro.apm.on"] == true and attributes["macro.apm.template"] != nil and attributes["macro.apm.endpoint"] == nil`,
           `set(attributes["macro.apm.endpoint"], attributes["messaging.destination.name"]) where attributes["macro.apm.on"] == true and (kind == SPAN_KIND_PRODUCER or kind == SPAN_KIND_CONSUMER) and attributes["messaging.destination.name"] != nil`,
           `set(attributes["macro.apm.endpoint"], name) where attributes["macro.apm.on"] == true and kind != SPAN_KIND_INTERNAL and attributes["macro.apm.endpoint"] == nil and attributes["macro.apm.url"] == nil and not IsMatch(name, "/")`,
           `set(attributes["macro.apm.endpoint"], attributes["macro.apm.method"]) where attributes["macro.apm.on"] == true and kind != SPAN_KIND_INTERNAL and attributes["macro.apm.endpoint"] == nil`,
@@ -64,12 +70,15 @@ data:
           `set(attributes["macro.apm.peer"], attributes["db.system"]) where attributes["macro.apm.on"] == true and (kind == SPAN_KIND_CLIENT or kind == SPAN_KIND_PRODUCER or kind == SPAN_KIND_CONSUMER) and attributes["macro.apm.peer"] == nil`,
           `set(attributes["macro.apm.peer"], attributes["messaging.system"]) where attributes["macro.apm.on"] == true and (kind == SPAN_KIND_CLIENT or kind == SPAN_KIND_PRODUCER or kind == SPAN_KIND_CONSUMER) and attributes["macro.apm.peer"] == nil`,
           `set(attributes["macro.apm.host"], attributes["server.address"]) where attributes["macro.apm.on"] == true and (kind == SPAN_KIND_CLIENT or kind == SPAN_KIND_PRODUCER or kind == SPAN_KIND_CONSUMER) and attributes["macro.apm.peer"] == nil`,
-          `set(attributes["macro.apm.host"], ExtractPatterns(attributes["url.full"], "^[a-zA-Z][a-zA-Z0-9+.-]*://(?:[^\\x40/?#]*\\x40)?(?P<host>[^/:?#]+)")["host"]) where attributes["macro.apm.on"] == true and (kind == SPAN_KIND_CLIENT or kind == SPAN_KIND_PRODUCER or kind == SPAN_KIND_CONSUMER) and attributes["macro.apm.peer"] == nil and attributes["macro.apm.host"] == nil and attributes["url.full"] != nil`,
-          `set(attributes["macro.apm.host"], ExtractPatterns(attributes["http.url"], "^[a-zA-Z][a-zA-Z0-9+.-]*://(?:[^\\x40/?#]*\\x40)?(?P<host>[^/:?#]+)")["host"]) where attributes["macro.apm.on"] == true and (kind == SPAN_KIND_CLIENT or kind == SPAN_KIND_PRODUCER or kind == SPAN_KIND_CONSUMER) and attributes["macro.apm.peer"] == nil and attributes["macro.apm.host"] == nil and attributes["http.url"] != nil`,
-          `set(attributes["macro.apm.peer"], "{ip}") where attributes["macro.apm.on"] == true and attributes["macro.apm.peer"] == nil and IsMatch(attributes["macro.apm.host"], "^[0-9.]+$|:")`,
-          `set(attributes["macro.apm.peer"], attributes["macro.apm.host"]) where attributes["macro.apm.on"] == true and attributes["macro.apm.peer"] == nil and IsMatch(attributes["macro.apm.host"], "(^|\\.)macro\\.com$|^localhost$")`,
-          `set(attributes["macro.apm.peer"], ExtractPatterns(attributes["macro.apm.host"], "(?P<domain>[^.]+\\.[^.]+)$")["domain"]) where attributes["macro.apm.on"] == true and attributes["macro.apm.peer"] == nil and attributes["macro.apm.host"] != nil`,
-          `set(attributes["macro.apm.peer"], attributes["macro.apm.host"]) where attributes["macro.apm.on"] == true and attributes["macro.apm.peer"] == nil`,
+          `set(attributes["macro.apm.host"], ExtractPatterns(attributes["url.full"], "^[a-zA-Z][a-zA-Z0-9+.-]*://(?:[^\\x40/?#]*\\x40)?(?P<host>\\[[^\\]]*\\]|[^/:?#]+)")["host"]) where attributes["macro.apm.on"] == true and (kind == SPAN_KIND_CLIENT or kind == SPAN_KIND_PRODUCER or kind == SPAN_KIND_CONSUMER) and attributes["macro.apm.peer"] == nil and attributes["macro.apm.host"] == nil and attributes["url.full"] != nil`,
+          `set(attributes["macro.apm.host"], ExtractPatterns(attributes["http.url"], "^[a-zA-Z][a-zA-Z0-9+.-]*://(?:[^\\x40/?#]*\\x40)?(?P<host>\\[[^\\]]*\\]|[^/:?#]+)")["host"]) where attributes["macro.apm.on"] == true and (kind == SPAN_KIND_CLIENT or kind == SPAN_KIND_PRODUCER or kind == SPAN_KIND_CONSUMER) and attributes["macro.apm.peer"] == nil and attributes["macro.apm.host"] == nil and attributes["http.url"] != nil`,
+          `replace_pattern(attributes["macro.apm.host"], "\\.$", "")`,
+          `set(attributes["macro.apm.host"], ConvertCase(attributes["macro.apm.host"], "lower")) where attributes["macro.apm.host"] != nil`,
+          `set(attributes["macro.apm.peer"], "{ip}") where attributes["macro.apm.on"] == true and attributes["macro.apm.peer"] == nil and IsMatch(attributes["macro.apm.host"], "^[0-9.]+$|:|^\\[")`,
+          `set(attributes["macro.apm.peer"], attributes["macro.apm.host"]) where attributes["macro.apm.on"] == true and attributes["macro.apm.peer"] == nil and IsMatch(attributes["macro.apm.host"], "^[a-z][a-z-]*(\\.[a-z][a-z-]*)*\\.macro\\.com$|^localhost$")`,
+          `set(attributes["macro.apm.peer"], "macro.com") where attributes["macro.apm.on"] == true and attributes["macro.apm.peer"] == nil and IsMatch(attributes["macro.apm.host"], "(^|\\.)macro\\.com$")`,
+          `set(attributes["macro.apm.peer"], ExtractPatterns(attributes["macro.apm.host"], "(?:^|\\.)(?P<domain>amazonaws\\.com|anthropic\\.com|apple\\.com|cloudflare\\.com|github\\.com|gmail\\.com|google\\.com|googleapis\\.com|live\\.com|microsoft\\.com|microsoftonline\\.com|office\\.com|office365\\.com|openai\\.com|outlook\\.com|posthog\\.com|slack\\.com|stripe\\.com|workers\\.dev)$")["domain"]) where attributes["macro.apm.on"] == true and attributes["macro.apm.peer"] == nil and IsMatch(attributes["macro.apm.host"], "(?:^|\\.)(?P<domain>amazonaws\\.com|anthropic\\.com|apple\\.com|cloudflare\\.com|github\\.com|gmail\\.com|google\\.com|googleapis\\.com|live\\.com|microsoft\\.com|microsoftonline\\.com|office\\.com|office365\\.com|openai\\.com|outlook\\.com|posthog\\.com|slack\\.com|stripe\\.com|workers\\.dev)$")`,
+          `set(attributes["macro.apm.peer"], "external") where attributes["macro.apm.on"] == true and attributes["macro.apm.peer"] == nil and attributes["macro.apm.host"] != nil`,
           `set(attributes["macro.apm.peer"], name) where attributes["macro.apm.on"] == true and (kind == SPAN_KIND_CLIENT or kind == SPAN_KIND_PRODUCER or kind == SPAN_KIND_CONSUMER) and attributes["macro.apm.peer"] == nil and attributes["macro.apm.url"] == nil and not IsMatch(name, "/")`,
           `set(attributes["macro.apm.status"], attributes["http.response.status_code"]) where attributes["macro.apm.on"] == true and (kind == SPAN_KIND_SERVER or kind == SPAN_KIND_CLIENT)`,
           `set(attributes["macro.apm.status"], attributes["http.status_code"]) where attributes["macro.apm.on"] == true and (kind == SPAN_KIND_SERVER or kind == SPAN_KIND_CLIENT) and attributes["macro.apm.status"] == nil`,
@@ -160,6 +169,9 @@ data:
         span = [
           `resource.attributes["service.version"] == nil`,
           `IsMatch(resource.attributes["deployment.environment"], "^(ci|local)$")`,
+          `IsMatch(attributes["deployment.environment"], "^(ci|local)$")`,
+          // The connector reads a span's own attribute before its resource's.
+          `attributes["service.version"] != nil`,
         ]
       }
       output { traces = [otelcol.connector.spanmetrics.versions.input] }
@@ -170,7 +182,9 @@ data:
       exclude_dimensions = ["span.name", "span.kind"]
       dimension { name = "deployment.environment" }
       dimension { name = "service.version" }
-      resource_metrics_key_attributes = ["service.name"]
+      // Each version is counted apart and expires 15 minutes after its last
+      // span, so a service that deploys all day keeps counting new versions.
+      resource_metrics_key_attributes = ["service.name", "service.version", "deployment.environment"]
       aggregation_cardinality_limit = 100
       metrics_flush_interval = "30s"
       metrics_expiration = "15m"
@@ -211,8 +225,9 @@ data:
       metric_statements {
         context = "metric"
         statements = [
-          `set(unit, "") where name == "traces.spanmetrics.duration"`,
+          `set(unit, "") where name == "traces.spanmetrics.duration" or name == "traces.operations.duration"`,
           `set(name, "traces.spanmetrics.latency") where name == "traces.spanmetrics.duration"`,
+          `set(name, "traces.operations.latency") where name == "traces.operations.duration"`,
         ]
       }
       metric_statements {

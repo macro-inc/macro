@@ -10,12 +10,15 @@
 #   name is its `operation`, counted in a family of its own
 #   (`traces_operations_*`). A span that may carry a URL (and has no route or
 #   template) gets its method alone, and a name with a `/` in it is never
-#   used, so paths never become series.
+#   used, so paths never become series. A template loses its query, and its
+#   segments with a digit in them become `{id}`. A method outside HTTP's own
+#   is `_OTHER`.
 # - `peer`: who a call or message goes to: `peer.service`, else the database
-#   (system and name), the messaging system, or the host it calls. A host is
-#   kept whole under macro.com and cut to its last two labels elsewhere, so a
-#   tenant's or a user's own host never becomes a series; an IP is `{ip}`.
-#   Else the span's name.
+#   (system and name), the messaging system, or the host it calls. A
+#   service's host under macro.com is kept whole, a known provider's is its
+#   domain (`providers`), an IP is `{ip}`, and any other host is `external`,
+#   so a customer's or a tenant's own host never becomes a series. Else the
+#   span's name.
 # - `http_response_status_code`: of a served request or a call, by either
 #   HTTP convention. Span status ERROR is not a 5xx: a Rust server span is
 #   ERROR on any `error!` inside it.
@@ -38,7 +41,39 @@ let
   # default.nix reserves for placeholders).
   urlHost =
     name:
-    ''ExtractPatterns(${attr name}, "^[a-zA-Z][a-zA-Z0-9+.-]*://(?:[^\\x40/?#]*\\x40)?(?P<host>[^/:?#]+)")["host"]'';
+    ''ExtractPatterns(${attr name}, "^[a-zA-Z][a-zA-Z0-9+.-]*://(?:[^\\x40/?#]*\\x40)?(?P<host>\\[[^\\]]*\\]|[^/:?#]+)")["host"]'';
+  # Third parties a call may be named for. Any other host is `external`: a
+  # host outside this list can be a customer's own (a custom MCP server).
+  providers = lib.concatMapStringsSep "|" (lib.replaceStrings [ "." ] [ "\\\\." ]) [
+    "amazonaws.com"
+    "anthropic.com"
+    "apple.com"
+    "cloudflare.com"
+    "github.com"
+    "gmail.com"
+    "google.com"
+    "googleapis.com"
+    "live.com"
+    "microsoft.com"
+    "microsoftonline.com"
+    "office.com"
+    "office365.com"
+    "openai.com"
+    "outlook.com"
+    "posthog.com"
+    "slack.com"
+    "stripe.com"
+    "workers.dev"
+  ];
+  provider = ''(?:^|\\.)(?P<domain>${providers})$'';
+  # Path segments of six characters or more with a digit in them, in a URL
+  # template a sender built by hand.
+  opaque = [
+    ''replace_pattern(${apm "template"}, "[?#].*$", "")''
+    ''replace_pattern(${apm "template"}, "/[^/{}]{5,}[0-9][^/{}]*", "/{id}")''
+    ''replace_pattern(${apm "template"}, "/[^/{}]*[0-9][^/{}]{5,}", "/{id}")''
+  ];
+  methods = "^(GET|HEAD|POST|PUT|DELETE|CONNECT|OPTIONS|TRACE|PATCH)$";
   set =
     target: value: conditions:
     "set(${apm target}, ${value}) where ${lib.concatStringsSep " and " conditions}";
@@ -59,6 +94,18 @@ in
       on
       (unset "method")
     ])
+    (set "method" ''"_OTHER"'' [
+      on
+      "${apm "method"} != nil"
+      ''not IsMatch(${apm "method"}, "${methods}")''
+    ])
+    (set "template" (attr "url.template") [
+      on
+      "kind == SPAN_KIND_CLIENT"
+    ])
+  ]
+  ++ opaque
+  ++ [
     (set "url" "true" [
       on
       "(${has "http.url"} or ${has "url.full"} or ${has "url.path"} or ${has "http.target"})"
@@ -81,11 +128,15 @@ in
       (has "http.route")
       (unset "endpoint")
     ])
-    (set "endpoint" (joined (apm "method") (attr "url.template")) [
+    (set "endpoint" (joined (apm "method") (apm "template")) [
       on
-      "kind == SPAN_KIND_CLIENT"
-      (has "url.template")
+      "${apm "template"} != nil"
       "${apm "method"} != nil"
+    ])
+    (set "endpoint" (apm "template") [
+      on
+      "${apm "template"} != nil"
+      (unset "endpoint")
     ])
     (set "endpoint" (attr "messaging.destination.name") [
       on
@@ -145,24 +196,36 @@ in
       (unset "host")
       (has "http.url")
     ])
+  ]
+  ++ [
+    ''replace_pattern(${apm "host"}, "\\.$", "")''
+    ''set(${apm "host"}, ConvertCase(${apm "host"}, "lower")) where ${apm "host"} != nil''
+  ]
+  ++ [
     (set "peer" ''"{ip}"'' [
       on
       (unset "peer")
-      ''IsMatch(${apm "host"}, "^[0-9.]+$|:")''
+      ''IsMatch(${apm "host"}, "^[0-9.]+$|:|^\\[")''
     ])
     (set "peer" (apm "host") [
       on
       (unset "peer")
-      ''IsMatch(${apm "host"}, "(^|\\.)macro\\.com$|^localhost$")''
+      ''IsMatch(${apm "host"}, "^[a-z][a-z-]*(\\.[a-z][a-z-]*)*\\.macro\\.com$|^localhost$")''
     ])
-    (set "peer" ''ExtractPatterns(${apm "host"}, "(?P<domain>[^.]+\\.[^.]+)$")["domain"]'' [
+    (set "peer" ''"macro.com"'' [
+      on
+      (unset "peer")
+      ''IsMatch(${apm "host"}, "(^|\\.)macro\\.com$")''
+    ])
+    (set "peer" ''ExtractPatterns(${apm "host"}, "${provider}")["domain"]'' [
+      on
+      (unset "peer")
+      ''IsMatch(${apm "host"}, "${provider}")''
+    ])
+    (set "peer" ''"external"'' [
       on
       (unset "peer")
       "${apm "host"} != nil"
-    ])
-    (set "peer" (apm "host") [
-      on
-      (unset "peer")
     ])
     (set "peer" "name" [
       on

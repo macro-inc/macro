@@ -120,6 +120,9 @@ otelcol.processor.filter "versions" {
     span = [
       `resource.attributes["service.version"] == nil`,
       `IsMatch(resource.attributes["deployment.environment"], "^(ci|local)$")`,
+      `IsMatch(attributes["deployment.environment"], "^(ci|local)$")`,
+      // The connector reads a span's own attribute before its resource's.
+      `attributes["service.version"] != nil`,
     ]
   }
   output { traces = [otelcol.connector.spanmetrics.versions.input] }
@@ -130,7 +133,9 @@ otelcol.connector.spanmetrics "versions" {
   exclude_dimensions = ["span.name", "span.kind"]
   dimension { name = "deployment.environment" }
   dimension { name = "service.version" }
-  resource_metrics_key_attributes = ["service.name"]
+  // Each version is counted apart and expires 15 minutes after its last
+  // span, so a service that deploys all day keeps counting new versions.
+  resource_metrics_key_attributes = ["service.name", "service.version", "deployment.environment"]
   aggregation_cardinality_limit = 100
   metrics_flush_interval = "30s"
   metrics_expiration = "15m"
@@ -171,8 +176,9 @@ otelcol.processor.transform "series" {
   metric_statements {
     context = "metric"
     statements = [
-      `set(unit, "") where name == "traces.spanmetrics.duration"`,
+      `set(unit, "") where name == "traces.spanmetrics.duration" or name == "traces.operations.duration"`,
       `set(name, "traces.spanmetrics.latency") where name == "traces.spanmetrics.duration"`,
+      `set(name, "traces.operations.latency") where name == "traces.operations.duration"`,
     ]
   }
   metric_statements {
