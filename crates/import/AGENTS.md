@@ -570,8 +570,8 @@ the `Source link` of its company's entries in that pipeline, matched by its
 path since the host follows the portal's region, read once per company and
 pipeline per write), and only then
 creates. Stage labels are shortened to fit a select option, suffix included,
-and told apart without case. A company a teammate links during the write is
-read again before its contacts and deals are refused. A shutdown leaves the
+and told apart without case. A company or pipeline a teammate links during
+the write is read again before its contacts and deals are refused. A shutdown leaves the
 object it cut short importing for the adopting process, and only a row the
 write marked imported becomes a link target.
 A contact or deal whose company is not imported yet fails and retries;

@@ -473,9 +473,9 @@ where
         Ok(marked.map(|_| id))
     }
 
-    /// The CRM company `key` became. One a teammate's write linked after this
+    /// The CRM record `key` became. One a teammate's write linked after this
     /// write read the ledger is read again, so it is not reported missing.
-    async fn company_target(
+    async fn linked_target(
         &self,
         user: &MacroUserIdStr<'static>,
         key: &str,
@@ -551,7 +551,7 @@ where
                     // The owner left the company out: the contact stays
                     // without one, and the report counts it.
                     Some(key) if left_out.contains(key) => None,
-                    Some(key) => Some(self.company_target(user, key, targets).await?.ok_or(
+                    Some(key) => Some(self.linked_target(user, key, targets).await?.ok_or(
                         ImportError::NotReady(
                             "Its company has not been imported. Plan again to retry this contact.",
                         ),
@@ -565,20 +565,19 @@ where
                 Ok((writer.create_contact(user, &contact).await?, true))
             }
             CrmObject::Deal(deal) => {
-                let pipeline =
-                    targets
-                        .get(deal.pipeline.as_str())
-                        .copied()
-                        .ok_or(ImportError::NotReady(
-                            "Its pipeline has not been imported. Plan again to retry this deal.",
-                        ))?;
+                let pipeline = self
+                    .linked_target(user, &deal.pipeline, targets)
+                    .await?
+                    .ok_or(ImportError::NotReady(
+                        "Its pipeline has not been imported. Plan again to retry this deal.",
+                    ))?;
                 if left_out.contains(deal.company.as_str()) {
                     return Err(ImportError::NotReady(
                         "Its company was left out of the import, and a pipeline entry tracks a company.",
                     ));
                 }
                 let company = self
-                    .company_target(user, &deal.company, targets)
+                    .linked_target(user, &deal.company, targets)
                     .await?
                     .ok_or(ImportError::NotReady(
                         "Its company has not been imported. Plan again to retry this deal.",
