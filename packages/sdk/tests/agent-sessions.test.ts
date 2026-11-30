@@ -196,6 +196,57 @@ describe('AgentSession', () => {
     await expect(request?.json()).resolves.toEqual({ name: 'Fix Flaky Tests' });
   });
 
+  test('reads and replaces the caller notification settings for a session', async () => {
+    const requests: Request[] = [];
+    const otherSession = '0198a4cc-e138-7670-a308-a6b766602799';
+    globalThis.fetch = (async (input) => {
+      const request = input instanceof Request ? input : new Request(input);
+      requests.push(request);
+      if (request.method === 'PUT') {
+        const body = (await request.clone().json()) as { enabled: string[] };
+        return Response.json({ sessionId, enabled: body.enabled });
+      }
+      return Response.json({
+        sessions: [{ sessionId: otherSession, enabled: [] }],
+      });
+    }) as typeof fetch;
+    const macro = new Macro({
+      token: 'user-token',
+      hosts: { notification: 'https://notification.example.test' },
+    });
+    const agent = macro.agentSessions.byId(sessionId);
+
+    // A session without settings notifies for every kind.
+    await expect(agent.notificationSettings()).resolves.toEqual({
+      enabled: [
+        'agent_session_settled',
+        'agent_session_waiting_for_input',
+        'ping',
+      ],
+    });
+    await expect(
+      agent.setNotificationSettings({
+        enabled: ['agent_session_waiting_for_input', 'ping'],
+      }),
+    ).resolves.toEqual({
+      enabled: ['agent_session_waiting_for_input', 'ping'],
+    });
+
+    expect(requests.map((request) => [request.method, request.url])).toEqual([
+      [
+        'GET',
+        'https://notification.example.test/notification_settings/agent_sessions',
+      ],
+      [
+        'PUT',
+        `https://notification.example.test/notification_settings/agent_sessions/${sessionId}`,
+      ],
+    ]);
+    await expect(requests[1]?.json()).resolves.toEqual({
+      enabled: ['agent_session_waiting_for_input', 'ping'],
+    });
+  });
+
   test('archives and unarchives a session through the agent-harness service', async () => {
     const requests: Request[] = [];
     globalThis.fetch = (async (input) => {

@@ -70,9 +70,10 @@ export class AgentSessionNamespace {
   }
 
   /**
-   * The sessions the caller registered as its work with
-   * {@link AgentSession.registerAsWork} and can still view, newest first.
-   * Ended registrations and archived sessions are left out.
+   * The sessions the caller registered as its work and can still view,
+   * newest first. Each was registered with
+   * {@link AgentSession.registerAsWork}; ended registrations and archived
+   * sessions are left out.
    *
    * @readonly
    */
@@ -82,7 +83,8 @@ export class AgentSessionNamespace {
 
   /**
    * Whether `prompt` needs a chat agent (`'chat'`) or a coding agent
-   * (`'code'`), as the app's Auto mode decides before starting a session.
+   * (`'code'`). The app's Auto mode decides the same way before starting a
+   * session.
    *
    * @write
    */
@@ -91,8 +93,8 @@ export class AgentSessionNamespace {
   }
 
   /**
-   * The GitHub repositories the caller can hand a managed session, with the
-   * branch each one's sessions start on by default.
+   * The GitHub repositories the caller can hand a managed session. Each
+   * comes with the branch its sessions start on by default.
    *
    * @readonly
    * @openworld
@@ -165,7 +167,8 @@ export class AgentSessionNamespace {
   }
 
   /**
-   * Which triggers archive the caller's sessions by default; each is off unless chosen.
+   * Which triggers archive the caller's sessions by default. Each is off
+   * unless chosen.
    *
    * @readonly
    */

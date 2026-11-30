@@ -196,6 +196,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
   notification: {
     removed: 'removeUnsubscribeItem resetChannelNotificationSettings',
     listed: `
+      listAgentSessionNotificationSettings
       listChannelNotificationSettings
       listTypedNotifications
       getNotificationTypePreferences
@@ -209,7 +210,10 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       unsubscribeItem
     `,
     enabled: 'enableNotificationType',
-    edited: 'updateChannelNotificationSettings',
+    edited: `
+      updateAgentSessionNotificationSettings
+      updateChannelNotificationSettings
+    `,
     sent: 'sendPing',
   },
   properties: {
