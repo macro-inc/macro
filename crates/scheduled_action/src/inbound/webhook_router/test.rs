@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use axum::body::Body;
 use axum::http::Request;
-use axum::http::header::CONTENT_TYPE;
+use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};
 use entity_access::domain::models::EntityAccessReceipt;
 use macro_uuid::generate_uuid_v7;
 use serde_json::{Value, json};

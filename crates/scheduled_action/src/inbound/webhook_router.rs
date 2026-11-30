@@ -10,11 +10,13 @@ use std::sync::Arc;
 
 use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, FromRef, Path, State};
-use axum::http::header::{AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, RETRY_AFTER};
+use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, RETRY_AFTER};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use axum_extra::headers::authorization::Bearer;
+use axum_extra::headers::{Authorization, HeaderMapExt};
 use chrono::{DateTime, Utc};
 use entity_access::domain::models::EditAccessLevel;
 use entity_access::domain::ports::EntityAccessService;
@@ -337,22 +339,14 @@ pub async fn deliver_routine_webhook<W: RoutineWebhookService>(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    let secret = headers
-        .get(AUTHORIZATION)
-        .and_then(|value| value.to_str().ok())
-        .and_then(bearer_token)
-        .unwrap_or_default()
-        .to_owned();
-    deliver(&*service, &hook_id, &secret, address, &headers, &body).await
-}
-
-/// The token of an `Authorization: Bearer` value. HTTP authentication
-/// schemes are case-insensitive (RFC 9110, section 11.1), so `bearer` is too.
-fn bearer_token(value: &str) -> Option<&str> {
-    let (scheme, token) = value.split_once(' ')?;
-    scheme
-        .eq_ignore_ascii_case("bearer")
-        .then_some(token.trim())
+    // `headers` reads the scheme in any case (RFC 9110, section 11.1).
+    // Anything but a bearer token is checked as an empty secret, so it gets
+    // the same answer as a wrong one.
+    let bearer = headers.typed_get::<Authorization<Bearer>>();
+    let secret = bearer
+        .as_ref()
+        .map_or("", |Authorization(bearer)| bearer.token());
+    deliver(&*service, &hook_id, secret, address, &headers, &body).await
 }
 
 async fn not_found() -> Response {

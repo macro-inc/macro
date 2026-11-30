@@ -75,6 +75,7 @@ tracing = { workspace = true }
 opentelemetry = { workspace = true, features = ["trace"] }
 tracing-opentelemetry = { workspace = true }
 axum = { workspace = true }
+axum-extra = { workspace = true, features = ["typed-header"] }
 connection_gateway_client = { path = "../connection_gateway_client" }
 model = { path = "../model" }
 model-entity = { path = "../model-entity" }
