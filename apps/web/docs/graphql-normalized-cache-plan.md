@@ -301,7 +301,7 @@ joins again on `resume`, telling its page the queue may have been reset: a
 property save pending on that page then fails as interrupted, though the kept
 queue may still commit it. A page frozen while its host retires gracefully
 leaves at once, as on `pagehide`: a write that retirement was waiting on fails
-as of unknown outcome on that page, and stays in the kept queue. WebKit can suspend a hidden page without a word, and a
+as of unknown outcome on that page, and may still be in the kept queue. WebKit can suspend a hidden page without a word, and a
 suspended owner keeps the database from every tab, so there, and in Gecko on
 Android, a hidden owner still drains after a second. The drain records `hidden-drain-for-visible-tab`
 or `hidden-drain-idle-limit` with how long the owner was hidden. An engine

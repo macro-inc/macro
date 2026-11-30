@@ -2978,7 +2978,7 @@ describe('createWorkerCacheHost', () => {
       graceful: false,
       preserveDatabase: true,
     });
-    // Its outcome is unknown to this page; the kept queue still holds it.
+    // Its outcome is unknown to this page: its entry may have been stored.
     expect(await settled).toBe('rejected');
   });
 
