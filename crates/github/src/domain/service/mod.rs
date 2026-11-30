@@ -5,6 +5,8 @@ mod installation_tokens;
 #[cfg(feature = "sync")]
 mod pull_request_index;
 #[cfg(feature = "sync")]
+mod pull_request_records;
+#[cfg(feature = "sync")]
 mod pull_request_tasks;
 #[cfg(feature = "sync")]
 mod reachable_repositories;

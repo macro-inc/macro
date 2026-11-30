@@ -66,6 +66,8 @@ export default {
   sortName: 'Name',
   sortAToZ: 'A to Z',
   sortZToA: 'Z to A',
+  sortLastInteraction: 'Last interaction',
+  sortLastContacted: 'Last contacted',
 
   // Group options
   groupNone: 'None',

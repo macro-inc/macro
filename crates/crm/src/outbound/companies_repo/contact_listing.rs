@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use super::CompaniesRepositoryImpl;
 use crate::domain::{
-    companies_repo::CrmCompanyListSort,
+    companies_repo::{CrmCompanyListSort, CrmCompanySoupCursor},
     contact_listing::{
         CrmContactForSoup, CrmContactListQuery, CrmContactListScope, contact_hidden_requested,
         contact_ids_only,
@@ -91,8 +91,12 @@ impl CompaniesRepositoryImpl {
             CrmCompanyListSort::UpdatedAt => "last_interaction",
             CrmCompanyListSort::ViewedAt => "COALESCE(viewed_at, '1970-01-01'::timestamptz)",
             CrmCompanyListSort::ViewedUpdated => "COALESCE(viewed_at, last_interaction)",
+            CrmCompanyListSort::Name { ascending } => {
+                push_name_page(&mut sql, ascending, query.cursor.as_ref(), query.limit);
+                return self.fetch_contacts(sql).await;
+            }
         };
-        if let Some(cursor) = query.cursor {
+        if let Some(cursor) = &query.cursor {
             sql.push(" AND (")
                 .push(sort)
                 .push(", id) ")
@@ -111,9 +115,30 @@ impl CompaniesRepositoryImpl {
             .push(direction)
             .push(" LIMIT ")
             .push_bind(i64::from(query.limit));
+        self.fetch_contacts(sql).await
+    }
+
+    async fn fetch_contacts(
+        &self,
+        mut sql: QueryBuilder<'_, Postgres>,
+    ) -> Result<Vec<CrmContactForSoup>, CrmError> {
+        // Every sort reads the viewer's teams' whole contact set before the
+        // page is cut, so the read grows with the teams.
+        let mut tx = self
+            .pool
+            .begin()
+            .await
+            .map_err(|error| CrmError::StorageLayerError(error.into()))?;
+        sqlx::query!("SET LOCAL statement_timeout = '15s'")
+            .execute(&mut *tx)
+            .await
+            .map_err(|error| CrmError::StorageLayerError(error.into()))?;
         let rows = sql
             .build_query_as::<ContactRow>()
-            .fetch_all(&self.pool)
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(|error| CrmError::StorageLayerError(error.into()))?;
+        tx.commit()
             .await
             .map_err(|error| CrmError::StorageLayerError(error.into()))?;
         Ok(rows
@@ -138,6 +163,66 @@ impl CompaniesRepositoryImpl {
             })
             .collect())
     }
+}
+
+/// The name the People list shows (the contact's name, else its primary
+/// address), lower-cased in ICU's root collation like Soup's name sort.
+const CONTACT_NAME_KEY: &str =
+    r#"lower(COALESCE(NULLIF(BTRIM(name), ''), email)) COLLATE "und-x-icu""#;
+
+/// Seek and order a page by [`CONTACT_NAME_KEY`]: contacts with neither name
+/// nor address last in both directions, equal names newest interaction
+/// first, then highest id. A cursor without a name sits among the unnamed
+/// contacts; a named cursor admits the unnamed ones that follow it.
+fn push_name_page(
+    sql: &mut QueryBuilder<'_, Postgres>,
+    ascending: bool,
+    cursor: Option<&CrmCompanySoupCursor>,
+    limit: u16,
+) {
+    if let Some(cursor) = cursor {
+        let tie_break = |sql: &mut QueryBuilder<'_, Postgres>| {
+            sql.push("(last_interaction, id) < (")
+                .push_bind(cursor.last_sort_ts)
+                .push(", ")
+                .push_bind(cursor.last_id)
+                .push(")");
+        };
+        sql.push(" AND (");
+        match &cursor.last_name {
+            None => {
+                sql.push(CONTACT_NAME_KEY).push(" IS NULL AND ");
+                tie_break(sql);
+            }
+            Some(name) => {
+                let cursor_key = |sql: &mut QueryBuilder<'_, Postgres>| {
+                    sql.push("lower(")
+                        .push_bind(name.clone())
+                        .push(r#"::text) COLLATE "und-x-icu""#);
+                };
+                sql.push(CONTACT_NAME_KEY)
+                    .push(" IS NULL OR ")
+                    .push(CONTACT_NAME_KEY)
+                    .push(if ascending { " > " } else { " < " });
+                cursor_key(sql);
+                sql.push(" OR (").push(CONTACT_NAME_KEY).push(" = ");
+                cursor_key(sql);
+                sql.push(" AND ");
+                tie_break(sql);
+                sql.push(")");
+            }
+        }
+        sql.push(")");
+    }
+    sql.push(" ORDER BY ")
+        .push(CONTACT_NAME_KEY)
+        .push(if ascending {
+            " ASC NULLS LAST"
+        } else {
+            " DESC NULLS LAST"
+        })
+        .push(", last_interaction DESC, id DESC LIMIT ")
+        .push_bind(i64::from(limit));
 }
 
 fn push_filter(sql: &mut QueryBuilder<'_, Postgres>, filter: &Expr<CrmContactLiteral>) {

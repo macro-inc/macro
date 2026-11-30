@@ -444,11 +444,7 @@ export function CrmWorkspaceView(props: {
           }}
           leading={<ViewSidebar.Toggle action="expand" presentation="pill" />}
         />
-        <Show
-          when={
-            canAccess() && !peopleActive() && !pipelineId() && !activityTab()
-          }
-        >
+        <Show when={canAccess() && !pipelineId() && !activityTab()}>
           <Suspense>
             <MobileFilterDrawer />
           </Suspense>

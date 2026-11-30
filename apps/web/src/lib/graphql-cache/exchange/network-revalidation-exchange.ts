@@ -51,6 +51,9 @@ export type NetworkRevalidation = {
 const CLIENT_OWNERS = new WeakMap<Client, Set<NetworkRevalidation>>();
 // Each committed result the exchange read again for: whether every read succeeded.
 const REVALIDATED = new WeakMap<OperationResult, boolean>();
+// Committed results answered before the exchange read the queries again:
+// whether every read behind the answer succeeded.
+const READ_AFTER_ANSWER = new WeakMap<OperationResult, Promise<boolean>>();
 
 /**
  * Whether the exchange read the mounted queries again before this mutation
@@ -70,6 +73,17 @@ export function networkRevalidationIncomplete(
   result: OperationResult
 ): boolean {
   return REVALIDATED.get(result) === false;
+}
+
+/**
+ * The exchange's read of the mounted queries behind this committed result,
+ * when it answered first: true once every read succeeded. A caller that would
+ * read them itself waits for it and reads only when it is false.
+ */
+export function networkRevalidationAfterAnswer(
+  result: OperationResult
+): Promise<boolean> | undefined {
+  return READ_AFTER_ANSWER.get(result);
 }
 
 /**
@@ -105,6 +119,9 @@ declare module '@urql/core' {
      * would otherwise send again and wait for.
      */
     skipNetworkRevalidation?: boolean;
+    /** The write answers before the mounted queries read again; the exchange
+     * reads them behind the answer instead of holding it. */
+    networkRevalidationAfterAnswer?: boolean;
   }
 }
 
@@ -373,6 +390,13 @@ export function networkRevalidationExchange(
           }
           if (disposition && disposition.kind !== 'committed')
             return fromValue(result);
+          if (operation.context.networkRevalidationAfterAnswer) {
+            READ_AFTER_ANSWER.set(
+              result,
+              revalidate().catch(() => false)
+            );
+            return fromValue(result);
+          }
           async function refreshBeforeSettling() {
             // A caller may skip its own read only if every one succeeded.
             REVALIDATED.set(result, await revalidate());
