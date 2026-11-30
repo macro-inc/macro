@@ -79,3 +79,5 @@ viewer pattern), which apply to every type defined here.
   per-item data in one batch per loader (`SoupEntityEdges::prefetch_page`;
   `complete_graph` reads the selection and picks the loaders). Insert it only
   when the request's loaders cache (stream pages), or the entities load twice.
+- On `soupUpdates`, a successful primary lookup with no visible call produces
+  a tombstone. A share edit can reach an old viewer whose access just ended.
