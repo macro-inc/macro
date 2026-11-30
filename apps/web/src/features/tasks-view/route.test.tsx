@@ -25,6 +25,7 @@ import { PROPERTY_OPTION_IDS } from '@property/constants';
 import { render } from '@solidjs/testing-library';
 import { createEffect, createRoot } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
+import { projectClaim } from '../projects/open-project';
 import type { SavedView } from '../saved-views/core/saved-view';
 import { projectDetailSearch } from './project-detail-search';
 import { tasksTabSearchCodec } from './tasks-tab-search';
@@ -107,7 +108,7 @@ describe('project routes in Tasks', () => {
       ]);
       expect(routeParams(route)).toEqual({ projectId, section });
       // The same claim as the initiative block, so either view is reused.
-      expect(claimOf(manifest, route)).toBe(`block:initiative:${projectId}`);
+      expect(claimOf(manifest, route)).toBe(projectClaim(projectId));
       const leaf = route.matches.at(-1)!;
       expect(
         manifest.byId

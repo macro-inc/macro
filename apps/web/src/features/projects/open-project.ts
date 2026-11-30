@@ -31,6 +31,14 @@ export function projectHostedContent(
   };
 }
 
+/**
+ * The claim a project's Tasks route holds. A view that shows a project inline
+ * holds it too, so opening the project elsewhere finds that view.
+ */
+export function projectClaim(id: string): string {
+  return `block:initiative:${id}`;
+}
+
 /** A host action, deliberately outside the reusable feature layers. */
 export function openProject(
   layout: ReturnType<typeof useSplitLayout>,

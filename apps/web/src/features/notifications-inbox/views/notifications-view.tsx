@@ -10,8 +10,9 @@ import {
 } from '@app/components/view-shell';
 import { HomeDateGroupHeader } from '@app/features/home/components/HomeDateGroupHeader';
 import type { CalendarPreviewSelection } from '@app/features/next-soup/utils';
+import { projectClaim } from '@app/features/projects/open-project';
 import { t } from '@app/lib/i18n';
-import { SplitRouter } from '@app/lib/split-router';
+import { SplitRouter, useClaim } from '@app/lib/split-router';
 import { markEmailReadOnOpen } from '@app/preferences/email-read-on-open';
 import { createPreviewSelectionGuard } from '@components/app/createPreviewSelectionGuard';
 import { useGlobalBlockOrchestrator } from '@components/app/GlobalAppState';
@@ -22,6 +23,7 @@ import {
   SwipableRowProvider,
 } from '@components/app/mobile/SwipableRow';
 import { PreviewPanel } from '@components/app/PreviewPanel';
+import type { PreviewBlockTarget } from '@components/app/previewTarget';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { SplitPanel } from '@components/app/split-panel';
 import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
@@ -267,6 +269,19 @@ export function NotificationsView(props: NotificationsViewProps) {
     fireAndForget(feed.markSeen([row], { showSeen }), 'notifications-inbox');
   };
 
+  // A project shows in Tasks under its own route, which the preview guard
+  // can't see. The preview holds that route's claim, and yields to another
+  // pane holding it as the guard yields to any other open view.
+  const projectClaimOf = (target: PreviewBlockTarget | undefined) =>
+    target?.blockType === 'initiative'
+      ? projectClaim(target.blockId)
+      : undefined;
+  const claims = useClaim(() => projectClaimOf(previewTarget()));
+  const projectHeldElsewhere = (target: PreviewBlockTarget | undefined) => {
+    const claim = projectClaimOf(target);
+    return claim ? claims.heldElsewhere(claim) : undefined;
+  };
+
   /**
    * Show a row in the preview, at one of its notifications when one is named:
    * a calendar event in the Calendar, anything else in its block. A row with
@@ -295,6 +310,12 @@ export function NotificationsView(props: NotificationsViewProps) {
       props.onOpen(row, { newSplit: false, notification });
       return;
     }
+    const holder = projectHeldElsewhere(target);
+    if (holder) {
+      holder.activate();
+      toast.alert(t('nav.contentAlreadyOpen'));
+      return;
+    }
     if (!guard.canSelect(target)) return;
     selection.select(row, notification?.id, history);
     guard(target);
@@ -315,7 +336,9 @@ export function NotificationsView(props: NotificationsViewProps) {
         ) {
           return;
         }
-        if (!guard(target)) selection.clear({ replace: true });
+        if (projectHeldElsewhere(target) || !guard(target)) {
+          selection.clear({ replace: true });
+        }
       },
       { defer: true }
     )
