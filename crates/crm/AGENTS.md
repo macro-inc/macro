@@ -393,6 +393,18 @@ tools/HTTP/GraphQL surfaces over them.
 - Keep team/visibility filters outside the per-history-ID `LIMIT` in
   `list_companies_for_soup.sql`, so stale team estimates cannot replace the
   `crm_companies_id_text_idx` lookup with a team scan for every viewed record.
+- `CrmCompanyListSort::Name` orders by the name a list shows, lower-cased in
+  ICU's root collation, unnamed last both ways, ties newest interaction then
+  id: a company's custom or directory name, else its primary domain
+  (`list_companies_by_name.sql`); a contact's name, else its primary address
+  (`contact_listing.rs`). Keep both keys identical to `SoupItem::name`, which
+  the next page's cursor carries. Most company names come from the primary
+  domain's directory entry, which no index orders, so a name page reads every
+  candidate's key under a 15-second timeout: about 25 ms for 4k companies and
+  110 ms for 20k on Postgres 14. Keep the directory probe a `LATERAL ... LIMIT
+  1` (joined plainly, a later page hash-joined a scan of the whole directory)
+  and the page's view times one `MATERIALIZED` read (a per-company seek sorted
+  the viewer's whole history for every company under a custom plan).
 
 - Company names/logos live in the global `crm_domain_directory`. Only the
   email pubsub workers carry a real `CompanyMetadataResolver`, using public
