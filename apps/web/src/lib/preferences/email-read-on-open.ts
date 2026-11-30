@@ -8,6 +8,7 @@ import { usePreference } from './use-preference';
 const [storedMarkEmailReadOnOpen, setStoredMarkEmailReadOnOpen] =
   usePreference<boolean>('macro:pref:email:mark-read-on-open', {
     default: true,
+    syncTabs: true,
   });
 
 export const markEmailReadOnOpen = (): boolean =>

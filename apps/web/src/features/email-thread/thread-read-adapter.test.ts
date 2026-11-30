@@ -4,12 +4,14 @@ import type { EmailThread } from './core/email-thread';
 import { createThreadReadAdapter } from './thread-read-adapter';
 
 const mocks = vi.hoisted(() => ({
-  markReadOnOpen: true,
   markSeen: vi.fn(),
 }));
+const [markReadOnOpen, setMarkReadOnOpen] = createRoot(() =>
+  createSignal(true)
+);
 
 vi.mock('@app/preferences/email-read-on-open', () => ({
-  markEmailReadOnOpen: () => mocks.markReadOnOpen,
+  markEmailReadOnOpen: () => markReadOnOpen(),
 }));
 vi.mock('@core/component/Toast/Toast', () => ({
   toast: { success: vi.fn(), failure: vi.fn() },
@@ -46,13 +48,13 @@ function createAdapter() {
 }
 
 afterEach(() => {
-  mocks.markReadOnOpen = true;
+  setMarkReadOnOpen(true);
   mocks.markSeen.mockReset();
 });
 
 describe('createThreadReadAdapter', () => {
   it('keeps an unread thread unread until it is marked read by hand', () => {
-    mocks.markReadOnOpen = false;
+    setMarkReadOnOpen(false);
     const { adapter, open, dispose } = createAdapter();
     try {
       expect(adapter.isThreadMarkedUnread()).toBe(true);
@@ -71,7 +73,7 @@ describe('createThreadReadAdapter', () => {
   });
 
   it('offers Mark as read again when the thread turns unread after a read', () => {
-    mocks.markReadOnOpen = false;
+    setMarkReadOnOpen(false);
     const { adapter, setRead, dispose } = createAdapter();
     try {
       expect(adapter.markThreadRead()).toBe(true);
@@ -83,6 +85,36 @@ describe('createThreadReadAdapter', () => {
       expect(adapter.isThreadMarkedUnread()).toBe(true);
       expect(adapter.markThreadRead()).toBe(true);
       expect(mocks.markSeen).toHaveBeenCalledTimes(2);
+    } finally {
+      dispose();
+    }
+  });
+
+  it('leaves the next thread alone when a read fails after leaving', () => {
+    setMarkReadOnOpen(false);
+    const { adapter, open, setRead, dispose } = createAdapter();
+    try {
+      expect(adapter.markThreadRead()).toBe(true);
+      open('thread-2');
+      setRead(true);
+
+      const [, callbacks] = mocks.markSeen.mock.calls[0];
+      callbacks.onError();
+      expect(adapter.isThreadMarkedUnread()).toBe(false);
+    } finally {
+      dispose();
+    }
+  });
+
+  it('keeps the setting a thread opened with until the next thread opens', () => {
+    setMarkReadOnOpen(false);
+    const { adapter, open, dispose } = createAdapter();
+    try {
+      setMarkReadOnOpen(true);
+      expect(adapter.isThreadMarkedUnread()).toBe(true);
+
+      open('thread-2');
+      expect(adapter.isThreadMarkedUnread()).toBe(false);
     } finally {
       dispose();
     }

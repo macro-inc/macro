@@ -23,6 +23,12 @@ export function createThreadReadAdapter(
 > {
   const markSeenMutation = useMarkThreadAsSeenMutation();
 
+  // The source also updates when the current thread's own write changes it.
+  const currentThreadId = createMemo(threadId);
+  // EmailReadMarker reads "Mark as read when opened" once, as the thread
+  // opens, so a change while it is open applies from the next thread.
+  const readOnOpen = createMemo(on(currentThreadId, markEmailReadOnOpen));
+
   // Viewing a thread marks it read (EmailReadMarker), so each thread starts
   // with the toggle offering Mark Unread. With "Mark as read when opened" off,
   // the thread's own read state decides: a toggle shows at once and gives way
@@ -31,13 +37,13 @@ export function createThreadReadAdapter(
   const [unreadToggle, setUnreadToggle] = createSignal<boolean>();
   const sourceUnread = createMemo(() => threadSource()?.is_read === false);
   const threadMarkedUnread = () =>
-    unreadToggle() ?? (!markEmailReadOnOpen() && sourceUnread());
+    unreadToggle() ?? (!readOnOpen() && sourceUnread());
   const [threadMarkedRead, setThreadMarkedRead] = createSignal(false);
   createEffect(
     on(
       sourceUnread,
       () => {
-        if (!markEmailReadOnOpen()) setUnreadToggle(undefined);
+        if (!readOnOpen()) setUnreadToggle(undefined);
       },
       { defer: true }
     )
@@ -46,8 +52,6 @@ export function createThreadReadAdapter(
   // A queued refusal can arrive after a later toggle.
   let readToggleVersion = 0;
   let unreadWriteVersion = 0;
-  // The source also updates when the current thread's own write changes it.
-  const currentThreadId = createMemo(threadId);
   createEffect(
     on(currentThreadId, () => {
       readToggleVersion += 1;

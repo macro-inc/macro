@@ -1,9 +1,11 @@
-import { makePersisted } from '@solid-primitives/storage';
+import { makePersisted, storageSync } from '@solid-primitives/storage';
 import { type Accessor, createSignal, type Setter } from 'solid-js';
 
 export type UsePreferenceOptions<T> = {
   /** Value used when no saved preference exists yet. */
   default: T;
+  /** Follow changes made in other tabs and windows of this browser. */
+  syncTabs?: boolean;
 };
 
 /**
@@ -20,6 +22,7 @@ export function usePreference<T>(
 ): [Accessor<T>, Setter<T>] {
   const [signal, setSignal] = makePersisted(createSignal<T>(options.default), {
     name: key,
+    sync: options.syncTabs ? storageSync : undefined,
   });
   return [signal, setSignal];
 }

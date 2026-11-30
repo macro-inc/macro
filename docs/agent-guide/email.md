@@ -999,12 +999,14 @@ the unread write reaches the mailbox. Mark as not done and Mark as read stay
 on the current thread.
 
 Opening a thread marks it read unless **Settings → Email → Behavior → Mark
-as read when opened** is off (a per-device preference). With it off, neither
-the list row nor the opened thread marks it read, and an unread thread's
-envelope offers **Mark as read** from the start. The envelope then follows the
-thread's read state, so a new message, or a read the mailbox refuses, offers
-**Mark as read** again. Opening still clears the thread's notifications, so
-the Mail badge drops while the thread stays unread.
+as read when opened** is off (a per-device preference that open tabs follow
+at once; a thread already open keeps the choice it opened with). With it off,
+neither the list row, the Notifications row nor the opened thread marks it
+read, and an unread thread's envelope offers **Mark as read** from the start.
+The envelope then follows the thread's read state, so a new message, or a
+read the mailbox refuses, offers **Mark as read** again. Opening still clears
+the thread's notifications, but the thread keeps its unread dot, the Mail
+badge and its Notifications row unread until it is marked read.
 
 On desktop, Mail returns to the list immediately and shows the unread
 write's success or failure once the mailbox answers. An unread write
