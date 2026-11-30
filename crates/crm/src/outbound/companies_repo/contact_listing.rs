@@ -110,9 +110,23 @@ impl CompaniesRepositoryImpl {
         &self,
         mut sql: QueryBuilder<'_, Postgres>,
     ) -> Result<Vec<CrmContactForSoup>, CrmError> {
+        // Every sort reads the viewer's teams' whole contact set before the
+        // page is cut, so the read grows with the teams.
+        let mut tx = self
+            .pool
+            .begin()
+            .await
+            .map_err(|error| CrmError::StorageLayerError(error.into()))?;
+        sqlx::query!("SET LOCAL statement_timeout = '15s'")
+            .execute(&mut *tx)
+            .await
+            .map_err(|error| CrmError::StorageLayerError(error.into()))?;
         let rows = sql
             .build_query_as::<ContactRow>()
-            .fetch_all(&self.pool)
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(|error| CrmError::StorageLayerError(error.into()))?;
+        tx.commit()
             .await
             .map_err(|error| CrmError::StorageLayerError(error.into()))?;
         Ok(rows
