@@ -82,6 +82,7 @@ struct SyncRow {
     detached_columns: serde_json::Value,
     last_synced_at: Option<DateTime<Utc>>,
     last_failure: Option<String>,
+    last_skipped_rows: i32,
     created_at: DateTime<Utc>,
 }
 
@@ -94,10 +95,13 @@ impl TryFrom<SyncRow> for DatabaseSync {
             .as_deref()
             .map(SyncFailure::from_str)
             .transpose()?;
-        let status = match (failure, row.last_synced_at) {
-            (Some(failure), _) => SyncStatus::Failed { failure },
-            (None, Some(_)) => SyncStatus::Synced,
-            (None, None) => SyncStatus::Pending,
+        let skipped_rows = u32::try_from(row.last_skipped_rows)
+            .map_err(|_| rootcause::report!("stored skipped rows are negative"))?;
+        let status = match (failure, row.last_synced_at, skipped_rows) {
+            (Some(failure), _, _) => SyncStatus::Failed { failure },
+            (None, Some(_), 0) => SyncStatus::Synced,
+            (None, Some(_), skipped_rows) => SyncStatus::Partial { skipped_rows },
+            (None, None, _) => SyncStatus::Pending,
         };
         Ok(Self {
             id: row.id,
@@ -145,7 +149,7 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
             SyncRow,
             r#"
             SELECT id, database_id, table_id, created_by, source, source_config, columns,
-                detached_columns, last_synced_at, last_failure, created_at
+                detached_columns, last_synced_at, last_failure, last_skipped_rows, created_at
             FROM database_syncs
             WHERE id = $1
             "#,
@@ -166,7 +170,7 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
             SyncRow,
             r#"
             SELECT id, database_id, table_id, created_by, source, source_config, columns,
-                detached_columns, last_synced_at, last_failure, created_at
+                detached_columns, last_synced_at, last_failure, last_skipped_rows, created_at
             FROM database_syncs
             WHERE database_id = $1
             ORDER BY created_at, id
@@ -250,7 +254,7 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
                 FOR UPDATE SKIP LOCKED
             )
             RETURNING id, database_id, table_id, created_by, source, source_config, columns,
-                detached_columns, last_synced_at, last_failure, created_at
+                detached_columns, last_synced_at, last_failure, last_skipped_rows, created_at
             "#,
             lease,
             lease_for.as_secs_f64(),
@@ -270,7 +274,7 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
     async fn row_mappings(&self, sync_id: SyncId) -> Result<Vec<RowMapping>, rootcause::Report> {
         let rows = sqlx::query!(
             r#"
-            SELECT external_id, row_id, fingerprint
+            SELECT external_id, row_id, fingerprint, refused
             FROM database_sync_rows
             WHERE sync_id = $1
             "#,
@@ -293,6 +297,7 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
                     external_id: row.external_id,
                     row_id: RowId::from_uuid(row.row_id),
                     fingerprint,
+                    refused: row.refused,
                 })
             })
             .collect()
@@ -342,12 +347,33 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
             FROM UNNEST($2::text[], $3::uuid[], $4::bytea[])
                 AS written(external_id, row_id, fingerprint)
             ON CONFLICT (sync_id, external_id)
-                DO UPDATE SET row_id = EXCLUDED.row_id, fingerprint = EXCLUDED.fingerprint
+                DO UPDATE SET row_id = EXCLUDED.row_id,
+                    fingerprint = EXCLUDED.fingerprint,
+                    refused = false
             "#,
             sync_id,
             &external_ids,
             &row_ids,
             &fingerprints,
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    #[tracing::instrument(skip(self, external_ids), fields(rows = external_ids.len()), err)]
+    async fn park_rows(
+        &self,
+        sync_id: SyncId,
+        external_ids: &[String],
+    ) -> Result<(), rootcause::Report> {
+        sqlx::query!(
+            r#"
+            UPDATE database_sync_rows SET refused = true
+            WHERE sync_id = $1 AND external_id = ANY($2)
+            "#,
+            sync_id,
+            external_ids,
         )
         .execute(&self.pool)
         .await?;
@@ -384,6 +410,7 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
                 detached_columns = $4,
                 last_failure = $5,
                 last_synced_at = CASE WHEN $5::text IS NULL THEN now() ELSE last_synced_at END,
+                last_skipped_rows = CASE WHEN $5::text IS NULL THEN $7 ELSE last_skipped_rows END,
                 due_at = LEAST(due_at, now() + make_interval(secs => $6)),
                 lease_id = NULL,
                 lease_expires_at = NULL
@@ -395,6 +422,7 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
             serde_json::to_value(&run.detached_columns)?,
             run.failure.map(|failure| failure.as_ref().to_string()),
             run.next_run_in.as_secs_f64(),
+            i32::try_from(run.skipped_rows).unwrap_or(i32::MAX),
         )
         .execute(&self.pool)
         .await?;

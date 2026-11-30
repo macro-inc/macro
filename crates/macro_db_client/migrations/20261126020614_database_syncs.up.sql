@@ -24,6 +24,9 @@ CREATE TABLE database_syncs (
         'database_unavailable',
         'internal'
     )),
+    -- Source rows the last successful run left unwritten because the table
+    -- refused them.
+    last_skipped_rows INTEGER NOT NULL DEFAULT 0 CHECK (last_skipped_rows >= 0),
     -- When the next run is due; 'infinity' while a run holds the lease, so
     -- marking it due meanwhile makes it run again once that run finishes.
     due_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -46,5 +49,8 @@ CREATE TABLE database_sync_rows (
     -- SHA-256 of the row's cells as last written; NULL while its insert is
     -- in flight.
     fingerprint BYTEA,
+    -- The table refused the row's last write; later runs write it after
+    -- the other rows, so it never holds them back.
+    refused BOOLEAN NOT NULL DEFAULT false,
     PRIMARY KEY (sync_id, external_id)
 );

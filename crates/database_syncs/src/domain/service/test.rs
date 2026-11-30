@@ -406,6 +406,7 @@ async fn an_unfinished_insert_is_resumed_under_its_reserved_ids_without_duplicat
                 external_id: "note_kickoff".to_string(),
                 row_id: kickoff_row,
                 fingerprint: None,
+                refused: false,
             },
         ),
         (
@@ -414,6 +415,7 @@ async fn an_unfinished_insert_is_resumed_under_its_reserved_ids_without_duplicat
                 external_id: "note_review".to_string(),
                 row_id: review_row,
                 fingerprint: None,
+                refused: false,
             },
         ),
     ]);
@@ -467,19 +469,71 @@ async fn a_refused_row_is_left_for_the_next_run_and_the_rest_are_written() {
     assert!(service.run_due().await.unwrap());
 
     assert_eq!(tables.table_rows(sync.table_id).len(), 1);
+    let mut recorded: Vec<(String, bool)> = repository
+        .rows
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(_, mapping)| (mapping.external_id.clone(), mapping.refused))
+        .collect();
+    recorded.sort();
     assert_eq!(
-        repository
-            .rows
-            .lock()
-            .unwrap()
-            .iter()
-            .map(|(_, mapping)| mapping.external_id.as_str())
-            .collect::<Vec<_>>(),
-        vec!["note_kickoff"]
+        recorded,
+        vec![
+            ("note_kickoff".to_string(), false),
+            ("note_review".to_string(), true),
+        ]
     );
     assert_eq!(
         repository.syncs.lock().unwrap()[0].status,
-        SyncStatus::Synced
+        SyncStatus::Partial { skipped_rows: 1 }
+    );
+}
+
+#[tokio::test]
+async fn rows_the_table_keeps_refusing_never_hold_back_new_rows() {
+    let (service, repository, tables, _, granola, _) = service();
+    granola
+        .meetings
+        .lock()
+        .unwrap()
+        .extend((0..40u128).map(|n| ImportedCallRecord {
+            id: Uuid::from_u128(1_000 + n),
+            title: Some(REFUSED.to_string()),
+            external_id: ExternalCallId(format!("note_refused_{n}")),
+            ..review()
+        }));
+    granola.meetings.lock().unwrap().push(kickoff());
+    let sync = service
+        .create_sync(
+            alice_edits(DATABASE),
+            NewSync {
+                id: SYNC,
+                source: SyncSource::GranolaMeetings,
+            },
+        )
+        .await
+        .unwrap();
+
+    // The first run meets each refused row once, and writes the rest.
+    assert!(service.run_due().await.unwrap());
+    assert_eq!(*tables.refusals.lock().unwrap(), 40);
+    assert_eq!(tables.table_rows(sync.table_id).len(), 1);
+    assert_eq!(
+        repository.syncs.lock().unwrap()[0].status,
+        SyncStatus::Partial { skipped_rows: 40 }
+    );
+
+    // Later runs try the refused rows after a new one, and give up on them
+    // after 16 refusals, without dropping the new row.
+    granola.meetings.lock().unwrap().insert(0, review());
+    service.sync_now(alice_edits(DATABASE), SYNC).await.unwrap();
+    assert!(service.run_due().await.unwrap());
+    assert_eq!(*tables.refusals.lock().unwrap(), 56);
+    assert_eq!(tables.table_rows(sync.table_id).len(), 2);
+    assert_eq!(
+        repository.syncs.lock().unwrap()[0].status,
+        SyncStatus::Partial { skipped_rows: 40 }
     );
 }
 
