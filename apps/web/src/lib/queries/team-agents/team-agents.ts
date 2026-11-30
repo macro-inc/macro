@@ -13,6 +13,7 @@ import { queryClient } from '../client';
 import { computerKeys } from '../computers/keys';
 import { invalidateTeam } from '../team/teams';
 import { teamAgentKeys } from './keys';
+import { agentTelemetryId } from './telemetry-id';
 
 const PROVISIONING_POLL_MS = 3_000;
 /**
@@ -133,7 +134,8 @@ async function inviteTeamAgent(vars: CreateTeamAgentArgs, span: Span) {
   if (vars.request.voice) span.setAttr('voice.model', vars.request.voice);
   try {
     const agent = await throwOnErr(() => teamAgentsClient.create(vars.request));
-    span.setAttr('agent.user_id', agent.userId);
+    span.setAttr('agent.user_id', await agentTelemetryId(agent.userId));
+    if (agent.computerId) span.setAttr('computer.id', agent.computerId);
     return agent;
   } catch (error) {
     span.error('Agent invitation failed');
@@ -159,8 +161,14 @@ export function useCreateTeamAgentMutation() {
 async function removeTeamAgent(vars: RemoveTeamAgentArgs) {
   return await Telemetry.span('team-agent.remove', async (span) => {
     span.setAttr('team.id', vars.teamId);
-    span.setAttr('agent.user_id', vars.userId);
-    await throwOnErr(() => teamAgentsClient.remove(vars.userId));
+    // Hashed alongside the request, which must start before any await to
+    // carry this span's trace.
+    const agentId = agentTelemetryId(vars.userId);
+    try {
+      await throwOnErr(() => teamAgentsClient.remove(vars.userId));
+    } finally {
+      span.setAttr('agent.user_id', await agentId);
+    }
   });
 }
 
