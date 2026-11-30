@@ -196,6 +196,26 @@ const CATALOG: Array<{ label: string; widget: Widget }> = [
     },
   },
   {
+    // Numbers the agent worked out; calendar-day labels read as dates.
+    label: 'chart',
+    widget: {
+      type: 'chart',
+      kind: 'line',
+      title: 'Trials and conversions',
+      labels: [
+        '2026-11-16',
+        '2026-11-17',
+        '2026-11-18',
+        '2026-11-19',
+        '2026-11-20',
+      ],
+      series: [
+        { name: 'Trials', values: [6, 5, 8, 4, 6] },
+        { name: 'Paid', values: [1, 2, 3, 1, 2] },
+      ],
+    },
+  },
+  {
     // Container demo: a row laying out two *different* widgets side by side.
     label: 'container',
     widget: {

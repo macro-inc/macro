@@ -53,6 +53,14 @@ pub struct CredentialsRefused {
     what: &'static str,
 }
 
+#[derive(Debug, thiserror::Error)]
+#[error("the service did not start answering the event stream in time")]
+pub(crate) struct StreamStartTimeout;
+
+#[derive(Debug, thiserror::Error)]
+#[error("the event stream stalled: {STALL_AFTER_MISSED_HEARTBEATS} heartbeats in a row missed")]
+pub(crate) struct StreamStalled;
+
 /// Map the harness's current team grants onto its webhook workspace scope.
 pub fn stream_scope(harness: &Harness) -> WebhookScope {
     if harness.shared_team_ids.is_empty() {
@@ -212,9 +220,19 @@ impl EventStreamClient {
         // Bounds the wait for the response head only; the body streams on.
         let response = tokio::time::timeout(ANSWER_TIMEOUT, self.credentialed(request).send())
             .await
-            .context("the service did not start answering the event stream in time")?
+            .context_custom::<rootcause::handlers::Display, _>(StreamStartTimeout)?
             .context("could not reach the service to open the event stream")?;
         let status = response.status();
+        if matches!(
+            status,
+            reqwest::StatusCode::UNAUTHORIZED | reqwest::StatusCode::FORBIDDEN
+        ) {
+            return Err(rootcause::report!(CredentialsRefused {
+                status,
+                what: "open the event stream"
+            })
+            .into_dynamic());
+        }
         if !status.is_success() {
             let message = response.text().await.unwrap_or_default();
             rootcause::bail!("the service answered {status} to open the event stream: {message}");
@@ -339,10 +357,7 @@ impl<E: DeserializeOwned> EventStream<E> {
                     biased;
                     next = self.events.next() => next,
                     () = stall.at.as_mut() => {
-                        rootcause::bail!(
-                            "the event stream stalled: {} heartbeats in a row missed",
-                            STALL_AFTER_MISSED_HEARTBEATS
-                        );
+                        return Err(rootcause::report!(StreamStalled).into());
                     }
                 },
             };

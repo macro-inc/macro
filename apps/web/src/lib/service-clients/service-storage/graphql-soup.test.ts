@@ -400,6 +400,14 @@ const mocks = vi.hoisted(() => {
   const realtimeClient = { kind: 'realtime' };
   const replaceSubscriptions = vi.fn();
   const subscriptionsConnected = vi.fn();
+  const socketConnected = vi.fn();
+  const socketClosed = vi.fn();
+  const updatesLiveSince = vi.fn((): number | undefined => undefined);
+  // The `on` handlers of each graphql-ws client the page created.
+  const websocketHandlers: Array<{
+    connected?: (socket: unknown) => void;
+    closed?: (event: unknown) => void;
+  }> = [];
   const platformFetch = vi.fn();
   const toastFailure = vi.fn();
   return {
@@ -426,6 +434,7 @@ const mocks = vi.hoisted(() => {
     apiStarted,
     releaseApi: () => releaseApi?.(),
     resetQueue: () => {
+      websocketHandlers.length = 0;
       queuedMutationCount = 0;
       cleanupOrder.length = 0;
       initializationErrorHandler = undefined;
@@ -447,6 +456,10 @@ const mocks = vi.hoisted(() => {
     realtimeClient,
     replaceSubscriptions,
     subscriptionsConnected,
+    socketConnected,
+    socketClosed,
+    updatesLiveSince,
+    websocketHandlers,
     initializeCrmCacheOwner: vi.fn(async () => {}),
     cachedQuery: vi.fn(),
     platformFetch,
@@ -619,7 +632,12 @@ vi.mock('@macro-inc/observability', async (importOriginal) => {
 });
 vi.mock('@service-auth/fetch', () => ({ getMacroApiToken: vi.fn() }));
 vi.mock('graphql-ws', () => ({
-  createClient: () => ({ subscribe: vi.fn(), dispose: vi.fn() }),
+  createClient: (options: {
+    on?: (typeof mocks.websocketHandlers)[number];
+  }) => {
+    mocks.websocketHandlers.push(options.on ?? {});
+    return { subscribe: vi.fn(), dispose: vi.fn() };
+  },
 }));
 vi.mock('../../queries/optimistic-resolvers', () => ({
   soupOptimisticResolvers: [],
@@ -648,6 +666,9 @@ vi.mock('./graphql-soup-websocket', () => ({
   createGraphqlSoupSubscriptionsLifecycle: () => ({
     replace: mocks.replaceSubscriptions,
     connected: mocks.subscriptionsConnected,
+    socketConnected: mocks.socketConnected,
+    socketClosed: mocks.socketClosed,
+    updatesLiveSince: mocks.updatesLiveSince,
     dispose: vi.fn(() => mocks.recordSubscriptionDisposal()),
   }),
 }));
@@ -1904,7 +1925,9 @@ describe('GraphQL Soup browser cache session gate', () => {
       () => inspection.promise
     );
     const retry = soup.retryGraphqlCacheInitialization();
+    // Resuming, but hidden until its queue is readable.
     expect(soup.graphqlDraftQueueBlocked()).toBe(true);
+    expect(soup.getGraphqlSoupCacheHost()).toBeUndefined();
     inspection.resolve([]);
     await retry;
     expect(soup.graphqlDraftQueueBlocked()).toBe(false);
@@ -2220,6 +2243,42 @@ describe('GraphQL Soup browser cache session gate', () => {
     expect(soup.getGraphqlCacheHost()).toBeUndefined();
   });
 
+  it('blocks queued writes while its host is out, not while the cache is off', async () => {
+    const soup = await import('./graphql-soup');
+    // Out through an outage: built, but not serving.
+    mocks.createWorkerCacheHost.mockImplementationOnce(() => ({
+      ...mocks.host,
+      disabled: true,
+    }));
+    soup.getGraphqlSoupClient();
+    expect(soup.getGraphqlSoupCacheHost()).toBeUndefined();
+    expect(soup.graphqlDraftQueueBlocked()).toBe(true);
+
+    vi.resetModules();
+    mocks.enabled = false;
+    const off = await import('./graphql-soup');
+    off.getGraphqlSoupClient();
+    expect(off.getGraphqlSoupCacheHost()).toBeUndefined();
+    expect(off.graphqlDraftQueueBlocked()).toBe(false);
+  });
+
+  it('ends the session for its readers once sign-out clears the login cookie', async () => {
+    const soup = await import('./graphql-soup');
+    const { createMemo, createRoot } = await import('solid-js');
+    const reader = createRoot((dispose) => ({
+      dispose,
+      active: createMemo(() => soup.graphqlSoupSessionActive()),
+    }));
+    expect(reader.active()).toBe(true);
+    // Sign-out clears the cookie before it wipes the cache.
+    mocks.signedIn = false;
+    expect(soup.graphqlSoupSessionActive()).toBe(false);
+    mocks.signedIn = true;
+    soup.setGraphqlSoupSessionActive(false);
+    expect(reader.active()).toBe(false);
+    reader.dispose();
+  });
+
   it('retires a failed host so the replaced client degrades instead of rejecting', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const soup = await import('./graphql-soup');
@@ -2371,6 +2430,12 @@ describe('GraphQL Soup browser cache session gate', () => {
       expect(soup.graphqlCacheEnabled()).toBe(false);
       expect(visible()).toBeUndefined();
       expect(soup.graphqlCacheRecoveryState()).toBe('unavailable');
+      // A list answered by the network now was never written to the cache.
+      const freshness = await import('@queries/soup/graphql/network-freshness');
+      freshness.recordSoupNetworkAnswer(client, 'list');
+      expect(freshness.soupNetworkAnswerFresh(client, 'list', 60_000)).toBe(
+        true
+      );
 
       const order: string[] = [];
       mocks.subscriptionsConnected.mockImplementation(() => {
@@ -2417,6 +2482,10 @@ describe('GraphQL Soup browser cache session gate', () => {
       expect(visible()).toBe(host);
       expect(soup.getGraphqlSoupClient()).toBe(client);
       expect(mocks.createWorkerCacheHost).toHaveBeenCalledOnce();
+      // Its cached page may predate the outage: the list reads the network.
+      expect(freshness.soupNetworkAnswerFresh(client, 'list', 60_000)).toBe(
+        false
+      );
 
       // Offline, what was missed is asked for once there is a network.
       const online = vi.spyOn(navigator, 'onLine', 'get');
@@ -2439,6 +2508,21 @@ describe('GraphQL Soup browser cache session gate', () => {
       dispose();
       vi.useRealTimers();
     }
+  });
+
+  it('says since when updates reached the cache, as its subscriptions hear the socket', async () => {
+    const soup = await import('./graphql-soup');
+    expect(soup.graphqlSoupCacheUpdatesLiveSince()).toBeUndefined();
+    soup.getGraphqlSoupClient();
+    const socket = mocks.websocketHandlers.at(-1);
+    socket?.connected?.({});
+    expect(mocks.socketConnected).toHaveBeenCalledOnce();
+    socket?.closed?.({});
+    expect(mocks.socketClosed).toHaveBeenCalledOnce();
+
+    mocks.updatesLiveSince.mockReturnValue(1_000);
+    expect(soup.graphqlSoupCacheUpdatesLiveSince()).toBe(1_000);
+    mocks.updatesLiveSince.mockReset();
   });
 
   it('records a cache that stays off, once, and goes on trying', async () => {

@@ -18,6 +18,8 @@ use strum::IntoEnumIterator as _;
 use trigger_context::{TriggerContext, TriggerOrigin};
 use webhook::domain::models::WebhookFilter;
 
+use crate::telemetry::operational::{self, OperationalLogs, Record, TriggerDetails};
+
 #[cfg(test)]
 pub(crate) mod test;
 
@@ -26,8 +28,7 @@ pub(crate) mod test;
 /// Pure translation from the event vocabulary, split out so it can be tested
 /// without HTTP or a live service - the same shape as the harness service's
 /// own Kafka inbound.
-#[derive(Debug, Clone, PartialEq, Eq, strum::IntoStaticStr)]
-#[strum(serialize_all = "snake_case")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TriggerWork {
     /// Open a session for a mention, serve it, and forward the mention as
     /// its first prompt.
@@ -84,6 +85,25 @@ pub enum TriggerWork {
         /// Why the agent was called, forwarded with the prompt.
         context: Option<TriggerContext>,
     },
+}
+
+#[derive(Clone, Copy, serde::Serialize, strum::IntoStaticStr)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+pub(crate) enum TriggerKind {
+    OpenAndPrompt,
+    OpenRequested,
+    PromptExisting,
+}
+
+impl TriggerWork {
+    fn kind(&self) -> TriggerKind {
+        match self {
+            Self::OpenAndPrompt { .. } => TriggerKind::OpenAndPrompt,
+            Self::OpenRequested { .. } => TriggerKind::OpenRequested,
+            Self::PromptExisting { .. } => TriggerKind::PromptExisting,
+        }
+    }
 }
 
 /// Why an event yielded no work. Only for logging - none of these are
@@ -209,6 +229,7 @@ pub trait WorkExecutor: Send + Sync + 'static {
     fn execute(
         &self,
         work: TriggerWork,
+        details: &mut TriggerDetails,
     ) -> impl Future<Output = Result<(), crate::dispatch::DispatchError>> + Send;
 }
 
@@ -216,9 +237,9 @@ pub trait WorkExecutor: Send + Sync + 'static {
 pub type TriggerEvent = Event<AgentTriggerTopicEvent>;
 
 /// What became of one trigger event, recorded on its span as `outcome`, so
-/// a failed event is not mistaken for a fast success where only spans are
-/// exported (error events, which carry messages, are not).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::IntoStaticStr)]
+/// a failed event can be identified without including its error message.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, strum::IntoStaticStr)]
+#[serde(rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]
 pub enum EventOutcome {
     /// The work was done.
@@ -237,11 +258,21 @@ pub enum EventOutcome {
     Dial,
 }
 
+impl EventOutcome {
+    pub(crate) fn sample_rate(self) -> u8 {
+        if self.failed() { 1 } else { 16 }
+    }
+
+    pub(crate) fn failed(self) -> bool {
+        !matches!(self, Self::Ok | Self::Skipped)
+    }
+}
+
 /// Record `outcome` on `span`, marking it failed unless the event was done
 /// or skipped.
 pub(crate) fn record_outcome(span: &tracing::Span, outcome: EventOutcome) {
     span.record("outcome", <&'static str>::from(outcome));
-    if !matches!(outcome, EventOutcome::Ok | EventOutcome::Skipped) {
+    if outcome.failed() {
         span.record("otel.status_code", "ERROR");
     }
 }
@@ -286,41 +317,68 @@ pub(crate) fn millis(duration: Duration) -> i64 {
         outcome = tracing::field::Empty,
         api_status = tracing::field::Empty,
         otel.status_code = tracing::field::Empty,
-    ),
-    err
+    )
 )]
 pub async fn handle_event<Executor: WorkExecutor>(
     event: TriggerEvent,
     executor: &Executor,
+    logs: &OperationalLogs,
 ) -> Result<(), crate::dispatch::DispatchError> {
     let span = tracing::Span::current();
-    if let Some(lag) = receipt_lag(event.event_id, SystemTime::now()) {
-        span.record("receipt_lag_ms", millis(lag));
+    let started = Instant::now();
+    let receipt_lag_ms = receipt_lag(event.event_id, SystemTime::now()).map(millis);
+    if let Some(lag) = receipt_lag_ms {
+        span.record("receipt_lag_ms", lag);
     }
-    match trigger_to_work(event.event) {
+
+    let mut details = TriggerDetails::default();
+    let (work, result) = match trigger_to_work(event.event) {
         Ok(work) => {
-            span.record("work", <&'static str>::from(&work));
-            let started = Instant::now();
-            let result = executor.execute(work).await;
-            match &result {
-                Ok(()) => record_outcome(&span, EventOutcome::Ok),
-                Err(error) => {
-                    record_outcome(&span, error.outcome());
-                    if let Some(status) = error.api_status() {
-                        span.record("api_status", i64::from(status));
-                    }
-                }
-            }
-            tracing::info!(
-                elapsed_ms = millis(started.elapsed()),
-                "agent-trigger event handled"
-            );
-            result
+            let kind = work.kind();
+            span.record("work", <&'static str>::from(kind));
+            (Some(kind), executor.execute(work, &mut details).await)
         }
         Err(skipped) => {
-            record_outcome(&span, EventOutcome::Skipped);
             tracing::debug!(?skipped, "agent-trigger stream event skipped");
-            Ok(())
+            (None, Ok(()))
         }
+    };
+    let (outcome, api_status) = match &result {
+        Ok(()) if work.is_none() => (EventOutcome::Skipped, None),
+        Ok(()) => (EventOutcome::Ok, None),
+        Err(error) => (
+            error.outcome(),
+            error.api_status().map(|status| status.clamp(100, 599)),
+        ),
+    };
+    record_outcome(&span, outcome);
+    if let Some(status) = api_status {
+        span.record("api_status", i64::from(status));
     }
+    if let Err(error) = &result {
+        tracing::error!(
+            error = %error,
+            error_class = <&'static str>::from(outcome),
+            api_status,
+            "agent-trigger dispatch failed"
+        );
+    }
+    let elapsed_ms = millis(started.elapsed());
+    if work.is_some() {
+        tracing::info!(elapsed_ms, "agent-trigger event handled");
+    }
+    if logs.enabled() && !event.event_id.is_nil() {
+        logs.record(Record::Trigger {
+            event_id: event.event_id,
+            work,
+            outcome,
+            api_status,
+            elapsed_ms: operational::bounded_millis(elapsed_ms),
+            receipt_lag_ms: receipt_lag_ms.map(operational::bounded_millis),
+            sample_rate: outcome.sample_rate(),
+            trace_id: operational::trace_id(&span),
+            details,
+        });
+    }
+    result
 }
