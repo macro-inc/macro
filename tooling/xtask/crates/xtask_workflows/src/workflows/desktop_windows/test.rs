@@ -37,3 +37,13 @@ fn only_the_smoke_build_opens_devtools() {
         .expect("release workflow should serialize");
     assert!(!release.contains("DEVTOOLS_PORT: "), "{release}");
 }
+
+#[test]
+fn launch_checks_notifications_under_the_apps_identifier() {
+    let config: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../../../../apps/web/tauri/src-tauri/tauri.conf.json"
+    ))
+    .expect("tauri.conf.json should parse");
+    assert_eq!(config["identifier"], APP_ID);
+    assert!(smoke_yaml().contains(&format!("APP_ID: {APP_ID}")));
+}
