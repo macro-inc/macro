@@ -119,6 +119,8 @@ Clients handed over to the paged backfill, by `fallback_reason`:
   stalls). Check "Stream request errors" and "Client passes failing".
 - `busy_too_long`: the server stayed busy (full tables, spent budgets) for
   over 5 minutes.
+- `defect`: an unexpected error in the app's sync code; the web app's
+  `Telemetry.error` log carries it. A bug to fix in the app.
 
 `macro.soup_sync.client.paged_runs` shows the paged runs that follow and how
 long they take.
