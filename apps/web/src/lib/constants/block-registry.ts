@@ -19,6 +19,8 @@ export const BlockRegistry = [
   'psd',
   // Figma files, viewed in the browser.
   'fig',
+  // An agent-written HTML page, shown in Macro's frame.
+  'artifact',
   // Illustrator files, edited in the browser.
   'ai',
   'channel',
