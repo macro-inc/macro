@@ -1,6 +1,7 @@
 import type {
   Category,
   EntityAction,
+  EntityAppearance,
   RunMode,
   Target,
 } from '../../../generated/scheduled-action/types.gen';
@@ -89,6 +90,8 @@ interface SuggestionBase {
   categories?: Category[];
   /** The key of the topic it belongs to, named with `nameTopic` first, or `null` for none; left out, a suggestion that exists keeps its own. */
   topic?: string | null;
+  /** The icon and colour its card shows: a Macro icon, `{ kind: 'macro', name }`, and a palette colour. Left out, a suggestion that exists keeps its own. */
+  appearance?: EntityAppearance;
   /** The items it is about, as handles the SDK returned. */
   about?: SuggestionItem[];
   /** Why, for the change log; required to bring back a suggestion the user dismissed. */

@@ -5076,6 +5076,17 @@
               }
             ]
           },
+          "appearance": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EntityAppearance",
+                "description": "Its icon and colour: a Macro icon (`{ kind: 'macro', name }`) and a\npalette colour. Left out, a suggestion that exists keeps the one it\nhas."
+              }
+            ]
+          },
           "categories": {
             "type": "array",
             "items": {
@@ -5345,6 +5356,17 @@
               "$ref": "#/components/schemas/Target"
             },
             "description": "New items it is about."
+          },
+          "appearance": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EntityAppearance",
+                "description": "A new icon and colour."
+              }
+            ]
           },
           "categories": {
             "type": ["array", "null"],
@@ -6668,6 +6690,17 @@
                   "$ref": "#/components/schemas/Target"
                 },
                 "description": "The items it is about."
+              },
+              "appearance": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/EntityAppearance",
+                    "description": "Its icon and colour: what its generation session picked, or in the\nfeed a routine suggestion's drafted routine's. Absent, the app shows\nits kind's."
+                  }
+                ]
               },
               "categories": {
                 "type": "array",
