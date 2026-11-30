@@ -226,10 +226,24 @@ export function startFixtureServer(port = 0, filterMatrix = false) {
               syncStatus: 'READY',
               watermark: [],
             },
+            // No linked calendar: the delta the sync controller runs from an
+            // empty watermark changes nothing and asks for no reset.
+            calendarChanges: {
+              events: [],
+              deletedEventIds: [],
+              calendars: [],
+              deletedCalendarIds: [],
+              newWatermark: [],
+              hasMore: false,
+              resetRequired: false,
+            },
             workFeed: { entries: [], nextCursor: null, nextPosition: null },
             // The fixture user has no tasks to group.
             groupSoup: { bins: [] },
             contacts: { nodes: [], nextCursor: null },
+            // The property catalog: the fixture user defines no properties.
+            propertyDefinitions: [],
+            tagSets: [],
             timeTracking: {
               id: USER_ID,
               runningTimer: null,

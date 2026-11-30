@@ -33,7 +33,7 @@ export type InboxDoneNotices = {
     label: string;
     undo: () => Promise<void>;
     onUndone: () => void;
-  }) => { undo: () => Promise<void> };
+  }) => { undo: () => Promise<void>; dispose: () => void };
   /** Announce a completed done with an Undo action; returns its dismissal. */
   announceDone: (count: number, undo: () => Promise<void>) => () => void;
   /**
@@ -78,11 +78,16 @@ export function createInboxList(
     };
   };
 
-  /** Put a completed done on the undo stack and announce it. */
+  /**
+   * Put a done on the undo stack and announce it as its rows leave, before
+   * the server answers. Its Undo takes the notice down at once and waits for
+   * the done to land; a failed done leaves nothing to reverse. Returns a
+   * function that takes both back.
+   */
   const offerUndo = (
     rows: readonly NotificationInboxRow[],
     count: number,
-    result: InboxDoneResult,
+    result: Promise<InboxDoneResult>,
     announce: InboxDoneNotices['announceDone'] = notices.announceDone,
     label = t('notificationsInbox.markDone')
   ) => {
@@ -90,9 +95,16 @@ export function createInboxList(
     const handle = notices.pushUndo({
       label,
       undo: async () => {
+        dismiss();
+        let done: InboxDoneResult;
+        try {
+          done = await result;
+        } catch {
+          return;
+        }
         try {
           await traceInboxRows('notifications_inbox.row_undo', rows, () =>
-            result.undo()
+            done.undo()
           );
         } catch (error) {
           notices.announceFailure(t('notificationsInbox.undoFailed'));
@@ -102,22 +114,26 @@ export function createInboxList(
       onUndone: () => dismiss(),
     });
     dismiss = announce(count, handle.undo);
+    return () => {
+      handle.dispose();
+      dismiss();
+    };
   };
 
   const markDone = async (rows: readonly NotificationInboxRow[]) => {
     if (rows.length === 0) return;
-    let result: InboxDoneResult;
+    const result = traceInboxRows('notifications_inbox.row_done', rows, () =>
+      feed.markDone(rows)
+    );
+    const withdraw = offerUndo(rows, rows.length, result);
     try {
-      result = await traceInboxRows('notifications_inbox.row_done', rows, () =>
-        feed.markDone(rows)
-      );
+      await result;
     } catch {
+      withdraw();
       notices.announceFailure(
         t('notificationsInbox.markDoneFailed', { count: rows.length })
       );
-      return;
     }
-    offerUndo(rows, rows.length, result);
   };
 
   /** Complete one notification of a stack, leaving the rest of it. */
@@ -125,23 +141,23 @@ export function createInboxList(
     row: NotificationInboxRow,
     notification: UnifiedNotification
   ) => {
-    let result: InboxDoneResult;
+    const result = traceInboxRows(
+      'notifications_inbox.notification_done',
+      [row],
+      (span) => {
+        span.setAttr('notification.id', notification.id);
+        return feed.markNotificationDone(row, notification);
+      }
+    );
+    const withdraw = offerUndo([row], 1, result);
     try {
-      result = await traceInboxRows(
-        'notifications_inbox.notification_done',
-        [row],
-        (span) => {
-          span.setAttr('notification.id', notification.id);
-          return feed.markNotificationDone(row, notification);
-        }
-      );
+      await result;
     } catch {
+      withdraw();
       notices.announceFailure(
         t('notificationsInbox.markDoneFailed', { count: 1 })
       );
-      return;
     }
-    offerUndo([row], 1, result);
   };
 
   /** Clear the whole inbox of what `clear` takes. */
@@ -160,7 +176,7 @@ export function createInboxList(
     offerUndo(
       [],
       result.count,
-      result,
+      Promise.resolve(result),
       (count, undo) => {
         let dismiss = notices.announceCleared(count, undo, result.complete);
         // A clear still at work on the server is announced again when it

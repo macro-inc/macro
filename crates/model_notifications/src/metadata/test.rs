@@ -1956,4 +1956,21 @@ fn a_crm_email_sharing_notice_names_no_company_count_or_person() {
         serde_json::to_value(&notice).unwrap(),
         serde_json::json!({"teamId": "00000000-0000-0000-0000-000000000000", "reason": "companies_merged"})
     );
+
+    let people = CrmEmailSharingChangedMetadata {
+        team_id: uuid::Uuid::nil(),
+        reason: CrmEmailSharingChangeReason::ContactsMerged,
+    };
+    assert_eq!(
+        people.format_title(None).unwrap(),
+        "Your CRM email sharing changed"
+    );
+    assert_eq!(
+        people.format_body(None).unwrap(),
+        "People your sharing rules named were merged, so your rules were updated. Review them in CRM settings."
+    );
+    assert_eq!(
+        serde_json::to_value(&people).unwrap()["reason"],
+        "contacts_merged"
+    );
 }

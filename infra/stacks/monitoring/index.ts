@@ -35,6 +35,7 @@ import './monitors/queues';
 import './monitors/redis';
 import './monitors/regressions';
 import './monitors/routine-suggestions';
+import './monitors/soup-sync-stream';
 import './monitors/storage-pool';
 import './monitors/stripe-inbox';
 import './monitors/whatsapp-session';

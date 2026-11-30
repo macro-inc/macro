@@ -7,6 +7,7 @@
  */
 
 import type { Category } from './category';
+import type { SuggestionAllOfAppearance } from './suggestionAllOfAppearance';
 import type { SuggestionAllOfResult } from './suggestionAllOfResult';
 import type { SuggestionAllOfRun } from './suggestionAllOfRun';
 import type { SuggestionAllOfStateReason } from './suggestionAllOfStateReason';
@@ -18,6 +19,7 @@ import type { Target } from './target';
 export type SuggestionAllOf = {
   /** The items it is about. */
   about: Target[];
+  appearance?: SuggestionAllOfAppearance;
   /** The feed's filters it shows under. */
   categories: Category[];
   /** When it was first proposed. */

@@ -28,6 +28,7 @@ import {
   type EntityFilterCacheResult,
   INITIAL_CACHE_REVISION,
 } from '../protocol';
+import type { SyncRunOutcome, SyncStartArgs } from '../sync-protocol';
 import { CacheWriteSupersededError } from './errors';
 import {
   createTauriCacheHost,
@@ -92,6 +93,64 @@ describe('createTauriCacheHost', () => {
       notify({ payload: { revision: String(revision) } });
     }
     expect(span).toHaveBeenCalledTimes(3);
+    host.dispose();
+  });
+
+  it('records what the native open did to the cache as graphql_cache.schema_init', async () => {
+    const attributes = new Map<string, unknown>();
+    const end = vi.fn();
+    const anonymousSpan = vi
+      .spyOn(Telemetry, 'anonymousSpan')
+      .mockImplementation(
+        () =>
+          ({
+            setAttr: (key: string, value: unknown) => {
+              attributes.set(key, value);
+            },
+            end,
+          }) as unknown as ReturnType<typeof Telemetry.anonymousSpan>
+      );
+    invokeMock.mockImplementation(async (command: string) =>
+      command === 'graphql_cache_init_with_schema'
+        ? {
+            change: 'reset',
+            resetReason: 'invalid',
+            changedTypes: 0,
+            droppedRecords: 12,
+            incompleteDocuments: 3,
+            retiredOverlays: 1,
+            adoptMs: 7,
+            physicalReset: true,
+            storageUpgradedFrom: 12,
+          }
+        : null
+    );
+    const host = createTauriCacheHost({ scope: 'scope-1' });
+    await host.readQuery({ query: '{ x }' });
+    expect(anonymousSpan).toHaveBeenCalledWith('graphql_cache.schema_init');
+    expect(Object.fromEntries(attributes)).toEqual({
+      'cache.backend': 'turso-native',
+      'cache.operation_category': 'initialization',
+      'cache.outcome': 'success',
+      'cache.schema.change': 'reset',
+      'cache.schema.reset_reason': 'invalid',
+      'cache.schema.changed_types': 0,
+      'cache.schema.dropped_records': 12,
+      'cache.schema.incomplete_documents': 3,
+      'cache.schema.retired_overlays': 1,
+      'cache.schema.adopt_ms': 7,
+      'cache.schema.physical_reset': true,
+      'cache.storage.upgraded_from': 12,
+    });
+    expect(end).toHaveBeenCalledOnce();
+    host.dispose();
+  });
+
+  it('records no schema_init when the native cache was already open', async () => {
+    const anonymousSpan = vi.spyOn(Telemetry, 'anonymousSpan');
+    const host = createTauriCacheHost({ scope: 'scope-1' });
+    await host.readQuery({ query: '{ x }' });
+    expect(anonymousSpan).not.toHaveBeenCalledWith('graphql_cache.schema_init');
     host.dispose();
   });
 
@@ -1912,6 +1971,187 @@ describe('createTauriCacheHost', () => {
           command === 'graphql_cache_calendar_range' ? range : null
         );
         await expect(host.calendarRange(rangeArgs)).resolves.toEqual(range);
+      } finally {
+        host.dispose();
+      }
+    });
+  });
+
+  describe('streamed sync', () => {
+    const syncArgs: SyncStartArgs = {
+      url: 'https://example.test/items/soup/graphql/stream',
+      headers: { 'x-macro-mail-cache-profile': 'v5' },
+      pass: 'first',
+      queries: {},
+    };
+    const completed: SyncRunOutcome = {
+      ok: true,
+      result: {
+        reason: 'complete',
+        durationMs: 12,
+        bytes: 340,
+        lanes: [{ id: 'tasks', pages: 1, items: 2, writeMs: 3, done: true }],
+      },
+    };
+
+    it('runs natively for as long as the stream lasts', async () => {
+      vi.useFakeTimers();
+      const host = createTauriCacheHost({
+        scope: 'sync-start',
+        requestTimeoutMs: 50,
+      });
+      try {
+        const run = Promise.withResolvers<SyncRunOutcome>();
+        invokeMock.mockImplementation((command: string) =>
+          command === 'graphql_cache_sync_start'
+            ? run.promise
+            : Promise.resolve(null)
+        );
+        const outcome = host.sync!.start(syncArgs);
+        await vi.dynamicImportSettled();
+        // Longer than the IPC timeout every other command has.
+        await vi.advanceTimersByTimeAsync(60);
+        run.resolve(completed);
+
+        await expect(outcome).resolves.toEqual(completed);
+        expect(invokeMock).toHaveBeenCalledWith('graphql_cache_sync_start', {
+          args: syncArgs,
+        });
+      } finally {
+        host.dispose();
+        vi.useRealTimers();
+      }
+    });
+
+    it('answers a failed call as stopped and stops the run it may have started', async () => {
+      invokeMock.mockImplementation(async (command: string) => {
+        if (command === 'graphql_cache_sync_start')
+          throw 'graphql cache not initialized';
+        return null;
+      });
+      const host = createTauriCacheHost({ scope: 'sync-failures' });
+      try {
+        await expect(host.sync!.start(syncArgs)).resolves.toEqual({
+          ok: false,
+          failure: { kind: 'aborted' },
+        });
+        // A run the failed call may have started would have no owner.
+        await vi.waitFor(() =>
+          expect(invokeMock).toHaveBeenCalledWith('graphql_cache_sync_stop', {})
+        );
+      } finally {
+        host.dispose();
+      }
+    });
+
+    it('stops runs through the native command', async () => {
+      invokeMock.mockImplementation(async () => null);
+      const host = createTauriCacheHost({ scope: 'sync-stop' });
+      try {
+        await host.sync!.stop();
+        expect(invokeMock).toHaveBeenCalledWith('graphql_cache_sync_stop', {});
+      } finally {
+        host.dispose();
+      }
+    });
+
+    it('never sends a start that a stop overtook while the cache opened', async () => {
+      const opened = Promise.withResolvers<null>();
+      invokeMock.mockImplementation((command: string) =>
+        command === 'graphql_cache_init_with_schema'
+          ? opened.promise
+          : Promise.resolve(null)
+      );
+      const host = createTauriCacheHost({ scope: 'sync-start-overtaken' });
+      try {
+        const outcome = host.sync!.start(syncArgs);
+        const stopped = host.sync!.stop();
+        opened.resolve(null);
+        await expect(outcome).resolves.toEqual({
+          ok: false,
+          failure: { kind: 'aborted' },
+        });
+        await stopped;
+        expect(invokeMock).not.toHaveBeenCalledWith(
+          'graphql_cache_sync_start',
+          expect.anything()
+        );
+      } finally {
+        host.dispose();
+      }
+    });
+
+    it('stops again when a start sent before the stop is still unsettled', async () => {
+      const run = Promise.withResolvers<SyncRunOutcome>();
+      invokeMock.mockImplementation((command: string) =>
+        command === 'graphql_cache_sync_start'
+          ? run.promise
+          : Promise.resolve(null)
+      );
+      const host = createTauriCacheHost({ scope: 'sync-start-in-flight' });
+      const stops = () =>
+        invokeMock.mock.calls.filter(
+          ([command]) => command === 'graphql_cache_sync_stop'
+        ).length;
+      try {
+        const outcome = host.sync!.start(syncArgs);
+        await vi.waitFor(() =>
+          expect(invokeMock).toHaveBeenCalledWith('graphql_cache_sync_start', {
+            args: syncArgs,
+          })
+        );
+        // The stop may have reached the plugin before the start registered.
+        await host.sync!.stop();
+        expect(stops()).toBe(2);
+        run.resolve(completed);
+        await outcome;
+        // With no start in flight, one stop is all it sends.
+        await host.sync!.stop();
+        expect(stops()).toBe(3);
+      } finally {
+        host.dispose();
+      }
+    });
+
+    it('asks an older native build without the sync fence only once', async () => {
+      invokeMock.mockImplementation((command: string) =>
+        command === 'graphql_cache_sync_fence'
+          ? Promise.reject(
+              new Error('Command graphql_cache_sync_fence not found')
+            )
+          : Promise.resolve(null)
+      );
+      const host = createTauriCacheHost({ scope: 'sync-fence-missing' });
+      try {
+        const keys = ['GraphqlSoupEmailThread:thread-1'];
+        await expect(host.sync!.fence(keys)).resolves.toBeUndefined();
+        await expect(host.sync!.fence(keys)).resolves.toBeUndefined();
+        expect(
+          invokeMock.mock.calls.filter(
+            ([command]) => command === 'graphql_cache_sync_fence'
+          )
+        ).toHaveLength(1);
+      } finally {
+        host.dispose();
+      }
+    });
+
+    it('has no run to stop when the native cache failed to start', async () => {
+      invokeMock.mockImplementation((command: string) =>
+        command === 'graphql_cache_init_with_schema'
+          ? Promise.reject(new Error('init failed'))
+          : Promise.resolve(null)
+      );
+      const host = createTauriCacheHost({
+        scope: 'sync-no-cache',
+        onInitializationError: () => {},
+      });
+      try {
+        await expect(host.sync!.stop()).resolves.toBeUndefined();
+        expect(invokeMock).not.toHaveBeenCalledWith(
+          'graphql_cache_sync_stop',
+          expect.anything()
+        );
       } finally {
         host.dispose();
       }
