@@ -49,6 +49,10 @@ import {
   DEFAULT_CHANNEL_TAB,
 } from '@channel/Channel/channel-tabs';
 import {
+  historyRestoreSnapshot,
+  isHistoryNavigation,
+} from '@channel/Channel/history-restore';
+import {
   URL_PARAMS as CHANNEL_URL_PARAMS,
   isOpenCallTabRequested,
   parseCallJoinIntent,
@@ -493,12 +497,12 @@ function ChannelBlockAdapter(props: BlockChannelProps) {
   // Back and Forward return to where the reader left this entry. The entry
   // keeps the props it was first opened with, so its original target must
   // not win over the position captured when the reader left it.
-  const navigationCause = splitPanel.handle.lastNavigationCause();
   const returnsToCapturedPosition =
     !opensCall &&
-    (navigationCause === 'history-back' ||
-      navigationCause === 'history-forward') &&
-    persistedChannelState?.messages?.scroll !== undefined;
+    historyRestoreSnapshot(
+      splitPanel.handle.lastNavigationCause(),
+      persistedChannelState?.messages
+    ) !== undefined;
   const shouldHydratePersistedChannelState =
     !opensCall && (returnsToCapturedPosition || !hasInitialTargetRequest());
 
@@ -553,6 +557,10 @@ function ChannelBlockAdapter(props: BlockChannelProps) {
           return;
         }
         routeOwnsTarget = true;
+        // Back or Forward between two entries of this channel keeps the
+        // reader where they are, not on the entry's original target.
+        if (isHistoryNavigation(splitPanel.handle.lastNavigationCause()))
+          return;
         setActiveTab(DEFAULT_CHANNEL_TAB);
         setTargetRequest({
           kind: 'message',

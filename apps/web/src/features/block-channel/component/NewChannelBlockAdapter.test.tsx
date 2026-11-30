@@ -223,3 +223,17 @@ it('keeps the entry target on history-back when no position was captured', () =>
   expect(target()).toEqual({ kind: 'message', messageId: 'opened-at-message' });
   expect(restoredMessages()).toBeUndefined();
 });
+
+it('keeps the reader in place on Back between two entries of the channel', () => {
+  const { setSearch, target } = setup();
+  expect(target()).toEqual({ kind: 'message', messageId: 'route-message' });
+
+  // The same split key, so no remount: only the route changes to the entry's.
+  state.navigationCause = 'history-back';
+  setSearch({ messageId: 'earlier-entry', seek: 'second' });
+  expect(target()).toEqual({ kind: 'message', messageId: 'route-message' });
+
+  state.navigationCause = 'fresh';
+  setSearch({ messageId: 'next-link', seek: 'third' });
+  expect(target()).toEqual({ kind: 'message', messageId: 'next-link' });
+});
