@@ -52,26 +52,45 @@ type FindBarProps = {
 
 export function FindBar(props: FindBarProps) {
   const direction: Accessor<FindBarDirection> = () => props.direction ?? 'asc';
-  const layout = children(() => props.children);
 
   return (
     <FindBarContext.Provider
       value={{ controller: props.controller, direction }}
     >
       <div class={cn('menu-surface flex items-center gap-1 p-1', props.class)}>
-        <Show
-          when={layout()}
-          fallback={
-            <FindBarDefaultLayout
-              placeholder={props.placeholder}
-              autofocus={props.autofocus}
-            />
-          }
+        <FindBarLayout
+          placeholder={props.placeholder}
+          autofocus={props.autofocus}
         >
-          {layout()}
-        </Show>
+          {props.children}
+        </FindBarLayout>
       </div>
     </FindBarContext.Provider>
+  );
+}
+
+/**
+ * A custom layout, resolved once and beneath the provider its parts read, or
+ * the default one.
+ */
+function FindBarLayout(props: {
+  placeholder?: string;
+  autofocus?: boolean;
+  children?: JSX.Element;
+}) {
+  const layout = children(() => props.children);
+  return (
+    <Show
+      when={layout()}
+      fallback={
+        <FindBarDefaultLayout
+          placeholder={props.placeholder}
+          autofocus={props.autofocus}
+        />
+      }
+    >
+      {layout()}
+    </Show>
   );
 }
 

@@ -994,9 +994,11 @@ shown, and Escape hides the rows first and then closes the bar.
 
 The request (`readChannelFindQuery`) sends `from:` people as
 `/search/channel`'s `sender_ids` (`me` is the viewer) and the remaining words
-as its query, so only the words are highlighted; `from:` alone lists that
-person's messages in the channel, newest first. `OR` joins two people; two
-`from:` keep only a sender both name, so they match nothing. A bare name
+as its query, so only the words are highlighted; a sender alone (`from:me`,
+or a person picked from the rows) lists their messages in the channel, in the
+find bar's thread order (`ChannelSortTimestamp.thread`: newest thread first,
+a thread's matches together). `OR` joins two people; two `from:` naming
+different people match nothing. A bare name
 (`from:tod`) is a word, as in the Search view. Any other operator
 (`tag:`, `status:`, `type:doc`, `in:#`) matches nothing, with no request:
 one channel can't apply it. Mail's operators stay words.
