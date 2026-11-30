@@ -27,7 +27,7 @@ const APP_SIGN_IN_URL = 'macro://app/login';
  * How far a saved time may sit in the future, so a clock that steps back a
  * little (a network time sync) does not drop a sign-up in progress.
  */
-export const CLOCK_SKEW_MS = 60 * 1000;
+export const APP_HANDOFF_CLOCK_SKEW_MS = 60 * 1000;
 
 const CHALLENGE = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 const HANDOFF_ID = z.uuid();
@@ -81,7 +81,7 @@ export function parseAppHandoff(
   const parsed = APP_HANDOFF.safeParse(value);
   if (!parsed.success) return undefined;
   const age = now - parsed.data.savedAt;
-  return age >= -CLOCK_SKEW_MS && age <= APP_HANDOFF_MAX_AGE_MS
+  return age >= -APP_HANDOFF_CLOCK_SKEW_MS && age <= APP_HANDOFF_MAX_AGE_MS
     ? parsed.data
     : undefined;
 }

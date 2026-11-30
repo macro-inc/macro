@@ -50,18 +50,19 @@ authentication sheet: `Create new account` opens the web sign-up with the
 opener plugin, and the browser returns with
 `macro://app/login?token=<code>&app_handoff=<id>`, which the deep-link bridge
 routes to `/login`. The `app` host matters: Android's `macro:` intent filter
-matches only `macro://app/…`. The code is bound to a PKCE `S256` challenge whose verifier
-only the app holds (`localStorage`, `macro:app-signups`), so another app that
-claims `macro://` cannot use it; the browser ends any session it held before
-sign-up, so a link another app opens never hands over an existing session.
-Production opens `www.macro.com`: the app's
-associated domains claim `macro.com/app/*`, so a `macro.com` page the app opens
-itself could come back to the app. Automatic reloads are held from opening the
+matches only `macro://app/…`. The code is bound to a PKCE `S256` challenge
+whose verifier only the app holds (`localStorage`, `macro:app-signups`), so
+another app that claims `macro://` cannot use it; the browser ends any session
+it held before sign-up, so a link another app opens never hands over an
+existing session. Production opens `www.macro.com`: the app's associated
+domains claim `macro.com/app/*`, so a `macro.com` page the app opens itself
+could come back to the app. Automatic reloads are held from opening the
 browser until a code is redeemed (at most 30 minutes): the return reaches only
 the page open when it arrives. Any sign-in in the app (the handed-back code,
 an SSO sheet, an email code) forgets every pending verifier and releases the
-hold, so an old `Open Macro` link cannot replace that session. No native code is involved; the opener plugin,
-the `macro` scheme and the bridge all ship in released builds.
+hold, so an old `Open Macro` link cannot replace that session. No native code
+is involved; the opener plugin, the `macro` scheme and the bridge all ship in
+released builds.
 
 ## Native HTTP connections
 

@@ -1,3 +1,4 @@
+import { DEFAULT_ROUTE } from '@app/constants/defaultRoute';
 import { describe, expect, it } from 'vitest';
 import { onboardingEnding } from './ending';
 
@@ -13,11 +14,21 @@ describe('onboardingEnding', () => {
     for (const phoneBrowserJustFinished of [true, false])
       expect(
         onboardingEnding({
-          target: '/',
+          target: DEFAULT_ROUTE,
           appHandoff: HANDOFF,
           phoneBrowserJustFinished,
         })
       ).toEqual({ t: 'app', handoff: HANDOFF });
+  });
+
+  it('lets a deep link (an invite to accept) come first', () => {
+    expect(
+      onboardingEnding({
+        target: '/team-invite/abc',
+        appHandoff: HANDOFF,
+        phoneBrowserJustFinished: false,
+      })
+    ).toBeUndefined();
   });
 
   it('shows a phone browser the desktop screen once, as it finishes', () => {
@@ -33,7 +44,7 @@ describe('onboardingEnding', () => {
   it('otherwise enters the web app', () => {
     expect(
       onboardingEnding({
-        target: '/',
+        target: DEFAULT_ROUTE,
         appHandoff: undefined,
         phoneBrowserJustFinished: false,
       })

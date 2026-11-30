@@ -89,18 +89,21 @@ describe('an email that signs in through its organization', () => {
     expect(mocks.syncLoginStorage).toHaveBeenCalledWith(true);
   });
 
-  it('leaves the native apps on their own callback', async () => {
-    mocks.platform.current = 'ios';
-    try {
-      expect(await send()).toEqual({ t: 'redirected' });
-    } finally {
-      mocks.platform.current = 'web';
-    }
+  it.each(['ios', 'android', 'desktop'])(
+    'leaves the %s app on its own callback',
+    async (platform) => {
+      mocks.platform.current = platform;
+      try {
+        expect(await send()).toEqual({ t: 'redirected' });
+      } finally {
+        mocks.platform.current = 'web';
+      }
 
-    const sso = new URL(assigned ?? '');
-    expect(sso.searchParams.has('original_url')).toBe(false);
-    expect(mocks.syncLoginStorage).not.toHaveBeenCalled();
-  });
+      const sso = new URL(assigned ?? '');
+      expect(sso.searchParams.has('original_url')).toBe(false);
+      expect(mocks.syncLoginStorage).not.toHaveBeenCalled();
+    }
+  );
 });
 
 describe('exchangeAppSignupCode', () => {

@@ -228,7 +228,7 @@ describe('GitHub outages', () => {
 });
 
 describe('app session codes', () => {
-  test('mint through the session cookies, which refresh on a 401', async () => {
+  test('mint through fetchWithToken, which refreshes the session on a 401', async () => {
     fetchCheckout.mockResolvedValueOnce(ok({ sessionCode: 'code' }));
     const challenge = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM';
 

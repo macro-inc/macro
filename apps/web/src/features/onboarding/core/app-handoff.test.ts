@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  APP_HANDOFF_CLOCK_SKEW_MS,
   APP_HANDOFF_MAX_AGE_MS,
   appHandoffFromParams,
   appSignInUrl,
-  CLOCK_SKEW_MS,
   parseAppHandoff,
   serializeAppHandoff,
 } from './app-handoff';
@@ -61,8 +61,12 @@ describe('parseAppHandoff', () => {
   });
 
   it('survives a clock that stepped back a little, not a lot', () => {
-    expect(parseAppHandoff(saved, NOW - CLOCK_SKEW_MS)).toBeDefined();
-    expect(parseAppHandoff(saved, NOW - CLOCK_SKEW_MS - 1)).toBeUndefined();
+    expect(
+      parseAppHandoff(saved, NOW - APP_HANDOFF_CLOCK_SKEW_MS)
+    ).toBeDefined();
+    expect(
+      parseAppHandoff(saved, NOW - APP_HANDOFF_CLOCK_SKEW_MS - 1)
+    ).toBeUndefined();
   });
 
   it('reads nothing from missing or malformed storage', () => {
