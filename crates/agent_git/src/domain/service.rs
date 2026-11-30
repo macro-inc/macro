@@ -144,6 +144,7 @@ where
     Creators: AgentCreators + 'static,
     Flags: FeatureFlags + 'static,
 {
+    #[cfg_attr(any(feature = "inbound", feature = "outbound"), tracing::instrument(name = "agent_git.create_repo", skip_all, fields(agent_user_id = %agent_credentials::telemetry_id(agent_user_id.as_ref()), %team_id), err))]
     async fn create_repo(
         &self,
         agent_user_id: MacroUserIdStr<'static>,

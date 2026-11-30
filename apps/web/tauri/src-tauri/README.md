@@ -43,6 +43,19 @@ the old cache file, so the first launch after this native update requires
 sign-in again. Cookie expiry, refresh, and write behavior are unchanged. This
 requires a native app release; an OTA frontend bundle cannot relocate the jar.
 
+The native GraphQL cache's streamed sync opens its stream in Rust with the same
+jar: setup installs `sync_stream::CookieSyncOpener` on
+`graphql_cache_plugin::CacheState`, which builds a `reqwest` client with the
+jar as its cookie provider for each stream. A stream is one long request, so
+it gains nothing from a pool, and a fresh client never sends it on a
+connection that died while the app slept or was suspended. Without the opener,
+`graphql_cache_sync_start` answers `unsupported`. The client asks for gzip and
+decodes it (`reqwest`'s `gzip` feature, below). A suspended mobile app
+stops the run (`CacheState::stop_sync`); the next run resumes from the last
+written page. App exit and the desktop installer go through
+`CacheState::shutdown`, which stops the run and waits for the page being
+written, so the database still closes cleanly.
+
 ## Native HTTP connections
 
 Service requests from the native apps go through the HTTP plugin
@@ -70,6 +83,14 @@ dropped after twenty more without an answer. The wait is that long because the
 answer queues behind data in flight, and a shorter one drops connections that
 are slow, not dead. An HTTP/1.1 connection, such as one to file storage, has no
 probe and waits for TCP to give up. All of this needs a native app release.
+
+A request that sends no `Origin` of its own gets the origin the plugin
+recorded when the webview's page started (and finished) loading; the plugin
+reads the webview's URL only before it has seen a load. The app builds the
+plugin with `unsafe-headers`, so a request's own `Origin` is kept, and an empty
+one removes the header. A webview getter waits for the UI thread while
+holding the async runtime worker that asked, so one per request stalled every
+async command under load; keep webview getters off per-request paths.
 
 Requests on a shared connection share its flow control, so a response body the
 page neither reads nor cancels holds data against the others until it is read

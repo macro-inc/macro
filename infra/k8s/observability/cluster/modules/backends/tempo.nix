@@ -1,8 +1,10 @@
 # Tempo: the tempo-distributed chart on the classic ingester write path
 # (Tempo 2.x, no Kafka). Three ingesters, one per zone, every span on all
 # three (replication 3, quorum 2), each with its WAL on a gp3 volume; blocks
-# in S3. Two of each stateless part, so a rollout or a lost node keeps
-# ingest and queries up; one compactor, which only works in the background.
+# in S3. Two of each stateless part (three distributors, one per zone), so a
+# rollout or a lost node keeps ingest and queries up; one compactor, which
+# only works in the background. Distributors already send to the ingesters and
+# generators with snappy, Tempo's default.
 #
 # The compactor and queriers hold whole traces, so a few large ones set their
 # memory: at 1Gi both ran out on dev traffic alone, and at 2.5Gi the
@@ -15,13 +17,12 @@
 # blocklist before /ready answers, which outlasted the chart's liveness
 # probe (60s delay, three misses), so its probe waits longer.
 #
-# The metrics generator turns spans into span metrics and service graphs
-# and writes them to Mimir, and keeps recent blocks for TraceQL metrics.
-# Retention, processors and their limits are the host's (lib.nix `host`).
+# The metrics generator only keeps recent blocks for TraceQL metrics: span
+# metrics and service graphs come from the sampler (../sampler), before it
+# drops anything. Retention and processors are the host's (lib.nix `host`).
 {
   charts,
   config,
-  lib,
   ...
 }:
 let
@@ -51,6 +52,15 @@ let
     resources = resources request limit;
   };
 
+  # The Go runtime collects harder as it nears this, before the kernel kills
+  # the container at `limit`.
+  goMemLimit = limit: [
+    {
+      name = "GOMEMLIMIT";
+      value = "${toString (limit * 85 / 100)}MiB";
+    }
+  ];
+
   volume = {
     enabled = true;
     size = "10Gi";
@@ -66,7 +76,20 @@ in
       values = {
         reportingEnabled = false;
         traces.otlp = {
-          grpc.enabled = true;
+          grpc = {
+            enabled = true;
+            # The default is 4 MiB, which a batch of 1024 spans can exceed.
+            receiverConfig = {
+              max_recv_msg_size_mib = 16;
+              # The samplers reconnect every few minutes, and so get the
+              # distributor in their own zone again after a rollout or a
+              # failover had sent them elsewhere.
+              keepalive.server_parameters = {
+                max_connection_age = "5m";
+                max_connection_age_grace = "1m";
+              };
+            };
+          };
           http.enabled = true;
         };
 
@@ -76,6 +99,12 @@ in
           podSecurityContext = shared.podSecurityContext 1000;
           securityContext = shared.containerSecurityContext;
           structuredConfig = {
+            # The chart's 4 MiB is less than a distributor may take in (below);
+            # it forwards what it took in to each ingester in one message.
+            server = {
+              grpc_server_max_recv_msg_size = 16777216;
+              grpc_server_max_send_msg_size = 16777216;
+            };
             inherit (host.tempo) query_frontend;
             ingester.max_block_duration = host.tempo.ingester.max_block_duration;
             compactor.compaction = {
@@ -116,10 +145,21 @@ in
               }
             ];
           };
-          resources = resources "1Gi" "2Gi";
+          # 2.2-2.5 GiB at 31k spans a second in; requested near what the
+          # busiest minute uses so the scheduler leaves room for it.
+          extraEnv = goMemLimit 5120;
+          resources = resources "3Gi" "5Gi";
         };
-        distributor = stateless "distributor" 2 "128Mi" "512Mi";
-        querier = stateless "querier" 2 "512Mi" "1536Mi";
+        # One per zone, so each sampler sends to the one in its own zone (the
+        # Service below). Its gRPC connection is long-lived: with two, all
+        # three samplers had ended up on one.
+        distributor = stateless "distributor" 3 "128Mi" "512Mi";
+        # Each search job can read a block's largest traces, so a querier runs
+        # few at once (the chart's 20 ran out of memory on one wide search).
+        querier = stateless "querier" 2 "1Gi" "3Gi" // {
+          config.max_concurrent_queries = 5;
+          extraEnv = goMemLimit 3072;
+        };
         queryFrontend = stateless "query-frontend" 2 "128Mi" "512Mi";
         compactor = stateless "compactor" 1 "4Gi" "6Gi" // {
           livenessProbe = {
@@ -132,31 +172,19 @@ in
           };
         };
 
-        metricsGenerator = stateless "metrics-generator" 2 "256Mi" "1Gi" // {
+        metricsGenerator = stateless "metrics-generator" 2 "256Mi" "2Gi" // {
           enabled = true;
+          extraEnv = goMemLimit 2048;
           kind = "StatefulSet";
           persistence = volume;
           config = {
-            # The host's processors with Tempo's default histogram buckets
-            # (the chart sets its own, which changes the `le` labels).
-            processor = lib.recursiveUpdate {
-              service_graphs.histogram_buckets = null;
-              span_metrics.histogram_buckets = null;
-            } host.tempo.metrics_generator.processor;
-            storage = {
-              remote_write = [
-                {
-                  url = shared.endpoints.mimir.push;
-                  send_exemplars = true;
-                }
-              ];
-              # Mimir runs without tenants.
-              remote_write_add_org_id_header = false;
-            };
+            inherit (host.tempo.metrics_generator) metrics_ingestion_time_range_slack processor;
           };
         };
       };
     };
+
+    resources.services.tempo-distributor.spec = shared.sameZone;
 
     resources.networkPolicies = {
       tempo.spec = shared.policy {
@@ -166,13 +194,6 @@ in
           {
             from = [ shared.nodeAlloy ];
             ports = shared.tcp [ 3200 ];
-          }
-        ];
-        # The metrics generator's remote write.
-        egress = [
-          {
-            to = [ (shared.pods { "app.kubernetes.io/name" = "mimir"; }) ];
-            ports = shared.tcp [ 8080 ];
           }
         ];
       };

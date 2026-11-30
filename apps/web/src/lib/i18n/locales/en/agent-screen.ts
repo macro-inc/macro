@@ -4,6 +4,7 @@ export default {
   screen: 'Screen',
   desktopTitle: '{{name}}’s desktop',
   screenTitle: '{{name}}’s screen',
+  screenChipUnknown: 'A computer’s screen',
 
   statusConnecting: 'Connecting',
   statusLive: 'Live',
@@ -47,8 +48,7 @@ export default {
   onlyManagersCanTakeOver: 'Only owners and admins can take over',
 
   handBackTitle: 'Hand back to {{name}}',
-  handBackDescription: '{{name}} gets your note, then carries on.',
-  handBackNotePlaceholder: 'Optional note',
+  handBackDescription: '{{name}} gets control back and carries on.',
   cancel: 'Cancel',
 
   connectingTitle: 'Connecting to {{name}}’s desktop',

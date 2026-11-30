@@ -757,6 +757,8 @@ impl NotificationTitle for InboxReauthRequiredMetadata {
 pub enum CrmEmailSharingChangeReason {
     /// Companies their rules named were merged into another.
     CompaniesMerged,
+    /// People (contacts) their rules named were merged into another.
+    ContactsMerged,
 }
 
 /// Metadata for a notice that the recipient's CRM email sharing rules
@@ -791,6 +793,9 @@ impl NotificationTitle for CrmEmailSharingChangedMetadata {
         Ok(match self.reason {
             CrmEmailSharingChangeReason::CompaniesMerged => {
                 "Companies your sharing rules named were merged, so your rules were updated. Review them in CRM settings."
+            }
+            CrmEmailSharingChangeReason::ContactsMerged => {
+                "People your sharing rules named were merged, so your rules were updated. Review them in CRM settings."
             }
         }
         .to_string())

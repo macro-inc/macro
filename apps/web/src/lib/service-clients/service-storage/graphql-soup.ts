@@ -102,6 +102,7 @@ import { filter, pipe } from 'wonka';
 import { delegateChannelNotificationRefresh } from '../../queries/channel/notification-refresh';
 import { soupOptimisticResolvers } from '../../queries/optimistic-resolvers';
 import { resolveCrmExternalWriteTypes } from '../../queries/soup/graphql/external-write-scope';
+import { forgetSoupNetworkAnswers } from '../../queries/soup/graphql/network-freshness';
 import {
   cacheResponseErrorCode,
   createCacheErrorThrottle,
@@ -138,6 +139,7 @@ import {
   type SoupBackfillResult,
   type SoupInitialInput,
   type SoupInput,
+  type SoupItemPreviewFieldsFragment,
   type SoupNotificationFieldsFragment,
   type SoupNotificationNavigationMetadataFieldsFragment,
   type SoupPropertyFieldsFragment,
@@ -510,6 +512,23 @@ export function getGraphqlSoupNetworkClient(): Client {
   return graphqlSoupClient;
 }
 
+// The subscriptions of the cached client: the only ones that write the cache.
+const [cacheUpdates, setCacheUpdates] = createSignal<
+  ReturnType<typeof createGraphqlSoupSubscriptionsLifecycle> | undefined
+>();
+
+/**
+ * Since when, in epoch milliseconds, Soup updates have reached this page's
+ * cache without a break: its websocket stayed open and the subscriptions
+ * that write the cache stayed attached. Undefined while they do not (no
+ * cache, a socket not yet connected or closed, a subscription that ended,
+ * a cache that takes no updates). A record the cache read before then may
+ * miss a removal published meanwhile.
+ */
+export function graphqlSoupCacheUpdatesLiveSince(): number | undefined {
+  return cacheUpdates()?.updatesLiveSince();
+}
+
 const reconnectListeners = new Set<() => void>();
 
 /**
@@ -538,7 +557,10 @@ function notifyReconnected(): void {
 }
 
 function createGraphqlSoupWebSocketClient(
-  onConnected: () => void,
+  subscriptions: Pick<
+    ReturnType<typeof createGraphqlSoupSubscriptionsLifecycle>,
+    'socketConnected' | 'socketClosed'
+  >,
   onState: (state: MutationQueueEnvironment['websocket']) => void = () =>
     undefined
 ): GraphqlWsClient {
@@ -572,12 +594,13 @@ function createGraphqlSoupWebSocketClient(
       closed: () => {
         liveness.closed();
         onState('disconnected');
+        subscriptions.socketClosed();
       },
       pong: liveness.pong,
       connected: (socket) => {
         liveness.connected(socket);
         onState('connected');
-        onConnected();
+        subscriptions.socketConnected();
         connections += 1;
         if (connections === 1) return;
         notifyReconnected();
@@ -605,7 +628,7 @@ function getUncachedRealtimeClient(): Client {
     suspendOnPagehide: !isTauri(),
   });
   const websocketClient = createGraphqlSoupWebSocketClient(
-    subscriptionsLifecycle.connected
+    subscriptionsLifecycle
   );
   const client = createClient({
     url: `${dssHost}/items/soup/graphql`,
@@ -753,6 +776,15 @@ const [cacheAvailability, setCacheAvailability] = createSignal(0);
 // authenticate the live-updates websocket nor own a draft queue, so they only
 // get the plain network client.
 const [sessionActive, setSessionActive] = createSignal(hasLoginCookie());
+
+/**
+ * Whether this tab's signed-in session still runs. A sign-out clears the
+ * login cookie before it wipes the cache and ends the session, so this turns
+ * false before either; it is reactive on the session ending.
+ */
+export function graphqlSoupSessionActive(): boolean {
+  return sessionActive() && hasLoginCookie();
+}
 
 /**
  * Records whether this tab has a signed-in session. Ending one disposes the
@@ -1024,6 +1056,7 @@ export function getGraphqlSoupClient(): Client {
     const subscriptionsLifecycle = createGraphqlSoupSubscriptionsLifecycle({
       suspendOnPagehide: !native,
     });
+    setCacheUpdates(subscriptionsLifecycle);
     const lifetime = new AbortController();
     /** Whether the host still served this page's client once they could start. */
     const startSubscriptions = async (target: CacheHost): Promise<boolean> => {
@@ -1065,6 +1098,8 @@ export function getGraphqlSoupClient(): Client {
       // Unsubscribing emits urql teardown operations; keep the cache host
       // available until those best-effort registration removals are issued.
       subscriptionsLifecycle.dispose();
+      if (untrack(cacheUpdates) === subscriptionsLifecycle)
+        setCacheUpdates(undefined);
       lifetime.abort();
       // Retires the host: operations still running on this client, and any
       // caller that captured the host, fall back to the network from here.
@@ -1089,6 +1124,9 @@ export function getGraphqlSoupClient(): Client {
       const target = host;
       if (!target || cachedCacheHost !== target) return;
       installCrmCacheHost(target);
+      // Lists the network answered meanwhile were not written to the cache,
+      // and what changed was not heard: none may take its cached page.
+      forgetSoupNetworkAnswers();
       fireAndForget(resume(target), 'graphql-cache-recovery');
     };
     const onInitializationError = (error: Error) => {
@@ -1151,7 +1189,7 @@ export function getGraphqlSoupClient(): Client {
       host = createHost(true);
       let websocketState: MutationQueueEnvironment['websocket'] = 'none';
       const graphqlWsClient = createGraphqlSoupWebSocketClient(
-        subscriptionsLifecycle.connected,
+        subscriptionsLifecycle,
         (state) => {
           websocketState = state;
         }
@@ -1286,7 +1324,8 @@ export type GraphqlGroupedSoupPage = {
 
 export type GraphqlSoupItem =
   | SoupQuery['user']['soup']['items'][number]
-  | (ChannelListItemFieldsFragment & { notifications?: never });
+  | (ChannelListItemFieldsFragment & { notifications?: never })
+  | (SoupItemPreviewFieldsFragment & { notifications?: never });
 type GraphqlSoupEntity = GraphqlSoupItem;
 type GraphqlProperty = Extract<
   GraphqlSoupEntity,
@@ -1854,6 +1893,7 @@ function mapGraphqlNotificationMetadata(
             // A reason this build doesn't know still reads as a sharing change.
             reason: match(metadata.crmEmailSharingChangedReason)
               .with('COMPANIES_MERGED', () => 'companies_merged' as const)
+              .with('CONTACTS_MERGED', () => 'contacts_merged' as const)
               .exhaustive(() => 'companies_merged' as const),
           },
         }) satisfies NotifEventMember<'crm_email_sharing_changed'>

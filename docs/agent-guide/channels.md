@@ -151,12 +151,11 @@ Chat list on desktop and closes the pane on touch. Agent teammates are the
 exception: they write first, so their DM is created when it opens (see Agent
 teammates in [settings.md](settings.md#agent-teammates)).
 
-A person's first message in a new DM or group chat notifies its registered
-members as every later message does (an unread dot on the row, the Chat badge,
-and the message text in the push); people without an account get the
-invitation email instead. In a named channel, a person's first top-level
-message still invites the members it does not mention; a bot's first message
-does not. The recipient's open Chat list shows the new conversation without a
+A person's first top-level message in a new DM, group chat or named channel
+notifies its registered members as every later message does (an unread dot on
+the row, the Chat badge, and the message text in the push); people without an
+account get the invitation email instead. A bot's first message invites no
+one. The recipient's open Chat list shows the new conversation without a
 reload. When the `soupUpdates` push for a channel created in the last few
 minutes says the viewer is a member, each list whose first page shows that
 channel type reads its first page again, for up to a minute, until the
@@ -394,6 +393,19 @@ remain literal; source-controlled tags must not inject entities. Test live edits
 and deletion before deferred reconciliation: neither may be overwritten or revived.
 See the [rollout/recovery gates](../runbooks/slack-archive-import.md).
 
+## Message times
+
+Every message, reply, system update and comment says when it was sent: `2:33 PM`
+today, `Yesterday at 11:47 PM` the day before, `11/6/26, 2:33 PM` earlier. A time
+alone is always today's. The date order and the 12- or 24-hour clock follow the
+browser's locale, hovering shows the whole date, and labels change on their own
+when the day does. The same goes for a message without a header, whose time
+shows in its hover toolbar. The first message of a day always has a header, even
+from the same sender minutes later.
+
+Date dividers stand between top-level messages of different days: `Today`,
+`Yesterday`, the weekday up to six days back, then the date. Replies have none.
+
 ## Collapsed reply chains
 
 Collapsed channel threads show up to the first three replies from the timeline
@@ -409,8 +421,9 @@ row out of view and back. Expanding again must retain every incoming reply.
 
 Standalone thread previews show the first three complete message groups instead.
 Consecutive replies from the same sender within the five-minute avatar-grouping
-window count as one group. Different senders, longer gaps, deleted replies, and
-agent replies triggered by different users preserve their avatar group boundaries.
+window count as one group. Different senders, longer gaps, a new day, deleted
+replies, and agent replies triggered by different users preserve their avatar
+group boundaries.
 
 Channel timelines show system updates alongside messages: participant additions
 and removals, renames, profile picture changes, and completed calls with their
@@ -583,6 +596,16 @@ attachment, delete-reply, and send controls have their own space.
 A channel or thread open in two desktop tabs keeps one unsent draft: text typed
 and files attached or removed in one tab show in the other, sending from either
 clears both, and after a reload the draft appears once.
+A reply's unsent draft (text or files) is stored by thread, and the reply comes
+back open with it whenever the channel opens again: after another
+conversation, another view, Back and Forward, or a reload. On desktop every
+thread with a reply draft opens its reply box, including one closed with Esc,
+which keeps the draft (the close-reply control discards it). On touch the
+composer comes back replying to the message it last replied to in that channel,
+if that reply still has a draft; closing the reply or sending forgets it, and a
+call's panel never restores one. Back and Forward within a split restore the
+reply state saved in that history entry instead, with or without a draft.
+Check it by starting a reply, opening another conversation and coming back.
 Shift+Enter adds a line to the draft; Enter sends. The composer spaces its
 paragraphs the way the sent message does, so a multi-line draft reads as what
 it will send. Check a multi-line message against the draft that wrote it: the
@@ -956,6 +979,30 @@ The Magic Chip that streams the agent's reply stays inside the message column: l
 thoughts, file paths, and unbreakable tokens wrap or truncate instead of expanding the
 thread past the chat's right edge.
 
+## Find in a channel
+
+`Cmd+F` in a channel (its message list or composer) opens the find bar at the
+top right of the messages. Its field is the Search field's editor
+(`ChannelFindField` over `SearchbarInput`, `variant="inline"`), read in a
+channel scope (`CHANNEL_FIND_SCOPE`): operators read as they do beside
+`type:channel` in the Search view, so `from:me` and `from:<address>` are drawn
+as operators, and the only rows offered are `from:`, `me` and people, and
+`From <person>` for a word of three letters or more that starts someone's
+name. Enter on an active row writes it; otherwise Enter submits, then steps to
+the next match (Shift+Enter the previous one), the arrows step when no row is
+shown, and Escape hides the rows first and then closes the bar.
+
+The request (`readChannelFindQuery`) sends `from:` people as
+`/search/channel`'s `sender_ids` (`me` is the viewer) and the remaining words
+as its query, so only the words are highlighted; a sender alone (`from:me`,
+or a person picked from the rows) lists their messages in the channel, in the
+find bar's thread order (`ChannelSortTimestamp.thread`: newest thread first,
+a thread's matches together). `OR` joins two people; two `from:` naming
+different people match nothing. A bare name
+(`from:tod`) is a word, as in the Search view. Any other operator
+(`tag:`, `status:`, `type:doc`, `in:#`) matches nothing, with no request:
+one channel can't apply it. Mail's operators stay words.
+
 ## Message scrolling and navigation
 
 Thread rails end at the last reply avatar when there is no inline composer or
@@ -1300,14 +1347,19 @@ call appears once rather than also as its backing channel call. Conversations
 remain in their ordinary sections. With no live calls, the section is absent.
 
 Each row shows the conversation name (or **Call with …** for a quick call) and
-**Join**, or **Open** for the call already joined. Join targets that exact call
-session; Open returns to its call tab. A ringing channel call has a separate
-**Dismiss** action that stops ringing across devices without joining or ending
-the call. Its Live row remains joinable after dismissal, until the call ends.
+**Join**, or **Open** for the call already joined. Choosing an unjoined channel
+or DM call opens its Call tab's waiting room without connecting; only **Join call**
+there joins that exact session, even if another call starts in the channel.
+Quick calls open their meeting-link setup screen. Open returns to the existing
+live view without joining again. Click, Enter, and Space use the same action.
+A ringing channel call has a separate **Dismiss** action that stops ringing across
+devices without joining or ending the call. Its Live row remains available after
+dismissal, until the call ends.
 
 Verify with two signed-in sessions in a test-only conversation: start a call,
-check that its Live row precedes the sections, join from that row, and leave all
-participants to check that it disappears without reloading. Start two calls to
+check that its Live row precedes the sections, open its waiting room, confirm no
+connection starts until Join call, and leave all participants to check that the
+row disappears without reloading. Start two calls to
 check newest-first ordering, and dismiss a ring without joining. Repeat with
 the sidebar flag off. At 390×844, keep the existing in-row Join/Decline and live
 indicators: the standalone desktop Live section does not appear on touch.
