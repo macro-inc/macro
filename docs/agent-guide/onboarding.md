@@ -23,7 +23,9 @@ The iOS and Android apps send new accounts here in the system browser
 session the browser held (again after a reload that cut that short), then
 ends on `Your workspace is ready.` with `Open Macro` instead of entering the
 web app or showing `Macro is better on desktop.`, unless an invite or an
-agent's setup comes first. If the earlier session can't be ended, the tab
+agent's setup comes first. Loading `/app/onboarding` again after it finished
+(a reload, or a phone reloading the tab after checkout) shows that screen
+again. If the earlier session can't be ended, the tab
 forgets the app and finishes as an ordinary web sign-up, with no `Open
 Macro`; see [login](login.md#native-first-screen-and-browser-sign-up).
 

@@ -5,6 +5,7 @@ import { unwrap } from 'solid-js/store';
 import { render } from 'solid-js/web';
 import { OnboardingProvider } from '../context/onboarding-context';
 import { parseCheckoutReturn } from '../core/checkout';
+import { onboardingEnding } from '../core/ending';
 import {
   createFakeOnboarding,
   defaultFakeWorld,
@@ -149,9 +150,15 @@ const appHandoff =
 function Fixture() {
   const [handoffTarget, setHandoffTarget] = createSignal<string>();
   const [appFinished, setAppFinished] = createSignal(params.view === 'app');
-  const onFinished = (target: string) => {
-    if (appHandoff) setAppFinished(true);
-    else if (handoff) setHandoffTarget(target);
+  // The host's decision, with `?handoff` standing in for a phone browser.
+  const end = (target: string, justFinished: boolean) => {
+    const ending = onboardingEnding({
+      target,
+      appHandoff,
+      phoneBrowserJustFinished: justFinished && handoff,
+    });
+    if (ending?.t === 'app') setAppFinished(true);
+    else if (ending?.t === 'desktop') setHandoffTarget(ending.target);
     else land({ t: 'app', target });
   };
   return (
@@ -193,8 +200,8 @@ function Fixture() {
             next={params.next}
             step={params.step}
             checkoutReturn={parseCheckoutReturn(params)}
-            onNavigate={(target) => land({ t: 'app', target })}
-            onFinished={onFinished}
+            onNavigate={(target) => end(target, false)}
+            onFinished={(target) => end(target, true)}
             onRedirect={(url) => location.assign(url)}
             onSignedOut={() => land({ t: 'signed-out' })}
             renderInviteOffer={renderInviteOfferStub}

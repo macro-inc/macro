@@ -10,6 +10,7 @@ import { OnboardingProvider } from './context/onboarding-context';
 import { type AppHandoff, appHandoffFromParams } from './core/app-handoff';
 import { parseCheckoutReturn } from './core/checkout';
 import { phoneStorePlatform } from './core/desktop-handoff';
+import { type OnboardingEnding, onboardingEnding } from './core/ending';
 import { parseOnboardingStepParam } from './core/steps';
 import { createAppOnboardingContext } from './create-app-onboarding-context';
 import {
@@ -52,11 +53,14 @@ export function Onboarding(props: { next?: string }) {
   // like a tablet.
   const storePlatform = phoneStorePlatform(navigator.userAgent);
   const [ending, setEnding] = createSignal<OnboardingEnding>();
-  const finished = (target: string) => {
-    const appHandoff = readAppHandoff();
-    if (appHandoff) setEnding({ t: 'app', handoff: appHandoff });
-    else if (isMobile() && !isNativeMobilePlatform())
-      setEnding({ t: 'desktop', target });
+  const end = (target: string, justFinished: boolean) => {
+    const next = onboardingEnding({
+      target,
+      appHandoff: readAppHandoff(),
+      phoneBrowserJustFinished:
+        justFinished && isMobile() && !isNativeMobilePlatform(),
+    });
+    if (next) setEnding(next);
     else navigate(target, { replace: true });
   };
   const flow = () => (
@@ -67,8 +71,10 @@ export function Onboarding(props: { next?: string }) {
       }
       step={requestedStep}
       checkoutReturn={parseCheckoutReturn(params)}
-      onNavigate={(target) => navigate(target, { replace: true })}
-      onFinished={finished}
+      // Onboarding finished before this load (a reload, a phone evicting the
+      // tab after checkout): still hand the session back to the app.
+      onNavigate={(target) => end(target, false)}
+      onFinished={(target) => end(target, true)}
       onRedirect={(url) => {
         window.location.href = url;
       }}
@@ -114,10 +120,6 @@ export function Onboarding(props: { next?: string }) {
     </OnboardingProvider>
   );
 }
-
-type OnboardingEnding =
-  | { t: 'app'; handoff: AppHandoff }
-  | { t: 'desktop'; target: string };
 
 /**
  * Remembers the native app that sent this tab to sign up (`/signup` carries
