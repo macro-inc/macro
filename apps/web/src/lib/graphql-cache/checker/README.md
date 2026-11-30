@@ -47,7 +47,10 @@ Chromium fires `freeze` before freezing a page and `resume` after; Gecko and
 WebKit freeze it without a word. The coordinator keeps a lone hidden owner
 (`HIDDEN_OWNER_IDLE_MS`) except in WebKit. Gecko does not freeze background
 pages, but the checker lets it, so a kept owner frozen without a word is
-covered too.
+covered too. The one-fault scenarios and the scripts with an owner frozen
+before its drain ends run once per browser. An owner that heard `freeze` joins
+anew when it thaws and tells its page the queue may be gone, since it cannot
+know what happened meanwhile; S3 excuses that tell on that page only.
 
 ## What a bound covers
 
