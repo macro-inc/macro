@@ -1,5 +1,7 @@
 /** @vitest-environment jsdom */
+import { authKeys } from '@queries/auth/keys';
 import { queryClient } from '@queries/client';
+import { initSoupNormalizer } from '@queries/soup/normalized-cache/normalizer';
 import { handlePullRequestUpdated } from '@queries/storage/pr-mention-sync';
 import { storageServiceClient } from '@service-storage/client';
 import type { ForeignEntity } from '@service-storage/generated/schemas';
@@ -13,7 +15,7 @@ import {
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { err } from 'neverthrow';
 import { Suspense } from 'solid-js';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AgentPullRequestChip } from './AgentPullRequestChip';
 
 vi.mock('@queries/agent-session/list-sync', () => ({
@@ -88,8 +90,18 @@ function entity(status: string): ForeignEntity {
   };
 }
 
+let stopNormalizer: () => void;
+beforeEach(() => {
+  queryClient.setQueryData(authKeys.userInfo.queryKey, {
+    id: 'viewer',
+    authenticated: true,
+  });
+  stopNormalizer = initSoupNormalizer(queryClient);
+});
+
 afterEach(() => {
   cleanup();
+  stopNormalizer();
   queryClient.clear();
   vi.useRealTimers();
   vi.clearAllMocks();
