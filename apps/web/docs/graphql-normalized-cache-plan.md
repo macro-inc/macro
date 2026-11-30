@@ -299,7 +299,8 @@ or is not frozen while hidden (desktop Gecko). A page that hears `freeze` while 
 the engine leaves as for the back-forward cache (the database is kept) and
 joins again on `resume`. WebKit can suspend a hidden page without a word, and a
 suspended owner keeps the database from every tab, so there, and in Gecko on
-Android, a hidden owner still drains after a second. An engine
+Android, a hidden owner still drains after a second. The drain records `hidden-drain-for-visible-tab`
+or `hidden-drain-idle-limit` with how long the owner was hidden. An engine
 already loading/opening first finishes startup before draining, and the time its
 page was hidden meanwhile counts. The runtime waits
 for admitted work and closes OPFS before acknowledging. Only then may another

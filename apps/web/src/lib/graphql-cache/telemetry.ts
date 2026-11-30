@@ -196,6 +196,10 @@ export const CACHE_OWNER_EVENTS = [
   // A newer build waits for the queue heads this build's pages claimed.
   'settlement-wait-started',
   'settlement-wait-ended',
+  // A hidden owner drains, after its time hidden: for a visible tab, or at the
+  // idle limit while none is.
+  'hidden-drain-for-visible-tab',
+  'hidden-drain-idle-limit',
   'stale-databases-removed',
   'stale-database-kept',
 ] as const;

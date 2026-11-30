@@ -2792,13 +2792,16 @@ describe('CoordinatorRouter', () => {
 
   describe('an owner hidden while no other tab is visible', () => {
     // tab-a owns; tab-b is hidden; then tab-a hides.
-    const loneHiddenOwner = async () => {
+    const loneHiddenOwner = async (
+      observations: Array<{ ownerEvent?: string }> = []
+    ) => {
       vi.useFakeTimers();
       const router = new CoordinatorRouter({
         verifyTabLockHeld: async () => true,
         verifyOwnerLockHeld: async () => true,
         watchTabLock: () => () => {},
         hiddenIdleMs: HIDDEN_OWNER_IDLE_MS,
+        telemetry: { record: (event) => observations.push(event), flush() {} },
       });
       const tabA = new FakePort();
       const tabB = new FakePort();
@@ -2820,12 +2823,23 @@ describe('CoordinatorRouter', () => {
     };
 
     it('keeps serving until the idle limit, then drains', async () => {
-      const { router, engine } = await loneHiddenOwner();
+      const observations: Array<{ ownerEvent?: string }> = [];
+      const { router, engine } = await loneHiddenOwner(observations);
       await vi.advanceTimersByTimeAsync(HIDDEN_OWNER_IDLE_MS - 1);
       expect(messagesOfKind(engine, 'drain-engine')).toEqual([]);
       expect(router.snapshot()?.state.kind).toBe('active');
       await vi.advanceTimersByTimeAsync(1);
       expect(messagesOfKind(engine, 'drain-engine')).toHaveLength(1);
+      expect(
+        observations.filter(({ ownerEvent }) =>
+          ownerEvent?.startsWith('hidden-')
+        )
+      ).toMatchObject([
+        {
+          ownerEvent: 'hidden-drain-idle-limit',
+          durationMs: HIDDEN_OWNER_IDLE_MS,
+        },
+      ]);
     });
 
     it('keeps its engine when its tab is shown again within the limit', async () => {

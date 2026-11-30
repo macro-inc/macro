@@ -2200,7 +2200,17 @@ export class CoordinatorRouter {
       () => {
         this.ownerHide = undefined;
         const current = this.coreValue;
-        if (current) this.applyActions(current.drainHiddenOwner(ownerEpoch));
+        if (!current) return;
+        this.telemetry.record({
+          name: 'graphql_cache.owner',
+          operationCategory: 'lifecycle',
+          outcome: 'graceful',
+          ownerEvent: current.hasVisibleTab
+            ? 'hidden-drain-for-visible-tab'
+            : 'hidden-drain-idle-limit',
+          durationMs: this.now() - hide.since,
+        });
+        this.applyActions(current.drainHiddenOwner(ownerEpoch));
       },
       Math.max(0, drainAt - this.now())
     );
