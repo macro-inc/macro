@@ -298,22 +298,19 @@ describe('desktop notification delivery', () => {
     });
   });
 
-  it.each(['ios', 'android'])(
-    'preserves plugin delivery on %s',
-    async (os) => {
-      mocks.osType.mockReturnValue(os);
-      const adapter = createTauriNotificationInterface(vi.fn());
-      await adapter.showNotification(notification);
+  it.each(['ios', 'android'])('preserves plugin delivery on %s', async (os) => {
+    mocks.osType.mockReturnValue(os);
+    const adapter = createTauriNotificationInterface(vi.fn());
+    await adapter.showNotification(notification);
 
-      expect(mocks.invoke).not.toHaveBeenCalled();
-      expect(mocks.sendNotification).toHaveBeenCalledExactlyOnceWith({
-        title: notification.title,
-        body: notification.options.body,
-        icon: notification.options.icon,
-        extra: {},
-      });
-    }
-  );
+    expect(mocks.invoke).not.toHaveBeenCalled();
+    expect(mocks.sendNotification).toHaveBeenCalledExactlyOnceWith({
+      title: notification.title,
+      body: notification.options.body,
+      icon: notification.options.icon,
+      extra: {},
+    });
+  });
 
   describe('Linux activation', () => {
     beforeEach(() => {
