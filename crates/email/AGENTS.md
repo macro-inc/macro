@@ -133,6 +133,15 @@ tools — hexagonal, heavily feature-gated.
 
 ## Gotchas
 
+- Gmail and Outlook decide new-email notifications separately: Gmail in
+  `inbox_sync/upsert_message/notifications.rs` (`filter_notifiable_message`),
+  Outlook in `mailbox/projection.rs` (`should_notify`). Both ask
+  `mailbox/new_mail.rs` (`notifies_as_new_mail`) whether a stored message is
+  new mail: unread when stored, and dated no more than 7 days before it was
+  stored. Mail that fails it was read in another app first, or was imported
+  or moved into the mailbox, so a provider-side import, or mail a first sync
+  or an import round reaches through the live path, raises no notification
+  per message. Change the rule there, not in either caller.
 - Personal data stays off spans and logs (`.agents/rules/observability.md`);
   here that also means a `MacroUserIdStr` parse error, which quotes the
   address. `draft_save_and_delete_spans_record_no_personal_data` reads the

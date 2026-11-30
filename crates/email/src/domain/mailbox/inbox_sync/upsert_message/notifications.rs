@@ -1,4 +1,5 @@
 use super::*;
+use crate::domain::mailbox::new_mail::notifies_as_new_mail;
 use crate::domain::models::{PreviewCursorQuery, PreviewView, PreviewViewStandardLabel};
 use email_utils::is_macro_notification_sender;
 use filter_ast::Expr;
@@ -226,8 +227,9 @@ where
 }
 
 /// Loads the newly upserted message, returning `None` for messages that never
-/// notify (sent or draft). Sender- and tier-based gating happens in
-/// `send_notifications`.
+/// notify: sent mail, drafts, and mail that is not new mail by
+/// `notifies_as_new_mail` (already read, or dated long before it was stored).
+/// Sender- and tier-based gating happens in `send_notifications`.
 #[tracing::instrument(skip(ctx, link))]
 async fn filter_notifiable_message<L, R, G, Q, E>(
     ctx: &InboxSyncService<L, R, G, Q, E>,
@@ -262,7 +264,12 @@ where
         return Ok(None);
     }
 
-    Ok(Some(new_message))
+    let is_new_mail = notifies_as_new_mail(
+        new_message.is_read,
+        new_message.internal_date_ts,
+        new_message.created_at,
+    );
+    Ok(is_new_mail.then_some(new_message))
 }
 /// Select the owner and valid delegated primaries for notification delivery.
 pub fn build_notification_recipients(

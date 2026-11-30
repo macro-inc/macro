@@ -1,5 +1,6 @@
 //! Durable downstream projection and live-mail notification policy.
 
+use super::new_mail::notifies_as_new_mail;
 use super::retry::message_retry;
 use super::telemetry::{
     claim_failed, elapsed_ms, record_deferred, record_done, record_failed,
@@ -784,6 +785,8 @@ fn live_event(
     }
 }
 
+/// Only live mail new to Macro and new by `notifies_as_new_mail` (unread, and
+/// not dated long before it was stored) notifies.
 fn should_notify(import: bool, is_new: bool, current: &ProjectedMessage) -> bool {
     let message = &current.message;
     !import
@@ -795,6 +798,7 @@ fn should_notify(import: bool, is_new: bool, current: &ProjectedMessage) -> bool
         && !current.in_junk
         && !message.is_draft
         && !message.is_sent
+        && notifies_as_new_mail(message.is_read, message.internal_date_ts, message.created_at)
         && !message
             .from
             .as_ref()
