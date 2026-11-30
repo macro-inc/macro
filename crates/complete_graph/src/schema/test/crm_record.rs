@@ -103,6 +103,13 @@ impl PipelineService for RecordingPipelines {
     ) -> Result<Vec<PipelineReference>, PipelineError> {
         unimplemented!()
     }
+    async fn record_previews(
+        &self,
+        _: EntityAccessReceipt<ViewAccessLevel>,
+        _: &[Uuid],
+    ) -> Result<Vec<records::PipelineRecord>, PipelineError> {
+        unimplemented!()
+    }
     async fn apply_ops(
         &self,
         _: EntityAccessReceipt<EditAccessLevel>,

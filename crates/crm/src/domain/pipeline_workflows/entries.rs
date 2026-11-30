@@ -9,10 +9,9 @@ use models_properties::service::property_value::PropertyValue;
 use uuid::Uuid;
 
 use super::{
-    FieldKind, FieldValue, OptionCounts, PipelineEntryView, PipelineField, PipelineOverview,
-    PipelineRecord, fields,
+    FieldKind, FieldValue, OptionCounts, PipelineEntryView, PipelineField, PipelineOverview, fields,
 };
-use crate::domain::pipelines::Pipeline;
+use crate::domain::pipelines::{Pipeline, records::PipelineRecord};
 
 /// Resolve denominations by stable field identities, including renamed amounts.
 pub(super) fn currencies(

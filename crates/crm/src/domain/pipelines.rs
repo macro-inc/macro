@@ -1,11 +1,13 @@
 //! Company/contact pipelines: CRM policy over reusable database storage.
 
 mod columns;
+pub mod records;
 mod references;
 mod sharing;
 use columns::{generic_columns, tracked_columns};
 use sharing::{requested_channel_grants, share_permission};
 pub mod requirements;
+use records::PipelineRecord;
 use references::primary_references;
 
 #[cfg(test)]
@@ -283,6 +285,16 @@ pub trait PipelineRepo: Send + Sync + 'static + super::auth::CrmMemberAccess {
         records: &[Uuid],
         pipeline: Option<Uuid>,
     ) -> impl Future<Output = Result<Vec<PipelineReference>, Self::Error>> + Send;
+    /// The companies or contacts among `records` that `viewer` would see
+    /// as a current member of the record's team, whatever their CRM access:
+    /// a member sees no hidden company, hidden contact or contact under a
+    /// hidden company. Each is named as `POST /crm/previews` names it.
+    fn record_names(
+        &self,
+        record_type: PipelineRecordType,
+        viewer: &str,
+        records: &[Uuid],
+    ) -> impl Future<Output = Result<Vec<PipelineRecord>, Self::Error>> + Send;
     /// Insert metadata, backing database and grants atomically.
     fn create(
         &self,
@@ -370,6 +382,17 @@ pub trait PipelineService: Send + Sync + 'static {
         receipt: EntityAccessReceipt<ViewAccessLevel>,
         records: &[Uuid],
     ) -> impl Future<Output = Result<Vec<PipelineReference>, PipelineError>> + Send;
+    /// The companies or contacts among `records` that this pipeline's rows
+    /// reference, named for its viewer. The pipeline grant stands in for the
+    /// viewer's CRM access and nothing else: the viewer must still belong to
+    /// the record's team, and a member sees no hidden record. Records the
+    /// pipeline does not reference are left out, and the records themselves
+    /// still open only with CRM access.
+    fn record_previews(
+        &self,
+        receipt: EntityAccessReceipt<ViewAccessLevel>,
+        records: &[Uuid],
+    ) -> impl Future<Output = Result<Vec<PipelineRecord>, PipelineError>> + Send;
 
     /// Validate pipeline policy, then use the shared storage operation planner.
     /// `acting_bot` is the agent making the change for the receipt's user,
@@ -956,6 +979,46 @@ where
             .referencing_rows(record_type, records, Some(pipeline.id))
             .await
             .map_err(storage)
+    }
+
+    #[tracing::instrument(name = "crm.pipeline.record_previews", skip_all, fields(pipeline_id = %receipt.entity().entity_id, requested = span_count(records.len()), referenced = tracing::field::Empty, named = tracing::field::Empty), err)]
+    async fn record_previews(
+        &self,
+        receipt: EntityAccessReceipt<ViewAccessLevel>,
+        records: &[Uuid],
+    ) -> Result<Vec<PipelineRecord>, PipelineError> {
+        let pipeline = self.pipeline(&receipt).await?;
+        if pipeline.trashed_at.is_some() {
+            return Err(PipelineError::NotFound);
+        }
+        // A generic pipeline's primary cells are text, not references.
+        let Some(record_type) = pipeline.record_type else {
+            return Ok(Vec::new());
+        };
+        if records.is_empty() {
+            return Ok(Vec::new());
+        }
+        let viewer = actor(&receipt)?;
+
+        let mut referenced: Vec<Uuid> = self
+            .repo
+            .referencing_rows(record_type, records, Some(pipeline.id))
+            .await
+            .map_err(storage)?
+            .into_iter()
+            .map(|reference| reference.record_id)
+            .collect();
+        referenced.sort_unstable();
+        referenced.dedup();
+        tracing::Span::current().record("referenced", span_count(referenced.len()));
+
+        let named = self
+            .repo
+            .record_names(record_type, viewer.as_ref(), &referenced)
+            .await
+            .map_err(storage)?;
+        tracing::Span::current().record("named", span_count(named.len()));
+        Ok(named)
     }
 
     async fn apply_ops(

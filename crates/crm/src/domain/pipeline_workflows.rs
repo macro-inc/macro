@@ -11,7 +11,6 @@ mod entries;
 mod fields;
 mod models;
 mod ops;
-mod records;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -22,8 +21,8 @@ use databases::domain::{
 };
 use entity_access::domain::{
     models::{
-        AccessError, EditAccessLevel, Entity, EntityAccessReceipt, EntityPermission, EntityType,
-        MemberTeamRole, OwnerAccessLevel, RequiredPermission, ViewAccessLevel,
+        AccessError, AccessLevel, EditAccessLevel, Entity, EntityAccessReceipt, EntityPermission,
+        EntityType, MemberTeamRole, OwnerAccessLevel, RequiredPermission, ViewAccessLevel,
     },
     ports::EntityAccessService,
 };
@@ -35,7 +34,9 @@ use uuid::Uuid;
 
 use super::{
     auth::CrmTeamReceipt,
-    pipelines::{CreatePipeline, PipelineRecordType, PipelineService},
+    pipelines::{
+        CreatePipeline, PipelineEntry, PipelineRecordType, PipelineService, records::PipelineRecord,
+    },
     service::CrmService,
 };
 
@@ -46,7 +47,6 @@ pub use models::{
     PipelineEntryView, PipelineOverview, RecordEntries, RecordTarget, RemovedEntries,
     UpdatedEntries, UpdatedEntry, WorkflowError,
 };
-pub use records::PipelineRecord;
 
 use entries::{
     currencies, entry_view, field_values, matches_search, option_counts, record_id, totals,
@@ -199,18 +199,15 @@ where
         Ok(PipelineOverview::new(pipeline, table))
     }
 
-    /// The records `rows` track, named as the viewer sees them.
+    /// The records `rows` track, named as the viewer sees them through the
+    /// pipeline the receipt is for, which holds the rows.
     async fn records(
         &self,
-        viewer: &Viewer,
-        team: Option<&CrmTeamReceipt<MemberTeamRole>>,
+        receipt: &EntityAccessReceipt<ViewAccessLevel>,
         overview: &PipelineOverview,
         rows: &[&StorageRow],
     ) -> Result<HashMap<Uuid, PipelineRecord>, WorkflowError> {
-        let (Some(record_type), Some(record_field)) = (
-            overview.pipeline.pipeline.record_type,
-            overview.record_field(),
-        ) else {
+        let Some(record_field) = overview.record_field() else {
             return Ok(HashMap::new());
         };
         let ids: Vec<Uuid> = rows
@@ -219,14 +216,49 @@ where
             .collect::<HashSet<_>>()
             .into_iter()
             .collect();
-        Ok(records::records(
-            self.crm.as_ref(),
-            team,
-            viewer.user_id.as_ref(),
-            record_type,
-            &ids,
-        )
-        .await?)
+        Ok(self
+            .pipelines
+            .record_previews(receipt.clone(), &ids)
+            .await?
+            .into_iter()
+            .map(|record| (record.id, record))
+            .collect())
+    }
+
+    /// The records `entries` track, each named through a pipeline holding
+    /// it. `entries` already checked the viewer's grant on those pipelines,
+    /// so each receipt carries that grant rather than checking it again.
+    async fn entry_records(
+        &self,
+        viewer: &Viewer,
+        entries: &[PipelineEntry],
+    ) -> Result<HashMap<Uuid, PipelineRecord>, WorkflowError> {
+        let mut by_pipeline: HashMap<Uuid, (AccessLevel, Vec<Uuid>)> = HashMap::new();
+        for entry in entries {
+            by_pipeline
+                .entry(entry.pipeline.pipeline.id)
+                .or_insert_with(|| (entry.pipeline.grant, Vec::new()))
+                .1
+                .push(entry.record_id);
+        }
+
+        let mut named = HashMap::new();
+        for (pipeline, (grant, ids)) in by_pipeline {
+            let receipt = EntityAccessReceipt::<ViewAccessLevel>::try_new_authenticated_user(
+                viewer.user_id.clone(),
+                Entity {
+                    entity_id: pipeline.to_string(),
+                    entity_type: EntityType::CrmPipeline,
+                },
+                EntityPermission::AccessLevel {
+                    access_level: grant,
+                },
+            )?;
+            for record in self.pipelines.record_previews(receipt, &ids).await? {
+                named.insert(record.id, record);
+            }
+        }
+        Ok(named)
     }
 
     /// The records the ids name now, in order: a merged company's or
@@ -614,10 +646,7 @@ where
             }
         }
 
-        let team = self.team(viewer).await?;
-        let records = self
-            .records(viewer, team.as_ref(), &overview, &matched)
-            .await?;
+        let records = self.records(&receipt, &overview, &matched).await?;
         let mut entries: Vec<PipelineEntryView> = matched
             .into_iter()
             .map(|row| entry_view(&overview, row, &records))
@@ -685,7 +714,6 @@ where
         viewer: &Viewer,
         records: &[Uuid],
     ) -> Result<Vec<RecordEntries>, WorkflowError> {
-        let team = self.team(viewer).await?;
         let records = self.current_records(records).await?;
         let mut found: Vec<RecordEntries> = Vec::new();
         for record_type in [PipelineRecordType::Company, PipelineRecordType::Contact] {
@@ -693,15 +721,7 @@ where
                 .pipelines
                 .entries(&viewer.user_id, record_type, &records)
                 .await?;
-            let ids: Vec<Uuid> = entries.iter().map(|entry| entry.record_id).collect();
-            let named = records::records(
-                self.crm.as_ref(),
-                team.as_ref(),
-                viewer.user_id.as_ref(),
-                record_type,
-                &ids,
-            )
-            .await?;
+            let named = self.entry_records(viewer, &entries).await?;
             for entry in entries {
                 let pipeline = entry.pipeline.pipeline.clone();
                 let fields: Vec<PipelineField> = entry
@@ -793,12 +813,13 @@ where
         };
         let rows = self
             .pipelines
-            .read_rows(view, &[added.as_slice(), already.as_slice()].concat())
+            .read_rows(
+                view.clone(),
+                &[added.as_slice(), already.as_slice()].concat(),
+            )
             .await?;
         let references: Vec<&StorageRow> = rows.iter().collect();
-        let records = self
-            .records(viewer, team.as_ref(), &overview, &references)
-            .await?;
+        let records = self.records(&view, &overview, &references).await?;
         let views = |ids: &[RowId]| -> Vec<PipelineEntryView> {
             ids.iter()
                 .filter_map(|id| rows.iter().find(|row| row.row_id == *id))
@@ -868,12 +889,9 @@ where
                 .unwrap_or_default(),
         };
         let (_, version) = self.apply(receipt, viewer, batch).await?;
-        let after = self.pipelines.read_rows(view, &rows).await?;
-        let team = self.team(viewer).await?;
+        let after = self.pipelines.read_rows(view.clone(), &rows).await?;
         let references: Vec<&StorageRow> = after.iter().collect();
-        let records = self
-            .records(viewer, team.as_ref(), &overview, &references)
-            .await?;
+        let records = self.records(&view, &overview, &references).await?;
         let updated = rows
             .iter()
             .zip(&updates)
@@ -948,12 +966,9 @@ where
             .collect();
         let mut seen = HashSet::new();
         rows.retain(|row| seen.insert(*row));
-        let before = self.pipelines.read_rows(view, &rows).await?;
-        let team = self.team(viewer).await?;
+        let before = self.pipelines.read_rows(view.clone(), &rows).await?;
         let references: Vec<&StorageRow> = before.iter().collect();
-        let records = self
-            .records(viewer, team.as_ref(), &overview, &references)
-            .await?;
+        let records = self.records(&view, &overview, &references).await?;
         let op = DatabaseOp::Rows {
             table: overview.pipeline.pipeline.table_id,
             change: RowsChange::Delete { rows },

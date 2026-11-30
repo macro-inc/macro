@@ -1109,3 +1109,6 @@ async fn a_tracked_pipeline_still_requires_a_record(pool: PgPool) {
 #[cfg(feature = "inbound")]
 #[path = "pipeline_workflows/http.rs"]
 mod http;
+
+#[path = "pipeline_workflows/member_access.rs"]
+mod member_access;

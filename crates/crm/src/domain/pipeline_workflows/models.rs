@@ -8,9 +8,12 @@ use uuid::Uuid;
 
 use super::super::{
     model::CrmError,
-    pipelines::{AccessiblePipeline, PipelineError, PipelineRecordType, PipelineSharing},
+    pipelines::{
+        AccessiblePipeline, PipelineError, PipelineRecordType, PipelineSharing,
+        records::PipelineRecord,
+    },
 };
-use super::{FieldInput, FieldValue, NewFieldKind, PipelineField, PipelineRecord};
+use super::{FieldInput, FieldValue, NewFieldKind, PipelineField};
 
 /// Most rows a read scans; a larger pipeline is reported as incomplete.
 pub const MAX_SCANNED_ROWS: usize = 5_000;
