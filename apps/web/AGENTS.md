@@ -119,7 +119,10 @@ mounted viewer.
 A proven denial or team change clears the owner's cache in the transaction that
 records the denied policy, as an account change does, keeping queued writes with
 their copied overlays retired; owners finish a closed marker an earlier build
-left (`ready: false` with a policy) before serving cached content. Preserve email thread
+left (`ready: false` with a policy) before serving cached content. Every window
+that observes such a clear (`authorityClearedStorage`) announces a storage reset
+that keeps the queue, so storage-reset listeners refill while queued writes keep
+their attempts. Preserve email thread
 persistence for allowed or pending members; exclude and retire it only on a
 proven denial. Initial allowed/team-less proofs preserve offline records and the
 existing generation. Keep the account fence independently of access policy.
