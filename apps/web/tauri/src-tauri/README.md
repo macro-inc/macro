@@ -688,6 +688,20 @@ connection, advertises the default Open action, and forwards activation tokens t
 GTK before the existing frontend notification callback navigates. Dismissal never
 navigates. This supports the running app, not relaunch after the process exits.
 
+Windows notification activation requires `send_windows_notification`, which
+shows a toast whose launch URI is the same `macro:///notification?notificationId=`
+link macOS uses, with protocol activation. A click, from the banner or from
+Action Center after Macro quit, makes Windows open that URI through the
+`macro://` handler the installer registers: a closed Macro starts with it and the
+buffered deep-link bridge delivers it, and a running one receives it from the
+second instance through the single-instance plugin, which reveals the window.
+The second instance passes its foreground right on first
+(`AllowSetForegroundWindow`), or the window would only flash in the taskbar.
+Toasts are shown under the app identifier, the AppUserModelID the installer puts
+on the Start menu shortcut; Windows shows nothing for an id no shortcut carries.
+An older native build without the command keeps the notification plugin's toast,
+which shows but opens nothing; no `MIN_NATIVE_BUILD` change is needed.
+
 Extraction writes a sibling `<directory>.complete` record only after checksum,
 extraction, manifest, and entrypoint validation succeed. Directories without a
 matching completion record cannot be reused or restored. Previously cached OTA
@@ -721,8 +735,7 @@ differs from the shared config:
   installer replaces or removes it, since Windows cannot replace a running
   executable.
 
-Not yet on Windows: notification clicks open the app but not the conversation,
-and there are no desktop tabs or app menu. The title bar is the native one.
+Not yet on Windows: desktop tabs and the app menu. The title bar is the native one.
 
 Release builds come from `Build Desktop on Tag` (`xtask_workflows`'
 `desktop_windows.rs`). A Linux job builds the frontend in Nix
@@ -731,13 +744,19 @@ Release builds come from `Build Desktop on Tag` (`xtask_workflows`'
 and the installer with MSVC and the pinned `tauri-cli`, installs it silently and
 checks the `macro://` handler. WebView2 cannot start there (the runner runs jobs
 elevated in session 0), so a GitHub-hosted `windows-2025` job installs it again,
+checks the Start menu shortcut carries the app identifier as its AppUserModelID,
 launches it, checks that Macro and WebView2 start and stay up for 30 seconds,
 and uninstalls it; only an installer that passed reaches the release. The
 unsigned pull request build (`Desktop Windows smoke`, never published) is the
 only one that opens WebView2's DevTools port, through the window's
 `additionalBrowserArgs` (Tauri's own switches make WebView2 ignore
 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`), so its launch job also checks the page
-loaded over the DevTools protocol. A build that may be signed fails if any
+loaded over the DevTools protocol, and launches Macro the way a notification
+click does: cold, with a notification's `macro://` URI as its one argument, and
+warm, by opening another through the shell while Macro runs. Each must reach
+the page (the app logs `Opening notification` with the id), and the warm one
+must leave a single Macro running. The warm URI is read from a real toast in the
+notification history when the runner keeps it. A build that may be signed fails if any
 config it merges opens the port, and the release launch check fails if WebView2
 started with it. A Windows failure leaves
 the macOS and Linux release alone; Windows users stay on their version, and
