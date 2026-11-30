@@ -159,7 +159,7 @@ Rule group `Datadog computers` (every 1m).
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
 
 - Rules: `dd-17d988283a01-crit` (critical, > 0)
-- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="prod"} |~ "(?i)\\b(computer[^a-z0-9_]+billing[^a-z0-9_]+item[^a-z0-9_]+removal[^a-z0-9_]+abandoned)\\b" | detected_level="error" [1h]))`
+- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="prod"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:computer(?:[^a-z0-9_.]|[^a-z0-9_]{2,})billing(?:[^a-z0-9_.]|[^a-z0-9_]{2,})item(?:[^a-z0-9_.]|[^a-z0-9_]{2,})removal(?:[^a-z0-9_.]|[^a-z0-9_]{2,})abandoned)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" | detected_level="error" [1h]))`
 - Value: `$lines`.
 - Translation: Datadog's log query in Loki. Prod logs reach Loki as each service's prod sending is turned on; until then this rule has no data.
 
@@ -170,7 +170,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
 
 - Rules: `dd-e3b51c4b8009-crit` (critical, > 0)
-- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="prod"} |~ "(?i)\\b(computer[^a-z0-9_]+purchase[^a-z0-9_]+refund[^a-z0-9_]+abandoned)\\b" | detected_level="error" [1h]))`
+- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="prod"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:computer(?:[^a-z0-9_.]|[^a-z0-9_]{2,})purchase(?:[^a-z0-9_.]|[^a-z0-9_]{2,})refund(?:[^a-z0-9_.]|[^a-z0-9_]{2,})abandoned)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" | detected_level="error" [1h]))`
 - Value: `$lines`.
 - Translation: Datadog's log query in Loki. Prod logs reach Loki as each service's prod sending is turned on; until then this rule has no data.
 
@@ -181,7 +181,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
 
 - Rules: `dd-97f742477089-crit` (critical, > 0)
-- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="prod"} |~ "(?i)\\b(computer[^a-z0-9_]+purchase[^a-z0-9_]+refund[^a-z0-9_]+found[^a-z0-9_]+no[^a-z0-9_]+paid[^a-z0-9_]+purchase)\\b" | detected_level="error" [1h]))`
+- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="prod"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:computer(?:[^a-z0-9_.]|[^a-z0-9_]{2,})purchase(?:[^a-z0-9_.]|[^a-z0-9_]{2,})refund(?:[^a-z0-9_.]|[^a-z0-9_]{2,})found(?:[^a-z0-9_.]|[^a-z0-9_]{2,})no(?:[^a-z0-9_.]|[^a-z0-9_]{2,})paid(?:[^a-z0-9_.]|[^a-z0-9_]{2,})purchase)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" | detected_level="error" [1h]))`
 - Value: `$lines`.
 - Translation: Datadog's log query in Loki. Prod logs reach Loki as each service's prod sending is turned on; until then this rule has no data.
 
@@ -192,7 +192,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
 
 - Rules: `dd-50b200295225-crit` (critical, > 0)
-- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="agent-harness-service", deployment_environment="prod"} |~ "(?i)\\b(computer[^a-z0-9_]+needs[^a-z0-9_]+an[^a-z0-9_]+operator)\\b" | detected_level="error" [15m]))`
+- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="agent-harness-service", deployment_environment="prod"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:computer(?:[^a-z0-9_.]|[^a-z0-9_]{2,})needs(?:[^a-z0-9_.]|[^a-z0-9_]{2,})an(?:[^a-z0-9_.]|[^a-z0-9_]{2,})operator)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" | detected_level="error" [15m]))`
 - Value: `$lines`.
 - Translation: Datadog's log query in Loki. Prod logs reach Loki as each service's prod sending is turned on; until then this rule has no data.
 
@@ -203,7 +203,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
 
 - Rules: `dd-85f096e8d2b4-crit` (critical, > 0)
-- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="prod"} |~ "(?i)\\b(agent[^a-z0-9_]+invite[^a-z0-9_]+undo[^a-z0-9_]+abandoned)\\b" | detected_level="error" [1h]))`
+- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="prod"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:agent(?:[^a-z0-9_.]|[^a-z0-9_]{2,})invite(?:[^a-z0-9_.]|[^a-z0-9_]{2,})undo(?:[^a-z0-9_.]|[^a-z0-9_]{2,})abandoned)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" | detected_level="error" [1h]))`
 - Value: `$lines`.
 - Translation: Datadog's log query in Loki. Prod logs reach Loki as each service's prod sending is turned on; until then this rule has no data.
 
@@ -214,7 +214,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
 
 - Rules: `dd-8c6a191970d6-crit` (critical, > 0)
-- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="dev"} |~ "(?i)\\b(computer[^a-z0-9_]+billing[^a-z0-9_]+item[^a-z0-9_]+removal[^a-z0-9_]+abandoned)\\b" | detected_level="error" [1h]))`
+- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="dev"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:computer(?:[^a-z0-9_.]|[^a-z0-9_]{2,})billing(?:[^a-z0-9_.]|[^a-z0-9_]{2,})item(?:[^a-z0-9_.]|[^a-z0-9_]{2,})removal(?:[^a-z0-9_.]|[^a-z0-9_]{2,})abandoned)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" | detected_level="error" [1h]))`
 - Value: `$lines`.
 - Translation: Datadog's log query in Loki, on dev's logs.
 
@@ -225,7 +225,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
 
 - Rules: `dd-d03642d943ce-crit` (critical, > 0)
-- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="dev"} |~ "(?i)\\b(computer[^a-z0-9_]+purchase[^a-z0-9_]+refund[^a-z0-9_]+abandoned)\\b" | detected_level="error" [1h]))`
+- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="dev"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:computer(?:[^a-z0-9_.]|[^a-z0-9_]{2,})purchase(?:[^a-z0-9_.]|[^a-z0-9_]{2,})refund(?:[^a-z0-9_.]|[^a-z0-9_]{2,})abandoned)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" | detected_level="error" [1h]))`
 - Value: `$lines`.
 - Translation: Datadog's log query in Loki, on dev's logs.
 
@@ -236,7 +236,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
 
 - Rules: `dd-7c08a86d3892-crit` (critical, > 0)
-- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="dev"} |~ "(?i)\\b(computer[^a-z0-9_]+purchase[^a-z0-9_]+refund[^a-z0-9_]+found[^a-z0-9_]+no[^a-z0-9_]+paid[^a-z0-9_]+purchase)\\b" | detected_level="error" [1h]))`
+- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="dev"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:computer(?:[^a-z0-9_.]|[^a-z0-9_]{2,})purchase(?:[^a-z0-9_.]|[^a-z0-9_]{2,})refund(?:[^a-z0-9_.]|[^a-z0-9_]{2,})found(?:[^a-z0-9_.]|[^a-z0-9_]{2,})no(?:[^a-z0-9_.]|[^a-z0-9_]{2,})paid(?:[^a-z0-9_.]|[^a-z0-9_]{2,})purchase)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" | detected_level="error" [1h]))`
 - Value: `$lines`.
 - Translation: Datadog's log query in Loki, on dev's logs.
 
@@ -247,7 +247,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
 
 - Rules: `dd-5c3822f8b830-crit` (critical, > 0)
-- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="dev"} |~ "(?i)\\b(agent[^a-z0-9_]+invite[^a-z0-9_]+undo[^a-z0-9_]+abandoned)\\b" | detected_level="error" [1h]))`
+- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="dev"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:agent(?:[^a-z0-9_.]|[^a-z0-9_]{2,})invite(?:[^a-z0-9_.]|[^a-z0-9_]{2,})undo(?:[^a-z0-9_.]|[^a-z0-9_]{2,})abandoned)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" | detected_level="error" [1h]))`
 - Value: `$lines`.
 - Translation: Datadog's log query in Loki, on dev's logs.
 
@@ -258,7 +258,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
 
 - Rules: `dd-8cfebb0bf580-crit` (critical, > 0)
-- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="agent-harness-service", deployment_environment="dev"} |~ "(?i)\\b(computer[^a-z0-9_]+needs[^a-z0-9_]+an[^a-z0-9_]+operator)\\b" | detected_level="error" [15m]))`
+- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="agent-harness-service", deployment_environment="dev"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:computer(?:[^a-z0-9_.]|[^a-z0-9_]{2,})needs(?:[^a-z0-9_.]|[^a-z0-9_]{2,})an(?:[^a-z0-9_.]|[^a-z0-9_]{2,})operator)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" | detected_level="error" [15m]))`
 - Value: `$lines`.
 - Translation: Datadog's log query in Loki, on dev's logs.
 
@@ -273,7 +273,7 @@ Rule groups `Datadog stripe-inbox` (every 1m), `Datadog stripe-inbox every 15m` 
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
 
 - Rules: `dd-614dae04bc76-crit` (critical, > 0)
-- `lines`: instant query. Loki: `sum by (consumer) (count_over_time({service_name="authentication-service", deployment_environment="prod"} |~ "(?i)\\b(stripe[^a-z0-9_]+inbox[^a-z0-9_]+cursor[^a-z0-9_]+dead[^a-z0-9_]+lettered|stripe[^a-z0-9_]+inbox[^a-z0-9_]+dead[^a-z0-9_]+cursors)\\b"| detected_level="error" [30m]))`
+- `lines`: instant query. Loki: `sum by (consumer) (count_over_time({service_name="authentication-service", deployment_environment="prod"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:stripe(?:[^a-z0-9_.]|[^a-z0-9_]{2,})inbox(?:[^a-z0-9_.]|[^a-z0-9_]{2,})cursor(?:[^a-z0-9_.]|[^a-z0-9_]{2,})dead(?:[^a-z0-9_.]|[^a-z0-9_]{2,})lettered|stripe(?:[^a-z0-9_.]|[^a-z0-9_]{2,})inbox(?:[^a-z0-9_.]|[^a-z0-9_]{2,})dead(?:[^a-z0-9_.]|[^a-z0-9_]{2,})cursors)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))"| detected_level="error" [30m]))`
 - Value: `$lines`.
 - Translation: Datadog's log query in Loki, per `consumer`. Validated on dev's logs, where the same query finds `personal_plan` dead cursors and `computers` backlog lines. Prod logs reach Loki when authentication-service's prod sending is turned on; until then this rule has no data.
 
@@ -284,7 +284,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
 
 - Rules: `dd-65ae2dd3f88e-crit` (critical, > 5)
-- `lines`: instant query. Loki: `sum by (consumer) (count_over_time({service_name="authentication-service", deployment_environment="prod"} |~ "(?i)\\b(stripe[^a-z0-9_]+inbox[^a-z0-9_]+backlog)\\b" [15m]))`
+- `lines`: instant query. Loki: `sum by (consumer) (count_over_time({service_name="authentication-service", deployment_environment="prod"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:stripe(?:[^a-z0-9_.]|[^a-z0-9_]{2,})inbox(?:[^a-z0-9_.]|[^a-z0-9_]{2,})backlog)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" [15m]))`
 - Value: `$lines`.
 - Translation: Datadog's log query in Loki, per `consumer`. Validated on dev's logs, where the same query finds `personal_plan` dead cursors and `computers` backlog lines. Prod logs reach Loki when authentication-service's prod sending is turned on; until then this rule has no data.
 
@@ -295,7 +295,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
 
 - Rules: `dd-e2707c286ca3-crit` (critical, > 0)
-- `lines`: instant query. Loki: `sum by (consumer) (count_over_time({service_name="authentication-service", deployment_environment="dev"} |~ "(?i)\\b(stripe[^a-z0-9_]+inbox[^a-z0-9_]+cursor[^a-z0-9_]+dead[^a-z0-9_]+lettered|stripe[^a-z0-9_]+inbox[^a-z0-9_]+dead[^a-z0-9_]+cursors)\\b"| detected_level="error" [30m]))`
+- `lines`: instant query. Loki: `sum by (consumer) (count_over_time({service_name="authentication-service", deployment_environment="dev"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:stripe(?:[^a-z0-9_.]|[^a-z0-9_]{2,})inbox(?:[^a-z0-9_.]|[^a-z0-9_]{2,})cursor(?:[^a-z0-9_.]|[^a-z0-9_]{2,})dead(?:[^a-z0-9_.]|[^a-z0-9_]{2,})lettered|stripe(?:[^a-z0-9_.]|[^a-z0-9_]{2,})inbox(?:[^a-z0-9_.]|[^a-z0-9_]{2,})dead(?:[^a-z0-9_.]|[^a-z0-9_]{2,})cursors)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))"| detected_level="error" [30m]))`
 - Value: `$lines`.
 - Translation: Datadog's log query in Loki, per `consumer`, on dev's logs.
 
@@ -306,7 +306,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
 
 - Rules: `dd-117feab292ec-crit` (critical, > 5)
-- `lines`: instant query. Loki: `sum by (consumer) (count_over_time({service_name="authentication-service", deployment_environment="dev"} |~ "(?i)\\b(stripe[^a-z0-9_]+inbox[^a-z0-9_]+backlog)\\b" [15m]))`
+- `lines`: instant query. Loki: `sum by (consumer) (count_over_time({service_name="authentication-service", deployment_environment="dev"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:stripe(?:[^a-z0-9_.]|[^a-z0-9_]{2,})inbox(?:[^a-z0-9_.]|[^a-z0-9_]{2,})backlog)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" [15m]))`
 - Value: `$lines`.
 - Translation: Datadog's log query in Loki, per `consumer`, on dev's logs.
 
@@ -317,7 +317,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
 
 - Rules: `dd-5b923d77b029-crit` (critical, > 0), in `Datadog stripe-inbox every 15m`
-- `lines`: instant query. Loki: `sum by (kind) (count_over_time({service_name="authentication-service", deployment_environment="prod"} |~ "(?i)\\b(stripe[^a-z0-9_]+audit[^a-z0-9_]+mismatch)\\b" [1d]))`
+- `lines`: instant query. Loki: `sum by (kind) (count_over_time({service_name="authentication-service", deployment_environment="prod"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:stripe(?:[^a-z0-9_.]|[^a-z0-9_]{2,})audit(?:[^a-z0-9_.]|[^a-z0-9_]{2,})mismatch)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" [1d]))`
 - Value: `$lines`.
 - Translation: Datadog's log query in Loki, per `kind`, once authentication-service's prod logs reach Loki. It evaluates every 15 minutes, not every minute, because each evaluation reads a day of the service's logs.
 
@@ -328,7 +328,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
 
 - Rules: `dd-615c62189261-crit` (critical, > 0), in `Datadog stripe-inbox every 15m`
-- `lines`: instant query. Loki: `sum by (kind) (count_over_time({service_name="authentication-service", deployment_environment="dev"} |~ "(?i)\\b(stripe[^a-z0-9_]+audit[^a-z0-9_]+mismatch)\\b" [1d]))`
+- `lines`: instant query. Loki: `sum by (kind) (count_over_time({service_name="authentication-service", deployment_environment="dev"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:stripe(?:[^a-z0-9_.]|[^a-z0-9_]{2,})audit(?:[^a-z0-9_.]|[^a-z0-9_]{2,})mismatch)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" [1d]))`
 - Value: `$lines`.
 - Translation: Datadog's log query in Loki, per `kind`, on dev's logs. It evaluates every 15 minutes, not every minute, because each evaluation reads a day of the service's logs.
 
@@ -516,7 +516,7 @@ Comparison: None yet: prod's cloud-storage-service logs aren't in Loki. Datadog 
 Comparison: None yet: prod's notification-service logs aren't in Loki. Datadog has no event for it in its last 15 days.
 
 - Rules: `dd-d7872aaaf4fd-crit` (critical, > 0)
-- `lines`: instant query. Loki: `sum(count_over_time({service_name="notification-service", deployment_environment="prod"} |~ "(?i)\\b(failed[^a-z0-9_]+to[^a-z0-9_]+publish[^a-z0-9_]+notification[^a-z0-9_]+delete[^a-z0-9_]+realtime[^a-z0-9_]+update)\\b" [5m]))`
+- `lines`: instant query. Loki: `sum(count_over_time({service_name="notification-service", deployment_environment="prod"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:failed(?:[^a-z0-9_.]|[^a-z0-9_]{2,})to(?:[^a-z0-9_.]|[^a-z0-9_]{2,})publish(?:[^a-z0-9_.]|[^a-z0-9_]{2,})notification(?:[^a-z0-9_.]|[^a-z0-9_]{2,})delete(?:[^a-z0-9_.]|[^a-z0-9_]{2,})realtime(?:[^a-z0-9_.]|[^a-z0-9_]{2,})update)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" [5m]))`
 - Value: `$lines`.
 - Translation: Datadog's log query in Loki. Datadog searches every service; this reads notification-service, which runs the events listener that logs it (and the only one in Datadog's last week). Prod logs reach Loki when notification-service's prod sending is turned on; until then this rule has no data.
 
@@ -560,7 +560,7 @@ Comparison: Replay on dev's logs, 2026-11-23 08:00 to 11-30 06:00 UTC: fired in 
 Comparison: Replay on dev's logs: both of Datadog's episodes in its last 15 days match to the minute (2026-11-22 08:37 to 08:42 and 11-25 03:38 to 03:43 UTC).
 
 - Rules: `dd-a58d09bd9b96-crit` (critical, > 0)
-- `lines`: instant query. Loki: `sum(count_over_time({service_name="notification-service", deployment_environment="dev"} |~ "(?i)\\b(failed[^a-z0-9_]+to[^a-z0-9_]+publish[^a-z0-9_]+notification[^a-z0-9_]+delete[^a-z0-9_]+realtime[^a-z0-9_]+update)\\b" [5m]))`
+- `lines`: instant query. Loki: `sum(count_over_time({service_name="notification-service", deployment_environment="dev"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:failed(?:[^a-z0-9_.]|[^a-z0-9_]{2,})to(?:[^a-z0-9_.]|[^a-z0-9_]{2,})publish(?:[^a-z0-9_.]|[^a-z0-9_]{2,})notification(?:[^a-z0-9_.]|[^a-z0-9_]{2,})delete(?:[^a-z0-9_.]|[^a-z0-9_]{2,})realtime(?:[^a-z0-9_.]|[^a-z0-9_]{2,})update)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" [5m]))`
 - Value: `$lines`.
 - Translation: Datadog's log query in Loki. Datadog searches every service; this reads notification-service, which runs the events listener that logs it (and the only one in Datadog's last week).
 
@@ -581,7 +581,7 @@ Rule group `Datadog calls` (every 1m).
 Comparison: None yet: prod's cloud-storage-service logs aren't in Loki. Datadog has no event for it in its last 15 days.
 
 - Rules: `dd-57f04b8c1095-crit` (critical, >= 1)
-- `failures`: instant query. Loki: `sum(count_over_time({service_name="cloud-storage-service", deployment_environment="prod"} |~ "(?i)\\b(voip[^a-z0-9_]+push[^a-z0-9_]+SNS[^a-z0-9_]+delivery[^a-z0-9_]+failed)\\b" | error!~"(?s).*disabled.or.no.longer.exists.*" [1h]))`
+- `failures`: instant query. Loki: `sum(count_over_time({service_name="cloud-storage-service", deployment_environment="prod"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:voip(?:[^a-z0-9_.]|[^a-z0-9_]{2,})push(?:[^a-z0-9_.]|[^a-z0-9_]{2,})SNS(?:[^a-z0-9_.]|[^a-z0-9_]{2,})delivery(?:[^a-z0-9_.]|[^a-z0-9_]{2,})failed)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" | error!~"(?s).*disabled.or.no.longer.exists.*" [1h]))`
 - Value: `$failures`.
 - Translation: Datadog's log query in Loki. Prod logs reach Loki when cloud-storage-service's prod sending is turned on; until then this rule has no data. Datadog found no such line in its last 15 days.
 
@@ -596,7 +596,7 @@ Rule groups `Datadog oauth` (every 1m), `Datadog oauth every 5m` (every 5m).
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
 
 - Rules: `dd-a73e88e8dd02-crit` (critical, >= 3)
-- `failures`: instant query. Loki: `sum(count_over_time({service_name="agent-harness-service", deployment_environment="prod"} |~ "(?i)\\b(failed[^a-z0-9_]+to[^a-z0-9_]+read[^a-z0-9_]+linked[^a-z0-9_]+GitHub[^a-z0-9_]+token)\\b" | target=~"connectors.*" [15m]))`
+- `failures`: instant query. Loki: `sum(count_over_time({service_name="agent-harness-service", deployment_environment="prod"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:failed(?:[^a-z0-9_.]|[^a-z0-9_]{2,})to(?:[^a-z0-9_.]|[^a-z0-9_]{2,})read(?:[^a-z0-9_.]|[^a-z0-9_]{2,})linked(?:[^a-z0-9_.]|[^a-z0-9_]{2,})GitHub(?:[^a-z0-9_.]|[^a-z0-9_]{2,})token)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" | target=~"connectors.*" [15m]))`
 - Value: `$failures`.
 - Translation: Datadog's log query in Loki, on agent-harness-service, which runs the connectors crate. Prod logs reach Loki when agent-harness-service's prod sending is turned on; until then this rule has no data.
 
@@ -607,7 +607,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
 
 - Rules: `dd-b419c45db36a-crit` (critical, >= 3), in `Datadog oauth every 5m`
-- `failures`: instant query. Loki: `sum(count_over_time({service_name="agent-harness-service", deployment_environment="prod"} |~ "(?i)\\b(exchange_code_for_token[^a-z0-9_]+failed|MCP[^a-z0-9_]+OAuth[^a-z0-9_]+provider[^a-z0-9_]+rejected[^a-z0-9_]+authorization|Pipedream[^a-z0-9_]+connect[^a-z0-9_]+flow[^a-z0-9_]+failed)\\b" | target=~"connectors.*" | error!~"(?s).*(access_denied|user_cancelled|user_canceled).*" | reason!~"(?s).*(access_denied|user_cancelled|user_canceled).*" [1h]))`
+- `failures`: instant query. Loki: `sum(count_over_time({service_name="agent-harness-service", deployment_environment="prod"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:exchange_code_for_token(?:[^a-z0-9_.]|[^a-z0-9_]{2,})failed|MCP(?:[^a-z0-9_.]|[^a-z0-9_]{2,})OAuth(?:[^a-z0-9_.]|[^a-z0-9_]{2,})provider(?:[^a-z0-9_.]|[^a-z0-9_]{2,})rejected(?:[^a-z0-9_.]|[^a-z0-9_]{2,})authorization|Pipedream(?:[^a-z0-9_.]|[^a-z0-9_]{2,})connect(?:[^a-z0-9_.]|[^a-z0-9_]{2,})flow(?:[^a-z0-9_.]|[^a-z0-9_]{2,})failed)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" | target=~"connectors.*" | error!~"(?s).*(access_denied|user_cancelled|user_canceled).*" | reason!~"(?s).*(access_denied|user_cancelled|user_canceled).*" [1h]))`
 - Value: `$failures`.
 - Translation: Datadog's log query in Loki, on agent-harness-service, which runs the connectors crate. It evaluates every five minutes, not every minute, because each evaluation reads an hour of the service's logs. Prod logs reach Loki when agent-harness-service's prod sending is turned on; until then this rule has no data.
 
@@ -633,7 +633,7 @@ Rule group `Datadog ai-editing` (every 1m).
 Comparison: None yet: the callers' prod logs aren't in Loki. Datadog has no event for it in its last 15 days.
 
 - Rules: `dd-7af294ae5122-crit` (critical, > 25), `dd-7af294ae5122-warn` (warning, > 12)
-- `failures`: instant query. Loki: `sum(count_over_time({service_name=~"document-cognition-service|cloud-storage-service", deployment_environment="prod"} |~ "(?i)\\b(editing[^a-z0-9_]+worker[^a-z0-9_]+returned|editing[^a-z0-9_]+worker[^a-z0-9_]+request[^a-z0-9_]+failed)\\b" [1h]))`
+- `failures`: instant query. Loki: `sum(count_over_time({service_name=~"document-cognition-service|cloud-storage-service", deployment_environment="prod"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:editing(?:[^a-z0-9_.]|[^a-z0-9_]{2,})worker(?:[^a-z0-9_.]|[^a-z0-9_]{2,})returned|editing(?:[^a-z0-9_.]|[^a-z0-9_]{2,})worker(?:[^a-z0-9_.]|[^a-z0-9_]{2,})request(?:[^a-z0-9_.]|[^a-z0-9_]{2,})failed)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" [1h]))`
 - Value: `$failures`.
 - Translation: Datadog's log query in Loki, over both callers' logs. Prod logs reach Loki as each caller's prod sending is turned on; until then this rule has no data. Datadog found no such line in its last 15 days.
 
@@ -1030,7 +1030,7 @@ Comparison: Not compared yet.
 Comparison: None yet: prod's cloud-storage-service logs aren't in Loki. Datadog triggered 57 times and warned 172 times in its last 15 days (2026-11-15 to 11-30).
 
 - Rules: `dd-82fa3bf33c03-crit` (critical, > 50), `dd-82fa3bf33c03-warn` (warning, > 20)
-- `errors`: instant query. Loki: `sum by (graphql_resource) (count_over_time({service_name="cloud-storage-service", deployment_environment="prod"} |~ "(?i)\\b(graphql[^a-z0-9_]+resolver[^a-z0-9_]+error)\\b" | detected_level="error" [15m]))`
+- `errors`: instant query. Loki: `sum by (graphql_resource) (count_over_time({service_name="cloud-storage-service", deployment_environment="prod"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:graphql(?:[^a-z0-9_.]|[^a-z0-9_]{2,})resolver(?:[^a-z0-9_.]|[^a-z0-9_]{2,})error)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" | detected_level="error" [15m]))`
 - Value: `$errors`.
 - Translation: Datadog's log query in Loki, per `graphql_resource` (Datadog's `@graphql.resource`). Validated on dev's logs, where the same query finds resolver errors by operation. Prod logs reach Loki when cloud-storage-service's prod sending is turned on; until then this rule has no data.
 
@@ -1041,9 +1041,9 @@ Comparison: None yet: prod's cloud-storage-service logs aren't in Loki. Datadog 
 Comparison: None yet: prod browsers' logs aren't in Loki. Datadog has no event for it in its last 15 days.
 
 - Rules: `dd-2caa6f9b1f85-crit` (critical, > 150), `dd-2caa6f9b1f85-warn` (warning, > 75)
-- `errors`: instant query. Loki: `sum(count_over_time({service_name="web-app"} |~ "(?i)\\b(graphql[^a-z0-9_]+cache)\\b" | detected_level="error" [15m]))`
+- `errors`: instant query. Loki: `sum(count_over_time({service_name="web-app"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:graphql(?:[^a-z0-9_.]|[^a-z0-9_]{2,})cache)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" | detected_level="error" [15m]))`
 - Value: `$errors`.
-- Translation: Datadog's log query in Loki: the browser's logs in every environment, as Datadog's query has no `env`. Browsers send their logs to Loki only from development builds so far; prod browsers send to Datadog (330 matching lines in its last week). The rule reads `graphql-cache` as the two words in sequence with any separators between them; whether Datadog also matches the words apart, or `graphql.cache`, its last 15 days can't tell: no error line had them apart, or joined by a dot.
+- Translation: Datadog's log query in Loki: the browser's logs in every environment, as Datadog's query has no `env`. Browsers send their logs to Loki only from development builds so far; prod browsers send to Datadog (330 matching lines in its last week). The rule reads `graphql-cache` as the two words in sequence with any separators between them but a lone dot (`graphql.cache` is one word to Datadog's tokenizer); whether Datadog also matches the words apart its last 15 days can't tell: no error line had them apart.
 
 ## `monitors/load-balancer.ts`
 

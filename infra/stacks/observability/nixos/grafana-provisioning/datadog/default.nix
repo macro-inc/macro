@@ -48,18 +48,36 @@ let
     };
     # Datadog's quoted phrases (`"<phrase>"`, any of them) as the body of a
     # LogQL line filter regex: case-insensitive whole words in sequence, with
-    # any run of separators between them, as Datadog's tokenized phrase
-    # match finds them.
+    # any run of separators between them. A lone dot between word characters
+    # stays inside a word, as Datadog documents for its tokenizer, so
+    # `stripe.audit` is one word and `stripe audit` doesn't match it. This
+    # approximates Datadog's tokenizer for the separators the phrases and
+    # their log lines have; it isn't the tokenizer.
     words =
       phrases:
       let
-        phrase =
+        word = "a-z0-9_";
+        strings = builtins.filter (part: builtins.isString part && part != "");
+        # A run of separators other than a lone dot.
+        between = "(?:[^${word}.]|[^${word}]{2,})";
+        # The start of the line, a separator other than a dot, or a dot after
+        # one; the end likewise.
+        before = ''(?:^|[^${word}.]|(?:^|[^${word}])\\.)'';
+        after = ''(?:$|[^${word}.]|\\.(?:$|[^${word}]))'';
+        # A phrase's words, each lone dot between word characters kept as
+        # a literal dot.
+        wordsOf =
           text:
-          builtins.concatStringsSep "[^a-z0-9_]+" (
-            builtins.filter (word: builtins.isString word && word != "") (builtins.split "[^A-Za-z0-9_]+" text)
+          strings (
+            map (piece: builtins.concatStringsSep ''\\.'' (strings (builtins.split "\\." piece))) (
+              builtins.concatMap (run: strings (builtins.split "\\.\\.+" run)) (
+                strings (builtins.split "[^A-Za-z0-9_.]+" text)
+              )
+            )
           );
+        phrase = text: builtins.concatStringsSep between (wordsOf text);
       in
-      ''(?i)\\b(${builtins.concatStringsSep "|" (map phrase phrases)})\\b'';
+      "(?i)${before}(?:${builtins.concatStringsSep "|" (map phrase phrases)})${after}";
     prometheus = expr: {
       datasourceUid = "prometheus";
       model = {
@@ -542,6 +560,7 @@ in
 {
   inherit
     files
+    q
     ported
     intervalOf
     groupName

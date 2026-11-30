@@ -241,14 +241,14 @@ in
         inputs = [
           {
             id = "errors";
-            # Datadog's `graphql-cache` matches "graphql cache ipc timeout":
-            # the two words in sequence, as a phrase.
+            # Datadog's unquoted `graphql-cache` matches "graphql cache ipc
+            # timeout" lines; read here as the two words in sequence.
             query = q.loki ''sum(count_over_time({service_name="web-app"} |~ "${q.words [ "graphql-cache" ]}" | detected_level="error" [15m]))'';
           }
         ];
         critical = 150;
         warning = 75;
-        translation = "Datadog's log query in Loki: the browser's logs in every environment, as Datadog's query has no `env`. Browsers send their logs to Loki only from development builds so far; prod browsers send to Datadog (330 matching lines in its last week). The rule reads `graphql-cache` as the two words in sequence with any separators between them; whether Datadog also matches the words apart, or `graphql.cache`, its last 15 days can't tell: no error line had them apart, or joined by a dot.";
+        translation = "Datadog's log query in Loki: the browser's logs in every environment, as Datadog's query has no `env`. Browsers send their logs to Loki only from development builds so far; prod browsers send to Datadog (330 matching lines in its last week). The rule reads `graphql-cache` as the two words in sequence with any separators between them but a lone dot (`graphql.cache` is one word to Datadog's tokenizer); whether Datadog also matches the words apart its last 15 days can't tell: no error line had them apart.";
         comparison = "None yet: prod browsers' logs aren't in Loki. Datadog has no event for it in its last 15 days.";
       }
     )
