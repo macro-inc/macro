@@ -420,6 +420,23 @@ test('pressing a row opens its dialog: what it does, what it sends, what it is a
   await expect(requests(page)).toContainText('open email_thread');
 });
 
+test('a draft with no text still names who it goes to, and keeps a cited message', async ({
+  page,
+}) => {
+  await page.goto('/?scenario=bare-draft');
+  const reply = await openDialog(page, row(page, 'suggestion-drafted-reply'));
+  await expect(reply.locator('[data-suggestion-work]')).toHaveText(
+    /Reply to Priya Shah/
+  );
+  // The thread beside the card, and the one message it cites under About.
+  await expect(
+    reply.locator('[data-suggestion-work] [data-suggestion-source]')
+  ).toHaveCount(1);
+  await expect(reply.getByText('About')).toBeVisible();
+  await expect(reply.locator('[data-suggestion-source]')).toHaveCount(2);
+  await expect(button(reply, 'Open draft')).toBeVisible();
+});
+
 test('a chat and a routine show what they open or turn on in the dialog’s card', async ({
   page,
 }) => {

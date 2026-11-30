@@ -6,7 +6,7 @@ import EnvelopeIcon from '@icon/system/regular/envelope.svg';
 import PaperPlaneIcon from '@icon/system/regular/paper-plane-tilt.svg';
 import SparkleIcon from '@icon/system/regular/sparkle.svg';
 import XIcon from '@icon/system/regular/x.svg';
-import { Button, Card, Dialog, Panel, Spinner } from '@ui';
+import { Button, Card, Dialog, Panel, Scroll, Spinner } from '@ui';
 import { type Component, For, type JSX, Match, Show, Switch } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import type { SuggestionItemParts } from '../context/suggestions-source';
@@ -22,8 +22,8 @@ type Work = {
   heading: string;
   /** The heading is what a run sends: running it is the approval. */
   sends: boolean;
-  /** Its text: the draft, the prompt, the routine. */
-  text: string;
+  /** Its text: the draft, the prompt, the routine; a draft may have none. */
+  text?: string;
 };
 
 /** The card a suggestion shows, or undefined when taking it up makes nothing to show. */
@@ -64,7 +64,7 @@ function workOf(suggestion: Suggestion, settled: boolean): Work | undefined {
       text: suggestion.routine.sentence.map((part) => part.text).join(''),
     };
   }
-  if (suggestion.kind === 'entity' && suggestion.draft?.preview) {
+  if (suggestion.kind === 'entity' && suggestion.draft) {
     return {
       icon: EnvelopeIcon,
       heading: suggestion.from
@@ -88,13 +88,17 @@ function draftThread(suggestion: Suggestion): SuggestionTarget | undefined {
     : undefined;
 }
 
-/** The items a suggestion is about, without the thread its draft card names. */
+/**
+ * The items a suggestion is about, without the thread its draft card names.
+ * A citation of one message in that thread stays: it opens that message.
+ */
 function aboutBesidesThread(suggestion: Suggestion): SuggestionTarget[] {
   const thread = draftThread(suggestion);
   if (!thread) return suggestion.about;
 
   return suggestion.about.filter(
     (target) =>
+      target.partId !== undefined ||
       target.entityType !== thread.entityType ||
       target.entityId !== thread.entityId
   );
@@ -242,7 +246,10 @@ export function SuggestionDialog(props: {
             >
               {(work) => (
                 <Card variant="filled" offset={1} data-suggestion-work>
-                  <Card.Header class="flex-row items-center gap-2 border-b border-edge-muted px-3 py-2.5">
+                  <Card.Header
+                    class="flex-row items-center gap-2 px-3 py-2.5"
+                    classList={{ 'border-b border-edge-muted': !!work().text }}
+                  >
                     <Dynamic
                       component={work().icon}
                       class="size-4 shrink-0 text-ink-muted"
@@ -265,17 +272,24 @@ export function SuggestionDialog(props: {
                       )}
                     </Show>
                   </Card.Header>
-                  <Card.Body class="max-h-64 overflow-y-auto">
-                    <p
-                      class="text-sm leading-5 wrap-break-word whitespace-pre-wrap"
-                      classList={{
-                        'text-ink': !work().sends,
-                        'text-ink-muted': work().sends,
-                      }}
-                    >
-                      {work().text}
-                    </p>
-                  </Card.Body>
+                  <Show when={work().text}>
+                    {(text) => (
+                      // Scroll's scrollbar takes keyboard focus when a long draft overflows.
+                      <Scroll class="max-h-64" fill={false}>
+                        <Card.Body>
+                          <p
+                            class="text-sm leading-5 wrap-break-word whitespace-pre-wrap"
+                            classList={{
+                              'text-ink': !work().sends,
+                              'text-ink-muted': work().sends,
+                            }}
+                          >
+                            {text()}
+                          </p>
+                        </Card.Body>
+                      </Scroll>
+                    )}
+                  </Show>
                   <Show when={status()}>
                     <Card.Footer class="justify-start">
                       <StatusLine entry={props.entry} primary={props.primary} />
