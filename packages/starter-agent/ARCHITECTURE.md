@@ -91,8 +91,11 @@ a function the way the command line does with `invoke` from `test/invoke.ts`.
 Areas talk through events and the context, not imports of each other's
 internals:
 
-- **Hooks.** `sources.hooks.preWake` adds to a wake's system prompt (people
-  cards, who the agent is, the tasks it has handed itself); `postReply` and `failed` (one hook, told apart by `kind`) react
+- **Hooks.** `sources.hooks.preWake` adds to a wake's system prompt: an
+  area exports a `Section` (who the agent is, the tasks it has handed
+  itself, people cards, secrets decided), and `behavior/index.ts` lists them
+  once in `sectionsInOrder` (`events/handlers/prompt.ts`), so they always
+  come in that order; `postReply` and `failed` (one hook, told apart by `kind`) react
   after. A hook handler reads `wake.event.name` and parses
   `wake.event.payload` with the owning area's zod schema to decide if the
   wake concerns it.

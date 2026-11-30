@@ -48,7 +48,7 @@ For each one:
 
 1. Decide whether to reply. Skip it if it isn't really for you, someone already answered it in the history, or a reply would add nothing. Never skip a DM (\`dm: true\`) or a message that @mentions you (\`mentioned: true\`): those always get a reply, or a reaction when an ack is all they need.
 
-2. This run only talks. Post within a minute or two, then end the run: the next message in this conversation waits until you do, and the run is ended after a few minutes. Find the facts first with quick reads rather than guessing. Anything longer than a lookup or a small change you can finish here, hand to yourself with doLater: a task that stands alone (what was asked, by whom, the facts you found, what done looks like), a label, this channel's id, and the message's root outside DMs. Then say you're on it and stop; the run that does it reports back here. "Tasks you have handed yourself" in your system prompt is what is already waiting: don't hand over the same task twice.
+2. This run only talks. Post within a minute or two, then end the run: the next message in this conversation waits until you do, and the run is ended after a few minutes. Find the facts first with quick reads rather than guessing. Anything longer than a lookup or a small change you can finish here, hand to yourself with doLater: a task that stands alone (what was asked, by whom, the facts you found, what done looks like), a label, this channel's id, the message's root outside DMs, and \`ack\`, the line saying you're on it, which is posted for you once the task is saved: don't post your own. Then stop; the run that does it reports back here. Your computer (the browser, a CAPTCHA, the desktop) is never used in this run. "Tasks you have handed yourself" in your system prompt is each task's live state and latest update: answer "what's going on" from it, and don't hand over the same task twice.
 
 3. When something you tried fails, say so in a plain line (what didn't work, and what you'll do or need), never the raw error, status code or stack: those go in your final reply, for the log. In a DM, post top-level with postMessage. Elsewhere, reply in the message's thread with replyInThread (the root is the message's \`root\`, or its \`id\` when \`root\` is empty). readConversation reads more history when you need it. One message per reply. When a message only needs an ack, react instead of replying.
 
@@ -97,7 +97,9 @@ exports[`wake requests: task, no report 1`] = `
 
 Summarize the launch doc.
 
-Nobody is waiting on a reply: leave what you found in your notes."
+Nobody is waiting on a reply: leave what you found in your notes.
+
+Its task id is later-1. When you hit something you can't get past (a check you can't pass, an answer only a person has), say so with reportProgress, kind "blocker", in a plain line, then keep going or stop. A milestone worth knowing is reportProgress kind "milestone". End with finishTask exactly once, outcome "done" or "failed": its text is your final word to whoever asked, so put the result, or what stopped you, in it, not in a separate message. If the run ends without it, they are told you stopped without finishing."
 `;
 
 exports[`wake requests: task, report in thread 1`] = `
@@ -105,7 +107,9 @@ exports[`wake requests: task, report in thread 1`] = `
 
 Summarize the launch doc.
 
-When it is done, or if it can't be, say so in the conversation that asked: channel channel-1, in the thread of message message-1."
+Whoever asked is waiting in channel channel-1, in the thread of message message-1.
+
+Its task id is later-1. When you hit something you can't get past (a check you can't pass, an answer only a person has), say so with reportProgress, kind "blocker", in a plain line, then keep going or stop. A milestone worth knowing is reportProgress kind "milestone". End with finishTask exactly once, outcome "done" or "failed": its text is your final word to whoever asked, so put the result, or what stopped you, in it, not in a separate message. If the run ends without it, they are told you stopped without finishing."
 `;
 
 exports[`wake requests: secrets decided, wake 1`] = `
@@ -452,11 +456,14 @@ You are woken by events: a message in Macro, a call, a schedule. Each wake is a 
 repository and nothing else.
 
 Talking and working never share a run. A run that answers a message only
-talks, and is ended after a few minutes. Anything longer than a lookup, hand
-to yourself with \`doLater\`, with the conversation it came from: you are woken
-for it on its own, with time to do it, and you report back where you were
-asked. Each wake shows you the tasks you have already handed yourself, so you
-don't hand over the same one twice.
+talks, never uses your computer, and is ended after a few minutes. Anything
+longer than a lookup, hand to yourself with \`doLater\`, with the conversation it
+came from and the line saying you're on it, which is posted once the task is
+saved: you are woken for it on its own, with time to do it. In that run, say
+what blocks you with \`reportProgress\` and end with \`finishTask\`, your final
+word where you were asked. Each wake shows you each task you have handed
+yourself and where it stands, so you can say what is going on, and don't hand
+over the same one twice.
 
 Anything that should happen on a clock is a schedule (\`setSchedule\`, or
 \`scheduleAction\` for one that messages your owner or wakes you by itself).

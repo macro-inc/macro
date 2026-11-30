@@ -90,15 +90,21 @@ test('wake requests', () => {
     tickRequest({ notes: 'state/memory/shared/notes.md' })
   ).toMatchSnapshot('heartbeat tick');
   expect(
-    request({ task: 'Summarize the launch doc.', label: 'launch summary' })
+    request(
+      { task: 'Summarize the launch doc.', label: 'launch summary' },
+      'later-1'
+    )
   ).toMatchSnapshot('task, no report');
   expect(
-    request({
-      task: 'Summarize the launch doc.',
-      label: 'launch summary',
-      channelId: 'channel-1',
-      root: 'message-1',
-    })
+    request(
+      {
+        task: 'Summarize the launch doc.',
+        label: 'launch summary',
+        channelId: 'channel-1',
+        root: 'message-1',
+      },
+      'later-1'
+    )
   ).toMatchSnapshot('task, report in thread');
   const resolved = [
     {

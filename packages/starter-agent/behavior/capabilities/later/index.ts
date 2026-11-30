@@ -15,7 +15,7 @@ import { passthrough, type Trace } from '../../agent/claude.ts';
 import type { Acknowledged, Work, WorkRequest } from '../../contracts.ts';
 import { fill } from '../../prompt/fill.ts';
 import noReport from './no-report.md' with { type: 'text' };
-import report from './report.md' with { type: 'text' };
+import reportText from './report.md' with { type: 'text' };
 import reportThread from './report-thread.md' with { type: 'text' };
 import taskText from './task.md' with { type: 'text' };
 import {
@@ -99,7 +99,7 @@ export const request = (
     report:
       channelId === undefined
         ? fill(noReport)
-        : fill(report, {
+        : fill(reportText, {
             channelId,
             thread: root === undefined ? '' : fill(reportThread, { root }),
           }),

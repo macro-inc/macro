@@ -14,20 +14,27 @@ import { callsContext } from './capabilities/calls/context.ts';
 import { callsCapabilities } from './capabilities/calls/index.ts';
 import { captchaContext } from './capabilities/captcha/context.ts';
 import { captchaCapabilities } from './capabilities/captcha/index.ts';
-import { chatContext } from './capabilities/chat/context.ts';
+import { type ChatContext, chatContext } from './capabilities/chat/context.ts';
 import { chatCapabilities } from './capabilities/chat/index.ts';
 import { heartbeatContext } from './capabilities/heartbeat/context.ts';
 import { heartbeatCapabilities } from './capabilities/heartbeat/index.ts';
 import { identityCapabilities } from './capabilities/identity/index.ts';
 import { laterContext } from './capabilities/later/context.ts';
+import type { LaterContext } from './capabilities/later/index.ts';
 import { laterCapabilities } from './capabilities/later/index.ts';
 import { mailboxContext } from './capabilities/mailbox/context.ts';
 import { mailboxCapabilities } from './capabilities/mailbox/index.ts';
 import type { PeopleClaude } from './capabilities/people/ask.ts';
-import { peopleContext } from './capabilities/people/context.ts';
+import {
+  type PeopleContext,
+  peopleContext,
+} from './capabilities/people/context.ts';
 import { peopleCapabilities } from './capabilities/people/index.ts';
 import { secretsContext } from './capabilities/secrets/context.ts';
-import { secretsCapabilities } from './capabilities/secrets/index.ts';
+import {
+  type Needs as SecretsNeeds,
+  secretsCapabilities,
+} from './capabilities/secrets/index.ts';
 import { toolsContext } from './capabilities/tools/context.ts';
 import { toolsCapabilities } from './capabilities/tools/index.ts';
 import type { Base } from './context/index.ts';
@@ -35,10 +42,11 @@ import { callsHandlers } from './events/handlers/calls.ts';
 import { chatHandlers } from './events/handlers/chat.ts';
 import { failureHandlers } from './events/handlers/failures.ts';
 import { heartbeatHandlers } from './events/handlers/heartbeat.ts';
-import { identityHandlers } from './events/handlers/identity.ts';
-import { laterHandlers } from './events/handlers/later.ts';
-import { peopleHandlers } from './events/handlers/people.ts';
-import { secretsHandlers } from './events/handlers/secrets.ts';
+import { showIdentity } from './events/handlers/identity.ts';
+import { laterHandlers, showTasks } from './events/handlers/later.ts';
+import { peopleHandlers, showPeople } from './events/handlers/people.ts';
+import { sectionsInOrder } from './events/handlers/prompt.ts';
+import { noteAccess, secretsHandlers } from './events/handlers/secrets.ts';
 import { callsSources } from './events/sources/calls.ts';
 import { chatSources } from './events/sources/chat.ts';
 
@@ -104,7 +112,6 @@ export const assistant = (
     .use(chatCapabilities)
     .use(chatHandlers(chatEvents))
     .use(identityCapabilities)
-    .use(identityHandlers())
     .use(later)
     .use(laterCapabilities)
     .use(laterHandlers(chatEvents, scheduled))
@@ -128,7 +135,13 @@ export const assistant = (
     .use(secretsCapabilities)
     .use(secretsHandlers(scheduled))
     .use(mailbox)
-    .use(mailboxCapabilities);
+    .use(mailboxCapabilities)
+    // What every wake's system prompt ends with, after the charter, always in this order.
+    .use(
+      sectionsInOrder<
+        Base & LaterContext & PeopleContext & ChatContext & SecretsNeeds
+      >([showIdentity, showTasks, showPeople, noteAccess])
+    );
   functionNames = Object.values(built.capabilities).flatMap((capability) =>
     capability.kind === 'module' ? Object.keys(capability.functions) : []
   );

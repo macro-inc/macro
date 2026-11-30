@@ -7,9 +7,10 @@ import { memoryStore, scheduler } from '@macro-inc/muppet/utilities/schedules';
 import { invoke } from '../../../../test/invoke.ts';
 import {
   ensureIntroduction,
-  identityHandlers,
   introduction,
+  showIdentity,
 } from '../../../events/handlers/identity.ts';
+import { sectionsInOrder } from '../../../events/handlers/prompt.ts';
 import { identityModule, readIdentity, writeIdentity } from '../index.ts';
 import { introduce, known } from '../prompt.ts';
 
@@ -85,7 +86,7 @@ test.each([
         config: { identity: { name, email: 'agent@example.com' } },
         agent,
       })
-      .use(identityHandlers())
+      .use(sectionsInOrder([showIdentity]))
       .source({ wakes: source(wakes()) })
       .on(
         (sources) => sources.wakes,

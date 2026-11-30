@@ -8,6 +8,9 @@ import type { Conversation } from '../../capabilities/chat/entry.ts';
 import type { History } from '../../capabilities/chat/history.ts';
 import { rescueTask, threadOf } from '../../capabilities/chat/prompt.ts';
 import { actionOf } from '../../capabilities/heartbeat/schedules.ts';
+import tasksText from '../../capabilities/later/handed.md' with {
+  type: 'text',
+};
 import {
   deliver,
   type LaterContext,
@@ -26,8 +29,10 @@ import {
 } from '../../capabilities/later/tasks.ts';
 import type { Log } from '../../context/log.ts';
 import { trackMaintenanceTask } from '../../context/runtime-maintenance.ts';
+import { fill } from '../../prompt/fill.ts';
 import type { chatSources } from '../sources/chat.ts';
 import { millisecondsSince, recordOutcome, wakeOutcome } from './outcome.ts';
+import type { Section } from './prompt.ts';
 
 /** What a rescue of an unanswered conversation is named. */
 const rescueLabel = 'answer a conversation a reply run left unanswered';
@@ -306,14 +311,6 @@ export const laterHandlers = (
     .source({ schedules: clock.sources.schedules })
     // A reply run died before answering: a run of its own answers instead, so nobody is left waiting.
     .on((sources) => sources.unanswered, rescue)
-    // Every wake knows what it has handed itself and where each stands, so
-    // it can say what is going on, and doesn't hand over the same task twice.
-    .on(
-      (sources) => sources.hooks.preWake,
-      async ({ add }, { work }) => {
-        add(`## Tasks you have handed yourself\n\n${await work.inFlight()}`);
-      }
-    )
     // A task's turn, or a check on one that may have gone quiet. Neither
     // waits for the run: other schedules fire while it works.
     .on(
@@ -351,3 +348,14 @@ export const laterHandlers = (
         });
       }
     );
+
+/**
+ * Every wake knows what it has handed itself and where each stands, so it
+ * can say what is going on, and doesn't hand over the same task twice.
+ */
+export const showTasks: Section<Pick<LaterContext, 'work'>> = async (
+  { add },
+  { work }
+) => {
+  add(fill(tasksText, { tasks: await work.inFlight() }));
+};
