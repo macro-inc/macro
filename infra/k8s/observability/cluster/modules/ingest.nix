@@ -110,10 +110,16 @@ in
           # One in each zone, so each edge zone has its own (the Service
           # below) and the third is a spare. With two, the edge zone without
           # one sent to both, and one replica took three quarters of the
-          # spans: 44k of 59k a second at prod's busiest minute.
+          # spans: 44k of the 58k a second sent in a load test at prod's
+          # busiest minute.
           replicas = 3;
           updateStrategy = workload.surgeOne;
-          topologySpreadConstraints = workload.spread selector;
+          # Spread each revision on its own, so a rollout ends one per zone:
+          # counting the old pods, the last surge pod can land in a zone the
+          # last old pod then leaves empty.
+          topologySpreadConstraints = map (c: c // { matchLabelKeys = [ "pod-template-hash" ]; }) (
+            workload.spread selector
+          );
           podDisruptionBudget = {
             enabled = true;
             maxUnavailable = 1;

@@ -347,12 +347,13 @@ TraceQL metrics and Drilldown → Traces see only the sampled traces; use the
 span metrics for rates and errors. An exemplar can point at a trace that was
 dropped.
 
-A load test at prod's busiest minute, 57,500 spans a second (synthetic, about
-1 KB each, sent from a pod through the ALB), held for ten minutes on six nodes
-with nothing refused, dropped too early or discarded by Tempo. Each sampler
-held up to 42,000 traces in 3.3 GiB at most; the busiest node reached 8.8 of
-14 GiB. With two ingest replicas one took 44,000 spans a second on 1.9 cores
-and 0.004% of spans timed out at the client after 15 s; ingest now runs one
+A load test targeting prod's busiest minute, 57,500 spans a second (synthetic,
+about 1 KB each, sent from a pod through the ALB), ran on six nodes with two
+ingest replicas. Over its ten minutes ingest accepted 58,000 spans a second on
+average, with nothing refused, dropped too early or discarded by Tempo. Each
+sampler held up to 42,000 traces in 3.3 GiB at most; the busiest node reached
+8.8 of 14 GiB. One ingest replica took 44,000 spans a second on 1.9 cores, and
+0.004% of spans timed out at the client after 15 s, so ingest now runs one
 replica per zone. On three nodes the same test ran one out of memory at 45,000.
 
 Watch `otelcol_processor_tail_sampling_*` and `otelcol_exporter_*_failed_*`

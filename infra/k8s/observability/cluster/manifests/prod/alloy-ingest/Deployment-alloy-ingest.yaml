@@ -137,6 +137,8 @@ spec:
             matchLabels:
               app.kubernetes.io/instance: alloy-ingest
               app.kubernetes.io/name: alloy
+          matchLabelKeys:
+            - pod-template-hash
           maxSkew: 1
           topologyKey: topology.kubernetes.io/zone
           whenUnsatisfiable: DoNotSchedule
@@ -144,6 +146,8 @@ spec:
             matchLabels:
               app.kubernetes.io/instance: alloy-ingest
               app.kubernetes.io/name: alloy
+          matchLabelKeys:
+            - pod-template-hash
           maxSkew: 1
           topologyKey: kubernetes.io/hostname
           whenUnsatisfiable: ScheduleAnyway
