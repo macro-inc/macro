@@ -7217,7 +7217,7 @@
       },
       "Topic": {
         "type": "object",
-        "description": "One result in the person's work that several suggestions end at, such as\na renewal, an event or a filled role, as generation sessions named it.",
+        "description": "An area of the person's work that generation sessions sort suggestions\ninto, such as security or hiring, named the same every night.",
         "required": ["key", "name", "open"],
         "properties": {
           "key": {

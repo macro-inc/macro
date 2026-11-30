@@ -49,11 +49,11 @@ export interface SuggestionTopicReason {
 
 /** A topic to name, or to name again: its key's name and reason are replaced. */
 export interface SuggestionTopicInput {
-  /** A short lowercase key, the same every night for the same topic, such as `renewal:northwind`. */
+  /** A short lowercase key, the same every night for the same topic, such as `area:security`. */
   key: string;
   /** What it is, in one to four words. Names no one's email address, phone number or street address. */
   name: string;
-  /** Why it matters now; left out when no item says. */
+  /** Why it matters now. For You doesn't show it, so sessions leave it out; earlier callers may still send it. */
   reason?: SuggestionTopicReasonInput;
 }
 
@@ -225,15 +225,14 @@ export class SuggestionNamespace {
   }
 
   /**
-   * Name a topic suggestions may belong to, or replace the name and reason of
-   * the one with the same `key`. Then give suggestions its key as `topic`.
+   * Name a topic, an area of the user's work that suggestions are sorted into,
+   * or replace the name and reason of the one with the same `key`. Then give suggestions its key as `topic`.
    * Only a suggestions generation session may.
    *
    * @example
    * const outcome = await macro.suggestions.nameTopic({
-   *   key: 'renewal:northwind',
-   *   name: 'Northwind renewal',
-   *   reason: { text: 'Renewal is November 30', source: { entity: contract } },
+   *   key: 'area:security',
+   *   name: 'Security',
    * });
    * if (!outcome.ok) return outcome.problems;
    */

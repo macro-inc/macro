@@ -41,14 +41,18 @@ scheduler's spec.
   carry its key. Suggesting a key again keeps its topic unless the new version
   names one, or null. Which topics
   there are and what belongs to them is the session's call alone: the brief
-  groups suggestions by the result they end at, not by a shared sender,
-  company or kind of work, and moves each open row of an earlier topic that
-  doesn't end at its result to the topic of the result it does, or to none,
-  retiring a key that stands for no result. A routine
+  makes them sections, areas of the person's work as they would name them
+  (`area:security`, "Security"), a handful a feed and the same every night,
+  never a sender, company, kind of work or one result. It writes no reason.
+  Every section's key is `area:<area>`, which is all the web groups by: an
+  earlier topic whose key isn't, even one named for an area
+  (`work:security`), has each open row moved to its area's `area:` section,
+  or to none, retiring that key. A routine
   suggestion has none. `review` and the feed return the topics of the
   open suggestions they list (`review`, of its closed ones too), in the order
   those first appear, each with how many are open; a topic is never deleted but with its person, so the key keeps its
-  name when suggestions come back to it. A reason is left out, never reworded,
+  name when suggestions come back to it. The API still takes and returns a
+  reason, which earlier generations wrote and the app doesn't show; it is left out, never reworded,
   when it may no longer hold or the person may not see what it says: once one
   of the topic's suggestions became done or resolved after the topic was last
   named (taking that back brings it back), and while the person can't open its

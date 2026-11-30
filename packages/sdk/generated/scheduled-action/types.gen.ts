@@ -2287,8 +2287,8 @@ export type TemplateVariable = {
 };
 
 /**
- * One result in the person's work that several suggestions end at, such as
- * a renewal, an event or a filled role, as generation sessions named it.
+ * An area of the person's work that generation sessions sort suggestions
+ * into, such as security or hiring, named the same every night.
  */
 export type Topic = {
     /**
