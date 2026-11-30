@@ -8,6 +8,11 @@ import { ProjectDiscussion } from './project-collaboration';
 const mocks = vi.hoisted(() => ({
   timeline: vi.fn(),
   link: vi.fn(),
+  scroll: vi.fn((_root: HTMLElement, _messageId: string) => () => {}),
+}));
+
+vi.mock('@core/messages/scroll-to-rendered-target', () => ({
+  scrollToRenderedTarget: mocks.scroll,
 }));
 
 vi.mock('@channel/Input', () => ({
@@ -85,7 +90,10 @@ function message(id: string, content: string): MessageListItem {
   };
 }
 
-function setup(initialTargetId?: string) {
+function setup(
+  initialTargetId?: string,
+  children?: Parameters<typeof ProjectDiscussion>[0]['children']
+) {
   mocks.link.mockImplementation(
     (_parent: Accessor<MessageParent>, target: Accessor<string | null>) => ({
       messageId: target,
@@ -120,6 +128,7 @@ function setup(initialTargetId?: string) {
         canWrite={canWrite()}
         targetId={targetId()}
         targetRequestKey={requestKey()}
+        children={children}
       />
     )),
   };
@@ -215,5 +224,33 @@ describe('project discussion uses the task conversation', () => {
     view.setTargetId(undefined);
     view.setTargetId(oldId);
     expect(comment.dataset.target).toBe(oldId);
+  });
+
+  it('brings the linked comment into view once per link or re-aim', () => {
+    const view = setup(oldId);
+    const comment = view.getByText('Old comment').closest('article')!;
+    expect(mocks.scroll).toHaveBeenCalledOnce();
+    const [root, messageId] = mocks.scroll.mock.calls[0];
+    expect(messageId).toBe(oldId);
+    expect(root.contains(comment)).toBe(true);
+
+    // Dismissing the highlight or an unrelated host update does not scroll.
+    fireEvent.click(comment);
+    view.setCanWrite(false);
+    expect(mocks.scroll).toHaveBeenCalledOnce();
+
+    view.setRequestKey(1);
+    expect(mocks.scroll).toHaveBeenCalledTimes(2);
+    view.setTargetId(newId);
+    expect(mocks.scroll).toHaveBeenLastCalledWith(expect.anything(), newId);
+    view.setTargetId(undefined);
+    expect(mocks.scroll).toHaveBeenCalledTimes(3);
+  });
+
+  it('leaves scrolling to a composed sheet and to an untargeted discussion', () => {
+    setup();
+    cleanup();
+    setup(oldId, () => <p>sheet</p>);
+    expect(mocks.scroll).not.toHaveBeenCalled();
   });
 });
