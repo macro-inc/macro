@@ -278,16 +278,16 @@ export function Header(props: {
           hotkey: TOKENS.calendar.period.today,
         }}
         variant={mobile ? 'ghost' : 'secondary'}
-        size={mobile ? 'icon-lg' : 'md'}
-        class={mobile ? 'rounded-full' : undefined}
+        size={mobile ? 'icon-md' : 'md'}
+        finish={mobile ? 'island' : undefined}
         onClick={navigation.navigateToToday}
       >
         <Show when={mobile} fallback="Today">
           <span
-            class="relative size-5 mobile:size-6 shrink-0 pointer-events-none"
+            class="pointer-events-none relative size-6 shrink-0"
             aria-hidden="true"
           >
-            <CalendarBlankIcon class="size-5 mobile:size-6" />
+            <CalendarBlankIcon class="size-6" />
             <span class="absolute inset-x-0 top-[42%] text-center text-xxs font-medium leading-none tabular-nums">
               {today().getDate()}
             </span>
@@ -310,26 +310,22 @@ export function Header(props: {
           </TouchHeaderLeft>
 
           <TouchHeaderRight>
-            <ViewShell.TopBarIsland class="size-10 justify-center p-0">
-              {todayButton(true)}
-            </ViewShell.TopBarIsland>
+            {todayButton(true)}
             <Show when={searchEnabled()}>
-              <ViewShell.TopBarIsland class="size-10 justify-center p-0">
-                <Button
-                  variant="ghost"
-                  size="icon-lg"
-                  class="rounded-full"
-                  aria-label={t('calendar.searchEvents')}
-                  onClick={() =>
-                    fireAndForget(
-                      navigate({ route: calendarSearchRoute }),
-                      'calendar-search'
-                    )
-                  }
-                >
-                  <SearchIcon class="size-5 mobile:size-6" />
-                </Button>
-              </ViewShell.TopBarIsland>
+              <Button
+                variant="ghost"
+                size="icon-md"
+                finish="island"
+                aria-label={t('calendar.searchEvents')}
+                onClick={() =>
+                  fireAndForget(
+                    navigate({ route: calendarSearchRoute }),
+                    'calendar-search'
+                  )
+                }
+              >
+                <SearchIcon class="size-6 shrink-0" />
+              </Button>
             </Show>
           </TouchHeaderRight>
         </TouchHeader>

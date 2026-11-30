@@ -67,7 +67,8 @@ construction. Browse them at `/app/component/ui` (Foundations → Controls).
   sizing on the rendered icon, not on Button or ancestor SVG selectors. Enforced
   for wrappers by ast-grep `tsx-no-descendant-button-styles`, warning.
 - **FE-75** Every action in a mobile chrome row (the floating row of tabs and
-  actions above a touch list: sidebar toggle, filters, search, clear) is a
+  actions atop a touch view: sidebar toggle, filters, search, clear,
+  Calendar's Today) is a
   `Button variant="ghost" finish="island"` with a 24px glyph: the chrome
   island's fill and hairline edge at 40px, square for `icon-*` sizes, padded
   for a labelled one (a filter count). The row's tabs stay `PillTabs` pills.
