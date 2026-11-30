@@ -1025,8 +1025,7 @@ is undefined when the picture was removed or set by URL).
 Agent-session events describe a coding agent's life: `opened`, `turn_started`,
 `turn_ended`, `settled` (a turn ended with nothing queued behind it),
 `waiting_for_input` (the agent asked its owner a question), `input_received`,
-`mentioned` (a prompt named other users who can see the session), `stopped`,
-`renamed`, and `deleted`. Each carries the session's identity and
+`stopped`, `renamed`, and `deleted`. Each carries the session's identity and
 hydrates to an `AgentSession` handle, the owner `User`, and, for a session
 opened from a channel thread, the `Channel`, `Thread`, and magic-chip
 `Message` the turn renders into.
@@ -1163,7 +1162,7 @@ supplied context, explicitly set `toolset: { type: 'none' }`:
 ```ts
 const answer = await macro.ai.structuredCompletion({
   prompt: 'Summarize these supplied notes: ...',
-  model: 'google/gemini-3.8-flash',
+  model: 'google/gemini-4-hydrogen',
   toolset: { type: 'none' },
   output_schema: {
     name: 'Summary',

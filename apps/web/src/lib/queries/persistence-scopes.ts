@@ -52,6 +52,17 @@ export function shouldPersistCalendarQuery(queryKey: QueryKey): boolean {
   );
 }
 
+export function shouldPersistOwnUserNameQuery(queryKey: QueryKey): boolean {
+  // Only a key naming its viewer has an owner to restore it for; the legacy
+  // unscoped key and a disabled (unknown-account) query have none.
+  const prefix = authKeys.userNameSelf._def;
+  return (
+    partialMatchKey(queryKey, prefix) &&
+    typeof queryKey[prefix.length] === 'string' &&
+    queryKey[prefix.length] !== ''
+  );
+}
+
 export function createQueryPersistenceScopes(
   buster: string
 ): readonly PersistScope[] {
@@ -126,6 +137,17 @@ export function createQueryPersistenceScopes(
             // Keep persisting logout to supersede the old identity, but never
             // hydrate that marker into a new login (which would clear its cookie).
             shouldRestoreData: hasCachedUserIdentity,
+          } satisfies PersistScope,
+          {
+            // The viewer's own editable name: without it an offline relaunch
+            // shows Account settings' name fields empty, as if unset.
+            store: createPerQueryIDBStore({
+              dbName: scopedKey('user-name-self'),
+            }),
+            maxAge: { value: 7, unit: 'd' },
+            buster,
+            shouldPersist: shouldPersistOwnUserNameQuery,
+            shouldRestore: hasLoginCookie,
           } satisfies PersistScope,
         ]
       : []),
