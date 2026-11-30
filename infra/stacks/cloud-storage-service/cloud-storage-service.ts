@@ -17,7 +17,9 @@ import {
   getKafkaClusterPolicy,
   stack,
   getGatewayAlb,
+  GATEWAY_PRIORITIES,
   GatewayService,
+  MACRO_ORG_NAME,
 } from '../../packages/shared';
 
 const gatewayLoadBalancer = getGatewayAlb();
@@ -325,6 +327,7 @@ export class CloudStorageService extends pulumi.ComponentResource {
     );
 
     this.targetGroup = gatewayTargetGroup.target_group;
+    this.routeArtifactContent();
 
     const dopplerEcsEnvironment = new DopplerEcsEnvironment(
       BASE_NAME,
@@ -419,6 +422,43 @@ export class CloudStorageService extends pulumi.ComponentResource {
     this.setupAutoScaling();
 
     this.setupServiceAlarms();
+  }
+
+  /**
+   * Every host under the artifact content domain reaches this service, whose
+   * content router answers it before anything else (`crates/artifacts`). The
+   * preview gateway stack owns that zone, its certificate and its DNS.
+   */
+  routeArtifactContent() {
+    const preview = new pulumi.StackReference(
+      'preview-gateway-artifacts',
+      { name: `${MACRO_ORG_NAME}/preview-gateway/${stack}` },
+      { parent: this }
+    );
+    const host = preview
+      .requireOutput('artifactContentHost')
+      .apply((value) => value as string);
+    new aws.lb.ListenerCertificate(
+      `${BASE_NAME}-artifact-content-cert-${stack}`,
+      {
+        listenerArn: gatewayLoadBalancer.httpsListenerArn,
+        certificateArn: preview
+          .requireOutput('artifactContentCertificateArn')
+          .apply((value) => value as string),
+      },
+      { parent: this }
+    );
+    new aws.lb.ListenerRule(
+      `${BASE_NAME}-artifact-content-host-${stack}`,
+      {
+        listenerArn: gatewayLoadBalancer.httpsListenerArn,
+        priority: GATEWAY_PRIORITIES[GatewayService.ARTIFACT_CONTENT_HOST],
+        conditions: [{ hostHeader: { values: [pulumi.interpolate`*.${host}`] } }],
+        actions: [{ type: 'forward', targetGroupArn: this.targetGroup.arn }],
+        tags: this.tags,
+      },
+      { parent: this }
+    );
   }
 
   initializeSecurityGroups({
