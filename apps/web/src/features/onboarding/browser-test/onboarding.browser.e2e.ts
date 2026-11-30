@@ -73,7 +73,8 @@ test('a new user signs up, connects everything, and starts the trial', async ({
     tutorialComplete: true,
     licensed: true,
   });
-  expect(world.teams).toEqual([{ name: 'Acme' }]);
+  // The team the viewer created is their own.
+  expect(world.teams).toEqual([{ name: 'Acme', ownerId: world.viewer?.id }]);
   expect(world.connectors).toEqual([{ slug: 'linear', status: 'connected' }]);
 });
 
@@ -299,7 +300,9 @@ test('an invite’s free months replace the trial and keep its promotion', async
 });
 
 test('an existing team member just confirms and moves on', async ({ page }) => {
-  await openFixture(page, '/?view=flow', { teams: [{ name: 'Acme' }] });
+  await openFixture(page, '/?view=flow', {
+    teams: [{ name: 'Acme', ownerId: 'macro|owner@example.com' }],
+  });
   await page.evaluate(() => {
     localStorage.setItem(
       'onboarding-flow-step',

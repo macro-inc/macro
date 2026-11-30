@@ -77,10 +77,13 @@ export type ConnectedToolsSource = {
   retry(): void;
 };
 
-export type Team = { name: string };
+/** `ownerId` is the owner's user id, comparable with `Viewer.id`. */
+export type Team = { name: string; ownerId: string };
 export type TeamInvite = { id: string; invitedBy: string };
 
 export type TeamDirectorySource = {
+  /** Confirmed with the server on entry: a cached list from before an invite
+   * or domain join stays loading until the fresh one arrives. */
   teams: Accessor<Loadable<readonly Team[]>>;
   invites: Accessor<Loadable<readonly TeamInvite[]>>;
   /** At most PREFILL_CAP same-domain invite suggestions, not a contact catalog. */

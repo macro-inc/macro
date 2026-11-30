@@ -41,7 +41,6 @@ import { useSendReferralInvitesMutation } from '@queries/team/referrals';
 import {
   useCreateTeamWithInvitesMutation,
   userTeamsQueryOptions,
-  useUserTeamsQuery,
 } from '@queries/team/teams';
 import { match } from 'ts-pattern';
 import { applyWorkspaceAccent } from './apply-workspace-accent';
@@ -65,6 +64,7 @@ import {
   useSuggestionGenerationEnabled,
 } from './queries/routine-suggestions';
 import { useTeamContacts } from './queries/team-contacts';
+import { useOnboardingTeams } from './queries/team-membership';
 import { createOnboardingToolCatalog } from './queries/tool-catalog';
 import { createOnboardingToolConnect } from './queries/tool-connect';
 
@@ -279,14 +279,11 @@ export function createAppOnboardingContext(): OnboardingContext {
     },
 
     createTeamDirectory: (input) => {
-      const teams = useUserTeamsQuery();
+      const teams = useOnboardingTeams();
       const invites = useUserInvitesQuery();
       const suggestions = useTeamContacts(input.domain, input.ownEmail);
       return {
-        teams: () =>
-          loadableQuery(teams, (data) =>
-            data.map((team) => ({ name: team.name }))
-          ),
+        teams: teams.teams,
         invites: () =>
           loadableQuery(invites, (data) =>
             (data.invites ?? []).map((invite) => ({
