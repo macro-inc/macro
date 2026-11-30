@@ -1162,6 +1162,70 @@ describe('createNotificationInboxSource', () => {
     expect(rowIds()).not.toContain('document:doc-old#top_level');
   });
 
+  it('drops a live change still waiting on a read being stored when the filter changes', async () => {
+    vi.useFakeTimers();
+    const [scope, setScope] = createSignal<InboxScope>({
+      rowTypes: ['task'],
+    });
+    const { fake, feed, rowIds } = setup({}, scope);
+    await flush();
+    fake.queries[0].resolve(inboxPage([docA, docB]));
+    await flush();
+
+    const refreshing = feed.refresh();
+    await flush();
+    const read = fake.queries.at(-1)?.resolveUnstored(inboxPage([docA, docB]));
+    await refreshing;
+    await flush();
+    // Under the old filter, doc-a leaves; that waits on the read's write.
+    fake.subscriptions[0].next({
+      notificationInboxUpdates: [removedPatch('document:doc-a')],
+    });
+    await flush();
+    setScope({ rowTypes: ALL_INBOX_ROW_TYPES, allKinds: true });
+    await flush();
+    fake.queries.at(-1)?.resolve(inboxPage([docA, docB]));
+    await flush();
+    read?.store();
+    await flush();
+
+    expect(rowIds()).toContain('document:doc-a#top_level');
+  });
+
+  it('waits for a page the feed read by itself to be stored before placing a change in it', async () => {
+    vi.useFakeTimers();
+    const [scope, setScope] = createSignal<InboxScope>({
+      rowTypes: ALL_INBOX_ROW_TYPES,
+      allKinds: true,
+    });
+    const { fake, rowIds } = setup({}, scope);
+    await flush();
+    fake.queries[0].resolve(inboxPage([docA, docB]));
+    await flush();
+    setScope({ rowTypes: ['task'] });
+    await flush();
+    fake.queries.at(-1)?.resolve(inboxPage([]));
+    await flush();
+
+    // Back to every kind: the feed reads that page again by itself.
+    setScope({ rowTypes: ALL_INBOX_ROW_TYPES, allKinds: true });
+    await flush();
+    fake.subscriptions.at(-1)?.next({
+      notificationInboxUpdates: [upsertedPatch(docC)],
+    });
+    await flush();
+    // doc-a has left the inbox. The cache shows the read before storing it.
+    const read = fake.queries.at(-1)?.resolveUnstored(inboxPage([docB]));
+    await flush();
+    read?.store();
+    await flush();
+
+    expect(rowIds()).toEqual([
+      'document:doc-c#top_level',
+      'document:doc-b#top_level',
+    ]);
+  });
+
   it('hides the rows of a clear another device started, as soon as it hears of it', async () => {
     vi.useFakeTimers();
     const { fake, hintClear, rowIds } = await loaded({

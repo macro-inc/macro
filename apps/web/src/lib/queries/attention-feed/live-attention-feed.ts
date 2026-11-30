@@ -19,25 +19,15 @@ export const ATTENTION_FEED_RESUBSCRIBE_DELAY_MS = 3_000;
 /** Longest delay between attempts while the live stream keeps failing. */
 export const ATTENTION_FEED_MAX_RESUBSCRIBE_DELAY_MS = 60_000;
 
-/**
- * Longest a change waits on a page read's cache write, or a read waits on a
- * change being written, before going ahead: a cache that stopped answering
- * must not hold the feed's network reads or its live changes.
- */
-export const ATTENTION_FEED_CACHE_WAIT_MS = 5_000;
-
-/** Resolves when `work` settles, or after `ms`, whichever comes first. */
-async function settledWithin(work: Promise<unknown>, ms: number) {
-  let timer: ReturnType<typeof setTimeout> | undefined;
+/** Forgets a page read's cache write once it has settled. */
+async function forgetWhenStored(
+  writing: Set<Promise<unknown>>,
+  write: Promise<unknown>
+) {
   try {
-    await Promise.race([
-      work,
-      new Promise<void>((resolve) => {
-        timer = setTimeout(resolve, ms);
-      }),
-    ]);
+    await write;
   } finally {
-    clearTimeout(timer);
+    writing.delete(write);
   }
 }
 
@@ -53,19 +43,11 @@ export function createPageWrites() {
     observe(result: Pick<OperationResult, 'extensions'>) {
       const metadata = normalizedCacheResultMetadata(result);
       if (metadata?.source !== 'live-network' || !metadata.persistence) return;
-      // It never rejects.
+      // It never rejects, and ends: the cache refuses a write that waits
+      // 30 s for its owner while a page is visible.
       const write = metadata.persistence;
       writing.add(write);
-      fireAndForget(
-        (async () => {
-          try {
-            await write;
-          } finally {
-            writing.delete(write);
-          }
-        })(),
-        'attention-feed'
-      );
+      fireAndForget(forgetWhenStored(writing, write), 'attention-feed');
     },
     /** Resolves once every page read seen so far is stored. */
     stored: async () => {
@@ -158,7 +140,7 @@ export function createLiveAttentionFeed<
     try {
       do {
         readAgain = false;
-        if (writing) await settledWithin(writing, ATTENTION_FEED_CACHE_WAIT_MS);
+        if (writing) await writing;
         await query.refetch({ requestPolicy: 'network-only' });
         options.onRefetched?.();
       } while (readAgain);
@@ -188,14 +170,15 @@ export function createLiveAttentionFeed<
   // read that started before a batch cannot land over it, and a read waits
   // for a batch being written, which cannot land over the read.
   let pending: { patches: Patch[]; generation: string }[] = [];
-  createEffect(
-    on(
-      () => cacheSessionGeneration.state().epoch,
-      () => {
-        pending = [];
-      }
-    )
-  );
+  // Counts each time the pending batches were dropped (a new cache session, or
+  // the stream restarting for other variables): a batch written meanwhile
+  // belongs to what was dropped.
+  let resets = 0;
+  const dropPending = () => {
+    pending = [];
+    resets++;
+  };
+  createEffect(on(() => cacheSessionGeneration.state().epoch, dropPending));
   const loadedPages = () => [...(query.data?.cursors ?? [])];
   const samePages = (
     a: readonly (string | null)[],
@@ -205,13 +188,15 @@ export function createLiveAttentionFeed<
     host: Pick<CacheHost, 'readQuery' | 'writeQuery'>,
     batch: { patches: Patch[]; generation: string }
   ) => {
+    const started = resets;
     try {
-      if (options.pagesStored) {
-        await settledWithin(
-          options.pagesStored(),
-          ATTENTION_FEED_CACHE_WAIT_MS
-        );
-      }
+      // A page read that just landed is registered by the query's `onResult`,
+      // which runs right after the read is shown, and so after this started.
+      await Promise.resolve();
+      // Unbounded here, so a read is never written over with what it
+      // replaced; the cache bounds its own writes (`createPageWrites`).
+      await options.pagesStored?.();
+      if (resets !== started) return;
       const pages = loadedPages();
       const placed = await writeAttentionFeedPatches(
         options.shape,
@@ -227,7 +212,8 @@ export function createLiveAttentionFeed<
       }
       // A page loading meanwhile was read without the batch and may still
       // hold what it removes: place it again once that page has landed.
-      if (query.isFetching || !samePages(pages, loadedPages())) {
+      const loading = query.isFetching || !samePages(pages, loadedPages());
+      if (loading && resets === started) {
         pending.unshift(batch);
       }
     } catch (error) {
@@ -316,7 +302,7 @@ export function createLiveAttentionFeed<
     );
     onCleanup(() => {
       disposed = true;
-      pending = [];
+      dropPending();
       if (retry !== undefined) clearTimeout(retry);
       unsubscribe();
       stopReconnects?.();
