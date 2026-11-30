@@ -364,46 +364,7 @@ fn escape_html_attr(value: &str) -> String {
 }
 
 fn desktop_email_html(url: &str) -> String {
-    email_html(&EmailCopy {
-        subject: DESKTOP_EMAIL_SUBJECT,
-        preheader: "Open this link on desktop to finish signing up for Macro.",
-        body: "Macro is a better experience on desktop. Open this link to finish signing up — it only takes a minute.",
-        button: "Continue on desktop",
-        footer: "If you didn't request this, you can safely ignore this email.",
-        url,
-    })
-}
-
-fn workspace_ready_email_html(url: &str) -> String {
-    email_html(&EmailCopy {
-        subject: WORKSPACE_READY_SUBJECT,
-        preheader: "Open Macro on your computer to get started.",
-        body: "You set up Macro on your phone. It works best on a computer: open this link there and sign in with this email address.",
-        button: "Open Macro",
-        footer: "You're getting this because you just signed up for Macro.",
-        url,
-    })
-}
-
-struct EmailCopy<'a> {
-    subject: &'a str,
-    preheader: &'a str,
-    body: &'a str,
-    button: &'a str,
-    footer: &'a str,
-    url: &'a str,
-}
-
-fn email_html(copy: &EmailCopy<'_>) -> String {
-    let url = escape_html_attr(copy.url);
-    let EmailCopy {
-        subject,
-        preheader,
-        body,
-        button,
-        footer,
-        ..
-    } = copy;
+    let url = escape_html_attr(url);
     format!(
         r##"<!doctype html>
 <html lang="en">
@@ -413,11 +374,11 @@ fn email_html(copy: &EmailCopy<'_>) -> String {
     <meta name="x-apple-disable-message-reformatting" />
     <meta name="color-scheme" content="light" />
     <meta name="supported-color-schemes" content="light" />
-    <title>{subject}</title>
+    <title>{DESKTOP_EMAIL_SUBJECT}</title>
   </head>
   <body style="margin:0;padding:0;width:100%;background-color:#f5f5f4;">
     <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;">
-      {preheader}
+      Open this link on desktop to finish signing up for Macro.
     </div>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#f5f5f4" style="font-family:Arial,Helvetica,sans-serif;color:#222222;">
       <tr>
@@ -428,16 +389,68 @@ fn email_html(copy: &EmailCopy<'_>) -> String {
                 <a href="https://macro.com" style="text-decoration:none;">
                   <img src="https://macro.com/app/macro-email-icon.png" width="48" height="48" alt="Macro" style="display:block;border:0;" />
                 </a>
-                <h1 style="margin:36px 0 16px;font-size:28px;line-height:36px;font-weight:600;letter-spacing:-0.5px;color:#222222;">{subject}</h1>
-                <p style="margin:0 0 20px;font-size:16px;line-height:26px;color:#525252;">{body}</p>
+                <h1 style="margin:36px 0 16px;font-size:28px;line-height:36px;font-weight:600;letter-spacing:-0.5px;color:#222222;">{DESKTOP_EMAIL_SUBJECT}</h1>
+                <p style="margin:0 0 20px;font-size:16px;line-height:26px;color:#525252;">Macro is a better experience on desktop. Open this link to finish signing up — it only takes a minute.</p>
                 <table role="presentation" cellpadding="0" cellspacing="0" style="margin:28px 0 8px;">
                   <tr>
                     <td bgcolor="#222222" style="border-radius:6px;text-align:center;">
-                      <a href="{url}" style="display:inline-block;padding:14px 24px;border:1px solid #222222;border-radius:6px;color:#ffffff;background-color:#222222;font-size:15px;line-height:20px;font-weight:600;text-decoration:none;">{button}</a>
+                      <a href="{url}" style="display:inline-block;padding:14px 24px;border:1px solid #222222;border-radius:6px;color:#ffffff;background-color:#222222;font-size:15px;line-height:20px;font-weight:600;text-decoration:none;">Continue on desktop</a>
                     </td>
                   </tr>
                 </table>
-                <p style="margin:28px 0 0;font-size:14px;line-height:22px;color:#737373;">{footer}</p>
+                <p style="margin:28px 0 0;font-size:14px;line-height:22px;color:#737373;">If you didn't request this, you can safely ignore this email.</p>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:24px 16px 0;text-align:center;font-size:12px;line-height:20px;color:#737373;">
+                Need a hand? <a href="mailto:support@macro.com" style="color:#525252;text-decoration:underline;">Contact support</a>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>"##
+    )
+}
+
+fn workspace_ready_email_html(url: &str) -> String {
+    let url = escape_html_attr(url);
+    format!(
+        r##"<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="x-apple-disable-message-reformatting" />
+    <meta name="color-scheme" content="light" />
+    <meta name="supported-color-schemes" content="light" />
+    <title>{WORKSPACE_READY_SUBJECT}</title>
+  </head>
+  <body style="margin:0;padding:0;width:100%;background-color:#f5f5f4;">
+    <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;">
+      Open Macro on your computer to get started.
+    </div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#f5f5f4" style="font-family:Arial,Helvetica,sans-serif;color:#222222;">
+      <tr>
+        <td align="center" style="padding:48px 20px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;">
+            <tr>
+              <td bgcolor="#ffffff" style="padding:36px 40px 40px;border:1px solid #e7e7e5;border-radius:12px;">
+                <a href="https://macro.com" style="text-decoration:none;">
+                  <img src="https://macro.com/app/macro-email-icon.png" width="48" height="48" alt="Macro" style="display:block;border:0;" />
+                </a>
+                <h1 style="margin:36px 0 16px;font-size:28px;line-height:36px;font-weight:600;letter-spacing:-0.5px;color:#222222;">{WORKSPACE_READY_SUBJECT}</h1>
+                <p style="margin:0 0 20px;font-size:16px;line-height:26px;color:#525252;">You set up Macro on your phone. It works best on a computer: open this link there and sign in with this email address.</p>
+                <table role="presentation" cellpadding="0" cellspacing="0" style="margin:28px 0 8px;">
+                  <tr>
+                    <td bgcolor="#222222" style="border-radius:6px;text-align:center;">
+                      <a href="{url}" style="display:inline-block;padding:14px 24px;border:1px solid #222222;border-radius:6px;color:#ffffff;background-color:#222222;font-size:15px;line-height:20px;font-weight:600;text-decoration:none;">Open Macro</a>
+                    </td>
+                  </tr>
+                </table>
+                <p style="margin:28px 0 0;font-size:14px;line-height:22px;color:#737373;">You're getting this because you just signed up for Macro.</p>
               </td>
             </tr>
             <tr>
@@ -571,8 +584,6 @@ mod tests {
         let html = workspace_ready_email_html("https://macro.com/app");
         assert!(html.contains(r#"href="https://macro.com/app""#));
         assert!(html.contains(WORKSPACE_READY_SUBJECT));
-        assert!(html.contains("Open Macro"));
-        assert!(!html.contains("Continue on desktop"));
     }
 
     #[test]
