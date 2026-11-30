@@ -304,7 +304,10 @@ where
 {
     Router::new()
         .route("/query", post(query_databases_handler::<D, A, S, C, Auth>))
-        .route("/query/read", post(read_databases_handler::<D, A, S, C, Auth>))
+        .route(
+            "/query/read",
+            post(read_databases_handler::<D, A, S, C, Auth>),
+        )
         .route("/queries", post(save_query_handler::<D, A, S, C, Auth>))
         .with_state(state)
 }

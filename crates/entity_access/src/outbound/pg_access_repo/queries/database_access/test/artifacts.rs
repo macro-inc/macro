@@ -1,8 +1,6 @@
 //! An artifact's own database follows the artifact's grants.
 
-use super::super::super::database_row_access::{
-    get_database_row_access, get_database_rows_access,
-};
+use super::super::super::database_row_access::{get_database_row_access, get_database_rows_access};
 use super::*;
 
 /// A live artifact document whose own database is `database_id`, with a row

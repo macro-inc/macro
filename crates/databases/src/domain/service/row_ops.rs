@@ -2,8 +2,8 @@
 
 use super::*;
 use crate::domain::models::OpRefusal;
-use models_databases::DatabaseOp;
 use crate::domain::ports::DatabaseRowWrites;
+use models_databases::DatabaseOp;
 
 impl<Repository, Definitions, Cells, Events, Access, Broker> DatabaseRowWrites
     for DatabasesServiceImpl<Repository, Definitions, Cells, Events, Access, Broker>

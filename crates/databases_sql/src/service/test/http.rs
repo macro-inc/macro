@@ -191,8 +191,7 @@ async fn the_read_route_refuses_writes_and_schema_commands_from_an_owner() {
         let (status, response) = read(app(&world), "owner", json!({"sql":statement})).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{statement}: {response}");
         assert_eq!(
-            response["message"],
-            "only a SELECT runs here; this statement changes data",
+            response["message"], "only a SELECT runs here; this statement changes data",
             "{statement}"
         );
     }
