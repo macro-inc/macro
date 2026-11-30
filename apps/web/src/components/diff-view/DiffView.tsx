@@ -28,6 +28,7 @@ import {
   Show,
   useContext,
 } from 'solid-js';
+import type { CardProps } from '../ui/components/Card';
 import { createDiffCollapse, type DiffCollapse } from './collapse';
 import { createDiffReveal } from './create-diff-reveal';
 import { DiffCounts } from './DiffCounts';
@@ -147,6 +148,8 @@ type DiffListProps = {
   fileClass?: string;
   /** Raise file cards relative to the host; omitted inherits the current Layer. */
   fileOffset?: number;
+  /** Use the Card's own surface variant; omitted retains the outlined default. */
+  fileVariant?: CardProps['variant'];
   /** Toggle a file from non-interactive header space; defaults keep disclosure-only behavior. */
   collapseOnHeaderClick?: boolean;
   class?: string;
@@ -360,6 +363,7 @@ function Stack(props: DiffListProps) {
               <FileContext.Provider value={entry}>
                 <Card
                   offset={props.fileOffset}
+                  variant={props.fileVariant}
                   ref={(element: HTMLDivElement) =>
                     diffReveal.register(path(), element)
                   }

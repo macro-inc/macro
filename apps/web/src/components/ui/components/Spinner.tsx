@@ -6,7 +6,7 @@ export type SpinnerSize = 'sm' | 'md' | 'lg';
 
 export type SpinnerProps = {
   size?: SpinnerSize;
-  /** Use the semantic border track for check status, rather than a quiet current-color track. */
+  /** Use a contrasting semantic ink track for check status instead of quiet current color. */
   track?: 'current' | 'border';
   label?: string;
   /** Use when nearby content already describes the loading state. */
@@ -54,7 +54,7 @@ export function Spinner(props: SpinnerProps) {
           cx="12"
           cy="12"
           r="9"
-          class={props.track === 'border' ? 'stroke-edge-muted' : undefined}
+          class={props.track === 'border' ? 'stroke-ink-muted' : undefined}
           opacity={props.track === 'border' ? undefined : '0.2'}
         />
         <circle

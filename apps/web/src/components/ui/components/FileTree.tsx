@@ -11,6 +11,7 @@
  * directory. Supply `closedPaths` and `onClosedPathsChange` when the host
  * keeps folder state across dock and popover mounts or collapses all folders.
  * Set `showDirectoryDisclosure={false}` for one row toggle with a passive state caret.
+ * That caret reserves its space and appears on row hover, keyboard focus, or touch.
  */
 
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
@@ -176,7 +177,9 @@ function Root<T>(props: FileTreeRootProps<T>) {
           <div class="relative min-w-0">
             <Row
               class={
-                props.showDirectoryDisclosure !== false ? 'pr-9' : undefined
+                props.showDirectoryDisclosure !== false
+                  ? 'pr-9'
+                  : 'group/directory-row'
               }
               title={path()}
               aria-expanded={open()}
@@ -193,7 +196,7 @@ function Root<T>(props: FileTreeRootProps<T>) {
               <Show when={props.showDirectoryDisclosure === false}>
                 <span
                   aria-hidden="true"
-                  class="flex size-6 shrink-0 items-center justify-center"
+                  class="flex size-6 shrink-0 items-center justify-center opacity-0 not-touch:group-hover/directory-row:opacity-100 group-focus-visible/directory-row:opacity-100 touch:opacity-100"
                 >
                   <CaretDownIcon
                     class={cn(

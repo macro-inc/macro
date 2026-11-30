@@ -125,6 +125,20 @@ describe('whole-row directory toggles', () => {
       if (!(indicator instanceof HTMLElement))
         throw new Error('Missing directory indicator');
       expect(indicator.getAttribute('aria-hidden')).toBe('true');
+      expect(row.classList.contains('group/directory-row')).toBe(true);
+      expect(indicator.classList.contains('opacity-0')).toBe(true);
+      expect(
+        indicator.classList.contains(
+          'not-touch:group-hover/directory-row:opacity-100'
+        )
+      ).toBe(true);
+      expect(
+        indicator.classList.contains(
+          'group-focus-visible/directory-row:opacity-100'
+        )
+      ).toBe(true);
+      expect(indicator.classList.contains('touch:opacity-100')).toBe(true);
+      expect(indicator.classList.contains('hidden')).toBe(false);
       indicator.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       expect(closed()).toEqual(['src']);
       expect(row.getAttribute('aria-expanded')).toBe('false');
