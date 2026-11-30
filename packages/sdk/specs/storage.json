@@ -12037,6 +12037,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -12108,6 +12118,16 @@
             }
           },
           "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
             "description": "",
             "content": {
               "application/json": {
@@ -58207,7 +58227,7 @@
           },
           "code": {
             "type": "string",
-            "description": "A stable code: `merge_permission_required`, `merge_unavailable`,\n`record_unavailable`, `record_hidden`, `record_already_merged`,\n`merge_preview_stale`, `merge_request_reused`, `merge_conflict`,\n`merge_sharing_rules_too_large`, `invalid_request`."
+            "description": "A stable code: `merge_permission_required`, `merge_unavailable`,\n`merge_availability_unknown` (try again), `record_unavailable`,\n`record_hidden`, `record_already_merged`,\n`merge_preview_stale`, `merge_request_reused`, `merge_conflict`,\n`merge_sharing_rules_too_large`, `invalid_request`."
           },
           "currentId": {
             "type": ["string", "null"],

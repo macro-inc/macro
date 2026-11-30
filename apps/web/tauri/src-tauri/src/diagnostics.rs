@@ -16,6 +16,8 @@ mod ios;
 mod launch;
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(any(target_os = "macos", test))]
+mod process_roles;
 #[cfg(test)]
 mod test;
 
@@ -37,10 +39,16 @@ pub struct Identity {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ProcessRole {
+    /// The app's own process: the Rust host, which is also Chromium's browser
+    /// process in CEF builds.
     Native,
+    /// WebKit WebContent or Chromium renderer processes.
     WebContent,
     Gpu,
+    /// WebKit's networking process.
     Network,
+    /// Chromium utility processes (network service, storage, audio).
+    Utility,
 }
 
 #[derive(Clone, Serialize)]
@@ -222,6 +230,33 @@ pub fn read_desktop_diagnostics<R: tauri::Runtime>(
     })
 }
 
+#[cfg(target_os = "macos")]
+fn timestamped_sample() -> MemorySample {
+    let mut sample = macos::sample(std::process::id());
+    sample.timestamp_ms = timestamp_ms();
+    sample
+}
+
+#[cfg(target_os = "macos")]
+fn requested_sample() -> Option<MemorySample> {
+    Some(timestamped_sample())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn requested_sample() -> Option<MemorySample> {
+    None
+}
+
+/// One memory sample on request, for the frontend's periodic runtime sample in
+/// launches that are not recording. `None` where sampling is unsupported.
+#[tauri::command]
+pub async fn sample_desktop_memory() -> Result<Option<MemorySample>, String> {
+    // Process enumeration makes blocking OS calls; keep it off the async threads.
+    tauri::async_runtime::spawn_blocking(requested_sample)
+        .await
+        .map_err(|error| error.to_string())
+}
+
 pub fn setup<R: tauri::Runtime>(app: &tauri::App<R>, mut diagnostics: Diagnostics) {
     diagnostics.identity.native_version = app.package_info().version.to_string();
     let recording = diagnostics.is_recording();
@@ -245,11 +280,7 @@ pub fn setup<R: tauri::Runtime>(app: &tauri::App<R>, mut diagnostics: Diagnostic
         // Sampling uses blocking OS calls; keep it off both the UI and async threads.
         std::thread::spawn(move || {
             loop {
-                let mut sample = macos::sample(std::process::id());
-                sample.timestamp_ms = SystemTime::now()
-                    .duration_since(UNIX_EPOCH)
-                    .unwrap_or_default()
-                    .as_millis() as u64;
+                let sample = timestamped_sample();
                 let state = handle.state::<Diagnostics>();
                 match state.buffer.lock() {
                     Ok(mut buffer) => buffer.push(sample),

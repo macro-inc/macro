@@ -9,6 +9,7 @@ import { useOpenMergedRecord } from '@app/features/crm/crm-merged-record';
 import {
   type CrmRecordBlockProps,
   createRecordSection,
+  followRecordCommentLink,
   mergedRecordBlockContent,
 } from '@app/features/crm/crm-record-block';
 import { HeaderActionGroup } from '@components/app/HeaderActionGroup';
@@ -39,8 +40,7 @@ import { Show } from 'solid-js';
 export function CompanyBlockAdapter(props: CrmRecordBlockProps) {
   const companyId = useBlockId();
   const params = createParamsState();
-  const sentComment = props[COMMENT_LINK_PARAM];
-  if (sentComment) params.navigate({ [COMMENT_LINK_PARAM]: sentComment });
+  followRecordCommentLink(params, props[COMMENT_LINK_PARAM]);
   const shownComment = useResolvedParam(params, COMMENT_LINK_PARAM);
   const [section, setSection] = createRecordSection({
     type: 'company',
@@ -53,14 +53,16 @@ export function CompanyBlockAdapter(props: CrmRecordBlockProps) {
     // entry, which is when entry state is otherwise captured.
     panel.handle.captureEntryState();
   };
-  const openMerged = useOpenMergedRecord((survivor) =>
-    panel.handle.replace({
-      next: mergedRecordBlockContent(survivor, {
-        section: section(),
-        commentId: shownComment(),
+  const openMerged = useOpenMergedRecord(
+    (survivor) =>
+      panel.handle.replace({
+        next: mergedRecordBlockContent(survivor, {
+          section: section(),
+          commentId: shownComment(),
+        }),
+        mergeHistory: true,
       }),
-      mergeHistory: true,
-    })
+    shownComment
   );
   createMethodRegistration(blockHandleSignal.get, {
     goToLocationFromParams: params.navigate,

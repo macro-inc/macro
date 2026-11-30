@@ -732,14 +732,30 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
   };
 
   const soupParams = createMemo(() => {
-    const sortId = soup.sort.active()[0]?.id ?? 'updated_at';
+    const activeSort = soup.sort.active()[0];
+    const sortId = activeSort?.id ?? 'updated_at';
+    // Mail views use a smaller page size
+    const limit = activeListView() === 'mail' ? 30 : 100;
+
+    // The server pages names in the chosen direction, A to Z until the
+    // viewer reverses it; reversing a timestamp sort only reorders the rows
+    // already loaded.
+    const forcedSortMethod = presetSortMethod();
+    if (sortId === 'name' && !forcedSortMethod) {
+      return {
+        limit,
+        sort_method: 'name' as const,
+        sort_direction: activeSort?.reversed
+          ? ('desc' as const)
+          : ('asc' as const),
+      };
+    }
 
     // Client-only sorts (priority, status) fall back to created_at for the API
     const sortMethod = VALID_API_SORT_METHODS.includes(sortId as ApiSortMethod)
       ? (sortId as ApiSortMethod)
       : 'created_at';
 
-    const view = activeListView();
     // The direction and any forced sort belong to what the tab means —
     // Reminders' Active list reads soonest-first, Recent reads by the
     // user's own touches — not to the sort method state, so the preset owns
@@ -748,9 +764,8 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     const sortDirection = activePreset()?.sortDirection;
 
     return {
-      // Mail views use a smaller page size
-      limit: view === 'mail' ? 30 : 100,
-      sort_method: presetSortMethod() ?? sortMethod,
+      limit,
+      sort_method: forcedSortMethod ?? sortMethod,
       ...(sortDirection ? { sort_direction: sortDirection } : {}),
     };
   });

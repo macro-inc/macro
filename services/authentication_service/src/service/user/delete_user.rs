@@ -21,6 +21,12 @@ pub trait UserDeletionGateway: Send + Sync {
         &self,
         user: &MacroUserIdStr<'static>,
     ) -> impl Future<Output = Result<(), Report>> + Send;
+    /// Delete an agent teammate's email mailbox and its mail through
+    /// email_service; anyone without one is done.
+    fn delete_agent_mailbox(
+        &self,
+        user: &MacroUserIdStr<'static>,
+    ) -> impl Future<Output = Result<(), Report>> + Send;
     /// Delete the teams the user owns and leave the rest through the teams
     /// service, so subscriptions, member roles, and team events are handled
     /// instead of the membership silently cascading away with the profile.
@@ -87,6 +93,8 @@ pub async fn delete_user_data(
         tracing::info!(%user, "deleted scheduled actions");
         gateway.delete_agent_sessions(user).await?;
         tracing::info!(%user, "deleted agent sessions");
+        gateway.delete_agent_mailbox(user).await?;
+        tracing::info!("deleted agent mailbox");
         gateway.leave_teams(user).await?;
         tracing::info!(%user, "left and cleaned up teams");
         gateway.delete_items(user).await?;
