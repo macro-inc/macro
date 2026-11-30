@@ -27,11 +27,24 @@ in
           reducer = "min";
           query = q.cloudwatchMath (offsetLag "Minimum" 300);
         }
+        {
+          # The day's first hour: a series with no points there is younger
+          # than the day.
+          id = "first";
+          reducer = "count";
+          window = 3600;
+          endsBefore = 82800;
+          query = q.cloudwatchMath (offsetLag "Minimum" 300);
+        }
       ];
+      # Joined on the series, so one without points in the day's first hour
+      # has no value: Datadog's `requireFullWindow: true`.
+      value = "$lag + 0 * $first";
       window = 86400;
       comparator = ">";
       critical = 100;
-      translation = "The smallest five-minute minimum of each group and topic's offset lag over the day: above 100 means it never got within 100 messages of the head all day.";
+      noData = "KeepLast";
+      translation = "The smallest five-minute minimum of each group and topic's offset lag over the day: above 100 means it never got within 100 messages of the head all day. As Datadog's `requireFullWindow: true`, a group and topic is judged only once it has points in the day's first hour, so a new group can't fire before it has been behind for a day.";
     }
     {
       monitor = "kafka-consumer-lag-high";
@@ -51,6 +64,7 @@ in
       comparator = ">";
       critical = 5000000;
       warning = 2000000;
+      noData = "KeepLast";
       translation = "Each group and topic's offset lag, its per-minute maximum averaged over 15 minutes.";
     }
     {
@@ -125,6 +139,7 @@ in
       comparator = ">";
       critical = 21600;
       warning = 10800;
+      noData = "KeepLast";
       translation = "The same CloudWatch metric, averaged over 15 minutes.";
     }
     {
@@ -161,7 +176,11 @@ in
       window = 1800;
       comparator = ">=";
       critical = 3;
-      translation = "Datadog's `anomalies(…, 'agile', 3)` with its whole 30-minute alert window above the band, as a band of 3 standard deviations around the mean of the day before the window, which every five-minute point of the last 30 minutes must clear. Datadog's agile model also follows the weekly and daily pattern and adjusts to level shifts, so it fires on less than this band does after a lasting rise.";
+      noData = "KeepLast";
+      # Datadog's recovery window: it resolves once 15 minutes pass with no
+      # point outside the band.
+      keepFiringFor = "15m";
+      translation = "Datadog's `anomalies(…, 'agile', 3)` with its whole 30-minute alert window above the band, as a band of 3 standard deviations around the mean of the day before the window, which every five-minute point of the last 30 minutes that has data must clear (Datadog's `requireFullWindow` is off too). It keeps firing for 15 minutes after the window last cleared the band, for Datadog's 15-minute recovery window; Datadog also holds it while a point in those 15 minutes is still outside the band. Datadog's agile model also follows the weekly and daily pattern and adjusts to level shifts, so it fires on less than this band does after a lasting rise.";
     }
   ];
 }

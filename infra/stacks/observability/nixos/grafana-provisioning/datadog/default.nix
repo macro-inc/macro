@@ -17,7 +17,11 @@
 #   rules evaluate every `interval`, the file's unless the monitor sets one; a
 #   monitor with its own interval goes in a group of its own. `tagLabels` maps
 #   a tag in Datadog's name (`{{tablename.name}}`) to the series label that
-#   holds it.
+#   holds it. `noData = "KeepLast"` keeps a rule's state while its data is
+#   missing, as Datadog's `onMissingData: 'default'` does on an avg, min or max
+#   window (a sum window reads no data as zero), and keeps a missing series'
+#   state for a day of evaluations. `keepFiringFor` is Datadog's recovery
+#   window.
 # - Already a Grafana rule: `status = "in-grafana"`, the `grafanaRules` uids
 #   and the `reason` (where the rule lives and how it differs).
 # - Not ported: `status = "not-ported"` and the `reason`.
@@ -136,13 +140,17 @@ let
       };
   };
 
-  # Datadog's `forecast(…, 'linear', interval='60m', history='1w')` read
+  # Datadog's `forecast(…, 'linear', 1, interval='60m', history='1w')` read
   # `hours` ahead: the least-squares line through a week of hourly points
   # (`expression` gives them, a series per `label`), taken at its highest
-  # (`toward = "up"`, for `max(next_…)`) or lowest point between now and then.
-  # For points x₁…xₙ, CloudWatch's RUNNING_SUM averages to Σ(n−i+1)·xᵢ / n,
-  # which with their mean and count gives the slope per hour,
-  # (6(n+1)·mean − 12·running) / ((n+1)(n−1)).
+  # (`toward = "up"`, for `max(next_…)`) or lowest point between now and then,
+  # and moved toward the threshold by the points' standard deviation around
+  # the line, the edge of Datadog's one-deviation band. FILL(…, LINEAR) gives
+  # a missing hour the value between its neighbours, so the points stay an
+  # hour apart. For points x₁…xₙ, CloudWatch's RUNNING_SUM averages to
+  # Σ(n−i+1)·xᵢ / n, which with their mean and count gives the slope per hour,
+  # (6(n+1)·mean − 12·running) / ((n+1)(n−1)); the deviation around the line
+  # is the points' variance less slope²·(n²−1)/12.
   linearForecast =
     {
       expression,
@@ -151,8 +159,14 @@ let
       toward,
     }:
     let
-      points = q.cloudwatchMath { inherit expression label; };
+      filled = "FILL(${expression}, LINEAR)";
+      points = q.cloudwatchMath {
+        expression = filled;
+        inherit label;
+      };
       slope = "(6 * ($points + 1) * $mean - 12 * $running) / (($points + 1) * ($points - 1))";
+      # abs() keeps rounding on a perfectly straight week from going negative.
+      deviation = "abs($square - $mean * $mean - ${slope} * ${slope} * ($points * $points - 1) / 12) ** 0.5";
     in
     {
       inputs = [
@@ -170,17 +184,30 @@ let
           id = "running";
           reducer = "mean";
           query = q.cloudwatchMath {
-            expression = "RUNNING_SUM(${expression})";
+            expression = "RUNNING_SUM(${filled})";
+            inherit label;
+          };
+        }
+        {
+          id = "square";
+          reducer = "mean";
+          query = q.cloudwatchMath {
+            expression = "${filled}^2";
             inherit label;
           };
         }
       ];
-      # The line now (the week's mean sits at its middle, (n−1)/2 hours ago),
-      # moved `hours` along it if it heads `toward` the threshold.
-      value = "$mean + ${slope} * (($points - 1) / 2 + ${toString hours} * (${slope} ${
-        if toward == "up" then ">" else "<"
-      } 0))";
+      # The line at the newest point (the week's mean sits at its middle,
+      # (n−1)/2 hours earlier), moved `hours` along it if it heads `toward`
+      # the threshold, then a deviation further that way.
+      value =
+        if toward == "up" then
+          "$mean + ${slope} * (($points - 1) / 2 + ${toString hours} * (${slope} > 0)) + ${deviation}"
+        else
+          "$mean + ${slope} * (($points - 1) / 2 + ${toString hours} * (${slope} < 0)) - ${deviation}";
       window = 604800;
+      # Datadog keeps a forecast's last state when its data stops.
+      noData = "KeepLast";
     };
 
   files = map (file: import file { inherit lib q linearForecast; }) [
@@ -329,9 +356,15 @@ let
           relativeTimeRange =
             let
               to = delay + (input.endsBefore or 0);
+              # Grafana moves CloudWatch's end up to the next whole minute
+              # (its `cloudWatchRoundUpEndTime`, on by default), so the range
+              # starts a minute later to read exactly the window: no extra
+              # point at the end, and an earlier window never reaches into
+              # the next one.
+              roundUp = if input.query.datasourceUid == "cloudwatch" then 60 else 0;
             in
             {
-              from = (input.window or monitor.window) + to;
+              from = (input.window or monitor.window) + to - roundUp;
               inherit to;
             };
           model =
@@ -362,9 +395,16 @@ let
             expression = condition monitor severity;
           })
         ];
+    }
+    // lib.optionalAttrs (monitor ? keepFiringFor) { inherit (monitor) keepFiringFor; }
+    // lib.optionalAttrs ((monitor.noData or "OK") == "KeepLast") {
+      missing_series_evals_to_resolve = evaluationsPerDay (intervalOf file monitor);
     };
 
   rulesOf = file: monitor: map (rule file monitor) (severities monitor);
+
+  # A day of evaluations at an interval of whole minutes (`5m`).
+  evaluationsPerDay = interval: 1440 / lib.toInt (lib.removeSuffix "m" interval);
 in
 {
   inherit

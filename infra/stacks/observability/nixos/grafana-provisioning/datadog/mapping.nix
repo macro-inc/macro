@@ -83,7 +83,16 @@ let
       ++ map (input entry) entry.inputs
       ++ [
         "- Value: `${entry.value or ("$" + (builtins.head entry.inputs).id)}`${
-          lib.optionalString ((entry.noData or "OK") == "Alerting") "; no data fires the critical rule"
+          {
+            OK = "";
+            Alerting = "; no data fires the critical rule";
+            KeepLast = "; no data keeps the last state, and a missing series keeps its state for a day";
+          }
+          .${entry.noData or "OK"}
+        }${
+          lib.optionalString (
+            entry ? keepFiringFor
+          ) "; it keeps firing for ${entry.keepFiringFor} after the value clears"
         }."
         "- Translation: ${entry.translation}"
       ]
@@ -165,14 +174,16 @@ in
   yet. Ported rules run in shadow, in the folder
   `Datadog shadow` with the label `shadow=datadog`: they notify GoAlert's
   Notify service and never page, and a monitor that sends nothing in Datadog
-  sends nothing here. A group moves to paging once its rules have fired when
-  Datadog did.
+  sends nothing here. A group switches over, paging or notifying as its
+  Datadog monitors do, once its rules have fired when Datadog did.
 
   How a rule reads: each input is queried over its window, ending its delay
   before now (Datadog's evaluation delay), and reduced to one value per
   series; the value is computed from them, and the rule fires when it passes
   the threshold. Warning and critical are exclusive bands. No datapoints
-  never fires unless noted. Rule state history is in Loki,
+  never fires and resolves a firing rule, unless noted. Grafana ends a
+  CloudWatch query on the next whole minute, so each CloudWatch input starts
+  a minute later than its window says, to read exactly that window. Rule state history is in Loki,
   `{from="state-history", group=~"Datadog .*"} | json`.
 
   How a comparison reads: a replay evaluates the rule as rendered once a

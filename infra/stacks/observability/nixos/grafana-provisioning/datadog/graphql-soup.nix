@@ -60,6 +60,7 @@ in
     }
     {
       monitor = "graphql-soup-db-connections";
+      noData = "KeepLast";
       datadogId = 23404592;
       route = "page";
       name = "[PROD] GraphQL soup: macro-db-prod connections high";
@@ -88,6 +89,7 @@ in
       service
       // {
         monitor = "graphql-soup-dss-cpu";
+        noData = "KeepLast";
         datadogId = 23404584;
         name = "[PROD] GraphQL soup: cloud-storage-service CPU high";
         service = "cloud-storage-service";
@@ -107,6 +109,7 @@ in
       service
       // {
         monitor = "graphql-soup-dss-memory";
+        noData = "KeepLast";
         datadogId = 23404579;
         name = "[PROD] GraphQL soup: cloud-storage-service memory high";
         service = "cloud-storage-service";
@@ -126,6 +129,7 @@ in
       service
       // {
         monitor = "graphql-soup-dss-tasks";
+        noData = "KeepLast";
         datadogId = 23404586;
         name = "[PROD] GraphQL soup: cloud-storage-service scaled out";
         service = "cloud-storage-service";
@@ -146,6 +150,7 @@ in
       service
       // {
         monitor = "graphql-soup-db-cpu";
+        noData = "KeepLast";
         datadogId = 23404585;
         name = "[PROD] GraphQL soup: macro-db-prod CPU high";
         service = "macro-db-prod";
@@ -189,6 +194,7 @@ in
       service
       // {
         monitor = "graphql-soup-alb-connections";
+        noData = "KeepLast";
         datadogId = 23404583;
         name = "[PROD] GraphQL soup: prod-gateway-alb active connections high";
         service = "prod-gateway-alb";

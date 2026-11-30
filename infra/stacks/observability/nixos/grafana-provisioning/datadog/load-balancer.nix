@@ -53,6 +53,7 @@ let
   # Every load balancer, as Datadog's `{*}`: dev too.
   healthy = region: {
     monitor = "alb-low-healthy-hosts";
+    noData = "KeepLast";
     part = region;
     datadogId = 16891631;
     route = "page";
@@ -79,6 +80,7 @@ let
   };
   responseTime = region: {
     monitor = "alb-high-response-time";
+    noData = "KeepLast";
     part = region;
     datadogId = 16891718;
     route = "notify";

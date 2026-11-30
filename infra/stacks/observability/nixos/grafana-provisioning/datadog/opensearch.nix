@@ -26,6 +26,7 @@
       window = 3600;
       delay = 900;
       comparator = "<";
+      noData = "KeepLast";
       critical = 10000;
       warning = 20000;
       translation = "Datadog's `by {environment}` as the two domains in us-east-1, dev and prod, each a series labelled with its domain. Free space is in MB.";

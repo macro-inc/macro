@@ -9,10 +9,10 @@ in
   monitors = [
     (
       linearForecast {
-        # Hourly maxima of every prod cache node (`prod` in its id, as
+        # Hourly means of every prod cache node (`prod` in its id, as
         # Datadog's `cacheclusterid:*prod*`), each a series labelled with
         # its node.
-        expression = "SEARCH('{AWS/ElastiCache,CacheClusterId} MetricName=\"DatabaseMemoryUsagePercentage\" CacheClusterId=prod', 'Maximum', 3600)";
+        expression = "SEARCH('{AWS/ElastiCache,CacheClusterId} MetricName=\"DatabaseMemoryUsagePercentage\" CacheClusterId=prod', 'Average', 3600)";
         label = "\${PROP('Dim.CacheClusterId')}";
         hours = 72;
         toward = "up";
@@ -27,7 +27,7 @@ in
         interval = "5m";
         comparator = ">=";
         critical = 95;
-        translation = "Datadog's linear forecast of each node's hourly maximum, a line fitted to the last week, at its highest in the next three days. Datadog's `model='default'` may also refit after a level shift; this line is a plain least-squares fit.";
+        translation = "Datadog's linear forecast of each node's hourly mean (its `max:` is across a node's series, of which there is one, and its forecast rolls each hour up by the mean), a line fitted to the last week, at its highest in the next three days plus one deviation, the top of Datadog's band. The band is one standard deviation of the week's points around the line; Datadog doesn't document how it sizes its band, and its `model='default'` may also refit after a level shift, where this is a plain least-squares fit.";
       }
     )
     {

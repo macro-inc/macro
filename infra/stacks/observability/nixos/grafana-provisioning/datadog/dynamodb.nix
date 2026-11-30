@@ -1,28 +1,31 @@
 # infra/stacks/monitoring/monitors/dynamodb.ts
 { lib, q, ... }:
 let
-  # Tables with a global secondary index (`aws dynamodb describe-table`), each
-  # with one. Datadog's `avg:… by {tablename}` averages a table's own series
-  # with its index's, so these tables read (table + index) / 2.
-  indexed = [
-    "bulk-upload-dev"
-    "bulk-upload-prod"
-    "bulk-upload-test"
-    "config_table_prod-a0b676c0-433b-11f1-9c26-123e6f8cc0c5"
-    "connection-gateway-table-dev-f2b369a"
-    "connection-gateway-table-local"
-    "connection-gateway-table-prod-b7d67f7"
-    "frecency"
-    "frecency-dev"
-    "frecency-prod"
-    "gitai-service-index-dev"
-    "job-submission-table-dev"
-    "job-submission-table-prod"
-    "macroai-llm-table-dev-efb3e6f"
-    "macroai-llm-table-prod-c64876d"
-    "static-file-metadata-dev"
-    "static-file-metadata-prod"
-  ];
+  # Tables with global secondary indexes (`aws dynamodb describe-table`), and
+  # how many each has. Datadog's `avg:… by {tablename}` averages a table's
+  # own series with its indexes', so a table with k indexes reads
+  # (table + indexes) / (k + 1).
+  indexed = {
+    "bulk-upload-dev" = 1;
+    "bulk-upload-prod" = 1;
+    "bulk-upload-test" = 1;
+    "config_table_prod-a0b676c0-433b-11f1-9c26-123e6f8cc0c5" = 1;
+    "connection-gateway-table-dev-f2b369a" = 1;
+    "connection-gateway-table-local" = 1;
+    "connection-gateway-table-prod-b7d67f7" = 1;
+    "frecency" = 1;
+    "frecency-dev" = 1;
+    "frecency-prod" = 1;
+    "gitai-service-index-dev" = 1;
+    "job-submission-table-dev" = 1;
+    "job-submission-table-prod" = 1;
+    "macroai-llm-table-dev-efb3e6f" = 1;
+    "macroai-llm-table-prod-c64876d" = 1;
+    "static-file-metadata-dev" = 1;
+    "static-file-metadata-prod" = 1;
+  };
+  # The listed tables by their index count.
+  byCount = lib.groupBy (table: toString indexed.${table}) (builtins.attrNames indexed);
   capacity =
     {
       monitor,
@@ -33,13 +36,6 @@ let
       warning,
     }:
     let
-      tables = where: {
-        id = "tables";
-        reducer = "sum";
-        query = q.metricsInsights {
-          sql = ''SELECT SUM(${metricName}) FROM SCHEMA("AWS/DynamoDB", TableName)${where} GROUP BY TableName'';
-        };
-      };
       common = {
         inherit monitor datadogId;
         route = "notify";
@@ -51,16 +47,27 @@ let
         delay = 900;
         interval = "5m";
         comparator = ">";
+        noData = "KeepLast";
         inherit critical warning;
       };
-    in
-    [
-      (
+      # Each listed table with `count` indexes: its own series, and its
+      # indexes' summed, both labelled with the table.
+      withIndexes =
+        count: tables:
         common
         // {
-          part = "tables with an index";
+          part = "tables with ${if count == "1" then "an index" else "${count} indexes"}";
           inputs = [
-            (tables "")
+            {
+              id = "tables";
+              reducer = "sum";
+              query = q.cloudwatchMath {
+                expression = "SEARCH('{AWS/DynamoDB,TableName} MetricName=\"${metricName}\" (${
+                  lib.concatMapStringsSep " OR " (table: "TableName=\"${table}\"") tables
+                })', 'Sum', 60)";
+                label = "\${PROP('Dim.TableName')}";
+              };
+            }
             {
               id = "indexes";
               reducer = "sum";
@@ -69,21 +76,31 @@ let
               };
             }
           ];
-          # Joined on the table: a table without an index has no `indexes`
-          # series and drops out here.
-          value = "($tables + $indexes) / 2 / 3600";
-          translation = "${what} per second over the hour, per table, every table as Datadog's `{*}`. Datadog averages a table's series with its index's, so a table with an index reads (table + index) / 2; the tables without one are the other part. CloudWatch's minute sums over the hour / 3600 give Datadog's per-second units.";
-        }
-      )
+          value = "($tables + $indexes) / ${toString (lib.toInt count + 1)} / 3600";
+          translation = "${what} per second over the hour, per table listed in dynamodb.nix with ${
+            if count == "1" then "an index" else "${count} indexes"
+          }: Datadog averages a table's series with its indexes', so these read (table + indexes) / ${toString (lib.toInt count + 1)}. CloudWatch's minute sums over the hour / 3600 give Datadog's per-second units. A listed table that loses its index has no `indexes` series and drops out of both parts until the list is updated (an index reports every minute, zeros included, while it exists).";
+        };
+    in
+    lib.mapAttrsToList withIndexes byCount
+    ++ [
       (
         common
         // {
           part = "tables without an index";
           inputs = [
-            (tables " WHERE ${lib.concatMapStringsSep " AND " (table: "TableName != '${table}'") indexed}")
+            {
+              id = "tables";
+              reducer = "sum";
+              query = q.metricsInsights {
+                sql = ''SELECT SUM(${metricName}) FROM SCHEMA("AWS/DynamoDB", TableName) WHERE ${
+                  lib.concatMapStringsSep " AND " (table: "TableName != '${table}'") (builtins.attrNames indexed)
+                } GROUP BY TableName'';
+              };
+            }
           ];
           value = "$tables / 3600";
-          translation = "${what} per second over the hour, per table without an index. The indexed tables are listed in dynamodb.nix: a table that gains an index later reads here undivided until it is listed.";
+          translation = "${what} per second over the hour, per table not listed in dynamodb.nix as having an index, every other table as Datadog's `{*}`. A table that gains an index reads here undivided, above Datadog's value, until it is listed; the two parts never both hold a table.";
         }
       )
     ];

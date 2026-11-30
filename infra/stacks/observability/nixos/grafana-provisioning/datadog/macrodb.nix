@@ -32,7 +32,7 @@ in
   monitors = [
     (
       linearForecast {
-        expression = "SEARCH('{AWS/RDS,DBInstanceIdentifier} MetricName=\"FreeStorageSpace\" (DBInstanceIdentifier=\"macro-db-prod\" OR DBInstanceIdentifier=\"macro-db-prod-read-replica\")', 'Minimum', 3600)";
+        expression = "SEARCH('{AWS/RDS,DBInstanceIdentifier} MetricName=\"FreeStorageSpace\" (DBInstanceIdentifier=\"macro-db-prod\" OR DBInstanceIdentifier=\"macro-db-prod-read-replica\")', 'Average', 3600)";
         label = "\${PROP('Dim.DBInstanceIdentifier')}";
         hours = 168;
         toward = "down";
@@ -47,7 +47,7 @@ in
         interval = "5m";
         comparator = "<=";
         critical = 500000000000;
-        translation = "Datadog's linear forecast of each instance's hourly minimum, a line fitted to the last week, at its lowest in the next week. `macro-db-prod*` is the primary and its replica. Datadog's `model='default'` may also refit after a level shift; this line is a plain least-squares fit.";
+        translation = "Datadog's linear forecast of each instance's hourly mean (its `min:` is across an instance's series, of which there is one, and its forecast rolls each hour up by the mean), a line fitted to the last week, at its lowest in the next week less one deviation, the low edge of Datadog's band. `macro-db-prod*` is the primary and its replica. The band is one standard deviation of the week's points around the line; Datadog doesn't document how it sizes its band, and its `model='default'` may also refit after a level shift, where this is a plain least-squares fit.";
       }
     )
     (inGrafana {

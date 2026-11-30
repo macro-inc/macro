@@ -44,6 +44,7 @@ let
     window = 3600;
     delay = 900;
     comparator = ">";
+    noData = "KeepLast";
     critical = 90;
     warning = 85;
     translation = "Datadog's `{*} by {dbinstanceidentifier,engine}` as a rule per instance, with its allocated storage written in rds.nix (${toString gib} GiB): CloudWatch has free space but not the total. Storage autoscaling makes that number stale.";
@@ -83,9 +84,10 @@ let
     window = 3600;
     delay = 900;
     comparator = "<";
+    noData = "KeepLast";
     critical = 250000000;
     warning = 500000000;
-    translation = "Per instance, a rule per region, with the thresholds in `monitors/rds.ts` (250 MB, warning 500 MB). Datadog still runs the ones before #9608 (2 GB, warning 3 GB), which the small instances are always under: it is in Alert for macro-connect-prod-db and observability-grafana, and this rule isn't.";
+    translation = "Per instance, a rule per region, with the thresholds in `monitors/rds.ts` (250 MB, warning 500 MB). Datadog still runs the ones before https://github.com/macro-inc/macro/pull/9608 (2 GB, warning 3 GB), which the small instances are always under: it is in Alert for macro-connect-prod-db and observability-grafana, and this rule isn't.";
   };
   iops = region: {
     monitor = "rds-high-iops";
@@ -104,6 +106,7 @@ let
     window = 3600;
     delay = 900;
     comparator = ">";
+    noData = "KeepLast";
     critical = 10000;
     warning = 9000;
     translation = "Read and write IOPS per instance, each averaged over the hour, a rule per region. Datadog's `.as_rate()` changes nothing on a per-second gauge.";
@@ -210,7 +213,11 @@ in
       delay = 900;
       comparator = ">=";
       critical = 2;
-      translation = "Datadog's `anomalies(…, 'basic', 2)` with 99% of its one-hour alert window above the band, as a band of 2 standard deviations around the mean of the day before the hour, which every five-minute point of the hour must clear. `name:*-prod` is macro-db-prod and fusionauthdb-prod. Datadog's basic model follows a rolling window rather than a fixed day, so the two disagree near the band's edge.";
+      noData = "KeepLast";
+      # Datadog's recovery window: it resolves once 15 minutes pass with no
+      # point outside the band.
+      keepFiringFor = "15m";
+      translation = "Datadog's `anomalies(…, 'basic', 2)` with 99% of its one-hour alert window above the band, as a band of 2 standard deviations around the mean of the day before the hour, which every five-minute point of the hour that has data must clear (Datadog's `requireFullWindow` is off too). It keeps firing for 15 minutes after the hour last cleared the band, for Datadog's 15-minute recovery window; Datadog also holds it while a point in those 15 minutes is still outside the band. `name:*-prod` is macro-db-prod and fusionauthdb-prod. Datadog's basic model follows a rolling window rather than a fixed day, so the two disagree near the band's edge.";
     }
     {
       monitor = "macrodb-low-burst-balance";
