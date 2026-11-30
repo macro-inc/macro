@@ -45,10 +45,10 @@ const DAY_YEAR_FORMAT = new Intl.DateTimeFormat('en-US', {
 });
 
 /**
- * The text a dates pill shows when a start is set: `Nov 23 → Nov 27`, the
+ * The range a dates cell shows when a start is set: `Nov 23 → Nov 27`, the
  * year added once when it is not the current one and on both ends when they
  * differ, `Nov 23 →` without a due date, or the one date when both fall on
- * the same day. Without a start there is no range; the pill keeps the due
+ * the same day. Without a start there is no range; the cell keeps the due
  * date's own text.
  */
 export function formatStartDue(

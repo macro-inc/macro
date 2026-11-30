@@ -377,8 +377,8 @@ export function buildTaskProjectDefaultProperty(): Property {
 
 /**
  * Placeholder for a task's or project's Start Date, which only exists once
- * someone sets one. Lets the dates picker and the details row show and set
- * it; setting a value upserts the real row.
+ * someone sets one. Lets its pill, its picker and the details row show and
+ * set it; setting a value upserts the real row.
  */
 export function buildStartDateDefaultProperty(): Property {
   return soupPropertyToProperty({
