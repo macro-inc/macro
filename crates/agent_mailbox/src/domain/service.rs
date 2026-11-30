@@ -134,6 +134,16 @@ where
         &self,
         agent: &MacroUserIdStr<'_>,
     ) -> Result<(AgentMailbox, ProvisionedMailbox), AgentMailboxError> {
+        // Only a seated agent teammate uses a mailbox: a removed one keeps its
+        // account, and must neither reach a mailbox a failed release left
+        // behind nor make a new one nothing would delete.
+        let name = self
+            .directory
+            .agent_name(agent)
+            .await
+            .map_err(internal)?
+            .ok_or(AgentMailboxError::NotAnAgent)?;
+
         if let Some(mailbox) = self.repository.mailbox(agent).await.map_err(internal)?
             && mailbox.ready
             && let Some(provisioned) = mailbox.provider.clone()
@@ -142,14 +152,6 @@ where
             return Ok((mailbox, provisioned));
         }
 
-        // Only a seated agent teammate gets a mailbox: a removed one keeps its
-        // account, and must not get a new mailbox nothing would delete.
-        let name = self
-            .directory
-            .agent_name(agent)
-            .await
-            .map_err(internal)?
-            .ok_or(AgentMailboxError::NotAnAgent)?;
         let mailbox = self
             .repository
             .reserve(agent, Uuid::now_v7())
@@ -327,14 +329,11 @@ where
     ) -> Result<SentMessage, AgentMailboxError> {
         validate_outgoing(&message)?;
         let (mailbox, provisioned) = self.ensure(agent).await?;
-        self.count_send(agent, idempotency_key).await?;
+        let send_key = provider_key(&mailbox, format!("send {idempotency_key}").as_bytes());
+        self.count_send(agent, send_key).await?;
 
         self.provider
-            .send(
-                &provisioned.id,
-                &message,
-                provider_key(&mailbox, format!("send {idempotency_key}").as_bytes()),
-            )
+            .send(&provisioned.id, &message, send_key)
             .await
             .map_err(provider_error)
     }
@@ -355,27 +354,25 @@ where
         // Confined before replying: an id from another mailbox is a
         // NotFound here, never a reply.
         self.confined_message(&provisioned.id, message).await?;
-        self.count_send(agent, idempotency_key).await?;
+        let send_key = provider_key(&mailbox, format!("reply {idempotency_key}").as_bytes());
+        self.count_send(agent, send_key).await?;
 
         self.provider
-            .reply(
-                &provisioned.id,
-                message,
-                &reply,
-                provider_key(&mailbox, format!("reply {idempotency_key}").as_bytes()),
-            )
+            .reply(&provisioned.id, message, &reply, send_key)
             .await
             .map_err(provider_error)
     }
 
+    /// Count a send under its provider key, which names the operation too,
+    /// so a send and a reply never share one count.
     async fn count_send(
         &self,
         agent: &MacroUserIdStr<'_>,
-        idempotency_key: Uuid,
+        send_key: Uuid,
     ) -> Result<(), AgentMailboxError> {
         let reservation = self
             .repository
-            .reserve_send(agent, idempotency_key, SENDS_PER_DAY, Utc::now())
+            .reserve_send(agent, send_key, SENDS_PER_DAY, Utc::now())
             .await
             .map_err(internal)?;
         match reservation {
@@ -383,6 +380,10 @@ where
             SendReservation::LimitReached { retry_at } => {
                 Err(AgentMailboxError::SendLimit { retry_at })
             }
+            SendReservation::KeyExpired => Err(AgentMailboxError::Invalid(
+                "this idempotency key was first used over a day ago and may already have sent; check the sent mail before sending again with a new key"
+                    .to_owned(),
+            )),
         }
     }
 
@@ -445,7 +446,10 @@ fn names_a_reserved_role(name: &str) -> bool {
     // Compatibility forms first, so fullwidth and other variants of a
     // reserved word read as the word.
     let name: String = name.nfkc().collect();
+    // Whole hyphenated words (`no-reply`) and each of their parts
+    // (`Macro-Admin`).
     name.split(|character: char| !character.is_alphanumeric() && character != '-')
+        .flat_map(|word| std::iter::once(word).chain(word.split('-')))
         .any(|word| RESERVED_DISPLAY_WORDS.contains(&word.to_lowercase().as_str()))
 }
 

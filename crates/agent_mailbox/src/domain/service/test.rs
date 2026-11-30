@@ -500,6 +500,11 @@ fn a_display_name_is_shown_only_when_it_is_safe() {
         Some("Ada Lovelace".to_owned())
     );
     assert_eq!(display_name("Macro Support"), None);
+    assert_eq!(display_name("Ada-Admin"), None);
+    assert_eq!(
+        display_name("Ada-Lovelace"),
+        Some("Ada-Lovelace".to_owned())
+    );
     assert_eq!(display_name("ＡＤＭＩＮ"), None);
     assert_eq!(display_name("Ada <ada@example.com>"), None);
 }

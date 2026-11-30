@@ -94,7 +94,7 @@ pub async fn delete_user_data(
         gateway.delete_agent_sessions(user).await?;
         tracing::info!(%user, "deleted agent sessions");
         gateway.delete_agent_mailbox(user).await?;
-        tracing::info!(%user, "deleted agent mailbox");
+        tracing::info!("deleted agent mailbox");
         gateway.leave_teams(user).await?;
         tracing::info!(%user, "left and cleaned up teams");
         gateway.delete_items(user).await?;

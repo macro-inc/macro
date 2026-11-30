@@ -256,13 +256,17 @@ pub struct SentMessage {
 /// What counting a send against the daily cap decided.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SendReservation {
-    /// Counted now, or already counted by an earlier attempt with this key.
+    /// Counted now, or already counted by an earlier attempt with this key
+    /// within the last day.
     Proceed,
     /// The daily cap is full until `retry_at`.
     LimitReached {
         /// When the oldest counted send leaves the window.
         retry_at: DateTime<Utc>,
     },
+    /// The key was counted more than a day ago: past the provider's replay
+    /// window, so sending under it again could send twice.
+    KeyExpired,
 }
 
 /// Whether the provider behind this deployment is real.

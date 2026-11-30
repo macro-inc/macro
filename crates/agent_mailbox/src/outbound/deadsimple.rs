@@ -86,8 +86,15 @@ impl DeadSimple {
     /// Whether `base_url` is the provider's real API rather than a fake.
     #[must_use]
     pub fn vendor_mode(base_url: &str) -> VendorMode {
-        let real = macro_service_urls::DeadSimpleApiUrl::PROD.trim_end_matches('/');
-        if base_url.trim_end_matches('/') == real {
+        // Compared as origins, so `https://api.deadsimple.email:443` is the
+        // real API too.
+        let origin = |url: &str| {
+            macro_service_urls::Url::parse(url)
+                .ok()
+                .map(|url| url.origin())
+        };
+        let real = origin(macro_service_urls::DeadSimpleApiUrl::PROD);
+        if real.is_some() && origin(base_url) == real {
             VendorMode::Live
         } else {
             VendorMode::Fake

@@ -146,7 +146,8 @@ pub trait AgentMailboxRepository: Send + Sync + 'static {
     ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
 
     /// Count a send under its key against `per_day` sends in the 24 hours
-    /// before `now`. A key already counted proceeds without counting again.
+    /// before `now`. A key counted within those 24 hours proceeds without
+    /// counting again; one counted before them has expired.
     fn reserve_send(
         &self,
         agent: &MacroUserIdStr<'_>,

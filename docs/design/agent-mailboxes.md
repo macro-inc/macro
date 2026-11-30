@@ -56,9 +56,10 @@ flowchart LR
 - **Sends go out at once.** An agent teammate sends and replies on its own,
   with no one's approval. The provider caps each mailbox at 10 sends an hour
   (its guardrail, set at create); Macro counts 40 a day per mailbox. A send's
-  idempotency key is counted once, so a retry is free, and the provider key is
-  derived from the mailbox's create key, the kind of send and the caller's
-  key, so the provider sends a retry once. The send and reply routes count as sends for a session
+  provider key is derived from the mailbox's create key, the kind of send and
+  the caller's key; Macro counts that key once, so a retry is free and the
+  provider sends it once. A key first counted over a day ago (past the
+  provider's replay window) is refused rather than risk a second send. The send and reply routes count as sends for a session
   scoped to sending nothing.
 - **Send records.** One row per send key (`agent_mailbox_sends`): mailbox,
   key, time. No recipients, subjects or bodies. Rows older than two days are
@@ -112,6 +113,10 @@ A deployment whose provider URL is not the provider's real API reports
   are both taken, creating fails the same way.
 - A request already past authorization while its agent is removed can make a
   new mailbox between the release and the seat's removal; nothing deletes it.
+- A create that finds its row released and then fails to delete what it made
+  leaves that provider mailbox behind.
+- Restarting the local fake vendor forgets its mailboxes while the rows stay;
+  release the agent's mailbox (or reset the stack) to get a new one.
 - The first `GET` makes the mailbox, also in sessions scoped to make no
   changes; it is idempotent and only ever the agent's own.
 - Account deletion waits on email_service: with a recorded mailbox and no

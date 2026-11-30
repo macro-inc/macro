@@ -208,19 +208,23 @@ impl AgentMailboxRepository for PgAgentMailboxRepository {
         .fetch_one(&mut *transaction)
         .await?;
 
-        let already_counted = sqlx::query_scalar!(
+        let counted_at = sqlx::query_scalar!(
             r#"
-            SELECT EXISTS (
-                SELECT 1 FROM agent_mailbox_sends
-                WHERE user_id = $1 AND idempotency_key = $2
-            ) AS "exists!"
+            SELECT created_at FROM agent_mailbox_sends
+            WHERE user_id = $1 AND idempotency_key = $2
             "#,
             agent.as_ref(),
             idempotency_key,
         )
-        .fetch_one(&mut *transaction)
+        .fetch_optional(&mut *transaction)
         .await?;
-        if already_counted {
+        if let Some(counted_at) = counted_at {
+            // The provider replays a key for a day; past that a retry could
+            // send twice.
+            if counted_at <= now - DAILY_WINDOW {
+                tracing::Span::current().record("outcome", "expired");
+                return Ok(SendReservation::KeyExpired);
+            }
             tracing::Span::current().record("outcome", "retry");
             return Ok(SendReservation::Proceed);
         }

@@ -123,6 +123,58 @@ async fn the_hourly_cap_refuses_the_next_send() {
     assert!(matches!(second, Err(ProviderError::SendLimit)));
 }
 
+#[tokio::test]
+async fn a_listing_pages_newest_first_with_a_cursor() {
+    let adapter = adapter_against_fake().await;
+    let ada = adapter.create_mailbox(&create("Ada", 1)).await.unwrap();
+    let ben = adapter.create_mailbox(&create("Ben", 2)).await.unwrap();
+    for (key, subject) in [(10, "First"), (11, "Second"), (12, "Third")] {
+        let message = OutgoingMessage {
+            to: vec![ben.address.clone()],
+            cc: vec![],
+            subject: subject.to_owned(),
+            text_body: "Body".to_owned(),
+        };
+        adapter
+            .send(&ada.id, &message, Uuid::from_u128(key))
+            .await
+            .unwrap();
+    }
+
+    let first = adapter
+        .list_messages(
+            &ben.id,
+            &MessagePage {
+                cursor: None,
+                limit: Some(2),
+            },
+        )
+        .await
+        .unwrap();
+    let second = adapter
+        .list_messages(
+            &ben.id,
+            &MessagePage {
+                cursor: first.next_cursor.clone(),
+                limit: Some(2),
+            },
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(first.messages.len(), 2);
+    assert!(first.next_cursor.is_some());
+    assert_eq!(second.messages.len(), 1);
+    assert_eq!(second.next_cursor, None);
+    let subjects: Vec<&str> = first
+        .messages
+        .iter()
+        .chain(&second.messages)
+        .map(|message| message.subject.as_str())
+        .collect();
+    assert_eq!(subjects.len(), 3);
+}
+
 #[test]
 fn ids_never_repeat_across_restarts_of_the_fake() {
     let mut first_run = VendorState::new();

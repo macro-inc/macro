@@ -210,7 +210,8 @@ where
     responses(
         (status = 200, body = AgentMailboxResponse),
         (status = 403, body = AgentMailboxErrorBody, description = "The caller is not an agent teammate"),
-        (status = 503, body = AgentMailboxErrorBody, description = "No provider, or it is unavailable"),
+        (status = 502, body = AgentMailboxErrorBody, description = "The provider refused the request"),
+        (status = 503, body = AgentMailboxErrorBody, description = "No provider, or it is unavailable; retry"),
     )
 )]
 #[tracing::instrument(err, skip_all)]
@@ -232,7 +233,10 @@ pub async fn get_own_mailbox<Service: AgentMailboxUseCases, Auth: MacroAuthoriza
     params(ListMessagesQuery),
     responses(
         (status = 200, body = MessageList),
+        (status = 400, body = AgentMailboxErrorBody),
         (status = 403, body = AgentMailboxErrorBody),
+        (status = 502, body = AgentMailboxErrorBody, description = "The provider refused the request"),
+        (status = 503, body = AgentMailboxErrorBody, description = "No provider, or it is unavailable; retry"),
     )
 )]
 #[tracing::instrument(err, skip_all)]
@@ -258,7 +262,10 @@ pub async fn list_messages<Service: AgentMailboxUseCases, Auth: MacroAuthorizati
     params(("message_id" = String, Path)),
     responses(
         (status = 200, body = MailMessage),
+        (status = 403, body = AgentMailboxErrorBody),
         (status = 404, body = AgentMailboxErrorBody, description = "Not in the caller's mailbox"),
+        (status = 502, body = AgentMailboxErrorBody, description = "The provider refused the request"),
+        (status = 503, body = AgentMailboxErrorBody, description = "No provider, or it is unavailable; retry"),
     )
 )]
 #[tracing::instrument(err, skip_all)]
@@ -285,6 +292,7 @@ pub async fn read_message<Service: AgentMailboxUseCases, Auth: MacroAuthorizatio
         (status = 400, body = AgentMailboxErrorBody),
         (status = 403, body = AgentMailboxErrorBody),
         (status = 429, body = AgentMailboxErrorBody, description = "A send cap is full; see `retryAt`"),
+        (status = 502, body = AgentMailboxErrorBody, description = "The provider refused the request"),
         (status = 503, body = AgentMailboxErrorBody, description = "Retry with the same idempotency key"),
     )
 )]
@@ -319,8 +327,10 @@ pub async fn send_message<Service: AgentMailboxUseCases, Auth: MacroAuthorizatio
     responses(
         (status = 201, body = SentMessage),
         (status = 400, body = AgentMailboxErrorBody),
+        (status = 403, body = AgentMailboxErrorBody),
         (status = 404, body = AgentMailboxErrorBody, description = "Not in the caller's mailbox"),
         (status = 429, body = AgentMailboxErrorBody),
+        (status = 502, body = AgentMailboxErrorBody, description = "The provider refused the request"),
         (status = 503, body = AgentMailboxErrorBody),
     )
 )]

@@ -107,6 +107,11 @@ export type getAgentMailboxResponse403 = {
   status: 403;
 };
 
+export type getAgentMailboxResponse502 = {
+  data: AgentMailboxErrorBody;
+  status: 502;
+};
+
 export type getAgentMailboxResponse503 = {
   data: AgentMailboxErrorBody;
   status: 503;
@@ -117,6 +122,7 @@ export type getAgentMailboxResponseSuccess = getAgentMailboxResponse200 & {
 };
 export type getAgentMailboxResponseError = (
   | getAgentMailboxResponse403
+  | getAgentMailboxResponse502
   | getAgentMailboxResponse503
 ) & {
   headers: Headers;
@@ -157,19 +163,38 @@ export type listAgentMailboxMessagesResponse200 = {
   status: 200;
 };
 
+export type listAgentMailboxMessagesResponse400 = {
+  data: AgentMailboxErrorBody;
+  status: 400;
+};
+
 export type listAgentMailboxMessagesResponse403 = {
   data: AgentMailboxErrorBody;
   status: 403;
+};
+
+export type listAgentMailboxMessagesResponse502 = {
+  data: AgentMailboxErrorBody;
+  status: 502;
+};
+
+export type listAgentMailboxMessagesResponse503 = {
+  data: AgentMailboxErrorBody;
+  status: 503;
 };
 
 export type listAgentMailboxMessagesResponseSuccess =
   listAgentMailboxMessagesResponse200 & {
     headers: Headers;
   };
-export type listAgentMailboxMessagesResponseError =
-  listAgentMailboxMessagesResponse403 & {
-    headers: Headers;
-  };
+export type listAgentMailboxMessagesResponseError = (
+  | listAgentMailboxMessagesResponse400
+  | listAgentMailboxMessagesResponse403
+  | listAgentMailboxMessagesResponse502
+  | listAgentMailboxMessagesResponse503
+) & {
+  headers: Headers;
+};
 
 export type listAgentMailboxMessagesResponse =
   | listAgentMailboxMessagesResponseSuccess
@@ -237,6 +262,11 @@ export type sendAgentMailboxMessageResponse429 = {
   status: 429;
 };
 
+export type sendAgentMailboxMessageResponse502 = {
+  data: AgentMailboxErrorBody;
+  status: 502;
+};
+
 export type sendAgentMailboxMessageResponse503 = {
   data: AgentMailboxErrorBody;
   status: 503;
@@ -250,6 +280,7 @@ export type sendAgentMailboxMessageResponseError = (
   | sendAgentMailboxMessageResponse400
   | sendAgentMailboxMessageResponse403
   | sendAgentMailboxMessageResponse429
+  | sendAgentMailboxMessageResponse502
   | sendAgentMailboxMessageResponse503
 ) & {
   headers: Headers;
@@ -294,19 +325,38 @@ export type readAgentMailboxMessageResponse200 = {
   status: 200;
 };
 
+export type readAgentMailboxMessageResponse403 = {
+  data: AgentMailboxErrorBody;
+  status: 403;
+};
+
 export type readAgentMailboxMessageResponse404 = {
   data: AgentMailboxErrorBody;
   status: 404;
+};
+
+export type readAgentMailboxMessageResponse502 = {
+  data: AgentMailboxErrorBody;
+  status: 502;
+};
+
+export type readAgentMailboxMessageResponse503 = {
+  data: AgentMailboxErrorBody;
+  status: 503;
 };
 
 export type readAgentMailboxMessageResponseSuccess =
   readAgentMailboxMessageResponse200 & {
     headers: Headers;
   };
-export type readAgentMailboxMessageResponseError =
-  readAgentMailboxMessageResponse404 & {
-    headers: Headers;
-  };
+export type readAgentMailboxMessageResponseError = (
+  | readAgentMailboxMessageResponse403
+  | readAgentMailboxMessageResponse404
+  | readAgentMailboxMessageResponse502
+  | readAgentMailboxMessageResponse503
+) & {
+  headers: Headers;
+};
 
 export type readAgentMailboxMessageResponse =
   | readAgentMailboxMessageResponseSuccess
@@ -350,6 +400,11 @@ export type replyAgentMailboxMessageResponse400 = {
   status: 400;
 };
 
+export type replyAgentMailboxMessageResponse403 = {
+  data: AgentMailboxErrorBody;
+  status: 403;
+};
+
 export type replyAgentMailboxMessageResponse404 = {
   data: AgentMailboxErrorBody;
   status: 404;
@@ -358,6 +413,11 @@ export type replyAgentMailboxMessageResponse404 = {
 export type replyAgentMailboxMessageResponse429 = {
   data: AgentMailboxErrorBody;
   status: 429;
+};
+
+export type replyAgentMailboxMessageResponse502 = {
+  data: AgentMailboxErrorBody;
+  status: 502;
 };
 
 export type replyAgentMailboxMessageResponse503 = {
@@ -371,8 +431,10 @@ export type replyAgentMailboxMessageResponseSuccess =
   };
 export type replyAgentMailboxMessageResponseError = (
   | replyAgentMailboxMessageResponse400
+  | replyAgentMailboxMessageResponse403
   | replyAgentMailboxMessageResponse404
   | replyAgentMailboxMessageResponse429
+  | replyAgentMailboxMessageResponse502
   | replyAgentMailboxMessageResponse503
 ) & {
   headers: Headers;

@@ -180,6 +180,10 @@ fn only_the_real_api_is_live() {
         VendorMode::Live
     );
     assert_eq!(
+        DeadSimple::vendor_mode("https://api.deadsimple.email:443"),
+        VendorMode::Live
+    );
+    assert_eq!(
         DeadSimple::vendor_mode("http://agent-mailbox-fake-vendor:8080"),
         VendorMode::Fake
     );

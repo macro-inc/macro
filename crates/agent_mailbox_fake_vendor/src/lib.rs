@@ -16,7 +16,7 @@ use std::sync::{Arc, Mutex};
 
 use axum::{
     Json, Router,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
@@ -291,10 +291,21 @@ async fn delete_inbox(
     StatusCode::NO_CONTENT.into_response()
 }
 
+/// A page of a listing: the cursor is the offset of the page's first message.
+#[derive(Deserialize)]
+struct PageQuery {
+    limit: Option<usize>,
+    cursor: Option<String>,
+}
+
+/// The page size when a listing names none, as the real API's.
+const DEFAULT_PAGE_SIZE: usize = 20;
+
 async fn list_messages(
     State(vendor): State<FakeVendor>,
     headers: HeaderMap,
     Path(inbox_id): Path<String>,
+    Query(page): Query<PageQuery>,
 ) -> Response {
     if !vendor.is_admin(&headers) {
         return error(StatusCode::UNAUTHORIZED, "unauthorized");
@@ -309,8 +320,17 @@ async fn list_messages(
         .filter(|message| message.inbox_id == inbox_id)
         .collect();
     messages.sort_by(|left, right| right.created_at.cmp(&left.created_at));
+    let Ok(start) = page.cursor.as_deref().unwrap_or("0").parse::<usize>() else {
+        return error(StatusCode::BAD_REQUEST, "invalid_cursor");
+    };
+    let end = start
+        .saturating_add(page.limit.unwrap_or(DEFAULT_PAGE_SIZE))
+        .min(messages.len());
+    let next_cursor = (end < messages.len()).then(|| end.to_string());
     // Listings carry no bodies, as the real API's message summaries don't.
     let summaries: Vec<Value> = messages
+        .get(start..end)
+        .unwrap_or_default()
         .iter()
         .map(|message| {
             let mut summary = json!(message);
@@ -322,7 +342,7 @@ async fn list_messages(
         .collect();
     data(
         StatusCode::OK,
-        json!({"messages": summaries, "count": summaries.len()}),
+        json!({"messages": summaries, "count": summaries.len(), "cursor": next_cursor}),
     )
 }
 

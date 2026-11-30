@@ -124,6 +124,10 @@ async fn the_daily_cap_counts_each_key_once_within_24_hours(pool: PgPool) {
         .reserve_send(&ada(), Uuid::from_u128(13), 2, now)
         .await
         .unwrap();
+    let expired = repository
+        .reserve_send(&ada(), Uuid::from_u128(10), 2, now)
+        .await
+        .unwrap();
 
     assert_eq!(old, SendReservation::Proceed);
     assert_eq!(first, SendReservation::Proceed);
@@ -134,6 +138,11 @@ async fn the_daily_cap_counts_each_key_once_within_24_hours(pool: PgPool) {
         SendReservation::LimitReached {
             retry_at: "2026-12-01T10:00:00Z".parse().unwrap()
         }
+    );
+    assert_eq!(
+        expired,
+        SendReservation::KeyExpired,
+        "past the provider's replay window"
     );
 }
 

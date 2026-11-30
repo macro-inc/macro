@@ -2283,7 +2283,11 @@ export type GetAgentMailboxErrors = {
      */
     403: AgentMailboxErrorBody;
     /**
-     * No provider, or it is unavailable
+     * The provider refused the request
+     */
+    502: AgentMailboxErrorBody;
+    /**
+     * No provider, or it is unavailable; retry
      */
     503: AgentMailboxErrorBody;
 };
@@ -2313,7 +2317,16 @@ export type ListAgentMailboxMessagesData = {
 };
 
 export type ListAgentMailboxMessagesErrors = {
+    400: AgentMailboxErrorBody;
     403: AgentMailboxErrorBody;
+    /**
+     * The provider refused the request
+     */
+    502: AgentMailboxErrorBody;
+    /**
+     * No provider, or it is unavailable; retry
+     */
+    503: AgentMailboxErrorBody;
 };
 
 export type ListAgentMailboxMessagesError = ListAgentMailboxMessagesErrors[keyof ListAgentMailboxMessagesErrors];
@@ -2339,6 +2352,10 @@ export type SendAgentMailboxMessageErrors = {
      */
     429: AgentMailboxErrorBody;
     /**
+     * The provider refused the request
+     */
+    502: AgentMailboxErrorBody;
+    /**
      * Retry with the same idempotency key
      */
     503: AgentMailboxErrorBody;
@@ -2362,10 +2379,19 @@ export type ReadAgentMailboxMessageData = {
 };
 
 export type ReadAgentMailboxMessageErrors = {
+    403: AgentMailboxErrorBody;
     /**
      * Not in the caller's mailbox
      */
     404: AgentMailboxErrorBody;
+    /**
+     * The provider refused the request
+     */
+    502: AgentMailboxErrorBody;
+    /**
+     * No provider, or it is unavailable; retry
+     */
+    503: AgentMailboxErrorBody;
 };
 
 export type ReadAgentMailboxMessageError = ReadAgentMailboxMessageErrors[keyof ReadAgentMailboxMessageErrors];
@@ -2387,11 +2413,16 @@ export type ReplyAgentMailboxMessageData = {
 
 export type ReplyAgentMailboxMessageErrors = {
     400: AgentMailboxErrorBody;
+    403: AgentMailboxErrorBody;
     /**
      * Not in the caller's mailbox
      */
     404: AgentMailboxErrorBody;
     429: AgentMailboxErrorBody;
+    /**
+     * The provider refused the request
+     */
+    502: AgentMailboxErrorBody;
     503: AgentMailboxErrorBody;
 };
 

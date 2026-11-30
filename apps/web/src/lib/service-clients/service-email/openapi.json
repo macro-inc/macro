@@ -36,8 +36,18 @@
               }
             }
           },
+          "502": {
+            "description": "The provider refused the request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentMailboxErrorBody"
+                }
+              }
+            }
+          },
           "503": {
-            "description": "No provider, or it is unavailable",
+            "description": "No provider, or it is unavailable; retry",
             "content": {
               "application/json": {
                 "schema": {
@@ -87,8 +97,38 @@
               }
             }
           },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentMailboxErrorBody"
+                }
+              }
+            }
+          },
           "403": {
             "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentMailboxErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The provider refused the request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentMailboxErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No provider, or it is unavailable; retry",
             "content": {
               "application/json": {
                 "schema": {
@@ -154,6 +194,16 @@
               }
             }
           },
+          "502": {
+            "description": "The provider refused the request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentMailboxErrorBody"
+                }
+              }
+            }
+          },
           "503": {
             "description": "Retry with the same idempotency key",
             "content": {
@@ -193,8 +243,38 @@
               }
             }
           },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentMailboxErrorBody"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Not in the caller's mailbox",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentMailboxErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The provider refused the request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentMailboxErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No provider, or it is unavailable; retry",
             "content": {
               "application/json": {
                 "schema": {
@@ -252,6 +332,16 @@
               }
             }
           },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentMailboxErrorBody"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Not in the caller's mailbox",
             "content": {
@@ -264,6 +354,16 @@
           },
           "429": {
             "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentMailboxErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The provider refused the request",
             "content": {
               "application/json": {
                 "schema": {
