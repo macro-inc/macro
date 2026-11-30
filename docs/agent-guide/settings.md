@@ -448,8 +448,10 @@ other rail item; there is no separate back or fullscreen control.
 
 Settings cards use the email composer's raised surface (`SettingsSurface`) with
 subtle row separators: a fine beveled edge and small ambient shadow on desktop,
-the composer card on touch. Integrations uses the same content width and side
-padding as the other settings pages. Section headings sit above the cards, with
+the composer card on touch. Integrations spans nearly the full width for its
+list columns. As its pane narrows the name keeps room: Category drops out below
+an 860px list, Status below 640px (its dot moves beside the name), and narrow
+rows wrap their badges under the name. Section headings sit above the cards, with
 more space between major sections and compact spacing within each group.
 Controls share rounded shapes. Nested rows share one surface instead of adding
 another box or shadow; never hand-build a flat card.
