@@ -1555,8 +1555,9 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   `V19_CONTRACTS`. Read and write a lane's checkpoint through
   `queries/soup/backfill-checkpoint.ts` with the lane itself, never a
   checkpoint id: the channel directory reads `CHANNEL_DIRECTORY_LANE`.
-- An engine replacement starts the backfills again (`onCacheGenerationChanged`):
-  a lane a pass of this tab completed is skipped while its checkpoint is that
+- An engine replacement starts the sync again (`onCacheGenerationChanged`).
+  When it pages (`runCacheSync` without the streamed sync, or after the stream
+  hands over), a lane a pass of this tab completed is skipped while its checkpoint is that
   completed pass in the current storage generation, and the rest resume from
   their checkpoints. Only a page load, storage that was reset, or a change
   that says `storage: 'reset'` (a page back from the back-forward cache or a
