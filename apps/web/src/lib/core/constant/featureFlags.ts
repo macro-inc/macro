@@ -510,8 +510,9 @@ export const enableTaskSourceProperty = defineFlag({
 });
 
 /**
- * Start Date on tasks and projects: the dates pill and picker, the details
- * row, the composer, and the range in list cells and board cards.
+ * Start Date on tasks and projects: the Start and Due pills and their own
+ * pickers, the details row, the composers, and the range in list cells and
+ * board cards.
  */
 export const enableTaskStartDate = defineFlag({
   key: 'enable-task-start-date',
