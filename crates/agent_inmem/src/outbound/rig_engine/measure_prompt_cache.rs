@@ -1,7 +1,7 @@
 //! Measures prompt-cache reads and writes per model call, against the real
-//! Anthropic and OpenAI APIs, with Macro's real tools and system prompt routed through the
-//! production agent loop. Tool calls other than `LoadTools` answer `ok`
-//! without running, so nothing touches a workspace.
+//! Anthropic and OpenAI APIs, with Macro's real tools and system prompt
+//! routed through the production agent loop. Tool calls other than
+//! `LoadTools` answer `ok` without running, so nothing touches a workspace.
 //!
 //! ```text
 //! doppler run --project agent-harness-service --config dev -- \
