@@ -327,6 +327,10 @@ This is why `AGENT.md` must hold only owner text: then it never conflicts.
    charter for `capabilities/calls.md` (wakes) and `wakes/call.md` (calls).
 6. Relevance-screen tuning moves from every reply run to the heartbeat.
 7. Heartbeat repository recipes are sent only when that section is present.
+8. The charter stops calling itself one editable file ("This file is your
+   instructions", "this charter ... edited in place", "# Your charter
+   (AGENT.md)"): `AGENT.md` holds only standing instructions, and product
+   sections change through the package.
 
 ### Prose that becomes code (follow-ups, not this PR)
 
@@ -402,7 +406,7 @@ per-teammate control but brings back a delivery mechanism.
 
 ### Migrating existing teammates (one time)
 
-Diff each repo against the template commit it was created from: unchanged
+Cut each repo's `AGENT.md` down to its "Standing instructions" section, so the charter is never sent twice. Diff each repo against the template commit it was created from: unchanged
 product files are dropped for the package; `AGENT.md`'s "Standing
 instructions", `identity.md`, `state/` and `agent.json` are kept;
 anything the teammate added or changed under `behavior/` is moved to
