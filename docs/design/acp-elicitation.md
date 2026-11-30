@@ -266,7 +266,7 @@ collapses each pair in `fold/elicitation.rs`; everything else is plain ACP.
 | Hermes Agent | `hermes-agent` | no (PR #30089 unmerged would add `answer` + `other_answer`) | `clarify` excluded from the ACP toolset | n/a |
 | OpenClaw bridge | `openclaw-acp` | no | `ask_user` shows as `tool_call` `title:"ask_user: …"`, blocks the Gateway run; cannot be answered over ACP | n/a (times out → `no_answer`) |
 | Goose | — | yes, form, MCP-originated | plain ACP | JSON-RPC response |
-| Macro in-memory agent | `macro-inmem` | yes — form, when the client advertises it | model-callable `AskUser` asks one required free-text or single-choice question; `/ask` remains the deterministic end-to-end rig | JSON-RPC response |
+| Macro in-memory agent | `macro-inmem` | yes — form, when the client advertises it | user-tool review only; the model has no question tool and asks in its reply; `/ask` remains the deterministic end-to-end rig | JSON-RPC response |
 | Gemini CLI, Kimi, Cursor cloud | — | no | — | — |
 
 Consequences already built in:
@@ -306,13 +306,16 @@ branch:
   Claude Code fixture pinned; Claude multi-question and Codex shapes tested
   from the adapters' documented output; each reader's idiom pinned in
   `test/harness_readers.rs`.
-- `agent_inmem`: model-callable `AskUser` sends a real `elicitation/create`
-  through a domain user-input port; `/ask <question> | option | option`
-  remains the deterministic end-to-end rig in local and deployed development
+- `agent_inmem`: the model has no question tool (`AskUser` was removed:
+  questions go in the reply). `/ask <question> | option | option` sends a real
+  `elicitation/create` through a domain user-input port and remains the
+  deterministic end-to-end rig in local and deployed development
   environments. The host passes an explicit development-command setting into
   the in-memory manager; it defaults off, and production treats `/ask` as
-  ordinary prompt text. Model-callable `AskUser` and user-tool review do not
-  depend on this setting.
+  ordinary prompt text. User-tool review does not depend on this setting.
+- macrod: the `<macrod-runtime>` section tells every connected agent not to
+  ask through elicitation and to ask in its reply instead. The client still
+  advertises and renders elicitation for an agent that sends one.
 - Web: `ElicitationPart` (form with select / "Other" / text / number /
   boolean / multi-select, URL consent), `blockedOnUser` composer notice,
   MagicChip ranking, gallery demo, form-model tests.
@@ -476,8 +479,8 @@ would leave the agent blocked on a request nothing could answer.
 ## Product decisions
 
 1. **Client first.** The product path is Macro receiving elicitation from
-   coding agents. `agent_inmem` also sends it through `AskUser`, both as a
-   native harness feature and as the local integration path. Sending from
+   coding agents. `agent_inmem` sends it only for user-tool review and the
+   development `/ask` rig; its model asks questions in its reply. Sending from
    `cursor_cloud_agents` remains a later slice.
 2. **Do not auto-answer.** Permissions stay auto-approved. Elicitation
    waits for a directly authenticated user with edit access.

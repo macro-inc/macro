@@ -159,7 +159,6 @@ fn request(messages: Vec<ChatMessage>) -> TurnRequest {
         messages,
         mcp_tools: None,
         cancel: CancellationToken::new(),
-        user_input: None,
         reviewer: None,
         agent_key: None,
     }

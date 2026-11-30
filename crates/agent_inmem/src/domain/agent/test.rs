@@ -2447,77 +2447,6 @@ async fn ask_reports_a_decline_and_a_free_text_question_has_no_options() {
     assert_eq!(spoken(&notifications), "You declined to answer.");
 }
 
-/// An engine whose one tool asks the user a question through the turn's
-/// user-input port and then says the answer - `AskUser` reduced to the part
-/// the ACP surface cares about.
-struct AskingEngine;
-
-impl TurnEngine for AskingEngine {
-    fn supported_models(&self) -> &[&str] {
-        crate::testing::TEST_MODELS
-    }
-
-    fn run_turn(
-        &self,
-        request: TurnRequest,
-    ) -> tokio::sync::mpsc::Receiver<Result<StreamPart, agent::AgentError>> {
-        let (parts, receiver) = tokio::sync::mpsc::channel(4);
-        tokio::spawn(async move {
-            let requester = request
-                .user_input
-                .expect("the client advertised forms, so the turn can ask");
-            let outcome = requester
-                .ask(UserInputRequest {
-                    question: "Which colour?".to_owned(),
-                    options: Vec::new(),
-                })
-                .await;
-            let text = match outcome {
-                Ok(UserInputOutcome::Answered(answer)) => format!("You said {answer}."),
-                Ok(other) => format!("{other:?}"),
-                Err(error) => error.to_string(),
-            };
-            let _ = parts.send(Ok(StreamPart::Content(text))).await;
-        });
-        receiver
-    }
-}
-
-/// A user who takes longer than the idle timeout to answer is not a hung
-/// turn: the question holds the timeout off, and the turn finishes on the
-/// answer rather than being stopped for producing nothing meanwhile.
-#[tokio::test(start_paused = true)]
-async fn a_turn_waiting_on_the_user_outlasts_the_idle_timeout() {
-    use agent_client_protocol::schema::v1::{
-        ElicitationAcceptAction, ElicitationAction, ElicitationContentValue,
-    };
-    use std::collections::BTreeMap;
-
-    let answer =
-        ElicitationAction::Accept(ElicitationAcceptAction::new().content(BTreeMap::from([(
-            ASK_FIELD.to_owned(),
-            ElicitationContentValue::String("teal".to_owned()),
-        )])));
-    let (notifications, asked, response) = with_asking_engine(
-        Arc::new(AskingEngine),
-        false,
-        answer,
-        TURN_IDLE_TIMEOUT * 3,
-        async |connection, session| {
-            connection
-                .send_request(text_prompt(&session, "pick a colour for me"))
-                .block_task()
-                .await
-                .expect("the turn should complete")
-        },
-    )
-    .await;
-
-    assert_eq!(asked.len(), 1, "the tool asked once");
-    assert_eq!(response.stop_reason, StopReason::EndTurn);
-    assert_eq!(spoken(&notifications), "You said teal.");
-}
-
 /// An engine whose turn puts one user tool call to the reviewer and says what
 /// came back - the agent loop's finisher reduced to the ACP surface.
 struct ReviewingEngine;
@@ -2582,6 +2511,45 @@ impl TurnEngine for ReviewingEngine {
         });
         receiver
     }
+}
+
+/// A user who takes longer than the idle timeout to review a call is not a hung
+/// turn: the review holds the timeout off, and the turn finishes on the
+/// answer rather than being stopped for producing nothing meanwhile.
+#[tokio::test(start_paused = true)]
+async fn a_turn_waiting_on_the_user_outlasts_the_idle_timeout() {
+    use agent_client_protocol::schema::v1::{
+        ElicitationAcceptAction, ElicitationAction, ElicitationContentValue,
+    };
+    use std::collections::BTreeMap;
+
+    let answer =
+        ElicitationAction::Accept(ElicitationAcceptAction::new().content(BTreeMap::from([(
+            "title".to_owned(),
+            ElicitationContentValue::String("Q3 planning".to_owned()),
+        )])));
+    let (notifications, asked, response) = with_asking_engine(
+        Arc::new(ReviewingEngine),
+        false,
+        answer,
+        TURN_IDLE_TIMEOUT * 3,
+        async |connection, session| {
+            connection
+                .send_request(text_prompt(&session, "create the event"))
+                .block_task()
+                .await
+                .expect("the turn should complete")
+        },
+    )
+    .await;
+
+    assert_eq!(asked.len(), 1, "one review was asked");
+    assert_eq!(response.stop_reason, StopReason::EndTurn);
+    assert!(
+        spoken(&notifications).starts_with("accepted "),
+        "the turn finished on the answer: {}",
+        spoken(&notifications)
+    );
 }
 
 /// A user tool's review goes out as a tool-call-scoped form elicitation the

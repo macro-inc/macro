@@ -220,7 +220,7 @@ mod tests {
         assert!(session.contains("`SendConfirmedEmail`"));
         assert!(session.contains("quoted verbatim"));
         assert!(session.contains("`userConfirmation`"));
-        assert!(session.contains("`AskUser`"));
+        assert!(!session.contains("AskUser"));
         assert!(session.contains(
             "`SendConfirmedEmail` and `CreateConfirmedCalendarEvent` are never right here"
         ));

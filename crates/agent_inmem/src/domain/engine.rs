@@ -14,8 +14,6 @@ use model_owner::Owner;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
-use super::user_input::SharedUserInputRequester;
-
 /// Who the agent is: the bot a session belongs to, by id and by name.
 ///
 /// The name and handle go into the turn's system prompt so the model knows
@@ -75,13 +73,11 @@ pub struct TurnRequest {
     /// Cancelling this token stops the turn; the stream ends after the
     /// engine has drained cooperatively.
     pub cancel: CancellationToken,
-    /// User-input capability for model-callable tools. Absent when the ACP
-    /// client did not advertise form elicitation.
-    pub user_input: Option<SharedUserInputRequester>,
     /// Puts a user tool's call (`SendEmail`, `CreateCalendarEvent`) to the
     /// user for review mid-turn, so the tool is finished - run as edited, or
-    /// rejected - before the model reads its result. Absent for the same
-    /// reason as `user_input`; a pending call then stays pending.
+    /// rejected - before the model reads its result. Absent when the ACP
+    /// client did not advertise form elicitation; a pending call then stays
+    /// pending.
     pub reviewer: Option<Arc<dyn UserToolReviewer>>,
     /// The agent's own key the turn's model calls run on instead of Macro's,
     /// with their usage recorded against it rather than the owner's

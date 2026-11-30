@@ -596,7 +596,6 @@ async fn complete(
         messages: vec![prompt.to_chat_message()],
         mcp_tools: None,
         cancel: call,
-        user_input: None,
         reviewer: None,
         agent_key: None,
     });

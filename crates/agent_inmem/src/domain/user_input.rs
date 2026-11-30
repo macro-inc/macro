@@ -1,6 +1,5 @@
-//! Port for asking the user for information during an agent turn.
-
-use std::sync::Arc;
+//! Port for asking the user a question: the development `/ask` command's.
+//! The model has no tool that asks; it asks in its reply.
 
 use async_trait::async_trait;
 
@@ -58,6 +57,3 @@ pub trait UserInputRequester: Send + Sync {
     /// Ask one question and wait for the user's decision.
     async fn ask(&self, request: UserInputRequest) -> Result<UserInputOutcome, UserInputError>;
 }
-
-/// Shared requester carried into model-callable tools.
-pub type SharedUserInputRequester = Arc<dyn UserInputRequester>;

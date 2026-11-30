@@ -57,8 +57,7 @@ use crate::domain::model_options::REASONING_EFFORT_CONFIG_ID;
 use crate::domain::session::{HistoryEntry, SessionStore, UserPrompt, messages_for_turn};
 use crate::domain::tool_stream::StreamingCalls;
 use crate::domain::user_input::{
-    SharedUserInputRequester, UserInputError, UserInputOutcome, UserInputRequest,
-    UserInputRequester,
+    UserInputError, UserInputOutcome, UserInputRequest, UserInputRequester,
 };
 use agent_client_protocol::schema::v1::McpServer as AcpMcpServer;
 use mcp_toolset::RemoteMcpToolSet;
@@ -110,8 +109,8 @@ pub const META_NAMESPACE: &str = agent_session::domain::model::META_NAMESPACE;
 ///
 /// A test rig, deliberately: the fastest way to drive the whole elicitation
 /// path (hold, render, answer, fold) end to end without an external agent or
-/// a model. Only handled when the host enables development commands; the
-/// model-callable `AskUser` tool does not depend on that setting.
+/// a model. Only handled when the host enables development commands. The
+/// model has no tool that asks the user; it asks in its reply.
 pub const ASK_COMMAND: &str = "/ask";
 
 /// The property the `/ask` form's one field is sent back under.
@@ -447,8 +446,8 @@ impl AgentState {
 }
 
 /// ACP-backed user-input port for one connected session: the one place this
-/// agent sends `elicitation/create`, whether a tool is asking a question
-/// (`AskUser`, [`UserInputRequester`]) or a user tool wants its call reviewed
+/// agent sends `elicitation/create`, whether `/ask` is asking a question
+/// ([`UserInputRequester`]) or a user tool wants its call reviewed
 /// ([`UserToolReviewer`]).
 struct AcpUserInputRequester {
     connection: ConnectionTo<Client>,
@@ -642,8 +641,8 @@ impl UserInputRequester for AcpUserInputRequester {
 }
 
 /// The turn's way of reaching the user, when the client can show a form.
-/// `None` means no question and no review can be asked this turn: `AskUser`
-/// is not offered, and a user tool's pending answer stays pending.
+/// `None` means no review can be asked this turn: a user tool's pending
+/// answer stays pending.
 fn user_input_requester(
     state: &AgentState,
     connection: &ConnectionTo<Client>,
@@ -1092,9 +1091,6 @@ async fn run_turn(
         messages,
         mcp_tools,
         cancel: cancel.clone(),
-        user_input: requester
-            .clone()
-            .map(|requester| requester as SharedUserInputRequester),
         reviewer: requester.map(|requester| requester as Arc<dyn UserToolReviewer>),
         agent_key,
     });

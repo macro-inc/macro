@@ -118,7 +118,7 @@ async fn send(
     Vec<agent::types::AssistantMessagePart>,
 ) {
     let tools: Arc<dyn AiToolSet<InMemToolContext> + Send + Sync> = Arc::new(DeferredToolSet::new(
-        native.for_turn(false),
+        native.tools.clone(),
         Arc::clone(&native.deferred),
     ));
     let user = MacroUserIdStr::try_from_email("cache-measure@macro.com").unwrap();

@@ -39,5 +39,5 @@ creates the event. A program cannot send email or create an event any other way:
 Do not explain these internal surface distinctions to the user. The confirmed
 methods are not appropriate for drafts presented in the session view.
 
-For questions, use the existing ACP question interaction (`AskUser` in Macro),
-not a saved review.
+When you need an answer from the user, ask it in your reply and end your turn,
+not in a saved review.

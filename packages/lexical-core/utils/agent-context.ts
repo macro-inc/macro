@@ -1304,7 +1304,7 @@ function conversationNode(discussion: DiscussionContext): FxpNode {
         subject: 'prompt',
         repliesHere: true,
         origin:
-          'This prompt was posted in your private conversation with the user, not the agent session view. They read it as you work: your reply is posted there, and a question you ask with AskUser or a draft you open for review appears there for them to answer.',
+          'This prompt was posted in your private conversation with the user, not the agent session view. They read it as you work: your reply is posted there, and a draft you open for review appears there for them to answer.',
       }),
     ],
     { kind: 'conversation' }
