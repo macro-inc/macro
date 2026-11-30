@@ -36,6 +36,7 @@ export function ConversationRowRoot(props: ConversationRowProps) {
           <Tooltip.Trigger
             as="button"
             type="button"
+            id={props.domId}
             class="absolute inset-0 rounded-lg outline-none focus-visible:outline-2 focus-visible:outline-accent"
             aria-label={props.title}
             aria-description={description()}

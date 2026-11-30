@@ -1,4 +1,4 @@
-import { SearchBar, ViewSidebar } from '@app/components/view-shell';
+import { ViewSidebar } from '@app/components/view-shell';
 import { t } from '@app/lib/i18n';
 
 export function AgentsSidebarHeader(props: {
@@ -7,6 +7,8 @@ export function AgentsSidebarHeader(props: {
   onSearchChange: (value: string) => void;
   onSearchOpenChange: (open: boolean) => void;
   inputRef: (input: HTMLInputElement) => void;
+  focusResults?: () => void;
+  hasResults?: () => boolean;
 }) {
   return (
     <ViewSidebar.Header
@@ -14,15 +16,14 @@ export function AgentsSidebarHeader(props: {
       searchOpen={props.searchOpen}
       onSearchOpenChange={props.onSearchOpenChange}
       search={() => (
-        <SearchBar
+        <ViewSidebar.Search
           ref={props.inputRef}
           placeholder={t('agentWork.searchConversations')}
           label={t('agentWork.searchConversations')}
           value={props.search}
           onValueChange={props.onSearchChange}
-          onEscape={() => {
-            if (!props.search) props.onSearchOpenChange(false);
-          }}
+          focusResults={props.focusResults}
+          hasResults={props.hasResults}
         />
       )}
     >
