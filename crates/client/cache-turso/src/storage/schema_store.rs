@@ -140,8 +140,8 @@ const TABLE_SQL: &str = "SELECT sql FROM sqlite_schema WHERE tbl_name = ?1 AND s
 /// [`DERIVED_STORES`], and the fields its rows read to
 /// `cache_core::schema_change::ProjectionInputs`' derived inputs.
 pub(super) struct DerivedStore {
-    /// The record types its rows derive from.
-    typenames: &'static [&'static str],
+    /// The record types its rows derive from; `None` for every type.
+    typenames: Option<&'static [&'static str]>,
     /// Its tables, those that name a table before it.
     pub(super) tables: &'static [&'static str],
     /// Empties its tables and drops its sync state.
@@ -149,12 +149,22 @@ pub(super) struct DerivedStore {
 }
 
 /// Every [`DerivedStore`]. The calendar's range rows, coverage and sync
-/// state describe its three types together.
-pub(super) const DERIVED_STORES: [DerivedStore; 1] = [DerivedStore {
-    typenames: &[OCCURRENCE_TYPENAME, EVENT_TYPENAME, CALENDAR_TYPENAME],
-    tables: &calendar::TABLES,
-    clear: calendar::clear,
-}];
+/// state describe its three types together. The streamed sync's lane state
+/// and members say which records any lane delivered and how far, so dropping
+/// the records of any type drops them, and the next run fetches every lane
+/// whole.
+pub(super) const DERIVED_STORES: [DerivedStore; 2] = [
+    DerivedStore {
+        typenames: Some(&[OCCURRENCE_TYPENAME, EVENT_TYPENAME, CALENDAR_TYPENAME]),
+        tables: &calendar::TABLES,
+        clear: calendar::clear,
+    },
+    DerivedStore {
+        typenames: None,
+        tables: &sync::TABLES,
+        clear: sync::clear,
+    },
+];
 
 /// What opening a cache with a build's schema did to it.
 #[derive(Clone, Debug)]
@@ -548,10 +558,11 @@ fn drop_types(connection: &Db, changed: &BTreeSet<String>) -> Result<u64, TursoS
         )?;
     }
     for store in &DERIVED_STORES {
-        if changed
-            .iter()
-            .any(|typename| store.typenames.contains(&typename.as_str()))
-        {
+        if changed.iter().any(|typename| {
+            store
+                .typenames
+                .is_none_or(|typenames| typenames.contains(&typename.as_str()))
+        }) {
             (store.clear)(connection)?;
         }
     }

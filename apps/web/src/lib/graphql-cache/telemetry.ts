@@ -54,6 +54,9 @@ export const CACHE_OPERATION_CATEGORIES = [
   'lifecycle',
   'storage',
   'navigation',
+  // A streamed sync run and its stop: a request that lasts as long as its
+  // stream, kept out of the write and lifecycle numbers.
+  'sync',
   'unknown',
 ] as const;
 export type CacheOperationCategory =
@@ -303,6 +306,9 @@ const CACHE_REQUEST_KINDS: Readonly<Record<CacheRequest['kind'], true>> = {
   'current-authority': true,
   'transition-authority': true,
   'inspect-mutations': true,
+  'sync-start': true,
+  'sync-stop': true,
+  'sync-fence': true,
 };
 
 export type CacheTelemetryObservation = {
@@ -769,7 +775,12 @@ export function operationCategoryForRequest(
       'inspect-query-variants',
       () => 'inspection' as const
     )
-    .with('invalidate', 'delete-records', () => 'invalidation' as const)
+    .with(
+      'invalidate',
+      'delete-records',
+      'sync-fence',
+      () => 'invalidation' as const
+    )
     .with(
       'teardown',
       'clear',
@@ -779,6 +790,7 @@ export function operationCategoryForRequest(
       'inspect-mutations',
       () => 'lifecycle' as const
     )
+    .with('sync-start', 'sync-stop', () => 'sync' as const)
     .exhaustive(() => 'lifecycle' as const);
 }
 
