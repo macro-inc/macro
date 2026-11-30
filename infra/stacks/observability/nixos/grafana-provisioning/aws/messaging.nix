@@ -248,7 +248,7 @@ aws.dashboard {
         })
         (byStream {
           title = "Firehose records delivered";
-          description = "DeliveryToHttpEndpoint.Records per minute: records the HTTP endpoint accepted. A drop to zero while records still come in means the endpoint refuses them.";
+          description = "DeliveryToHttpEndpoint.Records per minute: records the HTTP endpoint accepted. Firehose reports it only for successful attempts, so a gap while records still come in points at failed delivery: compare data freshness.";
           metric = "DeliveryToHttpEndpoint.Records";
           stat = "Sum";
           per = "minute";

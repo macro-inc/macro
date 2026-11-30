@@ -63,6 +63,22 @@ let
       name = "www.macro.new";
       env = "prod";
     };
+    E5APDDXIPMRE8 = {
+      name = "bookmarkpdf.com";
+      env = "prod";
+    };
+    EXDOEMGP3EWQ5 = {
+      name = "email attachments (dev)";
+      env = "dev";
+    };
+    EPK8CLYSVSD07 = {
+      name = "www.linksharing-demo-dev.macro.com";
+      env = "dev";
+    };
+    E1PQW26Q8BS6RC = {
+      name = "apollo-testing.macro.com";
+      env = "dev";
+    };
   };
   idsIn =
     env:
@@ -115,7 +131,7 @@ in
 aws.dashboard {
   uid = "aws-edge";
   title = "AWS CloudFront and S3";
-  description = "CloudFront distributions (requests, errors, origin latency) and S3 bucket storage, from CloudWatch. S3 storage is daily, so its panels always show 30 days. Environment picks distributions by id (a new one appears under all until it is named in edge.nix) and buckets and functions by name.";
+  description = "CloudFront distributions (requests, errors, origin latency) and S3 bucket storage, from CloudWatch. S3 storage is daily, so its panels always show 30 days. Environment picks distributions by id (a new one appears under all until it is named in edge.nix) and buckets and functions by the prod or dev token in their names: a bucket without one, or with it run into a longer word, shows only under all.";
   env = edgeEnv;
   rows = [
     {

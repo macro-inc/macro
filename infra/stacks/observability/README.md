@@ -859,8 +859,10 @@ and API Gateway, WAF, SES, SNS, Firehose and NAT. Every panel is a CloudWatch
 A free-text `Filter` narrows every panel, and an `Environment` selector picks
 prod or dev from the resources' names. CloudFront distribution and websocket
 API ids are opaque, so `aws/edge.nix` and `aws/messaging.nix` list them by
-environment; a new one shows only under `all` until it is added there. WAF,
-SES, SNS, Firehose and NAT panels are account-wide.
+environment; a new one shows only under `all` until it is added there. A
+resource whose name has no separate `prod` or `dev` token (many older S3
+buckets) also shows only under `all`. WAF, SES, SNS, Firehose and NAT panels
+are account-wide.
 CloudWatch bills each metric a `SEARCH` returns on every load, so detail rows
 start collapsed and the dashboards don't auto-refresh. Stopped-task reasons are
 not CloudWatch metrics and are not shown.
