@@ -5,6 +5,7 @@ import { normalizedCacheResultMetadata } from '@graphql-cache/exchange/normalize
 import {
   optimisticMutationContext,
   optimisticMutationDispositionOf,
+  type QueryRevalidation,
   queuedMutationCommitOf,
 } from '@graphql-cache/exchange/optimistic';
 import type { MutationSettlement } from '@graphql-cache/protocol';
@@ -13,7 +14,13 @@ import type { TypedDocumentNode } from '@graphql-typed-document-node/core';
 import { type Span, Telemetry } from '@macro-inc/observability';
 import { getActiveGraphqlSoupRevalidations } from '@queries/soup/graphql/active-queries';
 import { crmExternalWriteTypes } from '@queries/soup/graphql/external-write-scope';
-import type { AnyVariables, CombinedError, OperationResult } from '@urql/core';
+import {
+  type AnyVariables,
+  type Client,
+  type CombinedError,
+  createRequest,
+  type OperationResult,
+} from '@urql/core';
 import {
   CommitCrmMergeDocument,
   type CommitCrmMergeInput,
@@ -126,6 +133,34 @@ function acceptedEffects(result: OperationResult) {
   );
 }
 
+const listsContacts = (filters: unknown) =>
+  crmExternalWriteTypes(filters).includes('GraphqlSoupCrmContact');
+
+/** Lists a committed edit leaves stale. The cache keeps CRM lists current
+ * from the returned rows, except contact rows under a company: they carry the
+ * company's name and ID, which a company rename, domain edit or merge changes
+ * without returning those contacts, so contact lists read again too. */
+export function crmEditRevalidations(
+  client: Pick<Client, 'query'>,
+  contactsOnly = false
+): QueryRevalidation[] {
+  const unmaintained = getActiveGraphqlSoupRevalidations(client, {
+    unmaintainedOnly: true,
+    where: (filters) =>
+      contactsOnly
+        ? listsContacts(filters)
+        : crmExternalWriteTypes(filters).length > 0,
+  });
+  if (contactsOnly) return unmaintained;
+  const queries = new Map<number, QueryRevalidation>();
+  for (const query of [
+    ...unmaintained,
+    ...getActiveGraphqlSoupRevalidations(client, { where: listsContacts }),
+  ])
+    queries.set(createRequest(query.document, query.variables).key, query);
+  return [...queries.values()];
+}
+
 async function edit<
   Data,
   Variables extends AnyVariables,
@@ -159,15 +194,7 @@ async function edit<
                 uuid,
                 revalidations: options.batch
                   ? []
-                  : getActiveGraphqlSoupRevalidations(client, {
-                      unmaintainedOnly: true,
-                      where: (filters) => {
-                        const types = crmExternalWriteTypes(filters);
-                        return options.contactsOnly
-                          ? types.includes('GraphqlSoupCrmContact')
-                          : types.length > 0;
-                      },
-                    }),
+                  : crmEditRevalidations(client, options.contactsOnly),
               }
             )
           : { optimisticMutation: false }),
