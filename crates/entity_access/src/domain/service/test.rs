@@ -430,6 +430,19 @@ impl AccessRepository for MockRepo {
         Ok(*self.calendar_event_access.lock().await)
     }
 
+    async fn get_owned_email_thread_ids(
+        &self,
+        thread_ids: &[Uuid],
+        _user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> Result<Vec<Uuid>, AccessError> {
+        let owned = self.owned_email_thread_ids.lock().await;
+        Ok(thread_ids
+            .iter()
+            .copied()
+            .filter(|id| owned.contains(id))
+            .collect())
+    }
+
     async fn get_threads_access(
         &self,
         thread_ids: &[Uuid],
