@@ -41,6 +41,14 @@ async fn refresh_fails(_refresh_token: &str) -> Result<(String, String), FusionA
     })
 }
 
+/// FusionAuth answered with something unusable.
+async fn refresh_garbled(_refresh_token: &str) -> Result<(String, String), FusionAuthClientError> {
+    Err(FusionAuthClientError::Upstream {
+        service: fusionauth::error::SERVICE_NAME,
+        failure: upstream_error::UpstreamFailure::InvalidResponse,
+    })
+}
+
 /// FusionAuth failed in a way that is not an outage, which a retry may
 /// still get past.
 async fn refresh_errs(_refresh_token: &str) -> Result<(String, String), FusionAuthClientError> {
@@ -129,6 +137,11 @@ async fn an_outage_answers_502_or_503_and_a_failure_500() {
         .unwrap_err()
         .into_response();
     assert_eq!(outage.status(), StatusCode::SERVICE_UNAVAILABLE);
+    let garbled = redeem_session_code(&cache, &code, None, refresh_garbled)
+        .await
+        .unwrap_err()
+        .into_response();
+    assert_eq!(garbled.status(), StatusCode::BAD_GATEWAY);
     let failure = redeem_session_code(&cache, &code, None, refresh_errs)
         .await
         .unwrap_err()
@@ -157,17 +170,26 @@ async fn a_dead_refresh_token_spends_the_code_and_answers_invalid() {
 #[tokio::test(flavor = "current_thread")]
 async fn redemption_telemetry_carries_no_code_or_token() {
     // Fails a refresh twice (the code is restored), redeems the code,
-    // replays it, then redeems another one.
-    async fn every_outcome(cache: &MacroCache, codes: &[String; 2]) {
+    // replays it, redeems another one, then one whose refresh token is dead.
+    async fn every_outcome(cache: &MacroCache, codes: &[String; 3]) {
         let _ = redeem_session_code(cache, &codes[0], None, refresh_fails).await;
         let _ = redeem_session_code(cache, &codes[0], None, refresh_errs).await;
         let _ = redeem_session_code(cache, &codes[0], None, refreshes).await;
         let _ = redeem_session_code(cache, &codes[0], None, refreshes).await;
         let _ = redeem_session_code(cache, &codes[1], None, refreshes).await;
+        let _ = redeem_session_code(cache, &codes[2], None, refresh_token_dead).await;
     }
     let cache = cache();
-    let warm_up = [stored_code(&cache).await, stored_code(&cache).await];
-    let codes = [stored_code(&cache).await, stored_code(&cache).await];
+    let warm_up = [
+        stored_code(&cache).await,
+        stored_code(&cache).await,
+        stored_code(&cache).await,
+    ];
+    let codes = [
+        stored_code(&cache).await,
+        stored_code(&cache).await,
+        stored_code(&cache).await,
+    ];
 
     let (traces, _guard) = crate::api::trace_capture::capture_traces();
     every_outcome(&cache, &warm_up).await;
@@ -178,6 +200,7 @@ async fn redemption_telemetry_carries_no_code_or_token() {
     for outcome in [
         "refresh_upstream_failed",
         "refresh_failed",
+        "refresh_token_invalid",
         "redeemed",
         "invalid",
     ] {
