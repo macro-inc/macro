@@ -24,9 +24,10 @@ rec {
   # (platform/observability-namespace.nix).
   awsApis."observability.macro.com/aws-apis" = "true";
 
-  # One node per zone: replicas spread one per zone, and a replica waits for
-  # its zone rather than doubling up in another, so a lost zone takes one
-  # copy of the data, never two. A volume (gp3, WaitForFirstConsumer) stays in
+  # Replicas spread one per zone, and a replica waits for its zone rather
+  # than doubling up in another, so a lost zone takes one copy of the data,
+  # never two. Each zone has two nodes, so a replica on a drained or deleted
+  # node moves to the other one there. A volume (gp3, WaitForFirstConsumer) stays in
   # the zone its pod first ran in. `minDomains` keeps that true while a zone
   # has no node (bootstrap, a node being replaced): without it the scheduler
   # counts only the zones it sees and would put two replicas in one.
@@ -39,6 +40,11 @@ rec {
       labelSelector.matchLabels = matchLabels;
     }
   ];
+
+  # For a Service in front of one replica per zone: clients connect to the one
+  # in their own zone, and to any while their zone has none. Cross-zone bytes
+  # cost money; a write is replicated to the other zones anyway.
+  sameZone.trafficDistribution = "PreferSameZone";
 
   # Restricted Pod Security (the namespace warns below it).
   podSecurityContext = uid: {

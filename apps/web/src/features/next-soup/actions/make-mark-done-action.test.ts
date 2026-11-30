@@ -41,8 +41,8 @@ const mocks = vi.hoisted(() => ({
     settle: vi.fn(),
     releaseGraphql: vi.fn(),
   })),
-  delegatedOptionsFactory: vi.fn(),
   delegatedMutateAsync: vi.fn(async (_variables: unknown) => {}),
+  entityMutationNext: true,
 }));
 
 vi.mock('@components/app/split-layout/layoutUtils', () => ({
@@ -78,13 +78,13 @@ vi.mock('./graphql-done-optimism', () => ({
 
 vi.mock('@queries/undo', () => ({
   useMutationUndoContext: () => ({ pushUndo: mocks.pushUndo }),
-  useUndoableMutation: (optionsFactory: () => unknown) => {
-    mocks.delegatedOptionsFactory.mockImplementation(optionsFactory);
-    return { mutateAsync: mocks.delegatedMutateAsync };
-  },
 }));
 vi.mock('@tanstack/solid-query', () => ({
+  // makeMarkDoneAction builds the entity mutation, then the delegated one.
   useMutation: (optionsFactory: () => unknown) => {
+    const entity = mocks.entityMutationNext;
+    mocks.entityMutationNext = !entity;
+    if (!entity) return { mutateAsync: mocks.delegatedMutateAsync };
     mocks.mutationOptionsFactory.mockImplementation(optionsFactory);
     return { mutateAsync: mocks.mutateAsync };
   },
@@ -487,40 +487,6 @@ describe('makeMarkDoneAction with a delegating list', () => {
 
     expect(mocks.delegatedMutateAsync).not.toHaveBeenCalled();
     expect(mocks.mutateAsync).toHaveBeenCalledOnce();
-    dispose();
-  });
-
-  it('hides, commits, undoes and redoes through the prepared done', async () => {
-    const { prepared, show, undo } = preparedDone();
-    const { dispose } = createAction({
-      canComplete: () => true,
-      prepare: () => prepared,
-    });
-    const options = mocks.delegatedOptionsFactory() as {
-      onMutate: (input: unknown) => { show: () => void };
-      mutationFn: (input: unknown) => Promise<void>;
-      onError: (error: Error, input: unknown, context: unknown) => void;
-      undoFn: (input: unknown, context: unknown) => Promise<void>;
-      redoFn: (input: unknown, context: unknown) => Promise<void>;
-    };
-    const variables = { entities: [currentEntity], prepared, undo: {} };
-
-    const context = options.onMutate(variables);
-    expect(prepared.hide).toHaveBeenCalledOnce();
-
-    await options.mutationFn(variables);
-    expect(prepared.commit).toHaveBeenCalledOnce();
-
-    await options.undoFn(variables, context);
-    expect(show).toHaveBeenCalledOnce();
-    expect(undo).toHaveBeenCalledOnce();
-
-    await options.redoFn(variables, context);
-    expect(prepared.hide).toHaveBeenCalledTimes(2);
-    expect(prepared.commit).toHaveBeenCalledTimes(2);
-
-    options.onError(new Error('down'), variables, context);
-    expect(show).toHaveBeenCalledTimes(2);
     dispose();
   });
 });

@@ -2,7 +2,11 @@
 # infra/stacks/observability/nixos/ingest.alloy with the cluster's addresses
 # swapped in: it checks the bearer token (the secret's `otlp_token`), then
 # sends logs to Loki, traces to the sampler (./sampler) and metrics to Mimir.
-# Two replicas in different zones; the edge reaches them through their Service.
+# Three replicas, one per zone; the edge reaches them through their Service.
+#
+# The cluster adds CloudWatch Logs from Amazon Data Firehose on
+# `macro.ingest.firehosePort` (./ingest-firehose.alloy), which join the OTLP
+# logs at the memory limiter.
 #
 # It also forwards the spans and log records that metrics are derived from to the
 # `derived-metrics` application (`macro.derivedMetrics.ingestTap`).
@@ -74,10 +78,21 @@ let
     assert lib.assertMsg (
       !lib.hasInfix "127.0.0.1" result
     ) "ingest.alloy has a loopback address modules/ingest.nix doesn't replace";
-    result + "\n" + config.macro.derivedMetrics.ingestTap;
+    result + "\n" + firehoseConfig + "\n" + config.macro.derivedMetrics.ingestTap;
+  firehosePort = config.macro.ingest.firehosePort;
+  firehoseConfig = builtins.replaceStrings [ "@FIREHOSE_PORT@" ] [ (toString firehosePort) ] (
+    builtins.readFile ./ingest-firehose.alloy
+  );
 in
 {
-  applications.alloy-ingest = {
+  options.macro.ingest.firehosePort = lib.mkOption {
+    type = lib.types.port;
+    readOnly = true;
+    default = 4319;
+    description = "Alloy ingest's port for Amazon Data Firehose deliveries; the edge's /awsfirehose/api/v1/push proxies to it.";
+  };
+
+  config.applications.alloy-ingest = {
     inherit namespace;
 
     helm.releases.${name} = {
@@ -92,9 +107,19 @@ in
 
         controller = {
           type = "deployment";
-          replicas = 2;
+          # One in each zone, so each edge zone has its own (the Service
+          # below) and the third is a spare. With two, the edge zone without
+          # one sent to both, and one replica took three quarters of the
+          # spans: 44k of the 58k a second accepted in a load test at prod's
+          # busiest minute.
+          replicas = 3;
           updateStrategy = workload.surgeOne;
-          topologySpreadConstraints = workload.spread selector;
+          # Spread each revision on its own, so a rollout ends one per zone:
+          # counting the old pods, the last surge pod can land in a zone the
+          # last old pod then leaves empty.
+          topologySpreadConstraints = map (c: c // { matchLabelKeys = [ "pod-template-hash" ]; }) (
+            workload.spread selector
+          );
           podDisruptionBudget = {
             enabled = true;
             maxUnavailable = 1;
@@ -130,6 +155,12 @@ in
               name = "otlp-http";
               port = 4318;
               targetPort = 4318;
+              protocol = "TCP";
+            }
+            {
+              name = "firehose";
+              port = firehosePort;
+              targetPort = firehosePort;
               protocol = "TCP";
             }
           ];
@@ -169,6 +200,9 @@ in
       })
     ];
 
+    # The edge sends to the replica in its own zone.
+    resources.services.${name}.spec.trafficDistribution = "PreferSameZone";
+
     resources.networkPolicies.${name}.spec = {
       podSelector.matchLabels = selector;
       policyTypes = [
@@ -178,7 +212,10 @@ in
       ingress = [
         {
           from = [ (workload.pods { "app.kubernetes.io/name" = "edge"; }) ];
-          ports = workload.tcpPorts [ 4318 ];
+          ports = workload.tcpPorts [
+            4318
+            firehosePort
+          ];
         }
         workload.scrapedByNodeAlloy
       ];
