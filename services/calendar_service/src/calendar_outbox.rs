@@ -13,9 +13,11 @@ use chrono::Utc;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-/// Rows one round publishes at most. A round that publishes this many starts
-/// the next one at once, so a backlog drains without waiting out the interval.
-const ROUND_LIMIT: usize = 50;
+/// Rows one round publishes at most, far above what routine re-syncs arm in
+/// one interval, so the scheduler and reaper keep their interval. A round that
+/// publishes this many starts the next one at once, so a backlog drains
+/// without waiting out the interval.
+const ROUND_LIMIT: usize = 500;
 const ROUND_INTERVAL: std::time::Duration = std::time::Duration::from_secs(5);
 const CHANGE_LOG_RETENTION_INTERVAL: std::time::Duration = std::time::Duration::from_secs(60 * 60);
 
@@ -55,7 +57,7 @@ pub async fn run<R, P>(
         // resumes everything without a migration.
         if calendar_sync_enabled {
             let prune = tokio::time::Instant::now() >= next_retention;
-            let more = run_round(&db, &queue, &scheduler, &retention, prune).await;
+            let more = run_round(&db, &queue, &scheduler, &retention, prune, ROUND_LIMIT).await;
             if prune {
                 next_retention = tokio::time::Instant::now() + CHANGE_LOG_RETENTION_INTERVAL;
             }
@@ -94,6 +96,7 @@ async fn run_round<R, P>(
     scheduler: &GoogleCalendarSyncScheduler<R>,
     retention: &CalendarChangeLogRetention<P>,
     prune: bool,
+    round_limit: usize,
 ) -> bool
 where
     R: GoogleCalendarSyncRepository,
@@ -117,7 +120,7 @@ where
     {
         span.record("disabled", disabled);
     }
-    let drained = drain_calendar(db, queue)
+    let drained = drain_calendar(db, queue, round_limit)
         .await
         .inspect_err(|error| {
             tracing::error!(error = ?error, "failed to publish calendar backfill outbox");
@@ -177,11 +180,12 @@ struct Drained {
 async fn drain_calendar(
     db: &PgPool,
     queue: &CalendarBackfillQueueClient,
+    round_limit: usize,
 ) -> anyhow::Result<Drained> {
     let mut drained = Drained::default();
     let mut claimed = 0;
-    while claimed < ROUND_LIMIT {
-        let limit = MAX_BATCH.min(ROUND_LIMIT - claimed);
+    while claimed < round_limit {
+        let limit = MAX_BATCH.min(round_limit - claimed);
         let mut tx = db.begin().await?;
         let rows = sqlx::query_as!(
             OutboxRow,

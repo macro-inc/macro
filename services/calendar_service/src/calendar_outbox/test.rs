@@ -86,7 +86,7 @@ async fn each_scheduler_round_is_its_own_finished_root_span(db: PgPool) {
 
     // The first round registers the callsites. Another test thread may have
     // cached a "never" interest for them, so recompute it and measure again.
-    run_round(&db, &queue, &scheduler, &retention, true).await;
+    run_round(&db, &queue, &scheduler, &retention, true, ROUND_LIMIT).await;
     tracing::callsite::rebuild_interest_cache();
     exporter.reset();
 
@@ -101,7 +101,7 @@ async fn each_scheduler_round_is_its_own_finished_root_span(db: PgPool) {
         token,
     )
     .await;
-    run_round(&db, &queue, &scheduler, &retention, false).await;
+    run_round(&db, &queue, &scheduler, &retention, false, ROUND_LIMIT).await;
 
     let spans = exporter.get_finished_spans().unwrap();
     let rounds: Vec<_> = spans
@@ -142,6 +142,9 @@ async fn each_scheduler_round_is_its_own_finished_root_span(db: PgPool) {
     );
     assert_eq!(drains[0].parent_span_id, pruning.span_context.span_id());
 }
+
+/// A round small enough to fill with a handful of accounts.
+const TEST_ROUND_LIMIT: usize = 50;
 
 /// More routine accounts than one round publishes, so their re-arms alone
 /// would fill every round.
@@ -284,7 +287,7 @@ async fn rearmed_routine_syncs_never_starve_a_newer_row(db: PgPool) {
     let first_import = connect_google_inbox(&db).await;
 
     assert!(
-        run_round(&db, &queue, &scheduler, &retention, false).await,
+        run_round(&db, &queue, &scheduler, &retention, false, TEST_ROUND_LIMIT).await,
         "a round that publishes its limit starts the next one at once"
     );
     let mut published = published_jobs(&db).await;
@@ -293,10 +296,13 @@ async fn rearmed_routine_syncs_never_starve_a_newer_row(db: PgPool) {
         "the first import waits behind routine re-syncs"
     );
     let backlog = outbox_backlog(&db).await.unwrap();
-    assert_eq!(backlog.depth, (ROUTINE_ACCOUNTS + 1 - ROUND_LIMIT) as i64);
+    assert_eq!(
+        backlog.depth,
+        (ROUTINE_ACCOUNTS + 1 - TEST_ROUND_LIMIT) as i64
+    );
     finish_delivered_syncs(&db).await;
 
-    run_round(&db, &queue, &scheduler, &retention, false).await;
+    run_round(&db, &queue, &scheduler, &retention, false, TEST_ROUND_LIMIT).await;
     published.extend(published_jobs(&db).await);
     let starved = routine
         .iter()
