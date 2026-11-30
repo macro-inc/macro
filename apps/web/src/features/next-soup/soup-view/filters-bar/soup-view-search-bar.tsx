@@ -171,6 +171,8 @@ export function SearchbarInput(
     onChange: (value: string) => void;
     onPauseChange?: (paused: boolean) => void;
     onConnect?: (controls: EditorControls) => void;
+    /** Cmd/Ctrl+Enter, which otherwise leaves the field like Enter. */
+    onSubmit?: () => void;
     shortcut?: string;
     label?: string;
     /** What openers' tokens in the field stand for, drawn as operators. */
@@ -242,8 +244,13 @@ export function SearchbarInput(
     .withMentions({ sources: ['users'], disableMentionTracking: true })
     .withHistory({ timeGap: 400 })
     .onChange(publish)
-    .onEnter(() => {
+    .onEnter((event) => {
       if (editor.controls.isInlineMenuOpen()) return false;
+      if (props.onSubmit && (event.metaKey || event.ctrlKey)) {
+        if (event.isComposing) return false;
+        props.onSubmit();
+        return true;
+      }
       const row = operatorRows()[activeIndex()];
       if (row) {
         pickOperator(row);

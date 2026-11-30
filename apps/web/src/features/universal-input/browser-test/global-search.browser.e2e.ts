@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 
-async function compose(page: Page, text: string) {
-  await page.goto('/?command-menu&eligible');
+async function compose(page: Page, text: string, options = '') {
+  await page.goto(`/?command-menu&eligible${options}`);
   await page
     .getByRole('button', { name: 'Open Command K', exact: true })
     .click();
@@ -107,6 +107,63 @@ test('an edited Search for keeps its sender while later predictions change the d
   await expect(query).toHaveText('type:channel from:john@example.com forecast');
   await expect(results).toContainText('John reviewed the budget forecast');
   await expect(results).not.toContainText('Julia shared');
+});
+
+test('an edited Search for opens Search as typed at once, while the next prediction is still out', async ({
+  page,
+}) => {
+  const dialog = await compose(
+    page,
+    'search messages from julia about budget',
+    '&later-extract-delay=60000'
+  );
+  const query = dialog.getByRole('textbox', {
+    name: 'Search for',
+    exact: true,
+  });
+  const submit = dialog.getByRole('button', {
+    name: 'Search Macro',
+    exact: true,
+  });
+  await expect(query).toHaveText('type:channel from:julia@macro.com budget');
+  await expect(submit).toBeEnabled();
+  await query.fill('type:channel from:john@example.com forecast');
+  await expect(submit).toBeEnabled({ timeout: 2000 });
+  await expect(
+    dialog.getByRole('listbox', { name: 'Search results', exact: true })
+  ).toContainText('John reviewed the budget forecast');
+  await submit.click();
+  await expect(dialog).not.toBeVisible();
+  await expect(page.getByTestId('last-command-submission')).toContainText(
+    '"query":"type:channel from:john@example.com forecast"'
+  );
+});
+
+test('Search for edited before the first prediction lands submits as typed with Ctrl+Enter', async ({
+  page,
+}) => {
+  const dialog = await compose(
+    page,
+    'search messages from julia about budget',
+    '&extract-delay=2000'
+  );
+  const query = dialog.getByRole('textbox', {
+    name: 'Search for',
+    exact: true,
+  });
+  await expect(query).toHaveText('search messages from julia about budget');
+  await query.fill('forecast');
+  await expect(
+    dialog.getByRole('button', { name: 'Search Macro', exact: true })
+  ).toBeEnabled({ timeout: 1500 });
+  // Later predictions leave the typed search as it is.
+  await page.waitForTimeout(4500);
+  await expect(query).toHaveText('forecast');
+  await query.press('Control+Enter');
+  await expect(dialog).not.toBeVisible();
+  await expect(page.getByTestId('last-command-submission')).toContainText(
+    '"query":"forecast"'
+  );
 });
 
 test('unresolved people do not issue an unfiltered search and can be corrected in Search for', async ({
