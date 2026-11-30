@@ -57,6 +57,25 @@ pub struct MobilePushRecipients {
     pub android: HashSet<MacroUserIdStr<'static>>,
 }
 
+/// A setting that turns off mobile push for one kind of notification while
+/// its inbox item and desktop delivery continue. Users opt out by disabling
+/// its type name like any other notification type.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MobilePushPreference {
+    /// WhatsApp chat messages, which the WhatsApp app on the phone already alerts.
+    #[serde(rename = "whatsapp-mobile-notification")]
+    WhatsAppMobile,
+}
+
+impl MobilePushPreference {
+    /// The notification type users disable to opt out.
+    pub const fn type_name(self) -> &'static str {
+        match self {
+            Self::WhatsAppMobile => "whatsapp-mobile-notification",
+        }
+    }
+}
+
 /// Native call delivery results used to select ordinary mobile fallbacks.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct NativeCallPushResult {
@@ -455,4 +474,8 @@ pub trait NotificationExtIos: Notification {
         entity: &Entity<'_>,
         notification_id: uuid::Uuid,
     ) -> Option<APNSPushNotification<Self::NotifData>>;
+    /// The setting that lets a user turn off this notification's mobile push.
+    fn mobile_push_preference(&self) -> Option<MobilePushPreference> {
+        None
+    }
 }
