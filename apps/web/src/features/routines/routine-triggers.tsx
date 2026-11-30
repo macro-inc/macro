@@ -2,6 +2,7 @@ import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import {
   enableEmailLabeledTrigger,
   enableEventRoutines,
+  enableRoutineWebhooks,
 } from '@core/constant/featureFlags';
 import { Show, Suspense } from 'solid-js';
 import { RoutineEventCondition } from './components/routine-event-condition';
@@ -9,9 +10,11 @@ import { RoutineGithubConnect } from './components/routine-github-connect';
 import { RoutineGithubSettings } from './components/routine-github-settings';
 import { RoutinePayloadTests } from './components/routine-payload-tests';
 import { RoutineTriggers as TriggerList } from './components/routine-triggers';
+import { RoutineWebhookUrl } from './components/routine-webhook-url';
 import {
   type EventTriggerDraft,
   eventScopeKind,
+  hasWebhookTrigger,
   type RoutineEventName,
   type RoutineTriggerDraft,
   taskTriggerProperty,
@@ -19,6 +22,7 @@ import {
 } from './core/routine-triggers';
 import { createGithubConnection } from './queries/github-link';
 import { createGithubRepositoryOptions } from './queries/github-repositories';
+import { createRoutineWebhook } from './queries/webhook';
 import {
   RoutineEmailLabels,
   RoutineEmailLabelsLabel,
@@ -36,10 +40,10 @@ import {
   RoutineEventScopeLabel,
 } from './routine-event-scope';
 
-/** The Macro entity kind a trigger narrows to; GitHub has none. */
+/** The Macro entity kind a trigger narrows to; GitHub and webhooks have none. */
 function entityKind(trigger: EventTriggerDraft) {
   const kind = eventScopeKind(trigger);
-  return kind === 'GITHUB' ? undefined : kind;
+  return kind === 'GITHUB' || kind === 'WEBHOOK' ? undefined : kind;
 }
 
 function RepositoryScopeLabel(props: { trigger: EventTriggerDraft }) {
@@ -59,8 +63,11 @@ export function RoutineTriggers(props: {
   triggers: RoutineTriggerDraft[];
   onChange: (triggers: RoutineTriggerDraft[]) => void;
   layout?: 'rows' | 'add' | 'inline';
+  /** The saved routine's id; its webhook URL is made once a webhook trigger is saved. */
+  routineId?: string;
 }) {
   const eventRoutines = useFeatureFlag(enableEventRoutines);
+  const webhooks = useFeatureFlag(enableRoutineWebhooks);
   const emailLabels = useFeatureFlag(enableEmailLabeledTrigger);
   const github = createGithubConnection();
   const repositories = createGithubRepositoryOptions(
@@ -71,6 +78,7 @@ export function RoutineTriggers(props: {
           trigger.kind === 'event' && trigger.events.includes('github')
       )
   );
+  const webhook = createRoutineWebhook(() => props.routineId);
   const connect = (message: string) => (
     <RoutineGithubConnect
       message={message}
@@ -97,6 +105,7 @@ export function RoutineTriggers(props: {
         onChange={props.onChange}
         layout={props.layout === 'add' ? 'add' : 'rows'}
         offerEvents={eventRoutines().enabled}
+        offerWebhooks={webhooks().enabled}
         hiddenEvents={emailLabels().enabled ? NONE_HIDDEN : EMAIL_LABELS_HIDDEN}
         renderEventGroup={(group, options) => (
           <Show
@@ -163,6 +172,27 @@ export function RoutineTriggers(props: {
                   />
                 </Show>
               )}
+            </Show>
+            <Show when={eventScopeKind(trigger()) === 'WEBHOOK'}>
+              <Show when={!webhooks().loading}>
+                <RoutineWebhookUrl
+                  off={!webhooks().enabled}
+                  state={
+                    webhooks().enabled &&
+                    props.routineId &&
+                    hasWebhookTrigger(props.triggers)
+                      ? webhook()
+                      : undefined
+                  }
+                />
+              </Show>
+              <RoutinePayloadTests
+                subject="JSON body"
+                pathPlaceholder="status"
+                listExample="alerts.*.severity"
+                tests={trigger().match ?? []}
+                onChange={(match) => onChange({ match })}
+              />
             </Show>
           </>
         )}

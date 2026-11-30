@@ -44,6 +44,7 @@ pub fn configuration() -> EventActionConfiguration {
         )
         .unwrap(),
         activated_at: Utc::now() - chrono::Duration::days(1),
+        hook_id: None,
     }
 }
 
@@ -65,6 +66,7 @@ pub fn capability(owner: MacroUserIdStr<'static>, event: &EventReference) -> Eve
                 installation_id: delivery.installation_id,
             };
         }
+        EventSource::Webhook(_) => return EventAccessCapability::Webhook { owner },
         EventSource::Entity { .. } => {}
     }
     let entity = Entity {
@@ -74,7 +76,7 @@ pub fn capability(owner: MacroUserIdStr<'static>, event: &EventReference) -> Eve
             EventEntityType::Channel => EntityType::Channel,
             EventEntityType::EmailThread => EntityType::EmailThread,
             EventEntityType::Call => EntityType::Call,
-            EventEntityType::GithubInstallation => {
+            EventEntityType::GithubInstallation | EventEntityType::Webhook => {
                 unreachable!("external events returned above")
             }
         },
@@ -118,7 +120,7 @@ pub fn capability(owner: MacroUserIdStr<'static>, event: &EventReference) -> Eve
             )
             .unwrap(),
         ),
-        EventEntityType::GithubInstallation => {
+        EventEntityType::GithubInstallation | EventEntityType::Webhook => {
             unreachable!("external events returned above")
         }
     }
@@ -517,6 +519,10 @@ impl crate::domain::event_rollout::EventRoutineRollout for EmailLabelsOff {
     async fn email_labels_enabled_for(&self, _user: &MacroUserIdStr<'_>) -> Result<bool, Report> {
         Ok(false)
     }
+
+    async fn webhooks_enabled_for(&self, _user: &MacroUserIdStr<'_>) -> Result<bool, Report> {
+        Ok(true)
+    }
 }
 
 impl crate::domain::event_rollout::EventRoutineRollout for Rollout {
@@ -526,6 +532,10 @@ impl crate::domain::event_rollout::EventRoutineRollout for Rollout {
     }
 
     async fn email_labels_enabled_for(&self, user: &MacroUserIdStr<'_>) -> Result<bool, Report> {
+        self.enabled_for(user).await
+    }
+
+    async fn webhooks_enabled_for(&self, user: &MacroUserIdStr<'_>) -> Result<bool, Report> {
         self.enabled_for(user).await
     }
 }

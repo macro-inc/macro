@@ -1,4 +1,5 @@
-use utoipa::OpenApi;
+use utoipa::openapi::security::{Http, HttpAuthScheme, SecurityScheme};
+use utoipa::{Modify, OpenApi};
 
 #[expect(
     unused_imports,
@@ -29,6 +30,13 @@ use crate::inbound::draft_router::__path_draft_routine;
 use crate::inbound::template_router::{
     __path_activate_template, __path_get_template, __path_share_template, __path_unshare_template,
 };
+#[expect(
+    unused_imports,
+    reason = "utoipa path macros require these generated symbols in scope"
+)]
+use crate::inbound::webhook_router::{
+    __path_deliver_routine_webhook, __path_get_webhook, __path_mint_webhook, __path_remove_webhook,
+};
 
 use crate::domain::event_trigger::{
     ActionTrigger, EventFilter, EventFilters, EventName, GithubSelectorInput,
@@ -43,8 +51,25 @@ use ai_billing::{PlanTier, inbound::admission::AiAdmissionErrorBody};
 use model::response::EmptyResponse;
 use model_entity::{AppearanceColor, AppearanceIcon, EntityAppearance};
 
+/// The scheme `deliver_routine_webhook` names: the webhook's secret, sent as
+/// a bearer token. It is no Macro credential.
+struct WebhookSecretScheme;
+
+impl Modify for WebhookSecretScheme {
+    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
+        openapi
+            .components
+            .get_or_insert_with(Default::default)
+            .add_security_scheme(
+                "webhookSecret",
+                SecurityScheme::Http(Http::new(HttpAuthScheme::Bearer)),
+            );
+    }
+}
+
 #[derive(OpenApi)]
 #[openapi(
+    modifiers(&WebhookSecretScheme),
     info(
         title = "scheduled_action",
         description = "API for managing scheduled actions",
@@ -81,10 +106,19 @@ use model_entity::{AppearanceColor, AppearanceIcon, EntityAppearance};
         crate::inbound::template_router::get_template,
         crate::inbound::template_router::unshare_template,
         crate::inbound::template_router::activate_template,
+        crate::inbound::webhook_router::get_webhook,
+        crate::inbound::webhook_router::mint_webhook,
+        crate::inbound::webhook_router::remove_webhook,
+        crate::inbound::webhook_router::deliver_routine_webhook,
     ),
     components(
         schemas(
             AiAdmissionErrorBody,
+            crate::inbound::webhook_router::WebhookStatusResponse,
+            crate::inbound::webhook_router::MintedWebhookResponse,
+            crate::inbound::webhook_router::WebhookDeliveryResponse,
+            crate::domain::webhook::WebhookInfo,
+            crate::domain::webhook::HookId,
             PlanTier,
             RoutineLimitCode,
             RoutineLimitErrorBody,

@@ -293,6 +293,8 @@ pub enum ActionPolicyError {
     EventManagementDisabled,
     #[error("email label triggers are not enabled")]
     EmailLabelsDisabled,
+    #[error("routine webhooks are not enabled")]
+    WebhooksDisabled,
     #[error("trigger conditions are not enabled")]
     ConditionsDisabled,
     #[error("connect GitHub before enabling a GitHub trigger")]
@@ -481,6 +483,14 @@ pub enum RunStart {
     Manual {
         /// Who started it.
         by: String,
+    },
+    /// Something POSTed to its webhook URL.
+    Webhook {
+        /// The text it sent. Untrusted: whoever holds the secret chose it.
+        body: Option<String>,
+        /// The sender's `Content-Type`, when it sent one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        content_type: Option<String>,
     },
 }
 

@@ -616,6 +616,27 @@ await routine.update({
 });
 ```
 
+A webhook trigger starts a run when another app or script POSTs to the
+routine's URL with its secret as a bearer token. The owner makes, replaces and
+deletes the URL and secret on the routine's page in the app; the SDK can't,
+since anyone holding the secret can start runs. Webhooks are switched on per
+owner: until they are on for the routine's owner, saving a trigger the routine
+didn't already have fails (and `check` lists that problem).
+`match` tests a JSON body, and a code step reads it as
+`trigger.item.webhook.json` (other text as `trigger.item.webhook.body`):
+
+```ts
+await routine.update({
+  ...options,
+  trigger: {
+    type: 'events',
+    filters: [
+      { events: ['webhook'], match: [{ path: ['status'], equals: 'failed' }] },
+    ],
+  },
+});
+```
+
 ### Agents, conversations and hosts
 
 `macro.agents.list/create/byId` manage agent configuration; listed agents read

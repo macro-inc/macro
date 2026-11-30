@@ -526,17 +526,29 @@ impl<B: BotFacts + 'static> ScheduledActionRepo for PgScheduledActionRepo<B> {
         let Some(id) = action.id else {
             bail!("cannot update action without id");
         };
-        // Only an activation needs the locked count; any other update stays a
-        // single autocommitted statement.
-        let row = match activation {
-            Some(limit) => {
-                let mut tx = self.pool.begin().await?;
+        // Only an activation needs the locked count, and only a save without a
+        // webhook trigger deletes a URL: it revokes it in the same transaction,
+        // so saving the trigger back later never revives the old one. Any
+        // other update stays a single autocommitted statement.
+        let revokes_webhook = !action.trigger.has_webhook();
+        let row = if activation.is_some() || revokes_webhook {
+            let mut tx = self.pool.begin().await?;
+            if let Some(limit) = activation {
                 check_active_limit(&mut tx, &action.owner.principal_id(), id, limit).await?;
-                let row = update_row(&mut tx, &action, id).await?;
-                tx.commit().await?;
-                row
             }
-            None => update_row(&mut *self.pool.acquire().await?, &action, id).await?,
+            let row = update_row(&mut tx, &action, id).await?;
+            if revokes_webhook {
+                sqlx::query!(
+                    "DELETE FROM scheduled_action_webhook WHERE action_id = $1",
+                    id,
+                )
+                .execute(&mut *tx)
+                .await?;
+            }
+            tx.commit().await?;
+            row
+        } else {
+            update_row(&mut *self.pool.acquire().await?, &action, id).await?
         };
         ScheduledAction::try_from(row)
     }

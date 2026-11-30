@@ -326,6 +326,13 @@ const routineEvent = z.discriminatedUnion('event', [
       payload: z.unknown().optional(),
     }),
   }),
+  z.object({
+    event: z.literal('webhook'),
+    body: z.string().optional(),
+    // Any string the Rust type accepts: a context a runtime writes can carry
+    // an empty one, which a delivery never does.
+    content_type: z.string().optional(),
+  }),
 ]);
 
 const routineFiring = z.discriminatedUnion('type', [

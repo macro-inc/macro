@@ -1502,7 +1502,7 @@ focus on the moved card), **Duplicate** and **Delete step**.
 
 **Add trigger** opens a menu with **Search triggers** and one row per kind:
 **Schedule** (**On a schedule**, **Once**), **Email**, **Tasks**, **Channels**,
-**Documents**, **Calls** and **GitHub**. Each row opens a submenu of its events, each with a
+**Documents**, **Calls**, **GitHub** and **Webhooks**. Each row opens a submenu of its events, each with a
 one-line description of what makes it fire. Typing flattens the list: a typed
 schedule such as **every weekday at 9am** becomes the top row with its time
 zone, and matching events show their group at the right. Arrow keys, Enter and
@@ -1581,6 +1581,34 @@ a controlled repository's delivery and matching routine history. Wildcard
 routines can run more often, and manually redelivering a webhook from GitHub
 can run a routine again.
 
+**Webhooks** (**Webhook received**) is offered while `enable-routine-webhooks`
+is on, whatever `enable-event-routines` says. The server checks the same flag
+for the routine's owner on every webhook route and delivery, so it follows
+PostHog in development too (`VITE_ENABLE_ROUTINE_WEBHOOKS` overrides only the
+web app: the menu and the URL panel, never the server's answers). While the
+server's flag is off, saving a routine that newly watches its webhook fails
+with **routine webhooks are not enabled**; one that already watches it saves.
+While it is off, a saved webhook trigger's panel reads **Webhooks
+aren’t available on your account yet, so this trigger doesn’t run. You can
+still remove it.** A saved webhook trigger
+reads **Webhook received at its URL**, where **its URL** reopens its panel;
+the panel shows **Webhook URL** and **Only when the JSON
+body…** rows (the GitHub payload rows, over the POSTed JSON). Until the
+routine is saved with the trigger (in the **Add trigger** panel too) it says
+**Add this trigger and save the routine to get its URL.**; then **Create
+URL** in the saved trigger's panel mints one (routine owner with edit access, in a person's own session;
+the server answers 409 until a webhook trigger is saved). The URL and its
+**Secret**, each with **Copy**, and a curl example that sends the secret as
+`Authorization: Bearer` with a JSON body, show only until the panel closes.
+Afterwards it reads **Made <date>, last used <date>** (or **not used yet**) with **New URL** (the
+old one stops working at once) and **Delete URL**. A POST to
+`/scheduled-action/hooks/<hook>` with `Authorization: Bearer <secret>` answers
+202 `{"runId"}`, 200 `{"runId": null}` when the body fails the trigger's
+tests, 409 while the routine is paused, and an empty 404 for any wrong,
+rotated or removed secret, while the owner's flag is off, and for a secret
+put in the path (`/hooks/<hook>/<secret>`), as for any unknown route.
+Bodies are UTF-8 text up to 64 KiB; a code step reads JSON as `trigger.item.webhook.json`.
+
 Every activity trigger can take one
 **Only if** check, a yes/no question about each event, such as **Is this email
 an invoice or a receipt?** (**+ Filter** on the page, **Only run if AI says
@@ -1654,7 +1682,9 @@ row with **Show**. The newest run with steps is open on the right: its title,
 time, outcome, how long it took and, for runs with code steps, **Code acted as
 you** or **Code acted as the agent**, then a timeline with each AI decision and
 its probability bar, each action with a check or a cross and its reason, and
-**Open conversation** when the run had an agent session. Below 720px the list
+**Open conversation** when the run had an agent session. A run a webhook started
+shows **Webhook body** (its content type, then the body as sent, as plain
+text) above the steps. Below 720px the list
 shows alone and a run opens full width with a **Runs** back button. A run that
 only ran its agent opens its session when clicked or on Enter; Shift opens it
 in another split. **Back to routines** returns to the list in the same pane.

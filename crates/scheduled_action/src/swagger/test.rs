@@ -51,3 +51,24 @@ fn routine_task_schema_offers_programs_and_single_agent_tasks() {
         .collect();
     assert_eq!(step_types, vec![json!("code"), json!("agent")]);
 }
+
+#[test]
+fn a_webhook_delivery_names_its_secret_as_a_bearer_scheme() {
+    let spec = serde_json::to_value(ApiDoc::openapi()).unwrap();
+    let delivery = &spec["paths"]["/hooks/{hook_id}"]["post"];
+    assert_eq!(delivery["security"], json!([{ "webhookSecret": [] }]));
+    assert_eq!(
+        spec["components"]["securitySchemes"]["webhookSecret"],
+        json!({ "type": "http", "scheme": "bearer" })
+    );
+    for (path, method) in [
+        ("/scheduled-actions/{id}/webhook", "get"),
+        ("/scheduled-actions/{id}/webhook", "post"),
+        ("/scheduled-actions/{id}/webhook", "delete"),
+    ] {
+        assert!(
+            spec["paths"][path][method]["responses"]["503"].is_object(),
+            "{method} {path} declares its 503"
+        );
+    }
+}

@@ -23,6 +23,7 @@ function triggerTint(kind: TriggerKind | undefined): string {
     .with('channel', () => 'text-purple')
     .with('call', () => 'text-red')
     .with('github', () => 'text-pink')
+    .with('webhook', () => 'text-teal')
     .with('schedule', undefined, () => 'text-orange')
     .exhaustive();
 }

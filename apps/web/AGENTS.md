@@ -831,6 +831,13 @@ controls. CI runs it when
 cut `Gantt.BarTitle` (or the label itself overflowing) counts as a cramped bar,
 so wrap a bar's title in it.
 
+Routine webhook triggers have a backend-free desktop/phone regression over the
+real trigger list, menu and webhook URL panel: adding **Webhook received** from
+its own group, making its URL (shown once with its secret and a JSON `curl`
+example that sends it as `Authorization: Bearer`, wrapping inside the panel on
+phones) and the JSON body tests:
+`bunx playwright test --config src/features/routines/browser-test/playwright.config.ts webhook-trigger.browser.e2e.ts`.
+
 The database page's toolbar (the real `DatabasePageToolbar` and
 `DatabasePageNoTables` over tables and views kept in memory, drawn again per
 table as the page does) has a phone/desktop regression in the same suite,
@@ -1650,6 +1657,7 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   property `interface_language` when the account language loads.
 - When adding or changing a feature flag, follow the `feature-flags` skill.
 - Gate routine template actions, pages, dialogs, and message cards on `enable-routine-sharing`; keep ordinary routines usable while it is off. The server reads a routine (`GET /scheduled-actions/{id}`) only to its owner and refuses everyone else (401/404): a routine page shows the template on that refusal (`readRefused`), and routine mention previews fall back to the template's read.
+- Offer the routine **Webhooks** trigger group only under `enable-routine-webhooks`, which the server checks too; saved webhook triggers still show and can be removed while it is off, and their panel says webhooks aren't available instead of reading the URL.
 - Gate the Agent pings notification setting and its settings-search entry on `enable-agent-notifications`; the notification service refuses `notifications.send` for a sender under the same key.
 - When adding or changing a view's feature tour, follow the `add-tour` skill.
 - Keep Tasks date ranges on view-owned date-bucket boundaries in `features/tasks-view/core/task-due-date.ts`; send `sort_method=property` with the selected definition and direction, use keyed `date_ranges` grouping, and restart pages when midnight/timezone/resume changes the query key; preserve text-search ordering.

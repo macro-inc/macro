@@ -358,6 +358,41 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
         Ok(())
     }
 
+    /// Adding a webhook trigger needs the owner's webhook rollout, so no
+    /// routine watches its webhook before its owner may make a URL, and a
+    /// release that doesn't know webhooks reads every routine until the flag
+    /// is on. A trigger already saved stays, and edits keep it, when the flag
+    /// turns off. A flag that cannot be read counts as off.
+    async fn check_webhook_saving(
+        &self,
+        saved: Option<&ActionTrigger>,
+        trigger: &ActionTrigger,
+        owner: &MacroUserIdStr<'_>,
+    ) -> Result<()>
+    where
+        Rollout: EventRoutineRollout,
+    {
+        if !trigger.has_webhook() || saved.is_some_and(ActionTrigger::has_webhook) {
+            return Ok(());
+        }
+        let enabled = self
+            .rollout
+            .webhooks_enabled_for(owner)
+            .await
+            .inspect_err(|error| {
+                tracing::warn!(
+                    ?error,
+                    "feature flags unavailable; webhook triggers stay off"
+                );
+            })
+            .unwrap_or(false);
+        if enabled {
+            Ok(())
+        } else {
+            Err(ActionPolicyError::WebhooksDisabled.into())
+        }
+    }
+
     /// Event triggers need the owner's rollout; a flag that cannot be read
     /// counts as off.
     async fn check_event_management(
@@ -368,7 +403,12 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
     where
         Rollout: EventRoutineRollout,
     {
-        if trigger.event_filters().is_none() {
+        // A webhook needs only the URL its owner mints, so a routine that
+        // watches nothing else needs no rollout.
+        if !trigger
+            .event_filters()
+            .is_some_and(EventFilters::needs_rollout)
+        {
             return Ok(());
         }
         let enabled = self
@@ -490,6 +530,8 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
         let description = description(&input.description)?;
         self.check_event_management(&input.trigger, owner_user)
             .await?;
+        self.check_webhook_saving(None, &input.trigger, owner_user)
+            .await?;
         self.check_conditions(&input.trigger)?;
         self.check_inboxes(&input.trigger, owner_user).await?;
         self.targets.validate_task(&input.task, owner_user).await?;
@@ -555,6 +597,7 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
                 .map_or(Ok(()), check_pick)
                 .map_err(anyhow::Error::from),
             self.check_event_management(&input.trigger, owner).await,
+            self.check_webhook_saving(None, &input.trigger, owner).await,
             self.check_conditions(&input.trigger),
             self.targets.validate_task(&input.task, owner).await,
         ];
@@ -862,6 +905,8 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
             let owner = action.owner_user()?;
             self.check_event_management(&action.trigger, owner).await?;
             self.check_event_management(&input.trigger, owner).await?;
+            self.check_webhook_saving(Some(&action.trigger), &input.trigger, owner)
+                .await?;
             self.check_conditions(&input.trigger)?;
             // Only a changed trigger: a disconnected inbox mustn't block other edits.
             if trigger_changed {

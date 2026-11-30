@@ -928,6 +928,16 @@ export const enableEventRoutines = defineFlag({
   env: 'ENABLE_EVENT_ROUTINES',
 });
 
+// The Webhooks trigger group: a routine that runs when something POSTs to its
+// URL with its secret. The server checks the same key per routine owner, on
+// every webhook route and delivery, so follow PostHog even in development.
+// Saved webhook triggers stay editable and removable when it is off. Override
+// with VITE_ENABLE_ROUTINE_WEBHOOKS.
+export const enableRoutineWebhooks = defineFlag({
+  key: 'enable-routine-webhooks',
+  env: 'ENABLE_ROUTINE_WEBHOOKS',
+});
+
 // The "Email labeled" routine trigger. The server checks the same key per
 // routine owner, on save and before each run, and turns it on in development
 // while PostHog has no such flag; so does this default.

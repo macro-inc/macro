@@ -52,6 +52,7 @@ function triggerGroup(trigger: EventTriggerDraft): RoutineEventGroup {
     .with('CALL_RECORD', () => 'Calls')
     .with('CHANNEL', () => 'Channels')
     .with('GITHUB', () => 'GitHub')
+    .with('WEBHOOK', () => 'Webhooks')
     .exhaustive();
 }
 
@@ -78,6 +79,7 @@ function scopeFieldLabel(trigger: EventTriggerDraft) {
     .with('CHANNEL', () => 'Which channels')
     .with('CALL_RECORD', () => 'Which calls')
     .with('GITHUB', () => 'Repositories')
+    .with('WEBHOOK', () => 'URL')
     .exhaustive();
 }
 
@@ -394,6 +396,7 @@ function AddTrigger(
         onSelect={setPending}
         renderGroup={props.renderEventGroup}
         offerEvents={props.offerEvents}
+        offerWebhooks={props.offerWebhooks}
         hiddenEvents={props.hiddenEvents}
         triggerLabel="Add trigger"
         triggerVariant={props.variant}
@@ -511,6 +514,7 @@ function EventToken(
         current={eventTriggerLabel(props.trigger)}
         renderGroup={props.renderEventGroup}
         offerEvents={props.offerEvents}
+        offerWebhooks={props.offerWebhooks}
         hiddenEvents={props.hiddenEvents}
         onSelect={(value) => {
           if (value.kind !== 'event') {
@@ -595,15 +599,17 @@ function ScopeToken(
 }
 
 /**
- * "in All repositories" or "with Any label": a trigger's own settings in its
- * panel, a GitHub trigger's selector and payload tests or the labels an email
- * label trigger watches.
+ * "in All repositories", "with Any label" or "at its URL": a trigger's own
+ * settings in its panel, a GitHub or webhook trigger's selector and payload
+ * tests or the labels an email label trigger watches.
  */
 function SettingsToken(
   props: EventSlots & {
     trigger: EventTriggerDraft;
     onSave: (trigger: RoutineTriggerDraft) => void;
     onRemove: () => void;
+    /** What the token reads; the event's label by default. */
+    text?: string;
   }
 ) {
   const [open, setOpen] = createSignal(false);
@@ -624,7 +630,7 @@ function SettingsToken(
         content: (
           <>
             <span class="min-w-0 truncate">
-              {props.renderEventLabel(trigger)}
+              {props.text ?? props.renderEventLabel(trigger)}
             </span>
             <CaretDownIcon class="size-3 shrink-0 text-ink-muted" />
           </>
@@ -719,6 +725,16 @@ function TriggerSentence(
                         <SettingsToken {...props} trigger={value()} />
                       </span>
                     </Match>
+                    <Match when={eventScopeKind(value()) === 'WEBHOOK'}>
+                      <span class="flex min-w-0 max-w-full items-center gap-2">
+                        <span class="text-sm text-ink-muted">at</span>
+                        <SettingsToken
+                          {...props}
+                          trigger={value()}
+                          text="its URL"
+                        />
+                      </span>
+                    </Match>
                   </Switch>
                 }
               >
@@ -777,6 +793,7 @@ export function RoutineTriggers(
     renderInboxesLabel: props.renderInboxesLabel,
     renderEventGroup: props.renderEventGroup,
     offerEvents: props.offerEvents,
+    offerWebhooks: props.offerWebhooks,
     hiddenEvents: props.hiddenEvents,
   });
   return (

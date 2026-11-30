@@ -36,6 +36,8 @@ export type EventSlots = {
   ) => JSX.Element;
   /** False hides event triggers from the menu; existing ones stay editable. */
   offerEvents?: boolean;
+  /** False hides the Webhooks group, whatever `offerEvents` says. */
+  offerWebhooks?: boolean;
   /** Events the menu leaves out, such as one still rolling out. */
   hiddenEvents?: readonly RoutineEventName[];
 };

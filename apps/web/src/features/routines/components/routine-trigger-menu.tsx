@@ -16,6 +16,7 @@ import {
   Show,
   untrack,
 } from 'solid-js';
+import { match } from 'ts-pattern';
 import {
   describeTrigger,
   isGlobalEvent,
@@ -114,6 +115,11 @@ const TRIGGER_TYPES: TriggerType[] = [
     icon: TRIGGER_GROUP_ICONS.GitHub,
     choices: eventChoices('GitHub'),
   },
+  {
+    label: 'Webhooks',
+    icon: TRIGGER_GROUP_ICONS.Webhooks,
+    choices: eventChoices('Webhooks'),
+  },
 ];
 
 /**
@@ -171,8 +177,13 @@ export function TriggerMenu(props: {
     group: RoutineEventGroup,
     options: () => JSX.Element
   ) => JSX.Element;
-  /** False offers only schedules; a saved event trigger still shows its own. */
+  /**
+   * False offers only schedules, and webhooks unless `offerWebhooks` is
+   * false; a saved event trigger still shows its own.
+   */
   offerEvents?: boolean;
+  /** False leaves out the Webhooks group. */
+  offerWebhooks?: boolean;
   /** Events left out of the menu, such as one still rolling out. */
   hiddenEvents?: readonly RoutineEventName[];
   /** For a saved trigger: offered at the bottom of the menu. */
@@ -192,11 +203,24 @@ export function TriggerMenu(props: {
   const [drilledLabel, setDrilled] = createSignal<string>();
   // One list per change of the props, so its rows keep their identity.
   const types = createMemo(() => {
-    if (props.offerEvents === false)
-      return TRIGGER_TYPES.filter((type) => type.label === 'Schedule');
+    const offered = TRIGGER_TYPES.filter((type) =>
+      match(type.label)
+        .with('Schedule', () => true)
+        .with('Webhooks', () => props.offerWebhooks !== false)
+        .with(
+          'Channels',
+          'Documents',
+          'Tasks',
+          'Email',
+          'Calls',
+          'GitHub',
+          () => props.offerEvents !== false
+        )
+        .exhaustive()
+    );
     const hidden = props.hiddenEvents ?? [];
-    if (!hidden.length) return TRIGGER_TYPES;
-    return TRIGGER_TYPES.map((type) => ({
+    if (!hidden.length) return offered;
+    return offered.map((type) => ({
       ...type,
       choices: type.choices.filter(
         (choice) => !choice.event || !hidden.includes(choice.event)

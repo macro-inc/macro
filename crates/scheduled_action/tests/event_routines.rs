@@ -124,7 +124,7 @@ impl CurrentOwnerAccess for FakeAccess {
                 EventEntityType::Channel => EntityType::Channel,
                 EventEntityType::EmailThread => EntityType::EmailThread,
                 EventEntityType::Call => EntityType::Call,
-                EventEntityType::GithubInstallation => {
+                EventEntityType::GithubInstallation | EventEntityType::Webhook => {
                     unreachable!("these routines watch Macro events only")
                 }
             },
@@ -168,7 +168,7 @@ impl CurrentOwnerAccess for FakeAccess {
                 )
                 .unwrap(),
             ),
-            EventEntityType::GithubInstallation => {
+            EventEntityType::GithubInstallation | EventEntityType::Webhook => {
                 unreachable!("these routines watch Macro events only")
             }
         };
@@ -244,6 +244,13 @@ impl scheduled_action::domain::event_rollout::EventRoutineRollout for Everyone {
     }
 
     async fn email_labels_enabled_for(
+        &self,
+        _: &MacroUserIdStr<'_>,
+    ) -> Result<bool, rootcause::Report> {
+        Ok(true)
+    }
+
+    async fn webhooks_enabled_for(
         &self,
         _: &MacroUserIdStr<'_>,
     ) -> Result<bool, rootcause::Report> {

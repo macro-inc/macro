@@ -1984,6 +1984,158 @@ async fn an_update_that_changes_nothing_keeps_the_revision() {
     );
 }
 
+/// Webhooks on or off, and every other event trigger off.
+#[derive(Clone, Copy)]
+struct WebhooksOnly(bool);
+
+impl EventRoutineRollout for WebhooksOnly {
+    async fn enabled_for(&self, _: &MacroUserIdStr<'_>) -> Result<bool, rootcause::Report> {
+        Ok(false)
+    }
+
+    async fn email_labels_enabled_for(
+        &self,
+        _: &MacroUserIdStr<'_>,
+    ) -> Result<bool, rootcause::Report> {
+        Ok(false)
+    }
+
+    async fn webhooks_enabled_for(
+        &self,
+        _: &MacroUserIdStr<'_>,
+    ) -> Result<bool, rootcause::Report> {
+        Ok(self.0)
+    }
+}
+
+fn webhook_service(
+    repo: &Arc<FakeRepo>,
+    webhooks: bool,
+) -> ScheduledActionServiceImpl<
+    FakeRepo,
+    FakeExecutor,
+    FakeGrants,
+    ModelOnlyTargets,
+    NoGithubLinks,
+    NoRoutineCode,
+    NoCodeUpgrades,
+    WebhooksOnly,
+> {
+    let (tx, mut rx) = tokio::sync::mpsc::channel(8);
+    tokio::spawn(async move { while rx.recv().await.is_some() {} });
+    ScheduledActionServiceImpl::new(
+        Arc::clone(repo),
+        Arc::new(FakeExecutor::default()),
+        tx,
+        grants(repo),
+    )
+    .with_event_routines(WebhooksOnly(webhooks))
+}
+
+fn webhook_trigger() -> ActionTrigger {
+    serde_json::from_value(json!({"type": "events", "filters": [{"events": ["webhook"]}]})).unwrap()
+}
+
+#[tokio::test]
+async fn a_webhook_alone_needs_no_event_rollout() {
+    let repo = Arc::new(FakeRepo::default());
+    let svc = webhook_service(&repo, true);
+    let mut config = configuration(true);
+    config.trigger = webhook_trigger();
+    let created = svc
+        .create_action(&user_principal(), config.clone())
+        .await
+        .unwrap();
+    assert!(created.event_activated_at.is_some());
+    config.trigger = serde_json::from_value(json!({"type": "events", "filters": [
+        {"events": ["webhook"]}, {"events": ["document.created"]},
+    ]}))
+    .unwrap();
+    assert_policy(
+        svc.update_action(
+            edit_receipt(created.id.unwrap()),
+            update(config),
+            Requester::Person,
+        )
+        .await,
+        ActionPolicyError::EventManagementDisabled,
+    );
+}
+
+/// No routine watches its webhook before its owner has webhooks, so a
+/// release without them still reads every routine; one already saved stays
+/// editable and removable when they turn off.
+#[tokio::test]
+async fn adding_a_webhook_needs_the_owners_webhooks_and_keeping_one_does_not() {
+    let repo = Arc::new(FakeRepo::default());
+    let off = webhook_service(&repo, false);
+    let on = webhook_service(&repo, true);
+    let watching = ActionConfiguration {
+        trigger: webhook_trigger(),
+        ..configuration(false)
+    };
+
+    assert_policy(
+        off.create_action(&user_principal(), watching.clone()).await,
+        ActionPolicyError::WebhooksDisabled,
+    );
+    let check = off
+        .check_action(
+            &user_principal(),
+            watching.clone(),
+            Vec::new(),
+            Vec::new(),
+            None,
+        )
+        .await
+        .unwrap();
+    assert!(!check.ok);
+    assert_eq!(
+        check.problems,
+        [ActionPolicyError::WebhooksDisabled.to_string()]
+    );
+    let scheduled = off
+        .create_action(&user_principal(), configuration(false))
+        .await
+        .unwrap();
+    assert_policy(
+        off.update_action(
+            edit_receipt(scheduled.id.unwrap()),
+            update(watching.clone()),
+            Requester::Person,
+        )
+        .await,
+        ActionPolicyError::WebhooksDisabled,
+    );
+
+    let saved = on
+        .create_action(&user_principal(), watching.clone())
+        .await
+        .unwrap();
+    let id = saved.id.unwrap();
+    let renamed = off
+        .update_action(
+            edit_receipt(id),
+            update(ActionConfiguration {
+                name: "renamed".into(),
+                ..watching
+            }),
+            Requester::Person,
+        )
+        .await
+        .unwrap();
+    assert!(renamed.trigger.has_webhook());
+    let removed = off
+        .update_action(
+            edit_receipt(id),
+            update(configuration(false)),
+            Requester::Person,
+        )
+        .await
+        .unwrap();
+    assert!(!removed.trigger.has_webhook());
+}
+
 /// Every routine's upgrades, newest first: a later release that found the
 /// code still checks, over a model's rewrite of the task it holds, saved
 /// with nobody reviewing it.
