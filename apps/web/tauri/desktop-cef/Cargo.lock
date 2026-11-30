@@ -1051,6 +1051,7 @@ dependencies = [
  "strum 0.27.2",
  "subsequence_match",
  "thiserror 2.0.21",
+ "tracing",
  "uuid",
  "zlib-rs",
 ]
@@ -3453,7 +3454,6 @@ dependencies = [
  "async-trait",
  "cache-core",
  "cache-turso",
- "flate2",
  "predicate-index",
  "serde",
  "serde_json",
@@ -7984,6 +7984,7 @@ dependencies = [
  "graphql_soup_filter_input",
  "indexmap 2.14.2",
  "item-filter-index",
+ "maybe_send",
  "predicate-index",
  "serde",
  "serde_json",
