@@ -1,4 +1,5 @@
 import { AgendaDayHeader } from '@app/features/calendar/components/agenda/AgendaDayHeader';
+import { AgendaSkeletonRows } from '@app/features/calendar/components/agenda/AgendaSkeleton';
 import { useCalendarView } from '@app/features/calendar/components/CalendarViewContext';
 import { useCalendarOccurrenceData } from '@app/features/calendar/hooks/use-calendar-occurrence-data';
 import { useTeamOooEvents } from '@app/features/calendar/hooks/use-team-ooo';
@@ -144,12 +145,7 @@ function AgendaWindowBody(props: {
                             !failed())
                         }
                       >
-                        <p
-                          role="status"
-                          class="min-h-12 px-5 py-3 text-sm text-ink-muted"
-                        >
-                          {t('calendar.agendaLoading')}
-                        </p>
+                        <AgendaSkeletonRows />
                       </Match>
                       <Match when={entry().events.length > 0 || failed()}>
                         <Key each={entry().events} by="id">

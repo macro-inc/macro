@@ -32,6 +32,7 @@ Shared calendar rendering, event editing, preferences, and occurrence presentati
 - Keep pure logic in `core/`, reactive behavior in `primitives/`, presentation in `components/`, and host composition in `views/`.
 - Reuse `../../lib/queries/calendar/`; never add a parallel event cache.
 - Keep Agenda on the navigation contract, never a FullCalendar view.
+- Keep Agenda route and in-window loading on shared ListSkeleton parts with the loaded heading and event-row geometry; keep empty days separate.
 - Use semantic colors, shared type scales, and standard control props; group related content with container gap/padding.
 - Share date/time arithmetic and parsing through `../../components/date-time-range/`; pass clock preferences from hosts.
 - Keep one composer model/context; share desktop fields and footer between the normal and agent composers while preserving agent review and phone composition.
