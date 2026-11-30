@@ -494,14 +494,22 @@ describe('MergePullRequestButton', () => {
     expect(
       queryClient.getQueryState(prMergeabilityQueryKey(id))?.isInvalidated
     ).toBe(true);
-    const observer = new QueryObserver(queryClient, options);
-    const unsubscribe = observer.subscribe(() => {});
-    try {
-      await queryClient.fetchQuery(options);
-      expect(read).toHaveBeenCalledOnce();
-    } finally {
-      unsubscribe();
-      observer.destroy();
+    for (const [index, queryKey] of [
+      prForeignEntityQueryKey(id),
+      prMergeabilityQueryKey(id),
+    ].entries()) {
+      const observer = new QueryObserver(queryClient, { ...options, queryKey });
+      const unsubscribe = observer.subscribe(() => {});
+      try {
+        await waitFor(() => expect(read).toHaveBeenCalledTimes(index + 1));
+        expect(queryClient.getQueryData(queryKey)).toBe('stored');
+        await waitFor(() =>
+          expect(queryClient.getQueryState(queryKey)?.isInvalidated).toBe(false)
+        );
+      } finally {
+        unsubscribe();
+        observer.destroy();
+      }
     }
   });
 
@@ -549,6 +557,64 @@ describe('MergePullRequestButton', () => {
         observer?.destroy();
         queryClient.clear();
       }
+    }
+  });
+
+  it('drains a replacement read before the next push invalidates it', async () => {
+    const id = 'replacement-read';
+    let releaseOld: (() => void) | undefined;
+    let releaseReplacement: (() => void) | undefined;
+    let replacementStarted: (() => void) | undefined;
+    const oldGate = new Promise<void>((resolve) => {
+      releaseOld = resolve;
+    });
+    const replacementGate = new Promise<void>((resolve) => {
+      releaseReplacement = resolve;
+    });
+    const replacementStart = new Promise<void>((resolve) => {
+      replacementStarted = resolve;
+    });
+    const read = vi
+      .fn()
+      .mockImplementationOnce(async () => {
+        await oldGate;
+        return 'before-push';
+      })
+      .mockImplementationOnce(async () => {
+        replacementStarted?.();
+        await replacementGate;
+        return 'first-push';
+      })
+      .mockResolvedValue('second-push');
+    const key = prForeignEntityQueryKey(id);
+    const options = {
+      queryKey: key,
+      queryFn: read,
+      initialData: 'old',
+      staleTime: Infinity,
+    };
+    const observer = new QueryObserver(queryClient, options);
+    const unsubscribe = observer.subscribe(() => {});
+    try {
+      const old = observer.refetch();
+      const first = invalidateActivePrDetail(queryClient, id);
+      const replacement = observer.refetch({ cancelRefetch: true });
+      const second = invalidateActivePrDetail(queryClient, id);
+      await replacementStart;
+      await second;
+      expect(read).toHaveBeenCalledTimes(2);
+      releaseReplacement?.();
+      await replacement;
+      await first;
+      expect(read).toHaveBeenCalledTimes(3);
+      expect(queryClient.getQueryData(key)).toBe('second-push');
+      releaseOld?.();
+      await old;
+    } finally {
+      releaseOld?.();
+      releaseReplacement?.();
+      unsubscribe();
+      observer.destroy();
     }
   });
 
@@ -668,7 +734,7 @@ describe('MergePullRequestButton', () => {
         await earlier;
         await firstPush;
         await nextPush;
-        expect(readMerge).toHaveBeenCalledTimes(2);
+        expect(readMerge).toHaveBeenCalledTimes(existingMergeRead ? 3 : 2);
         expect(queryClient.getQueryData(prForeignEntityQueryKey(id))).toBe(
           'detail-newer'
         );

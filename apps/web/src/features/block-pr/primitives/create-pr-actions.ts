@@ -34,10 +34,7 @@ import {
   type MergePullRequestTarget,
   pullRequestFailureMessage,
 } from './create-merge-pull-request-action';
-import {
-  PULL_REQUEST_CONFLICT_REASON,
-  pullRequestReadyToMerge,
-} from './pull-request-ready-to-merge';
+import { pullRequestReadyToMerge } from './pull-request-ready-to-merge';
 
 export type PrActionKey =
   | 'merge'
@@ -107,7 +104,17 @@ export function createPrActions(
       return confirmed && revision === otherWriteRevision;
     },
     onMerged: (target) => refresh(target.foreignEntityId),
-    canMerge: () => !otherWritePending() && mergeability() !== 'conflicting',
+    canMerge: (target) => {
+      if (otherWritePending()) return false;
+      const current = detail();
+      if (!current || current.id !== target.foreignEntityId) return true;
+      return pullRequestReadyToMerge({
+        status: current.pullRequest.status,
+        draft: current.pullRequest.draft,
+        checks: current.pullRequest.checks,
+        mergeability: mergeability(),
+      });
+    },
   });
   const pending = () => merge.pending() || otherWritePending();
 
@@ -217,7 +224,7 @@ export function createPrActions(
     } else {
       let disabledReason: string | undefined;
       if (mergeability() === 'conflicting') {
-        disabledReason = PULL_REQUEST_CONFLICT_REASON;
+        disabledReason = t('entityActions.prMergeConflictsTooltip');
       } else if (
         !pullRequestReadyToMerge({
           status: pullRequest.status,

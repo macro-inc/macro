@@ -24,11 +24,23 @@ export function usePrDetail(
   const discussionSource = createPrDiscussionSource();
   const data = (): PrForeignEntityData | undefined =>
     query.isPending ? undefined : query.data;
-  const mergeabilityQuery = usePrMergeabilityQuery(foreignEntityId, () => {
+  const openReference = () => {
     const detail = data();
     return detail?.pullRequest.status === 'open' ? detail.prRef : undefined;
-  });
-  usePending('pr.mergeability', () => mergeabilityQuery.isLoading);
+  };
+  const mergeabilityQuery = usePrMergeabilityQuery(
+    foreignEntityId,
+    openReference
+  );
+  createEffect(
+    on(
+      () => Boolean(openReference()),
+      (enabled) => {
+        if (enabled)
+          usePending('pr.mergeability', () => mergeabilityQuery.isLoading);
+      }
+    )
+  );
   const mergeability = () =>
     mergeabilityQuery.isPending ? undefined : mergeabilityQuery.data?.state;
   const mergeOptionsReference = () =>

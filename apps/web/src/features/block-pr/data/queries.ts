@@ -60,7 +60,9 @@ function prReviewersFromStored(
   pullRequest: StoredGithubPullRequest
 ): PrReviewer[] {
   const reviewers = new Map<string, PrReviewer>();
+  const requestedIds = new Set(pullRequest.requestedReviewerGithubUserIds);
   for (const user of pullRequest.requestedReviewers ?? []) {
+    if (!requestedIds.has(user.githubUserId)) continue;
     reviewers.set(user.githubUserId, {
       githubUserId: user.githubUserId,
       login: user.login ?? undefined,
@@ -116,10 +118,14 @@ function prForeignEntityDataFromStored(
       githubUserId: user.githubUserId,
       login: user.login ?? undefined,
     })),
-    requestedReviewers: (pullRequest.requestedReviewers ?? []).map((user) => ({
-      githubUserId: user.githubUserId,
-      login: user.login ?? undefined,
-    })),
+    requestedReviewers: pullRequest.requestedReviewerGithubUserIds.map(
+      (githubUserId) => {
+        const user = pullRequest.requestedReviewers?.find(
+          (candidate) => candidate.githubUserId === githubUserId
+        );
+        return { githubUserId, login: user?.login ?? undefined };
+      }
+    ),
     reviewers: prReviewersFromStored(pullRequest),
     baseBranch: pullRequest.base?.name ?? undefined,
     defaultBranch: pullRequest.defaultBranch ?? undefined,

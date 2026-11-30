@@ -220,6 +220,7 @@ describe('PR detail data', () => {
         { githubUserId: '1', login: 'Zed' },
         { githubUserId: '2', login: 'Alice' },
         { githubUserId: '3', login: 'Bob' },
+        { githubUserId: '9', login: 'Stale' },
       ],
       requestedReviewerGithubUserIds: ['1', '2', '3', '4'],
       reviews: [
@@ -251,7 +252,11 @@ describe('PR detail data', () => {
       { githubUserId: '1', login: 'Zed' },
       { githubUserId: '2', login: 'Alice' },
       { githubUserId: '3', login: 'Bob' },
+      { githubUserId: '4', login: undefined },
     ]);
+    expect(
+      data.reviewers.some(({ githubUserId }) => githubUserId === '9')
+    ).toBe(false);
     expect(data.reviewers.map(({ githubUserId }) => githubUserId)).toEqual([
       '6',
       '5',

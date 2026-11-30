@@ -26,21 +26,20 @@ async function invalidateActivePrQuery(
   const refetch = { trailing: false };
   active.set(key, refetch);
   try {
-    // An earlier read can already contain stale data. Invalidate after it settles,
-    // so active readers fetch again and inactive readers retain their stale flag.
-    const earlierReads = client
-      .getQueryCache()
-      .findAll({ queryKey })
-      .flatMap((query) =>
-        query.state.fetchStatus === 'fetching' && query.promise
-          ? [query.promise]
-          : []
-      );
-    if (earlierReads.length > 0) await Promise.allSettled(earlierReads);
-    // Each running read has at most one pending read. Pushes during a trailing read
-    // need another read too; a lifetime two-read cap would discard those updates.
+    // Drain reads before every invalidation, including a replacement read that
+    // was still running when another push arrived.
     do {
       refetch.trailing = false;
+      const earlierReads = client
+        .getQueryCache()
+        .findAll({ queryKey })
+        .flatMap((query) =>
+          query.state.fetchStatus === 'fetching' && query.promise
+            ? [query.promise]
+            : []
+        );
+      if (earlierReads.length > 0) await Promise.allSettled(earlierReads);
+
       await client.invalidateQueries(
         { queryKey, refetchType: 'active' },
         { cancelRefetch: false }

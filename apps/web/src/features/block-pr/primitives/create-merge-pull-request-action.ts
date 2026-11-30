@@ -44,7 +44,7 @@ export function pullRequestFailureMessage(
 export function createMergePullRequestAction(options: {
   confirm: (target: MergePullRequestTarget) => Promise<boolean>;
   onMerged?: (target: MergePullRequestTarget) => void;
-  canMerge?: Accessor<boolean>;
+  canMerge?: (target: MergePullRequestTarget) => boolean;
 }): MergePullRequestAction {
   const mutation = useMergeGithubPullRequestMutation();
 
@@ -52,11 +52,16 @@ export function createMergePullRequestAction(options: {
     target: MergePullRequestTarget,
     method?: GithubMergeMethod
   ) => {
-    if (mutation.isPending || options.canMerge?.() === false) return;
+    if (mutation.isPending) return;
     const snapshot = { ...target };
+    if (options.canMerge?.(snapshot) === false) return;
     const name = prDisplayName(snapshot);
     const confirmed = await options.confirm(snapshot);
-    if (!confirmed || mutation.isPending || options.canMerge?.() === false)
+    if (
+      !confirmed ||
+      mutation.isPending ||
+      options.canMerge?.(snapshot) === false
+    )
       return;
 
     const operation = startUiOperation('pr.merge', {

@@ -1,7 +1,5 @@
 import type { GithubPullRequestMergeability } from '@service-auth/generated/schemas';
 
-export const PULL_REQUEST_CONFLICT_REASON =
-  'This pull request has merge conflicts';
 /** A check run, as far as merge readiness needs it. */
 export type PullRequestCheck = {
   status?: string | null;
