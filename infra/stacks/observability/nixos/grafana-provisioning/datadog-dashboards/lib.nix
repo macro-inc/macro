@@ -383,7 +383,13 @@ rec {
       numbered = lib.imap0 (
         i: target: { refId = target.refId or (builtins.elemAt refIds i); } // target
       ) (spec.targets or [ ]);
-      targets = numbered;
+      # A ranked panel draws a bar per series: an instant query's table
+      # would reduce to its last row.
+      targets =
+        if kind == "ranked" then
+          map (target: target // lib.optionalAttrs (target ? format) { format = "time_series"; }) numbered
+        else
+          numbered;
       unit = spec.unit or "short";
       graph = {
         type = "timeseries";
@@ -400,9 +406,22 @@ rec {
               spanNulls = false;
               stacking.mode = if kind == "bars" then "normal" else "none";
             }
-            // lib.optionalAttrs (spec ? thresholds) {
-              thresholdsStyle.mode = "line+area";
-            };
+            // lib.optionalAttrs (spec ? thresholds) (
+              {
+                thresholdsStyle.mode = "line+area";
+              }
+              # Keep the band in view when the series sits far from it:
+              # the axis reaches past an upper band, and down to zero for a
+              # lower one.
+              // (
+                if spec.thresholds.below or false then
+                  lib.optionalAttrs (spec.thresholds.critical >= 0) { axisSoftMin = 0; }
+                else
+                  {
+                    axisSoftMax = if spec.thresholds.critical > 0 then spec.thresholds.critical * 1.2 else 1;
+                  }
+              )
+            );
           }
           // lib.optionalAttrs (spec ? min) { inherit (spec) min; }
           // lib.optionalAttrs (spec ? thresholds) {
@@ -507,9 +526,10 @@ rec {
             valueMode = "color";
             namePlacement = "left";
             showUnfilled = true;
+            # Fixed bar heights, so two bars don't fill the panel.
             sizing = "manual";
-            minVizHeight = 14;
-            maxVizHeight = 22;
+            minVizHeight = 16;
+            maxVizHeight = 24;
             reduceOptions = {
               calcs = [ "lastNotNull" ];
               values = false;
@@ -560,6 +580,19 @@ rec {
         hideTimeOverride = false;
       }
       // lib.optionalAttrs (spec ? interval) { inherit (spec) interval; }
+      # TraceQL metrics name a series by its whole label set
+      # (`{p=0.95, span.search.caller="x"}`); keep the grouping value.
+      // lib.optionalAttrs (lib.any (target: target ? metricsQueryType) targets) {
+        transformations = [
+          {
+            id = "renameByRegex";
+            options = {
+              regex = ''^\{.*="([^"]*)".*\}$'';
+              renamePattern = "$1";
+            };
+          }
+        ];
+      }
     ) (spec.extra or { });
 
   # ---------------------------------------------------------------- layout
@@ -796,9 +829,10 @@ rec {
     "histogram_quantile(${q}, sum by (le, ${by}) (rate(traces_spanmetrics_latency_bucket{${selector}}[${window}])))";
 
   # Derived distributions are native histograms of delta samples.
+  # Rounded to a thousandth: a bucket of zero readings reads as 1e-128.
   deltaQuantile =
     q: window: by: metric: selector:
-    "histogram_quantile(${q}, sum by (${by}) (sum_over_time(${metric}{${selector}}[${window}])))";
+    "round(histogram_quantile(${q}, sum by (${by}) (sum_over_time(${metric}{${selector}}[${window}]))), 0.001)";
   deltaCount =
     window: by: metric: selector:
     "histogram_count(sum by (${by}) (sum_over_time(${metric}{${selector}}[${window}])))";

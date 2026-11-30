@@ -119,17 +119,17 @@ in
         }
         {
           title = "Agent harness task memory near its limit";
-          description = "Each task's memory against its limit, from ECS task stats (Alloy sidecar). Datadog reads the service container's resident memory; ECS counts the whole task, page cache included, so this reads higher.";
+          description = "The service container's memory, page cache excluded, against its limit, per task, from ECS task stats (Alloy sidecar). Datadog reads the container's resident memory.";
           unit = "percent";
           targets = [
-            (l.prom "{{aws_ecs_task_arn}}" ''100 * max by (aws_ecs_task_arn) (ecs_task_memory_usage_Bytes{job="agent-harness-service",${env}}) / max by (aws_ecs_task_arn) (ecs_task_memory_usage_limit_Bytes{job="agent-harness-service",${env}})'')
+            (l.prom "{{aws_ecs_task_arn}}" ''100 * 1048576 * max by (aws_ecs_task_arn) (container_memory_utilized_Megabytes{job="agent-harness-service", container_name="service", ${env}}) / max by (aws_ecs_task_arn) (container_memory_usage_limit_Bytes{job="agent-harness-service", container_name="service", ${env}})'')
           ];
           thresholds.critical = 75;
           w = 6;
           status = {
             data = "dev";
             fidelity = "approx";
-            note = "ECS task memory (page cache included) for Datadog's container RSS. Prod with #12364.";
+            note = "ECS's utilized memory (usage less page cache) for Datadog's resident memory. Prod with #12364.";
           };
         }
       ];
