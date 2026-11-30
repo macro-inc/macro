@@ -28,6 +28,7 @@ import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { SplitPanel } from '@components/app/split-panel';
 import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { toast } from '@core/component/Toast/Toast';
+import { deepEqual } from '@core/util/compareUtils';
 import { registerHotkey } from '@core/hotkey/hotkeys';
 import { TOKENS } from '@core/hotkey/tokens';
 import { isModality } from '@core/mobile/inputModality';
@@ -254,11 +255,17 @@ export function NotificationsView(props: NotificationsViewProps) {
   const orchestrator = useGlobalBlockOrchestrator();
   const guard = createPreviewSelectionGuard();
   const selection = createInboxSelection(rows, props.shownRow);
-  const previewTarget = createMemo(() => {
-    const row = selection.selected();
-    if (!row) return undefined;
-    return previewTargetFor(row, selection.selectedNotification());
-  });
+  // A live update rebuilds the target; an unchanged one keeps its identity,
+  // so what the preview chose for it (a project's section) holds.
+  const previewTarget = createMemo(
+    () => {
+      const row = selection.selected();
+      if (!row) return undefined;
+      return previewTargetFor(row, selection.selectedNotification());
+    },
+    undefined,
+    { equals: deepEqual }
+  );
 
   const markSeen = (row: NotificationInboxRow) => {
     if (!row.unseen) return;
