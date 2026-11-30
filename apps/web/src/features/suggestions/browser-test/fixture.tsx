@@ -107,7 +107,11 @@ const IN_TOPICS: Suggestion[] = ALL.map((suggestion) => {
 /** A saved draft with no text to show, whose suggestion cites one message in its thread. */
 const BARE_DRAFT: Suggestion = {
   ...draftedReplySuggestion,
-  draft: { entityType: 'email_thread', entityId: 'thread-1', partId: 'draft-1' },
+  draft: {
+    entityType: 'email_thread',
+    entityId: 'thread-1',
+    partId: 'draft-1',
+  },
   about: [
     { entityType: 'email_thread', entityId: 'thread-1' },
     { entityType: 'email_thread', entityId: 'thread-1', partId: 'message-2' },
