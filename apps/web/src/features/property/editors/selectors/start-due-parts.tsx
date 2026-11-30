@@ -90,6 +90,13 @@ export function PickerButton(props: { action: PickerAction }) {
  * other date tinted and ending on it. A click picks a day; a click on the
  * filled day picks it again.
  */
+/** Moves focus onto the calendar's focusable day, so the arrows walk the days. */
+export function focusCalendarDay(calendar: HTMLElement | undefined) {
+  calendar
+    ?.querySelector<HTMLElement>('[role="gridcell"][tabindex="0"]')
+    ?.focus();
+}
+
 export function StartDueCalendar(props: {
   dates: StartDue;
   field: DateField;
@@ -102,16 +109,17 @@ export function StartDueCalendar(props: {
     return { start: startOfDay(first), end: addDays(startOfDay(last), 1) };
   };
   const value = () => props.dates[props.field] ?? undefined;
+  const anchor = () =>
+    props.dates[props.field] ??
+    props.dates.start ??
+    props.dates.due ??
+    new Date();
   return (
     <Calendar
       class="px-1.5 pb-1.5"
       value={value()}
-      initialMonth={
-        props.dates[props.field] ??
-        props.dates.start ??
-        props.dates.due ??
-        new Date()
-      }
+      initialMonth={anchor()}
+      initialFocusedDay={anchor()}
       highlightedRange={range()}
       onValueChange={(day) => {
         const picked = day ?? value();

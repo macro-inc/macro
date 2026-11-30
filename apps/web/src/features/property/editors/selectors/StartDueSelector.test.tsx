@@ -306,6 +306,49 @@ describe('StartDueSelector', () => {
     expect(search().getAttribute('aria-controls')).toBeNull();
   });
 
+  it("puts the keyboard on the calendar's month when it shows the other date's", () => {
+    renderSelector({ start: new Date(2027, 0, 12), due: null }, 'due');
+
+    // Up from the first row wraps to Add time, then Pick a date….
+    fireEvent.keyDown(search(), { key: 'ArrowUp' });
+    fireEvent.keyDown(search(), { key: 'ArrowUp' });
+    fireEvent.keyDown(search(), { key: 'Enter' });
+
+    expect(document.activeElement).toBe(day(12));
+  });
+
+  it('keeps typing in the search when the calendar opens from a click', () => {
+    renderSelector(
+      { start: new Date(2026, 10, 23), due: new Date(2026, 10, 25) },
+      'due'
+    );
+    search().focus();
+
+    fireEvent.click(screen.getByRole('option', { name: 'Pick a date…' }));
+
+    day(25);
+    expect(document.activeElement).toBe(search());
+  });
+
+  it('returns the keyboard to the times after Change day picks a day', () => {
+    renderSelector(
+      {
+        start: new Date(2026, 10, 23),
+        due: new Date(2026, 10, 25, 15),
+        timed: true,
+        wholeDay: 'start',
+      },
+      'due'
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /^Change day/ }));
+    expect(document.activeElement).toBe(day(25));
+    fireEvent.click(day(26));
+
+    expect(document.activeElement).toBe(search());
+    expect(search().getAttribute('placeholder')).toBe('Set due time…');
+  });
+
   it('clears the date with Backspace in an empty search and stays open', () => {
     const { changes, onClose } = renderSelector(
       { start: new Date(2026, 10, 23), due: new Date(2026, 10, 27) },

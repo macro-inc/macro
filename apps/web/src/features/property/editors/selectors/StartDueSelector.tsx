@@ -27,6 +27,7 @@ import {
 } from '../../utils/start-due';
 import { StartDueTimes } from './StartDueTimes';
 import {
+  focusCalendarDay,
   type PickerAction,
   PickerButton,
   PickerOption,
@@ -171,8 +172,8 @@ function useSuggestions(query: () => string) {
 /**
  * The search, then the suggestions and the actions as one list the arrows
  * walk, as in the app's other command menus; Pick a date… puts the calendar
- * in its place, with the keyboard on its day, and typing brings the list
- * back. Backspace in an empty search clears the date. A typed time (`fri
+ * in its place (opened from the keyboard, with focus on its day; the arrows
+ * move there from the search too), and typing brings the list back. Backspace in an empty search clears the date. A typed time (`fri
  * 3pm`) picks the date with that time.
  */
 function DateMenu(props: {
@@ -197,9 +198,7 @@ function DateMenu(props: {
 
   const openCalendar = () => {
     setShowCalendar(true);
-    calendar
-      ?.querySelector<HTMLElement>('[role="gridcell"][tabindex="0"]')
-      ?.focus();
+    if (keyboardMode()) focusCalendarDay(calendar);
   };
 
   const suggestions = useSuggestions(query);
@@ -245,7 +244,7 @@ function DateMenu(props: {
       (event.key === 'ArrowDown' || event.key === 'ArrowUp')
     ) {
       event.preventDefault();
-      openCalendar();
+      focusCalendarDay(calendar);
     } else if (
       event.key === 'ArrowDown' ||
       (event.ctrlKey && event.key === 'j')

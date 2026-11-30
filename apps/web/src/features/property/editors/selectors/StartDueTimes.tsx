@@ -29,6 +29,7 @@ import {
   type StartDue,
 } from '../../utils/start-due';
 import {
+  focusCalendarDay,
   PickerButton,
   StartDueCalendar,
   weekdayAndDay,
@@ -66,9 +67,7 @@ export function StartDueTimes(props: StartDueTimesProps) {
 
   const openCalendar = () => {
     setShowCalendar(true);
-    calendar
-      ?.querySelector<HTMLElement>('[role="gridcell"][tabindex="0"]')
-      ?.focus();
+    focusCalendarDay(calendar);
   };
 
   const value = () => props.dates[props.field];
@@ -190,6 +189,7 @@ export function StartDueTimes(props: StartDueTimesProps) {
     const picked = changeDay(props.dates, props.field, day);
     props.onChange(picked.dates, picked.changed);
     setShowCalendar(false);
+    input.focus();
   };
 
   useSearchInputFocus(() => input);
