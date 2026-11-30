@@ -295,7 +295,10 @@ it('opens a project notification at the exact discussion, retargeting a project 
     true
   );
   expect(result.isOk()).toBe(true);
-  expect(layout.getSplitByContent).toHaveBeenCalledWith('initiative', projectId);
+  expect(layout.getSplitByContent).toHaveBeenCalledWith(
+    'initiative',
+    projectId
+  );
   expect(open).toHaveBeenCalledWith(
     target,
     expect.objectContaining({ preferNewSplit: true })
