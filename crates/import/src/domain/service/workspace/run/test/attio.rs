@@ -1,12 +1,12 @@
 //! An Attio import end to end against the real ledger and an in-memory CRM,
-//! read by the real `import_attio` client through the connectors fake from
-//! the labelled Attio MCP stand-in (synthetic records in the ASSUMED output
-//! shape, not Attio), with pages capped to force paging.
+//! read by the real `import_attio` REST client through the connectors fake
+//! from the labelled Attio REST stand-in (synthetic records in Attio's
+//! documented shapes, not Attio).
 
 use std::time::Duration;
 
 use connectors::fake::{FakeConnection, FakeConnectors};
-use import_attio::outbound::client::AttioMcp;
+use import_attio::outbound::client::AttioApi;
 use import_attio::standin::AttioStandin;
 
 use super::hubspot::{Crm, crm_for};
@@ -37,11 +37,14 @@ fn attio_service(
     tracker: TaskTracker,
 ) -> Service {
     let connectors = FakeConnectors::new()
-        .with_overlay("attio", "https://mcp.attio.com/mcp")
-        .with_connection(owner, FakeConnection::app("attio").served_by(standin))
+        .with_catalog_app("attio")
+        .with_connection(
+            owner,
+            FakeConnection::app("attio").answering_in_turn(standin.responses()),
+        )
         .build();
     service(pool, Writer::default(), CancellationToken::new(), tracker)
-        .with_attio(Arc::new(AttioMcp::new(Arc::new(connectors))))
+        .with_attio(Arc::new(AttioApi::new(Arc::new(connectors))))
         .with_import_rollout(Arc::new(Rollout(true)))
         .with_crm_writer(crm)
 }
@@ -121,7 +124,7 @@ async fn imports_the_stand_in_workspace_into_the_crm_and_reruns_add_nothing(pool
     // The stand-in's first member is standin-owner@example.com.
     let owner = teammate(&pool, "standin-owner", team).await;
     let crm = crm_for(team, &[&owner]);
-    let standin = || AttioStandin::new().with_page_cap(2);
+    let standin = AttioStandin::new;
 
     let report = import(&pool, standin(), crm.clone(), &owner).await;
 
@@ -275,8 +278,8 @@ async fn without_an_attio_connection_the_user_is_asked_to_connect(pool: PgPool) 
         CancellationToken::new(),
         TaskTracker::new(),
     )
-    .with_attio(Arc::new(AttioMcp::new(Arc::new(
-        FakeConnectors::new().build(),
+    .with_attio(Arc::new(AttioApi::new(Arc::new(
+        FakeConnectors::new().with_catalog_app("attio").build(),
     ))))
     .with_import_rollout(Arc::new(Rollout(true)))
     .with_crm_writer(crm);
@@ -309,18 +312,15 @@ async fn with_the_rollout_off_a_plan_is_refused_before_reading_attio(pool: PgPoo
     let owner = teammate(&pool, "standin-owner", team).await;
     let crm = crm_for(team, &[&owner]);
     let fake = FakeConnectors::new()
-        .with_overlay("attio", "https://mcp.attio.com/mcp")
-        .with_connection(
-            &owner,
-            FakeConnection::app("attio").answering_tool("whoami", []),
-        );
+        .with_catalog_app("attio")
+        .with_connection(&owner, FakeConnection::app("attio"));
     let service = service(
         &pool,
         Writer::default(),
         CancellationToken::new(),
         TaskTracker::new(),
     )
-    .with_attio(Arc::new(AttioMcp::new(Arc::new(fake.build()))))
+    .with_attio(Arc::new(AttioApi::new(Arc::new(fake.build()))))
     .with_import_rollout(Arc::new(Rollout(false)))
     .with_crm_writer(crm);
 
@@ -333,7 +333,7 @@ async fn with_the_rollout_off_a_plan_is_refused_before_reading_attio(pool: PgPoo
         matches!(error, ImportError::NotRolledOut(ImportSource::Attio)),
         "{error:?}"
     );
-    assert!(fake.mcp_calls().is_empty());
+    assert!(fake.api_calls().is_empty());
     assert!(
         service
             .workspace_import_report(&owner, ImportSource::Attio)
@@ -345,26 +345,23 @@ async fn with_the_rollout_off_a_plan_is_refused_before_reading_attio(pool: PgPoo
 }
 
 /// An Attio run planned while the flag was on, adopted after it went off:
-/// planning refuses before calling a single Attio tool.
+/// planning refuses before a single Attio request.
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn an_adopted_run_after_the_flag_went_off_calls_no_attio_tool(pool: PgPool) {
+async fn an_adopted_run_after_the_flag_went_off_makes_no_attio_request(pool: PgPool) {
     use crate::domain::service::workspace::Importer;
 
     let team = Uuid::now_v7();
     let owner = teammate(&pool, "standin-owner", team).await;
     let fake = FakeConnectors::new()
-        .with_overlay("attio", "https://mcp.attio.com/mcp")
-        .with_connection(
-            &owner,
-            FakeConnection::app("attio").answering_tool("whoami", []),
-        );
+        .with_catalog_app("attio")
+        .with_connection(&owner, FakeConnection::app("attio"));
     let service = service(
         &pool,
         Writer::default(),
         CancellationToken::new(),
         TaskTracker::new(),
     )
-    .with_attio(Arc::new(AttioMcp::new(Arc::new(fake.build()))))
+    .with_attio(Arc::new(AttioApi::new(Arc::new(fake.build()))))
     .with_import_rollout(Arc::new(Rollout(false)))
     .with_crm_writer(crm_for(team, &[&owner]))
     .scoped(ImportSource::Attio);
@@ -383,5 +380,5 @@ async fn an_adopted_run_after_the_flag_went_off_calls_no_attio_tool(pool: PgPool
         matches!(error, ImportError::NotRolledOut(ImportSource::Attio)),
         "{error:?}"
     );
-    assert!(fake.mcp_calls().is_empty());
+    assert!(fake.api_calls().is_empty());
 }

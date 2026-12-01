@@ -542,14 +542,13 @@ planning, writing and the report are shared in
 one `CrmImportWriter` (`ai_tools::CrmRecordWriter`,
 over `crm::domain::record_import`) with `with_crm_writer`; hosts without them
 answer "not available".
-Attio is read through the user's native Attio MCP connection
-(`connectors::McpConnectionsService::call_tool`), since an overlaid app has no
-API surface; its report section is `attio`, HubSpot's `hubspot`, both a
-`CrmReport`. A deal stage of Attio's is Won when Attio celebrates it, Lost
+Both are read through the connectors' API connection (Pipedream's app) and
+the source's documented REST API (`import_attio` reads Attio REST v2); its
+report section is `attio`, HubSpot's `hubspot`, both a `CrmReport`. A deal stage of Attio's is Won when Attio celebrates it, Lost
 when its title is "Lost" or "Closed lost" (any case, symbols ignored), else
 Open. The Attio import waits on its rollout flag, `enable-attio-import`
-(`ImportSource::rollout_flag`, see below), off until a real capture replaces
-`import_attio`'s ASSUMED shapes. A plan needs a team
+(`ImportSource::rollout_flag`, see below), off until it has been proved
+against a real Attio workspace. A plan needs a team
 whose CRM the user may use (`ImportError::CrmAccessRequired`) and a source
 connection (`HubspotError::NotConnected`, `AttioError::NotConnected`, which
 the tool turns into a connect prompt), both checked before the run starts, so neither leaves a failed import; every row is shared with the team and not shareable, so the card

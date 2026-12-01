@@ -1,544 +1,499 @@
+//! The client over Attio's documented answers. Every fixture under
+//! `fixtures/` is built from the field examples and required fields of
+//! Attio's OpenAPI document (<https://api.attio.com/openapi/api>), page by
+//! page as `wire.rs` cites them; none is a capture.
+
 use super::*;
 use crate::domain::{MemberId, Money, StageId};
-use connectors::Connectors;
 use connectors::fake::{FakeConnection, FakeConnectors};
-use rmcp::model::{CallToolResult, ContentBlock};
+use connectors::{ApiResponse, Connectors};
+use http::{HeaderMap, HeaderValue, StatusCode};
+use std::sync::Mutex;
+use strum::IntoEnumIterator;
 use uuid::Uuid;
-
-const ATTIO_SERVER: &str = "https://mcp.attio.com/mcp";
-
-const WHOAMI: &str = include_str!("fixtures/ASSUMED_whoami.json");
-const OBJECTS: &str = include_str!("fixtures/ASSUMED_list_objects.json");
-const OBJECTS_NO_DEALS: &str = include_str!("fixtures/ASSUMED_list_objects_no_deals.json");
-const MEMBERS: &str = include_str!("fixtures/ASSUMED_list_workspace_members.json");
-const ATTRIBUTES_COMPANIES: &str =
-    include_str!("fixtures/ASSUMED_attribute_definitions_companies.json");
-const ATTRIBUTES_PEOPLE: &str = include_str!("fixtures/ASSUMED_attribute_definitions_people.json");
-const ATTRIBUTES_DEALS: &str = include_str!("fixtures/ASSUMED_attribute_definitions_deals.json");
-const COMPANIES: &str = include_str!("fixtures/ASSUMED_list_records_companies.json");
-const COMPANIES_PAGE2: &str = include_str!("fixtures/ASSUMED_list_records_companies_page2.json");
-const PEOPLE: &str = include_str!("fixtures/ASSUMED_list_records_people.json");
-const DEALS: &str = include_str!("fixtures/ASSUMED_list_records_deals.json");
-const EMPTY_PAGE: &str = r#"{"data": []}"#;
 
 fn user() -> MacroUserIdStr<'static> {
     MacroUserIdStr::try_from_email("owner@example.com").unwrap()
 }
 
-fn structured(json: &str) -> CallToolResult {
-    CallToolResult::structured(serde_json::from_str(json).unwrap())
+fn fixture(name: &str) -> &'static str {
+    match name {
+        "self" => include_str!("fixtures/self.json"),
+        "self_inactive" => include_str!("fixtures/self_inactive.json"),
+        "objects" => include_str!("fixtures/objects.json"),
+        "objects_without_deals" => include_str!("fixtures/objects_without_deals.json"),
+        "workspace_members" => include_str!("fixtures/workspace_members.json"),
+        "deal_stages" => include_str!("fixtures/deal_stages.json"),
+        "attributes_companies" => include_str!("fixtures/attributes_companies.json"),
+        "attributes_people" => include_str!("fixtures/attributes_people.json"),
+        "attributes_deals" => include_str!("fixtures/attributes_deals.json"),
+        "records_companies" => include_str!("fixtures/records_companies.json"),
+        "records_people" => include_str!("fixtures/records_people.json"),
+        "records_deals" => include_str!("fixtures/records_deals.json"),
+        "rate_limited" => include_str!("fixtures/rate_limited.json"),
+        "not_found" => include_str!("fixtures/not_found.json"),
+        "forbidden" => include_str!("fixtures/forbidden.json"),
+        other => panic!("no fixture {other}"),
+    }
 }
 
-fn json_text(json: &str) -> CallToolResult {
-    CallToolResult::success(vec![ContentBlock::text(json)])
+fn ok(name: &str) -> ApiResponse {
+    answer(StatusCode::OK, fixture(name))
+}
+
+fn answer(status: StatusCode, body: &str) -> ApiResponse {
+    ApiResponse {
+        status,
+        headers: HeaderMap::new(),
+        body: body.to_owned(),
+    }
+}
+
+fn connected(responses: Vec<ApiResponse>) -> (FakeConnectors, Arc<Connectors>) {
+    let fake = FakeConnectors::new()
+        .with_catalog_app(ATTIO_APP)
+        .with_connection(
+            &user(),
+            FakeConnection::app(ATTIO_APP).answering_in_turn(responses),
+        );
+    let service = Arc::new(fake.build());
+    (fake, service)
+}
+
+fn connections(service: Arc<Connectors>) -> AttioApi<Connectors> {
+    AttioApi::with_interval(service, Duration::ZERO)
+}
+
+/// Every answer of a whole workspace with deals, in the order it is read.
+fn whole_workspace() -> Vec<ApiResponse> {
+    [
+        "self",
+        "objects",
+        "workspace_members",
+        "deal_stages",
+        "attributes_companies",
+        "attributes_people",
+        "attributes_deals",
+        "records_companies",
+        "records_people",
+        "records_deals",
+    ]
+    .into_iter()
+    .map(ok)
+    .collect()
 }
 
 fn uuid(value: &str) -> Uuid {
-    value.parse().unwrap()
+    Uuid::parse_str(value).unwrap()
 }
 
-fn attio(connection: FakeConnection) -> (FakeConnectors, AttioMcp<Connectors>) {
-    let fake = FakeConnectors::new()
-        .with_overlay(ATTIO_APP, ATTIO_SERVER)
-        .with_connection(&user(), connection);
-    let service = Arc::new(fake.build());
-    (fake, AttioMcp::new(service))
+fn record(value: &str) -> RecordId {
+    RecordId(uuid(value))
 }
 
-/// Every fixture, answered in the order a full read asks for them.
-fn whole_workspace(answer: fn(&str) -> CallToolResult) -> FakeConnection {
-    FakeConnection::app(ATTIO_APP)
-        .answering_tool("whoami", [answer(WHOAMI)])
-        .answering_tool("list-objects", [answer(OBJECTS)])
-        .answering_tool("list-workspace-members", [answer(MEMBERS)])
-        .answering_tool(
-            "list-attribute-definitions",
-            [
-                answer(ATTRIBUTES_COMPANIES),
-                answer(ATTRIBUTES_PEOPLE),
-                answer(ATTRIBUTES_DEALS),
-            ],
-        )
-        .answering_tool(
-            "list-records",
-            [
-                answer(COMPANIES),
-                answer(COMPANIES_PAGE2),
-                answer(EMPTY_PAGE),
-                answer(PEOPLE),
-                answer(EMPTY_PAGE),
-                answer(DEALS),
-                answer(EMPTY_PAGE),
-            ],
-        )
+/// A records page of `count` copies of the first documented company, each
+/// with its own id.
+fn company_page(first: u128, count: u32) -> ApiResponse {
+    let template: serde_json::Value = serde_json::from_str(fixture("records_companies")).unwrap();
+    let company = template["data"][0].clone();
+    let data: Vec<serde_json::Value> = (0..u128::from(count))
+        .map(|n| {
+            let mut company = company.clone();
+            company["id"]["record_id"] = Uuid::from_u128(first + n).to_string().into();
+            company
+        })
+        .collect();
+    answer(
+        StatusCode::OK,
+        &serde_json::json!({ "data": data }).to_string(),
+    )
 }
 
-fn ignore_progress(_: ReadProgress) {}
+#[test]
+fn every_read_is_a_fixed_request_on_attios_api() {
+    let reads = [
+        AttioRead::Identify,
+        AttioRead::Objects,
+        AttioRead::WorkspaceMembers,
+        AttioRead::DealStages,
+    ]
+    .into_iter()
+    .chain(Object::iter().map(|object| AttioRead::Attributes {
+        object,
+        offset: 100,
+    }))
+    .chain(Object::iter().map(|object| AttioRead::Records {
+        object,
+        offset: 500,
+    }));
+    for read in reads {
+        let url = read.url().unwrap();
+        assert!(url.starts_with("https://api.attio.com/v2/"), "{url}");
+        match read {
+            AttioRead::Records { object, .. } => {
+                assert_eq!(read.method(), Method::POST);
+                assert_eq!(
+                    url,
+                    format!("https://api.attio.com/v2/objects/{object}/records/query")
+                );
+                assert_eq!(
+                    read.body(),
+                    Some(serde_json::json!({ "limit": 500, "offset": 500 }))
+                );
+            }
+            _ => {
+                assert_eq!(read.method(), Method::GET);
+                assert_eq!(read.body(), None);
+            }
+        }
+    }
+    assert_eq!(
+        AttioRead::DealStages.url().unwrap(),
+        "https://api.attio.com/v2/objects/deals/attributes/stage/statuses?show_archived=true"
+    );
+    assert_eq!(
+        AttioRead::Attributes {
+            object: Object::People,
+            offset: 0
+        }
+        .url()
+        .unwrap(),
+        "https://api.attio.com/v2/objects/people/attributes?limit=100&offset=0"
+    );
+}
 
 #[tokio::test(start_paused = true)]
 async fn reads_a_whole_workspace() {
-    let (fake, attio) = attio(whole_workspace(structured));
+    let (fake, service) = connected(whole_workspace());
     let seen = Mutex::new(Vec::new());
-
-    let inventory = attio
+    let inventory = connections(service)
         .inventory(&user(), &|progress| seen.lock().unwrap().push(progress))
         .await
         .unwrap();
 
     assert_eq!(
-        inventory,
-        Inventory {
-            workspace: Workspace {
-                id: uuid("1a1a1a1a-0000-4000-8000-000000000001"),
-                slug: Some("example-workspace".into()),
-            },
-            members: vec![
-                Member {
-                    id: MemberId(uuid("e0000000-0000-4000-8000-000000000001")),
-                    email: Some("ada@example.com".into()),
-                },
-                Member {
-                    id: MemberId(uuid("e0000000-0000-4000-8000-000000000002")),
-                    email: Some("bo@sample.test".into()),
-                },
-            ],
-            stages: vec![
-                Stage {
-                    id: StageId(uuid("5a000000-0000-4000-8000-000000000001")),
-                    title: "Lead".into(),
-                    celebration_enabled: false,
-                    archived: false,
-                },
-                Stage {
-                    id: StageId(uuid("5a000000-0000-4000-8000-000000000002")),
-                    title: "In Progress".into(),
-                    celebration_enabled: false,
-                    archived: false,
-                },
-                Stage {
-                    id: StageId(uuid("5a000000-0000-4000-8000-000000000003")),
-                    title: "Won 🎉".into(),
-                    celebration_enabled: true,
-                    archived: false,
-                },
-                Stage {
-                    id: StageId(uuid("5a000000-0000-4000-8000-000000000004")),
-                    title: "Lost".into(),
-                    celebration_enabled: false,
-                    archived: false,
-                },
-                Stage {
-                    id: StageId(uuid("5a000000-0000-4000-8000-000000000005")),
-                    title: "Parked".into(),
-                    celebration_enabled: false,
-                    archived: true,
-                },
-            ],
-            companies: vec![
-                Company {
-                    id: RecordId(uuid("c0000000-0000-4000-8000-000000000001")),
-                    name: Some("Example Anvils".into()),
-                    domains: vec!["anvils.example.com".into(), "anvils.test".into()],
-                },
-                Company {
-                    id: RecordId(uuid("c0000000-0000-4000-8000-000000000002")),
-                    name: Some("Sample Rockets".into()),
-                    domains: vec![],
-                },
-                Company {
-                    id: RecordId(uuid("c0000000-0000-4000-8000-000000000003")),
-                    name: None,
-                    domains: vec!["widgets.test".into()],
-                },
-            ],
-            people: vec![
-                Person {
-                    id: RecordId(uuid("a0000000-0000-4000-8000-000000000001")),
-                    full_name: Some("Grace Sample".into()),
-                    first_name: Some("Grace".into()),
-                    last_name: Some("Sample".into()),
-                    emails: vec!["grace@anvils.example.com".into()],
-                    company: Some(RecordId(uuid("c0000000-0000-4000-8000-000000000001"))),
-                },
-                Person {
-                    id: RecordId(uuid("a0000000-0000-4000-8000-000000000002")),
-                    full_name: None,
-                    first_name: Some("Linus".into()),
-                    last_name: Some("Example".into()),
-                    emails: vec![
-                        "linus@rockets.test".into(),
-                        "linus.example@example.com".into()
-                    ],
-                    company: None,
-                },
-            ],
-            deals: vec![
-                Deal {
-                    id: RecordId(uuid("d0000000-0000-4000-8000-000000000001")),
-                    name: Some("Anvil renewal".into()),
-                    stage: Some(StageId(uuid("5a000000-0000-4000-8000-000000000003"))),
-                    value: Some(Money {
-                        amount: 12500.5,
-                        currency: Some("USD".into()),
-                    }),
-                    owner: Some(MemberId(uuid("e0000000-0000-4000-8000-000000000002"))),
-                    company: Some(RecordId(uuid("c0000000-0000-4000-8000-000000000001"))),
-                    people: vec![
-                        RecordId(uuid("a0000000-0000-4000-8000-000000000001")),
-                        RecordId(uuid("a0000000-0000-4000-8000-000000000002")),
-                    ],
-                },
-                // Owned by an API token, not a member: no owner.
-                Deal {
-                    id: RecordId(uuid("d0000000-0000-4000-8000-000000000002")),
-                    name: Some("Rocket pilot".into()),
-                    stage: None,
-                    value: None,
-                    owner: None,
-                    company: None,
-                    people: vec![],
-                },
-            ],
-            custom_attributes: vec![
-                CustomAttributes {
-                    object: Object::Companies,
-                    slugs: vec!["account_tier".into(), "annual_spend".into()],
-                },
-                CustomAttributes {
-                    object: Object::Deals,
-                    slugs: vec!["renewal_quarter".into()],
-                },
-            ],
-            warnings: vec![
-                "Attio company c0000000-0000-4000-8000-000000000003: its domains value could not be read, so it is left empty."
-                    .into()
-            ],
+        inventory.workspace,
+        Workspace {
+            id: uuid("14beef7a-99f7-4534-a87e-70b564330a4c"),
+            slug: "salarya".into(),
         }
     );
-
     assert_eq!(
-        seen.into_inner().unwrap(),
+        inventory.members,
         vec![
-            ReadProgress {
-                companies: 2,
-                people: 0,
-                deals: 0
+            Member {
+                id: MemberId(uuid("50cf242c-7fa3-4cad-87d0-75b1af71c57b")),
+                email: "sam.sample@example.org".into(),
             },
-            ReadProgress {
-                companies: 3,
-                people: 0,
-                deals: 0
-            },
-            ReadProgress {
-                companies: 3,
-                people: 2,
-                deals: 0
-            },
-            ReadProgress {
-                companies: 3,
-                people: 2,
-                deals: 2
+            Member {
+                id: MemberId(uuid("50cf242c-7fa3-4cad-87d0-75b1af71c502")),
+                email: "ada@example.com".into(),
             },
         ]
     );
-
-    // Paging advances by the records each page held, until an empty page.
-    let pages: Vec<serde_json::Value> = fake
-        .mcp_calls()
-        .into_iter()
-        .filter(|call| call.tool == "list-records")
-        .map(|call| serde_json::Value::Object(call.arguments))
-        .collect();
+    // Attio's order, archived kept so deals in them resolve.
     assert_eq!(
-        pages,
-        vec![
-            serde_json::json!({"object": "companies", "limit": 100, "offset": 0}),
-            serde_json::json!({"object": "companies", "limit": 100, "offset": 2}),
-            serde_json::json!({"object": "companies", "limit": 100, "offset": 3}),
-            serde_json::json!({"object": "people", "limit": 100, "offset": 0}),
-            serde_json::json!({"object": "people", "limit": 100, "offset": 2}),
-            serde_json::json!({"object": "deals", "limit": 100, "offset": 0}),
-            serde_json::json!({"object": "deals", "limit": 100, "offset": 2}),
+        inventory
+            .stages
+            .iter()
+            .map(|stage| (
+                stage.title.as_str(),
+                stage.celebration_enabled,
+                stage.archived
+            ))
+            .collect::<Vec<_>>(),
+        [
+            ("Lead", false, false),
+            ("In Progress", false, false),
+            ("Won 🎉", true, false),
+            ("Lost", false, false),
+            ("Stalled", false, true),
         ]
     );
-    let tools: Vec<String> = fake
-        .mcp_calls()
-        .into_iter()
-        .map(|call| call.tool)
-        .filter(|tool| tool != "list-records")
-        .collect();
+
+    let attio = record("891dcbfc-9141-415d-9b2a-2238a6cc0101");
     assert_eq!(
-        tools,
+        inventory.companies,
         vec![
-            "whoami",
-            "list-objects",
-            "list-workspace-members",
-            "list-attribute-definitions",
-            "list-attribute-definitions",
-            "list-attribute-definitions",
+            Company {
+                id: attio,
+                name: Some("Attio".into()),
+                domains: vec!["app.attio.com".into(), "attio.com".into()],
+            },
+            // A value with `active_until` set is history, not the name.
+            Company {
+                id: record("891dcbfc-9141-415d-9b2a-2238a6cc0102"),
+                name: Some("Apple".into()),
+                domains: vec![],
+            },
         ]
     );
-}
-
-#[tokio::test(start_paused = true)]
-async fn json_text_answers_read_the_same_as_structured_ones() {
-    let (_, structured_attio) = attio(whole_workspace(structured));
-    let (_, text_attio) = attio(whole_workspace(json_text));
-
-    let from_structured = structured_attio
-        .inventory(&user(), &ignore_progress)
-        .await
-        .unwrap();
-    let from_text = text_attio
-        .inventory(&user(), &ignore_progress)
-        .await
-        .unwrap();
-
-    assert_eq!(from_text, from_structured);
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_prose_answer_fails_without_quoting_it() {
-    let (_, attio) = attio(FakeConnection::app(ATTIO_APP).answering_tool(
-        "whoami",
-        [json_text(
-            "You are signed in to Example Workspace as grace@anvils.example.com.",
-        )],
-    ));
-
-    let error = attio
-        .inventory(&user(), &ignore_progress)
-        .await
-        .unwrap_err();
-
-    let AttioError::Decode(message) = error else {
-        panic!("expected a decode error, got {error:?}");
-    };
     assert_eq!(
-        message,
-        "Attio's whoami tool answered with text that is not JSON"
+        inventory.people,
+        vec![
+            Person {
+                id: record("891dcbfc-9141-415d-9b2a-2238a6cc012d"),
+                full_name: Some("Ada Lovelace".into()),
+                first_name: Some("Ada".into()),
+                last_name: Some("Lovelace".into()),
+                emails: vec!["ada@example.org".into(), "ada@example.com".into()],
+                company: Some(attio),
+            },
+            Person {
+                id: record("891dcbfc-9141-415d-9b2a-2238a6cc0202"),
+                full_name: None,
+                first_name: Some("Grace".into()),
+                last_name: None,
+                emails: vec![],
+                company: None,
+            },
+        ]
     );
-}
-
-#[tokio::test(start_paused = true)]
-async fn an_unknown_shape_fails_without_quoting_it() {
-    let (_, attio) = attio(
-        FakeConnection::app(ATTIO_APP)
-            .answering_tool("whoami", [structured(WHOAMI)])
-            .answering_tool(
-                "list-objects",
-                [structured(r#"{"objects": ["Example Anvils"]}"#)],
-            ),
-    );
-
-    let error = attio
-        .inventory(&user(), &ignore_progress)
-        .await
-        .unwrap_err();
-
-    let AttioError::Decode(message) = error else {
-        panic!("expected a decode error, got {error:?}");
-    };
     assert_eq!(
-        message,
-        "Attio's list-objects answer has an unexpected shape"
+        inventory.deals,
+        vec![
+            Deal {
+                id: record("891dcbfc-9141-415d-9b2a-2238a6cc0301"),
+                name: Some("Enterprise plan".into()),
+                stage: Some(StageId(uuid("11f07f01-c10f-4e05-a522-33e050bc5203"))),
+                value: Some(Money {
+                    amount: 99.0,
+                    currency: Some("USD".into()),
+                }),
+                owner: Some(MemberId(uuid("50cf242c-7fa3-4cad-87d0-75b1af71c57b"))),
+                company: Some(attio),
+                people: vec![record("891dcbfc-9141-415d-9b2a-2238a6cc012d")],
+            },
+            // An API token owns it: no member to match.
+            Deal {
+                id: record("891dcbfc-9141-415d-9b2a-2238a6cc0302"),
+                name: Some("Pilot".into()),
+                stage: Some(StageId(uuid("11f07f01-c10f-4e05-a522-33e050bc5205"))),
+                value: None,
+                owner: None,
+                company: None,
+                people: vec![],
+            },
+        ]
     );
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_page_repeating_records_already_read_fails_the_read() {
-    let (_, attio) = attio(
-        FakeConnection::app(ATTIO_APP)
-            .answering_tool("whoami", [structured(WHOAMI)])
-            .answering_tool("list-objects", [structured(OBJECTS_NO_DEALS)])
-            .answering_tool("list-workspace-members", [structured(MEMBERS)])
-            .answering_tool(
-                "list-attribute-definitions",
-                [
-                    structured(ATTRIBUTES_COMPANIES),
-                    structured(ATTRIBUTES_PEOPLE),
-                ],
-            )
-            // A server that ignores the offset answers the first page again.
-            .answering_tool(
-                "list-records",
-                [structured(COMPANIES), structured(COMPANIES)],
-            ),
+    assert_eq!(
+        inventory.custom_attributes,
+        vec![
+            CustomAttributes {
+                object: Object::Companies,
+                slugs: vec!["tier".into()],
+            },
+            CustomAttributes {
+                object: Object::Deals,
+                slugs: vec!["region".into()],
+            },
+        ]
+    );
+    assert!(inventory.warnings.is_empty(), "{:?}", inventory.warnings);
+    assert_eq!(
+        seen.lock().unwrap().last().copied(),
+        Some(ReadProgress {
+            companies: 2,
+            people: 2,
+            deals: 2,
+        })
     );
 
-    let error = attio
-        .inventory(&user(), &ignore_progress)
-        .await
-        .unwrap_err();
-
+    let calls = fake.api_calls();
+    assert_eq!(calls.len(), 10);
     assert!(
-        matches!(&error, AttioError::Decode(message) if message == "Attio's list-records answer repeated a company record already read"),
-        "{error:?}"
+        calls
+            .iter()
+            .all(|call| call.url.starts_with("https://api.attio.com/v2/")),
+        "{calls:?}"
+    );
+    let records: Vec<_> = calls
+        .iter()
+        .filter(|call| call.method == Method::POST)
+        .map(|call| (call.url.as_str(), call.body.clone()))
+        .collect();
+    assert_eq!(
+        records,
+        [
+            "https://api.attio.com/v2/objects/companies/records/query",
+            "https://api.attio.com/v2/objects/people/records/query",
+            "https://api.attio.com/v2/objects/deals/records/query",
+        ]
+        .map(|url| (url, Some(serde_json::json!({ "limit": 500, "offset": 0 }))))
     );
 }
 
 #[tokio::test(start_paused = true)]
-async fn without_deals_companies_and_people_still_import() {
-    let (fake, attio) = attio(
-        FakeConnection::app(ATTIO_APP)
-            .answering_tool("whoami", [structured(WHOAMI)])
-            .answering_tool("list-objects", [structured(OBJECTS_NO_DEALS)])
-            .answering_tool("list-workspace-members", [structured(MEMBERS)])
-            .answering_tool(
-                "list-attribute-definitions",
-                [
-                    structured(ATTRIBUTES_COMPANIES),
-                    structured(ATTRIBUTES_PEOPLE),
-                ],
-            )
-            .answering_tool(
-                "list-records",
-                [
-                    structured(COMPANIES),
-                    structured(EMPTY_PAGE),
-                    structured(PEOPLE),
-                    structured(EMPTY_PAGE),
-                ],
-            ),
+async fn an_inactive_token_must_be_reconnected() {
+    let (_, service) = connected(vec![ok("self_inactive")]);
+    let error = connections(service)
+        .inventory(&user(), &|_| {})
+        .await
+        .unwrap_err();
+
+    assert!(matches!(error, AttioError::NeedsReauth), "{error:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn without_deals_companies_and_people_still_read_and_deals_are_never_asked_for() {
+    let (fake, service) = connected(
+        [
+            "self",
+            "objects_without_deals",
+            "workspace_members",
+            "attributes_companies",
+            "attributes_people",
+            "records_companies",
+            "records_people",
+        ]
+        .into_iter()
+        .map(ok)
+        .collect(),
     );
+    let inventory = connections(service)
+        .inventory(&user(), &|_| {})
+        .await
+        .unwrap();
 
-    let inventory = attio.inventory(&user(), &ignore_progress).await.unwrap();
-
+    assert!(inventory.deals.is_empty());
+    assert!(inventory.stages.is_empty());
     assert_eq!(inventory.companies.len(), 2);
     assert_eq!(inventory.people.len(), 2);
-    assert_eq!(inventory.deals, vec![]);
-    assert_eq!(inventory.stages, vec![]);
-    assert_eq!(
-        inventory.warnings,
-        vec![
-            "Attio deals are not turned on in this workspace, so no deals or deal stages are read."
-        ]
+    assert_eq!(inventory.warnings.len(), 1, "{:?}", inventory.warnings);
+    assert!(
+        fake.api_calls()
+            .iter()
+            .all(|call| !call.url.contains("/deals")),
+        "{:?}",
+        fake.api_calls()
     );
-    let deals_calls = fake
-        .mcp_calls()
-        .into_iter()
-        .filter(|call| call.arguments.get("object") == Some(&serde_json::json!("deals")))
-        .count();
-    assert_eq!(deals_calls, 0);
 }
 
 #[tokio::test(start_paused = true)]
-async fn warnings_name_records_by_id_only() {
-    let (_, attio) = attio(whole_workspace(structured));
+async fn deal_stages_not_found_reads_as_deals_turned_off() {
+    let (fake, service) = connected(vec![
+        ok("self"),
+        ok("objects"),
+        ok("workspace_members"),
+        answer(StatusCode::NOT_FOUND, fixture("not_found")),
+        ok("attributes_companies"),
+        ok("attributes_people"),
+        ok("records_companies"),
+        ok("records_people"),
+    ]);
+    let inventory = connections(service)
+        .inventory(&user(), &|_| {})
+        .await
+        .unwrap();
 
-    let inventory = attio.inventory(&user(), &ignore_progress).await.unwrap();
+    assert!(inventory.deals.is_empty());
+    assert_eq!(inventory.warnings.len(), 1);
+    assert_eq!(fake.api_calls().len(), 8);
+}
 
-    assert!(!inventory.warnings.is_empty());
-    let content = [
-        "Anvils",
-        "Rockets",
-        "Grace",
-        "Linus",
-        "Sample",
-        "Example",
-        "@",
-        "example.com",
-        ".test",
-        "unreadable",
+#[tokio::test(start_paused = true)]
+async fn records_page_by_the_documented_limit_until_a_short_page() {
+    let mut responses = vec![
+        ok("self"),
+        ok("objects_without_deals"),
+        ok("workspace_members"),
+        ok("attributes_companies"),
+        ok("attributes_people"),
     ];
-    for warning in &inventory.warnings {
-        for text in content {
-            assert!(!warning.contains(text), "{warning} names {text}");
-        }
-    }
+    responses.push(company_page(1, 500));
+    responses.push(company_page(1_000, 3));
+    responses.push(ok("records_people"));
+    let (fake, service) = connected(responses);
+    let inventory = connections(service)
+        .inventory(&user(), &|_| {})
+        .await
+        .unwrap();
+
+    assert_eq!(inventory.companies.len(), 503);
+    let offsets: Vec<_> = fake
+        .api_calls()
+        .iter()
+        .filter(|call| call.url.ends_with("/companies/records/query"))
+        .map(|call| call.body.clone().unwrap()["offset"].clone())
+        .collect();
+    assert_eq!(offsets, [serde_json::json!(0), serde_json::json!(500)]);
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_rate_limited_call_is_retried() {
-    let (fake, attio) = attio(FakeConnection::app(ATTIO_APP).answering_tool(
-        "whoami",
-        [
-            CallToolResult::error(vec![ContentBlock::text("429: rate limit exceeded")]),
-            structured(WHOAMI),
-        ],
-    ));
-    let pacer = attio.pacer(&user());
-    let read = Read {
-        service: &*attio.service,
-        handle: attio.handle(&user()).await.unwrap().unwrap(),
-        pacer,
-        warnings: Vec::new(),
-    };
+async fn a_page_repeating_a_record_fails_the_read() {
+    let (_, service) = connected(vec![
+        ok("self"),
+        ok("objects_without_deals"),
+        ok("workspace_members"),
+        ok("attributes_companies"),
+        ok("attributes_people"),
+        company_page(1, 500),
+        company_page(500, 2),
+    ]);
+    let error = connections(service)
+        .inventory(&user(), &|_| {})
+        .await
+        .unwrap_err();
 
-    let workspace: WireSelf = read.call(AttioRead::WhoAmI).await.unwrap();
-
-    assert_eq!(
-        Workspace::from(workspace).id,
-        uuid("1a1a1a1a-0000-4000-8000-000000000001")
-    );
-    assert_eq!(fake.mcp_calls().len(), 2);
+    assert!(matches!(error, AttioError::Decode(_)), "{error:?}");
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_rate_limit_that_outlasts_every_retry_is_unavailable() {
-    let limited =
-        || CallToolResult::error(vec![ContentBlock::text("Too many requests, slow down")]);
-    let (fake, attio) = attio(FakeConnection::app(ATTIO_APP).answering_tool(
-        "whoami",
-        [limited(), limited(), limited(), limited(), limited()],
-    ));
+async fn a_rate_limit_waits_for_retry_after_and_retries() {
+    let mut limited = answer(StatusCode::TOO_MANY_REQUESTS, fixture("rate_limited"));
+    limited
+        .headers
+        .insert(http::header::RETRY_AFTER, HeaderValue::from_static("2"));
+    let mut responses = vec![limited];
+    responses.extend(whole_workspace());
+    let (fake, service) = connected(responses);
+    let started = tokio::time::Instant::now();
+    let inventory = connections(service)
+        .inventory(&user(), &|_| {})
+        .await
+        .unwrap();
 
-    let error = attio
-        .inventory(&user(), &ignore_progress)
+    assert_eq!(inventory.companies.len(), 2);
+    assert_eq!(fake.api_calls().len(), 11);
+    assert!(started.elapsed() >= Duration::from_secs(2));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_rate_limit_that_never_lifts_is_unavailable() {
+    let limited = answer(StatusCode::TOO_MANY_REQUESTS, fixture("rate_limited"));
+    let (fake, service) = connected(vec![limited; 5]);
+    let error = connections(service)
+        .inventory(&user(), &|_| {})
         .await
         .unwrap_err();
 
     assert!(matches!(error, AttioError::Unavailable), "{error:?}");
-    assert_eq!(fake.mcp_calls().len(), 5);
+    assert_eq!(fake.api_calls().len(), 5);
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_tool_error_keeps_a_bounded_explanation() {
-    let explanation = format!("workspace suspended: {}", "x".repeat(500));
-    let (_, attio) = attio(FakeConnection::app(ATTIO_APP).answering_tool(
-        "whoami",
-        [CallToolResult::error(vec![ContentBlock::text(explanation)])],
-    ));
-
-    let error = attio
-        .inventory(&user(), &ignore_progress)
-        .await
-        .unwrap_err();
-
-    let AttioError::Tool { tool, message } = error else {
-        panic!("expected a tool error, got {error:?}");
-    };
-    assert_eq!(tool, "whoami");
-    assert_eq!(message.chars().count(), 200);
-    assert!(message.starts_with("workspace suspended: xxx"));
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_tool_attio_does_not_list_is_missing() {
-    let (_, attio) =
-        attio(FakeConnection::app(ATTIO_APP).answering_tool("whoami", [structured(WHOAMI)]));
-
-    let error = attio
-        .inventory(&user(), &ignore_progress)
+async fn a_refused_scope_is_named() {
+    let (_, service) = connected(vec![
+        ok("self"),
+        ok("objects"),
+        answer(StatusCode::FORBIDDEN, fixture("forbidden")),
+    ]);
+    let error = connections(service)
+        .inventory(&user(), &|_| {})
         .await
         .unwrap_err();
 
     assert!(
-        matches!(error, AttioError::MissingTool("list-objects")),
+        matches!(error, AttioError::MissingScope(Scope::UserManagement)),
         "{error:?}"
     );
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_grant_attio_revoked_needs_reauth() {
-    let (_, attio) = attio(
-        FakeConnection::app(ATTIO_APP)
-            .answering_tool("whoami", [structured(WHOAMI)])
-            .revoked_upstream(),
-    );
-
-    let error = attio
-        .inventory(&user(), &ignore_progress)
+async fn an_unauthorized_token_must_be_reconnected() {
+    let (_, service) = connected(vec![answer(StatusCode::UNAUTHORIZED, "{}")]);
+    let error = connections(service)
+        .inventory(&user(), &|_| {})
         .await
         .unwrap_err();
 
@@ -546,331 +501,104 @@ async fn a_grant_attio_revoked_needs_reauth() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_dead_grant_needs_reauth_and_is_not_connected() {
-    let (_, attio) = attio(FakeConnection::app(ATTIO_APP).needs_reauth());
-
-    let connected = attio.connected(&user()).await.unwrap();
-    let error = attio
-        .inventory(&user(), &ignore_progress)
+async fn a_member_without_the_required_email_fails_the_read() {
+    let mut members: serde_json::Value =
+        serde_json::from_str(fixture("workspace_members")).unwrap();
+    members["data"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("email_address");
+    let (_, service) = connected(vec![
+        ok("self"),
+        ok("objects"),
+        answer(StatusCode::OK, &members.to_string()),
+    ]);
+    let error = connections(service)
+        .inventory(&user(), &|_| {})
         .await
         .unwrap_err();
+
+    assert!(matches!(error, AttioError::Decode(_)), "{error:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_record_without_values_fails_the_read() {
+    let mut companies: serde_json::Value =
+        serde_json::from_str(fixture("records_companies")).unwrap();
+    companies["data"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("values");
+    let (_, service) = connected(vec![
+        ok("self"),
+        ok("objects_without_deals"),
+        ok("workspace_members"),
+        ok("attributes_companies"),
+        ok("attributes_people"),
+        answer(StatusCode::OK, &companies.to_string()),
+    ]);
+    let error = connections(service)
+        .inventory(&user(), &|_| {})
+        .await
+        .unwrap_err();
+
+    assert!(matches!(error, AttioError::Decode(_)), "{error:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_unreadable_value_warns_by_id_and_slug_only() {
+    let mut companies: serde_json::Value =
+        serde_json::from_str(fixture("records_companies")).unwrap();
+    companies["data"][0]["values"]["domains"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("domain");
+    let (_, service) = connected(vec![
+        ok("self"),
+        ok("objects_without_deals"),
+        ok("workspace_members"),
+        ok("attributes_companies"),
+        ok("attributes_people"),
+        answer(StatusCode::OK, &companies.to_string()),
+        ok("records_people"),
+    ]);
+    let inventory = connections(service)
+        .inventory(&user(), &|_| {})
+        .await
+        .unwrap();
+
+    assert_eq!(inventory.companies[0].domains, ["attio.com"]);
+    assert!(
+        inventory.warnings.iter().any(|warning| warning
+            == "Attio company 891dcbfc-9141-415d-9b2a-2238a6cc0101: its domains value could not be read, so it is left empty."),
+        "{:?}",
+        inventory.warnings
+    );
+    assert!(
+        inventory
+            .warnings
+            .iter()
+            .all(|warning| !warning.contains("attio.com")),
+        "{:?}",
+        inventory.warnings
+    );
+}
+
+#[tokio::test]
+async fn a_user_without_attio_is_not_connected() {
+    let fake = FakeConnectors::new().with_catalog_app(ATTIO_APP);
+    let connected = connections(Arc::new(fake.build()))
+        .connected(&user())
+        .await
+        .unwrap();
 
     assert!(!connected);
-    assert!(matches!(error, AttioError::NeedsReauth), "{error:?}");
-}
-
-#[tokio::test(start_paused = true)]
-async fn an_unreachable_server_is_a_transport_failure() {
-    let (_, attio) = attio(
-        FakeConnection::app(ATTIO_APP)
-            .answering_tool("whoami", [structured(WHOAMI)])
-            .unreachable(),
-    );
-
-    let error = attio
-        .inventory(&user(), &ignore_progress)
-        .await
-        .unwrap_err();
-
-    assert!(matches!(error, AttioError::Transport(_)), "{error:?}");
-}
-
-#[tokio::test(start_paused = true)]
-async fn without_an_attio_connection_nothing_is_read() {
-    let fake = FakeConnectors::new().with_overlay(ATTIO_APP, ATTIO_SERVER);
-    let attio = AttioMcp::new(Arc::new(fake.build()));
-
-    let connected = attio.connected(&user()).await.unwrap();
-    let error = attio
-        .inventory(&user(), &ignore_progress)
-        .await
-        .unwrap_err();
-
-    assert!(!connected);
-    assert!(matches!(error, AttioError::NotConnected), "{error:?}");
-    assert!(fake.mcp_calls().is_empty());
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_disabled_connection_is_not_connected() {
-    let (_, attio) = attio(FakeConnection::app(ATTIO_APP).disabled());
-
-    let connected = attio.connected(&user()).await.unwrap();
-    let error = attio
-        .inventory(&user(), &ignore_progress)
-        .await
-        .unwrap_err();
-
-    assert!(!connected);
-    assert!(matches!(error, AttioError::NotConnected), "{error:?}");
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_connection_is_connected_without_calling_a_tool() {
-    let (fake, attio) = attio(FakeConnection::app(ATTIO_APP).answering_tool("whoami", []));
-
-    assert!(attio.connected(&user()).await.unwrap());
-    assert!(fake.mcp_calls().is_empty());
-}
-
-/// `json` with `edit` applied, for an answer one field away from a fixture.
-fn edited(json: &str, edit: impl FnOnce(&mut serde_json::Value)) -> CallToolResult {
-    let mut value: serde_json::Value = serde_json::from_str(json).unwrap();
-    edit(&mut value);
-    CallToolResult::structured(value)
-}
-
-/// A read whose first `list-records` page (companies) is `page`.
-fn companies_page(page: CallToolResult) -> FakeConnection {
-    FakeConnection::app(ATTIO_APP)
-        .answering_tool("whoami", [structured(WHOAMI)])
-        .answering_tool("list-objects", [structured(OBJECTS_NO_DEALS)])
-        .answering_tool("list-workspace-members", [structured(MEMBERS)])
-        .answering_tool(
-            "list-attribute-definitions",
-            [
-                structured(ATTRIBUTES_COMPANIES),
-                structured(ATTRIBUTES_PEOPLE),
-            ],
-        )
-        .answering_tool("list-records", [page, structured(EMPTY_PAGE)])
-}
-
-async fn decode_error(connection: FakeConnection) -> String {
-    let (_, attio) = attio(connection);
-    let error = attio
-        .inventory(&user(), &ignore_progress)
-        .await
-        .unwrap_err();
-    let AttioError::Decode(message) = error else {
-        panic!("expected a decode error, got {error:?}");
-    };
-    message
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_record_without_values_fails_the_read_instead_of_importing_its_id() {
-    let message = decode_error(companies_page(edited(COMPANIES, |page| {
-        for record in page["data"].as_array_mut().unwrap() {
-            record.as_object_mut().unwrap().remove("values");
-        }
-    })))
-    .await;
-
-    assert_eq!(
-        message,
-        "Attio's list-records answer has an unexpected shape"
-    );
-}
-
-/// The reviewer's probe: a page of bare ids with empty values (a projection,
-/// or a shape this importer does not know) must not import as nameless
-/// companies.
-#[tokio::test(start_paused = true)]
-async fn a_page_of_records_with_empty_values_fails_the_read() {
-    let message = decode_error(companies_page(structured(
-        r#"{"data": [{"id": {"record_id": "c0000000-0000-4000-8000-0000000000aa"}, "values": {}}]}"#,
-    )))
-    .await;
-
-    assert_eq!(
-        message,
-        "Attio's list-records answer for companies holds no name values"
-    );
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_page_where_no_record_carries_a_needed_attribute_fails_the_read() {
-    let message = decode_error(companies_page(edited(COMPANIES, |page| {
-        for record in page["data"].as_array_mut().unwrap() {
-            record["values"].as_object_mut().unwrap().remove("domains");
-        }
-    })))
-    .await;
-
-    assert_eq!(
-        message,
-        "Attio's list-records answer for companies holds no domains values"
-    );
-}
-
-/// Deals' attribute definitions with `edit` applied to the stage attribute.
-fn deals_with_stage(edit: impl FnOnce(&mut serde_json::Value)) -> FakeConnection {
-    FakeConnection::app(ATTIO_APP)
-        .answering_tool("whoami", [structured(WHOAMI)])
-        .answering_tool("list-objects", [structured(OBJECTS)])
-        .answering_tool("list-workspace-members", [structured(MEMBERS)])
-        .answering_tool(
-            "list-attribute-definitions",
-            [
-                structured(ATTRIBUTES_COMPANIES),
-                structured(ATTRIBUTES_PEOPLE),
-                edited(ATTRIBUTES_DEALS, |attributes| {
-                    let stage = attributes["data"]
-                        .as_array_mut()
-                        .unwrap()
-                        .iter_mut()
-                        .find(|attribute| attribute["api_slug"] == "stage")
-                        .unwrap();
-                    edit(stage);
-                }),
-            ],
-        )
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_stage_attribute_without_inline_options_fails_loudly() {
-    let message = decode_error(deals_with_stage(|stage| {
-        stage.as_object_mut().unwrap().remove("options");
-    }))
-    .await;
-
-    assert_eq!(
-        message,
-        "Attio's list-attribute-definitions answer lists the deals stage without its options"
-    );
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_stage_option_without_its_celebration_flag_fails_loudly() {
-    let message = decode_error(deals_with_stage(|stage| {
-        stage["options"][2]
-            .as_object_mut()
-            .unwrap()
-            .remove("celebration_enabled");
-    }))
-    .await;
-
-    assert_eq!(
-        message,
-        "Attio's list-attribute-definitions answer has an unexpected shape"
-    );
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_stage_option_without_its_archived_flag_fails_loudly() {
-    let message = decode_error(deals_with_stage(|stage| {
-        stage["options"][4]
-            .as_object_mut()
-            .unwrap()
-            .remove("is_archived");
-    }))
-    .await;
-
-    assert_eq!(
-        message,
-        "Attio's list-attribute-definitions answer has an unexpected shape"
-    );
-}
-
-#[tokio::test(start_paused = true)]
-async fn an_object_without_its_slug_fails_instead_of_turning_deals_off() {
-    let message = decode_error(
-        FakeConnection::app(ATTIO_APP)
-            .answering_tool("whoami", [structured(WHOAMI)])
-            .answering_tool(
-                "list-objects",
-                [edited(OBJECTS, |objects| {
-                    for object in objects["data"].as_array_mut().unwrap() {
-                        object.as_object_mut().unwrap().remove("api_slug");
-                    }
-                })],
-            ),
-    )
-    .await;
-
-    assert_eq!(
-        message,
-        "Attio's list-objects answer has an unexpected shape"
-    );
 }
 
 #[test]
-fn a_tool_error_says_which_tool_failed_but_not_what_attio_said() {
-    let error = AttioError::Tool {
-        tool: "whoami",
-        message: "workspace of ada@example.com suspended".into(),
-    };
-
-    assert_eq!(error.to_string(), "Attio's whoami tool failed");
-}
-
-#[test]
-fn a_tool_attio_stopped_listing_is_missing_and_a_gone_connection_is_not_connected() {
-    let key = ConnectorKey::App(ConnectorId::parse(ATTIO_APP).unwrap());
-
-    assert!(matches!(
-        map_error(
-            "whoami",
-            ConnectorsError::ToolNotListed {
-                connector: key.clone(),
-                tool: "whoami".into()
-            }
-        ),
-        AttioError::MissingTool("whoami")
-    ));
-    assert!(matches!(
-        map_error("whoami", ConnectorsError::NotFound(key)),
-        AttioError::NotConnected
-    ));
-}
-
-/// The audit's probe (#12268 slice A): records with their values under
-/// `attributes` and objects with `slug` instead of `api_slug`. Both used to
-/// read as an empty company and a false "deals are not turned on".
-#[tokio::test(start_paused = true)]
-async fn the_audit_probe_shapes_fail_as_decode_errors() {
-    let records = decode_error(companies_page(structured(
-        r#"{"data": [{"id": {"record_id": "c0000000-0000-4000-8000-0000000000ac"}, "attributes": {"name": [{"value": "Acme"}]}}]}"#,
-    )))
-    .await;
-    let objects = decode_error(
-        FakeConnection::app(ATTIO_APP)
-            .answering_tool("whoami", [structured(WHOAMI)])
-            .answering_tool(
-                "list-objects",
-                [structured(
-                    r#"{"data": [{"slug": "companies"}, {"slug": "people"}, {"slug": "deals"}]}"#,
-                )],
-            ),
-    )
-    .await;
-
-    assert_eq!(
-        records,
-        "Attio's list-records answer has an unexpected shape"
-    );
-    assert_eq!(
-        objects,
-        "Attio's list-objects answer has an unexpected shape"
-    );
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_stage_attribute_with_no_options_fails_loudly() {
-    let message = decode_error(deals_with_stage(|stage| {
-        stage["options"] = serde_json::json!([]);
-    }))
-    .await;
-
-    assert_eq!(
-        message,
-        "Attio's list-attribute-definitions answer lists the deals stage without its options"
-    );
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_server_that_never_answers_times_out_as_its_own_error() {
-    let (_, attio) = attio(
-        FakeConnection::app(ATTIO_APP)
-            .with_tools(&["whoami"])
-            .never_answering(),
-    );
-
-    let error = attio
-        .inventory(&user(), &ignore_progress)
-        .await
-        .unwrap_err();
-
-    assert!(matches!(error, AttioError::TimedOut("whoami")), "{error:?}");
+fn next_offset_follows_attios_pagination_guide() {
+    assert_eq!(next_offset(0, 500, 500, "records").unwrap(), Some(500));
+    assert_eq!(next_offset(500, 499, 500, "records").unwrap(), None);
+    assert_eq!(next_offset(0, 0, 500, "records").unwrap(), None);
+    assert!(next_offset(0, 501, 500, "records").is_err());
 }

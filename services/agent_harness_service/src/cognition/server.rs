@@ -725,7 +725,7 @@ pub async fn build(
         .with_hubspot(Arc::new(import_hubspot::outbound::client::HubspotApi::new(
             Arc::clone(&connections),
         )))
-        .with_attio(Arc::new(import_attio::outbound::client::AttioMcp::new(
+        .with_attio(Arc::new(import_attio::outbound::client::AttioApi::new(
             Arc::clone(&connections),
         )))
         .with_import_rollout(ai_tools::import_rollout(
@@ -1061,14 +1061,14 @@ fn importable_apps() -> anyhow::Result<connectors::inbound::dto::Importable> {
             surface,
         );
     }
-    // Attio's reader runs on ASSUMED output shapes until a real capture, so
-    // its import shows only where its rollout flag is on.
+    // Attio's import reads its REST API and shows only where its rollout
+    // flag is on.
     let attio = import::domain::models::ImportSource::Attio;
     importable = importable.with_flagged(
         attio
             .connector()
             .context("the Attio import's app slug is not an app slug")?,
-        ImportSurface::Mcp,
+        ImportSurface::Api,
         attio
             .rollout_flag()
             .context("the Attio import has a rollout flag")?,

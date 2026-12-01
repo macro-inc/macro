@@ -37,7 +37,7 @@ fn pipeline_key(inventory: &Inventory) -> String {
 
 /// The record's page in Attio, when the workspace's slug is known.
 fn record_url(inventory: &Inventory, object: Object, id: &RecordId) -> Option<String> {
-    let slug = inventory.workspace.slug.as_deref().filter(|slug| {
+    let slug = Some(inventory.workspace.slug.as_str()).filter(|slug| {
         !slug.is_empty()
             && slug
                 .bytes()
@@ -184,7 +184,7 @@ pub(in crate::domain::service) fn inventory(inventory: &Inventory) -> CrmInvento
         owners: inventory
             .members
             .iter()
-            .map(|member| (member.id.0.to_string(), member.email.clone()))
+            .map(|member| (member.id.0.to_string(), Some(member.email.clone())))
             .collect(),
         default_currency: None,
         custom_properties: inventory

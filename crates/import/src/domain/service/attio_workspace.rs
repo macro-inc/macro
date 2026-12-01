@@ -1,6 +1,6 @@
-//! Attio CRM imports: read the workspace through the user's Attio MCP
-//! connection, convert it into the shared CRM inventory, and plan and write
-//! it through `crm_workspace`.
+//! Attio CRM imports: read the workspace through Attio's REST API on the
+//! user's Attio connection, convert it into the shared CRM inventory, and
+//! plan and write it through `crm_workspace`.
 
 use connectors::McpConnectionsService;
 use import_notion::domain::ports::NotionConnections;

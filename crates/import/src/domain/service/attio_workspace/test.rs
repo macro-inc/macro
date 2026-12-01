@@ -127,16 +127,16 @@ fn inventory() -> Inventory {
     Inventory {
         workspace: Workspace {
             id: WORKSPACE,
-            slug: Some("synthetic-co".into()),
+            slug: "synthetic-co".into(),
         },
         members: vec![
             Member {
                 id: member(1),
-                email: Some("Member@Example.com".into()),
+                email: "member@example.com".into(),
             },
             Member {
                 id: member(2),
-                email: Some("outsider@example.test".into()),
+                email: "outsider@example.test".into(),
             },
         ],
         stages: vec![
@@ -411,9 +411,9 @@ fn without_deals_there_is_no_pipeline() {
 }
 
 #[test]
-fn a_workspace_without_a_slug_has_no_record_links() {
+fn a_workspace_slug_that_is_not_url_safe_gives_no_record_links() {
     let mut inventory = inventory();
-    inventory.workspace.slug = None;
+    inventory.workspace.slug = "../elsewhere?".into();
 
     let rows = rows(&inventory);
 

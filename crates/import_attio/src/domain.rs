@@ -53,7 +53,7 @@ pub enum Object {
 }
 
 impl Object {
-    /// The object's API slug, as tool arguments and ledger keys name it.
+    /// The object's API slug, as request paths and ledger keys name it.
     pub fn slug(self) -> &'static str {
         self.into()
     }
@@ -74,7 +74,7 @@ pub struct Workspace {
     /// Attio's workspace id; part of every ledger key, so two workspaces never collide.
     pub id: Uuid,
     /// The workspace's URL slug (`app.attio.com/<slug>`), for record links.
-    pub slug: Option<String>,
+    pub slug: String,
 }
 
 /// A workspace member, who can own deals.
@@ -82,8 +82,9 @@ pub struct Workspace {
 pub struct Member {
     /// Member id.
     pub id: MemberId,
-    /// Login email, matched only against the importing team's members.
-    pub email: Option<String>,
+    /// Login email, lowercased; matched only against the importing team's
+    /// members.
+    pub email: String,
 }
 
 /// One option of the deals `stage` attribute, in Attio's order.
@@ -198,38 +199,51 @@ pub struct ReadProgress {
     pub deals: usize,
 }
 
+/// An OAuth scope Attio checks before a read. Each endpoint's reference page
+/// names the scopes it requires (<https://docs.attio.com/rest-api/endpoint-reference/>).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::Display, strum::IntoStaticStr)]
+pub enum Scope {
+    /// Objects, their attributes and statuses.
+    #[strum(serialize = "object_configuration:read")]
+    ObjectConfiguration,
+    /// Workspace members.
+    #[strum(serialize = "user_management:read")]
+    UserManagement,
+    /// Records.
+    #[strum(serialize = "record_permission:read")]
+    RecordPermission,
+}
+
 /// Reading a workspace failed. Nothing partial is returned.
 #[derive(Debug, thiserror::Error)]
 pub enum AttioError {
-    /// The user has no enabled Attio connection.
+    /// The user has no Attio connection that gives API access.
     #[error("Attio is not connected")]
     NotConnected,
-    /// The connection's grant stopped working; the user must sign in again.
+    /// Attio no longer accepts the connection's token; the user must connect
+    /// again.
     #[error("The Attio connection must be signed in to again")]
     NeedsReauth,
-    /// Attio does not list a tool an import calls.
-    #[error("Attio's MCP server does not offer the {0} tool")]
-    MissingTool(&'static str),
-    /// Attio kept refusing for rate limits after every retry.
-    #[error("Attio is rate limiting reads; try again later")]
+    /// The connection's grant lacks a scope a read needs.
+    #[error("The Attio connection may not read with the {0} scope")]
+    MissingScope(Scope),
+    /// Attio kept refusing for rate limits or failing after every retry.
+    #[error("Attio is rate limiting or unavailable; try again later")]
     Unavailable,
-    /// A tool answered with an error. Its text is kept out of the error's
-    /// `Display`, which spans and logs record: Attio's explanation can name
-    /// the workspace or a record.
-    #[error("Attio's {tool} tool failed")]
-    Tool {
-        /// The tool.
-        tool: &'static str,
+    /// Attio refused a read. Its explanation is kept out of the error's
+    /// `Display`, which spans and logs record: it can name the workspace or
+    /// a record.
+    #[error("Attio refused a read ({status})")]
+    Upstream {
+        /// HTTP status.
+        status: u16,
         /// Bounded provider explanation, for a caller that shows it.
         message: String,
     },
-    /// An answer this importer cannot read (prose, an unknown shape), or a
+    /// An answer that does not match Attio's documented shape, or a
     /// repeated page.
     #[error("Invalid Attio response: {0}")]
     Decode(String),
-    /// Attio's server did not answer a call in time.
-    #[error("Attio's {0} tool did not answer in time")]
-    TimedOut(&'static str),
     /// The connection lookup or the call through it failed.
     #[error("Attio transport failed: {0}")]
     Transport(rootcause::Report),
@@ -239,8 +253,8 @@ pub enum AttioError {
 /// import engine can hold it without a type parameter.
 #[async_trait]
 pub trait AttioConnections: Send + Sync + 'static {
-    /// Whether the user has an Attio connection to read through. Calls no
-    /// tool.
+    /// Whether the user has an Attio connection to read through. Calls
+    /// nothing on Attio.
     async fn connected(&self, user: &MacroUserIdStr<'static>) -> Result<bool, AttioError>;
     /// Read every company, person and deal, with members and deal stages,
     /// reporting counts as pages arrive.

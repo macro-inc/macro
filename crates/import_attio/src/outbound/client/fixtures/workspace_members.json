@@ -1,0 +1,28 @@
+{
+  "data": [
+    {
+      "id": {
+        "workspace_id": "14beef7a-99f7-4534-a87e-70b564330a4c",
+        "workspace_member_id": "50cf242c-7fa3-4cad-87d0-75b1af71c57b"
+      },
+      "first_name": "Sam",
+      "last_name": "Sample",
+      "avatar_url": null,
+      "email_address": "Sam.Sample@example.org",
+      "created_at": "2022-11-21T13:22:49.061281000Z",
+      "access_level": "member"
+    },
+    {
+      "id": {
+        "workspace_id": "14beef7a-99f7-4534-a87e-70b564330a4c",
+        "workspace_member_id": "50cf242c-7fa3-4cad-87d0-75b1af71c502"
+      },
+      "first_name": "Ada",
+      "last_name": "Lovelace",
+      "avatar_url": null,
+      "email_address": "ada@example.com",
+      "created_at": "2022-11-21T13:22:49.061281000Z",
+      "access_level": "admin"
+    }
+  ]
+}

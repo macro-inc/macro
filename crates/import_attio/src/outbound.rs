@@ -1,2 +1,2 @@
-/// The Attio client over a connected app's MCP server.
+/// The Attio REST v2 client over a connected app's API.
 pub mod client;

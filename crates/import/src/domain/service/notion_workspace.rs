@@ -1052,11 +1052,15 @@ fn attio_failure_kind(error: &import_attio::domain::AttioError) -> RunErrorKind 
     match error {
         AttioError::NotConnected => RunErrorKind::NotConnected,
         AttioError::NeedsReauth => RunErrorKind::AccessLost,
-        AttioError::Unavailable => RunErrorKind::RateLimited,
-        AttioError::Tool { .. } | AttioError::TimedOut(_) | AttioError::Transport(_) => {
-            RunErrorKind::Unreachable
+        AttioError::MissingScope(_) => RunErrorKind::Forbidden,
+        AttioError::Upstream { status: 401, .. } => RunErrorKind::AccessLost,
+        AttioError::Upstream { status: 403, .. } => RunErrorKind::Forbidden,
+        AttioError::Upstream { status: 404, .. } => RunErrorKind::NotFound,
+        AttioError::Unavailable | AttioError::Upstream { status: 429, .. } => {
+            RunErrorKind::RateLimited
         }
-        AttioError::MissingTool(_) | AttioError::Decode(_) => RunErrorKind::Internal,
+        AttioError::Upstream { .. } | AttioError::Transport(_) => RunErrorKind::Unreachable,
+        AttioError::Decode(_) => RunErrorKind::Internal,
     }
 }
 
