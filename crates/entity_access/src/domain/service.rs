@@ -1146,6 +1146,7 @@ fn channel_role_result_to_permission(
     }
 }
 
+mod beyond_public_link;
 #[cfg(test)]
 mod test;
 

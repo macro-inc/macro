@@ -1,6 +1,7 @@
 //! PostgreSQL implementation of the AccessRepository trait.
 
 pub(crate) mod queries;
+mod source_grant;
 
 pub use queries::agent_session_access::accessible_session_ids;
 pub use queries::email_thread_shares::{

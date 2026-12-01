@@ -2867,6 +2867,13 @@ async fn run_server() -> anyhow::Result<()> {
             service: access_requests_service,
             authorization_state: authorization_state.clone(),
         },
+        private_links_state: private_links::inbound::axum_router::PrivateLinksRouterState {
+            service: Arc::new(private_links::domain::service::PrivateLinkService::new(
+                private_links::outbound::postgres::PgPrivateLinkRepository::new(db.clone()),
+                entity_access_service.as_ref().clone(),
+            )),
+            authorization_state: authorization_state.clone(),
+        },
         graphql_initiative_entity_loader: graphql_initiative::InitiativeEntityLoader(
             graphql_soup::soup_item_loader(
                 primary_entity_soup.clone(),

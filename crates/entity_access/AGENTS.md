@@ -111,6 +111,11 @@ the entity-access domain service.
   through the single-entity lookup. `get_documents_access` repeats the sources
   of `get_document_access`; change both together (`document_access/test.rs`
   compares their answers).
+- `AccessBeyondPublicLink::has_access_beyond_public_link` (private links) is
+  access a public link isn't needed for: the user's level when there is no
+  public link or it is above the link's, else an `entity_access` grant on one of
+  the user's sources (`SourceGrantRepository`). It answers `false` when unsure;
+  `tests/beyond_public_link.rs` also pins that public links still open for anyone.
 - `EntityAccessServiceImpl::for_one_query` gives a service for one read-only
   request: `get_entity_permissions` and `generate_document_view_access_receipts`
   then read each document's access once between them (DSS builds one per

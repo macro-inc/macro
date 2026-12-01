@@ -416,6 +416,10 @@ fn api_router(state: ApiContext) -> Router {
             access_requests::inbound::axum_router::router(state.access_requests_state.clone()),
         )
         .nest(
+            "/private-links",
+            private_links::inbound::axum_router::router(state.private_links_state.clone()),
+        )
+        .nest(
             "/initiatives",
             initiative::inbound::axum_router::initiative_router(state.initiative_state.clone())
                 .merge(

@@ -504,6 +504,12 @@ pub(crate) type AccessRequestsState =
         AuthorizationService,
     >;
 
+pub(crate) type PrivateLinksState = private_links::inbound::axum_router::PrivateLinksRouterState<
+    private_links::outbound::postgres::PgPrivateLinkRepository,
+    EntityAccessService,
+    AuthorizationService,
+>;
+
 /// Type alias for the documents router state.
 pub(crate) type DocumentsState =
     DocumentRouterState<DocumentService, EntityAccessService, AuthorizationService>;
@@ -1073,6 +1079,7 @@ pub(crate) struct ApiContext {
     pub account_manager_state: DssAccountManagerState,
     pub reminders_state: DssRemindersState,
     pub access_requests_state: AccessRequestsState,
+    pub private_links_state: PrivateLinksState,
     pub slack_state: DssSlackState,
     pub external_chat_state: crate::external_chat::State,
     pub initiative_state: DssInitiativeState,

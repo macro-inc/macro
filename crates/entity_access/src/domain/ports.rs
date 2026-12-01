@@ -1062,3 +1062,32 @@ pub trait EntityAudienceLookup: Clone + Send + Sync + 'static {
         channel_id: &str,
     ) -> impl Future<Output = Result<Vec<MacroUserIdStr<'static>>, AccessError>> + Send;
 }
+
+/// Looks up the `entity_access` grants a signed-in user reaches through their
+/// own sources.
+pub trait SourceGrantRepository: Clone + Send + Sync + 'static {
+    /// Whether any `entity_access` grant on the entity names one of the user's
+    /// sources: the user, their teams, or their active channels.
+    fn has_source_grant(
+        &self,
+        entity_id: &Uuid,
+        entity_type: EntityType,
+        user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> impl Future<Output = Result<bool, AccessError>> + Send;
+}
+
+/// Access a signed-in user holds through Macro's own permissions (ownership,
+/// shares, teams, channels, projects) rather than through a public link that
+/// lets anyone with the link in.
+pub trait AccessBeyondPublicLink: Clone + Send + Sync + 'static {
+    /// Whether the user could still see the entity if its public link were
+    /// turned off. Answers `false` when in doubt: when the user's level equals
+    /// the public link's and no grant of theirs proves another path, the public
+    /// link may be all they have.
+    fn has_access_beyond_public_link(
+        &self,
+        user_id: &MacroUserId<Lowercase<'_>>,
+        entity_id: &str,
+        entity_type: EntityType,
+    ) -> impl Future<Output = Result<bool, AccessError>> + Send;
+}

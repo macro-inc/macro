@@ -643,6 +643,8 @@ use email_policy::EmailPolicySchemas;
         access_requests::inbound::axum_router::direct_handler,
         access_requests::inbound::axum_router::set_direct_handler,
         access_requests::inbound::axum_router::remove_direct_handler,
+        private_links::inbound::axum_router::create_handler,
+        private_links::inbound::axum_router::resolve_handler,
         // reminders
         reminders::inbound::axum_router::get_email_followup_handler,
         reminders::inbound::axum_router::set_email_followup_handler,
