@@ -354,6 +354,9 @@ pub struct RowsPage {
     pub rows: Vec<NotionPage>,
     /// What comes after them.
     pub next: RowsNext,
+    /// Items on this page that could not be read as rows, such as partial
+    /// page objects: a drain that met any is incomplete.
+    pub unread: usize,
 }
 
 /// What comes after a page of a data source's rows.
