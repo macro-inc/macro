@@ -531,9 +531,9 @@ computer has them, desktop tools (named \`mcp__computer-use-linux__*\`) that
 see the screen and use its mouse and keyboard.
 
 - A web page (anything with an http or https address) is the browser
-  capability's: open, read, click, type, screenshot, and a Playwright script
-  on the same browser for what those don't cover (a file upload, a
-  download, a page's dialog). They act on the page itself, not on pixels.
+  capability's: you see it as a snapshot and act on its elements, and its
+  uploads, downloads, dialogs and tabs are steps of their own, with
+  \`withPage\` for anything else. They act on the page itself, not on pixels.
 - What isn't a page is for the desktop tools: the browser's own address bar,
   tabs and menus, the system's file picker, and any other app on the screen.
   If you don't have them, or they don't answer, say plainly what you
