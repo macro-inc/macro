@@ -295,14 +295,16 @@ unpaused channel:
    as down for 30 minutes; until then the next batch waits.
 5. Sleeping computers are deferred: a hibernated or stopped computer blocks
    no batch and no promotion, and starts once it runs again. An update the
-   control plane refused because the computer slept before its claim (the
-   guest never ran it) counts as a deferral, not a try.
+   control plane refused because the computer slept before its claim is
+   marked deferred (`deferred_at`): no try toward skipping the computer,
+   but once it runs it still waits out the busy backoff.
 6. Outcomes: `applied` records the computer's `runtime_version`. `busy`,
-   `expired` and a guest's `refused` retry the computer in its batch after 5
+   `expired` and `refused` retry the computer in its batch after 5
    minutes, doubling per consecutive failure to an hour; after 3 refusals
-   by the guest in a row (an image older than the `incompatible` result
-   refuses an incompatible bundle that way) the computer is skipped for the
-   release. `incompatible` skips it at once. A skip is counted `excluded`
+   in a row that ended before the fence (an image older than the
+   `incompatible` result refuses an incompatible bundle that way; a refusal
+   after the fence is an old image's drain timeout and never counts) the
+   computer is skipped for the release. `incompatible` skips it at once. A skip is counted `excluded`
    and logged once (`release rollout skips a computer for this release`,
    with `computer_id`, `channel`, `version`, `reason`). `needs_migration`
    queues a `migrate` of the same bundle, which also selects it; a migrate
@@ -312,7 +314,13 @@ unpaused channel:
    batch <n>`); otherwise the computer is retried like `busy`.
 7. A computer held for operator recovery (a `needs_operator` update not
    cleared, or an update unsettled 30 minutes past its deadline) pauses the
-   channel (`<computer> is held for operator recovery during <version>`).
+   channel once (`<computer> is held for operator recovery during
+   <version>`), idle channels included. After an unpause that computer is
+   skipped for the release; only a hold that starts after the unpause
+   pauses the channel again. In production, get past a held computer by
+   moving it off the channel (`release-channel $db pin <computer-id>
+   <other-channel> --yes`) or clearing its hold (an image upgrade), then
+   unpause: the rollout continues without it.
 8. When every running computer runs the candidate or is excluded, the
    candidate becomes the target. There is no soak window.
 
@@ -322,8 +330,10 @@ The pass logs once per pause, at error level with `rollout.halted = true`,
 halted` when it paused the channel, `release channel paused` for a pause it
 found (an operator's). The monitor `teammate-release-channel-halted`
 (`infra/stacks/monitoring/monitors/computers.ts`) alerts on
-`@rollout.halted:true`. To resume, fix the cause (clear a held computer's
-hold first, or the next pass pauses again) and run
+`@rollout.halted:true` over the last day, since the event is logged once.
+A rollout that stalls without pausing has no monitor yet; watch the
+channel span's `in_flight`, `waiting` and `started`. To resume, fix the
+cause and run
 `release-channel $db unpause <channel> --yes`. Evidence from before the
 resume (`release_channel.resumed_at`) does not pause it again: the computer
 that rolled back is retried, and the batch whose downtime was too long is

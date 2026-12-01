@@ -133,13 +133,17 @@ read it before changing behaviour.
   `channel`, `release_version`, `batch`), record applied versions, then
   pause, start (`request_rollout_updates`: one transaction under the
   channel row's NO KEY UPDATE lock, counts read once, only computers still
-  on the channel fill a batch, `MAX_IN_FLIGHT` unsettled per channel) or
-  promote. Sleeping computers are deferred (block nothing); held ones pause
-  the channel; three guest refusals in a row skip a computer
-  (`exclusion`, logged once by the update pass). No state outside channel
-  and update rows. A pause pages once: `mark_pause_notified` first, and only
-  the replica that marks logs (`rollout.halted = true`). Halting evidence
-  older than the channel's `resumed_at` is ignored. See the
+  on the channel start or fill a batch, `MAX_IN_FLIGHT` unsettled per
+  channel) or promote. Sleeping computers are deferred (block nothing); the
+  update pass marks its own "not running at the claim" refusals
+  (`defer_runtime_update`, `deferred_at`), and every other refusal is a
+  try. Three refusals before the fence in a row skip a computer
+  (`exclusion`, logged once by the update pass). A newly held computer
+  pauses the channel; one held since before the last unpause is skipped.
+  No state outside channel and update rows. A pause pages once:
+  `mark_pause_notified` first, and only the replica that marks logs
+  (`rollout.halted = true`). Halting evidence older than the channel's
+  `resumed_at` is ignored. See the
   [rollout runbook](../../docs/runbooks/firecracker-computers-rollout.md).
 
 ## Scope
