@@ -14,7 +14,8 @@ query HistoryViewItem($input: SoupInput!) {
 	}
 }
 
-# A viewedAt patch updates history order without replacing query membership.
+# A viewedAt patch updates history and CRM view order without replacing query
+# membership.
 subscription HistoryViewedAtCacheWrite {
 	soupUpdates {
 		__typename
@@ -25,6 +26,8 @@ subscription HistoryViewedAtCacheWrite {
 				... on GraphqlSoupDocument { viewedAt }
 				... on GraphqlSoupChat { viewedAt }
 				... on GraphqlSoupProject { viewedAt }
+				... on GraphqlSoupCrmCompany { viewedAt }
+				... on GraphqlSoupCrmContact { viewedAt }
 			}
 		}
 	}

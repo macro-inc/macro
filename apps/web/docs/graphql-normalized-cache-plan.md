@@ -121,9 +121,10 @@ entire cache in browser memory. With 10s of thousands of cached objects
     `GraphqlProperty.propertyDefinitionId` and
     `GraphqlSoupChannelMessage.id`); the build fails on malformed shapes.
     Soup pages return entities directly: `frecencyScore` is a per-entity
-    fact shared by every view through the normalized record, and the only
+    fact shared by every view through the normalized record, and the
     per-view state is list membership and order, which live in each page's
-    own `items` list. Optimistic membership moves patch those reference
+    own `items` list, plus the Spam and Trash row (`pagePreview(page:)`),
+    embedded in the thread under an argument that names the list. Optimistic membership moves patch those reference
     lists, while entity-field mutations update the shared records.
 
     The normalized entity contract lives on `GraphqlSoupEntity`, not only on
@@ -144,6 +145,24 @@ entire cache in browser memory. With 10s of thousands of cached objects
     failure counter survives reloads and tab handoff in pending-mutation metadata;
     `attempt_count` still counts every claim for backoff and coalescing safety.
     Settlement removes the pending mutation and counter; there is no retained DLQ.
+    A response that carries its data and whose only GraphQL errors sit under an
+    `effect` or `effects` field committed: the server could not read some of its
+    rows back and returns the rest. Move and duplicate report unavailable rows
+    to trigger recovery. Other writes omit rows that no longer exist. The queue
+    settles the committed write and reads every mounted query again
+    (`mutation_queue.rows_missing`) in the write's trace when its caller named
+    one. A write replayed after a reload has
+    no caller left, so those reads join the replayed attempt's span. Each of the
+    write's saved lists is read once, by its own read in the same trace, which
+    still lands when its mounted reader closes first, and the full reread skips
+    it. A coordinator that owns a saved list sends the read and handles retries.
+    When recovery requires a full reread, the coordinator retains the write or
+    replay trace through those retries. Ordinary coalesced reads start their
+    own trace.
+    An HTTP 5xx response is a server failure even when its only errors are
+    there, and the retry callback decides it like any other GraphQL error: the
+    Soup client's policy (`graphql-mutation-retry.ts`) retries none, so a
+    rename or move rolls back on the first one.
     Each queued network attempt has a one-minute timeout, comfortably inside its
     five-minute lease. A page that reloads or closes mid-attempt never settles
     its claim, so each page holds a Web Lock named after its lease owner
@@ -287,8 +306,24 @@ still bound callers waiting on an unresponsive engine outside a visibility hando
 Protocol v10 reports tab visibility and epoch-fenced read states: `ready`,
 `waiting`, and `blocked`. A visible owner stays put even if another visible window
 gets focus, and one that hides for less than a second keeps serving. After that,
-stop routing new work into that engine and ask it to drain, without waiting for
-another visible consumer. An engine
+while another tab is visible, stop routing new work into that engine and ask it
+to drain. While no other tab is visible, a hidden owner keeps serving for up to
+three minutes (`HIDDEN_OWNER_IDLE_MS`), so a tab switched away from and back
+keeps its engine and its cache generation; a tab shown or opened meanwhile
+brings the drain forward to the end of the owner's first second, and a drain
+once due stays due. Three minutes is below the five after which Chromium may
+freeze a background page. The owner is kept only where a page is frozen after
+being told (Chromium's `freeze` event, detected by `navigator.userAgentData`)
+or is not frozen while hidden (desktop Gecko). A page that hears `freeze` while it runs
+the engine leaves as for the back-forward cache (the database is kept) and
+joins again on `resume`, telling its page the queue may have been reset: a
+property save pending on that page then fails as interrupted, though the kept
+queue may still commit it. A page frozen while its host retires gracefully
+leaves at once, as on `pagehide`: a write that retirement was waiting on fails
+as of unknown outcome on that page, and may still be in the kept queue. WebKit can suspend a hidden page without a word, and a
+suspended owner keeps the database from every tab, so there, and in Gecko on
+Android, a hidden owner still drains after a second. The drain records `hidden-drain-for-visible-tab`
+or `hidden-drain-idle-limit` with how long the owner was hidden. An engine
 already loading/opening first finishes startup before draining, and the time its
 page was hidden meanwhile counts. The runtime waits
 for admitted work and closes OPFS before acknowledging. Only then may another
@@ -609,7 +644,46 @@ draining it, answers:
 - **Yield**, if the requester is strictly newer. Every tab registered there gets
   `cache-superseded`, and later requests are refused with the
   `cache-superseded` error code rather than `owner-lock-unavailable`. Each page retires its host to the network. A
-  running engine is drained first, within the same limit as any drain (15 s), so
+  queue head a page claimed is on its way to the server, and only this build
+  can settle it, or a page of the newer build sends it again. So the
+  coordinator answers `yield` but keeps an engine serving this build until
+  every claimed head is settled (an answered commit, rollback or deferral
+  under its lease, a `clear` or `reset` queue, or the claim's lease ended), no
+  claim or enqueue is still on its way to the engine, and no claiming page is
+  left; or until `SETTLEMENT_WAIT_MS` (70 s, past the runner's 60 s request
+  timeout) has passed, from the takeover and again from each claim the wait
+  sees, up to `SETTLEMENT_WAIT_LIMIT_MS` (140 s). It holds
+  `claim-next-mutation` meanwhile, and refuses enqueues as
+  `owner-lock-unavailable` (so the page sends them itself and keeps its host)
+  once a claim could no longer get its full wait before the limit. An owner
+  that drains or leaves during the wait is replaced as usual, unless the
+  replacement would wipe the database, and a settlement the lost owner was
+  writing, or one whose page has gone, goes to the next engine. With every tab
+  hidden, the wait starts an engine in a hidden tab rather than parking, so a
+  settlement still has somewhere to land. Outside the wait, while a head its
+  pages claimed is out or its settlement waits for an engine, a hidden owner
+  with no visible tab to take over keeps its engine, and an owner that leaves
+  with every other tab hidden is replaced by a hidden one (a tab sending the
+  answer first), until the head settles or its lease ends: a parked build
+  holds no lock, and a newer build would open the database without asking.
+  A hidden tab may be frozen and never open that engine, so one still loading
+  its assets after `HIDDEN_SETTLEMENT_STARTUP_TIMEOUT_MS` (30 s) is given up
+  for another tab when there is one, and another tab shown before then starts
+  its own (handing over instead if that one would wipe a database a newer
+  build waits for). Nothing tells a frozen page from a slow one: a newer build
+  that opens within that window takes the free lock, and a hidden tab slower
+  than it is given up. On the page, a head claimed before
+  retirement settles through the host that claimed it
+  (`createRetirableCacheHost` pins it until the head settles or its lease
+  ends), and a retired host refuses any other settlement
+  (`CacheSettlementUnwrittenError`) rather than acknowledging one it did not
+  write; its attempt ends `ack-lost` with `LOCAL_SETTLEMENT_UNWRITTEN`. The
+  wait records the `settlement-wait-started` and `settlement-wait-ended`
+  owner events. A head still out after the wait, or whose coordinator restarted, or
+  out when the owner's engine crashed just before a newer build opened (the
+  lock is free until the coordinator notices), stays
+  queued and is sent again, at least once as on any lost page. A
+  running engine is then drained, within the same limit as any drain (15 s), so
   what it was given settles; it then releases the owner lock. An enqueue that
   was already sent and still has no answer is reported as uncertain rather than
   sent again, because it may be in the durable queue that the newer build
@@ -1022,7 +1096,36 @@ grouping, email view and targets, never ids or values (an unknown email view
 shows as `other`); the reason holds fixed text only: no filter value and no unrecognized literal key. A request made with
 `transport: 'rest'` is a choice, not a fallback, and is not recorded.
 
-Without the cache, writes read mounted Soup lists again
+Without the cache, a committed GraphQL mutation reads every mounted query
+again before it settles (`networkRevalidationExchange`), including one whose
+only errors sit under its `effect` or `effects` fields (its caller still sees
+the error; an HTTP 5xx does not count). A flat Soup list
+or a project list reads its loaded pages again in cursor order, through the
+`networkRevalidation` its pages carry (`createPagedNetworkRevalidation`), so a
+moved page boundary neither repeats nor drops a row; a refetch already running
+when the write commits is followed by another, and a page whose request is
+still in flight is sent again, since urql joins a new read onto it. The owner
+reads only while its list reads the network (enabled, not paused), and a paused
+list's pages are left alone; once the list leaves a chain, a page key of it is
+sent again for any reader still holding it. Each owner is also registered with
+its client, because a list mounted while another list's request for the same
+page is in flight never sends its own operation. The exchange records a
+`graphql.mutation.network_revalidation` span, in the trace the write's caller
+named, with the queries it sent, the lists it read, failed or cut off at 15 s,
+and `revalidation.complete`; every query it sends, and every page a paged list
+sends before the exchange stops waiting at 15 s, joins that span for that send
+only, and a page sent later joins nothing. Other paged queries, grouped Soup lists included,
+are sent again page by page. A write whose response was lost (a network error)
+may still have committed, so its queries are read again in the background,
+without holding back its error. Mail archive and read-state writes add no
+refresh of their own. Notification status writes and renames add none when
+`networkRevalidated(result)` says every read succeeded; when
+`networkRevalidationIncomplete(result)` says one failed or timed out, they
+read every mounted Soup list again through its own refresh
+(`refreshActiveGraphqlSoupQueries`, which starts after any read of the list
+already in flight), with their other readers, in the background, so the write
+settles at once. Those reads start their own traces, since the refresh
+coalesces callers; the write's span records `revalidation.fallback`. Other writes read mounted Soup lists again
 (`refreshActiveGraphqlSoupQueries`), and so do agent-session metadata events
 (`agent-session/list-sync.ts`), which otherwise only read the session's row
 into the cache. A row read while the engine is still opening is written only
@@ -1034,8 +1137,7 @@ without them is always ready, and a retired host
 reads into it. The reread runs after its pass, so
 later events never wait for the engine, and gives up after 60 s. A list that never shows, filters or sorts
 by unread state (the Quick Access and menu feeds) passes
-`ignoresNotifications: true`, and notification and email read-state writes
-refresh with `notificationsOnly: true`, which skips it. Such a list also reads
+`ignoresNotifications: true`. Such a list reads
 its rows with `SoupPreviewPage` (the `preview` projection), so the server does
 not look up notifications for rows it never shows.
 
@@ -1051,10 +1153,91 @@ stale, so a list that mounts after it reads the server again. So does the cache
 serving again after an outage, since it stored none of the answers given
 meanwhile. A
 `graphqlCacheFirstEntities` lookup reads the cache only with a sort the cache
-can order (`created_at` or `updated_at`, `isLocallySortable`); any other sort
-goes to the network.
+can order (`created_at` or `updated_at`, and `viewed_updated` for CRM-only
+lists, `isLocallySortable`); any other sort goes to the network.
 
-A write whose answer carries no Soup row (CRM contact creates, company renames,
+CRM-only flat lists (Quick Access companies and contacts, the People tab)
+compile locally (`item_filter_index` `crm.rs`), so a CRM create whose answer
+carries the new record enters them from the cache with no Soup read. A create
+reads again only the lists outside the cache that can show the record
+(`crmCreateQueryFilter`: REST and grouped pages, contact search for a contact,
+company search for a company), never Recently viewed. Contact lists compile only
+by latest interaction, first: the server lists one contact per email, and only
+in that order does the kept contact precede the ones it hides, which
+`materializeReconciledSoup` then drops. The server drops them before its limit
+and the index after, so a window that dropped one from a full index page, while
+the server has more, is not maintained and writes read it again; so does editing
+a contact's email or company, which can change which contact an email keeps. A
+complete first page of a CRM-only list, Soup or Quick Access's preview page,
+marks dirty the cached records it left out of its range
+(`soup_filter_cache_adapter` `crm.rs`), as a Mail first page does, so stale
+visibility leaves the window. A contact that sorts after a listed one with its
+email stays: it is hidden behind that one, not gone. Opening a company or
+contact stamps its cached `viewedAt`, with the time the view was sent, once the
+server has recorded it (`stampCachedCrmView`), and fences list reads sent
+before it. Grouped CRM lists (the
+Companies stage board) still read again: grouped reconciliation admits no new
+members. Hiding or restoring a company or contact is written to the cache, a
+company's state to all its contacts as on the server; a restore also reads every
+matching list again, since the cache may lack the restored records and cannot
+tell whether a restored contact's company still hides it, and a hide reads contact
+lists again, since another contact with a hidden one's email may take its place.
+Like every maintained list, a CRM window keeps the rows already loaded beside
+new ones (`reconcile_predicate_baseline`), so after creates it can hold up to
+one page limit more rows than a server page.
+
+The `notified_at` and `touched_by_me` feeds are sorted by the server, so the
+cache cannot add a row to them. A new-notification push, and the viewer's own
+create (`refetchSoupEntity` with `ownTouch`), instead insert the entity at the
+top of each mounted flat feed of that sort that does not hold it and can show
+it (`soup/graphql/feed-inserts.ts`): the entity is read once by id into the
+cache, or found there, and never by reading a feed again. A cached row found
+for a notification must list that notification: the cache does not link a new
+notification into its entity's row, so a row from a push built before the
+notification (a new channel arrives so) lacks it, and Signal, which shows a
+row by its notifications, would hide it; it is read by id instead. An insert keeps only
+the row's key and the lists that lacked it, each under the input it showed (a
+Home tab, a Drive location), which alone shows the row and ends the insert;
+each list reads the row live through the cache against its own filters for the
+row's kind alone (`feed-insert-rows.ts`, `soupFiltersForKind`), so a rename
+shows, a row that is deleted, marked done or outside the list's facets goes,
+and a list that mixes kinds (Home's Signal and Noise) shows a new document or
+channel even though the cache cannot evaluate its calendar events. A list that
+cannot show the row's kind, or whose filters for it the cache cannot evaluate,
+takes no insert, and a row of a kind no list can take is not read. That is all
+a list decides before the read: whether the row matches it, and its own
+`insertFilter` or `itemFilter`, are decided on the row once read, so a list
+that rejects the row can still have it read. A cache busy as the page loads can
+fail or time out these questions: a list it could not answer for takes the
+insert, its live read of the row deciding, and a row the cache could not read
+is read by id from the server (an own create reads its lists again instead,
+and a paused cache, which could not show it, reads nothing).
+A list that mounts after the insert misses only that insert; a grouped list
+shows the row from its next page.
+An insert ends for a list once that list fetches a first page that lists
+the row, or one whose request left at least 30 seconds after the insert
+(`requestedAt` in the exchange's result metadata, `FEED_INSERT_GRACE_MS`); that
+page then decides whether the list shows the row. A page requested before the
+insert, or sooner after it, can come from a replica that lacks the row (a
+list's load-time read, a revalidation as the page loads), and keeps it; a
+later page that lacks the row records `soup.feed_insert.unlisted`. An insert no
+page ends expires after an hour, at most 50 are kept, and all are dropped at
+sign-in and sign-out. An own create that inserts reads again only the
+`touched_by_me` lists it cannot reach, and also the lists it would reach when
+the row's read fails or finds nothing; a notified feed is never read again for
+an insert. The server lists a
+notified entity while the viewer holds a notification about it that is not
+deleted, in any state. The cache evaluates a list's filters but not the sort,
+so a notification marked seen or done elsewhere drops an inserted row only
+from a list whose filters leave it out (one excluding done rows, as Home's
+Signal does, or naming other notification states), and a deleted
+notification (a `GraphqlCacheDeletion` of the
+`GraphqlNotification`) leaves the row, as it leaves the rows the list's pages
+listed, until the list's next page. An own create that cannot
+insert (an entity kind with no by-id read, no cache host, or a server that
+cannot answer the cache's projection) reads every mounted list again as before.
+
+A write whose answer carries no Soup row (company renames,
 domain and email sync edits, pipeline imports) reads again the mounted lists that
 can show it, narrowed by `where` (`features/crm/queries/list-refresh.ts`). A
 chat rename from another client reaches maintained lists through Soup updates,

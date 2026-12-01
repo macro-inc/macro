@@ -141,7 +141,7 @@ pub(super) fn ensure_projection_version(connection: &Db) -> Result<(), TursoStor
     {
         return Ok(());
     }
-    driver::write_transaction(connection, || {
+    driver::write_transaction(connection, driver::Durability::Cache, || {
         driver::execute(connection, "DELETE FROM calendar_ranges", Vec::new())?;
         let mut upsert = driver::prepare(connection, RANGE_UPSERT)?;
         for_each_record(connection, OCCURRENCE_TYPENAME, |key, record| {
@@ -359,7 +359,11 @@ fn query_coverage(
     Ok(coverage)
 }
 
-fn record_keys(connection: &Db, sql: &str, value: &str) -> Result<Vec<String>, TursoStorageError> {
+fn record_keys(
+    connection: &Db,
+    sql: &'static str,
+    value: &str,
+) -> Result<Vec<String>, TursoStorageError> {
     driver::query(connection, sql, vec![text(value)])?
         .iter()
         .map(|row| required_text(row, 0))
@@ -551,7 +555,9 @@ impl CalendarRangeStorage for TursoStorage {
                 .validate()
                 .map_err(|_| TursoStorageError::InvalidInput)?;
             let connection = self.connection();
-            driver::write_transaction(&connection, || apply_commit(&connection, commit))
+            driver::write_transaction(&connection, driver::Durability::Cache, || {
+                apply_commit(&connection, commit)
+            })
         })();
         self.latch_result(result)
     }
@@ -634,7 +640,7 @@ pub(super) fn validate_schema(connection: &Db) -> Result<(), TursoStorageError> 
         }
         let columns = driver::query(
             connection,
-            &format!("PRAGMA index_info('{index}')"),
+            &crate::sql!("PRAGMA index_info('{index}')", index),
             Vec::new(),
         )
         .map_err(TursoStorageError::initialization)?;
