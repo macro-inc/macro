@@ -84,6 +84,7 @@ export function createMergePullRequestAction(options: {
       repo: snapshot.repo,
       number: snapshot.number,
       mergeMethod: method,
+      queryAccount: account,
     };
     try {
       await operation.run(() =>

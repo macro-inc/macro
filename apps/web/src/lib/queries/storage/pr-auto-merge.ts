@@ -6,49 +6,34 @@ import type { Telemetry } from '@macro-inc/observability';
 import {
   assertQueryAccount,
   isCurrentQueryAccount,
-  mutationQueryAccount,
   type QueryAccount,
 } from '@queries/auth/account-scope';
-import { useQueryAccount } from '@queries/auth/use-query-account';
 import { queryClient } from '@queries/client';
 import { authServiceClient } from '@service-auth/client';
 import type {
   GithubPullRequestMergeOptions,
   SetGithubPullRequestAutoMergeRequest,
 } from '@service-auth/generated/schemas';
-import {
-  type MutationFunctionContext,
-  type QueryClient,
-  useMutation,
-} from '@tanstack/solid-query';
+import { type QueryClient, useMutation } from '@tanstack/solid-query';
 import { invalidateActivePrDetail } from './pr-detail-sync';
 
 export type SetGithubPullRequestAutoMergeInput = {
   id: string;
   request: SetGithubPullRequestAutoMergeRequest;
   traceContext: ReturnType<typeof Telemetry.captureContext>;
+  queryAccount: QueryAccount;
 };
 
-function prAutoMergeMutationOptions(
-  client: QueryClient,
-  account: QueryAccount | undefined
-) {
+function prAutoMergeMutationOptions(client: QueryClient) {
   return {
-    meta: { queryAccount: account },
-    onMutate: async (
-      input: SetGithubPullRequestAutoMergeInput,
-      context: MutationFunctionContext
-    ) => {
-      assertQueryAccount(mutationQueryAccount(context));
+    onMutate: async (input: SetGithubPullRequestAutoMergeInput) => {
+      assertQueryAccount(input.queryAccount);
       await client.cancelQueries({
         queryKey: prMergeOptionsQueryKey(input.id),
       });
     },
-    mutationFn: (
-      input: SetGithubPullRequestAutoMergeInput,
-      context: MutationFunctionContext
-    ) => {
-      assertQueryAccount(mutationQueryAccount(context));
+    mutationFn: (input: SetGithubPullRequestAutoMergeInput) => {
+      assertQueryAccount(input.queryAccount);
       return input.traceContext.run(() =>
         throwOnErr(() =>
           authServiceClient.setGithubPullRequestAutoMerge(input.request)
@@ -57,11 +42,9 @@ function prAutoMergeMutationOptions(
     },
     onSuccess: async (
       response: GithubPullRequestMergeOptions,
-      input: SetGithubPullRequestAutoMergeInput,
-      _result: unknown,
-      context: MutationFunctionContext
+      input: SetGithubPullRequestAutoMergeInput
     ) => {
-      const owner = mutationQueryAccount(context);
+      const owner = input.queryAccount;
       if (!isCurrentQueryAccount(owner)) return;
       // A push can start a read during the write. Cancel that read before publishing
       // the confirmed mutation result, and retain the captured PR after navigation.
@@ -78,13 +61,8 @@ function prAutoMergeMutationOptions(
         'pr-auto-merge-refresh'
       );
     },
-    onError: (
-      _error: unknown,
-      input: SetGithubPullRequestAutoMergeInput,
-      _result: unknown,
-      context: MutationFunctionContext
-    ) => {
-      if (!isCurrentQueryAccount(mutationQueryAccount(context))) return;
+    onError: (_error: unknown, input: SetGithubPullRequestAutoMergeInput) => {
+      if (!isCurrentQueryAccount(input.queryAccount)) return;
       fireAndForget(
         client.invalidateQueries({
           queryKey: prMergeOptionsQueryKey(input.id),
@@ -96,9 +74,8 @@ function prAutoMergeMutationOptions(
 }
 
 export function useSetGithubPullRequestAutoMergeMutation() {
-  const account = useQueryAccount();
   return useMutation(
-    () => prAutoMergeMutationOptions(queryClient, account()),
+    () => prAutoMergeMutationOptions(queryClient),
     () => queryClient
   );
 }
