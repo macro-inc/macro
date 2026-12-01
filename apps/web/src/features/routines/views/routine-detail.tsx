@@ -21,6 +21,7 @@ import {
   Match,
   Show,
   Switch,
+  untrack,
 } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { CodeReviewNotice } from '../components/routine-code-review';
@@ -228,28 +229,32 @@ export function RoutineDetailView(props: {
         const usage = createMemo(() => {
           const read = props.usage;
           if (!read || !isOwned()) return undefined;
-          return createDetailUsage(read, {
-            routineId: () => routine().id,
-            routineName: () => routine().name,
-            steps: () => routine().draft?.steps,
-            stepsOf: (record) => stepsForRun(record, routine()),
-            records: props.source.history,
-            created: () =>
-              props.source.subRoutines().map((child) => ({
-                id: child.id,
-                name: child.name,
-                detail:
-                  summarizeTriggerLabels(
-                    (child.draft?.triggers ?? []).map(describeTrigger)
-                  ) || undefined,
-              })),
-            window: () => usageView.window,
-            onWindow: (window) => setUsageView('window', window),
-            summaryOpen: () => usageView.summaryOpen,
-            onSummaryOpen: (open) => setUsageView('summaryOpen', open),
-            onOpenRoutine: props.onOpenRoutine,
-            sheet: isTouchDevice(),
-          });
+          // Its reads track their own inputs; tracked here, a loaded plan
+          // or a new window would rebuild every part and drop their reads.
+          return untrack(() =>
+            createDetailUsage(read, {
+              routineId: () => routine().id,
+              routineName: () => routine().name,
+              steps: () => routine().draft?.steps,
+              stepsOf: (record) => stepsForRun(record, routine()),
+              records: props.source.history,
+              created: () =>
+                props.source.subRoutines().map((child) => ({
+                  id: child.id,
+                  name: child.name,
+                  detail:
+                    summarizeTriggerLabels(
+                      (child.draft?.triggers ?? []).map(describeTrigger)
+                    ) || undefined,
+                })),
+              window: () => usageView.window,
+              onWindow: (window) => setUsageView('window', window),
+              summaryOpen: () => usageView.summaryOpen,
+              onSummaryOpen: (open) => setUsageView('summaryOpen', open),
+              onOpenRoutine: props.onOpenRoutine,
+              sheet: isTouchDevice(),
+            })
+          );
         });
         const openSummary = () => {
           setUsageView('summaryOpen', true);
@@ -425,9 +430,9 @@ export function RoutineDetailView(props: {
                     </>
                   )}
                 </Show>
-                <Show when={usage()}>
+                <Show when={usage()} keyed>
                   {(parts) => {
-                    const Chip = parts().OverviewChip;
+                    const Chip = parts.OverviewChip;
                     return <Chip onOpen={openSummary} />;
                   }}
                 </Show>
