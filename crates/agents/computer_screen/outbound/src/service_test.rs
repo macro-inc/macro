@@ -14,18 +14,18 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use uuid::Uuid;
 
-use super::{
+use computer_screen_core::service::{
     HOLD_RECHECK, Hold, MAX_SOCKETS_PER_VIEWER, MAX_TICKETS_PER_WINDOW, ScreenError, ScreenService,
     THAW_FAILURES_BEFORE_DEAD_MAN,
 };
-use crate::models::{
+use computer_screen_core::models::{
     Access, AgentNotPaused, Caller, DriveEnd, DriveId, EndReason, Lease, Mode, NoticeClaim,
     NoticeName, OwedThaw, PendingNotice, Person, RedeemedTicket, Release, ScreenGrant, SessionId,
     Surface, TakeOver, ThawFailed, ThawSettled, Thawed, TicketRequest, TicketSecret, Transport,
 };
-use crate::ports::{DriverSignal, People, ScreenAccess, ScreenRepo, TicketHash};
-use computer_screen_outbound::lease_changes::PgLeaseChanges;
-use computer_screen_outbound::pg::{PgScreenError, PgScreenRepo};
+use computer_screen_core::ports::{DriverSignal, People, ScreenAccess, ScreenRepo, TicketHash};
+use crate::lease_changes::PgLeaseChanges;
+use crate::pg::{PgScreenError, PgScreenRepo};
 
 const COMPUTER: ComputerId = ComputerId::new_from_uuid(Uuid::from_u128(0xC0));
 
@@ -1074,7 +1074,7 @@ async fn watchers_never_lock_a_driver_out_of_a_full_computer(pool: PgPool) {
         grant.user_id = MacroUserIdStr::try_from(format!("macro|{name}@example.com")).unwrap();
         grant
     };
-    let full = super::MAX_SOCKETS_PER_COMPUTER / MAX_SOCKETS_PER_VIEWER;
+    let full = computer_screen_core::service::MAX_SOCKETS_PER_COMPUTER / MAX_SOCKETS_PER_VIEWER;
     for index in 0..full {
         let watcher = person(&format!("watcher{index}"), Mode::View);
         for _ in 0..MAX_SOCKETS_PER_VIEWER {

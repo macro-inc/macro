@@ -5,3 +5,6 @@
 
 pub mod lease_changes;
 pub mod pg;
+
+#[cfg(test)]
+mod service_test;

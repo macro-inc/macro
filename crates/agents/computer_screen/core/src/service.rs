@@ -19,8 +19,6 @@ use super::models::{
 };
 use super::ports::{DriverSignal, LeaseChanges, People, ScreenAccess, ScreenRepo, TicketHash};
 
-#[cfg(test)]
-mod test;
 
 /// How long a ticket works.
 pub const TICKET_TTL: Duration = Duration::from_secs(60);

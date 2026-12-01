@@ -1,0 +1,89 @@
+diff --git a/crates/agents/computer_screen/core/Cargo.toml b/crates/agents/computer_screen/core/Cargo.toml
+index 598bb190db7..138be9d7c2a 100644
+--- a/crates/agents/computer_screen/core/Cargo.toml
++++ b/crates/agents/computer_screen/core/Cargo.toml
+@@ -8,8 +8,8 @@ publish = false
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ base64 = { workspace = true }
+ chrono = { workspace = true }
+-computer_id = { workspace = true, features = ["sqlx"] }
+-harness_id = { workspace = true, features = ["sqlx"] }
++computer_id = { workspace = true }
++harness_id = { workspace = true }
+ macro_user_id = { workspace = true }
+ rand = { workspace = true }
+ rootcause = { workspace = true }
+@@ -21,9 +21,3 @@ tokio = { workspace = true, features = ["sync", "time"] }
+ tracing = { workspace = true }
+ uuid = { workspace = true, features = ["v7", "serde"] }
+ 
+-[dev-dependencies]
+-harness_id = { workspace = true, features = ["test-utils"] }
+-macro_db_migrator = { workspace = true }
+-sqlx = { workspace = true }
+-tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
+-tokio-util = { workspace = true, features = ["rt"] }
+diff --git a/crates/agents/computer_screen/core/src/service.rs b/crates/agents/computer_screen/core/src/service.rs
+index c2e7406e99f..69c42dc9a8a 100644
+--- a/crates/agents/computer_screen/core/src/service.rs
++++ b/crates/agents/computer_screen/core/src/service.rs
+@@ -19,8 +19,6 @@ use super::models::{
+ };
+ use super::ports::{DriverSignal, LeaseChanges, People, ScreenAccess, ScreenRepo, TicketHash};
+ 
+-#[cfg(test)]
+-mod test;
+ 
+ /// How long a ticket works.
+ pub const TICKET_TTL: Duration = Duration::from_secs(60);
+diff --git a/crates/agents/computer_screen/outbound/src/lib.rs b/crates/agents/computer_screen/outbound/src/lib.rs
+index ac6da7dc222..012a8866be8 100644
+--- a/crates/agents/computer_screen/outbound/src/lib.rs
++++ b/crates/agents/computer_screen/outbound/src/lib.rs
+@@ -5,3 +5,6 @@
+ 
+ pub mod lease_changes;
+ pub mod pg;
++
++#[cfg(test)]
++mod service_test;
+diff --git a/crates/agents/computer_screen/core/src/service/test.rs b/crates/agents/computer_screen/outbound/src/service_test.rs
+similarity index 99%
+rename from crates/agents/computer_screen/core/src/service/test.rs
+rename to crates/agents/computer_screen/outbound/src/service_test.rs
+index 072e6c16754..ebdf96d435f 100644
+--- a/crates/agents/computer_screen/core/src/service/test.rs
++++ b/crates/agents/computer_screen/outbound/src/service_test.rs
+@@ -14,18 +14,18 @@ use tokio_util::sync::CancellationToken;
+ use tokio_util::task::TaskTracker;
+ use uuid::Uuid;
+ 
+-use super::{
++use computer_screen_core::service::{
+     HOLD_RECHECK, Hold, MAX_SOCKETS_PER_VIEWER, MAX_TICKETS_PER_WINDOW, ScreenError, ScreenService,
+     THAW_FAILURES_BEFORE_DEAD_MAN,
+ };
+-use crate::models::{
++use computer_screen_core::models::{
+     Access, AgentNotPaused, Caller, DriveEnd, DriveId, EndReason, Lease, Mode, NoticeClaim,
+     NoticeName, OwedThaw, PendingNotice, Person, RedeemedTicket, Release, ScreenGrant, SessionId,
+     Surface, TakeOver, ThawFailed, ThawSettled, Thawed, TicketRequest, TicketSecret, Transport,
+ };
+-use crate::ports::{DriverSignal, People, ScreenAccess, ScreenRepo, TicketHash};
+-use computer_screen_outbound::lease_changes::PgLeaseChanges;
+-use computer_screen_outbound::pg::{PgScreenError, PgScreenRepo};
++use computer_screen_core::ports::{DriverSignal, People, ScreenAccess, ScreenRepo, TicketHash};
++use crate::lease_changes::PgLeaseChanges;
++use crate::pg::{PgScreenError, PgScreenRepo};
+ 
+ const COMPUTER: ComputerId = ComputerId::new_from_uuid(Uuid::from_u128(0xC0));
+ 
+@@ -1074,7 +1074,7 @@ async fn watchers_never_lock_a_driver_out_of_a_full_computer(pool: PgPool) {
+         grant.user_id = MacroUserIdStr::try_from(format!("macro|{name}@example.com")).unwrap();
+         grant
+     };
+-    let full = super::MAX_SOCKETS_PER_COMPUTER / MAX_SOCKETS_PER_VIEWER;
++    let full = computer_screen_core::service::MAX_SOCKETS_PER_COMPUTER / MAX_SOCKETS_PER_VIEWER;
+     for index in 0..full {
+         let watcher = person(&format!("watcher{index}"), Mode::View);
+         for _ in 0..MAX_SOCKETS_PER_VIEWER {
