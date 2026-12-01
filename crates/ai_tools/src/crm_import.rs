@@ -241,7 +241,10 @@ fn import_request(request: CrmCreateRequest) -> ImportRequest {
 /// user's team changed is a typed answer, so the import reports it as such.
 fn created(imported: Result<Imported, TransferError>) -> anyhow::Result<CrmCreated> {
     Ok(match imported {
-        Ok(Imported::Record(id)) => CrmCreated::Record(id),
+        Ok(Imported::Created(id)) => CrmCreated::Created(id),
+        Ok(Imported::Replayed(id)) => CrmCreated::Replayed(id),
+        Ok(Imported::Resumed(id)) => CrmCreated::Resumed(id),
+        Ok(Imported::Matched(id)) => CrmCreated::Matched(id),
         Ok(Imported::Unavailable) => CrmCreated::Unavailable,
         Err(error) if error.team_changed() => CrmCreated::TeamChanged,
         Err(error) => return Err(error.into()),

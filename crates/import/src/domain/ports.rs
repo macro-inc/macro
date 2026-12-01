@@ -73,6 +73,12 @@ pub enum ImportError {
     /// The user's team changed since the CRM import was planned for it.
     #[error("your team changed since this import was planned; plan it again")]
     CrmTeamChanged,
+    /// The CRM record an earlier write of this object made was deleted in
+    /// Macro since, or the user can no longer see it; it is not made again.
+    #[error(
+        "an earlier import made this record and it was deleted in Macro since, so it is not made again"
+    )]
+    CrmRecordUnavailable,
     /// AI work was refused or usage validation is temporarily unavailable.
     #[error(transparent)]
     Admission(#[from] ai_billing::AiAdmissionError),
@@ -1699,9 +1705,15 @@ pub enum CrmRequested {
 /// What a CRM create got.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CrmCreated {
-    /// The record: made now, made before by this request, or (a company) the
-    /// one already holding its domain.
-    Record(Uuid),
+    /// The record this call made.
+    Created(Uuid),
+    /// The record the request made before, as it is now (its merge
+    /// survivor).
+    Replayed(Uuid),
+    /// The contact the request made before but did not finish, finished now.
+    Resumed(Uuid),
+    /// A company: the one already holding its domain.
+    Matched(Uuid),
     /// The record the request made before was deleted since, or the user can
     /// no longer see it; it is not made again.
     Unavailable,

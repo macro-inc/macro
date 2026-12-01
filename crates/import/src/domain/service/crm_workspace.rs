@@ -399,6 +399,7 @@ where
         let span = tracing::Span::current();
         match &written {
             Ok((_, outcome)) => span.record("outcome", outcome.as_ref()),
+            Err(ImportError::CrmRecordUnavailable) => span.record("outcome", "unavailable"),
             Err(error) => {
                 tracing::error!(
                     error.kind = crm_error_kind(error),
@@ -526,9 +527,11 @@ where
         Ok(target)
     }
 
-    /// The CRM record for one object: an existing one by its natural key
-    /// (domain, any address, the deal's link), or a new one. `true` when it
-    /// was created.
+    /// The CRM record for one object, and how it was found: what its request
+    /// made before (a company, contact or deal entry, asked first; a
+    /// pipeline's create returns its own replay), else an existing record by
+    /// its natural key (the domain, the primary address, the deal's link),
+    /// else a new one.
     async fn find_or_create(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -546,14 +549,11 @@ where
             ..
         } = known;
         match &meta.object {
-            CrmObject::Pipeline { stages } => Ok((
-                made(
-                    writer
-                        .create_deal_pipeline(user, &meta.title, stages, request)
-                        .await?,
-                )?,
-                WriteOutcome::Written,
-            )),
+            CrmObject::Pipeline { stages } => made(
+                writer
+                    .create_deal_pipeline(user, &meta.title, stages, request)
+                    .await?,
+            ),
             CrmObject::Company { domain } => {
                 // What the request made comes first: a company it made and the
                 // user renamed or merged is still the one, and its domain may
@@ -565,7 +565,7 @@ where
                     CrmRequested::Made(id) | CrmRequested::Unfinished(id) => {
                         return Ok((id, WriteOutcome::Replayed));
                     }
-                    CrmRequested::Unavailable => return Err(deleted()),
+                    CrmRequested::Unavailable => return Err(ImportError::CrmRecordUnavailable),
                     CrmRequested::TeamChanged => return Err(ImportError::CrmTeamChanged),
                     CrmRequested::Fresh => {}
                 }
@@ -574,14 +574,11 @@ where
                 {
                     return Ok((existing, WriteOutcome::Matched));
                 }
-                Ok((
-                    made(
-                        writer
-                            .create_company(user, &meta.title, domain.as_deref(), request)
-                            .await?,
-                    )?,
-                    WriteOutcome::Written,
-                ))
+                made(
+                    writer
+                        .create_company(user, &meta.title, domain.as_deref(), request)
+                        .await?,
+                )
             }
             CrmObject::Contact { emails, company } => {
                 // What the request made comes first: a contact it made but did
@@ -593,7 +590,7 @@ where
                     .await?
                 {
                     CrmRequested::Made(id) => return Ok((id, WriteOutcome::Replayed)),
-                    CrmRequested::Unavailable => return Err(deleted()),
+                    CrmRequested::Unavailable => return Err(ImportError::CrmRecordUnavailable),
                     CrmRequested::TeamChanged => return Err(ImportError::CrmTeamChanged),
                     CrmRequested::Unfinished(_) => {
                         let contact = NewCrmContact {
@@ -601,10 +598,7 @@ where
                             emails: emails.clone(),
                             company: None,
                         };
-                        return Ok((
-                            made(writer.create_contact(user, &contact, request).await?)?,
-                            WriteOutcome::Resumed,
-                        ));
+                        return made(writer.create_contact(user, &contact, request).await?);
                     }
                     CrmRequested::Fresh => {}
                 }
@@ -631,10 +625,7 @@ where
                     emails: emails.clone(),
                     company,
                 };
-                Ok((
-                    made(writer.create_contact(user, &contact, request).await?)?,
-                    WriteOutcome::Written,
-                ))
+                made(writer.create_contact(user, &contact, request).await?)
             }
             CrmObject::Deal(deal) => {
                 let pipeline = self
@@ -661,7 +652,7 @@ where
                     CrmRequested::Made(id) | CrmRequested::Unfinished(id) => {
                         return Ok((id, WriteOutcome::Replayed));
                     }
-                    CrmRequested::Unavailable => return Err(deleted()),
+                    CrmRequested::Unavailable => return Err(ImportError::CrmRecordUnavailable),
                     CrmRequested::TeamChanged => return Err(ImportError::CrmTeamChanged),
                     CrmRequested::Fresh => {}
                 }
@@ -690,13 +681,13 @@ where
                     owner: deal.owner.clone(),
                     link: link.to_owned(),
                 };
-                let added = made(
+                let (added, outcome) = made(
                     writer
                         .add_deal_entry(user, pipeline, &entry, request)
                         .await?,
                 )?;
                 entries.insert(kinds.deal_link(link), added);
-                Ok((added, WriteOutcome::Written))
+                Ok((added, outcome))
             }
         }
     }
@@ -878,12 +869,15 @@ pub(in crate::domain::service) fn withdraw_kept_companies<'a>(
     report.losses.retain(|loss| loss.count > 0);
 }
 
-/// The record a CRM create got; one the request made before and the user
-/// deleted since is not made again.
-fn made(created: CrmCreated) -> Result<Uuid> {
+/// The record a CRM create got, and how; one the request made before and
+/// the user deleted since is not made again.
+fn made(created: CrmCreated) -> Result<(Uuid, WriteOutcome)> {
     match created {
-        CrmCreated::Record(id) => Ok(id),
-        CrmCreated::Unavailable => Err(deleted()),
+        CrmCreated::Created(id) => Ok((id, WriteOutcome::Created)),
+        CrmCreated::Replayed(id) => Ok((id, WriteOutcome::Replayed)),
+        CrmCreated::Resumed(id) => Ok((id, WriteOutcome::Resumed)),
+        CrmCreated::Matched(id) => Ok((id, WriteOutcome::Matched)),
+        CrmCreated::Unavailable => Err(ImportError::CrmRecordUnavailable),
         CrmCreated::TeamChanged => Err(ImportError::CrmTeamChanged),
     }
 }
@@ -892,8 +886,8 @@ fn made(created: CrmCreated) -> Result<Uuid> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, strum::AsRefStr)]
 #[strum(serialize_all = "snake_case")]
 enum WriteOutcome {
-    /// CRM made it now, or returned what this request made before.
-    Written,
+    /// CRM made it now.
+    Created,
     /// What the request made before, read ahead of any natural key.
     Replayed,
     /// A contact the request made but did not finish, finished now.
@@ -913,7 +907,7 @@ impl WriteOutcome {
     fn own(self) -> bool {
         matches!(
             self,
-            WriteOutcome::Written | WriteOutcome::Replayed | WriteOutcome::Resumed
+            WriteOutcome::Created | WriteOutcome::Replayed | WriteOutcome::Resumed
         )
     }
 }
@@ -922,6 +916,7 @@ impl WriteOutcome {
 fn crm_error_kind(error: &ImportError) -> &'static str {
     match error {
         ImportError::CrmTeamChanged => "team_changed",
+        ImportError::CrmRecordUnavailable => "unavailable",
         ImportError::CrmAccessRequired => "crm_access",
         ImportError::NotReady(_) => "not_ready",
         ImportError::Metadata(_) => "metadata",
@@ -929,10 +924,4 @@ fn crm_error_kind(error: &ImportError) -> &'static str {
         ImportError::Other(_) => "crm",
         _ => "other",
     }
-}
-
-fn deleted() -> ImportError {
-    ImportError::NotReady(
-        "An earlier import made this record and it was deleted in Macro since, so it is not made again.",
-    )
 }

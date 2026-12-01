@@ -281,7 +281,7 @@ impl Crm {
     fn replay(&self, request: CrmCreateRequest) -> Option<CrmCreated> {
         let id = self.made(request)?;
         Some(if self.live(id) {
-            CrmCreated::Record(id)
+            CrmCreated::Replayed(id)
         } else {
             CrmCreated::Unavailable
         })
@@ -372,7 +372,7 @@ impl CrmImportWriter for Crm {
             .push((id, name.into(), domain.map(str::to_owned)));
         self.record(request, id);
         self.crash(name)?;
-        Ok(CrmCreated::Record(id))
+        Ok(CrmCreated::Created(id))
     }
     async fn contact_by_email(
         &self,
@@ -395,7 +395,7 @@ impl CrmImportWriter for Crm {
         request: CrmCreateRequest,
     ) -> anyhow::Result<CrmCreated> {
         if let Some(made) = self.replay(request) {
-            if let CrmCreated::Record(id) = made
+            if let CrmCreated::Replayed(id) = made
                 && self.unfinished.lock().unwrap().remove(&request)
             {
                 let mut contacts = self.contacts.lock().unwrap();
@@ -406,6 +406,7 @@ impl CrmImportWriter for Crm {
                         }
                     }
                 }
+                return Ok(CrmCreated::Resumed(id));
             }
             return Ok(made);
         }
@@ -416,7 +417,7 @@ impl CrmImportWriter for Crm {
         self.contacts.lock().unwrap().push((id, contact.clone()));
         self.record(request, id);
         self.crash(&contact.name)?;
-        Ok(CrmCreated::Record(id))
+        Ok(CrmCreated::Created(id))
     }
     async fn create_deal_pipeline(
         &self,
@@ -448,7 +449,7 @@ impl CrmImportWriter for Crm {
             .push((id, name.into(), stages.to_vec()));
         self.record(request, id);
         self.crash(name)?;
-        Ok(CrmCreated::Record(id))
+        Ok(CrmCreated::Created(id))
     }
     async fn deal_entries(
         &self,
@@ -484,7 +485,7 @@ impl CrmImportWriter for Crm {
             .push((id, pipeline, deal.clone()));
         self.record(request, id);
         self.crash(&deal.name)?;
-        Ok(CrmCreated::Record(id))
+        Ok(CrmCreated::Created(id))
     }
     async fn requested(
         &self,
@@ -498,10 +499,12 @@ impl CrmImportWriter for Crm {
         }
         Ok(match self.replay(request) {
             None => CrmRequested::Fresh,
-            Some(CrmCreated::Record(id)) if self.unfinished.lock().unwrap().contains(&request) => {
+            Some(CrmCreated::Replayed(id))
+                if self.unfinished.lock().unwrap().contains(&request) =>
+            {
                 CrmRequested::Unfinished(id)
             }
-            Some(CrmCreated::Record(id)) => CrmRequested::Made(id),
+            Some(CrmCreated::Replayed(id)) => CrmRequested::Made(id),
             Some(other) => {
                 anyhow::ensure!(other == CrmCreated::Unavailable, "unexpected {other:?}");
                 CrmRequested::Unavailable

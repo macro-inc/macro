@@ -159,7 +159,7 @@ async fn a_teammate_taking_over_a_stopped_write_reuses_the_record_it_made(pool: 
         )
         .await
         .unwrap();
-    let CrmCreated::Record(pipeline) = pipeline else {
+    let CrmCreated::Created(pipeline) = pipeline else {
         panic!("the pipeline was made");
     };
     repo.record_written(
@@ -195,15 +195,51 @@ async fn a_teammate_taking_over_a_stopped_write_reuses_the_record_it_made(pool: 
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn records_a_stopped_teammate_made_before_recording_them_are_reused(pool: PgPool) {
+async fn a_takeover_reuses_records_a_stopped_teammate_made_before_recording_them(pool: PgPool) {
     let team = Uuid::now_v7();
     let mate = teammate(&pool, "hubspot-premarker-holder", team).await;
     let owner = teammate(&pool, "hubspot-premarker", team).await;
     let crm = crm_for(team, &[&mate, &owner]);
     let inventory = portal("hubspot-premarker@example.com");
+    // The teammate's write claimed these objects, then stopped before
+    // recording what it made; its lease lapsed.
+    let theirs = plan(&pool, inventory.clone(), crm.clone(), &mate).await;
+    let repo = PgImportRepo::new(pool.clone()).for_source(ImportSource::Hubspot);
+    repo.transition_run(
+        &mate,
+        ImportSource::Hubspot,
+        &[RunStatus::Ready],
+        RunStatus::Importing,
+        None,
+    )
+    .await
+    .unwrap();
+    repo.take_run(
+        &mate,
+        Uuid::now_v7(),
+        LEASE,
+        &NotionJob::Write {
+            review_id: theirs.review,
+        },
+    )
+    .await
+    .unwrap();
+    let mut held = Vec::new();
+    for key in [
+        "pipeline:default",
+        "company:10",
+        "company:13",
+        "contact:24",
+        "deal:30",
+    ] {
+        held.push(row_id(&pool, &mate, key).await);
+    }
+    repo.claim_importing(&mate, &held, &held, Some(team))
+        .await
+        .unwrap();
     let request = |key: &str| CrmCreateRequest::for_object(team, ImportSource::Hubspot, key);
     let record = |created: CrmCreated| match created {
-        CrmCreated::Record(id) => id,
+        CrmCreated::Created(id) => id,
         other => panic!("not made: {other:?}"),
     };
     // A teammate's write made these in CRM, then stopped before its ledger
@@ -272,6 +308,14 @@ async fn records_a_stopped_teammate_made_before_recording_them_are_reused(pool: 
         .unwrap(),
     );
 
+    sqlx::query!(
+        "UPDATE import_run SET lease_expires_at = NOW() - INTERVAL '1 minute' WHERE user_id = $1",
+        mate.as_ref()
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
     let report = import(&pool, inventory, crm.clone(), &owner).await;
 
     assert!(report.failures.is_empty(), "{:?}", report.failures);
@@ -307,7 +351,6 @@ async fn records_a_stopped_teammate_made_before_recording_them_are_reused(pool: 
         1,
         "{entries:?}"
     );
-    let repo = PgImportRepo::new(pool.clone()).for_source(ImportSource::Hubspot);
     for (key, id) in [
         ("pipeline:default", pipeline),
         ("company:13", keyless),

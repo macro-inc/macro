@@ -118,7 +118,7 @@ async fn a_record_a_stopped_write_recorded_is_reused(pool: PgPool) {
         )
         .await
         .unwrap();
-    let CrmCreated::Record(pipeline) = pipeline else {
+    let CrmCreated::Created(pipeline) = pipeline else {
         panic!("the pipeline was made");
     };
     let row = row_id(&pool, &owner, "pipeline:default").await;
