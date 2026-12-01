@@ -54,6 +54,19 @@ export const relayPath = (provider: Provider): string =>
     .with('google', () => 'brain/google/v1beta')
     .exhaustive();
 
+/** How hard a wake's model reasons before it answers, in Pi's levels; a model without reasoning ignores it. */
+export const thinkingLevels = [
+  'off',
+  'minimal',
+  'low',
+  'medium',
+  'high',
+  'xhigh',
+  'max',
+] as const;
+
+export type Thinking = (typeof thinkingLevels)[number];
+
 /** The model id the session and spans record, e.g. `anthropic/claude-sonnet-5-5`. */
 export const modelName = ({ provider, id }: ModelChoice): string =>
   `${provider}/${id}`;

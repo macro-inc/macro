@@ -626,6 +626,7 @@ pub(in crate::api::search) async fn perform_unified_search(
                     | SearchError::SpeakersDontCombine
                     | SearchError::TypesDontCombine
                     | SearchError::TooManyChannelNames(_)
+                    | SearchError::TooManyPersonNames(_)
             ) {
                 tracing::error!(error = %error);
             }
@@ -825,8 +826,8 @@ async fn search_unified_sources(
     }
     let _turn = take_search_turn(&ctx.search_lanes, caller).await?;
 
-    // Tag, inbox and channel names resolve for the caller in their turn.
-    let typed_names = typed.names();
+    // Tag, inbox, channel and people's names resolve for the caller in their turn.
+    let typed_names = typed.names_reaching(&search_filters);
     let named = if typed_names.is_empty() {
         NamedIds::default()
     } else {
@@ -835,8 +836,14 @@ async fn search_unified_sources(
             .await
             .map_err(|error| SearchError::InternalError(anyhow::anyhow!("{error}")))?
     };
-    let TagFilter { groups: tag_groups } =
-        apply_names(&typed, &named, &mut search_filters, requested_tags);
+    let (TagFilter { groups: tag_groups }, named_property_filters) = apply_names(
+        &typed,
+        &named,
+        &mut search_filters,
+        requested_tags,
+        user_id.as_ref(),
+    );
+    property_filter_args.extend(named_property_filters);
     // A tag filter keeps only the tag-indexed sources; channels and CRM drop
     // out below (see should_include_channels), so response pages contain only
     // rows the filter was actually applied to.

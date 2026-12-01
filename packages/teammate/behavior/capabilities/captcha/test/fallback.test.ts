@@ -165,6 +165,7 @@ const solveWithFallback = async (
   const open = piSessions({
     runtime: async () => runtime,
     agentDirectory: join(directory, 'pi'),
+    skills: [],
   });
   const spent: object[] = [];
   const run = sideRuns({

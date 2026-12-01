@@ -2,9 +2,10 @@
  * Pi's real ports: its model runtime, pointed at Macro's gateways through
  * the relay, and sessions with nothing discovered. No `~/.pi`, no project
  * files, no extensions but ours, no model catalog fetched: Pi sees only what
- * the wake gives it.
+ * the wake gives it. Pi has no permission prompts and none is added: every
+ * tool a session is given runs without asking.
  */
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { InMemoryCredentialStore } from '@earendil-works/pi-ai';
 import {
   createAgentSession,
@@ -47,25 +48,32 @@ export const relayedRuntime = async (relay: Relayed): Promise<ModelRuntime> => {
 
 /**
  * Opens Pi sessions on `runtime`. `agentDirectory` is Pi's own directory,
- * kept empty: Pi looks in it for resources and finds none.
+ * kept empty: Pi looks in it for resources and finds none. The only skills
+ * a session has are the directories in `skills`.
  */
 export const piSessions = ({
   runtime,
   agentDirectory,
+  skills,
 }: {
   readonly runtime: () => Promise<ModelRuntime>;
   readonly agentDirectory: string;
+  /** Directories of skills (`<name>/SKILL.md`), listed in each session's system prompt; each must exist. */
+  readonly skills: readonly string[];
 }): OpenSession => {
   let made: Promise<ModelRuntime> | undefined;
   return async ({
     cwd,
     systemPrompt,
     model,
+    thinking,
     sessionManager,
     tools,
     hooks,
-    thinking,
   }) => {
+    const missing = skills.filter((directory) => !existsSync(directory));
+    if (missing.length > 0)
+      throw new Error(`skills_missing: ${missing.join(', ')}`);
     made ??= runtime();
     const modelRuntime = await made;
     const found = modelRuntime.getModel(model.provider, model.id);
@@ -81,13 +89,15 @@ export const piSessions = ({
     });
     // Discovery looks in its cwd and agentDir: both are our empty
     // directory, never the teammate's repository, whose `.pi` the model
-    // could write. With every kind of resource off it loads nothing anyway.
+    // could write. With every kind of resource off it loads nothing but
+    // the skills it is given.
     const resourceLoader = new DefaultResourceLoader({
       cwd: agentDirectory,
       agentDir: agentDirectory,
       settingsManager,
       noExtensions: true,
       noSkills: true,
+      additionalSkillPaths: [...skills],
       noPromptTemplates: true,
       noThemes: true,
       noContextFiles: true,
@@ -101,7 +111,7 @@ export const piSessions = ({
       agentDir: agentDirectory,
       modelRuntime,
       model: found,
-      ...(thinking === undefined ? {} : { thinkingLevel: thinking }),
+      thinkingLevel: thinking,
       resourceLoader,
       sessionManager,
       settingsManager,

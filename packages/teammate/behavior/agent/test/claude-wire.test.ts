@@ -32,7 +32,7 @@ const wake = {
   },
 };
 
-const result: SDKMessage = {
+const result = {
   type: 'result',
   subtype: 'success',
   duration_ms: 1200,
@@ -47,15 +47,23 @@ const result: SDKMessage = {
     output_tokens: 1,
     cache_creation_input_tokens: 0,
     cache_read_input_tokens: 0,
-    cache_creation: null,
-    server_tool_use: null,
-    service_tier: null,
+    cache_creation: {
+      ephemeral_1h_input_tokens: 0,
+      ephemeral_5m_input_tokens: 0,
+    },
+    fallback_credit: null,
+    inference_geo: 'us',
+    iterations: [],
+    output_tokens_details: { thinking_tokens: 0 },
+    server_tool_use: { web_fetch_requests: 0, web_search_requests: 0 },
+    service_tier: 'standard',
+    speed: 'standard',
   },
   modelUsage: {},
   permission_denials: [],
   uuid: '0190e3b0-0000-7000-8000-0000000000ab',
   session_id: 'session-1',
-} as unknown as SDKMessage;
+} satisfies Extract<SDKMessage, { type: 'result'; subtype: 'success' }>;
 
 const run = async () => {
   const calls: { prompt: string; options: Options }[] = [];

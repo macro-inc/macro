@@ -8,6 +8,7 @@ use std::time::Duration;
 use futures::StreamExt;
 use serde::{Deserialize, Serialize};
 
+use super::recognitions::{ReadAnswer, Recognition, RecognitionAnswer, RecognitionTask};
 use super::solves::{
     CaptchaSolver, CaptchaTask, CaptchaToken, Challenge, Created, Polled, Solution, SolverError,
     TaskId, VendorErrorKind,
@@ -19,7 +20,8 @@ mod test;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// One call; polling is bounded by the gateway's own deadline.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
-/// Largest response read; a token response is a few kilobytes.
+/// Largest response read; a token or recognition response is a few
+/// kilobytes.
 const MAX_RESPONSE_BYTES: usize = 256 * 1024;
 
 /// CapSolver's account key; its `Debug` never shows it.
@@ -144,6 +146,81 @@ impl CaptchaSolver for Capsolver {
             _ => Ok(Polled::Pending),
         }
     }
+
+    async fn create_recognition(
+        &self,
+        task: &RecognitionTask,
+    ) -> Result<Created<ReadAnswer>, SolverError> {
+        let body = CreateTask {
+            client_key: &self.key.0,
+            task: WireRecognition::from(task),
+        };
+        let wire = self.call("createTask", &body).await?;
+        let task_id = wire
+            .task_id
+            .map(TaskId::new)
+            .ok_or(SolverError::Vendor(VendorErrorKind::Unavailable))?;
+        match wire.status.as_deref() {
+            Some("ready") => Ok(Created::Ready(task_id, answer(task, wire.solution))),
+            Some("failed") => Err(SolverError::Unsolvable),
+            _ => Ok(Created::Pending(task_id)),
+        }
+    }
+
+    async fn recognition_result(
+        &self,
+        task: &RecognitionTask,
+        task_id: &TaskId,
+    ) -> Result<Polled<ReadAnswer>, SolverError> {
+        let body = GetTaskResult {
+            client_key: &self.key.0,
+            task_id: task_id.as_str(),
+        };
+        let wire = self.call("getTaskResult", &body).await?;
+        match wire.status.as_deref() {
+            Some("ready") => Ok(Polled::Ready(answer(task, wire.solution))),
+            Some("failed") => Err(SolverError::Unsolvable),
+            _ => Ok(Polled::Pending),
+        }
+    }
+}
+
+/// A recognition's `solution`, read as its task's kind: tiles from
+/// `objects`, or from `hasObject` for a single image (`[0]` or `[]`); a
+/// module's `distance`, `angle` or `box`; or `text`.
+fn answer(
+    task: &RecognitionTask,
+    solution: Option<serde_json::Value>,
+) -> Result<RecognitionAnswer, SolverError> {
+    let unreadable = || {
+        tracing::warn!("unreadable capsolver recognition");
+        SolverError::Vendor(VendorErrorKind::Unavailable)
+    };
+    let solution = solution.ok_or_else(unreadable)?;
+    match task.recognition {
+        Recognition::RecaptchaTiles { .. } => {
+            let wire: WireTiles = serde_json::from_value(solution).map_err(|_| unreadable())?;
+            let tiles = match (wire.objects, wire.has_object) {
+                (Some(objects), _) => objects,
+                (None, Some(true)) => vec![0],
+                (None, Some(false)) => Vec::new(),
+                (None, None) => return Err(unreadable()),
+            };
+            Ok(RecognitionAnswer::RecaptchaTiles { tiles })
+        }
+        Recognition::Vision { .. } => {
+            let wire: WireVision = serde_json::from_value(solution).map_err(|_| unreadable())?;
+            Ok(RecognitionAnswer::Vision {
+                distance: wire.distance,
+                angle: wire.angle,
+                bounding_box: wire.bounding_box,
+            })
+        }
+        Recognition::ImageToText { .. } => {
+            let wire: WireText = serde_json::from_value(solution).map_err(|_| unreadable())?;
+            Ok(RecognitionAnswer::ImageToText { text: wire.text })
+        }
+    }
 }
 
 /// What a CapSolver error code means for the caller
@@ -168,8 +245,10 @@ fn error_for_code(code: &str) -> SolverError {
     }
 }
 
-fn solution(wire: Option<WireSolution>) -> Result<Solution, SolverError> {
-    let wire = wire.ok_or(SolverError::Vendor(VendorErrorKind::Unavailable))?;
+fn solution(wire: Option<serde_json::Value>) -> Result<Solution, SolverError> {
+    let wire: WireSolution = wire
+        .and_then(|wire| serde_json::from_value(wire).ok())
+        .ok_or(SolverError::Vendor(VendorErrorKind::Unavailable))?;
     // reCAPTCHA answers `gRecaptchaResponse`, Turnstile `token`.
     let token = wire
         .g_recaptcha_response
@@ -184,9 +263,9 @@ fn solution(wire: Option<WireSolution>) -> Result<Solution, SolverError> {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct CreateTask<'a> {
+struct CreateTask<'a, Task> {
     client_key: &'a str,
-    task: WireTask<'a>,
+    task: Task,
 }
 
 #[derive(Serialize)]
@@ -293,6 +372,71 @@ impl<'a> From<&'a CaptchaTask> for WireTask<'a> {
     }
 }
 
+/// A recognition task: its image (`body` for image-to-text, as CapSolver
+/// names it) and only the fields its type documents. The page goes as
+/// `websiteURL`, which CapSolver says helps it read the image.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WireRecognition<'a> {
+    #[serde(rename = "type")]
+    task_type: &'static str,
+    #[serde(rename = "websiteURL")]
+    website_url: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    image: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    image_background: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    body: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    question: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    module: Option<&'a str>,
+}
+
+impl<'a> From<&'a RecognitionTask> for WireRecognition<'a> {
+    fn from(task: &'a RecognitionTask) -> Self {
+        let task_type = task.kind.task_type();
+        let website_url = task.page_url.as_str();
+        match &task.recognition {
+            Recognition::RecaptchaTiles {
+                image, question, ..
+            } => Self {
+                task_type,
+                website_url,
+                image: Some(image.as_str()),
+                image_background: None,
+                body: None,
+                question: Some(question.as_str()),
+                module: None,
+            },
+            Recognition::Vision {
+                module,
+                image,
+                image_background,
+                question,
+            } => Self {
+                task_type,
+                website_url,
+                image: Some(image.as_str()),
+                image_background: image_background.as_deref(),
+                body: None,
+                question: question.as_deref(),
+                module: Some(module.as_str()),
+            },
+            Recognition::ImageToText { image, module } => Self {
+                task_type,
+                website_url,
+                image: None,
+                image_background: None,
+                body: Some(image.as_str()),
+                question: None,
+                module: module.as_deref(),
+            },
+        }
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct WireResponse {
@@ -301,7 +445,30 @@ struct WireResponse {
     error_code: Option<String>,
     status: Option<String>,
     task_id: Option<String>,
-    solution: Option<WireSolution>,
+    /// A token task's [`WireSolution`], or a recognition's answer.
+    solution: Option<serde_json::Value>,
+}
+
+/// `ReCaptchaV2Classification`'s answer: `objects` for a grid, `hasObject`
+/// for one image.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct WireTiles {
+    objects: Option<Vec<u8>>,
+    has_object: Option<bool>,
+}
+
+#[derive(Deserialize)]
+struct WireVision {
+    distance: Option<f64>,
+    angle: Option<f64>,
+    #[serde(rename = "box")]
+    bounding_box: Option<Vec<f64>>,
+}
+
+#[derive(Deserialize)]
+struct WireText {
+    text: String,
 }
 
 #[derive(Deserialize)]

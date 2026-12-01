@@ -16,15 +16,29 @@ let
       (teammate + "/bun.lock")
     ];
   };
+  # Notes for the people and agents who edit a package, never read at run
+  # time: leaving them out keeps a docs-only change from making a new
+  # runtime. Every other Markdown file (prompts, guidance) is behavior.
+  docNames = [
+    "AGENTS.md"
+    "CLAUDE.md"
+    "README.md"
+    "DESIGN.md"
+    "PROMPTS.md"
+  ];
+  # `root`'s files without its node_modules or its docs.
+  packageFiles =
+    root:
+    lib.fileset.difference
+      (lib.fileset.difference root (lib.fileset.maybeMissing (root + "/node_modules")))
+      (lib.fileset.fileFilter (file: lib.elem file.name docNames) root);
   teammateSource = lib.fileset.toSource {
     root = teammate;
-    fileset = lib.fileset.difference teammate (lib.fileset.maybeMissing (teammate + "/node_modules"));
+    fileset = packageFiles teammate;
   };
   muppetSource = lib.fileset.toSource {
     root = ../../packages/muppet;
-    fileset = lib.fileset.difference ../../packages/muppet (
-      lib.fileset.maybeMissing ../../packages/muppet/node_modules
-    );
+    fileset = packageFiles ../../packages/muppet;
   };
   # Its OpenTelemetry packages are the teammate package's own.
   observabilitySource = lib.fileset.toSource {

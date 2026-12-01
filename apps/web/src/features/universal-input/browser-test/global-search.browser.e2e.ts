@@ -166,7 +166,7 @@ test('Search for edited before the first prediction lands submits as typed with 
   );
 });
 
-test('unresolved people do not issue an unfiltered search and can be corrected in Search for', async ({
+test('a person is searched by name, and an address still being typed holds the search until it is whole', async ({
   page,
 }) => {
   const dialog = await compose(page, 'search messages from Pat about budget');
@@ -175,16 +175,20 @@ test('unresolved people do not issue an unfiltered search and can be corrected i
     exact: true,
   });
   await expect(query).toHaveText('type:channel from:Pat budget');
+  // The search resolves a person's name to the people it names.
+  await expect(page.getByTestId('global-search-requests')).toContainText(
+    '"query":"type:channel from:Pat budget"'
+  );
   await expect(
-    dialog.getByText('Choose a specific person or channel for Pat').first()
-  ).toBeVisible();
-  await expect(page.getByTestId('global-search-requests')).toHaveText('[]');
-  // An edit that still names no one keeps holding the search.
-  await query.fill('type:channel from:Pat budget plan');
+    dialog.getByText('Choose a specific person or channel for Pat')
+  ).toHaveCount(0);
+  await query.fill('type:channel from:pat@ budget');
   await expect(
-    dialog.getByText('Choose a specific person or channel for Pat').first()
+    dialog.getByText('Choose a specific person or channel for pat@').first()
   ).toBeVisible();
-  await expect(page.getByTestId('global-search-requests')).toHaveText('[]');
+  await expect(page.getByTestId('global-search-requests')).not.toContainText(
+    'from:pat@'
+  );
   await query.fill('type:channel from:julia@macro.com budget');
   await expect(
     dialog.getByRole('listbox', { name: 'Search results', exact: true })
@@ -407,16 +411,16 @@ test('keeps typing in Search for in place while a sender is unresolved', async (
   page,
 }) => {
   const dialog = await compose(page, 'search messages from Pat about budget');
-  await expect(
-    dialog.getByText('Choose a specific person or channel for Pat').first()
-  ).toBeVisible();
   const query = dialog.getByRole('textbox', {
     name: 'Search for',
     exact: true,
   });
-  await expect(query).toHaveText('type:channel from:Pat budget');
+  await query.fill('type:channel from:pat@ budget');
+  await expect(
+    dialog.getByText('Choose a specific person or channel for pat@').first()
+  ).toBeVisible();
   await query.click();
   await page.keyboard.press('End');
   await page.keyboard.type(' plan', { delay: 80 });
-  await expect(query).toHaveText('type:channel from:Pat budget plan');
+  await expect(query).toHaveText('type:channel from:pat@ budget plan');
 });

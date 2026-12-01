@@ -2154,6 +2154,24 @@ async fn run_server() -> anyhow::Result<()> {
         contact_reads.clone(),
     );
 
+    // A name typed after a search operator names the people `contactsNamedBy`
+    // would, by the same per-viewer reads, run on the replica search reads.
+    let search_people_names: Arc<dyn search_service::SearchPeopleNames> =
+        Arc::new(search_service::ContactsPeopleNames(Arc::new(
+            contacts::domain::list_reads::FlaggedContactReads::new(
+                Arc::new(contacts::domain::service::ContactsDomainService {
+                    repository: contacts::outbound::repository::DbContactsRepository::new(
+                        readonly_db.clone(),
+                    ),
+                    notifier: None::<contacts::outbound::gateway::ConnectionGatewayNotifier>,
+                }),
+                Arc::new(contacts::outbound::repository::DbContactsRepository::new(
+                    readonly_db.clone(),
+                )),
+                contacts::domain::list_reads::ContactListReads::new(flags.clone()),
+            ),
+        )));
+
     // Directory refreshes follow contacts_invalidation immediately after writes.
     // Keep membership, lists and names on the primary, matching the legacy
     // contacts read. Lists come from the list-aware tables whichever store
@@ -2790,6 +2808,7 @@ async fn run_server() -> anyhow::Result<()> {
             search_service::LanePolicy::DEFAULT,
         )),
         api_key_search_buckets,
+        search_people_names,
         saved_views,
         sync_sessions,
         dictation_state,

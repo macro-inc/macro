@@ -29,6 +29,7 @@ import { processStops } from './behavior/agent/computer.ts';
 import { guards } from './behavior/agent/guards/index.ts';
 import { agentPi } from './behavior/agent/pi/index.ts';
 import { profile } from './behavior/agent/profile.ts';
+import { packagedSkills } from './behavior/agent/skills.ts';
 import { capabilityServer } from './behavior/agent/wake.ts';
 import { wakes } from './behavior/agent/wakes.ts';
 import { browserPorts } from './behavior/capabilities/browser/context.ts';
@@ -149,7 +150,22 @@ const check = (): Promise<Checker> => {
 const load = loader({
   directory: base.config.scripts,
   script: { file: base.config.scriptType, name: 'Script' },
-  check: async (files) => (await check()).check(files),
+  // The type check of one script: with the checker's build, most of a
+  // script's start, so it is a span of its own.
+  check: (files) =>
+    trace('agent.capability_script.check', async (span) => {
+      const errors = (await check()).check(files);
+      span.set(
+        'agent.script_check.outcome',
+        errors === undefined ? 'passed' : 'type_errors'
+      );
+      if (errors !== undefined)
+        span.set(
+          'agent.script_check.errors',
+          errors.match(/error TS\d+/g)?.length ?? 0
+        );
+      return errors;
+    }),
   id: () => crypto.randomUUID(),
   write: async (path, text) => {
     await Bun.write(path, text);
@@ -291,6 +307,7 @@ const piDirectory = base.join(base.state.run(piOwner), piAgentDirectory);
 const openPiSession = piSessions({
   runtime: models,
   agentDirectory: piDirectory,
+  skills: [],
 });
 
 // Short runs with an area's own tools (the captcha fallback), on the same ledger.
@@ -314,7 +331,13 @@ const sideRun = sideRuns({
 
 const piAgent = agentPi({
   model: base.config.model,
-  openSession: openPiSession,
+  thinking: base.config.thinking,
+  // Wakes get the packaged skills; side runs only their area's own tools.
+  openSession: piSessions({
+    runtime: models,
+    agentDirectory: piDirectory,
+    skills: [packagedSkills],
+  }),
   sessions: sessionStore,
   effects: wiring.effects,
   ended: async (run) => {

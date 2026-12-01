@@ -176,6 +176,7 @@ async fn serve() -> anyhow::Result<()> {
         captcha_gateway::Ledgers {
             runs: runs.clone(),
             solves: runs.clone(),
+            recognitions: runs.clone(),
             run_limits,
             solve_limits: captcha_gateway::SolveLimits::default(),
             tasks: tokio_util::task::TaskTracker::new(),

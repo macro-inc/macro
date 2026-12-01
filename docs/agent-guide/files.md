@@ -421,6 +421,25 @@ width. Exercise a failed request, retry, cancellation, and changing selection.
 Native save/share dialogs require physical iOS/Android verification in addition
 to browser emulation.
 
+## Previews that aren't ready
+
+A file whose content is still `pending` when the viewer's 15-second location
+wait ends (a `.docx` whose PDF preview has not been converted, an upload not yet
+finalized) shows **The preview isn’t ready yet** instead of a load error: in
+the Drive file detail on desktop, and in the document block on touch, where a
+`pdf` open stays a block. **Try again** loads the viewer again. A Word document
+also offers **Download**, which saves the file rebuilt from its stored parts
+(Drive's own DOCX download, so it works in the native apps). While the panel is
+open it keeps checking the location for two minutes and shows the preview once
+it is ready, without a reload.
+
+Verification: dev's conversions finish in seconds, so make a copy look pending
+with a `navigate_page` init script that wraps `fetch` and sets
+`content.state = 'pending'` on `/documents/<id>/location_v3` responses whose
+`metadata.fileType` is `docx`. @macro.com accounts open `.docx` in the Word
+editor; open the PDF preview directly at `/app/mail/<thread>/~/pdf/<docId>`
+(desktop) or `/app/pdf/<docId>` (390px with touch).
+
 ## Uploading folders
 
 Upload a folder with **Upload folders** in Cmd+K, Drive's **New** menu
