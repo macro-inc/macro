@@ -11,6 +11,7 @@
 //!   and builds no macro-box image.
 
 use std::collections::BTreeMap;
+use std::fs::{File, TryLockError};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -265,7 +266,12 @@ fn build_tag(repository: &str, store_path: &str) -> Result<String> {
 
 /// Point `build.tag` at the image streamed from `store_path`, loading it only
 /// when no worktree on this machine has loaded that build yet.
+///
+/// A load tags `build.tag`, and only then is the build tag copied from it, so
+/// two worktrees loading at once could copy each other's image: the whole
+/// check, load and tag runs under one lock every worktree shares.
 fn load_image(stage: &Stage, build: &GuestBuild, store_path: String) -> Result<()> {
+    let _lock = lock_image_loads(stage)?;
     let loaded = build_tag(build.repository, &store_path)?;
     if image_id(&loaded)?.is_some() {
         return docker_tag(&loaded, build.tag);
@@ -318,6 +324,30 @@ fn built_store_paths(stdout: &str, expected: usize) -> Result<Vec<String>> {
     }
     Ok(paths)
 }
+
+/// Machine-wide lock on computer image loads (the Docker daemon is shared),
+/// held until the returned file drops.
+fn lock_image_loads(stage: &Stage) -> Result<File> {
+    let home = macro_env_var::maybe_read_env("HOME").context("HOME is not set")?;
+    let dir = PathBuf::from(home).join(".local/state/macro-local");
+    std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
+    let path = dir.join(IMAGE_LOAD_LOCK_FILE);
+    let file = File::create(&path).with_context(|| format!("creating {}", path.display()))?;
+    match file.try_lock() {
+        Ok(()) => return Ok(file),
+        Err(TryLockError::WouldBlock) => {
+            stage.note("another worktree is loading a computer image; waiting for it");
+        }
+        Err(TryLockError::Error(error)) => {
+            return Err(error).with_context(|| format!("locking {}", path.display()));
+        }
+    }
+    file.lock()
+        .with_context(|| format!("locking {}", path.display()))?;
+    Ok(file)
+}
+
+const IMAGE_LOAD_LOCK_FILE: &str = "computer-image-load.lock";
 
 /// Run the `streamLayeredImage` script at `store_path` into `docker load`: the
 /// image is never written out as a tarball.

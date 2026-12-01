@@ -768,7 +768,8 @@ drives none of them; `--fresh` removes them.
 services. Each output is a script that streams the uncompressed image into
 `docker load`, which tags it `macro-box:latest` (`macro-box-agent:latest`) and
 `macro-box:nix-<store hash>`. Nix caches the builds, and the daemon is shared,
-so a build any worktree on the machine has loaded is only retagged `latest`;
+so a build any worktree on the machine has loaded is only retagged `latest`
+(loads take a machine-wide lock in `~/.local/state/macro-local`);
 loading a new build untags the older `nix-*` ones. macrod and harnessd
 (`.#macro-box-macrod`, `.#macro-box-harnessd`) build from a workspace pruned
 to their crate closure, so only a change to a crate they depend on rebuilds
