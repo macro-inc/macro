@@ -22,7 +22,10 @@ each run.
   (`event_runs/condition.rs`), not by the runner.
   Each code step's credential says who it writes as (`CodeRun::acts_as`,
   from the task's `dangerously_operate_as_user`) and carries the routine id;
-  the run records it as `run.code_acts_as`.
+  the run records it as `run.code_acts_as`. It also signs the run and step
+  (`CodeRun::run`, from `ScheduledAction::usage`), so the AI the step spends
+  is recorded against the run and, for a sub-routine, its parent; a dry run
+  signs none.
   `run_context` builds what code receives: the trigger's time (not the
   clock), the schedule's zone or else the owner's, and the previous run
   (`ScheduledActionRepo::run_history`, skipped runs excluded). Every tool and
@@ -330,7 +333,9 @@ each run.
   AI step's code-mode invocation resolves to its session (`RequestSessions`),
   whose id is the run's id. A run's id is its claim's token
   (`ExecutionHandle::for_run`): the session its agent step opens and its
-  history record take it, so `scheduled_action.claim_token` names the run in
+  history record take it. An event run's dispatcher mints the token before
+  its condition check, so the check's AI (`AiFeature::RoutineCondition`)
+  and a skipped run's history record carry it too. So `scheduled_action.claim_token` names the run in
   progress and nothing matches once the claim is released. A routine made
   from a chat, another session, the `CreateRoutine` tool or a session someone
   continues after its run ended stays top-level. One level: a sub-routine's
@@ -360,7 +365,9 @@ each run.
   older version (SDK or `StepContext`), it is checked again, and rewritten by
   a model only if that fails (once per routine and version,
   `scheduled_action_code_upgrade`); a
-  failed rewrite pauses the routine. A routine whose code writes as its
+  failed rewrite pauses the routine. A rewrite's AI is recorded against the
+  run it is done for, or the routine alone in a sweep, as
+  `AiFeature::RoutineCodeUpgrade`, which is never billed. A routine whose code writes as its
   owner (`dangerously_operate_as_user`) is never rewritten: it is paused for
   the owner with its code as it was. Nor can a model's rewrite, saved
   unreviewed while the routine wrote as Macro, start writing as the owner:

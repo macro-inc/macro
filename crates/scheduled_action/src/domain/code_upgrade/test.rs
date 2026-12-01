@@ -8,6 +8,9 @@ use crate::domain::program_runner::test::{OWNER, action};
 
 const CURRENT: &str = "0.3.0+current";
 
+/// A rewrite asked for: the code, its problems, and the run it was for.
+type Rewrite = (String, Vec<String>, Option<RoutineUsage>);
+
 /// Code that uses `tasks.create` fails to check; the model rewrites it to
 /// `tasks.add`, unless `rewrite_fails`; a dry run fails if `dry_run_fails`.
 #[derive(Default)]
@@ -18,8 +21,8 @@ struct Code {
     rewrite_fails: bool,
     rewrite_still_fails: bool,
     dry_run_fails: bool,
-    dry_runs: Mutex<Vec<(Value, bool)>>,
-    rewrites: Mutex<Vec<(String, Vec<String>)>>,
+    dry_runs: Mutex<Vec<(Value, bool, Option<RoutineUsage>)>>,
+    rewrites: Mutex<Vec<Rewrite>>,
 }
 
 impl RoutineCode for Code {
@@ -66,7 +69,7 @@ impl RoutineCode for Code {
         self.dry_runs
             .lock()
             .unwrap()
-            .push((run.context.clone(), run.dry_run));
+            .push((run.context.clone(), run.dry_run, run.run));
         CodeOutcome {
             result: if self.dry_run_fails {
                 Err("TypeError: cannot read properties of undefined".into())
@@ -97,11 +100,12 @@ impl RoutineCode for Code {
         step: &routine_program::CodeStep,
         steps: &str,
         problems: &[String],
+        run: Option<RoutineUsage>,
     ) -> std::result::Result<String, String> {
         self.rewrites
             .lock()
             .unwrap()
-            .push((steps.to_owned(), problems.to_vec()));
+            .push((steps.to_owned(), problems.to_vec(), run));
         if self.rewrite_fails {
             return Err("the model is unavailable".into());
         }
@@ -206,6 +210,14 @@ fn routine(source: &str, sdk: Option<&str>) -> ScheduledAction {
     action(task)
 }
 
+/// The run an upgrade is done for.
+const RUN: RoutineUsage = RoutineUsage {
+    routine_id: macro_uuid::Uuid::from_u128(1),
+    root_id: macro_uuid::Uuid::from_u128(1),
+    run_id: Some(macro_uuid::Uuid::from_u128(2)),
+    step: None,
+};
+
 fn context() -> Value {
     json!({
         "run": { "id": "run-1", "at": "2026-11-01T09:00:00Z", "timezone": "UTC", "dryRun": false },
@@ -225,6 +237,7 @@ async fn upgrade(
         action,
         RoutineProgram::from_task(&action.task).unwrap(),
         &context(),
+        Some(RUN),
     )
     .await
 }
@@ -259,12 +272,17 @@ async fn failing_code_is_rewritten_checked_dry_run_and_saved_once() {
     let action = routine("await macro.tasks.create(x)", Some("0.2.0+old"));
     let program = upgrade(&code, &upgrades, &action).await.unwrap();
     assert_eq!(program.code_steps()[0].source, "await macro.tasks.add(x)");
-    // The model saw the code's problems, not the trigger.
-    assert_eq!(code.rewrites.lock().unwrap().len(), 1);
+    // The model saw the code's problems, not the trigger, and its usage is
+    // the run's.
+    let rewrites = code.rewrites.lock().unwrap().clone();
+    assert_eq!(rewrites.len(), 1);
+    assert_eq!(rewrites[0].2, Some(RUN));
     let dry_runs = code.dry_runs.lock().unwrap().clone();
     assert_eq!(dry_runs.len(), 1);
-    let (context, dry_run) = &dry_runs[0];
+    let (context, dry_run, run) = &dry_runs[0];
     assert!(*dry_run);
+    // A dry run is no run: its code's AI isn't the run's.
+    assert_eq!(*run, None);
     // The dry run replays this run's trigger and time, marked as a dry run.
     assert_eq!(context["trigger"]["item"]["entity_id"], "thread-1");
     assert_eq!(context["run"]["at"], "2026-11-01T09:00:00Z");

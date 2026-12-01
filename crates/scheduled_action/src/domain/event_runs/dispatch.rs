@@ -87,16 +87,22 @@ impl<R: EventRunRepository, A, E, O, C> EventDispatchService<R, A, E, O, C> {
         Ok(DispatchResult::Cancelled(reason))
     }
 
+    /// Skip `pending`, its history recorded under `run`, the id its
+    /// condition check's AI was recorded under.
     async fn skip(
         &self,
         pending: &PendingEventRun,
         condition: ConditionResult,
+        run: ClaimToken,
     ) -> Result<DispatchResult, Report> {
         let reason = match condition {
             ConditionResult::NotMet { .. } => CancellationReason::ConditionNotMet,
             ConditionResult::Unavailable => CancellationReason::ConditionUnavailable,
         };
-        let record = ActionExecutionRecord::skipped(pending.action_id, Utc::now(), condition);
+        let record = ActionExecutionRecord {
+            id: Some(run.as_uuid()),
+            ..ActionExecutionRecord::skipped(pending.action_id, Utc::now(), condition)
+        };
         self.repository
             .skip_pending(pending.key(), pending.revision, reason, record)
             .await?;
@@ -197,15 +203,22 @@ impl<
             Ok(run) => run,
             Err(reason) => return self.cancel(&pending, reason).await,
         };
+        // The run's id from here on: its condition check's AI, its history
+        // when skipped, and its claim all carry it.
+        let token = ClaimToken::generate();
         if let ConditionRequirement::AnyOf(conditions) =
             configuration.filters.condition_requirement(&event)
         {
-            match self.conditions.check(owner, &authorized, &conditions).await {
+            match self
+                .conditions
+                .check(owner, &authorized, &conditions, configuration.usage(token))
+                .await
+            {
                 Ok(ConditionVerdict::Met(_)) => {}
                 Ok(ConditionVerdict::NotMet(probability)) => {
                     let probability = probability.get();
                     return self
-                        .skip(&pending, ConditionResult::NotMet { probability })
+                        .skip(&pending, ConditionResult::NotMet { probability }, token)
                         .await;
                 }
                 // Unavailability leaves the run pending for a later attempt
@@ -222,7 +235,9 @@ impl<
                         outcome = "condition_unavailable",
                         "skipping event run whose condition could not be checked"
                     );
-                    return self.skip(&pending, ConditionResult::Unavailable).await;
+                    return self
+                        .skip(&pending, ConditionResult::Unavailable, token)
+                        .await;
                 }
             }
         }
@@ -235,12 +250,7 @@ impl<
         let started_at = Utc::now();
         let Some(run) = self
             .repository
-            .claim(
-                authorized,
-                ClaimToken::generate(),
-                started_at,
-                started_at + MAX_ACTION_TIME,
-            )
+            .claim(authorized, token, started_at, started_at + MAX_ACTION_TIME)
             .await?
         else {
             return Ok(DispatchResult::NotStarted);

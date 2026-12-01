@@ -416,6 +416,11 @@ async fn unmet_condition_skips_with_history_and_never_executes() {
     assert!(state.history[0].is_success);
     assert_eq!(state.history[0].action_id, pending.action_id);
     assert_eq!(state.history[0].resource_id, None);
+    // The check's AI is recorded under the skipped run's id.
+    let usages = conditions.usages.lock().unwrap();
+    assert_eq!(usages[0].routine_id, pending.action_id);
+    assert_eq!(usages[0].root_id, pending.action_id);
+    assert_eq!(usages[0].run_id, state.history[0].id);
 }
 
 #[tokio::test]
@@ -437,6 +442,31 @@ async fn met_condition_runs_normally() {
     assert_eq!(conditions.calls.lock().unwrap().len(), 1);
     assert_eq!(executor.calls.lock().unwrap().len(), 1);
     assert!(repo.0.lock().unwrap().history.is_empty());
+    // The check's AI is recorded under the id the run then claims with.
+    assert_eq!(
+        conditions.usages.lock().unwrap()[0].run_id,
+        Some(executor.tokens.lock().unwrap()[0].as_uuid())
+    );
+}
+
+#[tokio::test]
+async fn a_sub_routines_condition_check_totals_under_its_parent() {
+    let (repo, access, executor, pending) = setup();
+    conditional(
+        &repo,
+        json!([{"events":["document.updated"], "condition":"Is this urgent?"}]),
+    );
+    let parent = macro_uuid::generate_uuid_v7();
+    repo.0.lock().unwrap().configurations[0].parent_id = Some(parent);
+    let conditions = Arc::new(Conditions::default());
+    let service = EventDispatchService::new(repo.clone(), access, executor.clone(), ROLLED_OUT)
+        .with_conditions(conditions.clone());
+
+    dispatch(&service, pending.clone()).await.unwrap();
+
+    let usages = conditions.usages.lock().unwrap();
+    assert_eq!(usages[0].routine_id, pending.action_id);
+    assert_eq!(usages[0].root_id, parent);
 }
 
 #[tokio::test]
