@@ -154,6 +154,7 @@ test('a wake on the shipped brain role runs on GPT-6.2 Sol at low effort through
       guards: [],
       record: async () => undefined,
       wakeId: () => wakeId,
+      billing: { finish: async () => undefined },
       trace,
     });
 
