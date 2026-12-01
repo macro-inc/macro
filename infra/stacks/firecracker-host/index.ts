@@ -48,12 +48,15 @@ if (hostKind === 'metal' && durableDisk.type !== 'hyperdisk-balanced') {
   );
 }
 const subnetCidr = config.require('subnetCidr');
-// The agent API (TCP `agentPort`) on the NIC, for a control plane without a
-// tunnel (dev only). Production hosts leave it empty and use the tunnel.
+// The agent API (TCP `agentPort`, and `grpcPort` for the same API over gRPC)
+// on the NIC, for a control plane without a tunnel (dev only). Production
+// hosts leave it empty and use the tunnel.
 const controlPlaneSources =
   config.getObject<string[]>('controlPlaneSources') ?? [];
 // Same default as the NixOS module's `macro.firecrackerHost.port`.
 const agentPort = config.getNumber('agentPort') ?? 8444;
+// Same default as the NixOS module's `macro.firecrackerHost.grpcPort`.
+const grpcPort = config.getNumber('grpcPort') ?? 8445;
 // The WireGuard gateway's public addresses: the only sources of UDP 51820.
 const tunnelGatewaySources =
   config.getObject<string[]>('tunnelGatewaySources') ?? [];
@@ -130,7 +133,7 @@ if (controlPlaneSources.length > 0) {
     direction: 'INGRESS',
     sourceRanges: controlPlaneSources,
     targetTags: [NETWORK_TAG],
-    allows: [{ protocol: 'tcp', ports: [String(agentPort)] }],
+    allows: [{ protocol: 'tcp', ports: [String(agentPort), String(grpcPort)] }],
   });
 }
 if (tunnelGatewaySources.length > 0) {

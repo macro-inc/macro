@@ -30,6 +30,7 @@ let
     name:
     pkgs.writeText "${name}-endpoint.toml" ''
       url = "https://192.168.1.2:8444"
+      grpc_url = "https://192.168.1.2:8445"
       client_certificate = "${credentials}/${name}.crt"
       client_key = "${credentials}/${name}.key"
       server_certificate = "/tmp/server.crt"
@@ -229,6 +230,7 @@ pkgs.testers.runNixOSTest {
     host.wait_for_unit("firecracker-host.service")
     try:
         host.wait_until_succeeds("ss -ltn | grep -q '192.168.1.2:8444'", timeout=120)
+        host.wait_until_succeeds("ss -ltn | grep -q '192.168.1.2:8445'", timeout=120)
     except Exception:
         print(host.execute("journalctl -b --no-pager -u firecracker-host -u firecracker-host-storage | tail -n 80")[1])
         raise
@@ -304,6 +306,12 @@ pkgs.testers.runNixOSTest {
         info = json.loads(client("host"))
         assert info["networkSlots"] == {"total": 4, "free": 4}, info
         assert info["firecrackerVersion"] == "v1.18.0", info
+        assert info["grpcPort"] == 8445, info
+
+    with subtest("the same API answers over gRPC"):
+        grpc_info = json.loads(client("--transport grpc host"))
+        assert grpc_info["networkSlots"] == info["networkSlots"], grpc_info
+        assert json.loads(client("--transport grpc list")) == json.loads(client("list"))
 
     with subtest("an image the host lacks is a permanent, typed refusal"):
         output = controlPlane.fail(
@@ -313,9 +321,11 @@ pkgs.testers.runNixOSTest {
 
     with subtest("another client certificate is refused"):
         controlPlane.fail("firecracker-host client --endpoint ${strangerEndpoint} host")
+        controlPlane.fail("firecracker-host client --endpoint ${strangerEndpoint} --transport grpc host")
 
     with subtest("the API port is closed to everyone but the control plane"):
         elsewhere.fail("curl --insecure --max-time 3 https://192.168.1.2:8444/v1/host")
+        elsewhere.fail("curl --insecure --max-time 3 --http2-prior-knowledge https://192.168.1.2:8445/")
 
     with subtest("the health check answers, and restarts an agent that stops answering"):
         host.wait_until_succeeds("systemctl show -P Result firecracker-host-health | grep -qx success", timeout=180)
@@ -360,6 +370,7 @@ pkgs.testers.runNixOSTest {
             host.succeed(f"test -f {home}/home.ext4 && ! ls {home} | grep -q '^home-'")
             assert host.succeed("zpool get -H -p -o value bcloneused tank").strip() == bclone_before
             client("exec ${computerId} --root test -e /run/macro-restored")
+            client("--transport grpc exec ${computerId} --root test -e /run/macro-restored")
             # Its VM's cgroup is among the series Alloy scrapes.
             host.wait_until_succeeds("curl -sf http://127.0.0.1:12345/api/v0/component/prometheus.exporter.cadvisor.computers/metrics | grep -q 'container_cpu_usage_seconds_total{.*vms/c-${lib.replaceStrings [ "-" ] [ "" ] computerId}\"'")
             client("exec ${computerId} --root sh -c 'echo kept > /home/marker && sync'")
