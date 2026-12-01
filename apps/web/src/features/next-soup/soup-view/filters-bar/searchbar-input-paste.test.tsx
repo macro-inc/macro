@@ -1,0 +1,142 @@
+import { render, screen, waitFor } from '@solidjs/testing-library';
+import {
+  $getRoot,
+  $getSelection,
+  $isRangeSelection,
+  getNearestEditorFromDOMNode,
+  type LexicalEditor,
+} from 'lexical';
+import { createSignal } from 'solid-js';
+import { expect, it, onTestFinished, vi } from 'vitest';
+import { SearchbarInput } from './soup-view-search-bar';
+
+// The editor's popup menus need app providers; pasting never opens them.
+vi.mock('@app/lib/analytics/analytics-context', () => ({
+  useAnalytics: () => ({ track: vi.fn() }),
+}));
+vi.mock('@core/component/LexicalMarkdown/component/menu/ActionsMenu', () => ({
+  ActionMenu: () => null,
+}));
+vi.mock('@core/component/LexicalMarkdown/component/menu/EmojiMenu', () => ({
+  EmojiMenu: () => null,
+}));
+vi.mock(
+  '@core/component/LexicalMarkdown/component/menu/FloatingFormatMenu',
+  () => ({ FloatingFormatMenu: () => null })
+);
+vi.mock(
+  '@core/component/LexicalMarkdown/component/menu/FloatingGifMenu',
+  () => ({ FloatingGifMenu: () => null })
+);
+vi.mock(
+  '@core/component/LexicalMarkdown/component/menu/FloatingLinkMenu',
+  () => ({ FloatingLinkMenu: () => null })
+);
+vi.mock('@core/component/LexicalMarkdown/component/menu/MentionsMenu', () => ({
+  MentionsMenu: () => null,
+}));
+vi.mock('@core/component/LexicalMarkdown/component/menu/SkillsMenu', () => ({
+  SkillsMenu: () => null,
+}));
+vi.mock('@core/component/LexicalMarkdown/component/menu/SnippetsMenu', () => ({
+  SnippetsMenu: () => null,
+}));
+vi.mock('@core/component/LexicalMarkdown/component/menu/TagsMenu', () => ({
+  TagsMenu: () => null,
+}));
+
+/** A paste as a browser delivers it, with the clipboard's text and HTML. */
+class TestClipboardEvent extends Event {
+  clipboardData: DataTransfer;
+  constructor(text: string, html = '') {
+    super('paste', { bubbles: true, cancelable: true });
+    const data: Record<string, string> = {
+      'text/plain': text,
+      'text/html': html,
+    };
+    this.clipboardData = {
+      getData: (type: string) => data[type] ?? '',
+      types: Object.keys(data).filter((type) => data[type]),
+      files: [],
+      items: [],
+    } as unknown as DataTransfer;
+  }
+}
+
+/** Mounts the Search field, empty and focused; returns its editor and query. */
+async function mountField() {
+  vi.stubGlobal('ClipboardEvent', TestClipboardEvent);
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  );
+  Object.defineProperty(Range.prototype, 'getBoundingClientRect', {
+    configurable: true,
+    value: () => new DOMRect(),
+  });
+  onTestFinished(() => {
+    Reflect.deleteProperty(Range.prototype, 'getBoundingClientRect');
+  });
+  const [value, setValue] = createSignal('');
+  render(() => (
+    <SearchbarInput label="Search" value={value()} onChange={setValue} />
+  ));
+  const root = await screen.findByRole('textbox', { name: 'Search' });
+  const editor = await waitFor(() => {
+    const connected = getNearestEditorFromDOMNode(root);
+    if (!connected) throw new Error('editor not connected');
+    return connected;
+  });
+  root.focus();
+  editor.update(() => $getRoot().selectEnd(), { discrete: true });
+  return { root, editor, value };
+}
+
+const typeText = (editor: LexicalEditor, text: string) =>
+  editor.update(
+    () => {
+      const selection = $getSelection();
+      if ($isRangeSelection(selection)) selection.insertText(text);
+    },
+    { discrete: true }
+  );
+
+it('pastes formatted text as plain text and searches for it as typed', async () => {
+  const { root, editor, value } = await mountField();
+
+  root.dispatchEvent(
+    new TestClipboardEvent('frogs zzqx', '<h2><b>frogs zzqx</b></h2>')
+  );
+  await waitFor(() => expect(value()).toBe('frogs zzqx'));
+
+  // What is typed after it is plain too.
+  typeText(editor, ' birds');
+  await waitFor(() => expect(value()).toBe('frogs zzqx birds'));
+});
+
+it('pastes several lines as one line of words', async () => {
+  const { root, value } = await mountField();
+
+  root.dispatchEvent(new TestClipboardEvent('type:folder\nbirds'));
+  await waitFor(() => expect(value()).toBe('type:folder birds'));
+});
+
+it('keeps bold out of the field', async () => {
+  const { root, editor, value } = await mountField();
+
+  root.dispatchEvent(
+    new KeyboardEvent('keydown', {
+      key: 'b',
+      code: 'KeyB',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    })
+  );
+  typeText(editor, 'budget');
+  await waitFor(() => expect(value()).toBe('budget'));
+});

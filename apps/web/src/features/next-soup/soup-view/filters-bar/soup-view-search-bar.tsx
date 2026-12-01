@@ -29,9 +29,11 @@ import {
   $selectAll,
   COMMAND_PRIORITY_CRITICAL,
   COMMAND_PRIORITY_HIGH,
+  FORMAT_TEXT_COMMAND,
   KEY_ARROW_DOWN_COMMAND,
   KEY_ARROW_UP_COMMAND,
   KEY_ENTER_COMMAND,
+  PASTE_COMMAND,
 } from 'lexical';
 import {
   batch,
@@ -311,6 +313,35 @@ export function SearchbarInput(
       return true;
     })
     .onTab(() => false)
+    // The field holds a plain query: formatting pasted from a document, or
+    // set with Ctrl+B, would reach the search as Markdown. A paste keeps only
+    // its words, on one line.
+    .use((lex) =>
+      lex.registerCommand(
+        PASTE_COMMAND,
+        (event) => {
+          const data =
+            'clipboardData' in event
+              ? event.clipboardData
+              : 'dataTransfer' in event
+                ? event.dataTransfer
+                : null;
+          event.preventDefault();
+          const text = data?.getData('text/plain').replace(/\s+/g, ' ');
+          const selection = $getSelection();
+          if (text && $isRangeSelection(selection)) selection.insertText(text);
+          return true;
+        },
+        COMMAND_PRIORITY_CRITICAL
+      )
+    )
+    .use((lex) =>
+      lex.registerCommand(
+        FORMAT_TEXT_COMMAND,
+        () => true,
+        COMMAND_PRIORITY_CRITICAL
+      )
+    )
     .use(
       searchOperatorHighlights(
         () => props.bindings ?? [],
