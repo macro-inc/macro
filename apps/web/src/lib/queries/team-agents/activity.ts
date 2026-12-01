@@ -6,6 +6,7 @@ import {
 } from '@service-connection/websocket';
 import { z } from 'zod';
 import { queryClient } from '../client';
+import { isNotOlderActivity } from './activity-order';
 import { teamAgentKeys } from './keys';
 
 /**
@@ -21,19 +22,11 @@ const activityPushSchema = z.object({
     .object({
       line: z.string(),
       kind: z.enum(['working', 'idle']),
-      at: z.string(),
+      // A line whose time doesn't parse can't be ordered: invalid.
+      at: z.string().refine((at) => !Number.isNaN(Date.parse(at))),
     })
     .nullable(),
 });
-
-/** Whether `next` may replace `current`: pushes can arrive out of order. */
-function isNotOlder(
-  next: TeamAgentActivity | null,
-  current: TeamAgentActivity | null | undefined
-) {
-  if (!next || !current) return true;
-  return Date.parse(next.at) >= Date.parse(current.at);
-}
 
 /**
  * Writes an agent's status line into every cached team-agents list that
@@ -48,7 +41,7 @@ export function storeTeamAgentActivity(
     { queryKey: teamAgentKeys.list._def },
     (current) => {
       const agent = current?.agents.find((item) => item.userId === agentUserId);
-      if (!current || !agent || !isNotOlder(activity, agent.activity))
+      if (!current || !agent || !isNotOlderActivity(activity, agent.activity))
         return current;
       return {
         agents: current.agents.map((item) =>

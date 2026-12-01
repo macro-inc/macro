@@ -112,6 +112,47 @@ describe('applyTeamAgentActivityMessage', () => {
     expect(agents()?.agents[0]?.activity).toBeNull();
   });
 
+  it('replaces a cached line whose time does not parse, and drops a pushed one', () => {
+    testQueryClient.setQueryData<TeamAgents>(
+      teamAgentKeys.list('team-1').queryKey,
+      {
+        agents: [
+          {
+            ...eve,
+            activity: {
+              line: 'Reading the inbox',
+              kind: 'working',
+              at: 'soon',
+            },
+          },
+        ],
+      }
+    );
+    applyTeamAgentActivityMessage({
+      type: 'team_agent_activity',
+      data: JSON.stringify({
+        team_agent_id: eve.userId,
+        channel_id: 'dm-1',
+        activity: { line: 'Opening a page', kind: 'working', at: 'later' },
+      }),
+    });
+    expect(agents()?.agents[0]?.activity?.line).toBe('Reading the inbox');
+
+    applyTeamAgentActivityMessage({
+      type: 'team_agent_activity',
+      data: JSON.stringify({
+        team_agent_id: eve.userId,
+        channel_id: 'dm-1',
+        activity: {
+          line: 'Solving the CAPTCHA…',
+          kind: 'working',
+          at: '2026-12-01T10:00:05Z',
+        },
+      }),
+    });
+    expect(agents()?.agents[0]?.activity?.line).toBe('Solving the CAPTCHA…');
+  });
+
   it('ignores other messages, malformed ones, and agents not in the list', () => {
     const before = agents();
     applyTeamAgentActivityMessage({
