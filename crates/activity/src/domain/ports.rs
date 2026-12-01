@@ -13,6 +13,15 @@ use super::{
     overview::{ActivityOverview, ActivityWindow},
 };
 
+/// A payload authorization read, erased so all activity surfaces share one policy.
+pub type ActivityPayloadFuture<'a> = std::pin::Pin<
+    Box<
+        dyn Future<Output = Result<Vec<ActivityRecord>, Box<dyn std::error::Error + Send + Sync>>>
+            + Send
+            + 'a,
+    >,
+>;
+
 /// Filters payload-bearing activity by current property and reference visibility.
 /// Implementations drop undecodable and unauthorized rows, preserving input order.
 /// Errors indicate an unavailable authorization source, never permission denial.
@@ -22,14 +31,7 @@ pub trait ActivityPayloadVisibility: Send + Sync {
         &self,
         viewer: Option<MacroUserIdStr<'static>>,
         records: Vec<ActivityRecord>,
-    ) -> std::pin::Pin<
-        Box<
-            dyn Future<
-                    Output = Result<Vec<ActivityRecord>, Box<dyn std::error::Error + Send + Sync>>,
-                > + Send
-                + '_,
-        >,
-    >;
+    ) -> ActivityPayloadFuture<'_>;
 }
 
 /// Human-readable metadata for a property referenced by an activity event.

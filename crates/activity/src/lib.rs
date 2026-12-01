@@ -40,7 +40,8 @@ pub use domain::overview::{
     EntityRank, MAX_ACTIVITY_WINDOW_DAYS, TOP_ENTITY_LIMIT, trailing_year,
 };
 pub use domain::ports::{
-    ActivityAudienceExpander, ActivityPayloadVisibility, ActivityRealtimePublisher,
+    ActivityAudienceExpander, ActivityPayloadFuture, ActivityPayloadVisibility,
+    ActivityRealtimePublisher,
 };
 pub use domain::ports::{
     ActivityFeedPage, ActivityRange, ActivityReads, EntityActivityMap, SeenLog,
