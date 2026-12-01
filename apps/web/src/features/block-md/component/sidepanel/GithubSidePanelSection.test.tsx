@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@queries/storage/github-pull-requests', () => ({
   useDocumentGithubPullRequestsQuery: () => ({
-    isLoading: false,
+    isPending: false,
     isError: false,
     data: { pullRequests: mocks.pullRequests },
   }),

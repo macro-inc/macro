@@ -7,6 +7,7 @@ import { USE_MACRO_PR_SUMMARY_BLOCK } from '@core/constant/featureFlags';
 import { openInNewSplitForMention } from '@core/util/openInNewSplit';
 import { openExternalUrl } from '@core/util/url';
 import { useSplitNavigationHandler } from '@core/util/useSplitNavigationHandler';
+import { queryReadyGate } from '@queries/gate';
 import {
   type GithubPullRequestWithDetails,
   useDocumentGithubPullRequestsQuery,
@@ -25,8 +26,8 @@ export function GithubSidePanelSection(props: {
   const { openWithSplit } = useSplitLayout();
 
   const pullRequests = createMemo((): GithubPullRequestWithDetails[] => {
-    if (!props.isTask || query.isLoading || query.isError) return [];
-    return query.data?.pullRequests ?? [];
+    if (!props.isTask || !queryReadyGate(query)) return [];
+    return query.data.pullRequests;
   });
   const count = createMemo(() => pullRequests().length);
 
