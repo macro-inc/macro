@@ -69,6 +69,13 @@ pub enum RuntimeUpdateOutcome {
     Expired,
     /// Recovery could not establish settlement after repeated probes.
     NeedsOperator,
+    /// The agent could not be drained or fenced in time (work in flight, a
+    /// land or restart pending, or the agent frozen): nothing changed, and
+    /// the request can be queued again later.
+    Busy,
+    /// The repository's head failed the bundle's revision checks: nothing
+    /// changed, and this bundle cannot run it.
+    Incompatible,
 }
 
 /// What the guest reported while an update ran, in the order it happened.
