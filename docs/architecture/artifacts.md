@@ -3,9 +3,11 @@
 An artifact is an HTML page an agent writes and saves as a Macro document.
 This page covers what is built: the document type, versions, where files
 live, how a page is served and framed, the content token, sharing, and the
-agent surface. The product design and the phases still to come are in
+agent surface, an artifact's own database, and public links. The product
+design and the phases still to come are in
 [the artifacts platform design](../design/artifacts-platform.md); this is
-phase 2, static artifacts. Code: `crates/artifacts`, hosted by
+phase 2 (static artifacts), phase 4 (its own database) and phase 6 (public
+links). Code: `crates/artifacts`, hosted by
 `services/document_storage_service`, and `apps/web/src/features/block-artifact`.
 
 Everything here is behind the `enable-artifacts` flag: the web app hides the
@@ -18,9 +20,10 @@ open; a flag is never an access check.
 An artifact is a `Document` with file type `artifact` (mime
 `application/x-macro-artifact`, file association `Artifact`, route
 `/app/artifact/<id>`). Sharing, Drive, Recent, search by name, comments and
-mentions are the document ones. There is no artifact entity type and no
-`artifacts` row yet; that table arrives with the artifact's own database
-(phase 4) and holds only what a document does not.
+mentions are the document ones. There is no artifact entity type. The
+`artifacts` table holds only what a document does not, one row per artifact,
+written when it is created: `database_id` (its own database), the remix
+origin and the gallery listing.
 
 - Only the artifact domain creates one, through the documents domain's
   creation use case (`DocumentCreator::create_artifact`), so owner, folder,
@@ -56,9 +59,10 @@ artifact_versions
 - `declares` holds what Macro must know before the page runs: typed props an
   embed sets, the artifact's own database, the reads its owner shares, and
   model calls. It never lists the page's calls. Until each later phase lands
-  with the code that enforces it, a declared database, shared read or model
-  call is refused (`NotYetSupported` in `domain/manifest.rs`); each phase lifts
-  its own line there.
+  with the code that enforces it, a declared shared read or model call is
+  refused (`NotYetSupported` in `domain/manifest.rs`); each phase lifts its
+  own line there. A declared database is `true` or a database id, and a save
+  stores the id the artifact keeps (see [Its own database](#its-own-database)).
 
 Validation (`domain/manifest.rs`): `index.html` is required; at most 255
 files, 16 MiB a file, 64 MiB a version; paths are relative, `/`-separated,
@@ -78,11 +82,47 @@ base version it already loaded. Permanent deletion goes through the delete docum
 worker: version rows cascade with the `Document` row, and the worker deletes
 the whole prefix.
 
+## Its own database
+
+An artifact that keeps data gets a normal Macro database, owned by the
+artifact's owner, who opens it like any other. `artifacts.database_id` names
+it (UNIQUE: one artifact per database).
+
+- **Chosen once.** The first saved version that declares a database decides
+  (`service/database.rs`): `true` creates one with
+  `DatabasesService::create_database` for the owner, and an id attaches a
+  database the owner owns. After that the artifact keeps it: `true` or its id
+  names it, any other id is refused, and so is a database another artifact
+  keeps. Otherwise an editor could attach someone else's table and hand it to
+  everyone who can open the artifact. A database made for a create that then
+  fails is removed with the document.
+- **Not versioned.** A version that leaves the declaration out keeps the
+  database; restoring an old version keeps the database the artifact keeps
+  now (or makes a new one when the old was purged).
+- **Derived access.** Everyone with View or Comment on the artifact reads the
+  database, and Edit or Owner edits it, through one arm of each database
+  access query (`crates/entity_access`, Soup's row reads). It stops when the
+  artifact is trashed, and a link grants nothing, so a visitor never reads it.
+- **Rows at "Can use".** `POST /artifacts/{id}/database/ops` takes Comment on
+  the artifact and applies the batch with an internal receipt through
+  `DatabaseRowWrites::apply_row_ops`, which refuses anything but row inserts,
+  updates and deletes. Its body and every answer are those of
+  `POST /databases/{id}/ops`, so the frame sends a page's own-database call
+  there unchanged. It is refused while the artifact is trashed, and limited
+  to 300 batches per artifact and viewer every five minutes.
+- **Trash.** Trashing an artifact keeps its database, as a form's is kept;
+  access through the artifact ends. The trash dialog says so.
+- **Routines feed it.** The owner's routines reach it as any database they
+  own: `artifact.database()` in the SDK, or a routine knob of kind
+  `database`. Data from a connected app reaches a page that way: a routine
+  writes it into the artifact's database, and the page reads it.
+
 ## API
 
 Mounted at `/artifacts` on DSS (utoipa tag `artifacts`, camelCase JSON). Each
-route loads the document, answers 404 for anything that is not an artifact,
-and takes the receipt from the document access extractor.
+route on one artifact loads the document, answers 404 for anything that is not
+an artifact, and takes the receipt from the document access extractor. The
+public link's routes take no credential.
 
 | Route | Access | Does |
 | --- | --- | --- |
@@ -94,6 +134,14 @@ and takes the receipt from the document access extractor.
 | `GET /artifacts/{id}/versions/{n}/files` | view | Every file of a version, base64, so an agent can read back the source it will change. |
 | `POST /artifacts/{id}/versions/{n}/restore` | edit | Save version `n` again as the newest. 201, 409 when stale. |
 | `POST /artifacts/{id}/view` | view, signed in | The frame URL and a content token for one version (current by default) and scene. |
+| `POST /artifacts/{id}/database/ops` | comment ("Can use") | Row changes to its own database; the database op batch's body and answers. |
+| `POST /artifacts/{id}/visitor-preview` | owner | "View as visitor": what the public link serves, on or not. |
+| `POST /artifacts/{id}/public` | none | The visitor's view, while the link serves. Limited per artifact and address. |
+| `POST /artifacts/{id}/reports` | none | "Report this page", while the link serves. 204. Limited per artifact and address. |
+| `GET /artifacts/team-settings` | team member | The team's switch for public links. |
+| `PUT /artifacts/team-settings` | team admin | Turn public links on or off. |
+| `GET /artifacts/reports` | team admin | Open reports of pages the team's members own. |
+| `POST /artifacts/reports/{id}/review` | team admin | `take_down` (turn the link off) or `dismiss`; closes the reports. 204. |
 
 Bodies are limited to 32 MiB of inline base64. File contents are only ever
 returned as JSON on the API origin, never as a page: a Macro origin never
@@ -224,8 +272,8 @@ paths (`/app.js`) and URLs a stylesheet resolved before the renewal keep the
 old token, so pages use relative URLs; the manifest's path rules make every
 file reachable that way.
 
-Public links come later with a visitor's view; until then a view needs a
-signed-in viewer.
+`POST /view` needs a signed-in viewer. A visitor's token comes from the
+public link (see [Public links](#public-links)).
 
 ## The runtime
 
@@ -259,39 +307,79 @@ The document permission model, with three differences:
 - **A link grants View at most.** Editing a document's sharing
   (`edit_document`, the one path every share route and mutation takes)
   refuses an artifact link above View, and refuses "anyone with the link"
-  outright until a team switch for public artifact links exists. Comment
-  ("Can use") and Edit go to named people, teams and channels.
+  unless the owner's team allows public artifact links
+  (`team_artifact_settings`, read with `owner_team`). Comment ("Can use") and
+  Edit go to named people, teams and channels.
 - **"Can use".** The share UI shows the stored Comment level as "Can use" on
   an artifact; documents are unchanged.
 
 Posting an artifact in a channel grants the channel the poster's own level,
 capped at Comment, as a PDF does (`grant_level` in
 `crates/channels/src/domain/reference_sharing.rs`); nobody passes on Edit by
-posting. The owner-only rule for an artifact with a live shared read (phase
-5) belongs in that arm.
+posting. An artifact that shares data, one with a live shared read, is
+passed on only by its owner's post. Shared reads arrive in phase 5; until
+their grants table does, `has_live_shared_read` in the channel adapter
+answers that none has one, which holds because a version that declares one
+is refused.
+
+Mentioning someone in a link-shared document's comments normally writes them
+a user grant at the link's level. An artifact gets none
+(`crates/messages/src/domain/delivery.rs`,
+`macro_db_client::share_on_mention`): a person's own grant would also open
+the artifact's database, which a link never does.
 
 An artifact an agent creates while answering a channel message is shared with
 that channel like any item it creates: creation goes through the documents
 domain, which records the `document.created` activity as the bot acting for
 the person who asked, which is what the channel share looks for.
 
+## Public links
+
+Off until a team admin turns on "Allow public artifact links" (Settings →
+Team → General, `team_artifact_settings.public_links_enabled`). Then the owner
+can set the link to "Anyone with the link", at View; the share dialog asks
+first, says what a visitor sees and offers "View as visitor".
+
+- **One view for everyone.** The public page (`/app/artifact/<id>/public` in
+  the web app, with no app chrome) asks `POST /artifacts/{id}/public` and gets
+  the visitor's view, signed in or not. Nothing on it runs as the person
+  looking: the frame serves a visitor only shared reads.
+- **The visitor's token** is a content token whose viewer is `visitor`, not a
+  person's keyed hash. It names the current version only, lasts five minutes,
+  and carries no credential, so a visitor gets the page's files and nothing
+  else. Old versions are never served to a visitor.
+- **It serves while** the artifact is out of the trash, its link is public and
+  the owner's team allows public links. Turning any of those off refuses new
+  tokens at once; one already issued lapses within its lifetime.
+- **Reports** (`artifact_reports`) wait in the owner's team admins' queue
+  (`GET /artifacts/reports`); taking a page down turns its link off through
+  the documents domain, as the share dialog would. The owner can turn the
+  link off in the share dialog.
+
 ## Agent surface
 
 `macro.artifacts` in the SDK (`packages/sdk/src/entities/artifacts`), which
 code-mode agents and SDK users share: `create`, `byId`, and on an `Artifact`
 (a `Document`) `current`, `versions`, `pageVersion`, `files` (read back),
-`publish` and `restoreVersion`. `publish` sends every file of the new version
-and is refused when someone saved after its base version. The namespace's
-`@agent` guidance tells agents what a page cannot do (no network, CDN, forms or
-popups; relative URLs) and never to write workspace data into a page's files.
-`POST /view` is the web frame's and is skipped there. There is no AI tool for
+`publish`, `restoreVersion` and `database()`. `publish` sends every file of
+the new version, and `database: true` (or a `Database` the owner owns) for a
+page that keeps data; it is refused when someone saved after its base
+version. The namespace's `@agent` guidance tells agents what a page cannot do
+(no network, CDN, forms or popups; relative URLs), never to write workspace
+data into a page's files, and to bring a connected app's data in through a
+routine that writes the artifact's database. `POST /view`, the database ops
+route and the public link's routes are the web app's and are skipped there. There is no AI tool for
 the channel bot yet: an agent in a channel publishes through code mode.
 
 ## Traces
 
 `artifact.create`, `artifact.publish`, `artifact.restore`, `artifact.get`,
 `artifact.versions`, `artifact.version`, `artifact.files`, `artifact.view`
-(document id, version, scene) and, for each content request,
+(document id, version, scene), `artifact.database_rows` (document and
+database id, op count), `artifact.visitor_view`, `artifact.visitor_preview`,
+`artifact.report`, `artifact.team_settings`, `artifact.update_team_settings`,
+`artifact.open_reports`, `artifact.review_reports` and, for each content
+request,
 `artifact.content_request` (host kind, status) around `artifact.content`
 (document id, version, path, viewer hash). Tokens are never recorded.
 
