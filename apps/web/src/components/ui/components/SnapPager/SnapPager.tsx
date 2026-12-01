@@ -19,6 +19,7 @@ const TRACK_PAGES = TRACK_MIDDLE * 2 + 1;
 const SLOT_COUNT = 7;
 const INITIAL_POSITIONS = [0, -1, 1, -2, 2, -3, 3];
 const QUIET_MS = 350;
+const PROGRAMMATIC_MS = 180;
 const RAPID_MS = 300;
 const NO_SCROLL_MS = 150;
 const DIRECTION_LOCK_DISTANCE = 8;
@@ -109,6 +110,16 @@ export function createSnapPager(
   let viewport: HTMLDivElement | undefined;
   let width = 0;
   let frame: number | undefined;
+  let animation:
+    | {
+        element: HTMLDivElement;
+        from: number;
+        to: number;
+        started: number;
+        snap: string;
+        priority: string;
+      }
+    | undefined;
   let noScrollTimer: ReturnType<typeof setTimeout> | undefined;
   let lastMoveAt = 0;
   let lastLeft = 0;
@@ -157,8 +168,16 @@ export function createSnapPager(
   const activePage = () =>
     pages.find((page) => page.position() === position())?.key ?? 0;
 
+  const stopAnimation = () => {
+    if (!animation) return;
+    const { element, snap, priority } = animation;
+    animation = undefined;
+    if (snap) element.style.setProperty('scroll-snap-type', snap, priority);
+    else element.style.removeProperty('scroll-snap-type');
+  };
   const cancelRequests = () => {
     navigationVersion++;
+    stopAnimation();
     commandTarget = undefined;
     queuedTarget = undefined;
     options.onNavigationCancel?.();
@@ -239,19 +258,30 @@ export function createSnapPager(
 
   const writeTarget = (target: number, smooth: boolean) => {
     const element = viewport;
-    if (!element?.clientWidth) return;
+    if (!element?.clientWidth) return false;
     const left = (TRACK_MIDDLE + target - trackOrigin()) * pageWidth(element);
     const reduced = window.matchMedia?.(
       '(prefers-reduced-motion: reduce)'
     ).matches;
-    if (smooth && !reduced && typeof element.scrollTo === 'function') {
-      element.scrollTo({ left, behavior: 'smooth' });
+    if (smooth && !reduced) {
+      stopAnimation();
+      animation = {
+        element,
+        from: element.scrollLeft,
+        to: left,
+        started: Date.now(),
+        snap: element.style.getPropertyValue('scroll-snap-type'),
+        priority: element.style.getPropertyPriority('scroll-snap-type'),
+      };
+      element.style.scrollSnapType = 'none';
     } else {
+      stopAnimation();
       element.scrollLeft = left;
       sample();
     }
     lastMoveAt = Date.now();
     startFrame();
+    return animation !== undefined;
   };
 
   const finish = () => {
@@ -279,7 +309,7 @@ export function createSnapPager(
       if (version !== navigationVersion) return;
       commandTarget = target;
       setPhase('scrolling');
-      writeTarget(target, true);
+      if (!writeTarget(target, true)) finish();
       return;
     }
     if (commandTarget !== undefined) {
@@ -309,6 +339,27 @@ export function createSnapPager(
     const tick = () => {
       frame = undefined;
       if (!viewport) return;
+      // Programmatic movement uses this same frame owner, but finishes at its
+      // final frame rather than entering the native quiet-time settlement path.
+      if (animation) {
+        const current = animation;
+        const progress = Math.min(
+          1,
+          (Date.now() - current.started) / PROGRAMMATIC_MS
+        );
+        current.element.scrollLeft =
+          current.from +
+          (current.to - current.from) * (1 - (1 - progress) ** 3);
+        if (animation !== current) return;
+        sample();
+        if (animation !== current) return;
+        if (progress < 1) startFrame();
+        else {
+          stopAnimation();
+          finish();
+        }
+        return;
+      }
       if (unclaimed()) {
         const distance = Math.abs(viewport.scrollLeft - logicalLeft());
         // A scroll event can precede its wheel event. Classify on the next frame;
@@ -356,7 +407,7 @@ export function createSnapPager(
     startFrame();
   };
   const onScroll = () => {
-    if (!viewport?.clientWidth) return;
+    if (!viewport?.clientWidth || animation) return;
     if (initialScroll) {
       initialScroll = false;
       if (viewport.scrollLeft === lastLeft) return;
@@ -487,8 +538,7 @@ export function createSnapPager(
       setPhase('idle');
       report();
     } else if (viewport.clientWidth) {
-      writeTarget(target, !rapid);
-      if (rapid) finish();
+      if (!writeTarget(target, !rapid)) finish();
     }
   };
 
@@ -504,6 +554,7 @@ export function createSnapPager(
     window.removeEventListener('pointerup', pointerEnd, true);
     window.removeEventListener('pointercancel', pointerEnd, true);
     clearFrame();
+    stopAnimation();
     navigationVersion++;
     clearNoScroll();
     viewport = undefined;
@@ -528,12 +579,16 @@ export function createSnapPager(
       return;
     }
     const preserved = commandTarget ?? fractionalPosition();
+    stopAnimation();
     width = nextWidth;
     resizePending = false;
     viewport.scrollLeft = (TRACK_MIDDLE + preserved - trackOrigin()) * width;
     lastLeft = viewport.scrollLeft;
     sample();
-    if (commandTarget !== undefined) writeTarget(commandTarget, false);
+    if (commandTarget !== undefined) {
+      writeTarget(commandTarget, false);
+      finish();
+    }
   };
 
   return {
@@ -553,6 +608,7 @@ export function createSnapPager(
     reset() {
       navigationVersion++;
       clearFrame();
+      stopAnimation();
       clearNoScroll();
       if (commandTarget !== undefined || queuedTarget !== undefined) {
         options.onNavigationCancel?.();

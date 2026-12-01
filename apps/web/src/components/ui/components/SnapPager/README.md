@@ -44,17 +44,22 @@ Keep static page content inert throughout movement; enable only settled controls
   farther than two viewports retain their DOM under `content-visibility: hidden`;
   adjacent pages are laid out before they enter the viewport.
 - Buttons and keyboard use `next`, `previous`, or relative `goTo`. The first
-  command scrolls smoothly; rapid commands advance immediately. Commands during
-  native scrolling wait until native motion ends. `targetPosition` includes them.
+  command uses a 180ms cubic ease-out on the existing frame sampler, settling
+  at its final frame instead of waiting 350ms for native quiet. Snap is suspended
+  only during this controlled animation and restored on completion or takeover.
+  Reduced motion and rapid commands align immediately. Commands during native
+  scrolling wait until native motion ends, then animate; `targetPosition` includes them.
 - Native motion never writes `scrollLeft` while a gesture is held or moving.
   After desktop wheel or mouse motion is quiet, a fractional resting offset
   realigns to the nearest page. Touch keeps mandatory native snapping, and
   queued commands take priority over that correction. Idle track-boundary
   recentering, programmatic navigation, resize, and reset also own offset changes.
-- `onSettle` reports the distance since the last settled position. A
-  fresh contact or rising wheel impulse calls `onNavigationCancel`, including
-  when only the caller has a deferred date request. Settlement callbacks can
-  replace or reset navigation; stale continuations do not run afterward.
+- `onSettle` reports the distance since the last settled position. Programmatic
+  movement settles at its final frame; native wheel and pointer movement still
+  waits for quiet. A fresh contact or rising wheel impulse calls
+  `onNavigationCancel`, including when only the caller has a deferred date
+  request. Settlement callbacks can replace or reset navigation; stale
+  continuations do not run afterward.
 - Locking disables paging. Unlocking realigns after native motion ends.
 - The fixed snap markers add 2,001 lightweight DOM nodes. Measure slot updates,
   natural frames, and caller-owned interactive promotion/demotion separately.
