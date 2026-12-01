@@ -600,6 +600,13 @@ impl ReleaseChannels for PgReleaseChannels {
         // instead of the computers' and attempts' rows.
         let version = version.to_string();
         let refusals = i64::try_from(MAX_GUEST_REFUSALS).unwrap_or(i64::MAX);
+        // Its cost estimate, inflated by the per-computer skip check, crosses
+        // the JIT threshold, and compiling costs far more than the check.
+        let mut tx = self.pool.begin().await.map_err(storage)?;
+        sqlx::query!("SET LOCAL jit = off")
+            .execute(&mut *tx)
+            .await
+            .map_err(storage)?;
         let pending = if is_default {
             sqlx::query_scalar!(
                 r#"
@@ -635,7 +642,7 @@ impl ReleaseChannels for PgReleaseChannels {
                 version,
                 refusals,
             )
-            .fetch_one(&self.pool)
+            .fetch_one(&mut *tx)
             .await
         } else {
             sqlx::query_scalar!(
@@ -672,10 +679,11 @@ impl ReleaseChannels for PgReleaseChannels {
                 version,
                 refusals,
             )
-            .fetch_one(&self.pool)
+            .fetch_one(&mut *tx)
             .await
         }
         .map_err(storage)?;
+        tx.commit().await.map_err(storage)?;
         tracing::Span::current().record("pending", pending);
         Ok(pending)
     }
