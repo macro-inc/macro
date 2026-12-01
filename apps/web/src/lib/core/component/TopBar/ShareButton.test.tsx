@@ -100,6 +100,8 @@ const mocks = vi.hoisted(() => ({
   inBlock: true,
   blockId: 'launcher-placeholder',
   pendingRequests: 0,
+  privateLinks: false,
+  createPrivateLink: vi.fn(),
 }));
 vi.mock('@app/features/crm/sharing-adapter', () => ({
   fetchPipelineSharePermissions: mocks.getPipelinePermissions,
@@ -265,6 +267,22 @@ vi.mock('@core/user', () => ({ getDisplayName: (id: string) => id }));
 vi.mock('@core/util/currentBlockDocumentName', () => ({
   useBlockDocumentName: () => () => '',
 }));
+vi.mock('@core/constant/featureFlags', async (original) => {
+  const flags = await original<typeof import('@core/constant/featureFlags')>();
+  return {
+    ...flags,
+    isFeatureEnabled: (flag: Parameters<typeof flags.isFeatureEnabled>[0]) =>
+      flag === flags.enablePrivateLinks
+        ? mocks.privateLinks
+        : flags.isFeatureEnabled(flag),
+  };
+});
+vi.mock('@queries/private-links/private-links', () => ({
+  createPrivateLink: mocks.createPrivateLink,
+}));
+vi.mock('@core/util/webOrigin', () => ({
+  getWebOrigin: () => 'https://macro.com',
+}));
 vi.mock('@core/util/url', () => ({
   buildSimpleEntityUrl: ({ type, id }: { type: string; id: string }) =>
     `https://macro.com/app/${type}/${id}`,
@@ -429,6 +447,7 @@ beforeEach(() => {
   mocks.inBlock = true;
   mocks.blockId = 'launcher-placeholder';
   mocks.pendingRequests = 0;
+  mocks.privateLinks = false;
   mocks.getBatchChannelPreviews.mockResolvedValue(ok({ previews: [] }));
   mocks.getDocumentPermissions.mockResolvedValue(
     ok({ channelSharePermissions: [] })
@@ -1954,5 +1973,86 @@ describe('form share roles', () => {
     expect(
       screen.getByRole('button', { name: 'Set option edit' })
     ).toBeTruthy();
+  });
+});
+
+describe('private links', () => {
+  const TOKEN = 'A1b2C3d4E5f6G7h8I9j0Kl';
+
+  const mountPublicDocument = async () => {
+    mocks.inBlock = false;
+    mocks.getDocumentPermissions.mockResolvedValue(
+      ok({
+        linkShare: 'PUBLIC',
+        linkShareAccessLevel: 'view',
+        channelSharePermissions: [],
+      })
+    );
+    render(() => (
+      <ShareModal
+        id="shared-doc"
+        name="Shared doc"
+        owner={ME}
+        itemType="document"
+        blockAlias="md"
+        userPermissions={Permissions.OWNER}
+        open
+        onOpenChange={vi.fn()}
+      />
+    ));
+    return screen.findByRole('button', { name: 'Copy Link' });
+  };
+
+  // Private links add an action; the public link stays exactly as it was.
+  it.each([false, true])(
+    'Copy Link still copies the ordinary item link with its subtext (private links: %s)',
+    async (privateLinks) => {
+      mocks.privateLinks = privateLinks;
+      const { toast } = await import('@core/component/Toast/Toast');
+      fireEvent.click(await mountPublicDocument());
+
+      await vi.waitFor(() =>
+        expect(toast.success).toHaveBeenCalledWith(
+          'Link copied to clipboard.',
+          {
+            subtext:
+              'Sending this link in a Macro message will automatically update permissions to include recipients.',
+          }
+        )
+      );
+      expect(mocks.copyLink).toHaveBeenCalledExactlyOnceWith(
+        'https://macro.com/app/md/shared-doc'
+      );
+      expect(mocks.createPrivateLink).not.toHaveBeenCalled();
+      expect(
+        screen.getByRole('group', { name: 'Link sharing scope' })
+      ).toBeTruthy();
+    }
+  );
+
+  it('copies the item private link beside Copy Link', async () => {
+    mocks.privateLinks = true;
+    mocks.createPrivateLink.mockResolvedValue(TOKEN);
+    await mountPublicDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy private link' }));
+
+    await vi.waitFor(() =>
+      expect(mocks.copyLink).toHaveBeenCalledExactlyOnceWith(
+        `https://macro.com/app/l/${TOKEN}`
+      )
+    );
+    expect(mocks.createPrivateLink).toHaveBeenCalledExactlyOnceWith({
+      entityType: 'document',
+      entityId: 'shared-doc',
+      path: '/md/shared-doc',
+    });
+  });
+
+  it('offers no private link with the flag off', async () => {
+    await mountPublicDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Copy private link' })
+    ).toBeNull();
   });
 });

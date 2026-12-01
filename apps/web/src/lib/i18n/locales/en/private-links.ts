@@ -2,6 +2,8 @@ export default {
   copyPrivateLink: 'Copy private link',
   copyPrivateLinkCommand: 'Copy private link',
   copiedSubtext: 'Only people who already have access in Macro can open it.',
+  rowDescription:
+    'A link that opens only for people who already have access in Macro.',
   createFailed: "Couldn't make a private link",
   pageTitle: 'Private link',
   opening: 'Opening link…',

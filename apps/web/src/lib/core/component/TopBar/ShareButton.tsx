@@ -14,6 +14,12 @@ import {
   updatePipelineSharePermissions,
   updatePipelineTeamShare,
 } from '@app/features/crm/sharing-adapter';
+import { CopyPrivateLinkRow } from '@app/features/private-links/components/copy-private-link-row';
+import {
+  copyablePrivateLinkTarget,
+  copyPrivateLink,
+} from '@app/features/private-links/copy-private-link';
+import type { PrivateLinkTarget } from '@app/features/private-links/core/private-link';
 import { useAnalytics } from '@app/lib/analytics/analytics-context';
 import { useChannelParticipants } from '@channel/use-channel-participants';
 import { HeaderActionButton } from '@components/app/HeaderActionButton';
@@ -649,6 +655,8 @@ interface MobileShareDrawerProps {
   setLinkShareScope: (scope: LinkShareScope) => void;
   setLinkShareAccessLevel: (accessLevel: AccessLevel | null) => void;
   copyLink: () => void;
+  /** Present when Copy private link shows for this item. */
+  privateLink?: PrivateLinkTarget;
 }
 
 function MobileShareDrawer(props: MobileShareDrawerProps) {
@@ -799,6 +807,15 @@ function MobileShareDrawer(props: MobileShareDrawerProps) {
                   <span>Copy Link</span>
                 </Button>
               </div>
+            </Show>
+            <Show when={props.privateLink}>
+              {(target) => (
+                <CopyPrivateLinkRow
+                  onCopy={() =>
+                    fireAndForget(copyPrivateLink(target()), 'share-modal')
+                  }
+                />
+              )}
             </Show>
           </div>
           <Show when={effectiveActiveTab() === 'people'}>
@@ -1084,6 +1101,16 @@ export function ShareModal(props: ShareModalProps) {
       'share-modal'
     );
   });
+
+  // Copy private link links the item at its ordinary entity URL, whatever
+  // contextual link the host's Copy Link copies.
+  const privateLink = createMemo(() =>
+    copyablePrivateLinkTarget(
+      props.itemType,
+      props.id,
+      shareUrl(props.blockAlias, props.id)
+    )
+  );
 
   const sharedChannels = createMemo(
     () =>
@@ -1565,6 +1592,7 @@ export function ShareModal(props: ShareModalProps) {
           setLinkShareScope={setLinkShareScope}
           setLinkShareAccessLevel={setLinkShareAccessLevel}
           copyLink={copyLink}
+          privateLink={privateLink()}
         />
       }
     >
@@ -1635,6 +1663,15 @@ export function ShareModal(props: ShareModalProps) {
                   <span>Copy Link</span>
                 </Button>
               </div>
+            </Show>
+            <Show when={privateLink()}>
+              {(target) => (
+                <CopyPrivateLinkRow
+                  onCopy={() =>
+                    fireAndForget(copyPrivateLink(target()), 'share-modal')
+                  }
+                />
+              )}
             </Show>
           </Panel.Body>
         </Panel>
