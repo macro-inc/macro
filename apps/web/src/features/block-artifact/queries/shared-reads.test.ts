@@ -3,7 +3,12 @@ import { SHARED_READ_TOO_LARGE } from '@service-storage/artifacts';
 import type { SharedReadResponse } from '@service-storage/generated/schemas/sharedReadResponse';
 import type { SharedReadsResponse } from '@service-storage/generated/schemas/sharedReadsResponse';
 import { describe, expect, it } from 'vitest';
-import { isSharedReadTooLarge, sharesData, waitingCount } from './shared-reads';
+import {
+  isSharedReadTooLarge,
+  readsToFreeze,
+  sharesData,
+  waitingCount,
+} from './shared-reads';
 
 function read(
   name: string,
@@ -71,5 +76,19 @@ describe('isSharedReadTooLarge', () => {
       )
     ).toBe(false);
     expect(isSharedReadTooLarge(new Error(SHARED_READ_TOO_LARGE))).toBe(false);
+  });
+});
+
+describe('readsToFreeze', () => {
+  it('freezes only approved reads kept up to date', () => {
+    const frozen = { ...read('frozen', 'approved', 'query-2'), frozen: true };
+    expect(
+      readsToFreeze([
+        read('live', 'approved', 'query-1'),
+        frozen,
+        read('changed', 'changed', 'query-3'),
+        read('waiting', 'waiting', null),
+      ])
+    ).toEqual([{ name: 'live', savedQueryId: 'query-1' }]);
   });
 });

@@ -24,6 +24,16 @@ vi.mock('@core/util/webOrigin', () => ({
 vi.mock('@queries/team/teams', () => ({
   useCurrentTeamQuery: () => ({ isSuccess: true, data: { id: 'team-1' } }),
 }));
+vi.mock('@queries/client', () => ({
+  queryClient: { fetchQuery: async () => ({ reads: [] }) },
+}));
+vi.mock('../queries/shared-reads', () => ({
+  sharedReadsQueryOptions: (documentId: string) => ({
+    queryKey: ['shared', documentId],
+  }),
+  readsToFreeze: () => [],
+  freezeSharedReads: async () => 0,
+}));
 vi.mock('../queries/public', () => ({
   useArtifactTeamSettings: () => ({
     isError: false,

@@ -8,12 +8,14 @@ import { ThrownResultError, throwOnErr } from '@core/util/result';
 import { queryClient } from '@queries/client';
 import { SHARED_READ_TOO_LARGE } from '@service-storage/artifacts';
 import { storageServiceClient } from '@service-storage/client';
+import type { SharedReadResponse } from '@service-storage/generated/schemas/sharedReadResponse';
 import type { SharedReadsResponse } from '@service-storage/generated/schemas/sharedReadsResponse';
 import { queryOptions, useMutation, useQuery } from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
 import { artifactKeys } from './keys';
 
-function sharedReadsQueryOptions(documentId: string) {
+/** Every read the artifact declares or shares, as the Access tab loads them. */
+export function sharedReadsQueryOptions(documentId: string) {
   return queryOptions({
     queryKey: artifactKeys.sharedReads(documentId).queryKey,
     queryFn: async () =>
@@ -80,6 +82,46 @@ function invalidate(documentId: string) {
   return queryClient.invalidateQueries({
     queryKey: artifactKeys.sharedReads(documentId).queryKey,
   });
+}
+
+/**
+ * The reads a public link should freeze: approved as the page declares them
+ * and kept up to date. A changed read waits for review, so it is left alone.
+ */
+export function readsToFreeze(
+  reads: readonly SharedReadResponse[]
+): Array<{ name: string; savedQueryId: string }> {
+  return reads.flatMap((read) =>
+    read.status === 'approved' && read.grantedQueryId && !read.frozen
+      ? [{ name: read.name, savedQueryId: read.grantedQueryId }]
+      : []
+  );
+}
+
+/**
+ * Freeze `reads` as they are now: each is approved again, frozen, which
+ * stores today's rows and stops refreshing them. Returns how many failed.
+ */
+export async function freezeSharedReads(
+  documentId: string,
+  reads: ReadonlyArray<{ name: string; savedQueryId: string }>
+): Promise<number> {
+  const results = await Promise.allSettled(
+    reads.map((read) =>
+      throwOnErr(() =>
+        storageServiceClient.artifacts.approveSharedRead(
+          documentId,
+          read.name,
+          {
+            savedQueryId: read.savedQueryId,
+            frozen: true,
+          }
+        )
+      )
+    )
+  );
+  await invalidate(documentId);
+  return results.filter((result) => result.status === 'rejected').length;
 }
 
 /** Approve, revoke or refresh one of the artifact's reads. */
