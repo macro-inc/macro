@@ -170,6 +170,8 @@ const agent = ({
     after: () => () => undefined,
     record: async () => undefined,
     wakeId: () => '0190e3b0-0000-7000-8000-00000000000f',
+    notes: async () => undefined,
+    running: { started: async () => {}, ended: async () => {} },
   });
 
 const desktopSpans = (spans: ReturnType<typeof recording>['spans']) =>
@@ -481,6 +483,7 @@ test('notes that cannot be read never fail the tool call', async () => {
     notes: async () => {
       throw new Error('disk gone');
     },
+    running: { started: async () => {}, ended: async () => {} },
     query: (params) =>
       (async function* (): AsyncGenerator<SDKMessage, void> {
         outputs.push(
@@ -498,4 +501,48 @@ test('notes that cannot be read never fail the tool call', async () => {
   });
   await agent.wake(wake);
   expect(outputs).toEqual([{}]);
+});
+
+test("a subagent's tool call never takes the run's notes", async () => {
+  const outputs: unknown[] = [];
+  let asked = 0;
+  const agent = agentClaude({
+    claude: () => 'claude',
+    mcpServers: {},
+    model: 'claude-test',
+    profile: () => ({
+      budgetUsd: 1,
+      timeoutMs: 60_000,
+      cwd: '/w',
+      directories: [],
+    }),
+    environment: async () => ({}),
+    after: () => () => undefined,
+    guards: [],
+    record: async () => undefined,
+    wakeId: () => '0190e3b0-0000-7000-8000-000000000005',
+    notes: async () => {
+      asked += 1;
+      return 'Note n1 (message): stop';
+    },
+    running: { started: async () => {}, ended: async () => {} },
+    query: (params) =>
+      (async function* (): AsyncGenerator<SDKMessage, void> {
+        outputs.push(
+          ...(await call(hooksOf(params.options, 'PostToolUse'), {
+            ...base,
+            agent_id: 'subagent-1',
+            hook_event_name: 'PostToolUse',
+            tool_name: 'Bash',
+            tool_input: {},
+            tool_response: { content: [] },
+            tool_use_id: 'toolu_0',
+          }))
+        );
+        yield* [];
+      })(),
+  });
+  await agent.wake(wake);
+  expect(outputs).toEqual([{}]);
+  expect(asked).toBe(0);
 });

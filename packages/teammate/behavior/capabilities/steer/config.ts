@@ -6,6 +6,9 @@ export const owner = 'steer';
 /** Under the run directory: one directory of notes per running wake. */
 export const notesDirectory = 'notes';
 
+/** Under the run directory: notes a wake ended without taking, one directory per wake. */
+export const orphanedDirectory = 'orphaned';
+
 /** Under the run directory: one file per running wake. */
 export const runningDirectory = 'running';
 

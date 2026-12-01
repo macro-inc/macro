@@ -35,6 +35,8 @@ export type RunningWakes = {
   readonly all: () => Promise<readonly Running[]>;
   /** The wake doing this job, if one is running. */
   readonly job: (taskId: string) => Promise<Running | undefined>;
+  /** At startup, before any wake: nothing a process before this one started is running. Returns how many records there were. */
+  readonly reset: () => Promise<number>;
 };
 
 const suffix = '.json';
@@ -63,13 +65,25 @@ export const runningWakes = ({
       )
     )
       .flatMap((running) => (running === undefined ? [] : [running]))
-      .sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+      .sort((a, b) =>
+        Temporal.Instant.compare(
+          Temporal.Instant.from(a.startedAt),
+          Temporal.Instant.from(b.startedAt)
+        )
+      );
   return {
     started: (running) => writeJson(disk, file(running.wakeId), running),
     ended: (wakeId) => disk.remove(file(wakeId)),
     all,
     job: async (taskId) =>
       (await all()).find((running) => running.job?.taskId === taskId),
+    reset: async () => {
+      const count = (await disk.list(directory)).filter((name) =>
+        name.endsWith(suffix)
+      ).length;
+      await disk.remove(directory);
+      return count;
+    },
   };
 };
 

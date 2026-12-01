@@ -27,6 +27,7 @@ const store = () => {
     disk,
     join,
     directory: '/run/steer/notes',
+    orphaned: '/run/steer/orphaned',
     clock: time.clock,
     id: () => `note-${String(++next).padStart(2, '0')}`,
   });
@@ -59,15 +60,41 @@ test('notes come oldest first', async () => {
   ]);
 });
 
-test('a note waits until it is taken, and a cleared wake has none', async () => {
+test('a note waits until it is taken; one its wake ended without is set aside, and claimed once', async () => {
   const { left } = store();
   const note = await left.add(wakeId, { kind: 'message', text: 'stop' });
-  expect(await left.waiting(wakeId, note.id)).toBe(true);
+  expect(await left.status(wakeId, note.id)).toBe('waiting');
   await left.take(wakeId);
-  expect(await left.waiting(wakeId, note.id)).toBe(false);
-  await left.add(wakeId, { kind: 'message', text: 'again' });
-  await left.clear(wakeId);
+  expect(await left.status(wakeId, note.id)).toBe('taken');
+  const late = await left.add(wakeId, { kind: 'message', text: 'again' });
+  expect(await left.orphan(wakeId)).toBe(1);
   expect(await left.take(wakeId)).toEqual([]);
+  expect(await left.status(wakeId, late.id)).toBe('orphaned');
+  expect(await left.claimOrphan(wakeId, late.id)).toBe(true);
+  expect(await left.claimOrphan(wakeId, late.id)).toBe(false);
+  expect(await left.status(wakeId, late.id)).toBe('taken');
+});
+
+test("a wake's orphans are taken together, and a restart forgets every note", async () => {
+  const { left } = store();
+  await left.add(wakeId, { kind: 'message', text: 'one' });
+  await left.add(wakeId, { kind: 'computer', text: 'two' });
+  await left.orphan(wakeId);
+  expect((await left.orphans(wakeId)).map(({ text }) => text)).toEqual([
+    'one',
+    'two',
+  ]);
+  await left.add(wakeId, { kind: 'message', text: 'three' });
+  await left.add('0190e3b0-0000-7000-8000-000000000009', {
+    kind: 'message',
+    text: 'four',
+  });
+  await left.orphan('0190e3b0-0000-7000-8000-000000000009');
+  expect(await left.reset()).toBe(2);
+  expect(await left.take(wakeId)).toEqual([]);
+  expect(await left.orphans('0190e3b0-0000-7000-8000-000000000009')).toEqual(
+    []
+  );
 });
 
 test('an id that looks like a path is refused', async () => {
@@ -146,6 +173,8 @@ test('the running wakes are on disk, and a job is found by its task', async () =
   expect((await running.job('later-1'))?.wakeId).toBe(wakeId);
   await running.ended(wakeId);
   expect(await running.job('later-1')).toBeUndefined();
+  expect(await running.reset()).toBe(1);
+  expect(await running.all()).toEqual([]);
 });
 
 test("a task's run knows its job from the firing, and any other wake has none", () => {

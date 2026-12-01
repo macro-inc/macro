@@ -62,6 +62,8 @@ const agentOptions: Omit<Parameters<typeof agentClaude>[0], 'query'> = {
   guards: [],
   record: async () => undefined,
   wakeId: () => '0190e3b0-0000-7000-8000-00000000000f',
+  notes: async () => undefined,
+  running: { started: async () => {}, ended: async () => {} },
 };
 
 const agentWith = (query: ReturnType<typeof recording>['query']) =>

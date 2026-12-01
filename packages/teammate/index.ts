@@ -235,7 +235,7 @@ const screen = browserPorts(base).driving;
 const wakeIds = wakes();
 
 /** Notes for running wakes, and which wakes are running: the steer area's, on the same disk. */
-const steer = steerPorts(base);
+export const steer = steerPorts(base);
 
 const claudeAgent = agentClaude({
   query,
@@ -266,10 +266,10 @@ const claudeAgent = agentClaude({
         ...(job === undefined ? {} : { job }),
       });
     },
-    // A note nobody took ends with its wake: whoever left it has its own fallback.
+    // A note the wake didn't take is set aside, for whoever left it to answer.
     ended: async (wakeId) => {
       await steer.running.ended(wakeId);
-      await steer.notes.clear(wakeId);
+      await steer.notes.orphan(wakeId);
     },
   },
   sandbox: claudeSandbox,

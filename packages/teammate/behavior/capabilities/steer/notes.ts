@@ -4,7 +4,9 @@
  * a change to its computer) adds a note; the wake takes its notes after each
  * tool call, or a script it runs takes them with `checkMessages`. One file
  * per note, so two writers never share a file, and a note is taken by
- * renaming its file first, so of two takers only one gets it.
+ * renaming its file first, so of two takers only one gets it. A note its
+ * wake ended without taking is set aside, never dropped: whoever left it
+ * finds it there and answers for the wake.
  */
 import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { isoText } from '@macro-inc/muppet/utilities/time';
@@ -25,15 +27,24 @@ export type Note = z.infer<typeof Note>;
 
 export type NewNote = Pick<Note, 'kind' | 'text' | 'traceparent'>;
 
+/** Where a note is: still waiting for its wake, set aside because the wake ended first, or taken. */
+export type NoteStatus = 'waiting' | 'orphaned' | 'taken';
+
 export type Notes = {
   /** Leaves a note for a wake; returns it. */
   readonly add: (wakeId: string, note: NewNote) => Promise<Note>;
   /** Takes the wake's notes, oldest first: each is returned to one taker only. */
   readonly take: (wakeId: string) => Promise<readonly Note[]>;
-  /** Whether this note is still waiting for its wake. */
-  readonly waiting: (wakeId: string, noteId: string) => Promise<boolean>;
-  /** Forgets every note a wake left untaken: it has ended. */
-  readonly clear: (wakeId: string) => Promise<void>;
+  /** Where this note is now. */
+  readonly status: (wakeId: string, noteId: string) => Promise<NoteStatus>;
+  /** The wake has ended: sets aside every note it didn't take. Returns how many. */
+  readonly orphan: (wakeId: string) => Promise<number>;
+  /** Takes one note its wake ended without, so it is answered once; false if someone else did. */
+  readonly claimOrphan: (wakeId: string, noteId: string) => Promise<boolean>;
+  /** Takes every note a wake ended without, oldest first. */
+  readonly orphans: (wakeId: string) => Promise<readonly Note[]>;
+  /** At startup, before any wake: no wake of a process before this one is running. Returns how many notes there were. */
+  readonly reset: () => Promise<number>;
 };
 
 const pending = '.json';
@@ -47,24 +58,59 @@ const checked = (id: string, what: string): string => {
   return id;
 };
 
-/** Notes under `directory`, one directory per wake. */
+const oldestFirst = (a: Note, b: Note): number =>
+  Temporal.Instant.compare(
+    Temporal.Instant.from(a.at),
+    Temporal.Instant.from(b.at)
+  ) || a.id.localeCompare(b.id);
+
+/** Notes under `directory`, one directory per wake; the ones set aside under `orphaned`. */
 export const notes = ({
   disk,
   join,
   directory,
+  orphaned,
   clock,
   id,
 }: {
   readonly disk: Pick<Disk, 'read' | 'write' | 'list' | 'remove' | 'rename'>;
   readonly join: (...parts: readonly string[]) => string;
   readonly directory: string;
+  readonly orphaned: string;
   readonly clock: Clock;
   /** A name no note has had before; sorts in the order notes are made (UUIDv7). */
   readonly id: () => string;
 }): Notes => {
-  const folder = (wakeId: string) => join(directory, checked(wakeId, 'wakeId'));
-  const file = (wakeId: string, noteId: string, suffix: string) =>
-    join(folder(wakeId), `${checked(noteId, 'noteId')}${suffix}`);
+  const folder = (root: string, wakeId: string) =>
+    join(root, checked(wakeId, 'wakeId'));
+  const file = (root: string, wakeId: string, noteId: string, suffix: string) =>
+    join(folder(root, wakeId), `${checked(noteId, 'noteId')}${suffix}`);
+  const names = async (root: string, wakeId: string) =>
+    (await disk.list(folder(root, wakeId)))
+      .filter((name) => name.endsWith(pending))
+      .map((name) => name.slice(0, -pending.length))
+      .filter(safeId);
+  /** Takes one note under `root` by renaming it first; undefined if someone else did. */
+  const claim = async (
+    root: string,
+    wakeId: string,
+    noteId: string
+  ): Promise<Note | undefined> => {
+    const claimed = file(root, wakeId, noteId, taken);
+    if (!(await disk.rename(file(root, wakeId, noteId, pending), claimed)))
+      return undefined;
+    const note = await readJson(disk, claimed, Note);
+    await disk.remove(claimed);
+    return note;
+  };
+  const takeAll = async (root: string, wakeId: string) => {
+    const got: Note[] = [];
+    for (const noteId of await names(root, wakeId)) {
+      const note = await claim(root, wakeId, noteId);
+      if (note !== undefined) got.push(note);
+    }
+    return got.sort(oldestFirst);
+  };
   return {
     add: async (wakeId, { kind, text, traceparent }) => {
       const note: Note = {
@@ -75,32 +121,48 @@ export const notes = ({
         ...(traceparent === undefined ? {} : { traceparent }),
       };
       // Written whole under another name, then renamed: a taker never reads half a note.
-      const draft = file(wakeId, note.id, '.draft');
+      const draft = file(directory, wakeId, note.id, '.draft');
       await writeJson(disk, draft, note);
-      await disk.rename(draft, file(wakeId, note.id, pending));
+      await disk.rename(draft, file(directory, wakeId, note.id, pending));
       return note;
     },
-    take: async (wakeId) => {
-      const names = (await disk.list(folder(wakeId))).filter((name) =>
-        name.endsWith(pending)
-      );
-      const got: Note[] = [];
-      for (const name of names) {
-        const noteId = name.slice(0, -pending.length);
-        if (!safeId(noteId)) continue;
-        const claimed = file(wakeId, noteId, taken);
-        if (!(await disk.rename(file(wakeId, noteId, pending), claimed)))
-          continue;
-        const note = await readJson(disk, claimed, Note);
-        await disk.remove(claimed);
-        if (note !== undefined) got.push(note);
-      }
-      return got.sort((a, b) =>
-        a.at === b.at ? a.id.localeCompare(b.id) : a.at.localeCompare(b.at)
-      );
+    take: (wakeId) => takeAll(directory, wakeId),
+    status: async (wakeId, noteId) => {
+      if (
+        (await disk.read(file(directory, wakeId, noteId, pending))) !==
+        undefined
+      )
+        return 'waiting';
+      if (
+        (await disk.read(file(orphaned, wakeId, noteId, pending))) !== undefined
+      )
+        return 'orphaned';
+      return 'taken';
     },
-    waiting: async (wakeId, noteId) =>
-      (await disk.read(file(wakeId, noteId, pending))) !== undefined,
-    clear: (wakeId) => disk.remove(folder(wakeId)),
+    orphan: async (wakeId) => {
+      let moved = 0;
+      for (const noteId of await names(directory, wakeId))
+        if (
+          await disk.rename(
+            file(directory, wakeId, noteId, pending),
+            file(orphaned, wakeId, noteId, pending)
+          )
+        )
+          moved += 1;
+      await disk.remove(folder(directory, wakeId));
+      return moved;
+    },
+    claimOrphan: async (wakeId, noteId) =>
+      (await claim(orphaned, wakeId, noteId)) !== undefined,
+    orphans: (wakeId) => takeAll(orphaned, wakeId),
+    reset: async () => {
+      let count = 0;
+      for (const root of [directory, orphaned])
+        for (const wakeId of (await disk.list(root)).filter(safeId))
+          count += (await names(root, wakeId)).length;
+      await disk.remove(directory);
+      await disk.remove(orphaned);
+      return count;
+    },
   };
 };

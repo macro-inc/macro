@@ -5,7 +5,12 @@
  */
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import type { Base } from '../../context/index.ts';
-import { notesDirectory, owner, runningDirectory } from './config.ts';
+import {
+  notesDirectory,
+  orphanedDirectory,
+  owner,
+  runningDirectory,
+} from './config.ts';
 import { deliverNotes } from './deliver.ts';
 import { type Notes, notes } from './notes.ts';
 import { type RunningWakes, runningWakes } from './running.ts';
@@ -24,6 +29,7 @@ export const steerPorts = (
     disk: base.disk,
     join: base.join,
     directory: base.join(directory, notesDirectory),
+    orphaned: base.join(directory, orphanedDirectory),
     clock: base.clock,
     id: () => Bun.randomUUIDv7(),
   });
@@ -46,3 +52,14 @@ export const steerContext = (ports: SteerPorts) =>
   behavior().decorate({ steer: ports });
 
 export type SteerContext = ContextOf<ReturnType<typeof steerContext>>;
+
+/**
+ * At the agent's start, before any wake: no wake of an earlier process is
+ * running, so their records and notes go. Never in a script's process.
+ */
+export const resetSteer = async (
+  ports: Pick<SteerPorts, 'running' | 'notes'>
+): Promise<{ readonly running: number; readonly notes: number }> => ({
+  running: await ports.running.reset(),
+  notes: await ports.notes.reset(),
+});
