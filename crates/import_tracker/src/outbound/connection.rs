@@ -165,6 +165,13 @@ impl<S: ApiConnectionsService> Session<S> {
                 || response.status.is_server_error()
                 || graphql_limited
             {
+                // The last answer's hold is kept too, so the next read on this
+                // account waits it out instead of retrying at once.
+                if attempt == 4
+                    && let Some(retry_after) = response.retry_after()
+                {
+                    self.pacer.hold(retry_after).await;
+                }
                 if attempt < 4 {
                     // Linear returns millisecond epoch resets for both request
                     // and complexity budgets; never immediately retry a 200 rate error.
@@ -213,6 +220,7 @@ impl<S: ApiConnectionsService> Session<S> {
                     } else {
                         ForbiddenReason::Other
                     },
+                    code: error_code(&response.body),
                 });
             }
             return Err(TrackerError::Upstream {
@@ -224,6 +232,19 @@ impl<S: ApiConnectionsService> Session<S> {
             "request retry budget exhausted".into(),
         ))
     }
+}
+
+/// The JSON `code` of an error answer when it is a short identifier, the
+/// only part of a refusal's body the transport keeps.
+fn error_code(body: &str) -> Option<String> {
+    let value: serde_json::Value = serde_json::from_str(body).ok()?;
+    let code = value.get("code")?.as_str()?;
+    (!code.is_empty()
+        && code.len() <= 40
+        && code
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte == b'_'))
+    .then(|| code.to_owned())
 }
 
 #[cfg(test)]

@@ -165,7 +165,8 @@ async fn a_refusal_keeps_only_a_typed_reason_never_the_body() {
             first,
             Err(TrackerError::Forbidden {
                 status: 403,
-                reason: ForbiddenReason::MissingScopes
+                reason: ForbiddenReason::MissingScopes,
+                ..
             })
         ),
         "{first:?}"
@@ -178,7 +179,8 @@ async fn a_refusal_keeps_only_a_typed_reason_never_the_body() {
         error,
         TrackerError::Forbidden {
             status: 403,
-            reason: ForbiddenReason::Other
+            reason: ForbiddenReason::Other,
+            ..
         }
     ));
     // Nothing the provider wrote about who may read what reaches a log.

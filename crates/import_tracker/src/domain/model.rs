@@ -174,12 +174,17 @@ pub enum TrackerError {
         /// Why, as far as the transport can tell. The provider's text is
         /// never kept: it can name people or projects.
         reason: ForbiddenReason,
+        /// The answer's JSON `code` field when it is a short identifier
+        /// (lowercase letters and underscores), for a client that maps its
+        /// provider's documented codes; never free text.
+        code: Option<String>,
     },
     /// A malformed response or stalled cursor.
     #[error("Invalid issue tracker response: {0}")]
     Decode(String),
-    /// The source rejected the fixed read request.
-    #[error("Issue tracker request failed ({status}): {message}")]
+    /// The source rejected the fixed read request. The message stays out of
+    /// `Display`, which spans record: it can name people or projects.
+    #[error("Issue tracker request failed ({status})")]
     Upstream {
         /// HTTP status, or 200 for GraphQL errors.
         status: u16,
