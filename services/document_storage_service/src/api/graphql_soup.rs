@@ -28,6 +28,7 @@ use soup_sync_stream::PageBudget;
 use uuid::Uuid;
 
 pub(crate) mod stream;
+mod task_creation;
 mod websocket;
 
 use websocket::GraphqlWebSocketUpgrade;
@@ -83,6 +84,18 @@ async fn graphql_handler(
             acting_user.and_then(opaque_viewer_id),
             None,
         );
+        // Only an HTTP request carries the caller's agent attribution, which
+        // the task create credits.
+        let request = match acting_user {
+            Some(user) => request.data(complete_graph::TaskCreationContext::new(
+                task_creation::DssTaskCreation::new(
+                    state.documents_state.clone(),
+                    state.entity_access_service.clone(),
+                    user,
+                ),
+            )),
+            None => request,
+        };
         state.graphql_soup_schema.execute(
             request
                 .data(mail_profile)

@@ -1,0 +1,106 @@
+//! The GraphQL `createTask` mutation's host: the documents create path, run
+//! as the request's creation principal.
+
+use std::sync::Arc;
+
+use complete_graph::{NewGraphqlTask, TaskCreation, TaskCreationError, TaskCreationFuture};
+use documents_hex::domain::models::{CreateTaskRequest, DocumentError, PropertyInput};
+use documents_hex::inbound::axum_router::create_task::create_task_once;
+use entity_access::domain::models::MemberTeamRole;
+use entity_access::inbound::axum_extractors::{ExtractorError, user_team_receipt};
+use macro_authorization::MacroUserAuthentication;
+use model_owner::CreationPrincipal;
+
+use crate::api::context::{DocumentsState, EntityAccessService};
+
+/// Creates tasks for one authenticated GraphQL request.
+pub(super) struct DssTaskCreation {
+    /// The documents create path.
+    documents: DocumentsState,
+    /// Resolves the caller's team, as the REST create does.
+    access: Arc<EntityAccessService>,
+    /// Who the request creates as.
+    principal: CreationPrincipal,
+}
+
+impl DssTaskCreation {
+    /// Create as `user`, crediting the agent its token was signed for, as the
+    /// REST create's principal does for a user.
+    pub(super) fn new(
+        documents: DocumentsState,
+        access: Arc<EntityAccessService>,
+        user: &MacroUserAuthentication,
+    ) -> Self {
+        let principal = match user.agent_id {
+            Some(bot) => CreationPrincipal::BotForUser {
+                bot,
+                user: user.macro_user_id.clone(),
+            },
+            None => CreationPrincipal::User(user.macro_user_id.clone()),
+        };
+        Self {
+            documents,
+            access,
+            principal,
+        }
+    }
+}
+
+impl TaskCreation for DssTaskCreation {
+    fn create_task(&self, task: NewGraphqlTask) -> TaskCreationFuture<'_> {
+        Box::pin(async move {
+            let user =
+                self.principal.user().cloned().ok_or_else(|| {
+                    TaskCreationError::Forbidden("a user must create tasks".into())
+                })?;
+            let team = user_team_receipt::<MemberTeamRole, _>(self.access.as_ref(), user)
+                .await
+                .map_err(|error| match error {
+                    ExtractorError::Unauthorized => {
+                        TaskCreationError::Forbidden("team access was refused".into())
+                    }
+                    error => TaskCreationError::Internal(anyhow::Error::new(error)),
+                })?;
+            let property_values = (!task.property_values.is_empty()).then(|| {
+                task.property_values
+                    .into_iter()
+                    .map(|(property_id, value)| PropertyInput { property_id, value })
+                    .collect()
+            });
+            let request = CreateTaskRequest {
+                task_name: task.name,
+                markdown: task.markdown,
+                project_id: None,
+                team_id: None,
+                property_values,
+                pinned_property_definition_ids: task.pinned_property_definition_ids,
+                share_with_team: task
+                    .share_with_team
+                    .unwrap_or_else(agent_correlation::context::may_share),
+            };
+            create_task_once(&self.documents, &self.principal, team, task.id, request)
+                .await
+                .map(|_| ())
+                .map_err(creation_error)
+        })
+    }
+}
+
+/// Map a documents refusal to what the mutation reports.
+fn creation_error(error: DocumentError) -> TaskCreationError {
+    match error {
+        DocumentError::Conflict(_) => TaskCreationError::Conflict,
+        DocumentError::BadRequest(message) => TaskCreationError::Invalid(message),
+        DocumentError::NameTooLong { max } => {
+            TaskCreationError::Invalid(format!("the task name is longer than {max} characters"))
+        }
+        DocumentError::NotFound(_) => {
+            TaskCreationError::Invalid("a property or option in the task was not found".into())
+        }
+        DocumentError::Forbidden(message) => TaskCreationError::Forbidden(message),
+        DocumentError::Unauthorized => {
+            TaskCreationError::Forbidden("the task can't be created with these values".into())
+        }
+        error => TaskCreationError::Internal(anyhow::Error::new(error)),
+    }
+}
