@@ -22,7 +22,12 @@ describe('CopyButton', () => {
     await Promise.resolve();
     const status = document.querySelector('[data-copy-announcer]');
     expect(status?.getAttribute('aria-live')).toBe('polite');
-    expect(status?.textContent?.trim()).toBe('Copied');
+    // Kobalte's modal dialogs leave live announcers exposed.
+    expect(status?.getAttribute('data-live-announcer')).toBe('true');
+    // Attached empty first, then written, so the first copy is spoken too.
+    expect(status?.textContent).toBe('');
+    await vi.advanceTimersByTimeAsync(100);
+    expect(status?.textContent).toBe('Copied');
     expect(button.contains(status)).toBe(false);
     expect(screen.getByRole('button', { name: 'Copy link' })).toBe(button);
   });
@@ -38,6 +43,7 @@ describe('CopyButton', () => {
     ));
     fireEvent.click(screen.getByRole('button', { name: 'Copy link' }));
     await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(100);
     expect(document.querySelector('[data-copy-announcer]')).toBeNull();
   });
 

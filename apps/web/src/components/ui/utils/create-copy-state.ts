@@ -1,6 +1,6 @@
 import { debounce } from '@core/util/debounce';
 import { createSignal, onCleanup } from 'solid-js';
-import { announceCopied } from './announce-copied';
+import { announceCopied, cancelCopiedAnnouncement } from './announce-copied';
 
 /**
  * Wait for a successful copy, announce it to screen readers, then reset
@@ -29,11 +29,15 @@ export function createCopyState() {
       if (result !== false) {
         reset();
         announceCopied();
-      } else reset.clear();
+      } else {
+        reset.clear();
+        cancelCopiedAnnouncement();
+      }
     } catch {
       // Copy handlers report errors; failed copies never show success.
       if (!disposed) setCopied(false);
       reset.clear();
+      cancelCopiedAnnouncement();
     } finally {
       pending = false;
     }
