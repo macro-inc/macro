@@ -158,8 +158,9 @@ in
               addresses = "dns+${memcached.name}.${shared.namespace}.svc.cluster.local:${toString memcached.port}";
               consistent_hash = true;
               # Bloom checks wait on the cache inside trace-by-ID's 10 workers,
-              # so a stalled cache must fail fast and then be skipped: after
-              # 10 failures in a row Tempo goes to S3 alone for 10s.
+              # so a stalled cache costs each read at most 100ms before S3, and
+              # one that refuses connections is skipped: after more than 10
+              # failed dials in a row Tempo goes to S3 alone for 10s.
               timeout = "100ms";
               circuit_breaker_consecutive_failures = 10;
               circuit_breaker_timeout = "10s";
