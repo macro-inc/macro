@@ -46,6 +46,25 @@ impl S3RuntimeReleaseCatalog {
     }
 }
 
+impl S3RuntimeReleaseCatalog {
+    /// Whether `key` exists, by a listing of it.
+    async fn listed(&self, key: &str) -> Result<bool, RuntimeCatalogError> {
+        let page = self
+            .client
+            .list_objects_v2()
+            .bucket(&self.bucket)
+            .prefix(key)
+            .max_keys(1)
+            .send()
+            .await
+            .map_err(unavailable)?;
+        Ok(page
+            .contents()
+            .iter()
+            .any(|object| object.key() == Some(key)))
+    }
+}
+
 impl RuntimeReleaseCatalog for S3RuntimeReleaseCatalog {
     #[tracing::instrument(
         name = "teammate_runtime.catalog.list",
@@ -96,6 +115,16 @@ impl RuntimeReleaseCatalog for S3RuntimeReleaseCatalog {
         {
             Ok(object) => object,
             Err(error) if error.as_service_error().is_some_and(|e| e.is_no_such_key()) => {
+                span.record("found", false);
+                return Ok(None);
+            }
+            // Listing is granted on the runtime's prefix only, so S3 says
+            // 403 for a missing key: missing if a listing of it is empty.
+            Err(error)
+                if error.as_service_error().and_then(|e| e.meta().code())
+                    == Some("AccessDenied")
+                    && !self.listed(&release_key(version)).await? =>
+            {
                 span.record("found", false);
                 return Ok(None);
             }

@@ -242,8 +242,10 @@ export class AgentHarnessService extends pulumi.ComponentResource {
 
     // The release rollout pass lists and reads the release records, and
     // guests download bundles through URLs it presigns with this role, so
-    // those need GetObject too. ListBucket makes S3 answer a missing record
-    // with 404 (NoSuchKey) rather than 403.
+    // those need GetObject too. Listing is limited to the runtime's prefix,
+    // so the shared bucket's other keys stay hidden; S3 then answers a
+    // missing record with 403, and the catalog confirms it is missing with a
+    // listing of its exact key.
     const teammateRuntimeBucketArn = `arn:aws:s3:::${teammateRuntimeBucket}`;
     const teammateRuntimePolicy = new aws.iam.Policy(
       `${BASE_NAME}-teammate-runtime-policy`,
@@ -261,6 +263,9 @@ export class AgentHarnessService extends pulumi.ComponentResource {
               Effect: 'Allow',
               Action: ['s3:ListBucket'],
               Resource: [teammateRuntimeBucketArn],
+              Condition: {
+                StringLike: { 's3:prefix': ['agent-runtime-bundles/*'] },
+              },
             },
           ],
         },
