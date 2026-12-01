@@ -5,7 +5,15 @@ data:
   tempo.yaml: |
 
     cache:
-      caches: []
+      caches:
+      - memcached:
+          addresses: dns+tempo-memcached.observability.svc.cluster.local:11211
+          consistent_hash: true
+          timeout: 500ms
+        roles:
+        - bloom
+        - parquet-footer
+        - frontend-search
     compactor:
       compaction:
         block_retention: 168h
@@ -176,7 +184,7 @@ data:
         local:
           path: /var/tempo/traces
         pool:
-          max_workers: 400
+          max_workers: 10
           queue_depth: 20000
         s3:
           bucket: observability-traces-fa2328d
