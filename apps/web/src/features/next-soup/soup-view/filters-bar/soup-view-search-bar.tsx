@@ -746,6 +746,9 @@ export function SearchbarInput(
           <button
             type="button"
             aria-label="Clear search"
+            // Enter on it clears, rather than opening the Search view's
+            // highlighted result.
+            data-owns-enter
             class="ml-auto size-4 mobile:size-6 shrink-0 hover:opacity-60"
             // A press keeps focus where it is, and the click (by mouse or
             // keyboard) clears the field and puts the cursor in it.
