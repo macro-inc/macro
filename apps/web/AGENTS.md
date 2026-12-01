@@ -388,6 +388,14 @@ Keep `KnobEntityValue` an inline grid whose name column can shrink to 0: an
 inline flex row is as wide as its whole name, which pushed the card's edge aside:
 `bunx playwright test --config src/features/routines/browser-test/playwright.config.ts knob-overflow.browser.e2e.ts`.
 
+Agent views (the `dynamic-ui` widgets an agent presents in chat, with
+generative UI's table, stats, comparison, choices, callout, steps and charts)
+have a backend-free regression that renders a views file through the
+transcript's own path at desktop and phone widths in light and dark and saves
+a screenshot of each (`GENUI_VIEWS_FILE`, `GENUI_SCREENSHOT_DIR`; see
+`src/features/dynamic-ui/browser-test/README.md`):
+`bunx playwright test --config src/features/dynamic-ui/browser-test/playwright.config.ts views.browser.e2e.ts --project desktop`.
+
 The video review player (the real `VideoReview` over a bundled clip and
 comments kept in memory) has a backend-free desktop and phone regression:
 timeline marks, comments at the playhead and on the whole video, regions

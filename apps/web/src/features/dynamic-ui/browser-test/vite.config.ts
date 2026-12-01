@@ -18,7 +18,7 @@ export default defineConfig({
   // The charts page imports the renderer lazily; scan it up front so its
   // dependencies never re-optimize (and reload the page) mid-test.
   optimizeDeps: {
-    entries: ['index.html', 'charts.tsx'],
+    entries: ['index.html', 'charts.tsx', 'views.html'],
     rolldownOptions: { transform: { target: 'esnext' } },
     exclude: ['loro-crdt'],
   },
