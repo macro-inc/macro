@@ -39,11 +39,13 @@ Macro belong to `import`; credentials belong to `connectors`.
   accept one from a caller. The exhaustive test fails on a new variant until
   it is classified.
 - Paging is complete or an error: tasks stop on `last_page` or an empty
-  page, comments on a page shorter than 25; a repeated task page or comment
-  cursor fails the read instead of looping or truncating.
+  page, comments on a page shorter than 25. Page identity comes from row ids
+  and the comment cursor from the last raw row, read apart from content; a
+  repeated task page or comment cursor fails the read instead of looping.
 - Requests are paced at 100 a minute per account (ClickUp's lowest plan
   limit) and a window with `X-RateLimit-Remaining: 0` holds the account until
   `X-RateLimit-Reset` (Unix seconds). 401/403 keep only a typed reason from
-  ClickUp's documented `OAUTH_*` codes.
-- Fixtures named `DOCS_*` are the reference's own examples, not captures; no
-  real ClickUp response has been read yet.
+  the answer's `ECODE`; errors never carry ClickUp's text.
+- Fixtures named `DOCS_*` are the reference's own examples and `SYNTHETIC_*`
+  ones are written for a test; none is a capture, and no real ClickUp
+  response has been read yet.

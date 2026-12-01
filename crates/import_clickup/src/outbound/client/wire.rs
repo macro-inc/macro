@@ -1,26 +1,29 @@
 //! ClickUp API v2 response shapes, as the reference documents them. Each
 //! struct names the reference page it follows; only the fields the importer
-//! reads are kept, and serde ignores the rest.
+//! reads are kept, and serde ignores the rest. Lists of items stay raw JSON
+//! so each item is decoded on its own and one bad item is a warning, not a
+//! lost Workspace.
 
 use import_tracker::domain::model::ObjectId;
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
 /// Get Authorized Workspaces (`GET /v2/team`): the Workspaces the grant may
-/// read. Items are decoded one by one so one bad Workspace is a warning.
+/// read.
 #[derive(Deserialize)]
 pub(super) struct Workspaces {
     pub teams: Vec<Value>,
 }
 
 /// A Workspace (`Team` in the reference). `members` is the only
-/// Workspace-wide member listing in API v2.
+/// Workspace-wide member listing in API v2; each member is decoded on its
+/// own.
 #[derive(Deserialize)]
 pub(super) struct Workspace {
     pub id: ObjectId,
     pub name: String,
     #[serde(default)]
-    pub members: Vec<Member>,
+    pub members: Vec<Value>,
 }
 
 /// A Workspace member (`Member` in the reference).
@@ -83,22 +86,32 @@ pub(super) struct List {
 }
 
 /// One page of Get Tasks (`GET /v2/list/{list_id}/task`), at most 100
-/// tasks. The reference marks neither field required.
+/// tasks. The reference marks neither field required; the importer needs
+/// `tasks` on every page that is not the last.
 #[derive(Deserialize)]
 pub(super) struct TasksPage {
-    #[serde(default)]
-    pub tasks: Vec<Value>,
+    pub tasks: Option<Vec<Value>>,
     pub last_page: Option<bool>,
 }
 
-/// A task. Get Tasks' schema and Get Task's disagree on `assignees` and
-/// `tags` (strings there, objects here), so both are read.
+/// The id of a task row, read apart from the rest so a page's identity is
+/// known even when a task on it cannot be read.
+#[derive(Deserialize)]
+pub(super) struct RowId {
+    pub id: ObjectId,
+}
+
+/// A task. Get Tasks' schema types `assignees` and `tags` as strings while
+/// Get Task's are objects, so both are read. The importer needs `id`,
+/// `name`, `status` and `url`; everything else is optional.
 #[derive(Deserialize)]
 pub(super) struct WireTask {
     pub id: ObjectId,
     pub custom_id: Option<String>,
     pub name: String,
     pub description: Option<String>,
+    /// The plain-text description.
+    pub text_content: Option<String>,
     /// Present only when the request sets `include_markdown_description=true`.
     pub markdown_description: Option<String>,
     pub status: WireStatus,
@@ -119,31 +132,80 @@ pub(super) struct WireTask {
     pub url: String,
 }
 
-/// A task's status: its name and its type (`open`, `custom`, `done` or
-/// `closed`).
+/// A task's status: its name and its type.
 #[derive(Deserialize)]
 pub(super) struct WireStatus {
     pub status: String,
     #[serde(rename = "type")]
-    pub kind: String,
+    pub kind: StatusType,
 }
 
-/// A task's priority: `urgent`, `high`, `normal` or `low`.
+/// A status's type. ClickUp groups custom statuses into these; a type this
+/// build does not know keeps its label.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum StatusType {
+    Open,
+    Custom,
+    Done,
+    Closed,
+    Unknown(String),
+}
+
+impl<'de> Deserialize<'de> for StatusType {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let label = String::deserialize(deserializer)?;
+        Ok(match label.as_str() {
+            "open" => Self::Open,
+            "custom" => Self::Custom,
+            "done" => Self::Done,
+            "closed" => Self::Closed,
+            _ => Self::Unknown(label),
+        })
+    }
+}
+
+/// A task's priority (`/docs/tasks`: priorities cannot be customized).
 #[derive(Deserialize)]
 pub(super) struct WirePriority {
-    pub priority: String,
+    pub priority: Priority,
 }
 
-/// An assignee: a user object (Get Task) or a bare id (Get Tasks' schema).
+/// One of ClickUp's four priorities; a label this build does not know is
+/// kept.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum Priority {
+    Urgent,
+    High,
+    Normal,
+    Low,
+    Unknown(String),
+}
+
+impl<'de> Deserialize<'de> for Priority {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let label = String::deserialize(deserializer)?;
+        Ok(match label.as_str() {
+            "urgent" => Self::Urgent,
+            "high" => Self::High,
+            "normal" => Self::Normal,
+            "low" => Self::Low,
+            _ => Self::Unknown(label),
+        })
+    }
+}
+
+/// An assignee: a user object (Get Task) or a bare user id (Get Tasks'
+/// schema), resolved through the Workspace's members. Untagged because the
+/// reference documents both forms.
 #[derive(Deserialize)]
 #[serde(untagged)]
 pub(super) enum Assignee {
     User(WireUser),
-    Id(#[expect(dead_code, reason = "a bare id carries no email to match")] String),
+    Id(String),
 }
 
 /// A tag: an object with a name (Get Task) or a bare name (Get Tasks'
-/// schema).
+/// schema). Untagged because the reference documents both forms.
 #[derive(Deserialize)]
 #[serde(untagged)]
 pub(super) enum Tag {
@@ -166,12 +228,28 @@ pub(super) struct Comments {
     pub comments: Vec<Value>,
 }
 
+/// The `id` and `date` of a comment row: the next page's cursor, read apart
+/// from its content.
+#[derive(Deserialize)]
+pub(super) struct CommentRow {
+    pub id: ObjectId,
+    pub date: String,
+}
+
 /// A comment. `comment_text` is its plain text; `date` is Unix
-/// milliseconds as a string, and with `id` it is the next page's cursor.
+/// milliseconds as a string.
 #[derive(Deserialize)]
 pub(super) struct WireComment {
     pub id: ObjectId,
     pub comment_text: String,
     pub user: Option<WireUser>,
     pub date: String,
+}
+
+/// An error answer: "a JSON error message and error code"
+/// (`/docs/common_errors`). Only the code is read.
+#[derive(Deserialize)]
+pub(super) struct ErrorBody {
+    #[serde(rename = "ECODE")]
+    pub code: Option<String>,
 }

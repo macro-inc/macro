@@ -51,20 +51,27 @@ to `https://api.clickup.com` and adds the OAuth token. Every request is a
 
 - Tasks: from page 0, one page after another, stopping when a page's
   `last_page` is `true` or the page has no tasks. `last_page` is the Get Tasks
-  200 response's boolean. A page whose readable tasks were all read already
-  fails the import (`Decode`) instead of looping or truncating the List.
+  200 response's boolean. The reference marks neither field required; a page
+  without `tasks` that does not say it is the last fails the import. A page
+  is identified by its rows' `id`s, read apart from the rest of each row: a
+  page whose rows were all read already fails the import (`Decode`) instead
+  of looping or truncating the List, and so does a page with rows but no
+  readable `id`, whose repetition could not be seen.
 - Comments: newest first, "the 25 most recent comments" per request. The next
   page starts at the `date` (`start`) and `id` (`start_id`) of the last
-  comment of the page before (`/docs/task-comments-pagination`). A page with
-  fewer than 25 comments is the last. A cursor seen twice fails the import.
-  Comments are kept oldest first.
+  comment of the page before (`/docs/task-comments-pagination`). They are
+  read from that last row alone, whatever the rest of it holds; a last row
+  without a usable `id` and Unix-millisecond `date` fails the import. A page
+  with fewer than 25 comments is the last. A cursor seen twice fails the
+  import. Comments are kept oldest first.
 
 ## Fields
 
 - Workspace (`teams[]`, Get Authorized Workspaces): `id` (string), `name`,
   `members[].user`. That `members` array is the only Workspace-wide member
   listing in API v2; the importer reads members from it and sends no other
-  member request.
+  member request. Each member is decoded on its own: an unreadable one is a
+  warning, not a lost Workspace.
 - User (Get Authorized User's `User`, also a task's `assignees[]` and a
   comment's `user`): `id` (integer), `username`, `email`. The Workspace
   example has no `email`, so a member without one is kept without one.
@@ -76,17 +83,21 @@ to `https://api.clickup.com` and adds the OAuth token. Every request is a
   `id`, `name`, `content` (its description).
 - Task (`tasks[]` of Get Tasks; Get Task's schema for the nested objects):
   - `id`, `custom_id` (nullable), `name`, `url`.
-  - `markdown_description` ("Only returned if
-    `include_markdown_description=true`"), else `description`.
+  - The body: `markdown_description` ("Only returned if
+    `include_markdown_description=true`"), else `description`, else the
+    plain-text `text_content`, the first that is not blank.
   - `status.status` (name) and `status.type`. Status types are `open`,
     `custom`, `done` and `closed`: Macro maps `open` to Not Started, `custom`
-    to In Progress, and `done` and `closed` to Completed.
+    to In Progress, and `done` and `closed` to Completed. An unknown type
+    keeps its label and maps by the status name, as Linear's do.
   - `priority` (nullable object) `.priority`: `urgent`, `high`, `normal`,
     `low` (`/docs/tasks`, "Setting Priority": "Priorities cannot be
     customized").
   - `assignees[]`: users. Get Tasks' schema types the items as strings while
-    Get Task's are user objects; both are read, and only a user object can
-    carry an email.
+    Get Task's are user objects; both are read. The assignee's email is the
+    user object's, else the email of the Workspace member with that user id
+    (a bare string id is resolved the same way). A Macro task has one
+    assignee: the first with an email.
   - `tags[]`: Get Task's `{name, ...}` objects; Get Tasks' schema types them
     as strings; both are read.
   - `parent` (nullable): "the task ID of the parent task", the immediate
@@ -94,6 +105,15 @@ to `https://api.clickup.com` and adds the OAuth token. Every request is a
     the API?").
   - `due_date`, `date_created`, `date_updated`: strings of Unix milliseconds
     (the `*_gt`/`*_lt` filters are "Unix time in milliseconds").
+  - Due date day: "tasks that don't have a start or due time will default to
+    4 am in the local time zone of the user who added the start or due date"
+    (`/docs/general-time`), and timestamps are UTC. The response has no time
+    zone and no has-a-time flag (`due_date_time` is a Create/Update Task
+    parameter, not in Get Tasks' response). The importer takes the UTC date
+    of `due_date` plus 10 hours. For an untimed due date that is the intended
+    day for every zone from UTC-09:30 to UTC+14:00; further west (Hawaii,
+    UTC-11, UTC-12) it is a day late. A due date with a time can land a day
+    off near midnight. Approximate, by design.
   - `points` (nullable number): the estimate.
 - Comment (`comments[]`): `id`, `comment_text` (plain text of the `comment`
   segments), `user`, `date` (Unix milliseconds, string).
@@ -109,12 +129,19 @@ a minute), holds the account until `X-RateLimit-Reset` on a `429` (or when an
 answer shows `X-RateLimit-Remaining: 0`), and retries a `429` or `5xx` up to
 four times with backoff when no reset is given.
 
+The fields a task needs to be imported are `id`, `name`, `status` and
+`url`; a task without them is skipped with a warning that names no content.
+Every other field is optional.
+
 ## Errors
 
 `/docs/common_errors`: an unsuccessful request answers a status other than
 200 with "a JSON error message and error code". The reference does not name
-the JSON fields, so the importer looks only for the documented codes in the
-body and keeps none of its text:
+the fields; the importer reads the code from `ECODE` (with the message in
+`err`, the names ClickUp's error answers are widely known to use; unconfirmed
+until a real response is captured). Only `ECODE` is read, matched exactly; the message and anything else in the body
+are never read or kept, so a code mentioned in the message counts for
+nothing:
 
 - Token not found (`OAUTH_019`, `OAUTH_021`, `OAUTH_025`, `OAUTH_077`): the
   user revoked the grant. `ForbiddenReason::AccessRevoked`.

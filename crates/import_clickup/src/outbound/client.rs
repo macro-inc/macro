@@ -2,7 +2,7 @@
 //! request, parameter and paging rule follows the official reference; see
 //! `SPEC.md` at the crate root for the page behind each one.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -133,26 +133,63 @@ const CLICKUP_APP: &str = "clickup";
 /// 100 requests a minute per token.
 const REQUEST_INTERVAL: Duration = Duration::from_millis(600);
 
-/// Why ClickUp refused a read, from the error codes its reference lists
-/// under Common Errors. The rest of the body is dropped.
+/// An untimed due date is 4 a.m. in the local time of the user who set it
+/// (`/docs/general-time`), and the response carries no time zone or
+/// has-a-time flag. Ten hours past that instant lands on the same calendar
+/// day for every zone from UTC-09:30 to UTC+14:00; see `SPEC.md`.
+const DUE_DATE_SHIFT: chrono::Duration = chrono::Duration::hours(10);
+
+impl ClickupRead {
+    /// The read's name, recorded instead of anything the provider sent.
+    fn operation(&self) -> &'static str {
+        match self {
+            Self::Workspaces => {
+                "a ClickUp Get Authorized Workspaces response with an unexpected shape"
+            }
+            Self::Spaces { .. } => "a ClickUp Get Spaces response with an unexpected shape",
+            Self::Folders { .. } => "a ClickUp Get Folders response with an unexpected shape",
+            Self::FolderlessLists { .. } => {
+                "a ClickUp Get Folderless Lists response with an unexpected shape"
+            }
+            Self::Lists { .. } => "a ClickUp Get Lists response with an unexpected shape",
+            Self::Tasks { .. } => "a ClickUp Get Tasks response with an unexpected shape",
+            Self::Comments { .. } => {
+                "a ClickUp Get Task Comments response with an unexpected shape"
+            }
+        }
+    }
+}
+
+/// Why ClickUp refused a read, from the error code (`ECODE`) of its answer:
+/// the codes its reference lists under Common Errors. The message and the
+/// rest of the body are never read.
 fn forbidden_reason(body: &str) -> ForbiddenReason {
-    if lazy_regex::regex_is_match!(r"\bOAUTH_0(?:19|21|25|77)\b", body) {
-        ForbiddenReason::AccessRevoked
-    } else if lazy_regex::regex_is_match!(r"\bOAUTH_0(?:23|26|27|29|3\d|4[0-5])\b", body) {
-        ForbiddenReason::WorkspaceNotAuthorized
-    } else {
-        ForbiddenReason::Other
+    let code = serde_json::from_str::<ErrorBody>(body)
+        .ok()
+        .and_then(|error| error.code);
+    let Some(number) = code
+        .as_deref()
+        .and_then(|code| code.strip_prefix("OAUTH_"))
+        .filter(|number| lazy_regex::regex_is_match!(r"^\d{3}$", number))
+        .and_then(|number| number.parse::<u16>().ok())
+    else {
+        return ForbiddenReason::Other;
+    };
+    match number {
+        19 | 21 | 25 | 77 => ForbiddenReason::AccessRevoked,
+        23 | 26 | 27 | 29..=45 => ForbiddenReason::WorkspaceNotAuthorized,
+        _ => ForbiddenReason::Other,
     }
 }
 
 /// ClickUp inventories through users' ClickUp connections that provide
 /// ClickUp's API.
-pub struct ClickupConnections<S>(Connections<S>);
+pub struct ClickupConnections<Service>(Connections<Service>);
 
-impl<S: ApiConnectionsService> ClickupConnections<S> {
+impl<Service: ApiConnectionsService> ClickupConnections<Service> {
     /// Space calls on each account within ClickUp's per-token limit, and
     /// honor its `X-RateLimit-*` window.
-    pub fn new(service: Arc<S>) -> Self {
+    pub fn new(service: Arc<Service>) -> Self {
         Self(
             Connections::new(service, CLICKUP_APP, REQUEST_INTERVAL)
                 .with_rate_limit_headers(RateLimitHeaders::UnixSeconds)
@@ -162,7 +199,7 @@ impl<S: ApiConnectionsService> ClickupConnections<S> {
 }
 
 #[async_trait]
-impl<S: ApiConnectionsService> TrackerConnections for ClickupConnections<S> {
+impl<Service: ApiConnectionsService> TrackerConnections for ClickupConnections<Service> {
     #[tracing::instrument(
         name = "clickup.inventory",
         skip_all,
@@ -196,12 +233,19 @@ impl<S: ApiConnectionsService> TrackerConnections for ClickupConnections<S> {
     }
 }
 
-struct Client<S>(Session<S>);
+/// Each Workspace member's email by user id, for resolving bare assignee
+/// ids; `None` where ClickUp shows no email.
+type Members = HashMap<u64, Option<String>>;
 
-impl<S: ApiConnectionsService> Client<S> {
-    async fn request<T: DeserializeOwned>(&self, read: ClickupRead) -> Result<T, TrackerError> {
+struct Client<Service>(Session<Service>);
+
+impl<Service: ApiConnectionsService> Client<Service> {
+    async fn request<Response: DeserializeOwned>(
+        &self,
+        read: ClickupRead,
+    ) -> Result<Response, TrackerError> {
         serde_json::from_value(self.0.read(read.method(), &read.url(), None).await?)
-            .map_err(|error| TrackerError::Decode(error.to_string()))
+            .map_err(|_| TrackerError::Decode(read.operation()))
     }
 
     /// Read one Workspace: its members, then each Space's Folders and
@@ -218,7 +262,7 @@ impl<S: ApiConnectionsService> Client<S> {
         inventory: &mut Inventory,
         progress: &(dyn Fn(usize, usize) + Send + Sync),
     ) -> Result<(), TrackerError> {
-        let workspace_key = key("workspace", &workspace.id)?;
+        let workspace_key = key(GroupKind::Workspace, &workspace.id)?;
         inventory.groups.push(Group {
             id: workspace_key.clone(),
             title: workspace.name,
@@ -227,7 +271,13 @@ impl<S: ApiConnectionsService> Client<S> {
             url: None,
             description: None,
         });
-        for member in workspace.members {
+        let mut members = Members::new();
+        for raw in workspace.members {
+            let Some(member) = decode::<Member>(raw, "a Workspace member", &mut inventory.warnings)
+            else {
+                continue;
+            };
+            members.insert(member.user.id, member.user.email.clone());
             let id = ObjectId::parse(member.user.id.to_string())?;
             if inventory.users.iter().any(|user| user.id == id) {
                 continue;
@@ -254,7 +304,7 @@ impl<S: ApiConnectionsService> Client<S> {
             let Some(space) = decode::<Space>(raw, "a Space", &mut inventory.warnings) else {
                 continue;
             };
-            let space_key = key("space", &space.id)?;
+            let space_key = key(GroupKind::Space, &space.id)?;
             inventory.groups.push(Group {
                 id: space_key.clone(),
                 title: space.name,
@@ -277,10 +327,10 @@ impl<S: ApiConnectionsService> Client<S> {
                 // Subfolders come in the same flat list; each names its
                 // parent Folder.
                 let parent = match &folder.parent_folder {
-                    Some(parent) => key("folder", parent)?,
+                    Some(parent) => key(GroupKind::Folder, parent)?,
                     None => space_key.clone(),
                 };
-                let folder_key = key("folder", &folder.id)?;
+                let folder_key = key(GroupKind::Folder, &folder.id)?;
                 inventory.groups.push(Group {
                     id: folder_key.clone(),
                     title: folder.name,
@@ -294,7 +344,7 @@ impl<S: ApiConnectionsService> Client<S> {
                         folder: folder.id.clone(),
                     })
                     .await?;
-                lists.extend(self.lists(in_folder, &folder_key, inventory)?);
+                lists.extend(record_lists(in_folder, &folder_key, inventory)?);
             }
 
             let folderless: Lists = self
@@ -302,50 +352,31 @@ impl<S: ApiConnectionsService> Client<S> {
                     space: space.id.clone(),
                 })
                 .await?;
-            lists.extend(self.lists(folderless, &space_key, inventory)?);
+            lists.extend(record_lists(folderless, &space_key, inventory)?);
         }
         span.record("lists", lists.len());
         progress(inventory.issues.len(), inventory.groups.len());
 
         let before = inventory.issues.len();
         for list in lists {
-            self.tasks(&list, inventory).await?;
+            self.tasks(&list, &members, inventory).await?;
             progress(inventory.issues.len(), inventory.groups.len());
         }
         span.record("issues", inventory.issues.len() - before);
         Ok(())
     }
 
-    /// Record `lists` as groups under `parent`, returning their ids.
-    fn lists(
-        &self,
-        lists: Lists,
-        parent: &ObjectId,
-        inventory: &mut Inventory,
-    ) -> Result<Vec<ObjectId>, TrackerError> {
-        let mut ids = Vec::new();
-        for raw in lists.lists {
-            let Some(list) = decode::<List>(raw, "a List", &mut inventory.warnings) else {
-                continue;
-            };
-            inventory.groups.push(Group {
-                id: key("list", &list.id)?,
-                title: list.name,
-                kind: GroupKind::List,
-                parent: Some(parent.clone()),
-                url: None,
-                description: list.content.filter(|content| !content.trim().is_empty()),
-            });
-            ids.push(list.id);
-        }
-        Ok(ids)
-    }
-
     /// Every task whose home List is `list`, page by page from 0 until a
-    /// page says it is the last or comes back empty. A page that only
-    /// repeats tasks already read fails rather than looping.
-    async fn tasks(&self, list: &ObjectId, inventory: &mut Inventory) -> Result<(), TrackerError> {
-        let group = key("list", list)?;
+    /// page says it is the last or comes back empty. A page whose rows were
+    /// all read already fails rather than looping, and so does a page of
+    /// rows with no readable ids, whose repetition could not be seen.
+    async fn tasks(
+        &self,
+        list: &ObjectId,
+        members: &Members,
+        inventory: &mut Inventory,
+    ) -> Result<(), TrackerError> {
+        let group = key(GroupKind::List, list)?;
         let mut seen = HashSet::new();
         let mut page = 0;
         loop {
@@ -355,40 +386,56 @@ impl<S: ApiConnectionsService> Client<S> {
                     page,
                 })
                 .await?;
-            if found.tasks.is_empty() {
+            let last = found.last_page == Some(true);
+            let Some(rows) = found.tasks else {
+                if last {
+                    return Ok(());
+                }
+                return Err(TrackerError::Decode(
+                    "a ClickUp Get Tasks page without tasks that is not the last",
+                ));
+            };
+            if rows.is_empty() {
                 return Ok(());
             }
-            let mut decoded = 0;
-            let mut new = 0;
-            for raw in found.tasks {
+            let ids: Vec<ObjectId> = rows
+                .iter()
+                .filter_map(|row| serde_json::from_value::<RowId>(row.clone()).ok())
+                .map(|row| row.id)
+                .collect();
+            if ids.is_empty() {
+                return Err(TrackerError::Decode(
+                    "a ClickUp Get Tasks page with no readable task ids",
+                ));
+            }
+            if ids.iter().all(|id| seen.contains(id)) {
+                return Err(TrackerError::Decode("ClickUp repeated a page of tasks"));
+            }
+            for raw in rows {
                 let Some(task) = decode::<WireTask>(raw, "a task", &mut inventory.warnings) else {
                     continue;
                 };
-                decoded += 1;
                 if !seen.insert(task.id.clone()) {
                     continue;
                 }
-                new += 1;
                 let comments = self.comments(&task.id, &mut inventory.warnings).await?;
-                inventory.issues.push(issue(task, &group, comments));
+                inventory
+                    .issues
+                    .push(issue(task, &group, members, comments));
             }
-            if decoded > 0 && new == 0 {
-                return Err(TrackerError::Decode(
-                    "ClickUp repeated a page of tasks".into(),
-                ));
-            }
-            if found.last_page == Some(true) {
+            if last {
                 return Ok(());
             }
             page = page
                 .checked_add(1)
-                .ok_or_else(|| TrackerError::Decode("ClickUp task pages never ended".into()))?;
+                .ok_or(TrackerError::Decode("ClickUp task pages never ended"))?;
         }
     }
 
     /// Every comment on `task`, oldest first. ClickUp answers newest first,
     /// 25 at a time; a shorter page is the last, and the next page starts
-    /// at the last comment's `date` and `id`.
+    /// at the last row's `date` and `id`, read from the row whatever its
+    /// content.
     async fn comments(
         &self,
         task: &ObjectId,
@@ -405,18 +452,14 @@ impl<S: ApiConnectionsService> Client<S> {
                 })
                 .await?;
             let count = page.comments.len();
-            let mut last = None;
+            let cursor = match page.comments.last() {
+                Some(row) if count >= COMMENTS_PER_PAGE => Some(cursor(row)?),
+                _ => None,
+            };
             for raw in page.comments {
                 let Some(comment) = decode::<WireComment>(raw, "a comment", warnings) else {
                     continue;
                 };
-                let date = comment.date.parse::<u64>().map_err(|_| {
-                    TrackerError::Decode("a ClickUp comment date is not Unix milliseconds".into())
-                })?;
-                last = Some(CommentCursor {
-                    date,
-                    id: comment.id.clone(),
-                });
                 comments.push(Comment {
                     id: comment.id,
                     author: comment
@@ -427,15 +470,12 @@ impl<S: ApiConnectionsService> Client<S> {
                     created_at: millis(&comment.date).map(|at| at.to_rfc3339()),
                 });
             }
-            if count < COMMENTS_PER_PAGE {
+            let Some(cursor) = cursor else {
                 break;
-            }
-            let cursor = last.ok_or_else(|| {
-                TrackerError::Decode("a full page of ClickUp comments had none readable".into())
-            })?;
+            };
             if !cursors.insert(cursor.clone()) {
                 return Err(TrackerError::Decode(
-                    "ClickUp repeated a page of task comments".into(),
+                    "ClickUp repeated a page of task comments",
                 ));
             }
             after = Some(cursor);
@@ -445,8 +485,43 @@ impl<S: ApiConnectionsService> Client<S> {
     }
 }
 
+/// The next comment page's cursor from the last row of a full page.
+fn cursor(row: &Value) -> Result<CommentCursor, TrackerError> {
+    let row: CommentRow = serde_json::from_value(row.clone()).map_err(|_| {
+        TrackerError::Decode("a full page of ClickUp comments whose last row has no id and date")
+    })?;
+    let date = row.date.parse::<u64>().map_err(|_| {
+        TrackerError::Decode("a ClickUp comment date that is not Unix milliseconds")
+    })?;
+    Ok(CommentCursor { date, id: row.id })
+}
+
+/// Record `lists` as groups under `parent`, returning their ids.
+fn record_lists(
+    lists: Lists,
+    parent: &ObjectId,
+    inventory: &mut Inventory,
+) -> Result<Vec<ObjectId>, TrackerError> {
+    let mut ids = Vec::new();
+    for raw in lists.lists {
+        let Some(list) = decode::<List>(raw, "a List", &mut inventory.warnings) else {
+            continue;
+        };
+        inventory.groups.push(Group {
+            id: key(GroupKind::List, &list.id)?,
+            title: list.name,
+            kind: GroupKind::List,
+            parent: Some(parent.clone()),
+            url: None,
+            description: list.content.filter(|content| !content.trim().is_empty()),
+        });
+        ids.push(list.id);
+    }
+    Ok(ids)
+}
+
 /// A ClickUp task as a tracker issue in `list`.
-fn issue(task: WireTask, list: &ObjectId, comments: Vec<Comment>) -> Issue {
+fn issue(task: WireTask, list: &ObjectId, members: &Members, comments: Vec<Comment>) -> Issue {
     let dates = match (
         task.date_created.as_deref().and_then(millis),
         task.date_updated.as_deref().and_then(millis),
@@ -454,6 +529,15 @@ fn issue(task: WireTask, list: &ObjectId, comments: Vec<Comment>) -> Issue {
         (Some(created), Some(updated)) => Some(IssueDates { created, updated }),
         _ => None,
     };
+    let description = [
+        task.markdown_description,
+        task.description,
+        task.text_content,
+    ]
+    .into_iter()
+    .flatten()
+    .find(|text| !text.trim().is_empty())
+    .unwrap_or_default();
     Issue {
         identifier: task
             .custom_id
@@ -461,29 +545,34 @@ fn issue(task: WireTask, list: &ObjectId, comments: Vec<Comment>) -> Issue {
             .unwrap_or_else(|| task.id.as_str().to_owned()),
         id: task.id,
         title: task.name,
-        description: task
-            .markdown_description
-            .filter(|markdown| !markdown.trim().is_empty())
-            .or(task.description)
-            .unwrap_or_default(),
+        description,
         status: task.status.status,
-        status_category: task.status.kind,
+        status_category: match task.status.kind {
+            StatusType::Open => "open".to_owned(),
+            StatusType::Custom => "custom".to_owned(),
+            StatusType::Done => "done".to_owned(),
+            StatusType::Closed => "closed".to_owned(),
+            StatusType::Unknown(label) => label,
+        },
         issue_type: None,
-        priority: task.priority.map(|priority| priority.priority),
-        // A Macro task has one assignee: the first one whose email ClickUp
-        // shows, matched against the team.
+        priority: task.priority.map(|priority| match priority.priority {
+            Priority::Urgent => "urgent".to_owned(),
+            Priority::High => "high".to_owned(),
+            Priority::Normal => "normal".to_owned(),
+            Priority::Low => "low".to_owned(),
+            Priority::Unknown(label) => label,
+        }),
+        // A Macro task has one assignee: the first one with an email,
+        // ClickUp's own or the Workspace member's with that id.
         assignee_email: task
             .assignees
             .into_iter()
-            .find_map(|assignee| match assignee {
-                Assignee::User(user) => user.email,
-                Assignee::Id(_) => None,
-            }),
+            .find_map(|assignee| assignee_email(assignee, members)),
         due_date: task
             .due_date
             .as_deref()
             .and_then(millis)
-            .map(|due| due.date_naive().to_string()),
+            .map(|due| (due + DUE_DATE_SHIFT).date_naive().to_string()),
         labels: task.tags.into_iter().map(Tag::name).collect(),
         estimate: task.points,
         parent: task.parent,
@@ -496,10 +585,29 @@ fn issue(task: WireTask, list: &ObjectId, comments: Vec<Comment>) -> Issue {
     }
 }
 
+/// An assignee's email: its own, else the Workspace member's with its id.
+fn assignee_email(assignee: Assignee, members: &Members) -> Option<String> {
+    match assignee {
+        Assignee::User(user) => user
+            .email
+            .or_else(|| members.get(&user.id).cloned().flatten()),
+        Assignee::Id(id) => members.get(&id.parse().ok()?).cloned().flatten(),
+    }
+}
+
 /// A group's id: ClickUp's Workspace, Space, Folder and List ids are
 /// separate number spaces, so each is prefixed by its kind.
-fn key(kind: &str, id: &ObjectId) -> Result<ObjectId, TrackerError> {
-    ObjectId::parse(format!("{kind}:{}", id.as_str()))
+fn key(kind: GroupKind, id: &ObjectId) -> Result<ObjectId, TrackerError> {
+    let prefix = match kind {
+        GroupKind::Workspace => "workspace",
+        GroupKind::Space => "space",
+        GroupKind::Folder => "folder",
+        GroupKind::List => "list",
+        GroupKind::Team | GroupKind::Initiative | GroupKind::Project | GroupKind::Epic => {
+            return Err(TrackerError::Decode("a group kind ClickUp does not have"));
+        }
+    };
+    ObjectId::parse(format!("{prefix}:{}", id.as_str()))
 }
 
 /// A Unix-milliseconds string as a time.
@@ -509,7 +617,11 @@ fn millis(value: &str) -> Option<DateTime<Utc>> {
 
 /// Decode one item, or warn and skip it. The warning names what was
 /// skipped, never its content: serde's message can quote field values.
-fn decode<T: DeserializeOwned>(raw: Value, what: &str, warnings: &mut Vec<String>) -> Option<T> {
+fn decode<Item: DeserializeOwned>(
+    raw: Value,
+    what: &str,
+    warnings: &mut Vec<String>,
+) -> Option<Item> {
     match serde_json::from_value(raw) {
         Ok(item) => Some(item),
         Err(_) => {

@@ -32,25 +32,6 @@ async fn inventory(
     (fake, found)
 }
 
-/// One Workspace with one Space whose only List is folderless.
-fn one_list() -> Vec<ApiResponse> {
-    vec![
-        support::ok(json!({"teams":[{"id":"1","name":"Acme","members":[]}]})),
-        support::ok(json!({"spaces":[{"id":"10","name":"Engineering"}]})),
-        support::ok(json!({"folders":[]})),
-        support::ok(json!({"lists":[{"id":"100","name":"Backlog","content":""}]})),
-    ]
-}
-
-fn task(id: &str) -> Value {
-    json!({
-        "id": id,
-        "name": format!("Task {id}"),
-        "status": {"status": "to do", "type": "open"},
-        "url": format!("https://app.clickup.com/t/{id}"),
-    })
-}
-
 /// Every ClickUp read is a GET with no body, at the reference's exact path.
 #[test]
 fn every_request_only_reads() {
@@ -117,13 +98,13 @@ async fn the_references_examples_become_groups_and_a_task() {
         // Space 790: Folder 457 and its subfolder 458.
         support::ok(fixture("DOCS_get_folders.json")),
         support::ok(fixture("DOCS_get_folderless_lists.json")),
-        support::ok(json!({"lists":[]})),
-        support::ok(json!({"lists":[]})),
+        support::ok(json!({"lists": []})),
+        support::ok(json!({"lists": []})),
         // Space 791: nothing in it.
-        support::ok(json!({"folders":[]})),
-        support::ok(json!({"lists":[]})),
+        support::ok(json!({"folders": []})),
+        support::ok(json!({"lists": []})),
         // List 124's one page, and task 9hx's comments.
-        support::ok(fixture("DOCS_get_task_in_a_tasks_page.json")),
+        support::ok(fixture("SYNTHETIC_get_task_in_a_tasks_page.json")),
         support::ok(fixture("DOCS_get_task_comments.json")),
     ])
     .await;
@@ -188,7 +169,9 @@ async fn the_references_examples_become_groups_and_a_task() {
     assert_eq!(issue.status_category, "custom");
     assert_eq!(issue.priority.as_deref(), Some("normal"));
     assert_eq!(issue.assignee_email.as_deref(), Some("user@example.com"));
-    assert_eq!(issue.due_date.as_deref(), Some("2017-10-18"));
+    // 1508369194377 is 2017-10-18T23:26:34Z. Ten hours later is the 19th:
+    // the day that instant is 4 a.m. or later in zones east of UTC+04:33.
+    assert_eq!(issue.due_date.as_deref(), Some("2017-10-19"));
     assert_eq!(issue.labels, ["bug"]);
     assert_eq!(issue.estimate, Some(3.0));
     assert_eq!(issue.parent, None);
@@ -208,58 +191,164 @@ async fn the_references_examples_become_groups_and_a_task() {
     assert!(found.warnings.is_empty(), "{:?}", found.warnings);
 }
 
-/// Markdown descriptions win over plain ones; Get Tasks' string assignees
-/// and tags are read too; a subtask keeps its parent and a custom id is the
-/// identifier.
+/// The reference's Get Tasks example: two tasks on a page that is not the
+/// last, so the next page is read until one comes back empty.
 #[tokio::test(start_paused = true)]
-async fn markdown_subtasks_and_get_tasks_string_shapes() {
-    let mut responses = one_list();
-    responses.extend([
+async fn the_references_get_tasks_page_reads_through_to_an_empty_page() {
+    let (fake, found) = inventory(vec![
+        support::ok(json!({"teams": [{"id": "1", "name": "Acme", "members": []}]})),
+        support::ok(json!({"spaces": [{"id": "10", "name": "Engineering"}]})),
+        support::ok(json!({"folders": []})),
+        support::ok(json!({"lists": [{"id": "100", "name": "Backlog", "content": ""}]})),
+        support::ok(fixture("DOCS_get_tasks.json")),
+        support::ok(json!({"comments": []})),
+        support::ok(json!({"comments": []})),
+        support::ok(json!({"tasks": [], "last_page": true})),
+    ])
+    .await;
+    let found = found.unwrap();
+
+    assert_eq!(
+        found
+            .issues
+            .iter()
+            .map(|issue| (issue.id.as_str(), issue.status_category.as_str()))
+            .collect::<Vec<_>>(),
+        [("9hx", "custom"), ("9hz", "open")]
+    );
+    assert_eq!(
+        urls(&fake).last().unwrap(),
+        "https://api.clickup.com/api/v2/list/100/task?page=1&include_closed=true&subtasks=true&include_markdown_description=true"
+    );
+}
+
+/// The body falls back from Markdown to the description to the plain text,
+/// and a bare assignee id or an assignee without an email takes the
+/// Workspace member's email.
+#[tokio::test(start_paused = true)]
+async fn bodies_fall_back_to_plain_text_and_assignees_resolve_through_members() {
+    let (_, found) = inventory(vec![
+        support::ok(json!({"teams": [{"id": "1", "name": "Acme", "members": [
+            {"user": {"id": 42, "username": "Ada", "email": "ada@example.com"}},
+            {"user": {"id": 7, "username": "Ben", "email": "ben@example.com"}},
+        ]}]})),
+        support::ok(json!({"spaces": [{"id": "10", "name": "Engineering"}]})),
+        support::ok(json!({"folders": []})),
+        support::ok(json!({"lists": [{"id": "100", "name": "Backlog", "content": ""}]})),
         support::ok(json!({"last_page": true, "tasks": [
             {
                 "id": "abc",
                 "custom_id": "ENG-7",
-                "name": "Child",
-                "description": "plain",
-                "markdown_description": "**bold**",
+                "name": "Plain text only",
+                "text_content": "only the plain text",
                 "status": {"status": "complete", "type": "closed"},
-                "assignees": ["42", {"id": 7, "username": "Ben", "email": "ben@example.com"}],
+                "assignees": ["42"],
                 "tags": ["urgent"],
                 "parent": "def",
-                "priority": null,
-                "due_date": null,
                 "url": "https://app.clickup.com/t/abc",
+            },
+            {
+                "id": "def",
+                "name": "Markdown first",
+                "description": "plain",
+                "markdown_description": "**bold**",
+                "text_content": "plain",
+                "status": {"status": "doing", "type": "custom"},
+                "assignees": [{"id": 7, "username": "Ben", "email": null}],
+                "url": "https://app.clickup.com/t/def",
+            },
+            {
+                "id": "ghi",
+                "name": "Unknown member",
+                "status": {"status": "review", "type": "archived_review"},
+                "assignees": ["999"],
+                "url": "https://app.clickup.com/t/ghi",
             },
         ]})),
         support::ok(json!({"comments": []})),
-    ]);
-    let (_, found) = inventory(responses).await;
-    let issue = &found.unwrap().issues[0];
+        support::ok(json!({"comments": []})),
+        support::ok(json!({"comments": []})),
+    ])
+    .await;
+    let found = found.unwrap();
+    let issues = &found.issues;
 
-    assert_eq!(issue.identifier, "ENG-7");
-    assert_eq!(issue.description, "**bold**");
-    assert_eq!(issue.status_category, "closed");
-    assert_eq!(issue.assignee_email.as_deref(), Some("ben@example.com"));
-    assert_eq!(issue.labels, ["urgent"]);
-    assert_eq!(issue.parent.as_ref().map(ObjectId::as_str), Some("def"));
-    assert_eq!(issue.priority, None);
-    assert_eq!(issue.due_date, None);
-    assert_eq!(issue.dates, None);
+    assert_eq!(issues[0].identifier, "ENG-7");
+    assert_eq!(issues[0].description, "only the plain text");
+    assert_eq!(issues[0].assignee_email.as_deref(), Some("ada@example.com"));
+    assert_eq!(issues[0].status_category, "closed");
+    assert_eq!(issues[0].labels, ["urgent"]);
+    assert_eq!(issues[0].parent.as_ref().map(ObjectId::as_str), Some("def"));
+    assert_eq!(issues[0].dates, None);
+
+    assert_eq!(issues[1].description, "**bold**");
+    assert_eq!(issues[1].assignee_email.as_deref(), Some("ben@example.com"));
+
+    assert_eq!(issues[2].description, "");
+    assert_eq!(issues[2].assignee_email, None);
+    // A status type this build does not know keeps its label.
+    assert_eq!(issues[2].status_category, "archived_review");
+}
+
+/// An untimed due date is 4 a.m. local for whoever set it. The date is the
+/// same calendar day from UTC+14 to UTC-09:30.
+#[tokio::test(start_paused = true)]
+async fn an_untimed_due_date_keeps_its_calendar_day_east_and_west() {
+    let (_, found) = inventory(vec![
+        support::ok(json!({"teams": [{"id": "1", "name": "Acme", "members": []}]})),
+        support::ok(json!({"spaces": [{"id": "10", "name": "Engineering"}]})),
+        support::ok(json!({"folders": []})),
+        support::ok(json!({"lists": [{"id": "100", "name": "Backlog", "content": ""}]})),
+        support::ok(json!({"last_page": true, "tasks": [
+            // 2024-03-10 04:00 at UTC+14 is 2024-03-09T14:00:00Z.
+            {"id": "kiritimati", "name": "East", "status": {"status": "open", "type": "open"},
+             "due_date": "1709992800000", "url": "https://app.clickup.com/t/kiritimati"},
+            // 2024-03-10 04:00 at UTC+05:30 is 2024-03-09T22:30:00Z.
+            {"id": "kolkata", "name": "East of +4", "status": {"status": "open", "type": "open"},
+             "due_date": "1710023400000", "url": "https://app.clickup.com/t/kolkata"},
+            // 2024-03-10 04:00 at UTC-09:00 is 2024-03-10T13:00:00Z.
+            {"id": "anchorage", "name": "West", "status": {"status": "open", "type": "open"},
+             "due_date": "1710075600000", "url": "https://app.clickup.com/t/anchorage"},
+        ]})),
+        support::ok(json!({"comments": []})),
+        support::ok(json!({"comments": []})),
+        support::ok(json!({"comments": []})),
+    ])
+    .await;
+
+    assert_eq!(
+        found
+            .unwrap()
+            .issues
+            .iter()
+            .map(|issue| issue.due_date.as_deref())
+            .collect::<Vec<_>>(),
+        [Some("2024-03-10"), Some("2024-03-10"), Some("2024-03-10")]
+    );
 }
 
 /// Tasks are read page by page from 0 until a page comes back empty, each
 /// task's comments after it.
 #[tokio::test(start_paused = true)]
 async fn task_pages_continue_until_an_empty_page() {
-    let mut responses = one_list();
-    responses.extend([
-        support::ok(json!({"tasks": [task("a")], "last_page": false})),
+    let (fake, found) = inventory(vec![
+        support::ok(json!({"teams": [{"id": "1", "name": "Acme", "members": []}]})),
+        support::ok(json!({"spaces": [{"id": "10", "name": "Engineering"}]})),
+        support::ok(json!({"folders": []})),
+        support::ok(json!({"lists": [{"id": "100", "name": "Backlog", "content": ""}]})),
+        support::ok(json!({"last_page": false, "tasks": [
+            {"id": "a", "name": "Task a", "status": {"status": "to do", "type": "open"},
+             "url": "https://app.clickup.com/t/a"},
+        ]})),
         support::ok(json!({"comments": []})),
-        support::ok(json!({"tasks": [task("b")], "last_page": false})),
+        support::ok(json!({"last_page": false, "tasks": [
+            {"id": "b", "name": "Task b", "status": {"status": "to do", "type": "open"},
+             "url": "https://app.clickup.com/t/b"},
+        ]})),
         support::ok(json!({"comments": []})),
-        support::ok(json!({"tasks": [], "last_page": false})),
-    ]);
-    let (fake, found) = inventory(responses).await;
+        support::ok(json!({"last_page": false, "tasks": []})),
+    ])
+    .await;
 
     assert_eq!(
         found
@@ -286,65 +375,119 @@ async fn task_pages_continue_until_an_empty_page() {
 /// looping on a provider that ignores `page`.
 #[tokio::test(start_paused = true)]
 async fn a_repeated_task_page_fails() {
-    let mut responses = one_list();
-    responses.extend([
-        support::ok(json!({"tasks": [task("a")], "last_page": false})),
+    let (_, found) = inventory(vec![
+        support::ok(json!({"teams": [{"id": "1", "name": "Acme", "members": []}]})),
+        support::ok(json!({"spaces": [{"id": "10", "name": "Engineering"}]})),
+        support::ok(json!({"folders": []})),
+        support::ok(json!({"lists": [{"id": "100", "name": "Backlog", "content": ""}]})),
+        support::ok(json!({"last_page": false, "tasks": [
+            {"id": "a", "name": "Task a", "status": {"status": "to do", "type": "open"},
+             "url": "https://app.clickup.com/t/a"},
+        ]})),
         support::ok(json!({"comments": []})),
-        support::ok(json!({"tasks": [task("a")], "last_page": false})),
-    ]);
-    let (_, found) = inventory(responses).await;
+        // The same row again, now unreadable: its id still identifies it.
+        support::ok(json!({"last_page": false, "tasks": [{"id": "a"}]})),
+    ])
+    .await;
 
     assert!(
-        matches!(&found, Err(TrackerError::Decode(message)) if message.contains("repeated a page of tasks")),
+        matches!(
+            &found,
+            Err(TrackerError::Decode("ClickUp repeated a page of tasks"))
+        ),
         "{found:?}"
     );
 }
 
-fn comments(from: u64, count: u64) -> Value {
-    json!({"comments": (0..count).map(|offset| json!({
-        "id": format!("c{}", from + offset),
-        "comment_text": format!("comment {}", from + offset),
-        "user": {"id": 1, "username": "Ada"},
-        // Newest first.
-        "date": (2_000 - from - offset).to_string(),
-    })).collect::<Vec<_>>()})
+/// A page of rows without readable ids cannot be told apart from a repeat,
+/// and a page that is not the last must list its tasks: both fail at once.
+#[tokio::test(start_paused = true)]
+async fn task_pages_that_cannot_be_followed_fail() {
+    for (page, reason) in [
+        (
+            json!({"last_page": false, "tasks": [{"name": "no id"}]}),
+            "a ClickUp Get Tasks page with no readable task ids",
+        ),
+        (
+            json!({"last_page": false}),
+            "a ClickUp Get Tasks page without tasks that is not the last",
+        ),
+    ] {
+        let (_, found) = inventory(vec![
+            support::ok(json!({"teams": [{"id": "1", "name": "Acme", "members": []}]})),
+            support::ok(json!({"spaces": [{"id": "10", "name": "Engineering"}]})),
+            support::ok(json!({"folders": []})),
+            support::ok(json!({"lists": [{"id": "100", "name": "Backlog", "content": ""}]})),
+            support::ok(page),
+        ])
+        .await;
+        assert!(
+            matches!(&found, Err(TrackerError::Decode(found)) if *found == reason),
+            "{found:?}"
+        );
+    }
 }
 
-/// A full page of 25 comments asks for the next from its last comment's
-/// date and id; a shorter page ends it. Comments are kept oldest first.
+/// A full page of 25 comments asks for the next from its last row's date
+/// and id, even when that row cannot be read as a comment; a shorter page
+/// ends it. Comments are kept oldest first.
 #[tokio::test(start_paused = true)]
-async fn comment_pages_follow_the_last_comment() {
-    let mut responses = one_list();
-    responses.extend([
-        support::ok(json!({"tasks": [task("a")], "last_page": true})),
-        support::ok(comments(0, 25)),
-        support::ok(comments(25, 2)),
-    ]);
-    let (fake, found) = inventory(responses).await;
-    let issue = &found.unwrap().issues[0];
+async fn comment_pages_follow_the_last_row() {
+    let (fake, found) = inventory(vec![
+        support::ok(json!({"teams": [{"id": "1", "name": "Acme", "members": []}]})),
+        support::ok(json!({"spaces": [{"id": "10", "name": "Engineering"}]})),
+        support::ok(json!({"folders": []})),
+        support::ok(json!({"lists": [{"id": "100", "name": "Backlog", "content": ""}]})),
+        support::ok(json!({"last_page": true, "tasks": [
+            {"id": "a", "name": "Task a", "status": {"status": "to do", "type": "open"},
+             "url": "https://app.clickup.com/t/a"},
+        ]})),
+        support::ok(fixture("SYNTHETIC_full_comment_page_unreadable_last.json")),
+        support::ok(json!({"comments": [
+            {"id": "c25", "comment_text": "comment 25", "user": {"id": 1, "username": "Ada"}, "date": "1975"},
+        ]})),
+    ])
+    .await;
+    let found = found.unwrap();
+    let issue = &found.issues[0];
 
     assert_eq!(
         urls(&fake).last().unwrap(),
         "https://api.clickup.com/api/v2/task/a/comment?start=1976&start_id=c24"
     );
-    assert_eq!(issue.comments.len(), 27);
-    assert_eq!(issue.comments[0].id.as_str(), "c26");
-    assert_eq!(issue.comments[26].id.as_str(), "c0");
+    assert_eq!(issue.comments.len(), 25);
+    assert_eq!(issue.comments[0].id.as_str(), "c25");
+    assert_eq!(issue.comments[24].id.as_str(), "c0");
+    assert_eq!(
+        found.warnings,
+        ["Skipped a comment ClickUp sent in an unreadable shape."]
+    );
 }
 
 /// A comment page that hands back the same cursor fails the read.
 #[tokio::test(start_paused = true)]
 async fn a_repeated_comment_cursor_fails() {
-    let mut responses = one_list();
-    responses.extend([
-        support::ok(json!({"tasks": [task("a")], "last_page": true})),
-        support::ok(comments(0, 25)),
-        support::ok(comments(0, 25)),
-    ]);
-    let (_, found) = inventory(responses).await;
+    let (_, found) = inventory(vec![
+        support::ok(json!({"teams": [{"id": "1", "name": "Acme", "members": []}]})),
+        support::ok(json!({"spaces": [{"id": "10", "name": "Engineering"}]})),
+        support::ok(json!({"folders": []})),
+        support::ok(json!({"lists": [{"id": "100", "name": "Backlog", "content": ""}]})),
+        support::ok(json!({"last_page": true, "tasks": [
+            {"id": "a", "name": "Task a", "status": {"status": "to do", "type": "open"},
+             "url": "https://app.clickup.com/t/a"},
+        ]})),
+        support::ok(fixture("SYNTHETIC_full_comment_page_unreadable_last.json")),
+        support::ok(fixture("SYNTHETIC_full_comment_page_unreadable_last.json")),
+    ])
+    .await;
 
     assert!(
-        matches!(&found, Err(TrackerError::Decode(message)) if message.contains("repeated a page of task comments")),
+        matches!(
+            &found,
+            Err(TrackerError::Decode(
+                "ClickUp repeated a page of task comments"
+            ))
+        ),
         "{found:?}"
     );
 }
@@ -360,7 +503,7 @@ async fn a_rate_limit_waits_for_the_reset_and_retries() {
         + 30;
     let mut limited = support::answer(
         StatusCode::TOO_MANY_REQUESTS,
-        json!({"err": "Rate limit reached"}),
+        json!({"err": "Rate limit reached", "ECODE": "APP_002"}),
     );
     limited
         .headers
@@ -368,11 +511,16 @@ async fn a_rate_limit_waits_for_the_reset_and_retries() {
     limited
         .headers
         .insert("x-ratelimit-reset", reset.to_string().parse().unwrap());
-    let mut responses = one_list();
-    responses.insert(2, limited);
-    responses.push(support::ok(json!({"tasks": [], "last_page": true})));
     let started = tokio::time::Instant::now();
-    let (fake, found) = inventory(responses).await;
+    let (fake, found) = inventory(vec![
+        support::ok(json!({"teams": [{"id": "1", "name": "Acme", "members": []}]})),
+        support::ok(json!({"spaces": [{"id": "10", "name": "Engineering"}]})),
+        limited,
+        support::ok(json!({"folders": []})),
+        support::ok(json!({"lists": [{"id": "100", "name": "Backlog", "content": ""}]})),
+        support::ok(json!({"tasks": [], "last_page": true})),
+    ])
+    .await;
 
     assert!(found.is_ok(), "{found:?}");
     let calls = urls(&fake);
@@ -380,9 +528,10 @@ async fn a_rate_limit_waits_for_the_reset_and_retries() {
     assert!(tokio::time::Instant::now() - started >= Duration::from_secs(28));
 }
 
-/// A refusal keeps only the reason ClickUp's documented code gives.
+/// A refusal keeps only the reason its documented `ECODE` gives; a code
+/// that appears only in the message is not read.
 #[tokio::test(start_paused = true)]
-async fn refusals_are_classified_by_documented_code() {
+async fn refusals_are_classified_by_their_error_code() {
     for (body, reason) in [
         (
             json!({"err": "Token invalid", "ECODE": "OAUTH_025"}),
@@ -392,7 +541,15 @@ async fn refusals_are_classified_by_documented_code() {
             json!({"err": "Team not authorized", "ECODE": "OAUTH_027"}),
             ForbiddenReason::WorkspaceNotAuthorized,
         ),
-        (json!({"err": "Nope"}), ForbiddenReason::Other),
+        (
+            json!({"err": "Team not authorized", "ECODE": "OAUTH_045"}),
+            ForbiddenReason::WorkspaceNotAuthorized,
+        ),
+        (
+            json!({"err": "Mentions OAUTH_025 in the text", "ECODE": "ITEM_015"}),
+            ForbiddenReason::Other,
+        ),
+        (json!({"err": "No code"}), ForbiddenReason::Other),
     ] {
         let (_, found) = inventory(vec![support::answer(StatusCode::UNAUTHORIZED, body)]).await;
         assert!(
@@ -402,24 +559,36 @@ async fn refusals_are_classified_by_documented_code() {
     }
 }
 
-/// A Workspace or task ClickUp sends in an unreadable shape is skipped with
-/// a warning that quotes none of its content.
+/// An unreadable member or task is skipped with a warning that quotes none
+/// of its content; the rest of its Workspace is still read.
 #[tokio::test(start_paused = true)]
 async fn unreadable_items_are_skipped_with_a_warning() {
-    let mut responses = one_list();
-    responses.extend([
-        support::ok(
-            json!({"tasks": [{"id": "x", "name": "Secret plans"}, task("a")], "last_page": true}),
-        ),
+    let (_, found) = inventory(vec![
+        support::ok(json!({"teams": [{"id": "1", "name": "Acme", "members": [
+            {"user": {"id": "Secret member", "username": "Secret member"}},
+            {"user": {"id": 7, "username": "Ben", "email": "ben@example.com"}},
+        ]}]})),
+        support::ok(json!({"spaces": [{"id": "10", "name": "Engineering"}]})),
+        support::ok(json!({"folders": []})),
+        support::ok(json!({"lists": [{"id": "100", "name": "Backlog", "content": ""}]})),
+        support::ok(json!({"last_page": true, "tasks": [
+            {"id": "x", "name": "Secret plans"},
+            {"id": "a", "name": "Task a", "status": {"status": "to do", "type": "open"},
+             "url": "https://app.clickup.com/t/a"},
+        ]})),
         support::ok(json!({"comments": []})),
-    ]);
-    let (_, found) = inventory(responses).await;
+    ])
+    .await;
     let found = found.unwrap();
 
+    assert_eq!(found.users.len(), 1);
     assert_eq!(found.issues.len(), 1);
     assert_eq!(
         found.warnings,
-        ["Skipped a task ClickUp sent in an unreadable shape."]
+        [
+            "Skipped a Workspace member ClickUp sent in an unreadable shape.",
+            "Skipped a task ClickUp sent in an unreadable shape.",
+        ]
     );
 }
 
