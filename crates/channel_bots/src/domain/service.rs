@@ -266,18 +266,19 @@ fn current_time_block(now: chrono::DateTime<chrono::Utc>, time_zone: Option<&str
     });
     let line = match parsed {
         Some((name, Ok(tz))) => format!(
-            "{} — {name}, the time zone of the user's primary calendar",
+            "{} — {name}, the user's own time zone",
             now.with_timezone(&tz).format(FORMAT)
         ),
-        // A calendar IS connected here, so the no-calendar wording would
-        // mislead the model into denying the connection.
+        // A zone IS known here, so the none-known wording would mislead the
+        // model into telling the user they have none.
         Some((_, Err(_))) => format!(
-            "{} — UTC; the user's own time zone is unknown (their calendar's time \
-             zone could not be interpreted)",
+            "{} — UTC; the user's own time zone is unknown (their time zone could \
+             not be interpreted)",
             now.format(FORMAT)
         ),
         None => format!(
-            "{} — UTC; the user's own time zone is unknown (no connected calendar)",
+            "{} — UTC; the user's own time zone is unknown (none is set and no \
+             connected calendar names one)",
             now.format(FORMAT)
         ),
     };
