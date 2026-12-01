@@ -29,6 +29,8 @@ mod journal;
 mod rename_column;
 #[cfg(feature = "gateway")]
 mod reorder_tables;
+#[cfg(feature = "gateway")]
+mod references;
 mod required;
 #[cfg(feature = "gateway")]
 mod row_ids;

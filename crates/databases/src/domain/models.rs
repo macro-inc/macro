@@ -304,6 +304,29 @@ pub struct RowRef {
     pub position: Position,
 }
 
+/// How many rows an entity lists as referencing it; a project named by more
+/// lists the first ones.
+pub const MAX_REFERENCING_ROWS: u16 = 200;
+
+/// A row of a live database whose cell, in a column of its table, references
+/// an entity (a project, say): what the entity lists as Referenced by.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReferencingRow {
+    /// The referenced entity's id, as the cell holds it.
+    pub referenced_id: String,
+    /// The row.
+    pub row_id: RowId,
+    /// The row's table.
+    pub table_id: TableId,
+    /// The table's database.
+    pub database_id: DatabaseId,
+    /// The database's name.
+    pub database_name: String,
+    /// The row's title when its first column holds text; `None` when that
+    /// cell is empty or holds another kind of value.
+    pub title: Option<String>,
+}
+
 /// What a new database starts with: one table whose only column, a text
 /// column that infers its type from its first value, holds each row's title.
 #[derive(Debug, Clone, PartialEq, Eq)]
