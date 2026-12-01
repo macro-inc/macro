@@ -189,6 +189,8 @@ pub(crate) fn content_origins(environment: Environment) -> anyhow::Result<Conten
         app_origins.extend([
             "http://localhost:*".to_owned(),
             "http://*.localhost:*".to_owned(),
+            "https://localhost:*".to_owned(),
+            "https://*.localhost:*".to_owned(),
         ]);
     }
     Ok(ContentOrigins::new(content.scheme(), &host, app_origins))
