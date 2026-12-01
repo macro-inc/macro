@@ -13,7 +13,7 @@ use crate::domain::release_channel::{
     BatchPlan, ChannelName, ChannelPause, ChannelSettings, MaxUnavailableMs, NewReleaseChannel,
     PauseReason, ReleaseChannel, ReleaseChannelError, RuntimeMajor, check_release_version,
 };
-use crate::domain::release_rollout::ChannelComputer;
+use crate::domain::release_rollout::{ChannelComputer, MAX_GUEST_REFUSALS};
 use crate::domain::runtime_release::parse_version;
 
 /// The unique index that allows one default channel.
@@ -599,6 +599,7 @@ impl ReleaseChannels for PgReleaseChannels {
         // channel only when there is none: in the steady state, and then
         // instead of the computers' and attempts' rows.
         let version = version.to_string();
+        let refusals = i64::try_from(MAX_GUEST_REFUSALS).unwrap_or(i64::MAX);
         let pending = if is_default {
             sqlx::query_scalar!(
                 r#"
@@ -611,9 +612,19 @@ impl ReleaseChannels for PgReleaseChannels {
                       AND computer.hibernated_at IS NULL AND host.endpoint IS NOT NULL
                       AND computer.runtime_version IS DISTINCT FROM $2
                       AND NOT EXISTS (
-                          SELECT 1 FROM agent_runtime_update skipped
-                          WHERE skipped.computer_id = computer.id AND skipped.channel = $1
-                            AND skipped.release_version = $2 AND skipped.outcome = 'incompatible'
+                          -- Skipped for the release, as the rollout skips it:
+                          -- its latest try was incompatible, or its last $3
+                          -- tries (deferrals aside) were all guest refusals.
+                          SELECT 1 FROM (
+                              SELECT tried.id, tried.outcome
+                              FROM agent_runtime_update tried
+                              WHERE tried.computer_id = computer.id AND tried.channel = $1
+                                AND tried.release_version = $2 AND tried.outcome IS NOT NULL
+                                AND NOT (tried.outcome = 'refused' AND tried.from_version IS NULL)
+                              ORDER BY tried.id DESC LIMIT $3
+                          ) latest
+                          HAVING (array_agg(latest.outcome ORDER BY latest.id DESC))[1] = 'incompatible'
+                              OR count(*) FILTER (WHERE latest.outcome = 'refused') >= $3
                       )
                 ) OR EXISTS (
                     SELECT 1 FROM agent_runtime_update
@@ -622,6 +633,7 @@ impl ReleaseChannels for PgReleaseChannels {
                 "#,
                 name.as_str(),
                 version,
+                refusals,
             )
             .fetch_one(&self.pool)
             .await
@@ -637,9 +649,19 @@ impl ReleaseChannels for PgReleaseChannels {
                       AND computer.hibernated_at IS NULL AND host.endpoint IS NOT NULL
                       AND computer.runtime_version IS DISTINCT FROM $2
                       AND NOT EXISTS (
-                          SELECT 1 FROM agent_runtime_update skipped
-                          WHERE skipped.computer_id = computer.id AND skipped.channel = $1
-                            AND skipped.release_version = $2 AND skipped.outcome = 'incompatible'
+                          -- Skipped for the release, as the rollout skips it:
+                          -- its latest try was incompatible, or its last $3
+                          -- tries (deferrals aside) were all guest refusals.
+                          SELECT 1 FROM (
+                              SELECT tried.id, tried.outcome
+                              FROM agent_runtime_update tried
+                              WHERE tried.computer_id = computer.id AND tried.channel = $1
+                                AND tried.release_version = $2 AND tried.outcome IS NOT NULL
+                                AND NOT (tried.outcome = 'refused' AND tried.from_version IS NULL)
+                              ORDER BY tried.id DESC LIMIT $3
+                          ) latest
+                          HAVING (array_agg(latest.outcome ORDER BY latest.id DESC))[1] = 'incompatible'
+                              OR count(*) FILTER (WHERE latest.outcome = 'refused') >= $3
                       )
                 ) OR EXISTS (
                     SELECT 1 FROM agent_runtime_update
@@ -648,6 +670,7 @@ impl ReleaseChannels for PgReleaseChannels {
                 "#,
                 name.as_str(),
                 version,
+                refusals,
             )
             .fetch_one(&self.pool)
             .await

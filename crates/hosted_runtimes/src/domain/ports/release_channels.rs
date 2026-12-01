@@ -125,8 +125,9 @@ pub trait ReleaseChannels: Send + Sync {
     ) -> impl Future<Output = ChannelResult<Vec<ChannelComputer>, Self::Err>> + Send;
 
     /// Whether rolling `version` out on channel `name` could have anything
-    /// to do: a running computer of the channel not on it (and not found
-    /// incompatible with it), or an unsettled update of the rollout. False
+    /// to do: a running computer of the channel not on it and not skipped
+    /// for it (see [`crate::domain::release_rollout::exclusion`]), or an
+    /// unsettled update of the rollout. False
     /// lets a pass skip reading the channel's computers.
     fn rollout_pending(
         &self,

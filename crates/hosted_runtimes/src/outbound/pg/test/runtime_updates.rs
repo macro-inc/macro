@@ -623,3 +623,74 @@ async fn channel_computers_say_which_can_update_and_which_are_held(pool: PgPool)
     .unwrap();
     assert!(!channels.channel_computers(&stable, true).await.unwrap()[0].held);
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_computer_skipped_for_the_release_leaves_its_channel_idle(pool: PgPool) {
+    use crate::domain::ports::ReleaseChannels;
+    use crate::domain::release_channel::ChannelName;
+
+    let repo = PgComputerRepo::new(pool.clone(), policy());
+    let (computer, _) = running_agent_computer(&pool, &repo).await;
+    let channels = channels_rolling(&pool).await;
+    let stable = ChannelName::try_new("stable").unwrap();
+    let release = semver::Version::parse("1.1.0").unwrap();
+    // Finished updates of the release, oldest first: whether the guest
+    // ran it (it reported what it replaces) and how it ended.
+    let finished = |n: u128, outcome: &'static str, reached_guest: bool| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query!(
+                r#"
+                INSERT INTO agent_runtime_update (id, computer_id, version, digest, outcome,
+                    channel, release_version, batch, finished_at, from_version)
+                VALUES ($1, $2, $3, $4, $5, 'stable', '1.1.0', 1, now(), $6)
+                "#,
+                Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_0000 + n),
+                computer.as_uuid(),
+                "c".repeat(40),
+                "d".repeat(64),
+                outcome,
+                reached_guest.then_some("image"),
+            )
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+    };
+
+    finished(1, "refused", true).await;
+    finished(2, "refused", true).await;
+    // A refusal the guest never saw (the computer slept) is no try.
+    finished(3, "refused", false).await;
+    assert!(
+        channels
+            .rollout_pending(&stable, true, &release)
+            .await
+            .unwrap()
+    );
+
+    finished(4, "refused", true).await;
+    assert!(
+        !channels
+            .rollout_pending(&stable, true, &release)
+            .await
+            .unwrap()
+    );
+
+    // A later busy ends the run of refusals; an incompatible after it skips
+    // the computer again.
+    finished(5, "busy", true).await;
+    assert!(
+        channels
+            .rollout_pending(&stable, true, &release)
+            .await
+            .unwrap()
+    );
+    finished(6, "incompatible", true).await;
+    assert!(
+        !channels
+            .rollout_pending(&stable, true, &release)
+            .await
+            .unwrap()
+    );
+}
