@@ -77,6 +77,7 @@ vi.mock('./hooks/useEntitiesForProperty', () => ({
             companyOption('cedar'),
           ]
       ).filter((entity) => entity.id.includes(searchQuery().trim())),
+    typedAddress: () => undefined,
   }),
 }));
 vi.mock('../hooks/usePropertyEntityDisplay', () => ({

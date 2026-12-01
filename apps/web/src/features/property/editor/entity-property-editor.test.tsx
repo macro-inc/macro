@@ -19,6 +19,8 @@ const outsiderId = 'macro|former@example.com';
 const viewerId = 'macro|viewer@example.com';
 const teammateId = 'macro|teammate@example.com';
 const team = vi.hoisted(() => ({ users: [] as string[] }));
+// Names of the people with a Macro account, by user ID.
+const accounts = vi.hoisted(() => new Map<string, string>());
 
 vi.mock('@core/context/user', () => ({
   useEmail: () => () => 'viewer@example.com',
@@ -37,7 +39,22 @@ vi.mock('@core/context/quickAccess', () => ({
   }),
 }));
 vi.mock('@core/user', () => ({
+  emailToId: (email: string) => `macro|${email}`,
   useAugmentUserWithDmActivity: () => (user: unknown) => user,
+}));
+vi.mock('@queries/auth/macro-account', () => ({
+  useMacroAccountQuery: (userId: () => string | undefined) => ({
+    get isPending() {
+      return userId() === undefined;
+    },
+    isError: false,
+    get data() {
+      const id = userId();
+      if (id === undefined) return undefined;
+      const name = accounts.get(id);
+      return name === undefined ? null : { id, name };
+    },
+  }),
 }));
 vi.mock('@core/user/util', () => ({
   idToEmail: (id: string) => id.replace('macro|', ''),
@@ -161,6 +178,7 @@ function renderEditor(value: EntityProperty) {
 
 beforeEach(() => {
   team.users = [];
+  accounts.clear();
 });
 
 describe('removed assignee lookup', () => {
@@ -198,5 +216,41 @@ describe('assigning yourself', () => {
 
     expect(screen.getAllByText('Viewer')).toHaveLength(1);
     expect(screen.getAllByText('Teammate')).toHaveLength(1);
+  });
+});
+
+describe('assigning by a whole address', () => {
+  const unassigned: EntityProperty = { ...property, value: [] };
+
+  it('assigns someone outside the team by their whole address alone', async () => {
+    team.users = [teammateId, viewerId];
+    accounts.set('macro|freelancer@example.com', 'Free Lancer');
+    const { onSave, setSearchValue } = renderEditor(unassigned);
+
+    setSearchValue('freelancer@example');
+    expect(await screen.findByText('No matching entities found')).toBeTruthy();
+    setSearchValue('Freelancer@example.com');
+    fireEvent.click(await screen.findByText('Free Lancer'));
+    expect(screen.queryByText('Teammate')).toBeNull();
+
+    expect(onSave).toHaveBeenCalledExactlyOnceWith(
+      {
+        valueType: 'ENTITY',
+        refs: [
+          { entity_id: 'macro|freelancer@example.com', entity_type: 'USER' },
+        ],
+      },
+      expect.anything()
+    );
+  });
+
+  it('says an address has no account, offering nothing to pick', async () => {
+    const { onSave, setSearchValue } = renderEditor(unassigned);
+
+    setSearchValue('new@example.com');
+    expect(
+      await screen.findByText(/new@example\.com isn’t on Macro yet/)
+    ).toBeTruthy();
+    expect(onSave).not.toHaveBeenCalled();
   });
 });

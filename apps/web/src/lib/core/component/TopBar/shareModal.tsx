@@ -94,9 +94,11 @@ export function useDocumentShareModal(
         documentId: string;
         blockAlias: BlockName | BlockAlias;
         copyLink?: () => void;
+        initialRecipients?: ShareModalInput['initialRecipients'];
       }
     | undefined
-  >
+  >,
+  options: { onClose?: () => void } = {}
 ): () => void {
   const documentId = () => target()?.documentId ?? '';
   const metadataQuery = useDocumentMetadataQuery(documentId);
@@ -119,6 +121,7 @@ export function useDocumentShareModal(
       owner: metadataQuery.data.owner,
       userPermissions: getPermissions(accessLevelQuery.data),
       copyLink: current.copyLink,
+      initialRecipients: current.initialRecipients,
     };
-  });
+  }, options);
 }
