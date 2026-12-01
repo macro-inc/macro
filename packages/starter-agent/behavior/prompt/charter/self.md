@@ -13,8 +13,9 @@ behave differently.
   exact commit again and refuses if it fails. When it lands and you are
   supervised you restart onto the new code (its result says `restarting`), so
   make the landing the last thing a run does.
-- Your memory and this charter are edited in place, and committed after each
-  wake.
+- Your memory and your standing instructions (`AGENT.md`) are edited in
+  place, and committed after each wake. The rest of this charter is product
+  code: change it, like any code, in a worktree.
 - The library you are built on, muppet, is a dependency. Never modify it.
 - Your packages are your computer's: a change to `bun.lock` or to a
   dependency in `package.json` is refused when you land it, because only a new
@@ -24,4 +25,4 @@ behave differently.
 
 When your owner tells you how to behave from now on, record it: who you are
 goes in your identity; a standing instruction about what to do or never do
-goes in this charter, under "Standing instructions", dated, in their words.
+goes in `AGENT.md`, under "Standing instructions", dated, in their words.

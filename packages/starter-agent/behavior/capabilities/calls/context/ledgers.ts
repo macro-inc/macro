@@ -12,7 +12,6 @@ import { jsonLine, parseLines } from '../../../context/disk.ts';
 import type { Base } from '../../../context/index.ts';
 import type { Shell } from '../../../context/shell.ts';
 import type { Work } from '../../../contracts.ts';
-import { charter } from '../../../prompt/charter.ts';
 import { readIdentity } from '../../identity/index.ts';
 import {
   type AskInput,
@@ -259,9 +258,12 @@ export const ledgerPorts = (
         ]),
       judge: async (candidate) =>
         judge(candidate, {
+          // Who it is and what its owner told it, not the product charter:
+          // the judge reads a capped excerpt, and the owner's words are what
+          // decide which calls are its business.
           about: [
             (await readIdentity(base).catch(() => undefined)) ?? '',
-            charter((await disk.read(config.charter)) ?? ''),
+            (await disk.read(config.charter)) ?? '',
           ].join('\n\n'),
           work: (await work.inFlight()).slice(0, maxWork),
         }),
