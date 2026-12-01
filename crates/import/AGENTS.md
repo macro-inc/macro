@@ -3,7 +3,8 @@
 ## What it is
 
 Belongs to AI chat and Settings: the import pipeline tracking external items
-(Linear, Jira and ClickUp issues, Notion pages, Slack channels) as they're discovered,
+(Linear, Jira, Asana and ClickUp issues, Notion pages, HubSpot CRM records,
+Slack channels) as they're discovered,
 accepted, and copied into Macro entities. Host-agnostic — chat tools,
 Settings → Slack discovery, and the Slack archive import drive the same
 primitives, distinguished only by the `initiator` recorded on each row.
@@ -13,8 +14,8 @@ the external system; an `ImportEntity` here is a ledger row for an item being
 copied in, moving `staged` → `importing` → `imported` (or `discarded`). Rows
 carry their source `kind`, an optional `parent_id` (the row they were imported
 under), and an optional `review_id`; a team keeps one `importing`/`imported`
-row per Notion or Linear object (`import_entity_team_object_key`), with a
-separate equivalent Jira index.
+row per Notion or Linear object (`import_entity_team_object_key`), with
+separate equivalent Jira, HubSpot, Asana and ClickUp indexes.
 
 Notion workspace imports go through a reviewed plan: `ImportFromNotion`
 (`plan`) reads the workspace over Notion's REST API (`import_notion`, through
@@ -56,12 +57,20 @@ says which runs a new plan may replace. A failed plan or write records its
 `RunErrorKind` (`import_run.error_kind`, from `failure_kind`; `Interrupted`
 when a run is given up on); the report and runs carry it, and the agent's
 messages (`explain_failure`, `UnreviewableRun::describe`) and the web
-copy are written from the kind. For workspace imports (Notion, Linear and
-Jira runs and their rows), a run's and a row's error text is `failure_text`
+copy are written from the kind. For workspace imports (Notion, Linear, Jira,
+Asana, ClickUp and HubSpot runs and their rows), a run's and a row's error text is `failure_text`
 (a sentence from the kind) and the import settlement carries `error_kind`;
 their raw error is only logged, and the report never serializes `error`. The
-single-page `ImportNotionPage` path and tracker inventory warnings still
-carry raw text (bead mac-il0j). A stored kind this build does not know reads as `Internal`.
+single-page `ImportNotionPage` path still carries raw text (bead mac-il0j);
+tracker errors keep a status and a typed reason, never the provider's text.
+A tracker inventory's warnings are kept on the run (`import_run.plan_warnings`,
+cleared when a plan starts and set once it is read), read with the run in one
+query and put ahead of the rows' warnings, which stay as built. The report's
+review is the one the run records, in every status, so a plan with no rows, or
+one whose rows an earlier import holds, still reports as its review with its
+warnings; rows name the review only for runs that recorded none. During a
+rolling deploy a plan started by an older binary does not clear the column, so
+it can show the previous plan's tracker warnings until the next plan. A stored kind this build does not know reads as `Internal`.
 The imports tray lists a failed run until it is dismissed or a week has
 passed since it last changed, and one that finished with failures (it needs
 action) until it is dismissed; `/import/state` itself lists every run.
@@ -134,7 +143,7 @@ from this import's other databases into it are not linked.
   `FakeConnectors`.
 - `src/domain/service/workspace.rs` (+ `run`, `events`, `scan`): shared source-scoped
   leases, adoption, reviews, notifications and the `Importer` plan/write contract.
-- `src/domain/service/tracker_workspace.rs` (+ `plan`, `values`): Linear/Jira
+- `src/domain/service/tracker_workspace.rs` (+ `plan`, `values`): Linear/Jira/Asana/ClickUp
   group decisions, frozen source snapshots, task/project writes and relationships.
 - `src/domain/service/notion_workspace.rs` (+ `plan`, `triage`, `sharing`,
   `object`, `databases`, `links`, `reserve`, `start`, `dependency_review`, `write`, `values`, `report`): the Notion workspace import —
@@ -335,23 +344,6 @@ tuple; stale statistics must not turn a small batch into a user-wide ledger scan
 
 ## Issue tracker workspace imports
 
-An import still being rolled out waits on a feature flag: `ImportSource::rollout_flag`
-(an exhaustive match, `None` for an import on for everyone; ClickUp's is
-`enable-clickup-import`) names it, the host's `ImportRollout`
-(`with_import_rollout`: `outbound/import_rollout.rs` `FlaggedImports` over its
-flag client, `ImportsOff` without one, where a failed flag load is off) decides
-per user. `prepare_workspace_import` refuses with
-`ImportError::NotRolledOut(source)` before a run starts, `plan_tracker` again
-before reading, `start_tracker_write` before an approval changes anything, and
-`write_tracker` before a resumed or adopted write. The flag blocks starts,
-approvals and resumptions; it does not stop a plan or write already running,
-which ends under its own cancellation and lease. An adopted write it refuses
-fails its run like any failed write, which puts its rows back to staged. The
-host maps an approval it refuses to `NotApprovable`, so the review item goes
-back to pending. The tracker tools answer it with
-`not_rolled_out_message`, calm and without a retry. The same key gates the web
-catalog row (`ImportProvider.flag`).
-
 ClickUp Workspaces, Spaces, Folders and Lists are groups (`clickup_workspace`,
 `clickup_space`, `clickup_folder`, `clickup_list`) and become Macro projects;
 tasks and subtasks are `clickup_task`. A ClickUp status's type maps the task
@@ -364,15 +356,17 @@ Builds tolerate sources they do not know: `get`, `get_own_by_foreign_id` and
 (`fail_stale_importing`, `fail_stale_runs`) touches only the sources this
 build manages (`managed_sources`). Builds from before ClickUp have neither:
 they fail to list a ClickUp run and their reapers restage or fail ClickUp
-rows. So turn a new source's rollout flag (`enable-clickup-import`) on only
+rows. So turn a new source's rollout flag (`enable-clickup-import`,
+`enable-asana-import`) on only
 once the rollback baseline is a build that has both. Until the flag has ever
 been on there are no rows of that source for an older build to trip on;
 turning it off later does not remove rows already written.
 
-`ImportFromLinear`, `ImportFromJira` and `ImportFromClickup` use the same
-reviewed lifecycle as Notion. Hosts register their read-only
-`import_linear`/`import_jira` connections with `with_tracker_connections` and
-`import_clickup` with `with_clickup`. `WorkspaceImporter` scopes every operation to the
+`ImportFromLinear`, `ImportFromJira`, `ImportFromAsana` and `ImportFromClickup`
+use the same reviewed lifecycle as Notion. Hosts register their read-only
+`import_linear`/`import_jira`/`import_asana` connections with
+`with_tracker_connections` and `import_clickup` with `with_clickup`.
+`WorkspaceImporter` scopes every operation to the
 selected source; `/import/workspaces/{source}` and its `/cancel` route back the
 review card. The legacy Notion method and repository names remain for callers.
 
@@ -395,8 +389,20 @@ A selected parent/project that failed or is still waiting is reported for retry.
 Optional task properties and tags follow the existing best-effort enrichment
 contract; original source values remain in the task body.
 
+Tracker and CRM approval (`approve_reviewed_write`) commits the review fence,
+the owner's sharing choices, the exclusions and Skip rows (discarded) and the
+rows to write (claimed, `importing`) in one transaction, before the write job
+is saved. A process that stops before the commit changed nothing; after it, an
+adopted write resumes from exactly the claimed rows. A partial approval an
+older binary left (fence, then sharing and discards in separate statements)
+claims nothing, so its adopted write writes nothing rather than guessing.
+
 Jira ids include the cloud id. Epic groups have a separate identity from their
-issue task. Tracker imports never use the generic accept/finalize paths; those
+issue task. Asana gids are global and used as they are; Asana rows are
+`asana_task` and `asana_project` (teams, workspaces and projects). An Asana
+task's status category is `completed` or `incomplete`: only `completed`
+completes it, and an open task's section maps like a status name, else Not
+Started. Tracker imports never use the generic accept/finalize paths; those
 paths reject workspace-plan rows so approval cannot be bypassed.
 
 ## Inline and linked Notion databases
@@ -586,8 +592,10 @@ as the trackers (see "Issue tracker workspace imports"): `check_crm_access`
 and `plan_crm` refuse with `ImportError::NotRolledOut(source)` before reading
 the source, so a run adopted after its flag went off reads nothing. The CRM
 tools answer it with `not_rolled_out_message`, calm and without a retry. The
-same key gates the web catalog row (`ImportProvider.flag`); the connectors
-listing's `importAvailable` does not read rollout flags.
+same key gates the web catalog row (`ImportProvider.flag`, or `ledgerFlag`
+for a row that stays an agent-led import while the flag is off, as Asana
+does); the connectors listing's `importAvailable` does not read rollout
+flags.
 
 Plans are fully decided when staged: deals with no company or no live pipeline
 are `skip` with a reason; everything Macro CRM cannot hold is a typed

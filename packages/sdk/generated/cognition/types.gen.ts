@@ -1456,7 +1456,7 @@ export type ImportEntity = {
  * kinds; a Notion database and a Notion page, or a Linear project and a
  * Linear issue, are tracked and deduplicated separately.
  */
-export type ImportKind = 'issue' | 'project' | 'document' | 'page' | 'database' | 'data_source' | 'row' | 'jira_issue' | 'jira_project' | 'jira_epic' | 'channel' | 'hubspot_pipeline' | 'hubspot_company' | 'hubspot_contact' | 'hubspot_deal' | 'clickup_workspace' | 'clickup_space' | 'clickup_folder' | 'clickup_list' | 'clickup_task';
+export type ImportKind = 'issue' | 'project' | 'document' | 'page' | 'database' | 'data_source' | 'row' | 'jira_issue' | 'jira_project' | 'jira_epic' | 'channel' | 'hubspot_pipeline' | 'hubspot_company' | 'hubspot_contact' | 'hubspot_deal' | 'asana_task' | 'asana_project' | 'clickup_workspace' | 'clickup_space' | 'clickup_folder' | 'clickup_list' | 'clickup_task';
 
 /**
  * Body for importing one Notion page.
@@ -1523,7 +1523,7 @@ export type ImportRun = {
 /**
  * External systems items can be imported from.
  */
-export type ImportSource = 'linear' | 'jira' | 'notion' | 'slack' | 'hubspot' | 'clickup';
+export type ImportSource = 'linear' | 'jira' | 'notion' | 'slack' | 'hubspot' | 'asana' | 'clickup';
 
 /**
  * The full import aggregate for a user: discovery runs plus visible ledger

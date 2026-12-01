@@ -131,6 +131,7 @@ import_linear = { path = "../../crates/import_linear" }
 import_clickup = { path = "../../crates/import_clickup" }
 import_hubspot = { path = "../../crates/import_hubspot" }
 import_jira = { path = "../../crates/import_jira" }
+import_asana = { path = "../../crates/import_asana" }
 initiative = { path = "../../crates/initiative", default-features = false, features = ["postgres"] }
 jev = { path = "../../crates/jev", features = ["decisions", "outbound"] }
 jsonwebtoken = { workspace = true }

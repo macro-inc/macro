@@ -5202,6 +5202,7 @@ export const CreateImportEntity = z.object({
       z.literal('notion'),
       z.literal('slack'),
       z.literal('hubspot'),
+      z.literal('asana'),
       z.literal('clickup'),
     ];
     const errors = schemas.reduce<z.ZodError[]>(
@@ -5254,6 +5255,7 @@ export const CreateImportEntityResponse = z.object({
         z.literal('notion'),
         z.literal('slack'),
         z.literal('hubspot'),
+        z.literal('asana'),
         z.literal('clickup'),
       ];
       const errors = schemas.reduce<z.ZodError[]>(
@@ -11299,7 +11301,7 @@ export const ImportCompaniesCsvResponse = z.object({
   summary: z.string(),
 });
 
-export const ImportFromClickup = z.object({
+export const ImportFromAsana = z.object({
   action: z.any().superRefine((x, ctx) => {
     const schemas = [
       z.literal('plan'),
@@ -11402,6 +11404,8 @@ export const TrackerImportResponse = z.object({
                     z.literal('hubspot_company'),
                     z.literal('hubspot_contact'),
                     z.literal('hubspot_deal'),
+                    z.literal('asana_task'),
+                    z.literal('asana_project'),
                     z.literal('clickup_workspace'),
                     z.literal('clickup_space'),
                     z.literal('clickup_folder'),
@@ -11716,6 +11720,8 @@ export const TrackerImportResponse = z.object({
               z.literal('hubspot_company'),
               z.literal('hubspot_contact'),
               z.literal('hubspot_deal'),
+              z.literal('asana_task'),
+              z.literal('asana_project'),
               z.literal('clickup_workspace'),
               z.literal('clickup_space'),
               z.literal('clickup_folder'),
@@ -11766,6 +11772,8 @@ export const TrackerImportResponse = z.object({
               z.literal('hubspot_company'),
               z.literal('hubspot_contact'),
               z.literal('hubspot_deal'),
+              z.literal('asana_task'),
+              z.literal('asana_project'),
               z.literal('clickup_workspace'),
               z.literal('clickup_space'),
               z.literal('clickup_folder'),
@@ -11852,6 +11860,58 @@ export const TrackerImportResponse = z.object({
   message: z.string(),
 });
 
+export const ImportFromClickup = z.object({
+  action: z.any().superRefine((x, ctx) => {
+    const schemas = [
+      z.literal('plan'),
+      z.literal('status'),
+      z.literal('cancel'),
+    ];
+    const errors = schemas.reduce<z.ZodError[]>(
+      (errors, schema) =>
+        ((result) => (result.error ? [...errors, result.error] : errors))(
+          schema.safeParse(x)
+        ),
+      []
+    );
+    if (schemas.length - errors.length !== 1) {
+      ctx.addIssue({
+        path: ctx.path,
+        code: 'invalid_union',
+        unionErrors: errors,
+        message: 'Invalid input: Should pass single schema',
+      });
+    }
+  }),
+  sharing: z
+    .union([
+      z.any().superRefine((x, ctx) => {
+        const schemas = [
+          z.literal('team'),
+          z.literal('personal'),
+          z.literal('ai'),
+        ];
+        const errors = schemas.reduce<z.ZodError[]>(
+          (errors, schema) =>
+            ((result) => (result.error ? [...errors, result.error] : errors))(
+              schema.safeParse(x)
+            ),
+          []
+        );
+        if (schemas.length - errors.length !== 1) {
+          ctx.addIssue({
+            path: ctx.path,
+            code: 'invalid_union',
+            unionErrors: errors,
+            message: 'Invalid input: Should pass single schema',
+          });
+        }
+      }),
+      z.null(),
+    ])
+    .optional(),
+});
+
 export const ImportFromHubspot = z.object({
   action: z.any().superRefine((x, ctx) => {
     const schemas = [
@@ -11928,6 +11988,8 @@ export const HubspotImportResponse = z.object({
                     z.literal('hubspot_company'),
                     z.literal('hubspot_contact'),
                     z.literal('hubspot_deal'),
+                    z.literal('asana_task'),
+                    z.literal('asana_project'),
                     z.literal('clickup_workspace'),
                     z.literal('clickup_space'),
                     z.literal('clickup_folder'),
@@ -12242,6 +12304,8 @@ export const HubspotImportResponse = z.object({
               z.literal('hubspot_company'),
               z.literal('hubspot_contact'),
               z.literal('hubspot_deal'),
+              z.literal('asana_task'),
+              z.literal('asana_project'),
               z.literal('clickup_workspace'),
               z.literal('clickup_space'),
               z.literal('clickup_folder'),
@@ -12292,6 +12356,8 @@ export const HubspotImportResponse = z.object({
               z.literal('hubspot_company'),
               z.literal('hubspot_contact'),
               z.literal('hubspot_deal'),
+              z.literal('asana_task'),
+              z.literal('asana_project'),
               z.literal('clickup_workspace'),
               z.literal('clickup_space'),
               z.literal('clickup_folder'),
@@ -12586,6 +12652,8 @@ export const ImportFromNotionResponse = z.object({
                     z.literal('hubspot_company'),
                     z.literal('hubspot_contact'),
                     z.literal('hubspot_deal'),
+                    z.literal('asana_task'),
+                    z.literal('asana_project'),
                     z.literal('clickup_workspace'),
                     z.literal('clickup_space'),
                     z.literal('clickup_folder'),
@@ -12900,6 +12968,8 @@ export const ImportFromNotionResponse = z.object({
               z.literal('hubspot_company'),
               z.literal('hubspot_contact'),
               z.literal('hubspot_deal'),
+              z.literal('asana_task'),
+              z.literal('asana_project'),
               z.literal('clickup_workspace'),
               z.literal('clickup_space'),
               z.literal('clickup_folder'),
@@ -12950,6 +13020,8 @@ export const ImportFromNotionResponse = z.object({
               z.literal('hubspot_company'),
               z.literal('hubspot_contact'),
               z.literal('hubspot_deal'),
+              z.literal('asana_task'),
+              z.literal('asana_project'),
               z.literal('clickup_workspace'),
               z.literal('clickup_space'),
               z.literal('clickup_folder'),
@@ -13049,6 +13121,7 @@ export const ImportNotionPageResponse = z.object({
         z.literal('notion'),
         z.literal('slack'),
         z.literal('hubspot'),
+        z.literal('asana'),
         z.literal('clickup'),
       ];
       const errors = schemas.reduce<z.ZodError[]>(
@@ -14399,6 +14472,7 @@ export const ListImportEntities = z.object({
           z.literal('notion'),
           z.literal('slack'),
           z.literal('hubspot'),
+          z.literal('asana'),
           z.literal('clickup'),
         ];
         const errors = schemas.reduce<z.ZodError[]>(
@@ -14461,6 +14535,7 @@ export const ListImportEntitiesResponse = z.object({
           z.literal('notion'),
           z.literal('slack'),
           z.literal('hubspot'),
+          z.literal('asana'),
           z.literal('clickup'),
         ];
         const errors = schemas.reduce<z.ZodError[]>(
