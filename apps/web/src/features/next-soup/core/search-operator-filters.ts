@@ -20,6 +20,7 @@ import {
   type SearchIndexId,
 } from './search-filters';
 import {
+  namesTooManyPeople,
   SEARCH_OPERATOR_TYPES,
   type SearchOperatorBinding,
   type SearchOperatorCallStatus,
@@ -394,6 +395,9 @@ export function searchOperatorFilters(
   // A file type and a task, snippet or skill can't be alternatives in one
   // document filter, so nothing lists them.
   if (searchOperatorTypesConflict(read)) matchesNothing = true;
+  // The service refuses more names than it resolves; listing what the first
+  // ones name would pass part of the answer off as all of it.
+  if (namesTooManyPeople(read)) matchesNothing = true;
   const allIndexes = indexes.length === SEARCH_OPERATOR_TYPES.length;
 
   const state: SearchFiltersState = {

@@ -425,6 +425,18 @@ describe('people by name', () => {
     ]);
   });
 
+  it('matches nothing past five names, as the service refuses them', () => {
+    const six = compileWith(
+      'assignee:pine OR assignee:zed OR assignee:a OR assignee:b OR assignee:c OR assignee:d'
+    );
+    expect(six.matchesNothing).toBe(true);
+    expect(six.namesPending).toBe(false);
+    const five = compileWith(
+      'assignee:pine OR assignee:zed OR assignee:a OR assignee:b OR assignee:c'
+    );
+    expect(five.matchesNothing).toBe(false);
+  });
+
   it('waits for a name still being answered, and matches nothing for one naming nobody', () => {
     const waiting = compileWith('assignee:slow');
     expect(waiting.namesPending).toBe(true);
