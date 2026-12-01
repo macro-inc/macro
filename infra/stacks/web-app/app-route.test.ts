@@ -85,6 +85,21 @@ describe('app entry HTML title', () => {
     );
   });
 
+  test('a document name is used literally in the title', async () => {
+    spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({ previews: [{ document_name: "Q$'s $& plan" }] })
+      )
+    );
+    const response = await handler({
+      rawPath: '/app/md/test-document',
+      requestContext: { http: { path: '/app/md/test-document' } },
+    });
+    expect(response.body).toBe(
+      '<html><head><title data-sm="">Macro - Q$\'s $&amp; plan</title></head><body>fixture</body></html>'
+    );
+  });
+
   test('a stalled preview service still gets the app HTML before the function times out', async () => {
     const timeout = AbortSignal.timeout.bind(AbortSignal);
     const timeoutSpy = spyOn(AbortSignal, 'timeout').mockImplementation(() =>

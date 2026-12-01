@@ -27,7 +27,7 @@ function escapeHtmlText(value) {
 function withTitle(title) {
   return template.replace(
     /<head[^>]*>/i,
-    `<head><title data-sm="">Macro - ${escapeHtmlText(title)}</title>`
+    () => `<head><title data-sm="">Macro - ${escapeHtmlText(title)}</title>`
   );
 }
 
