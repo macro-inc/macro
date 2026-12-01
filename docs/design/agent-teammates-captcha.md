@@ -22,7 +22,7 @@ agent (Claude) ─ solveCaptcha({ reason })                         packages/tea
     after telling whoever waits on the task how it went
 ```
 
-- **Never silent.** The solver run blocks for minutes, so once the harness has started it,
+- **Never silent.** The solver run blocks for a minute or more, so once the harness has started it,
   `solveCaptcha` itself posts a line to the running task's conversation and one with how it went
   after. They go through the task's report path as milestones that skip its ten-minute rule but
   never repeat the last line posted; a refused start says nothing.
@@ -63,7 +63,7 @@ agent (Claude) ─ solveCaptcha({ reason })                         packages/tea
 
 | Limit | Where |
 | --- | --- |
-| One harness run per call, at most 2 attempts in it, the second only after `unsolvable`, `timeout` or `stillChallenged` | `packages/teammate` (`captcha/index.ts`) |
+| One harness run per call, at most 2 attempts in it, the second only after `unsolvable`, `timeout` or `stillChallenged`; 5 minutes for the whole solve, then `timeout` (its harness calls abort) | `packages/teammate` (`captcha/index.ts`, `captcha/config.ts`) |
 | One driver: the solver's lease refuses the agent's own browser steps; the owner's take-over file refuses both, and the solver checks it again before it touches the page | `browser/driver.ts`, `captcha/solve.ts` |
 | Every model call and every solve spends a live solver run (`x-macro-solver-run`): a run lives 6 minutes and allows 16 Fireworks calls (2 at once) and 2 solves, and ends early when `solveCaptcha` ends it (`POST /brain/captcha/runs/{id}/end`) or its last solve finishes, so the next run can start at once; missing, unknown or another agent's run 403 `solver_run_required`, expired 403 `solver_run_expired`, ended early 403 `solver_run_ended`, used up 429 `solver_run_exhausted`, 2 calls running 429 `solver_run_busy` | harness `solver_runs`, in Postgres |
 | Per agent: 1 unexpired run, 20 runs an hour, 100 a day (`budgetExceeded`). So the calls-per-hour bound is 20 × 16 = 320, and at most 2 calls run at once | harness `solver_runs`, in Postgres |

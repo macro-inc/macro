@@ -38,6 +38,11 @@ export const fixturePage = (path: string): Response => {
         <div class="g-recaptcha" data-sitekey="${recaptchaTestKey}"></div>
         <textarea name="g-recaptcha-response" style="display:none"></textarea>
       </form>`);
+  // A widget with no response field and no callback: a token has nowhere to go.
+  if (path === '/recaptcha-no-field')
+    return html(
+      `<form id="contact"><div class="g-recaptcha" data-sitekey="${recaptchaTestKey}"></div></form>`
+    );
   if (path === '/recaptcha-method-callback')
     return html(`
       <form id="contact">

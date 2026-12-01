@@ -23,7 +23,9 @@ type RunOutcome =
   /** Your owner is driving your screen; it's theirs until they hand it back. */
   | { readonly outcome: 'ownerDriving' }
   /** The solver threw before any attempt came to an outcome. */
-  | { readonly outcome: 'solverFailed' };
+  | { readonly outcome: 'solverFailed' }
+  /** The run ran past its deadline (`CaptchaConfig.deadlineMs`). */
+  | { readonly outcome: 'timeout' };
 
 export type SolveCaptchaResult =
   | RunOutcome
@@ -97,7 +99,7 @@ export const placeOf = (url: string): string => {
 
 /** What whoever waits on the task is told once the solver's run, which blocks for minutes, starts. */
 export const startLine = (place: string): string =>
-  `Working through a human check on ${place}; this takes a few minutes.`;
+  `Working through a human check on ${place}; this can take a minute or two.`;
 
 /** What they are told when the solver couldn't clear the check, or the run itself failed. */
 const failedLine = (place: string): string =>
@@ -163,41 +165,58 @@ export type Solver = (runId: string) => Promise<RunOutcome>;
 /**
  * Solves on the current tab, up to {@link mostAttempts} times: find the
  * widget, have the harness solve it, put the token in and run the widget's
- * callback, look again.
+ * callback, look again. Every harness call carries `deadline`.
  */
 export const plainSolver =
-  (needs: Needs, span: TraceSpan): Solver =>
+  (needs: Needs, span: TraceSpan, deadline: AbortSignal): Solver =>
   async (runId) => {
     const relay = await needs.relay();
     const { captcha } = needs;
-    const attempts: Outcome[] = [];
-    while (attempts.length < mostAttempts) {
-      let outcome: Outcome;
-      try {
-        outcome = await solveOnPage(
-          {
-            withPage: captcha.withPage,
-            withTarget: (targetId, use) =>
-              withTargetPage(captcha.browserEndpoint, targetId, use),
-            relay,
-            fetch: captcha.fetch,
-            trace: needs.trace,
-            ownerDriving: async () =>
-              (await captcha.driving.driver()).kind === 'owner',
-          },
-          { solveId: crypto.randomUUID(), runId }
-        );
-      } catch (error) {
-        // A retry that throws leaves the first attempt's outcome standing.
-        if (attempts.length === 0) throw error;
-        break;
-      }
-      attempts.push(outcome);
-      span.set('captcha.attempts', attempts.length);
-      if (!retried.has(outcome.outcome)) break;
+    const attempt = () =>
+      solveOnPage(
+        {
+          withPage: captcha.withPage,
+          withTarget: (targetId, use) =>
+            withTargetPage(captcha.browserEndpoint, targetId, use),
+          relay,
+          fetch: (request) =>
+            captcha.fetch(new Request(request, { signal: deadline })),
+          trace: needs.trace,
+          ownerDriving: async () =>
+            (await captcha.driving.driver()).kind === 'owner',
+        },
+        { solveId: crypto.randomUUID(), runId }
+      );
+    span.set('captcha.attempts', 0);
+    const first = await attempt();
+    span.set('captcha.attempts', 1);
+    if (!retried.has(first.outcome) || deadline.aborted) return first;
+    let second: Outcome;
+    try {
+      second = await attempt();
+    } catch {
+      // A retry that throws leaves the first attempt's outcome standing.
+      return first;
     }
-    return bestOutcome(attempts) ?? { outcome: 'solverFailed' };
+    span.set('captcha.attempts', 2);
+    return bestOutcome([first, second]) ?? second;
   };
+
+/**
+ * Runs `solver` until `deadline` aborts, then answers `timeout` without
+ * waiting for it: its harness calls carry the same signal, so they stop too.
+ */
+const withDeadline =
+  (solver: Solver, deadline: AbortSignal): Solver =>
+  (runId) =>
+    Promise.race([
+      solver(runId),
+      new Promise<RunOutcome>((resolve) => {
+        const timedOut = () => resolve({ outcome: 'timeout' });
+        if (deadline.aborted) timedOut();
+        else deadline.addEventListener('abort', timedOut, { once: true });
+      }),
+    ]);
 
 /**
  * Clears the human check (CAPTCHA) on your browser's current tab: reCAPTCHA
@@ -207,8 +226,8 @@ export const plainSolver =
  * picture puzzles) comes back `unsupported`; that and any failure say to
  * stop and hand the check to a person, with the
  * `screen` link when there is one. `reason` says what you were doing, for
- * the log. Your browser is the solver's until it returns, up to five
- * minutes. Whoever waits on the task you're doing is told, for you, when the
+ * the log. Your browser is the solver's until it returns, at most five
+ * minutes (`CaptchaConfig.deadlineMs`). Whoever waits on the task you're doing is told, for you, when the
  * solver starts and how it went: don't say either again.
  */
 export const solveCaptcha = (
@@ -259,15 +278,24 @@ export const solveCaptcha = (
       // and how it went after, from here rather than the agent, whose own
       // milestone so soon after would be held back as too frequent.
       await tell(needs, span, 'captcha.start_line', startLine(place));
-      // A solver run that throws ends as a solver failure.
+      span.set('captcha.run_id', run.runId);
       let observed: Observed = { outcome: 'solverFailed' };
       try {
+        const deadline = AbortSignal.timeout(needs.captcha.config.deadlineMs);
         let result: RunOutcome;
         try {
-          result = await plainSolver(needs, span)(run.runId);
-        } catch (error) {
-          await tell(needs, span, 'captcha.outcome_line', failedLine(place));
-          throw error;
+          result = await withDeadline(
+            plainSolver(needs, span, deadline),
+            deadline
+          )(run.runId);
+        } catch {
+          // A solver that throws ends as a failure, unless the owner took
+          // the screen meanwhile: then it is theirs.
+          span.fail?.('solver_threw');
+          result =
+            (await needs.captcha.driving.driver()).kind === 'owner'
+              ? { outcome: 'ownerDriving' }
+              : { outcome: 'solverFailed' };
         }
         observed = observedOf(result);
         await tell(
@@ -300,7 +328,7 @@ export const captchaModule = module({
 
 Use it only for what your owner asked of you. Never to make accounts in bulk, buy tickets automatically, or collect data that isn't public.
 
-Whoever waits on the task you're doing is told, for you, when the solver starts (it takes a few minutes) and how it went: don't say either again.
+Whoever waits on the task you're doing is told, for you, when the solver starts (it can take a minute or two) and how it went: don't say either again.
 
 Outcomes: solved (carry on); injected (submit the form); noChallenge; unsupported, unsolvable, timeout, vendorError, budgetExceeded, refused, solverFailed, stillChallenged (stop and don't retry: tell your owner a person has to complete the check in your browser, by Take over and then Hand back; send them \`screen\` when it is there); ownerDriving and busy (wait); browserUnavailable (open the page first). None of these means anyone's Macro sign-in or access failed: the check is the website's.`,
   file: import.meta.path,

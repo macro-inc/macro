@@ -34,12 +34,13 @@ solveCaptcha ─ driver lease (browser/driver.ts) ─ harness run (relay /brain/
   Ending the run tells the harness that outcome's kind (and a `solved`
   one's evidence, nothing else of it), which it keeps on the run; a failed end doesn't fail the call.
 - **Bounded.** One harness run per call and at most 2 attempts; a second only after `unsolvable`,
-  `timeout` or `stillChallenged`. Each solve waits at most the harness's two-minute poll. The
-  harness enforces each agent's solve budgets.
+  `timeout` or `stillChallenged`. The whole solve has a 5-minute deadline (`config.ts`): past it,
+  the harness calls abort and `solveCaptcha` answers `timeout`, inside the driver lease's 7-minute
+  staleness. The harness enforces each agent's solve budgets.
 - **One driver.** The solver holds the browser lease for the run, so the agent's own browser steps
   refuse while it does. The owner's take-over (`$HOME/state/screen-driver`, written by the harness)
   beats both, and each attempt checks it again before it touches the page.
-- **Never silent.** The run blocks for minutes, so once the harness has started it, `solveCaptcha`
+- **Never silent.** The run blocks for a minute or more, so once the harness has started it, `solveCaptcha`
   tells whoever waits on the task under way a line, and one with how it went after (also when the
   run throws). It goes through `tellRunningTask` in `later`, the one place this area depends on
   another: the running agent's task (its boot id from the boot record, so a run a restart cut off is
