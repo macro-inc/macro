@@ -1185,9 +1185,11 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
   // Reading `.data` on a cold TanStack query suspends the nearest <Suspense>.
   // Read loading first so REST fallback leaves the view shell rendered.
   // A disabled query's data read suspends too, so Search skips it while it
-  // waits for input.
+  // waits for input or for the names its operators give.
   const itemsQueryData = () =>
-    itemsQuery.isLoading || searchAwaitingInput() ? undefined : itemsQuery.data;
+    itemsQuery.isLoading || searchAwaitingInput() || operatorNamesPending()
+      ? undefined
+      : itemsQuery.data;
   const itemsQueryHasData = () =>
     itemsQueryData() !== undefined && !itemsQuery.isPlaceholderData;
   const itemsQueryError = () =>
