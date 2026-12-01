@@ -371,14 +371,28 @@ export function NotificationsView(props: NotificationsViewProps) {
       ? request.id
       : 0;
   };
-  const previewAfterMove = debounce(
-    (row: NotificationInboxRow, notification?: UnifiedNotification) => {
-      setComposerFocus(undefined);
-      preview(row, notification, { replace: true });
-    },
-    150
-  );
-  onCleanup(() => previewAfterMove.clear());
+  // An open preview follows the keyboard a moment after it stops moving.
+  let pendingMove:
+    | { row: NotificationInboxRow; notification?: UnifiedNotification }
+    | undefined;
+  const followMove = () => {
+    const move = pendingMove;
+    pendingMove = undefined;
+    if (!move) return;
+    setComposerFocus(undefined);
+    preview(move.row, move.notification, { replace: true });
+  };
+  const previewAfterMove = debounce(followMove, 150);
+  const dropMove = () => {
+    previewAfterMove.clear();
+    pendingMove = undefined;
+  };
+  /** A done first brings the preview to where the keyboard already is. */
+  const settleMove = () => {
+    previewAfterMove.clear();
+    followMove();
+  };
+  onCleanup(dropMove);
 
   // Esc from a previewed conversation returns to its row, which stays the
   // list's focused row while the preview shows it.
@@ -398,7 +412,7 @@ export function NotificationsView(props: NotificationsViewProps) {
       const row = rowOf(item);
       if (!row) return;
       const notification = notificationOf(item);
-      previewAfterMove.clear();
+      dropMove();
       // Phones show one pane: open in place.
       if (isTouchDevice()) {
         markSeen(row);
@@ -422,7 +436,7 @@ export function NotificationsView(props: NotificationsViewProps) {
 
   /**
    * Move the list's focus off the cards a done takes, so `e` and the arrows
-   * go on from there: to `next` when given, else to the nearest card that
+   * go on from there: to `next` when given, else to the nearest row that
    * stays, later ones first, as the preview moves.
    */
   const focusPast = (leaving: readonly string[], next?: string) => {
@@ -436,7 +450,7 @@ export function NotificationsView(props: NotificationsViewProps) {
     const items = listItems();
     const index = items.findIndex((item) => item.id === focused);
     const stays = (item: InboxListItem) =>
-      isInboxNotification(item) && !leaving.includes(item.id);
+      isInboxRow(item) && !leaving.includes(item.id);
     const successor =
       items.slice(index + 1).find(stays) ??
       items.slice(0, index).reverse().find(stays);
@@ -536,6 +550,7 @@ export function NotificationsView(props: NotificationsViewProps) {
     ).map((item) => item.id);
     if (leaving.some((id) => folding.has(id))) return;
 
+    settleMove();
     const shown = row.content.notifications;
     const index = shown.findIndex(
       (candidate) => candidate.id === notification.id
@@ -580,6 +595,7 @@ export function NotificationsView(props: NotificationsViewProps) {
 
     const leaving = cardIds(done);
     const remove = () => {
+      settleMove();
       focusPast(leaving);
       for (const row of done) stacks.collapse(row.id);
       const next = selection.afterLeaving(done.map((row) => row.id));
@@ -657,7 +673,11 @@ export function NotificationsView(props: NotificationsViewProps) {
         // An open preview follows the keyboard.
         const moved = rowOf(event.result?.item);
         if (moved && selection.selected()) {
-          previewAfterMove(moved, notificationOf(event.result?.item));
+          pendingMove = {
+            row: moved,
+            notification: notificationOf(event.result?.item),
+          };
+          previewAfterMove();
         }
         if (event.kind !== 'move' || event.direction !== 1) return;
         if (!event.result || list.items.count() - event.result.index <= 4) {

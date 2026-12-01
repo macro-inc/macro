@@ -4,9 +4,9 @@ import { stayLocal } from './stay-local';
 const PAGE =
   '/src/features/notifications-inbox/browser-test/notifications-view.html';
 
-async function openInbox(page: Page) {
+async function openInbox(page: Page, search = '') {
   await stayLocal(page);
-  await page.goto(PAGE);
+  await page.goto(`${PAGE}${search}`);
   // The first load pre-bundles the app's dependencies.
   await expect(page.locator('#dm-ana')).toBeVisible({ timeout: 180_000 });
 }
@@ -64,6 +64,74 @@ test.describe('desktop', () => {
     await page.keyboard.press('ArrowDown');
     await expect.poll(() => focusedRow(page)).toBe('dm-noor');
     await expect.poll(() => shownRow(page)).toBe('dm-noor');
+  });
+
+  test('e right after Down completes the row Down reached, and the preview moves past it', async ({
+    page,
+  }) => {
+    await openInbox(page);
+    await page.locator('#dm-ana').click();
+    await expect.poll(() => shownRow(page)).toBe('dm-ana');
+    await list(page).focus();
+
+    // Before the preview has followed Down to the next row.
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('e');
+
+    await expect.poll(() => doneIds(page)).toEqual(['dm-leo']);
+    await expect.poll(() => focusedRow(page)).toBe('dm-mara');
+    await expect.poll(() => shownRow(page)).toBe('dm-mara');
+  });
+
+  test('e on the last row moves to the row above, past an unfolded stack', async ({
+    page,
+  }) => {
+    await openInbox(page);
+    await page
+      .locator('#dm-stack')
+      .getByRole('button', { name: /2 notifications/ })
+      .click();
+    await page.locator('#dm-ana').click();
+    await expect.poll(() => shownRow(page)).toBe('dm-ana');
+    await list(page).focus();
+
+    const people = ['ana', 'leo', 'mara', 'noor', 'sam', 'theo', 'uma', 'vic'];
+    for (const [index, name] of people.entries()) {
+      await expect.poll(() => focusedRow(page)).toBe(`dm-${name}`);
+      await page.keyboard.press('e');
+      await expect
+        .poll(() => doneIds(page))
+        .toEqual(people.slice(0, index + 1).map((done) => `dm-${done}`));
+    }
+
+    await expect.poll(() => focusedRow(page)).toBe('dm-stack');
+    await expect.poll(() => shownRow(page)).toBe('dm-stack');
+  });
+
+  test('e on the last of three unfolded notifications moves to the one before it', async ({
+    page,
+  }) => {
+    await openInbox(page, '?three');
+    await page
+      .locator('#dm-stack')
+      .getByRole('button', { name: /3 notifications/ })
+      .click();
+    await list(page).focus();
+    await expect.poll(() => focusedRow(page)).toBe('dm-stack');
+    for (let step = 0; step < 3; step++) {
+      await page.keyboard.press('ArrowDown');
+    }
+    await expect.poll(() => focusedRow(page)).toBe('dm-stack/dm-stack-3');
+
+    await page.keyboard.press('e');
+    await expect.poll(() => doneIds(page)).toEqual(['dm-stack-3']);
+    await expect.poll(() => focusedRow(page)).toBe('dm-stack/dm-stack-2');
+
+    await page.keyboard.press('e');
+    await expect
+      .poll(() => doneIds(page))
+      .toEqual(['dm-stack-3', 'dm-stack-2']);
+    await expect.poll(() => focusedRow(page)).toBe('dm-stack');
   });
 
   test('e on an unfolded notification moves focus to what stays of its stack', async ({
