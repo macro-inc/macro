@@ -12,10 +12,6 @@ fn bun(input: Value) -> Value {
     }
 }
 
-/// C-JS-LORO-116-HINT-PANIC-01: JS loro-crdt 1.16.3, the web catalog version,
-/// panics inside the Source mirror on some collab key streams; 1.17.1 does not.
-const JS_LORO_HINT_PANIC: &str = "Op/hint length mismatch";
-
 fn try_bun(input: Value) -> std::result::Result<Value, String> {
     let mut child = Command::new("bun")
         .arg(concat!(
@@ -40,11 +36,10 @@ fn try_bun(input: Value) -> std::result::Result<Value, String> {
     Ok(serde_json::from_slice(&output.stdout).expect("mirror JSON"))
 }
 
-/// Fails loudly once JS Loro stops panicking on this stream, so the tally entry
-/// C-JS-LORO-116-HINT-PANIC-01 and the skip below get removed with it.
+/// JS loro-crdt 1.16.3 panicked inside the Source mirror on this stream
+/// ("Op/hint length mismatch"); the current version must mirror it exactly.
 #[test]
-#[should_panic(expected = "Op/hint length mismatch")]
-fn js_loro_1_16_panics_on_a_known_collab_key_stream() {
+fn known_collab_key_stream_that_panicked_js_loro_1_16_matches_the_mirror() {
     let script = [
         (91, 0),
         (0, 132),
@@ -56,8 +51,9 @@ fn js_loro_1_16_panics_on_a_known_collab_key_stream() {
         (100, 34),
         (165, 0),
     ];
-    let (run, _) = stream(&script).expect("native stream");
-    bun(json!({"runs":[run]}));
+    let (run, expected) = stream(&script).expect("native stream");
+    let result = bun(json!({"runs":[run]}));
+    assert_eq!(result[0]["observations"], json!(expected));
 }
 fn observe(doc: &LoroDoc) -> Result<Value> {
     fn visit(container: Container, path: String, kinds: &mut serde_json::Map<String, Value>) {
@@ -172,12 +168,7 @@ proptest! {
     #[test]
     fn collab_key_stream_matches_current_mirror(script in prop::collection::vec((any::<u8>(),any::<u8>()),1..80)) {
         let (run, expected) = stream(&script).expect("native stream");
-        let result = match try_bun(json!({"runs":[run]})) {
-            Ok(result) => result,
-            // C-JS-LORO-116-HINT-PANIC-01: the JS side cannot run this stream.
-            Err(stderr) if stderr.contains(JS_LORO_HINT_PANIC) => return Ok(()),
-            Err(stderr) => panic!("{stderr}"),
-        };
+        let result = bun(json!({"runs":[run]}));
         prop_assert_eq!(&result[0]["observations"], &json!(expected));
     }
 }
