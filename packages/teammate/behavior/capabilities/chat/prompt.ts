@@ -1,5 +1,6 @@
 import { fill } from '../../prompt/fill.ts';
 import type { Conversation, Entry, Queued } from './entry.ts';
+import passedOnText from './passed-on.md' with { type: 'text' };
 import replyText from './reply.md' with { type: 'text' };
 import rescueText from './rescue.md' with { type: 'text' };
 
@@ -16,7 +17,12 @@ const section = (title: string, lines: readonly unknown[]): string =>
   [`## ${title}`, ...lines.map((line) => JSON.stringify(line))].join('\n');
 
 /** A message as the model sees it: without its trace context, which is telemetry only. */
-const promptMessage = ({ traceparent: _, ...message }: Queued) => message;
+export const promptMessage = ({ traceparent: _, ...message }: Queued) =>
+  message;
+
+/** The note a running task is left for a message posted in the thread it reports back in. */
+export const passedOnNote = (message: Queued): string =>
+  fill(passedOnText, { message: JSON.stringify(promptMessage(message)) });
 
 /** The request for one conversation: what to do, the messages, and the conversation's recent history. */
 export const replyPrompt = (

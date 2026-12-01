@@ -4,6 +4,8 @@ import { batches } from '../../../context/stream.ts';
 import { join, memoryDisk } from '../../../context/test/fakes.ts';
 import { type Listening, listen } from '../../../events/handlers/chat.ts';
 import { conversations } from '../../../events/sources/chat.ts';
+import type { Note } from '../../steer/notes.ts';
+import type { Running } from '../../steer/running.ts';
 import type { Entry, Queued } from '../entry.ts';
 import { history as diskHistory } from '../history.ts';
 
@@ -25,7 +27,7 @@ const entry: Entry = {
 const dm = { channelId: 'dm1', channel: 'Ada', entry, mentions: [] };
 
 /** The listener over a real history on a memory disk, noting the order of its writes. */
-const listening = () => {
+const listening = (running: readonly Running[] = []) => {
   const history = diskHistory({
     directory: 'private/history',
     queue: 'run/queue',
@@ -34,6 +36,12 @@ const listening = () => {
   });
   const writes: string[] = [];
   const pushed: Queued[] = [];
+  const left: { wakeId: string; note: Note; taken: boolean }[] = [];
+  // The fallback's wait ends when the test says so.
+  let wake = () => {};
+  const slept = new Promise<void>((resolve) => {
+    wake = resolve;
+  });
   const context: Listening = {
     chat: {
       me: async () => 'macro|agent@example.com',
@@ -58,8 +66,28 @@ const listening = () => {
     relevanceScreen: async () => screen,
     trace: passthrough,
     config: { identity: { name: 'Pip' } },
+    steer: {
+      running: { all: async () => running },
+      notes: {
+        add: async (wakeId, note) => {
+          const made = {
+            ...note,
+            id: `note-${left.length + 1}`,
+            at: '2026-11-19T12:00:00Z',
+          };
+          left.push({ wakeId, note: made, taken: false });
+          return made;
+        },
+        waiting: async (wakeId, noteId) =>
+          left.some(
+            (one) =>
+              one.wakeId === wakeId && one.note.id === noteId && !one.taken
+          ),
+      },
+    },
+    clock: { sleep: () => slept },
   };
-  return { context, history, writes, pushed };
+  return { context, history, writes, pushed, left, wake };
 };
 
 test('a message for the agent is queued before it is recorded, then waits for a reply', async () => {
@@ -124,4 +152,74 @@ test('without telemetry a queued message carries no trace context', async () => 
   const { context, pushed } = listening();
   await listen(dm, context);
   expect(pushed[0]).not.toHaveProperty('traceparent');
+});
+
+const inThread: Entry = {
+  id: 'm9',
+  root: 'm5',
+  thread: 'm5',
+  dm: false,
+  from: 'Ada',
+  sender_id: 'macro|ada@example.com',
+  at: '2026-11-19T12:00:00Z',
+  text: '@Pip use the work email instead',
+};
+const job: Running = {
+  wakeId: '0190e3b0-0000-7000-8000-00000000000a',
+  event: 'schedules',
+  startedAt: '2026-11-19T11:59:00Z',
+  job: { taskId: 'later-1', label: 'sign up', channelId: 'c1', root: 'm5' },
+};
+const threadMessage = {
+  channelId: 'c1',
+  channel: 'launch',
+  entry: inThread,
+  mentions: ['macro|agent@example.com'],
+};
+
+test("a message in a running task's thread is passed on to the task, and no reply run starts", async () => {
+  const { context, pushed, left, writes } = listening([job]);
+  await listen(threadMessage, context);
+  expect(pushed).toEqual([]);
+  expect(writes).toEqual(['record']);
+  expect(left.map(({ wakeId }) => wakeId)).toEqual([job.wakeId]);
+  expect(left[0]?.note.kind).toBe('message');
+  expect(left[0]?.note.text).toContain('use the work email instead');
+});
+
+test('a task that has not read the message in time gets a reply run that knows it was passed on', async () => {
+  const { context, pushed, wake } = listening([job]);
+  await listen(threadMessage, context);
+  wake();
+  await Bun.sleep(0);
+  await Bun.sleep(0);
+  expect(pushed.map(({ id, passed_to }) => ({ id, passed_to }))).toEqual([
+    { id: 'm9', passed_to: 'later-1' },
+  ]);
+});
+
+test('a task that read the message in time is left to answer it', async () => {
+  const { context, pushed, left, wake } = listening([job]);
+  await listen(threadMessage, context);
+  for (const one of left) one.taken = true;
+  wake();
+  await Bun.sleep(0);
+  await Bun.sleep(0);
+  expect(pushed).toEqual([]);
+});
+
+test("a message elsewhere, or a DM, is not a running task's even if the task reports there", async () => {
+  const other = listening([job]);
+  await listen(
+    { ...threadMessage, entry: { ...inThread, thread: 'm7', root: 'm7' } },
+    other.context
+  );
+  expect(other.left).toEqual([]);
+  expect(other.pushed.map(({ id }) => id)).toEqual(['m9']);
+  const direct = listening([
+    { ...job, job: { taskId: 'later-1', label: 'sign up', channelId: 'dm1' } },
+  ]);
+  await listen(dm, direct.context);
+  expect(direct.left).toEqual([]);
+  expect(direct.pushed.map(({ id }) => id)).toEqual(['m1']);
 });

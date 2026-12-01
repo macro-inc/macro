@@ -23,4 +23,6 @@ export const fallbackMs = 60_000;
 export const spans = {
   add: 'agent.note.add',
   deliver: 'agent.note.deliver',
+  /** A message passed on to a task that hadn't read it in time, so a reply run answers too. */
+  fallback: 'agent.note.fallback',
 } as const;

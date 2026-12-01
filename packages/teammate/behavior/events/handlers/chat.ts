@@ -9,8 +9,15 @@ import type {
   Queued,
 } from '../../capabilities/chat/entry.ts';
 import { judge, screenAttributes } from '../../capabilities/chat/listen.ts';
-import { replyPrompt, threadOf } from '../../capabilities/chat/prompt.ts';
+import {
+  passedOnNote,
+  replyPrompt,
+  threadOf,
+} from '../../capabilities/chat/prompt.ts';
 import { deliveryIn } from '../../capabilities/chat/receipts.ts';
+import { fallbackMs, spans } from '../../capabilities/steer/config.ts';
+import type { SteerPorts } from '../../capabilities/steer/context.ts';
+import type { Job } from '../../capabilities/steer/running.ts';
 import { trackMaintenanceTask } from '../../context/runtime-maintenance.ts';
 import type { chatSources } from '../sources/chat.ts';
 import { millisecondsSince, recordOutcome } from './outcome.ts';
@@ -36,13 +43,87 @@ export type Listening = {
   readonly relevanceScreen: ChatContext['relevanceScreen'];
   readonly config: { readonly identity: { readonly name: string } };
   readonly trace: ChatContext['trace'];
+  /** Running tasks, and the notes they are left. */
+  readonly steer: {
+    readonly running: Pick<SteerPorts['running'], 'all'>;
+    readonly notes: Pick<SteerPorts['notes'], 'add' | 'waiting'>;
+  };
+  readonly clock: Pick<ChatContext['clock'], 'sleep'>;
+};
+
+/** The running task whose thread a message was posted in, if any: a reply in a thread, never a DM or a new root. */
+const taskOfThread = async (
+  message: Queued,
+  steer: Listening['steer']
+): Promise<{ readonly wakeId: string; readonly job: Job } | undefined> => {
+  if (message.dm || message.thread === null) return undefined;
+  const root = threadOf(message);
+  for (const { wakeId, job } of await steer.running.all())
+    if (
+      job !== undefined &&
+      job.channelId === message.channel_id &&
+      job.root !== undefined &&
+      job.root === root
+    )
+      return { wakeId, job };
+  return undefined;
+};
+
+/**
+ * Leaves a message for the running task whose thread it was posted in. If
+ * the task hasn't read it after `fallbackMs` (it is inside one long step),
+ * a reply run answers too, knowing it was passed on.
+ */
+const passOn = async (
+  message: Queued,
+  { wakeId, job }: { readonly wakeId: string; readonly job: Job },
+  { steer, trace, clock, history, waiting }: Listening
+): Promise<void> => {
+  const note = await trace(
+    spans.add,
+    async (span) => {
+      span.set('chat.channel_id', message.channel_id);
+      span.set('chat.message_id', message.id);
+      span.set('agent.task_id', job.taskId);
+      span.set('agent.wake_id', wakeId);
+      span.set('agent.note.kind', 'message');
+      span.set('agent.note.via', 'thread');
+      const traceparent = span.traceparent();
+      const added = await steer.notes.add(wakeId, {
+        kind: 'message',
+        text: passedOnNote(message),
+        ...(traceparent === undefined ? {} : { traceparent }),
+      });
+      span.set('agent.note.id', added.id);
+      return added;
+    },
+    message.traceparent
+  );
+  void trackMaintenanceTask(async () => {
+    await clock.sleep(fallbackMs);
+    if (!(await steer.notes.waiting(wakeId, note.id))) return;
+    await trace(
+      spans.fallback,
+      async (span) => {
+        span.set('chat.channel_id', message.channel_id);
+        span.set('chat.message_id', message.id);
+        span.set('agent.task_id', job.taskId);
+        span.set('agent.note.id', note.id);
+        const late = { ...message, passed_to: job.taskId };
+        if (await history.wait(late)) waiting.push(message.channel_id, late);
+      },
+      message.traceparent
+    );
+  });
 };
 
 /** The listener: records every message, and queues the ones that are for the agent. */
 export const listen = async (
   incoming: Incoming,
-  { chat, history, waiting, log, relevanceScreen, config, trace }: Listening
+  context: Listening
 ): Promise<void> => {
+  const { chat, history, waiting, log, relevanceScreen, config, trace, steer } =
+    context;
   const { channelId, channel, entry } = incoming;
   // A replayed or caught-up message the agent already judged.
   if (await history.recorded(channelId, entry.id)) return;
@@ -94,6 +175,12 @@ export const listen = async (
     p: { ...verdict.p },
     ...(screened === undefined ? {} : { traceparent: screened }),
   };
+  // Posted in a running task's thread: the task is told, and answers itself.
+  const task = await taskOfThread(message, steer);
+  if (task !== undefined) {
+    await passOn(message, task, context);
+    return done();
+  }
   // Already waiting when a restart restored it from the queue.
   const queued = await history.wait(message);
   await done();
@@ -230,7 +317,9 @@ export const replyTurn = (
 };
 
 export const chatHandlers = (sources: ReturnType<typeof chatSources>) =>
-  behavior<ChatContext & { readonly wakes: Wakes }>()
+  behavior<
+    ChatContext & { readonly wakes: Wakes; readonly steer: SteerPorts }
+  >()
     .use(sources)
     // The listener: records every message, and queues the ones that are for the agent.
     .on(

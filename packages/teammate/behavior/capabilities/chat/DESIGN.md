@@ -41,10 +41,17 @@ owner, and it needs nothing but `MACRO_API_KEY`: sending, reading, the relevance
    it is one more question. The agent tunes this file itself after a miss; it is re-imported when
    it changes, so no restart is needed. If the screen fails, it is asked again with less history,
    and failing that, a reply in a thread the agent has posted in is for it, so nothing is lost.
-3. **Queue.** A message for the agent waits in `state/run/chat/queue`, so a restart doesn't lose
+3. **Pass on to a running task.** A reply in the thread a running task reports back in (the
+   task's `channelId` and `root`, from `steer/running.ts`; never a DM or a new root) isn't
+   queued: the task's run is left a note (`passedOnNote`, span `agent.note.add`) and is shown
+   it after its next tool call. If it hasn't taken the note after `fallbackMs` (60 s: it is
+   inside one long step), the message is queued after all, marked `passed_to`, and a reply run
+   answers from what it knows of the task (span `agent.note.fallback`). Anything else about a
+   running task reaches it through the reply run's `steerJob`.
+4. **Queue.** A message for the agent waits in `state/run/chat/queue`, so a restart doesn't lose
    it, and is batched with the rest of its channel. One conversation at a time per channel;
    channels don't wait on each other.
-4. **Reply.** The agent is woken with `replyPrompt` and the channel's recent history, while it
+5. **Reply.** The agent is woken with `replyPrompt` and the channel's recent history, while it
    shows as typing. The run only talks: the `reply-run` guard (`agent/guards/reply-run.ts`)
    refuses the browser, CAPTCHA and desktop tools, subagents and long shell commands in it, so
    the next message in the conversation never waits behind computer work. Anything longer it
@@ -55,7 +62,7 @@ owner, and it needs nothing but `MACRO_API_KEY`: sending, reading, the relevance
    never counts as this turn's answer. A run that sent nothing, and either failed or had a DM or
    an @mention to answer, is pushed to `unanswered`, and the later area hands a run of its own
    the task of answering it.
-5. **Tasks** (`capabilities/later`). A task's record (`state/run/later/tasks/<id>`) holds the
+6. **Tasks** (`capabilities/later`). A task's record (`state/run/later/tasks/<id>`) holds the
    acknowledgement, the run's state and its reports. Its run reports a blocker or a milestone
    with `reportProgress` (milestones at most every ten minutes) and ends with one `finishTask`.
    A run that ends without a delivered final word has one posted for it; a run silent for ten

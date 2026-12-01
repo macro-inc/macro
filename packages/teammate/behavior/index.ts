@@ -81,6 +81,8 @@ export const assistant = (
   // Outgoing chat checks the agent's own function names, known once the
   // catalog below is built.
   let functionNames: readonly string[] = [];
+  // Notes for running wakes, and which wakes run, on the agent's disk.
+  const steer = steerContext(steerPorts(base));
   const chat = chatContext(base, () => functionNames);
   const chatEvents = chatSources(chat.decorations);
   const scheduled = scheduling({
@@ -138,12 +140,11 @@ export const assistant = (
   const captcha = captchaContext(base, browser.decorations.browser);
   const secrets = secretsContext(base, scheduled.decorations.schedules);
   const mailbox = mailboxContext(base);
-  // Notes for running wakes, on the disk the agent's process records them on.
-  const steer = steerContext(steerPorts(base));
   const built = behavior()
     .decorate(base)
     .decorate({ agent, wakes })
     .use(failureHandlers())
+    .use(steer)
     .use(scheduled)
     .use(chat)
     .use(chatEvents)
@@ -175,7 +176,6 @@ export const assistant = (
     .use(secretsHandlers(scheduled))
     .use(mailbox)
     .use(mailboxCapabilities)
-    .use(steer)
     .use(steerCapabilities)
     .use(steerHandlers())
     // What every wake's system prompt ends with, after the charter, always in this order.

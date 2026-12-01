@@ -7,7 +7,11 @@ import {
 } from '../../capabilities/calls/brain.ts';
 import { judgePrompt } from '../../capabilities/calls/judge.ts';
 import { openCodeConfig } from '../../capabilities/captcha/opencode.ts';
-import { replyPrompt, rescueTask } from '../../capabilities/chat/prompt.ts';
+import {
+  passedOnNote,
+  replyPrompt,
+  rescueTask,
+} from '../../capabilities/chat/prompt.ts';
 import { tickRequest } from '../../capabilities/heartbeat/prompt.ts';
 import {
   introduce,
@@ -288,6 +292,7 @@ test('notes for a running wake', () => {
       },
     ])
   ).toMatchSnapshot('messages its run never read');
+  expect(passedOnNote(message)).toMatchSnapshot('posted in the task thread');
 });
 
 test('charter', () => {
