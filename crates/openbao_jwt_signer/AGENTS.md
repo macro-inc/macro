@@ -16,7 +16,8 @@ a KMS key, and only tests hold a key in memory.
 ## Boundaries
 
 - Depends on: `aws-sdk-kms`, `p256`.
-- Used by: `crates/passwords` (team vault logins).
+- Used by: `crates/passwords` (team vault logins), `services/document_storage_service`
+  (builds the `KmsJwtSigner` it hands to passwords).
 
 ## Checks
 
