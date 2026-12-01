@@ -94,12 +94,12 @@ const print = (value: unknown): void => {
  * What a script or a function returned, printed for whoever ran `bin/agent`
  * (the agent's own shell, often) with the secrets in it masked.
  */
-const printMasked = (value: unknown): void =>
-  print(
-    typeof value === 'string'
-      ? maskSecrets(value).value
-      : maskSecretsInJson(value).value
-  );
+const printMasked = (value: unknown): void => {
+  // Nothing returned prints as it always has, not as JSON's null.
+  if (value === undefined) print(value);
+  else if (typeof value === 'string') print(maskSecrets(value).value);
+  else print(maskSecretsInJson(value).value);
+};
 
 const fail = (message: string): never => {
   console.error(message);
