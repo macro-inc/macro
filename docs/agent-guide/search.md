@@ -98,10 +98,11 @@ joined to the feed's query as its own any-of tag filter. The feed leaves
 calendar events out of a query that names no event (`compileToAst`), so the
 calendar type's seed excludes the NIL id (`search-query.ts`): `type:calendar`
 alone, beside another `type:`, or as the filter row's Calendar type lists
-events in the Search view and phone Search. A tag, alone or beside them,
-leaves them out, because the calendar leg checks a tag by reading every
-item's properties, and the Search preset shuts them while calendar search is
-off. The universal input's search draft still lists none. The names the client
+events in the Search view, phone Search and the universal input's search
+draft, which all join the operators to the Search preset before compiling. A
+tag, alone or beside them, leaves them out, because the calendar leg checks a
+tag by reading every item's properties, and the Search preset shuts them
+while calendar search is off. The names the client
 resolves itself (channels from Quick Access, tags, inboxes) narrow only the
 feed; the service's results keep every kind the operators reach
 (`searchResultIndexes`), so a channel search lists them while the channel list
