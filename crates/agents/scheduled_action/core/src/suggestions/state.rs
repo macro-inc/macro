@@ -8,7 +8,7 @@
 //! read in.
 
 use serde::Serialize;
-use suggestions::domain::model::SuggestionState;
+use suggestions_core::model::SuggestionState;
 use utoipa::ToSchema;
 
 #[cfg(test)]

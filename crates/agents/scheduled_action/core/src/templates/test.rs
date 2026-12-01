@@ -2,7 +2,7 @@ use super::*;
 use crate::service::test::{
     TestService, USER, configuration, inbox_service, service, stored_actions, user,
 };
-use entity_access::domain::models::EntityType;
+use entity_access_core::models::EntityType;
 use feature_flags::{FlagSnapshot, FlagValue, outbound::fake::FakeFeatureFlags};
 use macro_user_id::user_id::MacroUserIdStr;
 use std::collections::HashMap;

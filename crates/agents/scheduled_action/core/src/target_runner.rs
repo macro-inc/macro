@@ -3,7 +3,7 @@
 use std::{sync::Arc, time::Duration};
 
 use agent_runtime_protocol::domain::action::AgentActionId;
-use agent_session::domain::{
+use agent_session_core::{
     model::{AgentSessionId, SessionSource},
     routines::{
         PrepareRoutineSession, PromptRoutineSession, RoutineActionStatus, RoutineSessionAction,

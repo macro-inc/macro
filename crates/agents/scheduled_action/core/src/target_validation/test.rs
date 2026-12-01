@@ -1,6 +1,6 @@
 #![cfg_attr(not(test), allow(dead_code, unused_imports))]
 use super::*;
-use agent_session::domain::routines::{
+use agent_session_core::routines::{
     PrepareRoutineSession, PreparedRoutineSession, PromptRoutineSession, RoutineActionStatus,
     RoutinePromptAccepted, RoutineSessionAction, RoutineSessionError, ValidatedRoutineSession,
 };

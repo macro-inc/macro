@@ -18,7 +18,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use agent_session::domain::routines::RoutineSessions;
+use agent_session_core::routines::RoutineSessions;
 use chrono::{SecondsFormat, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use routine_program::{CODE_STEPS, STEP_CONTEXT, Step};

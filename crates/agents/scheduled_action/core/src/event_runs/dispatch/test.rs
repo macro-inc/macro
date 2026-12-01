@@ -1,6 +1,6 @@
 use super::super::test_support::*;
 use super::*;
-use entity_access::domain::models::{
+use entity_access_core::models::{
     AccessLevel, BotReceiptAuth, BotReceiptScope, Entity, EntityAccessAuth, EntityPermission,
 };
 use serde_json::json;
@@ -284,7 +284,7 @@ fn preparation_binds_receipt_to_authenticated_owner_entity_and_kind() {
             MacroUserIdStr::parse_from_str("macro|other@macro.com").unwrap(),
         ),
         EntityAccessAuth::Bot(BotReceiptAuth::new(
-            entity_access::domain::models::BotIdStr::parse_from_str(
+            entity_access_core::models::BotIdStr::parse_from_str(
                 "bot|01900000-0000-7000-8000-000000000004",
             )
             .unwrap(),

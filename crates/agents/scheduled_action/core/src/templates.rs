@@ -9,7 +9,7 @@ use std::sync::Arc;
 use anyhow::Result;
 use chrono::{DateTime, Utc};
 use chrono_tz::Tz;
-use entity_access::domain::models::{EntityAccessReceipt, OwnerAccessLevel};
+use entity_access_core::models::{EntityAccessReceipt, OwnerAccessLevel};
 use entity_kind::EntityAppearance;
 use feature_flags::FeatureFlags;
 use macro_user_id::user_id::MacroUserIdStr;

@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::str::FromStr;
 
 use strum::VariantArray;
-use suggestions::domain::model::SuggestionState;
+use suggestions_core::model::SuggestionState;
 
 use super::RoutineSuggestionEvent::{Dismiss, Retire, Save};
 use super::RoutineSuggestionState::{Dismissed, Open, Retired, Saved};

@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use agent_session::domain::routines::{RoutineSessions, ValidateRoutineSession};
+use agent_session_core::routines::{RoutineSessions, ValidateRoutineSession};
 use anyhow::Result;
 use macro_user_id::user_id::MacroUserIdStr;
 use routine_program::{ProgramError, RoutineProgram};

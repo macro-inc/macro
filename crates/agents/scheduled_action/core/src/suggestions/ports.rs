@@ -10,7 +10,7 @@ use macro_uuid::Uuid;
 use routine_program::Surface;
 use serde::Serialize;
 
-use suggestions::domain::model::{GenerationTrigger, RoutineText};
+use suggestions_core::model::{GenerationTrigger, RoutineText};
 
 use super::model::{
     CheckedSuggestion, GenerationStatus, RetireSuggestion, RoutineGenerationReport,

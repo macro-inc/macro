@@ -5,7 +5,7 @@
 use chrono::{DateTime, Datelike, NaiveDate, NaiveDateTime, NaiveTime, Utc};
 use chrono_tz::Tz;
 use cron::TimeUnitSpec;
-use system_properties::SystemPropertyKey;
+use system_properties_core::model::SystemPropertyKey;
 
 use super::{ActionTrigger, EventFilter, EventName, RoutineTrigger};
 use crate::models::Schedule;

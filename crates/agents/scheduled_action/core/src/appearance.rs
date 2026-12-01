@@ -1,7 +1,7 @@
 //! A routine appearance write and its history policy.
 
 use super::models::ActionPolicyError;
-use activity::{Activity, AppearanceUpdate, Attribution};
+use activity_core::models::{Activity, AppearanceUpdate, Attribution};
 use chrono::{DateTime, Utc};
 use entity_kind::{AppearanceIcon, EntityAppearance, EntityType};
 use macro_uuid::Uuid;

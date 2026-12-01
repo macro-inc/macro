@@ -1,6 +1,6 @@
 //! Which deliveries from Macro's GitHub App a routine watches.
 
-use github::domain::models::GithubWebhookReceived;
+use github_core::models::GithubWebhookReceived;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 

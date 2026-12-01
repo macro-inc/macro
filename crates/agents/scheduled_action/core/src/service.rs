@@ -1,11 +1,11 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use ai_billing::PlanTier;
+use ai_billing_core::PlanTier;
 use anyhow::{Result, bail};
 use bots::domain::models::AgentMcpServer;
 use chrono::{DateTime, Utc};
-use entity_access::domain::{
+use entity_access_core::{
     models::{
         EditAccessLevel, EntityAccessReceipt, EntityType, OwnerAccessLevel, RequiredPermission,
         ViewAccessLevel,
@@ -13,12 +13,12 @@ use entity_access::domain::{
     ports::ScheduledActionGrants,
 };
 use entity_kind::EntityAppearance;
-use entity_registry::OwnedPurgeOutcome;
-use github::domain::{models::GithubError, ports::GithubInstallationClaims};
+use github_core::{models::GithubError, ports::GithubInstallationClaims};
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 use model_owner::{CreationPrincipal, Owner};
 use routine_program::{CodeIdentity, RoutineProgram};
+use shared_entity_registry::OwnedPurgeOutcome;
 use tokio::sync::mpsc::Sender;
 
 use super::appearance::{AppearanceChooser, AppearanceSet, ChangeAppearance, check_pick};
@@ -776,7 +776,7 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
         &self,
         action: &ScheduledAction,
         pick: EntityAppearance,
-        attribution: activity::Attribution,
+        attribution: activity_core::models::Attribution,
     ) -> Result<EntityAppearance> {
         let id = action.id.ok_or(ActionPolicyError::NotFound)?;
         let span = tracing::Span::current();
@@ -981,15 +981,15 @@ pub(crate) async fn granted_action<R: ScheduledActionRepo, T: RequiredPermission
 /// Who an appearance write is attributed to: the person, or the bot and the
 /// person it acts for. Nobody for an internal or anonymous request.
 fn attribution(
-    auth: &entity_access::domain::models::EntityAccessAuth,
-) -> Option<activity::Attribution> {
-    use entity_access::domain::models::EntityAccessAuth;
+    auth: &entity_access_core::models::EntityAccessAuth,
+) -> Option<activity_core::models::Attribution> {
+    use entity_access_core::models::EntityAccessAuth;
     match auth {
-        EntityAccessAuth::Authenticated(user) => Some(activity::Attribution::direct(
-            activity::Actor::new_from_user(user.clone()),
+        EntityAccessAuth::Authenticated(user) => Some(activity_core::models::Attribution::direct(
+            activity_core::models::Actor::new_from_user(user.clone()),
         )),
-        EntityAccessAuth::Bot(bot) => Some(activity::Attribution::new(
-            activity::Actor::new_from_bot(bot.bot_id()),
+        EntityAccessAuth::Bot(bot) => Some(activity_core::models::Attribution::new(
+            activity_core::models::Actor::new_from_bot(bot.bot_id()),
             bot.scope().acting_user_id().cloned(),
         )),
         EntityAccessAuth::Internal | EntityAccessAuth::Unauthenticated => None,
@@ -1052,7 +1052,7 @@ pub(crate) fn missing_apps(
 /// other error is the check's own failure.
 fn check_problem(error: anyhow::Error) -> Result<String> {
     use super::target_validation::TargetValidationError;
-    use agent_session::domain::routines::RoutineSessionError;
+    use agent_session_core::routines::RoutineSessionError;
     let theirs = match error.downcast_ref::<ActionPolicyError>() {
         Some(ActionPolicyError::NotFound | ActionPolicyError::UpdateConflict) => false,
         Some(_) => true,

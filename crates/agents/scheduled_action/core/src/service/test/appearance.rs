@@ -1,5 +1,5 @@
 use super::*;
-use activity::Action;
+use activity_core::models::Action;
 use entity_kind::{AppearanceColor, AppearanceIcon, macro_icon_names};
 
 #[tokio::test]
@@ -76,7 +76,7 @@ async fn invalid_or_foreign_appearance_writes_do_not_mutate_the_routine() {
 
 #[tokio::test]
 async fn bot_appearance_changes_retain_actor_and_require_the_owner_scope() {
-    use entity_access::domain::models::BotReceiptScope;
+    use entity_access_core::models::BotReceiptScope;
 
     let service = service(false);
     let created = service
@@ -126,7 +126,10 @@ async fn bot_appearance_changes_retain_actor_and_require_the_owner_scope() {
     assert_eq!(stored_actions(&service)[0].appearance, appearance);
     let history = service.repo.activities.lock().unwrap();
     assert_eq!(history.len(), 1);
-    assert_eq!(history[0].actor, activity::Actor::new_from_bot(bot));
+    assert_eq!(
+        history[0].actor,
+        activity_core::models::Actor::new_from_bot(bot)
+    );
     assert_eq!(history[0].subject_id, USER);
 }
 

@@ -3,8 +3,8 @@ mod test;
 
 use std::{sync::Arc, time::Duration};
 
-use ai_billing::{AiAdmissionError, AiAdmissionService, DisabledAiAdmissionService};
-use ai_usage::AiFeature;
+use ai_billing_core::{AiAdmissionError, AiAdmissionService, DisabledAiAdmissionService};
+use ai_usage_core::AiFeature;
 use anyhow::{Context, Result};
 use bot_id::BotId;
 use chrono::{DateTime, Utc};

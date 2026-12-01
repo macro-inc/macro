@@ -1,6 +1,6 @@
 use super::*;
 use crate::models::ListScope;
-use ai_billing::{AiAdmissionError, DenyReason};
+use ai_billing_core::{AiAdmissionError, DenyReason};
 
 #[tokio::test]
 async fn manual_admission_keeps_error_type_and_uses_stored_owner_without_gating_management() {

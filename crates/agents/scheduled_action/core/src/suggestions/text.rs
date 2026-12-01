@@ -4,7 +4,7 @@
 use chrono::{DateTime, Utc};
 use chrono_tz::Tz;
 use routine_program::{RoutineProgram, sentence_runs};
-use suggestions::domain::model::{RoutineSentencePart, RoutineText};
+use suggestions_core::model::{RoutineSentencePart, RoutineText};
 
 use crate::models::ActionConfiguration;
 

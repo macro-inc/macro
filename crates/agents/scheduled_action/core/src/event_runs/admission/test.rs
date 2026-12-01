@@ -294,7 +294,7 @@ fn github_delivery(conclusion: &str, sender_type: &str) -> IncomingEvent {
         "sender": { "login": "octocat", "type": sender_type },
         "workflow_run": { "name": "CI", "conclusion": conclusion },
     });
-    let delivery = github::domain::models::GithubWebhookReceived::from_delivery(
+    let delivery = github_core::models::GithubWebhookReceived::from_delivery(
         Some("delivery".to_owned()),
         "workflow_run".to_owned(),
         &body,
@@ -305,7 +305,7 @@ fn github_delivery(conclusion: &str, sender_type: &str) -> IncomingEvent {
         schema_version: 1,
         routine_id: None,
         payload: crate::event_trigger::EventPayload::Github(
-            github::broker::GithubWebhookTopicEvent::Received(delivery),
+            github_core::broker::GithubWebhookTopicEvent::Received(delivery),
         ),
     }
 }
@@ -404,7 +404,7 @@ async fn subscribed_github_events_admit_once_and_keep_the_payload_for_the_agent(
             Arc::new(Delegates::default()),
             10.try_into().unwrap(),
         );
-        let delivery = github::domain::models::GithubWebhookReceived::from_delivery(
+        let delivery = github_core::models::GithubWebhookReceived::from_delivery(
             Some(format!("delivery-{name}")),
             name.to_owned(),
             &json!({
@@ -419,7 +419,7 @@ async fn subscribed_github_events_admit_once_and_keep_the_payload_for_the_agent(
             schema_version: 1,
             routine_id: None,
             payload: crate::event_trigger::EventPayload::Github(
-                github::broker::GithubWebhookTopicEvent::Received(delivery),
+                github_core::broker::GithubWebhookTopicEvent::Received(delivery),
             ),
         };
 

@@ -1,6 +1,6 @@
 use chrono::{DateTime, Utc};
 use serde_json::{Value, json};
-use suggestions::domain::model::{RoutineSentencePart, RoutineText};
+use suggestions_core::model::{RoutineSentencePart, RoutineText};
 
 use super::routine_text;
 use crate::models::{ActionConfiguration, ActionKind};

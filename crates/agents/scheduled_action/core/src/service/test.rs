@@ -36,8 +36,8 @@ use crate::{
         test::{Sessions, agent_task},
     },
 };
-use agent_session::domain::routines::RoutineSessionError;
-use entity_access::domain::{
+use agent_session_core::routines::RoutineSessionError;
+use entity_access_core::{
     models::{
         AccessError, EditAccessLevel, EntityAccessReceipt, EntityType, OwnerAccessLevel,
         ViewAccessLevel,
@@ -56,7 +56,7 @@ const FOREIGN_USER: &str = "macro|other@macro.com";
 #[derive(Default)]
 pub struct FakeRepo {
     actions: Mutex<Vec<ScheduledAction>>,
-    activities: Mutex<Vec<activity::Activity>>,
+    activities: Mutex<Vec<activity_core::models::Activity>>,
     /// Routines whose owner chose their appearance.
     owner_chosen: Mutex<Vec<Uuid>>,
     /// An owner's choice that commits while the next agent's pick waits
@@ -341,10 +341,10 @@ impl ScheduledActionRepo for FakeRepo {
 #[derive(Default)]
 pub struct FakeExecutor {
     calls: Mutex<Vec<ScheduledAction>>,
-    admission_error: Mutex<Option<ai_billing::AiAdmissionError>>,
+    admission_error: Mutex<Option<ai_billing_core::AiAdmissionError>>,
 }
 
-pub fn set_admission_error(service: &TestService, error: ai_billing::AiAdmissionError) {
+pub fn set_admission_error(service: &TestService, error: ai_billing_core::AiAdmissionError) {
     *service.executor.admission_error.lock().unwrap() = Some(error);
 }
 
@@ -1771,11 +1771,11 @@ pub fn program_configuration(
 
 /// Whether the owner has linked GitHub.
 struct Linked(bool);
-impl github::domain::ports::GithubInstallationClaims for Linked {
+impl github_core::ports::GithubInstallationClaims for Linked {
     async fn is_linked(
         &self,
         _: &MacroUserIdStr<'_>,
-    ) -> Result<bool, github::domain::models::GithubError> {
+    ) -> Result<bool, github_core::models::GithubError> {
         Ok(self.0)
     }
 
@@ -1783,7 +1783,7 @@ impl github::domain::ports::GithubInstallationClaims for Linked {
         &self,
         _: &MacroUserIdStr<'_>,
         _: u64,
-    ) -> Result<bool, github::domain::models::GithubError> {
+    ) -> Result<bool, github_core::models::GithubError> {
         Ok(self.0)
     }
 }

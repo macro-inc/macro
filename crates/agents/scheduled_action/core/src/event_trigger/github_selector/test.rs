@@ -1,4 +1,4 @@
-use github::domain::models::{GithubWebhookRepository, GithubWebhookSender};
+use github_core::models::{GithubWebhookRepository, GithubWebhookSender};
 use serde_json::{Value, json};
 
 use super::*;

@@ -3,7 +3,7 @@ use std::sync::Mutex;
 use strum::VariantArray as _;
 
 use crate::ports::RoutineDraftService as _;
-use ai_billing::AiAdmissionError;
+use ai_billing_core::AiAdmissionError;
 use serde_json::{Value, json};
 
 use super::super::test::{

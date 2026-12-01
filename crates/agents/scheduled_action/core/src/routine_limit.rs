@@ -3,7 +3,7 @@
 //! The limit bounds runaway growth, such as a routine whose runs create more
 //! routines, without stopping routines from creating routines.
 
-use ai_billing::PlanTier;
+use ai_billing_core::PlanTier;
 
 use super::models::ScheduledAction;
 

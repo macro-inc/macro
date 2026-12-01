@@ -82,19 +82,19 @@ pub fn drafted_pick(
     allowed: &[Surface],
 ) -> Result<CheckedSuggestion, Vec<String>> {
     let mut problems = Vec::new();
-    let title = suggestions::domain::check::text(
+    let title = suggestions_core::check::text(
         &card.title,
         "`card.title`",
-        suggestions::domain::check::MAX_TITLE_CHARS,
+        suggestions_core::check::MAX_TITLE_CHARS,
         &mut problems,
     );
-    let importance = suggestions::domain::check::importance(card.importance, &mut problems);
+    let importance = suggestions_core::check::importance(card.importance, &mut problems);
     let card = title
         .zip(importance)
         .map(|(title, importance)| CheckedRoutineSuggestionCard {
             title,
             importance,
-            categories: suggestions::domain::check::categories(card.categories),
+            categories: suggestions_core::check::categories(card.categories),
         });
     if let Some(detail) = drafted_texts(&routine)
         .into_iter()

@@ -9,19 +9,19 @@ use super::models::{
 };
 use super::routine_limit::RoutineLimit;
 use super::templates::{RoutineTemplate, ShareRoutineTemplate, TemplateSnapshot};
-use ai_billing::PlanTier;
+use ai_billing_core::PlanTier;
 use anyhow::Result;
 use bots::domain::models::AgentMcpServer;
 use chrono::{DateTime, Utc};
-use entity_access::domain::models::{
+use entity_access_core::models::{
     EditAccessLevel, EntityAccessReceipt, OwnerAccessLevel, RequiredPermission, ViewAccessLevel,
 };
 use entity_kind::EntityAppearance;
-use entity_registry::OwnedPurgeOutcome;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 use model_owner::{CreationPrincipal, Owner};
 use rootcause::Report;
+use shared_entity_registry::OwnedPurgeOutcome;
 use std::collections::HashMap;
 use tokio::sync::mpsc::{Receiver, Sender};
 use trigger_context::{RoutineEvent, TriggerContext};
@@ -562,7 +562,7 @@ pub trait DraftModel: Send + Sync + 'static {
     async fn admit(
         &self,
         owner: &MacroUserIdStr<'static>,
-    ) -> Result<(), ai_billing::AiAdmissionError>;
+    ) -> Result<(), ai_billing_core::AiAdmissionError>;
 
     /// One call's answer, as text.
     async fn complete(

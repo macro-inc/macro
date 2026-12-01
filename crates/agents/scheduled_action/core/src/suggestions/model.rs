@@ -150,7 +150,7 @@ pub struct RoutineSuggestionCard {
     pub importance: u8,
     /// The feed's filters it shows under.
     #[serde(default)]
-    pub categories: Vec<suggestions::domain::model::Category>,
+    pub categories: Vec<suggestions_core::model::Category>,
 }
 
 impl SuggestRequest {
@@ -205,7 +205,7 @@ pub struct CheckedSuggestion {
 pub struct CheckedRoutineSuggestionCard {
     pub title: String,
     pub importance: u8,
-    pub categories: Vec<suggestions::domain::model::Category>,
+    pub categories: Vec<suggestions_core::model::Category>,
 }
 
 /// A stored suggestion AI made.

@@ -47,8 +47,8 @@ use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 use model_owner::CreationPrincipal;
 use routine_program::{CATALOG, Surface};
-use suggestions::domain::model::{GenerationSession, GenerationTrigger, RoutineText, SessionKind};
-use suggestions::domain::ports::GenerationSessions;
+use suggestions_core::model::{GenerationSession, GenerationTrigger, RoutineText, SessionKind};
+use suggestions_core::ports::GenerationSessions;
 use tracing::Instrument as _;
 
 use self::model::{
@@ -56,7 +56,7 @@ use self::model::{
     RoutineSuggestion, RoutineSuggestions, StoredPick, StoredSuggestion, SuggestOutcome,
     SuggestRequest, SuggestedPick, SuggestionFrom, SuggestionReview,
 };
-use suggestions::domain::service::{NEW_PER_GENERATION, OPEN_LIMIT};
+use suggestions_core::service::{NEW_PER_GENERATION, OPEN_LIMIT};
 
 use self::ports::{
     BriefPart, GenerationStatuses, Kept, SuggestionRepo, SuggestionSources, WorkModel,

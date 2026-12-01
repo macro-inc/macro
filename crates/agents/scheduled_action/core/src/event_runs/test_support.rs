@@ -9,7 +9,7 @@ use crate::{
     event_trigger::{ActionTrigger, EventPayload},
     models::{ActionKind, RunVisibility, ScheduledAction},
 };
-use entity_access::domain::models::{AccessLevel, Entity, EntityPermission};
+use entity_access_core::models::{AccessLevel, Entity, EntityPermission};
 use serde_json::json;
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};

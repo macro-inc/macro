@@ -6,7 +6,7 @@ publish = false
 
 [features]
 default = []
-local_auth = ["scheduled_action_core/local_auth", "scheduled_action_inbound/local_auth", "scheduled_action_outbound/local_auth"]
+local_auth = ["scheduled_action_inbound/local_auth", "scheduled_action_outbound/local_auth"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }

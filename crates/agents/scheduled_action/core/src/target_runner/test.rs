@@ -1,6 +1,6 @@
 use super::*;
-use agent_session::domain::model::SessionVisibility;
-use agent_session::domain::routines::{
+use agent_session_core::model::SessionVisibility;
+use agent_session_core::routines::{
     PreparedRoutineSession, RoutineFailureReason, RoutinePendingReason, RoutinePromptAccepted,
     ValidatedRoutineSession,
 };
@@ -26,7 +26,7 @@ use crate::{
     ports::{ScheduledActionLiveUpdate, ScheduledActionRepo, ScheduledAgentRunner},
     program_runner::{ProgramRunner, test as program},
 };
-use entity_access::domain::models::{EntityAccessReceipt, ViewAccessLevel};
+use entity_access_core::models::{EntityAccessReceipt, ViewAccessLevel};
 use entity_kind::EntityType;
 use macro_uuid::Uuid;
 use routine_program::RoutineProgram;
@@ -36,19 +36,19 @@ const USER: &str = "macro|routine@macro.com";
 
 struct NoModelAdmission;
 
-impl ai_billing::AiAdmissionService for NoModelAdmission {
+impl ai_billing_core::AiAdmissionService for NoModelAdmission {
     fn admit<'a>(
         &'a self,
         _: &'a MacroUserIdStr<'_>,
-        _: ai_usage::AiFeature,
-    ) -> ai_billing::AdmissionFuture<'a> {
+        _: ai_usage_core::AiFeature,
+    ) -> ai_billing_core::AdmissionFuture<'a> {
         panic!("agent funding must be decided by the session/harness service")
     }
 }
 
 #[tokio::test]
 async fn agent_targets_delegate_admission_and_never_apply_the_model_gate() {
-    use ai_billing::{AiAdmissionError, DenyReason};
+    use ai_billing_core::{AiAdmissionError, DenyReason};
 
     for admission_error in [
         None,
@@ -99,7 +99,7 @@ async fn agent_targets_delegate_admission_and_never_apply_the_model_gate() {
 
 #[tokio::test]
 async fn agent_preparation_preserves_typed_admission_failures() {
-    use ai_billing::{AiAdmissionError, DenyReason};
+    use ai_billing_core::{AiAdmissionError, DenyReason};
     for error in [
         AiAdmissionError::Denied(DenyReason::AllowanceExhausted),
         AiAdmissionError::Unavailable,
@@ -843,7 +843,7 @@ async fn executor_failed_model_prompt_keeps_session_history_and_stops_once() {
 
 #[tokio::test]
 async fn executor_failed_prompt_finalizes_agent_history_and_stops_once() {
-    use ai_billing::{AiAdmissionError, DenyReason};
+    use ai_billing_core::{AiAdmissionError, DenyReason};
     for error in [
         RoutineSessionError::PromptDeliveryUnknown,
         RoutineSessionError::Admission(AiAdmissionError::Denied(DenyReason::AllowanceExhausted)),

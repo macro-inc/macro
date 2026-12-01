@@ -11,8 +11,8 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use agent_session::domain::model::AgentSessionId;
-use agent_session::domain::routines::RoutineSessions;
+use agent_session_core::model::AgentSessionId;
+use agent_session_core::routines::RoutineSessions;
 use anyhow::{Context as _, Result};
 use bot_id::BotId;
 use chrono::{DateTime, Utc};

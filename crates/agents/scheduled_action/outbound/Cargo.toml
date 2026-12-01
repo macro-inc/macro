@@ -5,7 +5,7 @@ edition = "2024"
 publish = false
 
 [features]
-local_auth = ["macro_authorization/local_auth", "scheduled_action_core/local_auth"]
+local_auth = ["macro_authorization/local_auth"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }

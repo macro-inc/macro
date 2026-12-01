@@ -815,7 +815,7 @@ fn github_deliveries_normalize_with_their_payload_and_reject_odd_names() {
         event_id: macro_uuid::generate_uuid_v7(),
         schema_version: 1,
         routine_id: None,
-        payload: EventPayload::Github(github::broker::GithubWebhookTopicEvent::Received(
+        payload: EventPayload::Github(github_core::broker::GithubWebhookTopicEvent::Received(
             serde_json::from_value(json!({
                 "event": event,
                 "installation_id": 5,

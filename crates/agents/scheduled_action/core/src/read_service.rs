@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use entity_access::domain::ports::ScheduledActionGrants;
+use entity_access_core::ports::ScheduledActionGrants;
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
 

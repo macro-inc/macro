@@ -6,32 +6,32 @@
 //! [`EventReference`]s. GitHub deliveries can also be filtered on exact payload
 //! values.
 
-use activity::Actor;
-use call::domain::events::CallTopicEvent;
-use channels::domain::broker_events::ChannelTopicEvent;
+use activity_core::models::Actor;
+use call_core::events::CallTopicEvent;
+use channels_core::broker_events::ChannelTopicEvent;
 use chrono::{DateTime, SubsecRound, Utc};
 use chrono_tz::Tz;
 use document_sub_type::DocumentSubType;
-use documents::domain::events::DocumentTopicEvent;
+use documents_core::events::DocumentTopicEvent;
 use email::domain::events::EmailTopicEvent;
-use github::broker::GithubWebhookTopicEvent;
-use github::domain::models::GithubWebhookReceived;
+use github_core::broker::GithubWebhookTopicEvent;
+use github_core::models::GithubWebhookReceived;
 use jev_classifier::domain::YesNoQuestion;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
-use messages::domain::{
+use messages_core::{
     events::{
         MessageAttachmentCreatedMetadata, MessageMentionedMetadata, MessagePatchedMetadata,
         MessagePostedMetadata,
     },
     models::MessageParent,
 };
-use properties::domain::events::PropertyTopicEvent;
+use properties_core::events::PropertyTopicEvent;
 use properties_types::EntityType as PropertyEntityType;
 use properties_types::service::property_change_source::PropertyChangeSource;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use system_properties::SystemPropertyKey;
+use system_properties_core::model::SystemPropertyKey;
 use task_date_firings::domain::models::TaskDateKind;
 use utoipa::ToSchema;
 

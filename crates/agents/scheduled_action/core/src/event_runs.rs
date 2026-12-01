@@ -3,7 +3,7 @@
 //! domain concerns.
 
 use chrono::{DateTime, Utc};
-use entity_access::domain::models::{
+use entity_access_core::models::{
     EntityAccessReceipt, EntityType, RequiredPermission, ViewAccessLevel, ViewOnly,
 };
 use macro_user_id::user_id::MacroUserIdStr;

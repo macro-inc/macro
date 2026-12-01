@@ -25,8 +25,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use agent_runtime_protocol::domain::action::AgentActionId;
-use agent_session::domain::model::{AgentSessionId, SessionSource, SessionVisibility};
-use agent_session::domain::routines::{
+use agent_session_core::model::{AgentSessionId, SessionSource, SessionVisibility};
+use agent_session_core::routines::{
     PrepareRoutineSession, PromptRoutineSession, RoutineActionStatus, RoutineSessionAction,
     RoutineSessionError, RoutineSessions, ValidateRoutineSession,
 };

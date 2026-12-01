@@ -12,7 +12,7 @@ use serde_json::Value;
 use std::str::FromStr;
 use utoipa::ToSchema;
 
-use agent_session::domain::model::SessionVisibility;
+use agent_session_core::model::SessionVisibility;
 use bots::domain::models::AgentMcpServer;
 use routine_program::{AgentStep, StepRecord};
 

@@ -2,7 +2,7 @@ use super::*;
 use crate::event_runs::{AuthorizedEventRun, ClaimToken, ConfigurationRevision, PendingEventRun};
 use crate::event_trigger::{EventName, EventReference};
 use crate::models::{ActionKind, ExecutionResourceType, RunVisibility};
-use entity_access::domain::models::{EntityAccessReceipt, ViewAccessLevel};
+use entity_access_core::models::{EntityAccessReceipt, ViewAccessLevel};
 use entity_kind::EntityType;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::{Uuid, generate_uuid_v7};
@@ -25,7 +25,7 @@ impl AiAdmissionService for Admission {
         &'a self,
         user: &'a MacroUserIdStr<'_>,
         feature: AiFeature,
-    ) -> ai_billing::AdmissionFuture<'a> {
+    ) -> ai_billing_core::AdmissionFuture<'a> {
         self.calls.lock().unwrap().push((user.to_string(), feature));
         Box::pin(async { self.result })
     }
@@ -45,7 +45,7 @@ impl AiAdmissionService for StalledAdmission {
         &'a self,
         _: &'a MacroUserIdStr<'_>,
         _: AiFeature,
-    ) -> ai_billing::AdmissionFuture<'a> {
+    ) -> ai_billing_core::AdmissionFuture<'a> {
         Box::pin(std::future::pending())
     }
 }
@@ -69,7 +69,7 @@ async fn shutdown_during_admission_releases_claim_without_contacting_runner() {
 
 fn admission_failures() -> [AiAdmissionError; 2] {
     [
-        AiAdmissionError::Denied(ai_billing::DenyReason::AllowanceExhausted),
+        AiAdmissionError::Denied(ai_billing_core::DenyReason::AllowanceExhausted),
         AiAdmissionError::Unavailable,
     ]
 }

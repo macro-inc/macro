@@ -1,8 +1,8 @@
 use std::sync::Mutex;
 use std::sync::atomic::Ordering::SeqCst;
 
-use agent_session::domain::routines::RoutineSessionError;
-use ai_billing::AiAdmissionError;
+use agent_session_core::routines::RoutineSessionError;
+use ai_billing_core::AiAdmissionError;
 use chrono::DateTime;
 use serde_json::json;
 

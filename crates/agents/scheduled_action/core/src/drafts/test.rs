@@ -1,10 +1,10 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-use agent_session::domain::routines::{
+use agent_session_core::routines::{
     PreparedRoutineSession, RoutinePendingReason, RoutinePromptAccepted, ValidatedRoutineSession,
 };
-use ai_billing::AiAdmissionError;
+use ai_billing_core::AiAdmissionError;
 use chrono::DateTime;
 use serde_json::json;
 
@@ -489,7 +489,7 @@ async fn a_draft_runs_in_a_hidden_read_only_session_and_hands_back_its_last_chec
     assert_eq!(prepared.source, SessionSource::User);
     assert_eq!(
         prepared.billing,
-        agent_session::domain::model::SessionBilling::Billable
+        agent_session_core::model::SessionBilling::Billable
     );
     assert_eq!(
         prepared.origin,
