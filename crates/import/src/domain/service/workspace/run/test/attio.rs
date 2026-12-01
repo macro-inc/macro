@@ -575,3 +575,71 @@ async fn an_account_switch_during_the_team_copy_lookup_stages_nothing(pool: PgPo
 async fn an_account_switch_during_the_owners_ledger_lookup_stages_nothing(pool: PgPool) {
     switch_while_reading_a_held_copy(pool, HeldCopy::Owner).await;
 }
+
+/// The rollout flag is a write kill switch: with it off, approving a ready
+/// Attio plan writes nothing, and neither does a write resumed, adopted or
+/// newly scheduled, which all enter the shared CRM writer.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_attio_write_waits_on_its_rollout(pool: PgPool) {
+    let team = Uuid::now_v7();
+    let owner = teammate(&pool, "standin-owner", team).await;
+    let crm = crm_for(team, &[&owner]);
+    let on = attio_service(
+        &pool,
+        &owner,
+        AttioStandin::new(),
+        crm.clone(),
+        TaskTracker::new(),
+    );
+    let planned = on
+        .prepare_workspace_import(&owner, ImportSource::Attio, None, Duration::from_secs(60))
+        .await
+        .unwrap();
+    assert_eq!(planned.status, Some(RunStatus::Ready), "{planned:?}");
+    let review = present(&pool, &on, &owner).await;
+    let off = attio_service(
+        &pool,
+        &owner,
+        AttioStandin::new(),
+        crm.clone(),
+        TaskTracker::new(),
+    )
+    .with_import_rollout(Arc::new(Rollout(false)));
+
+    let approved = off
+        .start_workspace_write(
+            &owner,
+            ImportSource::Attio,
+            review,
+            NotionWriteChoices::default(),
+        )
+        .await;
+    assert!(
+        matches!(
+            approved,
+            Err(ImportError::NotRolledOut(ImportSource::Attio))
+        ),
+        "{approved:?}"
+    );
+    let resumed = off
+        .scoped(ImportSource::Attio)
+        .write_attio(&owner, review, &JobControl::new(CancellationToken::new()))
+        .await;
+    assert!(
+        matches!(resumed, Err(ImportError::NotRolledOut(ImportSource::Attio))),
+        "{resumed:?}"
+    );
+    assert!(crm.pipelines.lock().unwrap().is_empty());
+    assert!(crm.companies.lock().unwrap().is_empty());
+    assert!(crm.contacts.lock().unwrap().is_empty());
+    assert!(crm.entries.lock().unwrap().is_empty());
+    let runs = PgImportRepo::new(pool.clone())
+        .list_runs(&owner)
+        .await
+        .unwrap();
+    assert_eq!(
+        runs[0].status,
+        RunStatus::Ready,
+        "the plan is left as it was"
+    );
+}

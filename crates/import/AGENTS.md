@@ -617,7 +617,9 @@ plan instead of staging the old workspace (HubSpot has no check yet).
 A CRM import still being rolled out waits on the same per-source flag gate
 as the trackers (see "Issue tracker workspace imports"): `check_crm_access`
 and `plan_crm` refuse with `ImportError::NotRolledOut(source)` before reading
-the source, so a run adopted after its flag went off reads nothing. The CRM
+the source, so a run adopted after its flag went off reads nothing, and
+`write_crm` refuses before writing, so an approved, resumed, adopted or newly
+scheduled write whose flag went off writes nothing (HubSpot has no flag). The CRM
 tools answer it with `not_rolled_out_message`, calm and without a retry. The
 same key gates the web catalog row (`ImportProvider.flag`); the connectors
 listing's `importAvailable` does not read rollout flags.

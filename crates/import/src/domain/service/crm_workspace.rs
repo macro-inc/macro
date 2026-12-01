@@ -298,6 +298,9 @@ where
         control: &JobControl,
         kinds: CrmKinds,
     ) -> Result<usize> {
+        // Every write enters here (approved, resumed, adopted or newly
+        // scheduled), so a source whose rollout went off writes nothing.
+        self.check_rolled_out(user).await?;
         let writer = self.crm_writer()?;
         let team = self.repo.user_team_id(user).await?;
         // One read of the ledger serves every phase: each phase adds the
