@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            DELETE FROM task_date_firings\n            WHERE task_id = $1\n              AND date_kind = $2\n              AND ($3::timestamptz IS NULL OR set_at <= $3)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "950a090d09d5a22d087329cc75641a162294e20faf9171a02977ddb10a707f8c"
+}
