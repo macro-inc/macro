@@ -16,6 +16,7 @@ import {
   revalidateMailAttachmentLists,
   revalidateMailAttachmentListsForSoupUpdates,
 } from '../../queries/soup/graphql/mail-list-revalidation';
+import { dropDeletedSearchResults } from '../../queries/soup/graphql/search-result-deletions';
 import {
   ActivityUpdatesDocument,
   type ActivityUpdatesSubscription,
@@ -452,6 +453,7 @@ export function createGraphqlSoupSubscriptionsLifecycle(
                 revalidateMailAttachmentListsForSoupUpdates(patches),
                 'graphql-soup-subscriptions'
               );
+              dropDeletedSearchResults(patches);
               channelHandler.onSoupUpdates(patches);
             }
             if (

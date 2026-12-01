@@ -60,6 +60,7 @@ async fn create_repo_times_each_phase_and_git_call() {
         "agent_git.repo.staging",
         "agent_git.repo.init",
         "agent_git.repo.template",
+        "agent_git.repo.pack",
         "agent_git.repo.publish",
         "agent_git.repo.cleanup",
     ] {
@@ -104,6 +105,11 @@ async fn create_repo_times_each_phase_and_git_call() {
                 Some("commit".to_owned()),
                 Some("0".to_owned()),
                 Some("agent_git.repo.template".to_owned())
+            ),
+            (
+                Some("repack".to_owned()),
+                Some("0".to_owned()),
+                Some("agent_git.repo.pack".to_owned())
             ),
         ]
     );
