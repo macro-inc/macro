@@ -2,7 +2,7 @@
   "name": "@macro-inc/teammate",
   "version": "0.1.1",
   "private": true,
-  "muppetApi": 1,
+  "muppetApi": 5,
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit -p .",
