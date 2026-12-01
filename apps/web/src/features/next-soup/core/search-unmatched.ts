@@ -12,12 +12,18 @@ import {
   searchOperatorKnownNames,
 } from './search-operator-filters';
 import {
+  distinctPersonNames,
   isUnfinishedSearchOperator,
   joinKnownNames,
+  MAX_PERSON_NAMES,
+  reachesEmail,
   readSearchOperators,
   type SearchOperatorBinding,
   type SearchOperatorGroup,
   type SearchOperatorName,
+  type SearchOperators,
+  type SearchOperatorValue,
+  searchOperatorIndexes,
   searchQueryParts,
   splitSearchTerms,
 } from './search-operators';
@@ -107,6 +113,12 @@ function groupTokens(
   });
 }
 
+/** Whether `term`, read on its own, names the person by `name`. */
+const namesPersonAlone = (term: string, name: string) =>
+  readSearchOperators([term]).groups.some((group) =>
+    group.values.some((value) => personName(value) === name)
+  );
+
 /** Whether `term`, read on its own, names `name`. */
 const namesAlone = (term: string, name: string) =>
   readSearchOperators([term]).groups.some((group) =>
@@ -116,19 +128,12 @@ const namesAlone = (term: string, name: string) =>
     )
   );
 
-/**
- * The first operator in `text` that names nothing: a tag, channel or inbox
- * no name reaches, or a person or inbox written by a name rather than an
- * address, which the search leaves out. The query is read whole, as the
- * search reads it (with `type:email`, `in:#` names a label, not a channel),
- * and tokens bound to ids name what they stand for. A person on their way
- * to `me` names nothing yet; an inbox has no `me`.
- */
-export function unmatchedSearchOperator(
+/** `text` read as the search reads it, with the tokens it was read from. */
+function readQueryTokens(
   text: string,
   lookup: SearchOperatorLookup,
-  bindings: readonly SearchOperatorBinding[] = []
-): UnmatchedSearchOperator | undefined {
+  bindings: readonly SearchOperatorBinding[]
+) {
   // A tag or channel the lookup knows by a name of several words reads whole,
   // as the search reads it.
   const tokens = joinKnownNames(
@@ -142,6 +147,64 @@ export function unmatchedSearchOperator(
     true,
     bindings
   );
+  return { tokens, read };
+}
+
+/** The name a person operator's value gives, if it gives one. */
+const personName = (value: SearchOperatorValue) =>
+  value.kind === 'person' && 'name' in value.person
+    ? value.person.name
+    : undefined;
+
+/**
+ * The groups of `read` whose people's names the directory alone answers for.
+ * A sender in a search that reaches mail also meets mail by the From's own
+ * name, external senders included, so the directory can't say it's missing.
+ */
+function groupsNamingPeople(read: SearchOperators) {
+  const searchesMail = searchOperatorIndexes(read).includes('email');
+  return read.groups.map((group) =>
+    group.name === 'from' && searchesMail && reachesEmail(group)
+      ? { ...group, values: [] }
+      : group
+  );
+}
+
+/** A person's name on its way to `me`, which names nobody yet. */
+const becomingMe = (name: string) => 'me'.startsWith(name);
+
+/**
+ * The people's names `text` gives after `from:`, `assignee:` or `author:`
+ * that the directory answers for, each once, with or without a word beside
+ * them and as many as the search resolves: what its empty state asks the
+ * people resolver about.
+ */
+export function searchPersonNames(
+  text: string,
+  lookup: SearchOperatorLookup,
+  bindings: readonly SearchOperatorBinding[] = []
+): string[] {
+  const { read } = readQueryTokens(text, lookup, bindings);
+  return distinctPersonNames({ ...read, groups: groupsNamingPeople(read) })
+    .filter((name) => !becomingMe(name))
+    .slice(0, MAX_PERSON_NAMES);
+}
+
+/**
+ * The first operator in `text` that names nothing: a tag, channel or inbox
+ * no name reaches, a person's name `lookup.people` names nobody by, or an
+ * address still being typed, which the search leaves out. The query is read
+ * whole, as the search reads it (with `type:email`, `in:#` names a label, not
+ * a channel), and tokens bound to ids name what they stand for. A person on
+ * their way to `me` names nothing yet, nor does a name whose people are still
+ * being asked; an inbox has no `me`.
+ */
+export function unmatchedSearchOperator(
+  text: string,
+  lookup: SearchOperatorLookup,
+  bindings: readonly SearchOperatorBinding[] = []
+): UnmatchedSearchOperator | undefined {
+  const { tokens, read } = readQueryTokens(text, lookup, bindings);
   const found: UnmatchedSearchOperator[] = [];
   const tokensOfGroups = groupTokens(tokens, read.groups);
   // A kind whose names are still loading can't yet tell a missing name from
@@ -166,6 +229,26 @@ export function unmatchedSearchOperator(
       }
     }
   }
+  for (const [index, group] of groupsNamingPeople(read).entries()) {
+    for (const value of group.values) {
+      const name = personName(value);
+      if (name === undefined || becomingMe(name)) continue;
+      // Undefined while the name's people are being asked.
+      if (lookup.people?.(name)?.length !== 0) continue;
+      const token = tokensOfGroups[index]?.find(({ term }) =>
+        namesPersonAlone(term, name)
+      );
+      if (!token) continue;
+      const raw = text.slice(token.start, token.end);
+      found.push({
+        kind: 'person',
+        name: nameAsTyped(raw.slice(raw.indexOf(':') + 1)),
+        start: token.start,
+        end: token.end,
+      });
+      break;
+    }
+  }
   const bound = new Set(
     bindings.map(
       (binding) => splitSearchTerms(binding.token)[0] ?? binding.token
@@ -176,15 +259,11 @@ export function unmatchedSearchOperator(
     const value = ADDRESS_VALUE.exec(term);
     if (!value) continue;
     const name = value[2] ?? '';
-    // A quoted name (`author:"Pine Martin"`) keeps its spaces, so the search
-    // reads it as words rather than as an operator still being typed; neither
-    // is an address. A whole quoted phrase (`"author: Jane Doe"`) is words.
-    const raw = text.slice(start, end);
-    const quotedName = isPhraseQuote(raw.charAt(raw.indexOf(':') + 1));
-    if (!isUnfinishedSearchOperator(term) && !(quotedName && /\s/.test(name)))
-      continue;
+    // A person by name reads as a name; one still being typed waits for its
+    // address.
+    if (!isUnfinishedSearchOperator(term)) continue;
     const kind = value[1]?.toLowerCase() === 'inbox' ? 'inbox' : 'person';
-    if (kind === 'person' && 'me'.startsWith(name.toLowerCase())) continue;
+    if (kind === 'person' && !name.includes('@')) continue;
     if (kind === 'inbox' && loading('inbox')) continue;
     found.push({ kind, name, start, end });
     break;

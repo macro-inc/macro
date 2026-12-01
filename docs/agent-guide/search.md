@@ -139,17 +139,24 @@ filters as operators, and clicking a tag on a Search result adds `tag:`.
 
 A typed search that lists nothing shows `No results for "…"` with what was
 typed, never the empty-field copy (`soup-view/search-empty-state.tsx`). An
-operator that names no tag, channel or inbox, or a name after `assignee:` or
-`author:` (which read addresses), says `No <kind> named "…"` and offers the
-closest known name as `Did you mean …?`: a name starting with what was typed,
-then one holding it (three letters or more), then one about one letter in four
-off; people come from the recipient source. A token the field bound to an id
-reads as what it stands for, and a person on their way to `me` names nothing
-yet. Pressing `Did you mean …?` rewrites that token and puts the cursor back at
-the end of the field. While a kind's names are still loading (the lookup's
-`pending`, or the people lookup for `assignee:`/`author:`), a tag, channel or
-inbox of that kind is not named missing (the state keeps its usual hint), and a
-person reads only as not an address. Minus words alone, a sender search with no
+operator that names no tag, channel or inbox, a person's name after `from:`,
+`assignee:` or `author:` that names nobody, or an address still being typed
+after `assignee:` or `author:` (`pine@`, which says it isn't an address), says
+`No <kind> named "…"` and offers the closest known name as `Did you mean …?`:
+a name starting with what was typed, then one holding it (three letters or
+more), then one about one letter in four off; people come from the recipient
+source. The empty state asks the contacts "named by" resolver (each name's
+`namedPeopleQueryOptions` read, the rule the search service applies) about
+every person's name in the search, beside a word or not and as many as the
+search resolves, so a name that names someone is never called missing; a name
+whose read failed, or past that cap, is not called missing either. A sender in
+a search that reaches mail is left to Mail, which also meets senders outside
+the directory by the From's name. A token the field bound to an id reads as what it stands for,
+and a person on their way to `me` names nothing yet. Pressing `Did you mean …?`
+rewrites that token and puts the cursor back at the end of the field. While a
+kind's names are still loading (the lookup's `pending`, or a person's name
+still being asked), nothing of that kind is named missing and the state keeps
+its usual hint. Minus words alone, a sender search with no
 word (`type:channel from:ana@example.com`), or an operator still being typed alone, say what they
 wait for. While the next search waits out its debounce
 and loads, the Search view keeps the last search's service results under a

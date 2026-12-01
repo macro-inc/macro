@@ -4,6 +4,7 @@ import type { SearchOperatorLookup } from './search-operator-filters';
 import {
   closestName,
   searchOperatorFix,
+  searchPersonNames,
   searchWaitReason,
   unmatchedSearchOperator,
 } from './search-unmatched';
@@ -17,6 +18,12 @@ const LOOKUP: SearchOperatorLookup = {
   inboxes: (address) =>
     address.toLowerCase() === 'me@example.com' ? ['inbox-1'] : [],
   channels: (name) => (name.toLowerCase() === 'launchpad' ? ['c1'] : []),
+  // The people resolver: "pine martin" names someone, "pine" and "pine marten"
+  // name nobody, and any other name is still being asked.
+  people: (name) => {
+    if (name === 'pine martin') return ['u1'];
+    return ['pine', 'pine marten', 'acme'].includes(name) ? [] : undefined;
+  },
 };
 
 describe('unmatchedSearchOperator', () => {
@@ -43,12 +50,66 @@ describe('unmatchedSearchOperator', () => {
     expect(
       unmatchedSearchOperator('"author: Jane Doe"', LOOKUP)
     ).toBeUndefined();
-    // Quoted, a full name keeps its space and reads as words, not an address.
-    expect(unmatchedSearchOperator('author:"Pine Martin"', LOOKUP)).toEqual({
+    // Quoted, a full name is one name; this one names nobody.
+    expect(unmatchedSearchOperator('author:"Pine Marten"', LOOKUP)).toEqual({
       kind: 'person',
-      name: 'Pine Martin',
+      name: 'Pine Marten',
       start: 0,
       end: 20,
+    });
+    expect(
+      unmatchedSearchOperator('budget from:"Pine Martin"', LOOKUP)
+    ).toBeUndefined();
+  });
+
+  it("waits while a person's name is being asked, beside a word or not", () => {
+    expect(unmatchedSearchOperator('assignee:ana', LOOKUP)).toBeUndefined();
+    expect(
+      unmatchedSearchOperator('budget author:ana', LOOKUP)
+    ).toBeUndefined();
+    // With no resolver, a name is never called missing.
+    expect(
+      unmatchedSearchOperator('assignee:pine', { ...LOOKUP, people: undefined })
+    ).toBeUndefined();
+  });
+
+  it('leaves a sender in a search that reaches mail to Mail', () => {
+    // Mail meets a sender by the From's own name, external senders included.
+    expect(
+      unmatchedSearchOperator('invoice from:acme', LOOKUP)
+    ).toBeUndefined();
+    expect(
+      unmatchedSearchOperator('type:channel invoice from:acme', LOOKUP)
+    ).toEqual({ kind: 'person', name: 'acme', start: 21, end: 30 });
+  });
+
+  it('asks about the names the search resolves, each once', () => {
+    expect(
+      searchPersonNames('budget assignee:ana author:Ana from:bo', LOOKUP)
+    ).toEqual(['ana']);
+    expect(searchPersonNames('type:task assignee:bo author:m', LOOKUP)).toEqual(
+      ['bo']
+    );
+    expect(
+      searchPersonNames(
+        'assignee:ana assignee:bo assignee:cy assignee:di assignee:ed assignee:fay',
+        LOOKUP
+      )
+    ).toEqual(['ana', 'bo', 'cy', 'di', 'ed']);
+  });
+
+  it('calls an address still being typed not an address', () => {
+    expect(unmatchedSearchOperator('assignee:pine@', LOOKUP)).toEqual({
+      kind: 'person',
+      name: 'pine@',
+      start: 0,
+      end: 14,
+    });
+    expect(unmatchedSearchOperator('budget author:pine@exa', LOOKUP)).toEqual({
+      kind: 'person',
+      name: 'pine@exa',
+      start: 7,
+      end: 22,
     });
   });
 
@@ -196,13 +257,13 @@ describe('searchOperatorFix', () => {
       text: 'assignee:pine.martin@example.com',
     });
     // Quotes go with the token they surround.
-    expect(fix('budget author:"Pine Martin" q3')).toEqual({
+    expect(fix('budget author:"Pine Marten" q3')).toEqual({
       label: 'Pine Martin',
       text: 'budget author:pine.martin@example.com q3',
     });
-    expect(fix('"author:pine"')).toEqual({
+    expect(fix('assignee:pine@')).toEqual({
       label: 'Pine Martin',
-      text: 'author:pine.martin@example.com',
+      text: 'assignee:pine.martin@example.com',
     });
   });
 

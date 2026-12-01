@@ -1,16 +1,47 @@
 import { DOCS_BASE } from '@app/constants/docs-links';
 import { t } from '@app/lib/i18n';
+import { useUserId } from '@core/context/user';
+import { debouncedDependent } from '@core/util/debounce';
 import EmptyStateNoSearchMatchGraphic from '@design/empty-state-no-search-match.svg';
+import { namedPeopleQueryOptions } from '@queries/contacts/named-people';
+import { useQueries } from '@tanstack/solid-query';
 import { EmptyStatePanel } from '@ui';
-import { createMemo } from 'solid-js';
+import { type Accessor, createMemo } from 'solid-js';
 import { match } from 'ts-pattern';
 import {
   searchOperatorFix,
+  searchPersonNames,
   searchWaitReason,
   unmatchedSearchOperator,
 } from '../core/search-unmatched';
 import { createSearchOperatorValues } from './filters-bar/search-operator-values';
 import { useSoupView } from './soup-view-context';
+
+/** How long typing settles before a name is asked, as the lookup waits. */
+const NAMES_DEBOUNCE_MS = 300;
+
+/**
+ * Whom each of `names` names, by the rule the search service resolves names
+ * with, each read through its own cached query: undefined while a name waits
+ * to be asked or answered, when its read failed, or for a name not asked, so
+ * only an answer can say a name names nobody.
+ */
+function useNamesAnswered(
+  userId: Accessor<string | undefined>,
+  names: Accessor<readonly string[]>
+): (name: string) => readonly string[] | undefined {
+  const asked = debouncedDependent(names, NAMES_DEBOUNCE_MS);
+  const answers = useQueries(() => ({
+    queries: asked().map((name) => ({
+      ...namedPeopleQueryOptions(userId() ?? '', name),
+      enabled: !!userId(),
+    })),
+  }));
+  return (name) => {
+    const answer = answers[asked().indexOf(name)];
+    return answer?.isSuccess ? answer.data : undefined;
+  };
+}
 
 /**
  * What the Search view shows when a typed search lists nothing: what was
@@ -19,12 +50,32 @@ import { useSoupView } from './soup-view-context';
  */
 export function SearchEmptyState() {
   const soup = useSoupView();
+  // Whom each person's name in the search names, as the search service
+  // resolves it, asked here with or without a word beside the name.
+  const personNames = createMemo(
+    () => {
+      const lookup = soup.searchOperatorLookup();
+      if (!soup.typedSearch() || !lookup) return [];
+      return searchPersonNames(
+        soup.searchText(),
+        lookup,
+        soup.searchBindings()
+      );
+    },
+    [],
+    {
+      equals: (previous, next) =>
+        previous.length === next.length &&
+        previous.every((name, index) => name === next[index]),
+    }
+  );
+  const namedPeople = useNamesAnswered(useUserId(), personNames);
   const unmatched = createMemo(() => {
     const lookup = soup.searchOperatorLookup();
     if (!soup.typedSearch() || !lookup) return undefined;
     return unmatchedSearchOperator(
       soup.searchText(),
-      lookup,
+      { ...lookup, people: namedPeople },
       soup.searchBindings()
     );
   });
@@ -48,10 +99,9 @@ export function SearchEmptyState() {
           .with('tag', () => t('searchResults.noTagNamed', { name }))
           .with('channel', () => t('searchResults.noChannelNamed', { name }))
           .with('inbox', () => t('searchResults.noInboxNamed', { name }))
-          // A person is named by address; a name with people to pick from,
-          // or before the people lookup has answered, is not a missing person.
+          // A person's name names nobody, or an address is still being typed.
           .with('person', () =>
-            fix() || values().peopleLoading
+            name.includes('@')
               ? t('searchResults.notAnAddress', { name })
               : t('searchResults.noPersonNamed', { name })
           )
