@@ -1057,7 +1057,10 @@ fn drive_failure_kind(error: &import_drive::domain::DriveError) -> RunErrorKind 
         // A grant that no longer reads Drive: reconnecting fixes it.
         DriveError::MissingScope | DriveError::AccessLost => RunErrorKind::AccessLost,
         DriveError::AccessDenied | DriveError::Restricted => RunErrorKind::Forbidden,
-        DriveError::CursorRejected | DriveError::ListingIncomplete => RunErrorKind::Unreachable,
+        DriveError::InvalidValue { .. } | DriveError::ListingIncomplete => {
+            RunErrorKind::Unreachable
+        }
+        DriveError::ProjectQuota => RunErrorKind::RateLimited,
         DriveError::Upstream { status: 401 } => RunErrorKind::AccessLost,
         DriveError::Upstream { status: 403 } => RunErrorKind::Forbidden,
         DriveError::NotFound | DriveError::Upstream { status: 404 } => RunErrorKind::NotFound,
@@ -1082,7 +1085,9 @@ fn tracker_failure_kind(error: &import_tracker::domain::model::TrackerError) -> 
         TrackerError::Upstream { status: 401, .. } => RunErrorKind::AccessLost,
         TrackerError::Upstream { status: 404, .. } => RunErrorKind::NotFound,
         TrackerError::Upstream { status: 429, .. } => RunErrorKind::RateLimited,
-        TrackerError::Upstream { .. } | TrackerError::Transport(_) => RunErrorKind::Unreachable,
+        TrackerError::Upstream { .. }
+        | TrackerError::InvalidValue { .. }
+        | TrackerError::Transport(_) => RunErrorKind::Unreachable,
         TrackerError::Decode(_) => RunErrorKind::Internal,
     }
 }

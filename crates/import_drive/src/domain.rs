@@ -171,9 +171,19 @@ pub enum DriveError {
     /// needs reconnecting.
     #[error("The Google Drive connection stopped working; reconnect it")]
     AccessLost,
-    /// Google rejected a paging token (it expired or the listing changed).
-    #[error("Google Drive rejected a paging token")]
-    CursorRejected,
+    /// Google refused a value the request sent (400 `invalid`). During a
+    /// listing's continuation, unless Google located it elsewhere, it is the
+    /// paging token: the listing starts over.
+    #[error("Google Drive refused a value in the request")]
+    InvalidValue {
+        /// Where Google located it: `Some(true)` at the paging token,
+        /// `Some(false)` elsewhere, `None` unsaid.
+        page_token: Option<bool>,
+    },
+    /// Google's daily quota for Macro's project ran out
+    /// (`dailyLimitExceeded`); it resets the next day.
+    #[error("Macro's daily Google Drive quota is used up; try again tomorrow")]
+    ProjectQuota,
     /// The listing could not be completed: Google kept rejecting its paging
     /// token or marking pages incomplete after every fresh start.
     #[error("Google Drive could not list the whole Drive; try again later")]

@@ -201,28 +201,7 @@ where
         if control.reason().is_some() {
             return Ok(());
         }
-        // Items of this Drive whose copy is still in Macro. A deleted copy is
-        // renewed here (as staging the plan would) and imported again, so it
-        // is not counted.
-        let listed: HashSet<&str> = found.items.iter().map(|item| item.id.as_str()).collect();
-        let imported: Vec<ImportEntity> = self
-            .repo
-            .list(user, Some(self.workspace_source), None)
-            .await?
-            .into_iter()
-            .filter(|row| {
-                row.user_id == user.as_ref()
-                    && row.status == ImportStatus::Imported
-                    && listed.contains(row.foreign_id.as_str())
-            })
-            .collect();
-        let mut already = 0;
-        for row in &imported {
-            if super::lifecycle::live(&self.repo, self.creator.as_ref(), user, row).await? {
-                already += 1;
-            }
-        }
-        let rows = rows(&found, already, drive.writer.as_ref())?;
+        let rows = rows(&found, drive.writer.as_ref())?;
         let span = tracing::Span::current();
         span.record("items", found.items.len());
         span.record("rows", rows.len());
@@ -235,6 +214,32 @@ where
         )
         .instrument(tracing::info_span!("import.drive.plan.stage"))
         .await?;
+        // Items of this Drive still in Macro: staging checked each earlier
+        // copy and renewed the deleted ones, so what stays imported is live.
+        let listed: HashSet<&str> = found.items.iter().map(|item| item.id.as_str()).collect();
+        let already = self
+            .repo
+            .list(user, Some(self.workspace_source), None)
+            .await?
+            .iter()
+            .filter(|row| {
+                row.user_id == user.as_ref()
+                    && row.status == ImportStatus::Imported
+                    && listed.contains(row.foreign_id.as_str())
+            })
+            .count();
+        let summary = PlanSummary {
+            outside_my_drive: u32::try_from(found.outside_my_drive).unwrap_or(u32::MAX),
+            already_imported: u32::try_from(already).unwrap_or(u32::MAX),
+        };
+        self.repo
+            .set_inventory_summary(
+                user,
+                self.workspace_source,
+                found.root.as_str(),
+                serde_json::to_value(&summary)?,
+            )
+            .await?;
         self.notify(user).await;
         Ok(())
     }
@@ -335,6 +340,13 @@ where
                             phase_failed += 1;
                             state.failed.insert(row.id);
                             let reason = write_failure(&error, row);
+                            if connection_lost(&error) {
+                                // Nothing more can be read: the run fails so
+                                // the card asks to reconnect; what is written
+                                // stays, and the next approval resumes.
+                                self.repo.mark_import_failed(user, row.id, reason).await?;
+                                return Err(error);
+                            }
                             if !matches!(error, ImportError::Drive(_) | ImportError::NotReady(_)) {
                                 // Macro's own failure; Drive's are typed and textless.
                                 tracing::warn!(error = %error, "a Drive item could not be written");
@@ -399,6 +411,28 @@ where
             }
             written => written,
         }
+    }
+
+    /// Record, before creating it, the document `row` writes. The marker
+    /// keeps the row (and so its id, and the document id derived from it)
+    /// through the next plan, so an item whose copy was made but whose row
+    /// could not be marked imported is settled later, never copied twice.
+    async fn record_intent(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        row: &ImportEntity,
+    ) -> Result<()> {
+        self.repo
+            .record_written(
+                user,
+                &[WrittenObject::own(
+                    row.id,
+                    WrittenKind::Document,
+                    document_id(row.id),
+                )],
+            )
+            .await?;
+        Ok(())
     }
 
     /// Where `row` is filed. Its folder when that folder is in Macro, kept
@@ -549,6 +583,7 @@ where
                 let exported = String::from_utf8(exported)
                     .map_err(|_| DriveError::Decode("a Doc's markdown export is not UTF-8"))?;
                 let markdown = without_embedded_images(&exported);
+                self.record_intent(user, row).await?;
                 drive
                     .writer
                     .create_markdown(
@@ -574,6 +609,7 @@ where
                     }
                     None => drive.reader.download(user, &file, FILE_LIMIT).await?,
                 };
+                self.record_intent(user, row).await?;
                 drive
                     .writer
                     .create_file(
@@ -668,6 +704,17 @@ fn parent_first<'a>(
     rows
 }
 
+/// Whether the user's Google Drive connection stopped working for every
+/// read, not just this item's.
+fn connection_lost(error: &ImportError) -> bool {
+    matches!(
+        error,
+        ImportError::Drive(
+            DriveError::NotConnected | DriveError::AccessLost | DriveError::MissingScope
+        )
+    )
+}
+
 /// Whether the guard refused filing because the destination is shared.
 fn refused(error: &ImportError) -> bool {
     matches!(error, ImportError::Other(error) if error.downcast_ref::<PrivateFilingRefused>().is_some())
@@ -681,11 +728,17 @@ async fn finished_earlier(
     row: &ImportEntity,
     drive: &super::DriveImport,
 ) -> Result<bool> {
-    let target = drive
+    match drive
         .writer
         .prepare_target(user, document_id(row.id))
-        .await?;
-    Ok(target == DriveTarget::Complete)
+        .await?
+    {
+        DriveTarget::Complete => Ok(true),
+        DriveTarget::Free => Ok(false),
+        DriveTarget::Trashed => Err(ImportError::NotReady(
+            "Its earlier copy is in your trash; restore it, or empty the trash and plan again.",
+        )),
+    }
 }
 
 /// What a failed row shows: Macro's own words for each kind of failure,
@@ -728,7 +781,10 @@ fn write_failure(error: &ImportError, row: &ImportEntity) -> &'static str {
         DriveError::AccessLost => {
             "The Google Drive connection stopped working; reconnect it and plan again."
         }
-        DriveError::CursorRejected | DriveError::ListingIncomplete => {
+        DriveError::ProjectQuota => {
+            "Macro's daily Google Drive quota is used up; try again tomorrow."
+        }
+        DriveError::InvalidValue { .. } | DriveError::ListingIncomplete => {
             "Google Drive could not list this item; plan again."
         }
         DriveError::MissingScope => {
@@ -860,21 +916,16 @@ fn inventory_notices(inventory: &Inventory) -> Vec<String> {
 
 /// Every planned row, parents first: a root folder for My Drive, then the
 /// tree breadth first as the reader listed it. Every row carries the
-/// inventory's notices and summary; `already_imported` items of it are in
-/// Macro from an earlier import.
+/// inventory's notices; its totals go on the root row once staged
+/// ([`NotionRunRepo::set_inventory_summary`]).
 pub(in crate::domain::service) fn rows(
     inventory: &Inventory,
-    already_imported: usize,
     writer: &dyn DriveImportWriter,
 ) -> Result<Vec<PlanRow>> {
     let root = inventory.root.to_string();
     let mut paths: HashMap<&str, Vec<String>> = HashMap::from([(root.as_str(), Vec::new())]);
     let mut planned: HashSet<&str> = HashSet::from([root.as_str()]);
     let notices = inventory_notices(inventory);
-    let summary = PlanSummary {
-        outside_my_drive: u32::try_from(inventory.outside_my_drive).unwrap_or(u32::MAX),
-        already_imported: u32::try_from(already_imported).unwrap_or(u32::MAX),
-    };
     let mut rows = vec![PlanRow {
         kind: ImportKind::DriveFolder,
         foreign_id: root.clone(),
@@ -889,7 +940,7 @@ pub(in crate::domain::service) fn rows(
             created: None,
             modified: None,
             losses: Vec::new(),
-            summary: Some(summary.clone()),
+            summary: None,
         })?,
     }];
     for item in &inventory.items {
@@ -930,7 +981,7 @@ pub(in crate::domain::service) fn rows(
                 created: date(item.created.as_deref()),
                 modified: date(item.modified.as_deref()),
                 losses: loss.into_iter().collect(),
-                summary: Some(summary.clone()),
+                summary: None,
             })?,
         });
     }
@@ -1026,6 +1077,7 @@ pub(in crate::domain::service) fn without_embedded_images(markdown: &str) -> Str
 /// The review card's Drive section, from the current plan's rows.
 pub(in crate::domain::service) fn report<'a>(
     rows: impl IntoIterator<Item = &'a ImportEntity>,
+    ledger: &[ImportEntity],
 ) -> Option<DriveReport> {
     let mut report = DriveReport {
         file_limit: FILE_LIMIT,
@@ -1038,10 +1090,6 @@ pub(in crate::domain::service) fn report<'a>(
             continue;
         };
         any = true;
-        if let Some(summary) = &meta.summary {
-            report.outside_my_drive = summary.outside_my_drive;
-            report.already_imported = summary.already_imported;
-        }
         for loss in &meta.losses {
             *losses.entry(*loss).or_default() += 1;
         }
@@ -1060,6 +1108,25 @@ pub(in crate::domain::service) fn report<'a>(
             }
             DriveObject::Skipped => {}
         }
+    }
+    // The latest plan's totals, on its root row whatever that row's state.
+    let summary = ledger
+        .iter()
+        .filter(|row| {
+            row.source == ImportSource::GoogleDrive
+                && row.kind == ImportKind::DriveFolder
+                && row.parent_id.is_none()
+        })
+        .max_by_key(|row| row.updated_at)
+        .and_then(|row| {
+            serde_json::from_value::<DriveMeta>(row.metadata.clone())
+                .ok()?
+                .summary
+        });
+    if let Some(summary) = summary {
+        any = true;
+        report.outside_my_drive = summary.outside_my_drive;
+        report.already_imported = summary.already_imported;
     }
     report.losses = DriveLoss::iter()
         .filter_map(|loss| {

@@ -320,10 +320,6 @@ fn rate_limited(status: StatusCode, body: &[u8], provider: Provider) -> bool {
             })
 }
 
-/// The text of a Google answer that rejected a paging token, the only
-/// provider text a Google error keeps: callers restart their listing on it.
-pub const GOOGLE_CURSOR_REJECTED: &str = "Google rejected the paging token";
-
 /// A reason Google gives in `error.errors[].reason` or an `ErrorInfo` detail,
 /// among those the importers act on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -341,8 +337,11 @@ enum GoogleReason {
 #[derive(Debug, Default)]
 struct GoogleFacts {
     reasons: Vec<GoogleReason>,
-    /// An error located at `pageToken`.
-    cursor: bool,
+    /// A refused request value (`reason: invalid`).
+    invalid: bool,
+    /// Where Google located an error: `Some(true)` at `pageToken`,
+    /// `Some(false)` elsewhere, `None` when it gave no location.
+    page_token: Option<bool>,
 }
 
 impl GoogleFacts {
@@ -358,8 +357,11 @@ impl GoogleFacts {
             .chain(error["details"].as_array())
             .flatten();
         for item in items {
-            if item["location"].as_str() == Some("pageToken") {
-                facts.cursor = true;
+            if let Some(location) = item["location"].as_str() {
+                facts.page_token = Some(facts.page_token == Some(true) || location == "pageToken");
+            }
+            if item["reason"].as_str() == Some("invalid") {
+                facts.invalid = true;
             }
             let reason = match item["reason"].as_str() {
                 Some("userRateLimitExceeded") => GoogleReason::UserRateLimit,
@@ -455,11 +457,9 @@ fn google_refusal(status: StatusCode, body: &[u8]) -> TrackerError {
     if matches!(status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN) {
         return TrackerError::Forbidden {
             status: status.as_u16(),
-            reason: if has(&[
-                GoogleReason::UserRateLimit,
-                GoogleReason::RateLimit,
-                GoogleReason::DailyLimit,
-            ]) {
+            reason: if has(&[GoogleReason::DailyLimit]) {
+                ForbiddenReason::ProjectQuota
+            } else if has(&[GoogleReason::UserRateLimit, GoogleReason::RateLimit]) {
                 ForbiddenReason::RateLimited
             } else if has(&[
                 GoogleReason::InsufficientPermissions,
@@ -473,13 +473,15 @@ fn google_refusal(status: StatusCode, body: &[u8]) -> TrackerError {
             },
         };
     }
+    if status == StatusCode::BAD_REQUEST && (facts.invalid || facts.page_token == Some(true)) {
+        return TrackerError::InvalidValue {
+            status: status.as_u16(),
+            page_token: facts.page_token,
+        };
+    }
     TrackerError::Upstream {
         status: status.as_u16(),
-        message: if facts.cursor {
-            GOOGLE_CURSOR_REJECTED.to_owned()
-        } else {
-            String::new()
-        },
+        message: String::new(),
     }
 }
 

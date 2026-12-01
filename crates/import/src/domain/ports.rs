@@ -1458,6 +1458,17 @@ pub trait NotionRunRepo: Send + Sync + 'static {
         folder: Uuid,
     ) -> impl Future<Output = Result<()>> + Send;
 
+    /// Set the inventory-wide summary (`driveSummary`) on the ledger row
+    /// for `foreign_id`, whatever its status: a plan's totals ride on its
+    /// root row even when that row finished in an earlier import.
+    fn set_inventory_summary(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: crate::domain::models::ImportSource,
+        foreign_id: &str,
+        summary: serde_json::Value,
+    ) -> impl Future<Output = Result<()>> + Send;
+
     /// Record a destination relocation for the item's import report.
     fn record_personal_relocation(
         &self,
@@ -1612,6 +1623,9 @@ pub enum DriveTarget {
     /// The user's own document is there with its content ready: the row is
     /// done without reading Drive again.
     Complete,
+    /// The user's copy is in their trash: it is theirs to restore or empty,
+    /// so the row waits.
+    Trashed,
 }
 
 /// Writes a Google Drive import into the user's own Macro through the

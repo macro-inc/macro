@@ -128,13 +128,10 @@ fn map_error(error: TrackerError) -> DriveError {
             ForbiddenReason::MissingScopes => DriveError::MissingScope,
             ForbiddenReason::TooLarge => DriveError::ExportTooLarge,
             ForbiddenReason::RateLimited => DriveError::RateLimited,
+            ForbiddenReason::ProjectQuota => DriveError::ProjectQuota,
             ForbiddenReason::Other => DriveError::AccessDenied,
         },
-        TrackerError::Upstream { message, .. }
-            if message == import_tracker::outbound::connection::GOOGLE_CURSOR_REJECTED =>
-        {
-            DriveError::CursorRejected
-        }
+        TrackerError::InvalidValue { page_token, .. } => DriveError::InvalidValue { page_token },
         TrackerError::Upstream { status, .. } => match StatusCode::from_u16(status) {
             Ok(StatusCode::NOT_FOUND) => DriveError::NotFound,
             Ok(StatusCode::TOO_MANY_REQUESTS) => DriveError::RateLimited,
@@ -294,11 +291,17 @@ async fn list_files<S: ApiConnectionsService>(
         loop {
             let page: WirePage = match get(session, &DriveRead::Files, token.as_deref()).await {
                 Ok(page) => page,
-                Err(DriveError::CursorRejected) if paging.restarts < LISTING_RESTARTS => {
+                // Only a continuation's refused value is its paging token,
+                // unless Google says it is something else.
+                Err(DriveError::InvalidValue { page_token })
+                    if token.is_some() && page_token != Some(false) =>
+                {
+                    if paging.restarts == LISTING_RESTARTS {
+                        return Err(DriveError::ListingIncomplete);
+                    }
                     paging.restarts += 1;
                     continue 'listing;
                 }
-                Err(DriveError::CursorRejected) => return Err(DriveError::ListingIncomplete),
                 Err(error) => return Err(error),
             };
             paging.pages += 1;

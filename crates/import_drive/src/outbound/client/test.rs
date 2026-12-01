@@ -501,7 +501,7 @@ async fn googles_structured_reasons_decide_not_the_text_around_them() {
     let denied = drive.inventory(&user(), &|_| {}).await;
     let scope = drive.inventory(&user(), &|_| {}).await;
 
-    assert!(matches!(daily, Err(DriveError::RateLimited)), "{daily:?}");
+    assert!(matches!(daily, Err(DriveError::ProjectQuota)), "{daily:?}");
     assert!(
         matches!(denied, Err(DriveError::AccessDenied)),
         "{denied:?}"
@@ -522,7 +522,12 @@ async fn a_paging_error_that_is_not_about_the_token_is_not_restarted() {
     let read = connections(service).inventory(&user(), &|_| {}).await;
 
     assert!(
-        matches!(read, Err(DriveError::Upstream { status: 400 })),
+        matches!(
+            read,
+            Err(DriveError::InvalidValue {
+                page_token: Some(false)
+            })
+        ),
         "{read:?}"
     );
     assert_eq!(fake.api_calls().len(), 3);
@@ -547,4 +552,45 @@ async fn a_token_google_keeps_rejecting_fails_the_listing_as_incomplete() {
         matches!(read, Err(DriveError::ListingIncomplete)),
         "{read:?}"
     );
+}
+
+/// The stand-in's (and Google's documented) answer to a stale paging token:
+/// 400 `invalid` with no location.
+fn stale_token() -> ApiBytesResponse {
+    answer(
+        StatusCode::BAD_REQUEST,
+        r#"{"error":{"code":400,"message":"Invalid Value","errors":[{"domain":"global","reason":"invalid","message":"Invalid Value"}],"status":"INVALID_ARGUMENT"}}"#,
+    )
+}
+
+#[tokio::test]
+async fn an_invalid_value_without_a_location_on_a_continuation_restarts_the_listing() {
+    let (fake, service) = connected(vec![
+        fixture("root"),
+        fixture("files_page1"),
+        stale_token(),
+        fixture("files_page1"),
+        fixture("files_page2"),
+    ]);
+
+    let inventory = connections(service)
+        .inventory(&user(), &|_| {})
+        .await
+        .unwrap();
+
+    assert_eq!(inventory.items.len(), 11);
+    assert_eq!(fake.api_calls().len(), 5);
+}
+
+#[tokio::test]
+async fn the_same_answer_on_the_first_page_is_not_a_paging_token_and_fails() {
+    let (fake, service) = connected(vec![fixture("root"), stale_token()]);
+
+    let read = connections(service).inventory(&user(), &|_| {}).await;
+
+    assert!(
+        matches!(read, Err(DriveError::InvalidValue { page_token: None })),
+        "{read:?}"
+    );
+    assert_eq!(fake.api_calls().len(), 2);
 }

@@ -1,0 +1,168 @@
+//! Connection, rollout and grant loss: when Drive is not read.
+
+use super::*;
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn without_a_connection_the_user_is_asked_to_connect_and_no_import_fails(pool: PgPool) {
+    let owner = teammate(&pool, "drive-unconnected", Uuid::now_v7()).await;
+    let mut reader = reader();
+    reader.connected = false;
+    let service = drive_service(
+        &pool,
+        Arc::new(reader),
+        Arc::new(Macro::default()),
+        TaskTracker::new(),
+    );
+
+    let result = service
+        .prepare_workspace_import(
+            &owner,
+            ImportSource::GoogleDrive,
+            None,
+            Duration::from_secs(5),
+        )
+        .await;
+
+    assert!(
+        matches!(result, Err(ImportError::Drive(DriveError::NotConnected))),
+        "{result:?}"
+    );
+    let report = service
+        .workspace_import_report(&owner, ImportSource::GoogleDrive)
+        .await
+        .unwrap();
+    assert_eq!(report.status, None, "{report:?}");
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn without_the_rollout_flag_nothing_is_planned_or_read(pool: PgPool) {
+    let owner = teammate(&pool, "drive-flag-off", Uuid::now_v7()).await;
+    let reader = Arc::new(reader());
+    // A host without a flag client: the Drive import is off.
+    let service = service(
+        &pool,
+        Writer::default(),
+        CancellationToken::new(),
+        TaskTracker::new(),
+    )
+    .with_drive(reader.clone(), Arc::new(Macro::default()));
+
+    let result = service
+        .prepare_workspace_import(
+            &owner,
+            ImportSource::GoogleDrive,
+            None,
+            Duration::from_secs(5),
+        )
+        .await;
+
+    assert!(
+        matches!(
+            result,
+            Err(ImportError::NotRolledOut(ImportSource::GoogleDrive))
+        ),
+        "{result:?}"
+    );
+    assert_eq!(*reader.listings.lock().unwrap(), 0);
+    let report = service
+        .workspace_import_report(&owner, ImportSource::GoogleDrive)
+        .await
+        .unwrap();
+    assert_eq!(report.status, None, "{report:?}");
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_write_approved_after_the_flag_went_off_reads_nothing_from_drive(pool: PgPool) {
+    let owner = teammate(&pool, "drive-flag-turned-off", Uuid::now_v7()).await;
+    let reader = Arc::new(reader());
+    let writer = Arc::new(Macro::default());
+    let rollout = Rollout::on();
+    let tracker = TaskTracker::new();
+    let service = service(
+        &pool,
+        Writer::default(),
+        CancellationToken::new(),
+        tracker.clone(),
+    )
+    .with_drive(reader.clone(), writer.clone())
+    .with_import_rollout(rollout.clone());
+    let planned = service
+        .prepare_workspace_import(
+            &owner,
+            ImportSource::GoogleDrive,
+            None,
+            Duration::from_secs(60),
+        )
+        .await
+        .unwrap();
+    assert_eq!(planned.status, Some(RunStatus::Ready), "{planned:?}");
+    let review = present(&pool, &service, &owner).await;
+
+    rollout.turn_off();
+    let started = service
+        .start_workspace_write(
+            &owner,
+            ImportSource::GoogleDrive,
+            review,
+            NotionWriteChoices::default(),
+        )
+        .await;
+    tracker.close();
+    tracker.wait().await;
+
+    assert!(
+        matches!(
+            started,
+            Err(ImportError::NotRolledOut(ImportSource::GoogleDrive))
+        ),
+        "{started:?}"
+    );
+    assert!(reader.fetched.lock().unwrap().is_empty());
+    assert!(writer.documents.lock().unwrap().is_empty());
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_grant_lost_during_the_write_stops_it_and_asks_to_reconnect(pool: PgPool) {
+    let owner = teammate(&pool, "drive-grant-lost", Uuid::now_v7()).await;
+    let mut reader = reader();
+    // The Doc is exported, then the grant stops working.
+    reader.lost_after = Some(1);
+    let reader = Arc::new(reader);
+    let writer = Arc::new(Macro::default());
+
+    let (report, started) =
+        import_leaving_out(&pool, reader.clone(), writer.clone(), &owner, &[]).await;
+
+    started.unwrap();
+    assert_eq!(report.status, Some(RunStatus::Failed), "{report:?}");
+    assert_eq!(
+        report.error_kind,
+        Some(RunErrorKind::AccessLost),
+        "{report:?}"
+    );
+    // What was written stays; nothing after the loss was read.
+    assert!(!writer.made("Launch plan").body.is_empty());
+    assert_eq!(reader.fetched.lock().unwrap().len(), 1);
+    assert_eq!(writer.documents.lock().unwrap().len(), 1);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_grant_lost_before_an_adopted_write_resumes_stops_it_and_asks_to_reconnect(pool: PgPool) {
+    let owner = teammate(&pool, "drive-grant-lost-adopt", Uuid::now_v7()).await;
+    let writer = Arc::new(Macro::default());
+    let shutdown = CancellationToken::new();
+    *writer.stop_after_create.lock().unwrap() = Some(("Launch plan".into(), shutdown.clone()));
+    write_until_stopped(&pool, Arc::new(reader()), writer.clone(), &owner, shutdown).await;
+    let mut lost = reader();
+    lost.lost_after = Some(0);
+
+    let report = adopt(&pool, Arc::new(lost), writer.clone(), &owner).await;
+
+    assert_eq!(report.status, Some(RunStatus::Failed), "{report:?}");
+    assert_eq!(
+        report.error_kind,
+        Some(RunErrorKind::AccessLost),
+        "{report:?}"
+    );
+    assert!(writer.made("Launch plan").ready);
+}

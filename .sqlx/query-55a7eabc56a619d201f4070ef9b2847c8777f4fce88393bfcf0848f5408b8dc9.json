@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE import_entity\n            SET metadata = jsonb_set(metadata, '{driveSummary}', $4::jsonb)\n            WHERE user_id = $1 AND source = $2 AND foreign_id = $3\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "55a7eabc56a619d201f4070ef9b2847c8777f4fce88393bfcf0848f5408b8dc9"
+}

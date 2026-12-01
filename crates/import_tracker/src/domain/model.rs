@@ -189,6 +189,16 @@ pub enum TrackerError {
     /// The connection lookup or the call through it failed.
     #[error("Issue tracker transport failed: {0}")]
     Transport(rootcause::Report),
+    /// Google refused a value the request sent (`reason: invalid`).
+    /// `page_token` says whether Google placed it at the paging token:
+    /// `Some(true)` there, `Some(false)` elsewhere, `None` when it said not.
+    #[error("The provider refused a value in the request ({status})")]
+    InvalidValue {
+        /// HTTP status.
+        status: u16,
+        /// Where Google located the refused value, when it did.
+        page_token: Option<bool>,
+    },
 }
 
 /// Why a provider refused a read.
@@ -202,6 +212,9 @@ pub enum ForbiddenReason {
     /// The account's quota was still exhausted after every retry (Google's
     /// 403 `userRateLimitExceeded` and `rateLimitExceeded`).
     RateLimited,
+    /// The calling project's daily quota ran out (Google's
+    /// `dailyLimitExceeded`); not retried, it resets the next day.
+    ProjectQuota,
     /// Any other refusal.
     Other,
 }

@@ -96,8 +96,8 @@ enum Earlier {
     Unfinished,
     /// Someone else's document holds the id; never touched.
     Foreign,
-    /// The user's finished copy is in the trash; it is left there and the
-    /// row fails, so the next plan (a new id) imports it again.
+    /// The user's copy is in the trash; it is left there and the row waits
+    /// until they restore it or empty the trash.
     Trashed,
 }
 
@@ -109,9 +109,8 @@ fn earlier(
     match found {
         None => Earlier::Nothing,
         Some((basic, _)) if !basic.owner.is_user(user) => Earlier::Foreign,
-        Some((basic, DocumentContentState::Ready)) if basic.deleted_at.is_some() => {
-            Earlier::Trashed
-        }
+        // A trashed copy, finished or not, is the user's to keep or restore.
+        Some((basic, _)) if basic.deleted_at.is_some() => Earlier::Trashed,
         Some((_, DocumentContentState::Ready)) => Earlier::Done,
         Some((_, DocumentContentState::Pending | DocumentContentState::Unknown)) => {
             Earlier::Unfinished
@@ -146,8 +145,12 @@ impl DriveImportWriter for DriveDocumentWriter {
             Err(DocumentError::NotFound(_)) => None,
             Err(error) => return Err(error.into()),
         };
+        // Ownership and trash are decided before content is looked up.
         let state = match &basic {
-            Some(basic) => Some(documents.get_document_content(basic).await?.state),
+            Some(basic) if basic.owner.is_user(user) && basic.deleted_at.is_none() => {
+                Some(documents.get_document_content(basic).await?.state)
+            }
+            Some(_) => Some(DocumentContentState::Unknown),
             None => None,
         };
         let found = basic.as_ref().zip(state);
@@ -160,8 +163,10 @@ impl DriveImportWriter for DriveDocumentWriter {
                     // Its row was made by an attempt that died before the
                     // content was ready; nothing else refers to it yet.
                     documents.cleanup_created_document(&key).await;
-                    if documents.internal_get_basic_document(&key).await.is_ok() {
-                        anyhow::bail!("an unfinished earlier copy could not be removed");
+                    match documents.internal_get_basic_document(&key).await {
+                        Err(DocumentError::NotFound(_)) => {}
+                        Ok(_) => anyhow::bail!("an unfinished earlier copy could not be removed"),
+                        Err(error) => return Err(error.into()),
                     }
                 }
                 // A snapshot an earlier attempt stored before it died would
@@ -171,7 +176,7 @@ impl DriveImportWriter for DriveDocumentWriter {
                 }
                 Ok(DriveTarget::Free)
             }
-            Earlier::Trashed => anyhow::bail!("the earlier copy is in the trash"),
+            Earlier::Trashed => Ok(DriveTarget::Trashed),
             Earlier::Foreign => {
                 anyhow::bail!("another owner's document already has this import's id")
             }
@@ -394,8 +399,7 @@ mod test {
             earlier(&me, Some((&theirs, DocumentContentState::Pending))),
             Earlier::Foreign
         );
-        // A finished copy the user trashed is left alone; a trashed
-        // unfinished one is removed like any other.
+        // A trashed copy, finished or not, is left alone.
         let trashed = DocumentBasic {
             deleted_at: Some(chrono::Utc::now()),
             ..mine.clone()
@@ -406,7 +410,7 @@ mod test {
         );
         assert_eq!(
             earlier(&me, Some((&trashed, DocumentContentState::Pending))),
-            Earlier::Unfinished
+            Earlier::Trashed
         );
     }
 
