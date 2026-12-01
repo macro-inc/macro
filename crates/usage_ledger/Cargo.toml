@@ -1,0 +1,25 @@
+[package]
+name = "usage_ledger"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+default = []
+outbound = ["dep:sqlx", "dep:opentelemetry"]
+
+[dependencies]
+chrono = { workspace = true }
+macro_user_id = { path = "../macro_user_id" }
+opentelemetry = { workspace = true, features = ["metrics"], optional = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+sqlx = { workspace = true, optional = true }
+strum = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true, features = ["v5"] }
+workspace-hack = { version = "0.1", path = "../workspace-hack" }
+
+[dev-dependencies]
+macro_db_migrator = { path = "../macro_db_migrator" }
