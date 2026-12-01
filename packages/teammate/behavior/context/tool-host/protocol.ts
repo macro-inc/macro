@@ -38,6 +38,8 @@ export const HostReply = z.discriminatedUnion('kind', [
     id: z.number(),
     kind: z.literal('exit'),
     code: z.number().nullable(),
+    /** Killed at its timeout. */
+    timedOut: z.boolean(),
   }),
   z.object({
     id: z.number(),
