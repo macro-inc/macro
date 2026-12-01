@@ -1070,7 +1070,7 @@ const FIXTURE_ELICITATION: ElicitationSchema = {
 };
 
 const GALLERY_CHIP_HEADER = {
-  agent: 'Cursor Agent',
+  agent: 'Grok Build Agent',
   model: 'Claude Opus 5 High',
 };
 
@@ -1277,11 +1277,11 @@ export default function AgentUiGallery() {
             <FailureNoticeCard
               notice={{
                 kind: 'provider_usage_limit',
-                title: 'Cursor billing stopped this message',
-                body: "Your Cursor account is out of prepaid credit, or too close to its spend limit to start a run. Add credit or raise the limit in Cursor's billing settings, then send the message again.",
+                title: 'Grok Build billing stopped this message',
+                body: "Your Grok Build account is out of prepaid credit, or too close to its spend limit to start a run. Add credit or raise the limit in Grok Build's billing settings, then send the message again.",
                 link: {
                   label: 'How to fix this',
-                  url: 'https://macro.com/docs/AI/cursor#cursor-usage-and-billing',
+                  url: 'https://macro.com/docs/AI/cursor#grok-build-usage-and-billing',
                 },
               }}
               onOpenLink={(url) => window.open(url, '_blank', 'noopener')}
@@ -1517,7 +1517,7 @@ export default function AgentUiGallery() {
             </div>
           </Item>
 
-          <Item label="AgentMessage (Cursor turn in flight)">
+          <Item label="AgentMessage (Grok Build turn in flight)">
             <p class="text-xs text-ink-muted">
               Earlier reasoning has settled. Only the trailing thought still
               says Thinking.

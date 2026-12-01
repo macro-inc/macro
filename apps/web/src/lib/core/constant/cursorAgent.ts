@@ -13,7 +13,7 @@ export const CURSOR_BOT_ID = '00000000-0000-0000-0000-00000000c5c5';
 export const CURSOR_BOT_PRINCIPAL_ID = `bot|${CURSOR_BOT_ID}`;
 
 /** Display name for the Cursor bot. */
-export const CURSOR_BOT_NAME = 'Cursor';
+export const CURSOR_BOT_NAME = 'Grok Build';
 
 /** Handle used to find the Cursor bot in the mention typeahead (`@cursor`). */
 export const CURSOR_BOT_HANDLE = 'cursor';

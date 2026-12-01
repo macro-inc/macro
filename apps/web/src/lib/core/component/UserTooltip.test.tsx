@@ -198,15 +198,15 @@ describe('UserTooltip direct message action', () => {
   it('offers no DM for an agent, which is mentioned rather than messaged', () => {
     render(() => (
       <UserTooltip
-        displayName="Cursor"
-        email="Cursor"
+        displayName="Grok Build"
+        email="Grok Build"
         id="bot|00000000-0000-0000-0000-00000000c5c5"
       />
     ));
 
     expect(screen.queryByRole('button', { name: 'DM' })).toBeNull();
     // The rest of the card is untouched: an agent still hovers like a person.
-    expect(screen.getByText('Cursor')).toBeTruthy();
+    expect(screen.getByText('Grok Build')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Assign task' })).toBeTruthy();
   });
 });

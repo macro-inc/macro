@@ -236,8 +236,8 @@ describe('UserCardDrawer', () => {
   it('offers no DM for an agent, which is mentioned rather than messaged', () => {
     render(() => <UserCardDrawer />);
     openUserCard({
-      displayName: 'Cursor',
-      email: 'Cursor',
+      displayName: 'Grok Build',
+      email: 'Grok Build',
       id: 'bot|00000000-0000-0000-0000-00000000c5c5',
     });
 

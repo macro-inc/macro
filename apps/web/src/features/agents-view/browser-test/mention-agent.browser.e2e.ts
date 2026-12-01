@@ -39,7 +39,7 @@ test('an @mentioned agent becomes the active agent and gets the prompt', async (
   await expect(chat).toHaveAttribute('data-checked');
 
   await page.getByRole('textbox').first().click();
-  await mention(page, 'Cur', 'Cursor');
+  await mention(page, 'Gro', 'Grok Build');
   await expect(code).toHaveAttribute('data-checked');
   await expect(
     page.getByRole('heading', { name: 'What should we build?' })
@@ -50,7 +50,9 @@ test('an @mentioned agent becomes the active agent and gets the prompt', async (
   });
   await page.getByRole('button', { name: 'Send' }).click();
   await expect(
-    page.getByRole('region', { name: 'Started' }).getByText(/^Started Cursor:/)
+    page
+      .getByRole('region', { name: 'Started' })
+      .getByText(/^Started Grok Build:/)
   ).toBeVisible();
 
   await page.getByRole('textbox').first().click();

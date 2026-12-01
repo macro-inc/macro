@@ -347,7 +347,7 @@ describe('routine execution picker', () => {
       />
     ));
     let trigger = openAgents();
-    fireEvent.click(screen.getByRole('button', { name: /^Cursor/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Grok Build/ }));
     expect(host.openSettings).toHaveBeenCalledWith('Harness');
     await expectClosed(trigger);
     trigger = openSelection();
@@ -446,7 +446,7 @@ describe('routine execution picker', () => {
     expect(onConnect.mock.calls[0][0].harness).toBe('macrod');
     await expectClosed(trigger);
     trigger = openAgents();
-    const connect = screen.getByRole('button', { name: /^Cursor/ });
+    const connect = screen.getByRole('button', { name: /^Grok Build/ });
     fireEvent.click(connect);
     expect(onConnect.mock.calls[1][0].harness).toBe('cursor');
     await expectClosed(trigger);

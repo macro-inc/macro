@@ -756,7 +756,7 @@ lining up with its icon, and `+N more` keeping a 44px tap target on touch:
 Use `wrap-anywhere` alone on wrapping text: `break-words` is emitted later and
 overrides `[overflow-wrap:anywhere]`, which then no longer shrinks min-content.
 
-Connect Cursor's API-key field (`SecretInput` from `@ui`, which every secret
+Connect Grok Build's (formerly Cursor) API-key field (`SecretInput` from `@ui`, which every secret
 field uses) has a backend-free desktop/phone regression over a scripted auth
 service: masked while typing, the reveal toggle keeping focus, excluded from
 session replay, and saving on Enter:

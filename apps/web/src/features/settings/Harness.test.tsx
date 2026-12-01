@@ -276,7 +276,7 @@ describe('Harness', () => {
   );
 
   it.each(['success', 'error'] as const)(
-    'keeps settings visible while Cursor models load and after %s',
+    'keeps settings visible while Grok Build models load and after %s',
     async (outcome) => {
       mocks.status.data.registered = true;
       let resolveModels!: (models: LoadAgentModelsResponse) => void;
@@ -310,9 +310,11 @@ describe('Harness', () => {
       ).toBe(true);
 
       if (outcome === 'error') {
-        rejectModels(new Error('Cursor is unavailable'));
+        rejectModels(new Error('Grok Build is unavailable'));
         await waitFor(() =>
-          expect(screen.getByText(/Could not load Cursor models/)).toBeTruthy()
+          expect(
+            screen.getByText(/Could not load Grok Build models/)
+          ).toBeTruthy()
         );
         expect(screen.queryByText('Settings suspended')).toBeNull();
         expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
@@ -324,7 +326,7 @@ describe('Harness', () => {
             {
               id: 'loaded-model',
               name: 'Loaded Model',
-              group: 'Cursor',
+              group: 'Grok Build',
             },
           ],
         });
@@ -341,17 +343,17 @@ describe('Harness', () => {
     }
   );
 
-  it('lists Macro Agent and Cursor in the harness list', () => {
+  it('lists Macro Agent and Grok Build in the harness list', () => {
     render(() => <Harness />);
 
     expect(screen.getByRole('heading', { name: 'Macro Agent' })).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Cursor' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Grok Build' })).toBeTruthy();
     expect(
       screen.getByText(/Uses official Macro tools and MCPs to get the job done/)
     ).toBeTruthy();
   });
 
-  it('validates and saves a Cursor API key', async () => {
+  it('validates and saves a Grok Build API key', async () => {
     render(() => <Harness />);
 
     const apiKeyInput = screen.getByLabelText('API key');
@@ -365,7 +367,7 @@ describe('Harness', () => {
 
     expect(mocks.save).not.toHaveBeenCalled();
     expect(mocks.toastFailure).toHaveBeenCalledWith(
-      'Cursor API keys start with grok_ or crsr_'
+      'Grok Build API keys start with grok_ or crsr_'
     );
 
     fireEvent.input(apiKeyInput, { target: { value: '  grok_example  ' } });
@@ -373,12 +375,12 @@ describe('Harness', () => {
 
     await waitFor(() => {
       expect(mocks.save).toHaveBeenCalledWith('grok_example');
-      expect(mocks.toastSuccess).toHaveBeenCalledWith('Cursor connected');
+      expect(mocks.toastSuccess).toHaveBeenCalledWith('Grok Build connected');
       expect(apiKeyInput).toHaveProperty('value', '');
     });
   });
 
-  it('still accepts a Cursor API key minted with the older crsr_ prefix', async () => {
+  it('still accepts a Grok Build API key minted with the older crsr_ prefix', async () => {
     render(() => <Harness />);
 
     fireEvent.input(screen.getByLabelText('API key'), {
@@ -392,7 +394,7 @@ describe('Harness', () => {
     expect(mocks.toastFailure).not.toHaveBeenCalled();
   });
 
-  it('shows connection status, the default model picker, and disconnect for connected Cursor', async () => {
+  it('shows connection status, the default model picker, and disconnect for connected Grok Build', async () => {
     mocks.status.data = {
       registered: true,
       defaultModelId: null,
@@ -407,7 +409,7 @@ describe('Harness', () => {
 
     expect(screen.getByText('Connected')).toBeTruthy();
     expect(screen.queryByLabelText('API key')).toBeNull();
-    expect(screen.getByText(/does not revoke it in Cursor/)).toBeTruthy();
+    expect(screen.getByText(/does not revoke it in Grok Build/)).toBeTruthy();
 
     chooseModelOption(screen.getByLabelText('Default model'), 'Another Model');
     await waitFor(() => {
@@ -421,7 +423,9 @@ describe('Harness', () => {
 
     await waitFor(() => {
       expect(mocks.disconnect).toHaveBeenCalledOnce();
-      expect(mocks.toastSuccess).toHaveBeenCalledWith('Cursor disconnected');
+      expect(mocks.toastSuccess).toHaveBeenCalledWith(
+        'Grok Build disconnected'
+      );
     });
   });
 

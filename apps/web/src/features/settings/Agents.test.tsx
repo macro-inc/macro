@@ -426,7 +426,7 @@ describe('Agents', () => {
   });
 
   it.each(['success', 'error'] as const)(
-    'keeps settings visible while Cursor models load and after %s',
+    'keeps settings visible while Grok Build models load and after %s',
     async (outcome) => {
       cursorMocks.status.data.registered = true;
       let resolveModels!: (models: LoadAgentModelsResponse) => void;
@@ -461,7 +461,7 @@ describe('Agents', () => {
         </QueryClientProvider>
       ));
       fireEvent.click(screen.getByRole('button', { name: 'Add agent' }));
-      fireEvent.click(screen.getByRole('radio', { name: 'In Cursor' }));
+      fireEvent.click(screen.getByRole('radio', { name: 'In Grok Build' }));
       expect(screen.queryByText('Settings suspended')).toBeNull();
       expect(screen.getByText('Loading models…')).toBeTruthy();
       expect(
@@ -469,15 +469,15 @@ describe('Agents', () => {
       ).toBe(true);
 
       if (outcome === 'error') {
-        rejectModels(new Error('Cursor is unavailable'));
+        rejectModels(new Error('Grok Build is unavailable'));
         await waitFor(() =>
           expect(
-            screen.getByText(/Could not load models for Cursor/)
+            screen.getByText(/Could not load models for Grok Build/)
           ).toBeTruthy()
         );
         expect(screen.queryByText('Settings suspended')).toBeNull();
         expect(
-          screen.getByRole('button', { name: 'Retry models for Cursor' })
+          screen.getByRole('button', { name: 'Retry models for Grok Build' })
         ).toBeTruthy();
       } else {
         resolveModels({
@@ -487,7 +487,7 @@ describe('Agents', () => {
             {
               id: 'loaded-model',
               name: 'Loaded Model',
-              group: 'Cursor',
+              group: 'Grok Build',
             },
           ],
         });
@@ -553,7 +553,7 @@ describe('Agents', () => {
     }
   });
 
-  it('offers Cursor and own-agent setup above the list', () => {
+  it('offers Grok Build and own-agent setup above the list', () => {
     const onCursor = vi.fn();
     const onSetUpRuntime = vi.fn();
     const onManageRuntimes = vi.fn();
@@ -564,7 +564,7 @@ describe('Agents', () => {
         onManageRuntimes={onManageRuntimes}
       />
     ));
-    fireEvent.click(screen.getByRole('button', { name: 'Connect Cursor' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Connect Grok Build' }));
     expect(onCursor).toHaveBeenCalledOnce();
     fireEvent.click(
       screen.getByRole('button', { name: 'Set up your own agent' })
@@ -581,7 +581,7 @@ describe('Agents', () => {
         onManageRuntimes={onManageRuntimes}
       />
     ));
-    fireEvent.click(screen.getByRole('button', { name: 'Manage Cursor' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Manage Grok Build' }));
     expect(onCursor).toHaveBeenCalledTimes(2);
     fireEvent.click(
       screen.getByRole('button', { name: 'Manage paired machines' })
@@ -667,7 +667,7 @@ describe('Agents', () => {
           id: 'agent-cursor',
           kind: 'owned',
           owner,
-          name: 'Cursor helper',
+          name: 'Grok Build helper',
           handle: 'cursor-helper',
           has_agent: true,
         },
@@ -715,7 +715,7 @@ describe('Agents', () => {
     const list = screen.getByRole('region', { name: 'Your agents' });
 
     expect(
-      within(list).getByText('In Cursor · cursor-small · All channels')
+      within(list).getByText('In Grok Build · cursor-small · All channels')
     ).toBeTruthy();
     expect(
       within(list).getByText('On your machine · Dev box · codex · All channels')
@@ -1219,7 +1219,7 @@ describe('Agents', () => {
       within(dialog).getByRole('radio', { name: 'In Macro' })
     ).toHaveProperty('checked', true);
     expect(
-      within(dialog).getByRole('radio', { name: 'In Cursor' })
+      within(dialog).getByRole('radio', { name: 'In Grok Build' })
     ).toHaveProperty('disabled', true);
     expect(
       within(dialog).getByRole('radio', { name: 'On your machine' })
@@ -1240,15 +1240,15 @@ describe('Agents', () => {
     expect(screen.getByRole('option', { name: 'general' })).toBeTruthy();
   });
 
-  it('offers Connect Cursor instead of an unconnected Cursor option', () => {
+  it('offers Connect Grok Build instead of an unconnected Grok Build option', () => {
     render(() => <Agents {...agentsPageProps} />);
     fireEvent.click(screen.getByRole('button', { name: 'Add agent' }));
 
     const dialog = screen.getByRole('region', { name: 'New agent' });
-    const cursor = within(dialog).getByRole('radio', { name: 'In Cursor' });
+    const cursor = within(dialog).getByRole('radio', { name: 'In Grok Build' });
     expect(cursor).toHaveProperty('disabled', true);
     expect(
-      within(dialog).getByRole('button', { name: 'Connect Cursor' })
+      within(dialog).getByRole('button', { name: 'Connect Grok Build' })
     ).toBeTruthy();
     expect(
       within(dialog).getByRole('radio', { name: 'In Macro' })
@@ -1500,24 +1500,24 @@ describe('Agents', () => {
     ).toBeTruthy();
   });
 
-  it('offers Cursor and saves the model chosen from its dropdown', async () => {
+  it('offers Grok Build and saves the model chosen from its dropdown', async () => {
     cursorMocks.status.data = {
       registered: true,
       updatedAt: '2026-08-27T12:00:00Z',
     };
     modelMocks.queries['cursor:'] = successfulModels([
-      { id: 'cursor-small', name: 'Cursor Small' },
-      { id: 'cursor-large', name: 'Cursor Large' },
+      { id: 'cursor-small', name: 'Grok Build Small' },
+      { id: 'cursor-large', name: 'Grok Build Large' },
     ]);
 
     render(() => <Agents {...agentsPageProps} />);
     fireEvent.click(screen.getByRole('button', { name: 'Add agent' }));
 
     const dialog = screen.getByRole('region', { name: /^(New|Edit) agent$/ });
-    const cursor = within(dialog).getByRole('radio', { name: 'In Cursor' });
+    const cursor = within(dialog).getByRole('radio', { name: 'In Grok Build' });
     expect(cursor).toHaveProperty('disabled', false);
     expect(
-      within(dialog).queryByRole('button', { name: 'Connect Cursor' })
+      within(dialog).queryByRole('button', { name: 'Connect Grok Build' })
     ).toBeNull();
     expect(
       within(dialog).getByRole('radio', { name: 'On your machine' })
@@ -1528,9 +1528,9 @@ describe('Agents', () => {
 
     const defaultModel = within(dialog).getByLabelText('Default model');
     expect(modelOptions(defaultModel).getAllByRole('menuitem')).toHaveLength(2);
-    expect(defaultModel.textContent).toBe('Cursor Small');
-    chooseModelOption(defaultModel, 'Cursor Large');
-    expect(defaultModel.textContent).toBe('Cursor Large');
+    expect(defaultModel.textContent).toBe('Grok Build Small');
+    chooseModelOption(defaultModel, 'Grok Build Large');
+    expect(defaultModel.textContent).toBe('Grok Build Large');
     fireEvent.input(within(dialog).getByLabelText('Name'), {
       target: { value: 'Coding agent' },
     });
@@ -1580,7 +1580,7 @@ describe('Agents', () => {
       within(dialog).getByRole('radio', { name: 'In Macro' })
     ).toHaveProperty('checked', true);
     expect(
-      within(dialog).getByRole('radio', { name: 'In Cursor' })
+      within(dialog).getByRole('radio', { name: 'In Grok Build' })
     ).toHaveProperty('disabled', true);
     const ownHarness = within(dialog).getByRole('radio', {
       name: 'On your machine',
@@ -1701,12 +1701,16 @@ describe('Agents', () => {
     const dialog = screen.getByRole('region', { name: /^(New|Edit) agent$/ });
     expect(within(dialog).getByText('Sonnet 5.5')).toBeTruthy();
 
-    fireEvent.click(within(dialog).getByRole('radio', { name: 'In Cursor' }));
+    fireEvent.click(
+      within(dialog).getByRole('radio', { name: 'In Grok Build' })
+    );
     expect(
-      within(dialog).getByText(/Could not load models for Cursor/)
+      within(dialog).getByText(/Could not load models for Grok Build/)
     ).toBeTruthy();
     fireEvent.click(
-      within(dialog).getByRole('button', { name: 'Retry models for Cursor' })
+      within(dialog).getByRole('button', {
+        name: 'Retry models for Grok Build',
+      })
     );
     expect(retry).toHaveBeenCalledOnce();
 
@@ -2230,7 +2234,7 @@ it.each(['in-memory', 'cursor'])(
       within(dialog).getByRole('radio', {
         name: {
           'in-memory': 'In Macro',
-          cursor: 'In Cursor',
+          cursor: 'In Grok Build',
         }[harness]!,
       })
     );

@@ -28,7 +28,7 @@ vi.mock('./Agents', () => ({
       <span>{props.createKind}</span>
       <button onClick={props.onCloseCreate}>Cancel create</button>
       <button type="button" onClick={props.onCursor}>
-        Connect Cursor
+        Connect Grok Build
       </button>
       <button type="button" onClick={props.onSetUpRuntime}>
         Set up your own agent
@@ -43,7 +43,7 @@ vi.mock('./Agents', () => ({
 vi.mock('./CursorConnectPage', () => ({
   CursorConnectPage: (props: { onClose: () => void }) => (
     <div>
-      <h1>Cursor guide</h1>
+      <h1>Grok Build guide</h1>
       <button type="button" onClick={props.onClose}>
         Back
       </button>
@@ -83,8 +83,10 @@ describe('AgentSettings', () => {
     render(() => <AgentSettings />);
     expect(screen.getByRole('heading', { name: 'Agents page' })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Connect Cursor' }));
-    expect(screen.getByRole('heading', { name: 'Cursor guide' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Connect Grok Build' }));
+    expect(
+      screen.getByRole('heading', { name: 'Grok Build guide' })
+    ).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
 
     fireEvent.click(

@@ -83,7 +83,7 @@ const PROVIDER_PATTERNS: [RegExp, string][] = [
   [/^(nemotron|nvidia)\b/, 'NVIDIA'],
   [/^(mistral|mixtral|codestral|devstral)\b/, 'Mistral'],
   [/^muse\b/, 'Muse'],
-  [/^cursor\b/, 'Cursor'],
+  [/^cursor\b/, 'Grok Build'],
 ];
 
 /** Model authors, independent of the gateway serving a routed model. */

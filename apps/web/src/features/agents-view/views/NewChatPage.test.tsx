@@ -212,7 +212,7 @@ vi.mock('@queries/agents/models', () => ({
         models:
           harness === 'cursor'
             ? [
-                { id: 'cursor-default', name: 'Cursor Default' },
+                { id: 'cursor-default', name: 'Grok Build Default' },
                 { id: 'gpt-5', name: 'GPT-5' },
               ]
             : [
@@ -440,7 +440,7 @@ async function openAgentModels(name: string) {
     screen.getByRole('button', { name: 'Choose an agent or model' })
   );
   fireEvent.click(
-    await screen.findByRole('button', { name: 'Cursor Default' })
+    await screen.findByRole('button', { name: 'Grok Build Default' })
   );
   return within(await screen.findByRole('dialog'));
 }
@@ -523,7 +523,7 @@ describe('agent-led new conversation', () => {
     fireEvent.click(
       screen.getByRole('button', { name: 'Choose an agent or model' })
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Cursor Default' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Grok Build Default' }));
     fireEvent.click(screen.getByRole('button', { name: 'GPT-5' }));
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     expect(send).toHaveBeenCalledWith(
@@ -719,7 +719,7 @@ describe('agent-led new conversation', () => {
         within(search.closest('[role="dialog"]')!).getAllByRole('button')[0]
       );
       const pin = await screen.findByRole('button', {
-        name: 'Keep Auto for Cursor',
+        name: 'Keep Auto for Grok Build',
       });
       expect(screen.queryByRole('slider')).toBeNull();
       expect(screen.queryByRole('button', { name: 'Speed' })).toBeNull();
@@ -930,7 +930,7 @@ describe('agent-led new conversation', () => {
     expect(
       within(screen.getByRole('group', { name: 'Built-in' })).getByRole(
         'button',
-        { name: /Cursor/ }
+        { name: /Grok Build/ }
       )
     ).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Chat default$/ })).toBeNull();
@@ -964,7 +964,7 @@ describe('agent-led new conversation', () => {
       target: { value: 'Shared draft' },
     });
     fireEvent.click(screen.getByRole('radio', { name: 'Code' }));
-    await selectAgent(/Cursor/);
+    await selectAgent(/Grok Build/);
     expect(
       screen.getByRole('heading', { name: 'What should we build?' })
     ).toBeTruthy();
@@ -1017,7 +1017,7 @@ describe('agent-led new conversation', () => {
     expect(screen.queryByRole('button', { name: 'Repository' })).toBeNull();
     openAgents();
     expect(screen.getByText('Suggested')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Cursor/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Grok Build/ })).toBeNull();
     fireEvent.keyDown(document, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
@@ -1040,7 +1040,7 @@ describe('agent-led new conversation', () => {
     expect(
       within(screen.getByRole('group', { name: 'Built-in' })).getByRole(
         'button',
-        { name: /Cursor/ }
+        { name: /Grok Build/ }
       )
     ).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Chat default$/ })).toBeNull();
@@ -1081,7 +1081,7 @@ describe('agent-led new conversation', () => {
     fireEvent.click(
       screen.getByRole('button', { name: 'Choose an agent or model' })
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Cursor Default' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Grok Build Default' }));
     fireEvent.click(screen.getByRole('button', { name: 'GPT-5' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Mention' }), {
       target: { value: `bot|${CURSOR_BOT_ID}` },
@@ -1158,7 +1158,7 @@ describe('agent-led new conversation', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Mention' }), {
       target: { value: 'bot|computer-agent' },
     });
-    await selectAgent(/Cursor/);
+    await selectAgent(/Grok Build/);
     setAgents([computerAgent]);
     setLoading(false);
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
@@ -1280,7 +1280,7 @@ describe('agent-led new conversation', () => {
     expect(
       screen.getByRole('button', { name: 'Choose an agent or model' })
         .textContent
-    ).toContain('Cursor');
+    ).toContain('Grok Build');
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     expect(mocks.chooseAgentMode).not.toHaveBeenCalled();
     expect(send).toHaveBeenLastCalledWith(
@@ -1583,7 +1583,7 @@ describe('agent-led new conversation', () => {
 
   it('refuses an unlisted repository and starts a listed one on its default branch', async () => {
     const send = page(true, [], false, [], 'code');
-    await selectAgent(/Cursor/);
+    await selectAgent(/Grok Build/);
     fireEvent.keyDown(screen.getByRole('button', { name: 'Repository' }), {
       key: 'Enter',
     });
@@ -1665,7 +1665,7 @@ describe('agent-led new conversation', () => {
         [],
         'code'
       );
-      await selectAgent(/Cursor/);
+      await selectAgent(/Grok Build/);
       fireEvent.keyDown(screen.getByRole('button', { name: 'Repository' }), {
         key: 'Enter',
       });
@@ -1702,7 +1702,7 @@ describe('agent-led new conversation', () => {
       [{ id: 'laptop', name: 'Laptop', connected: true }],
       'code'
     );
-    await selectAgent(/Cursor/);
+    await selectAgent(/Grok Build/);
     fireEvent.keyDown(screen.getByRole('button', { name: 'Repository' }), {
       key: 'Enter',
     });
@@ -1762,8 +1762,8 @@ describe('agent-led new conversation', () => {
     setAgents([computerAgent]);
     expect(trigger().textContent).toContain("Maya's Agent");
 
-    await selectAgent(/Cursor/);
-    expect(trigger().textContent).toContain('Cursor');
+    await selectAgent(/Grok Build/);
+    expect(trigger().textContent).toContain('Grok Build');
     setRequested({ agentId: 'computer-agent', request: 'second' });
     expect(trigger().textContent).toContain("Maya's Agent");
 
@@ -1843,7 +1843,7 @@ describe('agent-led new conversation', () => {
       const offline = within(picker).getByRole('group', {
         name: 'Needs connection',
       });
-      expect(builtIn.textContent).toContain('Cursor');
+      expect(builtIn.textContent).toContain('Grok Build');
       expect(saved.textContent).toContain('Reviewer');
       expect(saved.textContent).toContain('Laptop · Sonnet 5.5');
       expect(offline.textContent).toContain('Offline agent');
@@ -1896,18 +1896,18 @@ describe('agent-led new conversation', () => {
     openAgents();
     fireEvent.input(
       screen.getByRole('textbox', { name: 'Search agents and models' }),
-      { target: { value: 'Cursor Default' } }
+      { target: { value: 'Grok Build Default' } }
     );
     expect(
       screen
-        .getByRole('button', { name: 'Cursor Default' })
+        .getByRole('button', { name: 'Grok Build Default' })
         .querySelector('[data-macro-icon="check"]')
     ).toBeNull();
     fireEvent.keyDown(document, { key: 'Escape' });
-    fireEvent.click(screen.getByRole('button', { name: 'Cursor Default' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Grok Build Default' }));
     expect(
       screen
-        .getByRole('button', { name: 'Cursor Default' })
+        .getByRole('button', { name: 'Grok Build Default' })
         .querySelector('[data-macro-icon="check"]')
     ).not.toBeNull();
   });
@@ -1927,7 +1927,7 @@ describe('agent-led new conversation', () => {
       mocks.touch = touch;
       const user = userEvent.setup();
       page(true, [], false, [], 'code');
-      if (target === 'agentModels') await openAgentModels('Cursor');
+      if (target === 'agentModels') await openAgentModels('Grok Build');
       else {
         openAgents();
         if (target === 'all')
@@ -2095,7 +2095,7 @@ describe('agent-led new conversation', () => {
       'var(--shadow-menu)'
     );
     const stableFocus = vi.spyOn(card, 'focus');
-    await user.click(within(card).getByRole('button', { name: 'Cursor' }));
+    await user.click(within(card).getByRole('button', { name: 'Grok Build' }));
     expect(stableFocus).toHaveBeenCalledWith({ preventScroll: true });
     const search = screen.getByRole('textbox', {
       name: 'Search agents and models',
@@ -2114,7 +2114,9 @@ describe('agent-led new conversation', () => {
       expect(avatar.className).toContain('rounded-full');
     }
     fireEvent.keyDown(search, { key: 'Escape' });
-    const modelButton = screen.getByRole('button', { name: 'Cursor Default' });
+    const modelButton = screen.getByRole('button', {
+      name: 'Grok Build Default',
+    });
     await user.click(modelButton);
     expect(screen.getByRole('textbox', { name: 'Search models' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'GPT-5' })).toBeTruthy();
@@ -2263,7 +2265,7 @@ describe('agent-led new conversation', () => {
       if (target === 'list') {
         const agentsSection = choices.getByRole('group', { name: 'Agents' });
         expect(
-          within(agentsSection).getByRole('button', { name: 'Cursor' })
+          within(agentsSection).getByRole('button', { name: 'Grok Build' })
         ).toBeTruthy();
         expect(agentsSection.parentElement).toBe(
           autoSection.parentElement!.parentElement
@@ -2356,26 +2358,28 @@ describe('agent-led new conversation', () => {
     fireEvent.click(
       screen.getByRole('button', { name: 'Choose an agent or model' })
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Cursor Default' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Grok Build Default' }));
     const search = screen.getByRole('textbox', { name: 'Search models' });
     await waitFor(() => expect(document.activeElement).toBe(search));
     fireEvent.input(search, { target: { value: 'GPT' } });
     expect(screen.getByRole('button', { name: 'GPT-5' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Cursor Default' })).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'Grok Build Default' })
+    ).toBeNull();
   });
   it('retains custom-agent model overrides for one send', async () => {
     const send = page(true, [], false, [], 'code');
-    const models = await openAgentModels('Cursor');
+    const models = await openAgentModels('Grok Build');
     expect(
       models
-        .getByRole('button', { name: /Cursor Default/ })
+        .getByRole('button', { name: /Grok Build Default/ })
         .querySelector('.text-accent')
     ).toBeTruthy();
     fireEvent.click(models.getByRole('button', { name: 'GPT-5' }));
     expect(
       screen.getByRole('button', { name: 'Choose an agent or model' })
         .textContent
-    ).toContain('Cursor');
+    ).toContain('Grok Build');
     fireEvent.click(screen.getByRole('button', { name: 'GPT-5' }));
     expect(
       within(screen.getByRole('dialog'))
@@ -2397,7 +2401,7 @@ describe('agent-led new conversation', () => {
     async (touch) => {
       mocks.touch = touch;
       const send = page(true, [], false, [], 'code');
-      const models = await openAgentModels('Cursor');
+      const models = await openAgentModels('Grok Build');
       fireEvent.click(models.getByRole('button', { name: 'GPT-5' }));
       const trigger = screen.getByRole('button', {
         name: 'Choose an agent or model',
@@ -2410,7 +2414,7 @@ describe('agent-led new conversation', () => {
       );
       expect(modelRow?.className).not.toMatch(/\b(?:px|pr)-/);
       fireEvent.click(
-        await screen.findByRole('button', { name: 'Keep GPT-5 for Cursor' })
+        await screen.findByRole('button', { name: 'Keep GPT-5 for Grok Build' })
       );
       expect(
         screen
@@ -2473,7 +2477,7 @@ describe('agent-led new conversation', () => {
       JSON.stringify({ [CURSOR_BOT_ID]: 'cursor-default' })
     );
     const send = page(true, [], false, [], 'code');
-    const models = await openAgentModels('Cursor');
+    const models = await openAgentModels('Grok Build');
     fireEvent.click(models.getByRole('button', { name: 'GPT-5' }));
     setIdentity('user-b');
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
@@ -2485,11 +2489,11 @@ describe('agent-led new conversation', () => {
     );
   });
 
-  it('keeps speed on a Cursor pick and resets it on an in-memory pick', async () => {
+  it('keeps speed on a Grok Build pick and resets it on an in-memory pick', async () => {
     setPreferredSpeed('ultrafast');
     page();
     fireEvent.click(screen.getByRole('radio', { name: 'Code' }));
-    const models = await openAgentModels('Cursor');
+    const models = await openAgentModels('Grok Build');
     fireEvent.click(models.getByRole('button', { name: 'GPT-5' }));
     expect(preferredSpeed()).toBe('ultrafast');
     fireEvent.click(screen.getByRole('radio', { name: 'Chat' }));
@@ -2611,7 +2615,7 @@ describe('agent-led new conversation', () => {
     expect(
       screen.getByRole('button', { name: 'Choose an agent or model' })
         .textContent
-    ).toContain('Cursor');
+    ).toContain('Grok Build');
   });
   it('groups the complete catalog and selects models with readable names and icons', async () => {
     const send = page(true, [
@@ -2741,7 +2745,7 @@ describe('agent-led new conversation', () => {
     expect(
       screen.getByRole('button', { name: 'Choose an agent or model' })
         .textContent
-    ).toContain('Cursor');
+    ).toContain('Grok Build');
     expect(screen.getByRole('button', { name: 'Repository' })).toBeTruthy();
   });
   it('keeps the most recent agent while its connection status loads', () => {
@@ -2752,12 +2756,12 @@ describe('agent-led new conversation', () => {
     ).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Repository' })).toBeTruthy();
   });
-  it('offers Cursor setup when disconnected without switching to an unavailable agent', async () => {
+  it('offers Grok Build setup when disconnected without switching to an unavailable agent', async () => {
     page(false, [], false, [], 'code');
     const before = screen.getByRole('button', {
       name: 'Choose an agent or model',
     }).textContent;
-    await selectAgent(/Cursor/);
+    await selectAgent(/Grok Build/);
     expect(mocks.openSettings).toHaveBeenCalledWith('Harness');
     expect(
       screen.getByRole('button', { name: 'Choose an agent or model' })
@@ -2770,7 +2774,7 @@ describe('agent-led new conversation', () => {
       mocks.tier = tier;
       mocks.currentEffort = 'ultra';
       const send = page(true, [], false, [], 'code');
-      const models = await openAgentModels('Cursor');
+      const models = await openAgentModels('Grok Build');
       fireEvent.click(models.getByRole('button', { name: /^GPT-5/ }));
       await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
       fireEvent.click(screen.getByRole('button', { name: 'Send' }));
