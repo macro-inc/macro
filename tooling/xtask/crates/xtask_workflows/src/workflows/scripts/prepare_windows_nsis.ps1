@@ -7,7 +7,7 @@ Set-StrictMode -Version Latest
 # release downloads sometimes answer with an error page or a cut-off body.
 # NSIS_URL (a zip unpacking to NSIS_FOLDER), NSIS_TAURI_UTILS_URL and their
 # SHA-1s are the bundler's pins; the downloads are kept in
-# ~/.cache/tauri-nsis, which the job caches between runs.
+# ~/.cache/tauri-nsis, which the pull request build caches between runs.
 
 $cache = Join-Path $env:USERPROFILE '.cache/tauri-nsis'
 New-Item -ItemType Directory -Force -Path $cache | Out-Null

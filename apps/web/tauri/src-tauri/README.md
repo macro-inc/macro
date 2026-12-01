@@ -731,7 +731,8 @@ Release builds come from `Build Desktop on Tag` (`xtask_workflows`'
 and the installer with MSVC and the pinned `tauri-cli`, installs it silently and
 checks the `macro://` handler. Before the build it puts the NSIS toolset the
 pinned `tauri-cli`'s bundler would download into the bundler's tools directory,
-from the Actions cache or a retried, checksum-verified download, so the bundler
+through a retried, checksum-verified download (cached for pull request
+re-runs; never restored into the signed build), so the bundler
 downloads nothing; a `tauri-cli` bump that moves the bundler's NSIS pins
 updates them in `desktop_windows.rs`. WebView2 cannot start there (the runner runs jobs
 elevated in session 0), so a GitHub-hosted `windows-2025` job installs it again,

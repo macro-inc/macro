@@ -213,7 +213,7 @@ pub(crate) fn windows_job(ref_expr: Expr<Str>, purpose: Purpose) -> Job {
                 .shell("bash")
                 .add_env(("TARGET", "x86_64-pc-windows-msvc")),
         );
-    let job = add_prepare_nsis(job)
+    let job = add_prepare_nsis(job, purpose)
         .add_step(
             Step::new("Build installer")
                 .run(include_str!("scripts/build_windows_installer.sh"))
@@ -273,7 +273,7 @@ const NSIS_FOLDER: &str = "nsis-3.11";
 const NSIS_TAURI_UTILS_URL: &str = "https://github.com/tauri-apps/nsis-tauri-utils/releases/download/nsis_tauri_utils-v0.5.3/nsis_tauri_utils.dll";
 const NSIS_TAURI_UTILS_SHA1: &str = "75197FEE3C6A814FE035788D1C34EAD39349B860";
 
-/// Where the NSIS downloads are cached between runs, as `actions/cache`
+/// Where the smoke build caches the NSIS downloads, as `actions/cache`
 /// spells it; `prepare_windows_nsis.ps1` reads `$env:USERPROFILE`, which is
 /// what `~` means to it.
 const NSIS_CACHE_DIR: &str = "~/.cache/tauri-nsis";
@@ -289,37 +289,45 @@ const RESTORE_NSIS: StepHandle<()> = StepHandle::new("restore-nsis", ());
 /// Puts the NSIS toolset in tauri-bundler's tools directory before the build,
 /// so the bundler finds it and downloads nothing: its own download has no
 /// retry, and a bad answer from GitHub (an error page or a cut-off body)
-/// failed the build with `hash mismatch of downloaded file`. The downloads
-/// come from the Actions cache when it holds them, and otherwise from GitHub,
-/// retried until their checksums match. A cache failure only costs the
-/// download.
-fn add_prepare_nsis(job: Job) -> Job {
-    job.add_step(
-        ActionsCacheRestore::new("Restore NSIS", NSIS_CACHE_DIR, nsis_cache_key())
-            .step()
-            .id(RESTORE_NSIS.id())
-            .continue_on_error(true),
-    )
-    .add_step(
-        Step::new("Prepare NSIS")
-            .run(include_str!("scripts/prepare_windows_nsis.ps1"))
-            .shell("pwsh")
-            .add_env(("NSIS_URL", NSIS_URL))
-            .add_env(("NSIS_SHA1", NSIS_SHA1))
-            .add_env(("NSIS_FOLDER", NSIS_FOLDER))
-            .add_env(("NSIS_TAURI_UTILS_URL", NSIS_TAURI_UTILS_URL))
-            .add_env(("NSIS_TAURI_UTILS_SHA1", NSIS_TAURI_UTILS_SHA1)),
-    )
-    .add_step(
-        ActionsCacheSave::new("Save NSIS", NSIS_CACHE_DIR, nsis_cache_key())
-            .step()
-            .if_condition(
-                ActionsCacheRestore::cache_hit_output(RESTORE_NSIS.id())
-                    .read()
-                    .ne("true"),
+/// failed the build with `hash mismatch of downloaded file`. The script
+/// downloads from GitHub, retried until the checksums match.
+///
+/// Only [`Purpose::Smoke`] caches the downloads. A cache entry is a tar the
+/// restore unpacks anywhere in the profile, beyond the two files the script
+/// checks, so the signed release job restores none; it gains little anyway,
+/// since a tag sees only its own entries and `main`'s, which nothing saves.
+/// A pull request's entry serves its re-runs, and a cache failure only costs
+/// the download.
+fn add_prepare_nsis(job: Job, purpose: Purpose) -> Job {
+    let prepare = Step::new("Prepare NSIS")
+        .run(include_str!("scripts/prepare_windows_nsis.ps1"))
+        .shell("pwsh")
+        .add_env(("NSIS_URL", NSIS_URL))
+        .add_env(("NSIS_SHA1", NSIS_SHA1))
+        .add_env(("NSIS_FOLDER", NSIS_FOLDER))
+        .add_env(("NSIS_TAURI_UTILS_URL", NSIS_TAURI_UTILS_URL))
+        .add_env(("NSIS_TAURI_UTILS_SHA1", NSIS_TAURI_UTILS_SHA1));
+    match purpose {
+        Purpose::Release => job.add_step(prepare),
+        Purpose::Smoke => job
+            .add_step(
+                ActionsCacheRestore::new("Restore NSIS", NSIS_CACHE_DIR, nsis_cache_key())
+                    .step()
+                    .id(RESTORE_NSIS.id())
+                    .continue_on_error(true),
             )
-            .continue_on_error(true),
-    )
+            .add_step(prepare)
+            .add_step(
+                ActionsCacheSave::new("Save NSIS", NSIS_CACHE_DIR, nsis_cache_key())
+                    .step()
+                    .if_condition(
+                        ActionsCacheRestore::cache_hit_output(RESTORE_NSIS.id())
+                            .read()
+                            .ne("true"),
+                    )
+                    .continue_on_error(true),
+            ),
+    }
 }
 
 fn configure_signing() -> Step<Run> {

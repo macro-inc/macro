@@ -2010,13 +2010,6 @@ jobs:
         shell: bash
         env:
           TARGET: x86_64-pc-windows-msvc
-      - id: restore-nsis
-        name: Restore NSIS
-        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae
-        with:
-          path: ~/.cache/tauri-nsis
-          key: tauri-nsis-EF7FF767E5CBD9EDD22ADD3A32C9B8F4500BB10D-75197FEE3C6A814FE035788D1C34EAD39349B860
-        continue-on-error: true
       - name: Prepare NSIS
         run: |
           $ErrorActionPreference = 'Stop'
@@ -2028,7 +2021,7 @@ jobs:
           # release downloads sometimes answer with an error page or a cut-off body.
           # NSIS_URL (a zip unpacking to NSIS_FOLDER), NSIS_TAURI_UTILS_URL and their
           # SHA-1s are the bundler's pins; the downloads are kept in
-          # ~/.cache/tauri-nsis, which the job caches between runs.
+          # ~/.cache/tauri-nsis, which the pull request build caches between runs.
 
           $cache = Join-Path $env:USERPROFILE '.cache/tauri-nsis'
           New-Item -ItemType Directory -Force -Path $cache | Out-Null
@@ -2113,13 +2106,6 @@ jobs:
           NSIS_FOLDER: nsis-3.11
           NSIS_TAURI_UTILS_URL: https://github.com/tauri-apps/nsis-tauri-utils/releases/download/nsis_tauri_utils-v0.5.3/nsis_tauri_utils.dll
           NSIS_TAURI_UTILS_SHA1: '75197FEE3C6A814FE035788D1C34EAD39349B860'
-      - name: Save NSIS
-        if: steps.restore-nsis.outputs.cache-hit != 'true'
-        uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae
-        with:
-          path: ~/.cache/tauri-nsis
-          key: tauri-nsis-EF7FF767E5CBD9EDD22ADD3A32C9B8F4500BB10D-75197FEE3C6A814FE035788D1C34EAD39349B860
-        continue-on-error: true
       - name: Build installer
         run: |
           set -euo pipefail

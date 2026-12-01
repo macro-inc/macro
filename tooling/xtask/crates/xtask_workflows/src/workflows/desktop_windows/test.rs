@@ -54,3 +54,14 @@ fn nsis_is_prepared_before_every_installer_build() {
         assert!(yaml.contains(&format!("NSIS_SHA1: {NSIS_SHA1}")), "{yaml}");
     }
 }
+
+/// A restored cache entry can write anywhere in the profile, so the signed
+/// release build never restores one.
+#[test]
+fn only_the_smoke_build_caches_nsis() {
+    let release = crate::workflows::build_desktop_on_tag::build_desktop_on_tag()
+        .to_string()
+        .expect("release workflow should serialize");
+    assert!(!release.contains("actions/cache/"), "{release}");
+    assert!(smoke_yaml().contains("name: Restore NSIS"));
+}
