@@ -155,6 +155,102 @@ fn rejects_grouped_notified_at() {
 }
 
 #[test]
+fn maps_touched_by_me_to_touched_soup_request() {
+    let request = SoupInput::Initial(Box::new(SoupInitialInput {
+        sort_property_definition_id: None,
+        limit: Some(50),
+        expand: None,
+        sort_method: Some(GraphqlSimpleSortMethod::TouchedByMe),
+        email_view: None,
+        filters: None,
+        sort_direction: None,
+        channel_reads: None,
+    }))
+    .into_request(test_macro_user_id(), vec![])
+    .unwrap();
+
+    assert_eq!(request.limit, 50);
+    assert!(matches!(request.cursor, SoupQuery::Touched(_)));
+}
+
+/// The cursor shape the touched feed emits: a string entity id and the
+/// touched sort marker.
+fn touched_cursor() -> String {
+    Base64Str::encode_json(CursorWithValAndFilter {
+        id: "00000000-0000-0000-0000-000000000001".to_owned(),
+        limit: 50,
+        val: CursorVal {
+            sort_type: TouchedByMe,
+            last_val: chrono::DateTime::default(),
+        },
+        filter: item_filters::ast::EntityFilterAst::default(),
+    })
+    .to_string()
+}
+
+#[test]
+fn continues_a_touched_cursor_as_a_touched_request() {
+    let request = SoupInput::Continuation(SoupContinuationInput {
+        cursor: touched_cursor(),
+        expand: None,
+        email_view: None,
+        sort_direction: None,
+        channel_reads: None,
+    })
+    .into_request(test_macro_user_id(), vec![])
+    .unwrap();
+
+    assert_eq!(request.limit, 50);
+    assert!(matches!(request.cursor, SoupQuery::Touched(_)));
+}
+
+#[test]
+fn rejects_ascending_touched_by_me_initial_and_continued() {
+    let initial = SoupInput::Initial(Box::new(SoupInitialInput {
+        sort_property_definition_id: None,
+        limit: None,
+        expand: None,
+        sort_method: Some(GraphqlSimpleSortMethod::TouchedByMe),
+        email_view: None,
+        filters: None,
+        sort_direction: Some(GraphqlSortDirection::Asc),
+        channel_reads: None,
+    }))
+    .into_request(test_macro_user_id(), vec![]);
+    let continued = SoupInput::Continuation(SoupContinuationInput {
+        cursor: touched_cursor(),
+        expand: None,
+        email_view: None,
+        sort_direction: Some(GraphqlSortDirection::Asc),
+        channel_reads: None,
+    })
+    .into_request(test_macro_user_id(), vec![]);
+
+    assert!(initial.is_err());
+    assert!(continued.is_err());
+}
+
+#[test]
+fn rejects_grouped_touched_by_me() {
+    let result = GroupedSoupInput::Initial(Box::new(GroupedSoupInitialInput {
+        sort_property_definition_id: None,
+        sort_direction: None,
+        group_by: GraphqlGroupByInput {
+            field: GraphqlGroupByField::EntityType,
+            property_definition_id: None,
+            entity_type: None,
+            bucketing: None,
+        },
+        limit: None,
+        sort_method: Some(GraphqlSimpleSortMethod::TouchedByMe),
+        filters: None,
+    }))
+    .into_request(test_macro_user_id());
+
+    assert!(result.is_err());
+}
+
+#[test]
 fn maps_initial_grouped_input() {
     let request = GroupedSoupInput::Initial(Box::new(GroupedSoupInitialInput {
         sort_property_definition_id: None,
@@ -391,4 +487,33 @@ fn channel_reads_default_to_the_replica_and_follow_each_page() {
         continuation(Some(SoupChannelReads::Primary)).channel_reads(),
         SoupChannelReads::Primary
     );
+}
+
+#[test]
+fn maps_spam_and_trash_email_views_to_their_folders() {
+    for (view, expected) in [
+        (GraphqlEmailView::Spam, "spam"),
+        (GraphqlEmailView::Trash, "trash"),
+    ] {
+        let request = SoupInput::Continuation(SoupContinuationInput {
+            cursor: Base64Str::encode_json(CursorWithValAndFilter {
+                id: uuid::Uuid::from_u128(1),
+                limit: 25,
+                val: CursorVal {
+                    sort_type: SimpleSortMethod::UpdatedAt,
+                    last_val: chrono::DateTime::default(),
+                },
+                filter: item_filters::ast::EntityFilterAst::default(),
+            })
+            .to_string(),
+            expand: None,
+            email_view: Some(view),
+            sort_direction: None,
+            channel_reads: None,
+        })
+        .into_request(test_macro_user_id(), vec![])
+        .unwrap();
+
+        assert_eq!(request.email_preview_view.to_string(), expected);
+    }
 }

@@ -221,7 +221,7 @@ row navigates in place.
 
 Verify touch spacing with a nonzero top safe area (for example 47px): the CRM
 tab strip clears the status bar, while standalone company/contact Overview and
-Team, Emails, Files, Tasks, and Calls clear both the status bar and floating
+Team, Emails, Files, Tasks, Projects, and Calls clear both the status bar and floating
 record navigation. Switch tabs and check the first title/search control is
 visible and tappable. Scroll to the end to check content clears the dock. Repeat
 at tablet width; desktop retains its usual spacing. An embedded record header
@@ -409,14 +409,14 @@ the toggle to dismiss it; the open state is not restored on a later visit.
 It copies the record's direct URL and shows a confirmation toast; this is also
 available in the embedded company and contact breadcrumb header.
 
-The Team, Emails, Files, Tasks, and Calls views share a compact
+The Team, Emails, Files, Tasks, Projects, and Calls views share a compact
 toolbar. On desktop, search stays on the left with existing filters and creation
 actions on the right. On touch, search has 16px of space below the header and
 fills the row beside the filter button, or the whole row without filters.
 Email importance and inbox choices open in the shared filter drawer.
 Section creation actions appear at the bottom right above the navigation dock,
 replacing the default app-wide action: Add contact, New email, New note, New task,
-or New call. Add contact is available once the company is loaded and visible,
+New project, or New call. Add contact is available once the company is loaded and visible,
 including companies without a domain; contact emails may use any valid domain.
 Email-sync gates, recipients, and task associations still apply. With company email
 sync off, New email stays visible but disabled; New company must not replace it.
@@ -479,7 +479,9 @@ with the new card in Pipelines; a stage with required fields opens **Add deal**
 matching pipelines the menu says `No company pipelines yet` (or contact).
 Team lists the contacts with `Add contact`. Emails keeps the
 `Signal`/`All` and `Team`/`Me` toggles; `Team` shows teammates' threads even to
-a viewer with no connected mailbox. Files, Tasks, and Calls list items
+a viewer with no connected mailbox. It leaves out a teammate's thread that
+copies a contact of a company with email sync off, and, for a plain member,
+one that copies a hidden contact or a contact of a hidden company. Files, Tasks, and Calls list items
 *associated* with the company: its `Companies` property names the company, its
 `Contacts` property names one of the company's contacts, or it @mentions (or a
 message attaches) the company or one of those contacts. Tasks and References
@@ -492,6 +494,12 @@ and an item matching several ways appears once. Files lists non-task documents
 plus attachments of emails with the company's domains. Tasks is the Tasks list
 with that scope, grouping, and Load more; `Search tasks` matches task names
 within the scope (not content). Its `New task` composer pre-fills the company.
+Projects lists the projects whose `Companies` or `Contacts` property names the
+company or one of its contacts, or whose Discussion mentions it, as the Projects
+view's rows (status groups, row menus, Load more); `Search projects` matches
+project names.
+A row opens the project in its own route (Shift-click in a new split), and
+`New project` opens the project composer with the company in `Companies`.
 Calls includes calls linked automatically from their participants and calls
 whose thread mentions the company. The side panel keeps Properties and Sharing,
 and adds **References**: associated items of any type (documents, tasks,
@@ -505,17 +513,17 @@ When a record list fails to refresh (for example, the record became
 inaccessible), it replaces its rows with `Couldn't load this list.` and
 `Try again` reloads it; a failed later page keeps the rows and shows `Couldn't
 load more.`
-A contact has the same layout with `Overview`, `Emails`, `Files`, `Tasks`, and
-`Calls`: Overview pills show the email, the company (opens it) and `Last
-interacted`, followed by the contact's Pipelines cards. Its Files, Tasks, Calls,
-and References show items associated with the contact itself (its `Contacts`
+A contact has the same layout with `Overview`, `Emails`, `Files`, `Tasks`,
+`Projects`, and `Calls`: Overview pills show the email, the company (opens it) and `Last
+interacted`, followed by the contact's Pipelines cards. Its Files, Tasks, Projects,
+Calls, and References show items associated with the contact itself (its `Contacts`
 property, an @mention of it, or for a task a custom entity property that names
 it), not everything associated with its company;
 Files also includes attachments of emails with its address. Contacts without an
 email still list their associated non-task files; they send no email-attachment
 participant filter. Verify both an empty list and linked files on desktop and phone.
-Tasks created from a
-contact also reference its company. The side panel contains References, with no
+Tasks and projects created from
+a contact also reference its company. The side panel contains References, with no
 empty Sharing section.
 
 In workspace activity and a company or contact's embedded sections, clicking a
