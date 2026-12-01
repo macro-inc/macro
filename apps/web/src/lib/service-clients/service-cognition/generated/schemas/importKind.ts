@@ -29,4 +29,9 @@ export const ImportKind = {
   hubspot_company: 'hubspot_company',
   hubspot_contact: 'hubspot_contact',
   hubspot_deal: 'hubspot_deal',
+  clickup_workspace: 'clickup_workspace',
+  clickup_space: 'clickup_space',
+  clickup_folder: 'clickup_folder',
+  clickup_list: 'clickup_list',
+  clickup_task: 'clickup_task',
 } as const;
