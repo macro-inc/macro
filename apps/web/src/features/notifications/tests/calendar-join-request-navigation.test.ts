@@ -40,7 +40,6 @@ vi.mock('@core/constant/allBlocks', () => ({
   resolveBlockAlias: (type: string) => type,
 }));
 vi.mock('@core/constant/featureFlags', () => ({
-  enableReminders: false,
   isFeatureEnabled: () => true,
   USE_MACRO_PR_SUMMARY_BLOCK: true,
 }));
