@@ -646,6 +646,114 @@ describe('createUrqlInfiniteQuery', () => {
     expect(fake.executions).toHaveLength(5);
   });
 
+  it('stops a repair before a caller’s refetch waits for the next page queued behind it', async () => {
+    const { fake, query } = await twoPagesRepairedWhile(() => true, 'after-c');
+
+    pushMemberAcross(fake);
+    await vi.waitFor(() => expect(fake.executions).toHaveLength(3));
+    const thirdPage = query.fetchNextPage();
+    const caller = new AbortController();
+    const refetch = query.refetch({ signal: caller.signal });
+    await Promise.resolve();
+    // The refetch rebuilds the chain, so the repair's read has nothing left
+    // to do, and the next page and the refetch never wait for it.
+    expect(fake.executions[2]?.unsubscribed).toBe(true);
+    await vi.waitFor(() => expect(fake.executions).toHaveLength(4));
+    expect(fake.executions[3]?.variables).toEqual({ cursor: 'after-c' });
+    fake.executions[3]?.next({ values: ['d'], nextCursor: null });
+    await thirdPage;
+    await vi.waitFor(() => expect(fake.executions).toHaveLength(5));
+    expect(fake.executions[4]?.variables).toEqual({ cursor: null });
+
+    fake.executions[4]?.next({ values: ['new', 'b'], nextCursor: 'after-b' });
+    await vi.waitFor(() => expect(fake.executions).toHaveLength(6));
+    expect(fake.executions[5]?.variables).toEqual({ cursor: 'after-b' });
+    fake.executions[5]?.next({
+      values: ['member', 'c'],
+      nextCursor: 'after-c',
+    });
+    await vi.waitFor(() => expect(fake.executions).toHaveLength(7));
+    fake.executions[6]?.next({ values: ['d'], nextCursor: null });
+    await refetch;
+    expect(query.data).toEqual(['new', 'b', 'member', 'c', 'd']);
+  });
+
+  it('repairs the chain after all when the caller’s refetch it stopped for ends unsent', async () => {
+    const { fake, query } = await twoPagesRepairedWhile(() => true, 'after-c');
+
+    pushMemberAcross(fake);
+    await vi.waitFor(() => expect(fake.executions).toHaveLength(3));
+    const thirdPage = query.fetchNextPage();
+    const caller = new AbortController();
+    const refetch = query.refetch({ signal: caller.signal });
+    await vi.waitFor(() => expect(fake.executions).toHaveLength(4));
+    caller.abort();
+    fake.executions[3]?.next({ values: ['d'], nextCursor: null });
+    await thirdPage;
+    await refetch;
+
+    await vi.waitFor(() => expect(fake.executions).toHaveLength(5));
+    expect(fake.executions[4]?.variables).toEqual({ cursor: 'after-b' });
+    fake.executions[4]?.next({
+      values: ['member', 'c'],
+      nextCursor: 'after-c',
+    });
+    await vi.waitFor(() =>
+      expect(query.data).toEqual(['new', 'b', 'member', 'c', 'd'])
+    );
+    expect(fake.executions).toHaveLength(5);
+  });
+
+  /**
+   * A refetch of both pages, during which a new row pushes `member` from
+   * the first page onto the second after the refetch asked for the second
+   * from the old cursor; the chain it leaves is broken, so a repair reads
+   * the second page again (execution 4). A write committed as the refetch
+   * started asks whether the list has read it.
+   */
+  async function refetchThatLeavesARepair() {
+    const { fake, query } = await twoPagesRepairedWhile(() => true);
+    const cutoff = lastSendOrder();
+    const refetch = query.refetch();
+    let answer: 'read' | 'unread' | undefined;
+    const read = (async () => {
+      answer = await query.readSince(cutoff);
+    })();
+    fake.executions[2]?.next({
+      values: ['b', 'member'],
+      nextCursor: 'after-member',
+    });
+    await vi.waitFor(() => expect(fake.executions).toHaveLength(4));
+    fake.executions[2]?.next({ values: ['new', 'b'], nextCursor: 'after-b' });
+    fake.executions[3]?.next({ values: ['c'], nextCursor: null });
+    await refetch;
+    await vi.waitFor(() => expect(fake.executions).toHaveLength(5));
+    expect(fake.executions[4]?.variables).toEqual({ cursor: 'after-b' });
+    return { fake, query, read, answer: () => answer };
+  }
+
+  it('counts a write read only once the repair a refetch leaves has read its page', async () => {
+    const { fake, query, read, answer } = await refetchThatLeavesARepair();
+    await Promise.resolve();
+    // Every page shows an answer sent after the write, but `member` is on
+    // neither until the repair lands.
+    expect(answer()).toBeUndefined();
+
+    fake.executions[4]?.next({ values: ['member', 'c'], nextCursor: null });
+    await read;
+    expect(answer()).toBe('read');
+    expect(query.data).toEqual(['new', 'b', 'member', 'c']);
+  });
+
+  it('counts a write unread when the repair a refetch leaves fails', async () => {
+    const { fake, read, answer } = await refetchThatLeavesARepair();
+    fake.executions[4]?.fail(
+      new CombinedError({ networkError: new Error('offline') })
+    );
+    await read;
+    expect(answer()).toBe('unread');
+  });
+
   it('lets a queued next page go ahead when the page before a repair moves again', async () => {
     const { fake, query } = await twoPagesRepairedWhile(() => true, 'after-c');
 

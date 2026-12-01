@@ -9,7 +9,7 @@ import {
   type OperationResult,
 } from '@urql/core';
 import { ResultAsync } from 'neverthrow';
-import { InfinitePageReads } from './infinite-page-reads';
+import { InfinitePageReads, type PageChain } from './infinite-page-reads';
 import { InfiniteSelection } from './infinite-selection';
 import type { UrqlObserver } from './observer';
 import { QueryObserver } from './query-observer';
@@ -225,6 +225,8 @@ export class InfiniteQueryObserver<
    * tries again.
    */
   private repairWaitsForPage = false;
+  /** Refetches waiting in `refetchAfter` to start; repairs wait for them. */
+  private waitingRefetches = 0;
   /** Whether the refetch in `refetchPromise` throws its failures. */
   private refetchThrows = false;
   /** The latest send of any page, one since removed included. */
@@ -234,7 +236,7 @@ export class InfiniteQueryObserver<
   /** Each pending `readSince`, judged again on every emission. */
   private readonly pageReads = new InfinitePageReads(
     this.pages,
-    () => this.state.refetching || this.state.fetchingNextPage,
+    () => this.pageChain(),
     () => this.destroyed
   );
   /** Pages fetched apart before they replace one; they send too. */
@@ -343,6 +345,26 @@ export class InfiniteQueryObserver<
     return this.state.refetching || this.state.repairing;
   }
 
+  /**
+   * What the cursor chain says of a read of the list (`readSince`). A chain
+   * a repair is filling, will fill after its pause or is about to fill holds
+   * rows on no page until the repair lands; one a failed repair left broken
+   * holds them until a page update or a refetch.
+   */
+  private pageChain(): PageChain {
+    if (
+      this.state.refetching ||
+      this.state.fetchingNextPage ||
+      this.state.repairing ||
+      this.repairPause !== undefined
+    )
+      return 'busy';
+    if (!this.options.repairContinuations || !this.state.enabled)
+      return 'settled';
+    if (this.checkContinuations().kind !== 'broken') return 'settled';
+    return this.repairWaitsForPage ? 'gap' : 'busy';
+  }
+
   /** A failed read of a continuation page whose stale rows stay mounted. */
   private chainError(): CombinedError | undefined {
     return this.state.refetchError ?? this.state.repairError;
@@ -441,13 +463,14 @@ export class InfiniteQueryObserver<
         : pending;
 
     const pendingFetchNext = this.fetchNextPromise;
+    // The refetch rebuilds the whole cursor chain, so a repair has nothing
+    // left, and a Load More queued behind one goes ahead at once.
+    this.stopRepair();
     // A refetch other callers join must start whatever this caller stops
     // waiting for, so one that can stop waits for Load More on its own.
     if (pendingFetchNext && caller) {
       return this.refetchAfter(pendingFetchNext, refetchOptions, caller);
     }
-    // The refetch rebuilds the whole cursor chain, so a repair has nothing left.
-    this.stopRepair();
     const signal = this.actionController.signal;
     const action = pendingFetchNext
       ? afterSettled(pendingFetchNext, () =>
@@ -485,7 +508,8 @@ export class InfiniteQueryObserver<
    * early, or a Load More). Whatever cancels `pending` while it waits (a
    * stop, a pagination reset) cancels it too: it then sends nothing, leaving
    * the floor to the read a reader that resumes at once sends. So does
-   * `caller` aborting.
+   * `caller` aborting. No repair starts while it waits: it rebuilds the
+   * chain, unless it ends without a read.
    */
   private async refetchAfter(
     pending: Promise<unknown>,
@@ -493,9 +517,18 @@ export class InfiniteQueryObserver<
     caller: AbortSignal | undefined
   ): Promise<InfiniteResult<PageData, Variables, PageParam, SelectedData>> {
     const signal = this.actionController.signal;
-    // Its outcome belongs to whoever started it.
-    await settled(pending);
-    if (signal.aborted) return this.actionResult();
+    this.waitingRefetches += 1;
+    try {
+      // Its outcome belongs to whoever started it.
+      await settled(pending);
+    } finally {
+      this.waitingRefetches -= 1;
+    }
+    if (signal.aborted || caller?.aborted) {
+      // No refetch rebuilds the chain after all; a repair still can.
+      this.repairContinuations();
+      return this.actionResult();
+    }
     // One started after `pending` settled is late enough to join.
     return this.refetch({ ...refetchOptions, signal: caller });
   }
@@ -701,8 +734,9 @@ export class InfiniteQueryObserver<
    */
   private repairContinuations(): void {
     if (!this.options.repairContinuations && !this.state.repairError) return;
-    // A refetch or next page in progress, claimed or not, rebuilds or extends
-    // the chain itself; the repair looks again once it settles.
+    // A refetch or next page in progress, claimed or not, or a refetch
+    // waiting to start, rebuilds or extends the chain itself; the repair
+    // looks again once it settles.
     if (
       this.destroyed ||
       this.state.repairing ||
@@ -711,7 +745,8 @@ export class InfiniteQueryObserver<
       this.state.refetching ||
       this.state.fetchingNextPage ||
       this.fetchNextPromise ||
-      this.refetchPromise
+      this.refetchPromise ||
+      this.waitingRefetches > 0
     )
       return;
     const chain = this.checkContinuations();
@@ -834,6 +869,9 @@ export class InfiniteQueryObserver<
     this.repairPause = setTimeout(() => {
       this.repairPause = undefined;
       this.repairContinuations();
+      // A chain that holds by now starts no pass and emits nothing; a read
+      // waiting on the pause is judged again here.
+      this.pageReads.judgeAll();
     }, this.repairPauseMs);
   }
 

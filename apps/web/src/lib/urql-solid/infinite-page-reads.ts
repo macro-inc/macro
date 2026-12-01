@@ -48,6 +48,14 @@ function readSinceNow<PageData, Variables extends AnyVariables>(
 }
 
 /**
+ * What the list's cursor chain says of a read beyond its pages: `settled`
+ * leaves the answer to the pages, `busy` means a refetch, a next page or a
+ * repair may still replace or add a page, and `gap` means rows between two
+ * pages are on neither and no read is filling the gap.
+ */
+export type PageChain = 'settled' | 'busy' | 'gap';
+
+/**
  * The pending `readSince` calls of one paged list. The list judges each of
  * them again on every emission (`judgeAll`) until its pages say read, unread
  * or failed.
@@ -55,17 +63,16 @@ function readSinceNow<PageData, Variables extends AnyVariables>(
 export class InfinitePageReads<PageData, Variables extends AnyVariables> {
   private readonly waiters = new Set<() => void>();
   private readonly pages: readonly ReadPage<PageData, Variables>[];
-  /** A refetch or Load More still running may replace or add a page. */
-  private readonly busy: () => boolean;
+  private readonly chain: () => PageChain;
   private readonly ended: () => boolean;
 
   constructor(
     pages: readonly ReadPage<PageData, Variables>[],
-    busy: () => boolean,
+    chain: () => PageChain,
     ended: () => boolean
   ) {
     this.pages = pages;
-    this.busy = busy;
+    this.chain = chain;
     this.ended = ended;
   }
 
@@ -95,7 +102,14 @@ export class InfinitePageReads<PageData, Variables extends AnyVariables> {
 
   private judge(order: number, signal: AbortSignal | undefined): ReadSince {
     if (signal?.aborted || this.ended()) return { kind: 'unread' };
-    if (this.busy()) return { kind: 'waiting' };
-    return readSinceNow(this.pages, order);
+    return (
+      match(this.chain())
+        .returnType<ReadSince>()
+        .with('busy', () => ({ kind: 'waiting' }))
+        // A row the write moved into the gap shows on no page.
+        .with('gap', () => ({ kind: 'unread' }))
+        .with('settled', () => readSinceNow(this.pages, order))
+        .exhaustive()
+    );
   }
 }

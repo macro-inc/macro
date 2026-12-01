@@ -1113,7 +1113,10 @@ still in flight is sent again, since urql joins a new read onto it. The write
 counts as read once every page shows the network's answer to a request sent
 after it committed (`readSince`): a page answering such a request with an
 error fails it, unless the cache exchange kept the live view the error failed
-over, and one whose request is still out is waited for. A pagination reset can
+over, and one whose request is still out is waited for. So is a cursor repair
+the list is running, pausing for or about to start (`repairContinuations`): a
+row a moved boundary pushed between two pages is on neither until it lands,
+and a repair that failed leaves the write unread. A pagination reset can
 cancel the owner's read, before it went out or after, and leave a page showing
 an earlier answer, and a cache that comes back meanwhile answers the list with
 rows from before the write; the owner then reads again, three reads at most,
