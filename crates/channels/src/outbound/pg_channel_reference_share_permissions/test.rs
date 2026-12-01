@@ -84,6 +84,72 @@ async fn pdf_references_never_grant_more_than_the_sharer_holds(pool: PgPool) {
     fixtures(path = "../../../fixtures", scripts("reference_share_documents")),
     migrator = "MACRO_DB_MIGRATIONS"
 )]
+async fn an_artifact_with_a_live_shared_read_is_passed_on_only_by_its_owner(pool: PgPool) {
+    sqlx::query!(
+        r#"UPDATE "Document" SET "fileType" = 'artifact' WHERE id = $1"#,
+        MD_DOCUMENT_ID
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let grant_id = Uuid::now_v7();
+    sqlx::query!(
+        r#"INSERT INTO artifact_grants
+            (id, document_id, name, kind, target_id, database_id, config, approved_by, approved_at)
+        VALUES ($1, $2, 'quotas', 'shared_read', $3, $4, '{"frozen": true}', 'macro|owner@example.com', now())"#,
+        grant_id,
+        MD_DOCUMENT_ID,
+        Uuid::now_v7(),
+        Uuid::now_v7(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let item = ReferencedShareItem::from_raw(MD_DOCUMENT_ID, "document").unwrap();
+
+    let viewer_post = Uuid::now_v7();
+    let outcome =
+        share_referenced_item_with_channel(&pool, viewer_post, &item, Some(AccessLevel::View))
+            .await
+            .unwrap();
+    assert_eq!(outcome, ReferenceShareOutcome::NotPermitted);
+    assert_eq!(
+        document_channel_levels(&pool, MD_DOCUMENT_ID, viewer_post).await,
+        (None, None)
+    );
+
+    let owner_post = Uuid::now_v7();
+    share_referenced_item_with_channel(&pool, owner_post, &item, Some(AccessLevel::Owner))
+        .await
+        .unwrap();
+    assert_eq!(
+        document_channel_levels(&pool, MD_DOCUMENT_ID, owner_post).await,
+        (Some(AccessLevel::Comment), Some(AccessLevel::Comment))
+    );
+
+    // Once the read is revoked the artifact shares nothing, and anyone who
+    // can view it passes on their own level again.
+    sqlx::query!(
+        "UPDATE artifact_grants SET revoked_at = now(), revoked_reason = 'revoked' WHERE id = $1",
+        grant_id
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let later_post = Uuid::now_v7();
+    share_referenced_item_with_channel(&pool, later_post, &item, Some(AccessLevel::View))
+        .await
+        .unwrap();
+    assert_eq!(
+        document_channel_levels(&pool, MD_DOCUMENT_ID, later_post).await,
+        (Some(AccessLevel::View), Some(AccessLevel::View))
+    );
+}
+
+#[sqlx::test(
+    fixtures(path = "../../../fixtures", scripts("reference_share_documents")),
+    migrator = "MACRO_DB_MIGRATIONS"
+)]
 async fn non_pdf_document_references_grant_the_channel_view_access(pool: PgPool) {
     let channel_id = Uuid::now_v7();
     let item = ReferencedShareItem::from_raw(MD_DOCUMENT_ID, "document").unwrap();

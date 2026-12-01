@@ -5207,6 +5207,78 @@ export type ClaudeSignOutResponses = {
 
 export type ClaudeSignOutResponse = ClaudeSignOutResponses[keyof ClaudeSignOutResponses];
 
+export type ListRoutineConnectedAppsData = {
+    body?: never;
+    path: {
+        /**
+         * The routine whose code step is running
+         */
+        routine_id: string;
+    };
+    query?: never;
+    url: '/routines/{routine_id}/connected-apps';
+};
+
+export type ListRoutineConnectedAppsErrors = {
+    403: unknown;
+    404: unknown;
+};
+
+export type ListRoutineConnectedAppsResponses = {
+    200: Array<ConnectedApp>;
+};
+
+export type ListRoutineConnectedAppsResponse = ListRoutineConnectedAppsResponses[keyof ListRoutineConnectedAppsResponses];
+
+export type CallRoutineAppToolData = {
+    body: CallConnectedTool;
+    path: {
+        routine_id: string;
+        /**
+         * The app's slug
+         */
+        key: string;
+    };
+    query?: never;
+    url: '/routines/{routine_id}/connected-apps/{key}/calls';
+};
+
+export type CallRoutineAppToolErrors = {
+    400: unknown;
+    403: unknown;
+    404: unknown;
+};
+
+export type CallRoutineAppToolResponses = {
+    200: ConnectedToolResult;
+};
+
+export type CallRoutineAppToolResponse = CallRoutineAppToolResponses[keyof CallRoutineAppToolResponses];
+
+export type ListRoutineAppToolsData = {
+    body?: never;
+    path: {
+        routine_id: string;
+        /**
+         * The app's slug
+         */
+        key: string;
+    };
+    query?: never;
+    url: '/routines/{routine_id}/connected-apps/{key}/tools';
+};
+
+export type ListRoutineAppToolsErrors = {
+    403: unknown;
+    404: unknown;
+};
+
+export type ListRoutineAppToolsResponses = {
+    200: Array<ConnectedTool>;
+};
+
+export type ListRoutineAppToolsResponse = ListRoutineAppToolsResponses[keyof ListRoutineAppToolsResponses];
+
 export type ClassifyData = {
     body: ClassifyInputRequest;
     path?: never;

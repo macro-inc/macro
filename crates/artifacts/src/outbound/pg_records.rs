@@ -3,6 +3,7 @@
 #[cfg(test)]
 mod test;
 
+use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 
 use crate::domain::error::ArtifactError;
@@ -164,6 +165,29 @@ impl ArtifactPolicies for PgArtifactRecords {
         Ok(TeamArtifactSettings {
             public_links_enabled: enabled,
         })
+    }
+
+    async fn in_owner_team(
+        &self,
+        document_id: &str,
+        user: &MacroUserIdStr<'static>,
+    ) -> Result<bool, ArtifactError> {
+        sqlx::query_scalar!(
+            r#"
+            SELECT EXISTS (
+                SELECT 1
+                FROM "Document" d
+                CROSS JOIN LATERAL owner_team(d.owner) ot
+                JOIN team_user tu ON tu.team_id = ot.team_id AND tu.user_id = $2
+                WHERE d.id = $1
+            ) AS "member!"
+            "#,
+            document_id,
+            user.as_ref(),
+        )
+        .fetch_one(&self.pool)
+        .await
+        .map_err(internal)
     }
 
     async fn owned_in_team(

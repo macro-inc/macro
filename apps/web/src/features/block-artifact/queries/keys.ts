@@ -7,4 +7,7 @@ export const artifactKeys = createQueryKeys('artifact', {
   teamSettings: null,
   /** The team's open reports of public pages. */
   reports: null,
+  sharedReads: (documentId: string) => [documentId],
+  sharedReadPreview: (documentId: string, name: string) => [documentId, name],
+  exposing: (databaseId: string) => [databaseId],
 });

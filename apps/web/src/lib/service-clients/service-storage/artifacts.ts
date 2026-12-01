@@ -1,4 +1,5 @@
 import type { dssFetch } from './client';
+import type { ApproveSharedReadRequest } from './generated/schemas/approveSharedReadRequest';
 import type { ArtifactReportDecision } from './generated/schemas/artifactReportDecision';
 import type { ArtifactReportsResponse } from './generated/schemas/artifactReportsResponse';
 import type { ArtifactResponse } from './generated/schemas/artifactResponse';
@@ -7,9 +8,13 @@ import type { ArtifactVersionResponse } from './generated/schemas/artifactVersio
 import type { ArtifactVersionsResponse } from './generated/schemas/artifactVersionsResponse';
 import type { ArtifactViewResponse } from './generated/schemas/artifactViewResponse';
 import type { ArtifactVisitorViewResponse } from './generated/schemas/artifactVisitorViewResponse';
+import type { ExposingArtifactsResponse } from './generated/schemas/exposingArtifactsResponse';
 import type { ReportArtifactRequest } from './generated/schemas/reportArtifactRequest';
 import type { RestoreArtifactVersionRequest } from './generated/schemas/restoreArtifactVersionRequest';
 import type { ReviewArtifactReportsRequest } from './generated/schemas/reviewArtifactReportsRequest';
+import type { SharedReadPreviewResponse } from './generated/schemas/sharedReadPreviewResponse';
+import type { SharedReadResponse } from './generated/schemas/sharedReadResponse';
+import type { SharedReadsResponse } from './generated/schemas/sharedReadsResponse';
 import type { ViewArtifactRequest } from './generated/schemas/viewArtifactRequest';
 import type { VisitorViewRequest } from './generated/schemas/visitorViewRequest';
 
@@ -22,6 +27,8 @@ import type { VisitorViewRequest } from './generated/schemas/visitorViewRequest'
 export function createArtifactsClient(fetch: typeof dssFetch) {
   const base = (documentId: string) =>
     `/artifacts/${encodeURIComponent(documentId)}`;
+  const read = (documentId: string, name: string) =>
+    `${base(documentId)}/shared/${encodeURIComponent(name)}`;
   return {
     /** The artifact and the version it serves. */
     async get(documentId: string) {
@@ -96,6 +103,51 @@ export function createArtifactsClient(fetch: typeof dssFetch) {
       return await fetch(
         `/artifacts/reports/${encodeURIComponent(documentId)}/review`,
         { method: 'POST', body: JSON.stringify(request) }
+      );
+    },
+    /** Every read the artifact declares or shares, for its Access tab. */
+    async sharedReads(documentId: string) {
+      return await fetch<SharedReadsResponse>(`${base(documentId)}/shared`);
+    },
+    /** What approving a read would share, and who gains it. Owner only. */
+    async previewSharedRead(documentId: string, name: string) {
+      return await fetch<SharedReadPreviewResponse>(
+        `${read(documentId, name)}/preview`
+      );
+    },
+    /** Share a declared read. Owner only. */
+    async approveSharedRead(
+      documentId: string,
+      name: string,
+      request: ApproveSharedReadRequest
+    ) {
+      return await fetch<SharedReadResponse>(
+        `${read(documentId, name)}/approve`,
+        {
+          method: 'POST',
+          body: JSON.stringify(request),
+        }
+      );
+    },
+    /** Stop sharing a read. Owner only. */
+    async revokeSharedRead(documentId: string, name: string) {
+      return await fetch(`${read(documentId, name)}/revoke`, {
+        method: 'POST',
+      });
+    },
+    /** Re-run a kept-up-to-date read now. Owner only. */
+    async refreshSharedRead(documentId: string, name: string) {
+      return await fetch<SharedReadResponse>(
+        `${read(documentId, name)}/refresh`,
+        {
+          method: 'POST',
+        }
+      );
+    },
+    /** The artifacts sharing reads of a database, for its share dialog. */
+    async exposingDatabase(databaseId: string) {
+      return await fetch<ExposingArtifactsResponse>(
+        `/artifacts/databases/${encodeURIComponent(databaseId)}/exposing`
       );
     },
   };

@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE artifact_shared_results result\n            SET result = $2, row_count = $3, refreshed_at = $4, refresh_due_at = $5,\n                claimed_until = NULL\n            FROM artifact_grants grant_row\n            WHERE result.grant_id = $1\n            AND grant_row.id = result.grant_id\n            AND grant_row.revoked_at IS NULL\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb",
+        "Int4",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ea2dce5771c121ed161d5a395de223b47ba64a2f125f2f086697504e56f63dda"
+}

@@ -8,7 +8,8 @@
 //! public links; turning any of those off stops new tokens, and a token
 //! already issued lapses within its lifetime.
 
-use entity_access::domain::models::Entity;
+use entity_access::domain::models::{Entity, EntityPermission};
+use models_permissions::share_permission::access_level::AccessLevel;
 
 use super::*;
 use crate::domain::models::{NewReport, PublicLinkFacts};
@@ -22,8 +23,8 @@ pub(super) fn team_of(entity: &Entity) -> Result<uuid::Uuid, ArtifactError> {
         .map_err(|error| ArtifactError::Internal(anyhow::anyhow!("team receipt id: {error}")))
 }
 
-impl<Versions, Objects, Documents, Rollout, Records, Databases>
-    ArtifactService<Versions, Objects, Documents, Rollout, Records, Databases>
+impl<Versions, Objects, Documents, Rollout, Records, Databases, Saved>
+    ArtifactService<Versions, Objects, Documents, Rollout, Records, Databases, Saved>
 where
     Versions: ArtifactVersions,
     Objects: ArtifactObjects,
@@ -31,6 +32,7 @@ where
     Rollout: ArtifactsRollout,
     Records: ArtifactRecords + ArtifactPolicies + ArtifactReports,
     Databases: ArtifactDatabases,
+    Saved: VersionSaved,
 {
     /// The artifact `document_id` while its public link serves. Anything
     /// else is not found, so a visitor learns nothing about a page that is
@@ -51,6 +53,43 @@ where
         } else {
             Err(ArtifactError::NotFound)
         }
+    }
+
+    /// Whether the receipt's caller gets their own view or the visitor's.
+    ///
+    /// A link grants View at most, so anyone with more holds a grant of their
+    /// own. At View, the decision matters only while the link is public: the
+    /// caller then gets their own view if they are in the owner's team or hold
+    /// a grant of their own, and the visitor's view otherwise. Signed out is
+    /// always a visitor.
+    pub(super) async fn audience_of(
+        &self,
+        receipt: &EntityAccessReceipt<ViewAccessLevel>,
+    ) -> Result<Audience, ArtifactError> {
+        let Some(user) = receipt.acting_user_id() else {
+            return Ok(Audience::Visitor);
+        };
+        let above_view = matches!(
+            receipt.entity_permission(),
+            EntityPermission::AccessLevel { access_level } if *access_level > AccessLevel::View
+        );
+        if above_view {
+            return Ok(Audience::Viewer);
+        }
+
+        let document_id = &receipt.entity().entity_id;
+        let link_is_public = self
+            .records
+            .public_link(document_id)
+            .await?
+            .is_some_and(|facts| facts.link_is_public);
+        if !link_is_public
+            || self.records.in_owner_team(document_id, user).await?
+            || self.documents.has_own_grant(document_id, user).await?
+        {
+            return Ok(Audience::Viewer);
+        }
+        Ok(Audience::Visitor)
     }
 
     /// The current version of `document`, opened at `scene`, for a visitor.

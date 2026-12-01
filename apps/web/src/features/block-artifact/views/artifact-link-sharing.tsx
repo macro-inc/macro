@@ -10,32 +10,60 @@ import { openExternalUrl } from '@core/util/url';
 import { useCopyLink } from '@core/util/useCopyLink';
 import { getWebOrigin } from '@core/util/webOrigin';
 import Eye from '@icon/system/regular/eye.svg';
+import { queryClient } from '@queries/client';
 import { useCurrentTeamQuery } from '@queries/team/teams';
+import type { SharedReadResponse } from '@service-storage/generated/schemas/sharedReadResponse';
 import { Button, confirmDialog } from '@ui';
-import { type Accessor, getOwner } from 'solid-js';
+import { type Accessor, For, getOwner, Show } from 'solid-js';
 import { publicPageLink, visitorPreviewLink } from '../core/public-link';
 import { useArtifactTeamSettings } from '../queries/public';
+import { sharedReadsQueryOptions } from '../queries/shared-reads';
 
 /** Shared links open on the web, even from the desktop app. */
 const webBase = () => `${getWebOrigin()}/app/`;
 
+/** One read a visitor will see, in plain words. */
+function sharedReadLine(read: SharedReadResponse): string {
+  const rows =
+    read.rowCount == null
+      ? ''
+      : `, ${read.rowCount} ${read.rowCount === 1 ? 'row' : 'rows'}`;
+  const freshness = read.frozen ? 'frozen' : 'kept up to date';
+  return `${read.name}${read.databaseName ? ` (${read.databaseName}${rows})` : rows}, ${freshness}`;
+}
+
 /** What a visitor gets, said before the link turns public. */
-function PublicLinkConfirmation(props: { onViewAsVisitor: () => void }) {
+function PublicLinkConfirmation(props: {
+  reads: SharedReadResponse[];
+  onViewAsVisitor: () => void;
+}) {
   return (
     <div class="flex flex-col gap-3">
       <p>
-        Anyone with the link can open this page, signed in or not, and always
-        gets its current version.
+        Anyone with the link can open this page and always gets its current
+        version.
       </p>
       <p>
-        A visitor sees only what is written into the page itself and the reads
-        you share through the artifact. This artifact doesn’t share any reads
-        yet.
+        People in your organization see what they could already open, read-only.
       </p>
       <p>
-        Everything else on the page reads as each viewer, so a visitor sees none
-        of it. Nothing on the page acts as the visitor.
+        Everyone else, signed in or not, sees only what is written into the page
+        itself and the reads you share through it. Nothing on the page reads or
+        acts as them.
       </p>
+      <Show
+        when={props.reads.length > 0}
+        fallback={<p>This artifact doesn’t share any reads.</p>}
+      >
+        <div class="flex flex-col gap-1">
+          <p>They will see:</p>
+          <ul class="list-disc pl-5">
+            <For each={props.reads}>
+              {(read) => <li>{sharedReadLine(read)}</li>}
+            </For>
+          </ul>
+        </div>
+      </Show>
       <div>
         <Button variant="secondary" size="sm" onClick={props.onViewAsVisitor}>
           <Eye class="size-4" />
@@ -74,11 +102,20 @@ export function useArtifactLinkSharing(options: {
   };
 
   const confirmPublic = async () => {
+    // The reads a visitor would see are the approved ones; a read that waits
+    // shows nothing.
+    const overview = await queryClient
+      .fetchQuery(sharedReadsQueryOptions(options.documentId()))
+      .catch(() => undefined);
+    const reads = (overview?.reads ?? []).filter(
+      (read) => read.grantedQueryId != null
+    );
     const confirmed = await confirmDialog(
       {
         title: 'Make this artifact public?',
         body: (
           <PublicLinkConfirmation
+            reads={reads}
             onViewAsVisitor={() =>
               openExternalUrl(
                 visitorPreviewLink(webBase(), options.documentId())

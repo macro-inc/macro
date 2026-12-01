@@ -119,6 +119,8 @@ struct FakeDocuments {
     discarded: Mutex<Vec<String>>,
     trashed: Mutex<Vec<String>>,
     links_turned_off: Mutex<Vec<String>>,
+    /// People with a grant of their own (not the link).
+    granted: Mutex<Vec<String>>,
 }
 
 impl ArtifactDocuments for FakeDocuments {
@@ -135,7 +137,7 @@ impl ArtifactDocuments for FakeDocuments {
         Ok(ArtifactDocument {
             document_id: DOCUMENT.to_owned(),
             name: name.to_owned(),
-            owner: model_owner::Owner::User(ava()),
+            owner: Some(ava()),
             trashed: false,
         })
     }
@@ -160,9 +162,22 @@ impl ArtifactDocuments for FakeDocuments {
             .map(|name| ArtifactDocument {
                 document_id: document_id.to_owned(),
                 name: name.clone(),
-                owner: model_owner::Owner::User(ava()),
+                owner: Some(ava()),
                 trashed,
             }))
+    }
+
+    async fn has_own_grant(
+        &self,
+        _document_id: &str,
+        user: &MacroUserIdStr<'static>,
+    ) -> Result<bool, ArtifactError> {
+        Ok(self
+            .granted
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|granted| granted == user.as_ref()))
     }
 
     async fn turn_off_link(&self, document_id: &str) -> Result<(), ArtifactError> {
@@ -181,6 +196,8 @@ struct FakeRecords {
     teams: Mutex<HashMap<uuid::Uuid, TeamArtifactSettings>>,
     owner_teams: Mutex<HashMap<String, uuid::Uuid>>,
     reports: Mutex<Vec<(NewReport, bool)>>,
+    /// People in the owner's team.
+    members: Mutex<Vec<String>>,
 }
 
 impl ArtifactRecords for FakeRecords {
@@ -254,6 +271,19 @@ impl ArtifactPolicies for FakeRecords {
     ) -> Result<TeamArtifactSettings, ArtifactError> {
         self.teams.lock().unwrap().insert(team_id, settings);
         Ok(settings)
+    }
+
+    async fn in_owner_team(
+        &self,
+        _document_id: &str,
+        user: &MacroUserIdStr<'static>,
+    ) -> Result<bool, ArtifactError> {
+        Ok(self
+            .members
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|member| member == user.as_ref()))
     }
 
     async fn owned_in_team(

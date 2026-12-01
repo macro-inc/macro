@@ -132,3 +132,30 @@ fn a_visitor_token_names_nobody_and_opens_one_version() {
             .is_err()
     );
 }
+
+#[test]
+fn only_a_visitor_token_proves_a_visitor() {
+    let tokens = ContentTokens::new("secret");
+    let visitor = tokens.issue(DOCUMENT, 2, &Viewer::Visitor, now()).unwrap();
+    let ava = tokens
+        .issue(DOCUMENT, 2, &viewer("ava@example.com"), now())
+        .unwrap();
+
+    tokens
+        .verify_visitor(&visitor.token, DOCUMENT, now())
+        .unwrap();
+    assert!(matches!(
+        tokens.verify_visitor(&ava.token, DOCUMENT, now()),
+        Err(ArtifactError::InvalidToken)
+    ));
+    assert!(
+        tokens
+            .verify_visitor(&visitor.token, OTHER_DOCUMENT, now())
+            .is_err()
+    );
+    assert!(
+        tokens
+            .verify_visitor(&visitor.token, DOCUMENT, now() + TOKEN_LIFETIME)
+            .is_err()
+    );
+}

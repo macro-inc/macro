@@ -5,16 +5,47 @@ import type {
   ArtifactScene,
   ArtifactVersionResponse,
   ArtifactVersionSummaryResponse,
+  SharedReadResponse,
+  SharedReadStatus,
 } from '../../../generated/storage/types.gen';
 import { MacroError, unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import { rejectUnknownOptions } from '../../utils/options';
 import { Database } from '../databases/database';
+import type { SavedQuery } from '../databases/saved-query';
 import { Document } from '../documents/document';
 import type { Project } from '../projects/project';
 import { User } from '../users/user';
 
-export type { ArtifactPropDeclaration, ArtifactScene };
+export type { ArtifactPropDeclaration, ArtifactScene, SharedReadStatus };
+
+/** One read an artifact declares or shares, and where it stands. */
+export interface ArtifactSharedRead {
+  /** The name the page reads it under. */
+  name: string;
+  /** Waiting for the owner, approved, changed since, or no longer declared. */
+  status: SharedReadStatus;
+  /** The database the shared rows come from, once approved. */
+  databaseName?: string;
+  /** How many rows are shared now. */
+  rowCount?: number;
+  /** When the shared rows were last read. */
+  refreshedAt?: string;
+  /** Whether the shared rows were frozen at approval. */
+  frozen?: boolean;
+}
+
+/** A shared read's rows, as its owner shared them. */
+export interface ArtifactSharedAnswer {
+  /** The query's columns and rows, the same for everyone. */
+  result: Record<string, unknown>;
+  /** The name of the person who shared it. */
+  sharedBy: string;
+  /** When the rows were read. */
+  refreshedAt: string;
+  /** Whether they were frozen at approval. */
+  frozen: boolean;
+}
 
 /**
  * A page's files by path, relative and `/`-separated (`index.html`,
@@ -82,6 +113,12 @@ export interface ArtifactPageOptions {
    * versions may leave this out.
    */
   database?: true | Database;
+  /**
+   * Reads the page asks its owner to share with everyone who can open it,
+   * by the name the page reads them under: each a saved question. Declaring
+   * one shares nothing; it waits until the owner approves it in Macro.
+   */
+  shared?: Record<string, SavedQuery>;
   /** What changed, shown in the version history. */
   message?: string;
 }
@@ -129,6 +166,12 @@ function pageBody(method: string, opts: ArtifactPageOptions) {
     declares: {
       props: opts.props ?? {},
       database: declaredDatabase(method, opts.database),
+      shared: Object.fromEntries(
+        Object.entries(opts.shared ?? {}).map(([name, query]) => [
+          name,
+          { savedQuery: query.id },
+        ]),
+      ),
     },
     message: opts.message ?? null,
   };
@@ -151,6 +194,7 @@ const PAGE_OPTIONS = {
   scenes: true,
   props: true,
   database: true,
+  shared: true,
   message: true,
 } as const;
 
@@ -346,6 +390,50 @@ export class Artifact extends Document {
     return artifact.databaseId
       ? Database.byId(this.client, artifact.databaseId)
       : undefined;
+  }
+
+  /**
+   * Every read the artifact declares or shares, and where each stands:
+   * `waiting` for its owner's approval, `approved`, `changed` (a new query
+   * waits while the approved one keeps showing) or `undeclared`.
+   *
+   * @readonly
+   */
+  async sharedReads(): Promise<ArtifactSharedRead[]> {
+    const { reads } = unwrap(
+      await this.client.storage.listArtifactSharedReads({
+        path: { document_id: this.id },
+      }),
+    );
+    return reads.map((read: SharedReadResponse) => ({
+      name: read.name,
+      status: read.status,
+      databaseName: read.databaseName ?? undefined,
+      rowCount: read.rowCount ?? undefined,
+      refreshedAt: read.refreshedAt ?? undefined,
+      frozen: read.frozen ?? undefined,
+    }));
+  }
+
+  /**
+   * The stored answer of a shared read: the rows its owner shared, the
+   * same for everyone who can open the artifact. Refused while the read
+   * waits for the owner's approval.
+   *
+   * @readonly
+   */
+  async sharedRead(name: string): Promise<ArtifactSharedAnswer> {
+    const served = unwrap(
+      await this.client.storage.getArtifactSharedRead({
+        path: { document_id: this.id, name },
+      }),
+    );
+    return {
+      result: served.result,
+      sharedBy: served.sharedBy.name,
+      refreshedAt: served.refreshedAt,
+      frozen: served.frozen,
+    };
   }
 
   /**

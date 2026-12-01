@@ -1,9 +1,11 @@
 /**
  * The public page, `/app/artifact/:id/public`: an artifact's current version
- * as a visitor gets it, in the focused shell with no app chrome, for everyone,
- * signed in or not. `?preview=true` is its owner's View as visitor, which
- * works before the link is public. The service answers who may see it and
- * hands out a token that names nobody.
+ * as a visitor gets it, in the focused shell with no app chrome. Someone
+ * signed in who gets their own view (a member of the owner's organization, or
+ * anyone with a grant of their own) is sent to the artifact itself; the
+ * service decides, by answering or refusing their own view. Everyone else,
+ * signed in or not, stays here as a visitor. `?preview=true` is its owner's
+ * View as visitor, which works before the link is public.
  */
 import { liveThemeMode } from '@app/features/theme/signals/themeSignals';
 import { t } from '@app/lib/i18n';
@@ -14,10 +16,18 @@ import { thrownResultErrorHasCode } from '@core/util/result';
 import Eye from '@icon/system/regular/eye.svg';
 import { useNavigate, useSearchParams } from '@solidjs/router';
 import { Button, Layer } from '@ui';
-import { createSignal, Match, Show, Switch } from 'solid-js';
+import {
+  createEffect,
+  createResource,
+  createSignal,
+  Match,
+  Show,
+  Switch,
+} from 'solid-js';
 import { ArtifactFrame } from './components/artifact-frame';
 import { ReportDialog } from './components/report-dialog';
 import { createArtifactFrame } from './primitives/create-artifact-frame';
+import { fetchArtifactView } from './queries/artifact';
 import {
   fetchVisitorView,
   reportArtifact,
@@ -171,13 +181,43 @@ function ArtifactPublicContent(props: {
 }
 
 /**
+ * Whether a signed-in person opens the artifact as themselves. The service
+ * gives their own view only to the owner's organization and to people with a
+ * grant of their own, and refuses everyone else, who stay visitors.
+ */
+async function opensAsThemselves(artifactId: string): Promise<boolean> {
+  try {
+    await fetchArtifactView(artifactId, undefined, undefined);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Not behind the artifacts flag: visitors are outside the rollout. The
  * service answers whether the page serves.
  */
 export function ArtifactPublicPage(props: { artifactId: string }) {
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const userId = useUserId();
   const mode = (): VisitorViewMode =>
     searchParams.preview === 'true' ? 'preview' : 'public';
+  // Signed out, or the owner's preview, never asks: they are visitors.
+  const [ownView] = createResource(
+    () => (mode() === 'public' && userId() ? props.artifactId : undefined),
+    opensAsThemselves
+  );
+  const visitor = () =>
+    mode() === 'preview' || !userId() || ownView() === false;
+  createEffect(() => {
+    if (ownView() === true) {
+      navigate(`/artifact/${encodeURIComponent(props.artifactId)}`, {
+        replace: true,
+      });
+    }
+  });
   return (
     <TraceFlow
       name="view.artifact-public"
@@ -188,7 +228,7 @@ export function ArtifactPublicPage(props: { artifactId: string }) {
       }}
     >
       {/* Switching to or from the preview opens the page again. */}
-      <Show when={mode()} keyed>
+      <Show when={visitor() && mode()} keyed>
         {(current) => (
           <ArtifactPublicContent artifactId={props.artifactId} mode={current} />
         )}

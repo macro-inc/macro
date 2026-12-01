@@ -129,12 +129,17 @@ async fn is_direct_conversation_session(db: &PgPool, session_id: &str) -> anyhow
 /// Whether artifact `document_id` shares data: it has a shared read its
 /// owner approved and has not revoked (`artifact_grants` rows with
 /// `revoked_at IS NULL`).
-///
-/// Shared reads are not built yet, so no artifact can have one: a version
-/// that declares one is refused (`artifacts::domain::manifest`). The grants
-/// table arrives with them, and this reads it then.
-async fn has_live_shared_read(_db: &PgPool, _document_id: &str) -> anyhow::Result<bool> {
-    Ok(false)
+async fn has_live_shared_read(db: &PgPool, document_id: &str) -> anyhow::Result<bool> {
+    sqlx::query_scalar!(
+        r#"SELECT EXISTS (
+               SELECT 1 FROM artifact_grants
+               WHERE document_id = $1 AND revoked_at IS NULL
+           ) AS "live!""#,
+        document_id,
+    )
+    .fetch_one(db)
+    .await
+    .context("failed to read whether an artifact shares data")
 }
 
 async fn get_document_file_type(

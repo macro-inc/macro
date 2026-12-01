@@ -154,7 +154,12 @@ import {
   type TeamShareScope,
   teamShareScopeOptionsForItem,
 } from './linkShare';
-import { ShareDialogFrame, ShareDialogTitle } from './ShareDialogFrame';
+import type { ShareAccessTab } from './ShareAccessTab';
+import {
+  ShareCard,
+  ShareDialogFrame,
+  ShareDialogTitle,
+} from './ShareDialogFrame';
 import { getShareDrawerRecipientInput } from './ShareDrawer';
 
 false && clickOutside;
@@ -344,6 +349,8 @@ interface ShareModalProps extends ManagedDialogProps {
   /** Whether `people` lists anyone, for the link-sharing status. */
   hasDirectShares?: boolean;
   directPeopleIds?: readonly string[];
+  /** An item's own access summary: a card on desktop, a tab on phones. */
+  accessTab?: ShareAccessTab;
 }
 
 function DmRecipientIcon(props: { channelId: string }) {
@@ -660,6 +667,7 @@ interface MobileShareDrawerProps {
   owner?: string;
   people?: Component;
   linkSharing?: Component;
+  accessTab?: ShareAccessTab;
   hasDirectShares?: boolean;
   directPeopleIds?: readonly string[];
   userPermissions: Permissions;
@@ -705,12 +713,15 @@ function MobileShareDrawer(props: MobileShareDrawerProps) {
       tabs.push({ value: 'link', label: 'Link' });
     if (teamShareOnOwnCard(props.itemType, props.teamShare))
       tabs.push({ value: 'team', label: 'Team' });
+    if (props.accessTab)
+      tabs.push({ value: 'access', label: props.accessTab.label });
     return tabs;
   });
 
   const effectiveActiveTab = createMemo(() => {
     const tab =
       activeTab() ??
+      (props.accessTab?.initial ? 'access' : undefined) ??
       (props.requests.state()?.canReview &&
       (props.requests.state()?.pendingCount ?? 0) > 0
         ? 'people'
@@ -830,6 +841,9 @@ function MobileShareDrawer(props: MobileShareDrawerProps) {
               </div>
             </Show>
           </div>
+          <Show when={effectiveActiveTab() === 'access' && props.accessTab}>
+            {(accessTab) => <Dynamic component={accessTab().content} />}
+          </Show>
           <Show when={effectiveActiveTab() === 'people'}>
             <AccessRequestError source={props.requests} />
             <PermissionRequestsView source={props.requests} />
@@ -1590,6 +1604,7 @@ export function ShareModal(props: ShareModalProps) {
           owner={props.owner ?? requests.state()?.owner ?? undefined}
           people={props.people}
           linkSharing={props.linkSharing}
+          accessTab={props.accessTab}
           hasDirectShares={
             props.hasDirectShares || requests.grants().length > 0
           }
@@ -1926,6 +1941,17 @@ export function ShareModal(props: ShareModalProps) {
                 </div>
               </Panel.Body>
             </Panel>
+          )}
+        </Show>
+        <Show when={props.accessTab}>
+          {(accessTab) => (
+            <ShareCard
+              header={
+                <span class="text-sm font-medium">{accessTab().label}</span>
+              }
+            >
+              <Dynamic component={accessTab().content} />
+            </ShareCard>
           )}
         </Show>
       </ShareDialogFrame>

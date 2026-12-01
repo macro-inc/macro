@@ -211,6 +211,10 @@ async fn reports_wait_for_the_owners_team_until_resolved(pool: PgPool) {
 
     assert!(records.owned_in_team(DOCUMENT, TEAM).await.unwrap());
     assert!(!records.owned_in_team(DOCUMENT, OTHER_TEAM).await.unwrap());
+    let member = MacroUserIdStr::try_from(OWNER.to_owned()).unwrap();
+    let outsider = MacroUserIdStr::try_from("macro|ben@example.com".to_owned()).unwrap();
+    assert!(records.in_owner_team(DOCUMENT, &member).await.unwrap());
+    assert!(!records.in_owner_team(DOCUMENT, &outsider).await.unwrap());
 
     let report = NewReport {
         id: uuid::Uuid::now_v7(),

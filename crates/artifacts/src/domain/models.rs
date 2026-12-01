@@ -144,12 +144,27 @@ pub struct Declares {
     /// The artifact's own database, when it keeps data.
     #[serde(default)]
     pub database: Option<DatabaseDeclaration>,
-    /// Names of the reads the owner shares with everyone who can open it.
+    /// The reads the owner shares with everyone who can open it, by the name
+    /// the page asks for. Declaring one shares nothing: it waits until the
+    /// artifact's owner approves it.
     #[serde(default)]
-    pub shared: Vec<String>,
+    pub shared: BTreeMap<String, SharedReadDeclaration>,
     /// Whether the page asks for model calls billed to the owner.
     #[serde(default)]
     pub model_calls: bool,
+}
+
+/// One read a version asks its owner to share: a saved query.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(
+    feature = "inbound",
+    derive(utoipa::ToSchema),
+    schema(as = ArtifactSharedReadDeclaration)
+)]
+#[serde(rename_all = "camelCase")]
+pub struct SharedReadDeclaration {
+    /// The saved query whose answer is shared.
+    pub saved_query: uuid::Uuid,
 }
 
 /// Who saved a version: the person, and the bot acting for them when a bot
@@ -302,6 +317,22 @@ pub struct VisitorView {
     pub name: String,
     /// The current version, in the frame.
     pub view: ArtifactView,
+}
+
+/// How someone who can open an artifact sees it.
+///
+/// A public link lets anyone open it, but it is not a decision to let a
+/// stranger's page read as them. So among the signed in, members of the
+/// owner's team (the organization) and people with a grant of their own (by
+/// name, channel or team) get their own view, at their level; everyone else
+/// who arrived by the public link, and everyone signed out, gets the
+/// visitor's view: the page and its shared reads, with nothing run as them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Audience {
+    /// Their own view, as themselves.
+    Viewer,
+    /// The visitor's view, the same for everyone.
+    Visitor,
 }
 
 /// What decides whether an artifact's public link serves.

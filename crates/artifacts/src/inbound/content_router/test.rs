@@ -118,6 +118,13 @@ impl ArtifactsApi for OnePage {
         })
     }
 
+    async fn audience(
+        &self,
+        _: &EntityAccessReceipt<ViewAccessLevel>,
+    ) -> Result<crate::domain::models::Audience, ArtifactError> {
+        unreachable!("the content router only serves")
+    }
+
     async fn apply_database_rows(
         &self,
         _: &EntityAccessReceipt<CommentAccessLevel>,

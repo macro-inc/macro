@@ -2,14 +2,13 @@
 //! declares one, and changed at "Can use" through the artifact.
 
 use databases::domain::models::Viewer as DatabaseViewer;
-use model_owner::Owner;
 
 use super::*;
 use crate::domain::models::Declares;
 use crate::domain::ports::Attached;
 
-impl<Versions, Objects, Documents, Rollout, Records, Databases>
-    ArtifactService<Versions, Objects, Documents, Rollout, Records, Databases>
+impl<Versions, Objects, Documents, Rollout, Records, Databases, Saved>
+    ArtifactService<Versions, Objects, Documents, Rollout, Records, Databases, Saved>
 where
     Versions: ArtifactVersions,
     Objects: ArtifactObjects,
@@ -17,6 +16,7 @@ where
     Rollout: ArtifactsRollout,
     Records: ArtifactRecords + ArtifactPolicies + ArtifactReports,
     Databases: ArtifactDatabases,
+    Saved: VersionSaved,
 {
     /// Resolve what a save's `declares` says about the artifact's database
     /// to the database the artifact keeps, which the stored version then
@@ -50,7 +50,7 @@ where
 
         // A shared read runs as one person, and so does the database an
         // artifact keeps: its owner, who opens it like any other.
-        let Owner::User(owner) = &document.owner else {
+        let Some(owner) = &document.owner else {
             return Err(ArtifactError::InvalidPage(
                 "only an artifact a person owns keeps a database of its own".to_owned(),
             ));

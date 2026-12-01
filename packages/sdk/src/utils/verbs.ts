@@ -60,7 +60,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       agentSessionsForPullRequest getAgentSessionActivity listExecutionConnectedApps
       listConnectedAppTools listExecutionReviews listAgentSessionPullRequests getAgentSessionQueue
       listAgentWorkRegistrations
-      listAgentSessionUpdates listCodingAgents
+      listAgentSessionUpdates listCodingAgents listRoutineConnectedApps listRoutineAppTools
     `,
     searched: 'discoverConnectedApps searchConnectedAppTools',
     created: 'createAgentSession createSessionReview',
@@ -74,7 +74,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     deleted: 'deleteAgentSession',
     ran: `
       startFreshAgentConversation retryAgentConversationTurn refreshAgentSessionChanges
-      callConnectedAppTool controlAgentSession steerQueuedAction
+      callConnectedAppTool callRoutineAppTool controlAgentSession steerQueuedAction
     `,
     linked: `
       linkAgentSessionPullRequest
@@ -251,7 +251,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       passwordsAgentDisclose passwordsAgentMyRequest passwordsAgentTotpCode
       exportCrmPipelineCsv getBatchCallRecordPreview getCallRecording getCrmPipelineCsv getDatabaseQuery getDocumentMarkdown getInitiativeActivity getInitiativeDescription getSavedViewDefinition readCanvasScene readDesign readIllustratorDocument readPhotoshopDocument readPresentation readSpreadsheet readWordDocument
       getTaskTemplate getTimer getTimeSummary exportTime
-      getArtifact getArtifactVersion getArtifactVersionFiles
+      getArtifact getArtifactVersion getArtifactVersionFiles getArtifactSharedRead
     `,
     listed: `
       listAccountManagers listAgents listBots listBotChannels listBotTokens listOccurrences
@@ -266,7 +266,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       getPinsHandler getProjectContentHandler recentlyDeleted listEmailReminders listUserApiKeys
       listWebhooks whatsappChats
       getCallParticipants getLiveCalls listCrmRecordPipelineEntries listHarnessDirectory listHarnessResidents listSavedViewDefinitions pageInitiatives
-      listTaskTemplates listTimeEntries listArtifactVersions
+      listTaskTemplates listTimeEntries listArtifactVersions listArtifactSharedReads
     `,
     searched: `
       searchContacts taskSimilaritySearchHandler passwordsAgentSearch

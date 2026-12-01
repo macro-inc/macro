@@ -76,6 +76,19 @@ stacks. Process isolation belongs to
   `CodeModeError::ConnectedAppRateLimited` (HTTP 429 with `Retry-After`) is
   a call egress's budget (`agent_egress::outbound::budgeted_mcp`) could not
   get through; it did not run.
+- `src/domain/connected_apps/routine.rs` + `src/inbound/routine_apps.rs`: a
+  routine code step's apps (the `apps` its `main` receives, the SDK's
+  `RoutineApps`). `GET|POST /routines/{routine}/connected-apps…` admit only
+  a credential signed for that routine (`routine_id`), held by its owner,
+  while a run of it is in progress, or in a dry run (`dry_run` scope); they
+  reach the apps the routine lists (`mcp_servers`) that the owner has
+  connected, and nothing else (404). A dry run lists apps and tools and
+  calls none. Each call is a `routine.connected_app_call` span (routine,
+  run, app, tool, outcome; never arguments or results). The harness adapter
+  (`agent_harness_service/src/routine_code/connected_apps.rs`) reads the
+  routine from the scheduler's store and calls through `agent_egress`'s
+  `RoutineMcpExchange`, under the rules the routine's Ask AI step runs
+  under.
 - `src/domain/ui_commands.rs`: a running execution's `macro.ui.open`.
   `POST /agent-sessions/{id}/ui-commands` admits the same way connected apps
   do, then sends only for a turn a person prompted from an app tab

@@ -49,7 +49,8 @@ async fn state_is_preserved_within_one_actor_and_isolated_across_actors() {
         axum::serve(listener, app).await.unwrap();
     });
     let transport = HttpActorMcpTransport::new(AddressPolicy::AnyAddress).unwrap();
-    let session = AgentSessionId::new();
+    let session =
+        crate::domain::model::McpCaller::Session(crate::domain::model::AgentSessionId::new());
     let owner = MacroUserIdStr::try_from_email("owner@example.com").unwrap();
     let requester = MacroUserIdStr::try_from_email("requester@example.com").unwrap();
     for (actor, expected) in [
@@ -134,7 +135,7 @@ async fn an_upstream_429_is_a_typed_rate_limit_carrying_retry_after() {
 
     let result = transport
         .exchange(
-            AgentSessionId::new(),
+            crate::domain::model::McpCaller::Session(crate::domain::model::AgentSessionId::new()),
             MacroUserIdStr::try_from_email("owner@example.com").unwrap(),
             UpstreamCall::bearer_over_local_cleartext(
                 url::Url::parse(&format!("http://{address}/mcp")).unwrap(),

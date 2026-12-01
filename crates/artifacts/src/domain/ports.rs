@@ -5,13 +5,36 @@ use std::future::Future;
 use bot_id::BotId;
 use databases::domain::models::{AppliedOps, OpBatch, Viewer};
 use macro_user_id::user_id::MacroUserIdStr;
-use model_owner::{CreationPrincipal, Owner};
+use model_owner::CreationPrincipal;
 
 use crate::domain::error::ArtifactError;
 use crate::domain::models::{
     ArtifactVersion, NewReport, OpenReport, PublicLinkFacts, TeamArtifactSettings, VersionNumber,
     VersionSummary,
 };
+
+/// Told of every version saved, after it is stored: shared reads tell the
+/// owner when someone else asks to share data.
+pub trait VersionSaved: Send + Sync + 'static {
+    /// `version` was saved from `base` (`None` for an artifact's first
+    /// version). Failures are the listener's to log: the save stands.
+    fn saved(
+        &self,
+        base: Option<&ArtifactVersion>,
+        version: &ArtifactVersion,
+    ) -> impl Future<Output = ()> + Send;
+}
+
+impl<T: VersionSaved> VersionSaved for std::sync::Arc<T> {
+    async fn saved(&self, base: Option<&ArtifactVersion>, version: &ArtifactVersion) {
+        T::saved(self, base, version).await
+    }
+}
+
+/// Nobody listens.
+impl VersionSaved for () {
+    async fn saved(&self, _base: Option<&ArtifactVersion>, _version: &ArtifactVersion) {}
+}
 
 /// The saved versions of artifacts.
 pub trait ArtifactVersions: Send + Sync + 'static {
@@ -71,8 +94,9 @@ pub struct ArtifactDocument {
     pub document_id: String,
     /// Its name.
     pub name: String,
-    /// Its recorded owner: whose database it keeps its data in.
-    pub owner: Owner,
+    /// The person who owns it; `None` when a team does. Only this person may
+    /// share data through it, and its own database is theirs.
+    pub owner: Option<MacroUserIdStr<'static>>,
     /// Whether it is in the trash. Access through it to its database ends
     /// there, and its public link stops serving.
     pub trashed: bool,
@@ -100,6 +124,14 @@ pub trait ArtifactDocuments: Send + Sync + 'static {
         &self,
         document_id: &str,
     ) -> impl Future<Output = Result<Option<ArtifactDocument>, ArtifactError>> + Send;
+
+    /// Whether `user` holds a grant on `document_id` of their own: by name,
+    /// through a channel or team, or from a folder. The link is not one.
+    fn has_own_grant(
+        &self,
+        document_id: &str,
+        user: &MacroUserIdStr<'static>,
+    ) -> impl Future<Output = Result<bool, ArtifactError>> + Send;
 
     /// Turn off `document_id`'s link sharing, as its owner would in the share
     /// dialog. The caller has decided it may.
@@ -162,6 +194,14 @@ pub trait ArtifactPolicies: Send + Sync + 'static {
         team_id: uuid::Uuid,
         settings: TeamArtifactSettings,
     ) -> impl Future<Output = Result<TeamArtifactSettings, ArtifactError>> + Send;
+
+    /// Whether `user` belongs to the team artifact `document_id`'s owner
+    /// belongs to: the owner's organization.
+    fn in_owner_team(
+        &self,
+        document_id: &str,
+        user: &MacroUserIdStr<'static>,
+    ) -> impl Future<Output = Result<bool, ArtifactError>> + Send;
 
     /// Whether artifact `document_id`'s owner belongs to `team_id`.
     fn owned_in_team(

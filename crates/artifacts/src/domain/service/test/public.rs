@@ -1,6 +1,9 @@
 //! Public links: the visitor's view, reports and the team's review.
 
+use models_permissions::share_permission::access_level::AccessLevel;
+
 use super::*;
+use crate::domain::models::Audience;
 
 const TEAM: uuid::Uuid = uuid::Uuid::from_u128(0x0190f5a0_0000_7000_8000_0000000000f1);
 const OTHER_TEAM: uuid::Uuid = uuid::Uuid::from_u128(0x0190f5a0_0000_7000_8000_0000000000f2);
@@ -69,6 +72,78 @@ async fn a_visitor_gets_the_current_version_only_while_the_link_serves() {
         service.visitor_view(DOCUMENT, None, now()).await,
         Err(ArtifactError::NotFound)
     ));
+}
+
+fn viewer_at(user: &str, level: AccessLevel) -> EntityAccessReceipt<ViewAccessLevel> {
+    EntityAccessReceipt::try_new_authenticated_user(
+        MacroUserIdStr::try_from(format!("macro|{user}@example.com")).unwrap(),
+        entity_access::domain::models::Entity {
+            entity_id: DOCUMENT.to_owned(),
+            entity_type: EntityType::Document,
+        },
+        entity_access::domain::models::EntityPermission::AccessLevel {
+            access_level: level,
+        },
+    )
+    .unwrap()
+}
+
+#[tokio::test]
+async fn on_a_public_link_only_the_organization_and_grant_holders_get_their_own_view() {
+    let service = service_with(true);
+    created(&service).await;
+    link(&service, true, true);
+    service
+        .records
+        .members
+        .lock()
+        .unwrap()
+        .push("macro|cara@example.com".to_owned());
+    service
+        .documents
+        .granted
+        .lock()
+        .unwrap()
+        .push("macro|dan@example.com".to_owned());
+
+    // A member of the owner's organization, signed in, gets their own view.
+    let member = viewer_at("cara", AccessLevel::View);
+    assert_eq!(service.audience(&member).await.unwrap(), Audience::Viewer);
+    service.view(&member, None, None, now()).await.unwrap();
+
+    // Someone with a grant of their own, and anyone above View (a link never
+    // grants more), keeps their own view too.
+    for viewer in [
+        viewer_at("dan", AccessLevel::View),
+        viewer_at("eve", AccessLevel::Comment),
+    ] {
+        assert_eq!(service.audience(&viewer).await.unwrap(), Audience::Viewer);
+    }
+
+    // A signed-in outsider here only by the link gets the visitor's view.
+    let outsider = viewer_at("finn", AccessLevel::View);
+    assert_eq!(
+        service.audience(&outsider).await.unwrap(),
+        Audience::Visitor
+    );
+    assert!(matches!(
+        service.view(&outsider, None, None, now()).await,
+        Err(ArtifactError::VisitorOnly)
+    ));
+
+    // Signed out is always a visitor.
+    let signed_out = EntityAccessReceipt::<ViewAccessLevel>::dangerously_assert_internal_user(
+        DOCUMENT,
+        EntityType::Document,
+    );
+    assert_eq!(
+        service.audience(&signed_out).await.unwrap(),
+        Audience::Visitor
+    );
+
+    // Without a public link, whoever can open it is a viewer.
+    link(&service, false, true);
+    assert_eq!(service.audience(&outsider).await.unwrap(), Audience::Viewer);
 }
 
 #[tokio::test]

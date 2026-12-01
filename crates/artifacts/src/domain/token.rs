@@ -140,6 +140,22 @@ impl ContentTokens {
         Ok(IssuedToken { token, expires_at })
     }
 
+    /// The grant in a visitor's `token` for `document_id`: a token the public
+    /// link (or the owner's "View as visitor") issued, unexpired. A person's
+    /// token is refused, so a visitor's claim is never a person's.
+    pub fn verify_visitor(
+        &self,
+        token: &str,
+        document_id: &str,
+        now: DateTime<Utc>,
+    ) -> Result<ContentGrant, ArtifactError> {
+        let grant = self.verify(token, document_id, now)?;
+        if grant.viewer != VISITOR {
+            return Err(ArtifactError::InvalidToken);
+        }
+        Ok(grant)
+    }
+
     /// The grant in `token` when it is signed, unexpired and for
     /// `document_id`, the artifact whose origin the request reached.
     pub fn verify(

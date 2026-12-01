@@ -15,8 +15,10 @@ There is no New menu entry: artifacts are created by agents through the SDK
 (`macro.artifacts.create`).
 
 `/app/artifact/<document id>/public` is the public page, outside the flag and
-the split layout: the focused shell with no app chrome, for everyone, signed in
-or not. It shows the artifact's name, **Sign in** when signed out, the current
+the split layout: the focused shell with no app chrome. A signed-in member of
+the owner's organization, or anyone with a grant of their own, is sent on to
+`/app/artifact/<document id>`, their own view; everyone else, signed in or not,
+stays as a visitor. It shows the artifact's name, **Sign in** when signed out, the current
 version in the frame, and a footer ("Made by a Macro user, not by Macro.",
 "Never enter passwords on this page.", **Report this page**, which opens a
 reason dialog). A page that doesn't serve (link not public, trashed, or the
@@ -52,9 +54,21 @@ after the link is public, under a "Viewing as a visitor" bar with **Back**.
   manages the link. **Anyone with the link** shows disabled, with "A team admin
   can allow public links in team settings.", until the owner's team turns on
   **Allow public artifact links**. Then choosing it opens a confirmation (a
-  sheet on phones) that says what a visitor sees and offers **View as
+  sheet on phones) that says people in the organization see what they could
+  already open, read-only, that everyone else sees only the page and its
+  shared reads, lists each approved read (frozen or kept up to date), and
+  offers **View as
   visitor** (the public page with `?preview=true`, in a new tab); only
   **Make public** sets the link. While it is public, Copy Link copies the
   public page's URL.
 - A visitor's token names nobody and is always for the current version: when
   a renewal brings a newer version, the public page reloads the frame on it.
+- Shared reads: the share dialog has an Access card (a tab of the drawer on
+  phones): "Uses your access", "Its own data", and "Shared by <owner>" with
+  each read in plain words, when it was updated or that it is frozen, and how
+  many people see it. The owner gets Approve (or Review, for a changed read),
+  Refresh now and Revoke; everyone else sees "Waiting for <owner>". Approve
+  opens a dialog with a preview of the rows, today's count, Keep up to date or
+  Freeze, and how many people can't open the database today. While reads
+  wait, the owner sees a bar under the header with Review and a count on
+  Share. A database's share dialog lists the artifacts sharing it.

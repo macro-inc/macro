@@ -100,6 +100,7 @@ export {
 } from './entities/connected-apps/connected-app';
 export { Connector } from './entities/connected-apps/connector';
 export { ConnectedAppNamespace } from './entities/connected-apps/namespace';
+export { RoutineApps } from './entities/connected-apps/routine-apps';
 export type { Company } from './entities/crm/company';
 export type { Contact } from './entities/crm/contact';
 export type {
@@ -489,8 +490,11 @@ export {
   type ArtifactPageOptions,
   type ArtifactPropDeclaration,
   type ArtifactScene,
+  type ArtifactSharedAnswer,
+  type ArtifactSharedRead,
   type ArtifactVersion,
   type ArtifactVersionSummary,
+  type SharedReadStatus,
 } from './entities/artifacts/artifact';
 export {
   Bot,

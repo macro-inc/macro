@@ -34,4 +34,5 @@ export default {
   reportSend: 'Send report',
   reportSent: 'Thanks. Your report was sent.',
   reportFailed: 'Your report wasn’t sent. Try again later.',
+  shareWithCount: 'Share ({{count}})',
 };

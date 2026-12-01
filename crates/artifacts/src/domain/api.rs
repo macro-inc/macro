@@ -12,8 +12,9 @@ use models_permissions::share_permission::access_level::{
 
 use crate::domain::error::ArtifactError;
 use crate::domain::models::{
-    Artifact, ArtifactVersion, ArtifactView, CreateArtifact, FileContent, OpenReport, PageInput,
-    ReportDecision, ServedFile, TeamArtifactSettings, VersionNumber, VersionSummary, VisitorView,
+    Artifact, ArtifactVersion, ArtifactView, Audience, CreateArtifact, FileContent, OpenReport,
+    PageInput, ReportDecision, ServedFile, TeamArtifactSettings, VersionNumber, VersionSummary,
+    VisitorView,
 };
 use crate::domain::origins::ContentOrigins;
 
@@ -96,6 +97,14 @@ pub trait ArtifactsApi: Send + Sync + 'static {
         path: &str,
         now: DateTime<Utc>,
     ) -> impl Future<Output = Result<ServedFile, ArtifactError>> + Send;
+
+    /// Whether the receipt's caller gets their own view or the visitor's.
+    /// Whatever issues a person a view of the artifact, a content token or a
+    /// credential, asks this first and refuses a visitor.
+    fn audience(
+        &self,
+        receipt: &EntityAccessReceipt<ViewAccessLevel>,
+    ) -> impl Future<Output = Result<Audience, ArtifactError>> + Send;
 
     /// Apply row inserts, updates and deletes to the artifact's own database
     /// for someone who can use it ("Can use", stored as Comment).

@@ -2092,42 +2092,6 @@ async fn run_server() -> anyhow::Result<()> {
         ))),
     );
 
-    // Artifacts are documents whose files live in the document bucket and
-    // are served from their own origins; content tokens are signed with the
-    // document permission secret under their own audience and issuer. An
-    // artifact's own database is a database like any other, written through
-    // the databases service.
-    let artifact_documents = crate::outbound::artifacts::DssArtifactDocuments::new(
-        document_creator.clone(),
-        document_service.clone(),
-    );
-    let artifacts_state = artifacts::inbound::axum_router::ArtifactsRouterState {
-        service: Arc::new(artifacts::domain::service::ArtifactService::new(
-            artifacts::domain::service::ArtifactPorts {
-                versions: artifacts::outbound::pg_versions::PgArtifactVersions::new(db.clone()),
-                objects: artifacts::outbound::s3_objects::S3ArtifactObjects::new(
-                    macro_aws_config::s3_client().await,
-                    config.document_storage_bucket.to_string(),
-                ),
-                documents: artifact_documents.clone(),
-                rollout: artifacts::outbound::flagged_rollout::FlaggedArtifacts(flags.clone()),
-                records: artifacts::outbound::pg_records::PgArtifactRecords::new(db.clone()),
-                databases: artifacts::outbound::service_databases::ServiceDatabases(
-                    databases_service.clone(),
-                ),
-            },
-            artifacts::domain::token::ContentTokens::new(
-                config.document_permission_jwt.as_ref().as_bytes(),
-            ),
-            crate::outbound::artifacts::content_origins(config.environment)?,
-        )),
-        documents: Arc::new(artifact_documents),
-        access_service: entity_access_service.clone(),
-        authorization_state: authorization_state.clone(),
-        non_user_owners,
-        limiter: call_public_rate_limiter.clone(),
-    };
-
     let database_webhooks_service = Arc::new(database_webhooks::wiring::build_service(
         db.clone(),
         databases_service.clone(),
@@ -2189,6 +2153,119 @@ async fn run_server() -> anyhow::Result<()> {
         primary_entity_soup.clone(),
         contact_reads.clone(),
     );
+
+    // Artifacts are documents whose files live in the document bucket and
+    // are served from their own origins; content tokens are signed with the
+    // document permission secret under their own audience and issuer.
+    let artifact_documents = crate::outbound::artifacts::DssArtifactDocuments::new(
+        document_creator.clone(),
+        document_service.clone(),
+        entity_access_service.clone(),
+    );
+    // Shared reads run saved queries as their approver through the SQL
+    // service, and a save that asks the owner to share data tells them.
+    let shared_reads_service = Arc::new(
+        artifacts::domain::shared_reads::service::SharedReadsService::new(
+            artifacts::outbound::pg_shared_reads::PgSharedReads::new(db.clone()),
+            artifacts::outbound::pg_versions::PgArtifactVersions::new(db.clone()),
+            artifact_documents.clone(),
+            crate::outbound::artifact_shared_reads::DssSharedQueries {
+                sql: Arc::new(sql_service.clone()),
+                databases: databases_service.clone(),
+                access: entity_access_service.clone(),
+            },
+            crate::outbound::artifact_shared_reads::DssSharedReadPeople {
+                pool: db.clone(),
+                access: entity_access_service.clone(),
+            },
+            crate::outbound::artifact_shared_reads::DssSharedReadNotices {
+                ingress: notification_ingress_service.clone(),
+            },
+        ),
+    );
+    let artifact_content_tokens = artifacts::domain::token::ContentTokens::new(
+        config.document_permission_jwt.as_ref().as_bytes(),
+    );
+    let shared_reads_state = artifacts::inbound::shared_reads_router::SharedReadsRouterState {
+        service: shared_reads_service.clone(),
+        documents: Arc::new(artifact_documents.clone()),
+        access_service: entity_access_service.clone(),
+        authorization_state: authorization_state.clone(),
+        tokens: artifact_content_tokens.clone(),
+    };
+    // Stored answers follow their databases: changes make reads due, a
+    // purge stops them, and the refresher re-runs what is due.
+    consumer_tracker.spawn({
+        let shared_reads = shared_reads_service.clone();
+        let cancellation_token = consumer_cancellation_token.clone();
+        async move {
+            artifacts::inbound::database_events::run_refresher(
+                shared_reads,
+                std::time::Duration::from_secs(30),
+                20,
+                cancellation_token.cancelled(),
+            )
+            .await;
+        }
+    });
+    let shared_reads_brokers = config.kafka_brokers.as_ref().to_string();
+    consumer_tracker.spawn({
+        let cancellation_token = consumer_cancellation_token.clone();
+        let consumer =
+            artifacts::inbound::database_events::DatabaseEventsConsumer::new(shared_reads_service.clone());
+        async move {
+            let mut consecutive_failures = 0;
+            loop {
+                if cancellation_token.is_cancelled() {
+                    break;
+                }
+                let result = consumer
+                    .run(&shared_reads_brokers, cancellation_token.cancelled())
+                    .await;
+                if cancellation_token.is_cancelled() {
+                    break;
+                }
+                consecutive_failures += 1;
+                if let Err(error) = result {
+                    tracing::error!(error = ?error, "shared read database consumer stopped; restarting");
+                }
+                tokio::select! {
+                    _ = cancellation_token.cancelled() => break,
+                    _ = tokio::time::sleep(soup_consumer_restart_delay(consecutive_failures)) => {}
+                }
+            }
+        }
+    });
+    // An artifact's own database is a database like any other, written
+    // through the databases service; public links share the public call
+    // routes' Redis limiter.
+    let artifacts_state = artifacts::inbound::axum_router::ArtifactsRouterState {
+        service: Arc::new(
+            artifacts::domain::service::ArtifactService::new(
+                artifacts::domain::service::ArtifactPorts {
+                    versions: artifacts::outbound::pg_versions::PgArtifactVersions::new(db.clone()),
+                    objects: artifacts::outbound::s3_objects::S3ArtifactObjects::new(
+                        macro_aws_config::s3_client().await,
+                        config.document_storage_bucket.to_string(),
+                    ),
+                    documents: artifact_documents.clone(),
+                    rollout: artifacts::outbound::flagged_rollout::FlaggedArtifacts(flags.clone()),
+                    records: artifacts::outbound::pg_records::PgArtifactRecords::new(db.clone()),
+                    databases: artifacts::outbound::service_databases::ServiceDatabases(
+                        databases_service.clone(),
+                    ),
+                },
+                artifact_content_tokens,
+                crate::outbound::artifacts::content_origins(config.environment)?,
+            )
+            .with_version_listener(shared_reads_service.clone()),
+        ),
+        documents: Arc::new(artifact_documents),
+        access_service: entity_access_service.clone(),
+        authorization_state: authorization_state.clone(),
+        non_user_owners,
+        limiter: call_public_rate_limiter.clone(),
+    };
 
     // Directory refreshes follow contacts_invalidation immediately after writes.
     // Keep membership, lists and names on the primary, matching the legacy
@@ -2972,6 +3049,7 @@ async fn run_server() -> anyhow::Result<()> {
             authorization_state.clone(),
         ),
         artifacts_state,
+        shared_reads_state,
         database_starter_state: databases::inbound::starter_router::DatabaseStarterRouterState::new(
             Arc::new(databases::domain::starter::DatabaseStarterServiceImpl::new(
                 databases::outbound::pg_starter::PgDatabaseStarterRepo::new(

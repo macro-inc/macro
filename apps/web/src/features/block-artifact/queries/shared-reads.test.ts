@@ -1,0 +1,55 @@
+import type { SharedReadResponse } from '@service-storage/generated/schemas/sharedReadResponse';
+import type { SharedReadsResponse } from '@service-storage/generated/schemas/sharedReadsResponse';
+import { describe, expect, it } from 'vitest';
+import { sharesData, waitingCount } from './shared-reads';
+
+function read(
+  name: string,
+  status: SharedReadResponse['status'],
+  grantedQueryId: string | null
+): SharedReadResponse {
+  return {
+    name,
+    status,
+    declaredQueryId: 'query-1',
+    grantedQueryId,
+    frozen: null,
+    approvedAt: null,
+    databaseName: null,
+    rowCount: null,
+    refreshedAt: null,
+  };
+}
+
+function overview(
+  callerIsOwner: boolean,
+  reads: SharedReadResponse[]
+): SharedReadsResponse {
+  return {
+    owner: { userId: 'macro|ava@example.com', name: 'Ava' },
+    callerIsOwner,
+    audience: 3,
+    reads,
+  };
+}
+
+const reads = [
+  read('quotas', 'waiting', null),
+  read('deals', 'changed', 'query-0'),
+  read('targets', 'approved', 'query-2'),
+];
+
+describe('shared reads', () => {
+  it('counts reads waiting for the owner, and only for the owner', () => {
+    expect(waitingCount(overview(true, reads))).toBe(2);
+    expect(waitingCount(overview(false, reads))).toBe(0);
+    expect(waitingCount(undefined)).toBe(0);
+  });
+
+  it('shares data once any read is approved', () => {
+    expect(sharesData(overview(false, reads))).toBe(true);
+    expect(sharesData(overview(false, [read('quotas', 'waiting', null)]))).toBe(
+      false
+    );
+  });
+});

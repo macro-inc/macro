@@ -65,7 +65,7 @@ anyhow = { workspace = true }
 async-graphql = { workspace = true }
 async-graphql-axum = "7.0.17"
 aws-sdk-dynamodb = { workspace = true }
-artifacts = { path = "../../crates/artifacts", features = ["inbound", "outbound"] }
+artifacts = { path = "../../crates/artifacts", features = ["consumer", "inbound", "outbound"] }
 aws-sdk-s3 = { workspace = true }
 aws-sdk-secretsmanager = { workspace = true }
 aws-sdk-sns = { workspace = true }

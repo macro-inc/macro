@@ -19,7 +19,11 @@ each run.
   executor, with the owner's access) and at most one agent ("Ask
   AI") step through `target_runner.rs`. An old single-agent task runs as one
   agent step. Event trigger conditions are answered before a run starts
-  (`event_runs/condition.rs`), not by the runner.
+  (`event_runs/condition.rs`), not by the runner. A run with no Ask AI step
+  whose code steps use the routine's apps checks them before it starts
+  (`RoutineAgents::require_apps`, validated as Macro's agent), so a
+  disconnected app fails it with `AppNotConnected` and its notice names
+  the apps to connect, as an Ask AI step's preparation does.
   Each code step's credential says who it writes as (`CodeRun::acts_as`,
   from the task's `dangerously_operate_as_user`) and carries the routine id;
   the run records it as `run.code_acts_as`.
@@ -128,12 +132,13 @@ each run.
   the `DraftApps` port the harness sets with `RoutineDrafts::with_apps`);
   without the port, or when it fails, the draft goes on without the list.
   The session requires (`apps`, the task's `mcp_servers`) the listed ones
-  its Ask AI step uses, and names in its check (`missingApps`, kept as
+  its steps use (code steps call them through `apps`, the Ask AI step as
+  tools), and names in its check (`missingApps`, kept as
   `RoutineCheck::missing_apps` by `named_missing_apps`: well-formed, not
   already required, at most ten) those it needs that aren't connected; a
   check never fails for them. The draft holds both (`apps`,
   `missing_apps`), sorted again against the listed apps so a required one
-  is always connected, and neither when it has no Ask AI step. The
+  is always connected. The
   required apps that aren't connected join the missing ones unbounded, so
   the drafter bounds the list again (`service::missing_apps`) before it
   asks which of them a routine of the owner's can require once connected

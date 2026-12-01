@@ -1018,6 +1018,57 @@
         }
       }
     },
+    "/artifacts/databases/{database_id}/exposing": {
+      "get": {
+        "tags": ["artifacts"],
+        "summary": "The artifacts serving reads of a database, for its share dialog. Needs\nview on the database.",
+        "operationId": "list_artifacts_exposing_database",
+        "parameters": [
+          {
+            "name": "database_id",
+            "in": "path",
+            "description": "The database",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExposingArtifactsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/artifacts/reports": {
       "get": {
         "tags": ["artifacts"],
@@ -1386,6 +1437,85 @@
         }
       }
     },
+    "/artifacts/{document_id}/public/shared/{name}": {
+      "post": {
+        "tags": ["artifacts"],
+        "summary": "The stored answer of one shared read, for a visitor on the artifact's\npublic link. The visitor proves nothing but the content token the public\nlink gave them for this artifact, sent in the body so it never reaches a\nURL or a log; the answer and its refusals are those of\n`GET /artifacts/{document_id}/shared/{name}`. Never runs a query.",
+        "operationId": "get_public_artifact_shared_read",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "The artifact document",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The shared read's name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VisitorSharedReadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServedSharedReadResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The token is not a live visitor token for this artifact",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not shared",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedReadErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Waiting for the owner's approval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedReadErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/artifacts/{document_id}/reports": {
       "post": {
         "tags": ["artifacts"],
@@ -1437,6 +1567,424 @@
             }
           },
           "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/artifacts/{document_id}/shared": {
+      "get": {
+        "tags": ["artifacts"],
+        "summary": "The artifact's shared reads: what each shows and where it stands.",
+        "operationId": "list_artifact_shared_reads",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "The artifact document",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedReadsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/artifacts/{document_id}/shared/{name}": {
+      "get": {
+        "tags": ["artifacts"],
+        "summary": "The stored answer of one shared read, for anyone who can view the\nartifact. Never runs a query.",
+        "operationId": "get_artifact_shared_read",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "The artifact document",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The shared read's name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServedSharedReadResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not shared",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedReadErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Waiting for the owner's approval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedReadErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/artifacts/{document_id}/shared/{name}/approve": {
+      "post": {
+        "tags": ["artifacts"],
+        "summary": "Share a declared read with everyone who can open the artifact. Only its\nrecorded owner, in person, holding Owner on the query's database.",
+        "operationId": "approve_artifact_shared_read",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "The artifact document",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The shared read's name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveSharedReadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedReadResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The artifact now declares another query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/artifacts/{document_id}/shared/{name}/preview": {
+      "get": {
+        "tags": ["artifacts"],
+        "summary": "What approving a declared read would share, and who gains it. Owner only.",
+        "operationId": "preview_artifact_shared_read",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "The artifact document",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The shared read's name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedReadPreviewResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/artifacts/{document_id}/shared/{name}/refresh": {
+      "post": {
+        "tags": ["artifacts"],
+        "summary": "Re-run a kept-up-to-date read now, as its approver. Owner only.",
+        "operationId": "refresh_artifact_shared_read",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "The artifact document",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The shared read's name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedReadResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The read is frozen",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/artifacts/{document_id}/shared/{name}/revoke": {
+      "post": {
+        "tags": ["artifacts"],
+        "summary": "Stop sharing a read. Owner only, in person.",
+        "operationId": "revoke_artifact_shared_read",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "The artifact document",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The shared read's name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
             "description": "",
             "content": {
               "application/json": {
@@ -1839,6 +2387,16 @@
           },
           "401": {
             "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller opens this artifact only as a visitor on its public link",
             "content": {
               "application/json": {
                 "schema": {
@@ -35825,6 +36383,22 @@
           }
         }
       },
+      "ApproveSharedReadRequest": {
+        "type": "object",
+        "description": "`POST /artifacts/{document_id}/shared/{name}/approve`.",
+        "required": ["savedQueryId"],
+        "properties": {
+          "frozen": {
+            "type": "boolean",
+            "description": "Store today's answer once and never re-run it."
+          },
+          "savedQueryId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The saved query the owner reviewed; refused with 409 when the artifact\nnow declares another."
+          }
+        }
+      },
       "ArtifactDatabaseDeclaration": {
         "oneOf": [
           {
@@ -35869,11 +36443,14 @@
             }
           },
           "shared": {
-            "type": "array",
-            "items": {
-              "type": "string"
+            "type": "object",
+            "description": "The reads the owner shares with everyone who can open it, by the name\nthe page asks for. Declaring one shares nothing: it waits until the\nartifact's owner approves it.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ArtifactSharedReadDeclaration"
             },
-            "description": "Names of the reads the owner shares with everyone who can open it."
+            "propertyNames": {
+              "type": "string"
+            }
           }
         }
       },
@@ -36156,6 +36733,18 @@
           "title": {
             "type": "string",
             "description": "What a person sees in the scene picker."
+          }
+        }
+      },
+      "ArtifactSharedReadDeclaration": {
+        "type": "object",
+        "description": "One read a version asks its owner to share: a saved query.",
+        "required": ["savedQuery"],
+        "properties": {
+          "savedQuery": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The saved query whose answer is shared."
           }
         }
       },
@@ -50545,6 +51134,42 @@
           "presigned_url": {
             "type": "string",
             "description": "The presigned url to download the raw content of the document"
+          }
+        }
+      },
+      "ExposingArtifactResponse": {
+        "type": "object",
+        "description": "One artifact serving reads of a database.",
+        "required": ["documentId", "name", "reads"],
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "description": "The artifact document."
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name."
+          },
+          "reads": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Its live reads of the database."
+          }
+        }
+      },
+      "ExposingArtifactsResponse": {
+        "type": "object",
+        "description": "`GET /artifacts/databases/{database_id}/exposing`.",
+        "required": ["artifacts"],
+        "properties": {
+          "artifacts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExposingArtifactResponse"
+            },
+            "description": "The artifacts, by name."
           }
         }
       },
@@ -65168,6 +65793,30 @@
           }
         }
       },
+      "ServedSharedReadResponse": {
+        "type": "object",
+        "description": "`GET /artifacts/{document_id}/shared/{name}`: the stored answer.",
+        "required": ["result", "sharedBy", "refreshedAt", "frozen"],
+        "properties": {
+          "frozen": {
+            "type": "boolean",
+            "description": "Whether it is frozen."
+          },
+          "refreshedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the answer was run."
+          },
+          "result": {
+            "type": "object",
+            "description": "The answer: columns, rows, row count and whether a read was cut short."
+          },
+          "sharedBy": {
+            "$ref": "#/components/schemas/SharedByResponse",
+            "description": "Who shared it."
+          }
+        }
+      },
       "SessionDeletedMetadata": {
         "type": "object",
         "description": "The session was deleted.",
@@ -65771,6 +66420,17 @@
           }
         }
       },
+      "SharedByResponse": {
+        "type": "object",
+        "description": "Who shared a read.",
+        "required": ["name"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Their name."
+          }
+        }
+      },
       "SharedEmailFilter": {
         "type": "string",
         "description": "Controls whether shared email threads are included in results.",
@@ -65815,6 +66475,194 @@
             "type": "string",
             "format": "uuid",
             "description": "Pipeline id."
+          }
+        }
+      },
+      "SharedReadErrorCode": {
+        "type": "string",
+        "description": "Why a shared read is not served, for the page to tell its viewer.",
+        "enum": ["waiting_for_approval", "not_shared"]
+      },
+      "SharedReadErrorResponse": {
+        "type": "object",
+        "description": "A shared read's refusal: the message, and a code a page can act on.",
+        "required": ["message", "code"],
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/SharedReadErrorCode",
+            "description": "Which refusal."
+          },
+          "message": {
+            "type": "string",
+            "description": "What happened, in words."
+          },
+          "owner": {
+            "type": ["string", "null"],
+            "description": "Who must approve it, by name, while it waits."
+          }
+        }
+      },
+      "SharedReadExposureResponse": {
+        "type": "object",
+        "description": "Who gains a read.",
+        "required": ["cannotOpen", "audience"],
+        "properties": {
+          "audience": {
+            "type": "integer",
+            "format": "int64",
+            "description": "People who can open the artifact.",
+            "minimum": 0
+          },
+          "cannotOpen": {
+            "type": "integer",
+            "format": "int64",
+            "description": "People who can open the artifact and not the database.",
+            "minimum": 0
+          }
+        }
+      },
+      "SharedReadPersonResponse": {
+        "type": "object",
+        "description": "A person, by name.",
+        "required": ["userId", "name"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Their name."
+          },
+          "userId": {
+            "type": "string",
+            "description": "Their user id."
+          }
+        }
+      },
+      "SharedReadPreviewResponse": {
+        "type": "object",
+        "description": "`GET /artifacts/{document_id}/shared/{name}/preview`.",
+        "required": [
+          "name",
+          "savedQueryId",
+          "databaseName",
+          "result",
+          "rowCount",
+          "exposure"
+        ],
+        "properties": {
+          "databaseName": {
+            "type": "string",
+            "description": "The database it reads."
+          },
+          "exposure": {
+            "$ref": "#/components/schemas/SharedReadExposureResponse",
+            "description": "Who gains it: advice, counted now."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name the page asks for."
+          },
+          "result": {
+            "type": "object",
+            "description": "Its answer today, with the owner's access: columns and rows."
+          },
+          "rowCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many rows it has.",
+            "minimum": 0
+          },
+          "savedQueryId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The declared saved query; approve it by this id."
+          }
+        }
+      },
+      "SharedReadResponse": {
+        "type": "object",
+        "description": "One shared read, as the Access tab lists it.",
+        "required": ["name", "status"],
+        "properties": {
+          "approvedAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When it was approved."
+          },
+          "databaseName": {
+            "type": ["string", "null"],
+            "description": "The database the served query reads."
+          },
+          "declaredQueryId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The saved query the current version declares."
+          },
+          "frozen": {
+            "type": ["boolean", "null"],
+            "description": "Whether the served answer is frozen."
+          },
+          "grantedQueryId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The saved query approved and served."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name the page asks for."
+          },
+          "refreshedAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When the served answer was run."
+          },
+          "rowCount": {
+            "type": ["integer", "null"],
+            "format": "int64",
+            "description": "How many rows the served answer has.",
+            "minimum": 0
+          },
+          "status": {
+            "$ref": "#/components/schemas/SharedReadStatus",
+            "description": "Where it stands."
+          }
+        }
+      },
+      "SharedReadStatus": {
+        "type": "string",
+        "description": "Where a shared read stands.",
+        "enum": ["approved", "waiting", "changed", "undeclared"]
+      },
+      "SharedReadsResponse": {
+        "type": "object",
+        "description": "`GET /artifacts/{document_id}/shared`.",
+        "required": ["callerIsOwner", "audience", "reads"],
+        "properties": {
+          "audience": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many people can open the artifact now.",
+            "minimum": 0
+          },
+          "callerIsOwner": {
+            "type": "boolean",
+            "description": "Whether the caller is that owner."
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SharedReadPersonResponse",
+                "description": "The recorded owner, who approves; absent when a team owns it."
+              }
+            ]
+          },
+          "reads": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SharedReadResponse"
+            },
+            "description": "Every read declared or served."
           }
         }
       },
@@ -73912,6 +74760,17 @@
             "items": {
               "$ref": "#/components/schemas/View"
             }
+          }
+        }
+      },
+      "VisitorSharedReadRequest": {
+        "type": "object",
+        "description": "`POST /artifacts/{document_id}/public/shared/{name}`.",
+        "required": ["token"],
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "The content token the public link issued for this artifact (the\n`token` of `POST /artifacts/{document_id}/public`), whose viewer is a\nvisitor. A signed-in viewer's token is refused here."
           }
         }
       },

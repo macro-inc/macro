@@ -25,15 +25,15 @@ use crate::domain::api::ArtifactsApi;
 use crate::domain::error::ArtifactError;
 use crate::domain::manifest::{self, INDEX};
 use crate::domain::models::{
-    Artifact, ArtifactVersion, ArtifactView, CreateArtifact, DatabaseDeclaration, FileContent,
-    FileSource, OpenReport, PageInput, Publisher, ReportDecision, ServedFile, StoredFile,
-    TeamArtifactSettings, VersionNumber, VersionSummary, VisitorView,
+    Artifact, ArtifactVersion, ArtifactView, Audience, CreateArtifact, DatabaseDeclaration,
+    FileContent, FileSource, OpenReport, PageInput, Publisher, ReportDecision, ServedFile,
+    StoredFile, TeamArtifactSettings, VersionNumber, VersionSummary, VisitorView,
 };
 use crate::domain::origins::ContentOrigins;
 use crate::domain::policy;
 use crate::domain::ports::{
     ArtifactDatabases, ArtifactDocument, ArtifactDocuments, ArtifactObjects, ArtifactPolicies,
-    ArtifactRecords, ArtifactReports, ArtifactVersions, ArtifactsRollout,
+    ArtifactRecords, ArtifactReports, ArtifactVersions, ArtifactsRollout, VersionSaved,
 };
 use crate::domain::token::{ContentTokens, Viewer};
 
@@ -61,7 +61,7 @@ pub struct ArtifactPorts<Versions, Objects, Documents, Rollout, Records, Databas
 }
 
 /// The artifact service over its ports.
-pub struct ArtifactService<Versions, Objects, Documents, Rollout, Records, Databases> {
+pub struct ArtifactService<Versions, Objects, Documents, Rollout, Records, Databases, Saved = ()> {
     versions: Versions,
     objects: Objects,
     documents: Documents,
@@ -71,6 +71,7 @@ pub struct ArtifactService<Versions, Objects, Documents, Rollout, Records, Datab
     tokens: ContentTokens,
     origins: ContentOrigins,
     manifests: Arc<Mutex<ManifestCache>>,
+    saved: Saved,
 }
 
 impl<Versions, Objects, Documents, Rollout, Records, Databases>
@@ -101,9 +102,41 @@ where
             tokens,
             origins,
             manifests: Arc::new(Mutex::new(lru::LruCache::new(size))),
+            saved: (),
         }
     }
 
+    /// The same service, telling `saved` of every version it stores.
+    pub fn with_version_listener<Saved: VersionSaved>(
+        self,
+        saved: Saved,
+    ) -> ArtifactService<Versions, Objects, Documents, Rollout, Records, Databases, Saved> {
+        ArtifactService {
+            versions: self.versions,
+            objects: self.objects,
+            documents: self.documents,
+            rollout: self.rollout,
+            records: self.records,
+            databases: self.databases,
+            tokens: self.tokens,
+            origins: self.origins,
+            manifests: self.manifests,
+            saved,
+        }
+    }
+}
+
+impl<Versions, Objects, Documents, Rollout, Records, Databases, Saved>
+    ArtifactService<Versions, Objects, Documents, Rollout, Records, Databases, Saved>
+where
+    Versions: ArtifactVersions,
+    Objects: ArtifactObjects,
+    Documents: ArtifactDocuments,
+    Rollout: ArtifactsRollout,
+    Records: ArtifactRecords + ArtifactPolicies + ArtifactReports,
+    Databases: ArtifactDatabases,
+    Saved: VersionSaved,
+{
     async fn require_enabled(&self, publisher: &Publisher) -> Result<(), ArtifactError> {
         if self.rollout.enabled_for(&publisher.user_id).await {
             Ok(())
@@ -207,6 +240,7 @@ where
             created_at: now,
         };
         if self.versions.insert_next(&version).await? {
+            self.saved.saved(base, &version).await;
             Ok(version)
         } else {
             let current = self
@@ -282,8 +316,8 @@ where
     }
 }
 
-impl<Versions, Objects, Documents, Rollout, Records, Databases> ArtifactsApi
-    for ArtifactService<Versions, Objects, Documents, Rollout, Records, Databases>
+impl<Versions, Objects, Documents, Rollout, Records, Databases, Saved> ArtifactsApi
+    for ArtifactService<Versions, Objects, Documents, Rollout, Records, Databases, Saved>
 where
     Versions: ArtifactVersions,
     Objects: ArtifactObjects,
@@ -291,6 +325,7 @@ where
     Rollout: ArtifactsRollout,
     Records: ArtifactRecords + ArtifactPolicies + ArtifactReports,
     Databases: ArtifactDatabases,
+    Saved: VersionSaved,
 {
     fn origins(&self) -> &ContentOrigins {
         &self.origins
@@ -468,6 +503,8 @@ where
             created_at: now,
         };
         if self.versions.insert_next(&version).await? {
+            let base = self.version_or_not_found(document_id, base_version).await?;
+            self.saved.saved(Some(&base), &version).await;
             Ok(version)
         } else {
             Err(ArtifactError::StaleBase {
@@ -560,6 +597,9 @@ where
             .cloned()
             .map(Viewer::Person)
             .ok_or(ArtifactError::NotFound)?;
+        if self.audience_of(receipt).await? == Audience::Visitor {
+            return Err(ArtifactError::VisitorOnly);
+        }
         let document = self.document(&receipt.entity().entity_id).await?;
         let version = match number {
             Some(number) => {
@@ -609,6 +649,21 @@ where
             content_type: file.content_type.clone(),
             etag: file.sha256.clone(),
         })
+    }
+
+    #[tracing::instrument(
+        name = "artifact.audience",
+        skip_all,
+        fields(document_id = %receipt.entity().entity_id, audience = tracing::field::Empty),
+        err
+    )]
+    async fn audience(
+        &self,
+        receipt: &EntityAccessReceipt<ViewAccessLevel>,
+    ) -> Result<Audience, ArtifactError> {
+        let audience = self.audience_of(receipt).await?;
+        tracing::Span::current().record("audience", tracing::field::debug(audience));
+        Ok(audience)
     }
 
     #[tracing::instrument(
