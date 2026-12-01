@@ -156,8 +156,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   "evidence"?}}` (`ObservedOutcome`: what the agent saw the page do; `{}` or
   no body from older agents) is kept in `observed_outcome` /
   `observed_evidence`, the first one sent, even on a run its last solve
-  ended; an unknown kind is a 400 that ends nothing, another agent's run
-  changes nothing. `track` delivers `ai_usage` tracking
+  ended; a kind it can't read (newer agent, malformed body) still ends the
+  run, kept as `unknown` with the sent kind (letters, digits, `_`, at most
+  64) as its evidence; another agent's run changes nothing. `track` delivers `ai_usage` tracking
   observations (begin + finalize, three tries) under the run id.
 - `src/captcha_gateway.rs` + `src/captcha_gateway/`: `POST /brain/captcha/runs`
   and `POST /brain/captcha/solve` on the egress listener, for agent
@@ -564,7 +565,8 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   consumer (group `suggestions-runs`, both `crates/suggestions`) beside the
   event intake, under the same readiness gate and shutdown.
   A routine's code steps are checked together, one file each; the owner's
-  time zone for `run.timezone` comes from their primary calendar
+  time zone for `run.timezone` comes from `calendar_events`' resolver, their
+  calendar settings' default, else their primary calendar's
   (`CalendarTimeZones`).
   A step waits up to five minutes for one of `ROUTINE_CODE_SLOTS` before its
   credential is minted, so its token and 30-second limit start when it runs;

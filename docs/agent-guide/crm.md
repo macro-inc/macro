@@ -29,9 +29,9 @@ it again can retry. Marking read does not mark the notification done.
 Records lists Sales Tasks, Sales Email, Sales Notes and Sales Calls beside Companies
 and People. Members with CRM access receive its task-composer preset. Members
 whose access is proven get the Customer / Contact pill when creating tasks, and
-empty **Companies** and **Contacts** rows in every task's Properties panel (see
-the Tasks guide); neither shows while the access check is pending or after it
-fails. Global task creation uses the standard
+empty **Companies** and **Contacts** rows in every task's and project's
+Properties panel (see the Tasks guide); neither shows, set or not, while the
+access check is pending, after it fails, or to anyone else. Global task creation uses the standard
 composer; record-level New task still associates the new task with that record.
 Task creation opens immediately from the focused pane's registered preset,
 without fetching record details. Contact company prefills use already-loaded
@@ -593,7 +593,13 @@ record or list you open drops. On touch, a Customers record URL carrying that
 search opens the record's own page, which scrolls to the message the same way
 (on phones, a company's opens its Discussion sheet at it), and each new `seek`
 scrolls to it again. A merged record's old link does the same on the record
-that stays, also when another split already shows that record.
+that stays, also when another split already shows that record. A message that
+reaches a record shown on another tab (a split already showing it, handed a link
+or a Notifications row, or a phone's record page that is already open) brings it
+back to Overview, which holds the Discussion, at that message. A company or
+contact row whose newest outstanding notification is a Discussion one opens at its message
+from any list, on touch too, and a desktop shift-click on it hands the message
+to a split that already shows the record.
 Deleting a thread's first message deletes the thread.
 On phones, company Overview replaces inline Discussion with the shared newest-message
 card, avatar group, and View discussion action. Tap it to open a half-height Discussion

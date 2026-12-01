@@ -97,9 +97,10 @@ export const assistant = (
     tz: base.config.timeZone,
   });
   // Why the process is up, once per boot: first boot, restart, crash, update.
+  const bootRecord = base.join(base.state.run(bootOwner), bootRecordFile);
   const booted = boot({
     files: base.files,
-    record: base.join(base.state.run(bootOwner), bootRecordFile),
+    record: bootRecord,
     cleanStop: base.join(base.state.run(bootOwner), cleanStopFile),
     clock: base.clock,
     versions: { runtime: packageJson.version },
@@ -138,7 +139,8 @@ export const assistant = (
     base,
     chat.decorations.chat,
     chat.decorations.receipts,
-    heartbeat.decorations.heartbeat.lock
+    heartbeat.decorations.heartbeat.lock,
+    bootRecord
   );
   const people = peopleContext(base, chat.decorations, claude);
   const calls = callsContext(base, {
