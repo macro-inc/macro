@@ -8,6 +8,13 @@ export type CheckoutReturn =
   | { t: 'cancelled' };
 
 /**
+ * What handing hosted checkout to the host did. On the web the page navigates
+ * away; the desktop app opens checkout in the system browser and stays, so
+ * the plan step must stay usable for someone who closes that browser.
+ */
+export type CheckoutHandoff = 'page-leaving' | 'opened-in-browser';
+
+/**
  * What the checkout grants: standard paid terms, the first-subscription trial, or the
  * promotion an invite link redeemed (which the server applies, and which a
  * trial would replace).

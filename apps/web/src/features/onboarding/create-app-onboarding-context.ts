@@ -406,7 +406,9 @@ export function createAppOnboardingContext(): OnboardingContext {
     startCheckout: (tier, terms, interval) =>
       checkout.mutateAsync(
         onboardingCheckoutRequest(
-          `${window.location.origin}${ROUTER_BASE_CONCAT}onboarding`,
+          // The desktop app's own origin isn't a URL the browser that runs
+          // checkout can return to.
+          `${getWebOrigin()}${ROUTER_BASE_CONCAT}onboarding`,
           tier,
           terms,
           interval
