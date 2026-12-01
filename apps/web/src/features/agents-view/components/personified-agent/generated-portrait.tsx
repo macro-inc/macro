@@ -1,16 +1,20 @@
 import { createUniqueId } from 'solid-js';
-import { agentPortrait } from '../../core/agent-portrait';
+import type { AgentPortrait } from '../../core/agent-portrait';
+import { PortraitBackgroundShapes } from './portrait-background';
 
 const EYE_COLOR = '#0E1116';
 
 /**
  * The picture of an agent that has none of its own: a soft two-tone gradient
- * with a pair of eyes, always the same for one agent id.
+ * with a pair of eyes.
  */
-export function GeneratedPortrait(props: { agentId: string; class?: string }) {
+export function GeneratedPortrait(props: {
+  portrait: AgentPortrait;
+  class?: string;
+}) {
   // Gradients and filters are looked up by document-wide id.
   const id = createUniqueId();
-  const portrait = () => agentPortrait(props.agentId);
+  const portrait = () => props.portrait;
 
   return (
     <svg
@@ -18,6 +22,7 @@ export function GeneratedPortrait(props: { agentId: string; class?: string }) {
       class={props.class}
       aria-hidden="true"
       data-portrait-palette={portrait().palette.name}
+      data-portrait-background={portrait().background}
       data-portrait-eye-tilt={portrait().eyeTilt}
     >
       <defs>
@@ -39,15 +44,9 @@ export function GeneratedPortrait(props: { agentId: string; class?: string }) {
       </defs>
       <g clip-path={`url(#${id}-clip)`}>
         <rect width="40" height="40" fill={`url(#${id}-fill)`} />
-        <path
-          d="M-2 15C5 9 13 12 17 20s3 17-3 24H-2z"
-          fill={portrait().palette.darkShape}
-          opacity="0.6"
-        />
-        <path
-          d="M13-2c5 5 10 11 19 10 5-.5 10-3 10-3V-2z"
-          fill={portrait().palette.lightShape}
-          opacity="0.5"
+        <PortraitBackgroundShapes
+          background={portrait().background}
+          palette={portrait().palette}
         />
         <ellipse
           cx="19"

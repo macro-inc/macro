@@ -1,17 +1,28 @@
 import { CollapsibleSection, ViewSidebar } from '@app/components/view-shell';
 import { t } from '@app/lib/i18n';
 import { useSessionActivity } from '@core/agent-session/session-activity';
+import { UNNAMED_AGENT_SESSION_NAME } from '@entity/types/entity';
 import { unreadFilterFn } from '@entity/utils/filter';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import { Key } from '@solid-primitives/keyed';
 import { cn } from '@ui';
 import { createMemo, createSignal, Match, Show, Switch } from 'solid-js';
-import { PersonifiedAgentRow } from '../../components/personified-agent/row';
+import {
+  PERSONIFIED_AGENT_ROW_HEIGHT,
+  PersonifiedAgentRow,
+} from '../../components/personified-agent/row';
 import { PersonifiedAgentSkeleton } from '../../components/personified-agent/skeleton';
+import {
+  type AgentLook,
+  type AgentPortrait,
+  assignAgentPortraits,
+  nextAgentPortrait,
+} from '../../core/agent-portrait';
 import { conversationState } from '../../core/conversation-state';
 import {
   AGENT_ROW_LIMIT,
+  AGENT_SCROLL_LIMIT,
   type AgentConversationFact,
   type AgentPresence,
   type AgentUnavailability,
@@ -21,6 +32,7 @@ import {
   conversationsByAgent,
   foldAgents,
   matchAgents,
+  orderAgentsByActivity,
   personifiedAgents,
 } from '../../core/personified-agents';
 import {
@@ -42,6 +54,8 @@ export type PersonifiedAgentsSectionProps = {
   conversations: readonly AgentConversationEntity[];
   search: string;
   activeConversationId?: string;
+  /** The look picked for an agent's generated portrait, when one was. */
+  lookOf?: (agentId: string) => AgentLook | undefined;
   /** Opens the agent: its newest conversation when it has one. */
   onOpenAgent: (
     agent: RosterAgent,
@@ -54,6 +68,11 @@ export type PersonifiedAgentsSectionProps = {
 function conversationFact(
   conversation: AgentConversationEntity
 ): AgentConversationFact {
+  // List rows name a session the server has not named yet with a placeholder.
+  const named =
+    conversation.type !== 'agent_session' ||
+    conversation.name !== UNNAMED_AGENT_SESSION_NAME;
+
   return {
     id: conversation.id,
     botId: conversationBotId(conversation),
@@ -63,7 +82,7 @@ function conversationFact(
         : 'dormant',
     unread: unreadFilterFn(conversation),
     updatedAt: conversationTimestamp(conversation),
-    title: conversation.name,
+    title: named ? conversation.name : '',
   };
 }
 
@@ -83,6 +102,7 @@ function unavailabilityLabel(reason: AgentUnavailability): string {
 
 function AgentRow(props: {
   agent: RosterAgent;
+  portrait: AgentPortrait;
   conversations: readonly AgentConversationFact[];
   availabilityLoading: boolean;
   active: boolean;
@@ -105,7 +125,12 @@ function AgentRow(props: {
     const running =
       conversation.state === 'working' || conversation.state === 'starting';
     const live = running ? activity() : undefined;
-    return live || conversation.title || t('agentWork.untitledConversation');
+    if (live) return live;
+    if (conversation.title) return conversation.title;
+    // A conversation just sent has no name yet.
+    return running
+      ? t('agentWork.agentStarting')
+      : t('agentWork.untitledConversation');
   };
   const presence = () => agentPresence(props.conversations);
 
@@ -114,6 +139,7 @@ function AgentRow(props: {
       agentId={props.agent.id}
       name={props.agent.name}
       avatarUrl={props.agent.avatarUrl}
+      portrait={props.portrait}
       presence={presence()}
       presenceLabel={presenceLabel(presence())}
       line={line()}
@@ -133,11 +159,28 @@ export function PersonifiedAgentsSection(props: PersonifiedAgentsSectionProps) {
   const [expanded, setExpanded] = createSignal(false);
 
   const agents = createMemo(() => personifiedAgents(props.roster));
-  const matching = createMemo(() => matchAgents(agents(), props.search));
-  const folded = createMemo(() => foldAgents(matching(), expanded()));
   const byAgent = createMemo(() =>
     conversationsByAgent(props.conversations.map(conversationFact))
   );
+  // Most recently active first, so an agent just made or just used is on show.
+  const ordered = createMemo(() => orderAgentsByActivity(agents(), byAgent()));
+  const matching = createMemo(() => matchAgents(ordered(), props.search));
+  const folded = createMemo(() => foldAgents(matching(), expanded()));
+  // Dealt over every agent, so a search never changes a face.
+  const portraits = createMemo(() =>
+    assignAgentPortraits(agents(), props.lookOf)
+  );
+  const portraitOf = (agent: RosterAgent) =>
+    portraits().get(agent.id) ?? nextAgentPortrait(agents().length);
+  // Expanded, every agent shows at its natural height and the sidebar scrolls
+  // as a whole; only a long list scrolls inside itself, capped at a whole
+  // number of rows so none is cut at rest.
+  const scrollsInside = () =>
+    expanded() && matching().length > AGENT_SCROLL_LIMIT;
+  const scrollCap = () =>
+    `calc(${AGENT_SCROLL_LIMIT} * ${PERSONIFIED_AGENT_ROW_HEIGHT}px + ${
+      AGENT_SCROLL_LIMIT - 1
+    } * var(--sidebar-row-gap))`;
   const conversationsOf = (agent: RosterAgent) => byAgent().get(agent.id) ?? [];
 
   // The row of the agent whose conversation is on screen reads as selected.
@@ -167,12 +210,9 @@ export function PersonifiedAgentsSection(props: PersonifiedAgentsSectionProps) {
       <CollapsibleSection.Root
         open={open()}
         onOpenChange={setOpen}
-        // Folded, the section is at most five rows and keeps its own height;
-        // expanded, it scrolls inside a cap so the lists below stay reachable.
-        class={cn(
-          'flex min-h-0 flex-col',
-          open() && expanded() ? 'max-h-[60%]' : 'shrink-0'
-        )}
+        // The section keeps its natural height, so expanding only ever
+        // adds rows; the sidebar's content scrolls to reach the lists below.
+        class="flex shrink-0 flex-col"
         data-personified-agents=""
       >
         <CollapsibleSection.Header>
@@ -195,9 +235,10 @@ export function PersonifiedAgentsSection(props: PersonifiedAgentsSectionProps) {
             </CollapsibleSection.Action>
           </div>
         </CollapsibleSection.Header>
-        <CollapsibleSection.Content class="flex min-h-0 flex-col">
+        <CollapsibleSection.Content class="flex flex-col gap-(--sidebar-row-gap)">
           <ViewSidebar.Nav
-            class="min-h-0 shrink overflow-auto"
+            class={cn(scrollsInside() && 'overflow-y-auto')}
+            style={{ 'max-height': scrollsInside() ? scrollCap() : undefined }}
             aria-label={t('agentWork.yourAgents')}
             aria-busy={props.loading}
           >
@@ -229,6 +270,7 @@ export function PersonifiedAgentsSection(props: PersonifiedAgentsSectionProps) {
                   {(agent) => (
                     <AgentRow
                       agent={agent()}
+                      portrait={portraitOf(agent())}
                       conversations={conversationsOf(agent())}
                       availabilityLoading={props.availabilityLoading}
                       active={activeAgentId() === agent().id}
@@ -236,35 +278,36 @@ export function PersonifiedAgentsSection(props: PersonifiedAgentsSectionProps) {
                     />
                   )}
                 </Key>
-                <Show when={matching().length > AGENT_ROW_LIMIT}>
-                  <ViewSidebar.Item
-                    aria-expanded={expanded()}
-                    onClick={() => setExpanded((value) => !value)}
-                    data-personified-agents-more=""
-                  >
-                    <span class="flex w-[42px] shrink-0 items-center justify-center text-ink-extra-muted">
-                      <CaretDownIcon
-                        class={cn(
-                          'size-2.5 transition-[rotate] duration-200 motion-reduce:transition-none',
-                          expanded() && 'rotate-180'
-                        )}
-                      />
-                    </span>
-                    <span class="min-w-0 truncate pl-1.5 text-[13.5px]">
-                      <Show
-                        when={expanded()}
-                        fallback={t('agentWork.moreAgents', {
-                          count: folded().hidden,
-                        })}
-                      >
-                        {t('agentWork.fewerAgents')}
-                      </Show>
-                    </span>
-                  </ViewSidebar.Item>
-                </Show>
               </Match>
             </Switch>
           </ViewSidebar.Nav>
+          {/* Outside the list, so it stays in reach when the list scrolls. */}
+          <Show when={settled() && matching().length > AGENT_ROW_LIMIT}>
+            <ViewSidebar.Item
+              aria-expanded={expanded()}
+              onClick={() => setExpanded((value) => !value)}
+              data-personified-agents-more=""
+            >
+              <span class="flex w-[42px] shrink-0 items-center justify-center text-ink-extra-muted">
+                <CaretDownIcon
+                  class={cn(
+                    'size-2.5 transition-[rotate] duration-200 motion-reduce:transition-none',
+                    expanded() && 'rotate-180'
+                  )}
+                />
+              </span>
+              <span class="min-w-0 truncate pl-1.5 text-[13.5px]">
+                <Show
+                  when={expanded()}
+                  fallback={t('agentWork.moreAgents', {
+                    count: folded().hidden,
+                  })}
+                >
+                  {t('agentWork.fewerAgents')}
+                </Show>
+              </span>
+            </ViewSidebar.Item>
+          </Show>
         </CollapsibleSection.Content>
       </CollapsibleSection.Root>
     </Show>

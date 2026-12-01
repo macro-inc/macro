@@ -5,6 +5,9 @@ import type { SessionStatus } from './session-status';
 /** How many agents the sidebar lists before folding the rest into "N more". */
 export const AGENT_ROW_LIMIT = 5;
 
+/** Expanded, the list shows this many rows before it scrolls inside itself. */
+export const AGENT_SCROLL_LIMIT = 10;
+
 /** What the sidebar needs to know about one of an agent's conversations. */
 export type AgentConversationFact = {
   id: string;
@@ -116,6 +119,45 @@ export function agentUnavailability(
   if (agent.harness === 'cursor' && !agent.runtime.connected)
     return 'needsCursor';
   return undefined;
+}
+
+/**
+ * When an agent last did something: its newest conversation, or when it was
+ * made if that is later or it has none. Undefined when neither is known.
+ */
+export function agentActivityAt(
+  agent: Pick<RosterAgent, 'createdAt'>,
+  conversations: readonly AgentConversationFact[]
+): number | undefined {
+  const times = [agent.createdAt, conversations[0]?.updatedAt].filter(
+    (time): time is number => typeof time === 'number' && time > 0
+  );
+  return times.length > 0 ? Math.max(...times) : undefined;
+}
+
+/**
+ * Agents by most recent activity, so one just made or just used leads and is
+ * never behind "N more". Agents with no known activity keep their roster
+ * order after the rest.
+ */
+export function orderAgentsByActivity(
+  agents: readonly RosterAgent[],
+  byAgent: ReadonlyMap<string, readonly AgentConversationFact[]>
+): RosterAgent[] {
+  const ranked = agents.map((agent, index) => ({
+    agent,
+    index,
+    at: agentActivityAt(agent, byAgent.get(agent.id) ?? []),
+  }));
+
+  ranked.sort((a, b) => {
+    if (a.at !== undefined && b.at !== undefined && a.at !== b.at)
+      return b.at - a.at;
+    if (a.at !== undefined && b.at === undefined) return -1;
+    if (a.at === undefined && b.at !== undefined) return 1;
+    return a.index - b.index;
+  });
+  return ranked.map((item) => item.agent);
 }
 
 /** The rows on show and how many more wait behind the "N more" row. */

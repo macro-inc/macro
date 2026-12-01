@@ -262,4 +262,101 @@ describe('PersonifiedAgentsSection', () => {
     expect(row()?.hasAttribute('data-unavailable')).toBe(true);
     expect(row()?.textContent).toContain('Its machine is disconnected');
   });
+
+  it('leads with the most recently active agent, a new one included', () => {
+    const made = (id: string, createdAt: string) =>
+      saved(id, id, {
+        bot: {
+          id,
+          name: id,
+          handle: id,
+          created_at: createdAt,
+          owner: { type: 'user', user_id: 'macro|me@example.com' },
+        },
+      });
+    const { container } = renderSection({
+      roster: rosterOf([
+        made('a', '2026-01-01T00:00:00Z'),
+        made('b', '2026-01-02T00:00:00Z'),
+        made('c', '2026-01-03T00:00:00Z'),
+        made('d', '2026-01-04T00:00:00Z'),
+        made('e', '2026-01-05T00:00:00Z'),
+        made('f', '2026-01-06T00:00:00Z'),
+        made('just-made', '2026-11-20T00:00:00Z'),
+      ]),
+      conversations: [
+        session('recent', 'a', { updatedAt: '2026-11-10T00:00:00Z' }),
+      ],
+    });
+    const ids = [...container.querySelectorAll('[data-personified-agent]')].map(
+      (row) => row.getAttribute('data-personified-agent')
+    );
+
+    expect(ids).toEqual(['just-made', 'a', 'f', 'e', 'd']);
+  });
+
+  it('says a just-sent conversation is starting until it has a name', () => {
+    const { row } = renderSection({
+      roster: rosterOf([saved('scout', 'Scout'), saved('writer', 'Writer')]),
+      conversations: [
+        session('sent', 'scout', {
+          name: 'Agent session',
+          turnState: 'starting',
+        }),
+        session('unnamed', 'writer', { name: 'Agent session' }),
+      ],
+    });
+
+    expect(row('scout')?.textContent).toContain('Starting…');
+    expect(row('scout')?.textContent).not.toContain('Agent session');
+    expect(row('writer')?.textContent).toContain('Untitled conversation');
+  });
+
+  it('keeps the fold control outside the list and caps only a long one', () => {
+    const { container } = renderSection({
+      roster: rosterOf(
+        Array.from({ length: 12 }, (_, index) =>
+          saved(`agent-${index}`, `Agent ${index}`)
+        )
+      ),
+    });
+    const list = () =>
+      container.querySelector<HTMLElement>('nav[aria-label="Your agents"]');
+    const more = () =>
+      container.querySelector<HTMLElement>('[data-personified-agents-more]');
+
+    expect(list()?.contains(more())).toBe(false);
+    expect(list()?.style.maxHeight).toBe('');
+
+    fireEvent.click(screen.getByRole('button', { name: '7 more' }));
+    expect(container.querySelectorAll('[data-personified-agent]')).toHaveLength(
+      12
+    );
+    expect(list()?.style.maxHeight).toContain('10 * 58px');
+    expect(list()?.contains(more())).toBe(false);
+  });
+
+  it('draws a picked look and deals the other agents different hues', () => {
+    const { row } = renderSection({
+      roster: rosterOf([
+        saved('a', 'A'),
+        saved('b', 'B'),
+        saved('picked', 'Picked'),
+      ]),
+      lookOf: (agentId) =>
+        agentId === 'picked'
+          ? { colour: 'slate', background: 'orbit' }
+          : undefined,
+    });
+    const look = (id: string) => {
+      const svg = row(id)?.querySelector('svg[data-portrait-palette]');
+      return [
+        svg?.getAttribute('data-portrait-palette'),
+        svg?.getAttribute('data-portrait-background'),
+      ];
+    };
+
+    expect(look('picked')).toEqual(['slate', 'orbit']);
+    expect(look('a')[0]).not.toBe(look('b')[0]);
+  });
 });

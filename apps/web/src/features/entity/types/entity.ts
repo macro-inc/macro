@@ -210,6 +210,9 @@ export type ChatEntity = EntityBase & {
   properties?: SoupProperty[];
 };
 
+/** The name list rows give an agent session the server has not named yet. */
+export const UNNAMED_AGENT_SESSION_NAME = 'Agent session';
+
 export type AgentSessionEntity = EntityBase & {
   type: 'agent_session';
   /** Who archived the session; null while it is not archived. */

@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   type AgentConversationFact,
+  agentActivityAt,
   agentPresence,
   agentUnavailability,
   conversationsByAgent,
   foldAgents,
   matchAgents,
+  orderAgentsByActivity,
   personifiedAgents,
 } from './personified-agents';
 import { buildAgentRoster, type PersistedAgentLike } from './roster';
@@ -223,5 +225,73 @@ describe('agentUnavailability', () => {
       rosterOf([saved('cursor-agent', 'Cursor agent', { harness: 'cursor' })])
     );
     expect(agentUnavailability(agent, false)).toBe('needsCursor');
+  });
+});
+
+describe('orderAgentsByActivity', () => {
+  const made = (id: string, createdAt: string | undefined) =>
+    saved(id, id, {
+      bot: {
+        id,
+        name: id,
+        handle: id,
+        created_at: createdAt,
+        owner: { type: 'user', user_id: 'macro|me@example.com' },
+      },
+    });
+  const order = (
+    agents: PersistedAgentLike[],
+    conversations: AgentConversationFact[]
+  ) =>
+    orderAgentsByActivity(
+      personifiedAgents(rosterOf(agents)),
+      conversationsByAgent(conversations)
+    ).map((agent) => agent.id);
+
+  it('leads with the agent whose conversation moved most recently', () => {
+    const agents = [
+      made('old', '2026-01-01T00:00:00Z'),
+      made('busy', '2026-01-02T00:00:00Z'),
+      made('quiet', '2026-01-03T00:00:00Z'),
+    ];
+    const busy = Date.parse('2026-06-01T00:00:00Z');
+    const old = Date.parse('2026-05-01T00:00:00Z');
+
+    expect(
+      order(agents, [
+        { ...IDLE, id: 'a', botId: 'old', updatedAt: old },
+        { ...IDLE, id: 'b', botId: 'busy', updatedAt: busy },
+      ])
+    ).toEqual(['busy', 'old', 'quiet']);
+  });
+
+  it('puts an agent made just now first, though it has no conversations', () => {
+    const agents = [
+      made('old', '2026-01-01T00:00:00Z'),
+      made('new', '2026-07-01T00:00:00Z'),
+    ];
+    const recent = Date.parse('2026-06-01T00:00:00Z');
+
+    expect(
+      order(agents, [{ ...IDLE, id: 'a', botId: 'old', updatedAt: recent }])
+    ).toEqual(['new', 'old']);
+  });
+
+  it('keeps roster order for agents with no known activity, after the rest', () => {
+    const agents = [
+      made('first', undefined),
+      made('second', undefined),
+      made('dated', '2026-01-01T00:00:00Z'),
+    ];
+
+    expect(order(agents, [])).toEqual(['dated', 'first', 'second']);
+  });
+
+  it('reads activity as the later of creation and the newest conversation', () => {
+    expect(agentActivityAt({ createdAt: 50 }, [])).toBe(50);
+    expect(
+      agentActivityAt({ createdAt: 50 }, [{ ...IDLE, updatedAt: 90 }])
+    ).toBe(90);
+    expect(agentActivityAt({}, [])).toBeUndefined();
   });
 });
