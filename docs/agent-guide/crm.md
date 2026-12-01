@@ -189,14 +189,20 @@ naming no company, count or person, which opens Settings → CRM. People under
 different companies with the same address block the merge, archived ones
 included. A review that changed before the confirm is fetched again with a
 notice; when the merge flag couldn't be read, the review stays open with a
-"try again" notice (or Try again, if the review itself hit it). The dialog
+"try again" notice (or Try again, if the review itself hit it). A review that
+gets no answer (a dropped connection) says it couldn't load and offers Try
+again; a confirm that gets none keeps the review and says to merge again under
+the same request key. Refusals keep their own message. The dialog
 closes as soon as the server has merged, and lists read again behind it. After
 the merge a toast offers Open, the merged companies' old links and
 chips open the company that stays, and its Activity section (side panel) shows
 one "merged … into this" entry with the team-visible values it dropped. The same
 merge is available through `POST /crm/merges/preview` then `POST /crm/merges`,
 the SDK's `crm.merges`, and the agent's PreviewMerge and MergeRecords tools.
-Verify with two throwaway companies on desktop and at phone width.
+Verify with two throwaway companies on desktop and at phone width. The dialog's
+unanswered review and confirm, and a refused review, have a backend-free
+desktop/phone regression over scripted answers:
+`bunx playwright test --config src/features/crm/browser-test/playwright.config.ts merge-review.browser.e2e.ts`.
 
 Duplicate people merge the same way from a People list: Merge in the selection
 toolbar, Merge people (several selected) or Merge with… (one) in a row's menu,

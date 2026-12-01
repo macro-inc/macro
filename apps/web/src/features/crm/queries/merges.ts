@@ -52,7 +52,8 @@ function refusalOf(errors: ResultError<string>[]): MergeRefusal {
   const first = errors[0] as Partial<CrmMergeError> | undefined;
   return {
     // Without a merge code the server's answer was lost or never came: a
-    // commit may have gone through, and only its request key can tell.
+    // commit may have gone through, and only its request key can tell; a
+    // review changed nothing and is asked for again.
     code:
       first?.code && CRM_MERGE_ERROR_CODES.includes(first.code)
         ? first.code
