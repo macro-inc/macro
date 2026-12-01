@@ -17,6 +17,8 @@ members = [
   "crates/agent_credentials",
   "crates/agent_git",
   "crates/team_agents",
+  "crates/teammate_billing",
+  "crates/teammate_work_log",
   "crates/agent_mailbox",
   "crates/agent_mailbox_fake_vendor",
   "crates/routines",

@@ -149,6 +149,8 @@ pub(super) struct GatewayState<Sessions, Computers> {
     brain_rollout: brain::BrainRollout,
     /// Screen take-over notices for agents' next brain request.
     screens: Option<Arc<crate::computers::screen::Screens>>,
+    /// Where agents' brain calls are stamped on their wakes.
+    wakes: Option<Arc<dyn crate::teammates::WakeStamper>>,
 }
 
 impl<Sessions, Computers> GatewayState<Sessions, Computers> {
@@ -181,6 +183,7 @@ impl<Sessions, Computers> GatewayState<Sessions, Computers> {
             brains: None,
             brain_rollout: brain::BrainRollout::default(),
             screens: None,
+            wakes: None,
         })
     }
 
@@ -193,6 +196,16 @@ impl<Sessions, Computers> GatewayState<Sessions, Computers> {
     ) -> Self {
         self.brains = Some(brains);
         self.brain_rollout = rollout;
+        self
+    }
+
+    /// Stamp each agent's brain message on its wake, at its start and at the
+    /// end of its answer, by the server's clock.
+    pub(super) fn with_wake_stamps(
+        mut self,
+        wakes: Arc<dyn crate::teammates::WakeStamper>,
+    ) -> Self {
+        self.wakes = Some(wakes);
         self
     }
 
@@ -262,6 +275,7 @@ async fn messages<Sessions: AgentSessionRepo, Computers: BotComputers>(
 ) -> Response {
     let span = tracing::info_span!(
         "anthropic_gateway.messages",
+        agent.wake.id = Empty,
         agent.session.id = Empty,
         agent.bot.id = Empty,
         agent.harness = Empty,
@@ -358,6 +372,7 @@ async fn forward<Sessions: AgentSessionRepo, Computers: BotComputers>(
 ) -> Result<Response, Rejection> {
     let (parts, body) = request.into_parts();
     let mut brain_agent = None;
+    let mut wake_stamp = None;
     let (owner, entity) = if parts.extensions.get::<BrainRoute>().is_some() {
         let brain = authenticate_brain(state.brains.as_deref(), &parts.headers).await?;
         span.record(
@@ -369,6 +384,11 @@ async fn forward<Sessions: AgentSessionRepo, Computers: BotComputers>(
             return Err(Rejection::AGENT_TEAMMATES_OFF);
         }
         brain_agent = Some(brain.user_id.clone());
+        if endpoint == Endpoint::Messages && state.wakes.is_some() {
+            let stamp = crate::teammates::stamp_of(&parts.headers, &brain, chrono::Utc::now());
+            span.record("agent.wake.id", tracing::field::display(stamp.wake));
+            wake_stamp = Some(stamp);
+        }
         (brain.user_id, None)
     } else {
         let session = authenticate(state.sessions.as_ref(), &parts.headers).await?;
@@ -414,6 +434,14 @@ async fn forward<Sessions: AgentSessionRepo, Computers: BotComputers>(
             })?;
         span.record("anthropic_gateway.admission", "accepted");
     }
+    // The call's start; its answer's end is stamped when its meter drops.
+    let wake = match (&state.wakes, wake_stamp) {
+        (Some(wakes), Some(stamp)) => {
+            wakes.stamp(stamp.clone()).await;
+            Some((Arc::clone(wakes), stamp))
+        }
+        _ => None,
+    };
 
     // Claimed last, so nothing between here and the answer returns early
     // with them.
@@ -479,6 +507,7 @@ async fn forward<Sessions: AgentSessionRepo, Computers: BotComputers>(
         model: model.pricing_id(),
         usage: TokenUsage::default(),
         span: span.clone(),
+        wake,
     });
     if endpoint == Endpoint::Messages {
         span.record("anthropic_gateway.stream", streaming);
@@ -754,6 +783,11 @@ struct UsageMeter {
     usage: TokenUsage,
     /// Kept open until the response is finished.
     span: Span,
+    /// The brain call's wake, stamped again when the answer ends.
+    wake: Option<(
+        Arc<dyn crate::teammates::WakeStamper>,
+        teammate_billing::domain::models::WakeStamp,
+    )>,
 }
 
 impl Drop for UsageMeter {
@@ -775,6 +809,9 @@ impl Drop for UsageMeter {
             "anthropic_gateway.cache_write_tokens",
             i64::try_from(usage.cache_write).unwrap_or(i64::MAX),
         );
+        if let Some((wakes, stamp)) = self.wake.take() {
+            tokio::spawn(async move { wakes.stamp(stamp).await }.instrument(self.span.clone()));
+        }
         if usage.is_empty() {
             return;
         }

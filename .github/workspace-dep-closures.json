@@ -1179,6 +1179,8 @@
       "crates/task_date_firings",
       "crates/task_dedup",
       "crates/team_agents",
+      "crates/teammate_billing",
+      "crates/teammate_work_log",
       "crates/teams",
       "crates/time_tracking",
       "crates/trigger_context",
@@ -17639,6 +17641,19 @@
       "crates/user_api_key",
       "crates/user_events",
       "crates/user_quota",
+      "crates/workspace-hack"
+    ],
+    "teammate_billing": [
+      "crates/cowlike",
+      "crates/macro_user_id",
+      "crates/teammate_billing",
+      "crates/workspace-hack"
+    ],
+    "teammate_work_log": [
+      "crates/cowlike",
+      "crates/macro_user_id",
+      "crates/model-entity",
+      "crates/teammate_work_log",
       "crates/workspace-hack"
     ],
     "teams": [
