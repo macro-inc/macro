@@ -22,7 +22,6 @@ thiserror = { workspace = true }
 tokio = { workspace = true, features = ["macros", "sync", "time"] }
 tonic = { workspace = true, features = ["codegen"] }
 tonic-prost = { workspace = true }
-tracing = { workspace = true }
 workspace-hack = { version = "0.1", path = "../workspace-hack" }
 
 [build-dependencies]
@@ -40,6 +39,7 @@ tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
 tokio-util = { workspace = true, features = ["rt"] }
 tonic-health = { workspace = true }
 tower = { workspace = true }
+tracing = { workspace = true }
 tracing-opentelemetry = { workspace = true }
 tracing-subscriber = { workspace = true }
 
