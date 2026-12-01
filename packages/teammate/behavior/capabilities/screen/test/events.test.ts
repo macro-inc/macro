@@ -21,6 +21,7 @@ const files = () => {
     drive: undefined as DriveRecord | undefined,
     acked: undefined as Ack | undefined,
     interrupted: undefined as string | undefined,
+    resumed: undefined as string | undefined,
     gate: false,
   };
   const ports: ScreenPorts = {
@@ -30,6 +31,7 @@ const files = () => {
       gate: 'gate',
       acked: 'acked',
       interrupted: 'interrupted',
+      resumed: 'resumed',
     },
     observe: async () => ({
       advisory: state.advisory,
@@ -44,6 +46,10 @@ const files = () => {
       state.interrupted = driveId;
     },
     interrupted: async (driveId) => state.interrupted === driveId,
+    resumedBy: async (driveId) => {
+      state.resumed = driveId;
+    },
+    resumesItself: async (driveId) => state.resumed === driveId,
     announceGate: async () => {
       state.gate = true;
     },
@@ -103,12 +109,15 @@ async function* events(...list: ControlEvent[]) {
 const run = async ({
   computer,
   interruptedIn,
+  resumedIn,
 }: {
   readonly computer: AsyncIterable<ControlEvent>;
   readonly interruptedIn?: string;
+  readonly resumedIn?: string;
 }) => {
   const { state, ports } = files();
   state.interrupted = interruptedIn;
+  state.resumed = resumedIn;
   const seen: string[] = [];
   let finishReply = () => {};
   const replyMayFinish = new Promise<void>((resolve) => {
@@ -215,5 +224,19 @@ describe('a take-over during a reply', () => {
     expect(wakes[1]).toContain('Alex Rivera has handed your computer back');
     expect(wakes[1]).toContain('They left a note: Signed you in; carry on.');
     expect(wakes[1]).toContain('Look at the screen before you act on it');
+  });
+
+  test('a hand-back a running job was told of wakes nothing: the job carries on by itself', async () => {
+    const { wakes, logged } = await run({
+      computer: events(taken, returned),
+      interruptedIn: 'd1',
+      resumedIn: 'd1',
+    });
+    expect(wakes).toEqual(['a message']);
+    expect(logged.at(-1)).toEqual({
+      event: 'controlReturned',
+      drive: 'd1',
+      interrupted: false,
+    });
   });
 });
