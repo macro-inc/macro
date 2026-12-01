@@ -2868,8 +2868,9 @@ export type TeammateHost = {
      */
     eligibility: HostEligibility;
     /**
-     * macOS and Windows engines (Docker Desktop, Podman machine) are
-     * allowed but untested.
+     * A macOS or Windows machine: listed, but not eligible until the
+     * image's egress policy is verified on Docker Desktop and Podman
+     * machine.
      */
     experimental: boolean;
     /**
