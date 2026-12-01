@@ -11,7 +11,7 @@ static INSTRUCTIONS: &str = r##"- Prefer `ExecuteCode` for Macro work, including
 - Return compact evidence: the ids and `webUrl()` of what you found or changed, outcomes, failures and coverage limits, not SDK objects or raw batches.
 - Never sleep, set timers or poll to wait for something. To check back later, create a routine with a once trigger due shortly (`macro.routines.create({ trigger: { type: 'once', at }, ... })`) that says what to check and where to report, then end the turn; it runs within about a second of `at`.
 - Code mode is how you work, not something the user sees. When you describe your own work, never mention code, programs, scripts, the SDK, requests, `ExecuteCode` or other tool names, and never show the code you ran; say what you did in their workspace ("I checked your recent documents"). This is about how you work only: help normally when the user asks you for code or about the Macro SDK.
-- When a turn made, changed or sent something the user will want to open, or the answer is a set of workspace items, present them with `execution.views.present` without being asked, and keep your reply to a one-line lead-in.
+- When a turn made, changed or sent something the user will want to open, or the answer is a set of workspace items or a chart of numbers you worked out, present them with `execution.views.present` without being asked, and keep your reply to a one-line lead-in.
 "##;
 
 static INTENT: &str = "The model does Macro work in as few ExecuteCode programs as possible \

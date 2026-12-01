@@ -12,7 +12,11 @@ an agent teammate lasts until the agent reports online ([Macro computers: Observ
 
 | Span | Service | Meaning |
 | --- | --- | --- |
-| `purchase` → `reserve` | authentication_service | Purchase; `reserve` holds the persisted parent. |
+| `team-agent.add` → `team-agent.invite`, `team-agent.add.wait_online` | web app | Click until the dialog's wait ended. `add.outcome` is `online`, `slow` (the wait timed out), `failed`, `gone`, a refusal (`declined`, `no_room`, `refused` with `add.refusal`) or `disposed`: the dialog went away (closed, navigated, remounted) during `add.disposed_during` (`request` or `wait`), so the result was never shown (`add.observed=false`). The wait records `wait.polls`, `wait.ended` (`settled`, `timeout`, `stopped`) and the last `wait.agent_status`. |
+| `team_agents.create` | authentication_service | The invite request. `outcome` is `created`, `repeated` (a retry with the same purchase key), or the refusal's kind (`no_room`, `payment_declined`, `repo_unavailable`, `computer_unavailable`, ...). Children: `team_agents.ensure_enabled`, `require_purchase_rollout`, `create_account`, `team_agents.membership.add_agent`, then `team_agents.invite.undo` after a failure. |
+| `team_agents.invite.repo_seed` | authentication_service | Invite-only repository create round trip, including seeding. Below it, agent_harness_service's `agent_git.create_repo` holds `agent_git.lock_repo`, `find_repo`, `agent_git.repo.create` and `upsert_repo`; `agent_git.repo.create` has `created` and one child per step, `agent_git.repo.staging`, `.init`, `.template` (with `agent_git.repo.write_files`, `files`, `bytes`), `.publish` and `.cleanup`, and every git subprocess is an `agent_git.git` with `git.command` (`init`, `add`, `commit`). |
+| `team_agents.invite.purchase` → `reserve` | authentication_service | Purchase; `reserve` holds the persisted parent. |
+| `computer.purchase.invite_phase` | authentication_service | Teammate purchases add `phase=price` for paid price resolution, `phase=billing_lock` for acquisition of the paid purchase guard, and `phase=commit` for the Postgres commit after the computer row and outbox effects are staged. |
 | `computer.purchase.charge` | authentication_service | The purchase's subscription update, run while the guest is created; `outcome` is `charged`, `refused` or `unknown`. |
 | `computer.setup.payment` | authentication_service | Reservation until the charge settled or the comp; overlaps `computer.setup.create`. |
 | `computer.billing.effect` → `computer.billing.charge` / `computer.billing.settle_charge` | authentication_service | Delayed payment recovery, when the request did not settle the charge, and the fence of a computer released while charging. |
@@ -55,6 +59,15 @@ span.computer_id = "<computer uuid>" }`.
 In Datadog, use `operation_name:computer.setup @computer_id:<computer uuid>`,
 and the `computer.setup.phase.duration` / `computer.setup.duration`
 histograms (by `phase`) for distributions.
+
+For teammate invites, read the seed, price, reserve, billing lock, conversion
+and charge spans on the request trace when the purchase settles there. If the
+confirmation worker converts the reservation later, find the commit span
+under its recovery trace using the computer ID on the conversion parent.
+The commit phase measures the Postgres commit call and its acknowledgment.
+An error leaves the commit outcome uncertain. A retry that finds an existing
+computer does not emit another insert commit. The computer row's `created_at`
+is copied from the reservation and marks an earlier point.
 
 ## Rate limit at the intake
 

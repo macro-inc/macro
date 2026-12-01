@@ -74,6 +74,7 @@ describe('buildTools', () => {
     // whole tool is destructive.
     expect([...(taskWrite?.operations.keys() ?? [])]).toEqual([
       'Task.logTime',
+      'Task.setStatus',
       'Task.startTimer',
       'tasks.create',
       'TaskTemplate.update',

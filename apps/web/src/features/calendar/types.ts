@@ -5,6 +5,7 @@ import type { CalendarOccurrenceItem } from '@service-storage/generated/schemas/
 import type { EventReminders } from '@service-storage/generated/schemas/eventReminders';
 import type { EventTransparency } from '@service-storage/generated/schemas/eventTransparency';
 import type { EventType } from '@service-storage/generated/schemas/eventType';
+import type { EventVisibility } from '@service-storage/generated/schemas/eventVisibility';
 import type { GuestPolicy } from '@service-storage/generated/schemas/guestPolicy';
 import type { ViewerCapabilities } from '@service-storage/generated/schemas/viewerCapabilities';
 import {
@@ -13,11 +14,15 @@ import {
 } from './utils/calendar-date';
 import { canEditCalendarEventTime } from './utils/event-interaction';
 
-/** Supported FullCalendar period views. */
-export type CalendarPeriodView =
+/** Periods rendered by the FullCalendar grid. */
+export type CalendarGridPeriodView =
   | 'dayGridMonth'
   | 'timeGridWeek'
-  | 'timeGridDay';
+  | 'timeGridDay'
+  | 'timeGridThreeDay';
+
+/** Route periods; Agenda is not a FullCalendar view. */
+export type CalendarPeriodView = CalendarGridPeriodView | 'agenda';
 
 /** The conferencing system backing an event's join URL. */
 type ConferenceProvider = 'google_meet' | 'microsoft_teams' | 'other';
@@ -38,6 +43,11 @@ export interface CalendarSource {
   name: string;
   /** Semantic CSS color used for events from this source. */
   color: string;
+  /**
+   * Whether `color` is the person's own choice for this calendar, not the
+   * account default or the provider's.
+   */
+  hasCustomColor?: boolean;
   /** Connected inbox address, when the source came from a visible calendar. */
   emailAddress?: string;
   /** Connected inbox link that syncs this calendar, for grouping by account. */
@@ -117,6 +127,8 @@ export interface CalendarEvent {
   eventType?: EventType;
   /** `transparent` events show the owner as free; absent means busy. */
   transparency?: EventTransparency;
+  /** Sharing visibility of the displayed calendar copy. */
+  visibility?: EventVisibility;
   /** Calendar of the copy this chip shows. Mutations address that copy. */
   calendarId?: string;
   /**
@@ -305,6 +317,7 @@ export function mapCalendarOccurrence(
     reminderEventType: canonical.eventType ?? undefined,
     eventType: content.eventType ?? undefined,
     transparency: content.transparency,
+    visibility: content.visibility,
     calendarId,
     sourceCalendarIds: sources.map((candidate) => candidate.calendarId),
     timeZone: time.kind === 'timed' ? (time.timeZone ?? undefined) : undefined,

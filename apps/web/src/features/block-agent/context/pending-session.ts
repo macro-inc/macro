@@ -264,13 +264,9 @@ export function startPendingSession(
           });
           // A warm claim releases its server reservation before creation answers.
           replenishWarmAgentSession(result.value.session.ownerId);
-          fireAndForget(
-            refetchSoupEntity(created, 'agentSession', {
-              created: true,
-              refreshGraphql: true,
-            }),
-            'agent-session'
-          );
+          refetchSoupEntity(created, 'agentSession', {
+            refreshGraphql: true,
+          });
           // The create already starts the session on `modelOverride`, so only
           // an effort holds the block in preflight. Then adopt the session before
           // issuing the first prompt so that prompt is folded speculatively while

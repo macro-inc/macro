@@ -148,6 +148,10 @@ since each then holds the only next step. The title row takes the top safe
 area, and the pane's content below it sees `--safe-top: 0px`. Narrow layouts
 and desktop are unchanged, and the list's Show sidebar sheet stays.
 
+Use `<ViewShell.TopBar touch>` to display an explicit touch composition without
+caller-owned responsive visibility classes. It retains the same measured islands
+and default navigation behavior.
+
 On touch, `ViewShell.TopBar` inside `ViewShell.Main`, `ViewShell.Detail`, or a
 `CollectionPanes` detail floats over the pane as mobile chrome, like the split
 header of a standalone view. Wrap its title in `ViewShell.TopBarTitle`, its

@@ -8,7 +8,13 @@ enforced by the ordinary backend APIs.
 
 ## Start here
 
-- `src/macro.ts`: public exports and namespace registration.
+- `src/macro.ts`: public exports and namespace registration. Export every
+  entity handle class, at least as a type: programs name handles in their own
+  signatures (`import type { Channel } from '@macro-inc/sdk'`) and fail the
+  code-mode type check otherwise. Handles reached only through a namespace
+  (`macro.channels.byId(id)`) are exported as types. `tests/root-exports.test.ts`
+  fails on an `export class` under `src/entities` (namespaces aside) that the
+  root doesn't export.
 - `documents.createCanvas()` creates shared content before returning a Document handle;
   it requires no browser open or upload. `document.canvas()` (`entities/canvases/canvas.ts`, its own code-mode entity)
   reads (`scene`), edits (`apply` code against a revision, `edit` by instructions) and
@@ -42,6 +48,10 @@ enforced by the ordinary backend APIs.
   `limitSearches` in code mode, whose bootstrap installs 4): every client's
   searches, every entity's search included, share it and wait in call order.
   Other processes (agent teammates, workers, npm users) set none.
+- `src/entities/agent-mailbox/`: `macro.agentMailbox`, an agent teammate's own
+  mailbox over email `/email/agent-mailbox` (`docs/design/agent-mailboxes.md`).
+  No method names a mailbox; a send or reply goes out at once, and needs only
+  an idempotency key.
 - `src/entities/calendar/booking-namespace.ts`: `macro.calendar.booking`, booking links
   (`BookingLink`), settings, booked meetings (`Booking`) and insights over calendar
   `/scheduling`. Link writes carry the user's quoted `userConfirmation`, which the
@@ -194,6 +204,10 @@ enforced by the ordinary backend APIs.
   `User.activity()` reads `/memory/activity` and `Initiative.activity()` DSS
   `/initiatives/{id}/activity`. Code mode hides the matching direct tools.
 - `services.ts`, `openapi-ts.config.ts`: generated service contract inputs.
+- `src/compat/`: type-only modules a `./generated/<service>` export points
+  its `types` at, to keep deprecated aliases for generated type names the API
+  renamed (`HubspotReport` is now `CrmReport`). Runtime code stays the
+  generated module's; drop an alias once callers have moved.
 - `src/calls/`: optional Node and browser LiveKit helpers, exported only as
   `@macro-inc/sdk/calls/node` and `@macro-inc/sdk/calls/browser`. Keep them out of
   `src/macro.ts` and its dependency graph; LiveKit runtimes stay optional peers.
@@ -344,6 +358,10 @@ the existing gateway prefixes.
 - `crm.emailPrivacy` (`src/entities/crm-email-privacy/`, the `crmEmailPrivacy` code-mode category) wraps own-member policy and existing privacy endpoints; preserve exact observed tokens, caller-supplied idempotency keys, preview slot identities and explicit partial counts. Never refresh a token or retry a sharing decision after a conflict. Rule target handles do not fetch content on inspection. Validation and replacement share server admission limits; preserve their named errors and never treat validation as reserved capacity. Live growth may later fail a Team read; withdrawal stays available.
 - CRM records and initiatives share `messages/discussion.ts`: their comments are
   messages under a `crm_company`, `crm_contact` or `initiative` parent.
+- `Initiative` implements `Propertied` without extending `PropertiedEntity`,
+  because the favorites service refuses initiatives; it and `PropertiedEntity`
+  share the property calls in `entity.ts` (`readEntityProperties`,
+  `setEntityProperty`, ...), and the properties namespace takes any `Propertied`.
 - `crm.blockDomain` refuses domains covering a team member's connected primary
   mailbox; preserve the server's validation message through `MacroApiError`.
 - Meeting list lookup only covers the owner's newest 100 standalone meetings;

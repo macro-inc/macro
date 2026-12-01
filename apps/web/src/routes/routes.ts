@@ -650,6 +650,7 @@ export const routinesRoute = defineRoute({
   info: OPEN_TO_AGENTS,
   id: ROUTINES_ROUTE_ID,
   path: 'routines',
+  mountKey: AGENTS_WORKSPACE_MOUNT,
   claim: () => ({ namespace: 'component', id: 'routines' }),
 });
 
@@ -829,6 +830,17 @@ export const bookingLinksRoute = defineRoute({
   id: 'view-booking-links',
   path: 'scheduling',
   search: [bookingLinksSearch.namespace],
+});
+// Native views use the view- prefix for the split-content round trip.
+export const calendarSearchRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
+  id: 'view-calendar-search',
+  path: 'calendar/search',
+});
+export const calendarSettingsRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
+  id: 'view-calendar-settings',
+  path: 'calendar/settings',
 });
 export const calendarSplitRoute = defineRoute({
   info: OPEN_TO_AGENTS,

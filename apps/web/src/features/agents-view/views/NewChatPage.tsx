@@ -717,7 +717,11 @@ export function NewChatPage(props: {
   // Only the collapsed phone accessory keeps its compact upper drawer.
   const homeLayout = () => Boolean(props.homeLayout || !props.compact);
   const modeSwitch = () => (
-    <div ref={tourTarget(AGENTS_TOUR.modeSwitch)} class="shrink-0">
+    <div
+      ref={tourTarget(AGENTS_TOUR.modeSwitch)}
+      // Home's row doesn't wrap, so its switch shrinks to fit narrow windows.
+      class={homeLayout() ? 'min-w-0' : 'shrink-0'}
+    >
       <Tabs
         aria-label="Conversation mode"
         options={[
@@ -738,8 +742,8 @@ export function NewChatPage(props: {
               variant: 'track' as const,
               fullWidth: true,
               class: ownMode.autoAvailable()
-                ? 'w-72 touch:w-36'
-                : 'w-56 touch:w-24',
+                ? 'w-72 max-w-full touch:w-36'
+                : 'w-56 max-w-full touch:w-24',
             }
           : {
               variant: 'grouped' as const,

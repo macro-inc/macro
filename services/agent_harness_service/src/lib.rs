@@ -38,6 +38,7 @@ mod fireworks_gateway;
 mod harness_bindings;
 mod internal_mcp;
 mod model_providers;
+mod operational_telemetry;
 mod permission_policy;
 mod preview;
 mod public_mcp;
@@ -89,6 +90,7 @@ use agent_harness::inbound::repositories::AgentRepositoriesRouterState;
 use agent_harness::inbound::runtime_gateway::RuntimeGatewayState;
 use agent_harness::inbound::tool_approvals::{ToolApprovalsRouterState, tool_approvals_router};
 use agent_harness::outbound::agent_prompt_composer::LexicalAgentPromptComposer;
+use agent_harness::outbound::calendar_time_zones::CalendarTimeZones;
 use agent_harness::outbound::channel_announcer::MessageAnnouncer;
 use agent_harness::outbound::channel_prompt_context::MessagePromptContextAdapter;
 use agent_harness::outbound::containers::HarnessContainers;
@@ -103,7 +105,6 @@ use agent_harness::outbound::github_branches::GithubRepositoryBranches;
 use agent_harness::outbound::github_repositories::GithubReachableRepositories;
 use agent_harness::outbound::local::{LocalContainerManager, LocalSettings};
 use agent_harness::outbound::notifications::IngressAgentSessionNotifier;
-use agent_harness::outbound::primary_calendar_time_zones::PrimaryCalendarTimeZones;
 use agent_harness::outbound::routing::RoutedContainerManager;
 use agent_harness::outbound::runtime_registry::{HarnessKeyedConnections, RuntimeRegistry};
 use agent_harness::outbound::tool_approvals::{
@@ -149,13 +150,19 @@ use cursor_api_key::cipher::{AwsKmsCiphertexts, KmsCursorApiKeyCipher};
 use cursor_cloud_agents::api::cursor_api_base_url;
 use entity_registry::OwnerGrantPolicy;
 use entity_registry_db_utils::OwnedEntityRegistrar;
+use foreign_entity::domain::service::ForeignEntityServiceImpl;
+use foreign_entity::outbound::pg_foreign_entity_repo::PgForeignEntityRepo;
 use github::domain::service::{
     InstallationTokenConfig, InstallationTokenService, ReachableRepositoriesService,
 };
+use github::outbound::connection_gateway_realtime::ConnectionGatewayGithubRealtime;
 use github::outbound::github_sync_client::GithubSyncClientImpl;
 use github::outbound::pg_github_sync_repo::PgGithubSyncRepo;
 use github::outbound::pull_request_diff::GithubPullRequestDiffClient;
-use github_pull_requests::domain::service::GithubPullRequestChangesetStore;
+use github_pull_requests::broker::BrokerGithubPullRequestPublisher;
+use github_pull_requests::domain::service::{
+    GithubPullRequestChangesetStore, GithubPullRequestServiceImpl,
+};
 use github_pull_requests::outbound::pg_github_pull_request_repo::PgGithubPullRequestRepo;
 use github_pull_requests::outbound::s3_patch_store::S3GithubPullRequestPatchStore;
 use harness_bindings::{PgHarnessBindings, PgHarnessPresence, RUNTIME_CONNECTION_RENEW_EVERY};
@@ -278,6 +285,8 @@ pub async fn run() -> anyhow::Result<()> {
         .resolve_remote_secrets(Environment::new_or_prod(), &secrets)
         .await
         .context("failed to resolve agent harness service secrets")?;
+    // Both CAPTCHA keys are required and non-blank: solving is never off.
+    config.validate_captcha_keys()?;
     let computer_fleet = config.computer_fleet()?;
     let non_user_owners = config.non_user_owners()?;
     let bot_id = BotId::new_from_uuid(config.harness_bot_id);
@@ -747,6 +756,12 @@ pub async fn run() -> anyhow::Result<()> {
     // egress flag is on for the user they act as.
     let code_egress = code_mode::EgressRollout::new(feature_flags.clone());
     // Routine code steps run as their owner on the routines' executor.
+    // Owners' zones from their primary calendars: routine code steps' run
+    // time and the 9:00 a whole-day task date fires at.
+    let owner_zones: Arc<dyn routine_code::OwnerTimeZones> =
+        Arc::new(routine_code::CalendarTimeZones(Arc::clone(
+            &tool_context.calendar_tool_context.occurrences,
+        )));
     let routine_code = match &code_runner {
         Some((_, _, routines, checker)) => Some(
             routine_code::SdkRoutineCode::new(
@@ -760,9 +775,7 @@ pub async fn run() -> anyhow::Result<()> {
                 code_mode::sdk_endpoints()?,
                 Arc::clone(&recorder),
                 tool_context.cognition_tool_context.service.clone(),
-                Arc::new(routine_code::CalendarTimeZones(Arc::clone(
-                    &tool_context.calendar_tool_context.occurrences,
-                ))),
+                Arc::clone(&owner_zones),
             )
             .with_egress(code_egress.clone())
             .with_slots(ROUTINE_CODE_SLOTS),
@@ -786,6 +799,7 @@ pub async fn run() -> anyhow::Result<()> {
             macro_service_urls::DocumentStorageServiceUrl::new()?.to_string(),
         ),
         Arc::clone(&connectors_service),
+        owner_zones,
     )
     .await?;
     let scheduling_router = scheduling_runtime.router.clone();
@@ -975,9 +989,20 @@ pub async fn run() -> anyhow::Result<()> {
             session_repo.clone(),
             task_directory,
             agent_harness::outbound::session_tasks::GithubTaskPullRequestLinker::new(
-                github::domain::service::PullRequestTaskLinkService::new(PgGithubSyncRepo::new(
-                    pool.clone(),
-                )),
+                github::domain::service::PullRequestTaskLinkService::new(
+                    InstallationTokenConfig {
+                        client_id: config.github_sync_app_client_id.clone(),
+                        private_key_pem: config.github_sync_app_pem_secret_key.as_ref().to_owned(),
+                    },
+                    PgGithubSyncRepo::new(pool.clone()),
+                    GithubSyncClientImpl::default(),
+                    GithubPullRequestServiceImpl::new(
+                        ForeignEntityServiceImpl::new(PgForeignEntityRepo::new(pool.clone())),
+                        PgGithubPullRequestRepo::new(pool.clone()),
+                    )
+                    .with_event_publisher(BrokerGithubPullRequestPublisher(broker.clone())),
+                    ConnectionGatewayGithubRealtime::new((*connection_gateway).clone()),
+                ),
             ),
             session_metadata_realtime.clone(),
             macro_service_urls::AppServiceUrl::new()?.as_ref(),
@@ -1027,6 +1052,13 @@ pub async fn run() -> anyhow::Result<()> {
 
     let mut inmem_engine =
         RigTurnEngine::new(pool.clone(), tool_context.clone()).with_gate(owner_tool_gate);
+    let gemini_4_key = config.gemini_4_api_key();
+    if let Some(key) = gemini_4_key {
+        let carbon_enabled =
+            Config::gemini_4_carbon_standard_rate_started(chrono::Utc::now().date_naive());
+        inmem_engine =
+            inmem_engine.with_gemini_4_client(agent::Gemini4Client::new(key, carbon_enabled)?);
+    }
     // `auto-skills` decides, per user, whether a turn loads the user's skills
     // its request needs, and whether code-mode turns load the SDK areas a
     // request needs instead of carrying every area's guidance.
@@ -1074,8 +1106,10 @@ pub async fn run() -> anyhow::Result<()> {
     // Agents' own Anthropic and OpenAI keys, under the Cursor key's CMK this
     // role already decrypts with. Decrypt-only for the same reason as Cursor
     // keys: saving them is the authentication service's job. Only agents
-    // whose owner is on a paid plan run on them.
-    let agent_keys: Arc<dyn agent_api_keys::domain::AgentKeys> =
+    // whose owner is on a paid plan run on them. Session work runs on an
+    // agent's usable key, else Macro usage admitted against the owner's
+    // allowance: one decision for the harness and the in-memory runtime.
+    let session_funding = agent_api_keys::domain::SessionFunding::new(
         Arc::new(agent_api_keys::domain::AgentKeyService::new(
             agent_api_keys::outbound::PgAgentKeyRepo::new(pool.clone()),
             agent_api_keys::outbound::KmsAgentKeyCipher::new(AwsKmsCiphertexts::decrypting(
@@ -1084,18 +1118,22 @@ pub async fn run() -> anyhow::Result<()> {
             agent_api_keys::outbound::EntitlementKeyPlans::new(
                 ai_billing::composition::pg_entitlement_source(pool.clone()),
             ),
-        ));
-    let inmem_manager = Arc::new(
-        InMemAgentManager::new(
-            Arc::clone(&inmem_model_engine),
-            frames,
-            mcp_connector,
-            Arc::clone(&inmem_model_access),
-        )
-        .with_admission(admission.clone())
-        .with_agent_keys(Arc::clone(&agent_keys))
-        .with_dev_commands(enable_dev_commands),
+        )),
+        admission.clone(),
     );
+    let mut inmem_manager = InMemAgentManager::new(
+        Arc::clone(&inmem_model_engine),
+        frames,
+        mcp_connector,
+        Arc::clone(&inmem_model_access),
+    )
+    .with_session_funding(session_funding.clone())
+    .with_dev_commands(enable_dev_commands);
+    // Every Gemini model replays its thought signatures through this store.
+    inmem_manager = inmem_manager.with_gemini_replays(Arc::new(
+        agent_inmem::outbound::gemini_replay::PgGeminiReplayStore(pool.clone()),
+    ));
+    let inmem_manager = Arc::new(inmem_manager);
     let inmem = InMemRuntime {
         manager: Arc::clone(&inmem_manager),
     };
@@ -1395,7 +1433,7 @@ pub async fn run() -> anyhow::Result<()> {
         MessagePromptContextAdapter::new(message_service.clone(), Arc::clone(&entity_access));
     let prompt_composer = LexicalAgentPromptComposer::new(
         lexical,
-        PrimaryCalendarTimeZones::new(calendar_events::domain::service::CalendarService::new(
+        CalendarTimeZones::new(calendar_events::domain::service::CalendarService::new(
             calendar_events::outbound::pg::PgCalendarRepository::new(pool.clone()),
         )),
     );
@@ -1549,21 +1587,10 @@ pub async fn run() -> anyhow::Result<()> {
         rollout: brain_rollout.clone(),
         admission: admission.clone(),
     };
-    // No CapSolver key turns CAPTCHA solving off: every solve answers
-    // `notConfigured`; no Fireworks key makes every model call a 503. Either
-    // missing, a solver run answers `notConfigured`.
-    let capsolver = match config.capsolver_api_key.value().map(str::trim) {
-        Some(key) if !key.is_empty() => Some(captcha_gateway::Capsolver::new(
-            key,
-            macro_service_urls::CapsolverApiUrl::new()?.as_str(),
-        )?),
-        _ => None,
-    };
-    let firework_api_key = config
-        .firework_api_key
-        .value()
-        .map(str::trim)
-        .filter(|key| !key.is_empty());
+    let capsolver = captcha_gateway::Capsolver::new(
+        config.capsolver_api_key.as_ref(),
+        macro_service_urls::CapsolverApiUrl::new()?.as_str(),
+    )?;
     // CAPTCHA solves and Fireworks slot releases outlive their requests;
     // shutdown waits for them.
     let brain_tasks = tokio_util::task::TaskTracker::new();
@@ -1572,7 +1599,6 @@ pub async fn run() -> anyhow::Result<()> {
     let captcha = captcha_gateway::CaptchaGateway::new(
         brain_access.clone(),
         capsolver,
-        firework_api_key.is_some(),
         recorder.clone(),
         captcha_gateway::Ledgers {
             runs: solver_runs.clone(),
@@ -1587,7 +1613,7 @@ pub async fn run() -> anyhow::Result<()> {
         recorder.clone(),
         solver_runs,
         fireworks_gateway::FIREWORKS_API_URL,
-        firework_api_key,
+        config.firework_api_key.as_ref(),
         brain_tasks.clone(),
     )?;
     let anthropic_gateway = anthropic_gateway::router(
@@ -1776,8 +1802,7 @@ pub async fn run() -> anyhow::Result<()> {
         .with_worker_idle_timeout(config.agent_session_idle_timeout()?)
         // Kill switch for retrying idle releases that kept their session.
         .with_idle_release_flags(feature_flags.clone())
-        .with_admission(admission.clone())
-        .with_agent_keys(agent_keys)
+        .with_session_funding(session_funding)
         .with_repositories(open_repositories)
         .with_warm_sessions(Arc::new(session_repo.clone()), tool_catalog),
     );
@@ -2153,7 +2178,7 @@ pub async fn run() -> anyhow::Result<()> {
         authorization: MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
     });
     let gateway_state = RuntimeGatewayState::new(
-        runtimes,
+        Arc::clone(&runtimes),
         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
     );
     // Served to the app by `POST /agent-mode-choice` for the composer's Auto mode.
@@ -2341,6 +2366,10 @@ pub async fn run() -> anyhow::Result<()> {
                 computer_tasks.clone(),
             )),
             waker: Arc::clone(operator) as _,
+            macrod_connection: {
+                let runtimes = Arc::clone(&runtimes);
+                Arc::new(move |harness| runtimes.connection_of(harness))
+            },
             medias: computers::screen::ScreenMedias {
                 vnc: Arc::new(computers::screen::media::VncMedia),
             },
@@ -2350,6 +2379,14 @@ pub async fn run() -> anyhow::Result<()> {
             )),
         })
     });
+    let operational_telemetry = operational_telemetry::router(
+        config.macrod_telemetry_signing_key.value(),
+        config.macrod_telemetry_signing_key_id.as_deref(),
+        config.environment,
+        PgHarnessRepo::new(pool.clone()),
+        MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+    )
+    .context("invalid macrod telemetry assertion configuration")?;
     let http_shutdown = service_shutdown.clone();
     let http = tokio::spawn(async move {
         if let Err(error) = api::setup_and_serve(
@@ -2389,6 +2426,7 @@ pub async fn run() -> anyhow::Result<()> {
             .with_app_connections(app_connections)
             .with_code_executions(code_executions)
             .with_notifications(notification_ingress)
+            .with_operational_telemetry(operational_telemetry)
             .with_cognition(cognition_router)
             .with_universal_input(
                 universal_input::inbound::axum_router::axum_router(

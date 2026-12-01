@@ -1,6 +1,12 @@
 import { formatLocale, t } from '@app/lib/i18n';
 import { EntityIcon } from '@core/component/EntityIcon';
 import { isMobile } from '@core/mobile/isMobile';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
+import {
+  createBrowserOfflineSignal,
+  deviceLooksOffline,
+} from '@core/util/connectivity';
+import { deferredGate } from '@core/util/debounce';
 import { fireAndForget } from '@core/util/fireAndForget';
 import EnvelopeIcon from '@icon/system/regular/envelope.svg';
 import GlobeIcon from '@icon/system/regular/globe.svg';
@@ -40,7 +46,6 @@ import {
   type MergeSameAddressPerson,
   type MergeSharingChoice,
 } from '../core/merge';
-import { useQuickAccessCrmCompaniesQuery } from './use-crm';
 
 export type MergeDialogProps = {
   open: boolean;
@@ -49,9 +54,27 @@ export type MergeDialogProps = {
   /** The records the merge starts with; one means "merge with…". */
   records: MergeCandidate[];
   onMerged: (merge: { survivor: MergeRecord; merged: MergeRecord[] }) => void;
+  /** Closed while the merge waits to be sent; it still runs. */
+  onClosedWhileHeld?: () => void;
+  /** Why a merge closed while it waited didn't finish, once it answers. */
+  onClosedMergeFailed: (message: string) => void;
+  /**
+   * Puts focus back once the dialog has closed, with the record that stays
+   * when it closed on a merge.
+   */
+  returnFocus?: (keptId: string | undefined) => void;
 };
 
 type Step = 'pick' | 'keep' | 'review';
+
+/** A confirm runs, and the mutation queue may hold it to send later. */
+type CommitState = 'idle' | 'sending' | 'held';
+
+/**
+ * How long a merge held while online waits before the dialog says so and can
+ * be closed. A merge behind another queued write goes within moments.
+ */
+const HELD_ONLINE_NOTICE_MS = 2000;
 
 type ReviewState =
   | { t: 'loading' }
@@ -74,6 +97,7 @@ type MergeCopy = {
   searchLabel: () => string;
   searchPlaceholder: () => string;
   noMatches: () => string;
+  searchFailed: () => string;
   tooMany: (count: number) => string;
   keepTitle: () => string;
   keepDescription: () => string;
@@ -101,6 +125,7 @@ const COPY: Record<MergeRecordType, MergeCopy> = {
     searchLabel: () => t('crm.mergeSearchLabel'),
     searchPlaceholder: () => t('crm.mergeSearchPlaceholder'),
     noMatches: () => t('crm.mergeNoMatches'),
+    searchFailed: () => t('crm.mergeSearchFailed'),
     tooMany: (count) => t('crm.mergeTooMany', { count }),
     keepTitle: () => t('crm.mergeKeepTitle'),
     keepDescription: () => t('crm.mergeKeepDescription'),
@@ -127,6 +152,7 @@ const COPY: Record<MergeRecordType, MergeCopy> = {
     searchLabel: () => t('crm.mergePeopleSearchLabel'),
     searchPlaceholder: () => t('crm.mergePeopleSearchPlaceholder'),
     noMatches: () => t('crm.mergePeopleNoMatches'),
+    searchFailed: () => t('crm.mergePeopleSearchFailed'),
     tooMany: (count) => t('crm.mergePeopleTooMany', { count }),
     keepTitle: () => t('crm.mergePeopleKeepTitle'),
     keepDescription: () => t('crm.mergePeopleKeepDescription'),
@@ -156,14 +182,35 @@ function joinNames(names: string[]): string {
 }
 
 function refusalText(refusal: MergeRefusal, copy: MergeCopy): string {
+  return (
+    match(refusal.code)
+      .with('merge_permission_required', () => copy.refusePermission())
+      .with('merge_unavailable', () => copy.refuseUnavailable())
+      .with('merge_availability_unknown', () =>
+        t('crm.mergeAvailabilityUnknown')
+      )
+      // Only a review reaches here without an answer; a commit keeps its review.
+      .with('merge_unconfirmed', () => t('crm.mergeReviewUnanswered'))
+      .with('record_unavailable', () => copy.refuseMissing())
+      .with('record_hidden', () => copy.refuseArchived())
+      .with('record_already_merged', () => copy.refuseMerged())
+      .with('merge_sharing_rules_too_large', () => t('crm.mergeRefuseTooLarge'))
+      .otherwise(() => copy.refuseGeneric())
+  );
+}
+
+/** Why a merge didn't finish, told after its dialog has closed. */
+function closedRefusalText(
+  refusal: MergeRefusal,
+  copy: MergeCopy,
+  name: string
+): string {
+  const notFinished = (reason: string) =>
+    t('crm.mergeNotFinished', { name, reason });
   return match(refusal.code)
-    .with('merge_permission_required', () => copy.refusePermission())
-    .with('merge_unavailable', () => copy.refuseUnavailable())
-    .with('record_unavailable', () => copy.refuseMissing())
-    .with('record_hidden', () => copy.refuseArchived())
-    .with('record_already_merged', () => copy.refuseMerged())
-    .with('merge_sharing_rules_too_large', () => t('crm.mergeRefuseTooLarge'))
-    .otherwise(() => copy.refuseGeneric());
+    .with('merge_unconfirmed', () => t('crm.mergeUnconfirmedClosed', { name }))
+    .with('merge_preview_stale', () => notFinished(t('crm.mergeStaleClosed')))
+    .otherwise(() => notFinished(refusalText(refusal, copy)));
 }
 
 /**
@@ -186,8 +233,81 @@ export function MergeDialog(props: MergeDialogProps) {
   // to send the same command, so the choice stays until a new review.
   const [attempted, setAttempted] = createSignal<MergeSharingChoice>();
   const [notice, setNotice] = createSignal<string>();
-  const [pending, setPending] = createSignal(false);
+  // A merge the mutation queue holds (offline, during a cache owner handoff,
+  // behind other queued writes) is sent later and runs once. The dialog can
+  // close meanwhile; the answer still reaches the person.
+  const [commit, setCommit] = createSignal<CommitState>('idle');
+  const pending = () => commit() !== 'idle';
+  const heldAWhile = deferredGate(
+    () => commit() === 'held',
+    HELD_ONLINE_NOTICE_MS
+  );
+  const browserOffline = createBrowserOfflineSignal();
+  // The browser's events only prompt a fresh look; the native monitor decides
+  // when it knows, as deviceLooksOffline does.
+  const offline = () => {
+    browserOffline();
+    return deviceLooksOffline();
+  };
+  // Once a confirm can be closed it stays closable until it answers, so
+  // reconnecting before the held delay doesn't take Close away again.
+  const waiting = createMemo(
+    (was: boolean) => pending() && (was || offline() || heldAWhile()),
+    false
+  );
+  const waitingNotice = () =>
+    offline() ? t('crm.mergeWaitingForConnection') : t('crm.mergeHeld');
+  let closedWhileWaiting = false;
+  let mergedInto: string | undefined;
   let reviewGeneration = 0;
+  let shell: HTMLDivElement | undefined;
+  let confirmButton: HTMLButtonElement | undefined;
+
+  // Each step replaces the control that had focus, which would leave it on the
+  // page behind the dialog. The next step's main control takes it instead:
+  // the search, the record kept, Try again or Close, a ready review's Back
+  // (never the merge itself), and the merge when its review stays for another
+  // try. Phone sheets keep focus on themselves, and on touch a search field
+  // would raise the keyboard, so the dialog takes focus instead.
+  const focusSoon = (target: () => HTMLElement | null | undefined) => {
+    if (isMobile()) return;
+    queueMicrotask(() => {
+      const element = target() ?? shell;
+      if (!element || element === document.activeElement) return;
+      const typing =
+        element instanceof HTMLInputElement &&
+        element.type !== 'radio' &&
+        element.type !== 'checkbox';
+      (typing && isTouchDevice() ? shell : element)?.focus();
+    });
+  };
+  const stepControl = () => {
+    if (!shell) return null;
+    const marked = (selector: string) =>
+      shell?.querySelector<HTMLElement>(`${selector}:not(:disabled)`);
+    return (
+      marked('[data-merge-focus="primary"]') ??
+      marked('[data-merge-focus]') ??
+      (step() === 'keep'
+        ? (marked('input[type=radio]:checked') ?? marked('input[type=radio]'))
+        : null)
+    );
+  };
+  const focusStep = () => focusSoon(stepControl);
+  /** After a control that had focus goes away, focus returns to the step. */
+  const recoverFocus = () =>
+    focusSoon(() => {
+      const current = document.activeElement;
+      return current instanceof HTMLElement &&
+        shell?.contains(current) &&
+        !current.matches(':disabled')
+        ? current
+        : stepControl();
+    });
+  const toStep = (next: Step) => {
+    setStep(next);
+    focusStep();
+  };
 
   const survivor = () => picked().find((record) => record.id === keepId());
   const sources = () => picked().filter((record) => record.id !== keepId());
@@ -205,7 +325,13 @@ export function MergeDialog(props: MergeDialogProps) {
       sourceIds: merged.map((source) => source.id),
     });
     if (generation !== reviewGeneration) return;
-    if (!answer.ok) return setReview({ t: 'refused', refusal: answer.refusal });
+    // Someone who went back while it loaded keeps their focus.
+    const shown = step() === 'review';
+    if (!answer.ok) {
+      setReview({ t: 'refused', refusal: answer.refusal });
+      if (shown) focusStep();
+      return;
+    }
     setAttempted(undefined);
     if (answer.value.sharingRules && !answer.value.sharingRules.keepFits)
       setSharing('stop');
@@ -216,29 +342,48 @@ export function MergeDialog(props: MergeDialogProps) {
       sources: merged,
       requestKey: crypto.randomUUID(),
     });
+    if (shown) focusStep();
   };
 
   const openReview = () => {
     setNotice(undefined);
-    setStep('review');
+    toStep('review');
     fireAndForget(load(), 'crm');
   };
 
   const merge = async () => {
     const current = review();
     if (current.t !== 'ready' || pending()) return;
-    setPending(true);
+    closedWhileWaiting = false;
+    setCommit('sending');
     setNotice(undefined);
+    // The confirm is disabled while it runs, so focus waits on the dialog.
+    focusSoon(() => shell);
     const sharingRules = attempted() ?? sharing();
-    const answer = await commands.commit({
-      survivorId: current.survivor.id,
-      sourceIds: current.sources.map((source) => source.id),
-      revision: current.review.revision,
-      requestKey: current.requestKey,
-      sharingRules,
-    });
-    setPending(false);
+    const answer = await commands.commit(
+      {
+        survivorId: current.survivor.id,
+        sourceIds: current.sources.map((source) => source.id),
+        revision: current.review.revision,
+        requestKey: current.requestKey,
+        sharingRules,
+      },
+      () => setCommit('held')
+    );
+    setCommit('idle');
+    // Closed while it waited for the connection: the host announces the
+    // answer, as it announces every finished merge.
+    if (closedWhileWaiting) {
+      if (answer.ok)
+        props.onMerged({ survivor: current.survivor, merged: current.sources });
+      else
+        props.onClosedMergeFailed(
+          closedRefusalText(answer.refusal, copy, current.survivor.name)
+        );
+      return;
+    }
     if (answer.ok) {
+      mergedInto = current.survivor.id;
       props.onOpenChange(false);
       props.onMerged({ survivor: current.survivor, merged: current.sources });
       return;
@@ -248,17 +393,45 @@ export function MergeDialog(props: MergeDialogProps) {
       await load();
       return;
     }
+    // Nothing ran this time: the review stays for another try under the same
+    // key. An earlier unconfirmed try may still have merged, so its notice stays.
+    if (answer.refusal.code === 'merge_availability_unknown') {
+      setNotice(
+        attempted() === undefined
+          ? t('crm.mergeAvailabilityUnknown')
+          : t('crm.mergeUnconfirmed')
+      );
+      focusSoon(() => confirmButton);
+      return;
+    }
     // The merge may have gone through: merging again sends the same key,
     // which answers with the first result instead of merging twice.
     if (answer.refusal.code === 'merge_unconfirmed') {
       setAttempted(sharingRules);
       setNotice(t('crm.mergeUnconfirmed'));
+      focusSoon(() => confirmButton);
       return;
     }
     setReview({ t: 'refused', refusal: answer.refusal });
+    focusStep();
   };
 
-  const close = () => !pending() && props.onOpenChange(false);
+  const close = () => {
+    if (pending() && !waiting()) return;
+    if (pending()) {
+      closedWhileWaiting = true;
+      props.onClosedWhileHeld?.();
+    }
+    props.onOpenChange(false);
+  };
+  const retryableReview = () => {
+    const current = review();
+    return (
+      current.t === 'refused' &&
+      (current.refusal.code === 'merge_availability_unknown' ||
+        current.refusal.code === 'merge_unconfirmed')
+    );
+  };
   const size = () => (isMobile() ? 'xl' : 'md');
   const ready = () => {
     const current = review();
@@ -271,11 +444,25 @@ export function MergeDialog(props: MergeDialogProps) {
     <Dialog
       open={props.open}
       onOpenChange={(open) => !open && close()}
+      // A modal dialog returns focus only to its trigger, and a merge opens
+      // from a menu item or a toolbar button: without this, focus falls to the
+      // page.
+      onCloseAutoFocus={(event) => {
+        if (isMobile() || !props.returnFocus) return;
+        event.preventDefault();
+        props.returnFocus(mergedInto);
+      }}
       position="center"
       visibleScrim
       class="w-140"
     >
-      <ActionDialogShell class="max-h-[80dvh]">
+      <ActionDialogShell
+        ref={(element: HTMLDivElement) => {
+          shell = element;
+        }}
+        tabIndex={-1}
+        class="max-h-[80dvh] outline-none"
+      >
         <ActionDialogShell.Body class="space-y-4">
           <Switch>
             <Match when={step() === 'pick'}>
@@ -292,6 +479,7 @@ export function MergeDialog(props: MergeDialogProps) {
                   )
                 }
                 tooMany={tooMany()}
+                onListSettled={recoverFocus}
               />
             </Match>
             <Match when={step() === 'keep'}>
@@ -341,7 +529,7 @@ export function MergeDialog(props: MergeDialogProps) {
                   </ActionDialogShell.Description>
                 </Show>
               </ActionDialogShell.Header>
-              <Show when={notice()}>
+              <Show when={waiting() ? waitingNotice() : notice()}>
                 {(text) => (
                   <p class="text-sm text-ink-muted" role="status">
                     {text()}
@@ -367,7 +555,10 @@ export function MergeDialog(props: MergeDialogProps) {
                       when={refusal().blocked}
                       fallback={
                         <Refusal title={refusalText(refusal(), copy)}>
-                          <p>{t('crm.mergeNothingChanged')}</p>
+                          {/* An unconfirmed confirm may have merged already. */}
+                          <Show when={attempted() === undefined}>
+                            <p>{t('crm.mergeNothingChanged')}</p>
+                          </Show>
                         </Refusal>
                       }
                     >
@@ -421,7 +612,7 @@ export function MergeDialog(props: MergeDialogProps) {
                 variant="primary"
                 size={size()}
                 disabled={picked().length < 2 || tooMany()}
-                onClick={() => setStep('keep')}
+                onClick={() => toStep('keep')}
               >
                 {t('crm.mergeContinue')}
               </Button>
@@ -430,7 +621,7 @@ export function MergeDialog(props: MergeDialogProps) {
               <Button
                 variant="ghost"
                 size={size()}
-                onClick={() => (startsFromOne ? setStep('pick') : close())}
+                onClick={() => (startsFromOne ? toStep('pick') : close())}
               >
                 {startsFromOne ? t('common.back') : t('common.cancel')}
               </Button>
@@ -444,23 +635,58 @@ export function MergeDialog(props: MergeDialogProps) {
               </Button>
             </Match>
             <Match when={step() === 'review'}>
-              <Button
-                variant="ghost"
-                size={size()}
-                disabled={pending()}
-                onClick={() => setStep('keep')}
-              >
-                {t('common.back')}
-              </Button>
               <Show
-                when={ready() || review().t === 'loading'}
+                when={waiting()}
                 fallback={
-                  <Button variant="primary" size={size()} onClick={close}>
-                    {t('common.close')}
+                  <Button
+                    variant="ghost"
+                    size={size()}
+                    disabled={pending()}
+                    data-merge-focus
+                    onClick={() => toStep('keep')}
+                  >
+                    {t('common.back')}
                   </Button>
                 }
               >
                 <Button
+                  variant="ghost"
+                  size={size()}
+                  data-merge-focus="primary"
+                  onClick={close}
+                >
+                  {t('common.close')}
+                </Button>
+              </Show>
+              <Show
+                when={ready() || review().t === 'loading'}
+                fallback={
+                  <Show
+                    when={retryableReview()}
+                    fallback={
+                      <Button
+                        variant="primary"
+                        size={size()}
+                        data-merge-focus="primary"
+                        onClick={close}
+                      >
+                        {t('common.close')}
+                      </Button>
+                    }
+                  >
+                    <Button
+                      variant="primary"
+                      size={size()}
+                      data-merge-focus="primary"
+                      onClick={openReview}
+                    >
+                      {t('crm.tryAgain')}
+                    </Button>
+                  </Show>
+                }
+              >
+                <Button
+                  ref={confirmButton}
                   variant="danger"
                   size={size()}
                   disabled={!ready() || pending()}
@@ -545,74 +771,122 @@ function quickAccessMatches(
     .slice(0, 50);
 }
 
+type PickRecord = { id: string; teamId?: string | null };
+
 /**
- * The records a merge can pick from. Companies come from Quick Access. People
- * do too, and while a search is typed, the server's matches beyond it follow:
- * a team can hold far more people than Quick Access keeps.
+ * Quick Access matches, then the server's beyond them while a search is
+ * typed, each listed once. A merge stays within one team, so the viewer's
+ * other teams' records are left out.
+ */
+function combinedSource<T extends PickRecord>(options: {
+  search: Accessor<string>;
+  team: {
+    id: () => string | undefined;
+    pending: () => boolean;
+    failed: () => boolean;
+    retry: () => Promise<void>;
+  };
+  suggestions: () => readonly T[];
+  suggestionsLoading: () => boolean;
+  server: {
+    results: () => readonly T[];
+    isLoading: () => boolean;
+    hasMore: () => boolean;
+    isLoadingMore: () => boolean;
+    loadMore: () => Promise<void>;
+    error: () => unknown;
+    retry: () => Promise<void>;
+  };
+  candidate: (record: T) => MergeCandidate;
+}): PickSource {
+  const searching = () => options.search().trim() !== '';
+  const ours = (record: T) =>
+    options.team.id() !== undefined && record.teamId === options.team.id();
+  return {
+    matches: () => {
+      const local = quickAccessMatches(
+        options.suggestions().filter(ours).map(options.candidate),
+        options.search()
+      );
+      if (!searching()) return local;
+      const seen = new Set(local.map((record) => record.id));
+      return [
+        ...local,
+        ...options.server
+          .results()
+          .filter((record) => ours(record) && !seen.has(record.id))
+          .map(options.candidate),
+      ];
+    },
+    loading: () =>
+      options.team.pending() ||
+      options.suggestionsLoading() ||
+      (searching() && options.server.isLoading()),
+    hasMore: () => searching() && options.server.hasMore(),
+    loadingMore: () => options.server.isLoadingMore(),
+    loadMore: options.server.loadMore,
+    // Without the team nothing can be listed, searching or not.
+    failed: () =>
+      options.team.failed() ||
+      (searching() && options.server.error() !== undefined),
+    retry: () =>
+      options.team.failed() ? options.team.retry() : options.server.retry(),
+  };
+}
+
+/**
+ * The records a merge can pick from: the current team's, from Quick Access
+ * and, while a search is typed, the server's matches beyond it, since a team
+ * can hold far more records than Quick Access keeps.
  */
 function usePickSource(
   recordType: MergeRecordType,
   search: Accessor<string>
 ): PickSource {
+  const context = useCrmContext();
+  const teamSource = context.createTeamSource();
+  const team = {
+    // Reading the data of a pending query suspends the dialog; wait it out.
+    id: () => (teamSource.isPending ? undefined : teamSource.data?.team.id),
+    pending: () => teamSource.isPending,
+    failed: () => teamSource.isError,
+    retry: async () => {
+      await teamSource.refetch();
+    },
+  };
   return match(recordType)
     .with('company', (): PickSource => {
-      const suggestions = useQuickAccessCrmCompaniesQuery();
-      const candidates = () =>
-        suggestions.companies().map((company) => ({
+      const suggestions = context.createCompanySuggestions();
+      const server = context.createCompanySearch(search);
+      return combinedSource({
+        search,
+        team,
+        suggestions: suggestions.companies,
+        suggestionsLoading: () => suggestions.query.isLoading,
+        server: { ...server, results: server.companies },
+        candidate: (company) => ({
           id: company.id,
           name: company.name,
           identifiers: company.domains.map((domain) => domain.domain),
-        }));
-      return {
-        matches: () => quickAccessMatches(candidates(), search()),
-        loading: () => suggestions.query.isLoading,
-        hasMore: () => false,
-        loadingMore: () => false,
-        loadMore: async () => {},
-        failed: () => false,
-        retry: async () => {},
-      };
+        }),
+      });
     })
     .with('contact', (): PickSource => {
-      const context = useCrmContext();
       const suggestions = context.createContactSuggestions();
       const server = context.createContactSearch(search);
-      const person = (contact: {
-        id: string;
-        name: string;
-        email?: string | null;
-        companyName?: string | null;
-      }): MergeCandidate => ({
-        id: contact.id,
-        name: contact.name,
-        identifiers: contact.email ? [contact.email] : [],
-        company: contact.companyName ?? null,
+      return combinedSource({
+        search,
+        team,
+        suggestions: suggestions.contacts,
+        suggestionsLoading: () => suggestions.query.isLoading,
+        server: { ...server, results: server.contacts },
+        candidate: (contact) => ({
+          id: contact.id,
+          name: contact.name,
+          identifiers: contact.email ? [contact.email] : [],
+          company: contact.companyName ?? null,
+        }),
       });
-      const searching = () => search().trim() !== '';
-      return {
-        matches: () => {
-          const local = quickAccessMatches(
-            suggestions.contacts().map(person),
-            search()
-          );
-          if (!searching()) return local;
-          const seen = new Set(local.map((record) => record.id));
-          return [
-            ...local,
-            ...server
-              .contacts()
-              .filter((contact) => !seen.has(contact.id))
-              .map(person),
-          ];
-        },
-        loading: () =>
-          suggestions.query.isLoading || (searching() && server.isLoading()),
-        hasMore: () => searching() && server.hasMore(),
-        loadingMore: () => server.isLoadingMore(),
-        loadMore: server.loadMore,
-        failed: () => searching() && server.error() !== undefined,
-        retry: server.retry,
-      };
     })
     .exhaustive();
 }
@@ -624,8 +898,12 @@ function PickStep(props: {
   picked: MergeCandidate[];
   onToggle: (record: MergeCandidate, on: boolean) => void;
   tooMany: boolean;
+  /** Show more and Retry disable or remove themselves while they work. */
+  onListSettled: () => void;
 }) {
   const [search, setSearch] = createSignal('');
+  const settle = (work: Promise<void>) =>
+    fireAndForget(work.finally(props.onListSettled), 'crm');
   const source = usePickSource(props.recordType, search);
   const matches = createMemo(() =>
     source.matches().filter((record) => record.id !== props.start?.id)
@@ -642,6 +920,7 @@ function PickStep(props: {
       </ActionDialogShell.Header>
       <Input
         aria-label={props.copy.searchLabel()}
+        data-merge-focus="primary"
         placeholder={props.copy.searchPlaceholder()}
         value={search()}
         onInput={(event) => setSearch(event.currentTarget.value)}
@@ -652,7 +931,14 @@ function PickStep(props: {
         </p>
       </Show>
       <Show
-        when={matches().length > 0 || source.loading() || source.failed()}
+        // More pages may hold this team's matches even when this one held
+        // only other teams' records: offer them, never "no matches".
+        when={
+          matches().length > 0 ||
+          source.loading() ||
+          source.failed() ||
+          source.hasMore()
+        }
         fallback={
           <p class="text-sm text-ink-muted">{props.copy.noMatches()}</p>
         }
@@ -684,11 +970,11 @@ function PickStep(props: {
           class="flex items-center gap-2 text-sm text-ink-muted"
           role="alert"
         >
-          <span>{t('crm.mergeSearchFailed')}</span>
+          <span>{props.copy.searchFailed()}</span>
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => fireAndForget(source.retry(), 'crm')}
+            onClick={() => settle(source.retry())}
           >
             {t('common.retry')}
           </Button>
@@ -699,7 +985,7 @@ function PickStep(props: {
           variant="ghost"
           size="sm"
           disabled={source.loadingMore()}
-          onClick={() => fireAndForget(source.loadMore(), 'crm')}
+          onClick={() => settle(source.loadMore())}
         >
           {t('common.showMore')}
         </Button>

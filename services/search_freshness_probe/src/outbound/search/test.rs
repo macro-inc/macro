@@ -64,6 +64,7 @@ fn message(channel: Uuid, id: Uuid, deleted: bool) -> UnifiedSearchResponseItem 
         owner_id: None,
         channel_type: "private".to_owned(),
         channel_id: channel,
+        channel_name: None,
         message_id: id,
         thread_id: None,
         sender_id: String::new(),

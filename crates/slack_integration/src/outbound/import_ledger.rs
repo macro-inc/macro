@@ -186,10 +186,13 @@ fn map_error(error: import::domain::ports::ImportError) -> rootcause::Report<Imp
         | LedgerError::Tracker(_)
         | LedgerError::Hubspot(_)
         | LedgerError::CrmAccessRequired
+        | LedgerError::NotRolledOut(_)
         | LedgerError::NotionNotConnected
         | LedgerError::NotionSharingRequired
         | LedgerError::EntityNotAccessible(_)
-        | LedgerError::NotReady(_) => ImportError::Internal,
+        | LedgerError::NotReady(_)
+        | LedgerError::RunNotReviewable(_)
+        | LedgerError::NotStarted(_) => ImportError::Internal,
     };
     rootcause::Report::new(error).context(code)
 }

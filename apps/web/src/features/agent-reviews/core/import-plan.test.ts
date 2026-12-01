@@ -3,6 +3,7 @@ import {
   alreadyInMacroSummary,
   buildPlanTree,
   EMPTY_IMPORT_DRAFT,
+  failureCopy,
   hubspotTotals,
   type ImportPlanEntry,
   type ImportProgress,
@@ -263,6 +264,16 @@ describe('planSummary', () => {
     expect(summary).not.toContain('importing nothing');
   });
 
+  it('names Asana items tasks, as Asana does', () => {
+    const counts = { ...planCounts([]), pages: 9, databases: 5 };
+    expect(planSummary(counts, importVolume([], []), 'asana')).toBe(
+      'Asana shared 9 tasks and 5 projects — importing nothing'
+    );
+    expect(planSummary(counts, importVolume([], []), 'jira')).toBe(
+      'Jira shared 9 issues and 5 projects — importing nothing'
+    );
+  });
+
   it('reads the plan size and decisions', () => {
     expect(planSummary(planCounts(entries), importVolume(entries, []))).toBe(
       'Notion shared 4 pages and 1 database — importing 2 pages, 40 tasks · 1 skipped, 1 needs you'
@@ -309,6 +320,7 @@ describe('importReviewPhase', () => {
   const progress: ImportProgress = {
     reviewId: 'review',
     status: 'importing',
+    errorKind: null,
     error: null,
     scanned: null,
     onTeam: true,
@@ -344,7 +356,95 @@ describe('importReviewPhase', () => {
         { status: 'dismissed', error: null },
         undefined
       )
-    ).toEqual({ kind: 'dismissed' });
+    ).toEqual({ kind: 'dismissed', planFailure: null });
+  });
+
+  it('says planning failed, by its kind, before the plan was approved', () => {
+    const pending = { status: 'pending', error: null } as const;
+    expect(
+      importReviewPhase({ presentedAt: 1 }, pending, {
+        ...progress,
+        status: 'failed',
+        errorKind: 'access_lost',
+      })
+    ).toEqual({ kind: 'planFailed', errorKind: 'access_lost' });
+    expect(
+      importReviewPhase({ presentedAt: 1 }, pending, {
+        ...progress,
+        status: 'failed',
+        errorKind: null,
+      })
+    ).toEqual({ kind: 'planFailed', errorKind: null });
+  });
+
+  it('keeps the planning failure on a dismissed review', () => {
+    const dismissed = { status: 'dismissed', error: null } as const;
+    expect(
+      importReviewPhase({ presentedAt: 1 }, dismissed, {
+        ...progress,
+        status: 'failed',
+        errorKind: 'connection_unavailable',
+      })
+    ).toEqual({
+      kind: 'dismissed',
+      planFailure: { errorKind: 'connection_unavailable' },
+    });
+    expect(
+      importReviewPhase({ presentedAt: 1 }, dismissed, {
+        ...progress,
+        status: 'ready',
+      })
+    ).toEqual({ kind: 'dismissed', planFailure: null });
+  });
+
+  it('explains a write that failed by its kind', () => {
+    expect(failureCopy('write', 'notion', 'interrupted')).toEqual({
+      headline: "Couldn't finish this import.",
+      detail:
+        'It stopped before it finished. Start it again to pick up what is left.',
+      reconnect: false,
+    });
+    expect(failureCopy('write', 'notion', 'access_lost')).toEqual({
+      headline: "Couldn't finish this import.",
+      detail:
+        'Notion no longer accepts Macro’s connection. Reconnect Notion, then plan the import again.',
+      reconnect: true,
+    });
+    expect(failureCopy('write', 'jira', null).detail).toBeNull();
+  });
+
+  it('explains each failure kind, offering a reconnect only for a lost connection', () => {
+    expect(failureCopy('plan', 'notion', 'access_lost')).toEqual({
+      headline: "Couldn't plan this import.",
+      detail:
+        'Notion no longer accepts Macro’s connection. Reconnect Notion, then plan the import again.',
+      reconnect: true,
+    });
+    expect(failureCopy('plan', 'notion', 'connection_unavailable')).toEqual({
+      headline: "Couldn't plan this import.",
+      detail:
+        'Macro couldn’t use your Notion connection. Reconnect Notion, then plan the import again.',
+      reconnect: true,
+    });
+    expect(failureCopy('plan', 'linear', null)).toEqual({
+      headline: "Couldn't plan this import.",
+      detail: null,
+      reconnect: false,
+    });
+    for (const kind of [
+      'not_found',
+      'forbidden',
+      'not_connected',
+      'rate_limited',
+      'unreachable',
+      'usage_refused',
+      'interrupted',
+      'internal',
+    ] as const) {
+      const copy = failureCopy('plan', 'notion', kind);
+      expect(copy.reconnect, kind).toBe(false);
+      expect(copy.detail, kind).toBeTruthy();
+    }
   });
 
   it('follows the run once the plan is approved', () => {
@@ -359,16 +459,15 @@ describe('importReviewPhase', () => {
       importReviewPhase({ presentedAt: 1 }, completed, {
         ...progress,
         status: 'dismissed',
-        error: 'Cancelled',
       })
     ).toEqual({ kind: 'stopped' });
     expect(
       importReviewPhase({ presentedAt: 1 }, completed, {
         ...progress,
         status: 'failed',
-        error: 'Notion is unreachable',
+        errorKind: 'interrupted',
       })
-    ).toEqual({ kind: 'failed', error: 'Notion is unreachable' });
+    ).toEqual({ kind: 'failed', errorKind: 'interrupted' });
     expect(
       importReviewPhase({ presentedAt: 1 }, completed, {
         ...progress,
@@ -385,6 +484,7 @@ describe('planning', () => {
   const running: ImportProgress = {
     reviewId: 'review',
     status: 'running',
+    errorKind: null,
     error: null,
     scanned: { pages: 40, databases: 12 },
     onTeam: true,
@@ -487,6 +587,26 @@ it('counts tracker issues as tasks independently of their projects', () => {
     { label: 'Projects', value: '1' },
     { label: 'Tasks', value: '1' },
   ]);
+});
+
+describe('initiallyCollapsed', () => {
+  it('never hides a failed object under a collapsed parent', () => {
+    const tree = buildPlanTree([
+      { ...entries[0], id: 'home', parentId: null },
+      { ...entries[0], id: 'handbook', parentId: 'home' },
+      {
+        ...entries[0],
+        id: 'onboarding',
+        parentId: 'handbook',
+        error: "Notion couldn't be reached.",
+      },
+      { ...entries[0], id: 'notes', parentId: 'home' },
+      { ...entries[0], id: 'draft', parentId: 'notes' },
+    ]);
+    const collapsed = initiallyCollapsed(tree);
+    expect(collapsed.has('handbook')).toBe(false);
+    expect(collapsed.has('notes')).toBe(true);
+  });
 });
 
 it('including a parent does not opt in an external dependency below it', () => {

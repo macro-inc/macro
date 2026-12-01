@@ -11,6 +11,8 @@
     ./grafana.nix
     ./ingest.nix
     ./derived-metrics
+    ./cloudwatch-metrics
+    ./sampler
     ./edge.nix
   ];
 }

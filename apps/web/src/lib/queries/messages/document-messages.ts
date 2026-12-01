@@ -9,6 +9,7 @@ import {
 } from '@service-storage/messages';
 import { queryOptions, useQuery } from '@tanstack/solid-query';
 import { type Accessor, createEffect } from 'solid-js';
+import { queryReadyGate } from '../gate';
 import {
   newMessageId,
   useDeleteMessageMutation,
@@ -34,7 +35,18 @@ export function useMessageRootsQuery(parent: Accessor<MessageParent>) {
   });
   return {
     get data() {
-      return query.isSuccess ? query.data.pages.flatMap(timelineMessages) : [];
+      // Loaded roots stay through a failed background refetch; only a query
+      // that has never answered has none.
+      return queryReadyGate(query)
+        ? query.data.pages.flatMap(timelineMessages)
+        : [];
+    },
+    /**
+     * Whether the roots have ever loaded, even to none. Stays true through a
+     * failed background refetch, unlike `isSuccess`.
+     */
+    get hasData() {
+      return queryReadyGate(query);
     },
     get isSuccess() {
       return query.isSuccess;
