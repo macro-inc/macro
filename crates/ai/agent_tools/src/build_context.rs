@@ -731,10 +731,10 @@ pub async fn build_tool_service_context_from_env(
                 import::outbound::mcp_slack_source::McpSlackSource::new(Arc::clone(&connections)),
             ))
             .with_tracker_connections(
-                Arc::new(import_linear::outbound::client::LinearConnections::new(
+                Arc::new(import_linear::client::LinearConnections::new(
                     Arc::clone(&connections),
                 )),
-                Arc::new(import_jira::outbound::client::JiraConnections::new(
+                Arc::new(import_jira::client::JiraConnections::new(
                     Arc::clone(&connections),
                 )),
                 Arc::new(import_asana::outbound::client::AsanaConnections::new(

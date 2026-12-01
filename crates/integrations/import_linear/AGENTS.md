@@ -6,8 +6,8 @@ Read-only Linear workspace inventory. Used by the reviewed workspace importer in
 
 ## Start here
 
-- `import_tracker::domain::model`: the re-exported typed inventory and read port.
-- `src/outbound/`: fixed reads, pagination and rate-limit handling.
+- `import_tracker::domain::model`: the typed inventory and read port this crate implements.
+- `src/client.rs`, `src/client/`: fixed reads, pagination and rate-limit handling.
 
 ## Boundaries
 

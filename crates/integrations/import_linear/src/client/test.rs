@@ -2,7 +2,7 @@ use super::*;
 use connectors::Connectors;
 use connectors::fake::{FakeConnection, FakeConnectors};
 use strum::IntoEnumIterator;
-#[path = "../../../../import_tracker/test_support.rs"]
+#[path = "../../../import_tracker/test_support.rs"]
 mod support;
 
 async fn client(service: Arc<Connectors>) -> Client<Connectors> {

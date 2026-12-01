@@ -1,6 +1,6 @@
 use super::*;
 use connectors::fake::{FakeConnection, FakeConnectors};
-#[path = "../../../../import_tracker/test_support.rs"]
+#[path = "../../../import_tracker/test_support.rs"]
 mod support;
 
 #[test]
