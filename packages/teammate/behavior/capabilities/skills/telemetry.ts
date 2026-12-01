@@ -87,6 +87,14 @@ export const traced = (kit: Kit, trace: Trace, counts: Tally): Kit => {
       propose: grant('self.propose', kit.self.propose, ({ name }) => ({
         item: name,
       })),
+      memory: {
+        policy: grant('memory.policy', kit.self.memory.policy),
+        catalog: grant('memory.catalog', kit.self.memory.catalog),
+        recall: grant('memory.recall', kit.self.memory.recall),
+        remember: grant('memory.remember', kit.self.memory.remember),
+        forget: grant('memory.forget', kit.self.memory.forget),
+        prune: grant('memory.prune', kit.self.memory.prune),
+      },
     },
     verify: (claim, proof, output) =>
       trace('skill.grant', async (span) => {

@@ -8,6 +8,7 @@ import { logIn } from './log-in/skill.ts';
 import { readCode } from './read-code/skill.ts';
 import { reflectWeek } from './reflect-week/skill.ts';
 import { signUp } from './sign-up/skill.ts';
+import { tidyMemory } from './tidy-memory/skill.ts';
 import { tuneSchedules } from './tune-schedules/skill.ts';
 
 export const packageSkills: readonly Skill[] = [
@@ -16,4 +17,5 @@ export const packageSkills: readonly Skill[] = [
   logIn,
   tuneSchedules,
   reflectWeek,
+  tidyMemory,
 ];

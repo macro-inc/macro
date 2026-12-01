@@ -27,7 +27,7 @@ export type Needs = {
   readonly mailbox?: readonly ('read' | 'send')[];
   readonly chat?: readonly 'post'[];
   /** The teammate itself: `read` its record and schedules, `note` to memory, `think` with a model, `propose` changes. */
-  readonly self?: readonly ('read' | 'note' | 'think' | 'propose')[];
+  readonly self?: readonly ('read' | 'note' | 'think' | 'propose' | 'memory')[];
 };
 
 /**
@@ -216,6 +216,18 @@ export const granted = (kit: Kit, needs: Needs): Kit => {
         'self propose',
         kit.self.propose
       ),
+      memory: (() => {
+        const allowed = has(needs.self, 'memory');
+        const m = kit.self.memory;
+        return {
+          policy: guard(allowed, 'self memory', m.policy),
+          catalog: guard(allowed, 'self memory', m.catalog),
+          recall: guard(allowed, 'self memory', m.recall),
+          remember: guard(allowed, 'self memory', m.remember),
+          forget: guard(allowed, 'self memory', m.forget),
+          prune: guard(allowed, 'self memory', m.prune),
+        };
+      })(),
     },
     verify: (claim, proof, output) =>
       browser

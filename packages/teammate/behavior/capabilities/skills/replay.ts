@@ -6,10 +6,14 @@
  * a skill's tests run in CI with no browser, vault, mailbox or model.
  */
 import type { Stepped } from '../browser/browse.ts';
+import type { Scope } from '../memory/config.ts';
+import type { Entry } from '../memory/entry.ts';
+import type { Line } from '../memory/index.ts';
 import type { SecretItem } from '../secrets/index.ts';
 import type {
   Kit,
   MailQuery,
+  MemoryPolicy,
   Proof,
   Secret,
   Subgoal,
@@ -103,6 +107,45 @@ export type Recorded =
       readonly call: 'self.propose';
       readonly proposal: Proposal;
       readonly result: Applied;
+    }
+  | {
+      readonly call: 'memory.policy';
+      readonly result: Readonly<Record<Scope, MemoryPolicy>>;
+    }
+  | {
+      readonly call: 'memory.catalog';
+      readonly scope: Scope;
+      readonly result: readonly Line[];
+    }
+  | {
+      readonly call: 'memory.recall';
+      readonly scope: Scope;
+      readonly id: string;
+      readonly result: Entry | undefined;
+    }
+  | {
+      readonly call: 'memory.remember';
+      readonly scope: Scope;
+      readonly entry: {
+        readonly title: string;
+        readonly body: string;
+        readonly tags?: readonly string[];
+        readonly id?: string;
+      };
+      readonly result: string;
+    }
+  | {
+      readonly call: 'memory.forget';
+      readonly scope: Scope;
+      readonly id: string;
+      readonly result: boolean;
+    }
+  | {
+      readonly call: 'memory.prune';
+      readonly result: readonly {
+        readonly scope: Scope;
+        readonly id: string;
+      }[];
     };
 
 export type Recording = {
@@ -260,6 +303,22 @@ export const replay = async (
           proposal,
           result: { kind: 'refused', reason: '' },
         }).result,
+      memory: {
+        policy: async () =>
+          take({
+            call: 'memory.policy',
+            result: { identity: {}, people: {}, notes: {}, projects: {} },
+          }).result,
+        catalog: async (scope) =>
+          take({ call: 'memory.catalog', scope, result: [] }).result,
+        recall: async (scope, id) =>
+          take({ call: 'memory.recall', scope, id, result: undefined }).result,
+        remember: async (scope, entry) =>
+          take({ call: 'memory.remember', scope, entry, result: '' }).result,
+        forget: async (scope, id) =>
+          take({ call: 'memory.forget', scope, id, result: false }).result,
+        prune: async () => take({ call: 'memory.prune', result: [] }).result,
+      },
     },
     now: () => recording.at,
   };
