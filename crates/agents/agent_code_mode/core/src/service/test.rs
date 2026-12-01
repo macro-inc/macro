@@ -284,8 +284,8 @@ async fn archived_or_inactive_sessions_never_receive_credentials() {
     let (service, credentials, _, turns) = service();
     let mut session =
         test_agent_session(AgentSessionId::new_from_uuid(macro_uuid::generate_uuid_v7()));
-    session.archived = Some(agent_session::domain::model::SessionArchive {
-        by: agent_session::domain::model::ArchiveCause::User,
+    session.archived = Some(agent_session_core::model::SessionArchive {
+        by: agent_session_core::model::ArchiveCause::User,
         at: chrono::Utc::now(),
     });
     assert!(

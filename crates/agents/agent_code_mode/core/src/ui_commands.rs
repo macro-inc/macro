@@ -15,10 +15,10 @@
 //! took the frame, not that the pane opened.
 
 use agent_runtime_protocol::domain::action::AgentActionId;
-use agent_session::domain::model::{AgentSessionId, TurnPrompter, UiClientId};
+use agent_session_core::model::{AgentSessionId, TurnPrompter, UiClientId};
 use ai_toolset::actor::ToolActor;
 use async_trait::async_trait;
-use entity_access::domain::models::{EditAccessLevel, EntityAccessReceipt};
+use entity_access_core::models::{EditAccessLevel, EntityAccessReceipt};
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 use serde::{Deserialize, Serialize};

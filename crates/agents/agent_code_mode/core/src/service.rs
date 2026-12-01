@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
-use agent_session::domain::model::{AgentSession, AgentSessionId};
+use agent_session_core::model::{AgentSession, AgentSessionId};
 use async_trait::async_trait;
 use code_execution_core::{ContextShape, ExecuteRequest, Limits, Outcome, ProgramExecutor};
-use entity_access::domain::models::{EntityAccessReceipt, EntityType, ViewAccessLevel};
+use entity_access_core::models::{EntityAccessReceipt, EntityType, ViewAccessLevel};
 use macro_user_id::user_id::MacroUserIdStr;
 use tokio::sync::Semaphore;
 use tokio_util::sync::CancellationToken;

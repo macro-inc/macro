@@ -1,7 +1,7 @@
 use super::*;
 use crate::ExecutionRecord;
 use ai_toolset::actor::ToolActor;
-use entity_access::domain::models::EntityType;
+use entity_access_core::models::EntityType;
 use macro_user_id::cowlike::CowLike;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};

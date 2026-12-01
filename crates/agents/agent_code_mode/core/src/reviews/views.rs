@@ -3,9 +3,9 @@
 //! presented `PresentView` call is the view's only record.
 use super::{ReviewService, invalid};
 use crate::{CodeModeError, ExecutionId};
-use agent_session::domain::model::AgentSessionId;
+use agent_session_core::model::AgentSessionId;
 use dynamic_ui::View;
-use entity_access::domain::models::{EditAccessLevel, EntityAccessReceipt};
+use entity_access_core::models::{EditAccessLevel, EntityAccessReceipt};
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 use serde::{Deserialize, Serialize};

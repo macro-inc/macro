@@ -1,4 +1,4 @@
-use agent_session::domain::model::AgentSessionId;
+use agent_session_core::model::AgentSessionId;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 use schemars::JsonSchema;

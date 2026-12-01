@@ -5,10 +5,10 @@ use agent_runtime_protocol::domain::notification::{
     DecisionOutcome, DecisionVia, ItemStatus, NotificationEvent, ReviewItemOutcome, ReviewOutcome,
     ReviewSettlement,
 };
-use agent_session::domain::model::{AgentSessionId, TurnPrompter};
-use agent_session::domain::notifications::{PendingNotification, ProduceNotification};
+use agent_session_core::model::{AgentSessionId, TurnPrompter};
+use agent_session_core::notifications::{PendingNotification, ProduceNotification};
 use async_trait::async_trait;
-use entity_access::domain::models::{
+use entity_access_core::models::{
     EditAccessLevel, EntityAccessReceipt, EntityType, ViewAccessLevel,
 };
 use macro_user_id::user_id::MacroUserIdStr;
@@ -391,7 +391,7 @@ impl ReviewService {
     /// Present directly from an authenticated agent session, including non-code agents.
     pub async fn create_for_session(
         &self,
-        session: &agent_session::domain::model::AgentSession,
+        session: &agent_session_core::model::AgentSession,
         actor: &MacroUserIdStr<'static>,
         input: CreateReview,
     ) -> Result<ReviewRecord, CodeModeError> {
@@ -402,7 +402,7 @@ impl ReviewService {
     /// for the person who prompted the turn it acts for.
     async fn authorize_session(
         &self,
-        session: &agent_session::domain::model::AgentSession,
+        session: &agent_session_core::model::AgentSession,
         actor: &MacroUserIdStr<'static>,
     ) -> Result<(), CodeModeError> {
         let state = self.actions.session(session.id).await?;
@@ -660,7 +660,7 @@ impl ReviewService {
         let state = self.actions.session(session).await?;
         if state.archived
             || !state.prompter.is_some_and(|prompter| {
-                prompter.kind == agent_session::domain::model::PrompterKind::User
+                prompter.kind == agent_session_core::model::PrompterKind::User
                     && prompter.user.as_ref() == Some(actor)
             })
         {

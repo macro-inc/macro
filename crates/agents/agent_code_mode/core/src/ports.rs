@@ -1,7 +1,7 @@
 use super::{
     CodeModeError, ExecutionId, ExecutionIdentity, ExecutionRecord, ModelImage, StaticFileId,
 };
-use agent_session::domain::model::AgentSessionId;
+use agent_session_core::model::AgentSessionId;
 use async_trait::async_trait;
 use code_execution_core::RunEnvironment;
 use macro_user_id::user_id::MacroUserIdStr;

@@ -1042,7 +1042,7 @@ async fn a_program_prompted_turn_cannot_decide_but_the_owners_can() {
     *f.actions.prompter.lock().unwrap() = Some(TurnPrompter {
         action_id: agent_runtime_protocol::domain::action::AgentActionId::mint(),
         user: Some(f.actions.owner.clone()),
-        kind: agent_session::domain::model::PrompterKind::Program,
+        kind: agent_session_core::model::PrompterKind::Program,
         client: None,
     });
     let decision = ReviewDecision::Submit {
@@ -1057,7 +1057,7 @@ async fn a_program_prompted_turn_cannot_decide_but_the_owners_can() {
     ));
     assert!(f.actions.calls.lock().unwrap().is_empty());
     f.actions.prompter.lock().unwrap().as_mut().unwrap().kind =
-        agent_session::domain::model::PrompterKind::User;
+        agent_session_core::model::PrompterKind::User;
     f.service
         .decide_for_session(f.session, &f.actions.owner, row.id, decision)
         .await
@@ -1075,7 +1075,7 @@ async fn a_system_turn_cannot_approve_even_with_owner_credentials() {
     *f.actions.prompter.lock().unwrap() = Some(TurnPrompter {
         action_id: agent_runtime_protocol::domain::action::AgentActionId::mint(),
         user: Some(f.actions.owner.clone()),
-        kind: agent_session::domain::model::PrompterKind::System,
+        kind: agent_session_core::model::PrompterKind::System,
         client: None,
     });
     let decision = ReviewDecision::Submit {
@@ -1090,7 +1090,7 @@ async fn a_system_turn_cannot_approve_even_with_owner_credentials() {
     ));
     assert!(f.actions.calls.lock().unwrap().is_empty());
     f.actions.prompter.lock().unwrap().as_mut().unwrap().kind =
-        agent_session::domain::model::PrompterKind::User;
+        agent_session_core::model::PrompterKind::User;
     f.service
         .decide_for_session(f.session, &f.actions.owner, row.id, decision)
         .await
@@ -1265,7 +1265,7 @@ async fn a_chat_submit_waits_until_the_review_is_approvable() {
     *f.actions.prompter.lock().unwrap() = Some(TurnPrompter {
         action_id: agent_runtime_protocol::domain::action::AgentActionId::mint(),
         user: Some(f.actions.owner.clone()),
-        kind: agent_session::domain::model::PrompterKind::User,
+        kind: agent_session_core::model::PrompterKind::User,
         client: None,
     });
     let submit = ReviewDecision::Submit {
@@ -1674,7 +1674,7 @@ async fn an_early_yes_to_an_import_starts_nothing_and_a_yes_once_ready_starts_it
     };
 
     // "yes" while the plan is still being made.
-    prompted_by(agent_session::domain::model::PrompterKind::User);
+    prompted_by(agent_session_core::model::PrompterKind::User);
     f.actions.approvable.store(false, Ordering::SeqCst);
     let early = f
         .service
@@ -1692,7 +1692,7 @@ async fn an_early_yes_to_an_import_starts_nothing_and_a_yes_once_ready_starts_it
     // The plan is ready, announced in a system turn: the early yes did not
     // carry, and that turn cannot approve it either.
     f.actions.approvable.store(true, Ordering::SeqCst);
-    prompted_by(agent_session::domain::model::PrompterKind::System);
+    prompted_by(agent_session_core::model::PrompterKind::System);
     assert!(matches!(
         f.service
             .decide_for_session(f.session, &f.actions.owner, row.id, submit.clone())
@@ -1705,7 +1705,7 @@ async fn an_early_yes_to_an_import_starts_nothing_and_a_yes_once_ready_starts_it
     assert!(f.actions.calls.lock().unwrap().is_empty());
 
     // A yes once it is ready starts exactly the ready revision, once.
-    prompted_by(agent_session::domain::model::PrompterKind::User);
+    prompted_by(agent_session_core::model::PrompterKind::User);
     f.service
         .decide_for_session(f.session, &f.actions.owner, row.id, submit.clone())
         .await

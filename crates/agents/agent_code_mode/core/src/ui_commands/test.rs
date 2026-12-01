@@ -1,7 +1,7 @@
 use super::*;
 use crate::ExecutionRecord;
-use agent_session::domain::model::PrompterKind;
-use entity_access::domain::models::EntityType;
+use agent_session_core::model::PrompterKind;
+use entity_access_core::models::EntityType;
 use macro_user_id::cowlike::CowLike;
 use std::collections::HashMap;
 use std::sync::Mutex;
