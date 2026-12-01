@@ -3,8 +3,8 @@
 A teammate's brain is its own git repository (`crates/agent_git`, seeded from
 `packages/starter-agent`). The template only shapes new brains; existing ones
 keep whatever they were born with plus what the agent changed itself. Brain
-migrations bring existing brains up to date: numbered Python files that edit a
-brain's repository, applied server side and recorded per brain.
+migrations bring existing brains up to date: numbered TypeScript files that
+edit a brain's repository, applied server side and recorded per brain.
 
 ## When to use one
 
@@ -18,76 +18,147 @@ brain's repository, applied server side and recorded per brain.
 
 ```
 teammate-migrations/
-  0001_example_name.py          # or 0001_example_name/migrate.py
+  0001_example_name.ts          # or 0001_example_name/migrate.ts
   0002_rename_screen_key/
-    migrate.py
+    migrate.ts
     test/<case>/before/...      # a brain's files before
     test/<case>/after/...       # and after
 ```
 
 - The number is the order; ids never change and gaps are not refilled.
-- `migrate.py` defines `TITLE: str` and `apply(repo: pathlib.Path) -> bool`
-  (whether it changed anything). It must be idempotent: running it on its own
-  output changes nothing. Standard library only.
+- A migration exports `title: string` and
+  `apply(repo: string): Promise<boolean>` (whether it changed anything). It
+  must be idempotent: running it on its own output changes nothing. It may
+  import only Deno's standard library (`jsr:@std/...` pinned in the
+  migrations' import map, vendored) and files in its own folder.
 - `test/` cases are compared byte for byte. Every migration is also run on the
   freshly rendered template and must change nothing there: the template and
   the migrations agree, so a new brain needs no migrations.
+- CI type-checks every migration (`deno check`) and runs its cases.
+
+```ts
+// teammate-migrations/0002_rename_screen_key/migrate.ts
+export const title = 'config/screen.json: rename "size" to "resolution"';
+
+export const apply = async (repo: string): Promise<boolean> => {
+  const path = `${repo}/config/screen.json`;
+  const screen = JSON.parse(await Deno.readTextFile(path));
+  if (!('size' in screen)) return false;
+  const { size, ...rest } = screen;
+  await Deno.writeTextFile(
+    path,
+    `${JSON.stringify({ ...rest, resolution: size }, null, 2)}\n`
+  );
+  return true;
+};
+```
+
+## Runtime: Deno
+
+The harness image already ships Deno (code mode runs programs with it, under
+`DENO_BINARY`); it has neither Node nor Bun. Deno runs TypeScript directly
+and its permissions deny by default, so the sandbox is flags, not a hook:
+
+```
+deno run --no-prompt --no-remote --no-npm --no-config --no-lock \
+  --allow-read=<worktree>,<migration> --allow-write=<worktree> \
+  runner.ts <migration>/migrate.ts <worktree>
+```
+
+No `--allow-net`, `--allow-run`, `--allow-env`, `--allow-ffi` or
+`--allow-sys`: no network, subprocesses, environment or native code. The
+process also starts with a cleared environment (no `APP_SECRETS_JSON`), a
+timeout and a process-group kill, like code mode. The runner refuses writes
+under `.git/` before committing anything.
 
 ## Running
 
-The runner lives in `crates/agent_git` (the migrations are embedded at build
-time, like the template) and runs in `agent_harness_service`, so it works
-while the teammate's computer sleeps and never touches its checkout:
+The runner lives in `crates/agent_git` (migrations embedded at build time,
+like the template) and runs in `agent_harness_service`, so it works while the
+teammate's computer sleeps and never touches its checkout:
 
-1. Clone the bare repository into scratch disk (not EFS).
-2. For each embedded migration with no `applied`/`skipped` row for this brain,
-   in order: run `python3 -I runner.py <migration> <worktree>` with a cleared
-   environment (no `APP_SECRETS_JSON`), the worktree as the only writable
-   path, a timeout and a process-group kill. `runner.py` installs a
-   `sys.addaudithook` that refuses sockets, subprocesses and writes outside
-   the worktree. Migrations are reviewed repository code; the hook catches
-   mistakes, it is not a boundary against hostile code.
-3. A change becomes one commit, `migration 0002: <TITLE>`, authored by
-   `Macro migrations`, with a `Macro-Migration: 0002` trailer. No change is
-   recorded `skipped`. A failure stops this brain's sequence and is recorded
-   `failed` with the error; later migrations wait.
-4. Under the repository lock (`PgRepoLock`), `update-ref main <new> <old>`.
-   If the agent pushed meanwhile, start over from step 1 (bounded retries).
-   The agent's committer `pull --rebase`s onto it like any upstream commit; a
-   conflict takes its existing rebase-conflict path.
-5. Rows are written after the ref moves.
+```
+ operator / rollout
+        │  POST /internal/repos/{agent}/migrations   (internal key)
+        ▼
+ agent_harness_service · agent_git
+   1. read teammate_repo_migration rows → pending = embedded − done
+   2. git clone the bare repo (EFS) → scratch disk
+   3. per pending migration, in order:
+        deno run (sandboxed) runner.ts migrate.ts <worktree>
+        git add -A → changed?  commit "migration 0002: <title>"
+                                 (author "Macro migrations",
+                                  trailer Macro-Migration: 0002)
+        failure → stop; later migrations wait
+   4. take the repo lock (PgRepoLock); re-read rows (another run may have won)
+   5. git push scratch main → bare main  (fast-forward only = compare-and-swap)
+        agent pushed meanwhile → not a fast-forward → back to 1 (3 tries)
+   6. write rows; drop the lock
+        │
+        ▼
+ teammate computer: its committer's next pull --rebase picks the commits up
+ (a conflict takes its existing rebase-conflict path)
+```
 
-Table `teammate_repo_migration` (MacroDB): `agent_user_id`, `migration_id`
-(int), `status` (`applied | skipped | failed | reverted`), `commit_sha`,
-`error`, `applied_at`, `applied_by` (operator or rollout); primary key
-`(agent_user_id, migration_id)`; cascades with `agent_repos`.
+Dry run stops after step 3 and returns each migration's diff.
 
-Revert is `git revert` of the recorded commit through the same path, recorded
-`reverted`; a revert that conflicts fails loudly.
+## Table
 
-## Commands
+`teammate_repo_migration` (MacroDB), primary key
+`(agent_user_id, migration_id)`, deleted with its `agent_repos` row:
 
-- `agent-git-migrate apply <agent_user_id>`: bring one brain up to date.
-- `agent-git-migrate dry-run [--sample N]`: run on clones, print diffs, write nothing.
-- `agent-git-migrate rollout --batch N`: every brain, in batches; halts on
-  the first batch with a failure.
-- `agent-git-migrate revert <agent_user_id> <migration_id>`.
+| Column | |
+| --- | --- |
+| `agent_user_id` | the brain |
+| `migration_id` | the number |
+| `status` | `applied` (committed), `skipped` (no change), `failed`, `reverted` |
+| `commit_sha` | for `applied` and `reverted` |
+| `error` | for `failed` |
+| `applied_at`, `applied_by` | when, and `cli` or `rollout` |
 
-Each calls an internal-key endpoint on `agent_harness_service`
-(`/internal/repos/{id}/migrations/...`), like `voice`.
+A failed migration is retried on the next run; a reverted one is not
+reapplied.
 
-## Later (PR 2)
+## CLI
 
-- Rollout by release channel: a runtime release can require brain migrations
-  `>= N`; the rollout operator applies them before updating the computer
-  (coordinate with the release channel work).
+`brain-migrations` (in `crates/agent_git`, internal key, one environment):
+
+- `catalog`: the embedded migrations.
+- `status <agent>`: one brain's rows.
+- `apply <agent> [--dry-run]`: bring one brain up to date, or show the diffs.
+- `rollout --batch N [--dry-run]`: brains behind, N at a time; halts on the
+  first failure.
+- `revert <agent> <number>` (PR 2).
+
+## Rollout and revert (PR 2)
+
+- Rollout joins the runtime release channels: a release can require brain
+  migrations `>= N`, and the rollout operator applies them before it updates a
+  computer, halting and paging like a runtime rollout.
+- Revert is `git revert` of the recorded commit through the same
+  clone/push path, recorded `reverted`; a conflicting revert fails loudly.
 - Each migration commit shows in the teammate's Activity with Revert, like a
-  self-change (coordinate with the work log).
+  self-change.
 
 ## Guardrails
 
-- Repository files only: never `packages/teammate`, never `secrets/` or SOPS
-  files (the runner refuses a diff touching them).
-- Keep `AGENT.md` edits minimal: the agent owns that file and its own edits
-  must survive.
-- Every run is a `agent_git.migration` span (brain, migration id, outcome).
+- Repository files only: never `packages/teammate`, never the SOPS secrets
+  file (the runner refuses a diff touching it).
+- Keep `AGENT.md` edits minimal and additive: the agent owns that file and
+  its own edits must survive.
+- One `agent_git.migration` span per run (brain, migration numbers, outcome).
+
+## The skill (PR 3)
+
+`.agents/skills/brain-migrations/SKILL.md`, linked from `CLAUDE.md`:
+
+1. Decide: migration vs runtime release vs self-change (the table above).
+2. Write `NNNN_name.ts` (next number), change `packages/starter-agent` the
+   same way.
+3. Make it idempotent and minimal; never touch secrets or the package.
+4. Add `test/` cases (before/after) for each shape a brain may be in.
+5. `deno check`, the migration tests, then a dry run on dev brains.
+6. Roll out; revert by number if it goes wrong.
+
+Examples: edit an `AGENT.md` section, rename a config key, move a memory
+layout. PR 3 ships one real migration.
