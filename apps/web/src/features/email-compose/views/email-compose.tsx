@@ -1,7 +1,10 @@
 import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { reloadApp } from '@app/observability/reload';
 import { FloatRegion } from '@components/app/mobile/float-regions/FloatRegion';
-import { SplitHeaderLeft } from '@components/app/split-layout/components/SplitHeader';
+import {
+  SplitHeaderLeft,
+  SplitHeaderRight,
+} from '@components/app/split-layout/components/SplitHeader';
 import {
   SplitHeaderBadge,
   StaticSplitLabel,
@@ -16,6 +19,7 @@ import { DraftBackMenu } from '../components/draft-back-menu';
 import { DraftLoadError } from '../components/draft-load-states';
 import { DraftSyncStatus } from '../components/draft-sync-status';
 import { EmailScheduleBar } from '../components/email-schedule-summary';
+import { MobileComposeActions } from '../components/mobile-compose-actions';
 import { SignaturePreview } from '../components/signature-preview';
 import type { EmailComposeContext } from '../context/compose-capabilities';
 import { ComposeProvider } from '../context/compose-context';
@@ -72,7 +76,7 @@ export function EmailComposeView(props: EmailComposeViewProps) {
     <Show
       when={!saved.loading && !reloaded.loading}
       fallback={
-        <PendingCompose>
+        <PendingCompose mobile={props.context.presentation.isMobile()}>
           <ComposeDraftSkeleton />
         </PendingCompose>
       }
@@ -80,7 +84,7 @@ export function EmailComposeView(props: EmailComposeViewProps) {
       <Show
         when={!saved.error && !reloaded.error}
         fallback={
-          <PendingCompose>
+          <PendingCompose mobile={props.context.presentation.isMobile()}>
             <DraftLoadError
               onRetry={() =>
                 fireAndForget(
@@ -374,37 +378,62 @@ function ComposeCard(props: { children: JSX.Element; footer?: JSX.Element }) {
   );
 }
 
-/** The composer's card before its saved draft is ready. */
-function PendingCompose(props: { children: JSX.Element }) {
+/**
+ * The composer before its saved draft is ready, with the chrome the loaded
+ * composer holds: the page's floating New stays away, and phones keep the
+ * header's actions, unavailable until the draft loads.
+ */
+function PendingCompose(props: { mobile: boolean; children: JSX.Element }) {
   return (
-    <div class="relative flex size-full min-h-0 flex-col overflow-hidden text-sm">
-      <ComposeCard>
-        <div class="size-full p-4 touch:min-h-full touch:bg-surface touch:pt-[calc(var(--mobile-content-inset-top)+.5rem)]">
-          {props.children}
-        </div>
-      </ComposeCard>
-    </div>
+    <>
+      <FloatRegion region="accessory" />
+      <Show when={props.mobile}>
+        <SplitHeaderRight>
+          <MobileComposeActions
+            attachRef={() => {}}
+            editingDisabled
+            sendLabel="Send"
+            sendDisabled
+            sending={false}
+            onSend={() => {}}
+          />
+        </SplitHeaderRight>
+      </Show>
+      <div class="relative flex size-full min-h-0 flex-col overflow-hidden text-sm">
+        <ComposeCard>
+          <div class="size-full p-4 touch:min-h-full touch:bg-surface touch:pt-[calc(var(--mobile-content-inset-top)+.5rem)]">
+            {props.children}
+          </div>
+        </ComposeCard>
+      </div>
+    </>
   );
 }
 
-/** Shimmer where the draft's sender, recipients, subject and text appear once it loads. */
+/**
+ * Shimmer where the draft's sender, recipients, subject and text appear once it
+ * loads: From, To and Subject on desktop; To, Cc/Bcc and From, and Subject on
+ * phones.
+ */
 function ComposeDraftSkeleton() {
   return (
     <ListSkeleton.Root label="Loading draft">
       <div class="flex flex-col gap-6">
         <div class="flex flex-col">
-          <div class="flex items-center border-b border-edge-muted py-3 mobile:hidden">
-            <div class="flex h-7 items-center">
-              <ListSkeleton.Bar class="h-6 w-40" />
+          <div class="flex flex-col mobile:gap-2">
+            <div class="flex items-center border-b border-edge-muted py-3 mobile:py-1">
+              <div class="flex h-7 items-center mobile:h-9">
+                <ListSkeleton.Bar class="h-6 w-40 mobile:h-2.5" />
+              </div>
+            </div>
+            <div class="flex items-center border-b border-edge-muted py-3 mobile:py-1">
+              <div class="flex h-8 items-center mobile:h-9">
+                <ListSkeleton.Bar class="w-48" />
+              </div>
             </div>
           </div>
-          <div class="flex items-center border-b border-edge-muted py-3">
-            <div class="flex h-8 items-center">
-              <ListSkeleton.Bar class="w-48" />
-            </div>
-          </div>
-          <div class="flex items-center border-b border-edge-muted py-3">
-            <div class="flex h-6 items-center">
+          <div class="flex items-center border-b border-edge-muted py-3 mobile:py-2">
+            <div class="flex h-6 items-center mobile:h-7">
               <ListSkeleton.Bar class="w-56" />
             </div>
           </div>
