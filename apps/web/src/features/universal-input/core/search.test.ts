@@ -37,6 +37,12 @@ const filters = (value: object) =>
     ...value,
   });
 
+const taskFilters = (task: object) =>
+  JSON.stringify({
+    type: 'task',
+    task: { status: [], priority: [], assignees: [], createdBy: [], ...task },
+  });
+
 describe('searchDraftText', () => {
   it('writes the extracted filters as operators before the words', () => {
     const draft = searchDraftText(
@@ -135,12 +141,14 @@ describe('searchDraftText', () => {
       'type:channel in:#launch from:Pat OR from:"Pat Lee" budget'
     );
     expect(draft.bindings).toEqual([]);
-    // The search resolves a person's name; a channel's name still holds it.
-    expect(draft.unresolved).toEqual(['launch']);
+    // A person or channel the model named that no one was matched to holds
+    // the search until the person picks one.
+    expect(draft.unresolved).toEqual(['launch', 'Pat', 'Pat Lee']);
+    // Typed into the field, the same names search by name.
     expect(unresolvedSearchPeople(draft.text)).toEqual([]);
   });
 
-  it('searches a name the extracted words type, as the search resolves it', () => {
+  it('holds a name the extracted words type where someone is needed', () => {
     const draft = searchDraftText(
       {
         query: 'from:Pat budget',
@@ -150,6 +158,50 @@ describe('searchDraftText', () => {
       lookups
     );
     expect(draft.text).toBe('type:channel from:Pat budget');
+    expect(draft.unresolved).toEqual(['Pat']);
+  });
+
+  it('holds a person the model extracted whom the directory matches to no one or several', () => {
+    const ambiguous = [JULIA, { ...JULIA, id: 'macro|jules@example.com' }];
+    for (const [people, field] of [
+      [[], 'assignees'],
+      [ambiguous, 'assignees'],
+      [[], 'createdBy'],
+      [ambiguous, 'createdBy'],
+    ] as const) {
+      const draft = searchDraftText(
+        {
+          query: 'budget',
+          searchFilters: taskFilters({ [field]: ['Julia'] }),
+          searchBindings: '',
+        },
+        { ...lookups, people: [...people] }
+      );
+      expect(draft.unresolved, `${field}, ${people.length} matched`).toEqual([
+        'Julia',
+      ]);
+    }
+    const one = searchDraftText(
+      {
+        query: 'budget',
+        searchFilters: taskFilters({ assignees: ['Julia'] }),
+        searchBindings: '',
+      },
+      lookups
+    );
+    expect(one.text).toBe('type:task assignee:julia@example.com budget');
+    expect(one.unresolved).toEqual([]);
+  });
+
+  it('searches by name once the field is edited, as a typed name does', () => {
+    const draft = searchDraftText(
+      {
+        query: 'type:task assignee:Julia budget',
+        searchFilters: '',
+        searchBindings: '',
+      },
+      { ...lookups, people: [] }
+    );
     expect(draft.unresolved).toEqual([]);
   });
 

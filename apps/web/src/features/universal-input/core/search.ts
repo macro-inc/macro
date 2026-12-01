@@ -31,9 +31,11 @@ export function searchPeopleTerms(value: string): string[] {
 const FIRST_PERSON = new Set(['me', 'my', 'mine', 'myself', 'i']);
 
 /**
- * Resolve against the directory. A person's name no one was matched to stays
- * a name, which the search resolves to the people it names; a missing channel
- * or inbox holds the search, so it cannot broaden it.
+ * Resolve against the directory. A person, channel or inbox the model
+ * extracted that it matches to no one or to several holds the search, so a
+ * guess never broadens it: the person picks one. A name typed after an
+ * operator in Search for is the person's own, and searches by name
+ * (`unresolvedSearchPeople`).
  */
 export function resolveSearchFilters(
   value: string,
@@ -44,13 +46,9 @@ export function resolveSearchFilters(
 ) {
   const draft = parseSearchFilters(value);
   const unresolved: string[] = [];
-  const resolve = (
-    terms: string[],
-    options: RecipientChoices,
-    holds = true
-  ) => {
+  const resolve = (terms: string[], options: RecipientChoices) => {
     const result = resolveRecipientTerms(terms, options, false);
-    if (holds) unresolved.push(...result.unresolved);
+    unresolved.push(...result.unresolved);
     return [
       ...result.recipients.map((recipient) => recipient.id),
       ...result.unresolved,
@@ -61,15 +59,12 @@ export function resolveSearchFilters(
   // created), since one provider only returns words the draft contains.
   const isMe = (term: string) =>
     Boolean(viewerId) && FIRST_PERSON.has(term.trim().toLowerCase());
-  // A person's name no one was matched to stays a name, which the search
-  // resolves to the people it names, as it does a typed one.
   const resolvePeople = (terms: string[]) => [
     ...new Set([
       ...(terms.some(isMe) && viewerId ? [viewerId] : []),
       ...resolve(
         terms.filter((term) => !isMe(term)),
-        people,
-        false
+        people
       ),
     ]),
   ];
@@ -133,13 +128,12 @@ export function parseSearchBindings(value: string): SearchOperatorBinding[] {
 }
 
 /**
- * The values typed text gives an operator that needs someone (`assignee:`,
+ * The values text gives an operator that needs someone (`assignee:`,
  * `author:`, or `from:` in a search of channels or calls, where it names a
- * sender rather than Mail's) that name no one yet: an address still being
- * typed (`assignee:pat@`). A name names the people it names in the
- * directory, as the search service resolves it.
+ * sender rather than Mail's) other than `me` or a whole address: a name, or
+ * an address still being typed.
  */
-export function unresolvedSearchPeople(text: string): string[] {
+function searchPeopleNamed(text: string): string[] {
   const terms = splitSearchTerms(text);
   // As the reader decides: `from:` names a sender when `type:` names
   // channels or calls and not email, by any name `type:` takes.
@@ -160,11 +154,19 @@ export function unresolvedSearchPeople(text: string): string[] {
     const name = (parsed[1] ?? '').toLowerCase();
     const value = (parsed[2] ?? '').replaceAll('"', '');
     const address = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value);
-    if (value.toLowerCase() === 'me' || address || !value.includes('@'))
-      return [];
+    if (value.toLowerCase() === 'me' || address) return [];
     if (name === 'from' && !senders) return [];
     return [value];
   });
+}
+
+/**
+ * The people typed text names that hold its search: an address still being
+ * typed (`assignee:pat@`). A typed name searches for the people it names in
+ * the directory, as the search service resolves it.
+ */
+export function unresolvedSearchPeople(text: string): string[] {
+  return searchPeopleNamed(text).filter((value) => value.includes('@'));
 }
 
 /**
@@ -227,9 +229,10 @@ export function searchDraftText(
             : [];
       return !ids.some((id) => unmatched.has(id));
     }),
-    // The extracted words can hold an operator too, such as `from:Pat`.
+    // The extracted words can hold an operator too, such as `from:Pat`: a
+    // person the model named there holds the search like one it extracted.
     unresolved: [
-      ...new Set([...filters.unresolved, ...unresolvedSearchPeople(text)]),
+      ...new Set([...filters.unresolved, ...searchPeopleNamed(text)]),
     ],
   };
 }
