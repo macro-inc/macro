@@ -86,8 +86,9 @@ default coding agent only on computers without an agent teammate.
 The agent's process is the only one that holds its credentials.
 
 - **Code and image** ship separately: the repository from the template (or
-  the agent's own lands), Muppet and the teammate package from the image or a
-  compatible runtime bundle.
+  the agent's own lands), Muppet and the teammate package from the image (a
+  pinned release, `nix/macro-box/image-runtime.json`) or the runtime bundle
+  its release channel rolls out.
   The code declares its required API and the runtime declares its level.
   A bundle changes SDK and Muppet without replacing the guest image.
   See the [dev rollout procedure](../runbooks/firecracker-computers-rollout.md#service-only-runtime-updates-in-dev).

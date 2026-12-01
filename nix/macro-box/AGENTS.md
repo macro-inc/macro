@@ -44,6 +44,12 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   `@macro-inc/sdk` (built against those packages) beside them. Evaluation
   fails when the teammate's `muppetApi` exceeds muppet's `apiLevel`; that
   is the teammate's compatibility check, since both ship in one runtime.
+  That is `.#macro-agent-runtime`, which `main` releases; the image does not
+  carry it. `macro.box.agent.runtime` defaults to `_image-runtime.nix`: the
+  published release `image-runtime.json` pins, as its own commit's
+  `.#macro-agent-runtime` (see the image runtime pin below), so a change to
+  the teammate packages never changes an image. Newer runtimes reach a
+  teammate only through the release rollout.
   `start-agent`'s and the updater's `muppetApi` checks read the agent
   repository's own `package.json`, which the thin starter leaves without
   one (level 0); checking the repository's `teammate` version against the
@@ -125,11 +131,12 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
 - `nix build .#macro-box-harnessd` → the harnessd binary (and
   `.#macro-box-macrod` → macrod) the images bake in.
 - `nix build .#macro-box-claude-agent-acp` → the ACP adapter npm prefix.
-- `nix build .#macro-agent-runtime` → the agent's `node_modules`, the
-  `bun.lock` it was installed from, and `transpiler-cache`: Bun's output for
-  the large files the runtime's start (and its script checker's TypeScript)
-  loads, built with the agent's Bun (`_agent-bun.nix`) by loading the start,
-  which must stop at exit 78 without a workspace. `start-agent` points
+- `nix build .#macro-agent-runtime` → this tree's agent `node_modules`, the
+  `bun.lock` it was installed from, and `transpiler-cache` (what `main`
+  releases; not what the images carry): Bun's output for the large files the
+  runtime's start (and its script checker's TypeScript) loads, built with the
+  agent's Bun (`_agent-bun.nix`) by loading the start, which must stop at
+  exit 78 without a workspace. `start-agent` points
   `BUN_RUNTIME_TRANSPILER_CACHE_PATH` at the selected runtime's, so a first
   start doesn't transpile them, and exits 78 if the runtime has none.
 - `nix build .#macro-box-computer-use-linux` → the computer-use MCP server.
@@ -640,7 +647,9 @@ existing credentials: no new pairing and no Claude login.
 ## Checks
 
 - `nix build .#checks.x86_64-linux.macro-box` boots `_guest.nix` in a NixOS
-  test VM: enrollment fails with its reason, macrod's ordering and user, a
+  test VM, every node on this tree's `.#macro-agent-runtime` rather than the
+  pinned image runtime, so it tests today's teammate on today's starter:
+  enrollment fails with its reason, macrod's ordering and user, a
   late enrollment still starts macrod,
   `macrod detect-agents` reports Claude Code with nothing to install, the
   tools are on macro's PATH, a downloaded glibc binary runs through nix-ld,
@@ -719,10 +728,31 @@ existing credentials: no new pairing and no Claude login.
   runtime connection still go through, and neither unit is ordered after it.
   The fake Macro sends this person's computer an `ApplyAgent`, which macrod
   refuses: no inbox, no `agent.env`.
-- The agent runtime (`packages/teammate`, `packages/muppet` and their packages)
-  ships with the image. A compatible dev teammate can select a versioned
-  runtime bundle. A harness deploy changes only the seeded starter agent
+- The image ships the agent runtime (`packages/teammate`, `packages/muppet`
+  and their packages) of the release `image-runtime.json` pins, not this
+  tree's: a teammate boots on it, then the release rollout moves it to its
+  channel's release. A harness deploy changes only the seeded starter agent
   (`docs/runbooks/firecracker-computers-rollout.md`).
+- The image runtime pin, `image-runtime.json`: `sourceSha` (the release's
+  commit on `main`), `version` and `digest` (the release record's), and
+  `drvPath`, the record's derivation, which evaluation checks against the
+  commit's `.#macro-agent-runtime`, so the image builds exactly what was
+  released. `_image-runtime.nix` evaluates that commit's flake
+  (`builtins.getFlake "github:macro-inc/macro/<sourceSha>"`): the
+  repository is public, so no credentials are needed, and the first
+  evaluation on a machine downloads that commit's source once (~500 MB in
+  the store). `version` is `null` while the pin is a `main` commit that was
+  never released (the first pin predates the first release).
+  Bump it to a newer release of the major the release channels roll out,
+  never across majors: the updater checks every update's revision against
+  the image runtime too, so a pin in an older major refuses the channel's
+  releases (exit 6). Bump it when a channel moves to a new major (before
+  images built for it ship), and otherwise when new teammates should boot
+  on a newer runtime. Take `version`, `sourceSha` and `digest` from the
+  release record or the **Teammate runtime release** run's `Released
+  teammate runtime` line, and `drvPath` from the record or
+  `nix eval --raw github:macro-inc/macro/<sourceSha>#macro-agent-runtime.drvPath`.
+  A bump changes the image; a teammate-only change doesn't.
 - `main` releases each new `.#macro-agent-runtime` derivation at the next
   patch of `packages/teammate`'s major.minor; a change to the starter's
   dependency fields or the teammate's `muppetApi` needs a new major (PR

@@ -171,8 +171,12 @@ not shared across `zfs send`.
   deadline whatever is unfinished stops: waiting computers are skipped, and
   one still mid-upgrade is logged for an operator.
 - **The image supplies the baseline runtime**: an agent teammate starts
-  with the image's `macro-agent-runtime`. An eligible dev teammate can
-  select a service-only bundle as described below. A harness deploy updates
+  with the image's runtime, the published release that
+  `nix/macro-box/image-runtime.json` pins, not the runtime of the commit the
+  image was built from. Newer runtimes arrive only through the release
+  rollout below, so a teammate-only change on `main` never changes the image;
+  bump the pin as `nix/macro-box/AGENTS.md` says (same major as the
+  channels roll out). A harness deploy updates
   the starter seeded for new agents; existing behavior code changes through
   the agent's own land.
 - **What persists**: the system disk is replaced on upgrade. `/home`, macrod and
