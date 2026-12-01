@@ -95,8 +95,8 @@ pub struct RunUsageRequest {
     responses(
         (status = 200, body = Vec<RunUsage>, description = "Each run asked for, in order"),
         (status = 400, body = String),
-        (status = 401, body = String),
-        (status = 404, body = String, description = "Not the caller's routine"),
+        (status = 401, body = String, description = "Not signed in, or not the routine's owner"),
+        (status = 404, body = String, description = "No such routine"),
         (status = 500, body = String),
     )
 )]
@@ -145,8 +145,8 @@ pub struct RoutineUsageQuery {
     responses(
         (status = 200, body = RoutineUsageSummary),
         (status = 400, body = String),
-        (status = 401, body = String),
-        (status = 404, body = String, description = "Not the caller's routine"),
+        (status = 401, body = String, description = "Not signed in, or not the routine's owner"),
+        (status = 404, body = String, description = "No such routine"),
         (status = 500, body = String),
     )
 )]

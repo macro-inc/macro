@@ -521,6 +521,22 @@ async fn usage_is_the_owners_alone(pool: PgPool) {
     );
 }
 
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_window_ending_at_the_start_of_time_reads_nothing(pool: PgPool) {
+    let f = fixture(pool).await;
+    let window = UsageWindow {
+        from: DateTime::<Utc>::MIN_UTC,
+        to: DateTime::<Utc>::MIN_UTC + Duration::days(1),
+    };
+    let summary = f
+        .service
+        .routine_usage(receipt(USER_A, f.parent), window, chrono_tz::UTC)
+        .await
+        .unwrap();
+    assert_eq!(summary.total, UsageTotals::default());
+    assert!(summary.routines.is_empty());
+}
+
 /// A budget of `calls` and `runs` that reads every finished sub-routine.
 fn budget(calls: i32, runs: i32) -> UsageBudget {
     UsageBudget {
@@ -841,4 +857,175 @@ async fn more_active_sub_routines_than_the_cap_make_it_partial(pool: PgPool) {
         partial_reads(&pool, &f, budget(100, 1_000)).await,
         (true, true, false)
     );
+}
+
+/// `turns` more Ask AI turns of a cent each in `run`, three minutes after
+/// `start`.
+async fn more_turns(pool: &PgPool, run: Uuid, start: DateTime<Utc>, turns: usize) {
+    for _ in 0..turns {
+        Call::turn(run, start + Duration::minutes(3), 0.01)
+            .record(pool, USER_A)
+            .await;
+    }
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_summary_past_its_ask_ai_budget_starts_an_hour_after_the_run_it_stopped_in(pool: PgPool) {
+    let f = fixture(pool.clone()).await;
+    let second_start = f.days_ago + Duration::days(1);
+    more_turns(&pool, f.second, second_start, 6).await;
+    let window = UsageWindow {
+        from: f.days_ago - Duration::days(7),
+        to: Utc::now(),
+    };
+    // The five stamped calls fit; the turns, newest run first, are the
+    // sub-routine's one and the second run's six: the read stops inside the
+    // second run.
+    let rows = PgRoutineUsage::new(pool)
+        .routine_usage(f.parent, window, chrono_tz::UTC, 10, budget(5, 10))
+        .await
+        .unwrap();
+    let summary = RoutineUsageSummary::new(window, rows);
+
+    let start = midnight_after(second_start + Duration::hours(1));
+    assert!(summary.shortened);
+    assert!(!summary.partial);
+    assert_eq!(summary.from, start);
+    let child_at = f.days_ago + Duration::days(2) + Duration::minutes(2);
+    let child = if child_at >= start {
+        micros(0.004) + micros(0.006)
+    } else {
+        0
+    };
+    assert_eq!(summary.total.cost_micros, child);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn stamped_rows_in_a_run_session_count_toward_the_summary_budget(pool: PgPool) {
+    let f = fixture(pool.clone()).await;
+    let second_start = f.days_ago + Duration::days(1);
+    // Rows another routine stamped inside the second run's session: the
+    // summary reads them against the call budget, so a session full of them
+    // can't make its read unbounded, and it never counts them.
+    let other = generate_uuid_v7();
+    for _ in 0..6 {
+        Call {
+            session: Some(f.second),
+            ..Call::stamped(
+                "routine_condition",
+                other,
+                other,
+                None,
+                second_start + Duration::minutes(3),
+                0.01,
+            )
+        }
+        .record(&pool, USER_A)
+        .await;
+    }
+    let window = UsageWindow {
+        from: f.days_ago - Duration::days(7),
+        to: Utc::now(),
+    };
+    let rows = PgRoutineUsage::new(pool)
+        .routine_usage(f.parent, window, chrono_tz::UTC, 10, budget(5, 10))
+        .await
+        .unwrap();
+    let summary = RoutineUsageSummary::new(window, rows);
+
+    let start = midnight_after(second_start + Duration::hours(1));
+    assert!(summary.shortened);
+    assert!(!summary.partial);
+    assert_eq!(summary.from, start);
+    let child_at = f.days_ago + Duration::days(2) + Duration::minutes(2);
+    let child = if child_at >= start {
+        micros(0.004) + micros(0.006)
+    } else {
+        0
+    };
+    assert_eq!(summary.total.cost_micros, child);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_summary_never_starts_after_its_window_ends(pool: PgPool) {
+    let f = fixture(pool.clone()).await;
+    ran(
+        &test_repo(pool.clone()),
+        f.parent,
+        f.days_ago + Duration::minutes(10),
+    )
+    .await;
+    // Half an hour in which the parent ran twice, past its share of one: what
+    // was read is complete only an hour after the first run started.
+    let window = UsageWindow {
+        from: f.days_ago + Duration::minutes(1),
+        to: f.days_ago + Duration::minutes(30),
+    };
+    let rows = PgRoutineUsage::new(pool)
+        .routine_usage(f.parent, window, chrono_tz::UTC, 10, budget(100, 1))
+        .await
+        .unwrap();
+    let summary = RoutineUsageSummary::new(window, rows);
+
+    assert!(summary.shortened);
+    assert!(summary.from <= window.to);
+    assert!(window.to - summary.from < Duration::microseconds(1));
+    assert_eq!(summary.total, UsageTotals::default());
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn stamped_rows_in_a_run_session_count_toward_the_list_budget(pool: PgPool) {
+    let f = fixture(pool.clone()).await;
+    // Rows another routine stamped inside the second run's session: the list
+    // reads them against the budget, so a session full of them can't make
+    // its read unbounded, and it says it stopped.
+    let other = generate_uuid_v7();
+    for _ in 0..6 {
+        Call {
+            session: Some(f.second),
+            ..Call::stamped(
+                "routine_condition",
+                other,
+                other,
+                None,
+                f.days_ago + Duration::days(1) + Duration::minutes(3),
+                0.01,
+            )
+        }
+        .record(&pool, USER_A)
+        .await;
+    }
+    let listed = PgRoutineUsage::new(pool)
+        .routines_usage(
+            &user(USER_A),
+            &[f.parent],
+            f.days_ago - Duration::days(1),
+            budget(5, 10),
+        )
+        .await
+        .unwrap();
+    assert_eq!(listed.len(), 1);
+    assert!(listed[0].partial);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_listed_routine_past_its_ask_ai_budget_is_partial(pool: PgPool) {
+    let f = fixture(pool.clone()).await;
+    more_turns(&pool, f.second, f.days_ago + Duration::days(1), 6).await;
+    let mut listed: Vec<(Uuid, bool)> = PgRoutineUsage::new(pool)
+        .routines_usage(
+            &user(USER_A),
+            &[f.parent, f.child],
+            f.days_ago - Duration::days(1),
+            budget(5, 10),
+        )
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|routine| (routine.routine_id, routine.partial))
+        .collect();
+    listed.sort();
+    let mut expected = vec![(f.parent, true), (f.child, false)];
+    expected.sort();
+    assert_eq!(listed, expected);
 }
