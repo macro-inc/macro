@@ -303,4 +303,33 @@ describe('proof', () => {
       'the page still shows "Sign out"',
     ]);
   });
+
+  test('judges a field by its name, never what is typed in it', () => {
+    const filled = page(
+      'https://app.test/home',
+      '- textbox "Email" [ref=e1]: password-reset@example.com'
+    );
+    expect(unproven({ noFields: ['password'] }, filled)).toEqual([]);
+    const signIn = page(
+      'https://app.test/login',
+      '- textbox "Password" [ref=e2]'
+    );
+    expect(unproven({ noFields: ['password', 'code'] }, signIn)).toEqual([
+      'the page still has a "password" field',
+    ]);
+  });
+
+  test("doesn't take something's absence from a page it didn't see whole", () => {
+    const cut = {
+      ...page('https://app.test/home', '- link "Home"'),
+      fullSnapshot: '/tmp/full.yml',
+    };
+    expect(unproven({ noFields: ['password'] }, cut)).toEqual([
+      'the whole page wasn\'t seen, so it isn\'t shown that a "password" field is gone',
+    ]);
+    expect(
+      unproven({ hides: 'Sign in' }, { url: 'https://app.test/', title: 'App' })
+    ).toHaveLength(1);
+    expect(unproven({ urlIncludes: 'app.test' }, cut)).toEqual([]);
+  });
 });

@@ -191,7 +191,7 @@ export const granted = (kit: Kit, needs: Needs): Kit => {
     paste: guard(browser && copy, 'browser and secrets copy', kit.paste),
     enter: guard(browser, 'browser', kit.enter),
     vault: {
-      find: guard(copy || write, 'secrets', kit.vault.find),
+      usable: guard(copy || write, 'secrets', kit.vault.usable),
       newLogin: guard(write, 'secrets write', kit.vault.newLogin),
     },
     mailbox: {

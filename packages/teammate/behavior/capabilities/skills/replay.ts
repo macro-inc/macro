@@ -46,9 +46,9 @@ export type Recorded =
       readonly result: Stepped;
     }
   | {
-      readonly call: 'vault.find';
-      readonly name: string;
-      readonly result: SecretItem | undefined;
+      readonly call: 'vault.usable';
+      readonly item: SecretItem;
+      readonly result: boolean;
     }
   | {
       readonly call: 'vault.newLogin';
@@ -183,8 +183,8 @@ export const replay = async (
     enter: async (value, where) =>
       take({ call: 'enter', value, where, result: empty }).result,
     vault: {
-      find: async (name) =>
-        take({ call: 'vault.find', name, result: undefined }).result,
+      usable: async (item) =>
+        take({ call: 'vault.usable', item, result: false }).result,
       newLogin: async (login) =>
         take({
           call: 'vault.newLogin',

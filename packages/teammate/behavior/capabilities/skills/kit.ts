@@ -74,8 +74,8 @@ export type Proof = {
   readonly shows?: string;
   /** The page doesn't show this text (an error, the sign-in button). */
   readonly hides?: string;
-  /** The page has no text field whose name has this in it (the password field of a sign-in form). */
-  readonly noField?: string;
+  /** The page has no text field whose name has any of these in it (the password or code field of a sign-in form). */
+  readonly noFields?: readonly string[];
 };
 
 export type Kit = {
@@ -98,8 +98,8 @@ export type Kit = {
   /** Types a value that isn't a secret (an emailed code) into the field `where` describes. */
   readonly enter: (value: string, where: string) => Promise<Stepped>;
   readonly vault: {
-    /** The usable item whose name matches `name` best, if there is one. */
-    readonly find: (name: string) => Promise<SecretItem | undefined>;
+    /** Whether this exact item (by team and id) is in the vault and usable now. */
+    readonly usable: (item: SecretItem) => Promise<boolean>;
     /**
      * Makes a new login in the vault with a strong password made here, for
      * an account it is about to create: paste the password where the site
