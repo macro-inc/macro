@@ -34,13 +34,17 @@ export const guardCall = (
   cwd: string
 ): { readonly tool: string; readonly input: unknown } => {
   if (isHostTool(tool)) {
-    const { path, ...rest } = input;
+    const { path, timeout, ...rest } = input;
     return {
       tool: guardNames[tool],
-      input:
-        typeof path === 'string'
-          ? { ...rest, file_path: isAbsolute(path) ? path : resolve(cwd, path) }
-          : input,
+      input: {
+        ...rest,
+        ...(typeof path === 'string'
+          ? { file_path: isAbsolute(path) ? path : resolve(cwd, path) }
+          : {}),
+        // Pi's bash takes seconds, Claude Code's milliseconds, which the guards compare against.
+        ...(typeof timeout === 'number' ? { timeout: timeout * 1000 } : {}),
+      },
     };
   }
   if (ownTools.includes(tool))
