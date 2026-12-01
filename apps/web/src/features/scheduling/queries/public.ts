@@ -1,4 +1,5 @@
 import { ThrownResultError, throwOnErr } from '@core/util/result';
+import { type Span, Telemetry } from '@macro-inc/observability';
 import { queryClient } from '@queries/client';
 import { schedulingClient } from '@service-email/scheduling';
 import {
@@ -7,8 +8,15 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/solid-query';
-import { type Accessor, createSignal } from 'solid-js';
 import {
+  type Accessor,
+  createEffect,
+  createSignal,
+  on,
+  onCleanup,
+} from 'solid-js';
+import {
+  type ChangeProgress,
   type ChangeStatus,
   changeProgress,
   type UnansweredChange,
@@ -244,32 +252,69 @@ export function createBookingReceiptSource(
     },
     retry: false,
   }));
+  const change = (): ChangeStatus | undefined => {
+    const pending = unanswered();
+    const data = receipt.isPending ? undefined : receipt.data;
+    if (!pending || !data) return undefined;
+    return {
+      kind: pending.kind,
+      progress: changeProgress(pending, data.booking, receipt.dataUpdatedAt),
+    };
+  };
+  // One span per lost answer, open until the booking settles the change: its
+  // duration and outcome show whether the settle window fits the server.
+  let lostSpan: Span | undefined;
+  const endLostSpan = (
+    outcome: Exclude<ChangeProgress, 'in-flight'> | 'superseded' | 'left'
+  ) => {
+    lostSpan?.setAttr('scheduling.change.outcome', outcome);
+    lostSpan?.end();
+    lostSpan = undefined;
+  };
+  const clearLost = () => {
+    endLostSpan('superseded');
+    setLost(undefined);
+  };
+  const followLost = (bookingId: string, lostChange: UnansweredChange) => {
+    clearLost();
+    const span = Telemetry.span('scheduling.receipt.unanswered_change');
+    span.setAttr('booking.id', bookingId);
+    span.setAttr('scheduling.change.kind', lostChange.kind);
+    // Open before the change is followed: a booking can settle it at once.
+    lostSpan = span;
+    setLost({ bookingId, change: lostChange });
+    return span;
+  };
+  createEffect(
+    on(
+      () => change()?.progress,
+      (progress) => {
+        if (progress === 'applied' || progress === 'not-applied')
+          endLostSpan(progress);
+      }
+    )
+  );
+  onCleanup(() => endLostSpan('left'));
   // A lost response may hide a change that landed: read it back. Only an
   // answer refuses the change; without one the receipt follows the booking.
   const readBack = async (
     error: unknown,
     bookingId: string,
-    change: UnansweredChange
+    lostChange: UnansweredChange
   ) => {
-    const unansweredError = isTransientFailure(error);
-    if (unansweredError) setLost({ bookingId, change });
-    await receipt.refetch();
-    if (!unansweredError) throw error;
+    if (!isTransientFailure(error)) {
+      await receipt.refetch();
+      throw error;
+    }
+    const span = followLost(bookingId, lostChange);
+    await span.run(() => receipt.refetch());
   };
   return {
     receipt,
-    change: (): ChangeStatus | undefined => {
-      const pending = unanswered();
-      const data = receipt.isPending ? undefined : receipt.data;
-      if (!pending || !data) return undefined;
-      return {
-        kind: pending.kind,
-        progress: changeProgress(pending, data.booking, receipt.dataUpdatedAt),
-      };
-    },
+    change,
     /** Resolves to the cancelled booking, or nothing when the answer was lost. */
     cancel: async (): Promise<Booking | undefined> => {
-      setLost(undefined);
+      clearLost();
       const key = receiptKey();
       const bookingId = id();
       let booking: Booking;
@@ -287,7 +332,7 @@ export function createBookingReceiptSource(
       return booking;
     },
     reschedule: async (startsAt: string) => {
-      setLost(undefined);
+      clearLost();
       const key = receiptKey();
       const bookingId = id();
       let moved: BookingReceipt;

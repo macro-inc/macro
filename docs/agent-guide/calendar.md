@@ -512,7 +512,9 @@ that gets no answer is not a refusal: the server finishes it anyway, so the rece
 back and shows `Cancelling your booking` or `Moving your booking`, reading every 2 seconds until the
 booking shows the change made, and says the change failed only when a read at least 10 seconds after
 the lost answer still shows the booking unchanged (the server checks the booking, and for a move the
-new time, before it writes anything). Any other `processing` booking reads `Updating your booking`: a
+new time, before it writes anything). The `scheduling.receipt.unanswered_change` span covers that
+wait, with `scheduling.change.kind` and `scheduling.change.outcome` (`applied`, `not-applied`,
+`superseded` or `left`). Any other `processing` booking reads `Updating your booking`: a
 booking is `processing` while it is made, moved or cancelled. A cancelled receipt drops the line
 about keeping the private link. The private
 `/app/booking/:id#token` receipt supports cancellation and rescheduling; preserve

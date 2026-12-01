@@ -1,5 +1,6 @@
 import { type ResultError, ThrownResultError } from '@core/util/result';
 import type { BaseFetchErrorCode } from '@core/util/safeFetch';
+import { NOOP_SPAN, Telemetry } from '@macro-inc/observability';
 import { queryClient } from '@queries/client';
 import { schedulingClient } from '@service-email/scheduling';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
@@ -456,6 +457,48 @@ it('judges a lost change only against the booking it was made on', async () => {
     expect(source.receipt.data?.booking.id).toBe('other');
     expect(source.change()).toBeUndefined();
   } finally {
+    vi.mocked(schedulingClient.receipt).mockImplementation(async () =>
+      err([{ code: 'NOT_FOUND', message: 'Not found' }])
+    );
+    done();
+    vi.useRealTimers();
+  }
+});
+
+it('records how a lost cancellation settled', async () => {
+  vi.useFakeTimers();
+  const attrs: Record<string, unknown> = {};
+  const end = vi.fn();
+  const span = vi.spyOn(Telemetry, 'span').mockImplementation(() =>
+    Object.assign(Object.create(NOOP_SPAN), {
+      setAttr: (name: string, value: unknown) => {
+        attrs[name] = value;
+      },
+      end,
+    })
+  );
+  const reads = [confirmed, withStatus('processing'), withStatus('cancelled')];
+  vi.mocked(schedulingClient.receipt).mockImplementation(async () =>
+    ok(reads.length > 1 ? (reads.shift() ?? confirmed) : reads[0])
+  );
+  vi.mocked(schedulingClient.cancelPublic).mockResolvedValueOnce(
+    err([{ code: 'NETWORK_ERROR', message: 'Network error' }])
+  );
+  const { source, done } = mountSource();
+  try {
+    await vi.advanceTimersByTimeAsync(1000);
+    await source.cancel();
+    expect(span).toHaveBeenCalledWith('scheduling.receipt.unanswered_change');
+    expect(end).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(attrs).toEqual({
+      'booking.id': 'booking',
+      'scheduling.change.kind': 'cancel',
+      'scheduling.change.outcome': 'applied',
+    });
+    expect(end).toHaveBeenCalledOnce();
+  } finally {
+    span.mockRestore();
     vi.mocked(schedulingClient.receipt).mockImplementation(async () =>
       err([{ code: 'NOT_FOUND', message: 'Not found' }])
     );
