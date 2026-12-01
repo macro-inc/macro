@@ -438,12 +438,12 @@ where
         &self,
         receipt: EntityAccessReceipt<EditAccessLevel>,
         creator: &MacroUserIdStr<'static>,
-        database_id: DatabaseId,
         sync: NewSync,
         name: String,
         wanted: Vec<WantedColumn>,
         claim: Repository::SourceClaim,
     ) -> Result<DatabaseSync, DatabaseSyncError> {
+        let database_id = receipt_database_id(&receipt)?;
         let viewer = Viewer {
             user_id: creator.clone(),
             acting_bot: None,
@@ -588,7 +588,7 @@ where
         {
             return Err(DatabaseSyncError::IdTaken);
         }
-        self.create_table(receipt, &creator, database_id, sync, name, wanted, claim)
+        self.create_table(receipt, &creator, sync, name, wanted, claim)
             .await
     }
 
