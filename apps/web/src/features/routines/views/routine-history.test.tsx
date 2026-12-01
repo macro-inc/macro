@@ -19,6 +19,20 @@ import { type HistoryMetadata, RoutineHistory } from './routine-history';
 
 afterEach(cleanup);
 
+// This jsdom build has no PointerEvent; the list tells presses apart by
+// `pointerId`, so the stand-in carries it.
+if (typeof globalThis.PointerEvent === 'undefined') {
+  class PointerEventPolyfill extends MouseEvent {
+    pointerId: number;
+    constructor(type: string, init: PointerEventInit = {}) {
+      super(type, init);
+      this.pointerId = init.pointerId ?? 0;
+    }
+  }
+  globalThis.PointerEvent =
+    PointerEventPolyfill as unknown as typeof PointerEvent;
+}
+
 /** Today at a time, so the list files it under Today. */
 function today(hours: number, minutes: number, seconds = 0): string {
   const date = new Date();
@@ -477,7 +491,7 @@ describe('runs list', () => {
     expect(document.activeElement).toBe(more);
   });
 
-  it('holds the rows still while a press on the list is down', async () => {
+  it('holds the rows still from a press until its click lands', () => {
     const source = sources();
     const [records, setRecords] = createSignal([TRIAGE, ...SKIPS]);
     render(() => (
@@ -485,15 +499,80 @@ describe('runs list', () => {
     ));
     const more = rowButton('3 more skipped');
     const before = rowNames();
-    fireEvent.pointerDown(more);
+    fireEvent.pointerDown(more, { pointerId: 1 });
     setRecords([{ ...TRIAGE, id: 'run-newer' }, TRIAGE, ...SKIPS]);
     expect(rowNames()).toEqual(before);
-    fireEvent.pointerUp(more);
+    // A touch's click comes a moment after its release.
+    fireEvent.pointerUp(more, { pointerId: 1 });
+    expect(rowNames()).toEqual(before);
     fireEvent.click(more);
     expect(more.getAttribute('aria-expanded')).toBe('true');
-    await new Promise((resolve) => setTimeout(resolve));
     expect(rowNames()).toHaveLength(before.length + 4);
     expect(rowButton('3 more skipped')).toBe(more);
+  });
+
+  it('lets the rows move once a released press brings no click', () => {
+    vi.useFakeTimers();
+    try {
+      const source = sources();
+      const [records, setRecords] = createSignal([TRIAGE, ...SKIPS]);
+      render(() => (
+        <RoutineHistory {...source} records={records()} isPending={false} />
+      ));
+      const more = rowButton('3 more skipped');
+      const before = rowNames();
+      fireEvent.pointerDown(more, { pointerId: 1 });
+      setRecords([{ ...TRIAGE, id: 'run-newer' }, TRIAGE, ...SKIPS]);
+      fireEvent.pointerUp(more, { pointerId: 1 });
+      vi.advanceTimersByTime(999);
+      expect(rowNames()).toEqual(before);
+      vi.advanceTimersByTime(1);
+      expect(rowNames()).toHaveLength(before.length + 1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps a press held while another pointer comes and goes', () => {
+    const source = sources();
+    const [records, setRecords] = createSignal([TRIAGE, ...SKIPS]);
+    render(() => (
+      <RoutineHistory {...source} records={records()} isPending={false} />
+    ));
+    const more = rowButton('3 more skipped');
+    const before = rowNames();
+    fireEvent.pointerDown(more, { pointerId: 1 });
+    setRecords([{ ...TRIAGE, id: 'run-newer' }, TRIAGE, ...SKIPS]);
+    fireEvent.pointerDown(document.body, { pointerId: 2 });
+    fireEvent.pointerCancel(window, { pointerId: 2 });
+    fireEvent.pointerUp(window, { pointerId: 2 });
+    fireEvent.click(document.body);
+    expect(rowNames()).toEqual(before);
+    fireEvent.pointerUp(more, { pointerId: 1 });
+    fireEvent.click(more);
+    expect(more.getAttribute('aria-expanded')).toBe('true');
+    expect(rowButton('3 more skipped')).toBe(more);
+  });
+
+  it('keeps focus on a filter as the runs refetch', () => {
+    const source = sources();
+    const [records, setRecords] = createSignal([TRIAGE, ...SKIPS]);
+    render(() => (
+      <RoutineHistory {...source} records={records()} isPending={false} />
+    ));
+    const filters = within(
+      screen.getByRole('radiogroup', { name: 'Show runs' })
+    );
+    const skippedFilter = filters.getByRole('radio', { name: /^Skipped/ });
+    skippedFilter.focus();
+    setRecords([
+      skipped('skip-0', 55),
+      ...[TRIAGE, ...SKIPS].map((record) => ({ ...record })),
+    ]);
+    expect(document.activeElement).toBe(skippedFilter);
+    expect(filters.getByRole('radio', { name: /^Skipped\s?5$/ })).toBe(
+      skippedFilter
+    );
   });
 
   it('keeps the rows still when focus leaves the list for Load more', () => {
@@ -646,6 +725,61 @@ describe('runs list', () => {
     expect(rowButton('3 more skipped')).toBe(more);
     expect(more.getAttribute('aria-expanded')).toBe('true');
     expect(document.activeElement).toBe(first);
+  });
+
+  it('keeps a run chosen under Skipped listed as newer skips fold', () => {
+    const source = sources();
+    const [skip1, skip2, skip3, skip4] = SKIPS;
+    const [records, setRecords] = createSignal([TRIAGE, skip3!, skip4!]);
+    render(() => (
+      <RoutineHistory {...source} records={records()} isPending={false} />
+    ));
+    const filters = within(
+      screen.getByRole('radiogroup', { name: 'Show runs' })
+    );
+    fireEvent.click(filters.getByText('Skipped'));
+    fireEvent.click(
+      within(runs().getAllByRole('listitem')[1]!).getByRole('button')
+    );
+    fireEvent.click(filters.getByText('All'));
+    setRecords([TRIAGE, skip1!, skip2!, skip3!, skip4!]);
+    const items = runs().getAllByRole('listitem');
+    expect(items).toHaveLength(5);
+    expect(
+      within(items[4]!).getByRole('button').getAttribute('aria-current')
+    ).toBe('true');
+  });
+
+  it('leaves a closed fold closed when a run above it is chosen under Skipped', () => {
+    const source = sources();
+    const [skip1, skip2, skip3, skip4] = SKIPS;
+    const [records, setRecords] = createSignal([TRIAGE, skip1!, skip2!]);
+    render(() => (
+      <RoutineHistory {...source} records={records()} isPending={false} />
+    ));
+    within(runs().getAllByRole('listitem')[2]!).getByRole('button').focus();
+    setRecords([TRIAGE, skip1!, skip2!, skip3!, skip4!]);
+    const more = rowButton('2 more skipped');
+    fireEvent.click(more);
+    fireEvent.click(more);
+    expect(more.getAttribute('aria-expanded')).toBe('false');
+    const filters = within(
+      screen.getByRole('radiogroup', { name: 'Show runs' })
+    );
+    fireEvent.click(filters.getByText('Skipped'));
+    fireEvent.click(
+      within(runs().getAllByRole('listitem')[1]!).getByRole('button')
+    );
+    fireEvent.click(filters.getByText('All'));
+    expect(rowNames()).toHaveLength(4);
+    expect(rowButton('2 more skipped').getAttribute('aria-expanded')).toBe(
+      'false'
+    );
+    expect(
+      within(runs().getAllByRole('listitem')[2]!)
+        .getByRole('button')
+        .getAttribute('aria-current')
+    ).toBe('true');
   });
 
   it('filters by how runs ended, with a count on each filter', () => {
