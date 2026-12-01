@@ -2657,6 +2657,11 @@ under **Contacts & Companies** in `@` mentions and under **People** in the
 command menu. Values show the record's name and open the company or contact.
 An entity can carry the property without listing it (set at creation or through
 the API); adding that property pins the existing value rather than clearing it.
+On a document (Markdown or a file, in its panel, the phone Details sheet and
+below the title), only people who can use CRM (signed in, in a team with CRM,
+access proven) see the two properties: anyone else sees neither, set or not,
+and Add property doesn't offer them. The values stay stored and show again once
+access is proven.
 A custom entity property can point at a company or contact too. A task set that
 way is listed on the record's Tasks tab and in its References; no other record
 list and no Sales view reads a custom property.

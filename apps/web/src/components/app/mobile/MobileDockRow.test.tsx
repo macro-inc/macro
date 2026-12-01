@@ -36,6 +36,23 @@ vi.mock('@app/features/universal-input/use-universal-input', () => ({
 vi.mock('@app/features/command/mobile/use-typed-search', () => ({
   useTypedSearch: () => () => true,
 }));
+vi.mock(
+  '@app/features/next-soup/soup-view/filters-bar/tag-filter-state',
+  () => ({
+    createTagOptions: () => ({
+      options: () => [],
+      defByOption: () => new Map(),
+    }),
+  })
+);
+vi.mock('@app/features/next-soup/soup-view/search-operator-lookup', () => ({
+  createSearchOperatorLookup: () => () => ({
+    userId: 'dock-test-user',
+    tags: () => [],
+    inboxes: () => [],
+    channels: () => [],
+  }),
+}));
 vi.mock('@core/constant/SettingsState', () => ({
   useSettingsState: () => ({ settingsOpen: () => false, toggleSettings }),
 }));

@@ -643,6 +643,8 @@ function mapCrmCompanyLiteral(literal: unknown): GraphqlCrmCompanyLiteralInput {
       return { id: mapString(value, 'id') };
     case 'hidden':
       return { hidden: mapBoolean(value, 'hidden') };
+    case 'search':
+      return { search: mapString(value, 'search') };
     default:
       unsupported('crm company literal with an unknown key', field);
   }

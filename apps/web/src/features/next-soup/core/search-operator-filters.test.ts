@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PROPERTY_OPTION_IDS } from '../../property/identifiers';
+import { buildDocumentTypeQuery } from '../filters/configs/document-type-query';
 import {
   bothTargetAsts,
   compileToAst,
@@ -10,6 +11,7 @@ import {
   NO_SEARCH_OPERATOR_NAMES,
   type SearchOperatorLookup,
   searchFiltersOperatorText,
+  searchNameMatchIndexes,
   searchOperatorFilters,
   searchOperatorQuery,
   searchOperatorTagAst,
@@ -97,11 +99,13 @@ describe('searchOperatorFilters', () => {
     expect(filters.matchesNothing).toBe(false);
   });
 
-  it('matches nothing when repeated operators can not all hold', () => {
-    expect(compile('status:in_progress status:completed').matchesNothing).toBe(
-      true
-    );
-    expect(compile('type:task type:email').matchesNothing).toBe(true);
+  it('reads repeated operators an item has one value of as alternatives', () => {
+    const statuses = compile('status:in_progress status:completed');
+    expect(statuses.matchesNothing).toBe(false);
+    expect(statuses.state.task.status).toHaveLength(2);
+    const types = compile('type:task type:email');
+    expect(types.matchesNothing).toBe(false);
+    expect(types.indexes).toEqual(['task', 'email']);
   });
 
   it('matches nothing when a name reaches nothing', () => {
@@ -257,6 +261,61 @@ describe('in: without a #', () => {
   });
 });
 
+describe('type: file types', () => {
+  it('lists documents of the file types named, by Drive’s file type filters', () => {
+    const filters = compile('type:pdf OR type:md');
+    expect(filters.indexes).toEqual(['document-or-file']);
+    expect(filters.documentTypes).toEqual(['file-pdf', 'doc-markdown']);
+    const query = searchOperatorQuery(filters);
+    expect(query.documentWhere).toEqual(
+      buildDocumentTypeQuery(['file-pdf', 'doc-markdown'])?.documentWhere
+    );
+    expect(compile('type:doc type:pdf').documentTypes).toEqual([]);
+  });
+
+  it('keeps names matched on the device to the file types named', () => {
+    const read = (query: string) =>
+      readSearchOperators(splitSearchTerms(query), true);
+    expect(
+      searchNameMatchIndexes(read('type:pdf'), ['document-or-file'])
+    ).toEqual(['file-pdf']);
+    expect(
+      searchNameMatchIndexes(read('type:task type:snippet'), [
+        'task',
+        'document-or-file',
+      ])
+    ).toEqual(['task', 'doc-snippet']);
+    expect(
+      searchNameMatchIndexes(read('type:doc type:pdf'), ['document-or-file'])
+    ).toEqual(['document-or-file']);
+    expect(searchNameMatchIndexes(read('budget'), undefined)).toBeUndefined();
+  });
+
+  it('keeps tasks listed beside a snippet or a skill', () => {
+    const query = searchOperatorQuery(compile('type:task type:snippet'));
+    expect(query.documentWhere).toEqual({
+      op: 'or',
+      clauses: [
+        buildDocumentTypeQuery(['doc-snippet'])?.documentWhere,
+        { include: { subType: ['task'] } },
+      ],
+    });
+    expect(
+      searchOperatorQuery(compile('type:snippet')).documentWhere,
+      'alone, only snippets'
+    ).toEqual(buildDocumentTypeQuery(['doc-snippet'])?.documentWhere);
+  });
+
+  it('lists nothing and sends nothing for a file type with a task, snippet or skill', () => {
+    expect(compile('type:task type:pdf').matchesNothing).toBe(true);
+    expect(compile('type:snippet OR type:md').matchesNothing).toBe(true);
+    expect(compile('type:task OR type:snippet').matchesNothing).toBe(false);
+    const parts = searchQueryParts('type:task OR type:pdf budget');
+    expect(parts.typesConflict).toBe(true);
+    expect(parts.serviceText).toBe('');
+  });
+});
+
 describe('searchResultIndexes', () => {
   const read = (query: string) =>
     readSearchOperators(splitSearchTerms(query), true);
@@ -285,9 +344,10 @@ describe('searchResultIndexes', () => {
 
   it('keeps every kind for words alone, and none for kinds that exclude each other', () => {
     expect(searchResultIndexes(read('budget'))).toBeUndefined();
-    expect(searchResultIndexes(read('type:task type:email budget'))).toEqual(
-      []
-    );
+    expect(
+      searchResultIndexes(read('type:task status:missed budget')),
+      'a missed status is a call’s'
+    ).toEqual([]);
   });
 });
 

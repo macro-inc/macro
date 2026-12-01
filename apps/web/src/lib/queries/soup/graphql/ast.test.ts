@@ -133,6 +133,25 @@ describe('makeGraphqlSoupInput', () => {
     });
   });
 
+  it('maps a company search onto the CRM company literal', () => {
+    const input = makeInput({
+      include: { crmCompanyHidden: false, crmCompanySearch: 'acme' },
+    });
+
+    expect(input).toMatchObject({
+      initial: {
+        filters: {
+          crmCompanyFilter: {
+            and: {
+              left: { literal: { hidden: false } },
+              right: { literal: { search: 'acme' } },
+            },
+          },
+        },
+      },
+    });
+  });
+
   it('ORs multiple channel participation states so non-member team channels match', () => {
     // The Channels → Teams tab queries [true, false]: member channels plus
     // team channels of the user's teams they haven't joined.
