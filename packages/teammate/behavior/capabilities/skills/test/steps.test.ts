@@ -318,6 +318,7 @@ describe('the fixes a review asked for', () => {
         newLogin: async () => item,
       },
       mailbox,
+      self: unusedSelf,
       clock: {
         now: () => Temporal.Instant.from('2026-12-01T12:00:00Z'),
         sleep: async () => undefined,
