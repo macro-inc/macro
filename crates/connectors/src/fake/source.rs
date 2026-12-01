@@ -28,6 +28,9 @@ pub(crate) const FAKE_GITHUB_LINK_PAGE: &str = "https://app.fake.test/app/connec
 /// Bytes buffered each way between a fake MCP server and its client.
 const SESSION_BUFFER: usize = 64 * 1024;
 
+/// The account a fake connection's credential is for unless set.
+pub(crate) const DEFAULT_ACCOUNT: &str = "fake";
+
 /// One stored connection.
 #[derive(Clone, Debug)]
 pub(crate) struct FakeRow {
@@ -48,6 +51,9 @@ pub(crate) struct FakeRow {
     /// Answers each API call from the call itself once `in_turn` is empty,
     /// before `response`.
     pub(crate) responder: Option<Responder>,
+    /// The vendor account its credential is for, as `credential_identity`
+    /// reports it.
+    pub(crate) account: String,
 }
 
 /// Answers an API call from what it asks for, as a model of a vendor API.
@@ -81,6 +87,7 @@ impl FakeRow {
             response: (http::StatusCode::OK, "{}".to_owned()),
             in_turn: Arc::default(),
             responder: None,
+            account: DEFAULT_ACCOUNT.to_owned(),
         }
     }
 }
@@ -136,6 +143,7 @@ impl FakeSource {
                 response: row.response.clone(),
                 in_turn: row.in_turn.clone(),
                 responder: row.responder.clone(),
+                account: row.account.clone(),
                 store: self.store.clone(),
             }) as Arc<dyn ApiConnection>
         });
@@ -475,13 +483,14 @@ struct FakeApi {
     response: (http::StatusCode, String),
     in_turn: Arc<Mutex<VecDeque<ApiResponse>>>,
     responder: Option<Responder>,
+    account: String,
     store: SharedStore,
 }
 
 #[async_trait::async_trait]
 impl ApiConnection for FakeApi {
     fn credential_identity(&self) -> Option<&str> {
-        Some("fake")
+        Some(&self.account)
     }
 
     async fn call(&self, request: ApiRequest) -> Result<ApiResponse, rootcause::Report> {

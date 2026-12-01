@@ -972,6 +972,42 @@ async fn a_fake_responder_answers_each_call_from_the_call_after_queued_answers()
     assert_eq!(second.body, "GET https://api.linear.app/b");
 }
 
+#[tokio::test]
+async fn a_fake_account_switch_is_another_credential_and_a_disable_disconnects() {
+    let fake = FakeConnectors::new()
+        .with_catalog_app("linear")
+        .with_connection(&user(), FakeConnection::app("linear").with_account("first"));
+    let connectors = fake.build();
+    let before = connectors
+        .connection(&user(), &app("linear"))
+        .await
+        .unwrap()
+        .unwrap();
+    let again = connectors
+        .connection(&user(), &app("linear"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(before.uses_same_credential(&again));
+
+    fake.accounts().switch(&user(), "linear", "second");
+    let switched = connectors
+        .connection(&user(), &app("linear"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(!before.uses_same_credential(&switched));
+
+    fake.accounts().disable(&user(), "linear");
+    assert!(
+        connectors
+            .connection(&user(), &app("linear"))
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
+
 #[test]
 fn a_sources_refusal_answers_as_the_error_it_means() {
     let refused =
