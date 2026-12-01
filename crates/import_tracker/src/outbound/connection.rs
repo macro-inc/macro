@@ -15,7 +15,7 @@ use crate::domain::model::{ForbiddenReason, TrackerError, UpstreamReason};
 /// One account's request budget, retained across clients and retry delays.
 #[derive(Debug)]
 pub struct RequestPacer {
-    next: tokio::sync::Mutex<Instant>,
+    next: Mutex<Instant>,
     interval: Duration,
 }
 
@@ -23,22 +23,32 @@ impl RequestPacer {
     /// Space requests by `interval`.
     pub fn new(interval: Duration) -> Self {
         Self {
-            next: tokio::sync::Mutex::new(Instant::now()),
+            next: Mutex::new(Instant::now()),
             interval,
         }
     }
 
-    /// Wait while holding the scheduling lock so a rate-limit hold affects
-    /// requests already queued, too.
+    /// Wait for this account's next turn. A waiter checks the deadline again
+    /// when it wakes, so a rate-limit hold recorded while it slept holds it
+    /// too; the first waiter to find its turn takes it.
     pub async fn wait(&self) {
-        let mut next = self.next.lock().await;
-        tokio::time::sleep_until(*next).await;
-        *next = Instant::now() + self.interval;
+        loop {
+            let deadline = {
+                let mut next = self.next.lock().unwrap_or_else(PoisonError::into_inner);
+                let now = Instant::now();
+                if *next <= now {
+                    *next = now + self.interval;
+                    return;
+                }
+                *next
+            };
+            tokio::time::sleep_until(deadline).await;
+        }
     }
 
-    /// Delay every request on this account.
+    /// Delay every request on this account, including ones already waiting.
     pub async fn hold(&self, delay: Duration) {
-        let mut next = self.next.lock().await;
+        let mut next = self.next.lock().unwrap_or_else(PoisonError::into_inner);
         *next = (*next).max(Instant::now() + delay);
     }
 }
@@ -219,12 +229,37 @@ impl<S: ApiConnectionsService> Session<S> {
             }
             return Err(TrackerError::Upstream {
                 status: response.status.as_u16(),
-                reason: UpstreamReason::Other,
+                reason: graphql_reason(&value),
             });
         }
         Err(TrackerError::Decode(
             "request retry budget exhausted".into(),
         ))
+    }
+}
+
+/// What a GraphQL error envelope says, as a typed category: a field or
+/// feature the workspace lacks, or anything else. Only the category leaves
+/// here, never the provider's text. Linear answers such errors with a 200 or
+/// a 400; both are read the same way.
+pub fn graphql_reason(body: &serde_json::Value) -> UpstreamReason {
+    let unavailable = body
+        .get("errors")
+        .and_then(serde_json::Value::as_array)
+        .is_some_and(|errors| {
+            errors
+                .iter()
+                .filter_map(|error| error.get("message").and_then(serde_json::Value::as_str))
+                .any(|message| {
+                    message.contains("Cannot query field")
+                        || message.contains("not enabled")
+                        || message.contains("permission")
+                })
+        });
+    if unavailable {
+        UpstreamReason::FeatureUnavailable
+    } else {
+        UpstreamReason::Other
     }
 }
 

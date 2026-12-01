@@ -252,3 +252,22 @@ async fn the_last_rate_limit_still_holds_the_account() {
     session.read(Method::GET, url, None).await.unwrap();
     assert_eq!(Instant::now() - exhausted, Duration::from_secs(30));
 }
+
+/// A rate limit recorded while another read waits for its turn still holds
+/// that read: the waiter does not go at its old time.
+#[tokio::test(start_paused = true)]
+async fn a_hold_reaches_reads_already_waiting() {
+    let pacer = RequestPacer::new(Duration::from_secs(1));
+    let started = Instant::now();
+    pacer.wait().await;
+    // `join!` polls the waiter first, so it is already waiting on the old
+    // deadline when the hold arrives.
+    let (went, ()) = tokio::join!(
+        async {
+            pacer.wait().await;
+            Instant::now()
+        },
+        pacer.hold(Duration::from_secs(30))
+    );
+    assert_eq!(went - started, Duration::from_secs(30));
+}
