@@ -11,13 +11,30 @@ import { Artifact, type ArtifactPageOptions } from './artifact';
  * @agent
  * Read an artifact's files before changing it, then publish every file of the
  * new version. A page runs on an origin of its own and reaches nothing but its
- * own files: no CDN, no network, no forms, no popups. Ship libraries, styles,
- * fonts and data as files, and reference them with relative URLs
- * (`css/site.css`, never `/css/site.css`). `index.html` is required; file
- * paths use only letters, digits, `.`, `_`, `-`, `~` and `/`. Never write
- * workspace data (emails, tasks, records, people) into a page's files:
- * everyone who can open it reads them, in every version. A new artifact is
- * shared with nobody; link the user to it with `webUrl()`.
+ * own files and Macro: no CDN, no other network, no forms, no popups. Ship
+ * libraries, styles, fonts and data as files, and reference them with
+ * relative URLs (`css/site.css`, never `/css/site.css`). `index.html` is
+ * required; file paths use only letters, digits, `.`, `_`, `-`, `~` and
+ * `/`. Never write workspace data (emails, tasks, records, people) into a
+ * page's files: everyone who can open it reads them, in every version. A new
+ * artifact is shared with nobody; link the user to it with `webUrl()`.
+ *
+ * In the page, `window.macro` is this SDK acting as the person viewing it:
+ * `await macro.ready`, then call it as usual, e.g.
+ * `(await macro.databases.byId(id).read('SELECT …')).result`. Each viewer
+ * sees only what they can already open, after allowing the page once; that
+ * includes the owner, so read the owner's own data this way, not through a
+ * shared read. Changes need a click or key press in the page. `macro.viewer`
+ * is `{ signedIn, level, canChange, consented }`; `macro.refusal(error)` is
+ * the refusal behind a failed call (`{ code, message, entity? }`, codes such
+ * as `consent_required`, `no_access`, `read_only`, `waiting_for_approval`).
+ *
+ * A read declared in `shared` shows a saved question's rows to viewers who
+ * cannot open its database, and to public visitors. Read it with
+ * `await macro.shared(name)`, which resolves to
+ * `{ result, sharedBy: { name }, refreshedAt, frozen }`; nothing is shared
+ * until the owner approves it in Macro, and an agent never can. Fall back to
+ * it when the viewer's own read is refused, and show the refusal otherwise.
  *
  * A page that keeps data of its own publishes with `database: true`: the
  * artifact gets a database owned by its owner, which everyone who can open
