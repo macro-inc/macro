@@ -25,7 +25,7 @@ import { PROPERTY_OPTION_IDS } from '@property/constants';
 import { render } from '@solidjs/testing-library';
 import { createEffect, createRoot } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
-import { projectClaim } from '../projects/open-project';
+import { projectClaim } from '../projects/project-content';
 import type { SavedView } from '../saved-views/core/saved-view';
 import { projectDetailSearch } from './project-detail-search';
 import { tasksTabSearchCodec } from './tasks-tab-search';

@@ -10,7 +10,7 @@ import {
 } from '@app/components/view-shell';
 import { HomeDateGroupHeader } from '@app/features/home/components/HomeDateGroupHeader';
 import type { CalendarPreviewSelection } from '@app/features/next-soup/utils';
-import { projectClaim } from '@app/features/projects/open-project';
+import { projectClaim } from '@app/features/projects/project-content';
 import { t } from '@app/lib/i18n';
 import { SplitRouter, useClaim } from '@app/lib/split-router';
 import { markEmailReadOnOpen } from '@app/preferences/email-read-on-open';

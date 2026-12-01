@@ -42,7 +42,7 @@ import { match, P } from 'ts-pattern';
 import { shareEntity } from '../access-requests/core/types';
 import { externalChatContent } from '../external-view/hosted-content';
 import { projectRouteId } from '../projects/core/route';
-import { projectHostedContent } from '../projects/open-project';
+import { projectHostedContent } from '../projects/project-content';
 import { routineContent } from '../routines/routine-navigation';
 import {
   getDocumentCommentLocation,
