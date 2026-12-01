@@ -11,7 +11,8 @@ vi.mock('@app/util/favicon', () => ({
 
 vi.mock('@macro-inc/lexical-core', () => ({
   markdownToPlainText: (content: string) => content,
-  stripLeadingReplyTargetMarkdown: (content: string) => content,
+  stripLeadingReplyTargetMarkdown: (content: string) =>
+    content.replace(/^\s*<m-reply-target>.*?<\/m-reply-target>\s*/s, ''),
 }));
 
 vi.mock('../../theme/signals/themeSignals', () => ({
@@ -548,6 +549,19 @@ describe('platform notification sender and conversation', () => {
       options: { body: 'Reacted 🧑🏽‍💻 to: Ship it on Friday\n#design' },
       conversation: { id: 'channel-1', name: undefined },
     });
+  });
+
+  it("shows a reaction to a reply with the reply's words, not its quotes", async () => {
+    const quote =
+      '<m-reply-target>{"displayText":"A long question about the release plan"}</m-reply-target>\n\n';
+    const result = await toPlatformNotificationData(
+      reaction('directMessage', `${quote}${quote}On it`),
+      async () => 'Ada',
+      async () => 'Ada',
+      async () => undefined
+    );
+
+    expect(result?.options?.body).toBe('Reacted 🧑🏽‍💻 to: On it');
   });
 
   it('names no place for a reaction in a direct message', async () => {

@@ -802,6 +802,15 @@ describe('a message preview', () => {
     expect(reactionOf(quoting('On it'))).toBe('Reacted 👍 to: On it');
   });
 
+  it('leaves out every quote a reply answering several messages opens with', () => {
+    expect(
+      bodyOf('channel_message_reply', {
+        messageContent: quoting(quoting('On it')),
+      })
+    ).toBe('On it');
+    expect(reactionOf(quoting(quoting('On it')))).toBe('Reacted 👍 to: On it');
+  });
+
   it('says a message of only attachments sent an attachment', () => {
     expect(
       bodyOf('channel_message_send', {

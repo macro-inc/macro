@@ -27,6 +27,20 @@ export function stoppedAgentsText(
 export const ATTACHMENT_ONLY_PREVIEW = 'Sent an attachment';
 
 /**
+ * A message's markdown without the quotes it opens with. A reply carries a
+ * quote of each message it answers, ahead of its own words, and the message
+ * shows them above those words.
+ */
+export function withoutReplyQuotes(markdown: string): string {
+  let rest = markdown;
+  for (;;) {
+    const next = stripLeadingReplyTargetMarkdown(rest);
+    if (next === rest) return rest;
+    rest = next;
+  }
+}
+
+/**
  * A channel message's preview: its own words, without the quote of the message
  * it answers, which the message shows above them. A message of only
  * attachments is "Sent an attachment".
@@ -35,9 +49,7 @@ export function channelMessagePreview(content: {
   messageContent?: string;
   hasAttachments?: boolean;
 }): string {
-  const text = stripLeadingReplyTargetMarkdown(
-    content.messageContent ?? ''
-  ).trim();
+  const text = withoutReplyQuotes(content.messageContent ?? '').trim();
   if (!text && content.hasAttachments) return ATTACHMENT_ONLY_PREVIEW;
   return text;
 }
@@ -51,7 +63,7 @@ export function reactionText(content: {
   emoji: string;
   messageContent: string;
 }): string {
-  const text = stripLeadingReplyTargetMarkdown(content.messageContent).trim();
+  const text = withoutReplyQuotes(content.messageContent).trim();
   if (!text) return `Reacted ${content.emoji} to your message`;
   return `Reacted ${content.emoji} to: ${text}`;
 }

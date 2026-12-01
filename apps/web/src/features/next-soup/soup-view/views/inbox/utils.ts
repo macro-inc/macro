@@ -3,7 +3,7 @@ import {
   getSortedKeyProperties,
   soupPropertyToProperty,
 } from '@entity/extractors-property/property-helpers';
-import { stripLeadingReplyTargetMarkdown } from '@macro-inc/lexical-core';
+import { withoutReplyQuotes } from '@notifications/notification-metadata';
 import type { SoupProperty } from '@service-storage/generated/schemas/soupProperty';
 import { match } from 'ts-pattern';
 
@@ -125,9 +125,9 @@ export function itemContent(
   // A reply's quote of the message it answers is drawn above it in the
   // conversation; a preview shows only the reply's own words.
   const channel = channelMessageContent(entity);
-  if (channel) return stripLeadingReplyTargetMarkdown(channel);
+  if (channel) return withoutReplyQuotes(channel);
   const text = notification ? notificationContent(notification) : undefined;
-  return text === undefined ? undefined : stripLeadingReplyTargetMarkdown(text);
+  return text === undefined ? undefined : withoutReplyQuotes(text);
 }
 
 export function getGithubLocationLabel(

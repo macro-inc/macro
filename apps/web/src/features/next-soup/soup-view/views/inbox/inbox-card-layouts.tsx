@@ -47,13 +47,13 @@ import QuestionIcon from '@icon/system/regular/question.svg?component-solid';
 import SmileyIcon from '@icon/system/regular/smiley.svg?component-solid';
 import AgentIcon from '@icon/system/regular/sparkle.svg?component-solid';
 import UserPlusIcon from '@icon/system/regular/user-plus.svg?component-solid';
-import { stripLeadingReplyTargetMarkdown } from '@macro-inc/lexical-core';
 import { formatCalendarReminderTime } from '@notifications';
 import { channelPlace } from '@notifications/channel-place';
 import {
   pingedBy,
   pingPlace,
   reactionText,
+  withoutReplyQuotes,
 } from '@notifications/notification-metadata';
 import {
   getNotificationAgentSender,
@@ -835,6 +835,79 @@ export function ChannelMessageCardLayout(props: InboxCardLayoutProps) {
   );
 }
 
+/** A thread card's lines: where, the message, and the original it answers.
+ * Messages show without the quotes they open with, and one with no text
+ * of its own says what it sent. */
+export function threadCardText(item: InboxCardDisplayItem): {
+  title: string | undefined;
+  context?: string;
+  content: string | undefined;
+  contentIsAttachmentSummary: boolean;
+  contextIsAttachmentSummary: boolean;
+} {
+  if (item.entity.type !== 'channel_thread') {
+    return {
+      title: '',
+      content: '',
+      contentIsAttachmentSummary: false,
+      contextIsAttachmentSummary: false,
+    };
+  }
+
+  const metadata = item.notification?.notification_metadata;
+  const location = channelLocation(item.entity);
+
+  const rootAttachments = item.entity.attachments;
+
+  let content: string | undefined;
+  let context: string | undefined;
+  let contentIsAttachmentSummary = false;
+  let contextIsAttachmentSummary = false;
+  if (metadata?.tag === 'channel_message_reply') {
+    // Current message is the reply; the quoted context is the original (root).
+    content = withoutReplyQuotes(metadata.content.messageContent);
+    if (!content.trim()) {
+      const reply = item.entity.thread.preview.find(
+        (candidate) => candidate.id === metadata.content.messageId
+      );
+      // The preview gives the exact count when that reply is included.
+      // Otherwise the notification says whether it had attachments; one
+      // stored before it did and empty before its quotes were dropped must
+      // have had one, since an empty message needs an attachment. A reply
+      // of only quotes has none.
+      const count =
+        reply?.attachments.length ??
+        (metadata.content.hasAttachments ||
+        !metadata.content.messageContent.trim()
+          ? 1
+          : 0);
+      content = attachmentSummary(count) ?? '';
+      contentIsAttachmentSummary = count > 0;
+    }
+    const original = withoutReplyQuotes(item.entity.content).trim();
+    context = original.length
+      ? original
+      : attachmentSummary(rootAttachments.length);
+    contextIsAttachmentSummary = !original.length && !!context;
+  } else {
+    // Root message: fall back to an attachment summary when it has no text.
+    content = itemContent(item.entity, item.notification);
+    if (!content?.trim()) {
+      const summary = attachmentSummary(rootAttachments.length);
+      content = summary ?? content;
+      contentIsAttachmentSummary = !!summary;
+    }
+  }
+
+  return {
+    title: location,
+    context,
+    content,
+    contentIsAttachmentSummary,
+    contextIsAttachmentSummary,
+  };
+}
+
 export function ChannelThreadCardLayout(props: InboxCardLayoutProps) {
   const isLatestNotificationReply = createMemo(() => {
     const notification = props.item.notification;
@@ -884,64 +957,7 @@ export function ChannelThreadCardLayout(props: InboxCardLayoutProps) {
   const originalSenderLabel = () =>
     originalSenderId() === currentUserId() ? 'You' : originalSenderName();
 
-  const text = createMemo(() => {
-    if (props.item.entity.type !== 'channel_thread') {
-      return {
-        title: '',
-        content: '',
-        contentIsAttachmentSummary: false,
-        contextIsAttachmentSummary: false,
-      };
-    }
-
-    const metadata = props.item.notification?.notification_metadata;
-    const location = channelLocation(props.item.entity);
-
-    const rootAttachments = props.item.entity.attachments;
-
-    let content: string | undefined;
-    let context: string | undefined;
-    let contentIsAttachmentSummary = false;
-    let contextIsAttachmentSummary = false;
-    if (metadata?.tag === 'channel_message_reply') {
-      // Current message is the reply; the quoted context is the original (root).
-      content = stripLeadingReplyTargetMarkdown(
-        metadata.content.messageContent
-      );
-      if (!content.trim()) {
-        const reply = props.item.entity.thread.preview.find(
-          (candidate) => candidate.id === metadata.content.messageId
-        );
-        // Empty channel messages must contain at least one attachment. The
-        // preview gives us the exact count when that reply is included.
-        content = attachmentSummary(reply?.attachments.length || 1);
-        contentIsAttachmentSummary = true;
-      }
-      const original = stripLeadingReplyTargetMarkdown(
-        props.item.entity.content
-      ).trim();
-      context = original.length
-        ? original
-        : attachmentSummary(rootAttachments.length);
-      contextIsAttachmentSummary = !original.length && !!context;
-    } else {
-      // Root message: fall back to an attachment summary when it has no text.
-      content = itemContent(props.item.entity, props.item.notification);
-      if (!content?.trim()) {
-        const summary = attachmentSummary(rootAttachments.length);
-        content = summary ?? content;
-        contentIsAttachmentSummary = !!summary;
-      }
-    }
-
-    return {
-      title: location,
-      context,
-      content,
-      contentIsAttachmentSummary,
-      contextIsAttachmentSummary,
-    };
-  });
+  const text = createMemo(() => threadCardText(props.item));
 
   // The one bespoke card kept on raw InboxCard.Root: unlike BaseCard's shape,
   // its title sits inside the body row (icon and timestamp align to it), with
