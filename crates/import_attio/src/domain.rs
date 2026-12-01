@@ -288,6 +288,14 @@ pub enum AttioError {
     /// the workspace was read, so what was read may not be theirs any more.
     #[error("The Attio connection changed during the read; plan again")]
     ConnectionChanged,
+    /// More records of one object were created at one moment than one
+    /// exact-moment query reads ([`crate::outbound::client::MOMENT_LIMIT`]),
+    /// so the read cannot prove it has them all.
+    #[error("Too many Attio {object} records were created at the same moment to read them all")]
+    TooManyAtOneMoment {
+        /// The object.
+        object: Object,
+    },
     /// Attio kept answering 429 after every retry.
     #[error("Attio is rate limiting this connection; try again later")]
     RateLimited,

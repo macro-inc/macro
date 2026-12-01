@@ -5,7 +5,7 @@
 //! people, three deals, two members, five deal stages) that answers each
 //! request from what it asks for, in the shapes Attio's OpenAPI document gives
 //! each read: records queries honour `limit`, `offset`, a `created_at` sort and
-//! a `created_at` comparison filter, as Attio's filtering and sorting guide
+//! a `created_at` comparison or equality filter, as Attio's filtering and sorting guide
 //! describes them. Records can be added or deleted between requests, to test a
 //! read against a workspace that changes under it. Other crates' tests answer
 //! the connectors fake with [`AttioStandin::respond`]. It proves Macro's side
@@ -208,6 +208,7 @@ fn query(mut records: Vec<Value>, body: &Value) -> Vec<Value> {
                     return false;
                 };
                 match operator.as_str() {
+                    "$eq" => at == bound,
                     "$gte" => at >= bound,
                     "$gt" => at > bound,
                     "$lte" => at <= bound,

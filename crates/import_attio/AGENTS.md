@@ -39,22 +39,19 @@ belong to `import`; credentials belong to `connectors`.
   `GET /v2/objects/deals/attributes/stage/statuses?show_archived=true`,
   `POST /v2/objects/{object}/records/query` with `{limit, offset, sorts,
   filter}`.
-- Records page by `created_at`, not by a bare offset
+- Records page by `created_at` with no offsets
   (<https://docs.attio.com/rest-api/guides/filtering-and-sorting>,
-  <https://docs.attio.com/rest-api/guides/pagination>): each query sorts by
-  `created_at` ascending and filters `created_at >= ` the newest record read,
-  skipping ids already read, so a record deleted or created mid-read never
-  shifts a surviving one out. Records created at one moment that fill a whole
-  page fall back to offsets within that moment; a page there that brings
-  nothing new fails the read. A page shorter than the limit ends it; 500 is
-  the documented default, with no larger maximum documented. What is still
-  not a snapshot: a record created after the read passed its moment is read
-  only if created later than the newest read (new records are, as Attio stamps
-  them now); a deletion inside a moment being paged by offset can skip a
-  record of that moment; values edited mid-read are read as they are when
-  their page is fetched. Attio documents no `record_id` sort, so there is no
-  tiebreak inside one moment beyond Attio's own order. Attribute lists page
-  by `limit`/`offset`.
+  <https://docs.attio.com/rest-api/attribute-types/attribute-types-timestamp>):
+  each query sorts by `created_at` ascending and asks for records created
+  strictly after (`$gt`) the newest moment already resolved. A full page ends
+  at a moment that may hold more records, so that moment is then read whole
+  with one `$eq` query (`MOMENT_LIMIT`, 2000) before the read moves past it;
+  a moment holding that many fails the read (`TooManyAtOneMoment`), and an
+  answer that ignores the filter fails it too. A record created or deleted
+  mid-read therefore never shifts a surviving one out. A page shorter than
+  the limit ends it (500, the documented default; no larger maximum is
+  documented). Still not a snapshot: values edited mid-read are read as they
+  are when their query runs. Attribute lists page by `limit`/`offset`.
 - Rate limits (<https://docs.attio.com/rest-api/guides/rate-limiting>): 100
   reads a second, plus a score-based limit on records queries. A 429 always
   carries `Retry-After` as an HTTP date, which `connectors::ApiResponse::

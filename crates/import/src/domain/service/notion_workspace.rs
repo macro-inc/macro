@@ -1062,7 +1062,7 @@ fn attio_failure_kind(error: &import_attio::domain::AttioError) -> RunErrorKind 
         AttioError::Outage { .. } | AttioError::Upstream { .. } | AttioError::Transport => {
             RunErrorKind::Unreachable
         }
-        AttioError::Decode(_) => RunErrorKind::Internal,
+        AttioError::Decode(_) | AttioError::TooManyAtOneMoment { .. } => RunErrorKind::Internal,
     }
 }
 

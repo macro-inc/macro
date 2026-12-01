@@ -34,6 +34,9 @@ const API: &str = "https://api.attio.com";
 /// Records asked for per records query: the endpoint's documented default
 /// ("Defaults to 500"). Attio documents no larger maximum.
 const RECORD_PAGE: u32 = 500;
+/// The most records created at one moment a read takes in one exact-moment
+/// query. A moment holding this many fails the read rather than guess.
+pub const MOMENT_LIMIT: u32 = 2_000;
 /// Attribute definitions asked for per page. List attributes documents
 /// `limit`/`offset` but no default, so the read pages explicitly.
 const ATTRIBUTE_PAGE: u32 = 100;
@@ -48,6 +51,18 @@ const STAGE_ATTRIBUTE: &str = "stage";
 /// (<https://docs.attio.com/rest-api/guides/rate-limiting>), leaving room for
 /// the score-based limit on records queries and the user's other Attio apps.
 const INTERVAL: Duration = Duration::from_millis(100);
+
+/// Which records a records query asks for, by `created_at`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecordBound {
+    /// The oldest page.
+    First,
+    /// The next page after every record created up to this moment.
+    After(DateTime<Utc>),
+    /// Every record created at exactly this moment, at most
+    /// [`MOMENT_LIMIT`].
+    At(DateTime<Utc>),
+}
 
 /// Every request an import may issue. Methods, paths and bodies are fixed
 /// here; callers supply only a page offset.
@@ -69,16 +84,12 @@ pub enum AttioRead {
     /// `GET /v2/objects/deals/attributes/stage/statuses`, archived included
     /// so deals still in an archived stage resolve.
     DealStages,
-    /// `POST /v2/objects/{object}/records/query`, one page, oldest first.
+    /// `POST /v2/objects/{object}/records/query`, oldest first.
     Records {
         /// The object.
         object: Object,
-        /// Only records created at or after this moment; `None` for the
-        /// first page.
-        since: Option<DateTime<Utc>>,
-        /// Records skipped among those, used only within records created
-        /// at one moment.
-        offset: u32,
+        /// Which records, by when they were created.
+        bound: RecordBound,
     },
 }
 
@@ -146,26 +157,34 @@ impl AttioRead {
     }
 
     /// The JSON body: only the records query has one. It sorts by
-    /// `created_at`, oldest first, and filters to records created at or after
-    /// `since`, as Attio's filtering and sorting guide describes
-    /// (<https://docs.attio.com/rest-api/guides/filtering-and-sorting>).
+    /// `created_at`, oldest first, and filters by it with the timestamp
+    /// operators Attio documents (`$gt`, `$eq`;
+    /// <https://docs.attio.com/rest-api/guides/filtering-and-sorting>,
+    /// <https://docs.attio.com/rest-api/attribute-types/attribute-types-timestamp>).
     pub fn body(&self) -> Option<serde_json::Value> {
-        match self {
-            Self::Records { since, offset, .. } => {
-                let mut body = serde_json::json!({
-                    "limit": RECORD_PAGE,
-                    "offset": offset,
-                    "sorts": [{ "direction": "asc", "attribute": CREATED_AT }],
-                });
-                if let Some(since) = since {
-                    body["filter"] = serde_json::json!({
-                        CREATED_AT: { "$gte": since.to_rfc3339_opts(SecondsFormat::Nanos, true) }
-                    });
-                }
-                Some(body)
-            }
-            _ => None,
+        let Self::Records { bound, .. } = self else {
+            return None;
+        };
+        let at = |moment: &DateTime<Utc>| moment.to_rfc3339_opts(SecondsFormat::Nanos, true);
+        let (limit, filter) = match bound {
+            RecordBound::First => (RECORD_PAGE, None),
+            RecordBound::After(moment) => (
+                RECORD_PAGE,
+                Some(serde_json::json!({ CREATED_AT: { "$gt": at(moment) } })),
+            ),
+            RecordBound::At(moment) => (
+                MOMENT_LIMIT,
+                Some(serde_json::json!({ CREATED_AT: { "$eq": at(moment) } })),
+            ),
+        };
+        let mut body = serde_json::json!({
+            "limit": limit,
+            "sorts": [{ "direction": "asc", "attribute": CREATED_AT }],
+        });
+        if let Some(filter) = filter {
+            body["filter"] = filter;
         }
+        Some(body)
     }
 }
 
@@ -492,17 +511,16 @@ impl<S: ApiConnectionsService> Read<S> {
         Ok((!slugs.is_empty()).then_some(CustomAttributes { object, slugs }))
     }
 
-    /// Every record of one object, oldest first, page by page.
+    /// Every record of one object, oldest first.
     ///
-    /// Pages are keyed by `created_at`, not by a bare offset, so a record
-    /// deleted or created mid-read never shifts a surviving record out of
-    /// the read: each page asks for records created at or after the newest
-    /// one read so far and skips those already read. Only when records
-    /// created at one moment fill a whole page does the read page by offset
-    /// within that moment. A page shorter than the limit is the end
-    /// (<https://docs.attio.com/rest-api/guides/pagination>). A page within
-    /// one moment that brings nothing new fails the read, so an ignored
-    /// offset cannot loop.
+    /// No offsets: each page asks for records created strictly after the
+    /// newest moment already resolved. A full page ends at a moment that may
+    /// hold more records than fit, so that moment is then read whole with one
+    /// exact-moment query (at most [`MOMENT_LIMIT`]) before the read moves
+    /// past it. A record created or deleted mid-read therefore never shifts a
+    /// surviving one out: every query is a fresh filter, and a moment is
+    /// never split across queries. A page shorter than the limit is the end
+    /// (<https://docs.attio.com/rest-api/guides/pagination>).
     async fn records(
         &self,
         object: Object,
@@ -519,21 +537,12 @@ impl<S: ApiConnectionsService> Read<S> {
         async {
             let mut records = Vec::new();
             let mut seen: HashSet<RecordId> = HashSet::new();
-            let mut since: Option<DateTime<Utc>> = None;
-            let mut offset: u32 = 0;
+            let mut bound = RecordBound::First;
             let mut pages: u32 = 0;
-            loop {
-                let page: List<WireRecord> = self
-                    .request(AttioRead::Records {
-                        object,
-                        since,
-                        offset,
-                    })
-                    .await?;
-                pages += 1;
-                let received = page.data.len();
-                let mut newest = since;
-                let mut fresh = 0_usize;
+            let mut take = |page: List<WireRecord>,
+                            records: &mut Vec<WireRecord>|
+             -> Result<Option<DateTime<Utc>>, AttioError> {
+                let mut newest = None;
                 for record in page.data {
                     if !record.belongs_to(envelope.workspace_id, envelope.object_id) {
                         return Err(AttioError::Decode(format!(
@@ -543,29 +552,51 @@ impl<S: ApiConnectionsService> Read<S> {
                     }
                     newest = newest.max(Some(record.created_at()));
                     if seen.insert(record.id()) {
-                        fresh += 1;
                         records.push(record);
                     }
                 }
-                progress(records.len());
-                if next_offset(offset, received, RECORD_PAGE, "records")?.is_none() {
-                    break;
-                }
-                if newest != since {
-                    since = newest;
-                    offset = 0;
-                    continue;
-                }
-                // The whole page was created at the moment paged from.
-                if fresh == 0 && offset > 0 {
+                Ok(newest)
+            };
+            loop {
+                let page: List<WireRecord> =
+                    self.request(AttioRead::Records { object, bound }).await?;
+                pages += 1;
+                let received = page.data.len();
+                if let RecordBound::After(after) = bound
+                    && page.data.iter().any(|record| record.created_at() <= after)
+                {
                     return Err(AttioError::Decode(format!(
-                        "Attio's records answer repeated a page of {} records already read",
-                        object.singular()
+                        "Attio's records answer for {} ignored its created_at filter",
+                        object.slug()
                     )));
                 }
-                offset = offset.checked_add(RECORD_PAGE).ok_or_else(|| {
-                    AttioError::Decode("Attio holds too many records to page through".into())
-                })?;
+                let newest = take(page, &mut records)?;
+                progress(records.len());
+                let (Some(moment), false) = (newest, short(received, RECORD_PAGE, "records")?)
+                else {
+                    break;
+                };
+
+                // The page ended at `moment`; read every record of it at once.
+                let whole: List<WireRecord> = self
+                    .request(AttioRead::Records {
+                        object,
+                        bound: RecordBound::At(moment),
+                    })
+                    .await?;
+                pages += 1;
+                if whole.data.iter().any(|record| record.created_at() != moment) {
+                    return Err(AttioError::Decode(format!(
+                        "Attio's records answer for {} ignored its created_at filter",
+                        object.slug()
+                    )));
+                }
+                if !short(whole.data.len(), MOMENT_LIMIT, "records")? {
+                    return Err(AttioError::TooManyAtOneMoment { object });
+                }
+                take(whole, &mut records)?;
+                progress(records.len());
+                bound = RecordBound::After(moment);
             }
 
             let span = tracing::Span::current();
@@ -576,6 +607,19 @@ impl<S: ApiConnectionsService> Read<S> {
         .instrument(span)
         .await
     }
+}
+
+/// Whether a page that answered `received` items for `limit` is the last
+/// (shorter than `limit`). A longer page fails the read.
+fn short(received: usize, limit: u32, what: &'static str) -> Result<bool, AttioError> {
+    let received = u32::try_from(received)
+        .map_err(|_| AttioError::Decode(format!("Attio's {what} page is too long")))?;
+    if received > limit {
+        return Err(AttioError::Decode(format!(
+            "Attio's {what} page is longer than asked for"
+        )));
+    }
+    Ok(received < limit)
 }
 
 /// The next page's offset after one that answered `received` items, or
