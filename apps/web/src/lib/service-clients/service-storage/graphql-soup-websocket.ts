@@ -54,18 +54,25 @@ export class GraphqlSoupWebSocketAuthUnavailableError extends Error {
   }
 }
 
-/** What ended the break in Soup updates that a mail list catch-up follows. */
-type MailCatchUpReason = 'reconnect' | 'reattach';
+/** What a mail list catch-up follows: the break in Soup updates that ended,
+ * or a pass for that break that did not read every list. */
+type MailCatchUpReason = 'reconnect' | 'reattach' | 'retry';
 
 /** How long one mail list catch-up holds off the next. */
 export const MAIL_CATCH_UP_DEADLINE_MS = 30_000;
+/** At most this long on top of `SUBSCRIBE_REGISTRATION_MS`, chosen at random:
+ * a server restart ends every client's break at once. */
+export const MAIL_CATCH_UP_SPREAD_MS = 5_000;
+/** How long after a pass that did not read every list it is tried again. */
+export const MAIL_CATCH_UP_RETRY_MS = 30_000;
 
 /**
  * Reads the first page of every mounted list that shows mail once more, after
  * Soup updates were off, and records how many lists it read. At the deadline
  * it stops waiting, and a read still waiting for an earlier one sends nothing.
+ * Resolves to whether every list was read.
  */
-function catchUpMailLists(reason: MailCatchUpReason): Promise<void> {
+function catchUpMailLists(reason: MailCatchUpReason): Promise<boolean> {
   return Telemetry.span('email.lists.catch_up', async (span) => {
     span.setAttr('email.catch_up.reason', reason);
     const stop = new AbortController();
@@ -84,11 +91,12 @@ function catchUpMailLists(reason: MailCatchUpReason): Promise<void> {
     if (!outcome) {
       span.setAttr('email.catch_up.timed_out', true);
       span.error('Mail list catch-up timed out');
-      return;
+      return false;
     }
     span.setAttr('email.catch_up.lists', outcome.read);
     span.setAttr('email.catch_up.failed', outcome.failed);
     if (outcome.failed > 0) span.error('Mail list catch-up read failed');
+    return outcome.failed === 0;
   });
 }
 
@@ -380,17 +388,32 @@ export function createGraphqlSoupSubscriptionsLifecycle(
   let mailCatchUpTimer: ReturnType<typeof setTimeout> | undefined;
   let catchingUpMail = false;
   let mailCatchUpQueued = false;
+  // A pass for this break that did not read every list was tried again.
+  let mailCatchUpRetried = false;
+  let disposed = false;
+  const scheduleMailCatchUp = (reason: MailCatchUpReason, delayMs: number) => {
+    mailCatchUpReason = reason;
+    clearTimeout(mailCatchUpTimer);
+    mailCatchUpTimer = setTimeout(mailCatchUp.request, delayMs);
+  };
   const runMailCatchUps = async () => {
     try {
       do {
         mailCatchUpQueued = false;
-        await catchUpMailLists(mailCatchUpReason);
-      } while (mailCatchUpQueued);
+        const complete = await catchUpMailLists(mailCatchUpReason);
+        // A list a failed or cut-short read left behind gets one more pass
+        // for this break; a later break brings the next.
+        if (!complete && !mailCatchUpRetried && !disposed) {
+          mailCatchUpRetried = true;
+          scheduleMailCatchUp('retry', MAIL_CATCH_UP_RETRY_MS);
+        }
+      } while (mailCatchUpQueued && !disposed);
     } finally {
       catchingUpMail = false;
     }
   };
   const mailCatchUp = createHiddenDeferral(() => {
+    if (disposed) return;
     if (catchingUpMail) {
       mailCatchUpQueued = true;
       return;
@@ -399,11 +422,10 @@ export function createGraphqlSoupSubscriptionsLifecycle(
     fireAndForget(runMailCatchUps(), 'graphql-soup-subscriptions');
   });
   const catchUpMailOnceLive = (reason: MailCatchUpReason) => {
-    mailCatchUpReason = reason;
-    clearTimeout(mailCatchUpTimer);
-    mailCatchUpTimer = setTimeout(
-      mailCatchUp.request,
-      SUBSCRIBE_REGISTRATION_MS
+    mailCatchUpRetried = false;
+    scheduleMailCatchUp(
+      reason,
+      SUBSCRIBE_REGISTRATION_MS + Math.random() * MAIL_CATCH_UP_SPREAD_MS
     );
   };
   let soupUpdatesActive = false;
@@ -624,6 +646,8 @@ export function createGraphqlSoupSubscriptionsLifecycle(
     socketClosed() {
       socketOpen = false;
       setLiveSince(undefined);
+      // Updates are off again: the reconnect that ends this break catches up.
+      clearTimeout(mailCatchUpTimer);
     },
     updatesLiveSince() {
       const since = liveSince();
@@ -641,6 +665,7 @@ export function createGraphqlSoupSubscriptionsLifecycle(
       currentClient = undefined;
       currentHost = undefined;
       unsubscribeAll();
+      disposed = true;
       clearTimeout(mailCatchUpTimer);
       mailCatchUp.dispose();
     },

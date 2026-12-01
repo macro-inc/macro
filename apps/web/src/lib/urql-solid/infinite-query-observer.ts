@@ -1164,6 +1164,10 @@ export class InfiniteQueryObserver<
       return this.actionResult();
     }
     const targetPageCount = Math.max(1, this.pages.length);
+    // A first-page read that stops early leaves the pages after it, and a
+    // Load More that failed past them, as they were.
+    const failedNextPage = this.failedNextPage;
+    const paginationError = this.state.paginationError;
 
     this.failedNextPage = undefined;
     this.setState({
@@ -1228,7 +1232,12 @@ export class InfiniteQueryObserver<
 
         if (page && Object.is(page.pageParam, expectedPageParam)) {
           // The rest of the chain still continues where it did.
-          if (scope === 'first-page') break;
+          if (scope === 'first-page') {
+            if (failedNextPage && this.pages.includes(failedNextPage))
+              this.failedNextPage = failedNextPage;
+            if (paginationError) this.setState({ paginationError });
+            break;
+          }
           await page.observer.refetch(refetchOptions);
         } else if (
           !(await this.replaceForRefetch(

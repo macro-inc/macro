@@ -171,14 +171,19 @@ the Soup-backed thread list, and saved email views.
 - Mail pushed while Soup updates were off never reaches the cache. When they
   resume (the socket reconnects, or its subscriptions reattach on a socket
   that stayed open), every mounted list that shows mail (`emailView` in its
-  body: Mail's tabs and saved views, Home's Noise and touch Signal, a
-  record's email) reads its first page again once the server listens
-  (`SUBSCRIBE_REGISTRATION_MS` later; a hidden tab waits until it shows), one
-  pass for breaks that end together (`revalidateMailListsAfterMissedUpdates`,
-  span `email.lists.catch_up`). Later pages are read again only when the new
-  first page moved where they start; a list mounted later reads the server as
-  it mounts. Desktop Home's Signal is the work feed, which follows the
-  reconnect on its own.
+  body: Mail's tabs, saved views, read-admission and draft batches, Home's
+  Noise and touch Signal, a record's email, Drive folders and project blocks
+  that list mail, the legacy Mail unread dot) reads its first page again once
+  the server listens (`SUBSCRIBE_REGISTRATION_MS` plus a random spread of up
+  to `MAIL_CATCH_UP_SPREAD_MS`, as a server restart ends every client's break
+  at once; a hidden tab waits until it shows). Breaks that end together get
+  one pass, a pass that did not read every list is tried once more, and the
+  span is `email.lists.catch_up` (`revalidateMailListsAfterMissedUpdates`).
+  A scrolled list reads later pages up to the first that still starts where
+  it did; with keyset cursors new mail moves them all, so it reads every
+  loaded page then. A list mounted later reads the server as it mounts.
+  Desktop Home's Signal is the work feed, which follows the reconnect on its
+  own.
 - Sender filter edits refresh mounted importance lists that read membership
   from the server. A locally maintained list can rely on the push when the
   reply confirms the publish fit under the cap and the same Soup subscription

@@ -78,10 +78,11 @@ export type UrqlInfiniteQueryRefetchOptions = UrqlQueryRefetchOptions & {
    */
   signal?: AbortSignal;
   /**
-   * `first-page` reads the first page again, and the loaded pages after it
-   * only from the first whose start the new first page moved: new rows at the
-   * top leave the rest of the chain as it was. A whole-chain refetch never
-   * joins one. Defaults to `chain`, every loaded page.
+   * `first-page` reads the first page again, then the loaded pages after it
+   * up to the first that still starts where it did. With keyset cursors a new
+   * row on the first page moves every later start, so this reads less than
+   * `chain` only when the first page ends where it did. A whole-chain refetch
+   * never joins one. Defaults to `chain`, every loaded page.
    */
   scope?: 'chain' | 'first-page';
 };

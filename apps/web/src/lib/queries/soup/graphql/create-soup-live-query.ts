@@ -136,6 +136,21 @@ export type SoupLiveQueryOptions = {
   beforeNetworkRevalidation?: () => void;
 };
 
+/**
+ * Each row once, where it first appears. A first page read again can take a
+ * row up from a later page that was not read again: the first page's copy is
+ * the newer one.
+ */
+function firstOfEachRow(items: GraphqlSoupItem[]): GraphqlSoupItem[] {
+  const seen = new Set<string>();
+  return items.filter((item) => {
+    const key = soupItemKey(item);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 /** A list's first page as the server answered it. */
 export type SoupFetchedFirstPage = {
   /** The list input the page was read for (`inputKey`). */
@@ -596,12 +611,16 @@ export function createSoupLiveQuery(
       // and a page keeps its object through in-place updates. Snapshots are
       // immutable and keep each unchanged row's object across results.
       records: () =>
-        soupPages.flatMap<GraphqlSoupItem>(
-          (page) => serverSnapshot(page).user.soup.items
+        firstOfEachRow(
+          soupPages.flatMap<GraphqlSoupItem>(
+            (page) => serverSnapshot(page).user.soup.items
+          )
         ),
       baseline: () =>
-        soupPages.flatMap<GraphqlSoupItem>(
-          (page) => querySnapshot(page).user.soup.items
+        firstOfEachRow(
+          soupPages.flatMap<GraphqlSoupItem>(
+            (page) => querySnapshot(page).user.soup.items
+          )
         ),
       stamps: () => soupPageStamps(soupPages),
     };
@@ -1744,6 +1763,9 @@ export function createSoupLiveQuery(
       } finally {
         reread.end();
       }
+      // Stopped while it waited for an earlier read: it read nothing.
+      if (signal?.aborted)
+        throw new Error('first page read stopped before it was sent');
       return true;
     },
   };

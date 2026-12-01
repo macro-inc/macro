@@ -90,6 +90,8 @@ import {
   createGraphqlSoupWebSocketUrlResolver,
   GraphqlSoupWebSocketAuthUnavailableError,
   MAIL_CATCH_UP_DEADLINE_MS,
+  MAIL_CATCH_UP_RETRY_MS,
+  MAIL_CATCH_UP_SPREAD_MS,
   publishNotificationPatch,
   SOUP_GRAPHQL_WEBSOCKET_RETRY_ATTEMPTS,
   SUBSCRIBE_REGISTRATION_MS,
@@ -659,6 +661,12 @@ describe('GraphQL Soup subscription lifecycle', () => {
     lifecycle.dispose();
   });
 
+  /** Where in its spread the catch-up starts: 0 is the earliest moment. */
+  function spreadAt(fraction: number) {
+    const random = vi.spyOn(Math, 'random').mockReturnValue(fraction);
+    onTestFinished(() => random.mockRestore());
+  }
+
   /** A mounted list: what it filters on, and spies on the reads it can do. */
   function mountList(body: unknown) {
     const list = {
@@ -712,6 +720,7 @@ describe('GraphQL Soup subscription lifecycle', () => {
 
   it('reads the first page of each mounted mail list once the server listens after a reconnect', async () => {
     vi.useFakeTimers();
+    spreadAt(0);
     spans.length = 0;
     const { client } = subscriptionClient();
     const inbox = mountList({
@@ -752,6 +761,7 @@ describe('GraphQL Soup subscription lifecycle', () => {
 
   it('catches mail up once, after the last of several breaks that end close together', async () => {
     vi.useFakeTimers();
+    spreadAt(0);
     spans.length = 0;
     const { client } = subscriptionClient();
     const inbox = mountList({ emailView: 'inbox' });
@@ -776,6 +786,7 @@ describe('GraphQL Soup subscription lifecycle', () => {
 
   it('catches mail up once more after a pass that breaks end during', async () => {
     vi.useFakeTimers();
+    spreadAt(0);
     spans.length = 0;
     const { client } = subscriptionClient();
     let release = () => {};
@@ -806,6 +817,7 @@ describe('GraphQL Soup subscription lifecycle', () => {
 
   it('waits for a hidden tab to show before catching mail up', async () => {
     vi.useFakeTimers();
+    spreadAt(0);
     const { client } = subscriptionClient();
     const inbox = mountList({ emailView: 'inbox' });
     const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
@@ -825,6 +837,7 @@ describe('GraphQL Soup subscription lifecycle', () => {
 
   it('catches mail up when an ended subscription set reattaches on a socket that stayed open', async () => {
     vi.useFakeTimers();
+    spreadAt(0);
     spans.length = 0;
     const { client, receive } = subscriptionClient();
     const inbox = mountList({ emailView: 'inbox' });
@@ -860,6 +873,7 @@ describe('GraphQL Soup subscription lifecycle', () => {
 
   it('lets the next break catch mail up when a pass never answers', async () => {
     vi.useFakeTimers();
+    spreadAt(0);
     spans.length = 0;
     const { client } = subscriptionClient();
     const inbox = mountList({ emailView: 'inbox' });
@@ -880,6 +894,74 @@ describe('GraphQL Soup subscription lifecycle', () => {
     expect(spans[0]?.attrs.get('email.catch_up.timed_out')).toBe(true);
     expect(inbox.refreshFirstPage).toHaveBeenCalledTimes(2);
     lifecycle.dispose();
+  });
+
+  it('spreads the catch-up over the few seconds after the server listens', async () => {
+    vi.useFakeTimers();
+    spreadAt(0.5);
+    const { client } = subscriptionClient();
+    const inbox = mountList({ emailView: 'inbox' });
+    const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
+    lifecycle.replace(client, MAIL_HOST);
+    lifecycle.socketConnected();
+
+    reconnect(lifecycle);
+    const at = SUBSCRIBE_REGISTRATION_MS + MAIL_CATCH_UP_SPREAD_MS / 2;
+    await vi.advanceTimersByTimeAsync(at - 1);
+    expect(inbox.refreshFirstPage).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(inbox.refreshFirstPage).toHaveBeenCalledOnce();
+    lifecycle.dispose();
+  });
+
+  it('tries a pass whose read failed once more for that break', async () => {
+    vi.useFakeTimers();
+    spreadAt(0);
+    spans.length = 0;
+    const { client } = subscriptionClient();
+    const inbox = mountList({ emailView: 'inbox' });
+    inbox.refreshFirstPage.mockRejectedValue(new Error('offline'));
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => {});
+    onTestFinished(() => consoleError.mockRestore());
+    const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
+    lifecycle.replace(client, MAIL_HOST);
+    lifecycle.socketConnected();
+
+    reconnect(lifecycle);
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    expect(inbox.refreshFirstPage).toHaveBeenCalledOnce();
+    expect(spans[0]?.attrs.get('email.catch_up.failed')).toBe(1);
+
+    await vi.advanceTimersByTimeAsync(MAIL_CATCH_UP_RETRY_MS);
+    expect(inbox.refreshFirstPage).toHaveBeenCalledTimes(2);
+    expect(spans[1]?.attrs.get('email.catch_up.reason')).toBe('retry');
+
+    // One retry per break: the next comes with the next break.
+    await vi.advanceTimersByTimeAsync(MAIL_CATCH_UP_RETRY_MS * 2);
+    expect(inbox.refreshFirstPage).toHaveBeenCalledTimes(2);
+    lifecycle.dispose();
+  });
+
+  it('drops a pending catch-up when the socket closes again or the lifecycle ends', async () => {
+    vi.useFakeTimers();
+    spreadAt(0);
+    const { client } = subscriptionClient();
+    const inbox = mountList({ emailView: 'inbox' });
+    const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
+    lifecycle.replace(client, MAIL_HOST);
+    lifecycle.socketConnected();
+
+    reconnect(lifecycle);
+    lifecycle.socketClosed();
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    expect(inbox.refreshFirstPage).not.toHaveBeenCalled();
+
+    lifecycle.socketConnected();
+    lifecycle.dispose();
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    expect(inbox.refreshFirstPage).not.toHaveBeenCalled();
   });
 
   it('pauses subscriptions for navigation and reconnects in place exactly once per restore', () => {

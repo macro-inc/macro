@@ -424,7 +424,7 @@ describe('createUrqlInfiniteQuery', () => {
     expect(fake.executions).toHaveLength(3);
   });
 
-  it('reads only the first page again for a first-page refetch', async () => {
+  it('stops a first-page refetch at the first page that still starts where it did', async () => {
     const fake = makeFakeClient();
     let query!: ReturnType<
       typeof createUrqlInfiniteQuery<Page, Variables, string | null, string[]>
@@ -455,15 +455,34 @@ describe('createUrqlInfiniteQuery', () => {
     });
     expect(fake.executions).toHaveLength(3);
     expect(fake.executions[2]?.variables).toEqual({ cursor: null });
+    // Nothing arrived: the first page ends where it did.
     fake.executions[2]?.next({
-      values: ['new', 'first'],
+      values: ['first-updated'],
       nextCursor: 'cursor-1',
     });
     await refetch;
 
-    expect(query.data).toEqual(['new', 'first', 'second']);
+    expect(query.data).toEqual(['first-updated', 'second']);
     expect(fake.executions).toHaveLength(3);
     expect(fake.executions[1]?.unsubscribed).toBe(false);
+  });
+
+  it('keeps a failed Load More past the pages a first-page refetch left alone', async () => {
+    const { fake, query } = await twoPageQuery();
+
+    const nextPage = query.fetchNextPage();
+    fake.executions[2]?.fail(
+      new CombinedError({ networkError: new Error('offline') })
+    );
+    await nextPage;
+    expect(query.isFetchNextPageError).toBe(true);
+
+    const refetch = query.refetch({ scope: 'first-page' });
+    fake.executions[3]?.next({ values: ['a'], nextCursor: 'after-a' });
+    await refetch;
+
+    expect(fake.executions).toHaveLength(4);
+    expect(query.isFetchNextPageError).toBe(true);
   });
 
   it('reads the later pages again when a first-page refetch moves where they start', async () => {
