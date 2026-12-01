@@ -507,12 +507,22 @@ describe('run list', () => {
 
   it('finds the fold a run is in where skips fold', () => {
     const list = [ran('a'), skip('b'), skip('c'), skip('d'), ran('e')];
-    expect(foldedWith(list, list[3]!).map((record) => record.id)).toEqual([
-      'c',
-      'd',
-    ]);
-    expect(foldedWith(list, list[1]!)).toEqual([]);
-    expect(foldedWith(list, list[4]!)).toEqual([]);
+    const none = () => 0;
+    expect(foldedWith(list, list[3]!, none).map((record) => record.id)).toEqual(
+      ['c', 'd']
+    );
+    expect(foldedWith(list, list[1]!, none)).toEqual([]);
+    expect(foldedWith(list, list[4]!, none)).toEqual([]);
+  });
+
+  it('finds no fold for a run the list keeps ahead of its fold', () => {
+    const list = [skip('a'), skip('b'), skip('c'), skip('d')];
+    // b is kept listed after a, so only c and d fold.
+    const keepsB = () => 1;
+    expect(foldedWith(list, list[1]!, keepsB)).toEqual([]);
+    expect(
+      foldedWith(list, list[2]!, keepsB).map((record) => record.id)
+    ).toEqual(['c', 'd']);
   });
 
   it('lists two skips in a row without folding either', () => {
