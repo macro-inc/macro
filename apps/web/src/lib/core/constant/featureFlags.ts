@@ -575,6 +575,17 @@ export const enableSoupGroupBy = defineFlag({
   default: onInDev,
 });
 
+/**
+ * Typed search in the Search view: operators in its field with their
+ * suggestions and tips, and the phone's operator pills. Off, the Search view
+ * filters from its filter row and phone Search by its category pills.
+ */
+export const enableSearchOperators = defineFlag({
+  key: 'enable-search-operators',
+  env: 'ENABLE_SEARCH_OPERATORS',
+  default: onInDev,
+});
+
 // Persist soup filters, predicates and tabs across reloads. PostHog controls
 // production rollout; VITE_ENABLE_SOUP_FILTER_PERSISTENCE overrides locally.
 export const enableSoupFilterPersistence = defineFlag({

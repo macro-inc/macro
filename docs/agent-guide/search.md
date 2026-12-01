@@ -8,6 +8,16 @@ desktop Search lists nothing and shows its empty state, which points to `⌘K`
 filter live as you type; no Enter needed. `Ctrl+K` is usually faster for
 jump-to-entity; `/` opens workspace search when no editor is focused.
 
+Typed search is behind the `enable-search-operators` flag: on in dev and local
+builds, the Experimental Features cohort in production. With it off, the Search
+view shows its facet filter row under the header instead (`Type`, then the
+picked type's facets, and `Tags`; `F` opens `Type`); on touch the header holds
+an **Open search filters** button whose drawer has the same facets. The app
+doesn't read operators in the field then: it draws, suggests and tips none and
+sends the text as typed, which the search service still parses. A tag or a
+Command K category opens Search on that filter. The rest of this section
+describes the flag on.
+
 The field holds the whole search: there is no filter row. Filters are typed as
 operators, the search service's (`type:task`, `status:in_progress`,
 `priority:high`, `assignee:me`, `author:`, `tag:`, `inbox:`, `in:#channel`,
