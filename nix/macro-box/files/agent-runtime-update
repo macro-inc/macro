@@ -11,6 +11,12 @@ drained=$control/receipts/drained
 git_lock=$workspace/state/run/heartbeat/git.lock
 git_metadata=$control/inspection.git
 image_marker=$bundles/image-system
+# The one origin bundles download from: the runtime bucket this computer's
+# enrollment named (`macrod enroll` records it), or for a computer enrolled
+# before enrollments named one, the deployed bucket (`TeammateRuntimeBucketUrl`
+# in dev and prod). Only a local stack's LocalStack is plain http.
+: "${runtime_bucket_record:=/var/lib/macrod/runtime-bucket-url}"
+deployed_runtime_bucket=https://macro-nix-cache.s3.us-east-1.amazonaws.com
 
 fail() { echo "agent runtime update: $*" >&2; exit 1; }
 # Refusals before the swap that a later attempt can get past: the agent is
@@ -279,13 +285,23 @@ jq -e '
   (.version | test("^[0-9a-f]{40}$")) and
   (.digest | test("^[0-9a-f]{64}$")) and
   (.url | contains("X-Amz-Signature=")) and
-  (.url | test("^https://[a-z0-9.-]+\\.amazonaws\\.com(/[a-z0-9.-]+)?/agent-runtime-bundles/[0-9a-f]{40}/runtime\\.tar\\.zst\\?[^[:space:]]+$"))
+  (.url | test("^https?://[^/?#@[:space:]]+(/[^?#[:space:]]*)?/agent-runtime-bundles/[0-9a-f]{40}/runtime\\.tar\\.zst\\?[^#[:space:]]+$"))
   ' <<<"$request" >/dev/null || fail 'invalid bundle request'
 version=$(jq -r .version <<<"$request")
 digest=$(jq -r .digest <<<"$request")
 url=$(jq -r .url <<<"$request")
-[[ $url == */agent-runtime-bundles/"$version"/runtime.tar.zst\?* ]] ||
-  fail 'URL does not belong to the requested version'
+if [[ -e $runtime_bucket_record ]]; then
+  [[ -f $runtime_bucket_record ]] || fail 'invalid runtime bucket record'
+  read -r runtime_bucket <"$runtime_bucket_record" || fail 'invalid runtime bucket record'
+else
+  runtime_bucket=$deployed_runtime_bucket
+fi
+# A scheme, a host and port, and a path-style bucket: no credentials, query
+# or fragment, so the prefix below fixes where curl connects.
+[[ $runtime_bucket =~ ^https?://[a-z0-9.-]+(:[0-9]{1,5})?(/[a-z0-9._-]+)*$ ]] ||
+  fail 'invalid runtime bucket record'
+[[ $url == "$runtime_bucket/agent-runtime-bundles/$version/runtime.tar.zst?"* ]] ||
+  fail "URL is not the requested version's bundle in this computer's runtime bucket"
 candidate="$bundles/$version"
 identity="$version:$digest"
 
@@ -299,6 +315,15 @@ boot_revision=$(read_agent "$boot_head") || fail 'invalid boot revision'
 live_behavior "$boot_revision" "$head" || fail 'the live behavior differs from HEAD'
 receipt "$invocation" "$previous_identity" "$boot_revision" ||
   fail 'baseline has no matching chat readiness receipt'
+
+# An image whose runtime is a published release ships its identity: asked
+# for that release, a computer still on its image already runs it, so the
+# rollout records it without a download or restart.
+if [[ $previous == image && -f $image_runtime/identity ]] &&
+  [[ $(cat "$image_runtime/identity") == "$identity" ]]; then
+  echo "runtime $identity is already ready"
+  exit 0
+fi
 
 staging=
 owns_transaction=no
@@ -328,9 +353,10 @@ if [[ -d $candidate ]]; then
 else
   staging=$(mktemp -d "$bundles/.stage.XXXXXXXX")
   phase download start
-  # Only the authenticated control-plane request can specify an HTTPS S3
-  # origin. Never follow redirects or display the presigned query string.
-  curl --fail --silent --proto '=https' --max-time 100 --max-filesize 536870912 \
+  # Only the authenticated control-plane request names the bundle, and only
+  # in the runtime bucket, over the bucket's own scheme. Never follow
+  # redirects or display the presigned query string.
+  curl --fail --silent --proto "=${runtime_bucket%%://*}" --max-time 100 --max-filesize 536870912 \
     --output "$staging/archive" -- "$url" || fail 'bundle download failed'
   phase download end
   phase digest start
