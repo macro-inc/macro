@@ -24,7 +24,7 @@ the agent's credentials when macrod connects, without waiting for the charge,
 so that undo also revokes the agent's keys and mailbox (the lifecycle also
 queues `undo_invite` for a decline, in case the request dies first), and
 `issue_enrollment` issues nothing to a released computer (and revokes the key
-and deletes the repo it issued as one was released). The agent can report
+and voids the repo token it issued as one was released). The agent can report
 online and greet before a decline takes it back. If the computer then
 fails its first start twice (its agent's online report counts, see below),
 hosted_runtimes releases and refunds it and calls `undo_invite` (the

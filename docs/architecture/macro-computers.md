@@ -281,7 +281,7 @@ attempt, so a busy database never fails a computer or abandons a removal.
   the buyer saw the decline (beside the request's own undo, which also
   revokes the keys and mailbox, in case that request dies) or it was found
   later, and enrollment issues nothing to a released computer and revokes the
-  key and deletes the repository it issued while the computer was released.
+  key and voids the repo token it issued while the computer was released.
   A computer that connected while charging under the old rule gets its agent
   on `ChargeSucceeded` (`agent_handed_over`). Subscription snapshots skip the
   computer. A

@@ -173,7 +173,7 @@ pub(super) fn transition(
                 };
                 // The agent is handed over when macrod connects, whatever the
                 // charge; one that connected while charging before that rule
-                // (it got nothing) gets it now. A repeat would restart it.
+                // (it got nothing) gets it now; one already handed it isn't sent it again.
                 if state.awaiting_agent
                     && state.macrod_connected
                     && !state.agent_handed_over

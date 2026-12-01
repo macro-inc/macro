@@ -1261,7 +1261,9 @@ async fn credentials_issued_as_a_declined_charge_releases_the_computer_are_revok
             "api_key.mint".to_owned(),
             "repo.create Sam Rivera".to_owned(),
             "api_key.revoke_all".to_owned(),
-            "repo.delete".to_owned(),
+            // A fresh token nobody gets voids the one just issued; the
+            // repository itself stays.
+            "repo.create Sam Rivera".to_owned(),
         ]
     );
 }
