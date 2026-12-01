@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO usage_rollup_hour (\n                team_id, user_id, agent_user_id, sku, hour, events, quantity,\n                cost_micros, price_micros, billable_price_micros\n            )\n            VALUES ($1, $2, $3, $4, date_trunc('hour', $5::timestamptz), 1, $6::text::numeric, $7, $8, $9)\n            ON CONFLICT ON CONSTRAINT usage_rollup_hour_once DO UPDATE\n            SET events = usage_rollup_hour.events + 1,\n                quantity = usage_rollup_hour.quantity + EXCLUDED.quantity,\n                cost_micros = usage_rollup_hour.cost_micros + EXCLUDED.cost_micros,\n                price_micros = usage_rollup_hour.price_micros + EXCLUDED.price_micros,\n                billable_price_micros = usage_rollup_hour.billable_price_micros + EXCLUDED.billable_price_micros\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Timestamptz",
+        "Text",
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3b493eba35594e44071a3519771ed3b40c40e814a33b0d36c49c6f8e3add96a1"
+}

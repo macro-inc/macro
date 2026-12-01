@@ -18008,6 +18008,12 @@
       "crates/upstream_error",
       "crates/workspace-hack"
     ],
+    "usage_ledger": [
+      "crates/cowlike",
+      "crates/macro_user_id",
+      "crates/usage_ledger",
+      "crates/workspace-hack"
+    ],
     "user_api_key": [
       "crates/bot_id",
       "crates/bot_token",

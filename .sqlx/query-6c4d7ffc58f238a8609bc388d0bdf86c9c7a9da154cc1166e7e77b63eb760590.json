@@ -1,0 +1,58 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT event.sku, event.quantity::text AS \"quantity!\",\n                   event.user_id, event.cost_micros, event.price_micros, event.billable,\n                   sku.pool\n            FROM usage_event event\n            JOIN usage_sku sku ON sku.sku = event.sku\n            WHERE event.id = $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sku",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "quantity!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "user_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "cost_micros",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 4,
+        "name": "price_micros",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 5,
+        "name": "billable",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 6,
+        "name": "pool",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "6c4d7ffc58f238a8609bc388d0bdf86c9c7a9da154cc1166e7e77b63eb760590"
+}
