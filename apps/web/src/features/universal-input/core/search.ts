@@ -4,7 +4,9 @@ import {
   searchFiltersOperatorText,
 } from '../../next-soup/core/search-operator-filters';
 import {
+  readSearchOperators,
   type SearchOperatorBinding,
+  type SearchOperatorType,
   searchQueryParts,
   splitSearchTerms,
 } from '../../next-soup/core/search-operators';
@@ -105,10 +107,15 @@ export function parseSearchBindings(value: string): SearchOperatorBinding[] {
 export function unresolvedSearchPeople(text: string): string[] {
   const terms = splitSearchTerms(text);
   // As the reader decides: `from:` names a sender when `type:` names
-  // channels or calls and not email.
-  const types = terms.flatMap(
-    (term) => /^type:(\w+)$/i.exec(term)?.[1]?.toLowerCase() ?? []
-  );
+  // channels or calls and not email, by any name `type:` takes.
+  const types = readSearchOperators(terms)
+    .groups.filter((group) => group.name === 'type')
+    .flatMap((group) =>
+      group.values.flatMap((value): SearchOperatorType[] => {
+        if (value.kind === 'type') return [value.type];
+        return value.kind === 'file-type' ? ['doc'] : [];
+      })
+    );
   const senders =
     !types.includes('email') &&
     (types.includes('channel') || types.includes('call'));
