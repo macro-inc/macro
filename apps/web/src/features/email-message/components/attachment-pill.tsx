@@ -2,7 +2,7 @@ import { EntityIcon } from '@core/component/EntityIcon';
 import DownloadSimple from '@icon/system/regular/download-simple.svg';
 import X from '@icon/system/regular/x.svg';
 import { FileTypeMap } from '@service-storage/fileTypeMap';
-import { Tooltip } from '@ui';
+import { Spinner, Tooltip } from '@ui';
 import { Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { isCalendarFile } from '../core/email-message';
@@ -17,6 +17,8 @@ type EmailAttachmentPillProps = {
   onRemove?: () => void;
   /** Receives the chip, so a dialog it opens can return focus to it. */
   onClick?: (chip: HTMLElement) => void;
+  /** The file is opening: its viewer has not opened yet. */
+  opening?: boolean;
   /** Saves the file without opening it. Renders as the chip's split segment. */
   onDownload?: () => void;
 };
@@ -55,6 +57,7 @@ export function EmailAttachmentPill(props: EmailAttachmentPillProps) {
         component={props.onClick ? 'button' : 'div'}
         type={props.onClick ? 'button' : undefined}
         data-button=""
+        aria-busy={props.opening ? true : undefined}
         class="flex min-w-0 flex-1 items-center text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-edge-focus"
         classList={{
           'w-36': !!props.onDownload,
@@ -70,8 +73,10 @@ export function EmailAttachmentPill(props: EmailAttachmentPillProps) {
           if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
         }}
       >
-        <Show when={fileType() !== undefined || props.attachment.mimeType}>
-          <EntityIcon targetType={fileType()} size="xs" />
+        <Show when={!props.opening} fallback={<Spinner size="sm" decorative />}>
+          <Show when={fileType() !== undefined || props.attachment.mimeType}>
+            <EntityIcon targetType={fileType()} size="xs" />
+          </Show>
         </Show>
         <span class="ph-no-capture truncate ml-1">
           {props.attachment.fileName}

@@ -108,8 +108,6 @@ export const restoreEmailDraft = (
 ) => emailClient.createDraft(...args);
 export const getEmailAttachmentDocument = (id: string) =>
   emailClient.getOrCreateAttachmentDocumentId({ id });
-export const getEmailAttachmentMetadata = (documentId: string) =>
-  storageServiceClient.getDocumentMetadata({ documentId });
 
 export async function ensureEmailAttachmentPublic(attachmentId: string) {
   const permissions = await storageServiceClient.getDocumentPermissions({
