@@ -41,7 +41,13 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   `_agent-runtime.nix` builds its `node_modules` from `packages/teammate`'s
   own `bun.lock` (one fixed-output fetch), with `@macro-inc/teammate`,
   `@macro-inc/muppet` and `@macro-inc/observability` (TypeScript source) and
-  `@macro-inc/sdk` (built against those packages) beside them. Evaluation
+  `@macro-inc/sdk` (built against those packages) beside them. It is two
+  halves laid over each other: `passthru.base` (the packages and the built
+  SDK) and `passthru.sources` (the TypeScript, `bun.lock`, `template.json`
+  and `template/`), which share no path. `run_local --computers docker`
+  builds the halves and lays them over each other outside the store
+  (`xtask_local`'s `teammate_runtime.rs`), so a TypeScript edit makes a
+  local release in seconds; keep both overlays a plain union. Evaluation
   fails when the teammate's `muppetApi` exceeds muppet's `apiLevel`; that
   is the teammate's compatibility check, since both ship in one runtime.
   That is `.#macro-agent-runtime`, which `main` releases; the image does not
