@@ -132,6 +132,8 @@ export default {
   addServerSubmit: 'Add',
   addingServer: 'Adding…',
   addServerFailed: "Couldn't add the server. Check the URL and try again.",
+  addServerNeedsHttps:
+    'Use an https:// URL. Macro reaches MCP servers over https only.',
   localServers: 'Local servers',
   localServersIntro: 'Servers its computer runs itself.',
   noLocalServers: "{{name}} hasn't reported any local servers yet.",

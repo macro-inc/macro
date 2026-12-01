@@ -234,6 +234,11 @@ function AddServer(props: { agent: TeamAgent }) {
   const submit = (event: SubmitEvent) => {
     event.preventDefault();
     if (!canAdd()) return;
+    // Macro reaches servers over https only; the server refuses anything else.
+    if (!url().trim().toLowerCase().startsWith('https://')) {
+      toast.failure(t('teamAgents.addServerNeedsHttps'));
+      return;
+    }
     add.mutate(
       { account: props.agent.userId, name: name().trim(), url: url().trim() },
       {
