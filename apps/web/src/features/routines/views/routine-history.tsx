@@ -649,7 +649,10 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
                   )}
                 >
                   {usage().row({
-                    selected: summaryOpen(),
+                    // Read lazily, so opening the summary keeps the row (and its focus).
+                    get selected() {
+                      return summaryOpen();
+                    },
                     onSelect: () => usage().onSummaryOpen(true),
                   })}
                 </div>
