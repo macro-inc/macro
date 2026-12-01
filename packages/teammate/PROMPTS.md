@@ -80,9 +80,9 @@ not a wake:
 |---|---|---|
 | 1 | Claude Code preset prompt | `brain.ts:713` |
 | 2 | Call rules: "You are {name}, live on a voice call…", speech style, STT, owner id, never-an-order, hand_off, hang_up, place_call (~500 tokens) | `brain.ts:121` |
-| 3 | `# Who you are` + raw `identity.md` (nothing when unwritten: no "ask your owner" text) | `brain.ts:167` |
-| 4 | `# Your charter (AGENT.md)` + the whole charter | `brain.ts:170` |
-| — | `settingSources: ['project']`, so Claude Code also loads the repo's `CLAUDE.md` → `AGENTS.md` (the developer guide: "you are working on the agent") | `brain.ts:706` |
+| 3 | `# Who you are` + raw `identity.md` (nothing when unwritten: no "ask your owner" text); since #12659 the wake's own known/unknown identity text | `brain.ts:167` |
+| 4 | `# Your charter (AGENT.md)` + the whole charter; since #12659 the composed charter under its own heading | `brain.ts:170` |
+| — | `settingSources: ['project']`, so Claude Code also loads the repo's `CLAUDE.md` → `AGENTS.md` (the developer guide: "you are working on the agent"); since #12659 no setting sources | `brain.ts:706` |
 | user | First message: briefing (from a `bin/agent` command) + this call; then each line said, with speaker id, context, cut-off notes and a people card | `brain.ts:201,243,84` |
 
 No muppet framework, no catalog, no tasks-in-flight; capabilities are

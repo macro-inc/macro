@@ -47,7 +47,8 @@ in `packages/sdk`:
 - Anything in an agent's repository is read from `config.root` (the
   workspace), never beside this package: the package is read-only on a
   computer. `config/screen.json` is the example: the agent tunes it.
-- Raise `version` with every change that ships, and `muppetApi` only after
-  muppet's `apiLevel`.
+- Raise `version` once per release, not per change: it is in the root
+  `bun.lock`, so a bump also refreshes `nix-support/node_modules-hashes.json`.
+  Raise `muppetApi` only after muppet's `apiLevel`.
 - Its third-party packages are locked by `bun.lock` here
   (`tooling/scripts/starter-agent-lock.sh`), which the image installs from.

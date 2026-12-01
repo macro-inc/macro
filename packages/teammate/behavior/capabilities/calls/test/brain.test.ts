@@ -50,17 +50,16 @@ test("askContent: the card, the cut-off note, what was said since, then the line
 test("the call's system prompt is the call rules, then who the agent is, then the charter", () => {
   const prompt = systemAppend(persona, 'I am Agent.', 'Mission: test.');
   expect(prompt.startsWith(rules(persona))).toBe(true);
-  expect(prompt).toContain('# Who you are\n\nI am Agent.');
-  expect(prompt).toContain('# Your charter');
+  expect(prompt).toContain('## Who you are');
+  expect(prompt).toContain('I am Agent.');
+  expect(prompt).toContain('Mission: test.');
   expect(prompt.indexOf('I am Agent.')).toBeLessThan(
     prompt.indexOf('Mission: test.')
   );
   // One that hasn't learned who it is hears so on a call, as on a wake.
-  expect(systemAppend(persona, undefined, undefined)).toContain(
-    'You are new'
-  );
+  expect(systemAppend(persona, undefined, undefined)).toContain('You are new');
   expect(systemAppend(persona, '', 'Mission: test.')).not.toContain(
-    '\n# Who you are'
+    'what you have written about yourself'
   );
 });
 

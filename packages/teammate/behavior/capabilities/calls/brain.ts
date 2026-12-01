@@ -23,7 +23,7 @@ import type { Shell } from '../../context/shell.ts';
 import type { State } from '../../context/state.ts';
 import type { Work } from '../../contracts.ts';
 import { fill } from '../../prompt/fill.ts';
-import { givenName, unknown } from '../identity/prompt.ts';
+import { givenName, known, unknown } from '../identity/prompt.ts';
 import placedText from './placed.md' with { type: 'text' };
 import placedAsker from './placed-asker.md' with { type: 'text' };
 import rulesText from './rules.md' with { type: 'text' };
@@ -139,10 +139,9 @@ export const systemAppend = (
     // An agent that hasn't learned who it is hears so on a call too.
     identity === undefined || identity === ''
       ? unknown(givenName(persona.name))
-      : `# Who you are\n\n${identity}`,
-    ...(charter === undefined || charter === ''
-      ? []
-      : [`# Your charter\n\n${charter}`]),
+      : known(identity),
+    // The composed charter carries its own heading.
+    ...(charter === undefined || charter === '' ? [] : [charter]),
   ].join('\n\n');
 
 type Environment = Readonly<Record<string, string | undefined>>;

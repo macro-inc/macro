@@ -327,7 +327,8 @@ export const requestOf =
   (snapshot: string): string =>
     tickRequest({
       notes: heartbeat.paths.notes,
-      repository: snapshot.includes(repositoryHeading),
+      // The repository section, when there is one, comes first.
+      repository: snapshot.startsWith(repositoryHeading),
     });
 
 /** Everything one tick touches, for the agent that is running. */
