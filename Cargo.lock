@@ -688,6 +688,7 @@ dependencies = [
  "base64 0.22.1",
  "bot_id",
  "bots",
+ "brain_gateway",
  "calendar_events",
  "call",
  "capsolver_emulator",
@@ -3817,6 +3818,34 @@ dependencies = [
  "tower 0.5.3",
  "tracing",
  "utoipa",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "brain_gateway"
+version = "0.1.0"
+dependencies = [
+ "agent",
+ "ai_usage",
+ "axum",
+ "axum-extra",
+ "bytes",
+ "chrono",
+ "futures",
+ "lazy-regex",
+ "macro_tower_layers",
+ "macro_user_id",
+ "reqwest 0.13.4",
+ "rootcause",
+ "serde_json",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tokio",
+ "tokio-stream",
+ "tokio-util",
+ "tower 0.5.3",
+ "tracing",
  "uuid",
  "workspace-hack",
 ]

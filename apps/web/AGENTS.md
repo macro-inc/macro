@@ -5,7 +5,7 @@
 - `bun run test` keeps a module cache in `.cache/vitest-modules` that keeps resolved import paths across a rename: delete that directory when tests fail with `Cannot find module` naming a file's old path.
 - `bun run check`: check generated entity catalogs, cache contracts, TypeScript, and Biome; `bun run check-entity-icons` runs the catalog guard and generator regression tests.
 - Forward `CacheHost.people` through the app's retiring host, resolving the current host on each call even for captured methods; retired reads return unsupported and context writes reject rather than acknowledge discarded publication.
-- Forward `CacheHost.sync` (the streamed cache sync) through the retiring host the same way: one optional capability, resolved on each call; a retired host's `start` reports `unsupported`, and `stop` and `fence` resolve with nothing to reach.
+- Forward `CacheHost.sync` (the streamed cache sync) through the retiring host the same way: one optional capability, resolved on each call; a retired host's `start` reports `unsupported`, `stop` and `fence` resolve with nothing to reach, and `lanes` resolves with none.
 - `CacheHost.people` contracts come from cache-core models: `bun run gen-cache-people-schema --rust` regenerates Rust JSON plus Zod/types; `--check --rust` verifies both. `bun run check` verifies JSON-to-frontend generation, while cache-core tests verify Rust-to-JSON drift. Missing native person commands mean unsupported, never permission to issue an unscoped write.
 - `bun run lint`: lint with biome 
 - `bun run format`: format changes with biome 
@@ -687,7 +687,8 @@ request by itself (Playwright's clock runs the backoff), says it is taking
 longer after four unanswered retries, stops after six until Try again, fits a
 phone, and a receipt still
 processing says the page updates by itself. Its receipt cases: one that can't be
-read offers Try again, and a cancellation whose answer was lost reads
+read offers Try again, one whose link names no booking says it isn't valid
+without Try again, and a cancellation whose answer was lost reads
 Cancelling your booking until the booking reads cancelled, then drops the
 private-link line. `SCHEDULING_SCREENSHOT_DIR` saves
 its screenshots. On gab-dev run it under `tests/view-parity/isolated-network.sh ""`:
@@ -994,6 +995,10 @@ same suite's `swipe-done.browser.e2e.ts` swipes a row in the real
 `NotificationsView` at phone width and checks it folds over frames before the
 feed takes it, the row below slides up without a jump, Undo restores it, and
 reduced motion skips the fold.
+
+Its `keyboard-done.browser.e2e.ts` presses `e` again and again on rows and on
+an unfolded notification, with and without a preview, and checks each press
+completes the next one and the arrows go on from it, not from the top.
 
 Its `display-options.browser.e2e.ts` checks that desktop Notifications has
 All and Unread and Display options in place of a settings gear, that

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT user_id, expires_at <= now() AS \"expired!\", ended_at IS NOT NULL AS \"ended!\",\n                  model_calls_used, model_calls_in_flight, solves_used\n           FROM agent_captcha_runs WHERE id = $1",
+  "query": "SELECT user_id, expires_at <= now() AS \"expired!\", ended_at IS NOT NULL AS \"ended!\",\n                  model_calls_used, solves_used, recognitions_used\n           FROM agent_captcha_runs WHERE id = $1",
   "describe": {
     "columns": [
       {
@@ -25,12 +25,12 @@
       },
       {
         "ordinal": 4,
-        "name": "model_calls_in_flight",
+        "name": "solves_used",
         "type_info": "Int4"
       },
       {
         "ordinal": 5,
-        "name": "solves_used",
+        "name": "recognitions_used",
         "type_info": "Int4"
       }
     ],
@@ -48,5 +48,5 @@
       false
     ]
   },
-  "hash": "17b5093534bd037b18cf6f034e922c1a68ca8a51e35ada764d6391d1be01a9af"
+  "hash": "4d0f49628f929352004d21c1e449cf84b86ebd92fa1a3a9fe007904110a113a2"
 }

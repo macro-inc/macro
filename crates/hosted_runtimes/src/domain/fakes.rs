@@ -31,6 +31,8 @@ mod image_upgrades;
 pub use image_upgrades::StoredUpgrade;
 mod moves;
 mod overcommit;
+mod release_channels;
+pub use release_channels::FakeReleaseChannels;
 mod runtime_releases;
 pub use runtime_releases::FakeReleaseCatalog;
 mod runtime_updates;
