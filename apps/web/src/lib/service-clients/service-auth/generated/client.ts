@@ -10,6 +10,7 @@ import type {
   AgentVoice,
   AiBillingErrorBody,
   AppleLoginRequest,
+  BuyAgentComputer,
   ChangePlanRequest,
   ChangePlanResponse,
   CheckoutSessionV2Response,
@@ -6978,6 +6979,100 @@ export const deleteTeamAgent = async (
     status: res.status,
     headers: res.headers,
   } as deleteTeamAgentResponse;
+};
+
+/**
+ * @summary Buy a computer again for an agent whose last computer's charge was
+refused (`payment_declined`). Requires a team admin or owner using their
+own credential. The agent comes back `provisioning`; the card is charged
+after the answer, as an invite's is.
+ */
+export type buyTeamAgentComputerResponse200 = {
+  data: TeamAgent;
+  status: 200;
+};
+
+export type buyTeamAgentComputerResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type buyTeamAgentComputerResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type buyTeamAgentComputerResponse402 = {
+  data: TeamAgentErrorBody;
+  status: 402;
+};
+
+export type buyTeamAgentComputerResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type buyTeamAgentComputerResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type buyTeamAgentComputerResponse409 = {
+  data: TeamAgentErrorBody;
+  status: 409;
+};
+
+export type buyTeamAgentComputerResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type buyTeamAgentComputerResponseSuccess =
+  buyTeamAgentComputerResponse200 & {
+    headers: Headers;
+  };
+export type buyTeamAgentComputerResponseError = (
+  | buyTeamAgentComputerResponse400
+  | buyTeamAgentComputerResponse401
+  | buyTeamAgentComputerResponse402
+  | buyTeamAgentComputerResponse403
+  | buyTeamAgentComputerResponse404
+  | buyTeamAgentComputerResponse409
+  | buyTeamAgentComputerResponse500
+) & {
+  headers: Headers;
+};
+
+export type buyTeamAgentComputerResponse =
+  | buyTeamAgentComputerResponseSuccess
+  | buyTeamAgentComputerResponseError;
+
+export const getBuyTeamAgentComputerUrl = (agentUserId: string) => {
+  return `/team_agents/${agentUserId}/computer`;
+};
+
+export const buyTeamAgentComputer = async (
+  agentUserId: string,
+  buyAgentComputer: BuyAgentComputer,
+  options?: RequestInit
+): Promise<buyTeamAgentComputerResponse> => {
+  const res = await fetch(getBuyTeamAgentComputerUrl(agentUserId), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(buyAgentComputer),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: buyTeamAgentComputerResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as buyTeamAgentComputerResponse;
 };
 
 /**

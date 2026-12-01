@@ -20,6 +20,8 @@ export * from './autoReloadSnapshotMonthlyBudget';
 export * from './autoReloadSnapshotMonthlySpendLimitCents';
 export * from './billingInterval';
 export * from './billingStatus';
+export * from './buyAgentComputer';
+export * from './buyAgentComputerSize';
 export * from './cardBrand';
 export * from './changePlanRequest';
 export * from './changePlanResponse';
