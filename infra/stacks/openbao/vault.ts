@@ -28,7 +28,12 @@ import {
   NODE_TLS_SERVER_NAME,
   renderClusterServerConfig,
 } from './server-config';
-import { parseVpcCidr, readTopology, zoneIndexForNode } from './topology';
+import {
+  nodeAddress,
+  parseVpcCidr,
+  readTopology,
+  zoneIndexForNode,
+} from './topology';
 
 /**
  * Every IAM role here lives under this path with this boundary; the deploy role
@@ -88,10 +93,11 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
   const arnPrefix = (service: string) =>
     `arn:aws:${service}:${region}:${OPENBAO_ACCOUNT_ID}`;
 
+  const cidrPrefix = parseVpcCidr(topology.vpcCidr);
   const network = createNetwork({
     name: clusterName,
     region,
-    cidrPrefix: parseVpcCidr(topology.vpcCidr),
+    cidrPrefix,
     accountId: OPENBAO_ACCOUNT_ID,
     tags,
     provider,
@@ -100,29 +106,43 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
 
   // --- Node role and seal key -------------------------------------------------
 
-  const nodeRole = new aws.iam.Role(
-    `${name}-node-role`,
-    {
-      name: `${BASE_NAME}-node-role-${stack}`,
-      path: ROLE_PATH,
-      permissionsBoundary: PERMISSIONS_BOUNDARY,
-      assumeRolePolicy: aws.iam.assumeRolePolicyForPrincipal({
-        Service: 'ec2.amazonaws.com',
-      }),
-      tags,
-    },
-    inAccount
-  );
-  const instanceProfile = new aws.iam.InstanceProfile(
-    `${name}-node-profile`,
-    {
-      name: `${BASE_NAME}-node-${stack}`,
-      path: ROLE_PATH,
-      role: nodeRole.name,
-      tags,
-    },
-    inAccount
-  );
+  // Each node's identity is fixed by its index: its zone, its Raft address,
+  // and its own role, which may attach only that node's volume and interface.
+  const nodePlans = Array.from({ length: topology.nodeCount }, (_, index) => {
+    const nodeId = `${clusterName}-${index}`;
+    const zoneIndex = zoneIndexForNode(index, ZONES.length);
+    const role = new aws.iam.Role(
+      `${name}-node-${index}-role`,
+      {
+        name: `${BASE_NAME}-node-role-${stack}-${index}`,
+        path: ROLE_PATH,
+        permissionsBoundary: PERMISSIONS_BOUNDARY,
+        assumeRolePolicy: aws.iam.assumeRolePolicyForPrincipal({
+          Service: 'ec2.amazonaws.com',
+        }),
+        tags,
+      },
+      inAccount
+    );
+    const instanceProfile = new aws.iam.InstanceProfile(
+      `${name}-node-${index}-profile`,
+      {
+        name: `${BASE_NAME}-node-${stack}-${index}`,
+        path: ROLE_PATH,
+        role: role.name,
+        tags,
+      },
+      inAccount
+    );
+    return {
+      index,
+      nodeId,
+      zoneIndex,
+      nodeIp: nodeAddress(cidrPrefix, zoneIndex, index),
+      role,
+      instanceProfile,
+    };
+  });
   const sealKey = new aws.kms.Key(
     `${name}-seal-key`,
     {
@@ -159,7 +179,12 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
             {
               sid: 'AllowOpenBaoSeal',
               effect: 'Allow',
-              principals: [{ type: 'AWS', identifiers: [nodeRole.arn] }],
+              principals: [
+                {
+                  type: 'AWS',
+                  identifiers: nodePlans.map(({ role }) => role.arn),
+                },
+              ],
               actions: ['kms:Encrypt', 'kms:Decrypt', 'kms:DescribeKey'],
               resources: ['*'],
             },
@@ -613,9 +638,8 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
   // group replaces a failed instance; the replacement attaches both and comes
   // back with the same Raft identity and address (Raft knows peers by address). Pulumi never replaces a running instance: a changed
   // launch template applies when a node is rolled (README "Rolling the nodes").
-  const nodes = Array.from({ length: topology.nodeCount }, (_, index) => {
-    const nodeId = `${clusterName}-${index}`;
-    const zoneIndex = zoneIndexForNode(index, ZONES.length);
+  const nodes = nodePlans.map((plan) => {
+    const { index, nodeId, zoneIndex } = plan;
     const nodeTags = {
       ...tags,
       Name: nodeId,
@@ -636,151 +660,152 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
       // The node's Raft data; losing every volume loses the vault.
       { ...inAccount, ...DURABLE }
     );
+    // A pinned address: even if the interface is ever re-created, the node
+    // keeps its Raft address.
     const networkInterface = new aws.ec2.NetworkInterface(
       `${name}-node-${index}-address`,
       {
         subnetId: network.subnetIds[zoneIndex],
+        privateIp: plan.nodeIp,
         securityGroups: [nodeSecurityGroup.id],
         description: `OpenBao node ${nodeId}: its stable Raft address`,
         tags: nodeTags,
       },
-      inAccount
+      { ...inAccount, ...DURABLE }
     );
-    return { index, nodeId, zoneIndex, nodeTags, volume, networkInterface };
+    return { ...plan, nodeTags, volume, networkInterface };
   });
 
-  const nodePolicy = new aws.iam.RolePolicy(
-    `${name}-node`,
-    {
-      role: nodeRole.id,
-      policy: pulumi.jsonStringify({
-        Version: '2012-10-17',
-        Statement: [
-          {
-            Sid: 'SessionManager',
-            Effect: 'Allow',
-            Action: [
-              'ssm:UpdateInstanceInformation',
-              'ssmmessages:CreateControlChannel',
-              'ssmmessages:CreateDataChannel',
-              'ssmmessages:OpenControlChannel',
-              'ssmmessages:OpenDataChannel',
-              'ec2messages:AcknowledgeMessage',
-              'ec2messages:DeleteMessage',
-              'ec2messages:FailMessage',
-              'ec2messages:GetEndpoint',
-              'ec2messages:GetMessages',
-              'ec2messages:SendReply',
-            ],
-            Resource: '*',
-          },
-          {
-            // Raft auto_join lists the tagged instances. Describe calls don't
-            // support resource-level permissions.
-            Sid: 'DiscoverPeers',
-            Effect: 'Allow',
-            Action: 'ec2:DescribeInstances',
-            Resource: '*',
-          },
-          {
-            Sid: 'AttachNodeVolumes',
-            Effect: 'Allow',
-            Action: 'ec2:AttachVolume',
-            Resource: nodes.map(({ volume }) => volume.arn),
-          },
-          {
-            Sid: 'AttachToClusterInstances',
-            Effect: 'Allow',
-            Action: 'ec2:AttachVolume',
-            Resource: `${arnPrefix('ec2')}:instance/*`,
-            Condition: {
-              StringEquals: {
-                [`aws:ResourceTag/${CLUSTER_TAG_KEY}`]: clusterName,
+  const nodePolicies = nodes.map(
+    ({ index, nodeId, role, volume, networkInterface }) =>
+      new aws.iam.RolePolicy(
+        `${name}-node-${index}`,
+        {
+          role: role.id,
+          policy: pulumi.jsonStringify({
+            Version: '2012-10-17',
+            Statement: [
+              {
+                Sid: 'SessionManager',
+                Effect: 'Allow',
+                Action: [
+                  'ssm:UpdateInstanceInformation',
+                  'ssmmessages:CreateControlChannel',
+                  'ssmmessages:CreateDataChannel',
+                  'ssmmessages:OpenControlChannel',
+                  'ssmmessages:OpenDataChannel',
+                  'ec2messages:AcknowledgeMessage',
+                  'ec2messages:DeleteMessage',
+                  'ec2messages:FailMessage',
+                  'ec2messages:GetEndpoint',
+                  'ec2messages:GetMessages',
+                  'ec2messages:SendReply',
+                ],
+                Resource: '*',
               },
-            },
-          },
-          {
-            Sid: 'AttachNodeInterfaces',
-            Effect: 'Allow',
-            Action: 'ec2:AttachNetworkInterface',
-            Resource: nodes.map(
-              ({ networkInterface }) =>
-                pulumi.interpolate`${arnPrefix('ec2')}:network-interface/${networkInterface.id}`
-            ),
-          },
-          {
-            Sid: 'AttachInterfacesToClusterInstances',
-            Effect: 'Allow',
-            Action: 'ec2:AttachNetworkInterface',
-            Resource: `${arnPrefix('ec2')}:instance/*`,
-            Condition: {
-              StringEquals: {
-                [`aws:ResourceTag/${CLUSTER_TAG_KEY}`]: clusterName,
+              {
+                // Raft auto_join lists the tagged instances. Describe calls don't
+                // support resource-level permissions.
+                Sid: 'DiscoverPeers',
+                Effect: 'Allow',
+                Action: 'ec2:DescribeInstances',
+                Resource: '*',
               },
-            },
-          },
-          {
-            // The data volumes use the account's EBS key.
-            Sid: 'EncryptedVolumes',
-            Effect: 'Allow',
-            Action: ['kms:CreateGrant', 'kms:Decrypt'],
-            Resource: '*',
-            Condition: {
-              StringEquals: { 'kms:ViaService': `ec2.${region}.amazonaws.com` },
-              Bool: { 'kms:GrantIsForAWSResource': 'true' },
-            },
-          },
-          {
-            Sid: 'ReadTlsKey',
-            Effect: 'Allow',
-            Action: 'ssm:GetParameter',
-            Resource: nodeKeyParameter.arn,
-          },
-          {
-            Sid: 'DecryptTlsKey',
-            Effect: 'Allow',
-            Action: 'kms:Decrypt',
-            Resource: '*',
-            Condition: {
-              StringEquals: { 'kms:ViaService': `ssm.${region}.amazonaws.com` },
-            },
-          },
-          {
-            Sid: 'PullImage',
-            Effect: 'Allow',
-            Action: [
-              'ecr:BatchCheckLayerAvailability',
-              'ecr:BatchGetImage',
-              'ecr:GetDownloadUrlForLayer',
+              {
+                // Only this node's volume and interface, and only to an instance
+                // of this node.
+                Sid: 'AttachOwnVolumeAndInterface',
+                Effect: 'Allow',
+                Action: ['ec2:AttachVolume', 'ec2:AttachNetworkInterface'],
+                Resource: [
+                  volume.arn,
+                  pulumi.interpolate`${arnPrefix('ec2')}:network-interface/${networkInterface.id}`,
+                ],
+              },
+              {
+                Sid: 'AttachToOwnInstance',
+                Effect: 'Allow',
+                Action: ['ec2:AttachVolume', 'ec2:AttachNetworkInterface'],
+                Resource: `${arnPrefix('ec2')}:instance/*`,
+                Condition: {
+                  StringEquals: { 'aws:ResourceTag/openbao:node': nodeId },
+                },
+              },
+              {
+                // The data volumes use the account's EBS key.
+                Sid: 'EncryptedVolumes',
+                Effect: 'Allow',
+                Action: 'kms:CreateGrant',
+                Resource: '*',
+                Condition: {
+                  StringEquals: {
+                    'kms:ViaService': `ec2.${region}.amazonaws.com`,
+                  },
+                  Bool: { 'kms:GrantIsForAWSResource': 'true' },
+                },
+              },
+              {
+                Sid: 'ReadTlsKey',
+                Effect: 'Allow',
+                Action: 'ssm:GetParameter',
+                Resource: nodeKeyParameter.arn,
+              },
+              {
+                Sid: 'DecryptTlsKey',
+                Effect: 'Allow',
+                Action: 'kms:Decrypt',
+                Resource: '*',
+                Condition: {
+                  StringEquals: {
+                    'kms:ViaService': `ssm.${region}.amazonaws.com`,
+                  },
+                },
+              },
+              {
+                Sid: 'PullImage',
+                Effect: 'Allow',
+                Action: [
+                  'ecr:BatchCheckLayerAvailability',
+                  'ecr:BatchGetImage',
+                  'ecr:GetDownloadUrlForLayer',
+                ],
+                Resource: image.ecr.repository.arn,
+              },
+              {
+                Sid: 'EcrLogin',
+                Effect: 'Allow',
+                Action: 'ecr:GetAuthorizationToken',
+                Resource: '*',
+              },
+              {
+                Sid: 'WriteLogs',
+                Effect: 'Allow',
+                Action: ['logs:CreateLogStream', 'logs:PutLogEvents'],
+                Resource: pulumi.interpolate`${logGroup.arn}:*`,
+              },
             ],
-            Resource: image.ecr.repository.arn,
-          },
-          {
-            Sid: 'EcrLogin',
-            Effect: 'Allow',
-            Action: 'ecr:GetAuthorizationToken',
-            Resource: '*',
-          },
-          {
-            Sid: 'WriteLogs',
-            Effect: 'Allow',
-            Action: ['logs:CreateLogStream', 'logs:PutLogEvents'],
-            Resource: pulumi.interpolate`${logGroup.arn}:*`,
-          },
-        ],
-      }),
-    },
-    inAccount
+          }),
+        },
+        inAccount
+      )
   );
 
   const autoScalingGroups = nodes.map(
-    ({ index, nodeId, zoneIndex, nodeTags, volume, networkInterface }) => {
+    ({
+      index,
+      nodeId,
+      zoneIndex,
+      nodeIp,
+      instanceProfile,
+      nodeTags,
+      volume,
+      networkInterface,
+    }) => {
       const userData = pulumi
         .all([
           sealKey.arn,
           volume.id,
           networkInterface.id,
-          networkInterface.privateIp,
           image.image.imageUri,
           caCertificate.certPem,
           nodeCertificate.certPem,
@@ -791,7 +816,6 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
             sealKeyArn,
             volumeId,
             networkInterfaceId,
-            nodeIp,
             imageUri,
             caPem,
             nodePem,
@@ -846,7 +870,8 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
           ],
           tagSpecifications: [
             { resourceType: 'instance', tags: nodeTags },
-            { resourceType: 'volume', tags: { ...tags, Name: nodeId } },
+            { resourceType: 'volume', tags: nodeTags },
+            { resourceType: 'network-interface', tags: nodeTags },
           ],
           updateDefaultVersion: true,
           tags,
@@ -879,7 +904,12 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
         },
         {
           ...inAccount,
-          dependsOn: [listener, nodePolicy, ...nodeRules, ...network.ready],
+          dependsOn: [
+            listener,
+            nodePolicies[index],
+            ...nodeRules,
+            ...network.ready,
+          ],
         }
       );
     }

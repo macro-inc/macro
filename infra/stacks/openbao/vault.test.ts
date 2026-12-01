@@ -27,7 +27,6 @@ beforeAll(async () => {
             latestVersion: 1,
             availabilityZone: args.inputs.availabilityZoneId,
             certPem: `${args.name} PEM`,
-            privateIp: '10.89.0.10',
             privateKeyPem: 'synthetic key',
             domainValidationOptions: [{}],
             dnsEntries: [{}],
@@ -187,23 +186,33 @@ describe('account vault', () => {
     expect(ofType('aws:ec2/networkInterface:NetworkInterface')).toHaveLength(3);
   });
 
-  test('lets nodes attach only their own volumes to tagged instances', async () => {
-    const [policy] = ofType('aws:iam/rolePolicy:RolePolicy');
+  test('gives each node its own role, attaching only its own volume and interface', async () => {
+    const policies = ofType('aws:iam/rolePolicy:RolePolicy');
+    expect(policies).toHaveLength(3);
     const statements = JSON.parse(
-      await resolved(policy.inputs.policy as string)
+      await resolved(policies[1].inputs.policy as string)
     ).Statement;
-    const attach = statements.filter(
-      (statement: { Action: string }) => statement.Action === 'ec2:AttachVolume'
+    const own = statements.find(
+      (statement: { Sid: string }) =>
+        statement.Sid === 'AttachOwnVolumeAndInterface'
     );
-    expect(
-      attach.map((statement: { Resource: unknown }) => statement.Resource)
-    ).toEqual([
-      [
-        'arn:mock:openbao-account-data-0',
-        'arn:mock:openbao-account-data-1',
-        'arn:mock:openbao-account-data-2',
-      ],
-      'arn:aws:ec2:us-east-1:169344408001:instance/*',
+    expect(own.Resource).toEqual([
+      'arn:mock:openbao-account-data-1',
+      'arn:aws:ec2:us-east-1:169344408001:network-interface/openbao-account-node-1-address-id',
     ]);
+    const instance = statements.find(
+      (statement: { Sid: string }) => statement.Sid === 'AttachToOwnInstance'
+    );
+    expect(instance.Condition).toEqual({
+      StringEquals: { 'aws:ResourceTag/openbao:node': 'openbao-dev-1' },
+    });
+  });
+
+  test('pins each node interface to a fixed address in its zone', () => {
+    expect(
+      ofType('aws:ec2/networkInterface:NetworkInterface').map(
+        (networkInterface) => networkInterface.inputs.privateIp
+      )
+    ).toEqual(['10.89.0.10', '10.89.1.11', '10.89.2.12']);
   });
 });

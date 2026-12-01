@@ -46,6 +46,18 @@ export function zoneIndexForNode(index: number, zoneCount: number): number {
   return index % zoneCount;
 }
 
+/**
+ * A node's fixed address in its zone's `/24`: `.10` plus its index, clear of
+ * the four addresses AWS reserves at the start of every subnet.
+ */
+export function nodeAddress(
+  cidrPrefix: string,
+  zoneIndex: number,
+  index: number
+): string {
+  return `${cidrPrefix}.${zoneIndex}.${10 + index}`;
+}
+
 export function readTopology(): VaultTopology {
   const config = new pulumi.Config();
   const vpcCidr = config.require('vpcCidr');
