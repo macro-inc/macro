@@ -534,9 +534,10 @@ export const enableTimeTracking = defineFlag({
 /**
  * The Attio CRM import: its row in the CRM import dialog and its import
  * action. Off everywhere, dev included, until the REST reader is proved
- * against a real Attio workspace; PostHog decides, and the
- * backend refuses `ImportFromAttio` and hides Attio's `importAvailable` under
- * the same key.
+ * against a real Attio workspace; PostHog decides. The rollout gates the
+ * catalog row here and the importer, which refuses `ImportFromAttio` under the
+ * same key; the connectors endpoint's `importAvailable` reports only whether
+ * the user's connection can be imported from, whatever the flag.
  */
 export const enableAttioImport = defineFlag({
   key: 'enable-attio-import',

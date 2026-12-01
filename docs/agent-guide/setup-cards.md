@@ -19,8 +19,8 @@ the app regains focus) or the embedded connect dialog inside the import dialog.
 GitHub links the Macro GitHub account. A connected row shows a check and, when
 the server says its connection can be imported from (`importAvailable`),
 **Import** (`Import from <App>`). The ClickUp row shows only while the
-`enable-clickup-import` flag is on for the user (off by default, dev
-included).
+`enable-clickup-import` flag is on for the user, and the Attio row only while
+`enable-attio-import` is (both off by default, dev included).
 
 - Every **Import** closes the dialog and opens an agent chat beside the current
   view with an unsent prompt. Notion, Linear, Jira and ClickUp open workspace
