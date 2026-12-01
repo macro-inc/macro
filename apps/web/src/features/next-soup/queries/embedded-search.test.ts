@@ -1,6 +1,11 @@
 import type { EntityData } from '@entity';
+import {
+  firstPageRecord,
+  recordedFirstPage,
+} from '@queries/soup/graphql/first-page-golden';
 import { createRoot } from 'solid-js';
 import { expect, it, vi } from 'vitest';
+import { searchBrowseCases } from '../core/search-browse-cases.fixtures';
 import { NO_SEARCH_OPERATOR_NAMES } from '../core/search-operator-filters';
 
 const capture = vi.hoisted(() => ({ serviceRows: [] as unknown[] }));
@@ -16,10 +21,12 @@ vi.mock('../../soup/search', () => ({
   useOptionalSearchContext: () => undefined,
 }));
 vi.mock('@queries/soup/items', () => ({
-  useSoupAstItemsQuery: () => ({ isPending: false, isFetching: false }),
+  useSoupItemsQuery: () => ({ isPending: false, isFetching: false }),
 }));
 
-const { createEmbeddedSearchSource } = await import('./embedded-search');
+const { createEmbeddedSearchSource, embeddedSearchBrowseInput } = await import(
+  './embedded-search'
+);
 
 it('keeps the channel messages the service found while the channel list is still loading', () => {
   createRoot((dispose) => {
@@ -63,3 +70,12 @@ it('keeps the channel messages the service found while the channel list is still
     dispose();
   });
 });
+
+it.each(Object.entries(searchBrowseCases()))(
+  'sends the first page and input key browsing %s sent before',
+  (text, operators) => {
+    expect(firstPageRecord(embeddedSearchBrowseInput(operators))).toEqual(
+      recordedFirstPage(`search.embedded.${text}`)
+    );
+  }
+);

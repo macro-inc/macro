@@ -430,7 +430,7 @@ fn search_request(query: &str, limit: u16) -> serde_json::Value {
 
 /// The Mail tabs' list requests, as the app builds them: the fixture that
 /// `features/email-view/queries/cache-bench-mail-tabs.test.ts` keeps equal to
-/// `buildEmailQuery` and `makeGraphqlSoupInput`.
+/// `buildEmailSoupInput`.
 fn mail_tabs() -> Vec<(String, serde_json::Value)> {
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../src/lib/graphql-cache/worker/browser-test/bench-mail-tabs.json");

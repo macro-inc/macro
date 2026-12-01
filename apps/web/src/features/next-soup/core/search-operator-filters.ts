@@ -2,9 +2,10 @@ import { nameAsTyped } from '@app/components/view-shell/search-terms';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { PROPERTY_OPTION_IDS } from '../../property/identifiers';
 import {
-  bothTargetAsts,
-  compileToAst,
+  bothGraphqlFilterTrees,
+  compileGraphqlFilterTrees,
   defineQueryFilters,
+  type GraphqlFilterTrees,
   type Query,
   type QueryState,
   queryStateFrom,
@@ -102,12 +103,10 @@ export type SearchOperatorFilters = {
   labelsMail: boolean;
   /**
    * Tag groups beyond the one `state.tags` holds, each matched by any of its
-   * tags, which every item must also meet (`searchOperatorTagAst`).
+   * tags, which every item must also meet (`searchOperatorTagFilterTrees`).
    */
   moreTagGroups: SearchFiltersState['tags'][];
 };
-
-type TargetAstMap = ReturnType<typeof compileToAst>;
 
 const unique = <T>(values: T[]) => [...new Set(values)];
 
@@ -302,21 +301,21 @@ function tagFilters(tags: SearchOperatorTag[]): SearchFiltersState['tags'] {
 }
 
 /**
- * The tag groups `searchOperatorQuery` can't hold, compiled to join the
- * query it compiles (`bothTargetAsts`): each group matched by any of its
- * tags, every group required. Empty when there are none.
+ * The tag groups `searchOperatorQuery` can't hold, as GraphQL filter trees to
+ * join the query it compiles with `bothGraphqlFilterTrees`: each group matched
+ * by any of its tags, every group required. Empty when there are none.
  */
-export function searchOperatorTagAst({
+export function searchOperatorTagFilterTrees({
   matchesNothing,
   moreTagGroups,
-}: SearchOperatorFilters): TargetAstMap {
+}: SearchOperatorFilters): GraphqlFilterTrees {
   if (matchesNothing) return {};
-  let joined: TargetAstMap = {};
+  let joined: GraphqlFilterTrees = {};
   for (const tags of moreTagGroups) {
-    const { propf } = compileToAst(
+    const { propf } = compileGraphqlFilterTrees(
       queryStateFrom({ include: { tagFilters: tags } })
     );
-    if (propf) joined = bothTargetAsts(joined, { propf });
+    if (propf) joined = bothGraphqlFilterTrees(joined, { propf });
   }
   return joined;
 }

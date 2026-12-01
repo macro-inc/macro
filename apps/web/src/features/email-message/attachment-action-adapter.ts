@@ -8,7 +8,6 @@ import {
   getEmailAttachmentDocument,
   getEmailAttachmentMetadata,
 } from '@queries/email/integration';
-import { refetchSoupEntity } from '@queries/soup/cache';
 import { FileTypeMap } from '@service-storage/fileTypeMap';
 import type { FileType } from '@service-storage/generated/schemas/fileType';
 import { ResultAsync } from 'neverthrow';
@@ -95,10 +94,6 @@ export function createEmailAttachmentOpener() {
         )
       );
     }
-
-    refetchSoupEntity(document_id, 'document').catch((error) =>
-      Telemetry.error(error, { surface: 'email-attachment' })
-    );
 
     openWithSplit(
       { type: attachmentBlockName(attachment), id: document_id },

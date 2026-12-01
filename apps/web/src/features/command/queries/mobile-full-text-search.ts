@@ -1,8 +1,9 @@
 import {
+  type SearchOperatorFilters,
   type SearchOperatorLookup,
   searchOperatorFilters,
   searchOperatorQuery,
-  searchOperatorTagAst,
+  searchOperatorTagFilterTrees,
   searchResultIndexes,
   searchServiceText,
   withSearchOperatorQuery,
@@ -12,9 +13,11 @@ import {
   searchQueryParts,
 } from '@app/features/next-soup/core/search-operators';
 import {
-  bothTargetAsts,
-  compileToAst,
+  bothGraphqlFilterTrees,
+  compileGraphqlFilterTrees,
+  type QueryState,
   queryStateFrom,
+  soupInputFromTrees,
 } from '@app/features/next-soup/filters/filter-store';
 import { createSearchResultFilter } from '@app/features/next-soup/filters/search-results';
 import { buildSoupSearchRequest } from '@app/features/next-soup/queries/search-request';
@@ -22,7 +25,8 @@ import { getViewPreset } from '@app/features/next-soup/sidebar/soup-filter-prese
 import { createSearchState } from '@app/features/soup/search';
 import type { EntityData } from '@entity';
 import { queryReadyGate } from '@queries/gate';
-import { useSoupAstItemsQuery } from '@queries/soup/items';
+import { useSoupItemsQuery } from '@queries/soup/items';
+import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
 import { type Accessor, createMemo } from 'solid-js';
 import { getCategorySearchFilters } from '../category-search-filters';
 import type { EntitySearchCategory } from './entity-search';
@@ -64,6 +68,33 @@ export function createMobileCategoryFullTextSearch(
   };
 }
 
+/** The Search view's query. Read at each request: the preset follows flags
+ * that may load later. */
+export const mobileSearchQuery = () =>
+  queryStateFrom(getViewPreset('search')?.filters ?? {});
+
+/**
+ * What phone search lists through the feed for operators typed alone: the
+ * Search view's query, narrowed by them.
+ */
+export function mobileSearchBrowseInput(
+  query: QueryState,
+  operators: SearchOperatorFilters | undefined
+): SoupInitialInput {
+  const trees = operators
+    ? bothGraphqlFilterTrees(
+        compileGraphqlFilterTrees(
+          withSearchOperatorQuery(query, searchOperatorQuery(operators))
+        ),
+        searchOperatorTagFilterTrees(operators)
+      )
+    : compileGraphqlFilterTrees(query);
+  return soupInputFromTrees(trees, {
+    limit: 25,
+    sort: { method: 'UPDATED_AT' },
+  }).initial;
+}
+
 /**
  * The phone's full-text search of its field: typed operators beside a word
  * go to the search service, which reads them; operators alone, which it
@@ -81,8 +112,7 @@ export function createMobileFullTextSearch(
       ? searchOperatorFilters(parts().read, operatorLookup())
       : undefined
   );
-  // Read at each request: the preset follows flags that may load later.
-  const query = () => queryStateFrom(getViewPreset('search')?.filters ?? {});
+  const query = mobileSearchQuery;
   // Bound tokens are left out of the service's text and go with the request
   // as filters by id, which it joins with the operators it reads.
   const requestQuery = () => {
@@ -107,21 +137,8 @@ export function createMobileFullTextSearch(
     parts().read.groups.some((group) => group.name === 'from');
   const browsing = () =>
     !serviceText().trim() && operatorFilters() !== undefined && !needsWord();
-  const browse = useSoupAstItemsQuery(
-    () => {
-      const operators = operatorFilters();
-      return {
-        params: { limit: 25, sort_method: 'updated_at' },
-        body: operators
-          ? bothTargetAsts(
-              compileToAst(
-                withSearchOperatorQuery(query(), searchOperatorQuery(operators))
-              ),
-              searchOperatorTagAst(operators)
-            )
-          : compileToAst(query()),
-      };
-    },
+  const browse = useSoupItemsQuery(
+    () => mobileSearchBrowseInput(query(), operatorFilters()),
     () => ({ enabled: browsing(), keepPreviousData: false })
   );
   // The types `type:` and the other operators leave are alternatives. The

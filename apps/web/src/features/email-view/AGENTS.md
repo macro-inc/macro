@@ -160,7 +160,7 @@ the Soup-backed thread list, and saved email views.
   the typed text (narrowing a search, suggestions) parses that instead.
 - Search inside a view intersects search hits with the view's own GraphQL
   predicate, as aliases do; local working copies are left out.
-- `buildEmailQuery` sends the Attachments kinds to the server for the Inbox and
+- `buildEmailSoupInput` sends the Attachments kinds to the server for the Inbox and
   All mail tabs (Archived, Calendar, Favorites and Shared included) and saved
   views, so pages come back full. Sent, Drafts, Spam and Trash, whose pages the
   attachment flags are not indexed for, and the Focus, Reminders and CRM email
