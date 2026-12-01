@@ -138,6 +138,12 @@ let
       # When a series was first and last written in a range, without a
       # subquery. Experimental in Mimir.
       enabled_promql_experimental_functions = "ts_of_first_over_time,ts_of_last_over_time";
+      # Samples up to the retention old are accepted after newer ones:
+      # history copied in afterwards (`nix run .#backfill-alb`), and senders
+      # catching up after an outage. Mimir holds them in the ingesters until
+      # their next block cut, so a backfill shows in queries older than 12 h
+      # only after two or three hours.
+      out_of_order_time_window = "30d";
     };
   };
 
