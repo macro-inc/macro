@@ -131,10 +131,62 @@ export function TeamAgentDmStatusChip(props: {
   collapser?: PriorityCollapser;
 }) {
   const agentUserId = useDmAgentAccount(() => props.channelId);
-  // The gateway pushes the line to people with this DM open.
-  useTeamAgentActivityUpdates();
   return (
-    <TeamAgentStatusChip userId={agentUserId()} collapser={props.collapser} />
+    <Show when={agentUserId()}>
+      {(userId) => {
+        // The gateway pushes the line to people with this DM open.
+        useTeamAgentActivityUpdates();
+        return (
+          <TeamAgentStatusChip userId={userId()} collapser={props.collapser} />
+        );
+      }}
+    </Show>
+  );
+}
+
+/**
+ * On touch, where the header has no room for the chip: the running agent's
+ * status line under its name, as a second, muted line of the title.
+ */
+export function TeamAgentDmActivityLine(props: { channelId: string }) {
+  const agentUserId = useDmAgentAccount(() => props.channelId);
+  return (
+    <Show when={agentUserId()}>
+      {(userId) => {
+        useTeamAgentActivityUpdates();
+        const status = useTeamAgentStatus(() => userId());
+        const activity = () =>
+          status.state() === 'running' ? status.activity() : undefined;
+        return (
+          <Show when={activity()}>
+            {(current) => (
+              <span
+                data-agent-dm-activity={current().kind}
+                class="flex min-w-0 max-w-full items-center gap-1 text-xs font-normal text-ink-muted"
+              >
+                <ActivityDot kind={current().kind} />
+                <span class="truncate">{current().line}</span>
+              </span>
+            )}
+          </Show>
+        );
+      }}
+    </Show>
+  );
+}
+
+/** A pulsing dot while the agent works, a still one when it is idle. */
+function ActivityDot(props: { kind: TeamAgentActivity['kind'] }) {
+  return (
+    <span
+      aria-hidden="true"
+      class={cn(
+        'size-1.5 shrink-0 rounded-full',
+        props.kind === 'working'
+          ? 'bg-success motion-safe:animate-pulse'
+          : 'bg-ink-extra-muted'
+      )}
+    />
   );
 }
 
@@ -178,8 +230,12 @@ export function TeamAgentStatusChip(props: {
 function StatusChip(props: {
   collapser: PriorityCollapser | undefined;
   label: string;
-  /** The full label as a tooltip even when not compact: it may be cut. */
-  alwaysTitled?: boolean;
+  /**
+   * The label's own fixed width, cut with an ellipsis: a label whose length
+   * changes (a status line) then never moves where the header collapses.
+   * Its full text is the tooltip.
+   */
+  fixedWidth?: boolean;
   marker: JSX.Element;
   attributes: Record<`data-${string}`, string>;
 }) {
@@ -194,14 +250,19 @@ function StatusChip(props: {
     <span
       {...props.attributes}
       data-compact={compact() ? '' : undefined}
-      title={compact() || props.alwaysTitled ? props.label : undefined}
+      title={compact() || props.fixedWidth ? props.label : undefined}
       class={cn(
-        'inline-flex min-w-0 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-edge-muted py-0.5 text-xs text-ink-muted',
+        'inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-edge-muted py-0.5 text-xs text-ink-muted',
         compact() ? 'h-5 px-1.5' : 'px-2'
       )}
     >
       {props.marker}
-      <span class="max-w-64 truncate" classList={{ 'sr-only': compact() }}>
+      <span
+        classList={{
+          'sr-only': compact(),
+          'w-52 truncate': props.fixedWidth && !compact(),
+        }}
+      >
         {props.label}
       </span>
     </span>
@@ -247,22 +308,12 @@ export function TeamAgentActivityChip(props: {
     <StatusChip
       collapser={props.collapser}
       label={props.activity.line}
-      alwaysTitled
+      fixedWidth
       attributes={{
         'data-agent-dm-chip': 'activity',
         'data-activity-kind': props.activity.kind,
       }}
-      marker={
-        <span
-          aria-hidden="true"
-          class={cn(
-            'size-1.5 shrink-0 rounded-full',
-            props.activity.kind === 'working'
-              ? 'bg-success motion-safe:animate-pulse'
-              : 'bg-ink-extra-muted'
-          )}
-        />
-      }
+      marker={<ActivityDot kind={props.activity.kind} />}
     />
   );
 }
