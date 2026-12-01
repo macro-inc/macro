@@ -61,7 +61,7 @@ export function PlanComparison(props: {
           .
         </p>
       </Show>
-      {/* Phones scroll the full table sideways, with the feature column pinned, instead of squeezing four plans into the screen. */}
+      {/* Phones scroll the whole table sideways instead of squeezing four plans into the screen. */}
       <div class="-mx-6 mt-10 overflow-x-auto overscroll-x-contain sm:mx-0 sm:overflow-visible">
         <table class="w-full min-w-[45.5rem] table-fixed border-collapse text-left text-xs leading-5 sm:min-w-0 sm:text-sm sm:leading-6">
           <caption class="sr-only">
@@ -71,7 +71,7 @@ export function PlanComparison(props: {
             <tr class="border-b border-edge">
               <th
                 scope="col"
-                class="sticky left-0 z-10 w-[9.5rem] bg-surface pb-5 pl-6 pr-2 align-top font-medium text-ink sm:static sm:w-[24%] sm:bg-transparent sm:pl-0 sm:pr-4"
+                class="w-[9.5rem] pb-5 pl-6 pr-2 align-top font-medium text-ink sm:w-[24%] sm:pl-0 sm:pr-4"
               >
                 What’s included
               </th>
@@ -132,7 +132,7 @@ export function PlanComparison(props: {
                 <tr class="border-b border-edge-muted last:border-b-0">
                   <th
                     scope="row"
-                    class="sticky left-0 z-10 bg-surface py-4 pl-6 pr-2 align-top font-normal sm:static sm:bg-transparent sm:py-5 sm:pl-0 sm:pr-4"
+                    class="py-4 pl-6 pr-2 align-top font-normal sm:py-5 sm:pl-0 sm:pr-4"
                   >
                     {row.feature}
                   </th>
@@ -149,7 +149,7 @@ export function PlanComparison(props: {
           </tbody>
           <tfoot>
             <tr>
-              <td class="sticky left-0 z-10 bg-surface sm:static sm:bg-transparent" />
+              <td />
               <For each={PLANS}>
                 {(plan) => (
                   <td class="pt-6 pr-2 align-top last:pr-6 sm:pr-4 sm:last:pr-0">
