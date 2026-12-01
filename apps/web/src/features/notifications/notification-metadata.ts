@@ -159,6 +159,7 @@ export function getNotificationAction(n: UnifiedNotification): string {
       })
       .with('ping', () => 'pinged you')
       .with('runtime_access_removed', () => 'removed your access to')
+      .with('artifact_shared_read_waiting', () => 'asked to share data through')
       // The computer, or the agent teammate it runs, is the actor:
       // "<computer> is ready", "<agent> couldn't be set up".
       .with('computer_setup', () => {
@@ -248,6 +249,10 @@ export function getNotificationTargetName(
         (m) => m.content.sessionName
       )
       .with({ tag: 'runtime_access_removed' }, (m) => m.content.runtimeName)
+      .with(
+        { tag: 'artifact_shared_read_waiting' },
+        (m) => m.content.artifactName
+      )
       .exhaustive(() => undefined)
   );
 }
@@ -389,6 +394,11 @@ export function getNotificationContent(
       .with({ tag: 'runtime_access_removed' }, (m) =>
         stoppedAgentsText(m.content.agents, m.content.runtimeName)
       )
+      .with({ tag: 'artifact_shared_read_waiting' }, (m) =>
+        m.content.reads.length === 1
+          ? `${m.content.reads[0]} waits for your approval`
+          : `${m.content.reads.length} reads wait for your approval`
+      )
       // An agent teammate's: what to do with the agent, not its computer.
       .with({ tag: 'computer_setup', content: { agent: P.nonNullable } }, (m) =>
         match(m.content.outcome)
@@ -489,6 +499,7 @@ export function shouldShowNotificationTarget(n: UnifiedNotification): boolean {
       .with({ tag: 'computer_setup' }, () => false)
       .with({ tag: 'ping' }, () => false)
       .with({ tag: 'runtime_access_removed' }, () => true)
+      .with({ tag: 'artifact_shared_read_waiting' }, () => true)
       .with(
         {
           tag: P.union(

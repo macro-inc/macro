@@ -6,6 +6,7 @@ import agentScreen from './en/agent-screen';
 import agentSetup from './en/agent-setup';
 import agentWork from './en/agent-work';
 import appearance from './en/appearance';
+import artifactAccess from './en/artifact-access';
 import artifacts from './en/artifacts';
 import calendar from './en/calendar';
 import calendarPrompt from './en/calendar-prompt';
@@ -75,6 +76,7 @@ export default {
   agentSetup,
   githubConnect,
   agentWork,
+  artifactAccess,
   artifacts,
   calendar,
   calendarPrompt,
