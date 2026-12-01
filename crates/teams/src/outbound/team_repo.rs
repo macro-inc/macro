@@ -156,6 +156,19 @@ impl TeamRepositoryImpl {
     }
 }
 
+/// A lock wait past the transaction's `lock_timeout` (55P03), or a deadlock
+/// (40P01), is [`TeamError::Busy`]: the same call succeeds later.
+fn busy_or(error: sqlx::Error) -> TeamError {
+    match &error {
+        sqlx::Error::Database(database)
+            if matches!(database.code().as_deref(), Some("55P03" | "40P01")) =>
+        {
+            TeamError::Busy
+        }
+        _ => error.into(),
+    }
+}
+
 impl From<sqlx::Error> for TeamError {
     fn from(e: sqlx::Error) -> Self {
         match e {
@@ -855,21 +868,32 @@ impl TeamRepository for TeamRepositoryImpl {
     async fn delete_team(&self, cleared: &ClearedTeam) -> Result<(), TeamError> {
         let team_id = cleared.team_id();
         let mut transaction = self.pool.begin().await?;
-        team_share::acquire_guard(&mut transaction).await?;
+        // CRM import writes hold the team row (`FOR KEY SHARE`) for their
+        // transaction, and new ones can keep joining while the delete waits:
+        // give up after a bound and let the owner retry. Every step before
+        // the delete is idempotent, so a retry resumes here.
+        sqlx::query!("SET LOCAL lock_timeout = '5s'")
+            .execute(&mut *transaction)
+            .await?;
+        team_share::acquire_guard(&mut transaction)
+            .await
+            .map_err(busy_or)?;
 
         delete_source_grants(
             &mut *transaction,
             EntityAccessSourceType::Team,
             &Owner::Team(team_id).principal_id(),
         )
-        .await?;
+        .await
+        .map_err(busy_or)?;
         for bot_id in cleared.bot_ids() {
             delete_source_grants(
                 &mut *transaction,
                 EntityAccessSourceType::Bot,
                 &Owner::Bot(*bot_id).principal_id(),
             )
-            .await?;
+            .await
+            .map_err(busy_or)?;
         }
 
         sqlx::query!(
@@ -880,7 +904,8 @@ impl TeamRepository for TeamRepositoryImpl {
             team_id,
         )
         .execute(&mut *transaction)
-        .await?;
+        .await
+        .map_err(busy_or)?;
 
         sqlx::query!(
             r#"
@@ -891,7 +916,8 @@ impl TeamRepository for TeamRepositoryImpl {
             team_id.to_string(),
         )
         .execute(&mut *transaction)
-        .await?;
+        .await
+        .map_err(busy_or)?;
 
         transaction.commit().await?;
 
