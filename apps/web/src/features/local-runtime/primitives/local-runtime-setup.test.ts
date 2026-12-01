@@ -34,6 +34,7 @@ function fakeCapabilities(
       return RUNNING;
     },
     allowPermissionBypass: async () => {},
+    canUseRuntime: async () => true,
     listAgents: async () => [],
     loadModels: async () => ({
       status: 'available',
@@ -191,6 +192,30 @@ describe('createLocalRuntimeSetup', () => {
     expect(second.setup.state().kind).toBe('ready');
     expect(startDaemon).toHaveBeenCalledTimes(2);
     second.dispose();
+    dispose();
+  });
+
+  it('stops at once on a runtime paired to another account', async () => {
+    const allowPermissionBypass = vi.fn(async () => {});
+    const loadModels = vi.fn();
+    const createAgent = vi.fn();
+    const canUseRuntime = vi.fn(async () => false);
+    const { setup, dispose } = withSetup(
+      fakeCapabilities({
+        allowPermissionBypass,
+        canUseRuntime,
+        loadModels,
+        createAgent,
+      })
+    );
+
+    await setup.adopt(RUNNING, { fullAccess: true });
+
+    expect(canUseRuntime).toHaveBeenCalledWith('harness-1');
+    expect(setup.state()).toEqual({ kind: 'other-account' });
+    expect(allowPermissionBypass).not.toHaveBeenCalled();
+    expect(loadModels).not.toHaveBeenCalled();
+    expect(createAgent).not.toHaveBeenCalled();
     dispose();
   });
 
