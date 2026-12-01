@@ -11,7 +11,7 @@ use crate::domain::ids::ComputerId;
 use crate::domain::ports::{ChannelResult, ReleaseChannels};
 use crate::domain::release_channel::{
     BatchPlan, ChannelName, ChannelPause, ChannelSettings, MaxUnavailableMs, NewReleaseChannel,
-    PauseReason, ReleaseChannel, ReleaseChannelError, RuntimeMajor,
+    PauseReason, ReleaseChannel, ReleaseChannelError, RuntimeMajor, check_release_version,
 };
 use crate::domain::runtime_release::parse_version;
 
@@ -313,6 +313,7 @@ impl ReleaseChannels for PgReleaseChannels {
         version: &Version,
         now: DateTime<Utc>,
     ) -> PgResult<ReleaseChannel> {
+        check_release_version(version)?;
         // A channel's major never changes, so checking it before the write
         // cannot race; the table's check holds the same rule.
         let channel = self
@@ -354,6 +355,7 @@ impl ReleaseChannels for PgReleaseChannels {
         candidate: &Version,
         now: DateTime<Utc>,
     ) -> PgResult<bool> {
+        check_release_version(candidate)?;
         let promoted = sqlx::query!(
             r#"
             UPDATE release_channel
@@ -405,14 +407,20 @@ impl ReleaseChannels for PgReleaseChannels {
     }
 
     #[tracing::instrument(name = "release_channel.mark_pause_notified", skip_all, fields(channel = %name), err)]
-    async fn mark_pause_notified(&self, name: &ChannelName, now: DateTime<Utc>) -> PgResult<bool> {
+    async fn mark_pause_notified(
+        &self,
+        name: &ChannelName,
+        paused_at: DateTime<Utc>,
+        now: DateTime<Utc>,
+    ) -> PgResult<bool> {
         let marked = sqlx::query!(
             r#"
             UPDATE release_channel
-            SET paused_notified_at = $2, updated_at = $2
-            WHERE channel = $1 AND paused_at IS NOT NULL AND paused_notified_at IS NULL
+            SET paused_notified_at = $3, updated_at = $3
+            WHERE channel = $1 AND paused_at = $2 AND paused_notified_at IS NULL
             "#,
             name.as_str(),
+            paused_at,
             now,
         )
         .execute(&self.pool)
@@ -489,6 +497,7 @@ impl ReleaseChannels for PgReleaseChannels {
         computer: ComputerId,
         version: &Version,
     ) -> PgResult<()> {
+        check_release_version(version)?;
         let recorded = sqlx::query!(
             "UPDATE hosted_runtime SET runtime_version = $2 WHERE id = $1",
             computer.as_uuid(),

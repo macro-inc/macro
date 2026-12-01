@@ -243,7 +243,12 @@ async fn a_pause_keeps_its_first_reason_and_pages_once(pool: PgPool) {
         )
         .await
         .unwrap();
-    assert!(!channels.mark_pause_notified(&stable, now()).await.unwrap());
+    assert!(
+        !channels
+            .mark_pause_notified(&stable, now(), now())
+            .await
+            .unwrap()
+    );
     assert!(!channels.unpause(&stable, now()).await.unwrap());
 
     let first = now() + Duration::minutes(1);
@@ -256,8 +261,18 @@ async fn a_pause_keeps_its_first_reason_and_pages_once(pool: PgPool) {
             .await
             .unwrap()
     );
-    assert!(channels.mark_pause_notified(&stable, second).await.unwrap());
-    assert!(!channels.mark_pause_notified(&stable, second).await.unwrap());
+    assert!(
+        channels
+            .mark_pause_notified(&stable, first, second)
+            .await
+            .unwrap()
+    );
+    assert!(
+        !channels
+            .mark_pause_notified(&stable, first, second)
+            .await
+            .unwrap()
+    );
     assert_eq!(
         channels.get(&stable).await.unwrap().unwrap().pause,
         Some(ChannelPause {
@@ -271,7 +286,12 @@ async fn a_pause_keeps_its_first_reason_and_pages_once(pool: PgPool) {
     assert!(channels.unpause(&stable, second).await.unwrap());
     assert_eq!(channels.get(&stable).await.unwrap().unwrap().pause, None);
     assert!(channels.pause(&stable, &rolled_back, second).await.unwrap());
-    assert!(channels.mark_pause_notified(&stable, second).await.unwrap());
+    assert!(
+        channels
+            .mark_pause_notified(&stable, second, second)
+            .await
+            .unwrap()
+    );
 
     let missing = ChannelName::try_new("missing").unwrap();
     assert!(matches!(
@@ -279,12 +299,86 @@ async fn a_pause_keeps_its_first_reason_and_pages_once(pool: PgPool) {
         Err(ReleaseChannelError::NotFound(name)) if name == missing
     ));
     assert!(matches!(
-        channels.mark_pause_notified(&missing, now()).await,
+        channels.mark_pause_notified(&missing, now(), now()).await,
         Err(ReleaseChannelError::NotFound(name)) if name == missing
     ));
     assert!(matches!(
         channels.unpause(&missing, now()).await,
         Err(ReleaseChannelError::NotFound(name)) if name == missing
+    ));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_page_names_the_pause_it_was_about(pool: PgPool) {
+    let channels = PgReleaseChannels::new(pool);
+    let stable = ChannelName::try_new("stable").unwrap();
+    channels
+        .create(
+            NewReleaseChannel {
+                name: stable.clone(),
+                major: RuntimeMajor::try_new(1).unwrap(),
+                settings: ChannelSettings::default(),
+            },
+            now(),
+        )
+        .await
+        .unwrap();
+    let first = now() + Duration::minutes(1);
+    let second = now() + Duration::minutes(2);
+    let paging = now() + Duration::minutes(3);
+    let rolled_back = PauseReason::try_new("an update rolled back").unwrap();
+    channels.pause(&stable, &rolled_back, first).await.unwrap();
+
+    // The operator reads the first pause; meanwhile someone unpauses and the
+    // channel is paused again.
+    let read = channels.get(&stable).await.unwrap().unwrap().pause.unwrap();
+    channels.unpause(&stable, second).await.unwrap();
+    channels.pause(&stable, &rolled_back, second).await.unwrap();
+
+    assert!(
+        !channels
+            .mark_pause_notified(&stable, read.at, paging)
+            .await
+            .unwrap(),
+        "the page was about a pause that ended"
+    );
+    assert_eq!(
+        channels.get(&stable).await.unwrap().unwrap().pause,
+        Some(ChannelPause {
+            at: second,
+            reason: rolled_back,
+            notified_at: None,
+        })
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_version_with_build_metadata_is_refused(pool: PgPool) {
+    let channels = PgReleaseChannels::new(pool);
+    let stable = ChannelName::try_new("stable").unwrap();
+    channels
+        .create(
+            NewReleaseChannel {
+                name: stable.clone(),
+                major: RuntimeMajor::try_new(1).unwrap(),
+                settings: ChannelSettings::default(),
+            },
+            now(),
+        )
+        .await
+        .unwrap();
+
+    assert!(matches!(
+        channels
+            .set_candidate(&stable, &Version::parse("1.2.0+build.5").unwrap(), now())
+            .await,
+        Err(ReleaseChannelError::BuildMetadata(version)) if version.to_string() == "1.2.0+build.5"
+    ));
+    assert!(matches!(
+        channels
+            .promote_candidate(&stable, &Version::parse("1.2.0+build.5").unwrap(), now())
+            .await,
+        Err(ReleaseChannelError::BuildMetadata(_))
     ));
 }
 
