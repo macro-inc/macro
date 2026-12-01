@@ -31,8 +31,25 @@ pub enum SessionScope {
 /// (which resume it), its tool approvals and review decisions, running or
 /// rewriting a chat's tool call (a chat message's tools are refused by its
 /// route), agents, bots and the computers they run on, which act later, their
-/// credentials and their screens. A run that sends nothing makes none of them.
+/// credentials and their screens. Also every change to a contract packet
+/// that mails its recipients, a signing link (which signs as its recipient),
+/// and the signing page's own requests. A run that sends nothing makes none
+/// of them.
 const SENDS: &[(&str, &str)] = &[
+    ("POST", "/contracts/packets/{id}/send"),
+    ("POST", "/contracts/packets/{id}/remind"),
+    ("POST", "/contracts/packets/{id}/void"),
+    ("POST", "/contracts/packets/{id}/signed-offline"),
+    ("POST", "/contracts/packets/{id}/merge"),
+    ("POST", "/contracts/packets/{id}/documents/{id}/replace"),
+    (
+        "POST",
+        "/contracts/packets/{id}/recipients/{id}/signing-link",
+    ),
+    ("POST", "/contracts/signing/view"),
+    ("POST", "/contracts/signing/disclosure"),
+    ("POST", "/contracts/signing/sign"),
+    ("POST", "/contracts/signing/decline"),
     ("POST", "/email/messages"),
     ("POST", "/email/send-confirmed"),
     ("PUT", "/email/drafts/scheduled/{id}"),

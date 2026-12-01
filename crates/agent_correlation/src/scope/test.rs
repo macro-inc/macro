@@ -181,6 +181,11 @@ fn a_run_that_sends_nothing_reaches_nobody() {
         ("POST", "/email/drafts"),
         ("POST", "/dss/search"),
         ("PATCH", "/email/threads/01a1/archived"),
+        // A contract draft is the person's own until it is sent.
+        ("POST", "/contracts/packets"),
+        ("PUT", "/dss/contracts/packets/01a1/fields"),
+        ("DELETE", "/contracts/packets/01a1"),
+        ("POST", "/contracts/documents"),
         // Presenting a review asks the person; removing a queued prompt
         // starts nothing.
         ("POST", "/agent-harness/agent-sessions/01a1/reviews"),
@@ -253,6 +258,19 @@ fn a_run_that_sends_nothing_reaches_nobody() {
             "/agent-sessions/a/code-executions/b/connected-apps/slack/send/calls",
         ),
         ("POST", "/team/invite"),
+        // Contract packets: mail to recipients, and links that sign as one.
+        ("POST", "/contracts/packets/01a1/send"),
+        ("POST", "/dss/contracts/packets/01a1/remind"),
+        ("POST", "/contracts/packets/01a1/void"),
+        ("POST", "/contracts/packets/01a1/signed-offline"),
+        ("POST", "/contracts/packets/01a1/merge"),
+        ("POST", "/contracts/packets/01a1/documents/02b2/replace"),
+        (
+            "POST",
+            "/contracts/packets/01a1/recipients/02b2/signing-link",
+        ),
+        ("POST", "/dss/v1/contracts/signing/sign"),
+        ("POST", "/contracts/signing/decline"),
         ("POST", "/notification/v1/user_notifications/send"),
         ("POST", "/notification/user_notifications/send"),
         ("POST", "/user_notifications/send"),

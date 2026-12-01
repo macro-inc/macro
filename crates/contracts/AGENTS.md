@@ -46,6 +46,9 @@ packet kept.
 - Add a transition: `domain/lifecycle.rs` (+ test) → a method in
   `domain/service/` that calls `transition` → a route in `inbound/router/` and
   its entry in `ContractsApi` → regenerate the clients (`add-http-endpoint` guide).
+  A route that mails anyone, or hands out a signing link, also goes in `SENDS`
+  in `crates/agent_correlation/src/scope.rs`, so an agent run that sends
+  nothing is refused it.
 - Add a kind of mail: `MailKind` in `domain/ports.rs` → `notices.rs` (when it
   is owed) → `outbound/ses_mailer/wording.rs` (what it says).
 
