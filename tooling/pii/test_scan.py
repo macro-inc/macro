@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import tempfile
 import subprocess
 import unittest
@@ -19,6 +20,25 @@ from scan import (
     scan_line,
     scan_text,
 )
+
+# Commit identity for the fixture repositories, passed per command so no config file is written.
+IDENTITY = ("-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "core.hooksPath=/dev/null")
+# Variables that would point git, run from a hook or `git rebase --exec`, at the real repository.
+REPOSITORY_VARIABLES = (
+    "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_COMMON_DIR",
+)
+
+
+def setUpModule():
+    """Keep every git call in these tests, ours and the scanner's, inside its temporary repository."""
+    environment = patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"})
+    environment.start()
+    unittest.addModuleCleanup(environment.stop)
+    for name in list(os.environ):
+        if name in REPOSITORY_VARIABLES or (
+            name.startswith("GIT_CONFIG") and name not in ("GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM")
+        ):
+            del os.environ[name]
 
 
 class ScanLineTest(unittest.TestCase):
@@ -144,10 +164,7 @@ class GitDiffTest(unittest.TestCase):
             original = root / "original.md"
             original.write_text("safe content\n" * 20, encoding="utf-8")
             subprocess.run(["git", "-C", tmp, "add", "."], check=True)
-            subprocess.run([
-                "git", "-C", tmp, "-c", "user.name=Test", "-c", "user.email=user@example.com",
-                "-c", "core.hooksPath=/dev/null", "commit", "-qm", "initial",
-            ], check=True)
+            subprocess.run(["git", "-C", tmp, *IDENTITY, "commit", "-qm", "initial"], check=True)
             renamed = root / "renamed.md"
             original.rename(renamed)
             with renamed.open("a", encoding="utf-8") as file:
@@ -162,27 +179,24 @@ class GitDiffTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             subprocess.run(["git", "init", "-q", tmp], check=True)
-            subprocess.run(["git", "-C", tmp, "config", "user.name", "Test"], check=True)
-            subprocess.run(["git", "-C", tmp, "config", "user.email", "user@example.com"], check=True)
-            subprocess.run(["git", "-C", tmp, "config", "core.hooksPath", "/dev/null"], check=True)
             shared = root / "shared.md"
             shared.write_text("base\n", encoding="utf-8")
             subprocess.run(["git", "-C", tmp, "add", "."], check=True)
-            subprocess.run(["git", "-C", tmp, "commit", "-qm", "initial"], check=True)
+            subprocess.run(["git", "-C", tmp, *IDENTITY, "commit", "-qm", "initial"], check=True)
             subprocess.run(["git", "-C", tmp, "branch", "incoming"], check=True)
             shared.write_text("local@customers-inc.com\n", encoding="utf-8")
             subprocess.run(["git", "-C", tmp, "add", "."], check=True)
-            subprocess.run(["git", "-C", tmp, "commit", "-qm", "local changes"], check=True)
+            subprocess.run(["git", "-C", tmp, *IDENTITY, "commit", "-qm", "local changes"], check=True)
             local = subprocess.check_output(["git", "-C", tmp, "rev-parse", "HEAD"], text=True).strip()
             subprocess.run(["git", "-C", tmp, "checkout", "-q", "incoming"], check=True)
             shared.write_text("incoming@customers-inc.com\n", encoding="utf-8")
             imported = root / "imported.md"
             imported.write_text("old@customers-inc.com\n", encoding="utf-8")
             subprocess.run(["git", "-C", tmp, "add", "."], check=True)
-            subprocess.run(["git", "-C", tmp, "commit", "-qm", "incoming changes"], check=True)
+            subprocess.run(["git", "-C", tmp, *IDENTITY, "commit", "-qm", "incoming changes"], check=True)
             subprocess.run(["git", "-C", tmp, "checkout", "-q", local], check=True)
             merge = subprocess.run(
-                ["git", "-C", tmp, "merge", "--no-commit", "incoming"],
+                ["git", "-C", tmp, *IDENTITY, "merge", "--no-commit", "incoming"],
                 text=True, capture_output=True,
             )
             self.assertEqual(merge.returncode, 1)
@@ -233,8 +247,6 @@ class GitleaksMergeTest(unittest.TestCase):
         self.addCleanup(self.directory.cleanup)
         self.root = Path(self.directory.name)
         self.git("init", "-q", "-b", "local")
-        self.git("config", "user.name", "Test")
-        self.git("config", "user.email", "test@example.com")
         (self.root / "base.txt").write_text("base\n")
         self.git("add", ".")
         self.git("commit", "-qm", "initial")
@@ -252,7 +264,7 @@ class GitleaksMergeTest(unittest.TestCase):
 
     def git(self, *args):
         return subprocess.check_output(
-            ["git", "-C", str(self.root), *args], text=True, stderr=subprocess.DEVNULL,
+            ["git", "-C", str(self.root), *IDENTITY, *args], text=True, stderr=subprocess.DEVNULL,
         )
 
     def run_tool(self, report, code=42, missing=False, malformed=False):
