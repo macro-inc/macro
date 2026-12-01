@@ -18,7 +18,7 @@ import {
   useHarnessesQuery,
 } from '@queries/harnesses/harnesses';
 import { ResultAsync } from 'neverthrow';
-import { createSignal, Show } from 'solid-js';
+import { createSignal, type JSX, Show } from 'solid-js';
 import { match } from 'ts-pattern';
 import { agentScreenName } from './agent-name';
 import {
@@ -46,6 +46,9 @@ const PRODUCTION_CAPABILITIES: ScreenCapabilities = {
 function AgentScreenModelProvider(props: {
   harnessId: string;
   continueDriving: boolean;
+  /** Names the split after the agent; false where the screen is a part of another view. */
+  ownsSplit: boolean;
+  render: (model: AgentScreenModel) => JSX.Element;
 }) {
   const capabilities = useScreenCapabilities();
   const currentUserId = useUserId();
@@ -66,7 +69,7 @@ function AgentScreenModelProvider(props: {
   // Until the list has loaded, nobody is known to manage: don't connect yet.
   const accessKnown = () => !harnesses.isPending;
   const agentName = () => agentScreenName(harness());
-  useSplitDisplayName(agentName);
+  if (props.ownsSplit) useSplitDisplayName(agentName);
 
   const flow = useFlow();
   const session = createScreenSession({
@@ -158,6 +161,10 @@ function AgentScreenModelProvider(props: {
         : undefined,
   };
 
+  return props.render(model);
+}
+
+function renderAgentScreen(model: AgentScreenModel) {
   return (
     <Show when={isTouchDevice()} fallback={<AgentScreen model={model} />}>
       <MobileAgentScreen model={model} />
@@ -182,6 +189,8 @@ export const AgentScreenView = withAuth(
             <AgentScreenModelProvider
               harnessId={harnessId}
               continueDriving={props.continueDriving ?? false}
+              ownsSplit
+              render={renderAgentScreen}
             />
           </TraceFlow>
         )}
@@ -189,6 +198,37 @@ export const AgentScreenView = withAuth(
     </ScreenCapabilitiesProvider>
   )
 );
+
+/**
+ * One agent computer's screen session, for a view that shows the screen as
+ * one of its parts (an agent teammate's sidebar): the same session, tickets
+ * and controls as the screen split, drawn by `children`.
+ */
+export function AgentScreenScope(props: {
+  harnessId: string;
+  traceName: string;
+  children: (model: AgentScreenModel) => JSX.Element;
+}) {
+  return (
+    <ScreenCapabilitiesProvider value={PRODUCTION_CAPABILITIES}>
+      <Show when={props.harnessId} keyed>
+        {(harnessId) => (
+          <TraceFlow
+            name={props.traceName}
+            attributes={{ 'harness.id': harnessId }}
+          >
+            <AgentScreenModelProvider
+              harnessId={harnessId}
+              continueDriving={false}
+              ownsSplit={false}
+              render={props.children}
+            />
+          </TraceFlow>
+        )}
+      </Show>
+    </ScreenCapabilitiesProvider>
+  );
+}
 
 export function AgentScreenRouteView() {
   const params = useRouteParams(agentScreenRoute);
