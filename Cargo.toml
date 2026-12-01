@@ -529,6 +529,9 @@ members = [
   "crates/agents/codex_cloud_agents/outbound",
   "crates/agents/agent_trigger/core",
   "crates/agents/agent_trigger/outbound",
+  "crates/agents/bots/core",
+  "crates/agents/bots/inbound",
+  "crates/agents/bots/outbound",
 ]
 
 [workspace.dependencies]
@@ -982,6 +985,9 @@ authentication_service_client = { path = "crates/clients/authentication_service_
 bearer_token = { path = "crates/types/bearer_token" }
 bot_id = { path = "crates/types/bot_id" }
 bots = { path = "crates/agents/bots", default-features = false }
+bots_core = { path = "crates/agents/bots/core", default-features = false }
+bots_inbound = { path = "crates/agents/bots/inbound", default-features = false }
+bots_outbound = { path = "crates/agents/bots/outbound", default-features = false }
 broadcast = { path = "crates/platform/broadcast" }
 bulk_upload_types = { path = "crates/types/bulk_upload_types" }
 cache-core = { path = "crates/client/cache-core" }

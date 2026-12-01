@@ -8,18 +8,18 @@ for bot mutations that channel bots, agent triggers, and memory build on.
 
 ## Start here
 
-- `src/domain/service.rs` + `src/domain/models.rs`: bot CRUD policy and model.
+- `core/src/service.rs` + `core/src/models.rs`: bot CRUD policy and model.
   Team admins may delete team agents; other team bots require the creator or
   team owner.
-- `src/domain/events.rs`: `bot.created`/`bot.updated`/`bot.deleted` events published
+- `core/src/events.rs`: `bot.created`/`bot.updated`/`bot.deleted` events published
   to the `macro.bots` Kafka topic (see `README.md` for the wire schema).
-- `src/inbound/axum_router.rs`, `src/inbound/channel_webhook_router.rs`,
-  `src/inbound/toolset.rs`: HTTP, channel-webhook, and AI-tool adapters.
+- `inbound/src/axum_router.rs`, `inbound/src/channel_webhook_router.rs`,
+  `inbound/src/toolset.rs`: HTTP, channel-webhook, and AI-tool adapters.
   `PATCH /agents/{id}` and the `ConfigureAgent` tool share `patch_agent`;
   `PUT` replaces the whole agent, ownership included.
-- `src/outbound/pg_bots_repo.rs`: Postgres repository (feature `outbound`).
-- `src/domain/profile_fanout.rs`, `src/inbound/profile_consumer.rs`,
-  `src/outbound/connection_gateway_profiles.rs` (feature `realtime`, run by
+- `outbound/src/pg_bots_repo.rs`: Postgres repository (feature `outbound`).
+- `core/src/profile_fanout.rs`, `inbound/src/profile_consumer.rs`,
+  `outbound/src/connection_gateway_profiles.rs` (feature `realtime`, run by
   DSS): push each changed bot's current profile to its owner, team and channel
   members as `bot_profile_changed`, so web views update without a reload.
 
@@ -40,12 +40,12 @@ for bot mutations that channel bots, agent triggers, and memory build on.
 
 ## Recipes
 
-- Add a bot field or mutation: `src/domain/models.rs` → `src/domain/service.rs`
-  → `src/outbound/pg_bots_repo.rs` → `src/inbound/axum_router.rs` → emit/update
-  the matching event in `src/domain/events.rs` if it changes mutable state; a
+- Add a bot field or mutation: `core/src/models.rs` → `core/src/service.rs`
+  → `outbound/src/pg_bots_repo.rs` → `inbound/src/axum_router.rs` → emit/update
+  the matching event in `core/src/events.rs` if it changes mutable state; a
   mutation that changes which bots are in a channel also calls
   `announce_bot_membership` with the channels it touched, after commit.
-- Add an AI tool over bots: `src/inbound/toolset.rs` (feature `ai_tools`).
+- Add an AI tool over bots: `inbound/src/toolset.rs` (feature `ai_tools`).
 
 ## Checks
 

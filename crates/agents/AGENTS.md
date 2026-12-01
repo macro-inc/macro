@@ -53,6 +53,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`agent_trigger/core`](agent_trigger/core/AGENTS.md) (package `agent_trigger_core`) | Part of `agent_trigger`: the domain: models, ports and services. No I/O. |
 | [`agent_trigger/outbound`](agent_trigger/outbound/AGENTS.md) (package `agent_trigger_outbound`) | Part of `agent_trigger`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`bots`](bots/AGENTS.md) | Part of agent sessions: owns the bot entity itself — models, persistence, ownership (user or team), and HTTP/AI-tool adapters, plus lifecycle events for bot mutations … |
+| [`bots/core`](bots/core/AGENTS.md) (package `bots_core`) | Part of `bots`: the domain: models, ports and services. No I/O. |
+| [`bots/inbound`](bots/inbound/AGENTS.md) (package `bots_inbound`) | Part of `bots`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`bots/outbound`](bots/outbound/AGENTS.md) (package `bots_outbound`) | Part of `bots`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`computer_screen`](computer_screen/AGENTS.md) | Computer screen frame and live-view storage for agent sessions. |
 | `claude_fold` |  |
 | [`code_execution_core`](code_execution_core/AGENTS.md) | Part of agent code mode: the domain half of bounded JavaScript execution. |
