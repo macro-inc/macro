@@ -1196,6 +1196,56 @@ describe('createWorkerCacheHost', () => {
     host.dispose();
   });
 
+  it("ranks a filter read over a typed search's rows, never as a live query, and never sends one superseded while it waited", async () => {
+    configureAdapter = (fake) => fake.ignoredKinds.add('init');
+    const host = createWorkerCacheHost({ scope: 'scope-1' });
+    const args = {
+      filters: {},
+      sortMethod: 'UPDATED_AT',
+      sortDirection: 'DESC',
+      limit: 1,
+    } as const;
+    const superseded = new AbortController();
+    const held = host.entityFilter(args, {
+      priority: 'typed-search',
+      signal: superseded.signal,
+    });
+    const dropped = expect(held).rejects.toThrow('superseded');
+    const adapter = requireAdapter();
+    const init = await vi.waitFor(() => {
+      const request = adapter.requests.find(({ kind }) => kind === 'init');
+      expect(request).toBeDefined();
+      return request;
+    });
+    superseded.abort();
+    await dropped;
+
+    adapter.ignoredKinds.clear();
+    adapter.respond(init?.id ?? -1, null);
+    await Promise.all([
+      host.entityFilter(args, { priority: 'typed-search' }),
+      host.entityFilter(
+        {
+          ...args,
+          baseline: [],
+          liveQuery: {
+            id: 'view',
+            document: 'fragment Item on GraphqlSoupDocument { id }',
+            fragmentName: 'Item',
+          },
+        },
+        { priority: 'typed-search' }
+      ),
+      host.entityFilter(args),
+    ]);
+    expect(
+      adapter.requests
+        .filter((request) => request.kind === 'entity-filter')
+        .map((request) => ('priority' in request ? request.priority : 'none'))
+    ).toEqual(['typed-search', 'none', 'none']);
+    host.dispose();
+  });
+
   it('ends a read that waits ten seconds for an owner nobody announces, and takes the next one', async () => {
     vi.useFakeTimers();
     const host = createWorkerCacheHost({ scope: 'scope-1' });

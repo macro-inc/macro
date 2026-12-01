@@ -14,6 +14,11 @@ import {
   type CalendarViewTarget,
 } from '@app/features/calendar-view/types';
 import { callsHostedContent } from '@app/features/calls-view/calls-hosted-content';
+import { crmRecordContent } from '@app/features/crm/crm-hosted-content';
+import {
+  crmRecordSearch,
+  crmRecordSearchCodec,
+} from '@app/features/crm/crm-route';
 import { driveHostedContent } from '@app/features/drive-view/drive-hosted-content';
 import { projectHostedContent } from '@app/features/projects/project-content';
 import { reviewsHostedContent } from '@app/features/reviews-view/reviews-hosted-content';
@@ -48,6 +53,7 @@ import {
   ENTITY_ID_DATA_ATTRIBUTE,
   entityIdSelector,
 } from '@core/dom-selectors';
+import { COMMENT_LINK_PARAM } from '@core/messages/comment-link';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import type { BlockOrchestrator } from '@core/orchestrator';
 import type { DateValue } from '@core/util/date';
@@ -81,6 +87,7 @@ import {
   compositeEntity,
   documentCommentLocation,
   getChannelNotificationParams,
+  getCrmDiscussionMessage,
   getDocumentCommentLocation,
   getDocumentCommentNotification,
   type NotificationSource,
@@ -588,6 +595,43 @@ export async function navigateDocumentEntityToComment(
   await handle?.goToLocationFromParams(target.params);
 }
 
+/**
+ * A company or contact row opened at the Discussion message its newest
+ * notification names, as a channel row is, on touch too: the message sits on
+ * a person's page, and a company's page opens its Discussion sheet at it.
+ * Desktop shows records in Customers, which takes the message from its route
+ * search. Sent as a search, the open goes through the router, which hands it
+ * to a split already showing the record; matched by its Customers shell, it
+ * would reuse any split showing Customers. A touch record page reads it from
+ * its params, and one already open is sent it (`revisit`).
+ */
+function crmMessageOpen(entity: EntityData, content: SplitContent) {
+  if (content.type !== 'contact' && content.type !== 'company') return;
+  const messageId = getCrmDiscussionMessage(entity);
+  if (!messageId) return;
+  const record = { type: content.type, id: content.id };
+  if (!isTouchDevice())
+    return {
+      content: crmRecordContent(record),
+      search: {
+        [crmRecordSearch.namespace]: crmRecordSearchCodec.serialize({
+          commentId: messageId,
+          seek: crypto.randomUUID(),
+        }),
+      },
+    };
+  return {
+    content: { ...content, params: { [COMMENT_LINK_PARAM]: messageId } },
+    revisit: async (blockOrchestrator: BlockOrchestrator) => {
+      const handle = await blockOrchestrator.getBlockHandle(
+        record.id,
+        record.type
+      );
+      await handle?.goToLocationFromParams({ [COMMENT_LINK_PARAM]: messageId });
+    },
+  };
+}
+
 export type CalendarPreviewSelection = WithNotification<
   Pick<CalendarEventEntity, 'id' | 'type' | 'time' | 'occurrenceKey'>
 >;
@@ -769,6 +813,7 @@ const openEntity = async (
     !target && entity.type === 'document' && !isTouchDevice()
       ? getDocumentCommentTarget(entity)?.params
       : undefined;
+  const crmOpen = target ? undefined : crmMessageOpen(entity, content);
 
   const sourceContent =
     splitHandle?.content() ?? splitManager.activeSplit()?.content();
@@ -787,10 +832,11 @@ const openEntity = async (
     driveHostedContent(content, {
       allowDocuments: !isTouchDevice() && !commentParams,
     });
-  let splitContent: SplitContent = hostedContent ?? {
-    ...content,
-    params: commentParams,
-  };
+  let splitContent: SplitContent = hostedContent ??
+    crmOpen?.content ?? {
+      ...content,
+      params: commentParams,
+    };
   if (splitHandle && referredFrom && isListViewID(referredFrom)) {
     splitContent = withListNavigationSource(splitContent, splitHandle);
   }
@@ -856,7 +902,9 @@ const openEntity = async (
     });
   };
   const result = splitManager.openWithSplit(splitContent, {
-    search: target ? searchLocationUpdates(content.id, target) : undefined,
+    search:
+      crmOpen?.search ??
+      (target ? searchLocationUpdates(content.id, target) : undefined),
     onApplied: markNotificationsSeen,
     referredFrom,
     activate: true,
@@ -884,6 +932,9 @@ const openEntity = async (
     if (commentParams && entity.type === 'document') {
       // An already-open document ignores new split params.
       await navigateDocumentEntityToComment(entity, blockOrchestrator);
+    } else if (crmOpen?.revisit && result.status === 'reused') {
+      // So does an already-open record page; a new one reads its params.
+      await crmOpen.revisit(blockOrchestrator);
     } else if (!target && openChannelAtLatest) {
       // Force the scroll-to-bottom even when the channel is already open in a
       // (preview) split, where reopen: 'latest' only reactivates the parked

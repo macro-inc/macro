@@ -32,6 +32,7 @@ use std::time::Duration;
 use uuid::Uuid;
 
 mod admission;
+mod crm_workspace;
 mod drive_workspace;
 mod hubspot_workspace;
 pub(crate) mod lifecycle;
@@ -320,7 +321,8 @@ pub struct ImportServiceImpl<R, S, C, W = NoSlackSource, N = NoNotionConnections
         ImportSource,
         Arc<dyn import_tracker::domain::model::TrackerConnections>,
     >,
-    hubspot: Option<HubspotImport>,
+    hubspot: Option<Arc<dyn import_hubspot::domain::HubspotConnections>>,
+    crm_writer: Option<Arc<dyn crate::domain::ports::CrmImportWriter>>,
     drive: Option<DriveImport>,
     rollout: Arc<dyn crate::domain::ports::ImportRollout>,
     slack_source: Arc<W>,
@@ -332,13 +334,6 @@ pub struct ImportServiceImpl<R, S, C, W = NoSlackSource, N = NoNotionConnections
     jobs: WorkspaceJobs,
     mirror_locks: Arc<PersonalMirrorLocks>,
     reservation_clock: Arc<dyn Fn() -> chrono::DateTime<chrono::Utc> + Send + Sync>,
-}
-
-/// The HubSpot reader and the CRM writer a host wires together.
-#[derive(Clone)]
-struct HubspotImport {
-    reader: Arc<dyn import_hubspot::domain::HubspotConnections>,
-    writer: Arc<dyn crate::domain::ports::CrmImportWriter>,
 }
 
 /// The Google Drive reader and the document writer a host wires together.
@@ -384,6 +379,7 @@ impl<R: Clone, S, C, W: SlackWorkspaceSource, N> Clone for ImportServiceImpl<R, 
             workspace_source: self.workspace_source,
             trackers: self.trackers.clone(),
             hubspot: self.hubspot.clone(),
+            crm_writer: self.crm_writer.clone(),
             drive: self.drive.clone(),
             rollout: self.rollout.clone(),
             slack_source: self.slack_source.clone(),
@@ -413,6 +409,7 @@ impl<R, S, C> ImportServiceImpl<R, S, C> {
             workspace_source: ImportSource::Notion,
             trackers: Default::default(),
             hubspot: None,
+            crm_writer: None,
             drive: None,
             rollout: Arc::new(crate::domain::ports::ImportsOff),
             slack_source: Arc::new(NoSlackSource),
@@ -440,6 +437,7 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceIm
             workspace_source: self.workspace_source,
             trackers: self.trackers,
             hubspot: self.hubspot,
+            crm_writer: self.crm_writer,
             drive: self.drive,
             rollout: self.rollout,
             mcp_tools: self.mcp_tools,
@@ -475,6 +473,16 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceIm
         self
     }
 
+    /// Read HubSpot portals through `reader`. Hosts without it report
+    /// HubSpot as unavailable.
+    pub fn with_hubspot(
+        mut self,
+        reader: Arc<dyn import_hubspot::domain::HubspotConnections>,
+    ) -> Self {
+        self.hubspot = Some(reader);
+        self
+    }
+
     /// Decide which users may plan an import still being rolled out
     /// through `rollout`. Hosts without it leave every flagged import off.
     pub fn with_import_rollout(
@@ -485,14 +493,14 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceIm
         self
     }
 
-    /// Read HubSpot portals through `reader` and write them into the team's
-    /// CRM through `writer`. Hosts without it report HubSpot as unavailable.
-    pub fn with_hubspot(
+    /// Write every CRM import (HubSpot and later sources) into the team's
+    /// CRM through `writer`. Hosts without it report CRM imports as
+    /// unavailable.
+    pub fn with_crm_writer(
         mut self,
-        reader: Arc<dyn import_hubspot::domain::HubspotConnections>,
         writer: Arc<dyn crate::domain::ports::CrmImportWriter>,
     ) -> Self {
-        self.hubspot = Some(HubspotImport { reader, writer });
+        self.crm_writer = Some(writer);
         self
     }
 
@@ -540,6 +548,7 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceIm
             workspace_source: self.workspace_source,
             trackers: self.trackers,
             hubspot: self.hubspot,
+            crm_writer: self.crm_writer,
             drive: self.drive,
             rollout: self.rollout,
             mcp_tools: self.mcp_tools,

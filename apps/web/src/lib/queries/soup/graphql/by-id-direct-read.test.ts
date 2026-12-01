@@ -88,6 +88,7 @@ import {
   REVISION_0,
   REVISION_1,
 } from './by-id-read.test-helpers';
+import { isChannelListRow } from './channel-list-row';
 import { createSoupLiveQuery } from './create-soup-live-query';
 
 describe('a by-ID read that went direct', () => {
@@ -223,11 +224,12 @@ describe('a by-ID read that went direct', () => {
       notify = true;
       for (const cb of [...read.revisions]) cb(REVISION_1);
       await vi.advanceTimersByTimeAsync(0);
-      // The cache's answer replaced the direct page: its copy shows.
-      expect(
-        read.query.data()?.find((row) => row.id === 'cached')
-      ).toMatchObject({
-        channelName: 'old cache',
+      // The cache's answer replaced the direct page: its copy, an
+      // engine-shaped channel-list row, shows.
+      const shown = read.query.data()?.find((row) => row.id === 'cached');
+      expect(shown && isChannelListRow(shown)).toBe(true);
+      expect(shown).toMatchObject({
+        name: 'old cache',
         unreadNotifications: [{ id: 'new-notification' }],
       });
     } finally {

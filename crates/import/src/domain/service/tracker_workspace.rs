@@ -160,7 +160,9 @@ where
     }
 
     /// Refuse a source whose import is not rolled out to the user, before
-    /// anything of it is read.
+    /// anything of it is read. Checked before a run starts and again before
+    /// planning reads the source (tracker and CRM imports alike), so a run
+    /// adopted after its flag went off reads nothing.
     pub(super) async fn check_rolled_out(&self, user: &MacroUserIdStr<'static>) -> Result<()> {
         if self.rollout.enabled_for(user, self.workspace_source).await {
             Ok(())

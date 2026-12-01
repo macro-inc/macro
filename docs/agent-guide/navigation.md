@@ -1789,8 +1789,15 @@ edited on its page or through the SDK.
 
 Opens a dialog with a focused `Search...` textbox and bubble-style category radios
 (All / Command / Agents / Files / Tasks / Projects / Channels / People). Type a name, press Enter to open
-the top hit. Also exposes commands: `Create`, `Change theme`, `MCP setup`. Keys: Tab cycles
-category, Esc closes. The category strip and footer have transparent backgrounds.
+the top hit. The top hit is selected only when its names hold every typed word
+(`meeting notes` in a chat title); a row the cache matched letter by letter, and
+any text with a search operator (`type:task`, `from:me`, `type:doc frogs`), leave
+**Search for** selected, so Enter searches. `#launch` lists channels named like
+`launch`, from All or Channels. Also exposes commands: `Create`, `Change theme`,
+`MCP setup`. Keys: Tab cycles category, Esc closes; the menu opens on All again,
+except that a category shortcut opens it on its category. Enter and Shift+Enter
+never add a line break to the field, rows or not. The category strip and
+footer have transparent backgrounds.
 
 With PostHog **enable-universal-input** enabled, typing at least **34 characters**
 (word count does not matter) turns the menu into the shared Universal Input composer. The current
@@ -1980,7 +1987,9 @@ with those letters; then type the first name of a teammate you DM and check
 they lead the never-messaged accounts with the same first name.
 Other contacts show their email and open the contact page; Enter and
 click open in place, Shift+Enter in a new split. A server match that arrives after
-typing takes the default selection from the Search for… row. Global Search does not
+typing takes the default selection from the Search for… row when it holds every
+typed word, and hands it back when a weaker row takes its place first, unless the
+person picked a row themselves. Global Search does not
 list CRM contacts; Search for… from People still opens the Channels search. Verify
 a contact outside the cached rows, an email-only query, rapid query changes (rows
 from an earlier query must disappear unless they still match), scrolling or Down

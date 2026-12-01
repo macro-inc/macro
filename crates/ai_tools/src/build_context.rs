@@ -705,16 +705,14 @@ pub async fn build_tool_service_context_from_env(
             .with_notion_connections(Arc::new(
                 import_notion::outbound::connected::ConnectedNotion::new(Arc::clone(&connections)),
             ))
-            .with_hubspot(
-                Arc::new(import_hubspot::outbound::client::HubspotApi::new(
-                    Arc::clone(&connections),
-                )),
-                Arc::new(crate::HubspotCrmWriter::new(
-                    &crm_tool_context,
-                    &pipeline_tool_context,
-                    entity_creator.clone(),
-                )),
-            )
+            .with_hubspot(Arc::new(import_hubspot::outbound::client::HubspotApi::new(
+                Arc::clone(&connections),
+            )))
+            .with_crm_writer(Arc::new(crate::CrmRecordWriter::new(
+                &crm_tool_context,
+                &pipeline_tool_context,
+                entity_creator.clone(),
+            )))
             .with_drive(
                 Arc::new(import_drive::outbound::client::DriveApi::new(connections)),
                 Arc::new(crate::DriveDocumentWriter::new(
