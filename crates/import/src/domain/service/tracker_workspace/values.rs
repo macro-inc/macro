@@ -15,6 +15,13 @@ pub(in crate::domain::service) fn properties(issue: &Issue) -> ImportedTaskPrope
         "started" | "indeterminate" => Some("In Progress"),
         "completed" | "done" => Some("Completed"),
         "canceled" | "cancelled" => Some("Canceled"),
+        // An Asana task is complete only by its `completed` flag; its
+        // section is a status name at best, and never completes it.
+        "incomplete" => Some(
+            super::super::map_linear_status(&issue.status)
+                .filter(|status| *status != "Completed")
+                .unwrap_or("Not Started"),
+        ),
         // ClickUp's status types; `done` is above.
         "open" => Some("Not Started"),
         "custom" => Some("In Progress"),

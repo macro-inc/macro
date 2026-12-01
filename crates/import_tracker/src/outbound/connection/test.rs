@@ -186,6 +186,40 @@ async fn a_refusal_keeps_only_a_typed_reason_never_the_body() {
     assert!(!format!("{error:?} {error}").contains("Ada"));
 }
 
+/// A failed answer keeps its status and a typed reason, never the body: the
+/// error is logged and recorded on spans, and a body can quote content.
+#[tokio::test]
+async fn a_failed_answer_keeps_only_its_status() {
+    let (_, service) = support::connected(
+        "asana",
+        vec![support::answer(
+            StatusCode::BAD_REQUEST,
+            json!({"errors": [{"message": "SENTINEL-provider-text about Ada"}]}),
+        )],
+    );
+    let connections = Connections::new(service, "asana", Duration::ZERO);
+    let session = connections.open(&support::user()).await.unwrap();
+    let error = session
+        .read(
+            Method::GET,
+            "https://app.asana.com/api/1.0/workspaces",
+            None,
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(
+            error,
+            TrackerError::Upstream {
+                status: 400,
+                reason: crate::domain::model::UpstreamReason::Other
+            }
+        ),
+        "{error:?}"
+    );
+    assert!(!format!("{error} {error:?}").contains("SENTINEL"));
+}
+
 /// With `UnixSeconds` (ClickUp), an answer showing no requests left holds
 /// the account until `X-RateLimit-Reset`, before the next request is refused.
 #[tokio::test(start_paused = true)]

@@ -740,6 +740,7 @@ dependencies = [
  "http-body-util",
  "image_generation",
  "import",
+ "import_asana",
  "import_clickup",
  "import_hubspot",
  "import_jira",
@@ -1357,6 +1358,7 @@ dependencies = [
  "hosted_runtimes",
  "image_generation",
  "import",
+ "import_asana",
  "import_clickup",
  "import_hubspot",
  "import_jira",
@@ -11642,6 +11644,24 @@ dependencies = [
  "url",
  "utoipa",
  "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "import_asana"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "connectors",
+ "http 1.4.0",
+ "import_tracker",
+ "macro_user_id",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "url",
  "workspace-hack",
 ]
 

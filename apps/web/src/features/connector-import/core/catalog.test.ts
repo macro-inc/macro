@@ -34,6 +34,17 @@ describe('offered import providers', () => {
     expect(slugs(flagged, off)).toContain('salesforce_rest_api');
   });
 
+  it('keeps Asana an agent-led import until its ledger flag is on', () => {
+    const asana = (flagOn: FlagOn) =>
+      offeredCategory(IMPORT_CATEGORIES.tasks, flagOn).providers.find(
+        (provider) => provider.appSlug === 'asana'
+      );
+    expect(asana(off)?.ledger).toBeUndefined();
+    expect(asana((flag) => flag.key === 'enable-asana-import')?.ledger).toBe(
+      'asana'
+    );
+  });
+
   it('keeps ClickUp behind enable-clickup-import, recorded under its ledger', () => {
     const clickup = IMPORT_CATEGORIES.tasks.providers.find(
       (provider) => provider.appSlug === 'clickup'

@@ -10,7 +10,7 @@ use http::{HeaderMap, Method, StatusCode};
 use macro_user_id::user_id::MacroUserIdStr;
 use tokio::time::Instant;
 
-use crate::domain::model::{ForbiddenReason, TrackerError};
+use crate::domain::model::{ForbiddenReason, TrackerError, UpstreamReason};
 
 /// The longest a provider's rate-limit answer may hold an account unless
 /// the provider says otherwise: Linear's request and complexity windows
@@ -329,10 +329,35 @@ impl<S: ApiConnectionsService> Session<S> {
             }
             return Err(TrackerError::Upstream {
                 status: response.status.as_u16(),
-                message: response.body.chars().take(500).collect(),
+                reason: graphql_reason(&value),
             });
         }
         Err(TrackerError::Decode("request retry budget exhausted"))
+    }
+}
+
+/// What a GraphQL error envelope says, as a typed category: a field or
+/// feature the workspace lacks, or anything else. Only the category leaves
+/// here, never the provider's text. Linear answers such errors with a 200 or
+/// a 400; both are read the same way.
+pub fn graphql_reason(body: &serde_json::Value) -> UpstreamReason {
+    let unavailable = body
+        .get("errors")
+        .and_then(serde_json::Value::as_array)
+        .is_some_and(|errors| {
+            errors
+                .iter()
+                .filter_map(|error| error.get("message").and_then(serde_json::Value::as_str))
+                .any(|message| {
+                    message.contains("Cannot query field")
+                        || message.contains("not enabled")
+                        || message.contains("permission")
+                })
+        });
+    if unavailable {
+        UpstreamReason::FeatureUnavailable
+    } else {
+        UpstreamReason::Other
     }
 }
 

@@ -19,7 +19,8 @@ mod events;
 pub(super) mod run;
 pub(super) mod scan;
 
-/// Source-independent entry points for reviewed Notion, Linear and Jira imports.
+/// Source-independent entry points for reviewed workspace imports: Notion,
+/// the issue trackers and the CRMs.
 pub trait WorkspaceImporter: NotionWorkspaceImporter {
     /// Read a connected workspace and stage a plan. No Macro entities are
     /// created until the owner approves the resulting review.
@@ -126,6 +127,7 @@ fn workspace_source(source: ImportSource) -> Result<()> {
         ImportSource::Notion
         | ImportSource::Linear
         | ImportSource::Jira
+        | ImportSource::Asana
         | ImportSource::Hubspot
         | ImportSource::Clickup => Ok(()),
         ImportSource::Slack => Err(ImportError::NotReady(
@@ -253,9 +255,10 @@ where
     ) -> Result<()> {
         match self.workspace_source {
             ImportSource::Notion => self.try_plan_workspace(user, scope, sharing, control).await,
-            ImportSource::Linear | ImportSource::Jira | ImportSource::Clickup => {
-                self.plan_tracker(user, sharing, control).await
-            }
+            ImportSource::Linear
+            | ImportSource::Jira
+            | ImportSource::Asana
+            | ImportSource::Clickup => self.plan_tracker(user, sharing, control).await,
             ImportSource::Hubspot => self.plan_hubspot(user, control).await,
             ImportSource::Slack => workspace_source(self.workspace_source),
         }
@@ -271,9 +274,10 @@ where
                 self.try_write_plan(user, &self.resumable_write(user, review).await?, control)
                     .await
             }
-            ImportSource::Linear | ImportSource::Jira | ImportSource::Clickup => {
-                self.write_tracker(user, review, control).await
-            }
+            ImportSource::Linear
+            | ImportSource::Jira
+            | ImportSource::Asana
+            | ImportSource::Clickup => self.write_tracker(user, review, control).await,
             ImportSource::Hubspot => self.write_hubspot(user, review, control).await,
             ImportSource::Slack => Err(ImportError::NotReady("Slack uses channel discovery.")),
         }
