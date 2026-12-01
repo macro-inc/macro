@@ -43,8 +43,8 @@ import { BasePathComponent } from './BasePath';
 import {
   ActivityRouteView,
   AgentScreenRouteView,
-  ArtifactPublicRoutePage,
   AgentsRouteView,
+  ArtifactPublicRoutePage,
   BookingLinksRouteView,
   CalendarRouteView,
   CalendarSearchRouteView,
