@@ -28,6 +28,11 @@ const failingEnd = startFixture({
   solve,
   end: () => new Response('down', { status: 503 }),
 });
+/** A harness that refuses every run, as one over the agent's solve budget does. */
+const refusingStart = startFixture({
+  solve,
+  start: () => new Response('over budget', { status: 429 }),
+});
 const directories: string[] = [];
 
 afterEach(async () => {
@@ -37,6 +42,7 @@ afterEach(async () => {
 afterAll(() => {
   fixture.stop();
   failingEnd.stop();
+  refusingStart.stop();
 });
 
 /** The bodies solveCaptcha sent to end the stand-in run, since `before`. */
@@ -141,6 +147,7 @@ const solveWith = async (
       trace: passthrough,
       jobs,
       clock,
+      agentBoot: async () => 'boot-1',
       post: async ({ channelId }, text) => {
         posted.push({ channelId, text, runsStarted: runs.started });
         return { messageId: `m${posted.length}` };
@@ -271,5 +278,33 @@ test('a solver run that throws still tells whoever waits how it went', async () 
   expect(posted.map(({ text }) => text)).toEqual([
     `Working through a human check on ${host}; this takes a few minutes.`,
     `Couldn't get past the human check on ${host} on my own; a person has to complete it.`,
+  ]);
+});
+
+test('a run the harness refuses to start says nothing, since nobody waited', async () => {
+  const { answer, posted, runs } = await solveWith(
+    () => Promise.resolve(),
+    refusingStart
+  );
+  expect(answer.outcome).toBe('refused');
+  expect(runs.started).toBe(0);
+  expect(posted).toEqual([]);
+});
+
+test('a page with no host is called "the page"', async () => {
+  const { posted } = await solveWith(() => Promise.resolve(), fixture, {
+    targetId: 'tab-1',
+    url: 'about:blank',
+    pageUrl: `${fixture.origin}/recaptcha`,
+    challenge: {
+      kind: 'recaptchaV2',
+      siteKey: recaptchaTestKey,
+      invisible: false,
+      enterprise: false,
+    },
+  });
+  expect(posted.map(({ text }) => text)).toEqual([
+    'Working through a human check on the page; this takes a few minutes.',
+    "Couldn't get past the human check on the page on my own; a person has to complete it.",
   ]);
 });

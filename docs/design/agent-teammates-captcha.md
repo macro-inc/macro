@@ -10,8 +10,8 @@ and hands the rest to the agent's owner, who can take over the agent's screen.
 agent (Claude) ─ solveCaptcha({ reason })                         packages/teammate
   │  checks the tab first: no check / unsupported → answers at once, nothing else runs
   │  takes the browser lease (the owner's take-over beats it)
-  │  tells whoever waits on the running task it is working through a human check
   │  starts a solver run ─ relay /brain/captcha/runs ─ harness → runId (6 min, 16 calls, 2 solves)
+  │  tells whoever waits on the running task it is working through a human check
   └─ one bounded `opencode run`, its only tools the captcha MCP server; every call below sends
      `x-macro-solver-run: <runId>`
        model: Kimi K3 ─ relay /brain/fireworks/v1/chat/completions ─ harness ─ Fireworks
@@ -24,9 +24,10 @@ agent (Claude) ─ solveCaptcha({ reason })                         packages/tea
     after telling whoever waits on the task how it went
 ```
 
-- **Never silent.** The solver run blocks for minutes, so `solveCaptcha` itself posts a line to
-  the running task's conversation before the run starts and one with how it went after. They go
-  through the task's report path as milestones that skip its ten-minute rule.
+- **Never silent.** The solver run blocks for minutes, so once the harness has started it,
+  `solveCaptcha` itself posts a line to the running task's conversation and one with how it went
+  after. They go through the task's report path as milestones that skip its ten-minute rule but
+  never repeat the last line posted; a refused start says nothing.
 
 - **Keys stay in the harness.** `CAPSOLVER_API_KEY` and `FIREWORK_API_KEY` are only in the harness
   service's config. The agent's computer holds its own Macro key, and only its relay process has

@@ -21,7 +21,7 @@ type Needs = Pick<
   CaptchaContext,
   'captcha' | 'shell' | 'sandbox' | 'join' | 'relay' | 'macro' | 'trace'
 > &
-  Pick<LaterContext, 'jobs' | 'post' | 'clock'> & {
+  Pick<LaterContext, 'jobs' | 'post' | 'clock' | 'agentBoot'> & {
     readonly config: Pick<CaptchaContext['config'], 'me'>;
   };
 
@@ -97,30 +97,33 @@ const nextStep = (result: SolveCaptchaResult): string => {
   return handOff('The solver could not clear this check.');
 };
 
-/** What whoever waits on the task is told before the solver's run, which blocks for minutes. */
-export const startLine = (host: string): string =>
-  `Working through a human check on ${host}; this takes a few minutes.`;
+/** Where the check is, for the lines below: the page's host, or "the page" when it has none. */
+export const placeOf = (url: string): string => {
+  const host = new URL(url).hostname;
+  return host === '' ? 'the page' : host;
+};
 
-/** What they are told when the solver couldn't clear the check, or the solve itself failed. */
-const failedLine = (host: string): string =>
-  `Couldn't get past the human check on ${host} on my own; a person has to complete it.`;
+/** What whoever waits on the task is told once the solver's run, which blocks for minutes, starts. */
+export const startLine = (place: string): string =>
+  `Working through a human check on ${place}; this takes a few minutes.`;
 
-/** What they are told after it: how it went, in their terms. A hand-off's details are the agent's to say. */
-export const outcomeLine = (
-  result: SolveCaptchaResult,
-  host: string
-): string => {
+/** What they are told when the solver couldn't clear the check, or the run itself failed. */
+const failedLine = (place: string): string =>
+  `Couldn't get past the human check on ${place} on my own; a person has to complete it.`;
+
+/** What they are told after the run: how it went, in their terms. A hand-off's details are the agent's to say. */
+export const outcomeLine = (result: RunOutcome, place: string): string => {
   const outcome = result.outcome;
-  if (outcome === 'solved') return `Got past the human check on ${host}.`;
+  if (outcome === 'solved') return `Got past the human check on ${place}.`;
   if (outcome === 'injected')
-    return `Answered the human check on ${host}; checking that the page took it.`;
+    return `Answered the human check on ${place}; checking that the page took it.`;
   if (outcome === 'noChallenge')
-    return `The human check on ${host} was gone by the time I got to it.`;
-  if (outcome === 'pageChanged' || outcome === 'browserUnavailable')
-    return `The page on ${host} changed during the human check; looking at it again.`;
-  if (outcome === 'ownerDriving' || outcome === 'busy')
-    return `Paused on the human check on ${host} while someone else uses my screen.`;
-  return failedLine(host);
+    return `The human check on ${place} was gone by the time I got to it.`;
+  if (outcome === 'pageChanged')
+    return `The page moved on during the human check on ${place}; looking at it again.`;
+  if (outcome === 'ownerDriving')
+    return `Paused on the human check on ${place} while my owner uses my screen.`;
+  return failedLine(place);
 };
 
 /** Says a line to whoever waits on the running task; a line that can't be said never stops the solve. */
@@ -260,34 +263,37 @@ export const solveCaptcha = (
     const leaseId = crypto.randomUUID();
     if (!(await needs.captcha.driving.acquire(leaseId)))
       return answer({ outcome: 'busy' });
-    // The run blocks for minutes: whoever waits on the task hears so first,
-    // and how it went after, from here rather than the agent, whose own
-    // milestone so soon after would be held back as too frequent.
-    const host = new URL(found.url).hostname;
-    await tell(needs, span, 'captcha.start_line', startLine(host));
-    const said = { outcome: false };
-    const ended = async (result: SolveCaptchaResult): Promise<Answer> => {
-      said.outcome = true;
-      await tell(
-        needs,
-        span,
-        'captcha.outcome_line',
-        outcomeLine(result, host)
-      );
-      return answer(result);
-    };
     try {
+      const place = placeOf(found.url);
       // The harness admits the run (one at a time, per-agent caps) and binds every model call and solve to it.
       const run = await needs.trace('captcha.start_run', async () =>
         startRun({ relay: await needs.relay(), fetch: needs.captcha.fetch })
       );
-      if (run.outcome !== 'started') return await ended(run);
+      // A refused start answers at once: nobody waited, so nothing is said.
+      if (run.outcome !== 'started') return await answer(run);
+
+      // The run blocks for minutes: whoever waits on the task hears so first,
+      // and how it went after, from here rather than the agent, whose own
+      // milestone so soon after would be held back as too frequent.
+      await tell(needs, span, 'captcha.start_line', startLine(place));
       // A solver run that throws ends as a solver failure.
       let observed: Observed = { outcome: 'solverFailed' };
       try {
-        const result = await runSolver(needs, run.runId);
+        let result: RunOutcome;
+        try {
+          result = await runSolver(needs, run.runId);
+        } catch (error) {
+          await tell(needs, span, 'captcha.outcome_line', failedLine(place));
+          throw error;
+        }
         observed = observedOf(result);
-        return await ended(result);
+        await tell(
+          needs,
+          span,
+          'captcha.outcome_line',
+          outcomeLine(result, place)
+        );
+        return await answer(result);
       } finally {
         // A failure to end it only delays the next run until the run expires.
         await needs.trace('captcha.end_run', async () =>
@@ -298,11 +304,6 @@ export const solveCaptcha = (
           )
         );
       }
-    } catch (error) {
-      // A start or a run that throws still gets its outcome said.
-      if (!said.outcome)
-        await tell(needs, span, 'captcha.outcome_line', failedLine(host));
-      throw error;
     } finally {
       await needs.captcha.driving.release(leaseId);
     }
@@ -324,5 +325,5 @@ Outcomes: solved (carry on); injected (submit the form); noChallenge; unsupporte
 });
 
 export const captchaCapabilities = behavior<
-  CaptchaContext & Pick<LaterContext, 'jobs' | 'post' | 'clock'>
+  CaptchaContext & Pick<LaterContext, 'jobs' | 'post' | 'clock' | 'agentBoot'>
 >().capability(captchaModule);
