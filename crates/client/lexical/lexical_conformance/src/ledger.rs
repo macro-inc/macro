@@ -1,6 +1,6 @@
 //! Exact, reasoned expected failures. Unsupported work remains visible.
 use crate::{
-    fixture::Fixture,
+    fixture::{Fixture, Source},
     replay::{Result, fail},
 };
 use serde::Deserialize;
@@ -65,6 +65,10 @@ pub enum Reason {
 impl Ledger {
     /// Validate every entry and reject stale or duplicate identities.
     pub fn validate(&self, fixtures: &[Fixture]) -> Result<()> {
+        self.validate_sources(&fixtures.iter().map(|f| &f.source).collect::<Vec<_>>())
+    }
+    /// [`Ledger::validate`] against the fixtures' upstream identities alone.
+    pub fn validate_sources(&self, sources: &[&Source]) -> Result<()> {
         if self.upstream != "0.45.0" || !self.patches.is_empty() {
             return Err(fail("unsupported ledger oracle/patches"));
         }
@@ -84,9 +88,9 @@ impl Ledger {
             {
                 return Err(fail("ledger entry lacks reason/review/decision/diagnostic"));
             }
-            if !fixtures
+            if !sources
                 .iter()
-                .any(|f| f.source.file == entry.file && f.source.test.join(" > ") == entry.test)
+                .any(|source| source.file == entry.file && source.test.join(" > ") == entry.test)
             {
                 return Err(fail(format!("stale ledger entry: {}", entry.test)));
             }
@@ -95,9 +99,14 @@ impl Ledger {
     }
     /// Find the exact expected failure for a fixture.
     pub fn entry(&self, fixture: &Fixture) -> Option<&Entry> {
+        self.entry_for(&fixture.source)
+    }
+    /// [`Ledger::entry`] by upstream identity.
+    pub fn entry_for(&self, source: &Source) -> Option<&Entry> {
+        let test = source.test.join(" > ");
         self.entries
             .iter()
-            .find(|e| e.file == fixture.source.file && e.test == fixture.source.test.join(" > "))
+            .find(|e| e.file == source.file && e.test == test)
     }
 }
 

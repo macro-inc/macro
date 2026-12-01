@@ -30,6 +30,13 @@ pub struct Fixture {
     /// Final committed snapshot.
     pub r#final: Value,
 }
+/// A fixture file's upstream identity, read without decoding its trace, so a
+/// test binary can name every case without parsing every recording.
+#[derive(Clone, Debug, Deserialize)]
+pub struct FixtureSource {
+    /// Pinned upstream identity.
+    pub source: Source,
+}
 /// Upstream test identity.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
