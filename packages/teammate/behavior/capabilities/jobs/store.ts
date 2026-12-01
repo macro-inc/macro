@@ -55,8 +55,10 @@ export const jobStore = ({
       return undefined;
     }
   };
-  const read = async (id: string): Promise<Digest | undefined> =>
-    parse(await disk.read(file(id)));
+  const read = async (id: string): Promise<Digest | undefined> => {
+    const digest = parse(await disk.read(file(id)));
+    return digest?.id === id ? digest : undefined;
+  };
   const write = (digest: Digest): Promise<void> =>
     disk.write(file(digest.id), `${JSON.stringify(digest, null, 2)}\n`);
 
@@ -69,7 +71,12 @@ export const jobStore = ({
         .map((name) => name.slice(0, -extension.length))
         .filter(safeId);
       const read_ = await Promise.all(
-        ids.map(async (id) => ({ id, digest: await read(id) }))
+        ids.map(async (id) => {
+          const digest = await read(id);
+          // A file whose digest names another job (renamed or edited by
+          // hand) is not that job: it is listed as unreadable, never run.
+          return { id, digest: digest?.id === id ? digest : undefined };
+        })
       );
       return {
         digests: read_.flatMap(({ digest }) =>

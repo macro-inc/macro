@@ -85,12 +85,15 @@ export const laterContext = (
     });
     return posted;
   };
+  const startup: { pending?: { readonly bootId: string } } = {};
   return (
     behavior()
       .decorate({
         jobs,
         post,
         slot: { busy: false },
+        /** A boot whose start-up work hasn't all worked yet: the scan tries again. */
+        startup,
         /** Each digest's last change as the runner saw it, to tell what changed. */
         seen: new Map<string, string>(),
         work: later({

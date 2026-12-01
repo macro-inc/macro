@@ -302,8 +302,14 @@ export const reported = (
   const { blocker: _, ...rest } = digest;
   // A blocker kept back as a repeat of the one posted before it is still
   // waiting on that post: a reply in its thread answers it.
-  const postedAs = (blocker: Report): string | undefined => {
-    if (blocker.delivery.status === 'posted') return blocker.delivery.messageId;
+  // The post it waits on: its own, or, for a repeat kept back, the one
+  // posted before it (its message, and when it went out, so an answer
+  // between the two still counts).
+  const postedAs = (
+    blocker: Report
+  ): { readonly messageId: string; readonly at: string } | undefined => {
+    if (blocker.delivery.status === 'posted')
+      return { messageId: blocker.delivery.messageId, at: blocker.at };
     const earlier = reports
       .filter(
         (report) =>
@@ -313,17 +319,15 @@ export const reported = (
       )
       .at(-1);
     return earlier?.delivery.status === 'posted'
-      ? earlier.delivery.messageId
+      ? { messageId: earlier.delivery.messageId, at: earlier.at }
       : undefined;
   };
-  const messageId = latest?.kind === 'blocker' ? postedAs(latest) : undefined;
+  const posted = latest?.kind === 'blocker' ? postedAs(latest) : undefined;
   const blocker: Blocker | undefined =
     latest?.kind === 'blocker'
-      ? {
-          text: latest.text,
-          at: latest.at,
-          ...(messageId === undefined ? {} : { messageId }),
-        }
+      ? posted === undefined
+        ? { text: latest.text, at: latest.at }
+        : { text: latest.text, at: posted.at, messageId: posted.messageId }
       : undefined;
   return {
     ...rest,

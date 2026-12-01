@@ -400,7 +400,9 @@ export const recover = async (
         // A run that gave its final word, or ended on a blocker someone
         // can answer, was over in all but its bookkeeping.
         const outcome = endingOf(digest, 'failed');
-        if (outcome !== 'failed') {
+        // Its final word decides even when it was "failed": whoever asked
+        // has had their answer, and the job is never run again.
+        if (outcome !== 'failed' || finalOf(digest) !== undefined) {
           const say = said ? undefined : lineFor(digest, outcome, 'failed');
           return {
             next: ended(digest, outcome, clock.now()),
@@ -427,26 +429,40 @@ export const resumeOn = async (
 ): Promise<Digest | undefined> => {
   const { jobs, clock, trace } = context;
   const { digests } = await jobs.list();
-  const found = matchAnswer(digests, {
+  const message = {
     channelId: incoming.channelId,
     messageId: incoming.entry.id,
     at: incoming.entry.at,
     ...(incoming.entry.thread === null ? {} : { root: incoming.entry.thread }),
-  });
+  };
+  const found = matchAnswer(digests, message);
   if (found.kind !== 'resume') return undefined;
   return trace(resumeSpan, async (span) => {
     span.set('agent.task_id', found.job.id);
     span.set('agent.job.resume.match', found.match);
     // Blocked: back in line now. Still running on the blocker (its run is
     // ending): the answer is kept, and its end puts it back in line.
-    const after = await jobs.change(found.job.id, (now) =>
-      now?.status === 'blocked'
+    const after = await jobs.change(found.job.id, (now) => {
+      // Checked again under the lock: a run that posted a new blocker since
+      // the listing is waiting on a different question.
+      if (now === undefined) return undefined;
+      const still = matchAnswer([now], message);
+      if (still.kind !== 'resume' || now.blocker?.at !== found.job.blocker?.at)
+        return undefined;
+      return now.status === 'blocked'
         ? resumed(now, incoming.entry.id, clock.now())
-        : now?.status === 'running'
+        : now.status === 'running'
           ? answeredWhileRunning(now, incoming.entry.id, clock.now())
-          : undefined
+          : undefined;
+    });
+    const took = after?.answers.some(
+      ({ messageId }) => messageId === incoming.entry.id
     );
-    span.set('agent.job.resume.status', after?.status ?? 'missing');
+    span.set(
+      'agent.job.resume.status',
+      took === true ? (after?.status ?? 'missing') : 'stale'
+    );
+    if (took !== true) return undefined;
     ask(context, found.job, 'resumed', true);
     return after;
   });
@@ -546,6 +562,37 @@ export const changesSince = (
   return changes;
 };
 
+/**
+ * What a boot does before any job runs: move old jobs into digests, settle
+ * runs the restart cut off, and note what is on disk. Until it has
+ * all worked, it stays pending and the scan tries it again, so a run cut
+ * off is never left on record as running.
+ */
+export const startUp = async (
+  context: Runner &
+    Legacy & {
+      readonly wake: (request: string) => Promise<Woke>;
+      readonly startup: { pending?: Pick<Started, 'bootId'> };
+    }
+): Promise<void> => {
+  const started = context.startup.pending;
+  if (started === undefined) return;
+  try {
+    await ensureScan(context.schedules);
+    const moved = await migrateLegacy(context);
+    if (moved > 0) await context.log.event(laterLog, { moved });
+    await recover(context, started);
+    // What is on disk now is what the runner has seen.
+    const { digests } = await context.jobs.list();
+    changesSince(context.seen, digests);
+    context.startup.pending = undefined;
+  } catch (error) {
+    await context.log.event(laterLog, { startup: String(error) });
+    return;
+  }
+  kick(context);
+};
+
 /** Makes sure the standing scan exists, leaving it alone if it does. */
 export const ensureScan = async (
   schedules: Pick<Schedules, 'set' | 'list'>
@@ -571,6 +618,7 @@ export const laterHandlers = (
       Legacy & {
         readonly history: Pick<History, 'answered'>;
         readonly config: { readonly me: string };
+        readonly startup: { pending?: Pick<Started, 'bootId'> };
       }
   >()
     .use(chat)
@@ -585,13 +633,8 @@ export const laterHandlers = (
     .on(
       (sources) => sources.started,
       async (started, context) => {
-        await ensureScan(context.schedules);
-        const moved = await migrateLegacy(context);
-        if (moved > 0) await context.log.event(laterLog, { moved });
-        await recover(context, started);
-        // What is on disk now is what the runner has seen.
-        changesSince(context.seen, (await context.jobs.list()).digests);
-        kick(context);
+        context.startup.pending = started;
+        await startUp(context);
       }
     )
     // A digest changed (a job handed over, a report from a script): run what is due.
@@ -623,6 +666,8 @@ export const laterHandlers = (
       (sources) => sources.schedules,
       async (fired, context) => {
         if (fired.name === scanSchedule) {
+          // A boot whose recovery failed (the disk, say) tries again.
+          if (context.startup.pending !== undefined) await startUp(context);
           // A change the watch missed (a script's) is committed here too.
           for (const change of changesSince(
             context.seen,

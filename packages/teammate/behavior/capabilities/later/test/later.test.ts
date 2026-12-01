@@ -12,6 +12,7 @@ import {
   rescue,
   resumeOn,
   runNext,
+  startUp,
 } from '../../../events/handlers/later.ts';
 import { receipts } from '../../chat/receipts.ts';
 import type { Change } from '../../heartbeat/committer.ts';
@@ -810,4 +811,133 @@ test('after a restart, a line that was being said for a run is not said again', 
   await recover(context, { bootId: 'boot-2' });
   expect((await digestOf(context, 'j1')).status).toBe('failed');
   expect(context.posted.map(({ text }) => text)).toEqual(['On it.']);
+});
+
+test('a job file whose digest names another job is unreadable, never run', async () => {
+  const context = area();
+  await context.work.start({ task: 't', label: 'a' });
+  const text = context.disk.files.get('state/jobs/j1.json') ?? '';
+  await context.disk.write('state/jobs/j9.json', text);
+  const { digests, invalid } = await context.jobs.list();
+  expect(digests.map(({ id }) => id)).toEqual(['j1']);
+  expect(invalid).toEqual(['j9']);
+});
+
+test('after a restart, a run that had given a final "failed" is failed, not run again', async () => {
+  const context = area();
+  await context.work.start({
+    task: 't',
+    label: 'a',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  await context.jobs.change('j1', (digest) =>
+    digest === undefined
+      ? undefined
+      : claim(digest, 'boot-1', context.clock.now())
+  );
+  await finishTask(context, {
+    taskId: 'j1',
+    outcome: 'failed',
+    text: 'Could not.',
+  });
+  await recover(context, { bootId: 'boot-2' });
+  expect((await digestOf(context, 'j1')).status).toBe('failed');
+  await runNext(context);
+  expect(context.woken).toEqual([]);
+});
+
+test('an answer to an older blocker never resumes a job now waiting on a newer one', async () => {
+  const context = area();
+  await context.work.start({
+    task: 't',
+    label: 'a',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  await context.jobs.change('j1', (digest) =>
+    digest === undefined
+      ? undefined
+      : claim(digest, 'boot-2', context.clock.now())
+  );
+  await reportProgress(context, {
+    taskId: 'j1',
+    kind: 'blocker',
+    text: 'first?',
+  });
+  const blocker = (await digestOf(context, 'j1')).blocker;
+  // A newer blocker, posted while the answer to the first was on its way.
+  const jobs = context.jobs;
+  const racing = {
+    ...context,
+    jobs: {
+      ...jobs,
+      change: async (...args: Parameters<typeof jobs.change>) => {
+        context.clock.advance(60_000);
+        await reportProgress(context, {
+          taskId: 'j1',
+          kind: 'blocker',
+          text: 'second?',
+        });
+        return jobs.change(...args);
+      },
+    },
+  };
+  const answered = await resumeOn(racing, {
+    channelId: 'dm1',
+    entry: {
+      id: 'm9',
+      thread: blocker?.messageId ?? null,
+      dm: true,
+      from: 'Ada',
+      sender_id: 'u1',
+      at: '2026-01-05T10:00:30Z',
+      text: 'yes',
+    },
+  });
+  expect(answered).toBeUndefined();
+  expect((await digestOf(context, 'j1')).answers).toEqual([]);
+});
+
+test('an old job whose place in line cannot be read still moves, queued now', async () => {
+  const context = area();
+  await context.schedules.set('later-old2', {
+    at: start,
+    data: { wake: 'do it' },
+  });
+  await context.disk.write(
+    'run/later/tasks/later-old2/task.json',
+    JSON.stringify({ id: 'later-old2', label: 'old', queuedAt: 'unknown' })
+  );
+  expect(await migrateLegacy(context)).toBe(1);
+  expect((await digestOf(context, 'later-old2')).queuedAt).toBe(start);
+});
+
+test('a boot whose start-up work failed tries again until it has all worked', async () => {
+  const context = area();
+  await context.work.start({ task: 't', label: 'a' });
+  await context.jobs.change('j1', (digest) =>
+    digest === undefined
+      ? undefined
+      : claim(digest, 'boot-1', context.clock.now())
+  );
+  let broken = true;
+  const jobs = context.jobs;
+  const flaky = {
+    ...context,
+    startup: { pending: { bootId: 'boot-2' } },
+    jobs: {
+      ...jobs,
+      list: async () => {
+        if (broken) throw new Error('disk gone');
+        return jobs.list();
+      },
+    },
+  };
+  await startUp(flaky);
+  expect(flaky.startup.pending).toEqual({ bootId: 'boot-2' });
+  broken = false;
+  await startUp(flaky);
+  expect(flaky.startup.pending).toBeUndefined();
+  expect((await digestOf(context, 'j1')).run?.outcome).toBe('lost');
 });

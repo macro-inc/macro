@@ -36,6 +36,18 @@ export const LegacyData = z.object({
   traceparent: z.string().optional(),
 });
 
+/** An old record's place in line, if it can be read: one that can't keeps the job, queued now. */
+const queuedAtOf = (
+  task: LegacyTask | undefined
+): Temporal.Instant | undefined => {
+  if (task === undefined) return undefined;
+  try {
+    return Temporal.Instant.from(task.queuedAt);
+  } catch {
+    return undefined;
+  }
+};
+
 /**
  * The digest for an old job, or undefined if it is over or can't be read.
  * One that had started was cut off by the update's restart: it goes back in
@@ -73,9 +85,7 @@ export const fromLegacy = ({
           },
         }),
     now,
-    ...(task === undefined
-      ? {}
-      : { queuedAt: Temporal.Instant.from(task.queuedAt) }),
+    ...(queuedAtOf(task) === undefined ? {} : { queuedAt: queuedAtOf(task) }),
     ...(parsed.data.traceparent === undefined
       ? {}
       : { traceparent: parsed.data.traceparent }),

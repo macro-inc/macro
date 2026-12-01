@@ -358,6 +358,8 @@ describe('waiting is only for a blocker someone can answer', () => {
       after(2)
     );
     expect(again.blocker?.messageId).toBe('m-blocker');
+    // When the post it waits on went out: an answer between the two counts.
+    expect(again.blocker?.at).toBe(after(1).toString());
     expect(endingOf(again, 'done')).toBe('blocked');
   });
 
