@@ -36,6 +36,8 @@ export default {
   addPriced: 'Add agent · {{price}}',
   declined:
     'Your card was declined. Nothing was charged and nothing was set up. Update the card, or try again if your bank has cleared it.',
+  paymentDeclined:
+    'Your card was declined. Nothing was charged. {{name}} is saved and waits in its DM; update the card, then Try again.',
   updateCard: 'Update card',
   noSizeForSale: 'Every computer size is sold out right now. Try again later.',
   noRoom:
@@ -58,6 +60,7 @@ export default {
   statusUnhealthy: 'Not responding',
   statusFailed: 'Needs attention',
   statusReleased: 'Released',
+  statusPaymentDeclined: 'Payment declined',
   statusSetupFailed: 'Setup failed',
   statusOffline: 'Offline',
   statusNotRunning: 'Not running',
@@ -75,6 +78,9 @@ export default {
   dmSetupFailed: "{{name}} isn't running: setup failed.",
   dmOffline: "{{name}} isn't running: its computer is offline.",
   dmNotRunning: "{{name}} isn't running right now.",
+  buyAgainNoRoom:
+    "No room for {{name}}'s computer right now. Nothing was charged. Try again later.",
+  buyAgainFailed: "Couldn't buy {{name}} a computer. Try again.",
   remove: 'Remove agent',
   removeTitle: 'Remove {{name}}?',
   removeBody: "Its computer and files are deleted. This can't be undone.",

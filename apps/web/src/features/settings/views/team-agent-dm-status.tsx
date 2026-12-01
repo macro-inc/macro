@@ -12,8 +12,11 @@ import { useIsTeamAdmin } from '@queries/team/teams';
 import { Button, cn, Spinner } from '@ui';
 import { Show } from 'solid-js';
 import { match } from 'ts-pattern';
+import { openBilling } from '../../notifications/computer-setup-toast';
 import type { TeamAgentRunState } from '../core/team-agent-setup';
 import {
+  type BuyAgainProblem,
+  useBuyTeamAgentComputerAgain,
   useRetryTeamAgentSetup,
   useTeamAgentStatus,
 } from '../primitives/team-agent-status';
@@ -43,6 +46,7 @@ function bannerText(state: NotRunning, name: string): string {
   return match(state)
     .with('setting_up', () => t('teamAgents.dmSettingUp', { name }))
     .with('setup_failed', () => t('teamAgents.dmSetupFailed', { name }))
+    .with('payment_declined', () => t('teamAgents.paymentDeclined', { name }))
     .with('offline', () => t('teamAgents.dmOffline', { name }))
     .with('not_running', () => t('teamAgents.dmNotRunning', { name }))
     .exhaustive();
@@ -52,15 +56,24 @@ function chipText(state: NotRunning): string {
   return match(state)
     .with('setting_up', () => t('teamAgents.statusProvisioning'))
     .with('setup_failed', () => t('teamAgents.statusSetupFailed'))
+    .with('payment_declined', () => t('teamAgents.statusPaymentDeclined'))
     .with('offline', () => t('teamAgents.statusOffline'))
     .with('not_running', () => t('teamAgents.statusNotRunning'))
+    .exhaustive();
+}
+
+function buyAgainProblemText(problem: BuyAgainProblem, name: string) {
+  return match(problem)
+    .with('no_room', () => t('teamAgents.buyAgainNoRoom', { name }))
+    .with('failed', () => t('teamAgents.buyAgainFailed', { name }))
     .exhaustive();
 }
 
 /**
  * Above the composer in a DM with an agent teammate that isn't running:
  * what to expect from a message sent now. Messages still send; owners and
- * admins can retry a failed setup from here.
+ * admins can retry a failed setup from here, or, after a declined card,
+ * update the card and buy the agent a computer again.
  */
 export function TeamAgentDmBanner(props: { channelId: string }) {
   const agentUserId = useDmAgentAccount(() => props.channelId);
@@ -72,6 +85,7 @@ export function TeamAgentStatusBanner(props: { userId: string | undefined }) {
   const status = useTeamAgentStatus(() => props.userId);
   const isAdmin = useIsTeamAdmin();
   const retry = useRetryTeamAgentSetup();
+  const buyAgain = useBuyTeamAgentComputerAgain();
   const state = () => notRunning(status.state());
 
   return (
@@ -81,7 +95,7 @@ export function TeamAgentStatusBanner(props: { userId: string | undefined }) {
           <div
             role="status"
             data-agent-dm-status={current()}
-            class="macro-message-width flex w-full min-w-0 items-center gap-2.5 rounded-2xl border border-edge-muted bg-panel px-3 py-2.5 text-sm text-ink"
+            class="macro-message-width flex w-full min-w-0 flex-wrap items-center gap-2.5 rounded-2xl border border-edge-muted bg-panel px-3 py-2.5 text-sm text-ink"
           >
             <Show
               when={current() === 'setting_up'}
@@ -94,9 +108,45 @@ export function TeamAgentStatusBanner(props: { userId: string | undefined }) {
             >
               <Spinner size="sm" decorative class="shrink-0" />
             </Show>
-            <span class="min-w-0 flex-1">
+            {/* Narrow screens put the buttons under the words. */}
+            <span class="min-w-[min(100%,16rem)] flex-1">
               {bannerText(current(), status.agent()?.name ?? '')}
+              <Show
+                when={current() === 'payment_declined' && buyAgain.problem()}
+              >
+                {(problem) => (
+                  <span class="block text-ink-muted">
+                    {buyAgainProblemText(problem(), status.agent()?.name ?? '')}
+                  </span>
+                )}
+              </Show>
             </span>
+            <Show when={current() === 'payment_declined' && isAdmin()}>
+              <Button
+                size="sm"
+                variant="secondary"
+                class="shrink-0"
+                onClick={openBilling}
+              >
+                {t('teamAgents.updateCard')}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                class="shrink-0"
+                disabled={buyAgain.pending()}
+                onClick={() => {
+                  const agent = status.agent();
+                  if (agent)
+                    fireAndForget(
+                      buyAgain.run(agent),
+                      'team-agent.buy_computer'
+                    );
+                }}
+              >
+                {t('teamAgents.tryAgain')}
+              </Button>
+            </Show>
             <Show when={current() === 'setup_failed' && isAdmin()}>
               <Button
                 size="sm"

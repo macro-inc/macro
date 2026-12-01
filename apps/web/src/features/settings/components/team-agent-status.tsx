@@ -15,6 +15,7 @@ function statusLabel(status: TeamAgentStatus): string {
       .with('unhealthy', () => t('teamAgents.statusUnhealthy'))
       .with('failed', () => t('teamAgents.statusFailed'))
       .with('released', () => t('teamAgents.statusReleased'))
+      .with('payment_declined', () => t('teamAgents.statusPaymentDeclined'))
       // A status a newer server sends reads as not running, never a crash.
       .exhaustive(() => t('teamAgents.statusNotRunning'))
   );
@@ -25,7 +26,7 @@ function dotState(
 ): 'connected' | 'attention' | 'disconnected' {
   return match(status)
     .with('running', () => 'connected' as const)
-    .with('failed', 'unhealthy', () => 'attention' as const)
+    .with('failed', 'unhealthy', 'payment_declined', () => 'attention' as const)
     .with(
       'provisioning',
       'starting',
@@ -50,7 +51,12 @@ export function TeamAgentStatusLabel(props: { status: TeamAgentStatus }) {
       >
         <Spinner size="sm" decorative />
       </Show>
-      <span classList={{ 'text-failure': props.status === 'failed' }}>
+      <span
+        classList={{
+          'text-failure':
+            props.status === 'failed' || props.status === 'payment_declined',
+        }}
+      >
         {statusLabel(props.status)}
       </span>
     </span>
