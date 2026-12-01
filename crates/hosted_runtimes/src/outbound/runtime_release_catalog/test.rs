@@ -1,0 +1,168 @@
+//! The adapter against a stand-in S3 that answers ListObjectsV2 in pages and
+//! GetObject per key.
+
+use aws_sdk_s3::config::{BehaviorVersion, Credentials, Region};
+use wiremock::matchers::{method, path, query_param};
+use wiremock::{Mock, MockServer, ResponseTemplate};
+
+use super::*;
+use crate::domain::runtime_release::parse_version;
+
+const BUCKET: &str = "release-bucket";
+const SHA: &str = "4f5c7d69c7fc685164701f4ec0a0b9b1768430a6";
+const DIGEST: &str = "0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c";
+
+fn catalog(server: &MockServer) -> S3RuntimeReleaseCatalog {
+    let config = aws_sdk_s3::Config::builder()
+        .behavior_version(BehaviorVersion::latest())
+        .region(Region::new("us-east-1"))
+        .endpoint_url(server.uri())
+        .force_path_style(true)
+        .credentials_provider(Credentials::new("test", "test", None, None, "test"))
+        .build();
+    S3RuntimeReleaseCatalog::from_client(Client::from_conf(config), BUCKET)
+}
+
+fn listing(keys: &[&str], next: Option<&str>) -> ResponseTemplate {
+    let contents: String = keys
+        .iter()
+        .map(|key| format!("<Contents><Key>{key}</Key><Size>10</Size></Contents>"))
+        .collect();
+    let truncated = next.map_or(String::from("<IsTruncated>false</IsTruncated>"), |token| {
+        format!(
+            "<IsTruncated>true</IsTruncated><NextContinuationToken>{token}</NextContinuationToken>"
+        )
+    });
+    ResponseTemplate::new(200).set_body_raw(
+        format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Name>{BUCKET}</Name><Prefix>{RELEASES_PREFIX}</Prefix><KeyCount>{}</KeyCount><MaxKeys>1000</MaxKeys>{truncated}{contents}</ListBucketResult>"#,
+            keys.len()
+        ),
+        "application/xml",
+    )
+}
+
+fn record(version: &str, major: u64) -> String {
+    serde_json::json!({
+        "version": version, "sourceSha": SHA, "digest": DIGEST,
+        "muppetApi": 5, "major": major, "drvPath": "/nix/store/aaaaaaaa-macro-agent-runtime-0.0.0.drv", "packages": {},
+    })
+    .to_string()
+}
+
+async fn serve_record(server: &MockServer, version: &str, body: String) {
+    Mock::given(method("GET"))
+        .and(path(format!("/{BUCKET}/{RELEASES_PREFIX}{version}.json")))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(body, "application/json"))
+        .mount(server)
+        .await;
+}
+
+async fn serve_missing(server: &MockServer) {
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(404).set_body_raw(
+            r#"<?xml version="1.0" encoding="UTF-8"?><Error><Code>NoSuchKey</Code><Message>The specified key does not exist.</Message></Error>"#,
+            "application/xml",
+        ))
+        .with_priority(10)
+        .mount(server)
+        .await;
+}
+
+#[tokio::test]
+async fn lists_every_page_and_picks_the_newest_by_semver() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path(format!("/{BUCKET}/")))
+        .and(query_param("list-type", "2"))
+        .and(query_param("continuation-token", "page-2"))
+        .respond_with(listing(
+            &[
+                "agent-runtime-bundles/releases/0.10.0.json",
+                "agent-runtime-bundles/releases/notes.txt",
+            ],
+            None,
+        ))
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(format!("/{BUCKET}/")))
+        .and(query_param("list-type", "2"))
+        .and(query_param("prefix", RELEASES_PREFIX))
+        .respond_with(listing(
+            &[
+                "agent-runtime-bundles/releases/0.2.0.json",
+                "agent-runtime-bundles/releases/0.9.0.json",
+            ],
+            Some("page-2"),
+        ))
+        .with_priority(2)
+        .mount(&server)
+        .await;
+    serve_record(&server, "0.10.0", record("0.10.0", 0)).await;
+    serve_missing(&server).await;
+
+    let catalog = catalog(&server);
+    let versions = catalog.list_versions().await.expect("versions");
+    let expected: Vec<Version> = ["0.2.0", "0.9.0", "0.10.0"]
+        .into_iter()
+        .map(|text| parse_version(text).expect("version"))
+        .collect();
+    assert_eq!(versions, expected);
+
+    let newest = catalog
+        .newest_in_major(0)
+        .await
+        .expect("catalog")
+        .expect("a release");
+    assert_eq!(newest.version().to_string(), "0.10.0");
+    assert_eq!(newest.source_sha(), SHA);
+    assert_eq!(newest.digest(), DIGEST);
+}
+
+#[tokio::test]
+async fn a_missing_record_is_none_and_a_malformed_one_is_refused() {
+    let server = MockServer::start().await;
+    serve_record(&server, "0.3.0", record("0.4.0", 0)).await;
+    serve_missing(&server).await;
+    let catalog = catalog(&server);
+
+    let missing = parse_version("0.2.0").expect("version");
+    assert!(catalog.get(&missing).await.expect("catalog").is_none());
+
+    let malformed = parse_version("0.3.0").expect("version");
+    let Err(RuntimeCatalogError::Malformed { source, .. }) = catalog.get(&malformed).await else {
+        panic!("a record of another version is malformed");
+    };
+    assert!(matches!(*source, RuntimeReleaseError::WrongVersion { .. }));
+}
+
+#[tokio::test]
+async fn a_refused_listing_is_unavailable() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(403).set_body_raw(
+            r#"<?xml version="1.0" encoding="UTF-8"?><Error><Code>AccessDenied</Code><Message>Access Denied</Message></Error>"#,
+            "application/xml",
+        ))
+        .mount(&server)
+        .await;
+    assert!(matches!(
+        catalog(&server).list_versions().await,
+        Err(RuntimeCatalogError::Unavailable(_))
+    ));
+}
+
+#[tokio::test]
+async fn an_oversized_record_is_refused_while_it_is_read() {
+    let server = MockServer::start().await;
+    serve_record(&server, "0.3.0", " ".repeat(MAX_RECORD_BYTES + 1)).await;
+    let version = parse_version("0.3.0").expect("version");
+    let Err(RuntimeCatalogError::Malformed { source, .. }) = catalog(&server).get(&version).await
+    else {
+        panic!("an oversized record is malformed");
+    };
+    assert!(matches!(*source, RuntimeReleaseError::TooLarge(_)));
+}

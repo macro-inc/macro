@@ -62,6 +62,12 @@ import { CalendarCreateMenu } from './CalendarCreateMenu';
 import { CalendarSearch } from './CalendarSearch';
 import './header.css';
 
+const TODAY_BUTTON_SIZES = {
+  touch: 'icon-md',
+  date: 'icon-md',
+  label: 'md',
+} as const;
+
 export function Header(props: {
   presentation: 'workspace' | 'preview';
   leading?: JSX.Element;
@@ -257,8 +263,9 @@ export function Header(props: {
       </ButtonGroup.Button>
     );
   };
-  const todayButton = (mobile: boolean) => {
-    const dateOnly = () => !mobile && !breakpoints.labeledActions();
+  const todayButton = (presentation: 'touch' | 'date' | 'label') => {
+    const touch = presentation === 'touch';
+    const dateOnly = presentation === 'date';
     return (
       <Button
         aria-label="Go to today"
@@ -266,17 +273,17 @@ export function Header(props: {
           content: 'Go to today',
           hotkey: TOKENS.calendar.period.today,
         }}
-        variant={mobile ? 'ghost' : 'secondary'}
-        size={mobile ? 'icon-lg' : dateOnly() ? 'icon-md' : 'md'}
-        class={mobile ? 'rounded-full' : undefined}
+        variant={touch ? 'ghost' : 'secondary'}
+        size={TODAY_BUTTON_SIZES[presentation]}
+        finish={touch ? 'island' : undefined}
         onClick={navigation.navigateToToday}
       >
-        <Show when={mobile} fallback={dateOnly() ? today().getDate() : 'Today'}>
+        <Show when={touch} fallback={dateOnly ? today().getDate() : 'Today'}>
           <span
-            class="relative size-5 mobile:size-6 shrink-0 pointer-events-none"
+            class="relative size-6 shrink-0 pointer-events-none"
             aria-hidden="true"
           >
-            <CalendarBlankIcon class="size-5 mobile:size-6" />
+            <CalendarBlankIcon class="size-6" />
             <span class="absolute inset-x-0 top-[42%] text-center text-xxs font-medium leading-none tabular-nums">
               {today().getDate()}
             </span>
@@ -299,26 +306,22 @@ export function Header(props: {
           </TouchHeaderLeft>
 
           <TouchHeaderRight>
-            <ViewShell.TopBarIsland class="size-10 justify-center p-0">
-              {todayButton(true)}
-            </ViewShell.TopBarIsland>
+            {todayButton('touch')}
             <Show when={searchEnabled()}>
-              <ViewShell.TopBarIsland class="size-10 justify-center p-0">
-                <Button
-                  variant="ghost"
-                  size="icon-lg"
-                  class="rounded-full"
-                  aria-label={t('calendar.searchEvents')}
-                  onClick={() =>
-                    fireAndForget(
-                      navigate({ route: calendarSearchRoute }),
-                      'calendar-search'
-                    )
-                  }
-                >
-                  <SearchIcon class="size-5 mobile:size-6" />
-                </Button>
-              </ViewShell.TopBarIsland>
+              <Button
+                variant="ghost"
+                size="icon-md"
+                finish="island"
+                aria-label={t('calendar.searchEvents')}
+                onClick={() =>
+                  fireAndForget(
+                    navigate({ route: calendarSearchRoute }),
+                    'calendar-search'
+                  )
+                }
+              >
+                <SearchIcon class="size-6 shrink-0" />
+              </Button>
             </Show>
           </TouchHeaderRight>
         </TouchHeader>
@@ -352,7 +355,7 @@ export function Header(props: {
                 {previous()}
                 {next()}
               </HeaderActionGroup>
-              {todayButton(false)}
+              {todayButton(breakpoints.labeledActions() ? 'label' : 'date')}
             </div>
             <h1
               class="min-w-0 shrink truncate"
@@ -391,7 +394,11 @@ export function Header(props: {
             >
               <Show
                 when={!isCompactHeader()}
-                fallback={<PeriodSelector isNarrow={isNarrow()} compact />}
+                fallback={
+                  <HeaderActionGroup label="Calendar view" size="md">
+                    <PeriodSelector isNarrow={isNarrow()} compact grouped />
+                  </HeaderActionGroup>
+                }
               >
                 <CalendarViewTabs
                   value={navigation.periodView()}
