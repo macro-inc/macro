@@ -3,8 +3,8 @@
 use crate::domain::pipeline_commercial::CommercialFields;
 use crate::domain::pipelines::requirements::StageRequirement;
 use crate::domain::pipelines::{
-    Pipeline, PipelineBlueprint, PipelineRecordType, PipelineReference, PipelineRepo, PipelineRowMatch,
-    PipelineSharing,
+    Pipeline, PipelineBlueprint, PipelineRecordType, PipelineReference, PipelineRepo,
+    PipelineRowMatch, PipelineSharing,
 };
 use chrono::{DateTime, Utc};
 use databases::domain::provisioning::DatabaseStorageProvisioner;

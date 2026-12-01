@@ -6,8 +6,8 @@ use models_databases::position::key_between;
 use properties::TagColor;
 
 use super::*;
-use apply_writes::apply_in_world;
 use crate::domain::models::ReferencingRow;
+use apply_writes::apply_in_world;
 
 #[derive(Debug, thiserror::Error)]
 #[error("fake failure")]

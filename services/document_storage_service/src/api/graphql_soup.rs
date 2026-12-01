@@ -268,6 +268,14 @@ fn insert_graphql_context_data(
         state.graphql_crm_context.clone(),
         macro_user_id.clone(),
     ));
+    data.insert(graphql_crm::project_pipeline_rows_loader(
+        state.graphql_crm_context.clone(),
+        macro_user_id.clone(),
+    ));
+    data.insert(graphql_databases::project_row_references_loader(
+        state.graphql_database_references_context.clone(),
+        macro_user_id.clone(),
+    ));
     data.insert(state.graphql_time_tracking_context.clone());
     data.insert(state.graphql_time_report_context.clone());
     data.insert(graphql_time_tracking::time_entries_loader(

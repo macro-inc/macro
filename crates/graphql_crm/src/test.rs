@@ -58,6 +58,24 @@ impl CrmPipelineApi for FakePipelines {
             .collect();
         Box::pin(async move { Ok(entries) })
     }
+
+    fn projects_referenced<'a>(
+        &'a self,
+        _viewer: &'a MacroUserIdStr<'static>,
+        _projects: &'a [String],
+    ) -> std::pin::Pin<
+        Box<
+            dyn Future<
+                    Output = Result<
+                        Vec<crm::domain::pipelines::PipelineRowReference>,
+                        crm::domain::pipelines::PipelineError,
+                    >,
+                > + Send
+                + 'a,
+        >,
+    > {
+        unimplemented!()
+    }
 }
 
 fn column(table: TableId, name: &str, data_type: DataType) -> ColumnDetail {

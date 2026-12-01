@@ -4681,6 +4681,36 @@ enum GraphqlCrmPipelineRecordType {
 }
 
 """
+A row of a pipeline the viewer can open whose cell names a project.
+"""
+type GraphqlCrmPipelineRowReference {
+	"""
+	The row's identifier.
+	"""
+	id: ID!
+	"""
+	The pipeline holding the row.
+	"""
+	pipelineId: ID!
+	"""
+	The pipeline's name.
+	"""
+	pipelineName: String!
+	"""
+	Which CRM record the pipeline's rows are for; null in a generic pipeline.
+	"""
+	recordType: GraphqlCrmPipelineRecordType
+	"""
+	The company or contact the row is for, in a pipeline that tracks one.
+	"""
+	recordId: ID
+	"""
+	The row's title in a generic pipeline: its primary column's text.
+	"""
+	title: String
+}
+
+"""
 Whether a pipeline is shared with its team.
 """
 enum GraphqlCrmPipelineSharing {
@@ -4760,6 +4790,32 @@ input GraphqlDatabaseRowLiteral @oneOf {
 	Match one row.
 	"""
 	id: ID
+}
+
+"""
+A row of a database the viewer can read whose cell names a project.
+"""
+type GraphqlDatabaseRowReference {
+	"""
+	The row's identifier.
+	"""
+	id: ID!
+	"""
+	The database holding the row.
+	"""
+	databaseId: ID!
+	"""
+	The row's table.
+	"""
+	tableId: ID!
+	"""
+	The database's name.
+	"""
+	databaseName: String!
+	"""
+	The row's title, its first column's text; null when that holds no text.
+	"""
+	title: String
 }
 
 """
@@ -10942,6 +10998,16 @@ type GraphqlSoupInitiative implements GraphqlSoupEntity {
 	Number of completed associated tasks this viewer can see.
 	"""
 	completedTaskCount: Int!
+	"""
+	Rows of databases the viewer can read whose cells name this project,
+	by database name, then table and row order; at most 200.
+	"""
+	referencingDatabaseRows: [GraphqlDatabaseRowReference!]!
+	"""
+	Rows of pipelines the viewer can open whose cells name this project,
+	by pipeline name, then row order; at most 200.
+	"""
+	referencingPipelineRows: [GraphqlCrmPipelineRowReference!]!
 	"""
 	The viewer's frecency score for this entity, when loaded.
 	"""

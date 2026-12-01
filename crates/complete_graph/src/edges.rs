@@ -846,6 +846,24 @@ impl SoupInitiativeEdges {
                 .completed_task_count,
         )
     }
+
+    /// Rows of databases the viewer can read whose cells name this project,
+    /// by database name, then table and row order; at most 200.
+    async fn referencing_database_rows(
+        &self,
+        ctx: &Context<'_>,
+    ) -> async_graphql::Result<Vec<graphql_databases::GraphqlDatabaseRowReference>> {
+        graphql_databases::load_project_row_references(ctx, self.initiative_id).await
+    }
+
+    /// Rows of pipelines the viewer can open whose cells name this project,
+    /// by pipeline name, then row order; at most 200.
+    async fn referencing_pipeline_rows(
+        &self,
+        ctx: &Context<'_>,
+    ) -> async_graphql::Result<Vec<graphql_crm::GraphqlCrmPipelineRowReference>> {
+        graphql_crm::load_project_pipeline_rows(ctx, self.initiative_id).await
+    }
 }
 
 /// Document fields from other domains, composed onto Soup documents.

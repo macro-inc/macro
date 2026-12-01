@@ -58,7 +58,10 @@ async fn a_project_lists_the_deals_of_pipelines_the_viewer_can_open(pool: PgPool
             &s,
             &a,
             &deals,
-            vec![insert_row(&deals, vec![deal_cell, project(projects, SPRING)])],
+            vec![insert_row(
+                &deals,
+                vec![deal_cell, project(projects, SPRING)],
+            )],
         )
         .await
         .unwrap(),
@@ -85,7 +88,10 @@ async fn a_project_lists_the_deals_of_pipelines_the_viewer_can_open(pool: PgPool
     )
     .await
     .unwrap();
-    assert_eq!(referencing(&s, &teammate).await, vec![deal_reference.clone()]);
+    assert_eq!(
+        referencing(&s, &teammate).await,
+        vec![deal_reference.clone()]
+    );
     assert_eq!(referencing(&s, OUTSIDER).await, vec![]);
 
     // A generic pipeline's row is named by its primary column's text.
@@ -102,9 +108,14 @@ async fn a_project_lists_the_deals_of_pipelines_the_viewer_can_open(pool: PgPool
         .unwrap()
         .pipeline;
     let launch_projects = ColumnId::new();
-    write(&s, &a, &launch, vec![project_column(&launch, launch_projects)])
-        .await
-        .unwrap();
+    write(
+        &s,
+        &a,
+        &launch,
+        vec![project_column(&launch, launch_projects)],
+    )
+    .await
+    .unwrap();
     let site = inserted(
         &write(
             &s,
