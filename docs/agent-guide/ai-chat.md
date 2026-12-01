@@ -981,7 +981,8 @@ The tab reads **Runs & Usage**; the Overview's meta row shows the last 30 days,
 which opens the summary; a pinned **Usage summary** row above the runs opens
 it too, with This cycle, 7d, 30d and All windows, totals, a daily chart, and
 usage by step, by model, by routine it created, and the heaviest runs. Each
-run row shows its share (skipped runs none, tiny ones `<0.01%`), and a run's
+run row shows its share (a skipped run its condition check, tiny ones
+`<0.01%`, none when it spent nothing), and a run's
 header chip opens its usage by step and model (a sheet on touch); its follow-up
 chat is shown but not counted. The Routines list shows each routine's 30 days.
 A `≥` marks a lower bound, when more calls were made than one read covers.

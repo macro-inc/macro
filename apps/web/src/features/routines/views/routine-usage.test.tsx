@@ -150,6 +150,14 @@ const RUNS: Record<string, RunUsage> = {
       part(20_000, { calls: 3 }),
     ],
   },
+  // Its condition check: 0.02%.
+  'run-skipped': {
+    runId: 'run-skipped',
+    partial: false,
+    total: spent(4_000),
+    followUp: NO_USAGE,
+    parts: [part(4_000, { source: 'condition', step: null })],
+  },
   'run-failed': {
     runId: 'run-failed',
     partial: false,
@@ -304,7 +312,7 @@ describe('routine usage', () => {
     expect(screen.getByRole('heading', { name: 'Usage summary' })).toBeTruthy();
   });
 
-  it('gives each run its share, small ones as <0.01%, skipped ones none', () => {
+  it('gives each run its share, small ones as <0.01%, skipped ones their condition check', () => {
     renderPage();
     expect(
       within(
@@ -320,10 +328,8 @@ describe('routine usage', () => {
       .getAllByRole('listitem')
       .find((item) => item.textContent?.includes('Condition not met'));
     expect(skipped).toBeTruthy();
-    // Its "12% likely yes" is the condition's, not usage.
-    expect(
-      within(skipped as HTMLElement).queryByText(/^[<≥]?[\d.,]+%$/)
-    ).toBeNull();
+    // Beside its "12% likely yes", which is the condition's, not usage.
+    expect(within(skipped as HTMLElement).getByText('0.02%')).toBeTruthy();
   });
 
   it('opens a run’s usage by step and model from its header', async () => {

@@ -239,7 +239,14 @@ const RUNS: Run[] = [
     outcome: 'failed',
     counted: 1_000,
   },
-  { id: 'run-lunch', title: 'Lunch on Friday?', ago: 89, outcome: 'skipped' },
+  {
+    id: 'run-lunch',
+    title: 'Lunch on Friday?',
+    ago: 89,
+    outcome: 'skipped',
+    // Its condition check.
+    counted: 300,
+  },
   {
     id: 'run-skip-1',
     title: 'Team offsite photos',
@@ -386,6 +393,22 @@ export function runUsage(ids: readonly string[]): RunUsage[] {
     (run) => ids.includes(run.id) && run.counted !== undefined
   ).map((run) => {
     const counted = run.counted ?? 0;
+    if (run.outcome === 'skipped')
+      return {
+        runId: run.id,
+        partial: false,
+        total: spent(counted, 1),
+        followUp: spent(0, 0),
+        parts: [
+          {
+            ...spent(counted, 1),
+            feature: 'routine',
+            model: HAIKU,
+            source: 'condition' as const,
+            step: null,
+          },
+        ],
+      };
     const code = run.outcome === 'failed' ? counted : Math.round(counted * 0.1);
     const askAi = counted - code;
     return {

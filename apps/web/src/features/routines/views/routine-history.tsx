@@ -229,12 +229,12 @@ function RunRow(props: {
 }) {
   const summary = () => runSummaryLine(props.record);
   // Follows usage being turned on or off while the row is mounted; reads
-  // made under the memo end with it. A skipped run made no calls worth a
-  // number.
+  // made under the memo end with it. A skipped run's condition check is
+  // billed to it, so it is read too; one that spent nothing shows nothing.
   const usage = createMemo(() => {
     const read = props.history.usage?.runUsage;
     const id = props.record.id;
-    if (!read || !id || props.record.skipped) return undefined;
+    if (!read || !id) return undefined;
     return untrack(() => read(() => id));
   });
   return (

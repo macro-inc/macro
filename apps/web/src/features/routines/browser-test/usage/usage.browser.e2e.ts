@@ -91,12 +91,13 @@ for (const theme of THEMES) {
           name: 'Re: Contract renewal for 2027',
         })
       ).toContainText('<0.01%');
-      // A skipped run spent nothing: its "12% likely yes" is the condition's.
+      // A skipped run shows its condition check, beside its "12% likely
+      // yes", which is the condition's.
       const lunch = runs(page).getByRole('listitem', {
         name: 'Lunch on Friday?',
       });
       await expect(lunch).toContainText('Condition not met');
-      await expect(lunch.getByText(AMOUNT)).toHaveCount(0);
+      await expect(lunch.getByText(AMOUNT)).toHaveText('<0.01%');
       const pinned = page.getByRole('button', { name: /Usage summary/ });
       await expect(pinned).toContainText('30 days');
       await expect(pinned).toContainText('6.4%');
