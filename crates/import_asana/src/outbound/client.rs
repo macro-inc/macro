@@ -661,7 +661,10 @@ impl<S: ApiConnectionsService> Client<S> {
                 kind: GroupKind::Project,
                 parent: Some(parent),
                 url: project.permalink_url,
-                description: project.notes.filter(|notes| !notes.is_empty()),
+                description: project
+                    .notes
+                    .filter(|notes| !notes.is_empty())
+                    .map(|notes| plain_text_markdown(&notes)),
             });
             let listed: Vec<Task> = self
                 .list(
@@ -762,7 +765,7 @@ impl<S: ApiConnectionsService> Client<S> {
                     .created_by
                     .and_then(|author| author.name)
                     .unwrap_or_else(|| "Unknown author".into()),
-                body,
+                body: plain_text_markdown(&body),
                 created_at: story.created_at,
             });
         }
@@ -905,7 +908,7 @@ fn issue(
             .permalink_url
             .unwrap_or_else(|| format!("https://app.asana.com/0/0/{}", task.gid.as_str())),
         title: task.name,
-        description: task.notes.or_default().unwrap_or_default(),
+        description: plain_text_markdown(&task.notes.or_default().unwrap_or_default()),
         status,
         status_category: if task.completed {
             "completed".into()
@@ -940,4 +943,33 @@ fn issue(
         dates: None,
         id: task.gid,
     }
+}
+
+/// Asana's `notes` and story `text` are plain text, while task and project
+/// bodies are Markdown: escape what Markdown would read as syntax so the
+/// text renders as written. Inline syntax is escaped everywhere; list,
+/// heading-underline and ordered-list markers only where a line starts.
+pub(crate) fn plain_text_markdown(text: &str) -> String {
+    const INLINE: &[char] = &[
+        '\\', '`', '*', '_', '[', ']', '<', '>', '#', '|', '~', '&', '!',
+    ];
+    let mut out = String::with_capacity(text.len());
+    for (index, line) in text.split('\n').enumerate() {
+        if index > 0 {
+            out.push('\n');
+        }
+        let indent = line.len() - line.trim_start().len();
+        out.push_str(&line[..indent]);
+        let rest = &line[indent..];
+        let digits = rest.chars().take_while(char::is_ascii_digit).count();
+        for (at, char) in rest.char_indices() {
+            let line_start = at == 0 && matches!(char, '-' | '+' | '=');
+            let ordered = digits > 0 && at == digits && matches!(char, '.' | ')');
+            if INLINE.contains(&char) || line_start || ordered {
+                out.push('\\');
+            }
+            out.push(char);
+        }
+    }
+    out
 }
