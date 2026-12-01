@@ -1,7 +1,7 @@
 import {
-  fillTaskTemplate,
-  type TaskTemplateContents,
-} from '@app/features/task-templates/core/template';
+  fillTemplate,
+  type TemplateContents,
+} from '@app/features/templates/core/contents';
 import type { PropertyApiValues } from '@property/types';
 
 export type SavedTaskTemplate = {
@@ -9,7 +9,7 @@ export type SavedTaskTemplate = {
   name: string;
   revision: number;
   teamId: string | null;
-  contents: TaskTemplateContents;
+  contents: TemplateContents;
 };
 
 /** Composer-ready template data with current management and field availability. */
@@ -18,19 +18,11 @@ export type SelectableTaskTemplate = SavedTaskTemplate & {
   hasUnavailableProperties: boolean;
 };
 
-export type TemplatePickerItem = {
-  key: string;
-  label: string;
-  shared: boolean;
-  select(): void;
-  edit?: () => void;
-};
-
 export type TemplateCreationRequest = {
   creationId: string;
   name: string;
   teamId: string | null;
-  contents: TaskTemplateContents;
+  contents: TemplateContents;
 };
 
 export type TaskTemplateSelection =
@@ -42,7 +34,7 @@ export type TaskTemplateSelection =
 /** A template editing session is persisted beside, never instead of, the task draft. */
 export type TaskTemplateEditorDraft = {
   selection: Extract<TaskTemplateSelection, { kind: 'new' | 'editing' }>;
-  contents: TaskTemplateContents;
+  contents: TemplateContents;
   request?: TemplateCreationRequest;
 };
 
@@ -56,12 +48,12 @@ export function templateSubmitKind(
 
 /** Build from the original task defaults, preserving only current contextual values when supplied. */
 export function freshTaskFromTemplate(
-  initial: TaskTemplateContents,
-  template: TaskTemplateContents,
+  initial: TemplateContents,
+  template: TemplateContents,
   available: ReadonlySet<string>,
   contextualIds: ReadonlySet<string>,
   currentValues?: Record<string, PropertyApiValues>
-): TaskTemplateContents {
+): TemplateContents {
   const defaults = structuredClone(initial.propertyDefaults);
   if (currentValues) {
     for (const id of contextualIds) {
@@ -75,7 +67,7 @@ export function freshTaskFromTemplate(
     if (contextualIds.has(id)) delete templateDefaults[id];
     else delete defaults[id];
   }
-  return fillTaskTemplate(
+  return fillTemplate(
     { ...initial, propertyDefaults: defaults },
     { ...template, propertyDefaults: templateDefaults },
     available

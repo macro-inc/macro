@@ -1,0 +1,32 @@
+# Shared template UI
+
+## Scope
+
+Reusable task and project template presentation and calendar-date rules. Feature hosts own queries, authorization, persistence, and isolated editor lifetimes.
+
+## Start here
+
+- `components/template-picker.tsx`: searchable desktop choices and touch picker sheets, extracted from task templates.
+- `components/template-name-strip.tsx`: template identity and immutable ownership, extracted from task templates.
+- `core/dates.ts`: fixed calendar labels and whole-day offset arithmetic in the user's time zone.
+- `core/contents.ts`: shared blank-field application and reusable field capture, extracted from task templates.
+- `primitives/date-defaults.ts`: live date rules, direct-edit detachment, and recoverable apply anchors.
+- `template-date-editor.tsx` and `template-selector.tsx`: sole device boundaries over desktop/mobile compositions.
+- `views/shared/template-date-editor-body.tsx`: fixed picker and relative choices shared by the property popover and touch sheet.
+- `components/template-date-pill.tsx`: relative rule plus calculated calendar date.
+
+## Gotchas
+
+- Keep fixed and relative choices equally available; null means no date.
+- Resolve start offsets from apply day and due offsets from current start, falling back to apply day.
+- Use calendar-day arithmetic rather than adding elapsed milliseconds across daylight-saving changes.
+- Preserve the apply anchor and active rules in draft snapshots; never mutate saved template objects during draft edits.
+- Keep legacy property dates fixed when no tagged date configuration exists.
+- Keep template-kind labels in the feature host; shared picker defaults preserve task-template copy.
+
+## Checks
+
+- From `apps/web`: `bun run test src/features/task-templates src/features/task-composer src/features/block-md/util/taskComposerStorage.test.ts`.
+- From `apps/web`: `bun run type-check`.
+- From root: `just check`.
+- Browser checks belong to the user.

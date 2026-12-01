@@ -1,4 +1,58 @@
 export default {
+  projectTemplateAddField: 'Add field',
+  projectTemplateName: 'Template name',
+  projectTemplateNew: 'New project template',
+  projectTemplateEdit: 'Edit project template',
+  projectTemplateSave: 'Save template',
+  projectTemplateSaveAs: 'Save project as template',
+  projectTemplatePicker: 'Project templates',
+  projectTemplateNone: 'No template',
+  projectTemplateSwitchTitle: 'Replace project draft?',
+  projectTemplateSwitchBody:
+    'Replace edited fields with this template? Your launch context stays unchanged.',
+  projectTemplateSwitch: 'Replace fields',
+  projectTemplateError:
+    'Could not save the project template. Your draft is unchanged.',
+  projectTemplateConflict:
+    'The template changed. Reopen it before saving again.',
+  projectTemplateTasksInvalid:
+    'Give every starter task a title and choose a person for fixed assignees.',
+  projectTemplateStarterTasks: 'Starter tasks',
+  projectTemplateTaskTitle: 'Task title',
+  projectTemplateTaskDescription: 'Task description (Markdown)',
+  projectTemplateAddTask: 'Add starter task',
+  projectTemplateRemoveTask: 'Remove',
+  projectTemplateMoveUp: 'Up',
+  projectTemplateMoveDown: 'Down',
+  projectTemplateInlineTask: 'Inline task',
+  projectTemplateMissingReference:
+    'Task template unavailable. The inline fields below will be used.',
+  projectTemplateFallbackFields:
+    'These fields are the fallback if the referenced task template becomes unavailable.',
+  projectTemplateAssignee: 'Assignee',
+  projectTemplateUnassigned: 'Unassigned',
+  projectTemplateProjectLead: 'Project lead',
+  projectTemplateFixedPerson: 'Fixed person',
+  projectTemplateProjectStart: 'Project start',
+  templateNamedOffset: {
+    one: '{{anchor}} {{offset}} day',
+    other: '{{anchor}} {{offset}} days',
+  },
+  templateDateKind: 'Date type',
+  templateFixedDate: 'Fixed date',
+  templateRelativeDate: 'Relative date',
+  templateDaysAfterToday: 'Days from the apply date',
+  templateDaysAfterStart: 'Days after start (or apply date)',
+  templateApplyDate: 'Apply date',
+  templateNoDate: 'No date',
+  templateStartOffset: {
+    one: 'Apply date {{offset}} day',
+    other: 'Apply date {{offset}} days',
+  },
+  templateDueOffset: {
+    one: 'Start {{offset}} day',
+    other: 'Start {{offset}} days',
+  },
   // Creatable entries: label, command description, launcher hint
   emailLabel: 'Email',
   emailDescription: 'Create email',

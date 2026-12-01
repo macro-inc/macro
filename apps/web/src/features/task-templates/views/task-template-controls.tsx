@@ -4,13 +4,11 @@ import CaretLeftIcon from '@icon/system/regular/caret-left.svg';
 import { Button } from '@ui';
 import { createSignal, Show } from 'solid-js';
 import type { TaskComposerController } from '../../task-composer/primitives/task-composer';
-import { TemplateDropdown } from '../components/template-picker';
+import { TemplateDropdown } from '../../templates/components/template-picker';
 import {
   templateControlsScope,
   useTaskTemplateControls,
 } from './shared/task-template-controls';
-
-export { TaskTemplateNameStrip } from './shared/task-template-name-strip';
 
 /** Desktop template controls; the composer owns the selected template. */
 export function TaskTemplateControls(props: {

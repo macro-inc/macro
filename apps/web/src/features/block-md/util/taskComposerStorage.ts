@@ -2,7 +2,8 @@ import type {
   TaskTemplateEditorDraft,
   TaskTemplateSelection,
 } from '@app/features/task-composer/core/template-selection';
-import type { TaskTemplateContents } from '@app/features/task-templates/core/template';
+import type { TemplateContents } from '@app/features/templates/core/contents';
+import type { TemplateDateSnapshot } from '@app/features/templates/primitives/date-defaults';
 import { makePersistedState } from '@app/lib/persistence';
 import type { PropertyApiValues } from '@property/types';
 import type { SerializedEditorState } from 'lexical';
@@ -80,7 +81,8 @@ export interface TaskComposerDraft {
   /** Template mode never overwrites the underlying task fields. */
   templateEditor?: TaskTemplateEditorDraft;
   /** Last programmatically applied property and description state. */
-  templateBaseline?: TaskTemplateContents;
+  templateBaseline?: TemplateContents;
+  templateDateState?: TemplateDateSnapshot;
   /** Serialized Lexical editor state (lossless — preserves images, dimensions, etc.) */
   editorState?: SerializedEditorState;
   /** Markdown text fallback (used by older drafts and for the createTask API) */

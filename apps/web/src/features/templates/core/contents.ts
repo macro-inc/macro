@@ -1,8 +1,10 @@
+import type { TemplateDates } from '@service-storage/generated/schemas/templateDates';
 import type { PropertyApiValues } from '../../property/types';
 
 /** Editable template content, separate from persistence and ownership metadata. */
-export type TaskTemplateContents = {
+export type TemplateContents = {
   title?: string;
+  dates?: TemplateDates;
   shareWithTeam?: boolean;
   propertyIds: string[];
   propertyDefaults: Record<string, PropertyApiValues>;
@@ -25,11 +27,11 @@ export function hasTemplatePropertyValue(
 }
 
 /** Add available template fields without replacing existing input or context. */
-export function fillTaskTemplate(
-  current: TaskTemplateContents,
-  template: TaskTemplateContents,
+export function fillTemplate(
+  current: TemplateContents,
+  template: TemplateContents,
   availablePropertyIds: ReadonlySet<string>
-): TaskTemplateContents {
+): TemplateContents {
   const propertyIds = template.propertyIds.filter((id) =>
     availablePropertyIds.has(id)
   );
@@ -44,6 +46,7 @@ export function fillTaskTemplate(
     }
   }
   return {
+    dates: template.dates,
     title: current.title?.trim() ? current.title : template.title,
     shareWithTeam: template.shareWithTeam ?? current.shareWithTeam,
     propertyIds: [...new Set([...current.propertyIds, ...propertyIds])],
@@ -55,11 +58,11 @@ export function fillTaskTemplate(
 }
 
 /** Capture selected fields while excluding contextual values from reusable defaults. */
-export function captureTaskTemplate(
-  current: TaskTemplateContents,
+export function captureTemplate(
+  current: TemplateContents,
   availablePropertyIds: ReadonlySet<string>,
   contextualPropertyIds: ReadonlySet<string> = new Set()
-): TaskTemplateContents {
+): TemplateContents {
   const propertyIds = [...new Set(current.propertyIds)].filter((id) =>
     availablePropertyIds.has(id)
   );
@@ -71,6 +74,7 @@ export function captureTaskTemplate(
     }
   }
   return {
+    dates: current.dates,
     title: current.title,
     shareWithTeam: current.shareWithTeam,
     propertyIds,

@@ -61,9 +61,21 @@ const editorState = z.object({
   }),
 });
 
+const templateDate = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('relative'),
+    days: z.number().int().min(-3660).max(3660),
+  }),
+  z.object({ type: z.literal('fixed'), date: z.iso.date() }),
+]);
+const templateDates = z.object({
+  start: templateDate.nullable().optional(),
+  due: templateDate.nullable().optional(),
+});
 const templateContents = z.object({
   title: z.string().optional(),
   shareWithTeam: z.boolean().optional(),
+  dates: templateDates.optional(),
   propertyIds: z.array(z.string()),
   propertyDefaults: z.record(z.string(), propertyValue),
   descriptionMarkdown: z.string(),
@@ -115,6 +127,9 @@ export const taskComposerDraftSchema = z.object({
     })
     .optional(),
   templateBaseline: templateContents.optional(),
+  templateDateState: z
+    .object({ dates: templateDates.optional(), appliedAt: z.iso.datetime() })
+    .optional(),
   content: z.string(),
   editorState: editorState.optional().catch(undefined),
   propertyValues: z.record(z.string(), propertyValue),

@@ -1,7 +1,7 @@
 import {
-  captureTaskTemplate,
-  type TaskTemplateContents,
-} from '@app/features/task-templates/core/template';
+  captureTemplate,
+  type TemplateContents,
+} from '@app/features/templates/core/contents';
 import { t } from '@app/lib/i18n';
 import type { TaskComposerDraft } from '@block-md/util/taskComposerStorage';
 import { thrownResultErrorHasCode } from '@core/util/result';
@@ -29,14 +29,14 @@ type TemplateWorkflowOptions = {
   definitions(): readonly PropertyDefinitionDomain[];
   contextualPropertyIds: ReadonlySet<string>;
   definitionsReady(): boolean;
-  baseline: Accessor<TaskTemplateContents | undefined>;
-  setBaseline(contents: TaskTemplateContents): void;
+  baseline: Accessor<TemplateContents | undefined>;
+  setBaseline(contents: TemplateContents): void;
   selection: Accessor<TaskTemplateSelection>;
   setSelection(selection: TaskTemplateSelection): void;
   captureTask(): TaskDraft;
   restoreTask(draft: TaskDraft): void;
-  contents(): TaskTemplateContents;
-  replaceContents(contents: TaskTemplateContents): void;
+  contents(): TemplateContents;
+  replaceContents(contents: TemplateContents): void;
   stripAttachments(): void;
   applyTemplate(template: SavedTaskTemplate, preserveTaskText?: boolean): void;
   persist(): boolean;
@@ -101,7 +101,7 @@ export function createTemplateWorkflow(options: TemplateWorkflowOptions) {
       return { ...options.captureTask(), templateEditor: suspendedEditor() };
     return { ...structuredClone(underlying), templateEditor: editorDraft() };
   };
-  const open = (selection: EditorSelection, contents: TaskTemplateContents) => {
+  const open = (selection: EditorSelection, contents: TemplateContents) => {
     if (
       !options.enabled() ||
       !options.canChange() ||
@@ -177,7 +177,7 @@ export function createTemplateWorkflow(options: TemplateWorkflowOptions) {
       return;
     const definitions = options.definitions();
     options.stripAttachments();
-    const contents = captureTaskTemplate(
+    const contents = captureTemplate(
       options.contents(),
       new Set(definitions.map((definition) => definition.id)),
       options.contextualPropertyIds
@@ -262,7 +262,7 @@ export function createTemplateWorkflow(options: TemplateWorkflowOptions) {
     const current = options.contents();
     const baseline = options.baseline();
     const definitions = options.definitions();
-    const contents = captureTaskTemplate(
+    const contents = captureTemplate(
       {
         ...current,
         title: selection.template.contents.title,

@@ -8,15 +8,16 @@ Task creation also preserves the composer's selected fields as per-task pins.
 
 ## Start here
 
-- `core/template.ts`: fill-blank application and reusable-default capture.
-- `components/template-picker.tsx`: searchable desktop dropdown and touch picker sheet.
+- `../templates/core/contents.ts`: shared fill-blank application and reusable-default capture.
+- `../templates/components/template-picker.tsx`: searchable desktop dropdown and touch picker sheet.
 - `views/task-template-controls.tsx` and `views/mobile/task-template-controls.tsx`: desktop dropdown and touch picker composition.
 - `views/shared/task-template-controls.tsx`: scoped selection, query, and confirmation lifetimes.
-- `views/shared/task-template-name-strip.tsx`: template identity and visibility editing.
+- `../templates/components/template-name-strip.tsx`: template identity and visibility editing.
 - `primitives/template-controls.ts`: selection, permission checks, deletion, and dialog lifetimes.
 - `../task-composer/primitives/template-workflow.ts`: isolated editing, durable creation identities, and field-only updates.
 - Keep composer and workflow state in typed stores; replace immutable snapshots with root patches and unwrap reads for cloning.
 - `../task-composer/property-defaults.ts`: composer defaults, creation-time pins, and contextual field policy.
+- `../templates/core/dates.ts` and `../templates/primitives/date-defaults.ts`: shared fixed/relative dates and live draft recalculation.
 
 ## Scope
 
@@ -49,6 +50,10 @@ Task creation also preserves the composer's selected fields as per-task pins.
 - Capture and apply the optional task-sharing default; leave the switch unchanged when absent and ignore it without a team.
 - Include task sharing in changed-field dots, Reset, and Update template; preserve task title and description during those actions.
 - Preserve task sharing through template cancellation and draft recovery; keep template edits out of global sharing defaults.
+- Offer fixed calendar dates and relative offsets as separate choices in the existing date editor; default a new template's start to apply day (+0).
+- Keep legacy absolute property defaults fixed; omit tagged dates only for legacy configuration, never migrate stored templates implicitly.
+- Recalculate relative due dates after draft start edits; direct due edits become fixed for that draft only.
+- Preserve date rules and the apply anchor through isolated editing, cancellation, recovery, Reset, and Create More.
 
 ## Boundaries
 

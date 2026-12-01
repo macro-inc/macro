@@ -13,7 +13,7 @@ import type { SetPropertyValue } from '@service-storage/generated/schemas/setPro
 import type { TaskTemplate } from '@service-storage/generated/schemas/taskTemplate';
 import type { TaskTemplateConfiguration } from '@service-storage/generated/schemas/taskTemplateConfiguration';
 import { unwrap } from 'solid-js/store';
-import type { TaskTemplateContents } from '../core/template';
+import type { TemplateContents } from '../../templates/core/contents';
 
 function decodeDefault(
   value: SetPropertyValue,
@@ -53,7 +53,7 @@ function decodeDefault(
 export function taskTemplateContents(
   configuration: TaskTemplateConfiguration,
   definitions: readonly PropertyDefinitionDomain[]
-): TaskTemplateContents {
+): TemplateContents {
   const available = new Map(
     definitions.map((definition) => [definition.id, definition])
   );
@@ -65,6 +65,7 @@ export function taskTemplateContents(
     if (value) propertyDefaults[item.propertyId] = value;
   }
   return {
+    dates: configuration.dates ?? undefined,
     title: configuration.title ?? undefined,
     shareWithTeam: configuration.shareWithTeam ?? undefined,
     propertyIds: [...configuration.propertyIds],
@@ -93,7 +94,7 @@ export function taskTemplateForComposer(
 
 /** Encode editor values through the same converter used by task creation. */
 export function taskTemplateConfiguration(
-  contents: TaskTemplateContents,
+  contents: TemplateContents,
   definitions: readonly PropertyDefinitionDomain[],
   previous?: TaskTemplateConfiguration
 ): TaskTemplateConfiguration {
@@ -105,6 +106,7 @@ export function taskTemplateConfiguration(
   );
   const retained = new Set(retainedIds);
   return {
+    dates: contents.dates,
     title: contents.title,
     shareWithTeam: contents.shareWithTeam,
     propertyIds: [...new Set([...contents.propertyIds, ...retainedIds])],
@@ -145,6 +147,7 @@ export function isConfirmedTemplateUpdate(
 
   const normalize = (configuration: TaskTemplateConfiguration) =>
     JSON.stringify({
+      dates: configuration.dates ?? undefined,
       title: configuration.title ?? '',
       shareWithTeam: configuration.shareWithTeam ?? undefined,
       propertyIds: configuration.propertyIds,

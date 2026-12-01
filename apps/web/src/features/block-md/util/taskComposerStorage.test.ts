@@ -1,3 +1,5 @@
+import { createTaskTemplateDates } from '@app/features/task-composer/primitives/template-dates';
+import type { PropertyApiValues } from '@property/types';
 /**
  * @vitest-environment jsdom
  */
@@ -22,15 +24,20 @@ import {
 import { createTemplateWorkflow } from '@app/features/task-composer/primitives/template-workflow';
 import { TASK_TEMPLATE_CONTEXTUAL_PROPERTY_IDS } from '@app/features/task-composer/property-defaults';
 import {
-  captureTaskTemplate,
-  fillTaskTemplate,
-  type TaskTemplateContents,
-} from '@app/features/task-templates/core/template';
-import {
   isConfirmedTemplateUpdate,
   taskTemplateConfiguration,
   taskTemplateContents,
 } from '@app/features/task-templates/queries/template-mapping';
+import {
+  captureTemplate,
+  fillTemplate,
+  type TemplateContents,
+} from '@app/features/templates/core/contents';
+import {
+  captureTemplateDates,
+  resolveTemplateDates,
+} from '@app/features/templates/core/dates';
+import { createTemplateDateDefaults } from '@app/features/templates/primitives/date-defaults';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import type { TaskTemplateConfiguration } from '@service-storage/generated/schemas/taskTemplateConfiguration';
 import { QueryClient } from '@tanstack/solid-query';
@@ -122,10 +129,16 @@ vi.mock('@core/component/LexicalMarkdown/utils', () => ({
   initializeEditorEmpty: vi.fn(),
   initializeEditorWithState: vi.fn(),
 }));
-vi.mock('@app/features/task-composer/primitives/template-editor', () => ({
-  applyTemplateToEditor: (template: TaskTemplateContents) => template,
-  removeTemplateAttachments: () => undefined,
-}));
+vi.mock(
+  '@app/features/task-composer/primitives/template-editor',
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import('@app/features/task-composer/primitives/template-editor')
+    >()),
+    applyTemplateToEditor: (template: TemplateContents) => template,
+    removeTemplateAttachments: () => undefined,
+  })
+);
 
 const DEFAULT_KEY = 'task-composer-draft';
 
@@ -383,16 +396,14 @@ function createTemplateSession(
     const [selection, setSelection] = createSignal<TaskTemplateSelection>({
       kind: 'none',
     });
-    const [contents, setContents] = createSignal<TaskTemplateContents>({
+    const [contents, setContents] = createSignal<TemplateContents>({
       title: 'Keep this task title',
       shareWithTeam: true,
       propertyIds: ['priority'],
       propertyDefaults: { priority: { valueType: 'STRING', value: 'High' } },
       descriptionMarkdown: 'Task-specific prose',
     });
-    const [baseline, setBaseline] = createSignal<TaskTemplateContents>(
-      contents()
-    );
+    const [baseline, setBaseline] = createSignal<TemplateContents>(contents());
     const [viewer, setViewer] = createSignal<string | undefined>('viewer');
     const [active, setActive] = createSignal(true);
     const [enabled, setEnabled] = createSignal(initialEnabled);
@@ -837,7 +848,7 @@ it('does not restore a template save after the acting account changes', async ()
 });
 
 it('marks only changed fields, not task description edits or equivalent blank values', () => {
-  const baseline: TaskTemplateContents = {
+  const baseline: TemplateContents = {
     propertyIds: ['flag', 'empty'],
     title: 'Saved title',
     propertyDefaults: { flag: { valueType: 'BOOLEAN', value: false } },
@@ -900,12 +911,12 @@ it('ignores late saves after logout clears storage before the account signal cha
 });
 
 it('resets edited defaults while retaining a Source field added after template application', () => {
-  const baseline: TaskTemplateContents = {
+  const baseline: TemplateContents = {
     propertyIds: ['priority'],
     propertyDefaults: { priority: { valueType: 'STRING', value: 'High' } },
     descriptionMarkdown: 'Saved description',
   };
-  const current: TaskTemplateContents = {
+  const current: TemplateContents = {
     propertyIds: ['priority', SYSTEM_PROPERTY_IDS.SOURCE],
     propertyDefaults: {
       priority: { valueType: 'STRING', value: 'Low' },
@@ -942,7 +953,7 @@ it('resets edited defaults while retaining a Source field added after template a
       TASK_TEMPLATE_CONTEXTUAL_PROPERTY_IDS
     )
   ).toBe(false);
-  const captured = captureTaskTemplate(
+  const captured = captureTemplate(
     current,
     new Set(current.propertyIds),
     TASK_TEMPLATE_CONTEXTUAL_PROPERTY_IDS
@@ -952,13 +963,13 @@ it('resets edited defaults while retaining a Source field added after template a
 });
 
 it('captures the draft task title and applies saved text to fresh repeated tasks', () => {
-  const initial: TaskTemplateContents = {
+  const initial: TemplateContents = {
     title: '',
     propertyIds: [],
     propertyDefaults: {},
     descriptionMarkdown: '',
   };
-  const captured = captureTaskTemplate(
+  const captured = captureTemplate(
     {
       ...initial,
       title: 'Review request',
@@ -970,7 +981,7 @@ it('captures the draft task title and applies saved text to fresh repeated tasks
   expect(fresh.title).toBe('Review request');
   expect(fresh.descriptionMarkdown).toBe('Review steps');
   expect(
-    fillTaskTemplate(
+    fillTemplate(
       {
         ...initial,
         title: 'Existing task',
@@ -986,7 +997,7 @@ it('captures the draft task title and applies saved text to fresh repeated tasks
 });
 
 it('persists default titles in selected templates and the separate editing buffer', () => {
-  const contents: TaskTemplateContents = {
+  const contents: TemplateContents = {
     title: 'Default task title',
     propertyIds: [],
     propertyDefaults: {},
@@ -1025,7 +1036,7 @@ it('persists default titles in selected templates and the separate editing buffe
 });
 
 it('confirms title replacement without marking field-only edits and treats omitted titles as empty', () => {
-  const baseline: TaskTemplateContents = {
+  const baseline: TemplateContents = {
     propertyIds: [],
     propertyDefaults: {},
     descriptionMarkdown: '',
@@ -1102,18 +1113,18 @@ it.each([true, false, undefined])(
 it.each([true, false])(
   'captures and applies template task sharing %s independently of template ownership',
   (sharing) => {
-    const initial: TaskTemplateContents = {
+    const initial: TemplateContents = {
       shareWithTeam: !sharing,
       propertyIds: [],
       propertyDefaults: {},
       descriptionMarkdown: '',
     };
-    const captured = captureTaskTemplate(
+    const captured = captureTemplate(
       { ...initial, shareWithTeam: sharing },
       new Set()
     );
     expect(captured.shareWithTeam).toBe(sharing);
-    expect(fillTaskTemplate(initial, captured, new Set()).shareWithTeam).toBe(
+    expect(fillTemplate(initial, captured, new Set()).shareWithTeam).toBe(
       sharing
     );
     const next = freshTaskFromTemplate(initial, captured, new Set(), new Set());
@@ -1127,7 +1138,7 @@ it.each([true, false])(
 it.each([true, false])(
   'keeps the current sharing %s when a template omits sharing',
   (sharing) => {
-    const initial: TaskTemplateContents = {
+    const initial: TemplateContents = {
       shareWithTeam: sharing,
       propertyIds: [],
       propertyDefaults: {},
@@ -1138,7 +1149,7 @@ it.each([true, false])(
       propertyDefaults: {},
       descriptionMarkdown: '',
     };
-    expect(fillTaskTemplate(initial, template, new Set()).shareWithTeam).toBe(
+    expect(fillTemplate(initial, template, new Set()).shareWithTeam).toBe(
       sharing
     );
     expect(
@@ -1151,7 +1162,7 @@ it.each([true, false])(
 it.each([true, false])(
   'marks and resets sharing %s as a template field without changing task text',
   (sharing) => {
-    const baseline: TaskTemplateContents = {
+    const baseline: TemplateContents = {
       title: 'Saved title',
       shareWithTeam: sharing,
       propertyIds: [],
@@ -1176,7 +1187,7 @@ it.each([true, false])(
 it.each([true, false, undefined])(
   'round-trips optional sharing %s through template API mapping',
   (sharing) => {
-    const contents: TaskTemplateContents = {
+    const contents: TemplateContents = {
       shareWithTeam: sharing,
       propertyIds: [],
       propertyDefaults: {},
@@ -1363,4 +1374,175 @@ describe('repeated task sharing', () => {
       }
     }
   );
+});
+
+describe('shared relative template dates', () => {
+  it('anchors today in the user time zone near UTC midnight and crosses DST by calendar days', () => {
+    const dates = resolveTemplateDates(
+      {
+        start: { type: 'relative', days: 0 },
+        due: { type: 'relative', days: 2 },
+      },
+      new Date('2026-03-08T01:30:00Z'),
+      'America/Los_Angeles'
+    );
+    expect(dates.start?.toISOString()).toBe('2026-03-07T08:00:00.000Z');
+    expect(dates.due?.toISOString()).toBe('2026-03-09T07:00:00.000Z');
+  });
+
+  it('recalculates due from the edited draft start without changing the template', () => {
+    const template = {
+      start: { type: 'relative' as const, days: 0 },
+      due: { type: 'relative' as const, days: 14 },
+    };
+    const appliedAt = new Date('2026-12-01T12:00:00Z');
+    const shifted = resolveTemplateDates(
+      template,
+      appliedAt,
+      'UTC',
+      new Date('2026-12-06T00:00:00Z')
+    );
+    expect(shifted.due?.toISOString()).toBe('2026-12-20T00:00:00.000Z');
+    expect(template.due.days).toBe(14);
+    const withoutStart = resolveTemplateDates(
+      { ...template, start: null },
+      appliedAt,
+      'UTC'
+    );
+    expect(withoutStart.start).toBeNull();
+    expect(withoutStart.due?.toISOString()).toBe('2026-12-15T00:00:00.000Z');
+  });
+
+  it('captures end minus start as calendar days rather than elapsed hours', () => {
+    expect(
+      captureTemplateDates(
+        {
+          start: new Date('2026-03-07T08:00:00Z'),
+          due: new Date('2026-03-09T07:00:00Z'),
+        },
+        new Date('2026-03-07T23:00:00Z'),
+        'America/Los_Angeles'
+      )
+    ).toEqual({
+      start: { type: 'relative', days: 0 },
+      due: { type: 'relative', days: 2 },
+    });
+  });
+});
+
+it('applies template date rules, follows draft start edits, and detaches a directly edited due date', () => {
+  localStorage.clear();
+  const host: TaskComposerHost = {
+    userId: () => 'viewer',
+    templatesEnabled: () => true,
+    startDatesEnabled: () => true,
+    resolveAppLink: undefined,
+    createTemplate: vi.fn(),
+    updateTemplate: vi.fn(),
+    isPopover: () => false,
+    fillSheet: vi.fn(),
+    setDisplayName: vi.fn(),
+    close: vi.fn(),
+    openComposer: vi.fn(),
+    openTask: vi.fn(),
+    openPendingTask: () => ({ show: vi.fn(), cancel: vi.fn() }),
+  };
+  createRoot((dispose) => {
+    const composer = createTaskComposer({ onSuccess: vi.fn() }, host);
+    const template: SavedTaskTemplate = {
+      id: 'dated',
+      name: 'Dated',
+      revision: 1,
+      teamId: null,
+      contents: {
+        propertyIds: [],
+        propertyDefaults: {},
+        descriptionMarkdown: '',
+        dates: {
+          start: { type: 'fixed', date: '2026-12-01' },
+          due: { type: 'relative', days: 14 },
+        },
+      },
+    };
+    composer.selectTemplate(template);
+    expect(
+      composer.propertyValues[SYSTEM_PROPERTY_IDS.START_DATE]
+    ).toMatchObject({ valueType: 'DATE', value: new Date(2026, 11, 1) });
+    expect(composer.propertyValues[SYSTEM_PROPERTY_IDS.DUE_DATE]).toMatchObject(
+      { value: new Date(2026, 11, 15) }
+    );
+    composer.dateDefaults.setAbsolute('start', new Date(2026, 11, 3));
+    expect(composer.propertyValues[SYSTEM_PROPERTY_IDS.DUE_DATE]).toMatchObject(
+      { value: new Date(2026, 11, 17) }
+    );
+    composer.dateDefaults.setAbsolute('due', new Date(2026, 11, 20));
+    composer.dateDefaults.setAbsolute('start', new Date(2026, 11, 4));
+    expect(composer.propertyValues[SYSTEM_PROPERTY_IDS.DUE_DATE]).toMatchObject(
+      { value: new Date(2026, 11, 20) }
+    );
+    expect(template.contents.dates?.due).toEqual({
+      type: 'relative',
+      days: 14,
+    });
+    dispose();
+  });
+});
+
+it('keeps fixed calendar dates, switches relative rules, and round-trips date state', () => {
+  createRoot((dispose) => {
+    let values = { start: null as Date | null, due: null as Date | null };
+    const dates = createTemplateDateDefaults({
+      read: () => values,
+      write: (field, value) => {
+        values = { ...values, [field]: value };
+      },
+      timeZone: () => 'Pacific/Auckland',
+    });
+    dates.apply(
+      {
+        start: { type: 'fixed', date: '2026-12-01' },
+        due: { type: 'fixed', date: '2026-12-10' },
+      },
+      '2026-11-30T23:30:00Z'
+    );
+    expect(values.start?.toISOString()).toBe('2026-11-30T11:00:00.000Z');
+    dates.setRule('due', { type: 'relative', days: 3 });
+    expect(values.due?.toISOString()).toBe('2026-12-03T11:00:00.000Z');
+    dates.setRule('start', null);
+    expect(values.start).toBeNull();
+    expect(values.due?.toISOString()).toBe('2026-12-03T11:00:00.000Z');
+    saveTaskComposerDraft({ ...draft, templateDateState: dates.snapshot() });
+    expect(loadTaskComposerDraft()?.templateDateState).toEqual(
+      dates.snapshot()
+    );
+    dates.setAbsolute('due', new Date('2026-12-09T11:00:00Z'));
+    expect(dates.dates()?.due).toEqual({ type: 'fixed', date: '2026-12-10' });
+    dispose();
+  });
+});
+
+it('preserves directly edited timed dates with and without active template rules', () => {
+  createRoot((dispose) => {
+    const values: Record<string, PropertyApiValues> = {};
+    const dates = createTaskTemplateDates({
+      values,
+      write: (id, value) => {
+        values[id] = value;
+      },
+    });
+    const timed = {
+      valueType: 'DATE' as const,
+      value: new Date('2026-12-10T15:45:00Z'),
+      hasTime: true,
+    };
+    dates.write(SYSTEM_PROPERTY_IDS.DUE_DATE, timed);
+    expect(values[SYSTEM_PROPERTY_IDS.DUE_DATE]).toEqual(timed);
+    dates.apply({
+      start: { type: 'relative', days: 0 },
+      due: { type: 'relative', days: 3 },
+    });
+    dates.write(SYSTEM_PROPERTY_IDS.DUE_DATE, timed);
+    expect(values[SYSTEM_PROPERTY_IDS.DUE_DATE]).toEqual(timed);
+    dispose();
+  });
 });

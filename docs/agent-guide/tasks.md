@@ -1250,6 +1250,17 @@ Use a personal template's Edit action with saved Assignee or Project defaults.
 It must open the saved defaults without applying them to the task draft; Cancel
 must restore that draft unchanged.
 
+Template date fields offer **Fixed date** and **Relative date** in the same
+popover or phone picker sheet. New template starts default to apply day (+0),
+and either date can be cleared. Fixed dates keep their calendar label; relative
+starts count from apply day and relative due dates count from start, falling
+back to apply day. The relative rule is shown beside its calculated date.
+Change the draft start and verify the due date follows; edit due directly and
+verify later start changes leave that due date unchanged. Template rules must
+remain unchanged by those draft edits. Verify midnight and daylight-saving
+boundaries in the device's time zone, cancellation/recovery, and Create More.
+Existing templates with absolute property defaults keep using fixed dates.
+
 Changing an applied template's fields or task-sharing switch adds an accent dot
 to its button and selected picker row. Task title and description changes alone do not add the
 dot. Keep the existing property pills without per-field dots. Managers get Reset

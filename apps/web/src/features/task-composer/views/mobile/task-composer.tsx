@@ -1,4 +1,4 @@
-import { TaskTemplateNameStrip } from '@app/features/task-templates/views/shared/task-template-name-strip';
+import { TemplateNameStrip } from '@app/features/templates/components/template-name-strip';
 import { onElementConnect } from '@core/util/onElementConnect';
 import { Property } from '@property';
 import { StartDueSheetEditor } from '@property/editors/popover/StartDueEditor';
@@ -85,7 +85,29 @@ export function MobileTaskComposer(props: {
         onMouseDown={keepTypingFocus}
       >
         <Show when={props.composer.templatesEnabled()}>
-          <TaskTemplateNameStrip composer={props.composer} />
+          <TemplateNameStrip
+            mode={() => {
+              const kind = props.composer.templateSelection().kind;
+              return kind === 'new' || kind === 'editing' ? kind : null;
+            }}
+            name={() => {
+              const selection = props.composer.templateSelection();
+              return selection.kind === 'new' || selection.kind === 'editing'
+                ? selection.name
+                : '';
+            }}
+            teamId={() => {
+              const selection = props.composer.templateSelection();
+              if (selection.kind === 'new') return selection.teamId;
+              if (selection.kind === 'editing')
+                return selection.template.teamId;
+              return null;
+            }}
+            team={props.composer.team}
+            saving={props.composer.isSavingTemplate}
+            onNameChange={props.composer.setTemplateName}
+            onTeamIdChange={props.composer.setTemplateTeamId}
+          />
         </Show>
         <TaskComposerParts.Title />
         <TaskComposerParts.Body />

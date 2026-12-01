@@ -58,6 +58,8 @@ export type {
   AppearanceColor,
   AppearanceIcon,
   EntityAppearance,
+  TemplateDate,
+  TemplateDates,
 } from '../generated/storage/types.gen';
 export type { MacroOpts } from './config';
 export type { AccountManagerGrant } from './entities/account-managers/grant';

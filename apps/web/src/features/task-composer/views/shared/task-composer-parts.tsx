@@ -1,3 +1,4 @@
+import { TemplateDatePill } from '@app/features/templates/components/template-date-pill';
 import { t } from '@app/lib/i18n';
 import { EditorSystemMessage } from '@block-md/component/EditorSystemMessage';
 import { InlinePropertyValue } from '@block-md/component/InlinePropertyValue';
@@ -306,7 +307,10 @@ function Properties(props: { class?: string }) {
   const pickers = useContext(TaskComposerPickersContext);
   // With start dates, a Start Date pill sits right before the Due Date pill,
   // as in the task's header, and each opens its own date's picker.
-  const startDateEnabled = composer.startDatesEnabled;
+  const startDateEnabled = () =>
+    composer.startDatesEnabled() ||
+    composer.isTemplateMode() ||
+    Boolean(composer.dateDefaults.dates());
   const draftDate = (definitionId: string) => {
     const property = composer.draftProperty(definitionId);
     return property && isDateProperty(property) ? property : undefined;
@@ -344,6 +348,8 @@ function Properties(props: { class?: string }) {
   const editors = { start: datesEditor('start'), due: datesEditor('due') };
   const editorFor = (property: PropertyType) => {
     const field = dateFieldOf(property.propertyDefinitionId);
+    // Relative due rules own cross-field updates; the picker edits only the chosen date.
+    if (field && composer.dateDefaults.dates()) return pickers.propertyEditor;
     return field ? editors[field] : pickers.propertyEditor;
   };
   const datePrefix = (property: PropertyType) => {
@@ -381,15 +387,40 @@ function Properties(props: { class?: string }) {
         >
           {/* Keyed by definition: a pill whose value changes keeps its open editor. */}
           <Key each={pills()} by="propertyDefinitionId">
-            {(property) => (
-              <InlinePropertyValue
-                property={property()}
-                emptyLabel={property().displayName}
-                showLabel={datePrefix(property()) ? false : undefined}
-                editor={editorFor(property())}
-                prefix={datePrefix(property())}
-              />
-            )}
+            {(property) => {
+              const templateDate = () => {
+                const value = property();
+                const field = dateFieldOf(value.propertyDefinitionId);
+                return composer.isTemplateMode() &&
+                  isDateProperty(value) &&
+                  field
+                  ? { property: value, field }
+                  : undefined;
+              };
+              return (
+                <Show
+                  when={templateDate()}
+                  fallback={
+                    <InlinePropertyValue
+                      property={property()}
+                      emptyLabel={property().displayName}
+                      showLabel={datePrefix(property()) ? false : undefined}
+                      editor={editorFor(property())}
+                      prefix={datePrefix(property())}
+                    />
+                  }
+                >
+                  {(date) => (
+                    <TemplateDatePill
+                      property={date().property}
+                      field={date().field}
+                      defaults={composer.dateDefaults}
+                      disabled={composer.isSavingTemplate()}
+                    />
+                  )}
+                </Show>
+              );
+            }}
           </Key>
           <CustomerContactPill
             values={composer.propertyValues}

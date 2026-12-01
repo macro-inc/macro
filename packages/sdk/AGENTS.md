@@ -98,6 +98,7 @@ enforced by the ordinary backend APIs.
   creation keys, optional default task titles and task-sharing defaults, selected
   fields with optional defaults, and revision-guarded writes. Team membership and
   creator/admin management stay server-authorized.
+- Task-template `dates` is an additive tagged union: fixed `YYYY-MM-DD` calendar labels or relative whole-day offsets; preserve absent legacy property dates and rules on unrelated edits.
 - `src/entities/time/`: `task.logTime`, `timeEntries`, `timeLogged` and
   `startTimer` (on `Task`), `TimeEntry` (`edit`, `remove`) and `Timer`
   (`macro.time.timer()`, `stop`, `discard`) over DSS `/time`. There is no

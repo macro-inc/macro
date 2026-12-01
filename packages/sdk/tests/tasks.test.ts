@@ -822,3 +822,41 @@ describe('Task.create options', () => {
     expect(requests).toHaveLength(0);
   });
 });
+
+describe('TaskTemplate date defaults', () => {
+  test('sends tagged calendar defaults and preserves them across property updates', async () => {
+    const requests: Request[] = [];
+    let record = {
+      id: '0198a4cc-e138-7670-a308-a6b766602740',
+      name: 'Dated task',
+      revision: 1,
+      configuration: {},
+    };
+    globalThis.fetch = (async (input, init) => {
+      const request =
+        input instanceof Request ? input : new Request(input, init);
+      requests.push(request.clone());
+      if (request.method === 'POST' || request.method === 'PUT')
+        record = { ...record, ...(await request.json()) };
+      return Response.json(record);
+    }) as typeof fetch;
+    const macro = new Macro({
+      token: 'user-token',
+      hosts: { storage: 'https://storage.example.test' },
+    });
+    const dates = {
+      start: { type: 'fixed' as const, date: '2026-12-01' },
+      due: { type: 'relative' as const, days: 14 },
+    };
+    const template = await macro.taskTemplates.create({
+      name: 'Dated task',
+      dates,
+    });
+    expect(await template.dates()).toEqual(dates);
+    await template.update({ properties: [] });
+    expect(await template.dates()).toEqual(dates);
+    await template.update({ dates: { start: null, due: null } });
+    expect(await template.dates()).toEqual({ start: null, due: null });
+    expect((await requests[0].json()).configuration.dates).toEqual(dates);
+  });
+});

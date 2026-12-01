@@ -3,36 +3,27 @@ import { onElementConnect } from '@core/util/onElementConnect';
 import CopyIcon from '@icon/system/regular/copy.svg';
 import { Avatar, cn, Input, ToggleSwitch, Tooltip } from '@ui';
 import { inputOutlineFocusClasses } from '@ui/components/Input';
+import type { Accessor } from 'solid-js';
 import { Show } from 'solid-js';
-import type { TaskComposerController } from '../../../task-composer/primitives/task-composer';
 
-/** Template identity and immutable ownership, separate from the task defaults. */
-export function TaskTemplateNameStrip(props: {
-  composer: Pick<
-    TaskComposerController,
-    | 'templateSelection'
-    | 'team'
-    | 'isTemplateMode'
-    | 'isSavingTemplate'
-    | 'setTemplateName'
-    | 'setTemplateTeamId'
-  >;
+/** Template identity and immutable ownership, separate from template defaults. */
+export function TemplateNameStrip(props: {
+  mode: Accessor<'new' | 'editing' | null>;
+  name: Accessor<string>;
+  teamId: Accessor<string | null>;
+  team: Accessor<{ id: string; name: string } | undefined>;
+  saving: Accessor<boolean>;
+  onNameChange(name: string): void;
+  onTeamIdChange(teamId: string | null): void;
+  labels?: Partial<{
+    name: string;
+    placeholder: string;
+    shareVisibility: string;
+    team: string;
+  }>;
 }) {
-  const selection = () => props.composer.templateSelection();
-  const name = () => {
-    const current = selection();
-    return current.kind === 'new' || current.kind === 'editing'
-      ? current.name
-      : '';
-  };
-  const teamId = () => {
-    const current = selection();
-    if (current.kind === 'new') return current.teamId;
-    if (current.kind === 'editing') return current.template.teamId;
-    return null;
-  };
   const teamName = () =>
-    props.composer.team()?.name ?? t('create.taskTemplateTeam');
+    props.team()?.name ?? props.labels?.team ?? t('create.taskTemplateTeam');
   const teamIdentity = () => (
     <>
       <Avatar size="sm" shape="square">
@@ -44,7 +35,7 @@ export function TaskTemplateNameStrip(props: {
     </>
   );
   return (
-    <Show when={props.composer.isTemplateMode()}>
+    <Show when={props.mode() !== null}>
       <div class="mb-4 flex min-w-0 shrink-0 items-center gap-3 mobile:flex-wrap">
         <div class="flex min-w-0 flex-1 items-center gap-2">
           <CopyIcon class="size-4 shrink-0 text-ink-muted" />
@@ -53,32 +44,29 @@ export function TaskTemplateNameStrip(props: {
             size="lg"
             ref={(input) =>
               onElementConnect(input, () => {
-                if (selection().kind === 'new') input.focus();
+                if (props.mode() === 'new') input.focus();
               })
             }
             class={cn(
               'ph-no-capture truncate px-0 font-semibold',
               inputOutlineFocusClasses
             )}
-            aria-label={t('create.taskTemplateName')}
-            placeholder={t('create.taskTemplateNamePlaceholder')}
+            aria-label={props.labels?.name ?? t('create.taskTemplateName')}
+            placeholder={
+              props.labels?.placeholder ??
+              t('create.taskTemplateNamePlaceholder')
+            }
             autocomplete="off"
             data-1p-ignore
-            value={name()}
-            disabled={props.composer.isSavingTemplate()}
-            onInput={(event) =>
-              props.composer.setTemplateName(event.currentTarget.value)
-            }
+            value={props.name()}
+            disabled={props.saving()}
+            onInput={(event) => props.onNameChange(event.currentTarget.value)}
           />
         </div>
-        <Show
-          when={
-            (selection().kind === 'new' && props.composer.team()) || teamId()
-          }
-        >
+        <Show when={(props.mode() === 'new' && props.team()) || props.teamId()}>
           <div class="flex min-w-0 max-w-1/2 shrink-0 items-center mobile:max-w-full mobile:basis-full">
             <Show
-              when={selection().kind === 'new'}
+              when={props.mode() === 'new'}
               fallback={
                 <Tooltip
                   label={teamName()}
@@ -88,17 +76,18 @@ export function TaskTemplateNameStrip(props: {
                 </Tooltip>
               }
             >
-              <Show when={props.composer.team()}>
+              <Show when={props.team()}>
                 {(team) => (
                   <ToggleSwitch
-                    checked={Boolean(teamId())}
+                    checked={Boolean(props.teamId())}
                     onChange={(checked) =>
-                      props.composer.setTemplateTeamId(
-                        checked ? team().id : null
-                      )
+                      props.onTeamIdChange(checked ? team().id : null)
                     }
-                    disabled={props.composer.isSavingTemplate()}
-                    label={t('create.taskTemplateShareVisibility')}
+                    disabled={props.saving()}
+                    label={
+                      props.labels?.shareVisibility ??
+                      t('create.taskTemplateShareVisibility')
+                    }
                     labelClass="text-xs text-ink-muted font-normal whitespace-nowrap"
                   />
                 )}

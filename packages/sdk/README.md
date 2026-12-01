@@ -273,6 +273,16 @@ composer switch unchanged. Read it with `template.shareWithTeam()` and update it
 with `template.update({ shareWithTeam: false })`. Property-only updates retain it.
 Without a current team the composer hides the switch and ignores the saved value.
 
+`dates` accepts independent `start` and `due` defaults: `null` for no date,
+`{ type: 'fixed', date: '2026-12-01' }` for a fixed calendar date, or
+`{ type: 'relative', days: 14 }` for a whole-day offset. Start offsets use the
+apply date; due offsets use the draft's start, falling back to the apply date.
+The app resolves calendar days in the applying user's time zone and follows
+start changes until the due date is edited directly. Read the tagged rules with
+`template.dates()`. Unrelated updates preserve them. Legacy absolute property
+defaults remain fixed when `dates` is absent; no stored values are migrated.
+The generated MCP methods expose the same additive tagged union.
+
 Pass a client-generated UUID as `idempotencyKey` and retain it with the same input
 when retrying creation. The server returns the same template rather than creating
 a duplicate; changed content or ownership conflicts.
@@ -285,6 +295,7 @@ const creation: Parameters<typeof macro.taskTemplates.create>[0] = {
   name: 'Bug report',
   title: 'Investigate issue',
   shareWithTeam: false, // create private tasks even from a team-owned template
+  dates: { start: { type: 'relative', days: 0 }, due: { type: 'relative', days: 14 } },
   team: await macro.teams.current(), // omit for a personal template
   properties: [{ property: effort, defaultValue: { type: 'number', value: 0 } }],
   descriptionMarkdown: '## Details\n\n- [ ] Describe the task',

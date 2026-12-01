@@ -12,7 +12,7 @@ import {
   Show,
 } from 'solid-js';
 import type { TaskComposerController } from '../../../task-composer/primitives/task-composer';
-import { TemplatePicker } from '../../components/template-picker';
+import { TemplatePicker } from '../../../templates/components/template-picker';
 import {
   createTemplateControls,
   createTemplateDeletion,
