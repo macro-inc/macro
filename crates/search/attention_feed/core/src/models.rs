@@ -4,12 +4,12 @@ use std::{str::FromStr, sync::Arc};
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::{DateTime, Utc};
-use entity_access::domain::models::{EntityAccessReceipt, MemberTeamRole};
+use entity_access_core::models::{EntityAccessReceipt, MemberTeamRole};
 use entity_kind::{Entity, EntityType};
 use item_filters::ast::EntityFilterAst;
 use macro_user_id::user_id::MacroUserIdStr;
 use model_notifications::NotifEvent;
-use notification::domain::models::{NotificationState, UserNotificationRow};
+use notification_core::models::{NotificationState, UserNotificationRow};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 

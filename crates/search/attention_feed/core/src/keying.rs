@@ -8,7 +8,7 @@
 
 use entity_kind::{Entity, EntityType};
 use model_notifications::NotifEvent;
-use notification::domain::models::UserNotificationRow;
+use notification_core::models::UserNotificationRow;
 
 use super::models::CandidateKeying;
 

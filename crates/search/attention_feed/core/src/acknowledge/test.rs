@@ -1,5 +1,5 @@
 use entity_kind::EntityType;
-use notification::domain::models::NotificationState;
+use notification_core::models::NotificationState;
 
 use super::*;
 use crate::test_support::*;

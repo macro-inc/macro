@@ -11,7 +11,7 @@ use chrono::{DateTime, TimeZone, Utc};
 use entity_kind::{Entity, EntityType};
 use macro_user_id::user_id::MacroUserIdStr;
 use model_notifications::NotifEvent;
-use notification::domain::models::{NotificationState, UserNotificationRow};
+use notification_core::models::{NotificationState, UserNotificationRow};
 use rootcause::Report;
 use serde_json::{Value, json};
 use uuid::Uuid;
