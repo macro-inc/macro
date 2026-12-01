@@ -21,8 +21,9 @@ fn docker_computers_dial_the_stack_in_network() {
     assert_eq!(env["COMPUTERS_FLEET"], "docker");
     assert_eq!(env["COMPUTERS_CONTROL_PLANE_ID"], "local-computers");
     assert_eq!(env["COMPUTERS_HOST_NAME"], "local-docker");
-    assert_eq!(env["COMPUTERS_IMAGE"], "macro-box:latest");
-    assert_eq!(env["COMPUTERS_AGENT_IMAGE"], "macro-box-agent:latest");
+    // The harness runs the Docker images it knows; no image is configured.
+    assert!(!env.contains_key("COMPUTERS_IMAGE"));
+    assert!(!env.contains_key("COMPUTERS_AGENT_IMAGE"));
     assert_eq!(env["COMPUTERS_DOCKER_MEMORY_GB"], "32");
     assert_eq!(env["COMPUTERS_DOCKER_NETWORK"], "macro-computers_services");
     assert_eq!(env["COMPUTERS_DOCKER_ENROLLMENT_DIR"], enrollment_dir);
@@ -95,7 +96,7 @@ fn off_removes_shared_computer_settings() {
     let instance = Instance::derive(Some("computers-off"), None).unwrap();
     let mut env = local_env(&instance);
     env.insert("COMPUTERS_FLEET".into(), "docker".into());
-    env.insert("COMPUTERS_IMAGE".into(), "stale".into());
+    env.insert("COMPUTERS_HOST_NAME".into(), "stale".into());
     Computers::new(Mode::Local, Fleet::Off, &instance)
         .write_env(&mut env)
         .unwrap();

@@ -326,8 +326,13 @@ where
                     generation: *generation,
                     role,
                 };
+                let image = self
+                    .repo
+                    .channel_image(computer_id)
+                    .await
+                    .map_err(internal)?;
                 let result = match fleet()?
-                    .create(&computer, *generation, &enrollment, *start)
+                    .create(&computer, *generation, &enrollment, &image, *start)
                     .await
                 {
                     Ok(image) => {

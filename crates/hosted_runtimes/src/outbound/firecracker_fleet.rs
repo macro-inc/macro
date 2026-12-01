@@ -27,7 +27,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use crate::domain::enrollment::{EnrollmentGeneration, EnrollmentIssueError};
 use crate::domain::ids::ComputerId;
-use crate::domain::image::{GuestImage, GuestImages, ROOT_DISK_GIB, data_disk_gib};
+use crate::domain::image::{GuestImage, ROOT_DISK_GIB, data_disk_gib};
 use crate::domain::models::{Computer, ControlPlaneId, HostRegistration};
 use crate::domain::overcommit::{HostAgentLimits, MemoryReport};
 use crate::domain::ports::{
@@ -61,8 +61,6 @@ const MACROD_RESTART: [&str; 3] = ["systemctl", "restart", "macrod"];
 pub struct FirecrackerFleetConfig {
     /// Owner identity shared by control-plane replicas.
     pub control_plane_id: ControlPlaneId,
-    /// Image names the host has goldens for, such as `macro-box/2026-11-17`.
-    pub images: GuestImages<GuestImage>,
     /// The host row's name, which registration keeps.
     pub host_name: crate::domain::models::HostName,
 }
@@ -106,6 +104,14 @@ pub enum FirecrackerFleetError {
     /// The host answered an image the contract does not allow.
     #[error("host image answer: {0}")]
     Image(String),
+    /// The computer's release channel names no image to create it from.
+    #[error("no image to create computer {computer_id} from: {image}")]
+    NoChannelImage {
+        /// Computer this operation addresses.
+        computer_id: ComputerId,
+        /// What its channel gave instead of a target.
+        image: crate::domain::image::ChannelImage,
+    },
 }
 
 /// Why a guest program ended without the exit it needed.
@@ -144,7 +150,10 @@ impl FleetError for FirecrackerFleetError {
         match self {
             Self::Client(ClientError::Credentials(_)) => true,
             Self::Client(error) => error.code().is_some_and(ErrorCode::is_permanent),
-            Self::Encode(_) | Self::Resources(_) | Self::HostMemory { .. } => true,
+            Self::Encode(_)
+            | Self::Resources(_)
+            | Self::HostMemory { .. }
+            | Self::NoChannelImage { .. } => true,
             Self::Enrollment(_)
             | Self::EnrollmentMismatch { .. }
             | Self::Missing { .. }
@@ -453,6 +462,7 @@ impl Fleet for FirecrackerFleet {
         computer: &Computer,
         generation: EnrollmentGeneration,
         enrollment: &impl FleetEnrollment,
+        image: &crate::domain::image::ChannelImage,
         start: bool,
     ) -> Result<GuestImage, FirecrackerFleetError> {
         let existing = self.find(computer.id).await?;
@@ -496,9 +506,20 @@ impl Fleet for FirecrackerFleet {
                 computer_id: computer.id,
             });
         }
+        // One image for every role: an agent teammate's computer differs by
+        // `role`, which the host applies. A host without the image refuses
+        // the creation (`imageMissing`) rather than placing it on another.
+        let image = match image {
+            crate::domain::image::ChannelImage::Target(image) => image.clone(),
+            other => {
+                return Err(FirecrackerFleetError::NoChannelImage {
+                    computer_id: computer.id,
+                    image: other.clone(),
+                });
+            }
+        };
         let resources = host_resources(computer.resources)?;
         let enrollment = enrollment.issue().await?;
-        let image = self.config.images.for_enrollment(&enrollment).clone();
         let created = self
             .client
             .create(

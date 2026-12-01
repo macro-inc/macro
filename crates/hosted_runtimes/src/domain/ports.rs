@@ -295,6 +295,13 @@ pub trait ComputerRepo: Send + Sync + 'static {
         computer_ids: &[ComputerId],
     ) -> impl Future<Output = Result<HashMap<ComputerId, u32>, Self::Err>> + Send;
 
+    /// The image a new guest of `computer_id` is created from: its release
+    /// channel's image target, read when asked (targets move).
+    fn channel_image(
+        &self,
+        computer_id: ComputerId,
+    ) -> impl Future<Output = Result<crate::domain::image::ChannelImage, Self::Err>> + Send;
+
     /// Record the image the guest was created from.
     fn record_image(
         &self,
@@ -637,14 +644,18 @@ pub trait Fleet: Send + Sync + 'static {
     /// Create lazily: an existing guest with the same generation and claimed
     /// pairing completes without polling `enrollment.issue()`. An unclaimed
     /// guest gets a fresh payload and restarts its enrollment units, preserving guest uptime.
-    /// A new guest gets the fleet's configured image and a data disk, reusing
-    /// one a lost guest left (the guest enrolls again for the newer
-    /// generation). Returns the image the guest runs.
+    /// A new guest gets `image`, its release channel's image target, and a
+    /// data disk, reusing one a lost guest left (the guest enrolls again for
+    /// the newer generation); without a target the creation is refused for
+    /// good. A fleet whose guests run local builds rather than releases (the
+    /// Docker fleet) creates from those and ignores `image`. Returns the
+    /// image the guest runs.
     fn create(
         &self,
         computer: &Computer,
         generation: EnrollmentGeneration,
         enrollment: &impl FleetEnrollment,
+        image: &crate::domain::image::ChannelImage,
         start: bool,
     ) -> impl Future<Output = Result<GuestImage, Self::Err>> + Send;
 

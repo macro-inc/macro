@@ -446,3 +446,64 @@ async fn a_waiting_host_another_control_plane_drives_is_left_closed() {
     assert_eq!((pass.awaiting, pass.opened), (0, 0));
     assert_eq!(operator.repo.awaiting_images.lock().unwrap().len(), 1);
 }
+
+#[tokio::test]
+async fn new_computers_need_a_default_channel_with_an_image_target() {
+    use crate::domain::image::{ChannelImage, GuestImage};
+    use crate::domain::operator::channel_images::default_channel_image;
+
+    let channels = FakeReleaseChannels::default();
+    assert_eq!(
+        default_channel_image(&channels).await.unwrap(),
+        ChannelImage::NoChannel
+    );
+
+    // A channel that is not the default does not count.
+    channel(&channels, "canary", 1, false).await;
+    let canary = ChannelName::try_new("canary").unwrap();
+    let image = Version::new(1, 0, 2);
+    channels
+        .set_image_candidate(&canary, &image, now())
+        .await
+        .unwrap();
+    channels
+        .promote_image_candidate(&canary, &image, now())
+        .await
+        .unwrap();
+    assert_eq!(
+        default_channel_image(&channels).await.unwrap(),
+        ChannelImage::NoChannel
+    );
+
+    let stable = ChannelName::try_new("stable").unwrap();
+    channels
+        .create(
+            NewReleaseChannel {
+                name: stable.clone(),
+                major: RuntimeMajor::try_new(1).unwrap(),
+                settings: ChannelSettings {
+                    is_default: true,
+                    ..ChannelSettings::default()
+                },
+            },
+            now(),
+        )
+        .await
+        .unwrap();
+    let missing = default_channel_image(&channels).await.unwrap();
+    assert_eq!(missing, ChannelImage::NoTarget(stable.clone()));
+    assert!(missing.to_string().contains("promote-image"), "{missing}");
+
+    channels
+        .set_image_candidate(&stable, &image, now())
+        .await
+        .unwrap();
+    channels
+        .promote_image_candidate(&stable, &image, now())
+        .await
+        .unwrap();
+    assert_eq!(
+        default_channel_image(&channels).await.unwrap(),
+        ChannelImage::Target(GuestImage::try_new("macro-box/1.0.2").unwrap())
+    );
+}

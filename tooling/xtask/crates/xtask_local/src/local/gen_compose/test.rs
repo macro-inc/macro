@@ -157,7 +157,7 @@ fn no_fleet_leaves_the_harness_without_computer_settings() {
             environment: kv(&[
                 ("PORT", "8080"),
                 ("COMPUTERS_FLEET", "docker"),
-                ("COMPUTERS_IMAGE", "macro-box:latest"),
+                ("COMPUTERS_HOST_NAME", "local-docker"),
             ]),
             ..Default::default()
         }),

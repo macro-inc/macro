@@ -523,3 +523,85 @@ async fn a_channel_takes_an_image_candidate_and_promotes_it(pool: PgPool) {
         Err(ReleaseChannelError::NotFound(_))
     ));
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_new_computer_takes_its_channels_image_target_and_nothing_else(pool: PgPool) {
+    use crate::domain::image::{ChannelImage, GuestImage};
+    use crate::domain::ports::ComputerRepo;
+
+    insert_team(&pool).await;
+    let repo = PgComputerRepo::new(pool.clone(), policy());
+    host(&repo, "channel-image-host", 32, 0, 2).await;
+    let computer = bought(&repo, 1).await.id;
+    let channels = PgReleaseChannels::new(pool.clone());
+    let stable = ChannelName::try_new("stable").unwrap();
+    let canary = ChannelName::try_new("canary").unwrap();
+
+    // No channel at all.
+    assert_eq!(
+        repo.channel_image(computer).await.unwrap(),
+        ChannelImage::NoChannel
+    );
+
+    for (name, is_default) in [(&stable, true), (&canary, false)] {
+        channels
+            .create(
+                NewReleaseChannel {
+                    name: name.clone(),
+                    major: RuntimeMajor::try_new(1).unwrap(),
+                    settings: ChannelSettings {
+                        is_default,
+                        ..ChannelSettings::default()
+                    },
+                },
+                now(),
+            )
+            .await
+            .unwrap();
+    }
+    // The default channel, before it has an image.
+    assert_eq!(
+        repo.channel_image(computer).await.unwrap(),
+        ChannelImage::NoTarget(stable.clone())
+    );
+
+    let release = Version::new(1, 2, 3);
+    channels
+        .set_image_candidate(&stable, &release, now())
+        .await
+        .unwrap();
+    assert!(
+        channels
+            .promote_image_candidate(&stable, &release, now())
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        repo.channel_image(computer).await.unwrap(),
+        ChannelImage::Target(GuestImage::try_new("macro-box/1.2.3").unwrap())
+    );
+
+    // A computer pinned to a channel without an image never falls back to
+    // the default's.
+    channels
+        .set_computer_channel(computer, Some(&canary))
+        .await
+        .unwrap();
+    assert_eq!(
+        repo.channel_image(computer).await.unwrap(),
+        ChannelImage::NoTarget(canary.clone())
+    );
+    let pinned = Version::new(1, 3, 0);
+    channels
+        .set_image_candidate(&canary, &pinned, now())
+        .await
+        .unwrap();
+    channels
+        .promote_image_candidate(&canary, &pinned, now())
+        .await
+        .unwrap();
+    assert_eq!(
+        repo.channel_image(computer).await.unwrap(),
+        ChannelImage::Target(GuestImage::try_new("macro-box/1.3.0").unwrap())
+    );
+}

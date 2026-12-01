@@ -137,6 +137,7 @@ impl Fleet for SimHost {
         _computer: &Computer,
         _generation: EnrollmentGeneration,
         _enrollment: &impl FleetEnrollment,
+        _image: &crate::domain::image::ChannelImage,
         _start: bool,
     ) -> Result<GuestImage, SimError> {
         Err(SimError)

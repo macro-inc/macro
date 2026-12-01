@@ -12,7 +12,7 @@ fn no_fleet_requires_absent_infrastructure_settings() {
     for (key, value) in [
         ("COMPUTERS_FLEET", "disabled"),
         ("COMPUTERS_FLEET", "docker"),
-        ("COMPUTERS_IMAGE", "stale-image"),
+        ("COMPUTERS_DOCKER_NETWORK", "stale-network"),
         ("COMPUTERS_HOST_NAME", "stale-host"),
     ] {
         let mut stale = services.clone();

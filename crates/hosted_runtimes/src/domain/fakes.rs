@@ -154,7 +154,12 @@ pub struct FakeRepo {
     pub fail_runtime_update_stamps: AtomicBool,
     /// Notified after each runtime update progress stamp is written.
     pub runtime_update_stamped: tokio::sync::Notify,
+    /// Each computer's channel image; [`FAKE_CHANNEL_IMAGE`] when absent.
+    pub channel_images: Mutex<HashMap<ComputerId, crate::domain::image::ChannelImage>>,
 }
+
+/// The channel image target computers have unless a test sets another.
+pub const FAKE_CHANNEL_IMAGE: &str = "macro-box/1.0.0";
 
 impl crate::domain::agent::ComputerAgents for FakeRepo {
     type Error = std::convert::Infallible;
@@ -603,6 +608,23 @@ impl ComputerRepo for FakeRepo {
             .iter()
             .filter_map(|id| counts.get(id).map(|count| (*id, *count)))
             .collect())
+    }
+
+    async fn channel_image(
+        &self,
+        computer_id: ComputerId,
+    ) -> Result<crate::domain::image::ChannelImage, FakeError> {
+        Ok(self
+            .channel_images
+            .lock()
+            .unwrap()
+            .get(&computer_id)
+            .cloned()
+            .unwrap_or_else(|| {
+                crate::domain::image::ChannelImage::Target(
+                    crate::domain::image::GuestImage::try_new(FAKE_CHANNEL_IMAGE).unwrap(),
+                )
+            }))
     }
 
     async fn record_image(
