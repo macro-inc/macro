@@ -353,6 +353,45 @@ describe('createUrqlInfiniteQuery', () => {
     expect(fake.executions).toHaveLength(3);
   });
 
+  it('reads only the first page again for a first-page refetch', async () => {
+    const fake = makeFakeClient();
+    let query!: ReturnType<
+      typeof createUrqlInfiniteQuery<Page, Variables, string | null, string[]>
+    >;
+    const dispose = createRoot((rootDispose) => {
+      query = createUrqlInfiniteQuery<Page, Variables, string | null, string[]>(
+        () => ({
+          query: DOCUMENT,
+          client: fake.client,
+          initialPageParam: null,
+          variables: (cursor) => ({ cursor }),
+          getNextPageParam: (lastPage) => lastPage.nextCursor,
+          select: ({ pages }) => pages.flatMap((page) => page.values),
+        })
+      );
+      return rootDispose;
+    });
+    disposals.push(dispose);
+
+    fake.executions[0]?.next({ values: ['first'], nextCursor: 'cursor-1' });
+    const nextPage = query.fetchNextPage();
+    fake.executions[1]?.next({ values: ['second'], nextCursor: null });
+    await nextPage;
+
+    const refetch = query.refetchFirstPage({ requestPolicy: 'network-only' });
+    expect(fake.executions).toHaveLength(3);
+    expect(fake.executions[2]?.variables).toEqual({ cursor: null });
+    fake.executions[2]?.next({
+      values: ['new', 'first'],
+      nextCursor: 'cursor-1',
+    });
+    await refetch;
+
+    expect(query.data).toEqual(['new', 'first', 'second']);
+    expect(fake.executions).toHaveLength(3);
+    expect(fake.executions[1]?.unsubscribed).toBe(false);
+  });
+
   it('keeps loaded pages mounted while a refetch rebuilds the cursor chain', async () => {
     const fake = makeFakeClient();
     let query!: ReturnType<

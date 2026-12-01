@@ -196,6 +196,12 @@ export type UrqlInfiniteQueryResult<
   ): Promise<
     UrqlInfiniteQueryResult<PageData, Variables, PageParam, SelectedData>
   >;
+  /** Reads the loaded first page again, leaving continuation pages as they are. */
+  refetchFirstPage(
+    options?: UrqlQueryRefetchOptions
+  ): Promise<
+    UrqlInfiniteQueryResult<PageData, Variables, PageParam, SelectedData>
+  >;
 };
 
 /** Inputs supplied to a custom mutation execution strategy. */

@@ -1,7 +1,7 @@
 import { usePendingEntityAppearance } from '@app/features/entity-appearance/queries/pending-appearance';
 import { usePending } from '@app/observability/flow';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { Telemetry } from '@macro-inc/observability';
+import { Telemetry, type TraceContext } from '@macro-inc/observability';
 import { until } from '@solid-primitives/promise';
 import type { CombinedError } from '@urql/core';
 import {
@@ -57,6 +57,7 @@ import {
   hasGraphqlCacheHost,
 } from '../../../service-clients/service-storage/graphql-soup';
 import { createUrqlInfiniteQuery } from '../../../urql-solid/create-urql-infinite-query';
+import { TRACE_PARENT_CONTEXT_KEY } from '../../../urql-solid/trace-parent-exchange';
 import type { UrqlInfiniteData } from '../../../urql-solid/types';
 import { pendingEmailTrashKeys } from '../../email/mailbox-state';
 import { createHiddenDeferral } from '../../visible-refresh';
@@ -1587,6 +1588,17 @@ export function createSoupLiveQuery(
         requestPolicy: 'network-only',
         throwOnError: true,
       });
+    },
+    /** Reads the loaded first page again from the network, in `trace`,
+     * leaving later pages as they are; false when the list reads nothing. */
+    refreshFirstPage: async (trace: TraceContext): Promise<boolean> => {
+      if (!fetches()) return false;
+      await query.refetchFirstPage({
+        requestPolicy: 'network-only',
+        context: { [TRACE_PARENT_CONTEXT_KEY]: trace },
+        throwOnError: true,
+      });
+      return true;
     },
   };
 }

@@ -252,6 +252,7 @@ export class InfiniteQueryObserver<
       resetToInitialPage: this.resetToInitialPage,
       fetchNextPage: this.fetchNextPage,
       refetch: this.refetch,
+      refetchFirstPage: this.refetchFirstPage,
     };
   }
 
@@ -389,6 +390,19 @@ export class InfiniteQueryObserver<
     this.refetchPromise = trackedAction;
 
     return trackedAction;
+  };
+
+  readonly refetchFirstPage = async (
+    refetchOptions: UrqlQueryRefetchOptions = {}
+  ): Promise<InfiniteResult<PageData, Variables, PageParam, SelectedData>> => {
+    const firstPage = this.pages[0];
+    if (!firstPage || this.destroyed || !this.state.enabled) {
+      return this.actionResult();
+    }
+
+    await firstPage.observer.refetch(refetchOptions);
+
+    return this.actionResult();
   };
 
   private applyOptions(
