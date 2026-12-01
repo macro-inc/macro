@@ -1,5 +1,4 @@
 use import::domain::models::ImportSource;
-use strum::IntoEnumIterator;
 
 use super::importable_apps;
 use axum::{
@@ -63,16 +62,19 @@ async fn connected_clickup_reports_import_available_through_its_api() {
     assert_eq!(clickup["importAvailable"], true);
 }
 
-/// The connectors listing shows a flagged import under the same key its
+/// The connectors listing shows Attio's import under the same key its
 /// rollout reads (`ImportSource::rollout_flag`). The web cannot share the
 /// constant: its `defineFlag` for the same key is in
 /// `apps/web/src/lib/core/constant/featureFlags.ts` (`enableAttioImport`).
+/// ClickUp's import is listed for everyone and gated at planning.
 #[test]
-fn every_flagged_import_is_listed_under_its_rollout_flag() {
+fn attios_import_is_listed_under_its_rollout_flag() {
     let importable = importable_apps().unwrap();
+    let attio = ImportSource::Attio;
 
-    for source in ImportSource::iter() {
-        let app = source.connector().unwrap();
-        assert_eq!(importable.flag(&app), source.rollout_flag(), "{source:?}");
-    }
+    assert_eq!(
+        importable.flag(&attio.connector().unwrap()),
+        attio.rollout_flag()
+    );
+    assert_eq!(attio.rollout_flag(), Some("enable-attio-import"));
 }
