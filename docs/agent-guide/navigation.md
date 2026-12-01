@@ -1654,9 +1654,10 @@ about, such as an email's subject, else the run's conversation name, else what
 started it, else its first step's title, else **Untitled run**), the
 time, and a line with what it did (**Add label, Create draft, Asked AI**), its
 failure in red, or why it was skipped (**Condition not met · 12% likely yes**,
-**Condition couldn’t be checked**). After the first of several skips in a row
-the rest fold into **N more skipped**, which lists them when clicked (not under
-**Skipped**). Every run, including one that only asked AI, opens on the right;
+**Condition couldn’t be checked**). Of three or more skips in a row the first
+shows and the rest fold into **N more skipped**, which lists them when clicked
+(not under **Skipped**); a fold holding the chosen run stays open until
+closed. Every run, including one that only asked AI, opens on the right;
 until one is chosen it is the newest run that wasn't skipped. The run shows its
 outcome (**Failed at step N**), time, how long it took and waited, **Code acted
 as you** or **Code acted as the agent** for runs with code, what started it
@@ -1664,7 +1665,8 @@ as you** or **Code acted as the agent** for runs with code, what started it
 created), or for a failed run the step and call that failed it. **Steps** lists
 every step of the configuration the run used, with how long each took, those
 it never reached marked **didn’t run**. A code step shows what it **Returned** by field (**Show JSON**)
-and folds its calls into one line (**30 calls · 2 writes, 28 reads**); opened,
+and folds its calls into one line (**30 calls · 2 writes, 28 reads**, or
+**2 reads** when it only read); opened,
 **Writes first** lists calls that didn't go through, then **Changes**, then reads
 grouped by operation behind **Show N reads**, and **In order** lists every call
 by when it started; a step past 128 calls says **Showing the first 128 of N

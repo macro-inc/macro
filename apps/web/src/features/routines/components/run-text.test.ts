@@ -11,5 +11,8 @@ describe('callsText', () => {
   it('names only the kind a step made', () => {
     expect(callsText({ calls: 2, writes: 0, reads: 2 })).toBe('2 reads');
     expect(callsText({ calls: 1, writes: 1, reads: 0 })).toBe('1 write');
+    expect(callsText({ calls: 0, writes: 0, reads: 0 })).toBe(
+      '0 calls · 0 writes, 0 reads'
+    );
   });
 });

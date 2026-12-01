@@ -400,7 +400,7 @@ describe('run list', () => {
     skip('f'),
   ];
   const rows = (open: string[], fold?: boolean) =>
-    foldSkips(records, open, fold).map((entry) =>
+    foldSkips(records, (key) => open.includes(key), fold).map((entry) =>
       entry.kind === 'run'
         ? entry.record.id
         : `${entry.records.length} more after ${entry.key}`
@@ -420,9 +420,18 @@ describe('run list', () => {
     expect(rows([], false)).toEqual(['a', 'b', 'c', 'd', 'e', 'f']);
   });
 
+  it('asks whether a fold is open with its key and the runs in it', () => {
+    const asked: string[] = [];
+    foldSkips(records, (key, folded) => {
+      asked.push(`${key}: ${folded.map((record) => record.id).join(',')}`);
+      return false;
+    });
+    expect(asked).toEqual(['skips:b: c,d']);
+  });
+
   it('lists two skips in a row without folding either', () => {
     expect(
-      foldSkips([ran('a'), skip('b'), skip('c'), ran('d')], []).map(
+      foldSkips([ran('a'), skip('b'), skip('c'), ran('d')], () => false).map(
         (entry) => entry.kind === 'run' && entry.record.id
       )
     ).toEqual(['a', 'b', 'c', 'd']);
@@ -431,7 +440,7 @@ describe('run list', () => {
   it('keys a run still starting by its place, so it never collides', () => {
     const starting: HistoryRecord = { startedAt: '2026-11-30T09:00:00Z' };
     expect(
-      foldSkips([starting, starting], []).map((entry) => entry.key)
+      foldSkips([starting, starting], () => false).map((entry) => entry.key)
     ).toEqual([
       'running:2026-11-30T09:00:00Z:0',
       'running:2026-11-30T09:00:00Z:1',
