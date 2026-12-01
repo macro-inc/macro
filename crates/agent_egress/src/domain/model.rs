@@ -345,6 +345,38 @@ pub struct CustomMcpServerListing {
     pub name: String,
 }
 
+/// Who an MCP exchange is for, which decides what it may reach and whose
+/// upstream state it shares.
+///
+/// A session's sandbox or in-process caller reaches Macro's own server too,
+/// which signs the session's agent into its token, and keeps an upstream MCP
+/// session of its own. An account acting for itself (an agent teammate, whose
+/// scripts call with its own key) reaches only its own connected apps and
+/// custom servers, and shares one upstream MCP session per app across its
+/// calls.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum McpCaller {
+    /// An agent session.
+    Session {
+        /// The agent the session is bound to.
+        agent: bot_id::BotId,
+        /// The session.
+        session: AgentSessionId,
+    },
+    /// An account acting for itself, outside any session.
+    Account,
+}
+
+impl McpCaller {
+    /// The caller of `grant`'s session.
+    pub fn of(grant: &SessionGrant) -> Self {
+        Self::Session {
+            agent: grant.agent,
+            session: grant.session,
+        }
+    }
+}
+
 /// How a destination the session may reach resolved: to a call the owner's
 /// grant backs, or to an app or server they cannot use yet.
 ///

@@ -222,12 +222,13 @@ impl McpCredentials for SpyCredentials {
     async fn resolve(
         &self,
         owner: &MacroUserIdStr<'static>,
-        agent: BotId,
-        _session: uuid::Uuid,
+        caller: McpCaller,
         selection: &Selection,
         destination: &McpDestination,
     ) -> Result<McpResolution, EgressError> {
-        self.agents.lock().expect("lock").push(agent);
+        if let McpCaller::Session { agent, .. } = caller {
+            self.agents.lock().expect("lock").push(agent);
+        }
         self.selections
             .lock()
             .expect("lock")
@@ -1831,5 +1832,6 @@ async fn a_public_web_search_in_a_gated_turn_goes_straight_through() {
     assert!(service.approvals.held.lock().unwrap().is_empty());
 }
 
+mod account;
 mod actor;
 mod telemetry;
