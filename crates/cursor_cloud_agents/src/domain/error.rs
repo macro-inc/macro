@@ -111,16 +111,17 @@ impl UsageLimitExceeded {
     /// person's plan (grok.com for The X Subscription, cursor.com for legacy
     /// plans), and the docs say which, so they can follow Cursor's moves
     /// without a deploy.
-    pub const HELP_URL: &'static str = "https://macro.com/docs/AI/cursor#cursor-usage-and-billing";
+    pub const HELP_URL: &'static str =
+        "https://macro.com/docs/AI/cursor#grok-build-usage-and-billing";
 
     /// What to show the person who sent the prompt.
     #[must_use]
     pub fn notice(&self) -> FailureNotice {
         FailureNotice {
             kind: FailureNoticeKind::ProviderUsageLimit,
-            title: "Cursor billing stopped this message".to_owned(),
-            body: "Your Cursor account is out of prepaid credit, or too close to its spend \
-                   limit to start a run. Add credit or raise the limit in Cursor's billing \
+            title: "Grok Build billing stopped this message".to_owned(),
+            body: "Your Grok Build account is out of prepaid credit, or too close to its spend \
+                   limit to start a run. Add credit or raise the limit in Grok Build's billing \
                    settings, then send the message again."
                 .to_owned(),
             link: Some(FailureLink {
@@ -166,12 +167,13 @@ impl RunFailed {
     pub fn notice(&self) -> FailureNotice {
         FailureNotice {
             kind: FailureNoticeKind::ProviderRunFailed,
-            title: "Cursor run failed".to_owned(),
-            body: "Cursor stopped this run with an error. Open the run in Cursor to see why, \
+            title: "Grok Build run failed".to_owned(),
+            body:
+                "Grok Build stopped this run with an error. Open the run in Grok Build to see why, \
                    then send another message to continue."
-                .to_owned(),
+                    .to_owned(),
             link: Some(FailureLink {
-                label: "Open in Cursor".to_owned(),
+                label: "Open in Grok Build".to_owned(),
                 url: format!("{}{}", Self::AGENT_PAGE_URL, self.agent),
             }),
         }
@@ -211,9 +213,9 @@ pub struct CredentialRejected {
 
 impl CredentialRejected {
     /// What to show the person whose key was refused.
-    pub const USER_MESSAGE: &'static str = "Cursor refused your connected API key. \
-        Team-owned service tokens can't be used here. Reconnect Cursor in Settings \
-        with a personal or service-account Cursor API key.";
+    pub const USER_MESSAGE: &'static str = "Grok Build refused your connected API key. \
+        Team-owned service tokens can't be used here. Reconnect Grok Build in Settings \
+        with a personal or service-account Grok Build API key.";
 }
 
 /// A provider response proving a prompt was rejected before execution.
@@ -280,12 +282,12 @@ impl RepositoryUnavailable {
             .unwrap_or_else(|| self.repo.as_str());
         match &self.reason {
             RepositoryRejection::Inaccessible => format!(
-                "Cursor can't access {repo}. Connect the repository to Cursor's GitHub app, then prompt again."
+                "Grok Build can't access {repo}. Connect the repository to Grok Build's GitHub app, then prompt again."
             ),
             RepositoryRejection::BranchUnverifiable { starting_ref } => format!(
-                "Cursor couldn't verify that branch '{starting_ref}' exists in {repo}, even after retrying. \
-                 This is usually transient on Cursor's side; prompt again in a moment. \
-                 If it keeps happening, check that {repo} is connected to Cursor's GitHub app."
+                "Grok Build couldn't verify that branch '{starting_ref}' exists in {repo}, even after retrying. \
+                 This is usually transient on Grok Build's side; prompt again in a moment. \
+                 If it keeps happening, check that {repo} is connected to Grok Build's GitHub app."
             ),
         }
     }

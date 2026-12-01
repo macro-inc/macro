@@ -1153,7 +1153,7 @@ where
                             "gave up waiting for the turn gate; a mirror is still following a run started elsewhere"
                         );
                         return Err(SessionError::Rejected(PromptRefusal::plain(
-                            "Cursor is still busy with a run started outside Macro, and Macro \
+                            "Grok Build is still busy with a run started outside Macro, and Macro \
                              stopped waiting for it. Send another message once that run has \
                              finished, or stop the session to interrupt it.",
                         )));
@@ -2226,8 +2226,8 @@ where
                 "gave up waiting; Cursor still reports a non-terminal status"
             );
             return Err(SessionError::Rejected(PromptRefusal::plain(
-                "Cursor has been working on this for over two hours and Macro stopped \
-                 waiting. Send another message to continue: if Cursor has finished by \
+                "Grok Build has been working on this for over two hours and Macro stopped \
+                 waiting. Send another message to continue: if Grok Build has finished by \
                  then, that message picks up what it did, and if not, the run is \
                  cancelled and the conversation starts fresh from there.",
             )));

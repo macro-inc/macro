@@ -115,8 +115,9 @@ pub const CURSOR_BOT_ID: BotId =
 /// Stable handle for the "Cursor" system bot (used for `@` mentions).
 pub const CURSOR_HANDLE: &str = "cursor";
 
-/// Display name for the "Cursor" system bot.
-pub const CURSOR_NAME: &str = "Cursor";
+/// Display name for the "Cursor" system bot. Cursor is now Grok Build;
+/// the id and the `@cursor` handle stay so existing mentions keep working.
+pub const CURSOR_NAME: &str = "Grok Build";
 
 /// Stable identity for the per-owner Codex cloud agent.
 pub const CODEX_BOT_ID: BotId = BotId::new_from_uuid(Uuid::from_u128(0xc0de));

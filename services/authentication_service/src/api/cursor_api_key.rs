@@ -64,16 +64,16 @@ pub struct CursorApiKeyStatus {
 #[derive(Debug, thiserror::Error)]
 pub enum CursorApiKeyError {
     /// The supplied value does not look like a Cursor API key.
-    #[error("value does not look like a Cursor API key")]
+    #[error("value does not look like a Grok Build API key")]
     MalformedKey,
     /// An operation that needs a connected account was attempted without one,
     /// such as listing the account's available models before pasting a key.
-    #[error("connect a Cursor API key first")]
+    #[error("connect a Grok Build API key first")]
     NotConnected,
     /// Cursor's own API could not be reached or refused the request — listing
     /// models, say. Distinct from [`Self::Internal`] so the client can tell
     /// "Cursor is having a moment" from "we broke".
-    #[error("Cursor's API is unavailable right now")]
+    #[error("Grok Build's API is unavailable right now")]
     CursorUnavailable,
     /// Encryption or persistence failed.
     #[error("internal error")]

@@ -43,17 +43,17 @@ const CATALOG: &[CatalogEntry] = &[
     },
     CatalogEntry {
         name: "create-hook",
-        description: "Create Cursor hooks for agent lifecycle events.",
+        description: "Create Grok Build hooks for agent lifecycle events.",
         input_hint: None,
     },
     CatalogEntry {
         name: "create-rule",
-        description: "Create Cursor rules for persistent AI guidance.",
+        description: "Create Grok Build rules for persistent AI guidance.",
         input_hint: None,
     },
     CatalogEntry {
         name: "create-skill",
-        description: "Create a Cursor Agent Skill (SKILL.md).",
+        description: "Create a Grok Build Agent Skill (SKILL.md).",
         input_hint: None,
     },
     CatalogEntry {
@@ -73,7 +73,7 @@ const CATALOG: &[CatalogEntry] = &[
     },
     CatalogEntry {
         name: "goal",
-        description: "Set a goal that Cursor will pursue to completion.",
+        description: "Set a goal that Grok Build will pursue to completion.",
         input_hint: Some("<objective>"),
     },
     CatalogEntry {
@@ -88,7 +88,7 @@ const CATALOG: &[CatalogEntry] = &[
     },
     CatalogEntry {
         name: "migrate-to-skills",
-        description: "Convert Cursor rules and slash commands to Agent Skills.",
+        description: "Convert Grok Build rules and slash commands to Agent Skills.",
         input_hint: None,
     },
     CatalogEntry {
@@ -108,7 +108,7 @@ const CATALOG: &[CatalogEntry] = &[
     },
     CatalogEntry {
         name: "sdk",
-        description: "Guide integrations on the Cursor TypeScript or Python SDK.",
+        description: "Guide integrations on the Grok Build TypeScript or Python SDK.",
         input_hint: None,
     },
     CatalogEntry {
