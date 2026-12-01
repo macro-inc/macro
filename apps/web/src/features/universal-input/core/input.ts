@@ -144,9 +144,26 @@ export function applySuggestions(
       key === 'guests'
     )
       next[key] = formatRecipientTerms(suggestions[key] ?? []);
-    else next[key] = typeof value === 'string' ? value : '';
+    else if (typeof value !== 'string') next[key] = '';
+    else next[key] = ONE_LINE_FIELDS.has(key) ? withoutEscapes(value) : value;
   }
   return next;
+}
+
+/** Fields shown as one line of text, never as Markdown. */
+const ONE_LINE_FIELDS = new Set<keyof Suggestions>([
+  'title',
+  'subject',
+  'query',
+]);
+
+/**
+ * Command K's editor writes its text as Markdown, which escapes punctuation
+ * such as `_` (`in\_progress`); a title, subject or search shows the text as
+ * typed.
+ */
+function withoutEscapes(markdown: string): string {
+  return markdown.replace(/\\([!-/:-@[-`{-~])/g, '$1');
 }
 
 /** A changed thought invalidates model-owned fields, including inactive types. */
