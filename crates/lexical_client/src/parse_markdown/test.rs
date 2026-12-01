@@ -62,3 +62,22 @@ fn markdown_snapshot_options_preserve_omitted_and_empty_pins() {
         serde_json::json!({ "markdown": "# Task body", "initialPins": ["field"] })
     );
 }
+
+/// A refusal keeps its status and whether the document was missing, never
+/// the body, which can quote document content.
+#[test]
+fn an_unexpected_response_keeps_no_body() {
+    let missing = UnexpectedResponse::new(
+        reqwest::StatusCode::NOT_FOUND,
+        r#"{"message":"Document not found"}"#,
+    );
+    assert!(missing.is_document_not_found());
+    let refused = UnexpectedResponse::new(
+        reqwest::StatusCode::BAD_REQUEST,
+        r#"{"message":"SENTINEL ada@example.com wrote this"}"#,
+    );
+    assert!(!refused.is_document_not_found());
+    let text = format!("{refused} {refused:?}");
+    assert!(!text.contains("SENTINEL"), "{text}");
+    assert!(text.contains("400"), "{text}");
+}
