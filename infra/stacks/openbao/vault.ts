@@ -1,16 +1,15 @@
-// The dev vault in the OpenBao AWS account, beside the legacy one in index.ts.
+// The vault in the OpenBao AWS account, beside the legacy one in index.ts: a
+// Raft cluster of EC2 nodes, each with its own EBS volume. Every environment
+// gets the same shape; `openbao:nodeCount` and the other values in
+// `topology.ts` are the only differences.
+//
 // Everything here uses the OpenBao account's provider except the pieces DSS
 // needs in the main account: the PrivateLink endpoint in the shared VPC, the
 // certificate's validation record, and the CloudWatch Logs destination that
 // feeds the shared Datadog Firehose.
 import * as aws from '@pulumi/aws';
-import * as awsx from '@pulumi/awsx';
 import * as pulumi from '@pulumi/pulumi';
-import {
-  DEFAULT_CONTINUE_BEFORE_STEADY_STATE,
-  DEFAULT_TARGET_GROUP_HEALTH_CHECK,
-  EcsDeploymentFailureAlarm,
-} from '../../packages/resources';
+import * as tls from '@pulumi/tls';
 import { EcrImage } from '../../packages/service';
 import {
   CLOUDWATCH_KINESIS_STREAM_ROLE_ARN,
@@ -18,20 +17,18 @@ import {
   stack,
 } from '../../packages/shared';
 import { coparse_api_vpc_filtered_subnets } from '../../packages/vpc';
-import {
-  API_ADDRESS,
-  BASE_NAME,
-  DURABLE,
-  HOSTNAME,
-  HTTPS_PORT,
-  NFS_PORT,
-  OPENBAO_GID,
-  OPENBAO_UID,
-  TAGS,
-} from './constants';
 import { OPENBAO_ACCOUNT_ID, openbaoAccount } from './account';
+import { BASE_NAME, DURABLE, HTTPS_PORT, TAGS } from './constants';
 import { createNetwork, ZONES } from './network';
-import { API_PORT, DATA_MOUNT_PATH, renderServerConfig } from './server-config';
+import { renderNodeUserData } from './node-bootstrap';
+import {
+  API_PORT,
+  CLUSTER_PORT,
+  CLUSTER_TAG_KEY,
+  NODE_TLS_SERVER_NAME,
+  renderClusterServerConfig,
+} from './server-config';
+import { parseVpcCidr, readTopology, zoneIndexForNode } from './topology';
 
 /**
  * Every IAM role here lives under this path with this boundary; the deploy role
@@ -39,8 +36,17 @@ import { API_PORT, DATA_MOUNT_PATH, renderServerConfig } from './server-config';
  */
 const ROLE_PATH = `/openbao/${stack}/`;
 const PERMISSIONS_BOUNDARY = `arn:aws:iam::${OPENBAO_ACCOUNT_ID}:policy/openbao-boundary-${stack}`;
-/** The Raft directory on the fresh volume (the legacy one is configurable). */
-const DATA_DIRECTORY = '/openbao';
+/**
+ * Amazon Linux 2023 (`al2023-ami-2023.12.20261127.0-kernel-6.1-x86_64`),
+ * pinned: a new AMI only changes the launch templates, and running nodes keep
+ * theirs until rolled one at a time (README "Rolling the nodes").
+ */
+const AMI_ID = 'ami-02771ddfb8e749b97';
+/** One node's Raft data. gp3 gives 3000 IOPS at any size. */
+const DATA_VOLUME_GIB = 20;
+const ROOT_VOLUME_GIB = 16;
+/** A node that is down or sealed for this long raises an alarm. */
+const ALARM_MINUTES = 5;
 
 type AccountVaultArgs = {
   region: string;
@@ -67,7 +73,10 @@ export class AccountVault extends pulumi.ComponentResource {
 
 function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
   const { region, documentStorageSecurityGroupId, sharedVpcId, zoneId } = args;
+  const topology = readTopology();
   const name = `${BASE_NAME}-account`;
+  /** Every node's `openbao-cluster` tag, and so what `auto_join` looks for. */
+  const clusterName = `${BASE_NAME}-${stack}`;
   const tags = TAGS;
   const provider = openbaoAccount;
   // Main-account pieces use the default provider, inside this component.
@@ -76,43 +85,40 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
   const inAccount = { provider, parent };
   const mainAccountId = aws.getCallerIdentityOutput().accountId;
   const accountRootArn = `arn:aws:iam::${OPENBAO_ACCOUNT_ID}:root`;
+  const arnPrefix = (service: string) =>
+    `arn:aws:${service}:${region}:${OPENBAO_ACCOUNT_ID}`;
 
   const network = createNetwork({
-    name: `${BASE_NAME}-${stack}`,
+    name: clusterName,
     region,
+    cidrPrefix: parseVpcCidr(topology.vpcCidr),
     accountId: OPENBAO_ACCOUNT_ID,
     tags,
     provider,
     parent,
   });
 
-  // --- Roles and seal key ----------------------------------------------------
+  // --- Node role and seal key -------------------------------------------------
 
-  const taskRole = new aws.iam.Role(
-    `${name}-task-role`,
+  const nodeRole = new aws.iam.Role(
+    `${name}-node-role`,
     {
-      name: `${BASE_NAME}-task-role-${stack}`,
+      name: `${BASE_NAME}-node-role-${stack}`,
       path: ROLE_PATH,
       permissionsBoundary: PERMISSIONS_BOUNDARY,
       assumeRolePolicy: aws.iam.assumeRolePolicyForPrincipal({
-        Service: 'ecs-tasks.amazonaws.com',
+        Service: 'ec2.amazonaws.com',
       }),
       tags,
     },
     inAccount
   );
-  const executionRole = new aws.iam.Role(
-    `${name}-execution-role`,
+  const instanceProfile = new aws.iam.InstanceProfile(
+    `${name}-node-profile`,
     {
-      name: `${BASE_NAME}-execution-role-${stack}`,
+      name: `${BASE_NAME}-node-${stack}`,
       path: ROLE_PATH,
-      permissionsBoundary: PERMISSIONS_BOUNDARY,
-      assumeRolePolicy: aws.iam.assumeRolePolicyForPrincipal({
-        Service: 'ecs-tasks.amazonaws.com',
-      }),
-      managedPolicyArns: [
-        'arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy',
-      ],
+      role: nodeRole.name,
       tags,
     },
     inAccount
@@ -153,7 +159,7 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
             {
               sid: 'AllowOpenBaoSeal',
               effect: 'Allow',
-              principals: [{ type: 'AWS', identifiers: [taskRole.arn] }],
+              principals: [{ type: 'AWS', identifiers: [nodeRole.arn] }],
               actions: ['kms:Encrypt', 'kms:Decrypt', 'kms:DescribeKey'],
               resources: ['*'],
             },
@@ -171,58 +177,87 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
     { name: `alias/${BASE_NAME}-${stack}`, targetKeyId: sealKey.keyId },
     inAccount
   );
-  // ECS Exec: the one-time `bao operator init` and the operator tunnel.
-  new aws.iam.RolePolicy(
-    `${name}-exec`,
+
+  // --- Node TLS -----------------------------------------------------------------
+
+  // TLS runs end to end: DSS to the NLB (ACM), the NLB to the node, and node to
+  // node when joining. One private CA per vault, kept only in Pulumi state, and
+  // one certificate every node serves. Peers verify it by name when joining;
+  // the NLB doesn't verify targets. Raft traffic on the cluster port uses
+  // OpenBao's own mutual TLS on top.
+  const caKey = new tls.PrivateKey(
+    `${name}-ca-key`,
+    { algorithm: 'ECDSA', ecdsaCurve: 'P256' },
+    { parent }
+  );
+  const caCertificate = new tls.SelfSignedCert(
+    `${name}-ca`,
     {
-      role: taskRole.id,
-      policy: {
-        Version: '2012-10-17',
-        Statement: [
-          {
-            Effect: 'Allow',
-            Action: [
-              'ssmmessages:CreateControlChannel',
-              'ssmmessages:CreateDataChannel',
-              'ssmmessages:OpenControlChannel',
-              'ssmmessages:OpenDataChannel',
-            ],
-            Resource: '*',
-          },
-        ],
-      },
+      privateKeyPem: caKey.privateKeyPem,
+      isCaCertificate: true,
+      subject: { commonName: `${clusterName} node CA` },
+      validityPeriodHours: 10 * 365 * 24,
+      allowedUses: ['cert_signing', 'crl_signing'],
+    },
+    { parent }
+  );
+  const nodeKey = new tls.PrivateKey(
+    `${name}-node-key`,
+    { algorithm: 'ECDSA', ecdsaCurve: 'P256' },
+    { parent }
+  );
+  const nodeCertificate = new tls.LocallySignedCert(
+    `${name}-node-certificate`,
+    {
+      certRequestPem: new tls.CertRequest(
+        `${name}-node-certificate`,
+        {
+          privateKeyPem: nodeKey.privateKeyPem,
+          subject: { commonName: NODE_TLS_SERVER_NAME },
+          dnsNames: [NODE_TLS_SERVER_NAME],
+        },
+        { parent }
+      ).certRequestPem,
+      caPrivateKeyPem: caKey.privateKeyPem,
+      caCertPem: caCertificate.certPem,
+      validityPeriodHours: 3 * 365 * 24,
+      // Reissued on the first deploy in the last 30 days; nodes pick it up when
+      // rolled.
+      earlyRenewalHours: 30 * 24,
+      allowedUses: ['digital_signature', 'server_auth', 'client_auth'],
+    },
+    { parent }
+  );
+  // Not in user data, which anyone who can describe the instance may read.
+  const nodeKeyParameter = new aws.ssm.Parameter(
+    `${name}-node-key`,
+    {
+      name: `/openbao/${stack}/node-tls-key`,
+      type: 'SecureString',
+      value: nodeKey.privateKeyPem,
+      tags,
     },
     inAccount
   );
 
-  // --- Security groups --------------------------------------------------------
+  // --- Security groups ----------------------------------------------------------
 
   const loadBalancerSecurityGroup = new aws.ec2.SecurityGroup(
     `${name}-nlb-sg`,
     {
       name: `${BASE_NAME}-nlb-sg-${stack}`,
       vpcId: network.vpcId,
-      description: 'OpenBao NLB: PrivateLink from DSS, HTTPS from the task',
+      description: 'OpenBao NLB: PrivateLink from DSS, HTTPS from the nodes',
       tags,
     },
     inAccount
   );
-  const taskSecurityGroup = new aws.ec2.SecurityGroup(
-    `${name}-task-sg`,
+  const nodeSecurityGroup = new aws.ec2.SecurityGroup(
+    `${name}-node-sg`,
     {
-      name: `${BASE_NAME}-task-sg-${stack}`,
+      name: `${BASE_NAME}-node-sg-${stack}`,
       vpcId: network.vpcId,
-      description: 'OpenBao task: API from its NLB only',
-      tags,
-    },
-    inAccount
-  );
-  const fileSystemSecurityGroup = new aws.ec2.SecurityGroup(
-    `${name}-efs-sg`,
-    {
-      name: `${BASE_NAME}-efs-sg-${stack}`,
-      vpcId: network.vpcId,
-      description: 'OpenBao Raft volume: NFS from the OpenBao task only',
+      description: 'OpenBao nodes: API from the NLB, API and Raft from peers',
       tags,
     },
     inAccount
@@ -255,13 +290,13 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
   // PrivateLink traffic arrives from the NLB's own addresses, so the consumer
   // endpoint's security group above is what admits DSS (the NLB skips its
   // inbound rules for PrivateLink traffic). This rule is the operator tunnel: an
-  // SSM port-forward runs inside the task and reaches the NLB from there.
+  // SSM port-forward runs on a node and reaches the NLB from there.
   new aws.vpc.SecurityGroupIngressRule(
-    `${name}-nlb-in-task`,
+    `${name}-nlb-in-node`,
     {
       securityGroupId: loadBalancerSecurityGroup.id,
-      description: 'HTTPS from the OpenBao task (operator SSM tunnel)',
-      referencedSecurityGroupId: taskSecurityGroup.id,
+      description: 'HTTPS from the OpenBao nodes (operator SSM tunnel)',
+      referencedSecurityGroupId: nodeSecurityGroup.id,
       ipProtocol: 'tcp',
       fromPort: HTTPS_PORT,
       toPort: HTTPS_PORT,
@@ -270,11 +305,11 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
     inAccount
   );
   new aws.vpc.SecurityGroupEgressRule(
-    `${name}-nlb-out-task`,
+    `${name}-nlb-out-node`,
     {
       securityGroupId: loadBalancerSecurityGroup.id,
       description: 'OpenBao API and health checks',
-      referencedSecurityGroupId: taskSecurityGroup.id,
+      referencedSecurityGroupId: nodeSecurityGroup.id,
       ipProtocol: 'tcp',
       fromPort: API_PORT,
       toPort: API_PORT,
@@ -282,28 +317,57 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
     },
     inAccount
   );
-  const taskIngress = new aws.vpc.SecurityGroupIngressRule(
-    `${name}-task-in-nlb`,
-    {
-      securityGroupId: taskSecurityGroup.id,
-      description: 'OpenBao API from the NLB',
-      referencedSecurityGroupId: loadBalancerSecurityGroup.id,
-      ipProtocol: 'tcp',
-      fromPort: API_PORT,
-      toPort: API_PORT,
-      tags,
-    },
-    inAccount
-  );
-  // No 0.0.0.0/0: the task reaches only the AWS endpoints, S3 (image layers),
-  // its EFS, and its own NLB (the operator tunnel).
-  const taskEgress = [
-    new aws.vpc.SecurityGroupEgressRule(
-      `${name}-task-endpoints-out`,
+  const nodeRules = [
+    new aws.vpc.SecurityGroupIngressRule(
+      `${name}-node-in-nlb`,
       {
-        securityGroupId: taskSecurityGroup.id,
-        description:
-          'HTTPS to the AWS interface endpoints (ECR, Logs, KMS, SSM)',
+        securityGroupId: nodeSecurityGroup.id,
+        description: 'OpenBao API from the NLB',
+        referencedSecurityGroupId: loadBalancerSecurityGroup.id,
+        ipProtocol: 'tcp',
+        fromPort: API_PORT,
+        toPort: API_PORT,
+        tags,
+      },
+      inAccount
+    ),
+    // Joining goes to a peer's API port; Raft and request forwarding to its
+    // cluster port.
+    ...[API_PORT, CLUSTER_PORT].flatMap((port) => [
+      new aws.vpc.SecurityGroupIngressRule(
+        `${name}-node-in-peers-${port}`,
+        {
+          securityGroupId: nodeSecurityGroup.id,
+          description: `Port ${port} from peer nodes`,
+          referencedSecurityGroupId: nodeSecurityGroup.id,
+          ipProtocol: 'tcp',
+          fromPort: port,
+          toPort: port,
+          tags,
+        },
+        inAccount
+      ),
+      new aws.vpc.SecurityGroupEgressRule(
+        `${name}-node-out-peers-${port}`,
+        {
+          securityGroupId: nodeSecurityGroup.id,
+          description: `Port ${port} to peer nodes`,
+          referencedSecurityGroupId: nodeSecurityGroup.id,
+          ipProtocol: 'tcp',
+          fromPort: port,
+          toPort: port,
+          tags,
+        },
+        inAccount
+      ),
+    ]),
+    // No 0.0.0.0/0: a node reaches only its peers, the AWS endpoints, S3 (image
+    // layers and packages), and its own NLB (the operator tunnel).
+    new aws.vpc.SecurityGroupEgressRule(
+      `${name}-node-endpoints-out`,
+      {
+        securityGroupId: nodeSecurityGroup.id,
+        description: 'HTTPS to the AWS interface endpoints',
         referencedSecurityGroupId: network.endpointSecurityGroupId,
         ipProtocol: 'tcp',
         fromPort: HTTPS_PORT,
@@ -313,11 +377,11 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
       inAccount
     ),
     new aws.vpc.SecurityGroupEgressRule(
-      `${name}-task-s3-out`,
+      `${name}-node-s3-out`,
       {
-        securityGroupId: taskSecurityGroup.id,
+        securityGroupId: nodeSecurityGroup.id,
         description:
-          'HTTPS to S3 through the gateway endpoint (ECR image layers)',
+          'HTTPS to S3 through the gateway endpoint (image layers, packages)',
         prefixListId: network.s3PrefixListId,
         ipProtocol: 'tcp',
         fromPort: HTTPS_PORT,
@@ -327,9 +391,9 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
       inAccount
     ),
     new aws.vpc.SecurityGroupEgressRule(
-      `${name}-task-nlb-out`,
+      `${name}-node-nlb-out`,
       {
-        securityGroupId: taskSecurityGroup.id,
+        securityGroupId: nodeSecurityGroup.id,
         description: 'HTTPS to its own NLB (operator SSM tunnel)',
         referencedSecurityGroupId: loadBalancerSecurityGroup.id,
         ipProtocol: 'tcp',
@@ -339,174 +403,28 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
       },
       inAccount
     ),
-    new aws.vpc.SecurityGroupEgressRule(
-      `${name}-task-nfs-out`,
+    new aws.vpc.SecurityGroupIngressRule(
+      `${name}-endpoints-in-node`,
       {
-        securityGroupId: taskSecurityGroup.id,
-        description: 'NFS to the Raft volume',
-        referencedSecurityGroupId: fileSystemSecurityGroup.id,
+        securityGroupId: network.endpointSecurityGroupId,
+        description: 'HTTPS from the OpenBao nodes',
+        referencedSecurityGroupId: nodeSecurityGroup.id,
         ipProtocol: 'tcp',
-        fromPort: NFS_PORT,
-        toPort: NFS_PORT,
+        fromPort: HTTPS_PORT,
+        toPort: HTTPS_PORT,
         tags,
       },
       inAccount
     ),
   ];
-  const endpointIngress = new aws.vpc.SecurityGroupIngressRule(
-    `${name}-endpoints-in-task`,
-    {
-      securityGroupId: network.endpointSecurityGroupId,
-      description: 'HTTPS from the OpenBao task',
-      referencedSecurityGroupId: taskSecurityGroup.id,
-      ipProtocol: 'tcp',
-      fromPort: HTTPS_PORT,
-      toPort: HTTPS_PORT,
-      tags,
-    },
-    inAccount
-  );
-  const efsIngress = new aws.vpc.SecurityGroupIngressRule(
-    `${name}-efs-in-task`,
-    {
-      securityGroupId: fileSystemSecurityGroup.id,
-      description: 'NFS from the OpenBao task',
-      referencedSecurityGroupId: taskSecurityGroup.id,
-      ipProtocol: 'tcp',
-      fromPort: NFS_PORT,
-      toPort: NFS_PORT,
-      tags,
-    },
-    inAccount
-  );
-
-  // --- Raft volume and backup -------------------------------------------------
-
-  // A fresh volume: the legacy one can't move accounts, and its data is copied
-  // over the API instead (README "Moving the vault to the OpenBao account").
-  const fileSystem = new aws.efs.FileSystem(
-    `${name}-data`,
-    {
-      encrypted: true,
-      throughputMode: 'elastic',
-      tags: { ...tags, Name: `${BASE_NAME}-data-${stack}` },
-    },
-    { ...inAccount, ...DURABLE }
-  );
-  const mountTargets = network.subnetIds.map(
-    (subnetId, index) =>
-      new aws.efs.MountTarget(
-        `${name}-data-${ZONES[index].zoneId}`,
-        {
-          fileSystemId: fileSystem.id,
-          subnetId,
-          securityGroups: [fileSystemSecurityGroup.id],
-        },
-        inAccount
-      )
-  );
-  const accessPoint = new aws.efs.AccessPoint(
-    `${name}-data`,
-    {
-      fileSystemId: fileSystem.id,
-      posixUser: { uid: OPENBAO_UID, gid: OPENBAO_GID },
-      rootDirectory: {
-        path: DATA_DIRECTORY,
-        creationInfo: {
-          ownerUid: OPENBAO_UID,
-          ownerGid: OPENBAO_GID,
-          permissions: '700',
-        },
-      },
-      tags,
-    },
-    inAccount
-  );
-  new aws.efs.FileSystemPolicy(
-    `${name}-data`,
-    {
-      fileSystemId: fileSystem.id,
-      policy: pulumi.jsonStringify({
-        Version: '2012-10-17',
-        Statement: [
-          {
-            Sid: 'TaskRoleThroughAccessPointOverTls',
-            Effect: 'Allow',
-            Principal: { AWS: taskRole.arn },
-            Action: [
-              'elasticfilesystem:ClientMount',
-              'elasticfilesystem:ClientWrite',
-            ],
-            Resource: fileSystem.arn,
-            Condition: {
-              Bool: { 'aws:SecureTransport': 'true' },
-              StringEquals: {
-                'elasticfilesystem:AccessPointArn': accessPoint.arn,
-              },
-            },
-          },
-        ],
-      }),
-    },
-    inAccount
-  );
-
-  const backupVault = new aws.backup.Vault(
-    `${name}-backup`,
-    { name: `${BASE_NAME}-${stack}`, tags },
-    { ...inAccount, ...DURABLE }
-  );
-  const backupPlan = new aws.backup.Plan(
-    `${name}-backup`,
-    {
-      name: `${BASE_NAME}-${stack}`,
-      rules: [
-        {
-          ruleName: 'daily',
-          targetVaultName: backupVault.name,
-          schedule: 'cron(0 5 * * ? *)',
-          lifecycle: { deleteAfter: 14 },
-        },
-      ],
-      tags,
-    },
-    inAccount
-  );
-  const backupRole = new aws.iam.Role(
-    `${name}-backup-role`,
-    {
-      name: `${BASE_NAME}-backup-role-${stack}`,
-      path: ROLE_PATH,
-      permissionsBoundary: PERMISSIONS_BOUNDARY,
-      assumeRolePolicy: aws.iam.assumeRolePolicyForPrincipal({
-        Service: 'backup.amazonaws.com',
-      }),
-      managedPolicyArns: [
-        'arn:aws:iam::aws:policy/service-role/AWSBackupServiceRolePolicyForBackup',
-        'arn:aws:iam::aws:policy/service-role/AWSBackupServiceRolePolicyForRestores',
-      ],
-      tags,
-    },
-    inAccount
-  );
-  new aws.backup.Selection(
-    `${name}-backup`,
-    {
-      name: `${BASE_NAME}-data-${stack}`,
-      planId: backupPlan.id,
-      iamRoleArn: backupRole.arn,
-      resources: [fileSystem.arn],
-    },
-    inAccount
-  );
 
   // --- TLS, the NLB, and PrivateLink ------------------------------------------
 
-  // Issued in the OpenBao account for the same name, validated through the
+  // Issued in the OpenBao account for the vault's name, validated through the
   // main account's zone.
   const certificate = new aws.acm.Certificate(
     `${name}-certificate`,
-    { domainName: HOSTNAME, validationMethod: 'DNS', tags },
+    { domainName: topology.hostname, validationMethod: 'DNS', tags },
     inAccount
   );
   const validation = certificate.domainValidationOptions[0];
@@ -531,7 +449,6 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
   );
 
   // Internal, in the vault's VPC; PrivateLink exposes it to the shared VPC.
-  // TLS terminates here with the ACM certificate.
   const loadBalancer = new aws.lb.LoadBalancer(
     `${name}-nlb`,
     {
@@ -551,20 +468,22 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
     {
       name: `${BASE_NAME}-${stack}`,
       vpcId: network.vpcId,
-      targetType: 'ip',
-      protocol: 'TCP',
+      targetType: 'instance',
+      protocol: 'TLS',
       port: API_PORT,
       preserveClientIp: 'false',
-      // Below the shared 15 s default: the old task drains before the new one
-      // starts (stop-then-start), so every second here is outage.
-      deregistrationDelay: 5,
+      deregistrationDelay: 15,
       healthCheck: {
-        ...DEFAULT_TARGET_GROUP_HEALTH_CHECK,
-        protocol: 'HTTP',
-        // Uninitialized (the first deploy, before `operator init`) answers 200
-        // instead of 501. Sealed (503) stays unhealthy, so ECS replaces it.
-        path: '/v1/sys/health?uninitcode=200',
+        protocol: 'HTTPS',
+        // Active and standby answer 200 (standbys forward to the active node).
+        // Sealed (503) and not yet initialized or joined (501) stay out of
+        // rotation; before init every node is out, and the NLB fails open.
+        path: '/v1/sys/health?standbyok=true',
         matcher: '200',
+        interval: 10,
+        timeout: 5,
+        healthyThreshold: 2,
+        unhealthyThreshold: 2,
       },
       tags,
     },
@@ -594,7 +513,7 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
       allowedPrincipals: [
         pulumi.interpolate`arn:aws:iam::${mainAccountId}:root`,
       ],
-      tags: { ...tags, Name: `${BASE_NAME}-${stack}` },
+      tags: { ...tags, Name: clusterName },
     },
     inAccount
   );
@@ -609,7 +528,7 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
         ZONES.map((zone) => zone.mainAccountZone)
       ),
       securityGroupIds: [consumerEndpointSecurityGroup.id],
-      tags: { ...tags, Name: `${BASE_NAME}-${stack}` },
+      tags: { ...tags, Name: clusterName },
     },
     inMain
   );
@@ -625,12 +544,12 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
   // --- Image and logs -----------------------------------------------------------
 
   // The same image as the legacy vault, pushed to this account's ECR so the
-  // pull stays inside it.
+  // pull stays inside it. Nodes run it by digest.
   const image = new EcrImage(
     `${name}-ecr-image`,
     {
       repositoryId: `${name}-ecr-${stack}`,
-      repositoryName: `${BASE_NAME}-${stack}`,
+      repositoryName: clusterName,
       imageId: `${name}-image-${stack}`,
       imagePath: `${__dirname}/image`,
       dockerfile: 'Dockerfile',
@@ -642,16 +561,16 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
 
   // One Datadog path: the log group here subscribes to a Logs destination in
   // the main account, which writes into the same shared Firehose. Datadog names
-  // a non-Lambda group's service after it: `service:openbao-dev`.
+  // a non-Lambda group's service after it: `service:openbao-<env>`.
   const logGroup = new aws.cloudwatch.LogGroup(
     `${name}-logs`,
-    { name: `${BASE_NAME}-${stack}`, retentionInDays: 30, tags },
+    { name: clusterName, retentionInDays: 30, tags },
     inAccount
   );
   const logDestination = new aws.cloudwatch.LogDestination(
     `${name}-logs-destination`,
     {
-      name: `${BASE_NAME}-${stack}`,
+      name: clusterName,
       targetArn: DATADOG_KINESIS_FIREHOSE_STREAM_ARN,
       roleArn: CLOUDWATCH_KINESIS_STREAM_ROLE_ARN,
       tags,
@@ -687,108 +606,290 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
     { ...inAccount, dependsOn: [logDestinationPolicy] }
   );
 
-  // --- Service ------------------------------------------------------------------
+  // --- Nodes --------------------------------------------------------------------
 
-  const serverConfig = sealKey.arn.apply((sealKeyArn) =>
-    renderServerConfig({ apiAddress: API_ADDRESS, region, sealKeyArn })
-  );
-  // Its own cluster: nothing else runs beside the vault.
-  const cluster = new aws.ecs.Cluster(
-    `${name}-cluster`,
-    { name: `${BASE_NAME}-${stack}`, tags },
-    inAccount
-  );
-  const service = new awsx.ecs.FargateService(
-    name,
-    {
-      name: `${BASE_NAME}-${stack}`,
-      cluster: cluster.arn,
-      desiredCount: 1,
-      // Raft data must never be open in two tasks: stop the old one first.
-      deploymentMinimumHealthyPercent: 0,
-      deploymentMaximumPercent: 100,
-      continueBeforeSteadyState: DEFAULT_CONTINUE_BEFORE_STEADY_STATE,
-      deploymentCircuitBreaker: { enable: true, rollback: true },
-      enableExecuteCommand: true,
-      networkConfiguration: {
-        subnets: network.subnetIds,
-        securityGroups: [taskSecurityGroup.id],
-        assignPublicIp: false,
+  // Each node is its own one-instance Auto Scaling group pinned to one zone,
+  // with a volume that outlives its instances. The group replaces a failed
+  // instance; the replacement attaches the same volume and rejoins with the
+  // same Raft identity. Pulumi never replaces a running instance: a changed
+  // launch template applies when a node is rolled (README "Rolling the nodes").
+  const nodes = Array.from({ length: topology.nodeCount }, (_, index) => {
+    const nodeId = `${clusterName}-${index}`;
+    const zoneIndex = zoneIndexForNode(index, ZONES.length);
+    const nodeTags = {
+      ...tags,
+      Name: nodeId,
+      [CLUSTER_TAG_KEY]: clusterName,
+      'openbao:node': nodeId,
+    };
+    const volume = new aws.ebs.Volume(
+      `${name}-data-${index}`,
+      {
+        availabilityZone: network.subnetZoneNames[zoneIndex],
+        size: DATA_VOLUME_GIB,
+        type: 'gp3',
+        encrypted: true,
+        tags: nodeTags,
       },
-      loadBalancers: [
-        {
-          targetGroupArn: targetGroup.arn,
-          containerName: 'openbao',
-          containerPort: API_PORT,
-        },
-      ],
-      taskDefinitionArgs: {
-        family: `${BASE_NAME}-${stack}`,
-        // The container logs to the group above; awsx's own would stay empty.
-        logGroup: { skip: true },
-        cpu: '512',
-        memory: '1024',
-        taskRole: { roleArn: taskRole.arn },
-        executionRole: { roleArn: executionRole.arn },
-        runtimePlatform: {
-          operatingSystemFamily: 'LINUX',
-          cpuArchitecture: 'X86_64',
-        },
-        volumes: [
+      // The node's Raft data; losing every volume loses the vault.
+      { ...inAccount, ...DURABLE }
+    );
+    return { index, nodeId, zoneIndex, nodeTags, volume };
+  });
+
+  new aws.iam.RolePolicy(
+    `${name}-node`,
+    {
+      role: nodeRole.id,
+      policy: pulumi.jsonStringify({
+        Version: '2012-10-17',
+        Statement: [
           {
-            name: 'data',
-            efsVolumeConfiguration: {
-              fileSystemId: fileSystem.id,
-              transitEncryption: 'ENABLED',
-              authorizationConfig: {
-                accessPointId: accessPoint.id,
-                iam: 'ENABLED',
+            Sid: 'SessionManager',
+            Effect: 'Allow',
+            Action: [
+              'ssm:UpdateInstanceInformation',
+              'ssmmessages:CreateControlChannel',
+              'ssmmessages:CreateDataChannel',
+              'ssmmessages:OpenControlChannel',
+              'ssmmessages:OpenDataChannel',
+              'ec2messages:AcknowledgeMessage',
+              'ec2messages:DeleteMessage',
+              'ec2messages:FailMessage',
+              'ec2messages:GetEndpoint',
+              'ec2messages:GetMessages',
+              'ec2messages:SendReply',
+            ],
+            Resource: '*',
+          },
+          {
+            // Raft auto_join lists the tagged instances. Describe calls don't
+            // support resource-level permissions.
+            Sid: 'DiscoverPeers',
+            Effect: 'Allow',
+            Action: 'ec2:DescribeInstances',
+            Resource: '*',
+          },
+          {
+            Sid: 'AttachNodeVolumes',
+            Effect: 'Allow',
+            Action: 'ec2:AttachVolume',
+            Resource: nodes.map(({ volume }) => volume.arn),
+          },
+          {
+            Sid: 'AttachToClusterInstances',
+            Effect: 'Allow',
+            Action: 'ec2:AttachVolume',
+            Resource: `${arnPrefix('ec2')}:instance/*`,
+            Condition: {
+              StringEquals: {
+                [`aws:ResourceTag/${CLUSTER_TAG_KEY}`]: clusterName,
               },
             },
+          },
+          {
+            // The data volumes use the account's EBS key.
+            Sid: 'EncryptedVolumes',
+            Effect: 'Allow',
+            Action: ['kms:CreateGrant', 'kms:Decrypt'],
+            Resource: '*',
+            Condition: {
+              StringEquals: { 'kms:ViaService': `ec2.${region}.amazonaws.com` },
+              Bool: { 'kms:GrantIsForAWSResource': 'true' },
+            },
+          },
+          {
+            Sid: 'ReadTlsKey',
+            Effect: 'Allow',
+            Action: 'ssm:GetParameter',
+            Resource: nodeKeyParameter.arn,
+          },
+          {
+            Sid: 'DecryptTlsKey',
+            Effect: 'Allow',
+            Action: 'kms:Decrypt',
+            Resource: '*',
+            Condition: {
+              StringEquals: { 'kms:ViaService': `ssm.${region}.amazonaws.com` },
+            },
+          },
+          {
+            Sid: 'PullImage',
+            Effect: 'Allow',
+            Action: [
+              'ecr:BatchCheckLayerAvailability',
+              'ecr:BatchGetImage',
+              'ecr:GetDownloadUrlForLayer',
+            ],
+            Resource: image.ecr.repository.arn,
+          },
+          {
+            Sid: 'EcrLogin',
+            Effect: 'Allow',
+            Action: 'ecr:GetAuthorizationToken',
+            Resource: '*',
+          },
+          {
+            Sid: 'WriteLogs',
+            Effect: 'Allow',
+            Action: ['logs:CreateLogStream', 'logs:PutLogEvents'],
+            Resource: pulumi.interpolate`${logGroup.arn}:*`,
           },
         ],
-        containers: {
-          openbao: {
-            name: 'openbao',
-            image: image.image.imageUri,
-            essential: true,
-            command: ['server'],
-            environment: [
-              { name: 'BAO_LOCAL_CONFIG', value: serverConfig },
-              // The access point already owns the volume as `openbao`.
-              { name: 'SKIP_CHOWN', value: 'true' },
-            ],
-            portMappings: [{ containerPort: API_PORT, hostPort: API_PORT }],
-            mountPoints: [
-              { sourceVolume: 'data', containerPath: DATA_MOUNT_PATH },
-            ],
-            linuxParameters: { initProcessEnabled: true },
-            logConfiguration: {
-              logDriver: 'awslogs',
-              options: {
-                'awslogs-group': logGroup.name,
-                'awslogs-region': region,
-                'awslogs-stream-prefix': BASE_NAME,
+      }),
+    },
+    inAccount
+  );
+
+  const autoScalingGroups = nodes.map(
+    ({ index, nodeId, zoneIndex, nodeTags, volume }) => {
+      const userData = pulumi
+        .all([
+          sealKey.arn,
+          volume.id,
+          image.image.imageUri,
+          caCertificate.certPem,
+          nodeCertificate.certPem,
+          nodeKeyParameter.name,
+        ])
+        .apply(([sealKeyArn, volumeId, imageUri, caPem, nodePem, keyName]) =>
+          Buffer.from(
+            renderNodeUserData({
+              region,
+              nodeId,
+              volumeId,
+              imageUri,
+              logGroupName: clusterName,
+              serverConfig: renderClusterServerConfig({
+                nodeId,
+                region,
+                sealKeyArn,
+                clusterTag: clusterName,
+              }),
+              caCertificatePem: caPem,
+              nodeCertificatePem: nodePem,
+              tlsKeyParameterName: keyName,
+            })
+          ).toString('base64')
+        );
+      const launchTemplate = new aws.ec2.LaunchTemplate(
+        `${name}-node-${index}`,
+        {
+          name: nodeId,
+          imageId: AMI_ID,
+          instanceType: topology.instanceType,
+          iamInstanceProfile: { arn: instanceProfile.arn },
+          vpcSecurityGroupIds: [nodeSecurityGroup.id],
+          userData,
+          // IMDSv2 only, one hop: the container shares the host's network.
+          metadataOptions: {
+            httpEndpoint: 'enabled',
+            httpTokens: 'required',
+            httpPutResponseHopLimit: 1,
+          },
+          blockDeviceMappings: [
+            {
+              deviceName: '/dev/xvda',
+              ebs: {
+                volumeSize: ROOT_VOLUME_GIB,
+                volumeType: 'gp3',
+                encrypted: 'true',
+                deleteOnTermination: 'true',
               },
             },
-          },
+          ],
+          tagSpecifications: [
+            { resourceType: 'instance', tags: nodeTags },
+            { resourceType: 'volume', tags: { ...tags, Name: nodeId } },
+          ],
+          updateDefaultVersion: true,
+          tags,
         },
-      },
+        inAccount
+      );
+      return new aws.autoscaling.Group(
+        `${name}-node-${index}`,
+        {
+          name: nodeId,
+          minSize: 1,
+          maxSize: 1,
+          desiredCapacity: 1,
+          vpcZoneIdentifiers: [network.subnetIds[zoneIndex]],
+          launchTemplate: {
+            id: launchTemplate.id,
+            version: launchTemplate.latestVersion.apply(String),
+          },
+          targetGroupArns: [targetGroup.arn],
+          // EC2 status only: a sealed node needs an operator, not a new
+          // instance, so load balancer health never terminates one.
+          healthCheckType: 'EC2',
+          healthCheckGracePeriod: 300,
+          enabledMetrics: ['GroupInServiceInstances'],
+          // The provider's default tags don't reach Auto Scaling groups.
+          tags: [
+            { key: 'Name', value: nodeId, propagateAtLaunch: false },
+            { key: 'openbao:env', value: stack, propagateAtLaunch: false },
+          ],
+        },
+        {
+          ...inAccount,
+          dependsOn: [listener, ...nodeRules, ...network.ready],
+        }
+      );
+    }
+  );
+
+  // --- Backup -------------------------------------------------------------------
+
+  // Daily EBS snapshots of every node's volume. Each is crash-consistent, and
+  // Raft's store is crash-safe, so any one restores a node (README "Restore").
+  const backupVault = new aws.backup.Vault(
+    `${name}-backup`,
+    { name: clusterName, tags },
+    { ...inAccount, ...DURABLE }
+  );
+  const backupPlan = new aws.backup.Plan(
+    `${name}-backup`,
+    {
+      name: clusterName,
+      rules: [
+        {
+          ruleName: 'daily',
+          targetVaultName: backupVault.name,
+          schedule: 'cron(0 5 * * ? *)',
+          lifecycle: { deleteAfter: 14 },
+        },
+      ],
       tags,
     },
+    inAccount
+  );
+  const backupRole = new aws.iam.Role(
+    `${name}-backup-role`,
     {
-      parent,
-      providers: { aws: provider },
-      dependsOn: [
-        listener,
-        taskIngress,
-        ...taskEgress,
-        endpointIngress,
-        efsIngress,
-        ...mountTargets,
-        ...network.ready,
+      name: `${BASE_NAME}-backup-role-${stack}`,
+      path: ROLE_PATH,
+      permissionsBoundary: PERMISSIONS_BOUNDARY,
+      assumeRolePolicy: aws.iam.assumeRolePolicyForPrincipal({
+        Service: 'backup.amazonaws.com',
+      }),
+      managedPolicyArns: [
+        'arn:aws:iam::aws:policy/service-role/AWSBackupServiceRolePolicyForBackup',
+        'arn:aws:iam::aws:policy/service-role/AWSBackupServiceRolePolicyForRestores',
       ],
-    }
+      tags,
+    },
+    inAccount
+  );
+  new aws.backup.Selection(
+    `${name}-backup`,
+    {
+      name: `${BASE_NAME}-data-${stack}`,
+      planId: backupPlan.id,
+      iamRoleArn: backupRole.arn,
+      resources: nodes.map(({ volume }) => volume.arn),
+    },
+    inAccount
   );
 
   // --- Alarms -------------------------------------------------------------------
@@ -801,16 +902,6 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
     { name: `${BASE_NAME}-alarms-${stack}`, tags },
     inAccount
   );
-  new EcsDeploymentFailureAlarm(
-    `${name}-deployment-failure-alarm`,
-    {
-      serviceName: `${BASE_NAME}-${stack}`,
-      serviceArn: service.service.arn,
-      alarmActions: [alarmTopic.arn],
-      tags,
-    },
-    { parent, providers: { aws: provider } }
-  );
   new aws.cloudwatch.MetricAlarm(
     `${name}-unhealthy-alarm`,
     {
@@ -819,8 +910,8 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
       metricName: 'HealthyHostCount',
       statistic: 'Minimum',
       period: 60,
-      evaluationPeriods: 5,
-      threshold: 1,
+      evaluationPeriods: ALARM_MINUTES,
+      threshold: topology.nodeCount,
       comparisonOperator: 'LessThanThreshold',
       treatMissingData: 'breaching',
       dimensions: {
@@ -828,26 +919,53 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
         TargetGroup: targetGroup.arnSuffix,
       },
       alarmDescription:
-        'OpenBao has no healthy task (healthy means active, or not yet initialized).',
+        'An OpenBao node is down, sealed, or not joined (healthy means active or standby).',
       alarmActions: [alarmTopic.arn],
       okActions: [alarmTopic.arn],
       tags,
     },
     inAccount
   );
+  autoScalingGroups.forEach((group, index) => {
+    new aws.cloudwatch.MetricAlarm(
+      `${name}-node-${index}-down-alarm`,
+      {
+        name: `${nodes[index].nodeId}-no-instance`,
+        namespace: 'AWS/AutoScaling',
+        metricName: 'GroupInServiceInstances',
+        statistic: 'Minimum',
+        period: 60,
+        evaluationPeriods: ALARM_MINUTES,
+        threshold: 1,
+        comparisonOperator: 'LessThanThreshold',
+        treatMissingData: 'breaching',
+        dimensions: { AutoScalingGroupName: group.name },
+        alarmDescription: `OpenBao node ${nodes[index].nodeId} has no running instance (it can't launch, or can't attach its volume).`,
+        alarmActions: [alarmTopic.arn],
+        okActions: [alarmTopic.arn],
+        tags,
+      },
+      inAccount
+    );
+  });
 
   return {
     accountId: OPENBAO_ACCOUNT_ID,
-    clusterName: cluster.name,
-    serviceName: service.service.name,
+    clusterName,
+    nodes: nodes.map(({ nodeId, zoneIndex, volume }, index) => ({
+      nodeId,
+      zoneId: ZONES[zoneIndex].zoneId,
+      volumeId: volume.id,
+      autoScalingGroupName: autoScalingGroups[index].name,
+    })),
     sealKeyArn: sealKey.arn,
-    fileSystemId: fileSystem.id,
-    fileSystemArn: fileSystem.arn,
+    /** Operators verify node TLS against this (not a secret). */
+    nodeCaCertificatePem: caCertificate.certPem,
     backupRoleArn: backupRole.arn,
     backupVaultName: backupVault.name,
-    /** The operator tunnel's remote host, reached from inside the task. */
+    /** The operator tunnel's remote host, reached from a node. */
     loadBalancerDnsName: loadBalancer.dnsName,
-    /** What the follow-up points `openbao-dev.macro-internal.com` at. */
+    /** What the follow-up points the vault's hostname at. */
     consumerEndpointDnsName: consumerEndpoint.dnsEntries[0].dnsName,
     consumerEndpointZoneId: consumerEndpoint.dnsEntries[0].hostedZoneId,
   };

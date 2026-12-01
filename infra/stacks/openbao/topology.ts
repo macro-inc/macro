@@ -1,0 +1,59 @@
+// The account vault's shape, from stack config. Every environment runs the
+// same code; only these values differ (`Pulumi.<stack>.yaml`).
+import * as pulumi from '@pulumi/pulumi';
+
+/** Raft needs a majority, so an even count adds a node without adding tolerance. */
+const MAX_NODES = 5;
+
+export type VaultTopology = {
+  /** Raft voters, one EC2 instance and EBS volume each. */
+  nodeCount: number;
+  /** x86_64 only: the image and the seal plugin are linux/amd64. */
+  instanceType: string;
+  /** The name DSS calls and the ACM certificate covers. */
+  hostname: string;
+  /** A /16, carved into one /24 per zone. Distinct per environment. */
+  vpcCidr: string;
+};
+
+export function parseNodeCount(nodeCount: number): number {
+  if (
+    !Number.isInteger(nodeCount) ||
+    nodeCount < 1 ||
+    nodeCount > MAX_NODES ||
+    nodeCount % 2 === 0
+  ) {
+    throw new Error(
+      `openbao:nodeCount must be 1, 3 or 5 (an odd Raft quorum), not ${nodeCount}`
+    );
+  }
+  return nodeCount;
+}
+
+/** The first two octets of a `a.b.0.0/16`, for `a.b.<zone>.0/24` subnets. */
+export function parseVpcCidr(vpcCidr: string): string {
+  const match = /^(10\.\d{1,3})\.0\.0\/16$/.exec(vpcCidr);
+  if (!match) {
+    throw new Error(
+      `openbao:vpcCidr must be a 10.x.0.0/16 block, not ${vpcCidr}`
+    );
+  }
+  return match[1];
+}
+
+/** Node `index` goes to zone `index mod zones`, so three nodes span three zones. */
+export function zoneIndexForNode(index: number, zoneCount: number): number {
+  return index % zoneCount;
+}
+
+export function readTopology(): VaultTopology {
+  const config = new pulumi.Config();
+  const vpcCidr = config.require('vpcCidr');
+  parseVpcCidr(vpcCidr);
+  return {
+    nodeCount: parseNodeCount(config.requireNumber('nodeCount')),
+    instanceType: config.require('instanceType'),
+    hostname: config.require('hostname'),
+    vpcCidr,
+  };
+}
