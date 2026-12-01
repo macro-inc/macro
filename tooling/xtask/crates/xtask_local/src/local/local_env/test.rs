@@ -340,6 +340,12 @@ fn emits_in_network_service_url_overrides() {
             "OVERRIDE_AI_EDITING_WORKER_URL",
             "http://ai-editing-worker:8933",
         ),
+        // The bucket the harness presigns bundles in, path-style, as Docker
+        // computers reach LocalStack.
+        (
+            "OVERRIDE_TEAMMATE_RUNTIME_BUCKET_URL",
+            "http://localstack:4566/local-teammate-runtime",
+        ),
     ] {
         assert_eq!(env.get(key).map(String::as_str), Some(expected));
     }
