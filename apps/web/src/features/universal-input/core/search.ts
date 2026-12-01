@@ -47,9 +47,15 @@ export function resolveSearchFilters(
 ) {
   const draft = parseSearchFilters(value);
   const unresolved: string[] = [];
-  const resolve = (terms: string[], options: RecipientChoices) => {
+  const unresolvedPeople: string[] = [];
+  const resolve = (
+    terms: string[],
+    options: RecipientChoices,
+    person = false
+  ) => {
     const result = resolveRecipientTerms(terms, options, false);
     unresolved.push(...result.unresolved);
+    if (person) unresolvedPeople.push(...result.unresolved);
     return [
       ...result.recipients.map((recipient) => recipient.id),
       ...result.unresolved,
@@ -65,7 +71,8 @@ export function resolveSearchFilters(
       ...(terms.some(isMe) && viewerId ? [viewerId] : []),
       ...resolve(
         terms.filter((term) => !isMe(term)),
-        people
+        people,
+        true
       ),
     ]),
   ];
@@ -105,7 +112,12 @@ export function resolveSearchFilters(
       assignees: resolvePeople(draft.task.assignees),
       createdBy: resolvePeople(draft.task.createdBy),
     };
-  return { state, draft, unresolved: [...new Set(unresolved)] };
+  return {
+    state,
+    draft,
+    unresolved: [...new Set(unresolved)],
+    unresolvedPeople: [...new Set(unresolvedPeople)],
+  };
 }
 
 /** The draft's whole search as its Search for field shows it. */
@@ -279,6 +291,10 @@ export function searchDraftText(
   const unresolved = [
     ...new Set([...filters.unresolved, ...named.map(({ value }) => value)]),
   ];
+  const heldPeople = new Set([
+    ...filters.unresolvedPeople,
+    ...named.map(({ value }) => value),
+  ]);
   return {
     text,
     bindings: operators.bindings.filter((binding) => {
@@ -291,9 +307,10 @@ export function searchDraftText(
       return !ids.some((id) => unmatched.has(id));
     }),
     unresolved,
-    // An address the directory doesn't know holds through edits too.
+    // An address the directory doesn't know holds through edits too; a
+    // channel or inbox nothing matched never holds a person.
     held: searchPeopleOperators(text).flatMap(({ term, value }) =>
-      unresolved.includes(value) ? [term] : []
+      heldPeople.has(value) ? [term] : []
     ),
   };
 }

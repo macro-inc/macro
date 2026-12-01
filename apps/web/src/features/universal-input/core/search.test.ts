@@ -273,6 +273,36 @@ describe('searchDraftText', () => {
     ).toEqual([]);
   });
 
+  it('holds no person for a channel nothing matched that shares their address', () => {
+    const extracted = searchDraftText(
+      {
+        query: 'budget',
+        searchFilters: filters({
+          channels: { in: ['julia@example.com'], from: ['Julia Jones'] },
+        }),
+        searchBindings: '',
+      },
+      lookups
+    );
+    expect(extracted.text).toBe(
+      'type:channel in:#julia@example.com from:julia@example.com budget'
+    );
+    expect(extracted.unresolved).toEqual(['julia@example.com']);
+    expect(extracted.held).toEqual([]);
+    const query = 'type:channel from:julia@example.com budget';
+    expect(
+      searchDraftText(
+        {
+          query,
+          searchFilters: '',
+          searchBindings: '',
+          searchHeld: JSON.stringify(searchHeldIn(query, extracted.held)),
+        },
+        lookups
+      ).unresolved
+    ).toEqual([]);
+  });
+
   it('holds a sender the model wrote with no type:, which the search reads as a sender', () => {
     for (const query of ['from:Pat budget', 'in:#sales from:Pat budget']) {
       const draft = searchDraftText(
