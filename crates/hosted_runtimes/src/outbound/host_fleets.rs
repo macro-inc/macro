@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use crate::domain::ids::HostId;
-use crate::domain::image::{GuestImage, GuestImages};
+
 use crate::domain::models::{ControlPlaneId, HostRecord};
 use crate::domain::ports::{FleetHandle, Fleets};
 use crate::outbound::configured_fleet::ConfiguredFleet;
@@ -37,8 +37,6 @@ pub struct FirecrackerSettings {
     pub connect_timeout: Duration,
     /// Time for a whole request.
     pub request_timeout: Duration,
-    /// Image names new computers are restored from.
-    pub images: GuestImages<GuestImage>,
 }
 
 impl std::fmt::Debug for FirecrackerSettings {
@@ -46,7 +44,6 @@ impl std::fmt::Debug for FirecrackerSettings {
         formatter
             .debug_struct("FirecrackerSettings")
             .field("control_plane_id", &self.control_plane_id)
-            .field("images", &self.images)
             .finish_non_exhaustive()
     }
 }
@@ -115,7 +112,6 @@ impl HostFleets {
             },
             FirecrackerFleetConfig {
                 control_plane_id: settings.control_plane_id.clone(),
-                images: settings.images.clone(),
                 host_name: host.name.clone(),
             },
         )?))

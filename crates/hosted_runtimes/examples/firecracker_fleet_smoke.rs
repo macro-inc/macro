@@ -24,7 +24,7 @@ use chrono::Utc;
 use clap::Parser;
 use hosted_runtimes::domain::enrollment::{DeviceSecret, Enrollment};
 use hosted_runtimes::domain::ids::{ComputerId, HostId, PairingId};
-use hosted_runtimes::domain::image::{GuestImage, GuestImages};
+use hosted_runtimes::domain::image::{ChannelImage, GuestImage};
 use hosted_runtimes::domain::lifecycle::{Billing, BillingPolicy, Context, provision};
 use hosted_runtimes::domain::models::{Computer, ComputerName, ControlPlaneId};
 use hosted_runtimes::domain::ports::{Fleet, FleetError, GuestProcess};
@@ -79,10 +79,6 @@ async fn main() -> Result<(), rootcause::Report> {
         },
         FirecrackerFleetConfig {
             control_plane_id: ControlPlaneId::try_new(&args.control_plane_id)?,
-            images: GuestImages {
-                regular: image.clone(),
-                agent: image,
-            },
             host_name: hosted_runtimes::domain::models::HostName::try_new("smoke")?,
         },
     )?;
@@ -152,7 +148,14 @@ async fn main() -> Result<(), rootcause::Report> {
     };
     println!("host {:?}", fleet.host().await?);
 
-    let result = run(&fleet, &computer, &enrollment, &args).await;
+    let result = run(
+        &fleet,
+        &computer,
+        &enrollment,
+        &ChannelImage::Target(image),
+        &args,
+    )
+    .await;
     // Always clean up, even after a failed step.
     let started = Instant::now();
     let destroyed = fleet.destroy(computer.id).await;
@@ -173,17 +176,19 @@ async fn run(
     fleet: &FirecrackerFleet,
     computer: &Computer,
     enrollment: &Enrollment,
+    image: &ChannelImage,
     args: &Args,
 ) -> Result<(), rootcause::Report> {
     let id = computer.id;
     let started = Instant::now();
     let mut attempt = 0;
-    let image = loop {
+    let created = loop {
         match fleet
             .create(
                 computer,
                 enrollment.generation,
                 &SmokeEnrollment(enrollment.clone()),
+                image,
                 true,
             )
             .await
@@ -200,7 +205,7 @@ async fn run(
             Err(error) => return Err(error.into()),
         }
     };
-    println!("create+start {:>8.1?} ({image})", started.elapsed());
+    println!("create+start {:>8.1?} ({created})", started.elapsed());
     status(fleet, id).await?;
 
     // A retried create of the same generation completes without a new guest.
@@ -210,6 +215,7 @@ async fn run(
             computer,
             enrollment.generation,
             &SmokeEnrollment(enrollment.clone()),
+            image,
             true,
         )
         .await?;

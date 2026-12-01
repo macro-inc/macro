@@ -5,7 +5,6 @@
 //! which owns Stripe; both share the `hosted_runtime*` tables.
 
 use hosted_runtimes::domain::ids::{ComputerId, PairingId};
-use hosted_runtimes::domain::image::GuestImages;
 
 use std::future::Future;
 use std::pin::Pin;
@@ -275,6 +274,23 @@ impl screen::tunnel::GuestExec for Operator {
     }
 }
 
+/// New computers on Firecracker hosts are created from their release
+/// channel's image target, so this control plane refuses to start without a
+/// default channel that has one. A Docker fleet runs local builds instead.
+async fn require_default_image(pool: &PgPool) -> anyhow::Result<()> {
+    let channels = PgReleaseChannels::new(operator_pool(pool));
+    match hosted_runtimes::domain::operator::channel_images::default_channel_image(&channels)
+        .await
+        .map_err(|error| anyhow::anyhow!("could not read the default release channel: {error}"))?
+    {
+        hosted_runtimes::domain::image::ChannelImage::Target(image) => {
+            tracing::info!(%image, "new computers are created from the default channel's image");
+            Ok(())
+        }
+        missing => anyhow::bail!("computers cannot be created: {missing}"),
+    }
+}
+
 /// Build the operator from explicit config, or `None` when this deployment
 /// has no attached computer fleet (`COMPUTERS_FLEET` is absent).
 pub(crate) async fn operator(
@@ -291,23 +307,23 @@ pub(crate) async fn operator(
         return Ok(None);
     };
     let fleet = match fleet_config {
-        ComputerFleetConfig::Firecracker(settings) => HostFleets::new(
-            None,
-            Some(FirecrackerSettings {
-                control_plane_id: ControlPlaneId::try_new(&settings.computers_control_plane_id)?,
-                client_cert_pem: settings.computers_firecracker_client_cert.clone(),
-                client_key_pem: zeroize::Zeroizing::new(
-                    settings.computers_firecracker_client_key.clone(),
-                ),
-                connect_timeout: firecracker_fleet::CONNECT_TIMEOUT,
-                request_timeout: firecracker_fleet::REQUEST_TIMEOUT,
-                images: GuestImages {
-                    regular: settings.computers_image.as_str(),
-                    agent: settings.computers_agent_image.as_str(),
-                }
-                .try_map(hosted_runtimes::domain::image::GuestImage::try_new)?,
-            }),
-        ),
+        ComputerFleetConfig::Firecracker(settings) => {
+            require_default_image(pool).await?;
+            HostFleets::new(
+                None,
+                Some(FirecrackerSettings {
+                    control_plane_id: ControlPlaneId::try_new(
+                        &settings.computers_control_plane_id,
+                    )?,
+                    client_cert_pem: settings.computers_firecracker_client_cert.clone(),
+                    client_key_pem: zeroize::Zeroizing::new(
+                        settings.computers_firecracker_client_key.clone(),
+                    ),
+                    connect_timeout: firecracker_fleet::CONNECT_TIMEOUT,
+                    request_timeout: firecracker_fleet::REQUEST_TIMEOUT,
+                }),
+            )
+        }
         ComputerFleetConfig::Docker(settings) => HostFleets::new(
             Some(ConfiguredFleet::Docker(
                 DockerFleet::new(
@@ -315,11 +331,6 @@ pub(crate) async fn operator(
                         control_plane_id: ControlPlaneId::try_new(
                             &settings.computers_control_plane_id,
                         )?,
-                        images: GuestImages {
-                            regular: settings.computers_image.as_str(),
-                            agent: settings.computers_agent_image.as_str(),
-                        }
-                        .try_map(hosted_runtimes::domain::image::GuestImage::try_new)?,
                         network: settings.computers_docker_network.clone(),
                         enrollment_dir: settings.computers_docker_enrollment_dir.clone().into(),
                         host_name: hosted_runtimes::domain::models::HostName::try_new(

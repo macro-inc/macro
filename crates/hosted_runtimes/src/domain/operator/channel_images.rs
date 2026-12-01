@@ -27,15 +27,29 @@ use tracing::field::Empty;
 
 use super::{ComputerOperator, internal};
 use crate::domain::ids::HostId;
+use crate::domain::image::ChannelImage;
 use crate::domain::image_release::ImageRelease;
+
 use crate::domain::image_upgrade::{HostImages, StagedImage};
 use crate::domain::models::HostRecord;
 use crate::domain::ports::{
-    ComputerRepo, FleetHandle, Fleets, Harnesses, ImageReleaseCatalog, ReleaseChannels,
-    SetupNotices,
+    ChannelResult, ComputerRepo, FleetHandle, Fleets, Harnesses, ImageReleaseCatalog,
+    ReleaseChannels, SetupNotices,
 };
 use crate::domain::release_channel::ReleaseChannel;
 use crate::domain::service::{Clock, ComputerError};
+
+/// The image new computers pinned to no channel are created from: the
+/// default channel's image target. A fleet of released images refuses to
+/// start without one ([`ChannelImage::Target`]); nothing else stands in.
+pub async fn default_channel_image<Channels: ReleaseChannels>(
+    channels: &Channels,
+) -> ChannelResult<ChannelImage, Channels::Err> {
+    Ok(match channels.default_channel().await? {
+        None => ChannelImage::NoChannel,
+        Some(channel) => ChannelImage::of(channel.name, channel.image_target.as_ref()),
+    })
+}
 
 /// How long a host may take to fetch an image's files after it is asked.
 pub const IMAGE_SOURCE_LIFETIME: std::time::Duration = std::time::Duration::from_secs(2 * 60 * 60);

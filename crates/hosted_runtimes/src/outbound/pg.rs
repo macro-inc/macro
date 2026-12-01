@@ -597,6 +597,42 @@ impl ComputerRepo for PgComputerRepo {
             .collect()
     }
 
+    async fn channel_image(
+        &self,
+        computer_id: ComputerId,
+    ) -> Result<crate::domain::image::ChannelImage, PgComputerError> {
+        // The pinned channel, else the default (one at most, by
+        // `release_channel_one_default`); `release_channel` holds a handful
+        // of rows.
+        let row = sqlx::query!(
+            r#"
+            SELECT channel.channel AS "channel?", channel.image_version AS "image_version?"
+            FROM hosted_runtime computer
+            LEFT JOIN release_channel channel
+                ON channel.channel = computer.runtime_channel
+                OR (computer.runtime_channel IS NULL AND channel.is_default)
+            WHERE computer.id = $1
+            "#,
+            computer_id.as_uuid(),
+        )
+        .fetch_one(&self.pool)
+        .await?;
+        let corrupt = || PgComputerError::Corrupt("invalid release channel image".to_owned());
+        let Some(channel) = row.channel else {
+            return Ok(crate::domain::image::ChannelImage::NoChannel);
+        };
+        let channel =
+            crate::domain::release_channel::ChannelName::try_new(channel).map_err(|_| corrupt())?;
+        let version = row
+            .image_version
+            .map(|version| semver::Version::parse(&version).map_err(|_| corrupt()))
+            .transpose()?;
+        Ok(crate::domain::image::ChannelImage::of(
+            channel,
+            version.as_ref(),
+        ))
+    }
+
     async fn record_image(
         &self,
         computer_id: ComputerId,
