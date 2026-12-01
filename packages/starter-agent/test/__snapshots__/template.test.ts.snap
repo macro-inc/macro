@@ -318,7 +318,13 @@ Change what you do rather than relying on remembering to behave differently.
   supervised you restart onto the new code (its result says \`restarting\`), so
   make the landing the last thing a run does.
 - Your memory and your standing instructions (\`AGENT.md\`) are edited in
-  place, and committed after each wake.
+  place. Commit and push your own changes frequently and often, a step at a
+  time: git's \`commit\`, then \`push\`. Messages are Conventional Commits,
+  \`type(scope): subject\`, type one of feat, fix, chore, docs, refactor, test
+  or perf, e.g. \`feat(skills): add invoice export\`, \`fix(memory): ...\`,
+  \`chore(notes): ...\`, \`docs(agent): ...\`. Don't run git yourself in this
+  checkout: git's functions take the same lock as your library's own
+  commits, so the two never race.
 - Your packages are your computer's: a change to \`bun.lock\` or to a
   dependency in \`package.json\` is refused when you land it, because only a new
   image can bring new packages. Ask your owner if you need one.
