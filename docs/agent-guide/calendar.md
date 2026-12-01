@@ -40,9 +40,10 @@ calendar account metadata and other conferencing providers keep their original U
   Day, Week, and Month leave vertical wheel/trackpad input on the live grid,
   including small horizontal noise and momentum. Horizontal wheel paging waits
   for a direction-lock threshold rather than claiming the first noisy event.
-- The first button or keyboard period command scrolls smoothly; rapid presses finish
-  the preceding target and advance immediately. After 300ms without presses, a
-  single press animates again. Event drag/resize locks horizontal paging.
+- The first button or keyboard period command uses a short 180ms ease-out;
+  rapid presses advance immediately without animation backlog. Reduced motion
+  aligns immediately. Native wheel/touch timing is unchanged. Event drag/resize
+  locks horizontal paging.
 - Resizing preserves the period and last visible hour. One fixed phone time column
   sits beside the pager; hour labels retain their geometry during horizontal motion.
   The current-time marker starts at the boundary between that column and the days.
@@ -108,6 +109,9 @@ drawer to switch views. Event times remain visible in muted semantic text on the
 sheet's opaque menu surface, with primary-ink titles and full-strength calendar dots.
 Dots use the same effective event/calendar colour as grid pills and desktop popups,
 without a muted outline or opacity reduction.
+Phone Month uses compact 20px chips at a 21px row pitch and the smallest
+existing text token; the same measurements determine per-day overflow. Phone
+Week uses smaller event titles and inner padding without changing its hit areas.
 
 Agenda lists events chronologically with sticky headings and all-day events first.
 Arrows move one week; scrolling loads older/newer windows within supported dates.
@@ -156,6 +160,9 @@ cancelled pointers, and lost focus cancel dragging. Floating cards move up to fi
 only oversized content scrolls. Narrow containers hide pin actions and float a
 requested pin without losing the draft; widening restores the dock. Closing,
 navigation, and replacement confirm dirty-draft discard.
+Pinned event identity is captured with the split history entry and restored
+when its matching occurrence loads. Loading, filtering, and ordinary navigation
+do not discard pin intent; explicit unpin or confirmed disappearance clears it.
 
 Desktop creation shows Event/Out of office choices and session-local summary groups
 for dates/repeat, guests, and calendar/reminders/visibility. Opening a group replaces
@@ -707,9 +714,8 @@ fall back to the preferred Calendar view; desktop links return to Calendar,
 whose header retains its popover search. The right island has no separate
 create or call buttons.
 The desktop sidebar has no search of its own; event search is the header's
-`Search events`. Its mini calendar shows one calendar-colored dot per event up
-to three, then a short multicolor bar. Markers use visible, non-cancelled
-occurrences across the displayed six-week grid, with exclusive event ends.
+`Search events`. Its mini calendar has no event dots or occurrence reads;
+today, selection, and the visible range remain marked on desktop and phone.
 Its mini calendar browses months independently of the main grid:
 month arrows, the month picker, and keyboard focus changes do not move the main
 calendar. Selecting a day navigates the main calendar without closing the narrow

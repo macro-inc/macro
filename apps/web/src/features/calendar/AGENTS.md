@@ -45,6 +45,7 @@ Shared calendar rendering, event editing, preferences, and occurrence presentati
 ## Editing and placement
 
 - Keep the same editor mounted while pinning or floating; guard dirty replacement and all dismissal paths.
+- Capture pinned occurrence identity through split entry-state captors; retain pending restoration and invalidate only from authoritative in-range absence or explicit unpin.
 - Use the shared sidebar target and drag primitive for cards and composers; gate pinning on measured host width without losing the requested pin.
 - Constrain floating composers with the popover library's pane boundary, flip/shift, and collision padding; cap dimensions to the visible pane independently of viewport-sized library sizing.
 - Preserve explicit metadata through both save and conference replacement; do not rewrite untouched values.
@@ -59,13 +60,14 @@ Shared calendar rendering, event editing, preferences, and occurrence presentati
 - Keep eligible invitation forwarding as a labelled footer-leading action, separate from Save/Cancel and event-detail header icons.
 - Keep native momentum on the virtual track; sample without writing scrollLeft during movement, and correct desktop fractional rests only after motion is quiet.
 - Claim wheel paging only after accumulated horizontal intent crosses the direction-lock threshold; preserve the live vertical scroller for pending/vertical bursts and their momentum.
-- Finish the previous target and advance immediately on rapid period presses; use native smooth scrolling for a single press.
+- Use the short programmatic ease-out and finish at its final frame; jump on rapid presses and reduced motion without changing native gesture settlement.
 - Navigate from known locator dates before loading occurrences, refine Agenda to the resolved occurrence day, and keep skeletons/errors inside the destination page.
 - Disable wheel snapping during controlled alignment until the virtual destination rows are mounted.
 - Reassign seven stable lightweight slots during scrolling, keep the header on the viewport centre, and prefetch only three ranges ahead of the pool; never gate assignment on data.
 - Mount FullCalendar only on the active settled page; restore measured scroll before revealing it, and keep range/data ownership outside its lifetime.
 - Budget lightweight Month overflow per day, and remeasure interactive grids when their host resizes without a window event.
 - Render phone Month directly with MonthGrid, with no hidden FullCalendar; reuse date/event nodes by index while lightweight slots recycle.
+- Keep compact phone Month chip height and row pitch in the shared phone constants, and use the smallest existing event text token without shrinking day hit areas.
 - Keep decorative projections inert throughout momentum; do not propagate page-position custom properties into their subtrees.
 - Reserve the full two-row all-day envelope in phone Week; use 64px hours only in phone three-day view, leaving Day/Week spacing unchanged.
 - Preserve continuous all-day span lanes unless overflow or the row limit requires compaction.
