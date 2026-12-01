@@ -39,7 +39,9 @@ use super::{
 /// its kind is recorded; the caller still gets the whole error.
 fn traced<T>(result: Result<T, TransferError>) -> Result<T, TransferError> {
     if let Err(error) = &result {
-        tracing::Span::current().record("error.kind", error.import_error_kind());
+        let kind = error.import_error_kind();
+        tracing::Span::current().record("error.kind", kind);
+        tracing::error!(error.kind = kind, "the CRM import call failed");
     }
     result
 }
@@ -285,7 +287,7 @@ where
     /// (hidden, or under a hidden company) is unavailable. Pipelines need no
     /// lookup: [`Self::create_deal_pipeline`] returns the one the request
     /// made.
-    #[tracing::instrument(skip_all, fields(request_id = %request.id, kind = kind.as_ref(), error.kind = tracing::field::Empty))]
+    #[tracing::instrument(name = "crm.import.requested", skip_all, fields(request_id = %request.id, kind = kind.as_ref(), error.kind = tracing::field::Empty))]
     pub async fn requested(
         &self,
         viewer: &Viewer,
@@ -376,7 +378,7 @@ where
     /// deleted or the viewer can no longer see it. A company made meanwhile
     /// for the same domain is returned instead; one the viewer cannot see is
     /// refused.
-    #[tracing::instrument(skip_all, fields(request_id = %request.id, error.kind = tracing::field::Empty))]
+    #[tracing::instrument(name = "crm.import.create_company", skip_all, fields(request_id = %request.id, error.kind = tracing::field::Empty))]
     pub async fn create_company(
         &self,
         viewer: &Viewer,
@@ -479,7 +481,7 @@ where
     /// before is found by its receipt first, wherever it is filed now: one
     /// left unfinished gets this call's further addresses, without resolving
     /// `company` again.
-    #[tracing::instrument(skip_all, fields(request_id = %request.id, emails = emails.len(), error.kind = tracing::field::Empty))]
+    #[tracing::instrument(name = "crm.import.create_contact", skip_all, fields(request_id = %request.id, emails = emails.len(), error.kind = tracing::field::Empty))]
     pub async fn create_contact(
         &self,
         viewer: &Viewer,
@@ -620,7 +622,7 @@ where
     /// an import `request`; or return the pipeline the request made before,
     /// untouched (whatever was edited since, and whatever the source's stages
     /// are now), or unavailable once it was deleted or trashed.
-    #[tracing::instrument(skip_all, fields(request_id = %request.id, stages = stages.len(), error.kind = tracing::field::Empty))]
+    #[tracing::instrument(name = "crm.import.create_pipeline", skip_all, fields(request_id = %request.id, stages = stages.len(), error.kind = tracing::field::Empty))]
     pub async fn create_deal_pipeline(
         &self,
         viewer: &Viewer,
@@ -680,7 +682,7 @@ where
     /// return the entry the request added before, or unavailable once that
     /// row was deleted. Each deal has its own request, so a company can have
     /// several entries.
-    #[tracing::instrument(skip_all, fields(%pipeline, request_id = %request.id, error.kind = tracing::field::Empty))]
+    #[tracing::instrument(name = "crm.import.add_deal_entry", skip_all, fields(%pipeline, request_id = %request.id, error.kind = tracing::field::Empty))]
     pub async fn add_deal_entry(
         &self,
         viewer: &Viewer,

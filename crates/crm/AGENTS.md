@@ -61,9 +61,10 @@ tools/HTTP/GraphQL surfaces over them.
     pipeline write lock's transaction through
     `DatabaseStorageTransactions::apply_storage_ops_in`, the receipt row
     locked). `Unavailable` once the row is deleted or its pipeline trashed.
-  Import spans (`crm.import.*`) record `request_id` and `outcome`; failures
-  record only an error kind (`import_error_kind`), never the message, which
-  can quote a record's name, address or stage.
+  Import spans (`crm.import.*`) record `request_id` and `outcome` (or
+  `error.kind`); a failure emits an error event with only its kind
+  (`import_error_kind`), never the message, which can quote a record's
+  name, address or stage, so these spans omit `err` (CS-22).
   The interactive `create_*_with_request_id` creates keep their own id space
   (`manual_create_id`) and are unchanged, as is `PipelineWorkflowService::create`.
 - `src/inbound/axum_router.rs` (+ `axum_router/*.rs`): HTTP handlers.

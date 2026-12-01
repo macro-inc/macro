@@ -400,7 +400,7 @@ where
         match &written {
             Ok((_, outcome)) => span.record("outcome", outcome.as_ref()),
             Err(error) => {
-                tracing::warn!(
+                tracing::error!(
                     error.kind = crm_error_kind(error),
                     "the CRM object was not written"
                 );

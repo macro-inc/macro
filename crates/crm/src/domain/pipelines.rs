@@ -1259,7 +1259,7 @@ where
             Ok(ImportedPipeline::Live { .. }) => span.record("outcome", "replayed"),
             Ok(ImportedPipeline::Unavailable) => span.record("outcome", "unavailable"),
             Err(error) => {
-                tracing::warn!(
+                tracing::error!(
                     error.kind = error.import_error_kind(),
                     "the pipeline import failed"
                 );
