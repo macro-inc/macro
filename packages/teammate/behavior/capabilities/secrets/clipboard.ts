@@ -39,9 +39,12 @@ export type Clipboard = {
 /** How long a server that fails at once (no xclip, no display) takes to say so. */
 const settleMs = 150;
 
-/** `timeout`'s duration, in seconds to the millisecond, never past the clipboard's limit. */
+/**
+ * `timeout`'s duration, in seconds to the millisecond, never past the
+ * clipboard's limit and never 0, which `timeout` takes as no limit at all.
+ */
 const seconds = (ttlMs: number | undefined): string =>
-  String(Math.floor(holdMs(ttlMs)) / 1000);
+  String(Math.max(1, Math.floor(holdMs(ttlMs))) / 1000);
 
 /**
  * Marks the clipboard as holding a secret until `$4` (Unix seconds) in
@@ -60,6 +63,20 @@ export const serveScript =
 const holdMs = (ttlMs: number | undefined): number =>
   Math.min(ttlMs ?? Infinity, limits.seconds * 1000);
 
+/**
+ * When the mark's time is up, in Unix seconds: the clipboard's whole limit
+ * plus `secretMarkMarginMs`, however short this value's hold. The harness
+ * checks a clipboard when it relays it, which can be seconds after the VNC
+ * server sent it (a slow viewer, an earlier check), and this shell starts a
+ * little after `nowMs`.
+ */
+const markEnds = (nowMs: number): string =>
+  String(
+    Math.ceil(
+      (nowMs + limits.seconds * 1000 + limits.secretMarkMarginMs) / 1000
+    )
+  );
+
 const serve = (ttlMs: number | undefined, nowMs: number) => [
   'sh',
   '-c',
@@ -68,7 +85,7 @@ const serve = (ttlMs: number | undefined, nowMs: number) => [
   limits.secretMarks,
   seconds(ttlMs),
   String(limits.pastes),
-  String(Math.ceil((nowMs + holdMs(ttlMs)) / 1000)),
+  markEnds(nowMs),
 ];
 const read = ['xclip', '-selection', 'clipboard', '-o'];
 

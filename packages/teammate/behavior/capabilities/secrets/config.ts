@@ -27,6 +27,8 @@ export const clipboard = {
    * `/home/macro/agent/state/shared/clipboard-secrets`.
    */
   secretMarks: 'state/shared/clipboard-secrets',
+  /** How long a mark outlasts the clipboard's limit, for the harness's late checks. */
+  secretMarkMarginMs: 10_000,
 };
 
 /** A busy vault is asked again this many times, waiting this long the first time and doubling. */

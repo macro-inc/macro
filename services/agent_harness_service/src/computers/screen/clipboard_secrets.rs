@@ -3,7 +3,8 @@
 //! capability (`packages/teammate/behavior/capabilities/secrets/clipboard.ts`)
 //! writes a mark under [`MARKS_DIRECTORY`] (the agent's `$HOME` is
 //! `/home/macro/agent`) before a copied secret goes on the clipboard, holding
-//! when its time is up in Unix seconds (20 s at most). A mark counts until
+//! when its time is up in Unix seconds (the 20 s limit plus a margin for late
+//! checks, whatever the value's own hold). A mark counts until
 //! then by the guest's clock, however soon the value went (the VNC server
 //! reads a new clipboard at once, which can be its one paste) and whether or
 //! not its shell still runs (it is frozen while a person drives). A mark that
@@ -25,9 +26,9 @@ mod test;
 
 /// Where the guest marks a secret on its clipboard, under the agent's home.
 const MARKS_DIRECTORY: &str = "agent/state/shared/clipboard-secrets";
-/// Prints `held` while a mark in `$1` holds a time still to come (or no
-/// number), else `clear`.
-const CHECK_SCRIPT: &str = r#"now=$(date +%s); for mark in "$1"/*; do [ -f "$mark" ] || continue; ends=$(head -c 32 "$mark" | tr -d '[:space:]'); case $ends in ''|*[!0-9]*) echo held; exit 0;; esac; [ "$ends" -gt "$now" ] && { echo held; exit 0; }; done; echo clear"#;
+/// Prints `held` while a mark in `$1` holds a time still to come, or isn't
+/// a time of up to 12 digits, or the clock can't be read; else `clear`.
+const CHECK_SCRIPT: &str = r#"now=$(date +%s) && [ -n "$now" ] || { echo held; exit 0; }; for mark in "$1"/*; do [ -f "$mark" ] || continue; ends=$(head -c 32 "$mark" | tr -d '[:space:]'); case $ends in ''|*[!0-9]*|?????????????*) echo held; exit 0;; esac; [ "$ends" -gt "$now" ] && { echo held; exit 0; }; done; echo clear"#;
 /// How long the check may take; the clipboard waits that long at most.
 const CHECK_TIMEOUT: Duration = Duration::from_secs(3);
 /// The most the check says.

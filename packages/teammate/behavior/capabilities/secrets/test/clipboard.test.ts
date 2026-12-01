@@ -50,8 +50,8 @@ test('a copy is served from stdin by a detached xclip that lasts 20 seconds or o
         'state/shared/clipboard-secrets',
         '20',
         '1',
-        // When the mark's time is up: 2026-11-11T12:00:20Z.
-        '1794398420',
+        // When the mark's time is up: the 20 s limit and a 10 s margin.
+        '1794398430',
       ],
       options: { stdin: 'the-value-0123456789', detached: true },
     },
@@ -93,13 +93,17 @@ test('a shorter hold is passed to timeout, to the millisecond, and never past 20
   await clipboard.put('code', 4_321.9);
   await clipboard.put('code', 60_000);
   expect(started.map(({ argv }) => argv[5])).toEqual(['8', '4.321', '20']);
-  // The mark holds to the second after it; each put waits 150 ms to see
-  // its server start, so they are made at 12:00:00, .15 and .3.
+  // The mark lasts the whole limit and a margin whatever the hold; each put
+  // waits 150 ms to see its server start, so they are made at 12:00:00, .15
+  // and .3.
   expect(started.map(({ argv }) => argv[7])).toEqual([
-    '1794398408',
-    '1794398405',
-    '1794398421',
+    '1794398430',
+    '1794398431',
+    '1794398431',
   ]);
+  // Never `timeout 0`, which is no limit at all.
+  await clipboard.put('code', 0.4);
+  expect(started.at(-1)?.argv[5]).toBe('0.001');
 });
 
 test('the server marks the clipboard with when its time is up while xclip serves it, under $HOME, and removes the mark after', async () => {

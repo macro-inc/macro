@@ -93,6 +93,10 @@ async fn a_mark_counts_until_its_time_is_up_and_one_that_is_no_time_counts_too()
 
     std::fs::write(&current, "soon\n").unwrap();
     assert_eq!(secrets.state(COMPUTER).await, ClipboardState::Secret);
+
+    // Past what `[ -gt ]` compares, which would read as false.
+    std::fs::write(&current, "99999999999999999999999\n").unwrap();
+    assert_eq!(secrets.state(COMPUTER).await, ClipboardState::Secret);
 }
 
 /// The teammate writes its marks under its own `$HOME`; this is where they land.
