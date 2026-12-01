@@ -96,10 +96,10 @@ Paths under `behavior/capabilities/`.
 | Prompt | Source | Model / runtime | ~words | Says |
 |---|---|---|---|---|
 | Relevance screen | `chat/screen.ts:15` (threshold `:12`) | Macro `ai.decide` (backend picks the model) | 85 | Is this message addressed to the teammate and wanting something? |
-| People appraisal | `people/appraise.ts:79`, acts from `people/rules.ts:47–137` | one model call (`context/side.ts`), `anthropic/claude-sonnet-5-5`, no system prompt, no tools (`people/ask.ts`) | 480 | Record what people did as JSON events; words and flattery don't count |
+| People appraisal | `people/appraise.ts:79`, acts from `people/rules.ts:47–137` | one model call (`context/side.ts`), the `quick` role, no system prompt, no tools (`people/ask.ts`) | 480 | Record what people did as JSON events; words and flattery don't count |
 | People reflection | `people/appraise.ts:324` | same | 100 | "You are {name}…": private and shared view of a person |
 | People card (into chat wakes) | `people/card.ts:83`, `people/rules.ts:294–350` | main wake | 300 | How you feel about them; keep it secret; owner's orders are orders |
-| Join a call nobody rang for? | `calls/judge.ts:103,131` (+ identity + `AGENT.md` cut at 4,000 chars) | one model call (`context/side.ts`), `anthropic/claude-sonnet-5-5`, no system prompt (`calls/context/ledgers.ts`) | 200 + charter | Join only if useful; unsure = no |
+| Join a call nobody rang for? | `calls/judge.ts:103,131` (+ identity + `AGENT.md` cut at 4,000 chars) | one model call (`context/side.ts`), the `quick` role, no system prompt (`calls/context/ledgers.ts`) | 200 + charter | Join only if useful; unsure = no |
 | Leave this call for an ask? | `calls/asks.ts:148` | same | 215 | Switch only if clearly more important; "urgent" counts for nothing |
 | Call brain tools | `calls/brain.ts:584–676`, `calls/share.ts:51` | call session | 10–75 each | `hang_up`, `hand_off`, `place_call`, `post_chat`, `share_screen` |
 | CAPTCHA solver | `captcha/opencode.ts:26,32`; tools `captcha/mcp.ts:110,125` | OpenCode, `kimi-k3` on Fireworks | 50 | Call `solve_captcha`, retry once, nothing else |

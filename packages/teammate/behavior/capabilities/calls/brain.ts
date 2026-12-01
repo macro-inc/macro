@@ -453,7 +453,7 @@ export type BrainPorts = {
   readonly query: RunSession;
   /** The `claude` program to run: the image's wrapper on PATH, not the SDK's own, which has no sign-in. */
   readonly claude: () => string;
-  readonly config: Pick<Config, 'root' | 'owner' | 'model' | 'identity'>;
+  readonly config: Pick<Config, 'root' | 'owner' | 'roles' | 'identity'>;
   /** The charter's text, or undefined if it can't be read. */
   readonly charter: () => Promise<string | undefined>;
   /** What the agent has written about who it is, or undefined if nothing yet. */
@@ -674,14 +674,15 @@ export const claudeBrain = (
         environment(),
       ]);
       // A call still runs on Claude Code (phase 2 of the Pi brain), which only reaches Anthropic.
-      if (config.model.provider !== 'anthropic')
+      const { model } = config.roles.brain;
+      if (model.provider !== 'anthropic')
         throw new Error(
-          `a call's brain runs on Claude Code, which can't run ${modelName(config.model)}`
+          `a call's brain runs on Claude Code, which can't run ${modelName(model)}`
         );
       session = query({
         prompt: messages.messages,
         options: {
-          model: config.model.id,
+          model: model.id,
           effort,
           cwd: config.root,
           pathToClaudeCodeExecutable: claude(),

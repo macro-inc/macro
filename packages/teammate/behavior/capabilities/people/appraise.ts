@@ -7,7 +7,6 @@
  */
 import { isoText } from '@macro-inc/muppet/utilities/time';
 import { z } from 'zod';
-import type { ModelChoice } from '../../agent/pi/models.ts';
 import { fill } from '../../prompt/fill.ts';
 import appraiseText from './appraise.md' with { type: 'text' };
 import reflectText from './reflect.md' with { type: 'text' };
@@ -45,7 +44,6 @@ export type Said = {
 export type Ask = (
   prompt: string,
   options?: {
-    readonly model?: ModelChoice;
     /** Replaces the model's system prompt. */
     readonly system?: string;
     readonly timeoutMs?: number;

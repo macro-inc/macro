@@ -54,8 +54,10 @@ in `packages/sdk`:
   `behavior/context/pi.ts` (runtime and sessions; nothing discovered, only the packaged skills, `behavior/agent/skills.ts`),
   `behavior/context/tool-host/` (`bash`/`read`/`write`/`edit` in a sandboxed
   child) and `behavior/context/sessions.ts` (the live session files, one
-  writer each). `agent.json`'s `model` is `<provider>/<model>`, and its
-  `thinking` (Pi's reasoning level for a wake) is `low` unless set. A call's
+  writer each). Code asks for a model role, never a model
+  (`behavior/agent/roles.ts`): `roles.json` ships the defaults (brain at low
+  reasoning, deep for a job whose runs keep failing, quick, vision, decide),
+  and a teammate's `config/models.json` replaces any role. A call's
   brain still runs Claude Code; side questions (people, a call's judge and
   ask-weigher) are single model calls through `behavior/context/side.ts`. `offline.test.ts` needs
   `unshare` and `strace` and is skipped without them.

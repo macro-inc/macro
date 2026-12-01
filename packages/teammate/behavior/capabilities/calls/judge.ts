@@ -11,7 +11,7 @@
  */
 import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { z } from 'zod';
-import type { ModelChoice } from '../../agent/pi/models.ts';
+import type { ModelRole } from '../../agent/roles.ts';
 import { fill } from '../../prompt/fill.ts';
 import { type Pending, pending, ruleOut, type World } from './arbiter.ts';
 import { after, elapsed } from './config.ts';
@@ -20,10 +20,7 @@ import type { CallApi } from './macro.ts';
 import { atText } from './types.ts';
 
 /** A quick model is enough: the answer is one JSON object, and anything unclear is a no. */
-export const judgeModel: ModelChoice = {
-  provider: 'anthropic',
-  id: 'claude-sonnet-5-5',
-};
+export const judgeRole: ModelRole = 'quick';
 /** How often a live channel is reread. */
 export const lookMs = 15_000;
 /** Chat this close before the start can explain the call. */
@@ -157,7 +154,7 @@ export const parseVerdict = (out: string): Verdict => {
 /** One quick question to a model with no project and no tools. Throws if it didn't answer. */
 export type AskModel = (
   prompt: string,
-  model: ModelChoice,
+  role: ModelRole,
   timeoutMs?: number
 ) => Promise<string>;
 
@@ -166,13 +163,13 @@ export const judgeWithClaude = async (
   candidate: Candidate,
   context: JudgeContext,
   ask: AskModel,
-  model = judgeModel
+  role = judgeRole
 ): Promise<Verdict> => {
   const question = judgePrompt(candidate, context);
   let failure: unknown;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      return parseVerdict(await ask(question, model, judgeMs));
+      return parseVerdict(await ask(question, role, judgeMs));
     } catch (error) {
       failure = error;
     }

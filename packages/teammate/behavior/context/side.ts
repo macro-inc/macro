@@ -7,14 +7,16 @@
  */
 import type { AssistantMessage } from '@earendil-works/pi-ai';
 import type { ModelRuntime } from '@earendil-works/pi-coding-agent';
-import { type ModelChoice, modelName } from '../agent/pi/models.ts';
+import { modelName } from '../agent/pi/models.ts';
+import type { ModelRole, Roles } from '../agent/roles.ts';
 import { passthrough, type Trace } from '../agent/trace.ts';
 
 export type SideCall = {
   readonly prompt: string;
   /** Replaces the model's system prompt; none by default. */
   readonly system?: string;
-  readonly model: ModelChoice;
+  /** Which role's model answers (`agent/roles.ts`); side questions ask `quick`. */
+  readonly role: ModelRole;
   readonly timeoutMs: number;
   /** What it decides, for the ledger and the span, e.g. `people.ask`. */
   readonly purpose: string;
@@ -29,11 +31,13 @@ const text = (message: AssistantMessage): string =>
     .join('');
 
 export const sideCalls = ({
+  roles,
   runtime,
   spend,
   trace = passthrough,
   now,
 }: {
+  readonly roles: Pick<Roles, ModelRole>;
   readonly runtime: () => Promise<ModelRuntime>;
   /** Records a call's cost on the daily ledger (`budget.ts` `recordSpend`). */
   readonly spend: (entry: object) => Promise<void>;
@@ -42,12 +46,15 @@ export const sideCalls = ({
   readonly now: () => number;
 }): Side => {
   let made: Promise<ModelRuntime> | undefined;
-  return ({ prompt, system, model, timeoutMs, purpose }) =>
-    trace(`chat ${modelName(model)}`, async (span) => {
+  return ({ prompt, system, role, timeoutMs, purpose }) => {
+    const { model, thinking } = roles[role];
+    return trace(`chat ${modelName(model)}`, async (span) => {
       span.set('gen_ai.operation.name', 'chat');
       span.set('gen_ai.provider.name', model.provider);
       span.set('gen_ai.request.model', model.id);
       span.set('agent.side.purpose', purpose);
+      span.set('agent.role', role);
+      span.set('agent.thinking', thinking);
       made ??= runtime();
       const models = await made;
       const found = models.getModel(model.provider, model.id);
@@ -68,6 +75,8 @@ export const sideCalls = ({
         },
         {
           signal: AbortSignal.timeout(timeoutMs),
+          // Pi's simple calls say "off" by asking for no reasoning.
+          ...(thinking === 'off' ? {} : { reasoning: thinking }),
           ...(traceparent === undefined ? {} : { headers: { traceparent } }),
         }
       );
@@ -85,4 +94,5 @@ export const sideCalls = ({
       }
       return text(answer);
     });
+  };
 };
