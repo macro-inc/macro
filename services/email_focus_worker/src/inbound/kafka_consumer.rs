@@ -7,13 +7,13 @@
 //! classifier call delays only its own thread; with every slot taken the
 //! consumer stops reading until one frees.
 //!
-//! An event's offset is committed when it is handed off, in the order received,
-//! not when its classification ends. So an event is never replayed, and one in
-//! flight when the worker dies is lost like any failed classification. The
-//! backfill and the sweep that run when the worker starts pick those up, newest
-//! first.
+//! The consumer commits how far it has read about once a second, counting an
+//! event as read once it is handed off, not when its classification ends. So
+//! a worker that dies replays at most its last second of events, and one in
+//! flight then is lost like any failed classification. The backfill and the
+//! sweep that run when the worker starts pick those up, newest first.
 
-use std::{future::Future, sync::Arc};
+use std::{future::Future, sync::Arc, time::Duration};
 
 use chrono::Utc;
 use email::domain::{
@@ -27,8 +27,9 @@ use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer, Prefetch};
 use macro_event_broker::{
     KafkaConsumerAdapter, MacroEvent as _, MacroEventCollection as _, MacroEventConsumerService,
 };
-use rdkafka::{Message as _, consumer::CommitMode};
+use rdkafka::{Message as _, Offset, TopicPartitionList, consumer::CommitMode};
 use rootcause::Report;
+use tokio::time::MissedTickBehavior;
 use tokio_util::sync::CancellationToken;
 use tracing::{Instrument as _, field::Empty};
 use uuid::Uuid;
@@ -41,6 +42,9 @@ mod classifications;
 mod test;
 
 macro_event_broker::declare_topics!(FocusEvent: EmailMacroEvent);
+
+type FocusConsumer =
+    MacroEventConsumerService<FocusEvent, KafkaConsumerAdapter<EmailFocusGroup, FocusEvent>>;
 
 struct EmailFocusGroup;
 
@@ -72,6 +76,42 @@ fn thread_to_classify(event: &EmailTopicEvent) -> Option<Uuid> {
 /// Threads classified at once. Each holds at most one thread's recent mail in
 /// memory and a classifier call that its own deadline bounds.
 const MAX_CONCURRENT_CLASSIFICATIONS: usize = 16;
+
+/// How often the consumer commits how far it has read. Committing every event
+/// queued one commit request per event in librdkafka whenever the consumer
+/// read faster than the broker acknowledged commits, as it does working
+/// through a backlog, until the worker ran out of memory.
+const COMMIT_INTERVAL: Duration = Duration::from_secs(1);
+
+/// Commit each assigned partition's position: one past the last event the
+/// loop received there. Partitions nothing was received from yet are skipped.
+fn commit_read(consumer: &FocusConsumer, mode: CommitMode) {
+    let read = match consumer.inner().position() {
+        Ok(position) => position,
+        Err(error) => {
+            tracing::error!(error = ?error, "kafka position error");
+            return;
+        }
+    };
+    let mut offsets = TopicPartitionList::with_capacity(read.count());
+    for partition in read.elements() {
+        if let Offset::Offset(offset) = partition.offset()
+            && let Err(error) = offsets.add_partition_offset(
+                partition.topic(),
+                partition.partition(),
+                Offset::Offset(offset),
+            )
+        {
+            tracing::error!(error = ?error, "kafka offset error");
+        }
+    }
+    if offsets.count() == 0 {
+        return;
+    }
+    if let Err(error) = consumer.inner().commit_offsets(&offsets, mode) {
+        tracing::error!(error = ?error, "kafka commit error");
+    }
+}
 
 /// How long ago the event was published, by the Kafka record's timestamp.
 fn event_age_ms(published_at_ms: Option<i64>) -> Option<i64> {
@@ -209,17 +249,25 @@ where
     let consumer = KafkaEventConsumer::<EmailFocusGroup>::from_env(brokers)?;
     let consumer =
         KafkaConsumerAdapter::<EmailFocusGroup, ()>::new(consumer).subscribe::<FocusEvent>()?;
-    let consumer = MacroEventConsumerService::new(consumer);
+    let consumer: FocusConsumer = MacroEventConsumerService::new(consumer);
     tracing::info!(
         topics = ?FocusEvent::topics(),
         group = EmailFocusGroup::GROUP_NAME,
         "email focus consumer listening"
     );
     let mut classifications = Classifications::new(MAX_CONCURRENT_CLASSIFICATIONS);
+    let mut commits = tokio::time::interval(COMMIT_INTERVAL);
+    commits.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    let mut uncommitted = false;
     loop {
         let message = tokio::select! {
             biased;
             () = shutdown.cancelled() => break,
+            _ = commits.tick(), if uncommitted => {
+                commit_read(&consumer, CommitMode::Async);
+                uncommitted = false;
+                continue;
+            }
             () = classifications.next_finished() => continue,
             result = consumer.recv(), if classifications.has_room() => match result {
                 Ok(message) => message,
@@ -229,6 +277,7 @@ where
                 }
             },
         };
+        uncommitted = true;
         let span = kafka_util::consumer_span(message.inner(), EmailFocusGroup::GROUP_NAME);
         let thread_id = match message.decode_payload() {
             Ok(FocusEvent::EmailMacroEvent(event)) => thread_to_classify(&event.event().event),
@@ -251,12 +300,10 @@ where
                 ),
             );
         }
-        if let Err(error) = consumer
-            .inner()
-            .commit_message(message.inner(), CommitMode::Async)
-        {
-            tracing::error!(error = ?error, "kafka commit error");
-        }
+    }
+    // Waits for the broker: the consumer closes right after.
+    if uncommitted {
+        commit_read(&consumer, CommitMode::Sync);
     }
     classifications.shutdown().await;
     Ok(())
