@@ -60,6 +60,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`harnesses/inbound`](harnesses/inbound/AGENTS.md) (package `harnesses_inbound`) | Part of `harnesses`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`harnesses/outbound`](harnesses/outbound/AGENTS.md) (package `harnesses_outbound`) | Part of `harnesses`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`hosted_runtimes`](hosted_runtimes/AGENTS.md) | Macro computers: hosted VMs a team buys, each running macrod so it shows up in Settings → Runtimes like a paired machine. |
+| [`hosted_runtimes/core`](hosted_runtimes/core/AGENTS.md) (package `hosted_runtimes_core`) | Part of `hosted_runtimes`: the domain: models, ports and services. No I/O. |
+| [`hosted_runtimes/inbound`](hosted_runtimes/inbound/AGENTS.md) (package `hosted_runtimes_inbound`) | Part of `hosted_runtimes`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`hosted_runtimes/outbound`](hosted_runtimes/outbound/AGENTS.md) (package `hosted_runtimes_outbound`) | Part of `hosted_runtimes`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`macrod`](macrod/AGENTS.md) (package `macrod`) | Part of agent sessions: `macrod`, the agent harness daemon operators run on their own machine — serves a registered harness's agent sessions, bridges the local ACP … |
 | [`routine_program`](routine_program/AGENTS.md) | Routines: the typed program a routine runs. |
 | [`routines`](routines/AGENTS.md) | Part of the agent sessions feature. |

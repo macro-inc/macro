@@ -3,7 +3,7 @@
 # images: an agent image's macrod stages an ApplyAgent from a stand-in Macro
 # in /run/macro-agent-inbox, macro-agent-apply installs it and the agent
 # starts; a person image's macrod refuses it. Containers run as DockerFleet
-# creates them (crates/agents/hosted_runtimes/src/outbound/docker_fleet.rs); the
+# creates them (crates/agents/hosted_runtimes/outbound/src/docker_fleet.rs); the
 # stand-in (test-fake-macro.py) runs inside each one, on its loopback.
 #
 #   nix build .#macro-box-agent-docker -o agent-image

@@ -516,6 +516,9 @@ members = [
   "crates/agents/harnesses/core",
   "crates/agents/harnesses/inbound",
   "crates/agents/harnesses/outbound",
+  "crates/agents/hosted_runtimes/core",
+  "crates/agents/hosted_runtimes/inbound",
+  "crates/agents/hosted_runtimes/outbound",
 ]
 
 [workspace.dependencies]
@@ -1185,6 +1188,9 @@ harnesses_core = { path = "crates/agents/harnesses/core", default-features = fal
 harnesses_inbound = { path = "crates/agents/harnesses/inbound", default-features = false }
 harnesses_outbound = { path = "crates/agents/harnesses/outbound", default-features = false }
 hosted_runtimes = { path = "crates/agents/hosted_runtimes", default-features = false }
+hosted_runtimes_core = { path = "crates/agents/hosted_runtimes/core", default-features = false }
+hosted_runtimes_inbound = { path = "crates/agents/hosted_runtimes/inbound", default-features = false }
+hosted_runtimes_outbound = { path = "crates/agents/hosted_runtimes/outbound", default-features = false }
 id_newtype = { path = "crates/types/id_newtype" }
 illustrator_engine = { path = "crates/engines/illustrator_engine" }
 image_generation = { path = "crates/ai/image_generation" }

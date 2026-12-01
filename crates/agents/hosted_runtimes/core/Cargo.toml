@@ -1,0 +1,67 @@
+[package]
+edition = "2024"
+name = "hosted_runtimes_core"
+publish = false
+version = "0.1.0"
+
+[features]
+default = ["inbound", "outbound", "ports"]
+inbound = [
+  "schema",
+  "bot_id/schema",
+  "computer_id/schema",
+  "computer_types/schema",
+  "pairing_id/schema",
+  "ports",
+]
+outbound = [
+  "dep:firecracker_host_api",
+  "dep:macro_env",
+  "dep:sqlx",
+  "ports",
+  "tokio/fs",
+  "tokio/net",
+  "tokio/process",
+  "tokio/time",
+]
+ports = []
+image-upgrade-cli = ["outbound", "tokio/macros"]
+runtime-update-cli = ["outbound", "tokio/macros"]
+schema = ["dep:utoipa"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+bot_id = { workspace = true }
+chrono = { workspace = true, features = ["serde"] }
+computer_id = { workspace = true }
+computer_types = { workspace = true }
+feature_flags = { workspace = true }
+firecracker_host_api = { workspace = true, optional = true, features = ["client"] }
+futures = { workspace = true }
+harness_id = { workspace = true }
+macro_env = { workspace = true, optional = true }
+macro_user_id = { workspace = true }
+nom = { workspace = true }
+opentelemetry = { workspace = true, features = ["trace", "metrics"] }
+pairing_id = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true, optional = true }
+strum = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["io-util", "rt", "sync"] }
+tokio-retry = { workspace = true }
+tracing = { workspace = true }
+tracing-opentelemetry = { workspace = true }
+url = { workspace = true, features = ["serde"] }
+utoipa = { workspace = true, optional = true }
+uuid = { workspace = true, features = ["serde", "v7"] }
+zeroize = { workspace = true }
+
+[dev-dependencies]
+firecracker_host_api = { workspace = true, features = ["client", "test-support"] }
+opentelemetry_sdk = { workspace = true, features = ["metrics", "testing", "trace"] }
+proptest = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tracing-subscriber = { workspace = true }
