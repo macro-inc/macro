@@ -63,6 +63,8 @@ foreign key: the contacts worker removes them on account deletion.
 `agent_runtime_update` stores leased dev operator requests for one
 Firecracker teammate. Unfinished rows hold the computer and keep the
 presigned download URL, which is cleared when an outcome is written.
+`from_version`, `fenced_at`, `restarted_at` and `back_online_at` time how
+long an update keeps the teammate unavailable (`crates/hosted_runtimes`).
 
 ## Boundaries
 

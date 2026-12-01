@@ -1,4 +1,5 @@
 import { EntityActivitySectionConditional } from '@app/features/activity/views/entity-activity-section';
+import { CRM_RECORD_PROPERTY_ORDER } from '@app/features/crm/crm-record-properties';
 import {
   EntityPropertiesSection,
   EntityTagsSection,
@@ -45,10 +46,7 @@ import { useMarkdownDocument } from '../../context/markdown-document-context';
 import { createPinnedProperties } from '../../primitives/create-pinned-properties';
 import { useMarkdownName } from '../MarkdownNameProvider';
 import { TaskDuplicateMatchesSidePanelSection } from '../TaskDuplicateMatches';
-import {
-  TASK_CRM_PROPERTY_ORDER,
-  useTaskDefaultProperties,
-} from './task-default-properties';
+import { useTaskDefaultProperties } from './task-default-properties';
 
 /** Registers markdown panel sections and shared metadata. */
 export function MarkdownSidePanelSections() {
@@ -253,12 +251,12 @@ const PINNED_ORDER_WITH_DATES: readonly string[] = [
 
 const TASK_ORDER: readonly string[] = [
   ...PINNED_ORDER,
-  ...TASK_CRM_PROPERTY_ORDER,
+  ...CRM_RECORD_PROPERTY_ORDER,
 ];
 
 const TASK_ORDER_WITH_DATES: readonly string[] = [
   ...PINNED_ORDER_WITH_DATES,
-  ...TASK_CRM_PROPERTY_ORDER,
+  ...CRM_RECORD_PROPERTY_ORDER,
 ];
 
 // ─────────────────────────────────────────────────────────────────────────────

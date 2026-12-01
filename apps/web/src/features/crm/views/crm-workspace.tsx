@@ -387,12 +387,16 @@ export function CrmWorkspaceView(props: {
       // Re-applying would clear a search the People search bar still shows.
       if (peopleActive()) return;
       const people = getViewPreset('companies', 'people');
-      apply({
-        kind: 'crm',
-        activeTab: id,
-        filters: people?.filters,
-        clientFilters: people?.clientFilters,
-      });
+      // Companies, People and lists share one sort; switching keeps it.
+      apply(
+        {
+          kind: 'crm',
+          activeTab: id,
+          filters: people?.filters,
+          clientFilters: people?.clientFilters,
+        },
+        { keepSort: true }
+      );
       return;
     }
     const preset = getViewPreset('companies');
@@ -405,13 +409,16 @@ export function CrmWorkspaceView(props: {
           ? list.config.companyIds
           : [NIL_UUID],
       };
-    apply({
-      kind: 'crm',
-      activeTab: id,
-      filters,
-      clientFilters: preset?.clientFilters,
-      groupBy: preset?.groupBy,
-    });
+    apply(
+      {
+        kind: 'crm',
+        activeTab: id,
+        filters,
+        clientFilters: preset?.clientFilters,
+        groupBy: preset?.groupBy,
+      },
+      { keepSort: true }
+    );
   };
   onMount(() => {
     if (!listsFlag() && active().startsWith('list:')) navigate('active');

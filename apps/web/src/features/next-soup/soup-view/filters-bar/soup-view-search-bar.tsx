@@ -13,6 +13,7 @@ import type {
 import { useSoup } from '@app/features/next-soup/soup-context';
 import { registerSearchSplit } from '@app/features/next-soup/soup-view/search-controllers';
 import { useSoupView } from '@app/features/next-soup/soup-view/soup-view-context';
+import { useEntryState } from '@components/app/split-layout/entry-state';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { buildConfig } from '@core/component/LexicalMarkdown/builder/MarkdownConfigBuilder';
 import { MarkdownShell } from '@core/component/LexicalMarkdown/builder/MarkdownShell';
@@ -135,6 +136,11 @@ export function SoupSearchbar(props: SoupSearchbarProps) {
       ? persisted
       : searchText() || props.initialValue || '';
   if (searchText() !== initialValue) setSearchText(initialValue);
+  // The field's own markup, so going Back to this entry brings its pills back.
+  const [fieldMarkdown, setFieldMarkdown] = useEntryState<string>(
+    'search.markdown',
+    { default: '' }
+  );
   let controls: EditorControls | undefined;
   const hotkey = registerHotkey({
     hotkey: 'cmd+f',
@@ -158,6 +164,7 @@ export function SoupSearchbar(props: SoupSearchbarProps) {
           batch(() => {
             setSearchBindings(bindings ?? []);
             controls?.setMarkdown(queryMarkdown(query));
+            setFieldMarkdown(queryMarkdown(query));
             controls?.getLexical().update(() => $getRoot().selectEnd());
             controls?.blur();
             setSearchText(query);
@@ -184,6 +191,8 @@ export function SoupSearchbar(props: SoupSearchbarProps) {
       bindings={searchBindings()}
       value={searchText()}
       initialValue={untrack(searchText)}
+      initialMarkdown={untrack(fieldMarkdown)}
+      onMarkdownChange={setFieldMarkdown}
       onChange={setSearchText}
       onPauseChange={setSearchPaused}
       shortcut={hotkey.hotkey()}
@@ -215,11 +224,23 @@ export function SearchbarInput(
     /** What the field searches, when less than everything. */
     scope?: SearchOperatorScope;
     keys?: SearchbarKeys;
+    /** The field's markup as it was last kept, pills included. */
+    initialMarkdown?: string;
+    /** The field's markup as it changes, for a host that keeps it. */
+    onMarkdownChange?: (markdown: string) => void;
   }
 ) {
-  // Keep rich editor markup separate from the plain query acknowledged by the host.
+  // Keep rich editor markup separate from the plain query acknowledged by the
+  // host. A field opened again gets back its own markup, pills included,
+  // while that still reads as the query the host kept.
   const [markdown, setMarkdown] = createSignal(
-    untrack(() => queryMarkdown(props.initialValue ?? props.value))
+    untrack(() => {
+      const query = props.initialValue ?? props.value;
+      const kept = props.initialMarkdown;
+      return kept && searchTextOf(kept).trim() === searchTextOf(query).trim()
+        ? kept
+        : queryMarkdown(query);
+    })
   );
   let acknowledgedQuery = searchTextOf(props.value).trim();
 
@@ -264,6 +285,7 @@ export function SearchbarInput(
   const listId = createUniqueId();
   const publish = (value: string) => {
     setMarkdown(value);
+    props.onMarkdownChange?.(value);
     if (editor.controls.isInlineMenuOpen()) return;
     const text = searchTextOf(value).trim();
     acknowledgedQuery = text;
@@ -276,7 +298,9 @@ export function SearchbarInput(
         const query = searchTextOf(value).trim();
         if (query === acknowledgedQuery) return;
         acknowledgedQuery = query;
+        // Written from outside, the field holds no pills a host should keep.
         setMarkdown(queryMarkdown(value));
+        props.onMarkdownChange?.(queryMarkdown(value));
       }
     )
   );
@@ -284,6 +308,8 @@ export function SearchbarInput(
     .namespace('soup-search-bar')
     .singleLine()
     .withMentions({ sources: ['users'], disableMentionTracking: true })
+    // A search offers people, not snippets: `;` types a semicolon.
+    .withoutSnippets()
     .withHistory({ timeGap: 400 })
     .onChange(publish)
     .onEnter((event) => {
@@ -590,13 +616,21 @@ export function SearchbarInput(
             type="button"
             aria-label="Clear search"
             class="ml-auto size-4 mobile:size-6 shrink-0 hover:opacity-60"
+            // A press keeps focus where it is, and the click (by mouse or
+            // keyboard) clears the field and puts the cursor in it.
             onMouseDown={(event) => {
               event.preventDefault();
               event.stopPropagation();
+            }}
+            onClick={() => {
               setMarkdown('');
+              props.onMarkdownChange?.('');
               acknowledgedQuery = '';
               props.onChange('');
-              props.onDismiss?.();
+              // The editor's own focus moves only its selection, and an
+              // emptied field has none, so the field itself takes focus.
+              if (props.onDismiss) props.onDismiss();
+              else editor.controls.getLexical().getRootElement()?.focus();
             }}
           >
             <XIcon class="size-4 mobile:size-6" />

@@ -141,3 +141,16 @@ fn loaded_image_marker_roundtrips() {
     assert_eq!(LoadedImage::parse(&loaded.render()), Some(loaded));
     assert_eq!(LoadedImage::parse(""), None);
 }
+
+#[test]
+fn built_store_paths_keep_installable_order() {
+    let stdout = "/nix/store/abc-macro-box.tar.gz\n/nix/store/def-macro-box-agent.tar.gz\n";
+    assert_eq!(
+        built_store_paths(stdout, 2).unwrap(),
+        vec![
+            "/nix/store/abc-macro-box.tar.gz".to_owned(),
+            "/nix/store/def-macro-box-agent.tar.gz".to_owned(),
+        ]
+    );
+    assert!(built_store_paths("/nix/store/abc-macro-box.tar.gz\n", 2).is_err());
+}

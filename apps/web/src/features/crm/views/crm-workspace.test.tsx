@@ -33,6 +33,7 @@ const fixture = vi.hoisted(() => ({
   saved: undefined as Promise<void> | undefined,
   recordMounted: vi.fn(),
   recordDisposed: vi.fn(),
+  applied: vi.fn(),
 }));
 
 vi.mock('@app/lib/analytics/posthog', () => ({
@@ -314,12 +315,14 @@ vi.mock('./use-crm', () => ({
   }),
 }));
 vi.mock('./apply-view', () => ({
-  useApplyCrmView: () => (config: { activeTab: string }) => {
-    const workspace = fixture.workspace as {
-      setActiveTab(value: string): void;
-    };
-    workspace.setActiveTab(config.activeTab);
-  },
+  useApplyCrmView:
+    () => (config: { activeTab: string }, options?: { keepSort?: boolean }) => {
+      fixture.applied(config.activeTab, options);
+      const workspace = fixture.workspace as {
+        setActiveTab(value: string): void;
+      };
+      workspace.setActiveTab(config.activeTab);
+    },
 }));
 
 afterEach(() => {
@@ -335,6 +338,7 @@ afterEach(() => {
   fixture.saved = undefined;
   fixture.recordMounted.mockReset();
   fixture.recordDisposed.mockReset();
+  fixture.applied.mockReset();
   vi.unstubAllGlobals();
 });
 
@@ -621,6 +625,19 @@ it('leaves CRM settings for the list picked in the sidebar, including the curren
   fireEvent.click(screen.getByRole('button', { name: 'People' }));
   expect(activeTab()).toBe('people');
   expect(screen.queryByText('Stage settings')).toBeNull();
+});
+
+it('keeps the list sort when Companies or People is picked in the sidebar, even when open', () => {
+  fixture.touch = false;
+  setup('people');
+  fireEvent.click(screen.getByRole('button', { name: 'Companies' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Companies' }));
+  fireEvent.click(screen.getByRole('button', { name: 'People' }));
+  expect(fixture.applied.mock.calls).toEqual([
+    ['active', { keepSort: true }],
+    ['active', { keepSort: true }],
+    ['people', { keepSort: true }],
+  ]);
 });
 
 it('leaves CRM settings when the route moves elsewhere, as on Back', () => {

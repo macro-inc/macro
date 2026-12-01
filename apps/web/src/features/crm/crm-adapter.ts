@@ -129,6 +129,11 @@ const CrmRecordTasks = lazy(async () => ({
   default: (await import('./record-tasks-adapter')).CrmRecordTasks,
 }));
 
+// Loaded on demand, like the Tasks tab: the Projects list pulls in projects.
+const CrmRecordProjects = lazy(async () => ({
+  default: (await import('./record-projects-adapter')).CrmRecordProjects,
+}));
+
 // Loaded on demand, like the Tasks tab: the activity views pull in soup.
 const CrmRecordActivity = lazy(async () => ({
   default: (await import('./record-activity-adapter')).CrmRecordActivity,
@@ -375,6 +380,7 @@ export function createAppCrmContext(): CrmContext {
         useRecordReferencesQuery(useSoupAstItemsQuery, scope)
       ),
     RecordTasks: CrmRecordTasks,
+    RecordProjects: CrmRecordProjects,
     RecordActivity: CrmRecordActivity,
     createPropertyCommands: useBulkSaveEntityPropertiesMutation,
     createMergeCommands: (recordType) => createMergeCommands(deps, recordType),
