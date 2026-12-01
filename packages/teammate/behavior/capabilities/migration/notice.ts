@@ -6,6 +6,7 @@
  */
 import type { Schedules } from '@macro-inc/muppet/utilities/schedules';
 import { isoText } from '@macro-inc/muppet/utilities/time';
+import { z } from 'zod';
 import type { Base } from '../../context/index.ts';
 import { fill } from '../../prompt/fill.ts';
 import detailsText from './details.md' with { type: 'text' };
@@ -15,7 +16,6 @@ import {
   type MovedRecord,
   migrationOwner,
   movedFile,
-  movedRecord,
   noticedFile,
 } from './record.ts';
 import unloadableText from './unloadable.md' with { type: 'text' };
@@ -24,6 +24,13 @@ import wakeText from './wake.md' with { type: 'text' };
 /** The one-off schedule that wakes the agent to hear about its move. */
 export const movedWake = 'moved';
 const logStream = 'migration';
+
+const movedRecord: z.ZodType<MovedRecord> = z.object({
+  from: z.string().regex(/^[0-9a-f]{40,64}$/),
+  version: z.string(),
+  dropped: z.array(z.string()),
+  unloadable: z.array(z.string()),
+});
 
 const parsedJson = (text: string): unknown => {
   try {
