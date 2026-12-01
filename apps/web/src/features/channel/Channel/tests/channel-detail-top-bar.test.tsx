@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   channel: (): ChannelEntity | undefined => undefined,
   find: vi.fn(),
   touch: false,
+  closeFocusKept: false,
 }));
 
 vi.mock('@core/mobile/isTouchDevice', () => ({
@@ -58,16 +59,25 @@ vi.mock('@app/features/soup/SoupEntityActionsDropdown', () => ({
     entity: ChannelEntity;
     triggerProps?: { 'aria-label'?: string };
     extraItems?: JSX.Element;
-  }) => (
-    <>
-      <button type="button" aria-label={props.triggerProps?.['aria-label']}>
-        {props.entity.id}
-      </button>
-      <div role="menu" aria-hidden="true">
-        {props.extraItems}
-      </div>
-    </>
-  ),
+    onCloseAutoFocus?: (event: Event) => void;
+  }) => {
+    // Choosing an item closes the menu, which then offers to refocus its trigger.
+    const close = () => {
+      const event = new Event('focusout', { cancelable: true });
+      props.onCloseAutoFocus?.(event);
+      mocks.closeFocusKept = event.defaultPrevented;
+    };
+    return (
+      <>
+        <button type="button" aria-label={props.triggerProps?.['aria-label']}>
+          {props.entity.id}
+        </button>
+        <div role="menu" aria-hidden="true" onClick={close}>
+          {props.extraItems}
+        </div>
+      </>
+    );
+  },
 }));
 vi.mock('@app/features/soup/SoupEntityActionsSheet', () => ({
   SoupEntityActionsSheet: (props: {
@@ -204,6 +214,7 @@ mocks.channel = resolved;
 beforeEach(() => {
   setResolved(CHANNEL);
   mocks.touch = false;
+  mocks.closeFocusKept = false;
   mocks.find.mockClear();
 });
 afterEach(cleanup);
@@ -286,5 +297,7 @@ describe('channel top bar find', () => {
     );
 
     expect(mocks.find).toHaveBeenCalledOnce();
+    // The desktop menu must not hand focus back to its trigger over the field.
+    expect(mocks.closeFocusKept).toBe(!touch);
   });
 });

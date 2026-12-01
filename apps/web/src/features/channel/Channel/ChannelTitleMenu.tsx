@@ -69,6 +69,9 @@ const DEFAULT_TRIGGER_PROPS = {
  */
 export function ChannelTitleMenu(props: ChannelTitleMenuProps) {
   const actions = useChannelTitleActions(() => props.channelId);
+  // Find waits for the menu to close: the menu hands focus back to its
+  // trigger, which would take it from the find field.
+  let findOnClose = false;
   return (
     <Show when={actions.entity()} fallback={props.children}>
       {(current) => (
@@ -77,17 +80,23 @@ export function ChannelTitleMenu(props: ChannelTitleMenuProps) {
           list={actions.list}
           viewContext={CHANNEL_ACTION_VIEW_CONTEXT}
           triggerProps={props.triggerProps ?? DEFAULT_TRIGGER_PROPS}
+          onCloseAutoFocus={(event) => {
+            if (!findOnClose) return;
+            findOnClose = false;
+            event.preventDefault();
+            props.onFind?.();
+          }}
           extraItems={
             <>
               <Show when={props.onFind}>
-                {(find) => (
-                  <MenuItem
-                    text={t('entityActions.findInChannel')}
-                    icon={MagnifyingGlassIcon}
-                    hotkeyToken={TOKENS.channel.findInChannel}
-                    onClick={find()}
-                  />
-                )}
+                <MenuItem
+                  text={t('entityActions.findInChannel')}
+                  icon={MagnifyingGlassIcon}
+                  hotkeyToken={TOKENS.channel.findInChannel}
+                  onClick={() => {
+                    findOnClose = true;
+                  }}
+                />
               </Show>
               <Show when={actions.askMacroEntity()}>
                 <MenuItem
