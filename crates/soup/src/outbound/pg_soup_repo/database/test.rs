@@ -266,15 +266,31 @@ async fn owned_and_shared_split_on_the_owner(pool: PgPool) {
 
 #[sqlx::test(fixtures("test/drive.sql"), migrator = "MACRO_DB_MIGRATIONS")]
 async fn an_id_names_one_database_the_viewer_reaches(pool: PgPool) {
-    assert_eq!(
-        databases(&pool, viewer(), Expr::val(DatabaseLiteral::Id(BUDGET))).await,
-        vec![BUDGET]
-    );
-    assert!(
-        databases(&pool, viewer(), Expr::val(DatabaseLiteral::Id(SECRET)))
-            .await
-            .is_empty()
-    );
+    // Named ids check access per candidate; they must admit exactly what the
+    // listing does, through every route to a database.
+    let listed = databases(&pool, viewer(), include()).await;
+    for id in [ROADMAP, BUDGET, HIRING, INTAKE] {
+        assert_eq!(
+            databases(&pool, viewer(), Expr::val(DatabaseLiteral::Id(id))).await,
+            vec![id]
+        );
+    }
+    for id in [SECRET, SURVEY, LUNCH_POLL, OLD] {
+        assert!(
+            databases(&pool, viewer(), Expr::val(DatabaseLiteral::Id(id)))
+                .await
+                .is_empty(),
+            "{id} stays out when named"
+        );
+    }
+    let every_id = [
+        ROADMAP, BUDGET, HIRING, INTAKE, SECRET, SURVEY, LUNCH_POLL, OLD,
+    ]
+    .into_iter()
+    .map(|id| Expr::val(DatabaseLiteral::Id(id)))
+    .reduce(Expr::or)
+    .unwrap();
+    assert_eq!(databases(&pool, viewer(), every_id).await, listed);
 }
 
 #[sqlx::test(fixtures("test/drive.sql"), migrator = "MACRO_DB_MIGRATIONS")]

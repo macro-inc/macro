@@ -3168,6 +3168,22 @@ async fn begin_dynamic_query(db: &PgPool) -> Result<Transaction<'static, Postgre
     Ok(transaction)
 }
 
+/// The database and form arms read every grant the viewer holds on their
+/// kind before they sort, as `source_items` does not hold them yet, so a
+/// page that asks for either runs under a statement timeout.
+async fn bound_grant_scans(
+    transaction: &mut Transaction<'static, Postgres>,
+    filter_ast: &EntityFilterAst,
+) -> Result<(), sqlx::Error> {
+    let arms = DynamicArms::new(filter_ast);
+    if arms.databases || arms.forms {
+        sqlx::query!("SET LOCAL statement_timeout = '15s'")
+            .execute(&mut **transaction)
+            .await?;
+    }
+    Ok(())
+}
+
 #[tracing::instrument(err, skip_all, fields(limit = i64::from(args.limit), exclude_frecency = args.exclude_frecency))]
 async fn expanded_dynamic_cursor_soup_hydrated(
     db: &PgPool,
@@ -3198,6 +3214,7 @@ async fn expanded_dynamic_cursor_soup_hydrated(
     }
 
     let mut transaction = begin_dynamic_query(db).await?;
+    bound_grant_scans(&mut transaction, cursor.filter()).await?;
     let source_ids = fetch_user_source_ids(&mut transaction, user_id.as_ref()).await?;
     let document_grants =
         DocumentGrants::count(&mut transaction, cursor.filter(), &source_ids).await?;
@@ -3811,6 +3828,7 @@ pub async fn expanded_dynamic_cursor_soup_grouped(
     let completed_option_id = StatusOption::COMPLETED_UUID.to_string();
 
     let mut transaction = begin_dynamic_query(db).await?;
+    bound_grant_scans(&mut transaction, cursor.filter()).await?;
     let source_ids = fetch_user_source_ids(&mut transaction, user_id.as_ref()).await?;
     let document_grants =
         DocumentGrants::count(&mut transaction, cursor.filter(), &source_ids).await?;

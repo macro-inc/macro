@@ -160,6 +160,28 @@ async fn a_public_form_without_a_grant_is_not_listed_even_by_id(pool: PgPool) {
             .await
             .is_empty()
     );
+    // Named ids check access per candidate; they must admit exactly what the
+    // listing does.
+    let listed = forms(&pool, viewer(), include()).await;
+    let every_id = [
+        FEATURE_REQUESTS,
+        INTAKE_FORM,
+        LUNCH_POLL,
+        OLD_FORM,
+        OPEN_CALL,
+        FEEDBACK,
+    ]
+    .into_iter()
+    .map(|id| Expr::val(FormLiteral::Id(id)))
+    .reduce(Expr::or)
+    .unwrap();
+    assert_eq!(forms(&pool, viewer(), every_id).await, listed);
+    for id in &listed {
+        assert_eq!(
+            forms(&pool, viewer(), Expr::val(FormLiteral::Id(*id))).await,
+            vec![*id]
+        );
+    }
 }
 
 #[sqlx::test(

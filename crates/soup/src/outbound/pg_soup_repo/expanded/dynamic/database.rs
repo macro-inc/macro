@@ -46,6 +46,48 @@ const DATABASE_ACCESS: &str = r#"de.database_id IN (
                         )
                 )"#;
 
+/// [`DATABASE_ACCESS`] checked per database, for a filter that names its
+/// candidates by id or folder: Postgres reads those few rows by index, and
+/// the fences stop it hashing the viewer's whole grant set for them.
+const DATABASE_ACCESS_PER_CANDIDATE: &str = r#"(
+                    EXISTS (
+                        SELECT 1 FROM entity_access ea
+                        WHERE ea.entity_id = de.database_id
+                            AND ea.entity_type = 'database'
+                            AND ea.source_id = ANY(ARRAY(SELECT source_id FROM user_source_ids))
+                        OFFSET 0
+                    )
+                    OR EXISTS (
+                        SELECT 1 FROM forms access_form
+                        JOIN entity_access ea
+                            ON ea.entity_id = access_form.id AND ea.entity_type = 'form'
+                        WHERE access_form.database_id = de.database_id
+                            AND access_form.trashed_at IS NULL
+                            AND (
+                                ea.access_level IN ('edit', 'owner')
+                                OR (ea.access_level = 'view' AND access_form.responses_visible)
+                            )
+                            AND ea.source_id = ANY(ARRAY(SELECT source_id FROM user_source_ids))
+                        OFFSET 0
+                    )
+                )"#;
+
+/// Whether every database the filter admits is one it names by id or a
+/// folder it names holds.
+fn database_candidates_named(filter: Option<&Expr<DatabaseLiteral>>) -> bool {
+    filter.is_some_and(|expr| {
+        expr.collapse_frames(|frame: ExprFrame<bool, _>| match frame {
+            ExprFrame::And(a, b) => a || b,
+            ExprFrame::Or(a, b) => a && b,
+            ExprFrame::Not(_) => false,
+            ExprFrame::Literal(literal) => matches!(
+                literal,
+                DatabaseLiteral::Id(_) | DatabaseLiteral::ProjectId(_)
+            ),
+        })
+    })
+}
+
 /// The filter's predicate on `de`, appended to the arm's `WHERE`.
 pub(in crate::outbound::pg_soup_repo) fn build_database_filter(
     filter: Option<&Expr<DatabaseLiteral>>,
@@ -112,10 +154,15 @@ pub(super) fn database_top_clause(
     } else {
         format!("NOT {DATABASE_HIDDEN_IN_DRIVE} AND ")
     };
+    let access = if database_candidates_named(filter) {
+        DATABASE_ACCESS_PER_CANDIDATE
+    } else {
+        DATABASE_ACCESS
+    };
     format!(
         r#"SELECT 'database'::text as item_type, de.database_id::text as id,
         {sort_ts}::timestamptz as sort_ts {group_columns}{name_column}
         FROM database_entities de
-        WHERE {trash_gate}{hidden_gate}{DATABASE_ACCESS}"#
+        WHERE {trash_gate}{hidden_gate}{access}"#
     )
 }

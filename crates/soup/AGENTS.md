@@ -268,10 +268,14 @@ forms, database rows, initiatives, ...) and get back a single unified, paginated
   `expanded/dynamic/{database,form}.rs`). Their visibility matches the
   catalogs: a form by any grant on it; a database by a grant on it, or by a
   live form over it that the viewer edits or whose responses it may view.
-  Both listings start from the viewer's grants, so a page costs the viewer's
-  accessible databases and forms, not the table. Write the database access
-  as one `IN (... UNION ...)`: an `OR` of two `IN`s is planned as a scan of
-  every database filtering two hashed subplans. Trashed items and those kept
+  Broad listings start from the viewer's grants, so a page costs the
+  viewer's accessible databases and forms, not the table, and runs under a
+  15 s `statement_timeout` (`bound_grant_scans`) until `source_items` holds
+  them. Write that database access as one `IN (... UNION ...)`: an `OR` of
+  two `IN`s is planned as a scan of every database filtering two hashed
+  subplans. A filter that admits only ids or folders it names checks access
+  per candidate behind `OFFSET 0` (`*_ACCESS_PER_CANDIDATE`), so hydration
+  and folder pages read their own rows, not the grant set. Trashed items and those kept
   out of Drive (a poll's form, and the database behind it) are left out
   unless the filter names `trashed` or `hiddenInDrive`; `by_ids` keeps the
   trash and access gates but not the Drive gate, since an id names the item.

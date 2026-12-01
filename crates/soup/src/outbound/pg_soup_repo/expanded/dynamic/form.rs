@@ -21,6 +21,32 @@ const FORM_ACCESS: &str = r#"fm.id IN (
                         AND ea.entity_type = 'form'
                 )"#;
 
+/// [`FORM_ACCESS`] checked per form, for a filter that names its
+/// candidates by id or folder: Postgres reads those few rows by index, and
+/// the fence stops it hashing the viewer's whole grant set for them.
+const FORM_ACCESS_PER_CANDIDATE: &str = r#"EXISTS (
+                    SELECT 1 FROM entity_access ea
+                    WHERE ea.entity_id = fm.id
+                        AND ea.entity_type = 'form'
+                        AND ea.source_id = ANY(ARRAY(SELECT source_id FROM user_source_ids))
+                    OFFSET 0
+                )"#;
+
+/// Whether every form the filter admits is one it names by id or a folder
+/// it names holds.
+fn form_candidates_named(filter: Option<&Expr<FormLiteral>>) -> bool {
+    filter.is_some_and(|expr| {
+        expr.collapse_frames(|frame: ExprFrame<bool, _>| match frame {
+            ExprFrame::And(a, b) => a || b,
+            ExprFrame::Or(a, b) => a && b,
+            ExprFrame::Not(_) => false,
+            ExprFrame::Literal(literal) => {
+                matches!(literal, FormLiteral::Id(_) | FormLiteral::ProjectId(_))
+            }
+        })
+    })
+}
+
 /// The filter's predicate on `fm`, appended to the arm's `WHERE`.
 pub(in crate::outbound::pg_soup_repo) fn build_form_filter(
     filter: Option<&Expr<FormLiteral>>,
@@ -91,10 +117,15 @@ pub(super) fn form_top_clause(
     } else {
         "NOT fm.is_hidden_in_drive AND "
     };
+    let access = if form_candidates_named(filter) {
+        FORM_ACCESS_PER_CANDIDATE
+    } else {
+        FORM_ACCESS
+    };
     format!(
         r#"SELECT 'form'::text as item_type, fm.id::text as id,
         {sort_ts}::timestamptz as sort_ts {group_columns}{name_column}
         FROM forms fm
-        WHERE {trash_gate}{hidden_gate}{FORM_ACCESS}"#
+        WHERE {trash_gate}{hidden_gate}{access}"#
     )
 }
