@@ -17,7 +17,7 @@ import {
   type Sources,
   snapshot,
 } from './collect.ts';
-import { commit } from './commit.ts';
+import type { Committer } from './committer.ts';
 import { limits, logs, settings } from './config.ts';
 import type { HeartbeatContext } from './context.ts';
 import {
@@ -333,15 +333,15 @@ export const requestOf =
 
 /** Everything one tick touches, for the agent that is running. */
 export const beatOf = (
-  context: Needs,
+  context: Needs & { readonly commits: Pick<Committer, 'sync'> },
   wake: (prompt: string) => Promise<Woke>
 ): Beat => {
   const { config, heartbeat, disk, clock, log, people } = context;
-  const repository = repositoryOf(context);
   return {
     now: clock.now,
     digest: heartbeat.digest,
-    commit: (message) => commit(repository, message, limits.commitLockWait),
+    // The tick's sync goes through the one committer, like every commit of the agent's process.
+    commit: (message) => context.commits.sync(message),
     collect: () => collectNow(context),
     cursor: {
       read: () => readJson(disk, heartbeat.paths.cursor, Cursor),

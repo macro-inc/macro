@@ -91,9 +91,9 @@ const filled = (value: string, what: string): string => {
  * Commit everything changed in your own repository, then pull its remote's
  * main with --rebase and push.
  *
- * This happens by itself after every wake and on every heartbeat tick, so you
- * rarely need it: use it when a change must be in history before something
- * else reads it, or to take in what your owner pushed. Only main is pulled
+ * This happens by itself within 30 s of any change, and on every heartbeat
+ * tick, so you rarely need it: use it when a change must be in history
+ * before something else reads it, or to take in what your owner pushed. Only main is pulled
  * and pushed. Results: clean (nothing to commit or push), committed (local
  * only: no remote, or not on main), pushed, commit-failed (it stays staged),
  * pull-failed and push-failed (retried by the next commit), rebase-conflict

@@ -130,6 +130,25 @@ export const commitLocked = async (
   return syncMain(repository, local);
 };
 
+/**
+ * Whether there is anything to save: a changed tree, or main ahead of the
+ * remote's. Read without the lock: the commit that follows takes it, and
+ * finds out again.
+ */
+export const unsaved = async (repository: Repository): Promise<boolean> => {
+  const { git } = repository;
+  const status = await git(['status', '--porcelain']);
+  if (status.code !== 0) return false;
+  if (status.stdout.trim() !== '') return true;
+  if (!(await repository.hasRemote())) return false;
+  const ahead = await git([
+    'rev-list',
+    '--count',
+    `${upstreamRef(repository)}..refs/heads/${repository.main}`,
+  ]);
+  return ahead.code === 0 && ahead.stdout.trim() !== '0';
+};
+
 export const commit = async (
   repository: Repository,
   message: string,

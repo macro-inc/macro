@@ -7,6 +7,7 @@ import type { Agent } from '@macro-inc/muppet/core/agent';
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import type { Module } from '@macro-inc/muppet/core/capability';
 import type { Script as ScriptOf } from '@macro-inc/muppet/core/code';
+import { source } from '@macro-inc/muppet/core/event';
 import { boot } from '@macro-inc/muppet/utilities/boot';
 import { fileStore, scheduling } from '@macro-inc/muppet/utilities/schedules';
 import packageJson from '../package.json' with { type: 'json' };
@@ -19,8 +20,8 @@ import { captchaContext } from './capabilities/captcha/context.ts';
 import { captchaCapabilities } from './capabilities/captcha/index.ts';
 import { type ChatContext, chatContext } from './capabilities/chat/context.ts';
 import { chatCapabilities } from './capabilities/chat/index.ts';
-import { commit } from './capabilities/heartbeat/commit.ts';
-import { committer } from './capabilities/heartbeat/committer.ts';
+import { commit, unsaved } from './capabilities/heartbeat/commit.ts';
+import { committer, looks } from './capabilities/heartbeat/committer.ts';
 import { limits, logs } from './capabilities/heartbeat/config.ts';
 import { heartbeatContext } from './capabilities/heartbeat/context.ts';
 import { heartbeatCapabilities } from './capabilities/heartbeat/index.ts';
@@ -50,6 +51,7 @@ import { toolsContext } from './capabilities/tools/context.ts';
 import { toolsCapabilities } from './capabilities/tools/index.ts';
 import type { Base } from './context/index.ts';
 import { unclaimed } from './context/own.ts';
+import { maintenanceSource } from './context/runtime-maintenance.ts';
 import { callsHandlers } from './events/handlers/calls.ts';
 import { chatHandlers } from './events/handlers/chat.ts';
 import { failureHandlers } from './events/handlers/failures.ts';
@@ -112,21 +114,21 @@ export const assistant = (
     prune: [],
     restart,
   });
-  // The one committer of what the library writes to the repository (jobs,
-  // sessions): batched and paced, under the same git lock as every commit.
-  // Only the agent's own process asks it: a script's process ends too soon.
+  // The one committer of the agent's process: what the library writes
+  // (jobs, sessions), what a wake changed, and what changed in the live
+  // checkout, every 30 s when something did. Batched and paced, under the
+  // same git lock as every commit. Only the agent's own process asks it: a
+  // script's process ends too soon.
+  const repository = () =>
+    repositoryOf({
+      ...base,
+      ...heartbeat.decorations,
+      schedules: scheduled.decorations.schedules,
+      chat: chat.decorations.chat,
+    });
   const commits = committer({
-    commit: (message) =>
-      commit(
-        repositoryOf({
-          ...base,
-          ...heartbeat.decorations,
-          schedules: scheduled.decorations.schedules,
-          chat: chat.decorations.chat,
-        }),
-        message,
-        limits.commitLockWait
-      ),
+    commit: (message) => commit(repository(), message, limits.commitLockWait),
+    unsaved: () => unsaved(repository()),
     clock: base.clock,
     // The log is where the committer reports; a line that can't be written
     // has nowhere else to go, and must not reject unobserved.
@@ -134,6 +136,12 @@ export const assistant = (
       base.log.event(logs.heartbeat, { line }).catch(() => undefined);
     },
   });
+  // The committer's beat. Sources are lazy: only the agent's own process
+  // reads it, so a script's process never looks.
+  const looksSource = maintenanceSource(
+    source(looks(base.clock)),
+    'replayable'
+  );
   // A task handed over from a reply or a call is a wake of its own, later.
   const later = laterContext(
     base,
@@ -185,7 +193,11 @@ export const assistant = (
     .use(peopleHandlers())
     .use(heartbeat)
     .use(heartbeatCapabilities)
-    .use(heartbeatHandlers(scheduled))
+    .use(
+      heartbeatHandlers({
+        sources: { schedules: scheduled.sources.schedules, looks: looksSource },
+      })
+    )
     .use(tools)
     .use(toolsCapabilities)
     .use(calls)

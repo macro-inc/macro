@@ -18,9 +18,12 @@ import type { Ran, Shell } from '../../../context/shell.ts';
 import { state as makeState } from '../../../context/state.ts';
 import { fixedClock, join, memoryDisk } from '../../../context/test/fakes.ts';
 import { heartbeatHandlers } from '../../../events/handlers/heartbeat.ts';
-import { logs, paths } from '../config.ts';
+import { commit, unsaved } from '../commit.ts';
+import { committer } from '../committer.ts';
+import { limits, logs, paths } from '../config.ts';
 import type { HeartbeatContext } from '../context.ts';
 import { heartbeatCapabilities } from '../index.ts';
+import { repositoryOf } from '../live.ts';
 import { tick } from '../schedules.ts';
 
 const root = '/agent';
@@ -52,6 +55,8 @@ const setup = (trace: Trace = passthrough) => {
   const authors: string[] = [];
   /** What another area hands the heartbeat to watch; empty is nothing. */
   const watched = { section: '' };
+  /** What `git status --porcelain` says: empty is a clean tree. */
+  const tree = { status: '' };
   // A repository with no remote and something to commit.
   const shell: Shell = {
     run: async (argv, options) => {
@@ -62,6 +67,7 @@ const setup = (trace: Trace = passthrough) => {
           `${options?.env?.GIT_AUTHOR_NAME} <${options?.env?.GIT_AUTHOR_EMAIL}>`
         );
       if (line.includes('remote get-url')) return no;
+      if (line.includes('status --porcelain')) return ok(tree.status);
       if (line.includes('diff --cached --quiet')) return no;
       return ok();
     },
@@ -136,19 +142,31 @@ const setup = (trace: Trace = passthrough) => {
     tz: config.timeZone,
   });
   const firings = channel<Fired>();
+  const looked = channel<'look'>();
+  const chat = {
+    dm: async (userId: string, text: string) => {
+      sent.push(`${userId}: ${text}`);
+      return { channelId: 'c', messageId: 'm' };
+    },
+  };
+  const repository = repositoryOf({ ...base, schedules, heartbeat, chat });
+  // The agent's one committer, as the composition makes it.
+  const commits = committer({
+    commit: (message) => commit(repository, message, limits.commitLockWait),
+    unsaved: () => unsaved(repository),
+    clock,
+    log: () => {},
+  });
   const agentBehavior = behavior()
     .decorate(base)
     .decorate({ agent, schedules, heartbeat })
-    .decorate({
-      chat: {
-        dm: async (userId: string, text: string) => {
-          sent.push(`${userId}: ${text}`);
-          return { channelId: 'c', messageId: 'm' };
-        },
-      },
-    })
+    .decorate({ chat, commits })
     .use(heartbeatCapabilities)
-    .use(heartbeatHandlers({ sources: { schedules: firings.source } }))
+    .use(
+      heartbeatHandlers({
+        sources: { schedules: firings.source, looks: looked.source },
+      })
+    )
     .on(
       (sources) => sources.hooks.failed,
       async ({ kind, error }) => {
@@ -183,11 +201,12 @@ const setup = (trace: Trace = passthrough) => {
       .split('\n')
       .filter((line) => line !== '')
       .map((line): unknown => JSON.parse(line));
-  const commits = () =>
+  const committed = () =>
     ran.flatMap((line) => line.match(/commit -qm (.*)$/)?.[1] ?? []);
   return {
     disk,
     watched,
+    tree,
     ran,
     authors,
     heartbeat,
@@ -197,9 +216,15 @@ const setup = (trace: Trace = passthrough) => {
     fire,
     settle,
     logged,
-    commits,
+    commits: committed,
+    look: async (): Promise<void> => {
+      await settle();
+      await looked.push('look');
+      await settle();
+    },
     stop: async () => {
       firings.close();
+      looked.close();
       await running;
     },
   };
@@ -213,7 +238,7 @@ test('a tick wakes the agent without waiting for it, holds the next tick while i
   expect(box.wakes[0]?.request).toContain(
     '## Why you woke: snapshot changed\n## Snapshot now\n## Leftovers\n- a'
   );
-  expect(box.commits()).toEqual(['sync: changes made outside a run']);
+  expect(box.commits()).toEqual(['teammate: sync: changes made outside a run']);
 
   // The next half hour comes while it is still working.
   await box.fire(tick);
@@ -224,7 +249,7 @@ test('a tick wakes the agent without waiting for it, holds the next tick while i
 
   box.wakes[0]?.end({ kind: 'done', reply: 'done' });
   await box.settle();
-  expect(box.commits().at(-1)).toBe('tick: ok (snapshot changed)');
+  expect(box.commits().at(-1)).toBe('teammate: tick: ok (snapshot changed)');
   expect(box.heartbeat.awake.size).toBe(0);
   expect(await box.disk.read(box.heartbeat.paths.cursor)).toContain(
     '"lastRun": "2026-11-09T15:00:00Z"'
@@ -245,8 +270,8 @@ test('with nothing watched and a healthy repository, a tick commits and wakes no
   await box.settle();
   expect(box.wakes).toHaveLength(0);
   expect(box.commits()).toEqual([
-    'sync: changes made outside a run',
-    'sync: changes made outside a run',
+    'teammate: sync: changes made outside a run',
+    'teammate: sync: changes made outside a run',
   ]);
   await box.stop();
 });
@@ -258,6 +283,20 @@ test("with no remote nothing is pulled or pushed, nothing is asked of GitHub, an
   expect(box.ran.some((line) => / (push|pull) /.test(line))).toBe(false);
   expect(box.ran.some((line) => line.startsWith('gh '))).toBe(false);
   expect(box.authors).toEqual(['Agent <agent@example.com>']);
+  await box.stop();
+});
+
+test('every beat the committer looks: a changed tree is committed, a clean one is left alone', async () => {
+  const box = setup();
+  await box.look();
+  expect(box.commits()).toEqual([]);
+  box.tree.status = ' M state/memory/notes.md\n';
+  await box.look();
+  expect(box.commits()).toEqual(['teammate: saved changes']);
+  box.tree.status = '';
+  await box.look();
+  await box.look();
+  expect(box.commits()).toHaveLength(1);
   await box.stop();
 });
 
@@ -318,7 +357,9 @@ test('a run that fails is still committed, and says so', async () => {
   await box.fire(tick);
   box.wakes[0]?.end({ kind: 'failed', error: 'timed out' });
   await box.settle();
-  expect(box.commits().at(-1)).toBe('tick: failed (snapshot changed)');
+  expect(box.commits().at(-1)).toBe(
+    'teammate: tick: failed (snapshot changed)'
+  );
   await box.stop();
 });
 
@@ -353,7 +394,7 @@ test('schedules that say what they do: a line to the owner, a wake, a watch; oth
   expect(box.wakes.map(({ request }) => request)).toEqual(['check the deploy']);
   box.wakes[0]?.end({ kind: 'done', reply: '' });
   await box.settle();
-  expect(box.commits().at(-1)).toBe('standing: ok');
+  expect(box.commits().at(-1)).toBe('teammate: standing: ok');
   await box.stop();
 });
 

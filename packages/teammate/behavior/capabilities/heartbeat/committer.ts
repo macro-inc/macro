@@ -1,15 +1,19 @@
 /**
- * The one committer: everything the library writes to the agent's
- * repository (job digests now, sessions later) reaches `main` through it,
- * in batches, so the history reads as a work log and pushes stay well
- * inside agent_git's per-repo budget. It asks for a commit with `soon`, and
- * the commit itself is the heartbeat's (`commit` in `commit.ts`), under the
- * same git lock as every other commit and landing, so there is still one
+ * The one committer of the agent's process: what the library writes (job
+ * digests, sessions), what a wake changed, and what anyone else changed in
+ * the live checkout reach git through it, in batches, so the history reads
+ * as a work log and pushes stay well inside agent_git's per-repo budget.
+ * Nothing else in the process commits: a wake that ends, and the tick, ask
+ * it. The commit itself is the heartbeat's (`commit` in `commit.ts`), under
+ * the same git lock as `bin/agent commit` and landing, so there is still one
  * thing at a time touching git.
+ *
+ * Every `every` it looks (`look`): a changed tree, or commits not pushed,
+ * are committed; nothing changed is nothing done, no commit and no push.
  *
  * Pacing: an urgent change (a job created, blocked, reporting or ending)
  * commits within `settle` of the first ask, once at least `gap` has passed
- * since the last commit; anything else waits for the next `idle` beat.
+ * since the last commit; anything else waits for the next look.
  * Asks that arrive while one waits or runs join the next batch. A batch
  * that doesn't reach the remote (a refused push, a pull that couldn't run,
  * a busy lock, an error) is tried again, waiting twice as long each time,
@@ -29,22 +33,36 @@ export type Change = {
 };
 
 export const pacing = {
+  /** How often the committer looks for changes, and how long a change that isn't urgent waits. Nothing changed: nothing happens. */
+  every: Temporal.Duration.from({ seconds: 30 }),
   /** How long the first urgent ask waits for others to join it. */
   settle: Temporal.Duration.from({ seconds: 2 }),
   /** The least time between two commits: at most 6 pushes a minute, against agent_git's 30. */
   gap: Temporal.Duration.from({ seconds: 10 }),
-  /** How long a change that isn't urgent waits. */
-  idle: Temporal.Duration.from({ seconds: 60 }),
 } as const;
 
 /** The longest a failing batch waits between tries. */
 const longest = Temporal.Duration.from({ minutes: 5 });
 
 export type Pacing = {
+  readonly every: Temporal.Duration;
   readonly settle: Temporal.Duration;
   readonly gap: Temporal.Duration;
-  readonly idle: Temporal.Duration;
 };
+
+/** What a look finds and asks for: anything that wasn't asked for by name. */
+export const saved: Change = { what: 'saved changes', urgent: false };
+
+/** The committer's beat: one event every `every`, for as long as it is read. */
+export async function* looks(
+  clock: Pick<Clock, 'sleep'>,
+  every: Temporal.Duration = pacing.every
+): AsyncGenerator<'look'> {
+  for (;;) {
+    await clock.sleep(every.total('milliseconds'));
+    yield 'look';
+  }
+}
 
 /** How long to wait before committing what is pending, from when it was first asked for and the last commit. */
 export const waitFor = (
@@ -59,9 +77,9 @@ export const waitFor = (
     readonly lastCommit: Temporal.Instant | undefined;
     readonly now: Temporal.Instant;
   },
-  { settle, gap, idle }: Pacing = pacing
+  { every, settle, gap }: Pacing = pacing
 ): Temporal.Duration => {
-  const due = firstAsked.add(urgent ? settle : idle);
+  const due = firstAsked.add(urgent ? settle : every);
   const allowed = lastCommit === undefined ? due : lastCommit.add(gap);
   const at = Temporal.Instant.compare(due, allowed) >= 0 ? due : allowed;
   const left = at.since(now);
@@ -100,16 +118,29 @@ export type Committer = {
   readonly soon: (change: Change) => void;
   /** Commits what is pending now, e.g. before a restart. */
   readonly flush: () => Promise<CommitResult | undefined>;
+  /**
+   * Commits now, with what is pending, even when nothing is: the tick's
+   * sync, which pulls what the owner pushed.
+   */
+  readonly sync: (what: string) => Promise<CommitResult | undefined>;
+  /**
+   * One look: when the tree changed or main has commits to push, and
+   * nothing is asked for already, asks for a commit. Never throws.
+   */
+  readonly look: () => Promise<void>;
 };
 
 export const committer = ({
   commit,
+  unsaved,
   clock,
   log,
   pace = pacing,
 }: {
   /** The heartbeat's commit, under the git lock, with this message. */
   readonly commit: (message: string) => Promise<CommitResult>;
+  /** Whether the tree changed or main has commits to push; read without the lock. */
+  readonly unsaved: () => Promise<boolean>;
   readonly clock: Pick<Clock, 'now' | 'sleep'>;
   readonly log: (line: string) => void;
   readonly pace?: Pacing;
@@ -132,10 +163,10 @@ export const committer = ({
     return Temporal.Duration.from({ seconds: Math.round(seconds) });
   };
 
-  /** Commits the pending batch after whatever commit is running. */
-  const run = (): Promise<CommitResult | undefined> => {
+  /** Commits the pending batch after whatever commit is running; with `always`, even an empty one. */
+  const run = (always?: Change): Promise<CommitResult | undefined> => {
     running = running.then(async () => {
-      const batch = pending;
+      const batch = [...pending, ...(always === undefined ? [] : [always])];
       pending = [];
       firstAsked = undefined;
       if (batch.length === 0) return undefined;
@@ -230,12 +261,28 @@ export const committer = ({
       });
   };
 
+  const soon = (change: Change): void => {
+    pending.push(change);
+    firstAsked ??= clock.now();
+    schedule();
+  };
+
   return {
-    soon: (change) => {
-      pending.push(change);
-      firstAsked ??= clock.now();
+    soon,
+    flush: () => run(),
+    sync: (what) => run({ what, urgent: false }),
+    look: async () => {
+      // Something asked for already has its commit coming, or is backing off.
+      if (pending.length > 0) return;
+      const changed = await unsaved().catch((error: unknown) => {
+        log(`committer: looking failed: ${String(error)}`);
+        return false;
+      });
+      if (!changed || pending.length > 0) return;
+      // Found by looking, it has waited its beat already.
+      pending.push(saved);
+      firstAsked = clock.now().subtract(pace.every);
       schedule();
     },
-    flush: () => run(),
   };
 };

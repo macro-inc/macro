@@ -4,13 +4,10 @@ import type { Source } from '@macro-inc/muppet/core/event';
 import type { Fired } from '@macro-inc/muppet/utilities/schedules';
 import { z } from 'zod';
 import { budgetNotice, budgetRefused } from '../../agent/budget.ts';
-import { commit, wakeMessage } from '../../capabilities/heartbeat/commit.ts';
-import { limits, logs } from '../../capabilities/heartbeat/config.ts';
-import {
-  beatOf,
-  type Needs,
-  repositoryOf,
-} from '../../capabilities/heartbeat/live.ts';
+import { wakeMessage } from '../../capabilities/heartbeat/commit.ts';
+import type { Committer } from '../../capabilities/heartbeat/committer.ts';
+import { logs } from '../../capabilities/heartbeat/config.ts';
+import { beatOf, type Needs } from '../../capabilities/heartbeat/live.ts';
 import {
   actionOf,
   tick,
@@ -27,35 +24,36 @@ const scheduledWakeSpan = 'agent.scheduled_wake';
 const reason = 'reason';
 const Firing = z.object({ name: z.string() });
 
+/** What the heartbeat's handlers need beyond its area: the one committer. */
+type HandlerNeeds = Needs & {
+  readonly commits: Pick<Committer, 'soon' | 'sync' | 'look'>;
+};
+
 /**
- * Every change the agent makes to its memory or its code is a commit: after each
- * wake, whatever is in the tree is committed, and pushed if there is a
- * remote. It never throws: a commit that can't happen now is retried by the
- * next one.
+ * Every change the agent makes to its memory or its code is a commit: after
+ * each wake, the committer is asked for one, which it makes with whatever
+ * else is pending, and pushes if there is a remote. Asking never throws: a
+ * commit that can't happen now is retried by the committer.
  */
-const commitAfter = async (
-  context: Needs,
+const commitAfter = (
+  context: HandlerNeeds,
   event: EventContext,
   ok: boolean
-): Promise<void> => {
+): void => {
   const firing = Firing.safeParse(event.payload);
-  const message = wakeMessage({
-    source: event.name,
-    schedule:
-      event.name === schedulesSource && firing.success
-        ? firing.data.name
-        : undefined,
-    tick,
-    reason: context.heartbeat.awake.get(reason),
-    ok,
+  context.commits.soon({
+    what: wakeMessage({
+      source: event.name,
+      schedule:
+        event.name === schedulesSource && firing.success
+          ? firing.data.name
+          : undefined,
+      tick,
+      reason: context.heartbeat.awake.get(reason),
+      ok,
+    }),
+    urgent: false,
   });
-  const result = await commit(
-    repositoryOf(context),
-    message,
-    limits.commitLockWait
-  ).catch((error: unknown) => `threw: ${String(error)}`);
-  if (result !== 'clean' && result !== 'committed' && result !== 'pushed')
-    await context.log.event(logs.heartbeat, { commit: message, result });
 };
 
 /**
@@ -64,10 +62,22 @@ const commitAfter = async (
  * it provides.
  */
 export const heartbeatHandlers = (clock: {
-  readonly sources: { readonly schedules: Source<Fired> };
+  readonly sources: {
+    readonly schedules: Source<Fired>;
+    /** The committer's beat (`looks` in `committer.ts`). */
+    readonly looks: Source<unknown>;
+  };
 }) =>
-  behavior<Needs>()
-    .source({ schedules: clock.sources.schedules })
+  behavior<HandlerNeeds>()
+    .source({
+      schedules: clock.sources.schedules,
+      commitLooks: clock.sources.looks,
+    })
+    // Every beat the committer looks for changes; nothing changed is nothing done.
+    .on(
+      (sources) => sources.commitLooks,
+      (_, context) => context.commits.look()
+    )
     .on(
       (sources) => sources.schedules,
       async (fired, context) => {
@@ -150,7 +160,7 @@ export const heartbeatHandlers = (clock: {
     )
     .on(
       (sources) => sources.hooks.postReply,
-      ({ wake }, context) => commitAfter(context, wake.event, true)
+      async ({ wake }, context) => commitAfter(context, wake.event, true)
     )
     .on(
       (sources) => sources.hooks.failed,
@@ -165,6 +175,6 @@ export const heartbeatHandlers = (clock: {
             await context.chat.dm(context.config.owner, notice);
           return;
         }
-        await commitAfter(context, failure.wake.event, false);
+        commitAfter(context, failure.wake.event, false);
       }
     );

@@ -1,6 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import type { CommitResult } from '../commit.ts';
-import { batchMessage, committer, pacing, waitFor } from '../committer.ts';
+import {
+  batchMessage,
+  committer,
+  looks,
+  pacing,
+  waitFor,
+} from '../committer.ts';
 
 /** A clock that only moves when the test moves it; sleepers wake as it passes them. */
 const manualClock = (start: string) => {
@@ -42,6 +48,9 @@ const manualClock = (start: string) => {
 
 const start = '2026-12-01T12:00:00Z';
 
+/** A tree with nothing to save. */
+const nothing = async (): Promise<boolean> => false;
+
 const recording = (result: CommitResult = 'pushed') => {
   const messages: string[] = [];
   return {
@@ -55,7 +64,7 @@ const recording = (result: CommitResult = 'pushed') => {
 
 describe('waitFor', () => {
   const now = Temporal.Instant.from(start);
-  test('an urgent change settles briefly; anything else waits a beat', () => {
+  test('an urgent change settles briefly; anything else waits for the next look', () => {
     expect(
       waitFor({
         firstAsked: now,
@@ -71,7 +80,7 @@ describe('waitFor', () => {
         lastCommit: undefined,
         now,
       }).total('seconds')
-    ).toBe(60);
+    ).toBe(30);
   });
   test('never sooner than the gap after the last commit', () => {
     const lastCommit = now.subtract({ seconds: 3 });
@@ -123,7 +132,12 @@ describe('committer', () => {
   test('batches urgent changes that arrive together into one commit', async () => {
     const clock = manualClock(start);
     const git = recording();
-    const commits = committer({ commit: git.commit, clock, log: () => {} });
+    const commits = committer({
+      commit: git.commit,
+      unsaved: nothing,
+      clock,
+      log: () => {},
+    });
     commits.soon({ what: 'created', job: 'a', urgent: true });
     await clock.advance(1);
     commits.soon({ what: 'reported', job: 'a', urgent: true });
@@ -135,7 +149,12 @@ describe('committer', () => {
   test('keeps the gap between commits', async () => {
     const clock = manualClock(start);
     const git = recording();
-    const commits = committer({ commit: git.commit, clock, log: () => {} });
+    const commits = committer({
+      commit: git.commit,
+      unsaved: nothing,
+      clock,
+      log: () => {},
+    });
     commits.soon({ what: 'created', job: 'a', urgent: true });
     await clock.advance(2);
     expect(git.messages).toHaveLength(1);
@@ -153,7 +172,12 @@ describe('committer', () => {
   test('an urgent change does not wait out a pending beat', async () => {
     const clock = manualClock(start);
     const git = recording();
-    const commits = committer({ commit: git.commit, clock, log: () => {} });
+    const commits = committer({
+      commit: git.commit,
+      unsaved: nothing,
+      clock,
+      log: () => {},
+    });
     commits.soon({ what: 'sessions', urgent: false });
     await clock.advance(10);
     commits.soon({ what: 'blocked', job: 'a', urgent: true });
@@ -170,6 +194,7 @@ describe('committer', () => {
     const messages: string[] = [];
     const lines: string[] = [];
     const commits = committer({
+      unsaved: nothing,
       commit: async (message) => {
         messages.push(message);
         return results.shift() ?? 'clean';
@@ -205,6 +230,7 @@ describe('committer', () => {
     let fail = true;
     const messages: string[] = [];
     const commits = committer({
+      unsaved: nothing,
       commit: async (message) => {
         messages.push(message);
         if (fail) throw new Error('lock busy');
@@ -226,7 +252,12 @@ describe('committer', () => {
   test('flush commits what is pending at once', async () => {
     const clock = manualClock(start);
     const git = recording();
-    const commits = committer({ commit: git.commit, clock, log: () => {} });
+    const commits = committer({
+      commit: git.commit,
+      unsaved: nothing,
+      clock,
+      log: () => {},
+    });
     commits.soon({ what: 'sessions', urgent: false });
     expect(await commits.flush()).toBe('pushed');
     expect(git.messages).toEqual(['teammate: sessions']);
@@ -237,6 +268,7 @@ describe('committer', () => {
     const results: CommitResult[] = ['push-failed', 'pushed'];
     const messages: string[] = [];
     const commits = committer({
+      unsaved: nothing,
       commit: async (message) => {
         messages.push(message);
         return results.shift() ?? 'clean';
@@ -245,7 +277,7 @@ describe('committer', () => {
       log: () => {},
     });
     commits.soon({ what: 'session', urgent: false });
-    await clock.advance(60);
+    await clock.advance(30);
     expect(messages).toHaveLength(1);
     await clock.advance(19);
     expect(messages).toHaveLength(1);
@@ -258,6 +290,7 @@ describe('committer', () => {
     const at: number[] = [];
     const began = Temporal.Instant.from(start);
     const commits = committer({
+      unsaved: nothing,
       // Each commit takes 2 s.
       commit: async () => {
         at.push(clock.now().since(began).total('seconds'));
@@ -275,4 +308,141 @@ describe('committer', () => {
     await clock.advance(30);
     expect(at).toEqual([2, 14]);
   });
+
+  test('a look commits a changed tree at once, and nothing when nothing changed', async () => {
+    const clock = manualClock(start);
+    const git = recording();
+    const tree = { changed: false };
+    const commits = committer({
+      commit: async (message) => {
+        tree.changed = false;
+        return git.commit(message);
+      },
+      unsaved: async () => tree.changed,
+      clock,
+      log: () => {},
+    });
+    await commits.look();
+    await clock.advance(120);
+    expect(git.messages).toEqual([]);
+
+    tree.changed = true;
+    await commits.look();
+    await clock.advance(0);
+    expect(git.messages).toEqual(['teammate: saved changes']);
+
+    // Saved: the next looks find nothing, and nothing is committed or pushed.
+    await commits.look();
+    await clock.advance(120);
+    expect(git.messages).toHaveLength(1);
+  });
+
+  test('a look keeps the gap after the last commit', async () => {
+    const clock = manualClock(start);
+    const git = recording();
+    const commits = committer({
+      commit: git.commit,
+      unsaved: async () => true,
+      clock,
+      log: () => {},
+    });
+    commits.soon({ what: 'done', job: 'a', urgent: true });
+    await clock.advance(2);
+    await commits.look();
+    await clock.advance(9);
+    expect(git.messages).toHaveLength(1);
+    await clock.advance(1);
+    expect(git.messages).toEqual([
+      'teammate: job "a" done',
+      'teammate: saved changes',
+    ]);
+  });
+
+  test('a look leaves what is already asked for, or backing off, to its own wait', async () => {
+    const clock = manualClock(start);
+    const results: CommitResult[] = ['push-failed', 'pushed'];
+    const messages: string[] = [];
+    let looked = 0;
+    const commits = committer({
+      commit: async (message) => {
+        messages.push(message);
+        return results.shift() ?? 'clean';
+      },
+      unsaved: async () => {
+        looked += 1;
+        return true;
+      },
+      clock,
+      log: () => {},
+    });
+    commits.soon({ what: 'done', job: 'a', urgent: true });
+    await clock.advance(2);
+    // The push failed: the batch backs off 20 s, and a look doesn't hurry it.
+    await commits.look();
+    await clock.advance(10);
+    expect(messages).toHaveLength(1);
+    expect(looked).toBe(0);
+    await clock.advance(10);
+    expect(messages).toEqual([
+      'teammate: job "a" done',
+      'teammate: job "a" done',
+    ]);
+  });
+
+  test('a look that fails to read the tree is logged, and changes nothing', async () => {
+    const clock = manualClock(start);
+    const git = recording();
+    const lines: string[] = [];
+    const commits = committer({
+      commit: git.commit,
+      unsaved: async () => {
+        throw new Error('no git');
+      },
+      clock,
+      log: (line) => lines.push(line),
+    });
+    await commits.look();
+    await clock.advance(60);
+    expect(git.messages).toEqual([]);
+    expect(lines).toEqual(['committer: looking failed: Error: no git']);
+  });
+
+  test('sync commits now even with nothing pending, taking what is', async () => {
+    const clock = manualClock(start);
+    const git = recording('clean');
+    const commits = committer({
+      commit: git.commit,
+      unsaved: nothing,
+      clock,
+      log: () => {},
+    });
+    expect(await commits.sync('sync: changes made outside a run')).toBe(
+      'clean'
+    );
+    commits.soon({ what: 'wake', urgent: false });
+    await commits.sync('sync: changes made outside a run');
+    expect(git.messages).toEqual([
+      'teammate: sync: changes made outside a run',
+      'teammate: 2 updates',
+    ]);
+    // The wake went with the sync: its own wait finds nothing.
+    await clock.advance(60);
+    expect(git.messages).toHaveLength(2);
+  });
+});
+
+test('looks: one every 30 s, for as long as it is read', async () => {
+  const clock = manualClock(start);
+  const beats = looks(clock)[Symbol.asyncIterator]();
+  const first = beats.next();
+  await clock.advance(29);
+  let done = false;
+  void first.then(() => {
+    done = true;
+  });
+  await clock.advance(0);
+  expect(done).toBe(false);
+  await clock.advance(1);
+  expect(await first).toEqual({ done: false, value: 'look' });
+  expect(pacing.every.total('seconds')).toBe(30);
 });
