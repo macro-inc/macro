@@ -1,5 +1,5 @@
 diff --git a/crates/agents/hosted_runtimes/core/Cargo.toml b/crates/agents/hosted_runtimes/core/Cargo.toml
-index 1a934ace461..50ffac56be0 100644
+index 432f4ddc2fe..d7389024c16 100644
 --- a/crates/agents/hosted_runtimes/core/Cargo.toml
 +++ b/crates/agents/hosted_runtimes/core/Cargo.toml
 @@ -17,7 +17,6 @@ inbound = [
@@ -10,7 +10,7 @@ index 1a934ace461..50ffac56be0 100644
    "ports",
    "tokio/fs",
    "tokio/net",
-@@ -47,7 +46,6 @@ pairing_id = { workspace = true }
+@@ -48,7 +47,6 @@ pairing_id = { workspace = true }
  rootcause = { workspace = true }
  serde = { workspace = true }
  serde_json = { workspace = true }
