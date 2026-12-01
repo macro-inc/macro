@@ -129,6 +129,8 @@ export function BookingWorkspaceView(props: {
     owners().find((item) => item.scope().id === selectedOwnerId()) ??
     owners()[0];
   const tab = () => TABS.find((item) => item.value === search.tab) ?? TABS[0];
+  const canCreate = () =>
+    !!owner()?.scope().canEdit && !owner()?.awaitingCalendar();
   const editingSchedule = () =>
     search.tab === 'availability' && !!owner()?.schedule();
   const hasListHeader = () =>
@@ -230,11 +232,18 @@ export function BookingWorkspaceView(props: {
   createEffect(
     on(
       () =>
-        [search.createBookingLink, owner(), owner()?.source.profile()] as const,
-      ([requested, current, profile]) => {
+        [
+          search.createBookingLink,
+          owner(),
+          owner()?.source.profile(),
+          capabilities.canTakeBookings(),
+        ] as const,
+      ([requested, current, profile, canTakeBookings]) => {
         if (!requested || !current || !profile || !current.scope().canEdit)
           return;
+        if (!current.scope().teamId && canTakeBookings === undefined) return;
         setSearch({ createBookingLink: false, tab: 'links' });
+        if (current.awaitingCalendar()) return;
         fireAndForget(
           current.action(() => current.createEvent()),
           'scheduling'
@@ -389,7 +398,7 @@ export function BookingWorkspaceView(props: {
                 : undefined
             }
             createLabel={
-              owner()?.scope().canEdit &&
+              canCreate() &&
               (search.tab === 'links' || search.tab === 'availability')
                 ? search.tab === 'links'
                   ? 'New booking link'
@@ -400,7 +409,7 @@ export function BookingWorkspaceView(props: {
               isSaving() || startingAgent() || !owner()?.source.profile()
             }
             createAgentAction={
-              <Show when={search.tab === 'links' && owner()?.scope().canEdit}>
+              <Show when={search.tab === 'links' && canCreate()}>
                 <Button
                   aria-label="Create with agent"
                   tooltip="Create with agent"
@@ -434,7 +443,7 @@ export function BookingWorkspaceView(props: {
             list={hasListHeader()}
             actions={
               <>
-                <Show when={owner()?.scope().canEdit}>
+                <Show when={canCreate()}>
                   <Show when={search.tab === 'links'}>
                     <HeaderActionGroup label="Booking link tools">
                       <ButtonGroup.Button
@@ -561,7 +570,7 @@ export function BookingWorkspaceView(props: {
                   onValueChange={setQuery}
                   class="max-w-md flex-1"
                 />
-                <Show when={owner()?.scope().canEdit}>
+                <Show when={canCreate()}>
                   <div class="ml-auto flex shrink-0 items-center gap-2 touch:hidden">
                     <Button
                       aria-label="Create with agent"
@@ -608,7 +617,7 @@ export function BookingWorkspaceView(props: {
                   onValueChange={setAvailabilitySearch}
                   class="max-w-md flex-1"
                 />
-                <Show when={owner()?.scope().canEdit}>
+                <Show when={canCreate()}>
                   <div class="ml-auto shrink-0 touch:hidden">
                     <Button
                       aria-label="New schedule"

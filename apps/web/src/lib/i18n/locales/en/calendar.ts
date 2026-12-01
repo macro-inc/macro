@@ -33,6 +33,7 @@ export default {
   subscriptionCalendar: 'Subscription calendar',
   syncFailed: 'Sync failed: {{error}}',
   connectAccount: 'Connect a calendar account',
+  connectCalendar: 'Connect calendar',
   team: 'Team',
   options: 'Calendar options',
   color: 'Calendar color',

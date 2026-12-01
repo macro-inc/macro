@@ -237,6 +237,8 @@ function Fixture() {
   const [readOnlyTeam, setReadOnlyTeam] = createSignal(false);
   const capabilities: SchedulingCapabilities = {
     userId: () => 'macro|alex@example.com',
+    canTakeBookings: () => true,
+    connectCalendar: () => {},
     bookingAccounts: () => [
       {
         emailLinkId: 'fixture-personal-inbox',

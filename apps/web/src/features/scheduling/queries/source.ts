@@ -13,27 +13,47 @@ import {
   type SchedulingProfile,
   type SchedulingScope,
 } from '../core/types';
+import { useLoadedBookingAccounts } from './booking-accounts';
 import { schedulingKeys } from './keys';
 
 function schedulingProfileQueryOptions(
   scopeId: string,
-  teamId: string | undefined,
-  userId?: string
+  teamId: string | undefined
 ) {
   return queryOptions({
     queryKey: schedulingKeys.settings(scopeId).queryKey,
-    queryFn: async () => {
-      const { profile } = await throwOnErr(() =>
-        schedulingClient.settings(teamId)
-      );
-      if (!teamId && userId) {
-        const updated = await createDefaultBookingLinkIfNeeded(profile, userId);
-        if (updated) return updated;
-      }
-      return profile;
-    },
+    queryFn: async () =>
+      (await throwOnErr(() => schedulingClient.settings(teamId))).profile,
     retry: false,
   });
+}
+
+/**
+ * Starts the user's personal booking page with its default link, once, and
+ * publishes the page to its settings query. Run only once the user has a
+ * calendar that can take bookings: the service refuses the page before then.
+ */
+function defaultBookingLinkQueryOptions(scopeId: string, userId: string) {
+  return queryOptions({
+    queryKey: schedulingKeys.defaultLink(userId).queryKey,
+    queryFn: async () => {
+      const { profile } = await throwOnErr(() =>
+        schedulingClient.settings(undefined)
+      );
+      const created = await createDefaultBookingLinkIfNeeded(profile, userId);
+      queryClient.setQueryData(
+        schedulingKeys.settings(scopeId).queryKey,
+        created ?? profile
+      );
+      return created !== null;
+    },
+    retry: false,
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+}
+
+function needsDefaultBookingLink(profile: SchedulingProfile) {
+  return profile.revision === 0 && profile.eventTypes.length === 0;
 }
 
 function schedulingBookingsQueryOptions(
@@ -165,9 +185,7 @@ async function createDefaultBookingLinkIfNeeded(
   profile: SchedulingProfile,
   userId: string
 ): Promise<SchedulingProfile | null> {
-  if (profile.revision !== 0 || profile.eventTypes.length > 0) {
-    return null;
-  }
+  if (!needsDefaultBookingLink(profile)) return null;
 
   const { firstName } = getDisplayNameParts(userId as MacroId);
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -191,11 +209,31 @@ async function createDefaultBookingLinkIfNeeded(
   }
 }
 
-export function useSchedulingProfileWithAutoSetupQuery(
-  scope: Accessor<SchedulingScope>,
-  userId: Accessor<string>
-) {
-  return useQuery(() =>
-    schedulingProfileQueryOptions(scope().id, scope().teamId, userId())
+/**
+ * The user's personal booking page. Its default link is made the first time
+ * one of these is mounted after the user has connected a calendar that can
+ * take bookings; until then `canTakeBookings` is false and there is no link.
+ */
+export function usePersonalBookingProfile(userId: Accessor<string>) {
+  const accounts = useLoadedBookingAccounts();
+  const scopeId = () => userId() || 'me';
+  const profile = useQuery(() =>
+    schedulingProfileQueryOptions(scopeId(), undefined)
   );
+  useQuery(() => ({
+    ...defaultBookingLinkQueryOptions(scopeId(), userId()),
+    enabled:
+      !!userId() &&
+      !!accounts()?.length &&
+      profile.isSuccess &&
+      needsDefaultBookingLink(profile.data),
+  }));
+  return {
+    profile,
+    /** Undefined until the user's calendars load. */
+    canTakeBookings: (): boolean | undefined => {
+      const loaded = accounts();
+      return loaded && loaded.length > 0;
+    },
+  };
 }
