@@ -75,7 +75,11 @@ export function agentImportHandoff(
 ): AgentImportHandoff {
   if (provider.ledger === 'notion') return NOTION_WORKSPACE_HANDOFF;
   if (provider.ledger === 'hubspot') return HUBSPOT_HANDOFF;
-  if (provider.ledger === 'linear' || provider.ledger === 'jira') {
+  if (
+    provider.ledger === 'linear' ||
+    provider.ledger === 'jira' ||
+    provider.ledger === 'asana'
+  ) {
     return {
       input: `Import my ${provider.name} workspace into Macro.`,
       instructions: [

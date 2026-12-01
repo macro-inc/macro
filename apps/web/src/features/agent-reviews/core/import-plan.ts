@@ -847,6 +847,7 @@ export function sourceLabel(source: ImportDraft['source']): string {
     .with('notion', () => 'Notion')
     .with('linear', () => 'Linear')
     .with('jira', () => 'Jira')
+    .with('asana', () => 'Asana')
     .with('hubspot', () => 'HubSpot')
     .exhaustive();
 }
@@ -862,7 +863,7 @@ function scanUnits(source: ImportDraft['source']): {
       items: ['page', 'pages'] as [string, string],
       groups: ['database', 'databases'] as [string, string],
     }))
-    .with('linear', 'jira', () => ({
+    .with('linear', 'jira', 'asana', () => ({
       items: ['issue', 'issues'] as [string, string],
       groups: ['project', 'projects'] as [string, string],
     }))

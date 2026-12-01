@@ -1025,3 +1025,14 @@ export const enablePasswords = defineFlag({
   env: 'ENABLE_PASSWORDS',
   default: LOCAL_ONLY || undefined,
 });
+
+/**
+ * The reviewed Asana import (`ImportFromAsana`), still being rolled out. Off
+ * everywhere, dev included, until PostHog turns it on: the backend gates the
+ * same key (`ImportSource::rollout_flag`). While it is off the Tasks import
+ * card keeps handing Asana to the agent.
+ */
+export const enableAsanaImport = defineFlag({
+  key: 'enable-asana-import',
+  env: 'ENABLE_ASANA_IMPORT',
+});

@@ -94,7 +94,7 @@ export const importNotionPageHandler = createToolRenderer({
 
 /** Progress while the short plan call waits; the persisted review takes over. */
 function WorkspaceScanProgress(props: {
-  source: 'notion' | 'linear' | 'jira' | 'hubspot';
+  source: 'notion' | 'linear' | 'jira' | 'hubspot' | 'asana';
 }) {
   const report = useWorkspaceImportReportQuery(() => props.source);
   return (
@@ -104,7 +104,7 @@ function WorkspaceScanProgress(props: {
           {scanned().pages}{' '}
           {match(props.source)
             .with('notion', () => 'pages')
-            .with('linear', 'jira', () => 'issues')
+            .with('linear', 'jira', 'asana', () => 'issues')
             .with('hubspot', () => 'records')
             .exhaustive()}
           <Show when={props.source !== 'hubspot'}>
@@ -123,9 +123,10 @@ function WorkspaceImportTool(
     | 'ImportFromNotion'
     | 'ImportFromLinear'
     | 'ImportFromJira'
+    | 'ImportFromAsana'
     | 'ImportFromHubspot'
   > &
-    RenderContext & { source: 'notion' | 'linear' | 'jira' | 'hubspot' }
+    RenderContext & { source: 'notion' | 'linear' | 'jira' | 'hubspot' | 'asana' }
 ) {
   const [isExpanded, setIsExpanded] = createSignal(false);
   const hasResponse = () => ctx.response !== undefined;
@@ -135,6 +136,7 @@ function WorkspaceImportTool(
       .with('notion', () => 'Notion')
       .with('linear', () => 'Linear')
       .with('jira', () => 'Jira')
+      .with('asana', () => 'Asana')
       .with('hubspot', () => 'HubSpot')
       .exhaustive();
   const label = () =>
@@ -184,6 +186,10 @@ export const importFromLinearHandler = createToolRenderer({
 export const importFromJiraHandler = createToolRenderer({
   name: 'ImportFromJira',
   render: (ctx) => <WorkspaceImportTool {...ctx} source="jira" />,
+});
+export const importFromAsanaHandler = createToolRenderer({
+  name: 'ImportFromAsana',
+  render: (ctx) => <WorkspaceImportTool {...ctx} source="asana" />,
 });
 export const importFromHubspotHandler = createToolRenderer({
   name: 'ImportFromHubspot',

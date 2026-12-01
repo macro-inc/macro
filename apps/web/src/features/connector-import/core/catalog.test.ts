@@ -31,4 +31,29 @@ describe('offered import providers', () => {
     expect(slugs(flagged, () => true)).toContain('hubspot');
     expect(slugs(flagged, off)).toContain('salesforce_rest_api');
   });
+
+  it('keeps Asana an agent-led import until its ledger flag is on', () => {
+    const tasks = IMPORT_CATEGORIES.tasks;
+    const withFlag = (override: boolean) => ({
+      ...tasks,
+      providers: tasks.providers.map((provider) =>
+        provider.appSlug === 'asana'
+          ? {
+              ...provider,
+              ledgerFlag: { key: 'enable-asana-import', override },
+            }
+          : provider
+      ),
+    });
+    const asana = (override: boolean) =>
+      offeredCategory(withFlag(override)).providers.find(
+        (provider) => provider.appSlug === 'asana'
+      );
+    expect(asana(false)?.ledger).toBeUndefined();
+    expect(asana(true)?.ledger).toBe('asana');
+    expect(
+      tasks.providers.find((provider) => provider.appSlug === 'asana')
+        ?.ledgerFlag?.key
+    ).toBe('enable-asana-import');
+  });
 });
