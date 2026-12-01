@@ -29,8 +29,10 @@ use super::{ComputerOperator, internal};
 use crate::domain::ids::HostId;
 use crate::domain::image_release::ImageRelease;
 use crate::domain::image_upgrade::{HostImages, StagedImage};
+use crate::domain::models::HostRecord;
 use crate::domain::ports::{
-    ComputerRepo, Fleets, Harnesses, ImageReleaseCatalog, ReleaseChannels, SetupNotices,
+    ComputerRepo, FleetHandle, Fleets, Harnesses, ImageReleaseCatalog, ReleaseChannels,
+    SetupNotices,
 };
 use crate::domain::release_channel::ReleaseChannel;
 use crate::domain::service::{Clock, ComputerError};
@@ -108,63 +110,81 @@ where
         }
 
         let mut wanted: BTreeMap<Version, ImageRelease> = BTreeMap::new();
-        // A channel image the catalog lacks can't be staged, so no host is
-        // known to hold everything: none opens until it is resolved.
-        let mut uncataloged = 0usize;
+        // A channel image the catalog lacks, or that could not be read,
+        // can't be staged, so no host that stages images is known to hold
+        // everything: none of them opens until it is resolved.
+        let mut unknown = 0usize;
         for version in listed
             .iter()
             .flat_map(|channel| [&channel.image_target, &channel.image_candidate])
             .flatten()
             .collect::<BTreeSet<_>>()
         {
-            match images.get_image(version).await.map_err(internal)? {
-                Some(release) => {
+            match images.get_image(version).await {
+                Ok(Some(release)) => {
                     wanted.insert(version.clone(), release);
                 }
-                None => {
-                    uncataloged += 1;
+                Ok(None) => {
+                    unknown += 1;
                     tracing::error!(%version, "a channel's image is not in the image catalog");
+                }
+                Err(error) => {
+                    unknown += 1;
+                    tracing::warn!(%version, error = ?error, "could not read a channel's image release");
                 }
             }
         }
-        let (hosts, awaiting) = self.image_hosts().await?;
+        let hosts = self.image_hosts().await?;
         let mut pass = ChannelImagesPass {
             wanted: wanted.len(),
-            hosts: hosts.len(),
-            awaiting: awaiting.len(),
+            hosts: hosts.admitting.len(),
+            awaiting: hosts.awaiting.len(),
             ..ChannelImagesPass::default()
         };
 
-        // Which wanted images every admitting host holds.
+        // Which wanted images every admitting host holds; a host that could
+        // not be asked holds none of them.
         let mut everywhere: BTreeSet<Version> = wanted.keys().cloned().collect();
-        for host in &hosts {
-            let held = self.hold(*host, &wanted, images, &mut pass).await?;
+        for record in &hosts.admitting {
+            let held = self
+                .hold(record, hosts.home, &wanted, images, &mut pass)
+                .await
+                .unwrap_or_default();
             everywhere.retain(|version| held.contains(version));
         }
 
         let now = self.clock.now();
-        for (host, registered_at) in awaiting {
-            let held = if host.stages_images {
-                self.hold(host.id, &wanted, images, &mut pass).await?
-            } else {
-                // No image files: nothing to wait for.
-                wanted.keys().cloned().collect()
-            };
-            let missing = wanted.len() - held.len() + uncataloged;
-            if missing == 0 {
-                if self
-                    .repo
-                    .mark_host_images_staged(host.id, now)
+        for (host, registered_at) in &hosts.awaiting {
+            let id = host.record.id;
+            let missing = if host.stages_images {
+                match self
+                    .hold(&host.record, hosts.home, &wanted, images, &mut pass)
                     .await
-                    .map_err(internal)?
                 {
-                    pass.opened += 1;
-                    tracing::info!(host_id = %host.id, images = wanted.len(), "a host holds every channel image and may take purchases");
+                    Some(held) => wanted.len() - held.len() + unknown,
+                    // Not asked: it is not known to hold any.
+                    None => wanted.len() + unknown.max(1),
                 }
-            } else if now - registered_at >= HOST_IMAGE_DEADLINE {
-                tracing::error!(host_id = %host.id, missing, waited_minutes = (now - registered_at).num_minutes(), "a host still lacks channel images and takes no purchase");
             } else {
-                tracing::warn!(host_id = %host.id, missing, "a host waits for channel images before it takes purchases");
+                // No image files: nothing to wait for, whatever the catalog
+                // says.
+                0
+            };
+            if missing == 0 {
+                match self.repo.mark_host_images_staged(id, now).await {
+                    Ok(true) => {
+                        pass.opened += 1;
+                        tracing::info!(host_id = %id, images = wanted.len(), "a host holds every channel image and may take purchases");
+                    }
+                    Ok(false) => {}
+                    Err(error) => {
+                        tracing::warn!(host_id = %id, error = ?error, "could not open a host that holds every channel image");
+                    }
+                }
+            } else if now - *registered_at >= HOST_IMAGE_DEADLINE {
+                tracing::error!(host_id = %id, missing, waited_minutes = (now - *registered_at).num_minutes(), "a host still lacks channel images and takes no purchase");
+            } else {
+                tracing::warn!(host_id = %id, missing, "a host waits for channel images before it takes purchases");
             }
         }
 
@@ -173,7 +193,7 @@ where
             let Some(candidate) = &channel.image_candidate else {
                 continue;
             };
-            if hosts.is_empty() {
+            if hosts.admitting.is_empty() {
                 held_back += 1;
                 tracing::info!(channel = %channel.name, image = %candidate, "no admitting Firecracker host holds the image candidate yet; it stays the candidate");
                 continue;
@@ -200,15 +220,27 @@ where
         Ok(pass)
     }
 
-    /// Which of `wanted` `host` holds, asking it to stage the others.
+    /// Which of `wanted` the host `record` holds, asking it to stage the
+    /// others; `None` when its fleet can't be built.
     async fn hold<Images: ImageReleaseCatalog>(
         &self,
-        host: HostId,
+        record: &HostRecord,
+        home: Option<HostId>,
         wanted: &BTreeMap<Version, ImageRelease>,
         images: &Images,
         pass: &mut ChannelImagesPass,
-    ) -> Result<BTreeSet<Version>, ComputerError> {
-        let fleet = self.fleet_for(host).await?;
+    ) -> Option<BTreeSet<Version>> {
+        let host = record.id;
+        let fleet = match (self.fleet.home(), home == Some(host)) {
+            (Some(home), true) => FleetHandle::Home(home),
+            _ => match self.fleet.fleet(record) {
+                Ok(fleet) => fleet,
+                Err(error) => {
+                    tracing::warn!(host_id = %host, error = ?error, "could not reach a host for its channel images");
+                    return None;
+                }
+            },
+        };
         let mut held = BTreeSet::new();
         for (version, release) in wanted {
             let image = release.image();
@@ -222,10 +254,13 @@ where
                 Ok(StagedImage::Staging) => {}
                 Ok(StagedImage::Absent | StagedImage::Ready(None) | StagedImage::Failed(_)) => {
                     // A failed staging is asked again: the host restarts it.
-                    let sources = images
-                        .image_sources(release, IMAGE_SOURCE_LIFETIME)
-                        .await
-                        .map_err(internal)?;
+                    let sources = match images.image_sources(release, IMAGE_SOURCE_LIFETIME).await {
+                        Ok(sources) => sources,
+                        Err(error) => {
+                            tracing::warn!(host_id = %host, %image, error = ?error, "could not presign a channel image's files");
+                            continue;
+                        }
+                    };
                     match fleet.stage_image(&image, &sources).await {
                         Ok(_) => {
                             pass.staged += 1;
@@ -241,7 +276,7 @@ where
                 }
             }
         }
-        Ok(held)
+        Some(held)
     }
 
     /// A following channel's newest image of its runtime major becomes its
@@ -280,14 +315,14 @@ where
         Ok(())
     }
 
-    /// The hosts this control plane drives that the pass handles: the
-    /// admitting ones with a host agent (a Firecracker host; a local Docker
-    /// host holds no image files), and those still awaiting the images, with
-    /// when each was registered.
-    async fn image_hosts(
-        &self,
-    ) -> Result<(Vec<HostId>, Vec<(AwaitingHost, DateTime<Utc>)>), ComputerError> {
-        let driven: HashSet<HostId> = self.driven_hosts().await?.into_iter().collect();
+    /// The hosts this control plane drives that the pass handles, from one
+    /// read of the host rows: the admitting ones with a host agent (a
+    /// Firecracker host; a local Docker host holds no image files), and
+    /// those still awaiting the images. An awaiting row this control plane
+    /// does not drive is logged each pass, so a mistyped row is seen.
+    async fn image_hosts(&self) -> Result<ImageHosts, ComputerError> {
+        let home = self.home_host().await?;
+        let records = self.repo.hosts().await.map_err(internal)?;
         let admitting: HashSet<HostId> = self
             .repo
             .allocation()
@@ -296,39 +331,55 @@ where
             .into_iter()
             .map(|allocation| allocation.host.id)
             .collect();
-        let with_agent: HashSet<HostId> = self
-            .repo
-            .hosts()
-            .await
-            .map_err(internal)?
-            .into_iter()
-            .filter(|record| record.connection.is_some())
-            .map(|record| record.id)
-            .collect();
-        let awaiting: Vec<(AwaitingHost, DateTime<Utc>)> = self
-            .repo
-            .hosts_awaiting_images()
-            .await
-            .map_err(internal)?
-            .into_iter()
-            .filter(|(host, _)| driven.contains(host))
-            .map(|(id, registered_at)| {
-                let stages_images = with_agent.contains(&id);
-                (AwaitingHost { id, stages_images }, registered_at)
+        let awaiting_rows = self.repo.hosts_awaiting_images().await.map_err(internal)?;
+        let driven = |record: &HostRecord| Some(record.id) == home || self.fleet.drives(record);
+        let mut awaiting = Vec::new();
+        for (id, registered_at) in awaiting_rows {
+            match records.iter().find(|record| record.id == id) {
+                Some(record) if driven(record) => awaiting.push((
+                    AwaitingHost {
+                        record: record.clone(),
+                        stages_images: record.connection.is_some(),
+                    },
+                    registered_at,
+                )),
+                Some(_) => {
+                    tracing::warn!(host_id = %id, "a host awaiting channel images is not driven by this control plane; it takes no purchase until one stages them");
+                }
+                None => {
+                    tracing::warn!(host_id = %id, "a host awaiting channel images has no host row");
+                }
+            }
+        }
+        let admitting = records
+            .iter()
+            .filter(|record| {
+                driven(record) && record.connection.is_some() && admitting.contains(&record.id)
             })
+            .cloned()
             .collect();
-        let mut hosts: Vec<HostId> = driven
-            .into_iter()
-            .filter(|host| admitting.contains(host) && with_agent.contains(host))
-            .collect();
-        hosts.sort_by_key(|host| host.into_inner());
-        Ok((hosts, awaiting))
+        Ok(ImageHosts {
+            home,
+            admitting,
+            awaiting,
+        })
     }
+}
+
+/// The hosts one channel image pass handles.
+struct ImageHosts {
+    /// This control plane's home host, if any.
+    home: Option<HostId>,
+    /// Admitting Firecracker hosts it drives.
+    admitting: Vec<HostRecord>,
+    /// Hosts it drives still awaiting the images, with when each was
+    /// registered.
+    awaiting: Vec<(AwaitingHost, DateTime<Utc>)>,
 }
 
 /// A host awaiting the channel images.
 struct AwaitingHost {
-    id: HostId,
+    record: HostRecord,
     /// It has a host agent, which stages images.
     stages_images: bool,
 }
