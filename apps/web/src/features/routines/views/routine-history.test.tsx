@@ -306,6 +306,100 @@ describe('runs list', () => {
     expect(rowNames()).toHaveLength(6);
   });
 
+  it('keeps a closed fold closed, and its row, when a newer skip arrives', () => {
+    const source = sources();
+    const [skip1, skip2, skip3, skip4] = SKIPS;
+    const [records, setRecords] = createSignal<HistoryRecord[]>([
+      TRIAGE,
+      skip2!,
+      skip3!,
+      skip4!,
+      ASK_ONLY,
+    ]);
+    render(() => (
+      <RoutineHistory {...source} records={records()} isPending={false} />
+    ));
+    const more = rowButton('2 more skipped');
+    fireEvent.click(more);
+    // Choose a run inside it, then close it from its row.
+    fireEvent.click(
+      within(runs().getAllByRole('listitem')[3]!).getByRole('button')
+    );
+    more.focus();
+    fireEvent.click(more);
+    expect(rowNames()).toHaveLength(4);
+    // The newer skip moves into the fold; it stays closed, on the same row.
+    setRecords([TRIAGE, skip1!, skip2!, skip3!, skip4!, ASK_ONLY]);
+    expect(rowButton('3 more skipped')).toBe(more);
+    expect(more.getAttribute('aria-expanded')).toBe('false');
+    expect(rowNames()).toHaveLength(4);
+    expect(document.activeElement).toBe(more);
+  });
+
+  it('keeps the run focus is on listed when a fold forms around it', () => {
+    const source = sources();
+    const [skip1, skip2, skip3] = SKIPS;
+    const [records, setRecords] = createSignal<HistoryRecord[]>([
+      TRIAGE,
+      skip2!,
+      skip3!,
+      ASK_ONLY,
+    ]);
+    render(() => (
+      <RoutineHistory {...source} records={records()} isPending={false} />
+    ));
+    const focused = within(runs().getAllByRole('listitem')[2]!).getByRole(
+      'button'
+    );
+    focused.focus();
+    setRecords([TRIAGE, skip1!, skip2!, skip3!, ASK_ONLY]);
+    expect(rowButton('2 more skipped').getAttribute('aria-expanded')).toBe(
+      'true'
+    );
+    expect(focused.isConnected).toBe(true);
+    expect(document.activeElement).toBe(focused);
+  });
+
+  it('keeps the chosen run when newer runs push it past the page', () => {
+    const source = sources();
+    const run = (index: number): HistoryRecord => ({
+      ...ASK_ONLY,
+      id: `run-${index}`,
+      resource: { type: 'chat' as const, id: `chat-${index}` },
+    });
+    const [records, setRecords] = createSignal(
+      Array.from({ length: 50 }, (_, index) => run(index + 1))
+    );
+    render(() => (
+      <RoutineHistory {...source} records={records()} isPending={false} />
+    ));
+    const last = within(runs().getAllByRole('listitem')[49]!).getByRole(
+      'button'
+    );
+    fireEvent.click(last);
+    setRecords([run(0), ...records()]);
+    expect(runs().getAllByRole('listitem')).toHaveLength(51);
+    expect(last.isConnected).toBe(true);
+    expect(last.getAttribute('aria-current')).toBe('true');
+  });
+
+  it('moves focus to the first run the last page adds', () => {
+    renderHistory(
+      Array.from({ length: 51 }, (_, index) => ({
+        ...ASK_ONLY,
+        id: `run-${index}`,
+        resource: { type: 'chat' as const, id: `chat-${index}` },
+      }))
+    );
+    const loadMore = screen.getByRole('button', { name: 'Load more runs' });
+    loadMore.focus();
+    fireEvent.click(loadMore);
+    expect(loadMore.isConnected).toBe(false);
+    expect(document.activeElement).toBe(
+      within(runs().getAllByRole('listitem')[50]!).getByRole('button')
+    );
+  });
+
   it('filters by how runs ended, with a count on each filter', () => {
     renderHistory([TRIAGE, FAILED, ...SKIPS, ASK_ONLY]);
     const filters = within(
