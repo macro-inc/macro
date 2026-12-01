@@ -24,7 +24,37 @@ if (!root) throw new Error('Missing fixture root');
 // Shared with the viewer for viewing only: revealable, never editable.
 const AGENT_ITEM = '019a0000-0000-7000-8000-0000000000bb';
 const AGENT_REQUEST = '019a0000-0000-7000-8000-0000000000cc';
+const PINNED_ITEM = '019a0000-0000-7000-8000-0000000000dd';
 const source = createFakePasswordSource([
+  // An agent pinned it to Slack; the viewer can edit it, so may clear the pin.
+  {
+    item: {
+      id: PINNED_ITEM,
+      teamId: 'fixture-team',
+      name: 'Slack bot token',
+      kind: 'api',
+      url: null,
+      folderId: null,
+      favorite: false,
+      version: 1,
+      hasTotp: false,
+      shared: false,
+      shareCount: 0,
+      sharedWithTeam: true,
+      canManage: true,
+      canEdit: true,
+      credentialUse: { hosts: ['slack.com'], scheme: 'bearer' },
+      createdAt: '2026-01-01T00:00:00Z',
+      updatedAt: '2026-01-01T00:00:00Z',
+      lastUsedAt: null,
+    },
+    values: {
+      username: '',
+      password: '',
+      notes: '',
+      fields: [{ label: 'Secret', value: 'fixture-bot-token' }],
+    },
+  },
   // Managed by the viewer; an agent has asked to edit it.
   {
     item: {
