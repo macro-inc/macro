@@ -24,7 +24,7 @@ import { fill } from '../behavior/prompt/fill.ts';
 import { type Arm, emptyMeter, type Meter } from './arms.ts';
 import type { Check, Fixture } from './fixture.ts';
 import { type Chromium, type Site, startChromium, startSite } from './site.ts';
-import { world } from './world/index.ts';
+import { browserBridge, world } from './world/index.ts';
 import type { Effect } from './world/state.ts';
 
 /** The agent the eval wakes, as its repository and git know it. */
@@ -248,6 +248,7 @@ export const runOnce = async (
   const refusals: Record<string, number> = {};
   let site: Site | undefined;
   let chrome: Chromium | undefined;
+  let bridge: ReturnType<typeof browserBridge> | undefined;
   let request = '';
   const base = () => ({
     fixture: fixture.id,
@@ -284,6 +285,11 @@ export const runOnce = async (
         profile: join(runDirectory, 'profile'),
       });
     }
+    bridge = browserBridge({
+      runDirectory,
+      endpoint: chrome?.endpoint ?? 'http://127.0.0.1:9',
+      root,
+    });
     const built = world({
       seed: {
         ...fixture.seed,
@@ -295,6 +301,7 @@ export const runOnce = async (
       root,
       runDirectory,
       endpoint: chrome?.endpoint ?? 'http://127.0.0.1:9',
+      bridge,
       environment,
       scriptTimeoutMs: options.scriptTimeoutMs,
     });
@@ -374,6 +381,7 @@ export const runOnce = async (
       meter,
     };
   } finally {
+    await bridge?.stop();
     await chrome?.stop();
     site?.stop();
     await rm(join(runDirectory, 'profile'), { recursive: true, force: true });

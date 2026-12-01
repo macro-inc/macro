@@ -1,6 +1,6 @@
 /**
  * A script's own process in the eval, as `cli.ts exec` is the agent's:
- * `bun exec.ts <run directory> <browser endpoint>`, the script on stdin, its
+ * `bun exec.ts <run directory> <browser endpoint> <bridge url> <bridge token>`, the script on stdin, its
  * result on the marked line `inSubprocess` reads.
  */
 // Bun before 1.4.2 has no Temporal: drop the polyfill once the repo's Bun has it.
@@ -10,14 +10,21 @@ import { execute, resultLine } from '@macro-inc/muppet/core/code';
 import { load, worldContext } from './index.ts';
 import { openWorld } from './state.ts';
 
-const [runDirectory, endpoint] = process.argv.slice(2);
-if (runDirectory === undefined || endpoint === undefined) {
-  console.error('usage: bun exec.ts <run directory> <browser endpoint>');
+const [runDirectory, endpoint, url, token] = process.argv.slice(2);
+if (
+  runDirectory === undefined ||
+  endpoint === undefined ||
+  url === undefined ||
+  token === undefined
+) {
+  console.error(
+    'usage: bun exec.ts <run directory> <browser endpoint> <bridge url> <bridge token>'
+  );
   process.exit(2);
 }
 const world = openWorld(join(runDirectory, 'world'));
 const executed = await execute(
-  worldContext(world, { runDirectory, endpoint }),
+  worldContext(world, { runDirectory, endpoint, bridge: { url, token } }),
   load
 )(await Bun.stdin.text());
 process.stdout.write(resultLine(executed));

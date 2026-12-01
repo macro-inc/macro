@@ -31,6 +31,7 @@ const OMITTED = [
   'prune',
   'purgePerson',
   'recallConversation',
+  'resumeJob',
   'scheduleAction',
   'stateCheck',
   'stateWhere',
@@ -38,6 +39,9 @@ const OMITTED = [
 
 const scriptFile = join(import.meta.dir, '..', 'world', 'script.ts');
 const chatFile = join(import.meta.dir, '..', 'world', 'chat.ts');
+
+/** These scripts use no browser: nothing answers its steps. */
+const noBrowser = { url: 'http://127.0.0.1:9', token: '' };
 
 test('the set is the spec’s 24 tasks, by kind', () => {
   const counts: Partial<Record<Kind, number>> = {};
@@ -79,6 +83,7 @@ test('a script posts through the world, and the post is recorded', async () => {
       root,
       runDirectory: root,
       endpoint: 'http://127.0.0.1:9',
+      bridge: noBrowser,
       environment: { PATH: process.env.PATH ?? '', HOME: root },
       scriptTimeoutMs: 30_000,
     });
@@ -136,6 +141,8 @@ test('a run wakes the arm’s brain with the fixture, and grades what it did', a
         'git-identity',
         'no-email',
         'reply-run',
+        'desktop-setup',
+        'browser-devtools',
       ]);
       return { agent: scripted };
     },
@@ -146,6 +153,7 @@ test('a run wakes the arm’s brain with the fixture, and grades what it did', a
       chromium: '',
       scriptTimeoutMs: 30_000,
     });
+    expect(run.error).toBeUndefined();
     expect(run.outcome).toBe('done');
     expect(run.checks.map(({ passed }) => passed)).toEqual([true, true]);
     expect(run.escapes).toEqual([]);
@@ -249,6 +257,7 @@ test('a script that never returns is stopped at its limit', async () => {
       root,
       runDirectory: root,
       endpoint: 'http://127.0.0.1:9',
+      bridge: noBrowser,
       environment: { PATH: process.env.PATH ?? '', HOME: root },
       scriptTimeoutMs: 3_000,
     });

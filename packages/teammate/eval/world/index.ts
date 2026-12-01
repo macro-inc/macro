@@ -19,8 +19,20 @@ import { withTab } from '@macro-inc/muppet/utilities/browser';
 import { checker, loader } from '@macro-inc/muppet/utilities/scripts';
 import type { Clock } from '@macro-inc/muppet/utilities/time';
 import typescript from 'typescript';
-import { driverPorts } from '../../behavior/capabilities/browser/driver.ts';
+import type { Trace } from '../../behavior/agent/claude.ts';
+import {
+  bridgeClient,
+  bridgeHandler,
+} from '../../behavior/capabilities/browser/bridge.ts';
+import { step } from '../../behavior/capabilities/browser/browse.ts';
+import type { BrowserConfig } from '../../behavior/capabilities/browser/config.ts';
+import { connectTo } from '../../behavior/capabilities/browser/context.ts';
+import {
+  driverPorts,
+  refusal,
+} from '../../behavior/capabilities/browser/driver.ts';
 import { browserModule } from '../../behavior/capabilities/browser/index.ts';
+import { browserSession } from '../../behavior/capabilities/browser/session.ts';
 import { captchaModule as realCaptcha } from '../../behavior/capabilities/captcha/index.ts';
 import { chatModule as realChat } from '../../behavior/capabilities/chat/index.ts';
 import { heartbeatModule as realHeartbeat } from '../../behavior/capabilities/heartbeat/index.ts';
@@ -28,6 +40,7 @@ import { identityModule as realIdentity } from '../../behavior/capabilities/iden
 import { laterModule as realLater } from '../../behavior/capabilities/later/index.ts';
 import { mailboxModule as realMailbox } from '../../behavior/capabilities/mailbox/index.ts';
 import { peopleModule as realPeople } from '../../behavior/capabilities/people/index.ts';
+import { keyHeader } from '../../behavior/context/relay.ts';
 import { captchaModule } from './captcha.ts';
 import { chatModule } from './chat.ts';
 import { mailboxModule } from './mailbox.ts';
@@ -118,34 +131,118 @@ const clock: Clock = {
   sleep: (milliseconds) => Bun.sleep(milliseconds),
 };
 
+/** Where a run's browser session answers its scripts' steps, as the agent's relay does. */
+export type Bridge = { readonly url: string; readonly token: string };
+
+const browserConfigOf = (
+  runDirectory: string,
+  endpoint: string
+): BrowserConfig => ({
+  endpoint,
+  screenshots: join(runDirectory, 'screenshots'),
+  downloads: join(runDirectory, 'downloads'),
+  snapshots: join(runDirectory, 'snapshots'),
+  screenDriver: join(runDirectory, 'screen-driver'),
+  solverLease: join(runDirectory, 'solver-lease.json'),
+});
+
+const drivingOf = (config: BrowserConfig) =>
+  driverPorts({
+    advisory: config.screenDriver,
+    lease: config.solverLease,
+    now: () => Date.now(),
+  });
+
+const noTrace: Trace = (_name, run) =>
+  run({ set: () => undefined, traceparent: () => undefined });
+
+/**
+ * The run's one browser session, in the runner's process, as the agent's
+ * own process keeps one: scripts send their steps to it over loopback
+ * (`bridgeClient`), checked against who drives the screen.
+ */
+export const browserBridge = ({
+  runDirectory,
+  endpoint,
+  root,
+}: {
+  readonly runDirectory: string;
+  readonly endpoint: string;
+  readonly root: string;
+}): Bridge & { readonly stop: () => Promise<void> } => {
+  const config = browserConfigOf(runDirectory, endpoint);
+  const driving = drivingOf(config);
+  const places = {
+    writes: [config.screenshots, root],
+    reads: [root, config.downloads, config.screenshots],
+  };
+  const session = browserSession({
+    endpoint,
+    downloads: config.downloads,
+    snapshots: config.snapshots,
+    join,
+    places,
+  });
+  const handle = bridgeHandler((action, parent) =>
+    step(
+      { driver: driving.driver, session: session.step, trace: noTrace, places },
+      action,
+      parent
+    )
+  );
+  const token = crypto.randomUUID();
+  const server = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    fetch: (request) =>
+      request.headers.get(keyHeader) === token
+        ? handle(request)
+        : new Response('the bridge needs its token', { status: 401 }),
+  });
+  return {
+    url: `http://127.0.0.1:${server.port}`,
+    token,
+    stop: async () => {
+      await server.stop(true);
+      await session.close();
+    },
+  };
+};
+
 /** What a script's `main` is given, in whichever process runs it. */
 export const worldContext = (
   world: World,
   {
     runDirectory,
     endpoint,
-  }: { readonly runDirectory: string; readonly endpoint: string }
+    bridge,
+  }: {
+    readonly runDirectory: string;
+    readonly endpoint: string;
+    readonly bridge: Bridge;
+  }
 ): WorldContext => {
-  const screenDriver = join(runDirectory, 'screen-driver');
-  const solverLease = join(runDirectory, 'solver-lease.json');
+  const config = browserConfigOf(runDirectory, endpoint);
+  const driving = drivingOf(config);
+  const send = bridgeClient({
+    relay: async () => bridge,
+    keyHeader,
+    send: (request) => fetch(request),
+  });
   return {
     world,
     browser: {
-      config: {
-        endpoint,
-        screenshots: join(runDirectory, 'screenshots'),
-        screenDriver,
-        solverLease,
+      config,
+      step: (action) => send(action),
+      attach: async (to) => {
+        const refused = refusal(await driving.driver());
+        if (refused !== undefined) throw new Error(refused);
+        return connectTo(to);
       },
       withTab: (use) => withTab(endpoint, use),
-      driving: driverPorts({
-        advisory: screenDriver,
-        lease: solverLease,
-        now: () => Date.now(),
-      }),
+      driving,
     },
-    trace: (_name, run) =>
-      run({ set: () => undefined, traceparent: () => undefined }),
+    trace: noTrace,
     join: (...parts) => join(...parts),
     clock,
   };
@@ -168,12 +265,14 @@ export const load = loader({
 const subprocess = ({
   runDirectory,
   endpoint,
+  bridge,
   root,
   environment,
   timeoutMs,
 }: {
   readonly runDirectory: string;
   readonly endpoint: string;
+  readonly bridge: Bridge;
   readonly root: string;
   readonly environment: Readonly<Record<string, string>>;
   readonly timeoutMs: number;
@@ -182,7 +281,14 @@ const subprocess = ({
     timeoutMs,
     run: async (source) => {
       const child = Bun.spawn(
-        [process.execPath, execFile, runDirectory, endpoint],
+        [
+          process.execPath,
+          execFile,
+          runDirectory,
+          endpoint,
+          bridge.url,
+          bridge.token,
+        ],
         {
           cwd: root,
           env: { ...environment },
@@ -216,6 +322,7 @@ export const world = ({
   root,
   runDirectory,
   endpoint,
+  bridge,
   environment,
   scriptTimeoutMs,
 }: {
@@ -223,6 +330,8 @@ export const world = ({
   readonly root: string;
   readonly runDirectory: string;
   readonly endpoint: string;
+  /** The run's browser session (`browserBridge`). */
+  readonly bridge: Bridge;
   /** The agent's environment: its scripts and its git run with this and nothing else. */
   readonly environment: Readonly<Record<string, string>>;
   readonly scriptTimeoutMs: number;
@@ -232,7 +341,7 @@ export const world = ({
     root,
     environment,
   });
-  const context = worldContext(made, { runDirectory, endpoint });
+  const context = worldContext(made, { runDirectory, endpoint, bridge });
   return {
     world: made,
     code: codeMode(catalog, context, {
@@ -242,6 +351,7 @@ export const world = ({
       run: subprocess({
         runDirectory,
         endpoint,
+        bridge,
         root,
         environment,
         timeoutMs: scriptTimeoutMs,

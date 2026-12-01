@@ -12,6 +12,7 @@ import {
   type Trace,
 } from '../behavior/agent/claude.ts';
 import type { Guard } from '../behavior/agent/guard.ts';
+import { conversationsSource } from '../behavior/capabilities/chat/entry.ts';
 import { claude } from '../behavior/context/children.ts';
 
 export type ArmName = 'A' | 'B' | 'C' | 'D';
@@ -106,6 +107,10 @@ const claudeCode =
       guards: inputs.guards,
       wakeId: inputs.wakeId,
       trace: inputs.trace,
+      // Nobody takes over the screen in the eval: desktop calls are always the agent's.
+      screenDriver: async () => 'agent',
+      // As the live agent: a reply's request lists its conversation's messages already.
+      shownInRequest: [conversationsSource],
       record: inputs.record,
     }),
   });

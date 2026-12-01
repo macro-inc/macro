@@ -5,8 +5,8 @@
  */
 import { module } from '@macro-inc/muppet/core/capability';
 import type * as identity from '../../behavior/capabilities/identity/index.ts';
+import type { Delivery } from '../../behavior/capabilities/jobs/digest.ts';
 import type * as later from '../../behavior/capabilities/later/index.ts';
-import type { Delivery } from '../../behavior/capabilities/later/tasks.ts';
 import type * as people from '../../behavior/capabilities/people/index.ts';
 import type { Acknowledged } from '../../behavior/contracts.ts';
 import { mirror } from './mirror.ts';
