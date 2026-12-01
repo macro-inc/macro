@@ -2142,9 +2142,11 @@ An Agents conversation route counts as the same entity as its agent or chat bloc
 Following a mention or notification reuses the existing split or inline detail,
 activates its workspace, and navigates to any specified location without a toast.
 Explicit entity selections from lists or Cmd+K also reuse the existing view, but
-show the duplicate-content toast to explain the move. On desktop the split
-showing it stays the active split and takes keyboard focus, even though the
-row's press focused the list first (`createPreviewSelectionGuard.focus.test.tsx`).
+show the duplicate-content toast to explain the move. On desktop, a click or
+Enter on a Notifications row whose item is open in another split leaves that
+split active with keyboard focus, though the press focused the list first; a
+preview following the arrow keys activates it and leaves focus in the list
+(`createPreviewSelectionGuard.focus.test.tsx`).
 A list whose detail cannot claim that entity keeps its previous selection and history.
 Opening an entity already in a split focuses that split when activation is
 requested; the sidebar's **Open in new split** also shows a **Content already open** toast.
