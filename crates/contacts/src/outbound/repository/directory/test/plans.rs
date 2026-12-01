@@ -176,8 +176,8 @@ async fn all_visible(pool: &PgPool) {
     // seed leaves empty; a row seeded into one of them would be lost here.
     sqlx::raw_sql(&format!("TRUNCATE {} CASCADE", SCANNED_TABLES.join(", ")))
         .execute(&mut *transaction)
-    .await
-    .unwrap();
+        .await
+        .unwrap();
     for (table, copied) in SCANNED_TABLES.iter().zip(rows) {
         let mut copy = transaction
             .copy_in_raw(&format!("COPY {table} FROM STDIN (FREEZE)"))
