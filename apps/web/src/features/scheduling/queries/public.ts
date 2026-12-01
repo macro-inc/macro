@@ -73,7 +73,7 @@ function slotsQueryOptions(
 /**
  * A processing booking is finishing its calendar write and settles in
  * seconds; a failed one waits on recovery's backoff. After a change's answer
- * was lost, the receipt reads again until a read made since shows the booking.
+ * was lost, the receipt reads again until the booking settles it.
  */
 function receiptRefetchInterval(
   query: { state: { data?: BookingReceipt; dataUpdatedAt: number } },
@@ -82,7 +82,12 @@ function receiptRefetchInterval(
   const booking = query.state.data?.booking;
   if (booking?.status === 'processing') return 2000;
   if (booking?.status === 'failed' && !booking.abandonedAt) return 5000;
-  if (change && query.state.dataUpdatedAt <= change.seenAt) return 2000;
+  if (
+    change &&
+    booking &&
+    changeProgress(change, booking, query.state.dataUpdatedAt) === 'in-flight'
+  )
+    return 2000;
   return false;
 }
 
@@ -194,7 +199,15 @@ export function createBookingReceiptSource(
   id: Accessor<string>,
   token: Accessor<string>
 ) {
-  const [unanswered, setUnanswered] = createSignal<UnansweredChange>();
+  const [lost, setLost] = createSignal<{
+    bookingId: string;
+    change: UnansweredChange;
+  }>();
+  // A change belongs to the booking it was made on, not one opened after it.
+  const unanswered = () => {
+    const current = lost();
+    return current?.bookingId === id() ? current.change : undefined;
+  };
   const receipt = useQuery(() =>
     receiptQueryOptions(id(), token(), unanswered())
   );
@@ -233,11 +246,15 @@ export function createBookingReceiptSource(
   }));
   // A lost response may hide a change that landed: read it back. Only an
   // answer refuses the change; without one the receipt follows the booking.
-  const readBack = async (error: unknown, change: UnansweredChange) => {
-    const lost = isTransientFailure(error);
-    if (lost) setUnanswered(change);
+  const readBack = async (
+    error: unknown,
+    bookingId: string,
+    change: UnansweredChange
+  ) => {
+    const unansweredError = isTransientFailure(error);
+    if (unansweredError) setLost({ bookingId, change });
     await receipt.refetch();
-    if (!lost) throw error;
+    if (!unansweredError) throw error;
   };
   return {
     receipt,
@@ -252,15 +269,16 @@ export function createBookingReceiptSource(
     },
     /** Resolves to the cancelled booking, or nothing when the answer was lost. */
     cancel: async (): Promise<Booking | undefined> => {
-      setUnanswered(undefined);
+      setLost(undefined);
       const key = receiptKey();
+      const bookingId = id();
       let booking: Booking;
       try {
         ({ booking } = await cancel.mutateAsync());
       } catch (error) {
-        await readBack(error, {
+        await readBack(error, bookingId, {
           kind: 'cancel',
-          seenAt: receipt.dataUpdatedAt,
+          lostAt: Date.now(),
         });
         return undefined;
       }
@@ -269,16 +287,17 @@ export function createBookingReceiptSource(
       return booking;
     },
     reschedule: async (startsAt: string) => {
-      setUnanswered(undefined);
+      setLost(undefined);
       const key = receiptKey();
+      const bookingId = id();
       let moved: BookingReceipt;
       try {
         moved = await reschedule.mutateAsync(startsAt);
       } catch (error) {
-        await readBack(error, {
+        await readBack(error, bookingId, {
           kind: 'move',
           startsAt,
-          seenAt: receipt.dataUpdatedAt,
+          lostAt: Date.now(),
         });
         return;
       }

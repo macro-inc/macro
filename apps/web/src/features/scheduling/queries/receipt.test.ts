@@ -4,7 +4,7 @@ import { queryClient } from '@queries/client';
 import { schedulingClient } from '@service-email/scheduling';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { err, ok } from 'neverthrow';
-import { createComponent, createRoot, untrack } from 'solid-js';
+import { createComponent, createRoot, createSignal, untrack } from 'solid-js';
 import { expect, it, vi } from 'vitest';
 import { RescheduleRefusedError } from '../core/booking-error';
 import type { BookingReceipt } from '../core/types';
@@ -66,7 +66,7 @@ it('does not share pending replacement slots across visitor time zones', async (
   }
 });
 
-function mountSource() {
+function mountSource(id: () => string = () => 'booking') {
   const client = new QueryClient();
   let source!: ReturnType<typeof createBookingReceiptSource>;
   const dispose = createRoot((dispose) => {
@@ -74,12 +74,7 @@ function mountSource() {
       client,
       get children() {
         // A component body is untracked; the provider reads children tracked.
-        source = untrack(() =>
-          createBookingReceiptSource(
-            () => 'booking',
-            () => 'token'
-          )
-        );
+        source = untrack(() => createBookingReceiptSource(id, () => 'token'));
         return null;
       },
     });
@@ -320,7 +315,7 @@ it('reads again until it can tell whether a lost cancellation landed', async () 
     await expect(cancelled).resolves.toBeUndefined();
     expect(source.change()).toEqual({ kind: 'cancel', progress: 'in-flight' });
     online = true;
-    await vi.advanceTimersByTimeAsync(2000);
+    await vi.advanceTimersByTimeAsync(15_000);
     expect(source.change()).toEqual({
       kind: 'cancel',
       progress: 'not-applied',
@@ -375,6 +370,91 @@ it('follows a move whose answer was lost to its new time', async () => {
     await vi.advanceTimersByTimeAsync(1000);
     await expect(source.reschedule(startsAt)).resolves.toBeUndefined();
     expect(source.change()).toEqual({ kind: 'move', progress: 'applied' });
+  } finally {
+    vi.mocked(schedulingClient.receipt).mockImplementation(async () =>
+      err([{ code: 'NOT_FOUND', message: 'Not found' }])
+    );
+    done();
+    vi.useRealTimers();
+  }
+});
+
+it('waits out the settle window before calling a lost cancellation failed', async () => {
+  vi.useFakeTimers();
+  vi.mocked(schedulingClient.receipt).mockImplementation(async () =>
+    ok(confirmed)
+  );
+  vi.mocked(schedulingClient.cancelPublic).mockResolvedValueOnce(
+    err([{ code: 'NETWORK_ERROR', message: 'Network error' }])
+  );
+  const { source, done } = mountSource();
+  try {
+    await vi.advanceTimersByTimeAsync(1000);
+    await expect(source.cancel()).resolves.toBeUndefined();
+    // The server may not have written anything yet when the read lands.
+    expect(source.change()).toEqual({ kind: 'cancel', progress: 'in-flight' });
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(source.change()).toEqual({ kind: 'cancel', progress: 'in-flight' });
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(source.change()).toEqual({
+      kind: 'cancel',
+      progress: 'not-applied',
+    });
+    const reads = vi.mocked(schedulingClient.receipt).mock.calls.length;
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(vi.mocked(schedulingClient.receipt).mock.calls.length).toBe(reads);
+  } finally {
+    vi.mocked(schedulingClient.receipt).mockImplementation(async () =>
+      err([{ code: 'NOT_FOUND', message: 'Not found' }])
+    );
+    done();
+    vi.useRealTimers();
+  }
+});
+
+it('follows a lost cancellation the server writes after the first read back', async () => {
+  vi.useFakeTimers();
+  const reads = [confirmed, confirmed, withStatus('cancelled')];
+  vi.mocked(schedulingClient.receipt).mockImplementation(async () =>
+    ok(reads.length > 1 ? (reads.shift() ?? confirmed) : reads[0])
+  );
+  vi.mocked(schedulingClient.cancelPublic).mockResolvedValueOnce(
+    err([{ code: 'NETWORK_ERROR', message: 'Network error' }])
+  );
+  const { source, done } = mountSource();
+  try {
+    await vi.advanceTimersByTimeAsync(1000);
+    await expect(source.cancel()).resolves.toBeUndefined();
+    expect(source.change()).toEqual({ kind: 'cancel', progress: 'in-flight' });
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(source.change()).toEqual({ kind: 'cancel', progress: 'applied' });
+  } finally {
+    vi.mocked(schedulingClient.receipt).mockImplementation(async () =>
+      err([{ code: 'NOT_FOUND', message: 'Not found' }])
+    );
+    done();
+    vi.useRealTimers();
+  }
+});
+
+it('judges a lost change only against the booking it was made on', async () => {
+  vi.useFakeTimers();
+  const [id, setId] = createSignal('booking');
+  vi.mocked(schedulingClient.receipt).mockImplementation(async (bookingId) =>
+    ok({ ...confirmed, booking: { ...confirmed.booking, id: bookingId } })
+  );
+  vi.mocked(schedulingClient.cancelPublic).mockResolvedValueOnce(
+    err([{ code: 'NETWORK_ERROR', message: 'Network error' }])
+  );
+  const { source, done } = mountSource(id);
+  try {
+    await vi.advanceTimersByTimeAsync(1000);
+    await expect(source.cancel()).resolves.toBeUndefined();
+    expect(source.change()).toEqual({ kind: 'cancel', progress: 'in-flight' });
+    setId('other');
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(source.receipt.data?.booking.id).toBe('other');
+    expect(source.change()).toBeUndefined();
   } finally {
     vi.mocked(schedulingClient.receipt).mockImplementation(async () =>
       err([{ code: 'NOT_FOUND', message: 'Not found' }])

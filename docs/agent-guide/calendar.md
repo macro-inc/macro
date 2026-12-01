@@ -509,9 +509,10 @@ pending: every 2 seconds while `processing`, every 5 while a failed write is bei
 read that fails on a dropped connection or a server fault (not a 404 or 403) is retried three times,
 and a receipt that still can't be read offers `Try again`. A cancel or reschedule from the receipt
 that gets no answer is not a refusal: the server finishes it anyway, so the receipt reads the booking
-back and shows `Cancelling your booking` or `Moving your booking`, reading every 2 seconds until a
-read made after the lost answer shows it settled, and says the change failed only when that read
-shows the booking unchanged. Any other `processing` booking reads `Updating your booking`: a
+back and shows `Cancelling your booking` or `Moving your booking`, reading every 2 seconds until the
+booking shows the change made, and says the change failed only when a read at least 10 seconds after
+the lost answer still shows the booking unchanged (the server checks the booking, and for a move the
+new time, before it writes anything). Any other `processing` booking reads `Updating your booking`: a
 booking is `processing` while it is made, moved or cancelled. A cancelled receipt drops the line
 about keeping the private link. The private
 `/app/booking/:id#token` receipt supports cancellation and rescheduling; preserve
