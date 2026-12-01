@@ -132,7 +132,10 @@ impl CalendarOccurrenceService for RecordingCalendarReads {
         unreachable!("not part of the calendar user fields")
     }
 
-    async fn primary_time_zone(&self, _requester_id: &str) -> Result<Option<String>, Report> {
+    async fn time_zone(
+        &self,
+        _requester_id: &str,
+    ) -> Result<Option<calendar_events::domain::time_zone::ResolvedTimeZone>, Report> {
         unreachable!("not part of the calendar user fields")
     }
 

@@ -10,6 +10,7 @@ import { ProjectWorkspaceLayout } from './project-workspace-layout';
 
 type SectionProps = {
   defaultProperties: () => Property[];
+  hidePropertyDefinitionIds?: readonly string[];
   addPropertyHiddenDefinitionIds?: () => string[];
   pinnedPropertyDefinitionOrder?: readonly string[];
 };
@@ -35,6 +36,11 @@ vi.mock('@property/side-panel/properties/EntityPropertiesSection', () => ({
           {(property) => <li>{property.displayName}</li>}
         </For>
       </ul>
+      <ul aria-label="Left out, set or not">
+        <For each={props.hidePropertyDefinitionIds ?? []}>
+          {(id) => <li>{id}</li>}
+        </For>
+      </ul>
       <ul aria-label="Not in Add property">
         <For each={props.addPropertyHiddenDefinitionIds?.() ?? []}>
           {(id) => <li>{id}</li>}
@@ -57,14 +63,29 @@ const project = {
   access: 'owner',
 } as ProjectDetail;
 
-function renderPanel(crmRecordProperties?: () => Property[]) {
+type CrmRecordRows = {
+  defaults: () => Property[];
+  hiddenDefinitionIds: () => readonly string[];
+};
+
+const CRM_IDS = [SYSTEM_PROPERTY_IDS.COMPANIES, SYSTEM_PROPERTY_IDS.CONTACTS];
+
+/** The rows a CRM host supplies, for people who can use CRM or not. */
+function crmRows(canUseCrm: () => boolean): CrmRecordRows {
+  return {
+    defaults: () => (canUseCrm() ? buildCrmRecordDefaultProperties() : []),
+    hiddenDefinitionIds: () => (canUseCrm() ? [] : CRM_IDS),
+  };
+}
+
+function renderPanel(crmRecordRows?: CrmRecordRows) {
   const context = {
     createPropertyDefinitionsSource: () => ({
       properties: () => [],
       loading: () => false,
       error: () => undefined,
     }),
-    crmRecordProperties,
+    crmRecordRows,
   } as unknown as Parameters<typeof ProjectsProvider>[0]['context'];
   render(() => (
     <ProjectsProvider context={context}>
@@ -97,32 +118,30 @@ const listed = (list: string) =>
   );
 
 it('shows Companies and Contacts rows on a project for people who can use CRM, and keeps them out of Add property', () => {
-  renderPanel(buildCrmRecordDefaultProperties);
+  renderPanel(crmRows(() => true));
 
   expect(listed('Rows')).toEqual(['Companies', 'Contacts']);
-  expect(listed('Not in Add property')).toEqual([
-    SYSTEM_PROPERTY_IDS.COMPANIES,
-    SYSTEM_PROPERTY_IDS.CONTACTS,
-  ]);
-  expect(listed('Row order').slice(-2)).toEqual([
-    SYSTEM_PROPERTY_IDS.COMPANIES,
-    SYSTEM_PROPERTY_IDS.CONTACTS,
-  ]);
+  expect(listed('Left out, set or not')).toEqual([]);
+  expect(listed('Not in Add property')).toEqual(CRM_IDS);
+  expect(listed('Row order').slice(-2)).toEqual(CRM_IDS);
 });
 
-it('shows neither row, and leaves Add property alone, for people who cannot use CRM', () => {
+it('leaves Companies and Contacts out, set or not, and out of Add property, for people who cannot use CRM', () => {
   const [canUseCrm, setCanUseCrm] = createSignal(false);
-  renderPanel(() => (canUseCrm() ? buildCrmRecordDefaultProperties() : []));
+  renderPanel(crmRows(canUseCrm));
 
   expect(listed('Rows')).toEqual([]);
-  expect(listed('Not in Add property')).toEqual([]);
+  expect(listed('Left out, set or not')).toEqual(CRM_IDS);
+  expect(listed('Not in Add property')).toEqual(CRM_IDS);
 
   setCanUseCrm(true);
   expect(listed('Rows')).toEqual(['Companies', 'Contacts']);
+  expect(listed('Left out, set or not')).toEqual([]);
 });
 
-it('shows neither row in a host that supplies no CRM', () => {
+it('shows neither row, set or not, in a host that supplies no CRM', () => {
   renderPanel();
 
   expect(listed('Rows')).toEqual([]);
+  expect(listed('Left out, set or not')).toEqual(CRM_IDS);
 });

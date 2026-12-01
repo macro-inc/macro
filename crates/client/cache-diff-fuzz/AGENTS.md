@@ -79,6 +79,14 @@ mutation's answers report and what a mode below masks on purpose (it says what).
   `idle` ops calling the host's idle point, so only the host's own task checkpoints.
   Stats count `pause.database-written`: pauses during which a copy reached the
   database file. Background tasks the host spawns run on a Tokio runtime.
+- When the storage writes an older cache's Mail attachment facts in batches after the
+  open (`TursoStorage::write_attachment_facts`, `cfg(attachment_batches)`), the fuzzer
+  writes all of them before the first op after each open, so a side answers as one that
+  wrote them in the open did. `--attachment-batches-per-op` writes one batch before
+  each op instead, as an idle host between commands does, and the rest after the last
+  op, so the stored rows of both ways compare: until the last batch, attachment filters
+  answer `unsupported`, which differs from a side that has them by design.
+  Stats count `attachment-facts.batch`.
 - When the cache core splits a hydrate into a stage and a commit (`Engine::stage_hydrate`),
   build the side with `STAGED_HYDRATE=1` and give it `--stage-hydrates`: each hydrate is
   staged before the op ahead of it runs and committed at its own turn, or, when that op made
@@ -100,7 +108,7 @@ mutation's answers report and what a mode below masks on purpose (it says what).
   out the rows holding that text (and `--decoded-facts` the blob facts of that attribute).
   Optimistic layers keep the projections they apply as JSON text, so add
   `--ignore-json-fact NAME` too: in each layer's `projectionMutations` it drops NAME from a
-  `Patch`'s `sorts` and a `Replace`'s `sort_facts`, and from an `Unknown`'s `affected_attributes` that names another
+  `Patch`'s `sorts` and `exact` and a `Replace`'s `sort_facts` and `exact_facts`, and from an `Unknown`'s `affected_attributes` that names another
   attribute (an empty list means every attribute); layer text is then compared re-serialized. In a `CHAIN_*` run comparing a migrated file with a
   fresh one, segment 0 is old against new and differs by design; compare the last
   segments' traces, which end with a hash per table (`runs/RUN/upgrade/SEED/{a,b}1`, kept

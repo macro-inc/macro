@@ -159,14 +159,17 @@ quantile_over_time(0.9, {service_name="local-telemetry"} | event="step" | kind="
 `scripts/ci-report.ts --spec local`. Both dashboards build their Loki panels
 with `nixos/grafana-provisioning/loki-report-panels.nix`. Every filter names the machine (`machine`, else `host_name`, else `host`, for events
 recorded before `machine` existed), and the dashboard narrows each filter to
-its `Machine` variable, which lists Tempo's `span.machine` values. Its rows:
+its `Machine` variable, which lists Tempo's `span.machine` values from the last 3
+hours of the range; machines with no traces in that window are under All. Its
+rows:
 
 - **Time to ready**: runs, percentiles, and the step with the biggest share of
   fresh and resumed bring-ups' critical path.
 - **One bring-up as a trace**: the latest fresh start and resume that got
-  ready, picked from Tempo's `span.bring_up` values (the Tempo data source
-  reads tag values over 7 days, `timeRangeForTags`), and recent bring-ups whose
-  trace ids open their trace.
+  ready, picked from Tempo's `span.bring_up` values in the last 3 hours of the
+  range (the Tempo data source's `timeRangeForTags`: a lookup reads every block
+  in its window, and 7 days took minutes), and recent bring-ups whose trace ids
+  open their trace, older ones included.
 - **Bottleneck**: a Gantt chart of each top-level step's median start
   (`offset_in_run`) and length, and the critical path: the `main` lane's
   top-level steps, which the bring-up waits on in order, by share.

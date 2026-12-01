@@ -16,7 +16,7 @@ import {
   propertyEditorOpen,
   propertyEditorState,
 } from '../../../property/editor/state/propertyEditor';
-import { useTaskDefaultProperties } from './task-default-properties';
+import { useTaskPanelRows } from './task-default-properties';
 
 type AccessState = 'pending' | 'allowed' | 'denied' | 'error';
 type TeamQuery = { isPending: boolean; data: unknown };
@@ -28,6 +28,7 @@ const mocks = vi.hoisted(() => ({
     data: unknown;
   },
   properties: (() => []) as () => Property[],
+  pins: [] as string[],
   save: vi.fn(),
 }));
 
@@ -174,17 +175,22 @@ function teamQuery(crmEnabled: boolean): TeamQuery {
 }
 
 function TaskPanel() {
-  const defaults = useTaskDefaultProperties(() => false);
+  const rows = useTaskPanelRows(() => false);
+  const [pins, setPins] = createSignal<string[]>(mocks.pins);
   return (
     <EntityPropertiesSection
+      pinnedPropertyIds={pins}
+      onPropertyPinned={(id) => setPins((current) => [...current, id])}
+      onPropertyUnpinned={(id) =>
+        setPins((current) => current.filter((pinned) => pinned !== id))
+      }
       entityId="task-1"
       entityType="TASK"
       canEdit
       showTags={false}
-      defaultProperties={defaults}
-      addPropertyHiddenDefinitionIds={() =>
-        defaults().map((property) => property.propertyDefinitionId)
-      }
+      defaultProperties={rows.defaults}
+      hidePropertyDefinitionIds={rows.hiddenDefinitionIds()}
+      addPropertyHiddenDefinitionIds={rows.addPropertyHiddenDefinitionIds}
       pinnedPropertyDefinitionOrder={CRM_RECORD_PROPERTY_ORDER}
     />
   );
@@ -230,6 +236,7 @@ beforeEach(() => {
   mocks.signedIn = () => true;
   mocks.team = () => teamQuery(true);
   mocks.properties = () => [];
+  mocks.pins = [];
   mocks.save.mockReset().mockResolvedValue(undefined);
 });
 afterEach(() => {
@@ -329,17 +336,88 @@ it('leaves Companies and Contacts out of Add property on a task that shows their
   );
 });
 
-it('still offers Companies and Contacts in Add property when the task shows no rows for them', async () => {
+it('leaves Companies and Contacts out of Add property for someone who cannot use CRM', async () => {
   mocks.access = () => 'pending';
   renderTaskPanel();
 
   await fireEvent.click(screen.getByRole('button', { name: 'Add property' }));
 
   expect(propertyEditorOpen()).toBe(true);
-  const hidden = propertyEditorState.hiddenDefinitionIds ?? [];
-  expect(hidden).toContain(SYSTEM_PROPERTY_IDS.PROJECT);
-  expect(hidden).not.toContain(SYSTEM_PROPERTY_IDS.COMPANIES);
-  expect(hidden).not.toContain(SYSTEM_PROPERTY_IDS.CONTACTS);
+  expect(propertyEditorState.hiddenDefinitionIds).toEqual(
+    expect.arrayContaining([
+      SYSTEM_PROPERTY_IDS.PROJECT,
+      SYSTEM_PROPERTY_IDS.COMPANIES,
+      SYSTEM_PROPERTY_IDS.CONTACTS,
+    ])
+  );
+});
+
+it.each([
+  ['denied CRM access', () => (mocks.access = () => 'denied')],
+  ['in a team without CRM', () => (mocks.team = () => teamQuery(false))],
+])(
+  'shows no Companies or Contacts rows that hold or held a value to a member %s, and keeps the values',
+  (_viewer, setup) => {
+    setup();
+    mocks.properties = () => [
+      collection(SYSTEM_PROPERTY_IDS.COMPANIES, 'Companies', [
+        { entity_id: 'company-1', entity_type: 'COMPANY' },
+      ]),
+      // Set once and emptied: the row is stored with no value.
+      collection(SYSTEM_PROPERTY_IDS.CONTACTS, 'Contacts', null),
+      collection(SYSTEM_PROPERTY_IDS.DEPENDS_ON, 'Depends On'),
+    ];
+    renderTaskPanel();
+
+    expectNoCrmRows();
+    expect(screen.getByRole('group', { name: 'Depends On' })).toBeTruthy();
+    expect(screen.queryByText('Northwind')).toBeNull();
+    expect(mocks.save).not.toHaveBeenCalled();
+  }
+);
+
+it('shows the set and emptied Companies and Contacts rows again once CRM access is proven', () => {
+  const [access, setAccess] = createSignal<AccessState>('denied');
+  mocks.access = access;
+  mocks.properties = () => [
+    collection(SYSTEM_PROPERTY_IDS.COMPANIES, 'Companies', [
+      { entity_id: 'company-1', entity_type: 'COMPANY' },
+    ]),
+    collection(SYSTEM_PROPERTY_IDS.CONTACTS, 'Contacts', null),
+  ];
+  renderTaskPanel();
+  expectNoCrmRows();
+
+  setAccess('allowed');
+
+  expect(screen.getByRole('group', { name: 'Companies' })).toBeTruthy();
+  expect(screen.getByText('Northwind')).toBeTruthy();
+  expect(screen.getByRole('group', { name: 'Contacts' })).toBeTruthy();
+});
+
+it('returns a Companies or Contacts row whose last value was removed to its plain empty row, with nothing to remove', () => {
+  mocks.properties = () => [
+    collection(SYSTEM_PROPERTY_IDS.COMPANIES, 'Companies', null),
+    collection(SYSTEM_PROPERTY_IDS.CONTACTS, 'Contacts', []),
+    collection(SYSTEM_PROPERTY_IDS.DEPENDS_ON, 'Depends On'),
+  ];
+  renderTaskPanel();
+
+  const removeAction = { name: 'Remove from entity', hidden: true };
+  for (const name of ['Companies', 'Contacts']) {
+    const row = screen.getByRole('group', { name });
+    expect(
+      within(row).getByRole('button', { name: `Add ${name}` })
+    ).toBeTruthy();
+    expect(within(row).queryByRole('button', removeAction)).toBeNull();
+  }
+  // A property added through Add property and left empty can still go.
+  expect(
+    within(screen.getByRole('group', { name: 'Depends On' })).getByRole(
+      'button',
+      removeAction
+    )
+  ).toBeTruthy();
 });
 
 it('shows empty Companies and Contacts rows that cannot be removed before they hold a value', () => {
@@ -350,6 +428,49 @@ it('shows empty Companies and Contacts rows that cannot be removed before they h
   expect(
     screen.queryByRole('button', { name: 'Remove from entity' })
   ).toBeNull();
+});
+
+it('offers no pin on a Companies row whose last value was removed, as on the empty row, until it is pinned', async () => {
+  mocks.properties = () => [
+    collection(SYSTEM_PROPERTY_IDS.COMPANIES, 'Companies', null),
+    collection(SYSTEM_PROPERTY_IDS.CONTACTS, 'Contacts', null),
+    collection(SYSTEM_PROPERTY_IDS.DEPENDS_ON, 'Depends On'),
+  ];
+  // Pinned while it held a value: it can still be unpinned.
+  mocks.pins = ['instance-Contacts'];
+  renderTaskPanel();
+
+  const pin = { name: 'Pin below title', hidden: true };
+  const unpin = { name: 'Unpin from title', hidden: true };
+  const companies = screen.getByRole('group', { name: 'Companies' });
+  expect(within(companies).queryByRole('button', pin)).toBeNull();
+  expect(
+    within(screen.getByRole('group', { name: 'Depends On' })).getByRole(
+      'button',
+      pin
+    )
+  ).toBeTruthy();
+
+  const contacts = screen.getByRole('group', { name: 'Contacts' });
+  await fireEvent.click(within(contacts).getByRole('button', unpin));
+  expect(within(contacts).queryByRole('button', unpin)).toBeNull();
+  expect(within(contacts).queryByRole('button', pin)).toBeNull();
+});
+
+it('offers a pin on a Companies row that holds a value', () => {
+  mocks.properties = () => [
+    collection(SYSTEM_PROPERTY_IDS.COMPANIES, 'Companies', [
+      { entity_id: 'company-1', entity_type: 'COMPANY' },
+    ]),
+  ];
+  renderTaskPanel();
+
+  expect(
+    within(screen.getByRole('group', { name: 'Companies' })).getByRole(
+      'button',
+      { name: 'Pin below title', hidden: true }
+    )
+  ).toBeTruthy();
 });
 
 it('writes the Companies property when a company is picked from its empty row', async () => {

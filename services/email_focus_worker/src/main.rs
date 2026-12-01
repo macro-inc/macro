@@ -39,6 +39,7 @@ mod outbound {
 use std::{sync::Arc, time::Duration};
 
 use activity::outbound::pg_activity_repo::PgActivityRepo;
+use calendar_events::domain::service::CalendarService;
 use calendar_events::outbound::pg::PgCalendarRepository;
 use connection_gateway_client::ConnectionGatewayClient;
 use email::{domain::focus::FocusService, outbound::FocusPgRepository};
@@ -138,7 +139,7 @@ async fn main() -> Result<(), Report> {
         TimedStore::new(FocusPgRepository(db.clone()), metrics.clone()),
         MemoryProfiles::new(
             PgMemoryRepo::new(db.clone()),
-            PgCalendarRepository::new(db.clone()),
+            CalendarService::new(PgCalendarRepository::new(db.clone())),
         ),
         MeteredClassifier::new(
             PacedClassifier::new(

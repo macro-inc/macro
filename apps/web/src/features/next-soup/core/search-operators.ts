@@ -4,6 +4,7 @@ import {
 } from '@app/components/view-shell/search-terms';
 import {
   isUnfinishedEmailSearchOperator,
+  namesMailView,
   readsAsEmailSearchOperator,
 } from '@app/features/email-view/search/email-search-operators';
 import { match } from 'ts-pattern';
@@ -12,7 +13,8 @@ import type { SearchIndexId } from './search-filters';
 /**
  * The operators the search service reads out of any search's query
  * (`type:task`, `status:in_progress`, `tag:finance`, `assignee:me`,
- * `in:#launch`), by the service's own rules
+ * `in:#launch`, and beside channels `from:me` and `in:launch`), by the
+ * service's own rules
  * (`crates/search_service/src/api/search/search_operators.rs`; both test
  * suites read `typed_operators.json` beside it). The email operators
  * (`subject:`, `is:unread`) are Mail's (`email-search-operators.ts`) and read
@@ -113,6 +115,8 @@ export type SearchOperatorValue =
   | { kind: 'person'; person: SearchOperatorPerson }
   /** A tag name, an inbox address or a channel name. */
   | { kind: 'name'; name: string }
+  /** A name `in:` gives without a `#`: the channel, or the Mail label. */
+  | { kind: 'channel-or-label'; name: string }
   /** What a bound token stands for. */
   | { kind: 'tags'; tags: SearchOperatorTag[] }
   | { kind: 'channels'; channelIds: string[] }
@@ -319,12 +323,15 @@ function operator(
     .with('inbox', (): SearchOperatorValue | undefined =>
       INBOX_ADDRESS.test(lowered) ? { kind: 'name', name: lowered } : undefined
     )
-    // `in:` without a `#` names a Mail view or label.
-    .with('in', (): SearchOperatorValue | undefined =>
-      value.startsWith('#') && namesSomething(value.slice(1))
-        ? { kind: 'name', name: value.slice(1) }
-        : undefined
-    )
+    // `in:` without a `#` names a Mail view, or a channel or label.
+    .with('in', (): SearchOperatorValue | undefined => {
+      if (value.startsWith('#'))
+        return namesSomething(value.slice(1))
+          ? { kind: 'name', name: value.slice(1) }
+          : undefined;
+      if (namesMailView(lowered)) return undefined;
+      return { kind: 'channel-or-label', name: value };
+    })
     .exhaustive();
   return read && { name, value: read };
 }
@@ -396,11 +403,33 @@ const NAME_KINDS: Record<SearchOperatorName, number> = {
 };
 
 function applies(group: SearchOperatorGroup): number {
-  return group.values.reduce((kinds, value) => {
+  const kinds = group.values.reduce((kinds, value) => {
     if (value.kind === 'type') return kinds | KINDS[value.type];
     if (value.kind === 'call-status') return kinds | KINDS.call;
     return kinds | NAME_KINDS[group.name];
   }, 0);
+  return reachesEmail(group) ? kinds | KINDS.email : kinds;
+}
+
+/** The Mail label an `in:` names: its one name without a `#`. */
+export function searchOperatorLabel(
+  group: SearchOperatorGroup
+): string | undefined {
+  const labels = group.values.flatMap((value) =>
+    value.kind === 'channel-or-label' ? [value.name] : []
+  );
+  return labels.length === 1 ? labels[0] : undefined;
+}
+
+/**
+ * Whether a `from:` or an `in:` applies to email too: mail meets one sender
+ * by its From and one name without a `#` by its label, but neither of two
+ * joined by `OR`.
+ */
+function reachesEmail(group: SearchOperatorGroup): boolean {
+  if (group.name === 'from') return group.values.length === 1;
+  if (group.name === 'in') return searchOperatorLabel(group) !== undefined;
+  return false;
 }
 
 /**
@@ -435,10 +464,10 @@ export type SearchOperators = {
 
 /**
  * Reads the operators out of `terms`. `reachesChannels` says whether the
- * search can reach channels or calls; `in:#` names channels only while the
- * other operators leave channels or calls to search too, and is otherwise a
- * Mail label. A `scope` narrows the search as a `type:` naming its kinds
- * would.
+ * search can reach channels or calls; `from:` and `in:` name senders and
+ * channels only while the other operators leave channels or calls to search
+ * too, and are otherwise Mail's. A `scope` narrows the search as a `type:`
+ * naming its kinds would.
  */
 export function readSearchOperators(
   terms: readonly string[],
@@ -457,22 +486,16 @@ export function readSearchOperators(
     typeKinds.length > 0 || scoped !== undefined
       ? typeKinds.reduce((all, kinds) => all & kinds, scoped ?? ALL_KINDS)
       : undefined;
-  // `from:` is the email operator unless `type:` leaves email out and names
-  // channels or calls, whose senders and speakers it then names.
-  const readsFrom =
-    types !== undefined &&
-    (types & KINDS.email) === 0 &&
-    (types & CHANNEL_OR_CALL) !== 0;
   const readable = (group: SearchOperatorGroup, readsChannels: boolean) => {
-    if (group.name === 'from') return readsFrom;
-    if (group.name === 'in') return readsChannels;
+    if (group.name === 'from' || group.name === 'in') return readsChannels;
     if (group.name === 'status') return callStatuses(group).length <= 1;
     return true;
   };
   const narrowed = read.reduce((kinds, entry) => {
     if (!('group' in entry)) return kinds;
     const { group } = entry;
-    if (group.name === 'type' || group.name === 'in') return kinds;
+    if (group.name === 'type' || group.name === 'in' || group.name === 'from')
+      return kinds;
     if (!readable(group, false)) return kinds;
     return kinds & narrowedBy(group, types);
   }, types ?? ALL_KINDS);
@@ -555,9 +578,16 @@ export type SearchQueryParts = {
   /**
    * The text the search service is sent: the query without operators still
    * being typed, or empty when only operators are left, which the view lists
-   * itself. Bound tokens are left out; they go with the request by id.
+   * itself, unless a sender or an `in:` name alone searches the mail it
+   * reaches. Bound tokens are left out; they go with the request by id.
    */
   serviceText: string;
+  /**
+   * The names `in:` gives without a `#` when they alone search mail: a
+   * channel the view finds by one of them lists through its feed instead,
+   * as `in:#` alone does, since the feed can't check a Mail label.
+   */
+  channelNamesAlone: string[];
   /**
    * The words names are matched with, or empty when an operator narrows the
    * search past what a name match can be checked against. Words a minus
@@ -756,24 +786,47 @@ export function searchQueryParts(
     : read.terms;
   const onlyTypes = read.groups.every((group) => group.name === 'type');
   const indexes = searchOperatorIndexes(read);
+  // With no word to look for, a sender or an `in:` name searches the mail
+  // it reaches, as the service does: channels and calls need a word.
+  const reachesMail =
+    indexes.includes('email') &&
+    read.groups.some(
+      (group) =>
+        (group.name === 'from' || group.name === 'in') && reachesEmail(group)
+    );
+  const mailAlone = read.terms.length === 0 && reachesMail;
+  const namesSender = read.groups.some((group) => group.name === 'from');
   const searchesEmailAlone =
     (searchesEmail && words.length < read.terms.length) ||
     (indexes.length === 1 && indexes[0] === 'email');
   return {
     serviceText:
-      read.terms.length > 0
+      read.terms.length > 0 || mailAlone
         ? tokens
             .filter((token) => !boundTokens.has(token))
             .map(({ token }) => token)
             .join(' ')
         : '',
+    channelNamesAlone:
+      mailAlone && !namesSender
+        ? read.groups.flatMap((group) =>
+            group.name === 'in'
+              ? group.values.flatMap((value) =>
+                  value.kind === 'channel-or-label' ? [value.name] : []
+                )
+              : []
+          )
+        : [],
     nameText:
       onlyTypes && words.length === read.terms.length
         ? words.filter((word) => !leavesOut(word)).join(' ')
         : '',
     leftOutWords: words.filter(leavesOut).map((word) => word.slice(1)),
     waitsForWord:
-      words.length > 0 && words.every(leavesOut) && !searchesEmailAlone,
+      words.length > 0 &&
+      words.every(leavesOut) &&
+      !searchesEmailAlone &&
+      !reachesMail,
     read,
     bound: {
       terms: [],

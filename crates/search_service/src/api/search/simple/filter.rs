@@ -4,7 +4,9 @@
 use comms_db_client::model::SimpleMention;
 use item_filters::{EmailTextMatch, EmailTextPart};
 use models_search::calendar_event::CalendarEventSearchScope;
-use opensearch_client::search::emails::{EmailLabelCondition, EmailTextCondition, EmailTextFields};
+use opensearch_client::search::emails::{
+    EmailLabelCondition, EmailSenderCondition, EmailTextCondition, EmailTextFields,
+};
 use opensearch_client::search::unified::{
     UnifiedCalendarEventSearchArgs, UnifiedCallRecordSearchArgs, UnifiedChannelMessageSearchArgs,
     UnifiedChatSearchArgs, UnifiedDocumentSearchArgs, UnifiedEmailSearchArgs,
@@ -198,23 +200,85 @@ fn text_condition(text_match: &EmailTextMatch) -> EmailTextCondition {
     }
 }
 
+/// The addresses of the inboxes the caller owns, not those delegated to
+/// them: where `from:me` mail comes from.
+async fn own_inbox_addresses(
+    ctx: &SearchHandlerState,
+    user_id: &MacroUserId<Lowercase<'_>>,
+) -> Result<Vec<String>, SearchError> {
+    let links = email_db_client::links::get::fetch_inboxes_for_macro_id(&ctx.db, user_id.as_ref())
+        .await
+        .map_err(SearchError::InternalError)?;
+    Ok(links
+        .into_iter()
+        .filter(|link| {
+            link.macro_id
+                .as_ref()
+                .eq_ignore_ascii_case(user_id.as_ref())
+        })
+        .map(|link| String::from(link.email_address))
+        .collect())
+}
+
+/// Who the mail searched may be from.
+#[derive(Debug, PartialEq, Eq)]
+enum MailSenders {
+    Anyone,
+    Only(EmailSenderCondition),
+    /// `from:me` from a caller who owns no inbox.
+    Nobody,
+}
+
+/// What `from:me` (true) or `-from:me` (false) asks of the mail searched,
+/// given the addresses of the caller's own inboxes.
+fn mail_senders(from_me: Option<bool>, addresses: Vec<String>) -> MailSenders {
+    match from_me {
+        None => MailSenders::Anyone,
+        Some(true) if addresses.is_empty() => MailSenders::Nobody,
+        Some(_) if addresses.is_empty() => MailSenders::Anyone,
+        Some(from_me) => MailSenders::Only(EmailSenderCondition {
+            addresses,
+            exclude: !from_me,
+        }),
+    }
+}
+
 /// Resolves the email threads `filters` reach for the caller, or `None` when
-/// emails are left out or no thread can match.
+/// emails are left out or no thread can match. `from_me` asks for mail from
+/// one of the caller's own inboxes (true) or from none of them (false).
 pub(super) async fn email_search(
     ctx: &SearchHandlerState,
     user_id: &MacroUserId<Lowercase<'_>>,
     filters: &item_filters::EmailFilters,
     should_include: bool,
+    from_me: Option<bool>,
 ) -> Result<Option<EmailSearch>, SearchError> {
     reject_unsupported_email_filters(filters)?;
     if !should_include {
         return Ok(None);
     }
     // Every inbox the caller can reach: their own plus those delegated to them.
-    let links =
-        email_db_client::links::get::fetch_search_inboxes_for_macro_id(&ctx.db, user_id.as_ref())
+    let (links, own_addresses) = tokio::try_join!(
+        async {
+            email_db_client::links::get::fetch_search_inboxes_for_macro_id(
+                &ctx.db,
+                user_id.as_ref(),
+            )
             .await
-            .map_err(SearchError::InternalError)?;
+            .map_err(SearchError::InternalError)
+        },
+        async {
+            match from_me {
+                Some(_) => own_inbox_addresses(ctx, user_id).await,
+                None => Ok(Vec::new()),
+            }
+        },
+    )?;
+    let sender_condition = match mail_senders(from_me, own_addresses) {
+        MailSenders::Nobody => return Ok(None),
+        MailSenders::Anyone => None,
+        MailSenders::Only(condition) => Some(condition),
+    };
     // A mailbox being disconnected keeps its documents until its rows are
     // purged, which can take hours; its mail stops matching from the start.
     let disconnecting: Vec<String> = links
@@ -277,6 +341,7 @@ pub(super) async fn email_search(
                 .collect(),
             sent_after_millis: filters.sent_after.map(|after| after.timestamp_millis()),
             sent_before_millis: filters.sent_before.map(|before| before.timestamp_millis()),
+            sender_condition,
             ..Default::default()
         },
         hit_states: threads.hit_states,
