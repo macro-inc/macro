@@ -420,6 +420,29 @@ export function NotificationsView(props: NotificationsViewProps) {
     },
   });
 
+  /**
+   * Move the list's focus off the cards a done takes, so `e` and the arrows
+   * go on from there: to `next` when given, else to the nearest card that
+   * stays, later ones first, as the preview moves.
+   */
+  const focusPast = (leaving: readonly string[], next?: string) => {
+    const focused = list.focus.key();
+    if (focused === undefined || !leaving.includes(focused)) return;
+    if (next !== undefined) {
+      list.focus.set(next);
+      return;
+    }
+
+    const items = listItems();
+    const index = items.findIndex((item) => item.id === focused);
+    const stays = (item: InboxListItem) =>
+      isInboxNotification(item) && !leaving.includes(item.id);
+    const successor =
+      items.slice(index + 1).find(stays) ??
+      items.slice(0, index).reverse().find(stays);
+    if (successor) list.focus.set(successor.id);
+  };
+
   // On touch a done first folds its cards away (the swipe row's collapse), so
   // the rows below slide up instead of jumping into the gap. Desktop mounts no
   // swipe rows and removes them at once.
@@ -468,14 +491,17 @@ export function NotificationsView(props: NotificationsViewProps) {
       context.openUrl(url);
       markSeen(row);
     },
-    complete: (row) =>
-      afterFolding(cardIds([row]), () => {
+    complete: (row) => {
+      const leaving = cardIds([row]);
+      return afterFolding(leaving, () => {
+        focusPast(leaving);
         stacks.collapse(row.id);
         const next = selection.afterLeaving([row.id]);
         if (next === 'none') closePreview({ replace: true });
         else if (next !== 'stay') preview(next, undefined, { replace: true });
         return feed.markDone([row]);
-      }),
+      });
+    },
     notices: {
       succeeded: (decision) => toast.success(decisionOutcome(decision)),
       failed: (decision) => toast.failure(decisionFailure(decision)),
@@ -510,15 +536,25 @@ export function NotificationsView(props: NotificationsViewProps) {
     ).map((item) => item.id);
     if (leaving.some((id) => folding.has(id))) return;
 
+    const shown = row.content.notifications;
+    const index = shown.findIndex(
+      (candidate) => candidate.id === notification.id
+    );
+    const next = shown[index + 1] ?? shown[index - 1];
     if (selection.selectedNotification()?.id === notification.id) {
-      const shown = row.content.notifications;
-      const index = shown.findIndex(
-        (candidate) => candidate.id === notification.id
-      );
-      const next = shown[index + 1] ?? shown[index - 1];
       if (next) preview(row, next);
       else preview(row);
     }
+    const nextCard =
+      row.count > 2 && next
+        ? listItems().find(
+            (item) =>
+              isInboxStackItem(item) &&
+              item.rowId === row.id &&
+              item.notificationId === next.id
+          )
+        : undefined;
+    focusPast(leaving, nextCard?.id ?? row.id);
     fireAndForget(
       afterFolding(leaving, () =>
         inbox.markNotificationDone(row, notification)
@@ -542,14 +578,16 @@ export function NotificationsView(props: NotificationsViewProps) {
     const done = rows.filter((row) => !folding.has(row.id));
     if (done.length === 0) return;
 
+    const leaving = cardIds(done);
     const remove = () => {
+      focusPast(leaving);
       for (const row of done) stacks.collapse(row.id);
       const next = selection.afterLeaving(done.map((row) => row.id));
       if (next === 'none') closePreview({ replace: true });
       else if (next !== 'stay') preview(next, undefined, { replace: true });
       return inbox.markDone(done);
     };
-    fireAndForget(afterFolding(cardIds(done), remove), 'notifications-inbox');
+    fireAndForget(afterFolding(leaving, remove), 'notifications-inbox');
   };
 
   const [viewport, setViewport] = createSignal<HTMLDivElement>();
