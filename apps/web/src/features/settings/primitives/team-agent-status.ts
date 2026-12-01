@@ -9,7 +9,7 @@ import { useCurrentTeamQuery } from '@queries/team/teams';
 import { teamAgentKeys } from '@queries/team-agents/keys';
 import { useTeamAgentsQuery } from '@queries/team-agents/team-agents';
 import { computersClient } from '@service-auth/computers';
-import type { TeamAgent } from '@service-auth/team-agents';
+import type { TeamAgent, TeamAgentActivity } from '@service-auth/team-agents';
 import { type Accessor, createSignal } from 'solid-js';
 import {
   type TeamAgentRunState,
@@ -17,8 +17,9 @@ import {
 } from '../core/team-agent-setup';
 
 /**
- * Whether the agent teammate `userId` names can answer, from the same
- * source as its row in Members: the team's agents (its computer's state).
+ * Whether the agent teammate `userId` names can answer, and what it is
+ * doing, from the same source as its row in Members: the team's agents (its
+ * computer's state, and its last status line).
  * `agent` is undefined for anyone who is not one of the team's agent
  * teammates.
  */
@@ -43,7 +44,11 @@ export function useTeamAgentStatus(userId: Accessor<string | undefined>) {
     return teamAgentRunState(current);
   };
 
-  return { agent, state };
+  /** Its last status line; meaningful only while it runs. */
+  const activity = (): TeamAgentActivity | undefined =>
+    agent()?.activity ?? undefined;
+
+  return { agent, state, activity };
 }
 
 /**

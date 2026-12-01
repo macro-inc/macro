@@ -7,8 +7,7 @@ import { match } from 'ts-pattern';
 import type {
   AgentVoice,
   CreateTeamAgent,
-  TeamAgent,
-  TeamAgents,
+  TeamAgent as GeneratedTeamAgent,
 } from './generated/schemas';
 import {
   type PurchaseRefusalErrorCode,
@@ -18,10 +17,29 @@ import {
 export type {
   AgentVoice,
   CreateTeamAgent,
-  TeamAgent,
   TeamAgentStatus,
-  TeamAgents,
 } from './generated/schemas';
+
+/**
+ * What an agent teammate is doing, in one short present-tense line the
+ * server composed: plain text, shown as-is. `idle` when it isn't working
+ * (then "Idle" or what is next). `at`: when it was written, RFC 3339.
+ */
+export type TeamAgentActivity = {
+  line: string;
+  kind: 'working' | 'idle';
+  at: string;
+};
+
+// Hand-written until the auth service's OpenAPI publishes `activity` on
+// `TeamAgent`; then the generated types replace these two.
+/** An agent teammate, with its last status line for first paint. */
+export type TeamAgent = GeneratedTeamAgent & {
+  activity?: TeamAgentActivity | null;
+};
+
+/** A team's agents, oldest first. */
+export type TeamAgents = { agents: TeamAgent[] };
 
 export type CreateTeamAgentErrorCode =
   | 'INVALID_AGENT'

@@ -9,8 +9,10 @@ import { isAgentAccount, tryMacroId } from '@core/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import WarningCircleIcon from '@icon/system/regular/warning-circle.svg';
 import { useIsTeamAdmin } from '@queries/team/teams';
+import { useTeamAgentActivityUpdates } from '@queries/team-agents/activity';
+import type { TeamAgentActivity } from '@service-auth/team-agents';
 import { Button, cn, Spinner } from '@ui';
-import { Show } from 'solid-js';
+import { type JSX, Match, Show, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
 import type { TeamAgentRunState } from '../core/team-agent-setup';
 import {
@@ -119,16 +121,18 @@ export function TeamAgentStatusBanner(props: { userId: string | undefined }) {
   );
 }
 
-/** In a DM's header: a short word for an agent teammate that isn't running. */
 /**
- * The chip in the DM's header. Given the header's `collapser`, it gives up
- * its label for a dot before the agent's name would be truncated.
+ * The chip in a DM's header with an agent teammate: why it isn't running,
+ * or, while it runs, what it is doing. Given the header's `collapser`, it
+ * gives up its label for a dot before the agent's name would be truncated.
  */
 export function TeamAgentDmStatusChip(props: {
   channelId: string;
   collapser?: PriorityCollapser;
 }) {
   const agentUserId = useDmAgentAccount(() => props.channelId);
+  // The gateway pushes the line to people with this DM open.
+  useTeamAgentActivityUpdates();
   return (
     <TeamAgentStatusChip userId={agentUserId()} collapser={props.collapser} />
   );
@@ -141,22 +145,44 @@ export function TeamAgentStatusChip(props: {
 }) {
   const status = useTeamAgentStatus(() => props.userId);
   const state = () => notRunning(status.state());
+  const activity = () =>
+    status.state() === 'running' ? status.activity() : undefined;
 
   return (
-    <Show when={status.agent() && state()}>
-      {(current) => (
-        <TeamAgentRunStateChip state={current()} collapser={props.collapser} />
-      )}
-    </Show>
+    <Switch>
+      <Match when={status.agent() && state()}>
+        {(current) => (
+          <TeamAgentRunStateChip
+            state={current()}
+            collapser={props.collapser}
+          />
+        )}
+      </Match>
+      <Match when={activity()}>
+        {(current) => (
+          <TeamAgentActivityChip
+            activity={current()}
+            collapser={props.collapser}
+          />
+        )}
+      </Match>
+    </Switch>
   );
 }
 
-/** The chip itself, for a state that is not `running`. */
-export function TeamAgentRunStateChip(props: {
-  state: NotRunning;
+/**
+ * The chip's frame. Registered with the collapser only while it shows, so
+ * an empty slot never collapses; compact, it is a dot with its label as
+ * the tooltip.
+ */
+function StatusChip(props: {
   collapser: PriorityCollapser | undefined;
+  label: string;
+  /** The full label as a tooltip even when not compact: it may be cut. */
+  alwaysTitled?: boolean;
+  marker: JSX.Element;
+  attributes: Record<`data-${string}`, string>;
 }) {
-  // Registered only while the chip shows, so an empty slot never collapses.
   const compact = props.collapser
     ? useRegisterPriorityCollapseItem(props.collapser, {
         id: 'team-agent-status',
@@ -166,26 +192,77 @@ export function TeamAgentRunStateChip(props: {
 
   return (
     <span
-      data-agent-dm-chip={props.state}
+      {...props.attributes}
       data-compact={compact() ? '' : undefined}
-      title={compact() ? chipText(props.state) : undefined}
+      title={compact() || props.alwaysTitled ? props.label : undefined}
       class={cn(
-        'inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-edge-muted py-0.5 text-xs text-ink-muted',
+        'inline-flex min-w-0 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-edge-muted py-0.5 text-xs text-ink-muted',
         compact() ? 'h-5 px-1.5' : 'px-2'
       )}
     >
-      <Show
-        when={props.state === 'setting_up'}
-        fallback={
-          <span
-            aria-hidden="true"
-            class="size-1.5 shrink-0 rounded-full bg-ink-extra-muted"
-          />
-        }
-      >
-        <Spinner size="sm" decorative />
-      </Show>
-      <span classList={{ 'sr-only': compact() }}>{chipText(props.state)}</span>
+      {props.marker}
+      <span class="max-w-64 truncate" classList={{ 'sr-only': compact() }}>
+        {props.label}
+      </span>
     </span>
+  );
+}
+
+/** The chip itself, for a state that is not `running`. */
+export function TeamAgentRunStateChip(props: {
+  state: NotRunning;
+  collapser: PriorityCollapser | undefined;
+}) {
+  return (
+    <StatusChip
+      collapser={props.collapser}
+      label={chipText(props.state)}
+      attributes={{ 'data-agent-dm-chip': props.state }}
+      marker={
+        <Show
+          when={props.state === 'setting_up'}
+          fallback={
+            <span
+              aria-hidden="true"
+              class="size-1.5 shrink-0 rounded-full bg-ink-extra-muted"
+            />
+          }
+        >
+          <Spinner size="sm" decorative />
+        </Show>
+      }
+    />
+  );
+}
+
+/**
+ * While the agent runs: its status line, in the server's words (text, never
+ * markup), with a pulsing dot while it works and a still one when idle.
+ */
+export function TeamAgentActivityChip(props: {
+  activity: TeamAgentActivity;
+  collapser: PriorityCollapser | undefined;
+}) {
+  return (
+    <StatusChip
+      collapser={props.collapser}
+      label={props.activity.line}
+      alwaysTitled
+      attributes={{
+        'data-agent-dm-chip': 'activity',
+        'data-activity-kind': props.activity.kind,
+      }}
+      marker={
+        <span
+          aria-hidden="true"
+          class={cn(
+            'size-1.5 shrink-0 rounded-full',
+            props.activity.kind === 'working'
+              ? 'bg-success motion-safe:animate-pulse'
+              : 'bg-ink-extra-muted'
+          )}
+        />
+      }
+    />
   );
 }
