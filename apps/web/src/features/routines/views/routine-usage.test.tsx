@@ -13,6 +13,7 @@ import {
   within,
 } from '@solidjs/testing-library';
 import { addDays, format, startOfDay } from 'date-fns';
+import { createSignal } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RoutineUsage } from '../context/usage';
@@ -242,6 +243,7 @@ function metadata(id: string): () => HistoryMetadata {
 
 function renderPage(options: { usage?: boolean; partial?: boolean } = {}) {
   const onOpenRoutine = vi.fn();
+  const [usageOn, setUsageOn] = createSignal(options.usage !== false);
   render(() => {
     const [view, setView] = createStore({
       window: '30d' as UsageWindow,
@@ -278,12 +280,12 @@ function renderPage(options: { usage?: boolean; partial?: boolean } = {}) {
           createChatMetadata={metadata}
           createAgentMetadata={metadata}
           onOpen={vi.fn()}
-          usage={options.usage === false ? undefined : parts.history}
+          usage={usageOn() ? parts.history : undefined}
         />
       </>
     );
   });
-  return { onOpenRoutine };
+  return { onOpenRoutine, setUsageOn };
 }
 
 function runs() {
@@ -408,6 +410,15 @@ describe('routine usage', () => {
     ).toBeTruthy();
     const total = screen.getByText('Total usage').closest('div') as HTMLElement;
     expect(total.textContent).toContain('≥6.4%');
+  });
+
+  it('adds and drops each run’s share as usage turns on and off', () => {
+    const { setUsageOn } = renderPage({ usage: false });
+    expect(screen.queryByText('0.28%')).toBeNull();
+    setUsageOn(true);
+    expect(screen.getByText('0.28%')).toBeTruthy();
+    setUsageOn(false);
+    expect(screen.queryByText('0.28%')).toBeNull();
   });
 
   it('shows no usage while it is off', () => {

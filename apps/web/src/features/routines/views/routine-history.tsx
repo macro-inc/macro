@@ -12,6 +12,7 @@ import {
   Show,
   Suspense,
   Switch,
+  untrack,
 } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { match } from 'ts-pattern';
@@ -227,13 +228,15 @@ function RunRow(props: {
   onSelect: (newSplit: boolean, conversation?: HistoryResource) => void;
 }) {
   const summary = () => runSummaryLine(props.record);
-  // A skipped run made no calls worth a number.
-  const usage = (() => {
+  // Follows usage being turned on or off while the row is mounted; reads
+  // made under the memo end with it. A skipped run made no calls worth a
+  // number.
+  const usage = createMemo(() => {
     const read = props.history.usage?.runUsage;
     const id = props.record.id;
-    if (!read || !id || props.record.skipped) return () => undefined;
-    return read(() => id);
-  })();
+    if (!read || !id || props.record.skipped) return undefined;
+    return untrack(() => read(() => id));
+  });
   return (
     <RunTitle record={props.record} history={props.history}>
       {(title, conversation) => (
@@ -244,7 +247,7 @@ function RunRow(props: {
           summary={summary().text}
           failure={summary().failure}
           time={runTime(props.record)}
-          usage={usage()}
+          usage={usage()?.()}
           selected={props.selected}
           selectedByDefault={props.selectedByDefault}
           onSelect={
