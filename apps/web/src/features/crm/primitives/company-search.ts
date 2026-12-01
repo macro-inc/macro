@@ -37,7 +37,15 @@ export function createCompanySearch({
     on(
       () => filters.state.include.crmCompanySearch,
       (value) => {
-        if (viaService || (value ?? '') === untrack(text).trim()) return;
+        if (viaService) {
+          // A view or tab restore must not send the field the server refused.
+          if (!value) return;
+          apply('');
+          setText(value);
+          searchService(value);
+          return;
+        }
+        if ((value ?? '') === untrack(text).trim()) return;
         applyLater.clear();
         setText(value ?? '');
       },
@@ -88,4 +96,20 @@ export function refusesCompanySearch(error: Error | null | undefined) {
       'unknown field "search" of type "GraphqlCrmCompanyLiteral"'
     ) ?? false
   );
+}
+
+/**
+ * Views and entries saved before Companies and People searched their own
+ * listings keep their text in `searchText`; it becomes the restored tab's
+ * own search filter.
+ */
+export function legacySearchFilter(
+  tab: string | undefined,
+  searchText: string | undefined
+): { crmCompanySearch?: string; crmContactSearch?: string } {
+  const value = searchText?.trim();
+  if (!value) return {};
+  return tab === 'people'
+    ? { crmContactSearch: value }
+    : { crmCompanySearch: value };
 }

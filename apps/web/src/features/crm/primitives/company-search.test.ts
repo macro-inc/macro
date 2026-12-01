@@ -1,7 +1,11 @@
 import { createRoot } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { createCompanySearch, refusesCompanySearch } from './company-search';
+import {
+  createCompanySearch,
+  legacySearchFilter,
+  refusesCompanySearch,
+} from './company-search';
 
 let dispose: (() => void) | undefined;
 beforeEach(() => vi.useFakeTimers());
@@ -103,6 +107,34 @@ it('moves the search to the search service when the server refuses it', () => {
 
   search.fallBackToSearchService();
   expect(searchService).toHaveBeenCalledTimes(2);
+});
+
+it('moves a restored company filter to the search service after a refusal', () => {
+  const { search, set, searchService, replaceFilter } = setup();
+  search.fallBackToSearchService();
+  set.mockClear();
+  searchService.mockClear();
+
+  replaceFilter('acme');
+  expect(set).toHaveBeenCalledWith({
+    include: { crmCompanySearch: undefined },
+  });
+  expect(searchService).toHaveBeenCalledWith('acme');
+  expect(search.text()).toBe('acme');
+});
+
+it('restores an older saved search onto the search of the restored tab', () => {
+  expect(legacySearchFilter('people', ' ada ')).toEqual({
+    crmContactSearch: 'ada',
+  });
+  expect(legacySearchFilter('active', 'acme')).toEqual({
+    crmCompanySearch: 'acme',
+  });
+  expect(legacySearchFilter('list:1', 'acme')).toEqual({
+    crmCompanySearch: 'acme',
+  });
+  expect(legacySearchFilter('active', '  ')).toEqual({});
+  expect(legacySearchFilter(undefined, undefined)).toEqual({});
 });
 
 it('recognizes only the refusal of the company search field', () => {

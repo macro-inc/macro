@@ -126,7 +126,8 @@ The Companies search box (`primitives/company-search.ts`) sets the
 `crmCompanySearch` query filter after a short pause, as People sets
 `crmContactSearch`; the workspace's `searchText` is that box, so the Soup view's
 search service never runs for companies and results keep the list's sort and
-paging. Saved views and entries with an older `searchText` restore into the filter.
+paging. Saved views and entries with an older `searchText` restore into the restored
+tab's own search (`crmContactSearch` on People, else `crmCompanySearch`).
 A server that predates the listing's search refuses the filter (`refusesCompanySearch`);
 the box then falls back to the search service until the workspace remounts, so a
 web release that goes live before its backend still searches.

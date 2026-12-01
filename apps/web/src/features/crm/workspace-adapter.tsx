@@ -25,6 +25,7 @@ import { createCrmCollectionFilters } from './filter-adapter';
 import { COMPANY_GROUP_OPTIONS } from './group-options';
 import {
   createCompanySearch,
+  legacySearchFilter,
   refusesCompanySearch,
 } from './primitives/company-search';
 import {
@@ -221,14 +222,18 @@ export function createCrmWorkspace(
         preferInitialFilters:
           initialCrmView !== undefined || initialTabPreset !== undefined,
       });
-      // Views and entries saved before the search moved to the listing keep
-      // their text in `searchText`; it becomes the company search filter.
-      const legacySearch = initialCrmView
-        ? initialCrmView.searchText
-        : persistedSearchText;
+      const legacy = legacySearchFilter(
+        initialActiveTab,
+        initialCrmView ? initialCrmView.searchText : persistedSearchText
+      );
+      const include = untrack(() => soupView.queryFilters.state.include);
+      if (legacy.crmContactSearch && !include.crmContactSearch) {
+        soupView.queryFilters.set({
+          include: { crmContactSearch: legacy.crmContactSearch },
+        });
+      }
       const restoredSearch =
-        untrack(() => soupView.queryFilters.state.include.crmCompanySearch) ??
-        legacySearch?.trim();
+        include.crmCompanySearch ?? legacy.crmCompanySearch;
       if (restoredSearch) companySearch.restore(restoredSearch);
 
       const sortIds = initialCrmView?.sort ?? sortPref();
