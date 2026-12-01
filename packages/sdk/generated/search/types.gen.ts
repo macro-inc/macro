@@ -2679,9 +2679,9 @@ export type UnifiedSearchRequest = {
      * `type:`, `status:` and `priority:`, whose repeated values are
      * alternatives. A value with a space is quoted (`tag:"team offsite"`).
      * Two `from:` beside a `type:` naming calls, and a file type beside a
-     * `type:` of tasks, snippets or skills, are refused with a 400. A minus
-     * before a
-     * word or quoted phrase (`-draft`, `-"team lunch"`) leaves out every
+     * `type:` of tasks, snippets or skills without `type:doc` (which keeps
+     * every document), are refused with a 400. A minus before a word or
+     * quoted phrase (`-draft`, `-"team lunch"`) leaves out every
      * item that word would match as a search term, in each kind the search
      * reaches (mail holding it in any part); a minus inside a word
      * (`e-mail`) or doubled (`--force`) is part of the word. Only a search

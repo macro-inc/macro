@@ -5,7 +5,7 @@ use system_properties::{PriorityOption, StatusOption, SystemPropertyKey};
 use uuid::Uuid;
 
 use super::{
-    Kinds, MAX_CHANNEL_NAMES, SearchOperators, TagFilter, TypedConditions, apply_names,
+    Kinds, MAX_CHANNEL_NAMES, Name, SearchOperators, TagFilter, TypedConditions, apply_names,
     apply_search_operators, reaches_beyond_email, read_search_operators,
 };
 use crate::api::search::simple::SearchError;
@@ -170,6 +170,31 @@ fn types_repeated_without_or_are_alternatives() {
     assert_eq!(kinds(&filters), ["documents", "emails"]);
     assert_eq!(filters.document_filters.sub_types, ["task"]);
     assert_eq!(read.terms, ["launch"]);
+}
+
+/// An `OR` reads the operators beside it as typed, though the one before it
+/// joined an earlier group: between two names it joins nothing.
+#[test]
+fn or_reads_its_neighbours_as_typed() {
+    let read = read_search_operators(terms("type:task tag:a type:doc OR tag:b budget"), true);
+    let tags: Vec<usize> = read
+        .groups
+        .iter()
+        .filter(|group| group.name == Name::Tag)
+        .map(|group| group.values.len())
+        .collect();
+    assert_eq!(tags, [1, 1]);
+    assert_eq!(read.terms, ["budget"]);
+
+    let read = read_search_operators(terms("type:task tag:a type:doc OR type:email budget"), true);
+    let types: Vec<usize> = read
+        .groups
+        .iter()
+        .filter(|group| group.name == Name::Type)
+        .map(|group| group.values.len())
+        .collect();
+    assert_eq!(types, [3]);
+    assert_eq!(read.terms, ["budget"]);
 }
 
 /// Repeated statuses are alternatives too, one status filter of any of them,

@@ -56,6 +56,7 @@ const TYPE_NAMES = new Map<string, SearchOperatorType>([
   ['agent', 'agent'],
   ['agents', 'agent'],
   ['calendar', 'calendar'],
+  ['calendars', 'calendar'],
 ]);
 
 /**
@@ -448,10 +449,15 @@ function operator(
   return read && { name, values: [read] };
 }
 
-type Entry = { word: string } | { group: SearchOperatorGroup };
+/**
+ * A word, an operator, or where a repeated operator stood that joined an
+ * earlier group, so an `OR` beside it reads its neighbours in the order typed.
+ */
+type ReadEntry = { word: string } | { group: SearchOperatorGroup };
+type Entry = ReadEntry | { folded: SearchOperatorGroup };
 
 const isOperatorEntry = (entry: Entry | undefined) =>
-  entry !== undefined && 'group' in entry;
+  entry !== undefined && !('word' in entry);
 
 /**
  * `terms` as words and operators, joining an operator to the one before it
@@ -462,7 +468,7 @@ const isOperatorEntry = (entry: Entry | undefined) =>
 function entries(
   terms: readonly string[],
   bindings: readonly SearchOperatorBinding[]
-): Entry[] {
+): ReadEntry[] {
   const bound = boundTerms(bindings);
   const joined: Entry[] = [];
   for (let index = 0; index < terms.length; index++) {
@@ -489,18 +495,23 @@ function entries(
     }
     const or = joined.at(-1);
     const previous = joined.at(-2);
+    const before =
+      previous && !('word' in previous)
+        ? 'group' in previous
+          ? previous.group
+          : previous.folded
+        : undefined;
     if (
       or &&
       'word' in or &&
       isOr(or.word) &&
-      previous &&
-      'group' in previous &&
-      previous.group.name === read.name
+      before &&
+      before.name === read.name
     ) {
       joined.pop();
-      previous.group.values.push(...read.values);
-      previous.group.terms.push(or.word, ...readTerms);
-      previous.group.typed = (previous.group.typed ?? 1) + 1;
+      before.values.push(...read.values);
+      before.terms.push(or.word, ...readTerms);
+      before.typed = (before.typed ?? 1) + 1;
       continue;
     }
     const name = read.name;
@@ -514,6 +525,7 @@ function entries(
       same.group.values.push(...read.values);
       same.group.terms.push(...readTerms);
       same.group.typed = (same.group.typed ?? 1) + 1;
+      joined.push({ folded: same.group });
       continue;
     }
     joined.push({
@@ -528,7 +540,7 @@ function entries(
       (isOperatorEntry(kept.at(-1)) || isOperatorEntry(joined[index + 1]));
     if (!strayOr) kept.push(entry);
   });
-  return kept;
+  return kept.filter((entry): entry is ReadEntry => !('folded' in entry));
 }
 
 /** The kinds a group's name applies to, apart from what its values say. */
@@ -822,6 +834,7 @@ function joinKnownNames(
     token !== undefined &&
     token.token === token.term &&
     !bound.has(token.term) &&
+    !isOr(token.term) &&
     !operator(token.term) &&
     text.slice(after.end, token.start).trim() === '';
   const joined: QueryToken[] = [];

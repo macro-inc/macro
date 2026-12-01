@@ -379,6 +379,32 @@ describe('searchQueryParts', () => {
   });
 });
 
+describe('OR beside a repeated operator', () => {
+  const groups = (text: string) =>
+    readSearchOperators(splitSearchTerms(text), true).groups.map((group) => [
+      group.name,
+      group.values.length,
+    ]);
+
+  it('reads the operators beside it as typed', () => {
+    expect(groups('type:task tag:a type:doc OR tag:b budget')).toEqual([
+      ['type', 2],
+      ['tag', 1],
+      ['tag', 1],
+    ]);
+    expect(groups('type:task tag:a type:doc OR type:email budget')).toEqual([
+      ['type', 3],
+      ['tag', 1],
+    ]);
+    expect(
+      readSearchOperators(
+        splitSearchTerms('type:task budget OR type:doc'),
+        true
+      ).terms
+    ).toEqual(['budget']);
+  });
+});
+
 describe('status names in the field', () => {
   const status = (text: string) =>
     searchQueryParts(text).read.groups.flatMap((group) =>
@@ -574,6 +600,19 @@ describe('a tag or channel named across words', () => {
     const parts = searchQueryParts('tag:big boat', [], undefined, KNOWN);
     expect(parts.read.terms).toEqual(['boat']);
     expect(searchQueryParts('tag:big man').read.terms).toEqual(['man']);
+  });
+
+  it('joins no OR', () => {
+    const known: SearchOperatorKnownNames = (operator, name) =>
+      operator === 'tag' && ['sales or', 'sales'].includes(name.toLowerCase());
+    const parts = searchQueryParts(
+      'tag:Sales OR tag:Legal budget',
+      [],
+      undefined,
+      known
+    );
+    expect(parts.read.groups).toHaveLength(1);
+    expect(parts.read.groups[0]?.values).toHaveLength(2);
   });
 
   it('joins no token picked by id', () => {

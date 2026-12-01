@@ -91,7 +91,7 @@ impl Kinds {
             "call" | "calls" => Self::CALLS,
             "folder" | "folders" => Self::FOLDERS,
             "agent" | "agents" => Self::AGENTS,
-            "calendar" => Self::CALENDAR,
+            "calendar" | "calendars" => Self::CALENDAR,
             _ => return None,
         })
     }
@@ -433,6 +433,9 @@ fn is_or(term: &str) -> bool {
 enum Entry {
     Word(String),
     Operator(Group),
+    /// Where a repeated operator stood that joined the group at this index,
+    /// so an `OR` beside it reads its neighbours in the order typed.
+    Folded(usize),
 }
 
 /// `terms` as words and operators, joining an operator to the one before it
@@ -442,7 +445,8 @@ enum Entry {
 /// find.
 fn entries(terms: Vec<String>) -> Vec<Entry> {
     let mut entries = joined_entries(terms);
-    let is_operator = |entry: Option<&Entry>| matches!(entry, Some(Entry::Operator(_)));
+    let is_operator =
+        |entry: Option<&Entry>| matches!(entry, Some(Entry::Operator(_) | Entry::Folded(_)));
     let mut kept: Vec<Entry> = Vec::with_capacity(entries.len());
     let mut rest = entries.drain(..).peekable();
     while let Some(entry) = rest.next() {
@@ -452,6 +456,7 @@ fn entries(terms: Vec<String>) -> Vec<Entry> {
             kept.push(entry);
         }
     }
+    kept.retain(|entry| !matches!(entry, Entry::Folded(_)));
     kept
 }
 
@@ -481,13 +486,16 @@ fn joined_entries(terms: Vec<String>) -> Vec<Entry> {
             entries.extend(read_terms.into_iter().map(Entry::Word));
             continue;
         };
-        let joins = matches!(
-            entries.as_slice(),
-            [.., Entry::Operator(group), Entry::Word(or)] if group.name == name && is_or(or)
-        );
-        if joins
+        // The group the operator before an `OR` stands for, by the order typed.
+        let joined_by_or = match entries.as_slice() {
+            [.., Entry::Operator(_), Entry::Word(or)] if is_or(or) => Some(entries.len() - 2),
+            [.., Entry::Folded(at), Entry::Word(or)] if is_or(or) => Some(*at),
+            _ => None,
+        }
+        .filter(|&at| matches!(&entries[at], Entry::Operator(group) if group.name == name));
+        if let Some(at) = joined_by_or
             && let Some(Entry::Word(or)) = entries.pop()
-            && let Some(Entry::Operator(group)) = entries.last_mut()
+            && let Some(Entry::Operator(group)) = entries.get_mut(at)
         {
             group.values.extend(values);
             group.terms.push(or);
@@ -496,14 +504,15 @@ fn joined_entries(terms: Vec<String>) -> Vec<Entry> {
             continue;
         }
         if takes_one_value(name)
-            && let Some(group) = entries.iter_mut().rev().find_map(|entry| match entry {
-                Entry::Operator(group) if group.name == name => Some(group),
-                _ => None,
-            })
+            && let Some(at) = entries
+                .iter()
+                .rposition(|entry| matches!(entry, Entry::Operator(group) if group.name == name))
+            && let Some(Entry::Operator(group)) = entries.get_mut(at)
         {
             group.values.extend(values);
             group.terms.extend(read_terms);
             group.typed += 1;
+            entries.push(Entry::Folded(at));
             continue;
         }
         entries.push(Entry::Operator(Group {
@@ -571,6 +580,7 @@ pub(in crate::api::search) fn read_search_operators(
     for entry in entries {
         match entry {
             Entry::Word(word) => read.terms.push(word),
+            Entry::Folded(_) => {}
             Entry::Operator(group) if readable(&group, reads_channels) => {
                 read.operators += group.typed;
                 read.groups.push(group);
