@@ -33,38 +33,44 @@ export function ProjectDiscussion(props: {
   }));
   const [clearedTarget, setClearedTarget] =
     createSignal<ReturnType<typeof targetRequest>>();
+  const scrollReady = createMemo(() => props.scrollReady !== false);
   let container: HTMLDivElement | undefined;
   let scrolled: ReturnType<typeof targetRequest> | undefined;
   // The inline conversation highlights the linked message but leaves bringing
   // it into view to its owner, as a document's discussion does: once per link
-  // or re-aim, after the description above it has laid out. A reader who
-  // scrolls first keeps their place. A composed sheet scrolls its own thread.
+  // or re-aim, after the description above it has laid out, waiting at most
+  // ten seconds for it. A reader who scrolls first keeps their place. A
+  // composed sheet scrolls its own thread.
   createEffect(
-    on(
-      [targetRequest, () => props.scrollReady !== false],
-      ([request, ready]) => {
-        if (props.children || !container || !request.id) return;
-        if (request === scrolled) return;
-        const settle = () => {
-          scrolled = request;
-        };
-        if (ready) {
-          onCleanup(
-            scrollToRenderedTarget(container, request.id, { onSettled: settle })
-          );
-          return;
-        }
-        for (const type of USER_SCROLL_EVENTS)
-          window.addEventListener(type, settle, {
-            capture: true,
-            passive: true,
-          });
-        onCleanup(() => {
-          for (const type of USER_SCROLL_EVENTS)
-            window.removeEventListener(type, settle, true);
-        });
+    on([targetRequest, scrollReady], ([request, ready]) => {
+      if (props.children || !container || !request.id) return;
+      if (request === scrolled) return;
+      const settle = () => {
+        scrolled = request;
+      };
+      if (ready) {
+        onCleanup(
+          scrollToRenderedTarget(container, request.id, { onSettled: settle })
+        );
+        return;
       }
-    )
+      const stopWaiting = () => {
+        clearTimeout(timer);
+        for (const type of USER_SCROLL_EVENTS)
+          window.removeEventListener(type, settleWaiting, true);
+      };
+      const settleWaiting = () => {
+        settle();
+        stopWaiting();
+      };
+      const timer = setTimeout(settleWaiting, 10_000);
+      for (const type of USER_SCROLL_EVENTS)
+        window.addEventListener(type, settleWaiting, {
+          capture: true,
+          passive: true,
+        });
+      onCleanup(stopWaiting);
+    })
   );
 
   return (

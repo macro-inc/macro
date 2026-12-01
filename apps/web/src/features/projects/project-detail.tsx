@@ -25,6 +25,7 @@ import {
   Show,
   Suspense,
   Switch,
+  untrack,
 } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import type { TaskCreateOptions } from '../tasks-view/types';
@@ -247,7 +248,7 @@ function ProjectDetailHost(props: ProjectDetailProps) {
                       canEdit={canEditProject(project())}
                       onSettledChange={(settled) =>
                         setDescriptionSettled(
-                          settled ? project().id : undefined
+                          settled ? untrack(() => project().id) : undefined
                         )
                       }
                     />

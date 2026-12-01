@@ -285,4 +285,30 @@ describe('project discussion uses the task conversation', () => {
     view.setScrollReady(true);
     expect(mocks.scroll).not.toHaveBeenCalled();
   });
+
+  it('does not repeat a scroll that arrived when the description lays out again', () => {
+    mocks.scroll.mockImplementationOnce((_root, _id, options) => {
+      (options as { onSettled?: () => void } | undefined)?.onSettled?.();
+      return () => {};
+    });
+    const view = setup(oldId);
+    expect(mocks.scroll).toHaveBeenCalledOnce();
+    view.setScrollReady(false);
+    view.setScrollReady(true);
+    expect(mocks.scroll).toHaveBeenCalledOnce();
+  });
+
+  it('gives up waiting for the description after ten seconds', () => {
+    vi.useFakeTimers();
+    try {
+      const view = setup();
+      view.setScrollReady(false);
+      view.setTargetId(oldId);
+      vi.advanceTimersByTime(10_000);
+      view.setScrollReady(true);
+      expect(mocks.scroll).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
