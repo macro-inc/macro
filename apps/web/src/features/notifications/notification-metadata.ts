@@ -159,6 +159,8 @@ export function getNotificationAction(n: UnifiedNotification): string {
       })
       .with('ping', () => 'pinged you')
       .with('runtime_access_removed', () => 'removed your access to')
+      // "<agent> couldn't update to <version>".
+      .with('teammate_runtime_update_failed', () => "couldn't update to")
       // The computer, or the agent teammate it runs, is the actor:
       // "<computer> is ready", "<agent> couldn't be set up".
       .with('computer_setup', () => {
@@ -236,6 +238,7 @@ export function getNotificationTargetName(
       .with({ tag: 'routine_run_finished' }, () => undefined)
       .with({ tag: 'agent_sign_in_expiry' }, () => undefined)
       .with({ tag: 'computer_setup' }, () => undefined)
+      .with({ tag: 'teammate_runtime_update_failed' }, (m) => m.content.version)
       .with({ tag: 'ping' }, () => undefined)
       .with(
         {
@@ -415,6 +418,11 @@ export function getNotificationContent(
           )
           .exhaustive()
       )
+      .with({ tag: 'teammate_runtime_update_failed' }, (m) =>
+        m.content.outcome === 'rolled_back'
+          ? `Nothing changed: ${m.content.agent.name} keeps working as before.`
+          : `${m.content.agent.name} may not respond until this is fixed.`
+      )
       .exhaustive(() => undefined)
   );
 }
@@ -489,6 +497,8 @@ export function shouldShowNotificationTarget(n: UnifiedNotification): boolean {
       .with({ tag: 'computer_setup' }, () => false)
       .with({ tag: 'ping' }, () => false)
       .with({ tag: 'runtime_access_removed' }, () => true)
+      // The target is the version: "couldn't update to 1.4.2".
+      .with({ tag: 'teammate_runtime_update_failed' }, () => true)
       .with(
         {
           tag: P.union(

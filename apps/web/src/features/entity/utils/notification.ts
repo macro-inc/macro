@@ -329,6 +329,7 @@ export function getNotificationActionText(n: Notification): string {
         ? 'failed'
         : 'ready';
     })
+    .with('teammate_runtime_update_failed', () => 'failed')
     .with('ping', () => 'pinged')
     .exhaustive(() => 'notified');
 }
@@ -425,6 +426,10 @@ export function extractMessageContent(notification: Notification): string {
     .with(
       { tag: 'computer_setup' },
       (m) => m.content.agent?.name ?? m.content.computerName
+    )
+    .with(
+      { tag: 'teammate_runtime_update_failed' },
+      (m) => `${m.content.agent.name} couldn't update to ${m.content.version}`
     )
     .with({ tag: 'ping' }, (m) => m.content.body)
     .exhaustive(() => '');

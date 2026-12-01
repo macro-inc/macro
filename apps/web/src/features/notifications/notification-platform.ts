@@ -92,6 +92,9 @@ async function resolveActorName(
   if (meta.tag === 'computer_setup') {
     return meta.content.agent?.name ?? meta.content.computerName;
   }
+  if (meta.tag === 'teammate_runtime_update_failed') {
+    return meta.content.agent.name;
+  }
   if (meta.tag === 'agent_sign_in_expiry') {
     return meta.content.computerName;
   }

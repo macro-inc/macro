@@ -105,3 +105,31 @@ it("opens a ready agent teammate's real DM, where its greeting lands", async () 
     recipient_id: 'macro|ada@agents.macro.invalid',
   });
 });
+
+it('opens the DM of an agent teammate whose update failed', async () => {
+  mocks.getOrCreate.mockResolvedValue(ok({ channel_id: 'channel-ada' }));
+  const openWithSplit = vi.fn(() => ({ status: 'opened' }));
+  const layout = { openWithSplit } as unknown as SplitManager;
+  const failed = {
+    ...notification,
+    notification_metadata: {
+      tag: 'teammate_runtime_update_failed',
+      content: {
+        computerId: 'computer-ada',
+        agent: { userId: 'macro|ada@agents.macro.invalid', name: 'Ada' },
+        version: '1.4.2',
+        outcome: 'rolled_back',
+      },
+    },
+  } as UnifiedNotification;
+
+  expect((await openNotification(failed, layout)).isOk()).toBe(true);
+
+  expect(openWithSplit).toHaveBeenCalledWith(
+    { type: 'channel', id: 'channel-ada' },
+    expect.objectContaining({ activate: true })
+  );
+  expect(mocks.getOrCreate).toHaveBeenCalledWith({
+    recipient_id: 'macro|ada@agents.macro.invalid',
+  });
+});

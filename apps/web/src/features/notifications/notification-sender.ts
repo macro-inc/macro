@@ -44,6 +44,7 @@ export function getNotificationSenderFallbackName(
     .with('routine_run_finished', () => content?.routineName)
     .with('agent_sign_in_expiry', () => content?.computerName)
     .with('computer_setup', () => content?.agent?.name ?? content?.computerName)
+    .with('teammate_runtime_update_failed', () => content?.agent?.name)
     .with(
       'ping',
       () => content?.agent?.name ?? notification.sender_id ?? undefined

@@ -122,6 +122,7 @@ const CATEGORY_BY_EVENT: Record<
   crm_email_sharing_changed: 'other',
   agent_sign_in_expiry: 'other',
   computer_setup: 'other',
+  teammate_runtime_update_failed: 'other',
   github_pr_status_changed: 'other',
   github_pr_check_run: 'other',
   github_review_requested: 'other',

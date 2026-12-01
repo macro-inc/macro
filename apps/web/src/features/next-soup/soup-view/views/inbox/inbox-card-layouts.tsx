@@ -294,9 +294,12 @@ const tagBubbleIcon = (tag: NotificationTag) =>
     .with('routine_run_finished', () => () => (
       <ClockIcon class={AVATAR_GLYPH_CLASS} />
     ))
-    .with('agent_sign_in_expiry', 'computer_setup', () => () => (
-      <HardDrivesIcon class={AVATAR_GLYPH_CLASS} />
-    ))
+    .with(
+      'agent_sign_in_expiry',
+      'computer_setup',
+      'teammate_runtime_update_failed',
+      () => () => <HardDrivesIcon class={AVATAR_GLYPH_CLASS} />
+    )
     .with('reminder', () => () => <BellSimpleIcon class={AVATAR_GLYPH_CLASS} />)
     .with('calendar_event_reminder', () => () => (
       <CalendarBlankIcon class={AVATAR_GLYPH_CLASS} />

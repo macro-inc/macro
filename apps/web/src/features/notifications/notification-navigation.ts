@@ -954,6 +954,21 @@ function getSupportedHandler(
           openRuntimesSettings(lm, { newSplit, sourceHandle, onApplied });
         };
       })
+      // The agent's DM, where the person who added it can check on it.
+      .with('teammate_runtime_update_failed', () => {
+        const meta = notification.notification_metadata;
+        if (meta.tag !== 'teammate_runtime_update_failed') return null;
+        const agentUserId = meta.content.agent.userId;
+        return async (lm: SplitManager, newSplit = false) => {
+          // Loaded on demand, with the channel queries it needs.
+          const { openTeamAgentDirectMessage } = await import(
+            '@core/util/open-team-agent-direct-message'
+          );
+          await openTeamAgentDirectMessage(agentUserId, (content) =>
+            openContent(lm, content, { newSplit, sourceHandle, onApplied })
+          );
+        };
+      })
       .with('ping', () => openPingLink(notification, sourceHandle, onApplied))
       // Its machine has no page of its own; Settings → Runtimes points it out.
       .with('runtime_access_removed', () => {

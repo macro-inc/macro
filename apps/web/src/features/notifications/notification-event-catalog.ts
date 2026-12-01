@@ -239,6 +239,12 @@ export const NOTIFICATION_EVENT_GROUPS: readonly NotificationEventGroup[] = [
         macroComputers: true,
       },
       {
+        type: 'teammate_runtime_update_failed',
+        label: 'Teammate updates',
+        description: "When an agent teammate you added couldn't be updated",
+        macroComputers: true,
+      },
+      {
         type: AGENT_PINGS_EVENT_TYPE,
         label: 'Agent pings',
         description: 'When an agent or a script pings you',
