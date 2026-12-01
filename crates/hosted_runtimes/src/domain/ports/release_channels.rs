@@ -55,7 +55,10 @@ pub trait ReleaseChannels: Send + Sync {
 
     /// Make `version` `name`'s candidate, replacing any other;
     /// [`ReleaseChannelError::WrongMajor`] unless it is a release of the
-    /// channel's major.
+    /// channel's major, [`ReleaseChannelError::BuildMetadata`] when it
+    /// carries build metadata. Storage does not know the release catalog:
+    /// callers check that `version` is released
+    /// ([`crate::domain::ports::RuntimeReleaseCatalog::get`]) first.
     fn set_candidate(
         &self,
         name: &ChannelName,
@@ -65,7 +68,9 @@ pub trait ReleaseChannels: Send + Sync {
 
     /// Make `name`'s candidate its target and clear the candidate, only while
     /// the candidate is still `candidate`: false when it changed or was
-    /// already promoted. The only way a target is set.
+    /// already promoted. The only way a target is set. As for
+    /// [`Self::set_candidate`], callers check that the release still exists
+    /// in the catalog first.
     fn promote_candidate(
         &self,
         name: &ChannelName,
@@ -82,12 +87,14 @@ pub trait ReleaseChannels: Send + Sync {
         now: DateTime<Utc>,
     ) -> impl Future<Output = ChannelResult<bool, Self::Err>> + Send;
 
-    /// Record that the operator paged about `name`'s pause. True only the
-    /// first time for a pause, so each pause pages once; false when it is
-    /// not paused.
+    /// Record that the operator paged about `name`'s pause that started at
+    /// `paused_at`, as the caller read it. True only the first time for that
+    /// pause, so each pause pages once; false when it is not paused, or was
+    /// unpaused and paused again since the read (the new pause still pages).
     fn mark_pause_notified(
         &self,
         name: &ChannelName,
+        paused_at: DateTime<Utc>,
         now: DateTime<Utc>,
     ) -> impl Future<Output = ChannelResult<bool, Self::Err>> + Send;
 
@@ -106,7 +113,8 @@ pub trait ReleaseChannels: Send + Sync {
         channel: Option<&ChannelName>,
     ) -> impl Future<Output = ChannelResult<Option<ChannelName>, Self::Err>> + Send;
 
-    /// Record the runtime release last applied to `computer`.
+    /// Record the runtime release last applied to `computer`;
+    /// [`ReleaseChannelError::BuildMetadata`] for a version no release has.
     fn record_runtime_version(
         &self,
         computer: ComputerId,

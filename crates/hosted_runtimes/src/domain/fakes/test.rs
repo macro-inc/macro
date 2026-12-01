@@ -79,8 +79,44 @@ async fn fake_release_channels_keep_the_first_pause_and_promote_only_the_named_c
             .await
             .unwrap()
     );
-    assert!(channels.mark_pause_notified(&stable, now()).await.unwrap());
-    assert!(!channels.mark_pause_notified(&stable, now()).await.unwrap());
+    assert!(
+        !channels
+            .mark_pause_notified(&stable, now() - chrono::Duration::seconds(1), now())
+            .await
+            .unwrap(),
+        "a page about another pause"
+    );
+    assert!(
+        channels
+            .mark_pause_notified(&stable, now(), now())
+            .await
+            .unwrap()
+    );
+    assert!(
+        !channels
+            .mark_pause_notified(&stable, now(), now())
+            .await
+            .unwrap()
+    );
+    assert!(matches!(
+        channels
+            .update_settings(
+                &ChannelName::try_new("missing").unwrap(),
+                &ChannelSettings {
+                    is_default: true,
+                    ..ChannelSettings::default()
+                },
+                now(),
+            )
+            .await,
+        Err(ReleaseChannelError::NotFound(_))
+    ));
+    assert!(matches!(
+        channels
+            .set_candidate(&stable, &Version::parse("1.3.0+build.1").unwrap(), now())
+            .await,
+        Err(ReleaseChannelError::BuildMetadata(_))
+    ));
     let stored = channels.get(&stable).await.unwrap().unwrap();
     assert_eq!(stored.target, Some(Version::parse("1.2.0").unwrap()));
     assert_eq!(stored.candidate, None);

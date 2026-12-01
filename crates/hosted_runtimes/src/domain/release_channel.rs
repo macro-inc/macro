@@ -153,7 +153,8 @@ impl BatchPlan {
     /// How many of `computers` each batch updates. A batch's end is the
     /// ceiling of its percent of `computers`, and at least one more than the
     /// previous batch's, so no batch is empty; once every computer is
-    /// counted, the remaining batches are dropped.
+    /// counted, the remaining batches are dropped, so a small channel gets
+    /// fewer batches than the plan has (none for no computers).
     pub fn batch_sizes(&self, computers: usize) -> Vec<usize> {
         let mut sizes = Vec::with_capacity(self.0.len());
         let mut done = 0;
@@ -421,9 +422,23 @@ pub enum ReleaseChannelError<Err> {
     /// No computer has the id.
     #[error("no computer has id {0}")]
     UnknownComputer(ComputerId),
+    /// The version carries build metadata, which no release has: two
+    /// versions differing only in it would have the same precedence.
+    #[error("{0} carries build metadata, which no runtime release has")]
+    BuildMetadata(Version),
     /// Storage failed.
     #[error(transparent)]
     Storage(Err),
+}
+
+/// Refuse a version no runtime release can have, before storing or
+/// comparing it: [`ReleaseChannelError::BuildMetadata`].
+pub fn check_release_version<Err>(version: &Version) -> Result<(), ReleaseChannelError<Err>> {
+    if version.build.is_empty() {
+        Ok(())
+    } else {
+        Err(ReleaseChannelError::BuildMetadata(version.clone()))
+    }
 }
 
 #[cfg(test)]

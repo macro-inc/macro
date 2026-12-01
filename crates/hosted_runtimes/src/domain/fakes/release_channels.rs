@@ -11,7 +11,7 @@ use crate::domain::ids::ComputerId;
 use crate::domain::ports::{ChannelResult, ReleaseChannels};
 use crate::domain::release_channel::{
     ChannelName, ChannelPause, ChannelSettings, NewReleaseChannel, PauseReason, ReleaseChannel,
-    ReleaseChannelError,
+    ReleaseChannelError, check_release_version,
 };
 
 /// A computer's channel and last applied runtime release.
@@ -116,6 +116,9 @@ impl ReleaseChannels for FakeReleaseChannels {
         settings: &ChannelSettings,
         now: DateTime<Utc>,
     ) -> FakeResult<ReleaseChannel> {
+        if !self.channels.lock().unwrap().contains_key(name) {
+            return Err(ReleaseChannelError::NotFound(name.clone()));
+        }
         if settings.is_default && self.other_default(name) {
             return Err(ReleaseChannelError::DefaultTaken);
         }
@@ -133,6 +136,7 @@ impl ReleaseChannels for FakeReleaseChannels {
         version: &Version,
         now: DateTime<Utc>,
     ) -> FakeResult<ReleaseChannel> {
+        check_release_version(version)?;
         let mut channels = self.channels.lock().unwrap();
         let channel = channels
             .get_mut(name)
@@ -155,6 +159,7 @@ impl ReleaseChannels for FakeReleaseChannels {
         candidate: &Version,
         now: DateTime<Utc>,
     ) -> FakeResult<bool> {
+        check_release_version(candidate)?;
         self.change(name, |channel| {
             if channel.candidate.as_ref() != Some(candidate) {
                 return false;
@@ -189,13 +194,14 @@ impl ReleaseChannels for FakeReleaseChannels {
     async fn mark_pause_notified(
         &self,
         name: &ChannelName,
+        paused_at: DateTime<Utc>,
         now: DateTime<Utc>,
     ) -> FakeResult<bool> {
         self.change(name, |channel| {
             let Some(pause) = channel.pause.as_mut() else {
                 return false;
             };
-            if pause.notified_at.is_some() {
+            if pause.at != paused_at || pause.notified_at.is_some() {
                 return false;
             }
             pause.notified_at = Some(now);
@@ -236,6 +242,7 @@ impl ReleaseChannels for FakeReleaseChannels {
         computer: ComputerId,
         version: &Version,
     ) -> FakeResult<()> {
+        check_release_version(version)?;
         let mut computers = self.computers.lock().unwrap();
         let runtime = computers
             .get_mut(&computer)
