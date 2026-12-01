@@ -32,11 +32,13 @@ async fn the_operator_leaves_another_hosts_effects_and_timers_alone() {
 pub(super) struct TwoHosts {
     pub(super) home: FakeFleet,
     pub(super) microvm: std::sync::Arc<FakeFleet>,
+    /// A row whose fleet can't be built.
+    pub(super) broken: Option<HostId>,
 }
 
 impl crate::domain::ports::Fleets for TwoHosts {
     type Fleet = FakeFleet;
-    type Err = std::convert::Infallible;
+    type Err = FakeFleetError;
 
     fn home(&self) -> Option<&FakeFleet> {
         Some(&self.home)
@@ -48,8 +50,11 @@ impl crate::domain::ports::Fleets for TwoHosts {
 
     fn fleet(
         &self,
-        _host: &crate::domain::models::HostRecord,
+        host: &crate::domain::models::HostRecord,
     ) -> Result<crate::domain::ports::FleetHandle<'_, FakeFleet>, Self::Err> {
+        if self.broken == Some(host.id) {
+            return Err(FakeFleetError::Unavailable);
+        }
         Ok(crate::domain::ports::FleetHandle::Host(
             std::sync::Arc::clone(&self.microvm),
         ))

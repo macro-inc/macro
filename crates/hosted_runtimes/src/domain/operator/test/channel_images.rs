@@ -5,9 +5,11 @@ use semver::Version;
 
 use super::host_scope::{MICROVM, two_host_operator};
 use super::*;
+use crate::domain::fakes::HOST;
 use crate::domain::fakes::{FakeReleaseCatalog, FakeReleaseChannels};
 use crate::domain::image_release::image_release_key;
 use crate::domain::image_upgrade::{ImageFile, ImageFileName, Sha256, StagedImage};
+use crate::domain::models::{HostConnection, HostName, HostRecord};
 use crate::domain::ports::ReleaseChannels;
 use crate::domain::release_channel::{
     ChannelName, ChannelSettings, NewReleaseChannel, PauseReason, RuntimeMajor,
@@ -322,4 +324,125 @@ async fn a_paused_channel_keeps_its_image_candidate_while_hosts_still_hold_its_i
     let stored = channels.get(&main).await.unwrap().unwrap();
     assert_eq!(stored.image_candidate, Some(Version::new(1, 0, 0)));
     assert_eq!(stored.image_target, None);
+}
+
+#[tokio::test]
+async fn an_image_missing_from_the_catalog_keeps_only_hosts_that_stage_images_closed() {
+    let operator = two_host_operator().await;
+    // The home host (Docker, no host agent) and the Firecracker row both
+    // await the images.
+    operator
+        .repo
+        .awaiting_images
+        .lock()
+        .unwrap()
+        .extend([(HOST, now()), (MICROVM, now())]);
+    let catalog = FakeReleaseCatalog::default();
+    let channels = FakeReleaseChannels::default();
+    channel(&channels, "stable", 2, false).await;
+    // Not in the catalog.
+    channels
+        .set_image_candidate(
+            &ChannelName::try_new("stable").unwrap(),
+            &Version::new(9, 9, 9),
+            now(),
+        )
+        .await
+        .unwrap();
+
+    let pass = operator
+        .stage_channel_images(&channels, &catalog)
+        .await
+        .unwrap();
+
+    assert_eq!((pass.awaiting, pass.opened), (2, 1));
+    assert_eq!(
+        *operator.repo.awaiting_images.lock().unwrap(),
+        vec![(MICROVM, now())]
+    );
+}
+
+const BROKEN: HostId = HostId::new(Uuid::from_u128(0x0bad));
+
+#[tokio::test]
+async fn a_host_whose_fleet_fails_is_left_out_and_holds_back_promotion() {
+    let mut operator = two_host_operator().await;
+    operator.fleet.broken = Some(BROKEN);
+    operator.repo.other_hosts.lock().unwrap().push(HostRecord {
+        id: BROKEN,
+        name: HostName::try_new("microvm-2").unwrap(),
+        connection: Some(HostConnection {
+            endpoint: "https://10.0.0.3:8443".parse().unwrap(),
+            server_certificate_pem: "pinned".to_owned(),
+        }),
+        max_concurrent_starts: 1,
+    });
+    // The broken host admits; the working one is new.
+    operator.repo.other_admitting.lock().unwrap().push(BROKEN);
+    operator
+        .repo
+        .awaiting_images
+        .lock()
+        .unwrap()
+        .push((MICROVM, now()));
+    let catalog = FakeReleaseCatalog::default();
+    release(&catalog, "1.0.0", "2.0.0");
+    let channels = FakeReleaseChannels::default();
+    channel(&channels, "stable", 2, false).await;
+    let stable = ChannelName::try_new("stable").unwrap();
+    channels
+        .set_image_candidate(&stable, &Version::new(1, 0, 0), now())
+        .await
+        .unwrap();
+    operator
+        .fleet
+        .microvm
+        .staged_by_image
+        .lock()
+        .unwrap()
+        .insert(
+            "macro-box/1.0.0".to_owned(),
+            StagedImage::Ready(Some(files())),
+        );
+
+    let pass = operator
+        .stage_channel_images(&channels, &catalog)
+        .await
+        .unwrap();
+
+    // The new host still opens; the admitting host that can't be asked
+    // holds the candidate back.
+    assert_eq!((pass.opened, pass.promoted), (1, 0));
+    let stored = channels.get(&stable).await.unwrap().unwrap();
+    assert_eq!(stored.image_candidate, Some(Version::new(1, 0, 0)));
+}
+
+#[tokio::test]
+async fn a_waiting_host_another_control_plane_drives_is_left_closed() {
+    let operator = two_host_operator().await;
+    // No connection: the fake fleets drive no such row, and it is not home.
+    let elsewhere = HostId::new(Uuid::from_u128(0x0e15));
+    operator.repo.other_hosts.lock().unwrap().push(HostRecord {
+        id: elsewhere,
+        name: HostName::try_new("elsewhere-1").unwrap(),
+        connection: None,
+        max_concurrent_starts: 1,
+    });
+    operator
+        .repo
+        .awaiting_images
+        .lock()
+        .unwrap()
+        .push((elsewhere, now()));
+
+    let pass = operator
+        .stage_channel_images(
+            &FakeReleaseChannels::default(),
+            &FakeReleaseCatalog::default(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!((pass.awaiting, pass.opened), (0, 0));
+    assert_eq!(operator.repo.awaiting_images.lock().unwrap().len(), 1);
 }
