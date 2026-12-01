@@ -255,7 +255,9 @@ pkgs.testers.runNixOSTest {
               + "kill \"$MCP_PID\" 2>/dev/null; printf '%s\\n' \"$answer\""
           )
           for _ in range(2):
-              answer = json.loads(machine.succeed(f"su - macro -c {shlex.quote(probe)}"))
+              line = machine.succeed(f"su - macro -c {shlex.quote(probe)}")
+              assert line.strip(), "the chrome-devtools MCP server didn't answer initialize in 60 s"
+              answer = json.loads(line)
               assert answer["result"]["serverInfo"]["name"], answer
           machine.succeed(f"{user_systemctl} is-active macro-chrome-devtools-mcp.service")
 
@@ -467,6 +469,13 @@ pkgs.testers.runNixOSTest {
           assert "Browser" in agent.succeed(f"{browse} http://127.0.0.1:9223/json/version")
 
       with subtest("repeated failed boots roll the workspace back to last-good"):
+          # Stopped while the test edits its workspace: a running agent commits
+          # there itself (its paced committer), and the two raced for git's
+          # index lock.
+          agent.succeed("systemctl stop macro-agent.service")
+          # KillMode=process leaves the agent's children running: wait out a
+          # git its committer had already started.
+          agent.wait_until_fails("pgrep -u macro -x git", timeout=60)
           good = agent.succeed(f"{git} rev-parse HEAD").strip()
           agent.succeed(f"echo {good} > /home/macro/agent/state/last-good && chown macro:macro /home/macro/agent/state/last-good")
           # A broken self-edit: it records what the agent can reach from inside
@@ -478,7 +487,7 @@ pkgs.testers.runNixOSTest {
           )
           bad = agent.succeed(f"{git} rev-parse HEAD").strip()
           assert bad != good
-          agent.succeed("systemctl restart macro-agent.service")
+          agent.succeed("systemctl start macro-agent.service")
           # last-good's tree, committed on top of the broken head.
           agent.wait_until_succeeds(f"[ $({git} rev-parse HEAD^{{tree}}) = $({git} rev-parse {good}^{{tree}}) ]", timeout=180)
           agent.succeed(f"[ $({git} rev-parse HEAD^) = {bad} ]")
