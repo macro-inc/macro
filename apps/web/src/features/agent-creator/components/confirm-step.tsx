@@ -1,7 +1,6 @@
-import { t } from '@app/lib/i18n';
-import { agentInitial } from '@core/user/agent-initial';
-import type { PaymentCard, SizeOffer } from '@service-auth/computers';
 import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
+import { t } from '@app/lib/i18n';
+import type { PaymentCard, SizeOffer } from '@service-auth/computers';
 import { Avatar, Button, Card } from '@ui';
 import { type JSX, Match, Show, Switch } from 'solid-js';
 import { cardBrandName } from '../core/pricing';
@@ -27,6 +26,8 @@ function cardText(card: PaymentCard): string {
  */
 export function ConfirmStep(props: {
   name: string;
+  /** The letter the agent's avatar draws. */
+  initial: string;
   computer: ConfirmComputer;
   /** The computer's price per awake minute, formatted. */
   perMinute: string;
@@ -43,7 +44,7 @@ export function ConfirmStep(props: {
             size="lg"
             class="shrink-0 bg-surface text-ink ring ring-edge-muted"
           >
-            <Avatar.Fallback>{agentInitial(props.name.trim())}</Avatar.Fallback>
+            <Avatar.Fallback>{props.initial}</Avatar.Fallback>
           </Avatar>
           <div class="min-w-0 text-base font-medium text-ink wrap-anywhere">
             {props.name.trim()}

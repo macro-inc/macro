@@ -13,6 +13,8 @@ export function CreatorFooter(props: {
   step: CreatorStep;
   busy: boolean;
   onBack: () => void;
+  /** Says which step this is; off where the header already says it. */
+  showStep: boolean;
 }) {
   const last = () => props.step === CREATOR_STEPS[CREATOR_STEPS.length - 1];
   return (
@@ -21,12 +23,14 @@ export function CreatorFooter(props: {
         <span class="text-sm font-medium text-ink">
           {t('agentCreator.payAsItWorks')}
         </span>
-        <span class="text-xs text-ink-muted mobile:hidden">
-          {t('agentCreator.stepOf', {
-            step: stepNumber(props.step),
-            count: CREATOR_STEPS.length,
-          })}
-        </span>
+        <Show when={props.showStep}>
+          <span class="text-xs text-ink-muted">
+            {t('agentCreator.stepOf', {
+              step: stepNumber(props.step),
+              count: CREATOR_STEPS.length,
+            })}
+          </span>
+        </Show>
       </div>
       <div class="flex shrink-0 items-center gap-2">
         <Show when={stepNumber(props.step) > 1}>

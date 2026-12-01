@@ -4,14 +4,14 @@ import {
 } from '@app/components/priority-collapse/createPriorityCollapser';
 import { t } from '@app/lib/i18n';
 import { useChannelParticipants } from '@channel/use-channel-participants';
+import { toast } from '@core/component/Toast/Toast';
 import { useUserId } from '@core/context/user';
 import { isAgentAccount, tryMacroId } from '@core/user';
+import { agentInitial } from '@core/user/agent-initial';
 import { fireAndForget } from '@core/util/fireAndForget';
 import WarningCircleIcon from '@icon/system/regular/warning-circle.svg';
-import { useIsTeamAdmin } from '@queries/team/teams';
-import { toast } from '@core/component/Toast/Toast';
-import { agentInitial } from '@core/user/agent-initial';
 import { useComputersQuery } from '@queries/computers/computers';
+import { useIsTeamAdmin } from '@queries/team/teams';
 import { useRemoveTeamAgentMutation } from '@queries/team-agents/team-agents';
 import type { TeamAgent } from '@service-auth/team-agents';
 import { Avatar, Button, ConfirmDialog, cn, Spinner } from '@ui';

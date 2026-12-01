@@ -275,62 +275,57 @@ behind `enable-agent-teammates` (on in dev) and the Macro computers rollout,
 narrow page the two invite buttons wrap, together, onto their own line. The
 desktop settings sidebar lists **Invite agents** under **Invite your team** for
 the same viewers. Members, and everyone while a flag is off or still loading,
-see only the people invite. Each entry opens its own form: **Invite Human** and
-**Invite your team** the people invite, **Invite Agent** and **Invite agents**
-the agent form, and neither has a People/Agent switch. **Invite an agent**
-asks only for a name and the agent's computer size: the field headed **Name
-it**, with the agent's avatar beside it, then **Give it a computer**. The
+see only the people invite. **Invite Human** and **Invite your team** open the
+people invite dialog. **Invite Agent** and **Invite agents** open the agent
+creator (`features/agent-creator`, split component `agent-creator`) in place
+of the pane they were pressed in: no dialog. On desktop it is a centered
+column with **Invite an agent**, a step list (**Name**, **Confirm**) and a
+footer bar ("Pay as it works", "Step n of 2", **Back**, **Next** / **Add
+agent**); on touch the header reads **Invite an agent** and "Name · 1 of 2",
+with the same footer pinned above the safe area. The character steps (face,
+role, personality) are not built yet; they slot into `CREATOR_STEPS`.
+
+**Name** asks only for the name, with the agent's avatar beside it. The
 avatar is the name's first character, upper-cased (`agentInitial`: one
 grapheme, after any invisible marks or punctuation, so "Ada Lovelace" is
-**A** and an emoji or CJK character stays whole; the example name's **M** while the field is
-cleared), redrawn as it is typed. A new invite starts named **Macronaught**,
-a real value the admin can keep (Add then adds Macronaught) or change; a
-cleared field still needs a name. The agent's Members row draws the same letter;
-people keep their two initials. Agents have no picture editor. Under the sizes, one line says
-what Add charges for: "Its own computer, always on. $X/month is added to your
-team subscription, prorated for the rest of this billing period. The agent's
-seat costs nothing extra." (for an included size, "Nothing is added to your
-team subscription…"). Voice and role come later. Once online, the agent uses
-its invite name and asks what to take on.
+**A** and an emoji or CJK character stays whole; the placeholder
+**Macronaught**'s **M** while the field is empty), redrawn as it is typed.
+**Next** (or Enter) with no name marks the field, says "Give your agent a
+name to continue." and moves the caret there; a name over 64 characters is
+marked at once. The agent's Members row draws the same letter; people keep
+their two initials.
 
-Sizes come from the same catalog and prices as Buy a computer
-(sold-out sizes are disabled and marked **Sold out**; Add with every size sold
-out says so under the sizes and sends nothing). The submit button reads
-**Add agent · $X/month** when it will buy a paid size and
-**Add agent** when there is no price to show. The price updates when the size
-changes. The agent name stays in the name field.
-Pressing **Add agent** with no name marks the name field invalid, says
-"Give your agent a name to continue.", and moves the caret there; a name too
-long is marked the same way; either sends nothing. Adding calls
-`POST /team_agents` with `jobDescription` and `personality` empty, then waits
-in the dialog (**Add agent** with a spinner) reading
-`GET /team_agents` every 500 ms until the agent reports itself online, and
-closes into the agent's DM, where it has said hi; no toast. Past five seconds
-it closes into the DM anyway, where the banner says it is still being set up
-and its Members row shows the setup step. Every failure stays in the dialog
-with the name and size kept, and no toast. The server answers the invite
-before the card is charged, so a decline arrives during the wait (or after
-it): the computer is released, nothing is charged, and the agent, its DM,
-seat and repository stay, listed as `payment_declined`. The dialog then says
-"Your card was declined. Nothing was charged. <name> is saved and waits in
-its DM; update the card, then Try again." with **Update card** (Settings →
-Billing) and **Try again**; Try again (and **Add agent · $X/month**) calls
-`POST /team_agents/{agent}/computer` with a new purchase key and the chosen
-size for that same agent, never a second invite, then waits as Add does. A
-decline found after the dialog closed shows only in the agent's DM and
-Members row (no notice). An invite refused with 402 `payment_declined` (a
-repeat of a declined key), or an agent gone within the first wait, reads as
-a decline with nothing kept: "Nothing was charged and nothing was set up",
-with **Update card** (the name and size are kept in the tab's
-sessionStorage, so the next Invite an agent for that team starts from them
-until the agent is added or Cancel is pressed) and **Add agent · $X/month**,
-which sends a new purchase key; no room for the size (409
-`no_room`, checked before any charge), which marks the size sold out and picks
-the next one on sale; a computer that didn't start, whose **Add agent** is the
-computer's own retry (`POST /team/computers/{id}/retry`, no new charge); and a
-second failed start, which the server undoes (computer released, charge
-refunded, agent taken back), with **Add agent** buying afresh. Other refusals
-(a trial, an invite already in flight, a failed workspace) show in place.
+**Confirm** shows the agent's name, its one **Computer** (no sizes: the
+first size on sale from `GET /team/computers/purchase-offers`, sent as the
+invite's `size` until the server ignores it), "4 vCPU · 8 GB · 100 GB", the
+prices (**Model usage** at API prices per token; **Computer, while awake**
+$0.0035/min), and **Pay with** the team's card from the same response
+("Visa •••• 4242", or "No card on file") with **Update card**. **Update
+card** opens Settings → Billing and keeps the name and step in the tab's
+sessionStorage, so the next creator for that team opens where it was left
+until the agent is added.
+
+**Add agent** calls `POST /team_agents` (`jobDescription` and `personality`
+empty) and, once the server answers, opens the agent's DM in the same pane;
+no toast and no dialog. The card is charged after that answer. Refusals the
+server gives at once stay on Confirm with the name kept: a declined card
+(402 `payment_declined`, "Nothing was charged", **Update card**; the next
+**Add agent** sends a new purchase key), no room (409 `no_room`), and other
+refusals (a trial, an invite already in flight, a failed workspace).
+
+An empty DM with an agent teammate that is not running yet shows its setup
+in the middle (`TeamAgentDmSetup`) instead of the banner above the composer:
+**Setting up <name>** with the computer's stages (**Billing updated**,
+**Creating the computer**, **Starting up**, **Connecting to Macro**) and
+**Says hello**; the header chip reads **Setting up**. When the agent reports
+itself running the panel and chip go and its hello is the DM's first message.
+A card declined after the answer shows **Your card was declined** with
+**Update card** and **Try again** (`POST /team_agents/{agent}/computer` with a
+new purchase key, for that same agent); a failed setup shows "<name> didn't
+start on its computer" with the failed stage, **Retry** (the computer's own
+retry, no new charge) and **Remove agent**. Actions are for owners and
+admins. Once the DM has messages the banner above the composer says the same.
+
 The new agent appears in **Team → Members** as its own row (name, **Agent**
 tag) with a status on the summary line where a person's role and plan are: **Setting up** with a spinner while its
 computer provisions, with the computer's setup step under it (**Creating the
@@ -478,7 +473,7 @@ sidebar matches Email and Tasks: a **Settings** title bar, a rounded
 searching): **Invite your team** with its icon and label in a soft pink-to-indigo gradient (opens the invite dialog;
 hidden for members when the team limits invites to admins), then, for owners
 and admins with agent teammates and Macro computers on, **Invite agents** in
-the same style (opens **Invite an agent**), or, with no team,
+the same style (opens the agent creator), or, with no team,
 **Create a team** (opens the create-team dialog), then the grouped section
 pills. Above 720px, **Hide navigation** beside the title collapses the sidebar;
 **Show navigation** restores it. Wide touch panes always dock the sidebar left

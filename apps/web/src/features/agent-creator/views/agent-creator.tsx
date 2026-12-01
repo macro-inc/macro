@@ -12,6 +12,7 @@ export function AgentCreator(props: { model: AgentCreatorModel }) {
   return (
     <CreatorForm
       model={props.model}
+      footerShowsStep
       layout={({ body, footer }) => (
         <>
           <div class="min-h-0 flex-1 overflow-y-auto">

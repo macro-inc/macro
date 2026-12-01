@@ -141,6 +141,8 @@ async function scriptAuthService(
      * reads `payment_declined` from its first list read on.
      */
     declinedCharges?: number;
+    /** A new agent's computer fails to set up instead of coming up. */
+    failSetup?: boolean;
     /** Whether macrod on an agent's computer has connected. */
     computerConnected?: boolean;
     /** Owners and admins own an agent computer's runtime; others don't see it. */
@@ -165,6 +167,7 @@ async function scriptAuthService(
     /** Buy-agains, by agent, with their body. */
     bought: [] as { userId: string; purchaseKey: string; size?: string }[],
     declinedCharges: options.declinedCharges ?? 0,
+    failSetup: options.failSetup ?? false,
     reads: 0,
     // The read on which an agent's computer came up.
     startedAt: 0,
@@ -288,6 +291,14 @@ async function scriptAuthService(
           agent.status = 'running';
         if (
           agent.status === 'provisioning' &&
+          backend.reads > provisioningReads &&
+          backend.failSetup
+        ) {
+          agent.status = 'failed';
+          continue;
+        }
+        if (
+          agent.status === 'provisioning' &&
           backend.reads > provisioningReads
         ) {
           agent.status = 'starting';
@@ -379,6 +390,12 @@ async function scriptAuthService(
     if (path.endsWith('/team/computers/rollout'))
       return json(200, { enabled: true });
     if (path.endsWith('/team/computers/offers')) return json(200, OFFERS);
+    if (path.endsWith('/team/computers/purchase-offers'))
+      return json(200, {
+        sizes: OFFERS.map((offer) => ({ ...offer, dueToday: 0 })),
+        renewsAt: '2026-12-31T00:00:00Z',
+        card: { brand: 'visa', last4: '4242' },
+      });
 
     if (path.endsWith('/team/computers') && request.method() === 'GET')
       return json(
@@ -575,7 +592,8 @@ async function notify(page: Page, outcome: 'ready' | 'failed') {
   );
 }
 
-async function openInviteAgent(page: Page) {
+/** Members' Invite Agent, which opens the creator in place of Members. */
+async function openCreator(page: Page) {
   // The fixture's first, cold load can take longer than an expect's default.
   await expect(
     page.getByText('maya@example.com', { exact: false }).first()
@@ -585,85 +603,275 @@ async function openInviteAgent(page: Page) {
     page.getByRole('button', { name: 'Invite Human' })
   ).toBeVisible();
   await page.getByRole('button', { name: 'Invite Agent' }).click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('Invite an agent');
-  return dialog;
+  const creator = page.getByRole('form', { name: 'Invite an agent' });
+  await expect(creator).toBeVisible();
+  // No dialog: the creator is the pane.
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  return creator;
 }
 
-async function fillAda(page: Page) {
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('textbox', { name: 'Name it' }).fill('Ada');
+/** The creator is on `step`: in its step list, or a phone's header. */
+async function expectStep(
+  page: Page,
+  testInfo: TestInfo,
+  step: string,
+  number: number
+) {
+  if (onTouch(testInfo))
+    await expect(page.getByText(`${step} · ${number} of 2`)).toBeVisible();
+  else
+    await expect(
+      page.getByRole('form').locator('[aria-current="step"]')
+    ).toHaveText(new RegExp(step));
 }
 
-test('adding an agent waits in the dialog until it is online, then closes into its DM', async ({
+/** Names the agent Ada and moves on to Confirm. */
+async function nameAda(creator: Locator) {
+  await creator.getByRole('textbox', { name: 'Name' }).fill('Ada');
+  await creator.getByRole('button', { name: 'Next' }).click();
+  await expect(
+    creator.getByRole('button', { name: 'Add agent' })
+  ).toBeVisible();
+}
+
+test('Invite Agent: a name, then Confirm, and Add agent lands in its DM, setting up until it is running', async ({
   page,
 }, testInfo) => {
-  const backend = await scriptAuthService(page, 2);
+  const backend = await scriptAuthService(page, 3);
   await page.goto('/');
-  const dialog = await openInviteAgent(page);
+  const creator = await openCreator(page);
+  await expectStep(page, testInfo, 'Name', 1);
+  await screenshot(page, testInfo, 'creator-name-empty');
 
-  // Add is always pressable: with no name it marks the field and focuses it.
-  const add = dialog.getByRole('button', { name: /^Add agent/ });
-  const nameField = dialog.getByRole('textbox', {
-    name: 'Name it',
-  });
-  // A new invite starts named Macronaught, the avatar its M.
-  await expect(nameField).toHaveValue('Macronaught');
-  await expect(dialog.locator('[data-slot="avatar"]')).toHaveText('M');
-  await expect(add).toHaveText('Add agent · $40.00/month');
-  await screenshot(page, testInfo, 'add-agent-empty');
-  // Cleared, it still needs a name.
-  await nameField.fill('');
-  await add.click();
+  // Next with no name marks the field and puts the caret there.
+  const nameField = creator.getByRole('textbox', { name: 'Name' });
+  await creator.getByRole('button', { name: 'Next' }).click();
   await expect(nameField).toHaveAttribute('aria-invalid', 'true');
   await expect(nameField).toBeFocused();
-  await expect(dialog).toContainText('Give your agent a name to continue.');
-  await screenshot(page, testInfo, 'add-agent-asked');
-  expect(backend.created).toEqual([]);
+  await expect(creator).toContainText('Give your agent a name to continue.');
+  await screenshot(page, testInfo, 'creator-name-asked');
+
   // The picture is the name's initial, redrawn as it is renamed.
-  const picture = dialog.locator('[data-slot="avatar"]');
-  // Cleared, it matches the example name the field shows.
-  await expect(nameField).toHaveAttribute('placeholder', 'Macronaught');
+  const picture = creator.locator('[data-slot="avatar"]');
   await expect(picture).toHaveText('M');
   await nameField.fill('Émile Zola');
   await expect(picture).toHaveText('É');
   await nameField.fill('小明');
   await expect(picture).toHaveText('小');
-  await nameField.fill('Ada Lovelace');
-  await expect(picture).toHaveText('A');
   await nameField.fill('Ada');
   await expect(picture).toHaveText('A');
   await expect(nameField).not.toHaveAttribute('aria-invalid', 'true');
+  await screenshot(page, testInfo, 'creator-name');
+  // Enter moves on, like Next.
+  await nameField.press('Enter');
 
-  // Standard is preselected; XL is sold out. The price is the computer's.
-  await expect(dialog.getByRole('radio', { name: 'Standard' })).toBeChecked();
-  await expect(dialog.getByRole('radio', { name: 'XL' })).toBeDisabled();
-  await dialog.getByText('Large', { exact: true }).click();
-  await expect(add).toHaveText('Add agent · $80.00/month');
-  await screenshot(page, testInfo, 'add-agent-named');
+  // Confirm: one computer, no sizes; pay as it works; the card on file.
+  await expectStep(page, testInfo, 'Confirm', 2);
+  await expect(creator).toContainText('4 vCPU · 8 GB · 100 GB');
+  await expect(creator).toContainText('API prices, per token');
+  await expect(creator).toContainText('$0.0035/min');
+  await expect(creator.locator('[data-agent-card]')).toHaveText(
+    'Visa •••• 4242'
+  );
+  await expect(creator.getByRole('radio')).toHaveCount(0);
+  await screenshot(page, testInfo, 'creator-confirm');
 
-  await add.click();
-  await expect(
-    dialog.getByRole('button', { name: 'Add agent', exact: true })
-  ).toHaveAttribute('aria-busy', 'true');
-  await screenshot(page, testInfo, 'add-agent-adding');
-  // It closes once the agent reports itself online: no notice, no setup card.
-  await expect(dialog).toBeHidden({ timeout: 10_000 });
-  await expect(
-    page.getByText("Ada is being set up. We'll let you know when it's ready.")
-  ).toHaveCount(0);
-  expect(backend.claudeCalls).toEqual([]);
+  // Back keeps the name.
+  await creator.getByRole('button', { name: 'Back' }).click();
+  await expect(nameField).toHaveValue('Ada');
+  await creator.getByRole('button', { name: 'Next' }).click();
+
+  await creator.getByRole('button', { name: 'Add agent' }).click();
+  // Straight into the agent's DM: no dialog, no toast.
+  const dm = page.getByRole('region', { name: 'Direct message' });
+  await expect(dm).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('[data-macro-toast]')).toHaveCount(0);
+  const setup = dm.locator('[data-agent-dm-setup]');
+  await expect(setup).toContainText('Setting up Ada');
+  await expect(dm.locator('[data-agent-dm-chip]')).toHaveText('Setting up');
+  await expect(setup.locator('[data-setup-stage="hello"]')).toHaveText(
+    'Says hello'
+  );
+  // The panel says it, so the banner above the composer doesn't.
+  await expect(dm.locator('[data-agent-dm-status]')).toHaveCount(0);
+  await screenshot(page, testInfo, 'dm-setting-up-after-add');
+
   expect(backend.created).toEqual([
     {
       name: 'Ada',
       jobDescription: '',
       personality: '',
-      size: 'large',
+      size: 'standard',
       avatarUrl: null,
       purchaseKey: expect.any(String),
     },
   ]);
+  expect(
+    await page.evaluate(() =>
+      window.teamAgentsFixture.opened.find(
+        (content) => content.type === 'channel'
+      )
+    )
+  ).toEqual({ type: 'channel', id: `dm-${ADA}` });
 
+  // Once it is up, the panel and the chip go; its hello is the DM's first message.
+  await expect(setup).toHaveCount(0, { timeout: 30_000 });
+  await expect(dm.locator('[data-agent-dm-chip]')).toHaveCount(0);
+  await screenshot(page, testInfo, 'dm-running');
+});
+
+test('a card declined after Add shows in the DM, and Try again buys that agent a computer', async ({
+  page,
+}, testInfo) => {
+  const backend = await scriptAuthService(page, 50, { declinedCharges: 1 });
+  await page.goto('/');
+  const creator = await openCreator(page);
+  await nameAda(creator);
+  await creator.getByRole('button', { name: 'Add agent' }).click();
+
+  const dm = page.getByRole('region', { name: 'Direct message' });
+  const setup = dm.locator('[data-agent-dm-setup="payment_declined"]');
+  await expect(setup).toContainText('Your card was declined', {
+    timeout: 10_000,
+  });
+  await expect(setup).toContainText('Ada is saved and waits in its DM');
+  await expect(dm.locator('[data-agent-dm-chip]')).toHaveText(
+    'Payment declined'
+  );
+  await screenshot(page, testInfo, 'dm-declined-after-add');
+
+  await setup.getByRole('button', { name: 'Update card' }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => JSON.stringify(window.teamAgentsFixture.opened))
+    )
+    .toContain('billing');
+
+  await setup.getByRole('button', { name: 'Try again' }).click();
+  await expect(dm.locator('[data-agent-dm-setup="setting_up"]')).toBeVisible();
+  // The same agent again, with a new purchase key; never a second invite.
+  expect(backend.created).toHaveLength(1);
+  const [invite] = backend.created as { purchaseKey: string }[];
+  expect(backend.bought).toEqual([
+    { userId: ADA, purchaseKey: expect.any(String) },
+  ]);
+  expect(backend.bought[0]?.purchaseKey).not.toBe(invite?.purchaseKey);
+});
+
+test('a setup that fails shows in the DM, and Retry sets the same computer up again', async ({
+  page,
+}, testInfo) => {
+  const backend = await scriptAuthService(page, 1, { failSetup: true });
+  await page.goto('/');
+  const creator = await openCreator(page);
+  await nameAda(creator);
+  await creator.getByRole('button', { name: 'Add agent' }).click();
+
+  const dm = page.getByRole('region', { name: 'Direct message' });
+  const failed = dm.locator('[data-agent-dm-setup="setup_failed"]');
+  await expect(failed).toContainText("Ada didn't start on its computer", {
+    timeout: 20_000,
+  });
+  await expect(dm.locator('[data-agent-dm-chip]')).toHaveText('Setup failed');
+  await expect(
+    failed.getByRole('button', { name: 'Remove agent' })
+  ).toBeVisible();
+  await screenshot(page, testInfo, 'dm-setup-failed-after-add');
+
+  backend.failSetup = false;
+  await failed.getByRole('button', { name: 'Retry' }).click();
+  await expect.poll(() => backend.retries).toEqual(['computer-ada']);
+  await expect(dm.locator('[data-agent-dm-setup="setting_up"]')).toBeVisible({
+    timeout: 15_000,
+  });
+  // Retrying never bought anything.
+  expect(backend.created).toHaveLength(1);
+  expect(backend.bought).toEqual([]);
+});
+
+test('a card declined at Add keeps Confirm with the name, and Add agent buys anew', async ({
+  page,
+}, testInfo) => {
+  const backend = await scriptAuthService(page, 0, {
+    failedCreates: 1,
+    refusal: 'payment_declined',
+  });
+  await page.goto('/');
+  const creator = await openCreator(page);
+  await nameAda(creator);
+  await creator.getByRole('button', { name: 'Add agent' }).click();
+
+  const notice = creator.locator('[data-add-agent-state="declined"]');
+  await expect(notice).toContainText('Nothing was charged');
+  await expect(
+    notice.getByRole('button', { name: 'Update card' })
+  ).toBeVisible();
+  await expect(
+    page.getByRole('region', { name: 'Direct message' })
+  ).toHaveCount(0);
+  await screenshot(page, testInfo, 'creator-declined');
+
+  await creator.getByRole('button', { name: 'Add agent' }).click();
+  await expect(
+    page.getByRole('region', { name: 'Direct message' })
+  ).toBeVisible({ timeout: 10_000 });
+  const [declined, again] = backend.created as { purchaseKey: string }[];
+  expect(again?.purchaseKey).not.toBe(declined?.purchaseKey);
+});
+
+test('no room for a computer says so, and Add agent tries again', async ({
+  page,
+}, testInfo) => {
+  await scriptAuthService(page, 0, { failedCreates: 1, refusal: 'no_room' });
+  await page.goto('/');
+  const creator = await openCreator(page);
+  await nameAda(creator);
+  await creator.getByRole('button', { name: 'Add agent' }).click();
+  await expect(
+    creator.locator('[data-add-agent-state="no_room"]')
+  ).toContainText('Nothing was charged');
+  await screenshot(page, testInfo, 'creator-no-room');
+  await creator.getByRole('button', { name: 'Add agent' }).click();
+  await expect(
+    page.getByRole('region', { name: 'Direct message' })
+  ).toBeVisible({ timeout: 10_000 });
+});
+
+test('Update card opens Billing, and the next creator starts where it was left', async ({
+  page,
+}) => {
+  await scriptAuthService(page, 0);
+  await page.goto('/');
+  let creator = await openCreator(page);
+  await nameAda(creator);
+  await creator.getByRole('button', { name: 'Update card' }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => JSON.stringify(window.teamAgentsFixture.opened))
+    )
+    .toContain('billing');
+
+  // Back from Billing, Invite Agent opens on Confirm, named Ada.
+  await page.evaluate(() => window.teamAgentsFixture.showMembers());
+  creator = await openCreator(page);
+  await expect(
+    creator.getByRole('button', { name: 'Add agent' })
+  ).toBeVisible();
+  await expect(creator).toContainText('Ada');
+  await creator.getByRole('button', { name: 'Back' }).click();
+  await expect(creator.getByRole('textbox', { name: 'Name' })).toHaveValue(
+    'Ada'
+  );
+});
+
+test("a running agent's row: its ⋯ holds Change voice, and Remove agent asks first", async ({
+  page,
+}, testInfo) => {
+  const backend = await scriptAuthService(page, 0, {
+    agents: [ada('running')],
+  });
+  await page.goto('/');
   const agentRow = page.locator('[data-member-kind="agent"]');
   await expect(agentRow).toHaveCount(1);
   await expect(agentRow.getByRole('status')).toHaveText('Running');
@@ -712,209 +920,6 @@ test("an agent's row draws one letter however many words its name has", async ({
   const row = page.locator('[data-member-kind="agent"]');
   await expect(row).toContainText('Ada Lovelace');
   await expect(row.locator('[data-slot="avatar"]').first()).toHaveText('A');
-});
-
-test('an agent still starting after five seconds closes the dialog, and its row shows the setup step', async ({
-  page,
-}, testInfo) => {
-  await scriptAuthService(page, 40);
-  await page.goto('/');
-  const dialog = await openInviteAgent(page);
-  await fillAda(page);
-  await dialog.getByRole('button', { name: /^Add agent ·/ }).click();
-  await expect(
-    dialog.getByRole('button', { name: 'Add agent', exact: true })
-  ).toHaveAttribute('aria-busy', 'true');
-  await expect(dialog).toBeVisible();
-
-  await expect(dialog).toBeHidden({ timeout: 10_000 });
-  const agentRow = page.locator('[data-member-kind="agent"]');
-  await expect(agentRow.getByRole('status')).toHaveText('Setting up');
-  await expect(agentRow.locator('[data-agent-setup-step]')).toHaveText(
-    'Creating the computer'
-  );
-  await screenshot(page, testInfo, 'members-slow-path');
-});
-
-test('a declined card keeps the dialog, nothing behind, and Add agent buys anew', async ({
-  page,
-}, testInfo) => {
-  const backend = await scriptAuthService(page, 0, {
-    failedCreates: 1,
-    refusal: 'payment_declined',
-  });
-  await page.goto('/');
-  const dialog = await openInviteAgent(page);
-  await fillAda(page);
-  await dialog.getByRole('button', { name: /^Add agent ·/ }).click();
-
-  const notice = dialog.locator('[data-add-agent-state="declined"]');
-  await expect(notice).toContainText('Nothing was charged');
-  await expect(notice).toBeInViewport();
-  await expect(
-    dialog.getByRole('button', { name: 'Update card' })
-  ).toBeVisible();
-  await expect(page.locator('[data-member-kind="agent"]')).toHaveCount(0);
-  await screenshot(page, testInfo, 'add-agent-declined');
-
-  await dialog
-    .getByRole('button', { name: 'Add agent · $40.00/month' })
-    .click();
-  await expect(dialog).toBeHidden({ timeout: 10_000 });
-  const [declined, again] = backend.created as { purchaseKey: string }[];
-  expect(again?.purchaseKey).not.toBe(declined?.purchaseKey);
-});
-
-test('a card declined after the invite keeps the agent, and Try again buys that agent a computer', async ({
-  page,
-}, testInfo) => {
-  const backend = await scriptAuthService(page, 0, { declinedCharges: 1 });
-  await page.goto('/');
-  const dialog = await openInviteAgent(page);
-  await fillAda(page);
-  await dialog.getByRole('button', { name: /^Add agent ·/ }).click();
-
-  const notice = dialog.locator('[data-add-agent-state="declined"]');
-  await expect(notice).toContainText(
-    'Your card was declined. Nothing was charged. Ada is saved and waits in its DM'
-  );
-  await expect(
-    dialog.getByRole('button', { name: 'Update card' })
-  ).toBeVisible();
-  // The agent stays, and its row says why it isn't running.
-  const agentRow = page.locator('[data-member-kind="agent"]');
-  await expect(agentRow.getByRole('status')).toHaveText('Payment declined');
-  await screenshot(page, testInfo, 'add-agent-payment-declined');
-
-  await dialog.getByRole('button', { name: 'Try again' }).click();
-  await expect(dialog).toBeHidden({ timeout: 10_000 });
-  // The same agent again, with a new purchase key; never a second invite.
-  expect(backend.created).toHaveLength(1);
-  const [invite] = backend.created as { purchaseKey: string }[];
-  expect(backend.bought).toEqual([
-    {
-      userId: 'macro|ada@agents.macro.invalid',
-      purchaseKey: expect.any(String),
-      size: 'standard',
-    },
-  ]);
-  expect(backend.bought[0]?.purchaseKey).not.toBe(invite?.purchaseKey);
-});
-
-test('each new invite starts from Macronaught, whatever the last one was renamed to', async ({
-  page,
-}) => {
-  await scriptAuthService(page, 2);
-  await page.goto('/');
-  let dialog = await openInviteAgent(page);
-  const nameField = () => dialog.getByRole('textbox', { name: 'Name it' });
-  await expect(nameField()).toHaveValue('Macronaught');
-  await nameField().fill('Émile Zola');
-  await expect(dialog.locator('[data-slot="avatar"]')).toHaveText('É');
-  await dialog.getByRole('button', { name: 'Cancel' }).click();
-  await expect(dialog).toBeHidden();
-  dialog = await openInviteAgent(page);
-  await expect(nameField()).toHaveValue('Macronaught');
-  await expect(dialog.locator('[data-slot="avatar"]')).toHaveText('M');
-});
-
-test('Update card after a decline opens Billing, and the next invite keeps the name and size', async ({
-  page,
-}) => {
-  await scriptAuthService(page, 0, {
-    failedCreates: 1,
-    refusal: 'payment_declined',
-  });
-  await page.goto('/');
-  let dialog = await openInviteAgent(page);
-  await fillAda(page);
-  await dialog.getByText('Large', { exact: true }).click();
-  await dialog.getByRole('button', { name: /^Add agent ·/ }).click();
-  await dialog.getByRole('button', { name: 'Update card' }).click();
-  await expect(dialog).toBeHidden();
-  expect(
-    await page.evaluate(() => JSON.stringify(window.teamAgentsFixture.opened))
-  ).toContain('billing');
-
-  // Back from Billing, the invite starts where it was left.
-  dialog = await openInviteAgent(page);
-  await expect(dialog.getByRole('textbox', { name: 'Name it' })).toHaveValue(
-    'Ada'
-  );
-  await expect(dialog.getByRole('radio', { name: 'Large' })).toBeChecked();
-  await expect(
-    dialog.getByRole('button', { name: 'Add agent · $80.00/month' })
-  ).toBeVisible();
-
-  // Cancel forgets it: a fresh invite starts from Macronaught again.
-  await dialog.getByRole('button', { name: 'Cancel' }).click();
-  await expect(dialog).toBeHidden();
-  dialog = await openInviteAgent(page);
-  await expect(dialog.getByRole('textbox', { name: 'Name it' })).toHaveValue(
-    'Macronaught'
-  );
-});
-
-test('a long name keeps the Add agent label and live price on one row', async ({
-  page,
-}, testInfo) => {
-  await scriptAuthService(page, 2);
-  await page.goto('/');
-  const dialog = await openInviteAgent(page);
-  const longName = 'Research and knowledge management assistant';
-  const name = dialog.getByRole('textbox', { name: 'Name it' });
-  await name.fill(longName);
-  await expect(name).toHaveValue(longName);
-  const add = dialog.getByRole('button', { name: /^Add agent ·/ });
-  await expect(add).toHaveAccessibleName('Add agent · $40.00/month');
-  await dialog.getByText('Large', { exact: true }).click();
-  await expect(add).toHaveAccessibleName('Add agent · $80.00/month');
-
-  const label = add.getByText('Add agent · $80.00/month', { exact: true });
-  const addBox = await add.boundingBox();
-  const labelBox = await label.boundingBox();
-  const dialogBox = await dialog.boundingBox();
-  if (!addBox || !labelBox || !dialogBox)
-    throw new Error('Add, its label, or the dialog has no box');
-  expect(labelBox.x).toBeGreaterThanOrEqual(addBox.x);
-  expect(labelBox.x + labelBox.width).toBeLessThanOrEqual(
-    addBox.x + addBox.width + 0.5
-  );
-  expect(addBox.x + addBox.width).toBeLessThanOrEqual(
-    dialogBox.x + dialogBox.width + 0.5
-  );
-  expect(
-    await label.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)
-  ).toBe(true);
-  // Cancel stays beside Add, on the same row (measured together, once the
-  // sheet has settled).
-  const cancel = dialog.getByRole('button', { name: 'Cancel' });
-  await expect
-    .poll(async () => {
-      const [a, c] = [await add.boundingBox(), await cancel.boundingBox()];
-      if (!a || !c) return Number.POSITIVE_INFINITY;
-      if (c.x + c.width > a.x) return Number.POSITIVE_INFINITY;
-      return Math.abs(c.y + c.height / 2 - (a.y + a.height / 2));
-    })
-    .toBeLessThan(4);
-  await screenshot(page, testInfo, 'add-agent-long-name');
-});
-
-test('a size with no room is marked and another size can be added', async ({
-  page,
-}, testInfo) => {
-  await scriptAuthService(page, 0, { failedCreates: 1, refusal: 'no_room' });
-  await page.goto('/');
-  const dialog = await openInviteAgent(page);
-  await fillAda(page);
-  await dialog.getByRole('button', { name: /^Add agent ·/ }).click();
-
-  await expect(dialog).toContainText('No room for a Standard computer');
-  await expect(dialog.getByRole('radio', { name: 'Standard' })).toBeDisabled();
-  await expect(dialog.getByRole('radio', { name: 'Large' })).toBeChecked();
-  await screenshot(page, testInfo, 'add-agent-no-room');
-  await dialog.getByRole('button', { name: /^Add agent ·/ }).click();
-  await expect(dialog).toBeHidden({ timeout: 10_000 });
 });
 
 test('the inviter hears when the agent is ready: Message Ada, and Connect Claude plan, closable', async ({

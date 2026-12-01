@@ -29,6 +29,7 @@ export function MobileAgentCreator(props: { model: AgentCreatorModel }) {
       </MobileHeader>
       <CreatorForm
         model={props.model}
+        footerShowsStep={false}
         layout={({ body, footer }) => (
           <>
             <div class="min-h-0 flex-1 overflow-y-auto pt-(--mobile-content-inset-top)">

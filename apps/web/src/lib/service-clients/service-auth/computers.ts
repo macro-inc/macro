@@ -15,8 +15,8 @@ import type {
   ComputerUsage,
   PowerBody,
   PurchaseBody,
-  PurchaseOffers,
   Purchased,
+  PurchaseOffers,
   ReleaseBody,
   SizeOffer,
 } from './generated/schemas';

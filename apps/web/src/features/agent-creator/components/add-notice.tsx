@@ -2,8 +2,8 @@ import { t } from '@app/lib/i18n';
 import { Button } from '@ui';
 import { Match, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
-import type { AddRefusal } from '../../settings/core/team-agent-add';
 import { FailureNotice } from '../../settings/computers/components/failure-notice';
+import type { AddRefusal } from '../../settings/core/team-agent-add';
 import type { AddState } from '../core/add-state';
 
 function refusalText(reason: AddRefusal): string {

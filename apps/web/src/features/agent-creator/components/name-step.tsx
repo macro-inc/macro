@@ -1,5 +1,4 @@
 import { t } from '@app/lib/i18n';
-import { agentInitial } from '@core/user/agent-initial';
 import { Avatar, TextField } from '@ui';
 import { Show } from 'solid-js';
 import { match } from 'ts-pattern';
@@ -16,6 +15,8 @@ export function NameStep(props: {
   problem: 'name' | 'name_too_long' | undefined;
   /** Next was pressed: an empty name says so. */
   asked: boolean;
+  /** The letter the agent's avatar draws for a name. */
+  initialOf: (name: string) => string;
   ref?: (input: HTMLInputElement) => void;
 }) {
   const shownProblem = () =>
@@ -25,7 +26,7 @@ export function NameStep(props: {
   // The same letter the avatar shows once the agent is added; while the field
   // is empty, the letter of the example name it shows.
   const initial = () =>
-    agentInitial(props.name.trim() || t('agentCreator.namePlaceholder'));
+    props.initialOf(props.name.trim() || t('agentCreator.namePlaceholder'));
 
   return (
     <TextField

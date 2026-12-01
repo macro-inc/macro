@@ -1,10 +1,10 @@
-import { AGENT_CREATOR_CONTENT } from '@app/features/agent-creator/agent-creator-content';
-import { useSplitLayout } from '@components/app/split-layout/layout';
 import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { SearchBar } from '@app/components/view-shell/SearchBar';
+import { AGENT_CREATOR_CONTENT } from '@app/features/agent-creator/agent-creator-content';
 import { isUpgrade } from '@app/features/paywall/plans';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
+import { useSplitLayout } from '@components/app/split-layout/layout';
 import { toast } from '@core/component/Toast/Toast';
 import { enableCrmMemberAccessChanges } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
@@ -67,6 +67,7 @@ import {
   SettingsRow,
   SettingsSection,
 } from './primitives';
+import { useCanInviteAgents } from './primitives/can-invite-agents';
 import { useRetryTeamAgentSetup } from './primitives/team-agent-status';
 import {
   hasCrmAccess,
@@ -76,7 +77,6 @@ import {
   useTeamAgents,
 } from './primitives/team-roster';
 import { InviteToTeamDialog, useTeamViewer } from './Team';
-import { useCanInviteAgents } from './primitives/can-invite-agents';
 import { CopyTeamInviteLinkButton } from './TeamInviteLinkSection';
 import {
   canInviteToTeam,

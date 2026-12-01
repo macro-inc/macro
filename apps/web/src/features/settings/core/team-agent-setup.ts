@@ -1,7 +1,7 @@
+import { t } from '@app/lib/i18n';
 import type { ComputerStatus } from '@service-auth/computers';
 import type { TeamAgent } from '@service-auth/team-agents';
 import { match } from 'ts-pattern';
-import { t } from '@app/lib/i18n';
 import {
   BILLING_STEP,
   type SetupStage,

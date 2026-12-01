@@ -17,6 +17,8 @@ export type AgentCreatorModel = {
   computer: () => ConfirmComputer;
   card: () => PaymentCard | null | undefined;
   perMinute: () => string;
+  /** The letter an agent's avatar draws for its name. */
+  initialOf: (name: string) => string;
 };
 
 /**
@@ -26,6 +28,8 @@ export type AgentCreatorModel = {
  */
 export function CreatorForm(props: {
   model: AgentCreatorModel;
+  /** The footer says the step (desktop); a phone's header says it instead. */
+  footerShowsStep: boolean;
   layout: (parts: { body: JSX.Element; footer: JSX.Element }) => JSX.Element;
 }) {
   const creator = () => props.model.creator;
@@ -49,6 +53,7 @@ export function CreatorForm(props: {
           onName={creator().setName}
           problem={creator().nameProblem()}
           asked={creator().state.nameAsked}
+          initialOf={props.model.initialOf}
           ref={(input) => {
             nameInput = input;
           }}
@@ -57,6 +62,7 @@ export function CreatorForm(props: {
       <Match when={creator().state.step === 'confirm'}>
         <ConfirmStep
           name={creator().state.name}
+          initial={props.model.initialOf(creator().state.name.trim())}
           computer={props.model.computer()}
           perMinute={props.model.perMinute()}
           card={props.model.card()}
@@ -77,6 +83,7 @@ export function CreatorForm(props: {
       step={creator().state.step}
       busy={creator().busy()}
       onBack={creator().back}
+      showStep={props.footerShowsStep}
     />
   );
 

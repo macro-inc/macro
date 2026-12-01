@@ -1,6 +1,7 @@
 import { formatLocale, t } from '@app/lib/i18n';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
+import { agentInitial } from '@core/user/agent-initial';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { openTeamAgentDirectMessage } from '@core/util/open-team-agent-direct-message';
 import { useComputerPurchaseOffersQuery } from '@queries/computers/computers';
@@ -94,6 +95,7 @@ function ProductionAgentCreator(props: { teamId: string }) {
       if (!offers.isSuccess) return undefined;
       return offers.data.card ?? null;
     },
+    initialOf: agentInitial,
     perMinute: () =>
       formatPerMinute(COMPUTER_CENTS_PER_AWAKE_MINUTE, formatLocale()),
   };
