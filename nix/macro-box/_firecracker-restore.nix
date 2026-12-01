@@ -17,6 +17,15 @@ let
   homeReady = "/run/macro/home-ready";
   agentBun = import ./_agent-bun.nix { inherit pkgs; };
   agentRuntime = cfg.agent.runtime;
+  # Present while macro's own desktop waits for an agent teammate to start
+  # (macro-home-setup writes it on an agent's computer; macro-desktop
+  # removes it).
+  desktopDeferred = "/run/macro/desktop-deferred";
+  macroDesktopUnits = [
+    "macro-display.service"
+    "macro-openbox.service"
+    "macro-chromium.service"
+  ];
 in
 {
   config = {
@@ -55,7 +64,8 @@ in
     };
     # What activation and tmpfiles made at boot on the root disk's /home,
     # made again on the volume; then macro's lingering, which starts the
-    # display, window manager and browser.
+    # display, window manager and browser (on an agent's computer, not
+    # before the agent has started: see macro-agent-desktop).
     systemd.services.macro-home-setup = {
       description = "Set up macro's home on this computer's volume";
       wantedBy = [ "macro-home.target" ];
@@ -76,6 +86,10 @@ in
       script = ''
         install -d -m 0700 -o macro -g macro /home/macro
         systemd-tmpfiles --create --prefix=/home
+        role=$(cat /run/macro/role 2> /dev/null || true)
+        if [ "$role" = agent ]; then
+          : > ${desktopDeferred}
+        fi
         loginctl enable-linger macro
       '';
     };
@@ -272,29 +286,89 @@ in
       after = [ "macro-home-setup.service" ];
     };
     systemd.services.macro-agent-display = {
-      wantedBy = lib.mkForce [ "macro-agent.target" ];
       requires = [ "macro-home-setup.service" ];
       after = [ "macro-home-setup.service" ];
     };
     systemd.services.macro-agent-openbox = {
-      wantedBy = lib.mkForce [ "macro-agent.target" ];
       requires = [ "macro-home-setup.service" ];
       after = [ "macro-home-setup.service" ];
     };
     systemd.services.macro-agent-bus = {
-      wantedBy = lib.mkForce [ "macro-agent.target" ];
       requires = [ "macro-home-setup.service" ];
       after = [ "macro-home-setup.service" ];
     };
     systemd.services.macro-agent-sound = {
-      wantedBy = lib.mkForce [ "macro-agent.target" ];
       requires = [ "macro-home-setup.service" ];
       after = [ "macro-home-setup.service" ];
     };
     systemd.services.macro-agent-browser = {
-      wantedBy = lib.mkForce [ "macro-agent.target" ];
       requires = [ "macro-home-setup.service" ];
       after = [ "macro-home-setup.service" ];
+    };
+
+    # An agent's computer starts its desktops (the agent's :1 and macro's
+    # :0, each with a Chromium) only once the agent has started: started at
+    # the restore, they compete for the guest's few vCPUs with macrod's
+    # enrollment and the agent's start, the way to the agent reporting
+    # online. The runtime writes last-good once its boot is healthy, as it
+    # reports online; if it hasn't 30 s after the agent's target started
+    # (it can't start, or is slow), the desktops start anyway, so its screen
+    # comes up. Nothing on them is used before: the agent's browser,
+    # computer use, calls and secrets are used from its wakes; macro's
+    # sessions' browser calls wait for 9222 (cdp-wait.mjs); a screen viewer
+    # opened earlier retries until :1 answers.
+    systemd.targets.macro-agent-desktop = {
+      wantedBy = lib.mkForce [ ];
+      wants = [ "macro-desktop.service" ];
+    };
+    systemd.paths.macro-agent-desktop = {
+      description = "Start the desktops once the agent teammate has started";
+      wantedBy = [ "macro-agent.target" ];
+      # Its directory, on the volume.
+      requires = [ "macro-home-setup.service" ];
+      after = [ "macro-home-setup.service" ];
+      pathConfig = {
+        PathChanged = cfg.agent.lastGood;
+        Unit = "macro-agent-desktop.target";
+      };
+    };
+    systemd.timers.macro-agent-desktop = {
+      description = "Start the desktops if the agent teammate hasn't started in time";
+      wantedBy = [ "macro-agent.target" ];
+      timerConfig = {
+        OnActiveSec = "30s";
+        AccuracySec = "1s";
+        Unit = "macro-agent-desktop.target";
+      };
+    };
+    # macro's own desktop: its user services skip their start while the
+    # marker is there; this removes it and starts them.
+    systemd.user.services = lib.genAttrs (map (lib.removeSuffix ".service") macroDesktopUnits) (_: {
+      unitConfig.ConditionPathExists = "!${desktopDeferred}";
+    });
+    systemd.services.macro-desktop = {
+      description = "Start macro's desktop on an agent teammate's computer";
+      requires = [ "macro-home-setup.service" ];
+      wants = [ "user@${toString config.users.users.macro.uid}.service" ];
+      after = [
+        "macro-home-setup.service"
+        "user@${toString config.users.users.macro.uid}.service"
+      ];
+      path = [
+        pkgs.coreutils
+        pkgs.util-linux
+        config.systemd.package
+      ];
+      environment.XDG_RUNTIME_DIR = "/run/user/${toString config.users.users.macro.uid}";
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+      };
+      script = ''
+        rm -f ${desktopDeferred}
+        setpriv --reuid=macro --regid=macro --init-groups \
+          systemctl --user --no-block start ${lib.escapeShellArgs macroDesktopUnits}
+      '';
     };
 
     # Restored computers start what the golden boot left stopped; read their
