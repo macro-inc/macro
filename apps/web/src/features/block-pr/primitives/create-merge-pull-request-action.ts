@@ -179,6 +179,7 @@ export function createMergePullRequestAction(options: {
         title: snapshot.title,
         foreignEntityId: snapshot.foreignEntityId,
       },
+      queryAccount: account,
     };
     setSubmitted(snapshot);
     try {

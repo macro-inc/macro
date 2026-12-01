@@ -8,6 +8,7 @@ import FileDashed from '@icon/system/regular/file-dashed.svg';
 import GitMerge from '@icon/system/regular/git-merge.svg';
 import XCircle from '@icon/system/regular/x-circle.svg';
 import { Telemetry } from '@macro-inc/observability';
+import { currentQueryAccount } from '@queries/auth/account-scope';
 import { useSetGithubPullRequestAutoMergeMutation } from '@queries/storage/pr-auto-merge';
 import { useSetGithubPullRequestDraftMutation } from '@queries/storage/pr-draft';
 import { useSetGithubPullRequestStateMutation } from '@queries/storage/pr-state';
@@ -175,7 +176,9 @@ export function createPrActions(
     includeStack = false
   ) => {
     const data = detail();
-    if (!data || pending() || data.pullRequest.status !== 'open') return;
+    const account = currentQueryAccount();
+    if (!account || !data || pending() || data.pullRequest.status !== 'open')
+      return;
     otherWriteRevision += 1;
     const operation = startUiOperation('pr.merge_when_ready', {
       attributes: {
@@ -195,6 +198,7 @@ export function createPrActions(
             mergeMethod: method,
             ...(includeStack ? { includeStack: true } : {}),
           },
+          queryAccount: account,
           traceContext: Telemetry.captureContext(),
         })
       );

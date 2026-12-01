@@ -57,10 +57,6 @@ vi.mock('@queries/auth/account-scope', () => {
       context.meta?.queryAccount,
   };
 });
-vi.mock('@queries/auth/use-query-account', async () => {
-  const { currentQueryAccount } = await import('@queries/auth/account-scope');
-  return { useQueryAccount: () => currentQueryAccount };
-});
 vi.mock('@queries/client', async () => {
   const { MutationCache, QueryClient } = await import('@tanstack/solid-query');
   return {

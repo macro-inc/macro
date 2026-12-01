@@ -3,9 +3,8 @@ import type { Telemetry } from '@macro-inc/observability';
 import {
   assertQueryAccount,
   isCurrentQueryAccount,
-  mutationQueryAccount,
+  type QueryAccount,
 } from '@queries/auth/account-scope';
-import { useQueryAccount } from '@queries/auth/use-query-account';
 import { queryClient } from '@queries/client';
 import { authServiceClient } from '@service-auth/client';
 import type {
@@ -20,6 +19,7 @@ import {
 } from './pr-merge-progress';
 
 export type MergeGithubPullRequestInput = MergeGithubPullRequestRequest & {
+  queryAccount: QueryAccount;
   traceContext?: ReturnType<typeof Telemetry.captureContext>;
   target?: Pick<AcceptedMergeTarget, 'title' | 'foreignEntityId'>;
 };
@@ -53,20 +53,22 @@ export function invalidateMergedPullRequestCaches(): void {
 export function useMergeGithubPullRequestMutation(
   options?: UseMergeGithubPullRequestMutationOptions
 ) {
-  const account = useQueryAccount();
   return useMutation(
     () => ({
-      meta: { queryAccount: account() },
-      mutationFn: (input: MergeGithubPullRequestInput, context) => {
-        assertQueryAccount(mutationQueryAccount(context));
-        const { traceContext, target: _target, ...request } = input;
+      mutationFn: (input: MergeGithubPullRequestInput) => {
+        const {
+          queryAccount,
+          traceContext,
+          target: _target,
+          ...request
+        } = input;
+        assertQueryAccount(queryAccount);
         const send = () =>
           throwOnErr(() => authServiceClient.mergeGithubPullRequest(request));
         return traceContext ? traceContext.run(send) : send();
       },
-      onSuccess: (response, input, _result, context) => {
-        const owner = mutationQueryAccount(context);
-        if (!isCurrentQueryAccount(owner)) return;
+      onSuccess: (response, input) => {
+        if (!isCurrentQueryAccount(input.queryAccount)) return;
         rememberMergeOperation(
           {
             owner: input.owner,
@@ -77,7 +79,7 @@ export function useMergeGithubPullRequestMutation(
           },
           response,
           'direct',
-          owner,
+          input.queryAccount,
           input.traceContext
         );
         if ((response.status ?? 'merged') === 'merged')
