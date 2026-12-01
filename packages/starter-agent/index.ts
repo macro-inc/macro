@@ -26,6 +26,7 @@ import {
 import { agentClaude, capabilityServer } from './behavior/agent/claude.ts';
 import { guards } from './behavior/agent/guards/index.ts';
 import { profile } from './behavior/agent/profile.ts';
+import { wakes } from './behavior/agent/wakes.ts';
 import { browserPorts } from './behavior/capabilities/browser/context.ts';
 import { restarter } from './behavior/capabilities/heartbeat/restart.ts';
 import { childEnvironment, claude } from './behavior/context/children.ts';
@@ -225,6 +226,9 @@ const claudeSandbox = {
 /** Who drives the screen, for the desktop tools' spans. */
 const screen = browserPorts(base).driving;
 
+/** Which wake ran for which event, so a handler can read back its own wake's receipts. */
+const wakeIds = wakes();
+
 const claudeAgent = agentClaude({
   query,
   claude,
@@ -238,6 +242,7 @@ const claudeAgent = agentClaude({
   },
   guards,
   wakeId: () => Bun.randomUUIDv7(),
+  started: wakeIds.started,
   trace,
   screenDriver: async () => (await screen.driver()).kind,
   sandbox: claudeSandbox,
@@ -270,5 +275,6 @@ export const assistant = makeAgent(
     sandbox: claudeSandbox,
     spend,
   },
-  restart
+  restart,
+  wakeIds
 );

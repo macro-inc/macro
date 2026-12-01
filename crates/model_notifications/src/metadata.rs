@@ -25,7 +25,7 @@ use model_entity::EntityType;
 use model_owner::Owner;
 pub use notification::domain::models::NotificationTitle;
 use notification::domain::models::{
-    NotifCollapseKey, Notification, NotificationExtIos,
+    MobilePushPreference, NotifCollapseKey, Notification, NotificationExtIos,
     apple::{
         APNSPushNotification, Alert, AlertDictionary, Aps, InterruptionLevel, PushNotificationData,
     },
@@ -2172,6 +2172,14 @@ impl NotificationExtIos for ExternalChatMessageMetadata {
         notification_id: Uuid,
     ) -> Option<APNSPushNotification<Self::NotifData>> {
         alert_apns(self, sender_id, notification_id, None).ok()
+    }
+
+    fn mobile_push_preference(&self) -> Option<MobilePushPreference> {
+        match self.provider {
+            model_entity::ExternalChatProvider::WhatsApp => {
+                Some(MobilePushPreference::WhatsappMobileNotification)
+            }
+        }
     }
 }
 

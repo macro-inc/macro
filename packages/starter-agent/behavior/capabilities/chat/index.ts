@@ -19,14 +19,16 @@ const message = (text: string): string => {
   return trimmed;
 };
 
-/** The agent has answered in this channel: stop typing, and note when. */
+/** The agent has answered in this channel: stop typing, and file the receipt for the wake that sent it. */
 const answer = async (
-  { typing, answered, clock }: ChatContext,
-  channelId: string
+  { typing, receipts }: ChatContext,
+  receipt: Receipt
 ): Promise<void> => {
-  if (!answered.has(channelId)) answered.set(channelId, clock.now());
-  await typing.stop(channelId);
+  await receipts.record(receipt);
+  await typing.stop(receipt.channelId);
 };
+
+type Receipt = Parameters<ChatContext['receipts']['record']>[0];
 
 /** The Macro channels you are in, with their ids. */
 export const listChannels = ({ chat }: ChatContext) => chat.channels();
@@ -63,7 +65,11 @@ export const postMessage = async (
   { channelId, text }: { readonly channelId: string; readonly text: string }
 ): Promise<Posted> => {
   const posted = await context.chat.send(channelId, message(text));
-  await answer(context, channelId);
+  await answer(context, {
+    kind: 'post',
+    channelId,
+    messageId: posted.messageId,
+  });
   return posted;
 };
 
@@ -86,7 +92,12 @@ export const replyInThread = async (
   }
 ): Promise<Posted> => {
   const posted = await context.chat.reply(channelId, root, message(text));
-  await answer(context, channelId);
+  await answer(context, {
+    kind: 'reply',
+    channelId,
+    messageId: posted.messageId,
+    root,
+  });
   return posted;
 };
 
@@ -111,7 +122,8 @@ export const react = async (
 ): Promise<null> => {
   if (emoji === '') throw new Error('empty emoji');
   await context.chat.react(channelId, messageId, emoji, remove !== true);
-  if (remove !== true) await answer(context, channelId);
+  if (remove !== true)
+    await answer(context, { kind: 'reaction', channelId, messageId });
   return null;
 };
 
@@ -120,9 +132,13 @@ export const react = async (
  * mustn't be empty or a flag.
  */
 export const dmOwner = async (
-  { chat, config }: ChatContext,
+  context: ChatContext,
   { text }: { readonly text: string }
-): Promise<Posted> => chat.dm(config.owner, message(text));
+): Promise<Posted> => {
+  const posted = await context.chat.dm(context.config.owner, message(text));
+  await context.receipts.record({ kind: 'post', ...posted });
+  return posted;
+};
 
 /**
  * DM someone in Macro, by their Macro id.
@@ -131,12 +147,14 @@ export const dmOwner = async (
  * flag.
  */
 export const dmPerson = async (
-  { chat }: ChatContext,
+  context: ChatContext,
   { userId, text }: { readonly userId: string; readonly text: string }
 ): Promise<Posted> => {
   if (!userId.startsWith('macro|'))
     throw new Error('userId: must start with "macro|"');
-  return chat.dm(userId, message(text));
+  const posted = await context.chat.dm(userId, message(text));
+  await context.receipts.record({ kind: 'post', ...posted });
+  return posted;
 };
 
 /**

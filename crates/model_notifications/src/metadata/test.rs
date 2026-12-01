@@ -2080,3 +2080,20 @@ fn channel_notifications_stored_without_attachment_flag_read_as_none() {
     };
     assert!(!reply.has_attachments);
 }
+
+#[test]
+fn whatsapp_messages_follow_the_whatsapp_on_mobile_setting() {
+    let message = ExternalChatMessageMetadata {
+        provider: model_entity::ExternalChatProvider::WhatsApp,
+        chat_name: "Family".into(),
+        message_id: Uuid::nil(),
+    };
+    assert_eq!(
+        message.mobile_push_preference(),
+        Some(MobilePushPreference::WhatsappMobileNotification)
+    );
+    assert_eq!(
+        MobilePushPreference::WhatsappMobileNotification.type_name(),
+        "whatsapp-mobile-notification"
+    );
+}
