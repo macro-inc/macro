@@ -16,7 +16,17 @@ const BINARY_DOCUMENT_STALE_TIME = 5 * 60 * 1000; // 5 minutes
 const BINARY_DOCUMENT_GC_TIME = 10 * 60 * 1000; // 10 minutes
 
 type BinaryDocumentData = GetDocumentResponseData & { blobUrl: string };
-type BinaryDocumentError = FetchError | 'INVALID_DOCUMENT';
+
+/**
+ * The file's content is still being prepared when the wait for it ends, such
+ * as a Word document whose PDF preview has not been converted yet.
+ */
+export const PREVIEW_PENDING = 'PREVIEW_PENDING';
+
+type BinaryDocumentError =
+  | FetchError
+  | 'INVALID_DOCUMENT'
+  | typeof PREVIEW_PENDING;
 
 /**
  * Runs one phase of a load as a child of the caller's span. Without one it
@@ -76,6 +86,12 @@ export async function fetchBinaryDocumentData(
     );
     return location;
   });
+
+  if (location?.content.state === 'pending') {
+    return err([
+      { code: PREVIEW_PENDING, message: 'The document is not ready to view' },
+    ]);
+  }
 
   if (
     !location ||

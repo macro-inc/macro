@@ -12,6 +12,7 @@ import {
 } from '@components/app/side-panel';
 import type { BlockName } from '@core/block';
 import { toEntityLoadError } from '@core/component/EntityLoadGate';
+import { PreviewPendingPanel } from '@core/component/PreviewPendingPanel';
 import {
   getPermissions,
   hasPermissions,
@@ -20,10 +21,12 @@ import {
 import { useIsAuthenticated } from '@core/context/user';
 import { trackOpen } from '@core/internal/track-open';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { thrownResultErrorHasCode } from '@core/util/result';
 import { StaleCacheAuthorityError } from '@graphql-cache/authority';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import { type Span, Telemetry } from '@macro-inc/observability';
+import { PREVIEW_PENDING } from '@queries/storage/binary-document';
 import type { AccessLevel } from '@service-storage/generated/schemas/accessLevel';
 import type { DocumentMetadata } from '@service-storage/generated/schemas/documentMetadata';
 import { Button } from '@ui';
@@ -270,6 +273,14 @@ export function FileDetailLoadGate<
             onAccessGranted={() => {
               if (document.error) reload();
             }}
+          />
+        </Match>
+        <Match
+          when={thrownResultErrorHasCode(document.error, PREVIEW_PENDING)}
+        >
+          <PreviewPendingPanel
+            documentId={props.documentId}
+            onRetry={() => fireAndForget(refetch(), 'drive-view')}
           />
         </Match>
         <Match when={document.error}>
