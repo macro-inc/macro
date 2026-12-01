@@ -50,6 +50,8 @@ in either merge button, even if the PR is no longer eligible for a new merge. Re
 reads the accepted UUID; it never submits another merge. Accepted operations stay in
 memory across navigation for the same sign-in, including responses received after leaving
 the page. Outside this recovery state, merged and closed PRs have no split button.
+Account changes discard unfinished scope lookups and confirmations before any merge
+write; the new sign-in must start its own merge action.
 PRs are not tasks and do not appear in the Tasks list. PRs cannot be favorited.
 **Ask Macro**, before Share, opens a new agent conversation whose unsent draft
 holds the PR chip with the PR's Macro id and GitHub URL; the agent reads the diff

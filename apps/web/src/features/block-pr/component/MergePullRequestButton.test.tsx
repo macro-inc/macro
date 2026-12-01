@@ -1230,6 +1230,71 @@ describe('MergePullRequestButton', () => {
     }
   );
 
+  it.each([
+    { phase: 'scope', change: 'login' },
+    { phase: 'scope', change: 'logout' },
+    { phase: 'scope', change: 'identity-unavailable' },
+    { phase: 'confirmation', change: 'login' },
+    { phase: 'confirmation', change: 'logout' },
+    { phase: 'confirmation', change: 'identity-unavailable' },
+  ])(
+    'discards $phase work after $change before submitting a merge',
+    async ({ phase, change }) => {
+      let release!: () => void;
+      let announce!: () => void;
+      const started = new Promise<void>((resolve) => {
+        announce = resolve;
+      });
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const snapshot: GithubPullRequestMergeOptions = {
+        allowedMergeMethods: ['squash'],
+        defaultMergeMethod: 'squash',
+        autoMergeAllowed: true,
+        autoMerge: null,
+        mergeQueue: { required: false, mergeMethod: null, entry: null },
+        viewerCanEnableAutoMerge: true,
+        viewerCanDisableAutoMerge: false,
+        nativeStack: false,
+      };
+      vi.mocked(
+        authServiceClient.getGithubPullRequestMergeOptions
+      ).mockImplementation(async () => {
+        if (phase === 'scope') {
+          announce();
+          await gate;
+        }
+        return ok(snapshot);
+      });
+      const { action, dispose } = createRoot((dispose) => ({
+        action: createMergePullRequestAction({
+          confirm: async () => {
+            if (phase === 'confirmation') {
+              announce();
+              await gate;
+            }
+            return true;
+          },
+        }),
+        dispose,
+      }));
+      try {
+        const work = action.merge(target);
+        await started;
+        if (change === 'login') mocks.accountSession += 1;
+        else mocks.signedIn = false;
+        release();
+        await work;
+        expect(authServiceClient.mergeGithubPullRequest).not.toHaveBeenCalled();
+        expect(mocks.success).not.toHaveBeenCalled();
+      } finally {
+        release();
+        dispose();
+      }
+    }
+  );
+
   it.each(['login', 'logout', 'identity-unavailable'] as const)(
     'fences late acceptance during %s',
     async (change) => {

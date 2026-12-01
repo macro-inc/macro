@@ -122,7 +122,7 @@ export function createMergePullRequestAction(options: {
     if (pending()) return;
     const snapshot = { ...target };
     const account = currentQueryAccount();
-    if (options.canMerge?.(snapshot) === false) return;
+    if (!account || options.canMerge?.(snapshot) === false) return;
     // Discover native scope only on an explicit action, never for hidden chips.
     setPreparing(true);
     try {
@@ -135,6 +135,7 @@ export function createMergePullRequestAction(options: {
       );
       snapshot.includeStack = policy.nativeStack === true;
     } catch (error) {
+      if (!isCurrentQueryAccount(account)) return;
       toast.failure(
         pullRequestFailureMessage(
           error,
@@ -145,9 +146,18 @@ export function createMergePullRequestAction(options: {
     } finally {
       setPreparing(false);
     }
-    if (options.canMerge?.(snapshot) === false) return;
+    if (
+      !isCurrentQueryAccount(account) ||
+      options.canMerge?.(snapshot) === false
+    )
+      return;
     const confirmed = await options.confirm(snapshot);
-    if (!confirmed || pending() || options.canMerge?.(snapshot) === false)
+    if (
+      !confirmed ||
+      !isCurrentQueryAccount(account) ||
+      pending() ||
+      options.canMerge?.(snapshot) === false
+    )
       return;
 
     const operation = startUiOperation('pr.merge', {
@@ -189,6 +199,7 @@ export function createMergePullRequestAction(options: {
       else operation.afterPaint();
     } catch (error) {
       operation.finish('error');
+      if (!isCurrentQueryAccount(account)) return;
       toast.failure(
         pullRequestFailureMessage(error, 'Failed to merge pull request')
       );
