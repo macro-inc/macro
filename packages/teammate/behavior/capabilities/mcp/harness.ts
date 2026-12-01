@@ -203,9 +203,11 @@ export const failure = (sent: Sent): Failure => {
   const { status } = sent;
   // The relay's own answer: a guard or a cap said no, or it couldn't check.
   if (sent.byRelay)
-    return status >= 500
-      ? { kind: 'upstream_failed', reason: relayReason(sent.json) }
-      : { kind: 'refused', reason: relayReason(sent.json) };
+    return status === 404
+      ? { kind: 'not_found' }
+      : status >= 500
+        ? { kind: 'upstream_failed', reason: relayReason(sent.json) }
+        : { kind: 'refused', reason: relayReason(sent.json) };
   if (status === 404) return { kind: 'not_found' };
   if (status === 429)
     return {

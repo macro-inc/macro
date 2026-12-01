@@ -290,7 +290,7 @@ test('a ledger that cannot be read is upstream_failed, not a throw', async () =>
     mcp: {
       ...context.mcp,
       ledger: {
-        add: async () => undefined,
+        take: async () => undefined,
         count: async () => {
           throw new Error('disk gone');
         },
@@ -384,15 +384,34 @@ test('a result over the limit is cut, and says so', async () => {
   expect(result.truncated).toBe(true);
   expect(result.structuredContent).toBeUndefined();
   expect(result.content).toHaveLength(2);
-  const kept = result.content.reduce(
-    (sum, item) => sum + JSON.stringify(item).length,
-    0
-  );
-  expect(kept).toBeLessThanOrEqual(1000);
-  expect(kept).toBeGreaterThan(900);
+  // The limit is on the whole payload handed back, its frame included.
+  const whole = new TextEncoder().encode(JSON.stringify(result)).length;
+  expect(whole).toBeLessThanOrEqual(1000);
+  expect(whole).toBeGreaterThan(900);
   expect(spans[0]?.attributes.get('mcp.truncated')).toBe(true);
-  expect(spans[0]?.attributes.get('mcp.result.bytes')).toBeLessThanOrEqual(
-    1000
+  expect(spans[0]?.attributes.get('mcp.result.bytes')).toBe(whole);
+});
+
+test('many small items stay under the limit with their separators counted', async () => {
+  const items = Array.from({ length: 400 }, () => ({
+    type: 'text',
+    text: 'ab',
+  }));
+  const { context, spans } = rig({
+    resultBytes: 2000,
+    answers: () =>
+      ok({ isError: true, content: items, structuredContent: { n: 1 } }),
+  });
+  const result = await call(context, { server: linear, tool: 'list' });
+  if (result.kind !== 'ok') throw new Error(`expected ok, got ${result.kind}`);
+  const whole = new TextEncoder().encode(JSON.stringify(result)).length;
+  expect(result.truncated).toBe(true);
+  expect(whole).toBeLessThanOrEqual(2000);
+  expect(spans[0]?.attributes.get('mcp.result.bytes')).toBe(whole);
+  // One more item would not have fitted.
+  const more = { ...result, content: [...result.content, items[0]] };
+  expect(new TextEncoder().encode(JSON.stringify(more)).length).toBeGreaterThan(
+    2000
   );
 });
 

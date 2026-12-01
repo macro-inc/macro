@@ -22,7 +22,11 @@ export type GatePorts = Omit<Check, 'now'> & {
    * so a made-up wake id earns no calls of its own.
    */
   readonly wakeKey: (given: string | undefined) => string;
-  /** The connected server's name, as the harness lists it, if it can say. */
+  /**
+   * The connected server's name, as the harness lists it; undefined when
+   * the harness doesn't list it (not the teammate's), and a throw when it
+   * can't say.
+   */
   readonly serverName: (
     kind: string,
     key: string
@@ -87,13 +91,24 @@ export const gateCall = async (
       return refused(400, 'a call is { tool, arguments }');
     }
     span.set('mcp.tool.name', body.data.tool);
-    const name = await ports
-      .serverName(server.kind, server.key)
-      .catch(() => undefined);
+    // The guards need the name (a mail server added by URL has only an id
+    // for a key), so a call whose server can't be named doesn't go.
+    const name = await ports.serverName(server.kind, server.key).then(
+      (found) => ({ kind: 'named' as const, found }),
+      () => ({ kind: 'unknown' as const })
+    );
+    if (name.kind === 'unknown') {
+      span.set('mcp.outcome', 'upstream_failed');
+      return refused(503, "the agent couldn't look up the server's name");
+    }
+    if (name.found === undefined) {
+      span.set('mcp.outcome', 'not_found');
+      return refused(404, 'no such connected server');
+    }
     const admitted = await admit(
       { ...ports, now: ports.clock.now() },
       {
-        server: { ...server, ...(name === undefined ? {} : { name }) },
+        server: { ...server, name: name.found },
         tool: body.data.tool,
         input: body.data.arguments ?? {},
         wake: ports.wakeKey(request.headers.get(wakeHeader) || undefined),

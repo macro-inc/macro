@@ -21,9 +21,19 @@ export type Counted = z.infer<typeof Counted>;
 export type Counts = { readonly day: number; readonly wake: number };
 
 export type CallLedger = {
-  readonly add: (day: Temporal.PlainDate, call: Counted) => Promise<void>;
   /** The calls of that day: all of them, and those of `wake` (the day before's too, for a wake across midnight). */
   readonly count: (day: Temporal.PlainDate, wake: string) => Promise<Counts>;
+  /**
+   * Counts `call` unless `refuse`, given the counts before it, says why
+   * not; that reason, or undefined once it is counted. Deciding and
+   * counting happen with no wait between, so calls at once can't all take
+   * the last place.
+   */
+  readonly take: (
+    day: Temporal.PlainDate,
+    call: Counted,
+    refuse: (counts: Counts) => string | undefined
+  ) => Promise<string | undefined>;
 };
 
 const dayFile = (day: Temporal.PlainDate): string => `${day.toString()}.jsonl`;
@@ -52,14 +62,20 @@ export const fileCallLedger = ({
 }: Files): CallLedger => {
   const read = async (day: Temporal.PlainDate) =>
     parseLines(Counted, await disk.read(join(directory, dayFile(day))));
+  const count = async (day: Temporal.PlainDate, wake: string) =>
+    counts(
+      ...(await Promise.all([read(day), read(day.subtract({ days: 1 }))])),
+      wake
+    );
   return {
-    add: (day, call) =>
-      disk.append(join(directory, dayFile(day)), jsonLine(call)),
-    count: async (day, wake) =>
-      counts(
-        ...(await Promise.all([read(day), read(day.subtract({ days: 1 }))])),
-        wake
-      ),
+    count,
+    // Only for a single writer: a script's process never takes.
+    take: async (day, call, refuse) => {
+      const reason = refuse(await count(day, call.wake));
+      if (reason !== undefined) return reason;
+      await disk.append(join(directory, dayFile(day)), jsonLine(call));
+      return undefined;
+    },
   };
 };
 
@@ -85,18 +101,23 @@ export const heldCallLedger = ({
     days.set(key, loaded);
     return loaded;
   };
+  const both = async (day: Temporal.PlainDate) => {
+    const before = day.subtract({ days: 1 });
+    // Only today and yesterday are ever counted again.
+    for (const key of days.keys())
+      if (key !== day.toString() && key !== before.toString()) days.delete(key);
+    return Promise.all([held(day), held(before)]);
+  };
   return {
-    add: async (day, call) => {
-      (await held(day)).push(call);
+    count: async (day, wake) => counts(...(await both(day)), wake),
+    take: async (day, call, refuse) => {
+      const [today, yesterday] = await both(day);
+      // From here to the push, nothing waits: the place is taken at once.
+      const reason = refuse(counts(today, yesterday, call.wake));
+      if (reason !== undefined) return reason;
+      today.push(call);
       await disk.append(join(directory, dayFile(day)), jsonLine(call));
-    },
-    count: async (day, wake) => {
-      const before = day.subtract({ days: 1 });
-      // Only today and yesterday are ever counted again.
-      for (const key of days.keys())
-        if (key !== day.toString() && key !== before.toString())
-          days.delete(key);
-      return counts(await held(day), await held(before), wake);
+      return undefined;
     },
   };
 };

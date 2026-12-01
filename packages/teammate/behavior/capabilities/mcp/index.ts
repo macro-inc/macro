@@ -296,20 +296,15 @@ export const call = (
       );
       if (answered.kind !== 'ok') return answered;
       const kept = keep(
+        answered.value.isError,
         answered.value.content,
         answered.value.structuredContent ?? undefined,
         mcp.limits.resultBytes
       );
       span.set('mcp.result.bytes', kept.bytes);
-      span.set('mcp.truncated', kept.truncated);
+      span.set('mcp.truncated', kept.payload.truncated);
       span.set('mcp.is_error', answered.value.isError);
-      return {
-        kind: 'ok',
-        isError: answered.value.isError,
-        content: kept.content,
-        structuredContent: kept.structuredContent,
-        truncated: kept.truncated,
-      };
+      return kept.payload;
     }
   );
 };

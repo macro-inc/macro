@@ -24,7 +24,7 @@ const reasonOf = async (response: Response | undefined): Promise<string> => {
 const rig = ({
   live = ['wake-1'],
   perDay = 3,
-  names = { 'custom/c-7f3a': 'Team Mail' },
+  names = { 'custom/c-7f3a': 'Team Mail', 'app/linear': 'Linear' },
 }: {
   readonly live?: readonly string[];
   readonly perDay?: number;
@@ -183,7 +183,9 @@ test("a ledger the agent can't read refuses the call as unknown", async () => {
     guards,
     cwd: '/w',
     ledger: {
-      add: async () => undefined,
+      take: async () => {
+        throw new Error('disk gone');
+      },
       count: async () => {
         throw new Error('disk gone');
       },
@@ -192,9 +194,50 @@ test("a ledger the agent can't read refuses the call as unknown", async () => {
     timeZone: 'UTC',
     clock: fixedClock('2026-12-01T15:00:00Z'),
     wakeKey: () => outsideWake,
-    serverName: async () => undefined,
+    serverName: async () => 'Linear',
     trace: passthrough,
   });
   const request = callRequest(calls, { tool: 'x' });
   expect((await check(request, segments(request)))?.status).toBe(503);
+});
+
+test("a server the gate can't name doesn't go: unknown is 503, not the teammate's is 404", async () => {
+  const lookup = (serverName: () => Promise<string | undefined>) =>
+    gate({
+      guards,
+      cwd: '/w',
+      ledger: heldCallLedger({
+        disk: memoryDisk(),
+        join,
+        directory: 'state/run/mcp/calls',
+      }),
+      caps: { perWake: 2, perDay: 3 },
+      timeZone: 'UTC',
+      clock: fixedClock('2026-12-01T15:00:00Z'),
+      wakeKey: () => outsideWake,
+      serverName,
+      trace: passthrough,
+    });
+  const request = () => callRequest(calls, { tool: 'x' });
+  const failing = lookup(async () => {
+    throw new Error('harness down');
+  });
+  const first = request();
+  expect((await failing(first, segments(first)))?.status).toBe(503);
+  const unlisted = lookup(async () => undefined);
+  const second = request();
+  expect((await unlisted(second, segments(second)))?.status).toBe(404);
+});
+
+test('calls at once never take more places than the cap', async () => {
+  const { check, disk } = rig({ perDay: 100 });
+  const results = await Promise.all(
+    Array.from({ length: 10 }, () => {
+      const request = callRequest(calls, { tool: 'x' }, 'wake-1');
+      return check(request, segments(request));
+    })
+  );
+  expect(results.filter((result) => result === undefined)).toHaveLength(2);
+  expect(results.filter((result) => result?.status === 403)).toHaveLength(8);
+  expect((disk.files.get(ledgerFile) ?? '').trim().split('\n')).toHaveLength(2);
 });
