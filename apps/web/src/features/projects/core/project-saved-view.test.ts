@@ -5,11 +5,14 @@ import {
   readProjectSavedView,
 } from './project-saved-view';
 
+const TEAM_TAGS = '0190f5c2-7a1e-7c3b-9e2d-4b5a6c7d8e01';
+const ENG = '0190f5c2-7a1e-7c3b-9e2d-4b5a6c7d8e02';
+
 describe('project saved views', () => {
   it('saves a tag filter and tag grouping', () => {
     const settings = {
       ...DEFAULT_PROJECT_SETTINGS,
-      tags: [{ propertyDefinitionId: 'team-tags', optionId: 'eng' }],
+      tags: [{ propertyDefinitionId: TEAM_TAGS, optionId: ENG }],
       groupBy: 'tag' as const,
     };
     const captured = captureProjectSavedView(settings, 'all');
@@ -28,6 +31,21 @@ describe('project saved views', () => {
       settings: { ...DEFAULT_PROJECT_SETTINGS, tags: ['eng'] },
     });
     expect(issues).not.toEqual([]);
+  });
+
+  it('rejects tag ids Soup would refuse when the view runs', () => {
+    for (const tag of [
+      { propertyDefinitionId: '', optionId: ENG },
+      { propertyDefinitionId: TEAM_TAGS, optionId: 'eng' },
+    ]) {
+      const { issues } = readProjectSavedView({
+        kind: 'projects',
+        version: 1,
+        scope: 'all',
+        settings: { ...DEFAULT_PROJECT_SETTINGS, tags: [tag] },
+      });
+      expect(issues).not.toEqual([]);
+    }
   });
 
   it('reads views saved before tags without a tag filter', () => {

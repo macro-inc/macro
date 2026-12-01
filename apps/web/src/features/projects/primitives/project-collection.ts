@@ -20,6 +20,7 @@ import { createStore } from 'solid-js/store';
 import type { ProjectRow, ProjectsContext } from '../context/projects-context';
 import {
   DEFAULT_PROJECT_SETTINGS,
+  MAX_PROJECT_TAG_FILTERS,
   type ProjectCollectionSettings,
   type ProjectFilters,
   type ProjectListGroupBy,
@@ -44,6 +45,8 @@ export type ProjectTagCatalog = {
   label(optionId: string): string | undefined;
   /** Every tag the viewer can filter by, in their tag sets' order. */
   options: Accessor<readonly ProjectTagOption[]>;
+  /** False until the viewer's tags first load. */
+  ready: Accessor<boolean>;
 };
 
 export type ProjectTagOption = { id: string; label: string; color?: string };
@@ -52,6 +55,7 @@ const NO_TAGS: ProjectTagCatalog = {
   options: () => [],
   definitionId: () => undefined,
   label: () => undefined,
+  ready: () => true,
 };
 export type ProjectListItem = SoupRow<ProjectListEntity>;
 export type ProjectListActivation = { event?: MouseEvent; newSplit?: boolean };
@@ -143,6 +147,8 @@ export function createProjectCollection(capabilities: {
   const selectTag = (optionId: string, selected: boolean) => {
     const rest = tags().filter((tag) => tag.optionId !== optionId);
     if (!selected) return setTags(rest);
+    // Saved views and entry state keep at most this many.
+    if (rest.length >= MAX_PROJECT_TAG_FILTERS) return;
     const propertyDefinitionId = catalog.definitionId(optionId);
     if (propertyDefinitionId)
       setTags([...rest, { propertyDefinitionId, optionId }]);
@@ -193,6 +199,9 @@ export function createProjectCollection(capabilities: {
       if (error) return { kind: 'error', error };
       return { kind: 'loading' };
     }
+    // Tag sections need the tags' names; without them every project would
+    // first land under No tag and then move.
+    if (groupBy() === 'tag' && !catalog.ready()) return { kind: 'loading' };
     return {
       kind: 'ready',
       rows,

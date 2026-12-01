@@ -25,7 +25,9 @@ import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { usePropertyUserDisplay } from '@property/hooks/usePropertyUserDisplay';
 import {
   TagSetsQueryProvider,
+  useTagOptionById,
   useTagOptionSummaries,
+  useTagSetsReady,
 } from '@property/tags/tag-sets-context';
 import { queryClient } from '@queries/client';
 import {
@@ -37,7 +39,6 @@ import { Button } from '@ui';
 import {
   type Accessor,
   createEffect,
-  createMemo,
   createSignal,
   ErrorBoundary,
   type JSX,
@@ -152,9 +153,9 @@ export function ProjectsTab(props: ProjectsTabProps) {
 /** The viewer's tags, indexed for the collection's tag filter and grouping. */
 function useProjectTagCatalog(): ProjectTagCatalog {
   const options = useTagOptionSummaries();
-  const byId = createMemo(
-    () => new Map(options().map((option) => [option.id, option]))
-  );
+  const byId = useTagOptionById();
+  const ready = useTagSetsReady();
+  const option = (optionId: string) => byId().get(optionId)?.option;
   return {
     options: () =>
       options().map((option) => ({
@@ -162,8 +163,12 @@ function useProjectTagCatalog(): ProjectTagCatalog {
         label: option.label,
         color: option.color ?? undefined,
       })),
-    definitionId: (optionId) => byId().get(optionId)?.propertyDefinitionId,
-    label: (optionId) => byId().get(optionId)?.label,
+    ready,
+    definitionId: (optionId) => option(optionId)?.propertyDefinitionId,
+    label: (optionId) => {
+      const value = option(optionId)?.value;
+      return value?.type === 'string' ? value.value : undefined;
+    },
   };
 }
 

@@ -29,6 +29,9 @@ export type ProjectDetail = Project & {
   createdAt: string;
 };
 
+/** The most tags a Projects filter selects, in entry state and saved views. */
+export const MAX_PROJECT_TAG_FILTERS = 100;
+
 /** A selected tag: an option of the tag definition that owns its set. */
 export type ProjectTagFilter = {
   propertyDefinitionId: string;

@@ -2,14 +2,16 @@ import { err, ok } from 'neverthrow';
 import { z } from 'zod';
 import {
   DEFAULT_PROJECT_SETTINGS,
+  MAX_PROJECT_TAG_FILTERS,
   type ProjectCollectionSettings,
   type ProjectScope,
 } from './project';
 
 const calendarDate = z.union([z.literal(''), z.iso.date()]);
-const tagSchema = z.strictObject({
-  propertyDefinitionId: z.string().max(200),
-  optionId: z.string().max(200),
+/** A tag filter as Soup accepts it: both ids are UUIDs. */
+export const projectTagFilterSchema = z.strictObject({
+  propertyDefinitionId: z.uuid(),
+  optionId: z.uuid(),
 });
 const settingsSchema = z.strictObject({
   layout: z.enum(['list', 'gantt']),
@@ -19,7 +21,10 @@ const settingsSchema = z.strictObject({
   dueAfter: calendarDate,
   mine: z.boolean(),
   // Views saved before tags carry none.
-  tags: z.array(tagSchema).max(100).default([]),
+  tags: z
+    .array(projectTagFilterSchema)
+    .max(MAX_PROJECT_TAG_FILTERS)
+    .default([]),
   sort: z.enum(['updated', 'created']),
   groupBy: z.enum(['none', 'status', 'priority', 'assignee', 'tag']),
 });

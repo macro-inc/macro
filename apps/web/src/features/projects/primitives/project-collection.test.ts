@@ -222,6 +222,7 @@ describe('project collection', () => {
       const [labels, setLabels] = createSignal<Record<string, string>>({});
       const tags: ProjectTagCatalog = {
         options: () => [],
+        ready: () => Object.keys(labels()).length > 0,
         definitionId: (id) => (labels()[id] ? 'team-tags' : undefined),
         label: (id) => labels()[id],
       };
@@ -257,7 +258,11 @@ describe('project collection', () => {
       collection.selectTag('ops', false);
       expect(collection.tagIds()).toEqual(['eng']);
       collection.setTags([]);
+      setLabels({});
       collection.setGroupBy('tag');
+      // Tag sections wait for the tags' names rather than moving rows later.
+      expect(collection.state().kind).toBe('loading');
+      setLabels({ eng: 'ENG', ops: 'OPS' });
       const sections: [string, string[]][] = [];
       for (const item of collection.items()) {
         if (item.kind === 'group-header') sections.push([item.label, []]);
