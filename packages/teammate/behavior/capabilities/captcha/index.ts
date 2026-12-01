@@ -172,19 +172,26 @@ export const plainSolver =
     const { captcha } = needs;
     const attempts: Outcome[] = [];
     while (attempts.length < mostAttempts) {
-      const outcome = await solveOnPage(
-        {
-          withPage: captcha.withPage,
-          withTarget: (targetId, use) =>
-            withTargetPage(captcha.browserEndpoint, targetId, use),
-          relay,
-          fetch: captcha.fetch,
-          trace: needs.trace,
-          ownerDriving: async () =>
-            (await captcha.driving.driver()).kind === 'owner',
-        },
-        { solveId: crypto.randomUUID(), runId }
-      );
+      let outcome: Outcome;
+      try {
+        outcome = await solveOnPage(
+          {
+            withPage: captcha.withPage,
+            withTarget: (targetId, use) =>
+              withTargetPage(captcha.browserEndpoint, targetId, use),
+            relay,
+            fetch: captcha.fetch,
+            trace: needs.trace,
+            ownerDriving: async () =>
+              (await captcha.driving.driver()).kind === 'owner',
+          },
+          { solveId: crypto.randomUUID(), runId }
+        );
+      } catch (error) {
+        // A retry that throws leaves the first attempt's outcome standing.
+        if (attempts.length === 0) throw error;
+        break;
+      }
       attempts.push(outcome);
       span.set('captcha.attempts', attempts.length);
       if (!retried.has(outcome.outcome)) break;

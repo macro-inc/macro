@@ -271,6 +271,22 @@ test.skipIf(!available)(
 );
 
 test.skipIf(!available)(
+  'a retry that throws leaves the first attempt standing',
+  async () => {
+    await open(fixture, '/turnstile');
+    answers = [{ outcome: 'unsolvable' }];
+    const before = fixture.seen.length;
+    // The tab can't be reached again to put the second attempt's token in.
+    const { answer, spans } = await solveOn({ browser: 'http://127.0.0.1:1' });
+    expect(answer.outcome).toBe('unsolvable');
+    expect(sent(fixture, before).at(-1)?.body).toEqual({
+      observed: { outcome: 'unsolvable' },
+    });
+    expect(spans['captcha.solve_captcha']?.['captcha.attempts']).toBe(1);
+  }
+);
+
+test.skipIf(!available)(
   'an owner who takes the screen during the solve gets it: nothing touches the page',
   async () => {
     await open(fixture, '/recaptcha-render-callback');
