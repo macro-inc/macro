@@ -21,6 +21,7 @@ import {
 } from '../../capabilities/people/appraise.ts';
 import { section } from '../../capabilities/people/card.ts';
 import { decidedNote, decidedWake } from '../../capabilities/secrets/access.ts';
+import { workerPrompt } from '../../capabilities/workers/index.ts';
 import { charter } from '../charter.ts';
 import { fill } from '../fill.ts';
 
@@ -256,4 +257,16 @@ test('fill', () => {
   );
   expect(() => fill('Hi {{name}}.')).toThrow('no value for {{name}}');
   expect(() => fill('Hi.', { name: 'Ada' })).toThrow('no place for name');
+});
+
+test('workers', () => {
+  expect(
+    workerPrompt({
+      teammate: 'Ada',
+      task: JSON.stringify('Fix the login redirect'),
+      taskUrl: 'https://macro.com/app/task/task-1',
+      prompt:
+        'In acme/web, the login page redirects forever. Find why and fix it.',
+    })
+  ).toMatchSnapshot('worker prompt');
 });
