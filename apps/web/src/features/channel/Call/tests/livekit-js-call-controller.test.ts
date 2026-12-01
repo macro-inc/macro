@@ -125,6 +125,25 @@ describe('livekit call controller prejoin tracks', () => {
     expect(playSound).toHaveBeenCalledExactlyOnceWith('join');
   });
 
+  it('subscribes to the layer each tile shows and shares screens at 30 fps', async () => {
+    const { controller } = setup();
+    await controller.connect(token);
+    expect(roomOptions).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        adaptiveStream: { pixelDensity: 'screen' },
+        dynacast: true,
+        publishDefaults: expect.objectContaining({
+          dtx: false,
+          screenShareEncoding: {
+            maxBitrate: 5_000_000,
+            maxFramerate: 30,
+            priority: 'medium',
+          },
+        }),
+      })
+    );
+  });
+
   it('hands prejoin tracks to media setup instead of stopping them', async () => {
     const { controller, finishLocalMediaSetup } = setup();
     const localTracks = { microphone: track(), camera: track() };
