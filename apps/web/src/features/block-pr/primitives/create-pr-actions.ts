@@ -101,6 +101,7 @@ export function createPrActions(
   const setState = useSetGithubPullRequestStateMutation();
 
   const change = async (
+    foreignEntityId: string,
     request: () => Promise<unknown>,
     copy: { done: string; failed: string }
   ) => {
@@ -111,12 +112,13 @@ export function createPrActions(
       return;
     }
     toast.success(copy.done);
-    refresh();
+    refresh(foreignEntityId);
   };
   const runChange = (
+    foreignEntityId: string,
     request: () => Promise<unknown>,
     copy: { done: string; failed: string }
-  ) => fireAndForget(change(request, copy), 'pr-actions');
+  ) => fireAndForget(change(foreignEntityId, request, copy), 'pr-actions');
 
   const all = (): PrAction[] => {
     const data = detail();
@@ -136,10 +138,14 @@ export function createPrActions(
         label: t('entityActions.prReopen'),
         icon: ArrowCounterClockwise,
         run: () =>
-          runChange(() => setState.mutateAsync({ ...target, state: 'open' }), {
-            done: t('entityActions.toastPrReopened', { name }),
-            failed: t('entityActions.toastPrReopenFailed'),
-          }),
+          runChange(
+            data.id,
+            () => setState.mutateAsync({ ...target, state: 'open' }),
+            {
+              done: t('entityActions.toastPrReopened', { name }),
+              failed: t('entityActions.toastPrReopenFailed'),
+            }
+          ),
       });
     }
     if (pullRequest.status !== 'open') return actions;
@@ -150,10 +156,14 @@ export function createPrActions(
         label: t('entityActions.prReadyForReview'),
         icon: Eye,
         run: () =>
-          runChange(() => setDraft.mutateAsync({ ...target, draft: false }), {
-            done: t('entityActions.toastPrReadyForReview', { name }),
-            failed: t('entityActions.toastPrReadyForReviewFailed'),
-          }),
+          runChange(
+            data.id,
+            () => setDraft.mutateAsync({ ...target, draft: false }),
+            {
+              done: t('entityActions.toastPrReadyForReview', { name }),
+              failed: t('entityActions.toastPrReadyForReviewFailed'),
+            }
+          ),
       });
     } else {
       let disabledReason: string | undefined;
@@ -190,10 +200,14 @@ export function createPrActions(
         label: t('entityActions.prConvertToDraft'),
         icon: FileDashed,
         run: () =>
-          runChange(() => setDraft.mutateAsync({ ...target, draft: true }), {
-            done: t('entityActions.toastPrConvertedToDraft', { name }),
-            failed: t('entityActions.toastPrConvertToDraftFailed'),
-          }),
+          runChange(
+            data.id,
+            () => setDraft.mutateAsync({ ...target, draft: true }),
+            {
+              done: t('entityActions.toastPrConvertedToDraft', { name }),
+              failed: t('entityActions.toastPrConvertToDraftFailed'),
+            }
+          ),
       });
     }
     actions.push({
@@ -201,10 +215,14 @@ export function createPrActions(
       label: t('entityActions.prClose'),
       icon: XCircle,
       run: () =>
-        runChange(() => setState.mutateAsync({ ...target, state: 'closed' }), {
-          done: t('entityActions.toastPrClosed', { name }),
-          failed: t('entityActions.toastPrCloseFailed'),
-        }),
+        runChange(
+          data.id,
+          () => setState.mutateAsync({ ...target, state: 'closed' }),
+          {
+            done: t('entityActions.toastPrClosed', { name }),
+            failed: t('entityActions.toastPrCloseFailed'),
+          }
+        ),
     });
     return actions;
   };

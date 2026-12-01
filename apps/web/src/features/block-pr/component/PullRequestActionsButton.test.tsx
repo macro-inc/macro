@@ -82,15 +82,16 @@ function setup(initial: PrForeignEntityData) {
     initial
   );
   const confirmMerge = vi.fn(async () => true);
+  let actions!: ReturnType<typeof createPrActions>;
   render(() => (
     <QueryClientProvider client={queryClient}>
       {(() => {
-        const actions = createPrActions(detail, confirmMerge);
+        actions = createPrActions(detail, confirmMerge);
         return <PullRequestActionsButton actions={actions} />;
       })()}
     </QueryClientProvider>
   ));
-  return { setDetail, confirmMerge };
+  return { setDetail, confirmMerge, actions };
 }
 
 async function openMenu() {
@@ -115,6 +116,60 @@ afterEach(() => {
 });
 
 describe('PullRequestActionsButton', () => {
+  it.each([
+    { key: 'close', status: 'open', draft: false },
+    { key: 'reopen', status: 'closed', draft: false },
+    { key: 'convert-to-draft', status: 'open', draft: false },
+    { key: 'ready-for-review', status: 'open', draft: true },
+  ])(
+    'refreshes the captured target after $key finishes on another detail',
+    async ({ key, status, draft }) => {
+      let complete!: () => void;
+      const completion = new Promise<void>((resolve) => {
+        complete = resolve;
+      });
+      vi.mocked(authServiceClient.setGithubPullRequestDraft).mockImplementation(
+        async (request) => {
+          await completion;
+          return ok({ draft: request.draft });
+        }
+      );
+      vi.mocked(authServiceClient.setGithubPullRequestState).mockImplementation(
+        async (request) => {
+          await completion;
+          return ok({ state: request.state });
+        }
+      );
+      const original = pullRequest({ status, draft });
+      const other = { ...pullRequest({}), id: 'pr-2' };
+      queryClient.setQueryData(prForeignEntityQueryKey(original.id), original);
+      queryClient.setQueryData(prForeignEntityQueryKey(other.id), other);
+      const { actions, setDetail } = setup(original);
+      actions
+        .all()
+        .find((action) => action.key === key)
+        ?.run();
+      await waitFor(() =>
+        expect(
+          key === 'close' || key === 'reopen'
+            ? authServiceClient.setGithubPullRequestState
+            : authServiceClient.setGithubPullRequestDraft
+        ).toHaveBeenCalledOnce()
+      );
+      setDetail(other);
+      complete();
+      await waitFor(() =>
+        expect(
+          queryClient.getQueryState(prForeignEntityQueryKey(original.id))
+            ?.isInvalidated
+        ).toBe(true)
+      );
+      expect(
+        queryClient.getQueryState(prForeignEntityQueryKey(other.id))
+          ?.isInvalidated
+      ).toBe(false);
+    }
+  );
   it('marks a draft ready for review, with Close behind the chevron', async () => {
     vi.mocked(authServiceClient.setGithubPullRequestDraft).mockResolvedValue(
       ok({ draft: false })
