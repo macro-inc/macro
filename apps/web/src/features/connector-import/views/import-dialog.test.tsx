@@ -89,8 +89,7 @@ describe('connector import dialog', () => {
     {
       appSlug: 'clickup',
       name: 'ClickUp',
-      input:
-        'Import my most recent issues and tasks from ClickUp into Macro tasks.',
+      input: 'Import my ClickUp workspace into Macro.',
     },
   ])(
     'connects $name, then hands its import to a chat',

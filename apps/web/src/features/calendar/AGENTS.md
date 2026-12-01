@@ -63,7 +63,8 @@ Shared calendar rendering, event editing, preferences, and occurrence presentati
 - Reserve the full two-row all-day envelope in phone Week; use 64px hours only in phone three-day view, leaving Day/Week spacing unchanged.
 - Preserve continuous all-day span lanes unless overflow or the row limit requires compaction.
 - Keep phone Month pills title-only and its day-sheet date noninteractive; use semantic readable text and full-strength calendar colors for event dots.
-- Share one cache startup head start across concurrent ranges; never restart its deadline per reader.
+- Share one cache startup read across concurrent ranges, bounded by the read deadline (`CACHE_READ_DEADLINE_MS`); never restart it per reader. A viewport past that bound keeps the host's late answer (`not-ready`'s `later`) for when its server read fails.
+- Reread a week for a change in the cache from the cache alone (`readCalendarViewport`'s `waitForCache`), never racing the server: a server answer leaves the cache behind the week, and the catch-up's commit starts the next reread.
 
 ## Checks
 

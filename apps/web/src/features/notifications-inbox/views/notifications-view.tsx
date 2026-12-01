@@ -14,7 +14,10 @@ import { projectClaim } from '@app/features/projects/project-content';
 import { t } from '@app/lib/i18n';
 import { SplitRouter, useClaim } from '@app/lib/split-router';
 import { markEmailReadOnOpen } from '@app/preferences/email-read-on-open';
-import { createPreviewSelectionGuard } from '@components/app/createPreviewSelectionGuard';
+import {
+  createPreviewSelectionGuard,
+  type PreviewYieldOptions,
+} from '@components/app/createPreviewSelectionGuard';
 import { useGlobalBlockOrchestrator } from '@components/app/GlobalAppState';
 import { MobileTopEdgeFade } from '@components/app/mobile/MobileEdgeFade';
 import { PullToRefresh } from '@components/app/mobile/PullToRefresh';
@@ -297,7 +300,8 @@ export function NotificationsView(props: NotificationsViewProps) {
   const preview = (
     row: NotificationInboxRow,
     notification?: UnifiedNotification,
-    history: HistoryOptions = {}
+    history: HistoryOptions = {},
+    yieldOptions: PreviewYieldOptions = {}
   ) => {
     const calendarEvent = calendarSelection(rowEntity(row, notification));
     if (
@@ -319,11 +323,11 @@ export function NotificationsView(props: NotificationsViewProps) {
     }
     const holder = projectHeldElsewhere(target);
     if (holder) {
-      holder.activate();
+      guard.bringForward(holder.activate, yieldOptions);
       toast.alert(t('nav.contentAlreadyOpen'));
       return;
     }
-    if (!guard.canSelect(target)) return;
+    if (!guard.canSelect(target, 'navigate', yieldOptions)) return;
     selection.select(row, notification?.id, history);
     guard(target);
     markSeen(row);
@@ -412,7 +416,7 @@ export function NotificationsView(props: NotificationsViewProps) {
           ? { blockId: target.blockId, id: ++lastComposerFocusId }
           : undefined
       );
-      preview(row, notification);
+      preview(row, notification, {}, { focus: true });
     },
   });
 

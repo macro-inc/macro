@@ -197,18 +197,8 @@ where
             ImportSource::Linear
             | ImportSource::Jira
             | ImportSource::Notion
-            | ImportSource::Slack => Err(NOT_AVAILABLE),
-        }
-    }
-
-    /// Refuse a source whose import is not rolled out to the user. Checked
-    /// before a run starts and again before planning reads the source, so a
-    /// run adopted after its flag went off reads nothing.
-    async fn check_rolled_out(&self, user: &MacroUserIdStr<'static>) -> Result<()> {
-        if self.rollout.enabled_for(user, self.workspace_source).await {
-            Ok(())
-        } else {
-            Err(ImportError::NotRolledOut(self.workspace_source))
+            | ImportSource::Slack
+            | ImportSource::Clickup => Err(NOT_AVAILABLE),
         }
     }
 

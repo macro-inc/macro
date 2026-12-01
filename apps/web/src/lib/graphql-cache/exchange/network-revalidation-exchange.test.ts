@@ -6,12 +6,20 @@ import {
 import {
   CombinedError,
   createClient,
+  createRequest,
   gql,
   type Operation,
   type OperationResult,
 } from '@urql/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { empty, makeSubject, mergeMap, pipe, type Subject } from 'wonka';
+import {
+  empty,
+  makeSubject,
+  mergeMap,
+  pipe,
+  type Subject,
+  subscribe,
+} from 'wonka';
 import { createQueryAuthorization } from '../../queries/authorization';
 import { TRACE_PARENT_CONTEXT_KEY } from '../../urql-solid/trace-parent-exchange';
 import {
@@ -40,11 +48,28 @@ async function observeSettlement<T>(
   return value;
 }
 
+/** Resolves each waiter once `sent` holds as many sends as it waits for. */
+function sendCounter(sent: { length: number }) {
+  const waiting: Array<{ count: number; resolve: () => void }> = [];
+  return {
+    sent: () => {
+      for (const waiter of waiting)
+        if (sent.length >= waiter.count) waiter.resolve();
+    },
+    sends: (count: number) =>
+      new Promise<void>((resolve) => {
+        if (sent.length >= count) resolve();
+        else waiting.push({ count, resolve });
+      }),
+  };
+}
+
 function setup(enabled = () => true) {
   const requests: Array<{
     operation: Operation;
     response: Subject<OperationResult>;
   }> = [];
+  const counter = sendCounter(requests);
   const client = createClient({
     url: 'http://test/graphql',
     exchanges: [
@@ -56,6 +81,7 @@ function setup(enabled = () => true) {
             if (operation.kind === 'teardown') return empty;
             const response = makeSubject<OperationResult>();
             requests.push({ operation, response });
+            counter.sent();
             return response.source;
           })
         ),
@@ -72,8 +98,73 @@ function setup(enabled = () => true) {
     });
   }
   const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
-  return { client, requests, respond, flush };
+  return { client, requests, respond, flush, sends: counter.sends };
 }
+
+/**
+ * The exchange driven by hand, each send answered when the test says.
+ * `sends(n)` resolves once n sends went out, `written` with the write's
+ * result once it comes through.
+ */
+function driveExchange(enabled?: () => boolean) {
+  const client = createClient({ url: 'http://test/graphql', exchanges: [] });
+  const operations = makeSubject<Operation>();
+  const sent: Array<{
+    operation: Operation;
+    response: Subject<OperationResult>;
+  }> = [];
+  const counter = sendCounter(sent);
+  const delivered: OperationResult[] = [];
+  let wrote!: (result: OperationResult) => void;
+  const written = new Promise<OperationResult>((resolve) => {
+    wrote = resolve;
+  });
+  const exchange = networkRevalidationExchange(enabled)({
+    client,
+    dispatchDebug: () => {},
+    forward: (operations$) =>
+      pipe(
+        operations$,
+        mergeMap((operation) => {
+          if (operation.kind === 'teardown') return empty;
+          const response = makeSubject<OperationResult>();
+          sent.push({ operation, response });
+          counter.sent();
+          return response.source;
+        })
+      ),
+  });
+  const results = pipe(
+    exchange(operations.source),
+    subscribe((result) => {
+      delivered.push(result);
+      if (result.operation.kind === 'mutation') wrote(result);
+    })
+  );
+  return {
+    client,
+    operations,
+    sent,
+    results,
+    written,
+    sends: counter.sends,
+    write: () =>
+      delivered.find(({ operation }) => operation.kind === 'mutation'),
+    respond: (index: number, data: unknown = { tags: ['saved'] }) =>
+      sent[index].response.next({
+        operation: sent[index].operation,
+        data,
+        stale: false,
+        hasNext: false,
+      }),
+  };
+}
+
+/**
+ * Nothing announces that an answer was passed over, so a test that says one
+ * was lets the exchange finish what that answer started before it looks.
+ */
+const finishQueuedWork = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe('networkRevalidationExchange', () => {
   afterEach(() => {
@@ -327,6 +418,183 @@ describe('networkRevalidationExchange', () => {
     await saved;
     expect(requests).toHaveLength(2);
     list.unsubscribe();
+  });
+
+  it('leaves queries that skip revalidation out of a mutation', async () => {
+    const { client, requests, respond, sends } = setup();
+    const list = client
+      .query(LIST, {}, { skipNetworkRevalidation: true })
+      .subscribe(() => {});
+    const detail = client.query(DETAIL, {}).subscribe(() => {});
+    respond(0);
+    respond(1);
+    const saved = client.mutation(SAVE, {}).toPromise();
+    respond(2);
+    await sends(4);
+    expect(requests.slice(3).map(({ operation }) => operation.query)).toEqual([
+      DETAIL,
+    ]);
+    respond(3);
+    expect((await saved).error).toBeUndefined();
+    list.unsubscribe();
+    detail.unsubscribe();
+  });
+
+  it('delivers a skipped query’s answer though a tracked send of its key followed it', () => {
+    // urql holds back a second send of a key in flight, but a re-executed
+    // operation it queued goes out anyway: drive the exchange directly.
+    const client = createClient({ url: 'http://test/graphql', exchanges: [] });
+    const operations = makeSubject<Operation>();
+    const sent: Array<{
+      operation: Operation;
+      response: Subject<OperationResult>;
+    }> = [];
+    const delivered: Operation[] = [];
+    const exchange = networkRevalidationExchange()({
+      client,
+      dispatchDebug: () => {},
+      forward: (operations$) =>
+        pipe(
+          operations$,
+          mergeMap((operation) => {
+            if (operation.kind === 'teardown') return empty;
+            const response = makeSubject<OperationResult>();
+            sent.push({ operation, response });
+            return response.source;
+          })
+        ),
+    });
+    const results = pipe(
+      exchange(operations.source),
+      subscribe(({ operation }) => delivered.push(operation))
+    );
+    const request = createRequest(LIST, {});
+    operations.next(
+      client.createRequestOperation('query', request, {
+        skipNetworkRevalidation: true,
+      })
+    );
+    operations.next(client.createRequestOperation('query', request));
+    expect(sent).toHaveLength(2);
+    sent[0].response.next({
+      operation: sent[0].operation,
+      data: { tags: ['saved'] },
+      stale: false,
+      hasNext: false,
+    });
+    expect(
+      delivered.map(({ context }) => context.skipNetworkRevalidation)
+    ).toEqual([true]);
+    results.unsubscribe();
+  });
+
+  it('does not take a skipped query’s answer for a tracked send of its key a write waits for', async () => {
+    const {
+      client,
+      operations,
+      sent,
+      results,
+      respond,
+      sends,
+      write,
+      written,
+    } = driveExchange();
+    const request = createRequest(LIST, {});
+    try {
+      operations.next(
+        client.createRequestOperation('query', request, {
+          skipNetworkRevalidation: true,
+        })
+      );
+      operations.next(client.createRequestOperation('query', request));
+      operations.next(
+        client.createRequestOperation('mutation', createRequest(SAVE, {}))
+      );
+      respond(2);
+      // The write sends the tracked query again and waits for it.
+      await sends(4);
+      expect(sent).toHaveLength(4);
+      respond(0);
+      await finishQueuedWork();
+      expect(write()).toBeUndefined();
+      respond(3);
+      expect(networkRevalidated(await written)).toBe(true);
+    } finally {
+      results.unsubscribe();
+    }
+  });
+
+  it('settles a write on the tracked send it waits for, though a skipped send of its key followed', async () => {
+    const {
+      client,
+      operations,
+      sent,
+      results,
+      respond,
+      sends,
+      write,
+      written,
+    } = driveExchange();
+    const request = createRequest(LIST, {});
+    try {
+      operations.next(client.createRequestOperation('query', request));
+      respond(0);
+      operations.next(
+        client.createRequestOperation('mutation', createRequest(SAVE, {}))
+      );
+      respond(1);
+      // The write sends the tracked query again and waits for it.
+      await sends(3);
+      expect(sent).toHaveLength(3);
+      operations.next(
+        client.createRequestOperation('query', request, {
+          skipNetworkRevalidation: true,
+        })
+      );
+      respond(3);
+      await finishQueuedWork();
+      expect(write()).toBeUndefined();
+      respond(2);
+      expect(networkRevalidated(await written)).toBe(true);
+    } finally {
+      results.unsubscribe();
+    }
+  });
+
+  it('settles a write only on the send it waits for, though the cache recovered before an older answer', async () => {
+    let fallback = true;
+    const {
+      client,
+      operations,
+      sent,
+      results,
+      respond,
+      sends,
+      write,
+      written,
+    } = driveExchange(() => fallback);
+    try {
+      operations.next(
+        client.createRequestOperation('query', createRequest(LIST, {}))
+      );
+      operations.next(
+        client.createRequestOperation('mutation', createRequest(SAVE, {}))
+      );
+      respond(1, { save: { id: 'saved', tags: ['saved'] } });
+      // The write sends the list again and waits for that send.
+      await sends(3);
+      expect(sent).toHaveLength(3);
+      fallback = false;
+      // The first send, out before the write, answers after the cache came
+      // back: it is no answer to the send the write waits for.
+      respond(0, { items: [{ id: 'saved', tags: ['before'] }] });
+      await finishQueuedWork();
+      expect(write()).toBeUndefined();
+      respond(2, { items: [{ id: 'saved', tags: ['saved'] }] });
+      expect(networkRevalidated(await written)).toBe(true);
+    } finally {
+      results.unsubscribe();
+    }
   });
 
   it('lets unmounting a query release the confirmed mutation', async () => {

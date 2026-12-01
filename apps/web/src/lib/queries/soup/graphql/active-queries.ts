@@ -6,6 +6,14 @@ import { type Client, createRequest } from '@urql/core';
 import { forgetSoupNetworkAnswers } from './network-freshness';
 
 /**
+ * How a reader's refresh ended. A reader that stopped reading before the
+ * server answered it (disabled, paused) has not read again: a caller that
+ * must see the server's answer counts it as not refreshed while it reads.
+ * A reader that reports nothing answered.
+ */
+export type GraphqlSoupRefreshOutcome = 'answered' | 'unanswered';
+
+/**
  * Whether a list could show an inserted row: `unanswered` when the cache
  * failed or timed out saying whether it evaluates the list's filters.
  */
@@ -13,7 +21,7 @@ export type GraphqlSoupInsertAnswer = boolean | 'unanswered';
 
 export type ActiveGraphqlSoupQuery = {
   isEnabled: () => boolean;
-  refresh: (trace?: TraceContext) => Promise<void>;
+  refresh: (trace?: TraceContext) => Promise<GraphqlSoupRefreshOutcome | void>;
   /** REST-shaped filters with optional sort/group inputs for scoped list refreshes. */
   body?: () => unknown;
   /** The normalized cache keeps this list's rows and membership current. */
@@ -40,11 +48,16 @@ export function soupBodySortsBy(body: unknown, sortMethod: string): boolean {
 }
 
 const activeQueries = new Set<ActiveGraphqlSoupQuery>();
+/** How a reader's refresh ended, and the scope it read when the caller tracks scopes. */
+type RefreshResult = Promise<{
+  outcome: GraphqlSoupRefreshOutcome | void;
+  scope: string | undefined;
+}>;
 type ReaderRefresh = {
   generation: number;
   session: string;
-  inFlight: Promise<string | undefined>;
-  followUp?: Promise<string | undefined>;
+  inFlight: RefreshResult;
+  followUp?: RefreshResult;
   followUpTrace?: TraceContext;
 };
 const readerRefreshes = new Map<ActiveGraphqlSoupQuery, ReaderRefresh>();
@@ -55,11 +68,13 @@ async function runReaderRefresh(
   generation: number,
   trackScope: boolean,
   trace?: TraceContext
-): Promise<string | undefined> {
+): RefreshResult {
   try {
     const scope = trackScope ? queryScope(query) : undefined;
-    await (trace ? trace.run(() => query.refresh(trace)) : query.refresh());
-    return scope;
+    const outcome = await (trace
+      ? trace.run(() => query.refresh(trace))
+      : query.refresh());
+    return { outcome, scope };
   } finally {
     if (readerRefreshes.get(query)?.generation === generation)
       readerRefreshes.delete(query);
@@ -73,7 +88,7 @@ async function refreshReader(
   query: ActiveGraphqlSoupQuery,
   trackScope: boolean,
   trace?: TraceContext
-): Promise<string | undefined> {
+): RefreshResult {
   const session = cacheSessionGeneration.capture();
   const current = readerRefreshes.get(query);
   if (current?.session === session) {
@@ -91,7 +106,7 @@ async function refreshAfter(
   previous: ReaderRefresh,
   query: ActiveGraphqlSoupQuery,
   session: string
-): Promise<string | undefined> {
+): RefreshResult {
   try {
     await previous.inFlight;
   } catch {
@@ -130,7 +145,7 @@ export function registerGraphqlSoupRevalidations(
 export function getActiveGraphqlSoupRevalidations(
   client?: Pick<Client, 'query'>,
   options: {
-    unmaintainedOnly?: boolean;
+    unmaintainedOnly?: boolean | ((query: QueryRevalidation) => boolean);
     where?: (filters: unknown) => boolean;
   } = {}
 ): QueryRevalidation[] {
@@ -139,10 +154,17 @@ export function getActiveGraphqlSoupRevalidations(
   const queries = new Map<number, QueryRevalidation>();
   for (const source of revalidationSources) {
     if (client && source.client && source.client() !== client) continue;
-    if (options.unmaintainedOnly && source.cacheMaintained?.()) continue;
+    const maintained = options.unmaintainedOnly && source.cacheMaintained?.();
+    if (maintained && options.unmaintainedOnly === true) continue;
     if (options.where && (!source.filters || !options.where(source.filters())))
       continue;
     for (const query of source.queries()) {
+      if (
+        maintained &&
+        typeof options.unmaintainedOnly === 'function' &&
+        options.unmaintainedOnly(query)
+      )
+        continue;
       queries.set(createRequest(query.document, query.variables).key, query);
     }
   }
@@ -152,6 +174,25 @@ export function getActiveGraphqlSoupRevalidations(
 /** The pages a write that updates the normalized cache still reads again. */
 export const getUnmaintainedGraphqlSoupRevalidations = () =>
   getActiveGraphqlSoupRevalidations(undefined, { unmaintainedOnly: true });
+
+/** Check coverage of a pushed row's mounted page without invalidating other reads. */
+export function cacheMaintainsGraphqlSoupPage(
+  client: Pick<Client, 'query'>,
+  query: QueryRevalidation
+): boolean {
+  const key = createRequest(query.document, query.variables).key;
+  let found = false;
+  for (const source of revalidationSources) {
+    if (source.client && source.client() !== client) continue;
+    const ownsPage = source
+      .queries()
+      .some((page) => createRequest(page.document, page.variables).key === key);
+    if (!ownsPage) continue;
+    if (!source.cacheMaintained?.()) return false;
+    found = true;
+  }
+  return found;
+}
 
 /** Read one list again for a write, logging rather than throwing a failure. */
 async function refreshForWrite(query: ActiveGraphqlSoupQuery): Promise<void> {
@@ -230,7 +271,8 @@ export function registerActiveGraphqlSoupQuery(
 
 /** Refresh enabled list readers.
  * Strict callers may only release optimistic state after every applicable reader
- * succeeded. Other callers retain the existing best-effort behavior.
+ * succeeded: a reader that stopped before its answer and reads again has not.
+ * Other callers retain the existing best-effort behavior.
  */
 export async function refreshActiveGraphqlSoupQueries(
   options: {
@@ -260,11 +302,12 @@ export async function refreshActiveGraphqlSoupQueries(
       const scope = scopeOf(query);
       if (refreshed.get(query) === scope) return;
       try {
-        const dispatchedScope = await refreshReader(
+        const { outcome, scope: dispatchedScope } = await refreshReader(
           query,
           options.refreshed !== undefined,
           options.trace
         );
+        if (outcome === 'unanswered') return;
         if (!options.refreshed) refreshed.set(query, '');
         else if (dispatchedScope !== undefined)
           refreshed.set(query, dispatchedScope);

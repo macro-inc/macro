@@ -946,7 +946,12 @@ pub trait WorkspaceWriter: ImportedTargetReader {
     /// Idempotently create a task from ordinary markdown, applying normalized
     /// task properties and approved visibility. Explicit team grants are deferred
     /// until relationship enrichment succeeds. Persist any returned omission notice.
-    /// Never uses Notion conversion.
+    /// Created and updated with the source's `dates` where it has them, so an
+    /// import of old work stays out of Home. Never uses Notion conversion.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "a task carries its id, content, properties, dates and visibility"
+    )]
     fn create_tracker_task(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -954,6 +959,7 @@ pub trait WorkspaceWriter: ImportedTargetReader {
         name: &str,
         markdown: &str,
         properties: &ImportedTaskProperties,
+        dates: Option<SourceDates>,
         visibility: ImportVisibility,
     ) -> impl Future<Output = anyhow::Result<CreatedImportTask>> + Send;
 

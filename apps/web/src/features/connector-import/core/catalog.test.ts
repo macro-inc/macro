@@ -21,7 +21,9 @@ describe('offered import providers', () => {
   it('offers every row that waits on no flag', () => {
     for (const config of Object.values(IMPORT_CATEGORIES)) {
       expect(slugs(config, off)).toEqual(
-        config.providers.map((provider) => provider.appSlug)
+        config.providers
+          .filter((provider) => !provider.flag)
+          .map((provider) => provider.appSlug)
       );
     }
   });
@@ -30,5 +32,15 @@ describe('offered import providers', () => {
     expect(slugs(flagged, off)).not.toContain('hubspot');
     expect(slugs(flagged, () => true)).toContain('hubspot');
     expect(slugs(flagged, off)).toContain('salesforce_rest_api');
+  });
+
+  it('keeps ClickUp behind enable-clickup-import, recorded under its ledger', () => {
+    const clickup = IMPORT_CATEGORIES.tasks.providers.find(
+      (provider) => provider.appSlug === 'clickup'
+    );
+    expect(clickup?.ledger).toBe('clickup');
+    expect(clickup?.flag?.key).toBe('enable-clickup-import');
+    expect(slugs(IMPORT_CATEGORIES.tasks, off)).not.toContain('clickup');
+    expect(slugs(IMPORT_CATEGORIES.tasks, () => true)).toContain('clickup');
   });
 });

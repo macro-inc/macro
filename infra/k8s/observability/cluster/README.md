@@ -175,7 +175,10 @@ two stay the same while both run; CI re-checks the render when it changes.
   component.
 - **Tempo** uses tempo-distributed 2.26.2 (Tempo 2.10), the last chart with
   the classic ingesters; later charts run Tempo 3, whose write path needs
-  Kafka.
+  Kafka. Reads go through a hand-written memcached (`tempo-memcached`, its
+  own service account) holding blocks' bloom filters and parquet footers and
+  the query frontend's per-block search and tag results; Tempo falls back to
+  S3 when it is down.
 - **Mimir** is a hand-written StatefulSet with `-target=all`, because the
   mimir-distributed chart has no monolithic mode. It takes Prometheus remote
   write at `/api/v1/push` (Prometheus took it at `/api/v1/write`) and serves
@@ -191,8 +194,14 @@ two stay the same while both run; CI re-checks the render when it changes.
   first and last written in a range.
 
 The node Alloy sends its metrics to Mimir and its logs to Loki, and scrapes
-the backends' own `/metrics`: `macro.alloyNode`, set in
-`modules/backends/default.nix`.
+the backends', Alloy's and Grafana's own `/metrics` (`job="observability/<name>"`):
+`macro.alloyNode`, set in `modules/backends/default.nix`. Grafana logs every
+request (`router_logging`); in those lines the node Alloy replaces the
+signed-in user's email and drops the referer's query string. The `Grafana
+performance` dashboard (`/d/grafana-performance`) reads both: latency by
+handler, datasource and plugin from the metrics, and by dashboard from the
+request log's `referer`. The edge answers 404 on `/metrics`, which Grafana
+serves without sign-in.
 
 ## Adding a component
 
@@ -649,7 +658,7 @@ deletes; anything else, stop here.
    kubectl --context observability -n observability get configmap tempo-config -o yaml | grep 'bucket:'
    for w in statefulset/loki statefulset/tempo-ingester statefulset/tempo-metrics-generator \
      deployment/tempo-compactor deployment/tempo-querier deployment/tempo-query-frontend \
-     deployment/tempo-distributor; do
+     deployment/tempo-distributor deployment/tempo-memcached; do
      kubectl --context observability -n observability rollout status "$w"
    done
    ```

@@ -1,12 +1,10 @@
 import { openChatWithInput } from '@app/features/chat/ChatWithAgentButton';
-import { fireAndForget } from '@core/util/fireAndForget';
 import {
   appConnectorKey,
   connectConnector,
-  readConnectors,
   useConnectors,
 } from '@queries/connectors';
-import { createEffect, createMemo, type JSX, on } from 'solid-js';
+import { createMemo, type JSX } from 'solid-js';
 import { ConnectorImportProvider } from './context/connector-import-context';
 import type { ConnectorImportContext } from './context/contracts';
 import type { ImportCategoryConfig } from './core/providers';
@@ -57,26 +55,6 @@ export function ConnectorImportDialogHost(props: {
   opener?: HTMLElement;
   alternatives?: readonly ImportAlternative[];
 }): JSX.Element {
-  // A provider offered while the dialog is open (its rollout flag just turned
-  // on) needs the server's answer on whether it can import: the list read
-  // when the dialog opened predates the flag.
-  createEffect(
-    on(
-      () => props.config.providers.map((provider) => provider.appSlug),
-      (slugs, previous) => {
-        if (
-          props.open &&
-          previous &&
-          slugs.some((slug) => !previous.includes(slug))
-        ) {
-          // Flags arrive inside PostHog's `startTransition`; a read started
-          // while it is still running never reaches the server (nor does one
-          // queued as a microtask), so start it on the next task.
-          setTimeout(() => fireAndForget(readConnectors(), 'connector-import'));
-        }
-      }
-    )
-  );
   return (
     <ConnectorImportProvider context={PRODUCTION_CONTEXT}>
       <ConnectorImportDialog

@@ -1,4 +1,7 @@
-import type { RemoteFlag } from '@core/constant/featureFlags';
+import {
+  enableClickupImport,
+  type RemoteFlag,
+} from '@core/constant/featureFlags';
 import IconAirtable from '@icon/import/airtable.svg';
 import IconAsana from '@icon/import/asana.svg';
 import IconBox from '@icon/import/box.svg';
@@ -114,6 +117,8 @@ export const IMPORT_CATEGORIES: Record<ImportCategory, ImportCategoryConfig> = {
         name: 'ClickUp',
         detail: 'Tasks',
         icon: ClickUpIcon,
+        ledger: 'clickup',
+        flag: enableClickupImport,
       },
       {
         appSlug: 'github',

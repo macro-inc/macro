@@ -46,11 +46,20 @@ const posthog = vi.hoisted(() => {
 vi.mock('@app/lib/analytics/analytics-context', () => ({
   useAnalytics: () => ({ posthog }),
 }));
+// The production client's timing (`@queries/client`): a read stays fresh for
+// five minutes. Retries are off so a failed read fails at once.
 vi.mock('@queries/client', async () => {
   const { QueryClient } = await import('@tanstack/solid-query');
   return {
     queryClient: new QueryClient({
-      defaultOptions: { queries: { retry: false } },
+      defaultOptions: {
+        queries: {
+          staleTime: 1000 * 60 * 5,
+          gcTime: 1000 * 60 * 10,
+          refetchOnWindowFocus: false,
+          retry: false,
+        },
+      },
     }),
   };
 });
@@ -75,8 +84,8 @@ const hubspot = IMPORT_CATEGORIES.crm.providers.find(
   (provider) => provider.appSlug === 'hubspot'
 );
 
-/** HubSpot connected, with the server's say on whether it can import. */
-const hubspotConnector = (importAvailable: boolean): Connector => ({
+/** HubSpot connected, and the server says its connection can import. */
+const HUBSPOT: Connector = {
   key: 'app/hubspot',
   target: { type: 'app', slug: 'hubspot' },
   name: 'HubSpot',
@@ -84,8 +93,8 @@ const hubspotConnector = (importAvailable: boolean): Connector => ({
   connectable: true,
   mcp: true,
   api: false,
-  importAvailable,
-});
+  importAvailable: true,
+};
 
 beforeAll(() => {
   if (hubspot) hubspot.flag = { key: FLAG, override: undefined };
@@ -99,12 +108,7 @@ afterEach(() => {
   localStorage.clear();
 });
 
-it('reads the server again when a flag turns on under an open dialog, so its Import action shows', async () => {
-  const client = vi.mocked(cognitionApiServiceClient);
-  // The server refuses the import while the flag is off, and allows it after.
-  client.listConnectors
-    .mockResolvedValueOnce(ok([hubspotConnector(false)]))
-    .mockResolvedValue(ok([hubspotConnector(true)]));
+function renderPromotion() {
   render(() => (
     <QueryClientProvider client={queryClient}>
       <PosthogProvider>
@@ -112,24 +116,38 @@ it('reads the server again when a flag turns on under an open dialog, so its Imp
       </PosthogProvider>
     </QueryClientProvider>
   ));
+}
+
+const importHubspot = () =>
+  screen.queryByRole('button', { name: 'Import from HubSpot' });
+const hubspotRow = () => screen.queryByText('Companies, contacts and deals');
+const settled = () => waitFor(() => expect(queryClient.isFetching()).toBe(0));
+
+// The server's `importAvailable` does not depend on rollout flags, so a flag
+// changes only which rows the catalog offers: the connectors list the dialog
+// already read answers for a row the flag adds.
+it('offers and withdraws a flagged provider from the list already read', async () => {
+  const client = vi.mocked(cognitionApiServiceClient);
+  client.listConnectors.mockReset().mockResolvedValue(ok([HUBSPOT]));
+  renderPromotion();
   fireEvent.click(screen.getByRole('button', { name: 'Import customers' }));
   // The dialog's code loads on first open.
-  expect(
-    await screen.findByRole(
-      'button',
-      { name: 'Connect Salesforce' },
-      { timeout: 20_000 }
-    )
-  ).toBeTruthy();
-  const importHubspot = () =>
-    screen.queryByRole('button', { name: 'Import from HubSpot' });
-  expect(importHubspot()).toBeNull();
+  await screen.findByRole(
+    'button',
+    { name: 'Connect Salesforce' },
+    { timeout: 20_000 }
+  );
+  await settled();
+  const reads = client.listConnectors.mock.calls.length;
+  expect(hubspotRow()).toBeNull();
 
   posthog.deliver([FLAG]);
-  await waitFor(() => expect(importHubspot()).not.toBeNull(), {
-    timeout: 5_000,
-  });
+  await waitFor(() => expect(importHubspot()).not.toBeNull());
+  await settled();
+  expect(client.listConnectors).toHaveBeenCalledTimes(reads);
 
   posthog.deliver([]);
-  await waitFor(() => expect(importHubspot()).toBeNull(), { timeout: 5_000 });
+  await waitFor(() => expect(hubspotRow()).toBeNull());
+  expect(importHubspot()).toBeNull();
+  expect(client.listConnectors).toHaveBeenCalledTimes(reads);
 }, 60_000);
