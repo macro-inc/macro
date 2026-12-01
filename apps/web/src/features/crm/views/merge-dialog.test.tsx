@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
-import type { JSX, ParentProps } from 'solid-js';
+import { createSignal, type JSX, type ParentProps } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type {
   MergeCandidate,
@@ -40,6 +40,8 @@ const fixture = vi.hoisted(() => ({
   }[],
   searches: [] as string[],
   hasMore: false,
+  /** A reactive stand-in for hasMore, for a list that runs out. */
+  moreLeft: undefined as (() => boolean) | undefined,
   loadMore: vi.fn(async () => {}),
   searchError: undefined as unknown,
   retry: vi.fn(async () => {}),
@@ -94,7 +96,7 @@ vi.mock('../context/crm-context', () => ({
         return inTeam(fixture.searched);
       },
       isLoading: () => false,
-      hasMore: () => fixture.hasMore,
+      hasMore: () => fixture.moreLeft?.() ?? fixture.hasMore,
       isLoadingMore: () => false,
       loadMore: fixture.loadMore,
       error: () => fixture.searchError,
@@ -260,16 +262,19 @@ let onMerged: ReturnType<
   >
 >;
 let onOpenChange: ReturnType<typeof vi.fn<(open: boolean) => void>>;
+let onClosedWhileHeld: ReturnType<typeof vi.fn<() => void>>;
 
 beforeEach(() => {
   onMerged = vi.fn();
   onOpenChange = vi.fn();
+  onClosedWhileHeld = vi.fn();
   fixture.suggestions = [];
   fixture.people = [];
   fixture.searched = [];
   fixture.companiesSearched = [];
   fixture.searches = [];
   fixture.hasMore = false;
+  fixture.moreLeft = undefined;
   fixture.loadMore.mockClear();
   fixture.searchError = undefined;
   fixture.retry.mockClear();
@@ -306,6 +311,7 @@ function open(
       recordType={recordType}
       records={records}
       onMerged={onMerged}
+      onClosedWhileHeld={onClosedWhileHeld}
     />
   ));
 }
@@ -1279,6 +1285,7 @@ it('while a confirm waits for the connection, says so and closes; the merge stil
   expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Close' }));
   expect(onOpenChange).toHaveBeenCalledWith(false);
+  expect(onClosedWhileHeld).toHaveBeenCalledOnce();
 
   setOnline(true);
   answer({ ok: true, value: { survivorId: 'kept', mergedIds: ['old'] } });
@@ -1286,6 +1293,8 @@ it('while a confirm waits for the connection, says so and closes; the merge stil
     expect(onMerged).toHaveBeenCalledWith({ survivor: KEPT, merged: [OLD] })
   );
   expect(commit).toHaveBeenCalledOnce();
+  expect(onOpenChange).toHaveBeenCalledOnce();
+  expect(onMerged).toHaveBeenCalledOnce();
 });
 
 it('blocks closing while a confirm runs online, as before', async () => {
@@ -1328,4 +1337,138 @@ it('tells the person when a merge they closed while offline doesn’t finish', a
     )
   );
   expect(onMerged).not.toHaveBeenCalled();
+});
+
+it.each([
+  [
+    'merge_unconfirmed',
+    'We couldn’t confirm the merge into Kept Co. If they’re still listed separately, merge them again.',
+  ],
+  [
+    'merge_preview_stale',
+    'The merge into Kept Co didn’t finish. Something changed since the review. Start the merge again.',
+  ],
+])(
+  'after closing, says what to do when the held merge answers %s',
+  async (code, message) => {
+    let answer!: (value: { ok: false; refusal: { code: string } }) => void;
+    const reviewed = vi.fn(async () => ({
+      ok: true as const,
+      value: review(),
+    }));
+    fixture.commands = {
+      review: reviewed,
+      commit: vi.fn(
+        () =>
+          new Promise<{ ok: false; refusal: { code: string } }>((resolve) => {
+            answer = resolve;
+          })
+      ),
+    };
+    open();
+    await reviewKeeping('Kept Co');
+    setOnline(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Merge 2 companies' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Close' }));
+
+    setOnline(true);
+    answer({ ok: false, refusal: { code } });
+    await vi.waitFor(() =>
+      expect(fixture.failure).toHaveBeenCalledWith(message)
+    );
+    // Nobody sees a review now: a stale one isn't fetched again.
+    expect(reviewed).toHaveBeenCalledOnce();
+  }
+);
+
+it('back online with the dialog open, drops the notice and finishes the merge as usual', async () => {
+  let answer!: (value: {
+    ok: true;
+    value: { survivorId: string; mergedIds: string[] };
+  }) => void;
+  fixture.commands = {
+    review: vi.fn(async () => ({ ok: true as const, value: review() })),
+    commit: vi.fn(
+      () =>
+        new Promise<{
+          ok: true;
+          value: { survivorId: string; mergedIds: string[] };
+        }>((resolve) => {
+          answer = resolve;
+        })
+    ),
+  };
+  open();
+  await reviewKeeping('Kept Co');
+  setOnline(false);
+  fireEvent.click(screen.getByRole('button', { name: 'Merge 2 companies' }));
+  const close = await screen.findByRole('button', { name: 'Close' });
+  close.focus();
+
+  setOnline(true);
+  expect(
+    screen.queryByText(
+      'You’re offline. The merge finishes when you’re back online, and you can close this.'
+    )
+  ).toBeNull();
+  expect(
+    screen.getByRole('button', { name: 'Back' }).hasAttribute('disabled')
+  ).toBe(true);
+  await settled();
+  // Close went away with the connection's return; the dialog keeps focus.
+  expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(
+    true
+  );
+  expect(document.activeElement).not.toBe(document.body);
+
+  answer({ ok: true, value: { survivorId: 'kept', mergedIds: ['old'] } });
+  await vi.waitFor(() => expect(onMerged).toHaveBeenCalledOnce());
+  expect(onOpenChange).toHaveBeenCalledOnce();
+  expect(onClosedWhileHeld).not.toHaveBeenCalled();
+});
+
+it('leaves focus alone when a review answers after the person went back', async () => {
+  let answer!: (value: { ok: true; value: MergeReview }) => void;
+  fixture.commands = {
+    review: vi.fn(
+      () =>
+        new Promise<{ ok: true; value: MergeReview }>((resolve) => {
+          answer = resolve;
+        })
+    ),
+    commit: vi.fn(),
+  };
+  open();
+  fireEvent.click(screen.getByRole('radio', { name: /Kept Co/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Review merge' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  await settled();
+  const reviewMerge = screen.getByRole('button', { name: 'Review merge' });
+  reviewMerge.focus();
+
+  answer({ ok: true, value: review() });
+  await settled();
+  await settled();
+  expect(document.activeElement).toBe(reviewMerge);
+});
+
+it('returns focus to the search when Show more runs out of pages', async () => {
+  const [more, setMore] = createSignal(true);
+  fixture.moreLeft = more;
+  fixture.loadMore.mockImplementationOnce(async () => {
+    setMore(false);
+  });
+  fixture.commands = { review: vi.fn(), commit: vi.fn() };
+  open([PAT_L], 'contact');
+  fireEvent.input(screen.getByLabelText('Search people'), {
+    target: { value: 'pat' },
+  });
+  const showMore = screen.getByRole('button', { name: 'Show more' });
+  showMore.focus();
+  fireEvent.click(showMore);
+
+  await vi.waitFor(() =>
+    expect(document.activeElement).toBe(screen.getByLabelText('Search people'))
+  );
+  expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
 });

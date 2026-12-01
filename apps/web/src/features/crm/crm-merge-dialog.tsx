@@ -45,44 +45,56 @@ export function CrmMergeModal() {
   return (
     <CrmProvider value={createAppCrmContext()}>
       <Show when={recordMerge.request()} keyed>
-        {(request) => (
-          <MergeDialog
-            open={recordMerge.open()}
-            onOpenChange={(open) => {
-              if (!open) recordMerge.close();
-            }}
-            recordType={request.recordType}
-            records={request.records}
-            onMerged={({ survivor, merged }) => {
-              request.onMerged?.();
-              if (!crmAccessAllowed()) return;
-              const { title, subtext } = mergedNotice(
-                request.recordType,
-                survivor,
-                merged
-              );
-              const notice = toast.success(title, {
-                subtext,
-                duration: isMobile() ? undefined : 8000,
-                dismissStyle: 'icon',
-                actions: [
-                  {
-                    label: t('crm.mergeOpen'),
-                    icon: ArrowSquareOutIcon,
-                    trailingIcon: true,
-                    onClick: () => {
-                      if (notice !== undefined) toast.dismiss(notice);
-                      openWithSplit({
-                        type: request.recordType,
-                        id: survivor.id,
-                      });
+        {(request) => {
+          // A merge closed while it waits for the connection is done for the
+          // person: its selection clears then, not again when the answer comes,
+          // when they may have selected something else.
+          let settled = false;
+          const settle = () => {
+            if (settled) return;
+            settled = true;
+            request.onMerged?.();
+          };
+          return (
+            <MergeDialog
+              open={recordMerge.open()}
+              onOpenChange={(open) => {
+                if (!open) recordMerge.close();
+              }}
+              recordType={request.recordType}
+              records={request.records}
+              onClosedWhileHeld={settle}
+              onMerged={({ survivor, merged }) => {
+                settle();
+                if (!crmAccessAllowed()) return;
+                const { title, subtext } = mergedNotice(
+                  request.recordType,
+                  survivor,
+                  merged
+                );
+                const notice = toast.success(title, {
+                  subtext,
+                  duration: isMobile() ? undefined : 8000,
+                  dismissStyle: 'icon',
+                  actions: [
+                    {
+                      label: t('crm.mergeOpen'),
+                      icon: ArrowSquareOutIcon,
+                      trailingIcon: true,
+                      onClick: () => {
+                        if (notice !== undefined) toast.dismiss(notice);
+                        openWithSplit({
+                          type: request.recordType,
+                          id: survivor.id,
+                        });
+                      },
                     },
-                  },
-                ],
-              });
-            }}
-          />
-        )}
+                  ],
+                });
+              }}
+            />
+          );
+        }}
       </Show>
     </CrmProvider>
   );

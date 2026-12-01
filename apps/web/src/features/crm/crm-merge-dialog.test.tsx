@@ -33,8 +33,12 @@ vi.mock('./views/merge-dialog', () => ({
       survivor: { id: string; name: string };
       merged: { id: string; name: string }[];
     }) => void;
+    onClosedWhileHeld?: () => void;
   }) => (
     <>
+      <button type="button" onClick={() => props.onClosedWhileHeld?.()}>
+        close held
+      </button>
       <button
         type="button"
         onClick={() =>
@@ -113,4 +117,17 @@ it('names nothing once CRM access was lost while the merge ran', () => {
 
   expect(state.onMerged).toHaveBeenCalled();
   expect(state.success).not.toHaveBeenCalled();
+});
+
+it('clears the selection when a held merge is closed, not again when it answers later', () => {
+  render(() => <CrmMergeModal />);
+  fireEvent.click(screen.getByRole('button', { name: 'close held' }));
+  expect(state.onMerged).toHaveBeenCalledOnce();
+
+  fireEvent.click(screen.getByRole('button', { name: 'finish' }));
+  expect(state.onMerged).toHaveBeenCalledOnce();
+  expect(state.success).toHaveBeenCalledWith(
+    'Companies merged',
+    expect.anything()
+  );
 });

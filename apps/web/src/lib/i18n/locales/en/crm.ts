@@ -472,7 +472,9 @@ export default {
     'You’re offline. The merge finishes when you’re back online, and you can close this.',
   mergeNotFinished: 'The merge into {{name}} didn’t finish. {{reason}}',
   mergeUnconfirmedClosed:
-    'We couldn’t confirm it. If both are still listed, merge them again.',
+    'We couldn’t confirm the merge into {{name}}. If they’re still listed separately, merge them again.',
+  mergeStaleClosed:
+    'Something changed since the review. Start the merge again.',
   mergeRefusePermission: 'Only team admins and owners can merge companies.',
   mergeRefuseUnavailable:
     'Merging companies isn’t available for your team yet.',

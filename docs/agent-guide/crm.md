@@ -194,10 +194,11 @@ gets no answer (a dropped connection) says it couldn't load and offers Try
 again; a confirm that gets none keeps the review and says to merge again under
 the same request key. Refusals keep their own message. A merge confirmed
 offline waits in the mutation queue for the connection: the dialog says so and
-can be closed, the merge still runs once, and its toast (or, if it is refused,
-a failure toast) comes when it answers. On desktop keyboard focus stays in the
-dialog as the steps change: the search, the record kept, Try again or Close,
-and a ready review's Back (never the merge itself). The dialog
+can be closed (which clears the list selection), the merge still runs once, and
+its toast (or, if it is refused, a failure toast) comes when it answers. Outside
+phone sheets, keyboard focus stays in the dialog as the steps change: the
+search, the record kept, Try again or Close, a ready review's Back (never the
+merge itself), and the merge when its review stays for another try. The dialog
 closes as soon as the server has merged, and lists read again behind it. After
 the merge a toast offers Open, the merged companies' old links and
 chips open the company that stays, and its Activity section (side panel) shows
