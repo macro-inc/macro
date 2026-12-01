@@ -1592,8 +1592,8 @@ pub async fn run() -> anyhow::Result<()> {
         config.capsolver_api_key.as_ref(),
         macro_service_urls::CapsolverApiUrl::new()?.as_str(),
     )?;
-    // CAPTCHA solves and Fireworks slot releases outlive their requests;
-    // shutdown waits for them.
+    // CAPTCHA solves, Fireworks slot releases and brain answers still being
+    // read for their usage outlive their requests; shutdown waits for them.
     let brain_tasks = tokio_util::task::TaskTracker::new();
     let run_limits = solver_runs::RunLimits::default();
     let solver_runs = Arc::new(solver_runs::pg::PgSolverRuns::new(pool.clone(), run_limits));
@@ -2939,7 +2939,7 @@ pub async fn run() -> anyhow::Result<()> {
         .await
         .is_err()
     {
-        tracing::warn!("CAPTCHA solves were still running at shutdown");
+        tracing::warn!("CAPTCHA solves or brain answers were still running at shutdown");
     }
     scheduling_runtime.stop();
     cognition_runtime.stop();

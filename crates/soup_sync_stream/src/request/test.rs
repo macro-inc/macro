@@ -182,7 +182,8 @@ fn refuses_a_query_that_does_not_run_its_lane() {
     queries["SoupBackfillSyncMinimalRows"] = json!("mutation SoupBackfillSyncMinimalRows { x }");
     let error = parse(json!({ "protocol": 1, "pass": "first", "queries": queries })).unwrap_err();
     assert!(
-        matches!(&error, RequestError::LaneQuery { lane, .. } if lane == "tasks"),
+        // The first lane in load order that runs the operation.
+        matches!(&error, RequestError::LaneQuery { lane, .. } if lane == "documents-recent"),
         "{error:?}"
     );
 }

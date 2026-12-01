@@ -279,6 +279,8 @@ async fn messages<Sessions: AgentSessionRepo, Computers: BotComputers>(
         anthropic_gateway.cache_write_tokens = Empty,
         otel.status_code = Empty,
     );
+    // The agent's wake sends its trace context, so the call is in the wake's trace.
+    macro_tower_layers::adopt_remote_parent(&span, request.headers());
     respond(state, request, Endpoint::Messages, span).await
 }
 
@@ -300,6 +302,8 @@ async fn count_tokens<Sessions: AgentSessionRepo, Computers: BotComputers>(
         http.response.status_code = Empty,
         otel.status_code = Empty,
     );
+    // The agent's wake sends its trace context, so the call is in the wake's trace.
+    macro_tower_layers::adopt_remote_parent(&span, request.headers());
     respond(state, request, Endpoint::CountTokens, span).await
 }
 

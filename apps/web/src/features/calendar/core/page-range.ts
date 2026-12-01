@@ -15,15 +15,17 @@ export interface CalendarPageDateInfo {
   view: { type: string; currentStart: Date; currentEnd: Date };
 }
 
-/** The phone face always starts on Sunday and uses five or six complete weeks. */
-export function phoneMonthRange(month: Date) {
+/** The phone face uses five or six complete weeks beginning on the chosen day. */
+export function phoneMonthRange(month: Date, weekStartsOn: 0 | 1) {
   const first = startOfMonth(month);
   const last = endOfMonth(month);
+  const start = startOfWeek(first, { weekStartsOn });
   const dayCount = Math.max(
     35,
-    Math.ceil((first.getDay() + last.getDate()) / 7) * 7
+    Math.ceil(
+      (last.getDate() + ((first.getDay() - weekStartsOn + 7) % 7)) / 7
+    ) * 7
   );
-  const start = addDays(first, -first.getDay());
   return {
     start,
     end: addDays(start, dayCount),
@@ -42,7 +44,8 @@ export function calendarPageRange(
     phone: boolean;
   }
 ) {
-  if (view === 'dayGridMonth' && options.phone) return phoneMonthRange(date);
+  if (view === 'dayGridMonth' && options.phone)
+    return phoneMonthRange(date, options.weekStartsOn);
   let start = startOfDay(date);
   let end: Date;
   if (view === 'dayGridMonth') {

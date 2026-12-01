@@ -89,6 +89,42 @@ export const fixturePage = (path: string): Response => {
           },
         };
       </script>`);
+  // A sign-up page that loads reCAPTCHA Enterprise with render=explicit and
+  // renders it from script into a bare div: no data-sitekey or
+  // data-callback in the DOM, only the anchor frame. Its callback reads
+  // `grecaptcha.enterprise.getResponse()` (never the field) into the form's
+  // state, and Continue is enabled only by that. The config's layout
+  // (`clients[0].S.S`, three levels down) is reCAPTCHA Enterprise's own.
+  // The anchor frame's URL is Google's, as detection needs; the test answers
+  // it locally (`openOffline`), so nothing is fetched from Google.
+  if (path === '/recaptcha-enterprise-signup')
+    return html(`
+      <form id="signup">
+        <div id="signup_captcha">
+          <iframe title="reCAPTCHA" src="https://www.google.com/recaptcha/enterprise/anchor?ar=1&k=${recaptchaTestKey}&size=normal"></iframe>
+          <textarea id="g-recaptcha-response" name="g-recaptcha-response" style="display:none"></textarea>
+        </div>
+        <button id="continue" disabled>Continue</button>
+      </form>
+      <script>
+        const state = { response: '' };
+        const solved = () => {
+          state.response = window.grecaptcha.enterprise.getResponse();
+          document.getElementById('continue').disabled = state.response === '';
+          document.body.dataset.response = state.response;
+          document.body.dataset.calls = String(Number(document.body.dataset.calls ?? 0) + 1);
+        };
+        window.grecaptcha = { enterprise: { getResponse: () => '', render: () => 0, reset: () => {} } };
+        window.___grecaptcha_cfg = {
+          clients: {
+            0: {
+              id: 0,
+              K: document.getElementById('signup_captcha'),
+              S: { S: { sitekey: '${recaptchaTestKey}', callback: solved, 'expired-callback': () => {} } },
+            },
+          },
+        };
+      </script>`);
   if (path === '/recaptcha-v3')
     return html(`
       <script type="text/plain" src="https://www.google.com/recaptcha/api.js?render=${recaptchaTestKey}"></script>
