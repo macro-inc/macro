@@ -74,11 +74,15 @@ read it before changing behaviour.
   `image-upgrade-cli`), which the Firecracker image rollout workflow runs.
 
 - `src/domain/runtime_update.rs` and `src/domain/operator/runtime_update.rs`:
-  the dev-only single-teammate runtime update, queued by the
-  `agent-runtime-update` CLI. Its `kind` is `update` or `migrate` (first move
+  a single-teammate runtime update, queued by the dev
+  `agent-runtime-update` CLI or a release rollout, and run in every
+  environment by the runtime update pass. Its `kind` is `update` or `migrate` (first move
   a fat repository to the thin template; sent to the guest only then, so a
   plain update's request is unchanged), and a plain update of a fat
-  repository ends `needs_migration` (guest result 7); `busy` (5) and `incompatible` (6) end one that could not drain in time or whose head the bundle cannot run. The Postgres lease holds the computer against
+  repository ends `needs_migration` (guest result 7); `busy` (5) and
+  `incompatible` (6) end one that could not drain or was pausing, landing
+  or frozen, or whose head the bundle cannot run. Every terminal outcome
+  stamps `finished_at`. The Postgres lease holds the computer against
   moves and image upgrades while the host's fixed guest updater runs.
   Repeated failed settlement probes past the deadline leave a recovery
   hold that a successful image upgrade clears.
@@ -97,8 +101,9 @@ read it before changing behaviour.
   `outbound/runtime_release_catalog.rs` (S3): the read side of the teammate
   runtime release catalog, `agent-runtime-bundles/releases/<version>.json`,
   which the Teammate runtime release workflow writes. Malformed records are
-  skipped with a warning. Not wired into a service yet; bucket and region
-  are constructor arguments.
+  skipped with a warning. The same adapter is the `BundleUrls` port,
+  presigning bundle downloads; agent_harness_service builds it from
+  `TEAMMATE_RUNTIME_BUCKET` and the process's AWS config.
 - `src/domain/release_channel.rs`, port `ports/release_channels.rs`
   (`ReleaseChannels`), adapter `outbound/pg/release_channels.rs`
   (`PgReleaseChannels`), fake `domain/fakes/release_channels.rs`: teammate
@@ -112,8 +117,24 @@ read it before changing behaviour.
   `mark_pause_notified` names the pause it paged about (`paused_at`);
   `BatchPlan::batch_sizes` splits computers by cumulative percent. Written
   by the `release-channel` binary (`src/bin/release_channel.rs`, feature
-  `release-channel-cli`; writes need `--yes`); no operator acts on
-  channels yet. See the
+  `release-channel-cli`; writes need `--yes`; `unpause` stamps
+  `resumed_at`). See the
+  [rollout runbook](../../docs/runbooks/firecracker-computers-rollout.md).
+
+- `src/domain/release_rollout.rs` (`plan_rollout`, pure) and
+  `src/domain/operator/release_rollout.rs` (`ReleaseRollout::pass`, wired in
+  `services/agent_harness_service/src/computers.rs`): the release rollout.
+  Each pass, per unpaused channel: follow the newest release, check the
+  release is in the catalog, read the channel's computers
+  (`ReleaseChannels::channel_computers`) and this rollout's updates
+  (`RuntimeUpdates::rollout_attempts`: `agent_runtime_update` rows tagged
+  `channel`, `release_version`, `batch`), record applied versions, then
+  pause, start (`request_rollout_update`, which locks the channel row so
+  replicas can't overfill a batch) or promote. No state outside channel and
+  update rows; backoff and batches are recomputed from the rows. A pause
+  pages once: `mark_pause_notified` first, and only the replica that marks
+  logs `release channel rollout halted` (`rollout.halted = true`).
+  Halting evidence older than the channel's `resumed_at` is ignored. See the
   [rollout runbook](../../docs/runbooks/firecracker-computers-rollout.md).
 
 ## Scope

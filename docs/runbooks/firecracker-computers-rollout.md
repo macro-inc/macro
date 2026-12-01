@@ -200,7 +200,8 @@ code as a newer patch; to retry, dispatch the workflow from `main`, which
 releases the tip. The manual
 rollout below and the release publish the same `<sha>/` bundle key: when a
 build is not byte-for-byte reproducible, the second publish for that commit
-fails, which is expected. The harness does not read the catalog yet
+fails, which is expected. The harness's release rollout pass reads the
+catalog from `TEAMMATE_RUNTIME_BUCKET`
 (`hosted_runtimes::domain::runtime_release`).
 
 #### Release channels
@@ -214,8 +215,9 @@ downtime limit, and a pause. A computer follows its own channel
 (`hosted_runtime.runtime_channel`) or else the one default channel, and
 `hosted_runtime.runtime_version` records the release last applied to it.
 No migration seeds a channel: until an environment creates one, nothing
-rolls. Nothing acts on channels yet; the operator that promotes
-candidates to targets and rolls them out in batches comes next.
+rolls. The harness's release rollout pass rolls each channel out (below);
+it runs the same code in every environment, and the channel rows are the
+only difference between them.
 
 Channels are written with the `release-channel` CLI against one
 environment's database, and only with explicit approval for a hosted
@@ -248,8 +250,60 @@ release catalog: check the version is released (its record under
 follows the newest release refuses `promote`, since the operator would
 replace the candidate; set `--follow-newest=false` first. A channel's
 major never changes: move computers to a channel of the new major
-instead. Pausing twice keeps the first reason; the operator, in a later
-change, pages once per pause.
+instead. Pausing twice keeps the first reason; the operator pages once per
+pause.
+
+#### How a rollout proceeds
+
+Every 30 s each replica of agent_harness_service runs
+`computer.release_rollout.pass`, one `computer.release_rollout.channel`
+span per channel (`channel`, `major`, `target`, `candidate`, `batch`, and
+the counts `computers`, `applied`, `in_flight`, `waiting`, `excluded`,
+`unstarted`, `started`, `promoted`, `halted`). For each unpaused channel:
+
+1. A channel that follows the newest release makes the newest
+   non-prerelease release of its major its candidate, when that is newer
+   than both its target and its candidate.
+2. The release it rolls is the candidate, or with none the target (so a
+   new computer, which keeps its image's runtime, gets the target on the
+   next pass). The release must be in the catalog; one that is not pauses
+   the channel (`<version> is not in the release catalog`).
+3. Its computers are the agent computers pinned to it, or for the default
+   channel those with no channel, except released ones. Each computer whose
+   recorded `runtime_version` differs gets an `agent_runtime_update` row
+   tagged with the channel, the release version and its batch, for the
+   release's bundle (`sourceSha`, `digest`, a 2-hour presigned URL of
+   `agent-runtime-bundles/<sha>/runtime.tar.zst`). The runtime update pass
+   then runs it as it runs the CLI's, one at a time per replica, between the
+   teammate's wakes (the guest's drain guarantees that).
+4. Batches follow the channel's cumulative percents of its computers (at
+   least one more computer per batch). A batch starts only when every
+   computer of the batch before it applied the release or was excluded,
+   and that batch's downtime held: with `max_unavailable_ms`, the 95th
+   percentile of fence to online report over its applied updates must not
+   exceed it. Only running, awake computers start; a hibernated or stopped
+   one starts when it is running again, in the batch the rollout is on.
+5. Outcomes: `applied` records the computer's `runtime_version`. `busy`,
+   `refused` and `expired` retry the computer in its batch after 5 minutes,
+   doubling per consecutive failure to an hour. `incompatible` skips it for
+   this release (counted `excluded`). `needs_migration` queues a `migrate`
+   of the same bundle, which also selects it. `rolled_back`,
+   `rollback_failed` and `needs_operator` pause the channel when it pauses on
+   rollback (`<computer> rolled back <version> in batch <n>`); otherwise the
+   computer is retried like `busy`.
+6. When every computer runs the candidate or is excluded, the candidate
+   becomes the target.
+
+A pause stops new updates on the channel; updates already started finish.
+The pass logs `release channel rollout halted` at error level once per
+pause, with `rollout.halted = true`, `channel`, `reason` (which names the
+computer or batch), `version` and `paused_at`: alert on
+`@rollout.halted:true`. To resume after fixing the cause, run
+`release-channel $db unpause <channel> --yes`. Evidence from before the
+resume (`release_channel.resumed_at`) does not pause it again: the computer
+that rolled back is retried, and the batch whose downtime was too long is
+taken as passed. To give up on a candidate instead, promote another
+release (or edit the channel to follow the newest) and then unpause.
 
 To put one dev computer on one commit's runtime, dispatch
 **Agent runtime rollout** from `main` with `environment=dev`, one
@@ -344,7 +398,8 @@ rebases onto it. Dry-run it first from a clone
 
 The workflow reports `applied`, `refused`, `rolled_back`,
 `rollback_failed`, `expired`, `needs_operator`, `needs_migration`, `busy`
-(guest result 5: the agent could not be drained in time) or `incompatible`
+(guest result 5: the agent did not drain in time, or a pause, restart,
+land or commit was in progress, or it was frozen) or `incompatible`
 (guest result 6: the head failed the bundle's checks). Use `journalctl -u macro-agent.service -u
 macro-agent-runtime-update.service -u macro-agent-runtime-recover.service`
 on the guest for invocation and rollback details. For emergency recovery on
