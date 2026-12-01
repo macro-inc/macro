@@ -21,8 +21,8 @@ use crate::domain::models::{
 };
 use crate::domain::ports::{
     CanonicalImportRepo, EntityCreator, ImportError, ImportRepo, ImportVisibility,
-    ImportedTaskProperties, NotionPlanRepo, NotionRunRepo, PlanRow, Result, SharedEntity,
-    SlackWorkspaceSource, TrackerTaskRelations, WorkspaceWriter, WrittenObjects,
+    ImportedTaskProperties, NotionPlanRepo, NotionRunRepo, PlanRow, Result, ReviewedApproval,
+    SharedEntity, SlackWorkspaceSource, TrackerTaskRelations, WorkspaceWriter, WrittenObjects,
 };
 
 pub(in crate::domain::service) mod claim;
@@ -184,43 +184,34 @@ where
         if planned.is_empty() {
             return Err(crate::domain::ports::UnreviewableRun::NothingLeft.into());
         }
-        let mut shared = Vec::new();
-        let mut personal = Vec::new();
+        let mut approval = ReviewedApproval::default();
         for row in &planned {
             let meta: Planned = serde_json::from_value(row.metadata.clone())
                 .map_err(|error| ImportError::from(error).not_started())?;
             if meta.plan.shareable {
                 if choices.personal.contains(&row.id) {
-                    personal.push(row.id);
+                    approval.personal.push(row.id);
                 } else if choices.shared.contains(&row.id) {
-                    shared.push(row.id);
+                    approval.shared.push(row.id);
                 }
             }
-        }
-        // The fence first: a stale card never approves the replacement plan,
-        // and a refused write changes nothing about it.
-        let from = self
-            .repo
-            .start_reviewed_write(user, self.workspace_source, review)
-            .await
-            .map_err(ImportError::not_started)?;
-        if let Err(error) = self.repo.set_plan_sharing(user, &shared, &personal).await {
-            self.reopen_plan(user, from).await;
-            return Err(error.not_started());
-        }
-        // The owner's exclusions are recorded before the write job is saved,
-        // so the job alone says what to write: whatever of this review is
-        // still staged as Copy. A process that stops here leaves a run with
-        // no job, which fails and is approved again; one that stops after
-        // saving the job is resumed, and the write claims the rows itself.
-        for row in &planned {
-            let meta: Planned = serde_json::from_value(row.metadata.clone())?;
             if choices.excluded.contains(&row.id)
                 || meta.plan.decision == Some(NotionDecision::Skip)
             {
-                self.repo.discard(user, row.id).await?;
+                approval.discard.push(row.id);
+            } else if meta.plan.decision == Some(NotionDecision::Copy) {
+                approval.claim.push(row.id);
             }
         }
+        // One transaction: the fence (a stale card never approves the
+        // replacement plan), the sharing choices, the exclusions and the rows
+        // to write. A process that stops before it commits changed nothing;
+        // one that stops after leaves exactly the claimed rows, which an
+        // adopted write resumes; a refused write changes nothing.
+        self.repo
+            .approve_reviewed_write(user, self.workspace_source, review, &approval)
+            .await
+            .map_err(ImportError::not_started)?;
         self.hold_new_run(
             user,
             RunStatus::Importing,
@@ -244,39 +235,6 @@ where
             .in_current_span(),
         );
         Ok(self.report_after_start(user).await)
-    }
-
-    /// Claim this review's rows still staged as Copy: the approved ones,
-    /// since approval discarded the rest before saving the write job. Run at
-    /// the start of every tracker and CRM write, fresh or resumed, so a process that stopped
-    /// before claiming leaves nothing unwritten. Claims are per object here
-    /// and taken for the team during writing, so one failed claimant does
-    /// not hold up unrelated rows.
-    pub(super) async fn claim_approved(
-        &self,
-        user: &MacroUserIdStr<'static>,
-        review: Uuid,
-    ) -> Result<()> {
-        let mut ids = Vec::new();
-        for row in self
-            .repo
-            .list(
-                user,
-                Some(self.workspace_source),
-                Some(ImportStatus::Staged),
-            )
-            .await?
-        {
-            if row.user_id != user.as_ref() || row.review_id != Some(review) {
-                continue;
-            }
-            let meta: Planned = serde_json::from_value(row.metadata.clone())?;
-            if meta.plan.decision == Some(NotionDecision::Copy) {
-                ids.push(row.id);
-            }
-        }
-        self.repo.claim_importing(user, &ids, &[], None).await?;
-        Ok(())
     }
 
     #[tracing::instrument(skip_all, fields(source = self.workspace_source.as_ref(), %review), err)]

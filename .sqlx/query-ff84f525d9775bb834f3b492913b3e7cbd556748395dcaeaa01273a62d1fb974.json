@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE import_entity\n            SET status = 'importing', last_error = NULL, waiting_on = NULL, team_id = NULL,\n                updated_at = NOW()\n            WHERE user_id = $1 AND source = $2 AND review_id = $3 AND status = 'staged'\n              AND id = ANY($4::uuid[])\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ff84f525d9775bb834f3b492913b3e7cbd556748395dcaeaa01273a62d1fb974"
+}

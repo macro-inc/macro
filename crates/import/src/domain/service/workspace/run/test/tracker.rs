@@ -618,75 +618,175 @@ async fn shared_tracker_retry_clears_the_sources_personal_omission_notice(pool: 
 
 mod lifecycle;
 
-/// A process that stops after approval saved the write job, before claiming
-/// any row, still writes what the owner approved: the adopted write claims
-/// the review's rows itself. The row the owner left out stays out, and a
-/// row staged under another review is not this write's.
+/// Where an approval stopped before its process went away: after the fence
+/// alone or partway through the exclusions (both only as an older binary
+/// orders them), or after the whole approval committed.
+#[derive(Clone, Copy, Debug)]
+enum Stop {
+    AfterFence,
+    DuringExclusions,
+    AfterApproval,
+}
+
+/// An approval cut off by a stopped process is picked up by the real adopter
+/// (the stalled-run sweep), which writes only what the committed approval
+/// claimed: the row the owner left out never writes, the row they kept
+/// personal stays owner-only, and a row of another review is untouched. A
+/// partial approval an older binary left claims nothing, so it writes
+/// nothing rather than guessing.
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn an_adopted_write_claims_the_approved_rows_itself(pool: PgPool) {
-    use crate::domain::service::workspace::Importer;
-    let owner = user("asana-adopted-write");
+async fn an_adopted_write_resumes_only_from_the_committed_approval(pool: PgPool) {
+    use crate::domain::ports::{ImportVisibility, ReviewedApproval};
     let source = ImportSource::Asana;
-    let service = service(
-        &pool,
-        Writer::default(),
-        CancellationToken::new(),
-        TaskTracker::new(),
-    )
-    .scoped(source);
-    let repo = service.repo.clone();
-    let mut found = snapshot();
-    let template = found.issues[0].clone();
-    found.issues = ["keep", "drop", "stale"]
-        .into_iter()
-        .map(|id| Issue {
-            id: ObjectId::parse(id).unwrap(),
-            title: id.into(),
-            ..template.clone()
-        })
-        .collect();
-    let rows = tracker_plan::rows(source, &found, NotionSharing::Personal, false).unwrap();
-    let rows =
-        tracker_plan::decide(&rows, &Default::default(), NotionSharing::Personal, false).unwrap();
-    repo.start_run(&owner, source, &[]).await.unwrap();
-    let (review, _) = approved_source(&pool, &owner, &rows, source).await;
-    repo.finish_run(&owner, source, RunStatus::Ready, None)
+    for stop in [
+        Stop::AfterFence,
+        Stop::DuringExclusions,
+        Stop::AfterApproval,
+    ] {
+        let team = Uuid::now_v7();
+        let owner = teammate(&pool, &format!("adopted-{stop:?}").to_lowercase(), team).await;
+        let tracker = TaskTracker::new();
+        let service = service(
+            &pool,
+            Writer::default(),
+            CancellationToken::new(),
+            tracker.clone(),
+        )
+        .scoped(source);
+        let repo = service.repo.clone();
+        let mut found = snapshot();
+        let template = found.issues[0].clone();
+        found.issues = ["keep", "drop", "private", "stale"]
+            .into_iter()
+            .map(|id| Issue {
+                id: ObjectId::parse(id).unwrap(),
+                title: id.into(),
+                ..template.clone()
+            })
+            .collect();
+        let rows = tracker_plan::rows(source, &found, NotionSharing::Team, true).unwrap();
+        let rows =
+            tracker_plan::decide(&rows, &Default::default(), NotionSharing::Team, true).unwrap();
+        repo.start_run(&owner, source, &[]).await.unwrap();
+        let (review, _) = approved_source(&pool, &owner, &rows, source).await;
+        repo.finish_run(&owner, source, RunStatus::Ready, None)
+            .await
+            .unwrap();
+        let row = |id: &'static str| {
+            let repo = repo.clone();
+            let owner = owner.clone();
+            async move {
+                repo.get_own_by_foreign_id(&owner, source, id)
+                    .await
+                    .unwrap()
+                    .unwrap()
+            }
+        };
+        // A row a newer plan took: no longer this review's.
+        sqlx::query!(
+            "UPDATE import_entity SET review_id = NULL WHERE id = $1",
+            row("stale").await.id,
+        )
+        .execute(&pool)
         .await
         .unwrap();
-    let row = |id: &'static str| {
-        let repo = repo.clone();
-        let owner = owner.clone();
-        async move {
-            repo.get_own_by_foreign_id(&owner, source, id)
+
+        // A stale review cannot approve anything.
+        assert!(
+            repo.approve_reviewed_write(
+                &owner,
+                source,
+                Uuid::now_v7(),
+                &ReviewedApproval {
+                    claim: vec![row("stale").await.id],
+                    ..ReviewedApproval::default()
+                },
+            )
+            .await
+            .is_err()
+        );
+
+        match stop {
+            Stop::AfterFence => {
+                repo.start_reviewed_write(&owner, source, review)
+                    .await
+                    .unwrap();
+            }
+            Stop::DuringExclusions => {
+                repo.start_reviewed_write(&owner, source, review)
+                    .await
+                    .unwrap();
+                repo.set_plan_sharing(&owner, &[], &[row("private").await.id])
+                    .await
+                    .unwrap();
+                repo.discard(&owner, row("drop").await.id).await.unwrap();
+            }
+            Stop::AfterApproval => {
+                repo.approve_reviewed_write(
+                    &owner,
+                    source,
+                    review,
+                    &ReviewedApproval {
+                        personal: vec![row("private").await.id],
+                        discard: vec![row("drop").await.id],
+                        claim: vec![
+                            row("group:project").await.id,
+                            row("keep").await.id,
+                            row("private").await.id,
+                        ],
+                        ..ReviewedApproval::default()
+                    },
+                )
                 .await
-                .unwrap()
-                .unwrap()
+                .unwrap();
+            }
         }
-    };
-
-    // Approval up to the saved job: the fence, then the owner's exclusion.
-    repo.start_reviewed_write(&owner, source, review)
+        // The process stopped without a lease; once the run looks stalled
+        // the sweep adopts it and writes from the review alone.
+        sqlx::query!(
+            "UPDATE import_run SET updated_at = NOW() - interval '1 hour' WHERE user_id = $1",
+            owner.as_ref(),
+        )
+        .execute(&pool)
         .await
         .unwrap();
-    repo.discard(&owner, row("drop").await.id).await.unwrap();
-    // A row no longer under this review: a newer plan took it.
-    sqlx::query!(
-        "UPDATE import_entity SET review_id = NULL WHERE id = $1",
-        row("stale").await.id,
-    )
-    .execute(&pool)
-    .await
-    .unwrap();
-    // The process stops; the adopted job writes from the review alone.
-    service
-        .write(&owner, review, &JobControl::new(CancellationToken::new()))
-        .await
-        .unwrap();
+        assert_eq!(service.adopt_stalled(Some(&owner)).await, 1, "{stop:?}");
+        tracker.close();
+        tracker.wait().await;
 
-    assert_eq!(service.creator.tracker_tasks.lock().unwrap().len(), 1);
-    assert_eq!(row("keep").await.status, ImportStatus::Imported);
-    assert_eq!(row("drop").await.status, ImportStatus::Discarded);
-    assert_eq!(row("stale").await.status, ImportStatus::Staged);
+        let tasks = service.creator.tracker_tasks.lock().unwrap().clone();
+        let visibilities = service.creator.visibilities.lock().unwrap().clone();
+        let visibility = |id: Uuid| {
+            visibilities
+                .iter()
+                .find(|(target, _)| *target == tracker_values::target_id(id))
+                .map(|(_, visibility)| *visibility)
+        };
+        assert!(
+            !tasks.contains(&tracker_values::target_id(row("drop").await.id)),
+            "{stop:?}"
+        );
+        assert_eq!(row("stale").await.status, ImportStatus::Staged, "{stop:?}");
+        match stop {
+            Stop::AfterFence | Stop::DuringExclusions => {
+                assert!(tasks.is_empty(), "{stop:?}: {tasks:?}");
+            }
+            Stop::AfterApproval => {
+                let keep = row("keep").await;
+                assert_eq!(keep.status, ImportStatus::Imported, "{keep:?} {tasks:?}");
+                assert_eq!(row("private").await.status, ImportStatus::Imported);
+                assert_eq!(row("drop").await.status, ImportStatus::Discarded);
+                assert_eq!(
+                    visibility(row("keep").await.id),
+                    Some(ImportVisibility::Shared)
+                );
+                assert_eq!(
+                    visibility(row("private").await.id),
+                    Some(ImportVisibility::Personal)
+                );
+            }
+        }
+    }
 }
 
 /// A rollout with every import on.

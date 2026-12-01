@@ -365,10 +365,13 @@ A selected parent/project that failed or is still waiting is reported for retry.
 Optional task properties and tags follow the existing best-effort enrichment
 contract; original source values remain in the task body.
 
-Approval discards the owner's exclusions and Skip rows before it saves the
-write job; the write (fresh or adopted) claims the review's rows still staged
-as Copy itself, so a process that stops between saving the job and claiming
-leaves nothing unwritten.
+Tracker and CRM approval (`approve_reviewed_write`) commits the review fence,
+the owner's sharing choices, the exclusions and Skip rows (discarded) and the
+rows to write (claimed, `importing`) in one transaction, before the write job
+is saved. A process that stops before the commit changed nothing; after it, an
+adopted write resumes from exactly the claimed rows. A partial approval an
+older binary left (fence, then sharing and discards in separate statements)
+claims nothing, so its adopted write writes nothing rather than guessing.
 
 Jira ids include the cloud id. Epic groups have a separate identity from their
 issue task. Asana gids are global and used as they are; Asana rows are
