@@ -1,6 +1,7 @@
 import { createRoot } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 
+const channelsLoading = { value: false };
 const items = [
   { bucket: 'channel', id: 'launch', data: { name: 'Launch' } },
   { bucket: 'channel', id: 'beta', data: { name: 'Launch "beta"' } },
@@ -11,6 +12,7 @@ vi.mock('@core/context/quickAccess', () => ({
   useQuickAccess: () => ({
     useList: (...buckets: string[]) => ({
       items: () => items.filter((item) => buckets.includes(item.bucket)),
+      isLoading: () => channelsLoading.value,
     }),
   }),
 }));
@@ -18,7 +20,7 @@ vi.mock('@core/context/user', () => ({
   useUserId: () => () => 'macro|viewer@example.com',
 }));
 vi.mock('@queries/email/mail-accounts', () => ({
-  useMailAccountsQuery: () => ({}),
+  useMailAccountsQuery: () => ({ isPending: true }),
 }));
 vi.mock('@queries/gate', () => ({ queryReadyGate: () => false }));
 
@@ -30,6 +32,7 @@ describe('createSearchOperatorLookup', () => {
       const lookup = createSearchOperatorLookup({
         options: () => [],
         defByOption: () => new Map(),
+        loading: () => false,
       });
       expect(lookup().channels('ana lima')).toEqual(['dm-ana']);
       expect(lookup().channels('Launch')).toEqual(['launch']);
@@ -50,6 +53,7 @@ describe('createSearchOperatorLookup', () => {
             ['plan', 'tags-1'],
             ['fire', 'tags-1'],
           ]),
+        loading: () => false,
       });
       expect(lookup().tags('q3 plan')).toEqual([
         { propertyId: 'tags-1', optionId: 'plan' },
@@ -57,6 +61,22 @@ describe('createSearchOperatorLookup', () => {
       expect(lookup().tags('🔥')).toEqual([
         { propertyId: 'tags-1', optionId: 'fire' },
       ]);
+      dispose();
+    });
+  });
+
+  it('says which kinds of name are still loading', () => {
+    createRoot((dispose) => {
+      channelsLoading.value = true;
+      const lookup = createSearchOperatorLookup({
+        options: () => [],
+        defByOption: () => new Map(),
+        loading: () => true,
+      });
+      expect(lookup().pending?.('tag')).toBe(true);
+      expect(lookup().pending?.('channel')).toBe(true);
+      expect(lookup().pending?.('inbox')).toBe(true);
+      channelsLoading.value = false;
       dispose();
     });
   });

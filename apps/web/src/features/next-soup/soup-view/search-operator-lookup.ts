@@ -14,20 +14,30 @@ import type { createTagFilter } from './filters-bar/tag-filter-state';
  * the whole name, as the search service matches them.
  */
 export function createSearchOperatorLookup(
-  tagFilter: Pick<ReturnType<typeof createTagFilter>, 'options' | 'defByOption'>
+  tagFilter: Pick<
+    ReturnType<typeof createTagFilter>,
+    'options' | 'defByOption' | 'loading'
+  >
 ): Accessor<SearchOperatorLookup> {
   const userId = useUserId();
   const linksQuery = useMailAccountsQuery();
   // A DM goes by the other person's name, as the channel list shows it.
-  const channels = useQuickAccess().useList('channel', 'dm').items;
+  const channelList = useQuickAccess().useList('channel', 'dm');
+  const channels = channelList.items;
 
   return createMemo(() => {
     const tags = tagFilter.options();
     const tagSets = tagFilter.defByOption();
     const links = queryReadyGate(linksQuery) ? linksQuery.data.links : [];
     const named = channels().filter((channel) => channel.data.name);
+    const pending = {
+      tag: tagFilter.loading(),
+      inbox: linksQuery.isPending,
+      channel: channelList.isLoading(),
+    };
     return {
       userId: userId() ?? '',
+      pending: (kind) => pending[kind],
       tags: (name) => {
         const wanted = name.toLowerCase();
         return tags.flatMap((option) => {
