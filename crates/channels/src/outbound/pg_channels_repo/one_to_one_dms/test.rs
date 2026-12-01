@@ -1,4 +1,5 @@
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
+use sqlx::PgPool;
 
 use super::*;
 
@@ -65,13 +66,14 @@ async fn only_direct_messages_the_user_is_in_with_one_other_active_member_count(
     .await
     .unwrap();
     let bot = MacroUserIdStr::parse_from_str("macro|bot@agents.macro.invalid").unwrap();
+    let repo = PgChannelsRepo::new(pool);
 
     assert_eq!(
-        one_to_one_dms(&pool, &bot, 10).await.unwrap(),
+        repo.one_to_one_dms(&bot, 10).await.unwrap(),
         vec![WITH_GRACE, WITH_ADA]
     );
     assert_eq!(
-        one_to_one_dms(&pool, &bot, 1).await.unwrap(),
+        repo.one_to_one_dms(&bot, 1).await.unwrap(),
         vec![WITH_GRACE]
     );
 }

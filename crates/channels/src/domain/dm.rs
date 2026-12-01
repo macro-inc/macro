@@ -6,6 +6,20 @@ use std::collections::HashSet;
 #[cfg(test)]
 mod test;
 
+/// The direct messages a user is still in whose only other active member is
+/// one person.
+pub trait OneToOneDms: Send + Sync + 'static {
+    /// Storage failure.
+    type Err: std::error::Error + Send + Sync + 'static;
+
+    /// At most `limit` of them, most recently updated first.
+    fn one_to_one_dms(
+        &self,
+        user: &MacroUserIdStr<'_>,
+        limit: u16,
+    ) -> impl std::future::Future<Output = Result<Vec<uuid::Uuid>, Self::Err>> + Send;
+}
+
 /// Error returned when both sides of a direct-message pair are the same user.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[error("a direct message requires two distinct users")]
