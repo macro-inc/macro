@@ -236,7 +236,7 @@ export function Compose(props: { view: ComposedView }): JSX.Element {
           title={shown().title}
           class={
             generativeUi() === 'on'
-              ? 'mx-auto max-w-2xl text-sm leading-6'
+              ? 'mx-auto max-w-2xl text-sm leading-6 [&_[data-agent-card]]:max-w-none'
               : undefined
           }
         >
