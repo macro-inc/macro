@@ -179,14 +179,61 @@ export function invalidateConnectors() {
   });
 }
 
+function importEligibilityQueryOptions(offered: readonly string[]) {
+  return queryOptions({
+    queryKey: connectorKeys.importEligibility(offered).queryKey,
+    queryFn: async ({ signal }) =>
+      await throwOnErr(
+        async () => await cognitionApiServiceClient.listConnectors({ signal })
+      ),
+  });
+}
+
+/** What the import dialog reads about the apps it offers. */
+export type ImportEligibility = {
+  /** Offered apps the user has connected. */
+  connected: Accessor<ReadonlySet<string>>;
+  /** Offered apps whose connection gives what Macro's import reads. */
+  importable: Accessor<ReadonlySet<string>>;
+  /** False until the server has answered for the current offered apps. */
+  ready: Accessor<boolean>;
+};
+
 /**
- * Read the list again after something the server decides on changed, so a
- * read already out, which predates the change, cannot answer for it: that
- * read is cancelled first, or a new read would join it.
+ * The server's answer on importing from each of the `offered` apps, read for
+ * exactly that set: when the set changes (a rollout flag turns on or off),
+ * the dialog reads again under a new key, so a read from before the change
+ * can never answer for it, and one it no longer needs is aborted. It never
+ * touches the shared connectors list or its readers.
  */
-export async function refreshConnectors() {
-  await queryClient.cancelQueries({ queryKey: connectorKeys.list.queryKey });
-  await invalidateConnectors();
+export function useImportEligibility(
+  offered: Accessor<readonly string[]>
+): ImportEligibility {
+  const query = useQuery(() => ({
+    ...importEligibilityQueryOptions([...offered()].sort()),
+    refetchOnMount: 'always' as const,
+    refetchOnWindowFocus: 'always' as const,
+  }));
+  const list = (): readonly Connector[] =>
+    query.isSuccess ? query.data : NO_CONNECTORS;
+  const apps = (include: (connector: Connector) => boolean) =>
+    new Set(
+      list().flatMap((connector) =>
+        connector.target.type === 'app' && include(connector)
+          ? [connector.target.slug]
+          : []
+      )
+    );
+  const connected = createMemo<ReadonlySet<string>>(() =>
+    apps((connector) => connector.status === 'connected')
+  );
+  const importable = createMemo<ReadonlySet<string>>(() =>
+    apps(
+      (connector) =>
+        connector.status === 'connected' && connector.importAvailable
+    )
+  );
+  return { connected, importable, ready: () => query.isSuccess };
 }
 
 /** The viewer's connectors, read fresh, for a decision made on a click. */

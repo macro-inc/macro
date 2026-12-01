@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { PosthogProvider } from '@app/lib/analytics/posthog';
 import { queryClient } from '@queries/client';
+import { readConnectors } from '@queries/connectors';
 import { cognitionApiServiceClient } from '@service-cognition/client';
 import type { Connector } from '@service-cognition/generated/schemas';
 import {
@@ -134,13 +135,40 @@ it('reads the server again when a flag turns on under an open dialog, so its Imp
   await waitFor(() => expect(importHubspot()).toBeNull(), { timeout: 5_000 });
 }, 60_000);
 
-/** A server answer the test lets through when it chooses. */
-function held<T>() {
-  let release!: (value: T) => void;
-  const promise = new Promise<T>((resolve) => {
-    release = resolve;
-  });
-  return { promise, release };
+type ListResult = Awaited<
+  ReturnType<typeof cognitionApiServiceClient.listConnectors>
+>;
+
+/** Server answers the test lets through when it chooses, one per read. */
+function server() {
+  const client = vi.mocked(cognitionApiServiceClient);
+  const reads: {
+    eligibility: boolean;
+    release: (value: ListResult) => void;
+  }[] = [];
+  client.listConnectors.mockReset().mockImplementation(
+    (options?: { signal?: AbortSignal }) =>
+      new Promise<ListResult>((release) => {
+        // The dialog's eligibility read carries its own abort signal; the
+        // shared list's reads do not.
+        reads.push({ eligibility: options?.signal !== undefined, release });
+      })
+  );
+  return {
+    eligibilityReads: () => reads.filter((read) => read.eligibility).length,
+    /** Answer every read still out with HubSpot's eligibility. */
+    answerAll(importAvailable: boolean) {
+      for (const read of reads.splice(0)) {
+        read.release(ok([hubspotConnector(importAvailable)]));
+      }
+    },
+    /** Answer the newest eligibility read. */
+    answerLatest(importAvailable: boolean) {
+      const index = reads.findLastIndex((read) => read.eligibility);
+      const [read] = reads.splice(index, 1);
+      read?.release(ok([hubspotConnector(importAvailable)]));
+    },
+  };
 }
 
 function renderPromotion() {
@@ -165,73 +193,92 @@ async function openDialog() {
 
 const importHubspot = () =>
   screen.queryByRole('button', { name: 'Import from HubSpot' });
+const hubspotRow = () => screen.queryByText('Companies, contacts and deals');
+/** The promotion card lists HubSpot once the flag has reached the catalog. */
+const cardOffersHubspot = () =>
+  document.querySelector('[aria-label*="HubSpot"]') !== null;
+const settled = () => waitFor(() => expect(queryClient.isFetching()).toBe(0));
 
-it('reads the server again when the flag turns on while the first read is still out', async () => {
-  const client = vi.mocked(cognitionApiServiceClient);
-  // The dialog's first read predates the flag, and answers only later.
-  const first =
-    held<
-      Awaited<ReturnType<typeof cognitionApiServiceClient.listConnectors>>
-    >();
-  client.listConnectors
-    .mockReset()
-    .mockReturnValueOnce(first.promise)
-    .mockResolvedValue(ok([hubspotConnector(true)]));
+it('reads eligibility for the new providers while the first read is still out', async () => {
+  const reads = server();
   renderPromotion();
   await openDialog();
-  await waitFor(() => expect(client.listConnectors).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(reads.eligibilityReads()).toBe(1));
 
   posthog.deliver([FLAG]);
-  await waitFor(() => expect(client.listConnectors).toHaveBeenCalledTimes(2));
-  await waitFor(() => expect(importHubspot()).not.toBeNull(), {
-    timeout: 5_000,
-  });
-  // The read from before the flag answers last, and changes nothing.
-  first.release(ok([hubspotConnector(false)]));
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  await waitFor(() => expect(reads.eligibilityReads()).toBe(2));
+  reads.answerLatest(true);
+  await waitFor(() => expect(importHubspot()).not.toBeNull());
+  // The reads from before the flag answer last, and change nothing.
+  reads.answerAll(false);
+  await settled();
   expect(importHubspot()).not.toBeNull();
   posthog.deliver([]);
 }, 60_000);
 
-it('reads again for each time the flag comes back on', async () => {
-  const client = vi.mocked(cognitionApiServiceClient);
-  client.listConnectors
-    .mockReset()
-    .mockResolvedValueOnce(ok([hubspotConnector(false)]))
-    .mockResolvedValue(ok([hubspotConnector(true)]));
+it('reads eligibility again each time the flag comes back on', async () => {
+  const reads = server();
   renderPromotion();
   await openDialog();
-  await waitFor(() => expect(client.listConnectors).toHaveBeenCalledTimes(1));
+  reads.answerAll(false);
+  await settled();
 
   posthog.deliver([FLAG]);
+  await waitFor(() => expect(reads.eligibilityReads()).toBe(1));
+  reads.answerAll(true);
+  await waitFor(() => expect(importHubspot()).not.toBeNull());
   posthog.deliver([]);
+  await waitFor(() => expect(hubspotRow()).toBeNull());
+  // The providers without HubSpot are read again too; answer them first.
+  reads.answerAll(false);
+  await settled();
   posthog.deliver([FLAG]);
-  await waitFor(() => expect(importHubspot()).not.toBeNull(), {
-    timeout: 5_000,
-  });
-  expect(client.listConnectors.mock.calls.length).toBeGreaterThanOrEqual(2);
+  await waitFor(() => expect(reads.eligibilityReads()).toBe(1));
+  reads.answerAll(true);
+  await waitFor(() => expect(importHubspot()).not.toBeNull());
   posthog.deliver([]);
 }, 60_000);
 
-it('reads nothing again for a flag that turns on after the dialog closed', async () => {
-  const client = vi.mocked(cognitionApiServiceClient);
-  client.listConnectors
-    .mockReset()
-    .mockResolvedValue(ok([hubspotConnector(false)]));
+it('reads eligibility for a flag that turned on while the dialog was closed, on reopening', async () => {
+  const reads = server();
   renderPromotion();
   await openDialog();
-  await waitFor(() => expect(client.listConnectors).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(reads.eligibilityReads()).toBe(1));
   fireEvent.keyDown(document.activeElement ?? document.body, {
     key: 'Escape',
   });
-  await waitFor(() =>
-    expect(
-      screen.queryByRole('button', { name: 'Connect Salesforce' })
-    ).toBeNull()
-  );
+  await waitFor(() => expect(hubspotRow()).toBeNull());
+  expect(
+    screen.queryByRole('button', { name: 'Connect Salesforce' })
+  ).toBeNull();
+
+  // The flag turns on while closed: nothing is read until the dialog opens.
+  posthog.deliver([FLAG]);
+  await waitFor(() => expect(cardOffersHubspot()).toBe(true));
+  expect(reads.eligibilityReads()).toBe(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Import customers' }));
+  // The read from the first opening is still out; a new one starts anyway.
+  await waitFor(() => expect(reads.eligibilityReads()).toBe(2));
+  reads.answerLatest(true);
+  await waitFor(() => expect(importHubspot()).not.toBeNull());
+  reads.answerAll(false);
+  await settled();
+  expect(importHubspot()).not.toBeNull();
+  posthog.deliver([]);
+}, 60_000);
+
+it('leaves the shared connectors read to its other readers', async () => {
+  const reads = server();
+  renderPromotion();
+  await openDialog();
+  // Another surface (Settings deciding whether GitHub is already held) reads
+  // the shared list while the dialog's first read is out.
+  const shared = readConnectors();
 
   posthog.deliver([FLAG]);
-  await new Promise((resolve) => setTimeout(resolve, 100));
-  expect(client.listConnectors).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(reads.eligibilityReads()).toBe(2));
+  reads.answerAll(true);
+  await expect(shared).resolves.toEqual([hubspotConnector(true)]);
+  await waitFor(() => expect(importHubspot()).not.toBeNull());
   posthog.deliver([]);
 }, 60_000);
