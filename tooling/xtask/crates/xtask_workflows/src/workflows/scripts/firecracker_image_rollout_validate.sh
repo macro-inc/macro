@@ -10,10 +10,11 @@ fail() {
 # Production rollouts need their own approval; this workflow refuses them.
 [ "$ENVIRONMENT" = "dev" ] || fail "environment must be dev, not '$ENVIRONMENT'"
 
-# Immutable versions only: a name, a date and a letter. Never a branch,
-# 'latest' or 'main'.
-[[ "$IMAGE_VERSION" =~ ^[a-z0-9-]+/[0-9]{4}-[0-9]{2}-[0-9]{2}[a-z]$ ]] \
-  || fail "image_version '$IMAGE_VERSION' is not like macro-box/2026-11-24a"
+# Immutable versions only: a name and a release (major.minor.patch, from
+# the image release catalog), or a name, a date and a letter. Never a
+# branch, 'latest' or 'main'.
+[[ "$IMAGE_VERSION" =~ ^[a-z0-9-]+/((0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)|[0-9]{4}-[0-9]{2}-[0-9]{2}[a-z])$ ]] \
+  || fail "image_version '$IMAGE_VERSION' is not like macro-box/1.4.2 or macro-box/2026-11-24a"
 
 # A full commit on main, at or after the agent trace wiring (#12046), so the
 # image's agent runtime exports its traces.

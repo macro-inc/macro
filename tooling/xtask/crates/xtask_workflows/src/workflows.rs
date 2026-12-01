@@ -80,6 +80,7 @@ mod email_e2e_full_stack;
 mod ensure_daytona_snapshot;
 mod export_ci_telemetry;
 mod export_datadog_observability;
+mod firecracker_image_release;
 mod firecracker_image_rollout;
 mod ios_app_store_publish;
 mod ios_app_store_release;
@@ -592,6 +593,11 @@ pub(crate) const WORKFLOWS: &[WorkflowFile] = &[
         slug: "teammate_runtime_release",
         file_name: "teammate-runtime-release.yml",
         render_yaml: || render_gh_workflow(teammate_runtime_release::teammate_runtime_release)(),
+    },
+    WorkflowFile {
+        slug: "firecracker_image_release",
+        file_name: "firecracker-image-release.yml",
+        render_yaml: || render_gh_workflow(firecracker_image_release::firecracker_image_release)(),
     },
     WorkflowFile {
         slug: "firecracker_image_rollout",
