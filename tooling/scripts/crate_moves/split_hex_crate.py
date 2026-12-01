@@ -10,8 +10,9 @@ usage (from the repository root, inside `nix develop` for rustfmt):
         write hex_splits/<name>.patch: the unstaged diff on top of the staged
         script output (generated files left out)
 
-The crate must have src/domain(.rs) and src/inbound(.rs) and/or
-src/outbound(.rs). Afterwards:
+The crate must have src/domain(.rs); src/inbound(.rs), src/outbound(.rs)
+or a [place]d adapter module become adapter crates, and a crate with none
+gets only its core. Afterwards:
 
   crates/<group>/<name>/            the facade: `pub use <name>_core as domain;`
                                     and feature-gated `inbound`/`outbound`
@@ -444,10 +445,9 @@ def main():
                 root_file = cand
         if root_file:
             present[layer] = (has_dir, root_file)
-    partial = "--domain-only" in flags and any(
-        os.path.isfile(f"{D}_{part}/Cargo.toml") for part in ("inbound", "outbound")
-    )
-    if "domain" not in present or (len(present) < 2 and not partial):
+    # A domain without adapters still gets its core: the facade keeps the
+    # crate's paths, and [place] can create an adapter from another module.
+    if "domain" not in present:
         raise SystemExit(f"{D} is not hexagonal: has {sorted(present)}")
     parts = [PART_OF[l] for l in LAYERS if l in present]
 
