@@ -10,11 +10,15 @@ import { createVisibleRefresh } from './visible-refresh';
  * stale, and the source refreshes once when `live` turns true; call it under
  * an owner then.
  *
+ * `refresh` gets `refreshAgain`, which marks the source stale from inside a
+ * refresh, so one more refresh follows it on the same terms: for a refresh
+ * that only joined a read already out, which may have read before the change.
+ *
  * The caller must unsubscribe on disposal.
  */
 export function subscribeToVisibleCacheChanges(
   host: Pick<CacheHost, 'onCacheChanged'>,
-  refresh: () => void | Promise<unknown>,
+  refresh: (refreshAgain: () => void) => void | Promise<unknown>,
   options?: {
     searchBuckets?: Accessor<readonly string[]>;
     includeHydration?: boolean;
@@ -32,10 +36,11 @@ export function subscribeToVisibleCacheChanges(
         missed = true;
         return;
       }
-      return refresh();
+      return refresh(refreshAgain);
     },
     { intervalMs: options?.intervalMs }
   );
+  const refreshAgain = () => visibleRefresh.markDirty();
   const unsubscribe = host.onCacheChanged(
     (_revision, changes) => {
       if (disposed) return;
