@@ -22,6 +22,7 @@ import type { MacroClient } from '../../utils/client';
 import { AgentSession } from '../agent-sessions/agent-session';
 import type { Agent } from '../agents/agent';
 import { Chat } from '../chats/chat';
+import { RoutineApps } from '../connected-apps/routine-apps';
 import type { Label } from '../email/label';
 import { Link } from '../email/link';
 import { MacroEntity } from '../entity';
@@ -232,11 +233,11 @@ interface RoutineCommonOptions {
    */
   appearance?: EntityAppearance;
   /**
-   * Apps outside Macro (Linear, GitHub, Notion…) the routine's Ask AI step
-   * uses. The owner must have each connected: saving and every run check.
-   * Only an Ask AI step reaches them, so a routine without one requires
-   * none. An update that omits `apps` is refused while the routine requires
-   * some; pass `[]` to remove them.
+   * Apps outside Macro (Stripe, Linear, GitHub, Notion…) the routine's steps
+   * use: its code steps through `apps` (`Routine.connectedApps`), and its Ask
+   * AI step as tools. The owner must have each connected: saving checks, and
+   * a run reaches only connected ones. An update that omits `apps` is
+   * refused while the routine requires some; pass `[]` to remove them.
    */
   apps?: readonly RoutineApp[];
 }
@@ -300,6 +301,17 @@ export class Routine extends MacroEntity<ScheduledActionResponse> {
   /** Identity, loaded detail and {@link webUrl}, so serialized handles carry their link. */
   override toJSON() {
     return { ...super.toJSON(), url: this.webUrl() };
+  }
+
+  /**
+   * The apps outside Macro this routine lists, as its own code step reaches
+   * them while it runs. A code step receives this as `apps`; anything else
+   * calling it is refused.
+   *
+   * @readonly
+   */
+  connectedApps<Key extends string = string>(): RoutineApps<Key> {
+    return new RoutineApps<Key>(this.client, this);
   }
 
   /** Construct a lazy routine handle. */
