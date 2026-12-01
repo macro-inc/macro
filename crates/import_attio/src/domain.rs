@@ -275,6 +275,10 @@ pub enum AttioError {
     /// found, so the deals cannot be imported with their stages.
     #[error("Attio's deal stages were not found while deals are turned on")]
     DealStagesNotFound,
+    /// The user's Attio connection was replaced by another account while
+    /// the workspace was read, so what was read may not be theirs any more.
+    #[error("The Attio connection changed during the read; plan again")]
+    ConnectionChanged,
     /// Attio kept answering 429 after every retry.
     #[error("Attio is rate limiting this connection; try again later")]
     RateLimited,

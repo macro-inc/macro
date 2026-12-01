@@ -373,6 +373,17 @@ impl<S: ApiConnectionsService> AttioConnections for AttioApi<S> {
             false => Vec::new(),
         };
 
+        // The read took a while: what it read is handed on only if the user
+        // still reads Attio through the same account.
+        let current = self
+            .0
+            .open(user)
+            .await
+            .map_err(|error| map_error(AttioRead::Identify, error, None))?;
+        if !read.session.uses_same_credential(&current) {
+            return Err(AttioError::ConnectionChanged);
+        }
+
         span.record("companies", companies.len());
         span.record("people", people.len());
         span.record("deals", deals.len());

@@ -1057,6 +1057,8 @@ fn attio_failure_kind(error: &import_attio::domain::AttioError) -> RunErrorKind 
             RunErrorKind::NotFound
         }
         AttioError::RateLimited => RunErrorKind::RateLimited,
+        // Another account now: a new plan reads it again.
+        AttioError::ConnectionChanged => RunErrorKind::Interrupted,
         AttioError::Outage { .. } | AttioError::Upstream { .. } | AttioError::Transport => {
             RunErrorKind::Unreachable
         }

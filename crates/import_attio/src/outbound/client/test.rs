@@ -1079,3 +1079,55 @@ async fn a_deal_owned_by_an_api_token_has_an_owner_who_is_not_a_member() {
 
     assert_eq!(inventory.deals[0].owner, Some(DealOwner::NotAMember));
 }
+
+/// Read the stand-in while `change` alters the user's Attio connection once
+/// the last records query (deals) has been answered.
+async fn read_while_connection_changes(
+    change: impl Fn(&connectors::fake::FakeAccounts) + Send + Sync + 'static,
+) -> Result<Inventory, AttioError> {
+    let standin = AttioStandin::new();
+    let fake = FakeConnectors::new().with_catalog_app(ATTIO_APP);
+    let accounts = fake.accounts();
+    let fake = fake.with_connection(
+        &user(),
+        FakeConnection::app(ATTIO_APP)
+            .with_account("first")
+            .answering_with(move |call| {
+                let response = standin.respond(&call.method, &call.url, call.body.as_ref());
+                if call.url.ends_with("/v2/objects/deals/records/query") {
+                    change(&accounts);
+                }
+                response
+            }),
+    );
+    connections(Arc::new(fake.build()))
+        .inventory(&user(), &|_| {})
+        .await
+}
+
+#[tokio::test]
+async fn a_connection_turned_off_during_the_read_returns_no_inventory() {
+    let error = read_while_connection_changes(|accounts| accounts.disable(&user(), ATTIO_APP))
+        .await
+        .unwrap_err();
+
+    assert!(matches!(error, AttioError::NotConnected), "{error:?}");
+}
+
+#[tokio::test]
+async fn a_connection_switched_to_another_account_during_the_read_returns_no_inventory() {
+    let error = read_while_connection_changes(|accounts| {
+        accounts.switch(&user(), ATTIO_APP, "second");
+    })
+    .await
+    .unwrap_err();
+
+    assert!(matches!(error, AttioError::ConnectionChanged), "{error:?}");
+}
+
+#[tokio::test]
+async fn an_unchanged_connection_keeps_its_inventory() {
+    let inventory = read_while_connection_changes(|_| {}).await.unwrap();
+
+    assert_eq!(inventory.companies.len(), 5);
+}
