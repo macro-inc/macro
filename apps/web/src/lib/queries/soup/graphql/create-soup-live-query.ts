@@ -59,6 +59,7 @@ import {
   createPagedNetworkRevalidation,
   whileReading,
 } from '../../../urql-solid/paged-network-revalidation';
+import { lastSendOrder } from '../../../urql-solid/send-order';
 import { TRACE_PARENT_CONTEXT_KEY } from '../../../urql-solid/trace-parent-exchange';
 import type { UrqlInfiniteData } from '../../../urql-solid/types';
 import { cacheReadSummary, type NextPageSkip } from '../../cache-read';
@@ -1750,9 +1751,9 @@ export function createSoupLiveQuery(
       signal?: AbortSignal
     ): Promise<boolean> => {
       if (!fetches()) return false;
-      // A pagination reset stops a read still waiting, which then settles
-      // without sending, as the deadline's abort does.
-      const paging = pagingGeneration;
+      // A read still waiting behind another settles without sending when
+      // the deadline or a pagination reset stops it.
+      const before = lastSendOrder();
       const reread = whileReading(trace);
       try {
         await query.refetch({
@@ -1766,8 +1767,7 @@ export function createSoupLiveQuery(
       } finally {
         reread.end();
       }
-      // Stopped while it waited for an earlier read: it may have read nothing.
-      if (signal?.aborted || pagingGeneration !== paging)
+      if (query.lastSendOrder <= before)
         throw new Error('first page read stopped before it was sent');
       return true;
     },

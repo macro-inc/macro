@@ -390,6 +390,8 @@ export function createGraphqlSoupSubscriptionsLifecycle(
   let mailCatchUpQueued = false;
   // A pass for this break that did not read every list was tried again.
   let mailCatchUpRetried = false;
+  // Counts the breaks whose end started a catch-up.
+  let mailBreak = 0;
   let disposed = false;
   const scheduleMailCatchUp = (reason: MailCatchUpReason, delayMs: number) => {
     mailCatchUpReason = reason;
@@ -403,15 +405,16 @@ export function createGraphqlSoupSubscriptionsLifecycle(
     try {
       do {
         mailCatchUpQueued = false;
+        const passBreak = mailBreak;
         const complete = await catchUpMailLists(mailCatchUpReason);
         // A list a failed or cut-short read left behind gets one more pass
-        // for this break, unless a later break already has one coming.
+        // for this break, unless a later break ended meanwhile and brings
+        // its own.
         if (
           !complete &&
           !mailCatchUpRetried &&
           !disposed &&
-          mailCatchUpTimer === undefined &&
-          !mailCatchUpQueued
+          mailBreak === passBreak
         ) {
           mailCatchUpRetried = true;
           scheduleMailCatchUp('retry', MAIL_CATCH_UP_RETRY_MS);
@@ -424,7 +427,9 @@ export function createGraphqlSoupSubscriptionsLifecycle(
   // A pass waiting for the tab to show, or behind another, runs only while
   // updates flow: once the socket closes, its reconnect brings the next.
   const mailCatchUp = createHiddenDeferral(() => {
-    if (disposed || !socketOpen) return;
+    // A pass a hidden tab held for an earlier break waits for the timer of
+    // the break that ended since.
+    if (disposed || !socketOpen || mailCatchUpTimer !== undefined) return;
     if (catchingUpMail) {
       mailCatchUpQueued = true;
       return;
@@ -433,6 +438,7 @@ export function createGraphqlSoupSubscriptionsLifecycle(
     fireAndForget(runMailCatchUps(), 'graphql-soup-subscriptions');
   });
   const catchUpMailOnceLive = (reason: MailCatchUpReason) => {
+    mailBreak += 1;
     mailCatchUpRetried = false;
     scheduleMailCatchUp(
       reason,

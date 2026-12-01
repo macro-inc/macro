@@ -1209,11 +1209,10 @@ export class InfiniteQueryObserver<
       return this.actionResult();
     }
     const targetPageCount = Math.max(1, this.pages.length);
-    // A first-page read leaves a Load More that failed past the pages it did
-    // not read as it was.
-    const failedNextPage = this.failedNextPage;
-
-    this.failedNextPage = undefined;
+    // A first-page read leaves a Load More that failed past the pages it
+    // does not read as it is: the page clears it once it recovers, and goes
+    // with it when the read replaces or drops the page.
+    if (scope === 'chain') this.failedNextPage = undefined;
     this.setState({
       refetching: true,
       paginationError: undefined,
@@ -1276,8 +1275,12 @@ export class InfiniteQueryObserver<
 
         if (page && Object.is(page.pageParam, expectedPageParam)) {
           // A first-page read leaves a page that still starts where it did
-          // as it is, and goes on to check the pages after it.
-          if (scope === 'first-page') continue;
+          // as it is, and goes on to check the pages after it. One without
+          // its rows ends the read: what follows it can't be checked.
+          if (scope === 'first-page') {
+            if (page.observer.getCurrentResult().data === undefined) break;
+            continue;
+          }
           await page.observer.refetch(refetchOptions);
         } else if (
           !(await this.replaceForRefetch(
@@ -1290,14 +1293,6 @@ export class InfiniteQueryObserver<
           break;
         }
       }
-
-      if (
-        scope === 'first-page' &&
-        failedNextPage &&
-        this.pages.includes(failedNextPage) &&
-        failedNextPage.observer.getCurrentResult().error
-      )
-        this.failedNextPage = failedNextPage;
 
       return this.actionResult();
     } catch (cause) {
