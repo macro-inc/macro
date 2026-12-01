@@ -31,6 +31,8 @@ mod image_upgrades;
 pub use image_upgrades::StoredUpgrade;
 mod moves;
 mod overcommit;
+mod runtime_releases;
+pub use runtime_releases::FakeReleaseCatalog;
 mod runtime_updates;
 pub use runtime_updates::StoredRuntimeUpdate;
 #[cfg(test)]
