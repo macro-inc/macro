@@ -1012,7 +1012,10 @@ replays only for clients that also ask `resume=true`, which `listen()` does
 not, so a reconnected listener gets the live stream as before.
 
 Handlers receive the same hydrated payloads as webhook deliveries — ORM
-handles for every entity the event names.
+handles for every entity the event names. Events from `listen()` also carry
+`traceparent` (W3C), the trace of the request that published the event, when
+the server sends it, so a handler can continue that trace; webhook deliveries
+and older servers leave it undefined, and it is unvalidated.
 
 Five families are delivered: `document.*`, `channel.*`, `message.*`, `user.*`,
 and `agent_session.*`. Message events (`posted`, `patched`, `deleted`, `mentioned`,
