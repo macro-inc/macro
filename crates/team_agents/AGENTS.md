@@ -116,6 +116,12 @@ agent runtime reports the same way.
   mailbox and mail through the `AgentMailboxes` port, after its keys are
   revoked, best effort: a failure is logged on `team_agents.release_mailbox`
   and removal goes on. A re-added agent is a new account with a fresh mailbox.
+- Removing an agent (and taking back a failed invite) removes and revokes
+  every connection its account holds through the `AgentConnections` port,
+  after its computer and keys are gone and before it leaves the team. Unlike
+  the mailbox this is not best effort: a failure fails the removal with the
+  agent still listed, and removing it again finishes. Its owner can't see or
+  revoke them once it is off the team.
 
 ## Related
 

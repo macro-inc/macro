@@ -140,6 +140,18 @@ pub trait AgentMailboxes: Send + Sync + 'static {
     ) -> impl Future<Output = Result<(), TeamAgentError>> + Send;
 }
 
+/// The apps and servers the agent is connected to, held under its own
+/// account.
+pub trait AgentConnections: Send + Sync + 'static {
+    /// Remove every connection the agent holds, revoking each upstream where
+    /// its provider can. An agent holding none is success, and so is a
+    /// repeat; one that would not go fails the call, and a repeat finishes.
+    fn revoke_all(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<(), TeamAgentError>> + Send;
+}
+
 /// The agent's workspace repository.
 pub trait AgentRepos: Send + Sync + 'static {
     /// Create the repository from the seed, or keep an existing one, and
@@ -261,9 +273,11 @@ pub trait TeamAgentService: Send + Sync + 'static {
         receipt: EntityAccessReceipt<MemberTeamRole>,
     ) -> impl Future<Output = Result<TeamAgents, TeamAgentError>> + Send;
 
-    /// Remove an agent: release its computer, revoke its keys and repo
-    /// token, take it off the team and delete its seat. Its account and
-    /// everything it owns stay. Not gated by the rollout, so an admin can
+    /// Remove an agent: release its computer, revoke its keys, its
+    /// connections and its repo token, take it off the team and delete its
+    /// seat. Its account and everything else it owns stay. A connection that
+    /// would not go fails the removal with the agent still on the team, so
+    /// removing it again finishes. Not gated by the rollout, so an admin can
     /// always stop billing.
     fn delete(
         &self,

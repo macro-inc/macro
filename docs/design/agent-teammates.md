@@ -15,6 +15,7 @@ memory).
 | --- | --- | --- |
 | Account, seat, invite | `crates/team_agents`, auth service `/team_agents` | The agent's Macro user, its team seat (included, not billed), its API key, and the invite UI under Settings → Team. |
 | Email mailbox | `crates/agent_mailbox` in email_service | Its own address, made the first time the agent uses it; deleted with its mail when the agent is removed. See `agent-mailboxes.md`. |
+| Connected apps | `crates/connectors` in document cognition | Held under the agent's own account; each is removed and revoked with its provider when the agent is removed, before it leaves the team. |
 | Computer | `crates/hosted_runtimes` (#10186) | Buys and runs the computer. A computer linked to an agent (`agent_user_id`) is created from the agent image (`macro-box-agent`, `macro.box.agentMode`). |
 | Enrollment | `crates/hosted_runtimes` + `crates/team_agents` | On every enrollment generation, the computer of an agent gets `agent.env`: its Macro key, gateway and service addresses, its repo URL and token, and, in Macro-credits mode, its Anthropic gateway access. The key and repo token rotate with each generation. |
 | Repository | `crates/agent_git` | One bare repo per agent, over smart HTTP, seeded from `packages/starter-agent` with `agent.json` (owner = the inviting admin, the agent itself) and, when the invite described it, `config/persona.json` (job and personality, as data). |

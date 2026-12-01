@@ -395,6 +395,10 @@ subscription reconciliation still use them. Prices have no fallback. See [requir
 - Account deletion and agent removal (team_agents) delete an agent's email
   mailbox through email_service (`outbound/agent_mailboxes.rs`): deletion
   fails and is retried if that fails; removal goes on and logs it.
+- Agent removal (team_agents) removes and revokes the agent's connections
+  through document cognition's internal connectors route
+  (`outbound/agent_connections.rs`, `DELETE /internal/connectors/user/{id}`);
+  a failure fails the removal, which the admin retries.
 - Keep account deletion and membership compensation independent of vault items;
   team items retain their immutable creator after a person leaves.
 - Account deletion queues contacts `user_deleted` just before deleting each

@@ -21,7 +21,7 @@ use super::models::{
     TeamAgentError, TeamAgentInvite, TeamAgentRecord, TeamAgentStatus, TeamAgents,
 };
 use super::ports::{
-    AgentApiKeys, AgentMailboxes, AgentReadyNotices, AgentRepos, Computers, EnrollmentEnvironment,
+    AgentApiKeys, AgentConnections, AgentMailboxes, AgentReadyNotices, AgentRepos, Computers, EnrollmentEnvironment,
     TeamAgentRepository, TeamAgentService, TeamMembership,
 };
 use super::voice::AgentVoice;
@@ -66,6 +66,7 @@ pub struct TeamAgentServiceImpl<
     Flags,
     Notices,
     Mailboxes,
+    Connections,
 > {
     repository: Repository,
     membership: Membership,
@@ -79,10 +80,12 @@ pub struct TeamAgentServiceImpl<
     notices: Notices,
     /// The agent's email mailbox, deleted when the agent is removed.
     mailboxes: Mailboxes,
+    /// The agent's connected apps, revoked when the agent is removed.
+    connections: Connections,
     environment: Box<dyn EnrollmentEnvironment>,
 }
 
-impl<Repository, Membership, ApiKeys, Repos, Computer, Creators, Flags, Notices, Mailboxes>
+impl<Repository, Membership, ApiKeys, Repos, Computer, Creators, Flags, Notices, Mailboxes, Connections>
     TeamAgentServiceImpl<
         Repository,
         Membership,
@@ -93,6 +96,7 @@ impl<Repository, Membership, ApiKeys, Repos, Computer, Creators, Flags, Notices,
         Flags,
         Notices,
         Mailboxes,
+        Connections,
     >
 {
     /// Build the service. Without `flags`, agent teammates stay off.
@@ -110,6 +114,7 @@ impl<Repository, Membership, ApiKeys, Repos, Computer, Creators, Flags, Notices,
         flags: Option<Flags>,
         notices: Notices,
         mailboxes: Mailboxes,
+        connections: Connections,
         environment: impl EnrollmentEnvironment,
     ) -> Self {
         Self {
@@ -122,6 +127,7 @@ impl<Repository, Membership, ApiKeys, Repos, Computer, Creators, Flags, Notices,
             flags,
             notices,
             mailboxes,
+            connections,
             environment: Box::new(environment),
         }
     }
@@ -248,7 +254,7 @@ struct Undo {
     repo: bool,
 }
 
-impl<Repository, Membership, ApiKeys, Repos, Computer, Creators, Flags, Notices, Mailboxes>
+impl<Repository, Membership, ApiKeys, Repos, Computer, Creators, Flags, Notices, Mailboxes, Connections>
     TeamAgentServiceImpl<
         Repository,
         Membership,
@@ -259,6 +265,7 @@ impl<Repository, Membership, ApiKeys, Repos, Computer, Creators, Flags, Notices,
         Flags,
         Notices,
         Mailboxes,
+        Connections,
     >
 where
     Repository: TeamAgentRepository,
@@ -270,6 +277,7 @@ where
     Creators: agent_credentials::AgentCreators + 'static,
     Flags: FeatureFlags + 'static,
     Mailboxes: AgentMailboxes,
+    Connections: AgentConnections,
 {
     #[tracing::instrument(name = "team_agents.ensure_enabled", skip_all, err)]
     async fn ensure_enabled(&self, caller: &MacroUserIdStr<'_>) -> Result<(), TeamAgentError> {
@@ -340,7 +348,7 @@ where
 
     /// Take back an agent whose computer was released after failing its
     /// first start, as removing it does but with no admin and no computer to
-    /// release (the lifecycle released it): revoke its keys, delete its repository, take it off the
+    /// release (the lifecycle released it): revoke its keys and connections, delete its repository, take it off the
     /// team and delete its seat. Its account stays, since it may already own
     /// docs or threads. Each step is idempotent and the seat goes last, so a
     /// retry after a failed step finds the agent and finishes; an agent
@@ -366,6 +374,7 @@ where
             return Ok(());
         };
         self.api_keys.revoke_all(&record.user_id).await?;
+        self.connections.revoke_all(&record.user_id).await?;
         self.release_mailbox(&record.user_id).await;
         self.repos.delete(&record.user_id).await?;
         let removed_by = record
@@ -570,7 +579,7 @@ where
     }
 }
 
-impl<Repository, Membership, ApiKeys, Repos, Computer, Creators, Flags, Notices, Mailboxes>
+impl<Repository, Membership, ApiKeys, Repos, Computer, Creators, Flags, Notices, Mailboxes, Connections>
     TeamAgentService
     for TeamAgentServiceImpl<
         Repository,
@@ -582,6 +591,7 @@ impl<Repository, Membership, ApiKeys, Repos, Computer, Creators, Flags, Notices,
         Flags,
         Notices,
         Mailboxes,
+        Connections,
     >
 where
     Repository: TeamAgentRepository,
@@ -593,6 +603,7 @@ where
     Creators: agent_credentials::AgentCreators + 'static,
     Flags: FeatureFlags + 'static,
     Mailboxes: AgentMailboxes,
+    Connections: AgentConnections,
 {
     #[tracing::instrument(
         name = "team_agents.create",
@@ -664,6 +675,10 @@ where
             self.computers.release(team_id, computer_id).await?;
         }
         self.api_keys.revoke_all(&record.user_id).await?;
+        // With its computer and keys gone nothing adds a connection back.
+        // Before it leaves the team, so a failure leaves it listed and
+        // removing it again finishes; its owner can't see them afterwards.
+        self.connections.revoke_all(&record.user_id).await?;
         self.release_mailbox(&record.user_id).await;
         // Issuing a fresh token voids the one a lost guest might hold; the
         // repository itself stays.
@@ -888,7 +903,7 @@ where
 
 /// hosted_runtimes takes back the agent of a computer released after a failed
 /// first start through here.
-impl<Repository, Membership, ApiKeys, Repos, Computer, Creators, Flags, Notices, Mailboxes>
+impl<Repository, Membership, ApiKeys, Repos, Computer, Creators, Flags, Notices, Mailboxes, Connections>
     hosted_runtimes::domain::ports::AgentInvites
     for TeamAgentServiceImpl<
         Repository,
@@ -900,6 +915,7 @@ impl<Repository, Membership, ApiKeys, Repos, Computer, Creators, Flags, Notices,
         Flags,
         Notices,
         Mailboxes,
+        Connections,
     >
 where
     Repository: TeamAgentRepository,
@@ -911,6 +927,7 @@ where
     Flags: FeatureFlags + 'static,
     Notices: AgentReadyNotices,
     Mailboxes: AgentMailboxes,
+    Connections: AgentConnections,
 {
     type Err = TeamAgentError;
 
