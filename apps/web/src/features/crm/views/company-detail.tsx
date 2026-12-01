@@ -139,7 +139,10 @@ function CompanyContent(props: CompanyProps) {
                   record={{ type: 'company', id: props.companyId }}
                   onOpenPipeline={props.onOpenPipeline}
                 />
-                <CompanyDiscussionSection companyId={props.companyId} />
+                <CompanyDiscussionSection
+                  companyId={props.companyId}
+                  headerReady={!query.isPending}
+                />
               </RecordOverview>
             </Match>
             <Match when={section() === 'team'}>

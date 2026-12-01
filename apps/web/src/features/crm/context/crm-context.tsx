@@ -92,6 +92,13 @@ export type CrmContext = {
   createPipelines(teamId: Accessor<string | undefined>): PipelinesSource;
   PipelineEditor: PipelineEditor;
   PipelineEntries: PipelineEntriesView;
+  /**
+   * Whether the record's Pipelines card has yet to answer. Reads the card's
+   * own query cache-first, so it sends no request of its own.
+   */
+  createPipelineEntriesLoading(
+    record: Accessor<PipelineEntryRecord>
+  ): Accessor<boolean>;
   /** Call when the record page's Add to pipeline menu first opens. */
   createAddToPipeline(
     record: Accessor<PipelineEntryRecord>

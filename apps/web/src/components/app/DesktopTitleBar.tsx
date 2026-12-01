@@ -15,9 +15,12 @@ export function DesktopTitleBar() {
   const activeSplit = () => globalSplitManager()?.activeSplit();
 
   return (
+    // `pt-1` centers the controls 22px down, on the traffic lights
+    // (`trafficLightPosition` in the Tauri macOS config), not on the 40px bar.
     <div
       data-tauri-drag-region
-      class="absolute inset-x-0 top-0 flex h-[40px] items-center justify-between pl-[88px] pr-3 select-none"
+      data-desktop-title-bar
+      class="absolute inset-x-0 top-0 flex h-[40px] items-center justify-between pt-1 pl-[88px] pr-3 select-none"
     >
       <div class="flex items-center gap-1">
         <Button

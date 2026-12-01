@@ -144,7 +144,11 @@ export async function verifyProductPages(browser: Browser, origin: string) {
         const result = await page.evaluate(() => {
           const visible = [
             ...document.querySelectorAll('[data-light] img'),
-          ].filter((img) => img.getClientRects().length > 0);
+          ].filter(
+            (img) =>
+              img.getClientRects().length > 0 &&
+              getComputedStyle(img).visibility !== 'hidden'
+          );
           return {
             palette: document.documentElement.dataset.palette,
             light: visible.filter((img) =>
