@@ -47,6 +47,7 @@ pub(crate) mod default_agent;
 pub mod harnessd;
 mod in_use;
 pub(crate) mod moves;
+pub mod next_wake;
 mod presence;
 pub mod screen;
 pub mod sign_in_ahead;
@@ -928,5 +929,16 @@ impl harnessd::HarnessdTransport for FleetTransport {
                 .await
                 .map_err(|_| harnessd::HarnessdError::Timeout)?
         })
+    }
+}
+
+impl next_wake::NextWakes for Operator {
+    fn set_agent_next_wake(
+        &self,
+        agent: &macro_user_id::user_id::MacroUserIdStr<'static>,
+        at: Option<chrono::DateTime<chrono::Utc>>,
+    ) -> impl Future<Output = Result<bool, hosted_runtimes::domain::service::ComputerError>> + Send
+    {
+        Operator::set_agent_next_wake(self, agent, at)
     }
 }
