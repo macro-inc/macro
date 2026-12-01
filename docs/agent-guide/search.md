@@ -27,7 +27,16 @@ The field holds the whole search: there is no filter row. Filters are typed as
 operators, the search service's (`type:task`, `status:in_progress`,
 `priority:high`, `assignee:me`, `author:`, `tag:`, `inbox:`, `in:#channel`,
 `in:<name>`, `from:me` or an address) and Mail's (`subject:`, `is:unread`,
-`in:inbox`); `OR` between two of the same operator joins them. `from:` names
+`in:inbox`); `OR`, in any case, between two of the same operator joins them,
+and a repeated `type:`, `status:` or `priority:` joins as alternatives
+(`type:task type:doc`). `type:` also takes plurals and the Search view's
+names (`tasks`, `documents`, `mail`) and Drive's file types (`type:pdf`,
+`type:md`, `type:video`, `type:snippet`), which narrow to documents of that
+file type; one beside `type:task`, `snippet` or `skill` sends nothing
+(`typesConflict`). `status:` takes the shown names (`status:in progress`,
+`status:In Review`) and `done`, `todo`, `open`. A tag or channel name with
+spaces that the field's lookup knows reads whole unquoted (`tag:team
+offsite`, `SearchOperatorKnownNames`), drawn whole and sent quoted. `from:` names
 who sent it on every kind with a sender (channel messages, call segments, and
 mail from that address; `from:me` is mail from any of the person's own
 inboxes), and `in:<name>` without a `#` the channel called that and the Mail
