@@ -223,7 +223,7 @@ Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' '
   style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:;
   media-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; frame-src 'none';
   object-src 'none'; manifest-src 'none'; base-uri 'none'; form-action 'none';
-  frame-ancestors https://frame.<content host>; sandbox allow-scripts allow-same-origin
+  frame-ancestors https://frame.<content host> <Macro app origins>; sandbox allow-scripts allow-same-origin
 Permissions-Policy: camera=(), microphone=(), geolocation=(), … (every powerful feature off)
 X-Content-Type-Options: nosniff
 Referrer-Policy: no-referrer
@@ -234,7 +234,8 @@ Cross-Origin-Resource-Policy: same-origin
 - The page loads and fetches only its own origin, which serves only its own
   files. No CDN is allowed: a page ships its libraries as files.
 - It submits no form anywhere (`form-action 'none'`, and no `allow-forms`).
-- Only the frame document may embed it (`frame-ancestors`), and the response
+- Only the frame document, inside the Macro app, may embed it
+  (`frame-ancestors` names both: browsers check every ancestor), and the response
   sandboxes it the same way the frame does, even if loaded some other way.
 
 ### The frame

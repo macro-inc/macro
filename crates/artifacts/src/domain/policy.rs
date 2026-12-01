@@ -39,7 +39,9 @@ fn common() -> Vec<Header> {
 /// image, font and media rules mean the page reaches nothing but its own
 /// origin, which serves only its own files. `frame-src 'none'` keeps it from
 /// nesting anything, `form-action 'none'` from submitting anywhere, and
-/// `frame-ancestors` lets only Macro's frame document show it.
+/// `frame-ancestors` lets only Macro's frame document show it, inside the
+/// Macro app: a browser checks the directive against every ancestor, not
+/// just the parent, so the app's origins are listed too.
 pub fn page_headers(origins: &ContentOrigins) -> Vec<Header> {
     let policy = format!(
         "default-src 'self'; \
@@ -55,9 +57,10 @@ pub fn page_headers(origins: &ContentOrigins) -> Vec<Header> {
          manifest-src 'none'; \
          base-uri 'none'; \
          form-action 'none'; \
-         frame-ancestors {}; \
+         frame-ancestors {} {}; \
          sandbox {PAGE_SANDBOX}",
-        origins.frame_origin()
+        origins.frame_origin(),
+        origins.app_origins().join(" ")
     );
     let mut headers = common();
     headers.push(("content-security-policy", policy));
