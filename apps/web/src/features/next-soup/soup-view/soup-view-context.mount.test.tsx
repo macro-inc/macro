@@ -460,3 +460,30 @@ describe('Search results from the service', () => {
     }
   });
 });
+
+describe('Operators alone while their names load', () => {
+  it('shows loading rather than nothing found until the names arrive', () => {
+    vi.useFakeTimers();
+    const [loaded, setLoaded] = createSignal(false);
+    const view = mountSearchView();
+    view.initialize();
+    view.provideOperatorLookup(() => ({
+      ...NO_SEARCH_OPERATOR_NAMES,
+      tags: (name) =>
+        loaded() && name === 'finance'
+          ? [{ propertyId: 'tags-1', optionId: 'finance-1' }]
+          : [],
+      pending: (kind) => kind === 'tag' && !loaded(),
+    }));
+    view.setSearchText('tag:finance');
+    vi.advanceTimersByTime(400);
+
+    expect(view.source.isFetching(), 'shown loading').toBe(true);
+    expect(view.source.isLoading(), 'the load trace waits too').toBe(true);
+    expect(view.rows()).toEqual([]);
+
+    setLoaded(true);
+    expect(view.source.isFetching()).toBe(false);
+    expect(view.source.isLoading()).toBe(false);
+  });
+});

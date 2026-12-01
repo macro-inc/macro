@@ -316,6 +316,90 @@ describe('type: file types', () => {
   });
 });
 
+describe('names still loading', () => {
+  const loading = (...kinds: string[]): SearchOperatorLookup => ({
+    ...LOOKUP,
+    tags: () => [],
+    inboxes: () => [],
+    channels: () => [],
+    pending: (kind) => kinds.includes(kind),
+  });
+  const compileWith = (
+    query: string,
+    lookup: SearchOperatorLookup,
+    bindings: SearchOperatorBinding[] = []
+  ) =>
+    searchOperatorFilters(
+      readSearchOperators(splitSearchTerms(query), true, bindings),
+      lookup
+    );
+
+  it('waits for a name its kind has not loaded, rather than matching nothing', () => {
+    for (const [query, kind] of [
+      ['tag:finance', 'tag'],
+      ['in:#launch', 'channel'],
+      ['inbox:ana@example.com', 'inbox'],
+    ] as const) {
+      const filters = compileWith(query, loading(kind));
+      expect(filters.namesPending, query).toBe(true);
+      expect(filters.matchesNothing, query).toBe(false);
+      expect(
+        searchOperatorQuery(filters),
+        'the feed is asked for nothing'
+      ).toEqual(searchOperatorQuery(compileWith(query, loading())));
+    }
+  });
+
+  it('matches nothing once the names have loaded', () => {
+    const filters = compileWith('tag:finance', loading());
+    expect(filters.namesPending).toBe(false);
+    expect(filters.matchesNothing).toBe(true);
+  });
+
+  it('does not wait for a name that is already known, or picked by id', () => {
+    expect(
+      compileWith('tag:finance', { ...LOOKUP, pending: () => true })
+        .namesPending
+    ).toBe(false);
+    const picked = compileWith('tag:fire', loading('tag'), [
+      { token: 'tag:fire', tags: [{ propertyId: 'tags-1', optionId: 'f-1' }] },
+    ]);
+    expect(picked.namesPending).toBe(false);
+  });
+
+  it('says it matches nothing, not that it waits, for what no name can change', () => {
+    const filters = compileWith(
+      'tag:finance type:task type:pdf',
+      loading('tag')
+    );
+    expect(filters.namesPending).toBe(false);
+    expect(filters.matchesNothing).toBe(true);
+  });
+
+  it('waits for one alternative still loading beside one already known', () => {
+    const known: SearchOperatorLookup = {
+      ...loading('channel'),
+      channels: (name) => (name === 'launch' ? ['channel-launch'] : []),
+    };
+    expect(compileWith('in:#launch OR in:#general', known).namesPending).toBe(
+      true
+    );
+    const picked = compileWith('tag:fire OR tag:finance', loading('tag'), [
+      { token: 'tag:fire', tags: [{ propertyId: 'tags-1', optionId: 'f-1' }] },
+    ]);
+    expect(picked.namesPending, 'beside a tag picked by id').toBe(true);
+  });
+
+  it('holds an in: name alone from the service until channels load', () => {
+    expect(
+      searchServiceText(searchQueryParts('in:travel'), loading('channel'))
+    ).toBe('');
+    expect(searchServiceText(searchQueryParts('in:travel'), loading())).toBe(
+      'in:travel'
+    );
+  });
+});
+
 describe('searchResultIndexes', () => {
   const read = (query: string) =>
     readSearchOperators(splitSearchTerms(query), true);
