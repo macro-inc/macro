@@ -24,6 +24,7 @@ import {
   rules,
   sure,
 } from './decision.ts';
+import type { SubgoalMail } from './mailbox.ts';
 import type { Observed } from './observe.ts';
 import { mostPageText, parseText, type TextContext } from './text.ts';
 
@@ -45,6 +46,11 @@ export type LoopPorts = {
   }) => Promise<Answers>;
   /** The small text model's raw structured answer for TYPE_TEXT. */
   readonly write: (context: TextContext) => Promise<unknown>;
+  /**
+   * The agent's own mailbox for this subgoal, when it has one: its address
+   * goes into email fields, and a code field waits for the code's email.
+   */
+  readonly mail?: () => Promise<SubgoalMail>;
   readonly trace: Trace;
   /** Milliseconds, for latencies. */
   readonly now: () => number;
@@ -67,6 +73,7 @@ export type Reason =
   | 'captcha'
   | 'secret_field'
   | 'no_text'
+  | 'no_code'
   | 'step_limit'
   | 'unanswered'
   | 'dialog'
@@ -127,6 +134,9 @@ export const statusGoal = (goal: string): string =>
     .trim()
     .slice(0, mostStatusGoal);
 
+/** An email address written in the goal: then the goal, not the agent's own address, says what to type. */
+const namesAnAddress = /[^\s@]+@[^\s@]+\.[A-Za-z]{2,}/;
+
 /** Whether a step's error says the page changed since its decision. */
 export const isStale = (error: unknown): boolean =>
   error instanceof Error && error.message.startsWith(staleMark);
@@ -153,6 +163,7 @@ export const runSubgoal = (
     let unchanged = 0;
     let failures = 0;
     let unansweredInRow = 0;
+    const mail = ports.mail === undefined ? undefined : await ports.mail();
     let observed = observedOf(await ports.step({ kind: 'observe' }));
 
     const finish = async (reason: Reason, detail: string): Promise<Outcome> => {
@@ -265,20 +276,55 @@ export const runSubgoal = (
             };
           }
           const control = controls.find((each) => each.ref === target?.ref);
-          if (
-            operation === 'TYPE_TEXT' &&
-            target !== undefined &&
-            observed.secrets.includes(target.ref)
-          ) {
+          const typing =
+            operation === 'TYPE_TEXT' && target !== undefined
+              ? target.ref
+              : undefined;
+          const named =
+            control === undefined ? '' : `, ${JSON.stringify(control.name)}`;
+          if (typing !== undefined && observed.secrets.includes(typing)) {
             span.set('browser.fast.outcome', 'secret_field');
             return {
               end: 'secret_field',
-              detail: `the next field takes a password or a code (ref ${target.ref}${control === undefined ? '' : `, ${JSON.stringify(control.name)}`}): copySecret and pasteInto it, then run the subgoal again`,
+              detail: `the next field takes a password (ref ${typing}${named}): copySecret and pasteInto it, then run the subgoal again`,
+            };
+          }
+          const codeField =
+            typing !== undefined && observed.codes.includes(typing);
+          if (codeField && mail === undefined) {
+            span.set('browser.fast.outcome', 'secret_field');
+            return {
+              end: 'secret_field',
+              detail: `the next field takes a one-time code (ref ${typing}${named}): copySecretCode and pasteInto it, then run the subgoal again`,
             };
           }
           let text: string | undefined;
           let textMs: number | undefined;
-          if (operation === 'TYPE_TEXT' && control !== undefined) {
+          let keys = false;
+          if (codeField && mail !== undefined) {
+            const waiting = ports.now();
+            const code = await mail.code(goal);
+            textMs = ports.now() - waiting;
+            span.set('browser.fast.code_ms', textMs);
+            span.set('browser.fast.typed_from', 'mailbox_code');
+            if (code === undefined) {
+              span.set('browser.fast.outcome', 'no_code');
+              return {
+                end: 'no_code',
+                detail: `no code reached your mailbox for ${JSON.stringify(control?.name ?? 'the code field')} (ref ${typing}); check listMyEmail, or ask for a new code`,
+              };
+            }
+            text = code;
+            keys = true;
+          } else if (
+            typing !== undefined &&
+            mail !== undefined &&
+            observed.emails.includes(typing) &&
+            !namesAnAddress.test(goal)
+          ) {
+            text = await mail.address();
+            span.set('browser.fast.typed_from', 'own_address');
+          } else if (operation === 'TYPE_TEXT' && control !== undefined) {
             const writing = ports.now();
             const written = parseText(
               await ports.write({
@@ -307,6 +353,13 @@ export const runSubgoal = (
             }
             text = written;
           }
+          // A code is never repeated to a model or back to Claude.
+          const shown =
+            text === undefined
+              ? undefined
+              : keys
+                ? '(the code from your mailbox)'
+                : JSON.stringify(text);
           const acting = ports.now();
           try {
             const stepped = await ports.step({
@@ -318,6 +371,7 @@ export const runSubgoal = (
                   ? {}
                   : { option: target.option }),
                 ...(text === undefined ? {} : { text }),
+                ...(keys ? { keys } : {}),
                 ...(control === undefined
                   ? {}
                   : {
@@ -354,11 +408,11 @@ export const runSubgoal = (
               actMs,
               changed,
               ...(target === undefined ? {} : { target: target.ref }),
-              ...(text === undefined ? {} : { text }),
+              ...(shown === undefined ? {} : { text: shown }),
               ...(textMs === undefined ? {} : { textMs }),
             });
             recent.push(
-              `${operation}${control === undefined ? '' : ` ${line(control)}`}${target?.option === undefined ? '' : ` -> ${JSON.stringify(target.option)}`}${text === undefined ? '' : ` <- ${JSON.stringify(text)}`}${changed ? '' : ' (nothing changed)'}`
+              `${operation}${control === undefined ? '' : ` ${line(control)}`}${target?.option === undefined ? '' : ` -> ${JSON.stringify(target.option)}`}${shown === undefined ? '' : ` <- ${shown}`}${changed ? '' : ' (nothing changed)'}`
             );
             if (unchanged >= noProgressAfter)
               return {

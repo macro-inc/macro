@@ -94,6 +94,7 @@ export const StepSchema: z.ZodType<Step> = z.discriminatedUnion('kind', [
         operation: z.enum(executed),
         ref: z.string().optional(),
         text: z.string().max(2_000).optional(),
+        keys: z.boolean().optional(),
         option: z.string().optional(),
         expect: z
           .object({ url: z.string(), role: z.string(), name: z.string() })
@@ -120,6 +121,8 @@ const ObservedSchema: z.ZodType<Observed> = z.object({
   controls: z.array(ControlSchema),
   text: z.string(),
   secrets: z.array(z.string()),
+  codes: z.array(z.string()),
+  emails: z.array(z.string()),
   challenge: z.boolean(),
   fingerprint: z.string(),
 });

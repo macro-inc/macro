@@ -91,10 +91,16 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   agent's own key. A head picks its highest probability; a pick under 0.35, or less than 0.1
   ahead of the next, hands back as `unsure`.
 - **TYPE_TEXT's value** comes from the text model (`macro.ai.structuredCompletion`, thinking low,
-  no tools) as `{"text": string | null}`; the loop never sends a password or code field to it:
-  it hands back (`secret_field`) for `pasteInto`.
+  no tools) as `{"text": string | null}`, except for three kinds of field the session tells from
+  their attributes (`type`, `autocomplete`, `inputmode`) and the loop also from their names: an
+  email field gets the agent's own address (`myEmailAddress`) unless the goal names one; a
+  one-time-code field waits up to 2 minutes for mail that reached the agent's own mailbox after
+  the subgoal started, has the text model copy the code out of it (it must look like a code, with
+  a digit) and types it key by key, for codes split over one box per character; a password field
+  hands back (`secret_field`) for `pasteInto`. A code is never repeated in `steps` or to Jev.
+  Without a mailbox in the context, a code field hands back too.
 - **It hands back** on DONE (Claude checks the page), BLOCKED, unsure, 3 actions in a row that
-  changed nothing, a human check in the snapshot (`solveCaptcha`), a value the goal doesn't give,
+  changed nothing, a human check in the snapshot (`solveCaptcha`), a value the goal doesn't give, no code in the mailbox (`no_code`),
   a dialog, 2 refused actions in a row, or the step limit (25). Model output only picks among
   observed operations and refs, or becomes a field's value: never a selector, coordinate or code.
 - **Freshness.** An `act` refuses with `stale:` when the tab's URL changed or the ref is no longer

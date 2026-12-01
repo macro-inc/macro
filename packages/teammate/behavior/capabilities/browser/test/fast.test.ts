@@ -392,3 +392,86 @@ test('the status line gets the goal without URLs or email addresses', () => {
     )
   ).toBe('Sign up at a page with an email address; stop at the code');
 });
+
+const signUp = page(
+  `- textbox "Work email" [ref=e1] [box=0,0,100,20]
+- button "Continue" [ref=e2] [box=0,30,100,20]`
+);
+
+const ownMail = (codes: readonly (string | undefined)[] = []) => {
+  let asked = 0;
+  return {
+    address: async () => 'jev-agent@agents.example.com',
+    code: async () => codes[asked++],
+  };
+};
+
+test('an email field gets the agent’s own address without the text model', async () => {
+  const { ports, steps } = scripted({
+    pages: [signUp, signUp],
+    answers: [
+      { 'op:TYPE_TEXT': 0.9, 'TYPE_TEXT:e1': 0.9 },
+      { 'op:BLOCKED': 0.9 },
+    ],
+  });
+  const outcome = await runSubgoal(
+    { ...ports, mail: async () => ownMail() },
+    { goal: 'Sign up for a new Slack workspace' }
+  );
+  expect(outcome.textCalls).toBe(0);
+  expect(steps[1]).toMatchObject({
+    kind: 'act',
+    act: { operation: 'TYPE_TEXT', text: 'jev-agent@agents.example.com' },
+  });
+});
+
+test('a code field waits for the code in the agent’s mailbox and types it key by key', async () => {
+  const codePage = observe({
+    url: 'https://x.test/',
+    title: 'X',
+    viewport,
+    secrets: [],
+    codes: ['e1'],
+    snapshot: `- textbox "Code" [ref=e1] [box=0,0,100,20]`,
+  });
+  const { ports, steps } = scripted({
+    pages: [codePage, page('- text: Welcome')],
+    answers: [{ 'op:TYPE_TEXT': 0.9, 'TYPE_TEXT:e1': 0.9 }, { 'op:DONE': 0.9 }],
+  });
+  const outcome = await runSubgoal(
+    { ...ports, mail: async () => ownMail(['123456']) },
+    { goal: 'Finish signing up' }
+  );
+  expect(outcome.reason).toBe('done');
+  expect(steps[1]).toMatchObject({
+    act: { operation: 'TYPE_TEXT', text: '123456', keys: true },
+  });
+  expect(JSON.stringify(outcome.steps)).not.toContain('123456');
+  const late = scripted({
+    pages: [codePage],
+    answers: [{ 'op:TYPE_TEXT': 0.9, 'TYPE_TEXT:e1': 0.9 }],
+  });
+  expect(
+    (
+      await runSubgoal(
+        { ...late.ports, mail: async () => ownMail([undefined]) },
+        { goal: 'Finish signing up' }
+      )
+    ).reason
+  ).toBe('no_code');
+  const noMailbox = scripted({
+    pages: [codePage],
+    answers: [{ 'op:TYPE_TEXT': 0.9, 'TYPE_TEXT:e1': 0.9 }],
+  });
+  expect(
+    (await runSubgoal(noMailbox.ports, { goal: 'Finish signing up' })).reason
+  ).toBe('secret_field');
+});
+
+test('fields named for an email or a verification code count as such', () => {
+  const seen = page(`- textbox "Email address" [ref=e1] [box=0,0,100,20]
+- textbox "Enter code" [ref=e2] [box=0,30,100,20]
+- textbox "Promo code" [ref=e3] [box=0,60,100,20]`);
+  expect(seen.emails).toEqual(['e1']);
+  expect(seen.codes).toEqual(['e2']);
+});

@@ -30,7 +30,12 @@ import {
   type Target,
   wrapped,
 } from './browse.ts';
-import { fieldRefs, type Observed, observe } from './fast/observe.ts';
+import {
+  type FieldKind,
+  fieldRefs,
+  type Observed,
+  observe,
+} from './fast/observe.ts';
 import { readWithin, writeWithin } from './files.ts';
 
 /** How long an action waits for its element before it fails with the page as it is. */
@@ -104,16 +109,26 @@ const fastWaitMs = 500;
 /** How far a fast-loop scroll goes, as a share of the viewport's height. */
 const scrollShare = 0.8;
 
-/** Whether a field takes a secret: a password, or a one-time code. */
-const takesSecret = async (field: Locator): Promise<boolean> => {
-  const [type, autocomplete] = await Promise.all([
+/** What a field takes, from its `type`, `autocomplete` and `inputmode`: never typed by a model when a password. */
+const fieldKind = async (field: Locator): Promise<FieldKind | undefined> => {
+  const [type, autocomplete, inputMode] = await Promise.all([
     field.getAttribute('type', { timeout: fastActionMs }),
     field.getAttribute('autocomplete', { timeout: fastActionMs }),
+    field.getAttribute('inputmode', { timeout: fastActionMs }),
   ]);
-  return (
+  if (
     type === 'password' ||
-    /one-time-code|current-password|new-password/.test(autocomplete ?? '')
-  );
+    /current-password|new-password/.test(autocomplete ?? '')
+  )
+    return 'password';
+  if (/one-time-code/.test(autocomplete ?? '')) return 'code';
+  if (
+    type === 'email' ||
+    /\bemail\b/.test(autocomplete ?? '') ||
+    inputMode === 'email'
+  )
+    return 'email';
+  return undefined;
 };
 
 const ViewportSchema = z.object({ width: z.number(), height: z.number() });
@@ -499,21 +514,25 @@ export const browserSession = ({
       );
     const [snapshot, viewport] = got;
     live.snapshots++;
-    const secrets = (
-      await Promise.all(
-        fieldRefs(snapshot, viewport).map(async (ref) =>
-          (await takesSecret(page.getByRef(ref)).catch(() => false))
-            ? [ref]
-            : []
-        )
+    const kinds = await Promise.all(
+      fieldRefs(snapshot, viewport).map(
+        async (ref) =>
+          [
+            ref,
+            await fieldKind(page.getByRef(ref)).catch(() => undefined),
+          ] as const
       )
-    ).flat();
+    );
+    const of = (kind: FieldKind) =>
+      kinds.flatMap(([ref, each]) => (each === kind ? [ref] : []));
     return observe({
       url: page.url(),
       title: await page.title().catch(() => ''),
       snapshot,
       viewport,
-      secrets,
+      secrets: of('password'),
+      codes: of('code'),
+      emails: of('email'),
     });
   };
 
@@ -575,6 +594,14 @@ export const browserSession = ({
         case 'CLICK':
           return target().click({ timeout: fastActionMs });
         case 'TYPE_TEXT':
+          // A code split over one box per character moves focus on each key.
+          if (act.keys === true) {
+            await target().click({ timeout: fastActionMs });
+            return target().pressSequentially(act.text ?? '', {
+              delay: 40,
+              timeout: fastActionMs * 4,
+            });
+          }
           return target().fill(act.text ?? '', { timeout: fastActionMs });
         case 'SELECT':
           await target().selectOption(

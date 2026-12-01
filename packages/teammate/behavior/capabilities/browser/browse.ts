@@ -94,6 +94,8 @@ export type FastAct = {
   /** The observed node, for CLICK, TYPE_TEXT and SELECT. */
   readonly ref?: string;
   readonly text?: string;
+  /** Type `text` key by key from a click on the element (a code split over several boxes), rather than set it. */
+  readonly keys?: boolean;
   /** SELECT's option, by label. */
   readonly option?: string;
   /** What the node was when the decision was made: a step on a changed page refuses. */

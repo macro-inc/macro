@@ -8,6 +8,7 @@ import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
 import type { Page } from 'playwright-core';
 import { fill as fillPrompt } from '../../prompt/fill.ts';
+import type { Mailbox } from '../mailbox/macro.ts';
 import { onPage, type Stepped, type Target } from './browse.ts';
 import type { BrowserContext } from './context.ts';
 import {
@@ -15,6 +16,7 @@ import {
   runSubgoal as runFast,
   statusGoal,
 } from './fast/loop.ts';
+import { beginMail } from './fast/mailbox.ts';
 import { decideThroughRelay, writeThroughMacro } from './fast/platform.ts';
 import docs from './prompt.md' with { type: 'text' };
 
@@ -30,7 +32,13 @@ type StatusNeeds = {
   };
 };
 
-type FastNeeds = Needs & Pick<BrowserContext, 'relay' | 'macro'> & StatusNeeds;
+/** The agent's own mailbox, when the context has it: its address and codes go into sign-up forms. */
+type MailNeeds = { readonly mailbox?: Mailbox };
+
+type FastNeeds = Needs &
+  Pick<BrowserContext, 'relay' | 'macro'> &
+  StatusNeeds &
+  MailNeeds;
 
 /**
  * Hands a subgoal to your fast browser loop: it looks at the current tab,
@@ -49,6 +57,7 @@ export const runSubgoal = (
   { goal, maxSteps }: { readonly goal: string; readonly maxSteps?: number }
 ): Promise<Outcome> => {
   needs.status?.signal({ kind: 'subgoal', goal: statusGoal(goal) });
+  const { mailbox } = needs;
   return runFast(
     {
       step: needs.browser.step,
@@ -57,6 +66,17 @@ export const runSubgoal = (
         send: (request) => fetch(request),
       }),
       write: writeThroughMacro(needs.macro),
+      ...(mailbox === undefined
+        ? {}
+        : {
+            mail: () =>
+              beginMail({
+                mailbox,
+                write: writeThroughMacro(needs.macro),
+                sleep: needs.clock.sleep,
+                now: () => needs.clock.now().epochMilliseconds,
+              }),
+          }),
       trace: needs.trace,
       now: () => needs.clock.now().epochMilliseconds,
     },

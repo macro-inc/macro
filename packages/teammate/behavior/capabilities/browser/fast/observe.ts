@@ -20,8 +20,12 @@ export type Observed = {
   readonly controls: readonly Control[];
   /** The visible text, headings and labels, cut at `mostText`. */
   readonly text: string;
-  /** Refs of fields that take a password or a one-time code: never typed by a model. */
+  /** Refs of fields that take a password: never typed by the loop. */
   readonly secrets: readonly string[];
+  /** Refs of fields that take a one-time code, filled from the agent's own mailbox. */
+  readonly codes: readonly string[];
+  /** Refs of email address fields, filled with the agent's own address. */
+  readonly emails: readonly string[];
   /** Whether a CAPTCHA or another human check shows. */
   readonly challenge: boolean;
   /** Changes when the page's URL, controls or values do. */
@@ -75,6 +79,29 @@ const visibleText = (
   return parts.join('\n').slice(0, mostText);
 };
 
+/** A field named for an email address. */
+const emailName = /\be-?mail\b/i;
+/** A field named for a one-time code: a verification or confirmation code, not a promo or postal one. */
+const codeName =
+  /\b(verification|confirmation|security|one[- ]time|login|sign[- ]in|6[- ]digit)\s+code\b|\botp\b|\benter (the )?code\b/i;
+
+/** `given` plus the typing fields whose name says the same. */
+const alsoNamed = (
+  given: readonly string[],
+  controls: readonly Control[],
+  name: RegExp
+): readonly string[] => [
+  ...new Set([
+    ...given,
+    ...controls
+      .filter(
+        (control) =>
+          control.operations.includes('TYPE_TEXT') && name.test(control.name)
+      )
+      .map((control) => control.ref),
+  ]),
+];
+
 const hash = (text: string): string => Bun.hash(text).toString(36);
 
 /** Reads an observation off a snapshot taken with boxes. */
@@ -84,12 +111,16 @@ export const observe = ({
   snapshot,
   viewport,
   secrets,
+  codes = [],
+  emails = [],
 }: {
   readonly url: string;
   readonly title: string;
   readonly snapshot: string;
   readonly viewport: Viewport;
   readonly secrets: readonly string[];
+  readonly codes?: readonly string[];
+  readonly emails?: readonly string[];
 }): Observed => {
   const nodes = parseSnapshot(snapshot);
   const controls = controlsOf(nodes, viewport);
@@ -101,6 +132,12 @@ export const observe = ({
     controls,
     text,
     secrets,
+    codes: alsoNamed(codes, controls, codeName).filter(
+      (ref) => !secrets.includes(ref)
+    ),
+    emails: alsoNamed(emails, controls, emailName).filter(
+      (ref) => !secrets.includes(ref)
+    ),
     challenge: nodes.some(
       (node) =>
         (node.role === 'iframe' ||
@@ -124,7 +161,10 @@ export const observe = ({
   };
 };
 
-/** Refs of the editable fields in view, whose input type the session checks for secrets. */
+/** What the session can tell a field takes from its attributes. */
+export type FieldKind = 'password' | 'code' | 'email';
+
+/** Refs of the editable fields in view, whose attributes the session checks for their kind. */
 export const fieldRefs = (
   snapshot: string,
   viewport: Viewport
