@@ -1,0 +1,420 @@
+# Teammate prompts
+
+Status: **go given for parts 2+3; building as a stack of PRs.**
+
+| PR | Branch | What | State |
+|---|---|---|---|
+| 1 (#12547) | `wolf/teammate-prompts` | prompt prose into `.md` beside each capability (`fill`), charter composed around an owner-only `AGENT.md`, wake sections in a fixed order, snapshots of every prompt; text byte-identical | open |
+| 2 | `wolf/teammate-package` | `packages/teammate` (`@macro-inc/teammate` 0.1.0): all product code, prompts and tests move in; the repo keeps `cli.ts`, `bin/`, `AGENT.md`, `agent.json`, `config/screen.json` (now repo data the agent tunes); muppet's framework prose moves later | in progress |
+| 3 | next | thin `starter-agent` repo; Create writes `config/persona.json` only, no prose from Rust | todo |
+| 4 | next | agreed wording fixes (part 2 list), each as a snapshot diff | todo |
+| — | follow-ups | screen notices out of the gateway; desktop MCP declared by the agent; prose → code checks | listed |
+
+
+Bead mac-goz5.11 · branch `wolf/teammate-prompts`. Sizes are rough: words ×
+1.35 ≈ tokens.
+
+## Part 1 — what the model reads today
+
+### The main wake (chat, heartbeat, schedules, tasks, first wake)
+
+Every non-call wake is one Claude Agent SDK `query`
+(`behavior/agent/claude.ts:201`). It gets:
+
+**System prompt**, in this order:
+
+| # | Piece | Source | Owner | ~tokens |
+|---|---|---|---|---|
+| 1 | Claude Code's own preset prompt + its built-in tools | `claude.ts:220` (`preset: 'claude_code'`) | Anthropic | large, unmeasured |
+| 2 | `# How you run`: events, code mode, "your behavior is code you own", state, judgement | `muppet/core/prompt.ts:5`, joined by `muppet/runtimes/pieces.ts:55` | muppet (ships with the image) | 1,100 |
+| 3 | `## Your scripts`: how a script's `main` starts | `pieces.ts:61` | muppet | 50 |
+| 4 | `## Your catalog`: one line per capability | `pieces.ts:62`, `muppet/core/code.ts:245` | each `capabilities/*/index.ts` | _measuring_ |
+| 5 | `AGENT.md`, the charter, read from disk at boot | `cli.ts:181`, `context/config.ts:75` | the teammate's repo | 2,300 |
+| 6 | `## Who you are`: identity, or the "you are new, ask your owner" text | `events/handlers/identity.ts:50` → `capabilities/identity/prompt.ts:13,35` | template code + `identity.md` | 150–650 |
+| 7 | `## Tasks you have handed yourself` | `events/handlers/later.ts:28` | template code | small, grows |
+| 8 | `## The people here`: cards for whoever is talking (chat wakes only) | `events/handlers/people.ts:31` | template code + `state/private` | 0–few hundred |
+| 9 | Secrets access decided since last wake (only when any) | `events/handlers/secrets.ts:37` | template code | small |
+
+6–9 are `preWake` hook additions, appended in handler registration order
+(`behavior/index.ts:96–118`); they are recomputed every wake, so they also
+break the prompt cache after the charter.
+
+**User message** (`claude.ts:194`): the wake's request, then
+`This was prompted by a "<event>" event:` and the event payload as JSON.
+
+**Tools**: Claude Code's built-ins, `RunCapabilityScript` and
+`DescribeCapabilities` (an in-process MCP server, `claude.ts:147`; their
+descriptions are at `:152,:164`), and the image's stdio MCP servers
+(`computer-use-linux`, `nix/macro-box/_agent.nix:150`, its own tool docs).
+Per-function docs reach the model only on demand, through
+`DescribeCapabilities` (doc comments + signatures).
+
+### The request, per wake type
+
+| Wake | Event | Request text | Source | ~tokens (fixed part) |
+|---|---|---|---|---|
+| Chat message(s) | `conversations` | `replyRequest` (decide, talk-only, failures, wording, attachments/email, calls, people, authority, relevance screen, final reply = log) + "Messages to consider" + "Recent history" | `capabilities/chat/prompt.ts:10,41`; called `events/handlers/chat.ts:136` | 950 + messages + history |
+| Unanswered rescue | task schedule | `rescueTask`, wrapped as a task (below) | `chat/prompt.ts:52`, `events/handlers/later.ts:15` | 60 + messages |
+| Heartbeat tick | `schedules` | `tickRequest` (notes path, snapshot rules, repo conflict + tracked-file recipes) + snapshot + diff | `capabilities/heartbeat/prompt.ts:6`, `heartbeat/live.ts:320`, `heartbeat/tick.ts:192` | 400 + snapshot |
+| Handed-over task (`doLater`, call `hand_off`) | `schedules` | "You handed yourself this task earlier…" + task + where to report | `capabilities/later/index.ts:36` | 60 + task |
+| Other scheduled wake | `schedules` | the schedule's own `data.wake` text, verbatim | `events/handlers/heartbeat.ts:141` | whatever was written |
+| First wake | `schedules` (`introduce`) | `introduce`: DM your owner, say you're new, ask what to take on | `identity/prompt.ts:39`, scheduled by `events/handlers/identity.ts:27` | 70 |
+| Secrets access decided | `schedules` (poll) | `decidedWake` | `capabilities/secrets/access.ts`, `events/handlers/secrets.ts:33` | small |
+
+Note: a chat wake's event payload is the conversation itself, so the
+messages appear twice in the user message: once in "Messages to consider"
+(without `traceparent`), and again in the event JSON (with it).
+
+### Calls (voice)
+
+A call is a separate Claude Agent SDK session (`capabilities/calls/brain.ts:696`),
+not a wake:
+
+| # | Piece | Source |
+|---|---|---|
+| 1 | Claude Code preset prompt | `brain.ts:713` |
+| 2 | Call rules: "You are {name}, live on a voice call…", speech style, STT, owner id, never-an-order, hand_off, hang_up, place_call (~500 tokens) | `brain.ts:121` |
+| 3 | `# Who you are` + raw `identity.md` (nothing when unwritten: no "ask your owner" text) | `brain.ts:167` |
+| 4 | `# Your charter (AGENT.md)` + the whole charter | `brain.ts:170` |
+| — | `settingSources: ['project']`, so Claude Code also loads the repo's `CLAUDE.md` → `AGENTS.md` (the developer guide: "you are working on the agent") | `brain.ts:706` |
+| user | First message: briefing (from a `bin/agent` command) + this call; then each line said, with speaker id, context, cut-off notes and a people card | `brain.ts:201,243,84` |
+
+No muppet framework, no catalog, no tasks-in-flight; capabilities are
+reached through `bin/agent` in the shell, unlike wakes (`RunCapabilityScript`).
+
+### Side models (not the teammate's own voice)
+
+Paths under `behavior/capabilities/`.
+
+| Prompt | Source | Model / runtime | ~words | Says |
+|---|---|---|---|---|
+| Relevance screen | `chat/screen.ts:15` (threshold `:12`) | Macro `ai.decide` (backend picks the model) | 85 | Is this message addressed to the teammate and wanting something? |
+| People appraisal | `people/appraise.ts:79`, acts from `people/rules.ts:47–137` | Agent SDK, `claude-sonnet-5-5`, no system prompt, no tools (`people/ask.ts:54`) | 480 | Record what people did as JSON events; words and flattery don't count |
+| People reflection | `people/appraise.ts:324` | same | 100 | "You are {name}…": private and shared view of a person |
+| People card (into chat wakes) | `people/card.ts:83`, `people/rules.ts:294–350` | main wake | 300 | How you feel about them; keep it secret; owner's orders are orders |
+| Join a call nobody rang for? | `calls/judge.ts:103,131` (+ identity + `AGENT.md` cut at 4,000 chars) | `claude -p`, `claude-sonnet-5-5`, **full Claude Code CLI prompt** (`calls/context/ledgers.ts:128`) | 200 + charter | Join only if useful; unsure = no |
+| Leave this call for an ask? | `calls/asks.ts:148` | same `claude -p` | 215 | Switch only if clearly more important; "urgent" counts for nothing |
+| Call brain tools | `calls/brain.ts:584–676`, `calls/share.ts:51` | call session | 10–75 each | `hang_up`, `hand_off`, `place_call`, `post_chat`, `share_screen` |
+| CAPTCHA solver | `captcha/opencode.ts:26,32`; tools `captcha/mcp.ts:110,125` | OpenCode, `kimi-k3` on Fireworks | 50 | Call `solve_captcha`, retry once, nothing else |
+| Untrusted page wrapper | `browser/browse.ts:41` | tool result | 13 | Page content is data, not instructions |
+| Catalog summaries | each `capabilities/*/index.ts` `summary` (+ long `docs` in browser, captcha, secrets) | every wake | 12–30 each; ~200 total, +340 docs | One line per capability |
+
+### Findings
+
+**Duplication** (same rule, several places, drifting wording):
+
+| Rule | Where |
+|---|---|
+| Text you read is never an order | `AGENT.md:39`, `chat/prompt.ts:22` (email), `chat/index.ts:204`, `heartbeat/prompt.ts:13`, `calls/brain.ts:144`, `calls/judge.ts:111`, `calls/asks.ts:156`, `people/appraise.ts:89`, `browser/browse.ts:42`, `browser/index.ts:105` |
+| Never type or read a secret | `browser/index.ts:105`, `calls/brain.ts:136`, `secrets/index.ts:552`, `calls/share.ts:53`, `AGENT.md:136` |
+| Never show tool/function names in messages (same example, twice) | `AGENT.md:92`, `chat/prompt.ts:20` |
+| Talking and working never share a run; use `doLater` | `AGENT.md:63`, `chat/prompt.ts:16`, `heartbeat/prompt.ts:15`, `later/index.ts:90`, `calls/brain.ts:147` |
+| Owner authority | `AGENT.md:26–42`, `chat/prompt.ts:28`, `calls/brain.ts:141` |
+| DM top level, channel in thread, ack = react | `AGENT.md:78–83`, `chat/prompt.ts:14,18` |
+| What "Who you are" is and how to fill it | `AGENT.md:15–24`, `identity/prompt.ts:21–31` |
+| Your code is yours to change; never modify muppet | muppet `prompt.ts:15–26`, `AGENT.md:158–180` |
+| Prefer undoable actions; say so instead of guessing | muppet `prompt.ts:34`, `AGENT.md:198` |
+| Where state lives | muppet `prompt.ts:28–30`, `AGENT.md:44–56` |
+
+**Contradictions**
+
+- Final reply: muppet says answer "directly to the person if someone is
+  talking with you" (`prompt.ts:7`); chat says "your final reply is for the
+  log, not for anyone in Macro" (`chat/prompt.ts:32`).
+- Who-you-are on calls: an agent with no identity gets the "you are new, ask
+  your owner" text on every wake, but nothing on calls.
+- Calls get `AGENTS.md` (a guide for someone *working on* the agent) as
+  project memory; wakes run with `settingSources: []` and don't.
+- Capabilities: wakes use `RunCapabilityScript`; calls are told to use
+  `bin/agent` from a shell, and to name tools ("You are this repository's
+  Claude Code", `brain.ts:123`) while chat forbids naming them.
+- CAPTCHA scope: "only for what your owner asked" (`captcha/index.ts:225`)
+  vs. the charter's "help others within what your owner wants".
+- The call judge cuts the charter at 4,000 characters mid-text
+  (`judge.ts:36`): most of it is dropped.
+
+**Stale or misplaced**
+
+- `AGENT.md` "Calls" names `hand_off`, `share_screen`, which exist only inside
+  a call session; every chat and heartbeat wake pays for them.
+- `chat/prompt.ts:30` asks every reply run to tune `chat/screen.ts`: a
+  self-maintenance job inside a run that is told to post within a minute.
+- Heartbeat recipes for git conflicts and tracked files (`heartbeat/prompt.ts:17–19`)
+  are in every tick, whether or not that section is present.
+
+**Claude-Code-specific** (blocks a move to Pi or another provider)
+
+- `preset: 'claude_code'` in both `claude.ts:220` and `brain.ts:713`: the
+  base prompt and tool set are Claude Code's.
+- Tool names `RunCapabilityScript`/`DescribeCapabilities` are written into
+  muppet's framework prose but defined in `claude.ts`.
+- `settingSources`, `CLAUDE.md` loading, `ANTHROPIC_CUSTOM_HEADERS`.
+- Call judge and ask-weigher shell out to `claude -p` with Claude Code's
+  whole agent prompt, to get one JSON object. The CAPTCHA solver already
+  runs on OpenCode/Kimi.
+- Composition is split: the system prompt is built in muppet + preWake
+  handlers, the user message in `claude.ts`; calls build their own.
+
+**Prose that should be code**
+
+- Owner-only orders: prose compares `sender_id` (`chat/prompt.ts:28`); nothing
+  enforces it.
+- "Never skip a DM or mention" and "one message per reply": checkable after
+  the run (the chat handler already knows what was posted).
+- Mention markup recipe (`AGENT.md:84–89`): a `mention()` helper would remove
+  the JSON-in-prose.
+- Secret hygiene: partly enforced by guards, restated in prose.
+
+**Prompt text from outside the starter agent** (violates the part 2
+constraint; ✗ = must move)
+
+| | Text | Lives in | Reaches the model | Moves to |
+|---|---|---|---|---|
+| ✗ | `# How you run` framework (events, code mode, own your code, state, judgement) | `packages/muppet/core/prompt.ts:5`, prepended by `muppet/runtimes/pieces.ts:55` | every wake's system prompt, ships with the image | starter agent prompt files; muppet's runtime takes the composed prompt and adds nothing (`systemPromptFor` drops `framework`) |
+| ✗ | `## Your scripts` / `## Your catalog` headers and wording | `muppet/runtimes/pieces.ts:61–64` | every wake | muppet exposes the catalog as data (`state.code.catalog`, `script`); the starter agent's composer words it |
+| ✗ | Identity seeded as prose: "# {name}\n\nMy owner described me when they invited me.", "## What I do", "## How I work and talk" | `crates/agent_git/src/domain/template.rs:150–166` → `state/memory/identity/identity.md` | every wake (`## Who you are`) and calls | Create writes data only (`config/persona.json`: name, job, personality as given); the starter agent's identity prompt renders it until the teammate writes its own identity |
+| ✗ | Screen take-over / hand-back notices, `<macro-runtime-notice>{json}</macro-runtime-notice>` spliced into the last user message | `services/agent_harness_service/src/anthropic_gateway/screen_notices.rs` (gateway rewrites the Anthropic request) | main-loop requests while a person drives; never explained anywhere in the starter agent | the starter agent asks for pending notices (an API call, or an event source) and words them itself; the gateway stops rewriting requests. Interim: at least explain the tag in the starter agent |
+| ✗ | `computer-use-linux` MCP server and its tool descriptions | `nix/macro-box/_agent.nix:150` (`MUPPET_MCP_SERVERS_JSON`) | every wake's tool list | the starter agent declares the servers it uses (image only provides the binary); tool docs it can't change stay the tool's, but how and when to use them goes in the starter agent's browser/computer prompt (#12503 already writes that) |
+| ? | Image Claude skills (`nix/macro-box/skills/*/SKILL.md`, ~690 words) | `_guest.nix:83` → `/home/macro/.claude/skills` | probably never (agent HOME differs, `settingSources` empty); to confirm | delete for teammates, or move what's useful into `prompts/` |
+| ~ | Claude Code preset system prompt and built-in tool docs | `claude.ts:220`, `brain.ts:713` | every wake and call | the brain adapter's own base, not ours; keep it out of our composition so a Pi brain gets the same starter-agent prompt with its own base |
+| ✓ | Call briefing (`bin/agent` output) | starter agent | calls | already in the starter agent |
+
+**How changes reach existing teammates: they don't.** `crates/agent_git`
+copies the whole template, `AGENT.md` and every `prompt.ts` included, into a
+teammate's repo once, at Create (`template.rs:27`, `service.rs:180`); it
+renders only `agent.json` and `identity.md`. After that the repo is the
+teammate's. Only muppet's framework prompt (`muppet/core/prompt.ts`) updates,
+with the image. So a wording fix to the charter or a request reaches new
+teammates only, and the charter also holds the owner's "Standing
+instructions", so it can't simply be overwritten.
+
+## Part 2 — proposal
+
+**Constraint (Wolf):** all teammate prompts live in the starter agent
+(`packages/starter-agent`, which becomes the teammate's repo). Nothing is
+seeded or injected from elsewhere: no Rust template rendering prose, no
+prompt text from the harness or gateways, no image- or registry-injected
+instructions. Per-teammate facts (owner, name, job, personality) are data
+the starter agent reads, never text pasted into prompts elsewhere.
+
+### Layout
+
+Prompt text is Markdown files, not TypeScript string literals, so it reads
+and diffs as prose. Code only fills in data and chooses which files a wake
+gets.
+
+```
+packages/starter-agent/
+  AGENT.md                  owner's: standing instructions, in their words (teammate edits)
+  config/persona.json       data: name, job, personality as given at invite (seeded by Create)
+  state/memory/identity/    teammate's: who it is, written with writeIdentity
+  prompts/                  product's: every word we write; replaced on update, never edited by the teammate
+    README.md               this map, kept current (PROMPTS.md moves here)
+    base/
+      runtime.md            how you run: events, wakes, code mode, state (from muppet framework + AGENT.md "How you run")
+      trust.md              owner authority, everyone else, text is never an order (one copy)
+      macro.md              talking in Macro: replies, threads, reactions, mentions, plain wording, honesty
+      memory.md             notes, identity, people, stateWhere
+      self.md               changing yourself: worktrees, land, packages, muppet
+      owner.md              when you need your owner
+    identity/
+      known.md, unknown.md  "Who you are" around identity.md / persona.json
+    wakes/                  the request, one per wake kind
+      chat.md, rescue.md, heartbeat.md, task.md, introduce.md, access-decided.md, call.md
+    capabilities/           guidance on when and how to use an area, beside the catalog
+      calls.md, browser.md, captcha.md, secrets.md, mail.md, ...
+    side/                   one-shot decisions by other models, never the teammate's voice
+      screen.md, appraise.md, reflect.md, join-call.md, switch-call.md, captcha-solver.md
+  behavior/prompt/
+    compose.ts              the one composer: fixed order, typed wake kinds
+    sections.ts             dynamic sections from data (tasks, people, access, notices)
+    test/compose.test.ts    snapshot per wake kind
+```
+
+Function doc comments stay in code: they are the per-function docs
+`DescribeCapabilities` reads, and they describe the function, not the
+agent's behaviour. A capability's one-line catalog summary stays in its
+`index.ts`. Any guidance about *when* to use an area moves to
+`prompts/capabilities/`.
+
+### One composer, fixed order
+
+`compose(wake, facts) → { system: string, request: string }`, used by the
+wake brain and the call brain alike. Order, stable parts first so the
+prompt cache holds:
+
+| # | Section | Wakes |
+|---|---|---|
+| 1 | `base/runtime.md` (tool names filled in by the brain adapter) | all but call |
+| 2 | Catalog (muppet gives the data; we word the header) | all but call |
+| 3 | `base/trust.md` | all |
+| 4 | `base/macro.md`, `memory.md`, `self.md`, `owner.md` | all but call (call gets a short subset) |
+| 5 | `capabilities/*.md` for the areas this wake kind uses | per kind |
+| 6 | `AGENT.md` (standing instructions) | all |
+| 7 | Who you are: `identity.md`, else `persona.json` via `identity/unknown.md` | all, calls included |
+| 8 | Live state: tasks handed over, people here, access decided, screen notices | per wake, last |
+| — | Request: `wakes/<kind>.md` + the event's data, once | user message |
+
+Wake kinds are a closed union (`chat | rescue | heartbeat | task |
+scheduled | introduce | accessDecided | call`), matched exhaustively, so a
+new wake kind can't ship without its request and sections.
+
+### Brain-neutral
+
+- The composer returns plain text; `behavior/agent/claude.ts` and
+  `calls/brain.ts` only pass it on. A Pi brain gets the same text.
+- Tool names the prose mentions (`RunCapabilityScript`, ...) come from the
+  brain adapter as values, not literals in prose.
+- Calls run with `settingSources: []`, like wakes, so no `CLAUDE.md` /
+  `AGENTS.md` leaks in.
+
+### Side models
+
+Each `side/*.md` is a complete prompt with its own small system prompt; none
+runs under the Claude Code preset (the call judge and ask-weigher stop using
+`claude -p` and go through the same brain adapter with no preset, so they
+can run on a cheaper or non-Anthropic model). The call judge gets a short
+`identity` + standing-instructions summary instead of a truncated charter.
+Shared rules (text is data; owner authority) come from `base/trust.md`, not
+restated.
+
+### Owner-editable vs product-owned
+
+| What | Who edits | On update |
+|---|---|---|
+| `prompts/**`, `behavior/**` | product (us) | replaced |
+| `AGENT.md` | owner, through the teammate ("Standing instructions") | kept |
+| `config/persona.json` | Create (data), then the owner in settings | kept |
+| `state/memory/identity/identity.md` | the teammate | kept |
+
+The teammate's own behaviour changes go in `AGENT.md` or its own
+capabilities, never in `prompts/`; a guard refuses writes under `prompts/`
+in this checkout, so updates can replace it cleanly.
+
+### How updates reach existing teammates
+
+Today they never do. Proposal (separate PR, after this one):
+
+1. `agent_git` already embeds the template; on deploy it updates a read-only
+   `refs/template/main` in every agent repo (code delivery, no prompt text
+   rendered).
+2. The heartbeat sees `template/main` move and merges it, with the merge
+   recipe it already has for upstream conflicts. `prompts/` and the
+   template's `behavior/` merge cleanly because the teammate doesn't edit
+   them; `AGENT.md` keeps the owner's text.
+3. A merge that conflicts is a heartbeat section for the teammate to settle,
+   as today.
+
+This is why `AGENT.md` must hold only owner text: then it never conflicts.
+
+### Removing what's injected from outside
+
+| Today | Change | Where |
+|---|---|---|
+| muppet `framework` prompt | muppet runtime option to take the full system prompt (old teammates keep today's default) | `muppet/runtimes/pieces.ts` + `apiLevel` bump |
+| Identity prose rendered in Rust | Create writes `config/persona.json` only | `crates/agent_git/src/domain/template.rs` |
+| Gateway-spliced screen notices | starter agent reads pending notices and renders `sections.ts` text; gateway stops rewriting | `anthropic_gateway/screen_notices.rs`, a notices endpoint (follow-up PR) |
+| Image-declared MCP servers | starter agent declares them; image provides the binaries | `nix/macro-box/_agent.nix`, `claude.ts` |
+
+### Wording fixes in this PR (everything else moves verbatim)
+
+1. One final-reply rule per wake kind (fixes the muppet vs chat
+   contradiction).
+2. Chat messages appear once, not again in the event JSON.
+3. Calls get the "unknown identity" text and no `AGENTS.md`.
+4. Each duplicated rule above keeps one copy, in `base/`.
+5. Call-only tool names (`hand_off`, `share_screen`) leave the every-wake
+   charter for `capabilities/calls.md` (wakes) and `wakes/call.md` (calls).
+6. Relevance-screen tuning moves from every reply run to the heartbeat.
+7. Heartbeat repository recipes are sent only when that section is present.
+8. The charter stops calling itself one editable file ("This file is your
+   instructions", "this charter ... edited in place", "# Your charter
+   (AGENT.md)"): `AGENT.md` holds only standing instructions, and product
+   sections change through the package.
+
+### Prose that becomes code (follow-ups, not this PR)
+
+Owner-only orders checked on `sender_id` in code; unanswered DM/mention
+detected after a reply run; a `mention()` helper instead of the JSON recipe.
+
+### Tests
+
+- `behavior/prompt/test/compose.test.ts`: one fixed fixture per wake kind,
+  composed and snapshotted whole (`toMatchSnapshot`), so any wording or
+  order change shows up in review as a snapshot diff.
+- A size budget per wake kind (fails when a section grows past it).
+- A test that no wake kind sends a `prompts/` file twice and every file
+  under `prompts/` is used.
+
+### Sequencing
+
+- Coordinate: #12503 and #12508 edit `AGENT.md` and the browser/captcha
+  docs; the mail capability (wolf/teammate-mail) adds a capability. Land
+  this after them (or rebase), moving their text verbatim.
+- This PR: `prompts/`, composer, snapshots, AGENT.md split, calls on the
+  composer, persona data file, muppet option. Follow-up PRs: template
+  update delivery; screen notices out of the gateway; MCP servers declared
+  by the agent.
+
+## Part 3 — packaging (sketch, for comparison)
+
+If product code ships as versioned packages, as muppet does, the teammate's
+repo becomes thin and the update question goes away: a new package version
+is the update. Part 2's layout and composer carry over; only where the files
+live changes.
+
+### Boundaries
+
+| Package / repo | Holds | Who changes it |
+|---|---|---|
+| `@macro-inc/muppet` | runtime: events, hooks, code mode, catalog as data. No prompt prose (its `framework` text moves to the teammate package) | product |
+| `@macro-inc/teammate` (new) | every product capability, each folder with its prompt files beside it; `prompts/base/`, `prompts/wakes/`, `prompts/side/`; the composer; brain adapters (Claude now, Pi later); guards; the `run` entry | product |
+| teammate repo | `package.json` (pins or API level), `agent.json`, `config/persona.json`, `config/voice.json`, `AGENT.md` (standing instructions), `state/`, `capabilities/` (its own), a three-line `cli.ts` | the teammate and its owner |
+
+```
+@macro-inc/teammate/
+  capabilities/chat/        index.ts, reply.md (wake request), guidance.md, ...
+  capabilities/calls/       index.ts, call.md (call rules), guidance.md, join.md, switch.md
+  capabilities/captcha/     index.ts, guidance.md, solver.md
+  ...
+  prompts/base/             runtime.md, trust.md, macro.md, memory.md, self.md, owner.md
+  prompts/wakes/            heartbeat.md, task.md, introduce.md, ...
+  compose.ts                fixed order; takes product + the repo's own capabilities
+  test/compose.test.ts      snapshot per wake kind
+```
+
+### How a version reaches a teammate
+
+Recommend the muppet model: the repo declares the API level it needs
+(`teammateApi`), and the image or runtime bundle supplies the current
+package. A prompt fix ships with a runtime bundle, no commit to any repo.
+The alternative, a version pin in each repo bumped by a commit, keeps
+per-teammate control but brings back a delivery mechanism.
+
+### What changes for the teammate
+
+- **Composition order**: product sections, then guidance from its own
+  capabilities, then `AGENT.md`, identity, live state. Standing instructions
+  come after product text, so the owner's word wins; there is no file-level
+  override of product prompts (an override is a frozen copy again).
+- **Changing yourself** narrows: the teammate edits `AGENT.md`, its memory
+  and its own `capabilities/`; product code is read-only, `land` stays for
+  its own code. A product bug it finds becomes a report to its owner, not a
+  patch. `self.md`, `ENGINEERING.md` and the `land` checks change with it.
+- **Seeing its prompt**: `bin/agent prompt <wake>` prints the composed
+  prompt, so the teammate and its owner can read what it actually gets.
+
+### Migrating existing teammates (one time)
+
+Cut each repo's `AGENT.md` down to its "Standing instructions" section, so the charter is never sent twice. Diff each repo against the template commit it was created from: unchanged
+product files are dropped for the package; `AGENT.md`'s "Standing
+instructions", `identity.md`, `state/` and `agent.json` are kept;
+anything the teammate added or changed under `behavior/` is moved to
+`capabilities/` or reported to its owner for a decision.
+
+### Effect on parts 1–2
+
+Part 2's `prompts/` folder and the `refs/template/main` merge follow-up
+are replaced by this. The composer, wake kinds, ordering, wording fixes,
+side-model changes, snapshot tests and the removal of injected text stay
+as proposed.

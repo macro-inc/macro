@@ -26,8 +26,9 @@ workspace `biome.jsonc`); symlinks (`CLAUDE.md`) are embedded as their
 target's contents, and executable bits are kept. The HTTP clone test verifies
 every rendered file is seeded with its contents. A seed without a
 `creator_id` is refused: an agent without an owner obeys nobody. Keep the
-template in both full and per-service filtered Nix sources, including its
-standalone `bun.lock` (`tooling/scripts/starter-agent-lock.sh`).
+template in both full and per-service filtered Nix sources. The template is
+only the agent's own repository; its code is `packages/teammate`, which the
+image places in `node_modules`.
 
 ## Start here
 

@@ -77,7 +77,7 @@ pub enum RenderError {
 const SETTINGS_EXAMPLE_PATH: &str = "agent.example.json";
 /// The agent's settings: who it is in Macro, its owner, its git identity.
 const SETTINGS_PATH: &str = "agent.json";
-/// Who the agent is, in its committed memory (`behavior/capabilities/identity`).
+/// Who the agent is, in its committed memory (the teammate package's `behavior/capabilities/identity`).
 const IDENTITY_PATH: &str = "state/memory/identity/identity.md";
 /// The zone wall-clock times mean until the agent learns its owner's.
 const DEFAULT_TIME_ZONE: &str = "UTC";
