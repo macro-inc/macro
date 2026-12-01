@@ -6,6 +6,8 @@
 
 use serde::Deserialize;
 
+use crate::domain::harness::macro_tools::is_tool_lookup;
+
 use super::{ActivityRow, ActivityStatus, ToolDetail, ToolName, ToolStatus};
 
 /// The row of a code execution with no workspace steps to show, while it runs.
@@ -20,25 +22,6 @@ const INTERRUPTED: &str = "Step interrupted";
 /// Labels of a code-execution row that names no workspace step. They say
 /// nothing about the work, and the live status line is told so.
 pub const UNNAMED_STEP_LABELS: [&str; 4] = [WORKING, FINISHED, FAILED, INTERRUPTED];
-
-/// The agent looking up its own tools: code-mode discovery and deferred-tool
-/// search. Like a thought, it belongs to no segment and makes no row.
-const LOOKUP_TOOLS: [&str; 4] = [
-    "DescribeCodeTools",
-    "ReadCodeDocs",
-    "SearchTools",
-    "LoadTools",
-];
-
-pub(super) fn is_tool_lookup(name: &ToolName) -> bool {
-    match name {
-        ToolName::Native { name } => LOOKUP_TOOLS.contains(&name.as_str()),
-        ToolName::Mcp { server, tool } => {
-            matches!(server.as_str(), "macro" | "macro_internal")
-                && LOOKUP_TOOLS.contains(&tool.as_str())
-        }
-    }
-}
 
 // Read only the presentation fields of agent_code_mode's ExecutionReceipt.
 // The wasm fold cannot depend on the execution service and its native runtime.

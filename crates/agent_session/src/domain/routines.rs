@@ -37,6 +37,19 @@ pub trait RoutineSessions: Send + Sync + 'static {
         command: RoutineSessionAction,
     ) -> impl Future<Output = Result<RoutineActionStatus, RoutineSessionError>> + Send;
 
+    /// Read status with a best-effort summary of the finished routine turn.
+    fn status_with_summary(
+        &self,
+        command: RoutineSessionAction,
+    ) -> impl Future<Output = Result<RoutineStatusSnapshot, RoutineSessionError>> + Send {
+        async move {
+            Ok(RoutineStatusSnapshot {
+                status: self.status(command).await?,
+                summary: None,
+            })
+        }
+    }
+
     /// Request a stop; acceptance does not establish that work has stopped.
     fn cancel(
         &self,

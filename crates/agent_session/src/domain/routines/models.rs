@@ -123,6 +123,53 @@ pub enum RoutineActionStatus {
     Failed(RoutineFailureReason),
 }
 
+/// The scheduler can ask for history fields on the existing status read.
+#[derive(Serialize, Deserialize)]
+pub struct RoutineStatusRequest {
+    /// The owner and initial action whose status is requested.
+    #[serde(flatten)]
+    pub action: RoutineSessionAction,
+    /// Include the initial turn's summary once it ends.
+    #[serde(default)]
+    pub include_summary: bool,
+}
+
+/// A status response compatible with callers that only read `state` and `reason`.
+#[derive(Serialize, Deserialize)]
+pub struct RoutineStatusSnapshot {
+    /// Progress of the initial action.
+    #[serde(flatten)]
+    pub status: RoutineActionStatus,
+    /// Private history fields, only for the requested routine turn.
+    #[serde(
+        default,
+        deserialize_with = "read_summary",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub summary: Option<RoutineAgentSummary>,
+}
+
+fn read_summary<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<RoutineAgentSummary>, D::Error> {
+    // Completion is authoritative even when optional history fields are unreadable.
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(serde_json::from_value(value).ok())
+}
+
+/// A finished Ask AI turn's contribution to its owner's run history.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RoutineAgentSummary {
+    /// The final reply, clipped to 400 characters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reply: Option<String>,
+    /// Tool calls in this turn.
+    pub tool_calls: u32,
+    /// Calls with a successful, recorded write. Absent when activity is incomplete.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub changes: Option<u32>,
+}
+
 /// How much a session did, without what: for its opener's telemetry.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RoutineActivity {

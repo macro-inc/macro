@@ -21,9 +21,9 @@ use macro_authorization::{
 use serde::Serialize;
 
 use crate::domain::routines::{
-    PrepareRoutineSession, PreparedRoutineSession, PromptRoutineSession, RoutineActionStatus,
-    RoutineActivity, RoutinePromptAccepted, RoutineSessionAction, RoutineSessionError,
-    RoutineSessions, ValidateRoutineSession, ValidatedRoutineSession,
+    PrepareRoutineSession, PreparedRoutineSession, PromptRoutineSession, RoutineActivity,
+    RoutinePromptAccepted, RoutineSessionAction, RoutineSessionError, RoutineSessions,
+    RoutineStatusRequest, RoutineStatusSnapshot, ValidateRoutineSession, ValidatedRoutineSession,
 };
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
@@ -189,9 +189,18 @@ async fn prompt<Service: RoutineSessions, Auth: MacroAuthorizationService>(
 async fn status<Service: RoutineSessions, Auth: MacroAuthorizationService>(
     State(state): State<RoutineSessionsState<Service, Auth>>,
     _internal: MacroAuthorizationExtractor<Auth, InternalOnly>,
-    command: Result<Json<RoutineSessionAction>, JsonRejection>,
-) -> Result<Json<RoutineActionStatus>, ApiError> {
-    Ok(Json(state.service.status(command?.0).await?))
+    command: Result<Json<RoutineStatusRequest>, JsonRejection>,
+) -> Result<Json<RoutineStatusSnapshot>, ApiError> {
+    let request = command?.0;
+    let snapshot = if request.include_summary {
+        state.service.status_with_summary(request.action).await?
+    } else {
+        RoutineStatusSnapshot {
+            status: state.service.status(request.action).await?,
+            summary: None,
+        }
+    };
+    Ok(Json(snapshot))
 }
 
 async fn cancel<Service: RoutineSessions, Auth: MacroAuthorizationService>(

@@ -28,6 +28,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   plus live in-memory transport operations), composed from each domain
   crate's own router (`agent_session`, `agent_changes`, `agent_egress`,
   `agent_harness`).
+- `src/routine_sessions.rs`: the scheduler's internal session operations.
+  Use the generated SDK operation catalog to classify completed writes from
+  code-mode receipts when the scheduler requests Ask AI history.
 - `src/model_providers/`: per-harness runtime adapters — `cursor.rs`,
   `macrod.rs`, `in_memory.rs`.
 - The paid Macro Gemini 4 catalog is off by default. Its startup inputs are

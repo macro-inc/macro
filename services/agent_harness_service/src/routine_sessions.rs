@@ -43,8 +43,21 @@ where
         sessions,
         harness,
         apps,
-    );
+    )
+    .with_sdk_operation_writes(sdk_operation_writes);
     routine_sessions_router(RoutineSessionsState::new(Arc::new(service), authorization))
+}
+
+fn sdk_operation_writes(label: &str) -> Option<bool> {
+    // Receipts carry presentation labels. Count a write only when all
+    // catalog operations sharing the label agree.
+    let mut matches = code_execution::domain::operations()
+        .values()
+        .filter(|operation| operation.label == label);
+    let write = matches.next()?.write;
+    matches
+        .all(|operation| operation.write == write)
+        .then_some(write)
 }
 
 /// The apps a user has connected, counted as chat and the egress proxy
