@@ -204,6 +204,7 @@ members = [
   "crates/work_feed",
   "crates/worker-rs-otel",
   "crates/workspace-hack",
+  "services/openbao_provisioner",
   "services/agent_harness_service",
   "services/agent_trigger_service",
   "services/authentication_service",

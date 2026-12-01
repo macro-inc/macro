@@ -1,0 +1,29 @@
+[package]
+name = "openbao_provisioner"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "openbao_provisioner"
+path = "src/main.rs"
+
+[dependencies]
+aws-sdk-kms = { workspace = true }
+axum = { workspace = true }
+macro_authorization = { path = "../../crates/macro_authorization" }
+macro_aws_config = { path = "../../crates/macro_aws_config" }
+macro_config = { path = "../../crates/macro_config" }
+macro_entrypoint = { path = "../../crates/macro_entrypoint" }
+macro_env = { path = "../../crates/macro_env" }
+macro_env_var = { path = "../../crates/macro_env_var" }
+macro_service_urls = { path = "../../crates/macro_service_urls" }
+macro_tower_layers = { path = "../../crates/macro_tower_layers" }
+openbao_jwt_signer = { path = "../../crates/openbao_jwt_signer" }
+rootcause = { workspace = true }
+serde = { workspace = true }
+tokio = { workspace = true, features = ["net"] }
+tower = { workspace = true }
+tracing = { workspace = true }
+vault_provisioning = { path = "../../crates/vault_provisioning" }
+workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }

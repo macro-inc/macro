@@ -4,7 +4,8 @@
 
 Passwords: creates a team's OpenBao vault (its `team-{uuid}` namespace and
 everything in it) on its first save, through a scoped provisioner identity.
-Create-only: it never replaces or deletes.
+Create-only: it never replaces or deletes. The service binary is
+`services/openbao_provisioner`.
 
 ## How it works
 
@@ -21,6 +22,8 @@ writes.
 
 - `src/domain/service.rs`: the state machine and its retry/race rules.
 - `src/domain/spec.rs`: embeds `infra/openbao/team_vault_spec.json`.
+- `src/inbound/axum_router.rs`: `PUT`/`GET /internal/teams/{team_id}/vault`,
+  internal key only; status mapping (409 incompatible, 503 unavailable).
 - `src/outbound/openbao.rs`: provisioner login (KMS-signed JWT, per request)
   and the `openbao_client` calls.
 

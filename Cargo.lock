@@ -15384,6 +15384,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "openbao_provisioner"
+version = "0.1.0"
+dependencies = [
+ "aws-sdk-kms",
+ "axum",
+ "macro_authorization",
+ "macro_aws_config",
+ "macro_config",
+ "macro_entrypoint",
+ "macro_env",
+ "macro_env_var",
+ "macro_service_urls",
+ "macro_tower_layers",
+ "openbao_jwt_signer",
+ "rootcause",
+ "serde",
+ "tokio",
+ "tower 0.5.3",
+ "tracing",
+ "vault_provisioning",
+ "workspace-hack",
+]
+
+[[package]]
 name = "opensearch"
 version = "2.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -22997,8 +23021,10 @@ name = "vault_provisioning"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "axum",
  "chrono",
  "futures",
+ "macro_authorization",
  "openbao_client",
  "openbao_jwt_signer",
  "opentelemetry",
@@ -23007,6 +23033,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.18",
  "tokio",
+ "tower 0.5.3",
  "tracing",
  "tracing-opentelemetry",
  "uuid",
