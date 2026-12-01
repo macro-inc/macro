@@ -9,11 +9,21 @@ import { isAgentAccount, tryMacroId } from '@core/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import WarningCircleIcon from '@icon/system/regular/warning-circle.svg';
 import { useIsTeamAdmin } from '@queries/team/teams';
-import { Button, cn, Spinner } from '@ui';
-import { Show } from 'solid-js';
+import { toast } from '@core/component/Toast/Toast';
+import { agentInitial } from '@core/user/agent-initial';
+import { useComputersQuery } from '@queries/computers/computers';
+import { useRemoveTeamAgentMutation } from '@queries/team-agents/team-agents';
+import type { TeamAgent } from '@service-auth/team-agents';
+import { Avatar, Button, ConfirmDialog, cn, Spinner } from '@ui';
+import { createSignal, type JSX, Show } from 'solid-js';
 import { match } from 'ts-pattern';
 import { openBilling } from '../../notifications/computer-setup-toast';
-import type { TeamAgentRunState } from '../core/team-agent-setup';
+import { AgentSetupSteps } from '../components/agent-setup-steps';
+import {
+  agentSetupStages,
+  type TeamAgentRunState,
+  teamAgentComputer,
+} from '../core/team-agent-setup';
 import {
   type BuyAgainProblem,
   useBuyTeamAgentComputerAgain,
@@ -77,18 +87,34 @@ function buyAgainProblemText(problem: BuyAgainProblem, name: string) {
  * admins can retry a failed setup from here, or, after a declined card,
  * update the card and buy the agent a computer again.
  */
-export function TeamAgentDmBanner(props: { channelId: string }) {
+export function TeamAgentDmBanner(props: {
+  channelId: string;
+  /** The DM is empty, so its setup panel says what the banner would. */
+  setupShown: boolean;
+}) {
   const agentUserId = useDmAgentAccount(() => props.channelId);
-  return <TeamAgentStatusBanner userId={agentUserId()} />;
+  return (
+    <TeamAgentStatusBanner
+      userId={agentUserId()}
+      setupShown={props.setupShown}
+    />
+  );
 }
 
 /** The banner for the agent teammate `userId` names; nothing for anyone else. */
-export function TeamAgentStatusBanner(props: { userId: string | undefined }) {
+export function TeamAgentStatusBanner(props: {
+  userId: string | undefined;
+  setupShown?: boolean;
+}) {
   const status = useTeamAgentStatus(() => props.userId);
   const isAdmin = useIsTeamAdmin();
   const retry = useRetryTeamAgentSetup();
   const buyAgain = useBuyTeamAgentComputerAgain();
-  const state = () => notRunning(status.state());
+  const state = () => {
+    const current = notRunning(status.state());
+    if (current && props.setupShown && inSetupPanel(current)) return undefined;
+    return current;
+  };
 
   return (
     <Show when={status.agent() && state()}>
@@ -171,7 +197,6 @@ export function TeamAgentStatusBanner(props: { userId: string | undefined }) {
   );
 }
 
-/** In a DM's header: a short word for an agent teammate that isn't running. */
 /**
  * The chip in the DM's header. Given the header's `collapser`, it gives up
  * its label for a dot before the agent's name would be truncated.
@@ -239,5 +264,180 @@ export function TeamAgentRunStateChip(props: {
       </Show>
       <span classList={{ 'sr-only': compact() }}>{chipText(props.state)}</span>
     </span>
+  );
+}
+
+/** The states an empty DM's setup panel shows in place of the banner. */
+function inSetupPanel(state: NotRunning): boolean {
+  return match(state)
+    .with('setting_up', 'setup_failed', 'payment_declined', () => true)
+    .with('offline', 'not_running', () => false)
+    .exhaustive();
+}
+
+/**
+ * The middle of an empty DM with an agent teammate that is being added:
+ * its setup steps until it says hello, or what stopped it (a failed setup,
+ * with Retry and Remove agent; a declined card, with Update card and Try
+ * again) for owners and admins. Nothing once it is running.
+ */
+export function TeamAgentDmSetup(props: {
+  channelId: string;
+  /** What a DM with anyone else shows. */
+  fallback: JSX.Element;
+}) {
+  const agentUserId = useDmAgentAccount(() => props.channelId);
+  return (
+    <Show when={agentUserId()} fallback={props.fallback}>
+      {(userId) => <TeamAgentSetupPanel userId={userId()} />}
+    </Show>
+  );
+}
+
+/** The setup panel for the agent teammate `userId` names. */
+export function TeamAgentSetupPanel(props: { userId: string | undefined }) {
+  const status = useTeamAgentStatus(() => props.userId);
+  const state = () => {
+    const current = notRunning(status.state());
+    return current && inSetupPanel(current) ? current : undefined;
+  };
+  return (
+    <Show when={status.agent() && state() ? status.agent() : undefined}>
+      {(agent) => (
+        <SetupPanelBody agent={agent()} state={state() ?? 'setting_up'} />
+      )}
+    </Show>
+  );
+}
+
+function SetupPanelBody(props: { agent: TeamAgent; state: NotRunning }) {
+  const isAdmin = useIsTeamAdmin();
+  const retry = useRetryTeamAgentSetup();
+  const buyAgain = useBuyTeamAgentComputerAgain();
+  const remove = useRemoveTeamAgentMutation();
+  const [confirmRemove, setConfirmRemove] = createSignal(false);
+  // Any member can read the team's computers; the step needs the agent's.
+  const computers = useComputersQuery(() => !!props.agent.computerId);
+  const computer = () =>
+    teamAgentComputer(
+      props.agent,
+      computers.isSuccess ? computers.data : undefined
+    );
+  const stages = () => agentSetupStages(props.agent, computer());
+  const name = () => props.agent.name;
+
+  const title = () =>
+    match(props.state)
+      .with('setup_failed', () =>
+        t('teamAgents.dmFailedTitle', { name: name() })
+      )
+      .with('payment_declined', () => t('teamAgents.dmDeclinedTitle'))
+      .with('setting_up', 'offline', 'not_running', () =>
+        t('teamAgents.dmSetupTitle', { name: name() })
+      )
+      .exhaustive();
+  const body = () =>
+    match(props.state)
+      .with('setup_failed', () => t('teamAgents.dmFailedBody'))
+      .with('payment_declined', () =>
+        t('teamAgents.paymentDeclined', { name: name() })
+      )
+      .with('setting_up', 'offline', 'not_running', () =>
+        t('teamAgents.dmSetupBody')
+      )
+      .exhaustive();
+
+  return (
+    <div
+      data-agent-dm-setup={props.state}
+      class="flex min-h-0 grow flex-col items-center overflow-y-auto px-6"
+    >
+      <div class="basis-0 grow" />
+      <div class="flex w-full max-w-sm flex-col items-center gap-5 py-8">
+        <Avatar
+          size="lg"
+          class="size-16 bg-surface text-xl text-ink ring ring-edge-muted"
+        >
+          <Avatar.Fallback>{agentInitial(name())}</Avatar.Fallback>
+        </Avatar>
+        <div class="flex flex-col items-center gap-1.5 text-center">
+          <h2 class="text-lg font-semibold text-ink text-balance">{title()}</h2>
+          <p role="status" class="text-sm text-ink-muted text-balance">
+            {body()}
+          </p>
+          <Show when={props.state === 'payment_declined' && buyAgain.problem()}>
+            {(problem) => (
+              <p class="text-sm text-ink-muted">
+                {buyAgainProblemText(problem(), name())}
+              </p>
+            )}
+          </Show>
+        </div>
+        <Show when={props.state !== 'payment_declined'}>
+          <AgentSetupSteps stages={stages()} />
+        </Show>
+        <Show when={isAdmin()}>
+          <div class="flex flex-wrap items-center justify-center gap-2">
+            <Show when={props.state === 'setup_failed'}>
+              <Button
+                size="sm"
+                variant="primary"
+                disabled={retry.pending()}
+                onClick={() =>
+                  fireAndForget(retry.run(props.agent), 'team-agent.retry')
+                }
+              >
+                {t('teamAgents.retrySetup')}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => setConfirmRemove(true)}
+              >
+                {t('teamAgents.remove')}
+              </Button>
+            </Show>
+            <Show when={props.state === 'payment_declined'}>
+              <Button size="sm" variant="secondary" onClick={openBilling}>
+                {t('teamAgents.updateCard')}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={buyAgain.pending()}
+                onClick={() =>
+                  fireAndForget(
+                    buyAgain.run(props.agent),
+                    'team-agent.buy_computer'
+                  )
+                }
+              >
+                {t('teamAgents.tryAgain')}
+              </Button>
+            </Show>
+          </div>
+        </Show>
+      </div>
+      <div class="basis-0 grow-[2]" />
+      <ConfirmDialog
+        open={confirmRemove()}
+        onOpenChange={setConfirmRemove}
+        title={t('teamAgents.removeTitle', { name: name() })}
+        tone="danger"
+        confirmLabel={t('teamAgents.removeConfirm')}
+        pending={remove.isPending}
+        onConfirm={() =>
+          remove.mutate(
+            { teamId: props.agent.teamId, userId: props.agent.userId },
+            {
+              onSuccess: () => setConfirmRemove(false),
+              onError: () =>
+                toast.failure(t('teamAgents.removeFailed', { name: name() })),
+            }
+          )
+        }
+        body={t('teamAgents.removeBody')}
+      />
+    </div>
   );
 }
