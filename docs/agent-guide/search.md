@@ -18,6 +18,11 @@ sends the text as typed, which the search service still parses. A tag or a
 Command K category opens Search on that filter. The rest of this section
 describes the flag on.
 
+Whether or not typed search is on, the field's x clears it and leaves the
+cursor in it, and going Back to a search restores the field as it was, @mention
+pills included. In this field, find in a channel and Command K's **Search
+for**, `;` types a semicolon: the field offers people but no snippets menu.
+
 The field holds the whole search: there is no filter row. Filters are typed as
 operators, the search service's (`type:task`, `status:in_progress`,
 `priority:high`, `assignee:me`, `author:`, `tag:`, `inbox:`, `in:#channel`,
