@@ -7,7 +7,9 @@ use std::future::Future;
 use std::pin::Pin;
 
 use bots::domain::models::{AgentChannelScope, AgentMcpServers, CreateAgentRequest};
-use bots::domain::ports::{BotError, BotService, HarnessAgentDeletion, HarnessAssignments};
+use bots::domain::ports::{
+    BotError, BotService, HarnessAgentDeletion, HarnessAssignments, TeammateCoders,
+};
 use harness_id::HarnessId;
 use hosted_runtimes::domain::ports::DefaultAgent;
 use macro_db_client::user::get_user_name::get_user_names;
@@ -115,11 +117,14 @@ struct NewCodingAgent {
     team_id: Option<Uuid>,
     harness_id: HarnessId,
     name: fn(Option<&str>) -> String,
+    /// The teammate's own coding agent on its computer, which only the
+    /// control plane binds (`TeammateCoders`), not the buyer's team agent.
+    teammate: bool,
 }
 
 impl<Service, Assignments> BotDefaultAgents<Service, Assignments>
 where
-    Service: BotService,
+    Service: BotService + TeammateCoders,
     Assignments: HarnessAssignments + Send + Sync + 'static,
 {
     async fn create_agent(
@@ -154,28 +159,29 @@ where
         // The same defaults the Agents settings editor starts a macrod
         // coding agent with. The permission choice is left to bots, which
         // has an agent on a Macro computer run without asking.
-        let agent = self
-            .bots
-            .create_agent(
-                request.creator,
-                CreateAgentRequest {
-                    team_id: request.team_id,
-                    harness_id: Some(request.harness_id),
-                    name,
-                    handle,
-                    description: None,
-                    avatar_url: None,
-                    instructions: String::new(),
-                    harness: harness_id::MACROD_HARNESS_SLUG.to_owned(),
-                    default_model: DEFAULT_MODEL.to_owned(),
-                    channel_scope: AgentChannelScope::All,
-                    channel_ids: Vec::new(),
-                    mcp: AgentMcpServers::default(),
-                    auto_accept_permissions: None,
-                    is_coding: true,
-                },
-            )
-            .await?;
+        let create = CreateAgentRequest {
+            team_id: request.team_id,
+            harness_id: Some(request.harness_id),
+            name,
+            handle,
+            description: None,
+            avatar_url: None,
+            instructions: String::new(),
+            harness: harness_id::MACROD_HARNESS_SLUG.to_owned(),
+            default_model: DEFAULT_MODEL.to_owned(),
+            channel_scope: AgentChannelScope::All,
+            channel_ids: Vec::new(),
+            mcp: AgentMcpServers::default(),
+            auto_accept_permissions: None,
+            is_coding: true,
+        };
+        let agent = if request.teammate {
+            self.bots
+                .create_teammate_coder(request.creator, create)
+                .await?
+        } else {
+            self.bots.create_agent(request.creator, create).await?
+        };
         Ok(DefaultAgent::Created {
             agent_id: agent.bot.id,
         })
@@ -184,7 +190,7 @@ where
 
 impl<Service, Assignments> DefaultAgents for BotDefaultAgents<Service, Assignments>
 where
-    Service: BotService + HarnessAgentDeletion,
+    Service: BotService + HarnessAgentDeletion + TeammateCoders,
     Assignments: HarnessAssignments + Send + Sync + 'static,
     Assignments::Err: 'static,
 {
@@ -197,6 +203,7 @@ where
             team_id: Some(request.team_id),
             harness_id: request.harness_id,
             name: agent_name,
+            teammate: false,
         }))
     }
 
@@ -211,6 +218,7 @@ where
             team_id: None,
             harness_id: request.harness_id,
             name: coder_name,
+            teammate: true,
         }))
     }
 

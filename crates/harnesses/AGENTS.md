@@ -104,7 +104,9 @@ before acting"); paired machines keep it off until their owner turns it on.
   `ComputerTeamAgents` port (hosted_runtimes' `PgComputerAgents`). The usable
   list, the directory and a patch's answer set `team_agent_user_id`, and
   `HarnessTeamAgents::harness_team_agent` (trusted) answers for one harness;
-  bots and the session opener refuse such a harness. It stays in the listings,
+  bots and the session opener refuse such a harness, except for the teammate's
+  own coding agent and sessions (bots' `TeammateCoders`, agent_session's
+  `TeamAgentComputer::allows`). It stays in the listings,
   where Connect Claude plan finds it by `computer_id`.
 
 ## Recipes

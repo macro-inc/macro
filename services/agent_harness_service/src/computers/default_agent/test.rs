@@ -126,6 +126,59 @@ async fn team_computer(pool: &PgPool, team_id: Uuid) -> (ComputerId, HarnessId) 
     (computer_id, HarnessId::new_from_uuid(harness))
 }
 
+/// A Large teammate's computer gets the teammate's own coder: owned by the
+/// teammate, on the buyer's harness through the team grant.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_teammates_computer_gets_the_teammates_own_coder(pool: PgPool) {
+    let team_id = Uuid::new_v4();
+    let (computer_id, harness_id) = team_computer(&pool, team_id).await;
+    sqlx::query!(
+        "UPDATE hosted_runtime SET agent_user_id = $1 WHERE id = $2",
+        TEAMMATE,
+        computer_id.as_uuid(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let agents = BotDefaultAgents::new(bots(&pool), PgBotsRepo::new(pool.clone()), pool.clone());
+
+    let DefaultAgent::Created { agent_id } = agents
+        .create_for_teammate(TeammateCoderRequest {
+            agent: MacroUserIdStr::try_from(TEAMMATE.to_owned()).unwrap(),
+            harness_id,
+        })
+        .await
+        .unwrap()
+    else {
+        panic!("the computer had no agent yet");
+    };
+    let coder = bots(&pool)
+        .list_agents(MacroUserIdStr::try_from(TEAMMATE.to_owned()).unwrap())
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|agent| agent.bot.id == agent_id)
+        .expect("the teammate sees its coder");
+    assert_eq!(
+        coder.bot.owner,
+        Some(BotOwner::User {
+            user_id: TEAMMATE.to_owned()
+        })
+    );
+    assert_eq!(coder.harness_id, Some(harness_id));
+    assert_eq!(coder.harness, "macrod");
+    assert!(coder.is_coding);
+    // The buyer can't put an agent of their own there.
+    let by_buyer = agents
+        .create(DefaultAgentRequest {
+            team_id,
+            buyer: MacroUserIdStr::try_from(BUYER.to_owned()).unwrap(),
+            harness_id,
+        })
+        .await;
+    assert!(matches!(by_buyer, Ok(DefaultAgent::AlreadyBound)));
+}
+
 fn bots(
     pool: &PgPool,
 ) -> BotServiceImpl<PgBotsRepo, NoopMacroEventBroker, crate::computers::PgHarnessService> {

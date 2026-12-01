@@ -13,7 +13,7 @@ use super::{
         MAX_BOT_OWNER_PROFILE_IDS, PatchAgentRequest, PatchBotRequest, ReplacedAgent,
         UpdateAgentRequest,
     },
-    ports::{BotError, BotRepo, BotService, HarnessRemoved, McpAppCatalog},
+    ports::{BotError, BotRepo, BotService, HarnessRemoved, McpAppCatalog, TeammateCoders},
     tokens,
 };
 use bot_token::HashedBotToken;
@@ -368,6 +368,7 @@ where
         owner: &BotOwner,
         harness_id: Option<HarnessId>,
         auto_accept_permissions: Option<bool>,
+        binding: Binding,
     ) -> Result<Option<HarnessFacts>, BotError> {
         let Some(harness_id) = harness_id else {
             return Ok(None);
@@ -379,14 +380,17 @@ where
             .map_err(|err| BotError::Repo(err.into()))?
             .ok_or_else(|| BotError::BadRequest("unknown harness".to_string()))?;
         // An agent teammate is reached by message, like any member; nothing
-        // else runs on its computer but the teammate's own coding agent, which
-        // only the teammate starts sessions on.
+        // else runs on its computer but the teammate's own coding agent, and
+        // only the control plane binds that, once macrod runs sessions apart
+        // from the teammate (`TeammateCoders`). No API caller binds there, the
+        // teammate included.
         if let Some(agent) = self
             .team_agents
             .harness_team_agent(harness_id)
             .await
             .map_err(|err| BotError::Repo(err.into()))?
-            && !matches!(owner, BotOwner::User { user_id } if user_id.as_str() == agent.as_ref())
+            && !(binding == Binding::TeammateCoder
+                && matches!(owner, BotOwner::User { user_id } if user_id.as_str() == agent.as_ref()))
         {
             return Err(BotError::AgentTeammateComputer);
         }
@@ -499,8 +503,13 @@ where
         let owner = self
             .owner_for_agent_update(caller.clone(), current, req.team_id)
             .await?;
-        self.ensure_harness_usable(&owner, req.harness_id, req.auto_accept_permissions)
-            .await?;
+        self.ensure_harness_usable(
+            &owner,
+            req.harness_id,
+            req.auto_accept_permissions,
+            Binding::Ordinary,
+        )
+        .await?;
         let requested_name = req.name.clone();
         let requested_handle = req.handle.clone();
         let requested_description = req.description.clone();
@@ -562,19 +571,29 @@ where
     }
 }
 
-impl<R, B, T, C> BotService for BotServiceImpl<R, B, T, C>
+/// Whether a bind is an API caller's or the control plane's binding of an
+/// agent teammate's own coding agent to its computer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Binding {
+    Ordinary,
+    TeammateCoder,
+}
+
+impl<R, B, T, C> BotServiceImpl<R, B, T, C>
 where
     R: BotRepo,
     B: MacroEventBroker + Clone,
     T: HarnessTeamAgents,
     C: McpAppCatalog,
 {
-    async fn create_agent(
+    async fn create_agent_as(
         &self,
         caller: MacroUserIdStr<'static>,
         req: CreateAgentRequest,
+        binding: Binding,
     ) -> Result<Agent, BotError> {
         validate_agent_request(&req)?;
+
         reject_unknown_mcp_apps(&self.mcp_apps, &req.mcp, &[]).await?;
         if req.channel_scope == AgentChannelScope::Selected
             && !self
@@ -590,7 +609,7 @@ where
             .agent_owner_for_request(caller.clone(), req.team_id)
             .await?;
         let harness = self
-            .ensure_harness_usable(&owner, req.harness_id, req.auto_accept_permissions)
+            .ensure_harness_usable(&owner, req.harness_id, req.auto_accept_permissions, binding)
             .await?;
         let mut req = req;
         // A Macro computer is a sandbox the team bought for its agents, so an
@@ -627,6 +646,39 @@ where
             .await;
 
         Ok(agent)
+    }
+}
+
+impl<R, B, T, C> TeammateCoders for BotServiceImpl<R, B, T, C>
+where
+    R: BotRepo,
+    B: MacroEventBroker + Clone,
+    T: HarnessTeamAgents,
+    C: McpAppCatalog,
+{
+    async fn create_teammate_coder(
+        &self,
+        agent: MacroUserIdStr<'static>,
+        req: CreateAgentRequest,
+    ) -> Result<Agent, BotError> {
+        self.create_agent_as(agent, req, Binding::TeammateCoder)
+            .await
+    }
+}
+
+impl<R, B, T, C> BotService for BotServiceImpl<R, B, T, C>
+where
+    R: BotRepo,
+    B: MacroEventBroker + Clone,
+    T: HarnessTeamAgents,
+    C: McpAppCatalog,
+{
+    async fn create_agent(
+        &self,
+        caller: MacroUserIdStr<'static>,
+        req: CreateAgentRequest,
+    ) -> Result<Agent, BotError> {
+        self.create_agent_as(caller, req, Binding::Ordinary).await
     }
 
     async fn update_agent(

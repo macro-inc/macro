@@ -2220,9 +2220,11 @@ async fn macrod_agents_require_a_registered_usable_harness(pool: PgPool) -> anyh
 }
 
 /// The teammate's own coding agent is the one agent that runs on its
-/// computer: bound by the teammate, owned by it.
+/// computer, and only the control plane binds it: through the API the
+/// teammate is refused like anyone else.
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn the_teammate_binds_its_own_coder_to_its_computer(pool: PgPool) -> anyhow::Result<()> {
+async fn only_the_control_plane_binds_the_teammates_coder(pool: PgPool) -> anyhow::Result<()> {
+    use crate::domain::ports::TeammateCoders as _;
     const AGENT: &str = "macro|agent@example.com";
     insert_user(&pool, AGENT).await?;
     let agent_computer = insert_harness(&pool, Some(AGENT), None).await?;
@@ -2232,8 +2234,16 @@ async fn the_teammate_binds_its_own_coder_to_its_computer(pool: PgPool) -> anyho
         TeamAgentHarnesses(vec![agent_computer]),
     );
 
-    let coder = service
+    let by_api = service
         .create_agent(
+            user_id(AGENT),
+            macrod_agent_req("own-coder", Some(agent_computer)),
+        )
+        .await;
+    assert!(matches!(by_api, Err(BotError::AgentTeammateComputer)));
+
+    let coder = service
+        .create_teammate_coder(
             user_id(AGENT),
             macrod_agent_req("own-coder", Some(agent_computer)),
         )
@@ -2244,6 +2254,14 @@ async fn the_teammate_binds_its_own_coder_to_its_computer(pool: PgPool) -> anyho
             user_id: AGENT.to_owned()
         })
     );
+    // Nobody else's, even through the control plane's path.
+    let other = service
+        .create_teammate_coder(
+            user_id(USER_OWNER),
+            macrod_agent_req("not-yours", Some(agent_computer)),
+        )
+        .await;
+    assert!(other.is_err());
     Ok(())
 }
 

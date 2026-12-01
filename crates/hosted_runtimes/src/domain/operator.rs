@@ -364,7 +364,12 @@ where
     /// macrod on `harness_id` starts its sessions as a user that can't read
     /// the agent teammate's files. A teammate's computer with room for it
     /// gets the teammate's own coding agent then, once.
-    #[tracing::instrument(skip(self), err, fields(outcome = tracing::field::Empty))]
+    // The caller logs a failure; the span records it.
+    #[tracing::instrument(
+        name = "computer.teammate_coder",
+        skip(self),
+        fields(computer_id = tracing::field::Empty, outcome = tracing::field::Empty)
+    )]
     pub async fn macrod_isolates_sessions(
         &self,
         harness_id: HarnessId,
@@ -379,10 +384,13 @@ where
         let Some(computer_id) = self.computer_of(harness_id).await? else {
             return Ok(TeammateCoder::NotAComputer);
         };
-        let computer = self.computer(computer_id).await?;
-        let Some(agent) = self.repo.agent_of(computer.id).await.map_err(internal)? else {
+        tracing::Span::current().record("computer_id", tracing::field::display(computer_id));
+        // Whose computer it is first: a person's computer, healthy or not, is
+        // no concern of this.
+        let Some(agent) = self.repo.agent_of(computer_id).await.map_err(internal)? else {
             return Ok(TeammateCoder::NotATeammate);
         };
+        let computer = self.computer(computer_id).await?;
         if !computer.size.runs_teammate_coder() {
             return Ok(TeammateCoder::TooSmall);
         }

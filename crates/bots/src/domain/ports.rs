@@ -552,6 +552,20 @@ pub trait HarnessAgentDeletion: Send + Sync {
     ) -> impl Future<Output = Result<usize, BotError>> + Send;
 }
 
+/// Binding an agent teammate's own coding agent to its computer, which no
+/// API caller may do. Trusted in-process callers only (the hosted runtime
+/// control plane, once macrod runs sessions apart from the teammate): it
+/// must never back a route.
+pub trait TeammateCoders: Send + Sync {
+    /// Create `agent`'s own coding agent, owned by `agent`, as `create_agent`
+    /// does, on its computer's harness.
+    fn create_teammate_coder(
+        &self,
+        agent: MacroUserIdStr<'static>,
+        req: CreateAgentRequest,
+    ) -> impl Future<Output = Result<Agent, BotError>> + Send;
+}
+
 /// Trusted runtime-routing lookups for agent harness assignments.
 pub trait HarnessAssignments: Send + Sync {
     /// Lookup the registered harness selected by an agent.

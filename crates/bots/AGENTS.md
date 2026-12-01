@@ -62,7 +62,10 @@ for bot mutations that channel bots, agent triggers, and memory build on.
   never a route).
 - Agent create, update and patch refuse an agent teammate's computer
   (`BotError::AgentTeammateComputer`, a 409), read through harnesses'
-  `HarnessTeamAgents`, the service's `T` parameter.
+  `HarnessTeamAgents`, the service's `T` parameter, for every API caller, the
+  teammate included. The one agent there is the teammate's own coding agent,
+  which only the control plane binds (trusted `TeammateCoders`, never a
+  route), owned by the teammate, once macrod runs sessions apart from it.
 - Agent create and update hold a chosen harness's row `FOR SHARE` in their
   transaction and refuse a deleted one (`HarnessRemoved`, a 400), so no bind
   slips past a concurrent harness delete.
