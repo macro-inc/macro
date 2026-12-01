@@ -104,7 +104,8 @@ describe('channels by ID', () => {
       for (let read = 0; read < 20; read += 1) expect(input()).toBe(first);
       setIds(channelIds(2));
       expect(input()).not.toBe(first);
-      expect(input()?.limit).toBe(2);
+      // One past the batch, so the page shows whether more remain.
+      expect(input()?.limit).toBe(3);
     } finally {
       dispose();
     }
@@ -120,7 +121,7 @@ describe('channels by ID', () => {
           try {
             expect(query.error).toBeFalsy();
             expect(options().enabled).toBe(true);
-            expect(input()?.limit).toBe(ids.length);
+            expect(input()?.limit).toBe(Math.min(500, ids.length + 1));
             expect(
               channelIdLiterals(input()?.filters?.channelFilter).sort()
             ).toEqual([...ids].sort());

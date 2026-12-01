@@ -40,27 +40,27 @@
     "inputKey": "[null,{\"initial\":{\"limit\":500,\"expand\":true,\"filters\":{\"calendarEventFilter\":{\"literal\":{\"id\":\"00000000-0000-0000-0000-000000000000\"}},\"documentFilter\":{\"literal\":{\"id\":\"00000000-0000-4000-800a-000000000000\"}},\"projectFilter\":{\"literal\":{\"projectId\":\"00000000-0000-0000-0000-000000000000\"}},\"chatFilter\":{\"literal\":{\"chatId\":\"00000000-0000-0000-0000-000000000000\"}},\"emailFilter\":{\"tree\":{\"literal\":{\"threadId\":\"00000000-0000-0000-0000-000000000000\"}}},\"channelFilter\":{\"literal\":{\"channelId\":\"00000000-0000-0000-0000-000000000000\"}},\"channelThreadFilter\":{\"literal\":{\"threadId\":\"00000000-0000-0000-0000-000000000000\"}},\"callFilter\":{\"literal\":{\"callId\":\"00000000-0000-0000-0000-000000000000\"}},\"crmCompanyFilter\":{\"literal\":{\"id\":\"00000000-0000-0000-0000-000000000000\"}},\"foreignEntityFilter\":{\"literal\":{\"id\":\"00000000-0000-0000-0000-000000000000\"}}}}}]"
   },
   "channels.by-ids.1": {
-    "request": "{\"input\":{\"initial\":{\"limit\":1,\"expand\":true,\"sortMethod\":\"CREATED_AT\",\"filters\":{\"calendarEventFilter\":{\"literal\":{\"id\":\"00000000-0000-0000-0000-000000000000\"}},\"documentFilter\":{\"literal\":{\"id\":\"00000000-0000-0000-0000-000000000000\"}},\"projectFilter\":{\"literal\":{\"projectId\":\"00000000-0000-0000-0000-000000000000\"}},\"chatFilter\":{\"literal\":{\"chatId\":\"00000000-0000-0000-0000-000000000000\"}},\"emailFilter\":{\"tree\":{\"literal\":{\"threadId\":\"00000000-0000-0000-0000-000000000000\"}}},\"channelFilter\":{\"literal\":{\"channelId\":\"00000000-0000-4000-800b-000000000000\"}},\"channelThreadFilter\":{\"literal\":{\"threadId\":\"00000000-0000-0000-0000-000000000000\"}},\"callFilter\":{\"literal\":{\"callId\":\"00000000-0000-0000-0000-000000000000\"}},\"crmCompanyFilter\":{\"literal\":{\"id\":\"00000000-0000-0000-0000-000000000000\"}},\"foreignEntityFilter\":{\"literal\":{\"id\":\"00000000-0000-0000-0000-000000000000\"}}}}}}",
-    "inputKey": "[\"channel-list\",{\"initial\":{\"limit\":1,\"expand\":true,\"sortMethod\":\"CREATED_AT\",\"filters\":{\"calendarEventFilter\":{\"literal\":{\"id\":\"00000000-0000-0000-0000-000000000000\"}},\"documentFilter\":{\"literal\":{\"id\":\"00000000-0000-0000-0000-000000000000\"}},\"projectFilter\":{\"literal\":{\"projectId\":\"00000000-0000-0000-0000-000000000000\"}},\"chatFilter\":{\"literal\":{\"chatId\":\"00000000-0000-0000-0000-000000000000\"}},\"emailFilter\":{\"tree\":{\"literal\":{\"threadId\":\"00000000-0000-0000-0000-000000000000\"}}},\"channelFilter\":{\"literal\":{\"channelId\":\"00000000-0000-4000-800b-000000000000\"}},\"channelThreadFilter\":{\"literal\":{\"threadId\":\"00000000-0000-0000-0000-000000000000\"}},\"callFilter\":{\"literal\":{\"callId\":\"00000000-0000-0000-0000-000000000000\"}},\"crmCompanyFilter\":{\"literal\":{\"id\":\"00000000-0000-0000-0000-000000000000\"}},\"foreignEntityFilter\":{\"literal\":{\"id\":\"00000000-0000-0000-0000-000000000000\"}}}}}]"
+    "request": "{\"input\":{\"initial\":{\"limit\":2,\"expand\":true,\"sortMethod\":\"CREATED_AT\",\"filters\":{\"calendarEventFilter\":{\"literal\":{\"id\":\"00000000-0000-0000-0000-000000000000\"}},\"documentFilter\":{\"literal\":{\"id\":\"00000000-0000-0000-0000-000000000000\"}},\"projectFilter\":{\"literal\":{\"projectId\":\"00000000-0000-0000-0000-000000000000\"}},\"chatFilter\":{\"literal\":{\"chatId\":\"00000000-0000-0000-0000-000000000000\"}},\"emailFilter\":{\"tree\":{\"literal\":{\"threadId\":\"00000000-0000-0000-0000-000000000000\"}}},\"channelFilter\":{\"literal\":{\"channelId\":\"00000000-0000-4000-800b-000000000000\"}},\"channelThreadFilter\":{\"literal\":{\"threadId\":\"00000000-0000-0000-0000-000000000000\"}},\"callFilter\":{\"literal\":{\"callId\":\"00000000-0000-0000-0000-000000000000\"}},\"crmCompanyFilter\":{\"literal\":{\"id\":\"00000000-0000-0000-0000-000000000000\"}},\"foreignEntityFilter\":{\"literal\":{\"id\":\"00000000-0000-0000-0000-000000000000\"}}}}}}",
+    "inputKey": "[\"channel-list\",{\"initial\":{\"limit\":2,\"expand\":true,\"sortMethod\":\"CREATED_AT\",\"filters\":{\"calendarEventFilter\":{\"literal\":{\"id\":\"00000000-0000-0000-0000-000000000000\"}},\"documentFilter\":{\"literal\":{\"id\":\"00000000-0000-0000-0000-000000000000\"}},\"projectFilter\":{\"literal\":{\"projectId\":\"00000000-0000-0000-0000-000000000000\"}},\"chatFilter\":{\"literal\":{\"chatId\":\"00000000-0000-0000-0000-000000000000\"}},\"emailFilter\":{\"tree\":{\"literal\":{\"threadId\":\"00000000-0000-0000-0000-000000000000\"}}},\"channelFilter\":{\"literal\":{\"channelId\":\"00000000-0000-4000-800b-000000000000\"}},\"channelThreadFilter\":{\"literal\":{\"threadId\":\"00000000-0000-0000-0000-000000000000\"}},\"callFilter\":{\"literal\":{\"callId\":\"00000000-0000-0000-0000-000000000000\"}},\"crmCompanyFilter\":{\"literal\":{\"id\":\"00000000-0000-0000-0000-000000000000\"}},\"foreignEntityFilter\":{\"literal\":{\"id\":\"00000000-0000-0000-0000-000000000000\"}}}}}]"
   },
   "channels.by-ids.250": {
     "request": {
       "bytes": 23045,
-      "sha256": "ea6b8a7e8ebc0c640df848ac4acfff4c0044bbe53a4788ad6f1ae3bb7d9ef300"
+      "sha256": "01fb88f3325e1ce927815cf35e6d1bf6931e7c8d1c8b7c6b0e691b23aa48ab18"
     },
     "inputKey": {
       "bytes": 23052,
-      "sha256": "dfdb8c29284d117d8316d2fc290ecd38fef54e077c6d112c9196526246ca1c73"
+      "sha256": "110923ba3e98b244fde1ee2d7932642b9bf07ca85295bf0a2516b5621d5bd3e5"
     }
   },
   "channels.by-ids.40": {
     "request": {
       "bytes": 4354,
-      "sha256": "1caf18d411367fea512f9bf16752c9d7ce5d2eedb61977b2adf3db9f42ceccd1"
+      "sha256": "31daa2c7ba502e533c9b6f8c6859d725fe7f9d28362c84feb422f5a2c5da41e4"
     },
     "inputKey": {
       "bytes": 4361,
-      "sha256": "49fdf51cffc94f95aef89615dabf958753aae342fc3140c5e16628197a3b602f"
+      "sha256": "164f3b48ffbf89d0d2aae3995cabdce9081211f9ae61027b374ef12bdaef2f93"
     }
   },
   "channels.by-ids.500": {
@@ -76,11 +76,11 @@
   "channels.by-ids.80": {
     "request": {
       "bytes": 7914,
-      "sha256": "e2d037353826b98bd1d46ca8aa4b595f6dc33145d7865da4a94a2acafdc7885c"
+      "sha256": "e7225d00e6bd7f2c227f3fe153c3c1a75142afbd671d2a1cecbaa2cbdd587ea9"
     },
     "inputKey": {
       "bytes": 7921,
-      "sha256": "2d87b35b0b24f3566df901ebe8887df466fd9fabf8c38a62c57a71d4e60c9900"
+      "sha256": "8929ef963afc94f7589d17eac93e552a642eccc080632ab5243fbd5dbba6307a"
     }
   },
   "channels.calls": {
