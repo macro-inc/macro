@@ -1,8 +1,8 @@
 use super::{WebhookStreamRouterState, webhook_stream_router};
 use crate::domain::models::{NormalizedWebhookEvent, WebhookFilters, WebhookScope};
 use crate::domain::stream::{
-    StreamAudience, StreamCandidateEvent, StreamCursor, StreamItem, WebhookEventStreamService,
-    WebhookStreamError,
+    DeliveredEvent, StreamAudience, StreamCandidateEvent, StreamCursor, StreamItem,
+    WebhookEventStreamService, WebhookStreamError,
 };
 use axum::{
     body::Body,
@@ -73,13 +73,16 @@ async fn the_stream_advertises_and_encodes_heartbeats() {
     };
     let router = webhook_stream_router::<_, _, ()>(WebhookStreamRouterState::new(
         FixedStream(vec![
-            StreamItem::Event(Arc::new(StreamCandidateEvent {
-                event: event.clone(),
-                audience: StreamAudience::User {
-                    user_id: SUBSCRIBER_ID.to_string(),
-                },
+            StreamItem::Event(DeliveredEvent {
+                candidate: Arc::new(StreamCandidateEvent {
+                    event: event.clone(),
+                    audience: StreamAudience::User {
+                        user_id: SUBSCRIBER_ID.to_string(),
+                    },
+                    trace_context: None,
+                }),
                 traceparent: None,
-            })),
+            }),
             StreamItem::Heartbeat,
         ]),
         MacroAuthorizationState::new(Arc::new(SignedIn)),
@@ -110,32 +113,35 @@ async fn the_stream_advertises_and_encodes_heartbeats() {
     assert_eq!(heartbeat, "event: heartbeat\ndata: {}\n\n");
 }
 
-/// An event from a traced broker record carries the record's `traceparent`
-/// beside its envelope; one from an untraced record is the envelope alone,
-/// exactly as persisted webhooks deliver it.
+/// A delivery with a `traceparent` (to an agent teammate) carries it beside
+/// the envelope; any other is the envelope alone, exactly as persisted
+/// webhooks deliver it.
 #[tokio::test]
-async fn an_event_carries_its_records_traceparent_beside_the_envelope() {
+async fn a_traced_delivery_carries_its_traceparent_beside_the_envelope() {
     let traceparent = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";
     let candidate = |traceparent: Option<&str>| {
-        StreamItem::Event(Arc::new(StreamCandidateEvent {
-            event: NormalizedWebhookEvent {
-                event_id: uuid::Uuid::now_v7().to_string(),
-                schema_version: 1,
-                event_name: "message.posted".to_string(),
-                entity_type: "channel".to_string(),
-                entity_id: "channel".to_string(),
-                ordering_key: "channel".to_string(),
-                occurred_at: chrono::Utc::now(),
-                broker_envelope: serde_json::json!({
-                    "event_type": "message.posted",
-                    "metadata": { "message_id": "m1" },
-                }),
-            },
-            audience: StreamAudience::User {
-                user_id: SUBSCRIBER_ID.to_string(),
-            },
+        StreamItem::Event(DeliveredEvent {
+            candidate: Arc::new(StreamCandidateEvent {
+                event: NormalizedWebhookEvent {
+                    event_id: uuid::Uuid::now_v7().to_string(),
+                    schema_version: 1,
+                    event_name: "message.posted".to_string(),
+                    entity_type: "channel".to_string(),
+                    entity_id: "channel".to_string(),
+                    ordering_key: "channel".to_string(),
+                    occurred_at: chrono::Utc::now(),
+                    broker_envelope: serde_json::json!({
+                        "event_type": "message.posted",
+                        "metadata": { "message_id": "m1" },
+                    }),
+                },
+                audience: StreamAudience::User {
+                    user_id: SUBSCRIBER_ID.to_string(),
+                },
+                trace_context: None,
+            }),
             traceparent: traceparent.map(str::to_string),
-        }))
+        })
     };
     let router = webhook_stream_router::<_, _, ()>(WebhookStreamRouterState::new(
         FixedStream(vec![candidate(Some(traceparent)), candidate(None)]),

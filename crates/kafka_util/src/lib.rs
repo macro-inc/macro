@@ -101,21 +101,13 @@ fn remote_trace_context<M: Message>(message: &M) -> opentelemetry::Context {
     })
 }
 
-/// The W3C `traceparent` the message's producer sent in its headers, if any.
+/// The W3C trace context the message's producer sent in its headers, if any.
 ///
 /// For a consumer that hands the record on without a span of its own, so
 /// its next hop can continue the producer's trace.
-pub fn record_traceparent<M: Message>(message: &M) -> Option<String> {
+pub fn record_trace_context<M: Message>(message: &M) -> Option<opentelemetry::Context> {
     let context = remote_trace_context(message);
-    if !context.span().span_context().is_valid() {
-        return None;
-    }
-
-    let mut injector = TraceHeaderInjector::default();
-    opentelemetry::global::get_text_map_propagator(|propagator| {
-        propagator.inject_context(&context, &mut injector);
-    });
-    injector.0.remove("traceparent")
+    context.span().span_context().is_valid().then_some(context)
 }
 
 /// Creates a Kafka processing span parented to the message's propagated W3C context.

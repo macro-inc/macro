@@ -44,10 +44,11 @@ type HydratedEvent =
 /** Telemetry delivered beside an event, never part of its payload. */
 export type EventTrace = {
   /**
-   * The W3C trace context of the request that published the event, so a
-   * handler's work can continue its trace. Sent on {@link MacroEvents.listen}
-   * streams by servers that know it; persisted webhook deliveries and older
-   * servers leave it out. Unvalidated: check its shape before trusting it.
+   * A W3C trace context in the trace of the request that published the
+   * event, so a handler's work can continue it. Sent on
+   * {@link MacroEvents.listen} streams only to agent teammates; other
+   * listeners, persisted webhook deliveries and older servers leave it out.
+   * Unvalidated: check its shape before trusting it.
    */
   traceparent?: string;
 };
