@@ -70,13 +70,14 @@ pub enum ImportError {
     /// A CRM import needs a team whose CRM the user may use.
     #[error("importing into the CRM needs a team with CRM access")]
     CrmAccessRequired,
-    /// The user's team changed since the CRM import was planned for it.
+    /// The user's team is no longer the one captured when this CRM write
+    /// started (the request's team).
     #[error("your team changed since this import was planned; plan it again")]
     CrmTeamChanged,
     /// The CRM record an earlier write of this object made was deleted in
     /// Macro since, or the user can no longer see it; it is not made again.
     #[error(
-        "an earlier import made this record and it was deleted in Macro since, so it is not made again"
+        "an earlier import made this record, and it was deleted in Macro since or you can no longer see it, so it is not made again"
     )]
     CrmRecordUnavailable,
     /// AI work was refused or usage validation is temporarily unavailable.

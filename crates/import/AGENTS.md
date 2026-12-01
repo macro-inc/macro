@@ -630,8 +630,8 @@ before any natural key, so a record the request made is found again even
 after a merge, a rename or a moved address; an unfinished contact is finished
 by its id, without resolving its company; a record deleted in Macro (or no
 longer visible) fails the object (`CrmRecordUnavailable`) and is never made
-again; a
-user whose team changed since the plan gets `ImportError::CrmTeamChanged`
-and nothing is written.
+again; a user whose team is no longer the one captured when the write
+started (the plan itself is staged against the roster and does not carry
+the team yet) gets `ImportError::CrmTeamChanged` and nothing is written.
 CRM keeps the receipts forever (`crates/crm/AGENTS.md`). Deleted CRM copies
 whose marker was recorded are not re-imported (their targets read as live).

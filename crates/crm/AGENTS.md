@@ -37,8 +37,11 @@ tools/HTTP/GraphQL surfaces over them.
   import create names a request `{team, id}`, whose team is the one the
   import captured when its write started. In order: the caller's current
   team must be that team (else `CrmError::ImportTeamChanged`, nothing read
-  or written; checked again at a company or contact's write) and have CRM
-  access; a made receipt is resolved as a
+  or written) and have CRM access. A company or contact write checks the
+  member again inside its transaction, after its lock waits and just before
+  the stamp, with a share lock on the member's `team_user` row held through
+  the commit, so a removal or CRM-access change waits for the write (a
+  shared member lock may follow a domain lock; never an exclusive one); a made receipt is resolved as a
   replay before this call's input is validated; otherwise the request is
   reserved with a fresh UUIDv7 record id and the record's own transaction
   stamps it made, only if still unmade for that id. A company or contact
@@ -62,7 +65,10 @@ tools/HTTP/GraphQL surfaces over them.
     source's stages are now; `Unavailable` once trashed, deleted or not
     visible.
   - deal entry (`import_entry` / `imported_entry`): authorized on the
-    pipeline and the record it tracks before reserving; the row (with its reserved id) and the stamp
+    pipeline and the record it tracks (a retired id resolved to its merge
+    survivor) before reserving; under the pipeline guard the receipt is
+    locked before the create-only defaults and stage rules, and a refusal
+    before the guard rereads the receipt, so a stale writer replays; the row (with its reserved id) and the stamp
     commit in one transaction (`PipelineService::apply_import_entry`, the
     pipeline write lock's transaction through
     `DatabaseStorageTransactions::apply_storage_ops_in`, the receipt row
@@ -397,7 +403,11 @@ tools/HTTP/GraphQL surfaces over them.
   take the exclusive privacy lock before domain/entity locks. Keep locks through
   commit; never wait on a domain or privacy lock after acquiring CRM entity
   rows. Only shared team, mailbox and member row locks may precede a domain lock,
-  and no domain-lock holder may lock those rows exclusively.
+  and no domain-lock holder may lock those rows exclusively. The one shared
+  member lock taken after a domain lock is an import create's `team_user`
+  `FOR SHARE` (with a five-second `lock_timeout`, returning `Contended`): it
+  is the last lock of the transaction, followed only by the receipt stamp,
+  so nothing may be acquired after it.
   A population scans the address history once, inside that transaction:
   `may_contribute_contact` is admission only, `populate_changes_nothing`
   skips a company-domain job before any scan, and a personal-provider address
