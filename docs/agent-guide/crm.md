@@ -983,9 +983,10 @@ Missing hints alone do not change the policy. The first
 allowed or team-less proof preserves existing offline content. A proven denial
 or team-scope change clears the device's cached content the way an account
 change does, in one step: records, lists, mail, calendar and Quick Access come
-back from the server under the access the person holds now, so nothing cached
-before the denial is available offline until it has been fetched again. Queued
-writes, unsent drafts and open editors stay; a queued write whose cached copy
+back from the server under the access the person holds now, so what the clear
+dropped is not available offline until it has been fetched again. The owner's own
+privacy controls stay loaded in the open page, since they need no CRM access.
+Queued writes, unsent drafts and open editors stay; a queued write whose cached copy
 can no longer be read loses that copy like every other and does not stop the
 denial. A regrant keeps what was fetched while denied. Every read and subscription frame retains its original
 session generation and is discarded if access changes while it is in flight;
