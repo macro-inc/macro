@@ -52,6 +52,7 @@ async fn document(pool: &PgPool, id: &str, name: &str, file_type: &str) {
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_consent_is_granted_once_and_can_be_given_again_after_withdrawal(pool: PgPool) {
+    person(&pool).await;
     document(&pool, ARTIFACT, "Pipeline", "artifact").await;
     let consents = PgViewerConsents::new(pool.clone());
 

@@ -1434,6 +1434,53 @@ export type ApprovePairingRequest = {
 };
 
 /**
+ * A viewer's consent to a page acting as them.
+ */
+export type ArtifactConsentResponse = {
+    /**
+     * When they agreed.
+     */
+    grantedAt: string;
+};
+
+/**
+ * `GET /artifacts/{document_id}/consent`.
+ */
+export type ArtifactConsentStateResponse = {
+    consent?: null | ArtifactConsentResponse;
+};
+
+/**
+ * What Macro's frame holds to run the caller's requests from a page. The
+ * token is for the frame only: it is never given to the page.
+ */
+export type ArtifactCredentialResponse = {
+    consent?: null | ArtifactConsentResponse;
+    /**
+     * When it stops being accepted; the frame renews it before then.
+     */
+    expiresAt: string;
+    /**
+     * The caller's level on the artifact.
+     */
+    level: ArtifactViewerLevel;
+    /**
+     * The scope it signs.
+     */
+    scope: ArtifactCredentialScope;
+    /**
+     * A Macro API token for the caller that signs the artifact and `scope`.
+     */
+    token: string;
+};
+
+/**
+ * The scope an artifact credential signs. Every SDK host holds a credential
+ * to its scope.
+ */
+export type ArtifactCredentialScope = 'view' | 'use';
+
+/**
  * What a version declares to Macro before its page runs. It never lists the
  * calls the page makes: those run as the viewer and are limited by the
  * viewer's level, not by a declaration.
@@ -1554,7 +1601,7 @@ export type ArtifactPropDeclaration = {
     /**
      * The entity type, as Macro names it (`project`, `document`, …).
      */
-    entity_type: string;
+    entityType: string;
     type: 'entity';
 };
 
@@ -1570,6 +1617,34 @@ export type ArtifactPublisherResponse = {
      * The person.
      */
     userId: string;
+};
+
+/**
+ * An artifact on the caller's rail.
+ */
+export type ArtifactRailPinResponse = {
+    /**
+     * The artifact document.
+     */
+    documentId: string;
+    /**
+     * Its name.
+     */
+    name: string;
+    /**
+     * When it was pinned.
+     */
+    pinnedAt: string;
+};
+
+/**
+ * `GET /artifacts/pins`.
+ */
+export type ArtifactRailPinsResponse = {
+    /**
+     * Oldest first; only artifacts the caller can still open.
+     */
+    pins: Array<ArtifactRailPinResponse>;
 };
 
 /**
@@ -1595,7 +1670,7 @@ export type ArtifactResponse = {
  * for exactly this contract, so a page keeps the runtime it was written for
  * after a newer one ships.
  */
-export type ArtifactRuntimeVersion = '1';
+export type ArtifactRuntimeVersion = '1' | '2';
 
 /**
  * A named entry point into a version: a page a host can open on its own,
@@ -1744,6 +1819,12 @@ export type ArtifactViewResponse = {
      */
     version: U32;
 };
+
+/**
+ * A viewer's level on an artifact, as the page sees it. "Can use" is the
+ * stored Comment level.
+ */
+export type ArtifactViewerLevel = 'view' | 'use' | 'edit' | 'owner';
 
 /**
  * Attachment changes interpreted by the common command boundary.
@@ -26729,6 +26810,26 @@ export type CreateArtifactResponses = {
 
 export type CreateArtifactResponse = CreateArtifactResponses[keyof CreateArtifactResponses];
 
+export type ListArtifactRailPinsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/artifacts/pins';
+};
+
+export type ListArtifactRailPinsErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+};
+
+export type ListArtifactRailPinsError = ListArtifactRailPinsErrors[keyof ListArtifactRailPinsErrors];
+
+export type ListArtifactRailPinsResponses = {
+    200: ArtifactRailPinsResponse;
+};
+
+export type ListArtifactRailPinsResponse = ListArtifactRailPinsResponses[keyof ListArtifactRailPinsResponses];
+
 export type GetArtifactData = {
     body?: never;
     path: {
@@ -26753,6 +26854,169 @@ export type GetArtifactResponses = {
 };
 
 export type GetArtifactResponse = GetArtifactResponses[keyof GetArtifactResponses];
+
+export type RevokeArtifactConsentData = {
+    body?: never;
+    path: {
+        /**
+         * The artifact document
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/artifacts/{document_id}/consent';
+};
+
+export type RevokeArtifactConsentErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+};
+
+export type RevokeArtifactConsentError = RevokeArtifactConsentErrors[keyof RevokeArtifactConsentErrors];
+
+export type RevokeArtifactConsentResponses = {
+    204: void;
+};
+
+export type RevokeArtifactConsentResponse = RevokeArtifactConsentResponses[keyof RevokeArtifactConsentResponses];
+
+export type GetArtifactConsentData = {
+    body?: never;
+    path: {
+        /**
+         * The artifact document
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/artifacts/{document_id}/consent';
+};
+
+export type GetArtifactConsentErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+};
+
+export type GetArtifactConsentError = GetArtifactConsentErrors[keyof GetArtifactConsentErrors];
+
+export type GetArtifactConsentResponses = {
+    200: ArtifactConsentStateResponse;
+};
+
+export type GetArtifactConsentResponse = GetArtifactConsentResponses[keyof GetArtifactConsentResponses];
+
+export type GrantArtifactConsentData = {
+    body?: never;
+    path: {
+        /**
+         * The artifact document
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/artifacts/{document_id}/consent';
+};
+
+export type GrantArtifactConsentErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+};
+
+export type GrantArtifactConsentError = GrantArtifactConsentErrors[keyof GrantArtifactConsentErrors];
+
+export type GrantArtifactConsentResponses = {
+    200: ArtifactConsentResponse;
+};
+
+export type GrantArtifactConsentResponse = GrantArtifactConsentResponses[keyof GrantArtifactConsentResponses];
+
+export type IssueArtifactPageCredentialData = {
+    body?: never;
+    path: {
+        /**
+         * The artifact document
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/artifacts/{document_id}/credential';
+};
+
+export type IssueArtifactPageCredentialErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    /**
+     * Too many credentials for this artifact and viewer
+     */
+    429: ErrorResponse;
+};
+
+export type IssueArtifactPageCredentialError = IssueArtifactPageCredentialErrors[keyof IssueArtifactPageCredentialErrors];
+
+export type IssueArtifactPageCredentialResponses = {
+    200: ArtifactCredentialResponse;
+};
+
+export type IssueArtifactPageCredentialResponse = IssueArtifactPageCredentialResponses[keyof IssueArtifactPageCredentialResponses];
+
+export type UnpinArtifactFromRailData = {
+    body?: never;
+    path: {
+        /**
+         * The artifact document
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/artifacts/{document_id}/pin';
+};
+
+export type UnpinArtifactFromRailErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+};
+
+export type UnpinArtifactFromRailError = UnpinArtifactFromRailErrors[keyof UnpinArtifactFromRailErrors];
+
+export type UnpinArtifactFromRailResponses = {
+    204: void;
+};
+
+export type UnpinArtifactFromRailResponse = UnpinArtifactFromRailResponses[keyof UnpinArtifactFromRailResponses];
+
+export type PinArtifactToRailData = {
+    body?: never;
+    path: {
+        /**
+         * The artifact document
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/artifacts/{document_id}/pin';
+};
+
+export type PinArtifactToRailErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    /**
+     * The rail is full
+     */
+    409: ErrorResponse;
+};
+
+export type PinArtifactToRailError = PinArtifactToRailErrors[keyof PinArtifactToRailErrors];
+
+export type PinArtifactToRailResponses = {
+    204: void;
+};
+
+export type PinArtifactToRailResponse = PinArtifactToRailResponses[keyof PinArtifactToRailResponses];
 
 export type ListArtifactVersionsData = {
     body?: never;

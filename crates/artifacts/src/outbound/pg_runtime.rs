@@ -124,6 +124,7 @@ impl RailPins for PgRailPins {
               AND d."fileType" = 'artifact'
               AND d."deletedAt" IS NULL
             ORDER BY p.pinned_at, p.document_id
+            LIMIT 64
             "#,
             user.as_ref(),
         )

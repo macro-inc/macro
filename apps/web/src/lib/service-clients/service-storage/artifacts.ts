@@ -1,4 +1,9 @@
 import type { dssFetch } from './client';
+import type { ArtifactConsentResponse } from './generated/schemas/artifactConsentResponse';
+import type { ArtifactConsentStateResponse } from './generated/schemas/artifactConsentStateResponse';
+import type { ArtifactCredentialResponse } from './generated/schemas/artifactCredentialResponse';
+import type { ArtifactRailPinResponse } from './generated/schemas/artifactRailPinResponse';
+import type { ArtifactRailPinsResponse } from './generated/schemas/artifactRailPinsResponse';
 import type { ArtifactResponse } from './generated/schemas/artifactResponse';
 import type { ArtifactVersionResponse } from './generated/schemas/artifactVersionResponse';
 import type { ArtifactVersionsResponse } from './generated/schemas/artifactVersionsResponse';
@@ -7,29 +12,19 @@ import type { RestoreArtifactVersionRequest } from './generated/schemas/restoreA
 import type { ViewArtifactRequest } from './generated/schemas/viewArtifactRequest';
 
 /** The viewer's level on an artifact, as its page sees it. */
-export type ArtifactViewerLevel = 'view' | 'use' | 'edit' | 'owner';
+export type { ArtifactViewerLevel } from './generated/schemas/artifactViewerLevel';
 
 /** A viewer's consent to a page acting as them. */
-export type ArtifactConsent = { grantedAt: string };
+export type ArtifactConsent = ArtifactConsentResponse;
 
 /**
  * What Macro's frame holds to run a viewer's requests from a page. The token
  * stays in the app: it is never given to the page.
  */
-export type ArtifactCredential = {
-  token: string;
-  expiresAt: string;
-  scope: 'view' | 'use';
-  level: ArtifactViewerLevel;
-  consent: ArtifactConsent | null;
-};
+export type ArtifactCredential = ArtifactCredentialResponse;
 
 /** An artifact on the person's sidebar rail. */
-export type ArtifactRailPin = {
-  documentId: string;
-  name: string;
-  pinnedAt: string;
-};
+export type ArtifactRailPin = ArtifactRailPinResponse;
 
 /** The `/artifacts` routes the web app's artifact block uses. */
 export function createArtifactsClient(fetch: typeof dssFetch) {
@@ -61,7 +56,7 @@ export function createArtifactsClient(fetch: typeof dssFetch) {
     },
     /** The viewer's consent to the page acting as them. */
     async consent(documentId: string) {
-      return await fetch<{ consent: ArtifactConsent | null }>(
+      return await fetch<ArtifactConsentStateResponse>(
         `${base(documentId)}/consent`
       );
     },
@@ -79,7 +74,7 @@ export function createArtifactsClient(fetch: typeof dssFetch) {
     },
     /** The artifacts on the person's rail that they can still open. */
     async pins() {
-      return await fetch<{ pins: ArtifactRailPin[] }>('/artifacts/pins');
+      return await fetch<ArtifactRailPinsResponse>('/artifacts/pins');
     },
     /** Pin an artifact to the person's rail. */
     async pin(documentId: string) {

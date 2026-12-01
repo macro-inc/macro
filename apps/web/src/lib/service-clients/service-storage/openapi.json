@@ -1018,6 +1018,45 @@
         }
       }
     },
+    "/artifacts/pins": {
+      "get": {
+        "tags": ["artifacts"],
+        "summary": "The artifacts on the caller's rail that they can still open.",
+        "operationId": "list_artifact_rail_pins",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactRailPinsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/artifacts/{document_id}": {
       "get": {
         "tags": ["artifacts"],
@@ -1056,6 +1095,349 @@
             }
           },
           "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/artifacts/{document_id}/consent": {
+      "get": {
+        "tags": ["artifacts"],
+        "summary": "The caller's consent to the page acting as them.",
+        "operationId": "get_artifact_consent",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "The artifact document",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactConsentStateResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["artifacts"],
+        "summary": "Let the page act as the caller in Macro. Asked once per artifact; a new\nversion asks nothing. Granting again keeps the first consent.",
+        "operationId": "grant_artifact_consent",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "The artifact document",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactConsentResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": ["artifacts"],
+        "summary": "Withdraw the caller's consent. The page keeps showing its own data and\nshared reads.",
+        "operationId": "revoke_artifact_consent",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "The artifact document",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/artifacts/{document_id}/credential": {
+      "post": {
+        "tags": ["artifacts"],
+        "summary": "A short-lived credential for Macro's frame to run the caller's requests\nfrom the artifact's page, scoped by the caller's level: reads only at\n\"Can view\", changes too from \"Can use\" up. Rate-limited per artifact and\nviewer.",
+        "operationId": "issue_artifact_page_credential",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "The artifact document",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactCredentialResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many credentials for this artifact and viewer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/artifacts/{document_id}/pin": {
+      "put": {
+        "tags": ["artifacts"],
+        "summary": "Pin the artifact to the caller's rail. Anyone who can open it can pin it;\npinning it again changes nothing.",
+        "operationId": "pin_artifact_to_rail",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "The artifact document",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The rail is full",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": ["artifacts"],
+        "summary": "Remove the artifact from the caller's rail. Needs no access to it.",
+        "operationId": "unpin_artifact_from_rail",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "The artifact document",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
             "description": "",
             "content": {
               "application/json": {
@@ -35374,6 +35756,75 @@
           }
         }
       },
+      "ArtifactConsentResponse": {
+        "type": "object",
+        "description": "A viewer's consent to a page acting as them.",
+        "required": ["grantedAt"],
+        "properties": {
+          "grantedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When they agreed."
+          }
+        }
+      },
+      "ArtifactConsentStateResponse": {
+        "type": "object",
+        "description": "`GET /artifacts/{document_id}/consent`.",
+        "properties": {
+          "consent": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ArtifactConsentResponse",
+                "description": "The caller's live consent, or `null` when they have not given one or\nwithdrew it."
+              }
+            ]
+          }
+        }
+      },
+      "ArtifactCredentialResponse": {
+        "type": "object",
+        "description": "What Macro's frame holds to run the caller's requests from a page. The\ntoken is for the frame only: it is never given to the page.",
+        "required": ["token", "expiresAt", "scope", "level"],
+        "properties": {
+          "consent": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ArtifactConsentResponse",
+                "description": "The caller's live consent, or `null`."
+              }
+            ]
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it stops being accepted; the frame renews it before then."
+          },
+          "level": {
+            "$ref": "#/components/schemas/ArtifactViewerLevel",
+            "description": "The caller's level on the artifact."
+          },
+          "scope": {
+            "$ref": "#/components/schemas/ArtifactCredentialScope",
+            "description": "The scope it signs."
+          },
+          "token": {
+            "type": "string",
+            "description": "A Macro API token for the caller that signs the artifact and `scope`."
+          }
+        }
+      },
+      "ArtifactCredentialScope": {
+        "type": "string",
+        "description": "The scope an artifact credential signs. Every SDK host holds a credential\nto its scope.",
+        "enum": ["view", "use"]
+      },
       "ArtifactDeclares": {
         "type": "object",
         "description": "What a version declares to Macro before its page runs. It never lists the\ncalls the page makes: those run as the viewer and are limited by the\nviewer's level, not by a declaration.",
@@ -35550,9 +36001,9 @@
           {
             "type": "object",
             "description": "A Macro entity, such as a project, chosen by whoever embeds it.",
-            "required": ["entity_type", "type"],
+            "required": ["entityType", "type"],
             "properties": {
-              "entity_type": {
+              "entityType": {
                 "type": "string",
                 "description": "The entity type, as Macro names it (`project`, `document`, …)."
               },
@@ -35581,6 +36032,40 @@
           }
         }
       },
+      "ArtifactRailPinResponse": {
+        "type": "object",
+        "description": "An artifact on the caller's rail.",
+        "required": ["documentId", "name", "pinnedAt"],
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "description": "The artifact document."
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name."
+          },
+          "pinnedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was pinned."
+          }
+        }
+      },
+      "ArtifactRailPinsResponse": {
+        "type": "object",
+        "description": "`GET /artifacts/pins`.",
+        "required": ["pins"],
+        "properties": {
+          "pins": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtifactRailPinResponse"
+            },
+            "description": "Oldest first; only artifacts the caller can still open."
+          }
+        }
+      },
       "ArtifactResponse": {
         "type": "object",
         "description": "An artifact and the version it serves.",
@@ -35603,7 +36088,7 @@
       "ArtifactRuntimeVersion": {
         "type": "string",
         "description": "The runtime contract a version pins. The serving edge injects the stub\nfor exactly this contract, so a page keeps the runtime it was written for\nafter a newer one ships.",
-        "enum": ["1"]
+        "enum": ["1", "2"]
       },
       "ArtifactScene": {
         "type": "object",
@@ -35789,6 +36274,11 @@
             "description": "The version shown."
           }
         }
+      },
+      "ArtifactViewerLevel": {
+        "type": "string",
+        "description": "A viewer's level on an artifact, as the page sees it. \"Can use\" is the\nstored Comment level.",
+        "enum": ["view", "use", "edit", "owner"]
       },
       "AttachmentChange": {
         "oneOf": [
