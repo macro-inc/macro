@@ -16,6 +16,7 @@ import {
 } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import { type Guard, refusal } from '../../agent/guard.ts';
+import { modelName } from '../../agent/pi/models.ts';
 import { childEnvironment } from '../../context/children.ts';
 import type { Config } from '../../context/config.ts';
 import type { Disk } from '../../context/disk.ts';
@@ -672,10 +673,15 @@ export const claudeBrain = (
         identity(),
         environment(),
       ]);
+      // A call still runs on Claude Code (phase 2 of the Pi brain), which only reaches Anthropic.
+      if (config.model.provider !== 'anthropic')
+        throw new Error(
+          `a call's brain runs on Claude Code, which can't run ${modelName(config.model)}`
+        );
       session = query({
         prompt: messages.messages,
         options: {
-          model: config.model,
+          model: config.model.id,
           effort,
           cwd: config.root,
           pathToClaudeCodeExecutable: claude(),
