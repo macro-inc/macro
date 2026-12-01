@@ -141,6 +141,8 @@ export function RoutineEditor(props: {
   footer?: JSX.Element;
   /** Runs loaded for the Runs tab's count. */
   runCount?: number;
+  /** The Runs tab's name when it shows more than runs, such as usage. */
+  historyLabel?: string;
   /** The routine menu, shown right after its name. */
   actions?: JSX.Element;
   /** The icon and colour chosen for the routine; absent until it has one. */
@@ -162,7 +164,11 @@ export function RoutineEditor(props: {
       ? [{ value: 'settings', label: 'Overview', count: undefined }]
       : [
           { value: 'settings', label: 'Overview', count: undefined },
-          { value: 'history', label: 'Runs', count: props.runCount },
+          {
+            value: 'history',
+            label: props.historyLabel ?? 'Runs',
+            count: props.runCount,
+          },
         ];
   const breadcrumbName = () =>
     props.draft.name.trim() || (props.creating ? 'New routine' : 'Untitled');

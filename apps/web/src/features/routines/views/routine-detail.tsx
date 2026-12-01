@@ -15,12 +15,14 @@ import { Button, cn, Dropdown, ToggleSwitch, Tooltip } from '@ui';
 import type { ComponentProps } from 'solid-js';
 import {
   type Accessor,
+  createMemo,
   createSignal,
   type JSX,
   Match,
   Show,
   Switch,
 } from 'solid-js';
+import { createStore } from 'solid-js/store';
 import { CodeReviewNotice } from '../components/routine-code-review';
 import { RoutineEditor } from '../components/routine-editor';
 import { RoutineRunButton } from '../components/routine-run-button';
@@ -30,6 +32,7 @@ import {
 } from '../components/routine-sub-routines';
 import type { RoutineDetailSlots } from '../context/routine-slots';
 import type { RoutineDetailSource } from '../context/routine-sources';
+import type { RoutineUsage } from '../context/usage';
 import { isClaimActive } from '../core/claim';
 import type { HistoryRecord, HistoryResource } from '../core/history';
 import { isFinished, type RoutineSnapshot } from '../core/routine';
@@ -49,10 +52,12 @@ import {
   runStartLine,
 } from '../core/run-start';
 import { stepsForRun } from '../core/step-history';
+import { DEFAULT_USAGE_WINDOW, type UsageWindow } from '../core/usage';
 import {
   createRoutineDetail,
   RoutineConflictError,
 } from '../primitives/routine-detail';
+import { createDetailUsage } from './routine-detail-usage';
 import { RoutineHistory } from './routine-history';
 import { routineSections } from './routine-sections';
 
@@ -155,6 +160,8 @@ export function RoutineDetailView(props: {
   onOpenRun(resource: HistoryResource, newSplit: boolean): void;
   /** Opens the item an event run was about. */
   onOpenItem?(item: RunItem, newSplit: boolean): void;
+  /** What the routine and its runs spent on AI; absent while usage is off. */
+  usage?: RoutineUsage;
 }) {
   const connectedApps = props.slots.createConnectedApps();
   const {
@@ -178,6 +185,10 @@ export function RoutineDetailView(props: {
     onRename: (name) => props.onRename(name),
   });
   const [tab, setTab] = createSignal(props.initialTab ?? 'settings');
+  const [usageView, setUsageView] = createStore({
+    window: DEFAULT_USAGE_WINDOW as UsageWindow,
+    summaryOpen: false,
+  });
   const back = () => props.onBack();
   const prompt = () => {
     const draft = state();
@@ -212,334 +223,378 @@ export function RoutineDetailView(props: {
         </div>
       }
     >
-      {(routine) => (
-        <RoutineEditor
-          mobile={isTouchDevice()}
-          mobileHeader={props.mobileHeader}
-          appearance={routine().appearance}
-          identityIcon={props.identityIcon}
-          {...routineSections({
-            draft: state,
-            onChange: setState,
-            withSteps: withDraftSteps,
-            version: editorVersion,
-            slots: props.slots,
-            defaultModel: props.defaultModel,
-            decisionsEnabled: props.decisionsEnabled,
-            connected: connectedApps,
-            runsAs: () =>
-              routine().ownerId === props.userId()
-                ? 'You'
-                : getDisplayName(tryMacroId(routine().ownerId)) || 'Owner',
-            runsAsDescription: 'Steps and AI act with the owner’s access.',
-            unusableItems: props.source.unusableItems,
-            unsupported: (
-              <p class="text-sm text-ink-muted">
-                This routine has an unsupported task configuration.
-              </p>
-            ),
-          })}
-          draft={
-            state() ?? {
-              ...createEmptyDraft(props.defaultModel),
-              name: routine().name,
+      {(routine) => {
+        // Only the owner sees what a routine spent (D6).
+        const usage = createMemo(() => {
+          const read = props.usage;
+          if (!read || !isOwned()) return undefined;
+          return createDetailUsage(read, {
+            routineId: () => routine().id,
+            routineName: () => routine().name,
+            steps: () => routine().draft?.steps,
+            stepsOf: (record) => stepsForRun(record, routine()),
+            records: props.source.history,
+            created: () =>
+              props.source.subRoutines().map((child) => ({
+                id: child.id,
+                name: child.name,
+                detail:
+                  summarizeTriggerLabels(
+                    (child.draft?.triggers ?? []).map(describeTrigger)
+                  ) || undefined,
+              })),
+            window: () => usageView.window,
+            onWindow: (window) => setUsageView('window', window),
+            summaryOpen: () => usageView.summaryOpen,
+            onSummaryOpen: (open) => setUsageView('summaryOpen', open),
+            onOpenRoutine: props.onOpenRoutine,
+            sheet: isTouchDevice(),
+          });
+        });
+        const openSummary = () => {
+          setUsageView('summaryOpen', true);
+          setTab('history');
+        };
+        return (
+          <RoutineEditor
+            mobile={isTouchDevice()}
+            mobileHeader={props.mobileHeader}
+            appearance={routine().appearance}
+            identityIcon={props.identityIcon}
+            {...routineSections({
+              draft: state,
+              onChange: setState,
+              withSteps: withDraftSteps,
+              version: editorVersion,
+              slots: props.slots,
+              defaultModel: props.defaultModel,
+              decisionsEnabled: props.decisionsEnabled,
+              connected: connectedApps,
+              runsAs: () =>
+                routine().ownerId === props.userId()
+                  ? 'You'
+                  : getDisplayName(tryMacroId(routine().ownerId)) || 'Owner',
+              runsAsDescription: 'Steps and AI act with the owner’s access.',
+              unusableItems: props.source.unusableItems,
+              unsupported: (
+                <p class="text-sm text-ink-muted">
+                  This routine has an unsupported task configuration.
+                </p>
+              ),
+            })}
+            draft={
+              state() ?? {
+                ...createEmptyDraft(props.defaultModel),
+                name: routine().name,
+              }
             }
-          }
-          onChange={setState}
-          disabled={!isOwned() || isRunning() || !state()}
-          tab={isOwned() ? tab() : 'settings'}
-          showHistory={isOwned()}
-          onTab={setTab}
-          onBack={back}
-          runCount={props.source.history().length}
-          headerActions={
-            isOwned() && (
+            onChange={setState}
+            disabled={!isOwned() || isRunning() || !state()}
+            tab={isOwned() ? tab() : 'settings'}
+            showHistory={isOwned()}
+            onTab={setTab}
+            onBack={back}
+            runCount={props.source.history().length}
+            historyLabel={usage() ? t('routineUsage.tab') : undefined}
+            headerActions={
+              isOwned() && (
+                <>
+                  <Show when={state()}>
+                    <SaveState
+                      saving={
+                        autosave.saving() || (autosave.dirty() && !formError())
+                      }
+                      failed={Boolean(autosave.error())}
+                      invalid={
+                        autosave.dirty() && !autosave.saving()
+                          ? (formError() ?? undefined)
+                          : undefined
+                      }
+                    />
+                  </Show>
+                  <RoutineRunButton
+                    enabled={isActive()}
+                    runDisabled={runDisabled()}
+                    activationDisabled={activationDisabled()}
+                    copyDisabled={!prompt()}
+                    onRun={runNow}
+                    onEnabled={(enabled) => props.source.setEnabled(enabled)}
+                    onCopyPrompt={copyPrompt}
+                  />
+                </>
+              )
+            }
+            actions={
+              isOwned() && (
+                <Dropdown placement="bottom-start">
+                  <Dropdown.Trigger
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="Routine actions"
+                  >
+                    <DotsIcon class="size-4" />
+                  </Dropdown.Trigger>
+                  <Dropdown.Content portalScope="local">
+                    <Dropdown.Group>
+                      {props.appearanceMenu}
+                      <Dropdown.Item
+                        disabled={!state() || props.source.duplicationPending()}
+                        onSelect={() => props.source.duplicate()}
+                      >
+                        <CopyIcon class="size-4" />
+                        Duplicate
+                      </Dropdown.Item>
+                      <Show when={props.onShare}>
+                        <Dropdown.Item onSelect={props.onShare}>
+                          <ShareIcon class="size-4" />
+                          Share
+                        </Dropdown.Item>
+                      </Show>
+                      <Show when={routine().parent}>
+                        <Dropdown.Item
+                          disabled={props.source.keepAsOwnPending()}
+                          onSelect={() => props.source.keepAsOwn()}
+                        >
+                          <ArrowUpRightIcon class="size-4" />
+                          {t('subRoutines.keep')}
+                        </Dropdown.Item>
+                      </Show>
+                    </Dropdown.Group>
+                    <Dropdown.Separator />
+                    <Dropdown.Group>
+                      <Dropdown.Item
+                        class="text-failure-ink"
+                        onSelect={props.onDelete}
+                      >
+                        <TrashIcon class="size-4" />
+                        Delete
+                      </Dropdown.Item>
+                    </Dropdown.Group>
+                  </Dropdown.Content>
+                </Dropdown>
+              )
+            }
+            nextRun={nextRun()}
+            metaAction={
+              isOwned() && (
+                <Show when={props.onCompose}>
+                  {(compose) => (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => compose()()}
+                    >
+                      <SparkleIcon class="size-3.5" />
+                      Compose with agent
+                    </Button>
+                  )}
+                </Show>
+              )
+            }
+            meta={
               <>
-                <Show when={state()}>
-                  <SaveState
-                    saving={
-                      autosave.saving() || (autosave.dirty() && !formError())
-                    }
-                    failed={Boolean(autosave.error())}
-                    invalid={
-                      autosave.dirty() && !autosave.saving()
-                        ? (formError() ?? undefined)
-                        : undefined
+                <Tooltip
+                  label={activationHint() ?? ''}
+                  disabled={!activationHint()}
+                >
+                  <ToggleSwitch
+                    class="flex-row-reverse"
+                    label="Enabled"
+                    labelClass="text-sm font-medium text-ink"
+                    checked={isActive()}
+                    disabled={activationDisabled()}
+                    onChange={(enabled) => props.source.setEnabled(enabled)}
+                  />
+                </Tooltip>
+                <span>
+                  Owned by{' '}
+                  <span class="font-medium text-ink">
+                    {routine().ownerId === props.userId()
+                      ? 'You'
+                      : getDisplayName(tryMacroId(routine().ownerId)) ||
+                        'Someone'}
+                  </span>
+                </span>
+                <Show when={isOwned() && lastRunTime(props.source.history())}>
+                  {(at) => (
+                    <>
+                      <span aria-hidden="true" class="text-ink-extra-muted">
+                        ·
+                      </span>
+                      <span>Last run {at()}</span>
+                    </>
+                  )}
+                </Show>
+                <Show when={usage()}>
+                  {(parts) => {
+                    const Chip = parts().OverviewChip;
+                    return <Chip onOpen={openSummary} />;
+                  }}
+                </Show>
+                {/* Touch has no tooltips: say why a control is off. */}
+                <Show when={activationHint()}>
+                  {(hint) => (
+                    <span class="hidden basis-full text-xs text-ink-muted touch:block">
+                      {hint()}
+                    </span>
+                  )}
+                </Show>
+                <Show when={routine().parent}>
+                  {(link) => (
+                    <>
+                      <span aria-hidden="true" class="text-ink-extra-muted">
+                        ·
+                      </span>
+                      <Show
+                        when={props.source.parent()}
+                        fallback={<span>{t('subRoutines.createdByGone')}</span>}
+                      >
+                        {(parent) => (
+                          <Button
+                            variant="ghost"
+                            size="xs"
+                            onClick={() => props.onOpenRoutine(link().id)}
+                          >
+                            {t('subRoutines.createdBy', {
+                              name: parent().name,
+                            })}
+                            <ArrowUpRightIcon class="size-3" />
+                          </Button>
+                        )}
+                      </Show>
+                      <Show when={link().pausedByParent && !routine().enabled}>
+                        <span class="text-xs text-ink-muted">
+                          {t('subRoutines.pausedWithParent')}
+                        </span>
+                      </Show>
+                    </>
+                  )}
+                </Show>
+                <Show when={props.onOpenTemplate && routine().templateId}>
+                  {(templateId) => (
+                    <>
+                      <span aria-hidden="true" class="text-ink-extra-muted">
+                        ·
+                      </span>
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        onClick={() => props.onOpenTemplate?.(templateId())}
+                      >
+                        From a template
+                        <ArrowUpRightIcon class="size-3" />
+                      </Button>
+                    </>
+                  )}
+                </Show>
+              </>
+            }
+            created={
+              isOwned() &&
+              props.source.subRoutines().length > 0 && (
+                <RoutineSubRoutines
+                  active={subRoutineItems(props.source.subRoutines(), false)}
+                  finished={subRoutineItems(props.source.subRoutines(), true)}
+                  onOpen={props.onOpenRoutine}
+                />
+              )
+            }
+            notice={
+              <Show when={isOwned() && props.source.codeReview()}>
+                {(review) => (
+                  <CodeReviewNotice
+                    review={review()}
+                    pending={props.source.codeUpdatePending()}
+                    onApprove={() =>
+                      fireAndForget(
+                        props.source.approveCodeUpdate(),
+                        'routines'
+                      )
                     }
                   />
+                )}
+              </Show>
+            }
+            feedback={
+              <>
+                <Show when={autosave.error()}>
+                  <p role="alert" class="text-sm text-failure">
+                    Changes not saved. {getErrorMessage(autosave.error())}
+                    <button
+                      type="button"
+                      class="ml-2 underline"
+                      onClick={() => {
+                        if (autosave.error() instanceof RoutineConflictError) {
+                          autosave.cancel();
+                          initializeDraft();
+                        } else autosave.retry();
+                      }}
+                    >
+                      {autosave.error() instanceof RoutineConflictError
+                        ? 'Reload latest'
+                        : 'Retry save'}
+                    </button>
+                  </p>
                 </Show>
-                <RoutineRunButton
-                  enabled={isActive()}
-                  runDisabled={runDisabled()}
-                  activationDisabled={activationDisabled()}
-                  copyDisabled={!prompt()}
-                  onRun={runNow}
-                  onEnabled={(enabled) => props.source.setEnabled(enabled)}
-                  onCopyPrompt={copyPrompt}
+                <Show when={formError()}>
+                  {(message) => (
+                    <p role="alert" class="text-sm text-failure">
+                      {message()}
+                    </p>
+                  )}
+                </Show>
+                <Show when={isRunning()}>
+                  <p class="text-xs text-ink-muted">
+                    Running. Configuration cannot be changed while running.
+                  </p>
+                </Show>
+              </>
+            }
+            history={
+              <>
+                <Show when={props.source.historyError()}>
+                  <p role="alert" class="px-4 py-3 text-sm text-failure">
+                    Could not load run history.{' '}
+                    <button
+                      class="underline"
+                      onClick={() =>
+                        fireAndForget(props.source.refreshHistory(), 'routines')
+                      }
+                    >
+                      Retry
+                    </button>
+                  </p>
+                </Show>
+                <RoutineHistory
+                  records={props.source.history()}
+                  splits={!isTouchDevice()}
+                  describeTrigger={(record) =>
+                    record.run && describeRunStart(record.run.start, runPerson)
+                  }
+                  describeStart={(record) =>
+                    record.run &&
+                    runStartLine(
+                      record.run,
+                      record.startedAt,
+                      runPerson,
+                      formatDateAndTime,
+                      record.skipped !== undefined
+                    )
+                  }
+                  onOpenItem={props.onOpenItem}
+                  onOpenRoutine={props.onOpenRoutine}
+                  stepsOf={(record) => stepsForRun(record, routine())}
+                  isPending={props.source.historyLoading()}
+                  createChatMetadata={props.slots.createChatMetadata}
+                  createAgentMetadata={props.slots.createAgentMetadata}
+                  onOpen={props.onOpenRun}
+                  usage={usage()?.history}
                 />
               </>
-            )
-          }
-          actions={
-            isOwned() && (
-              <Dropdown placement="bottom-start">
-                <Dropdown.Trigger
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Routine actions"
-                >
-                  <DotsIcon class="size-4" />
-                </Dropdown.Trigger>
-                <Dropdown.Content portalScope="local">
-                  <Dropdown.Group>
-                    {props.appearanceMenu}
-                    <Dropdown.Item
-                      disabled={!state() || props.source.duplicationPending()}
-                      onSelect={() => props.source.duplicate()}
-                    >
-                      <CopyIcon class="size-4" />
-                      Duplicate
-                    </Dropdown.Item>
-                    <Show when={props.onShare}>
-                      <Dropdown.Item onSelect={props.onShare}>
-                        <ShareIcon class="size-4" />
-                        Share
-                      </Dropdown.Item>
-                    </Show>
-                    <Show when={routine().parent}>
-                      <Dropdown.Item
-                        disabled={props.source.keepAsOwnPending()}
-                        onSelect={() => props.source.keepAsOwn()}
-                      >
-                        <ArrowUpRightIcon class="size-4" />
-                        {t('subRoutines.keep')}
-                      </Dropdown.Item>
-                    </Show>
-                  </Dropdown.Group>
-                  <Dropdown.Separator />
-                  <Dropdown.Group>
-                    <Dropdown.Item
-                      class="text-failure-ink"
-                      onSelect={props.onDelete}
-                    >
-                      <TrashIcon class="size-4" />
-                      Delete
-                    </Dropdown.Item>
-                  </Dropdown.Group>
-                </Dropdown.Content>
-              </Dropdown>
-            )
-          }
-          nextRun={nextRun()}
-          metaAction={
-            isOwned() && (
-              <Show when={props.onCompose}>
-                {(compose) => (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => compose()()}
-                  >
-                    <SparkleIcon class="size-3.5" />
-                    Compose with agent
-                  </Button>
-                )}
-              </Show>
-            )
-          }
-          meta={
-            <>
-              <Tooltip
-                label={activationHint() ?? ''}
-                disabled={!activationHint()}
-              >
-                <ToggleSwitch
-                  class="flex-row-reverse"
-                  label="Enabled"
-                  labelClass="text-sm font-medium text-ink"
-                  checked={isActive()}
-                  disabled={activationDisabled()}
-                  onChange={(enabled) => props.source.setEnabled(enabled)}
-                />
-              </Tooltip>
-              <span>
-                Owned by{' '}
-                <span class="font-medium text-ink">
-                  {routine().ownerId === props.userId()
-                    ? 'You'
-                    : getDisplayName(tryMacroId(routine().ownerId)) ||
-                      'Someone'}
-                </span>
-              </span>
-              <Show when={isOwned() && lastRunTime(props.source.history())}>
-                {(at) => (
-                  <>
-                    <span aria-hidden="true" class="text-ink-extra-muted">
-                      ·
-                    </span>
-                    <span>Last run {at()}</span>
-                  </>
-                )}
-              </Show>
-              {/* Touch has no tooltips: say why a control is off. */}
-              <Show when={activationHint()}>
-                {(hint) => (
-                  <span class="hidden basis-full text-xs text-ink-muted touch:block">
-                    {hint()}
-                  </span>
-                )}
-              </Show>
-              <Show when={routine().parent}>
-                {(link) => (
-                  <>
-                    <span aria-hidden="true" class="text-ink-extra-muted">
-                      ·
-                    </span>
-                    <Show
-                      when={props.source.parent()}
-                      fallback={<span>{t('subRoutines.createdByGone')}</span>}
-                    >
-                      {(parent) => (
-                        <Button
-                          variant="ghost"
-                          size="xs"
-                          onClick={() => props.onOpenRoutine(link().id)}
-                        >
-                          {t('subRoutines.createdBy', {
-                            name: parent().name,
-                          })}
-                          <ArrowUpRightIcon class="size-3" />
-                        </Button>
-                      )}
-                    </Show>
-                    <Show when={link().pausedByParent && !routine().enabled}>
-                      <span class="text-xs text-ink-muted">
-                        {t('subRoutines.pausedWithParent')}
-                      </span>
-                    </Show>
-                  </>
-                )}
-              </Show>
-              <Show when={props.onOpenTemplate && routine().templateId}>
-                {(templateId) => (
-                  <>
-                    <span aria-hidden="true" class="text-ink-extra-muted">
-                      ·
-                    </span>
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      onClick={() => props.onOpenTemplate?.(templateId())}
-                    >
-                      From a template
-                      <ArrowUpRightIcon class="size-3" />
-                    </Button>
-                  </>
-                )}
-              </Show>
-            </>
-          }
-          created={
-            isOwned() &&
-            props.source.subRoutines().length > 0 && (
-              <RoutineSubRoutines
-                active={subRoutineItems(props.source.subRoutines(), false)}
-                finished={subRoutineItems(props.source.subRoutines(), true)}
-                onOpen={props.onOpenRoutine}
-              />
-            )
-          }
-          notice={
-            <Show when={isOwned() && props.source.codeReview()}>
-              {(review) => (
-                <CodeReviewNotice
-                  review={review()}
-                  pending={props.source.codeUpdatePending()}
-                  onApprove={() =>
-                    fireAndForget(props.source.approveCodeUpdate(), 'routines')
-                  }
-                />
-              )}
-            </Show>
-          }
-          feedback={
-            <>
-              <Show when={autosave.error()}>
-                <p role="alert" class="text-sm text-failure">
-                  Changes not saved. {getErrorMessage(autosave.error())}
-                  <button
-                    type="button"
-                    class="ml-2 underline"
-                    onClick={() => {
-                      if (autosave.error() instanceof RoutineConflictError) {
-                        autosave.cancel();
-                        initializeDraft();
-                      } else autosave.retry();
-                    }}
-                  >
-                    {autosave.error() instanceof RoutineConflictError
-                      ? 'Reload latest'
-                      : 'Retry save'}
-                  </button>
-                </p>
-              </Show>
-              <Show when={formError()}>
-                {(message) => (
-                  <p role="alert" class="text-sm text-failure">
-                    {message()}
-                  </p>
-                )}
-              </Show>
-              <Show when={isRunning()}>
-                <p class="text-xs text-ink-muted">
-                  Running. Configuration cannot be changed while running.
-                </p>
-              </Show>
-            </>
-          }
-          history={
-            <>
-              <Show when={props.source.historyError()}>
-                <p role="alert" class="px-4 py-3 text-sm text-failure">
-                  Could not load run history.{' '}
-                  <button
-                    class="underline"
-                    onClick={() =>
-                      fireAndForget(props.source.refreshHistory(), 'routines')
-                    }
-                  >
-                    Retry
-                  </button>
-                </p>
-              </Show>
-              <RoutineHistory
-                records={props.source.history()}
-                splits={!isTouchDevice()}
-                describeTrigger={(record) =>
-                  record.run && describeRunStart(record.run.start, runPerson)
-                }
-                describeStart={(record) =>
-                  record.run &&
-                  runStartLine(
-                    record.run,
-                    record.startedAt,
-                    runPerson,
-                    formatDateAndTime,
-                    record.skipped !== undefined
-                  )
-                }
-                onOpenItem={props.onOpenItem}
-                onOpenRoutine={props.onOpenRoutine}
-                stepsOf={(record) => stepsForRun(record, routine())}
-                isPending={props.source.historyLoading()}
-                createChatMetadata={props.slots.createChatMetadata}
-                createAgentMetadata={props.slots.createAgentMetadata}
-                onOpen={props.onOpenRun}
-              />
-            </>
-          }
-        />
-      )}
+            }
+          />
+        );
+      }}
     </Show>
   );
 }

@@ -14,13 +14,14 @@ import { toast } from '@core/component/Toast/Toast';
 import {
   enableEntityAppearance,
   enableRoutineSharing,
+  routineUsage,
 } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { writeClipboardData } from '@core/util/dataTransfer';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { useSystemSkillsQuery } from '@queries/storage/system-skills';
-import { getOwner, type JSX, onMount, Show } from 'solid-js';
+import { createMemo, getOwner, type JSX, onMount, Show } from 'solid-js';
 import { EntityAppearanceTrigger } from '../entity-appearance/entity-appearance';
 import { getErrorMessage } from './core/routine-draft';
 import {
@@ -29,6 +30,7 @@ import {
 } from './queries/history-metadata';
 import { createRoutineDetailSource } from './queries/routine-sources';
 import { runRefusalMessage } from './queries/run-refusal';
+import { createRoutineUsage } from './queries/usage';
 import {
   createRoutineConnectedApps,
   RoutineApps,
@@ -75,6 +77,11 @@ export function RoutineDetail(props: {
   const hasPaidAccess = useHasPaidAccess();
   const sharing = useFeatureFlag(enableRoutineSharing);
   const appearanceFlag = useFeatureFlag(enableEntityAppearance);
+  const usageFlag = useFeatureFlag(routineUsage);
+  // Created under the flag, so nothing about usage is read while it is off.
+  const usage = createMemo(() =>
+    usageFlag().enabled ? createRoutineUsage(() => props.scheduleId) : undefined
+  );
   const back = () => {
     if (props.onBack) props.onBack();
     else if (isTouchDevice() && panel.handle.canGoBack()) panel.handle.goBack();
@@ -226,6 +233,7 @@ export function RoutineDetail(props: {
         onCompose={compose}
         onOpenTemplate={sharing().enabled ? open : undefined}
         onOpenRoutine={open}
+        usage={usage()}
         slots={{
           PromptEditor: RoutinePromptEditor,
           ExecutionPicker: RoutineExecutionPicker,
