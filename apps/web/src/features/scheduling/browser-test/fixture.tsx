@@ -24,6 +24,7 @@ import {
   SchedulingProvider,
 } from '../context/scheduling-context';
 import { bookingLinkAgentSeed } from '../core/booking-agent';
+import type { ChangeStatus } from '../core/booking-change';
 import {
   type Booking,
   type BookingReceipt,
@@ -50,6 +51,9 @@ function Fixture() {
   );
   const [lostAnswers, setLostAnswers] = createSignal(0);
   const [answerProcessing, setAnswerProcessing] = createSignal(false);
+  const [receiptUnavailable, setReceiptUnavailable] = createSignal(false);
+  const [loseCancelAnswer, setLoseCancelAnswer] = createSignal(false);
+  const [change, setChange] = createSignal<ChangeStatus>();
   const receipts = new Map<string, BookingReceipt>();
   const [narrow, setNarrow] = createSignal(false);
   const [dark, setDark] = createSignal(false);
@@ -406,6 +410,20 @@ function Fixture() {
         >
           Book as still processing
         </button>
+        <button
+          type="button"
+          aria-pressed={receiptUnavailable()}
+          onClick={() => setReceiptUnavailable(!receiptUnavailable())}
+        >
+          Receipt unavailable
+        </button>
+        <button
+          type="button"
+          aria-pressed={loseCancelAnswer()}
+          onClick={() => setLoseCancelAnswer(!loseCancelAnswer())}
+        >
+          Lose the cancel answer
+        </button>
         <span role="status">{notice()}</span>
       </div>
       <div
@@ -529,12 +547,25 @@ function Fixture() {
         </Show>
         <Show when={screen() === 'receipt'}>
           <BookingReceiptView
-            receipt={receipt()}
-            unavailable={false}
+            receipt={receiptUnavailable() ? undefined : receipt()}
+            unavailable={receiptUnavailable()}
+            onRetry={() => setReceiptUnavailable(false)}
+            change={change()}
             cancel={async () => {
               const r = receipt();
               if (!r) throw new Error('No booking to cancel');
+              setChange(undefined);
               const booking = { ...r.booking, status: 'cancelled' as const };
+              if (loseCancelAnswer()) {
+                // The server finishes the cancel; the receipt reads it 2 s later.
+                updateReceipt({ ...r.booking, status: 'processing' });
+                setChange({ kind: 'cancel', progress: 'in-flight' });
+                setTimeout(() => {
+                  updateReceipt(booking);
+                  setChange({ kind: 'cancel', progress: 'applied' });
+                }, 2000);
+                return undefined;
+              }
               updateReceipt(booking);
               return booking;
             }}

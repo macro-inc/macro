@@ -7,7 +7,12 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/solid-query';
-import type { Accessor } from 'solid-js';
+import { type Accessor, createSignal } from 'solid-js';
+import {
+  type ChangeStatus,
+  changeProgress,
+  type UnansweredChange,
+} from '../core/booking-change';
 import {
   BookingRejectedError,
   RescheduleRefusedError,
@@ -67,27 +72,57 @@ function slotsQueryOptions(
 
 /**
  * A processing booking is finishing its calendar write and settles in
- * seconds; a failed one waits on recovery's backoff.
+ * seconds; a failed one waits on recovery's backoff. After a change's answer
+ * was lost, the receipt reads again until a read made since shows the booking.
  */
-function receiptRefetchInterval(query: {
-  state: { data?: BookingReceipt };
-}): number | false {
+function receiptRefetchInterval(
+  query: { state: { data?: BookingReceipt; dataUpdatedAt: number } },
+  change: UnansweredChange | undefined
+): number | false {
   const booking = query.state.data?.booking;
   if (booking?.status === 'processing') return 2000;
   if (booking?.status === 'failed' && !booking.abandonedAt) return 5000;
+  if (change && query.state.dataUpdatedAt <= change.seenAt) return 2000;
   return false;
 }
 
-function receiptQueryOptions(id: string, token: string) {
+/**
+ * A dropped connection or a server fault can pass, as when the network changes
+ * just after booking, and leaves open whether a change reached the booking; a
+ * missing booking, a refused token or a refused change cannot.
+ */
+function isTransientFailure(error: unknown): boolean {
+  return (
+    error instanceof ThrownResultError &&
+    error.errors.some(
+      (e) =>
+        e.code === 'NETWORK_ERROR' ||
+        e.code === 'SERVER_ERROR' ||
+        (e.code === 'HTTP_ERROR' && /status: 5\d\d$/.test(e.message ?? ''))
+    )
+  );
+}
+
+const RECEIPT_READ_RETRIES = 3;
+
+function retryReceiptRead(failureCount: number, error: unknown): boolean {
+  return failureCount < RECEIPT_READ_RETRIES && isTransientFailure(error);
+}
+
+function receiptQueryOptions(
+  id: string,
+  token: string,
+  change: UnansweredChange | undefined
+) {
   return queryOptions({
     queryKey: schedulingKeys.receipt(id, token).queryKey,
     queryFn: async () =>
       validateReceipt(
         await throwOnErr(() => schedulingClient.receipt(id, token))
       ),
-    retry: false,
+    retry: retryReceiptRead,
     gcTime: 0,
-    refetchInterval: receiptRefetchInterval,
+    refetchInterval: (query) => receiptRefetchInterval(query, change),
   });
 }
 
@@ -159,9 +194,12 @@ export function createBookingReceiptSource(
   id: Accessor<string>,
   token: Accessor<string>
 ) {
-  const receipt = useQuery(() => receiptQueryOptions(id(), token()));
+  const [unanswered, setUnanswered] = createSignal<UnansweredChange>();
+  const receipt = useQuery(() =>
+    receiptQueryOptions(id(), token(), unanswered())
+  );
   const client = useQueryClient();
-  const receiptKey = () => receiptQueryOptions(id(), token()).queryKey;
+  const receiptKey = () => schedulingKeys.receipt(id(), token()).queryKey;
   // Show the changed booking even if the refresh that follows fails. The key
   // is read before the request, so a route change cannot redirect the write.
   const keep = (key: ReturnType<typeof receiptKey>, booking: Booking) =>
@@ -193,27 +231,57 @@ export function createBookingReceiptSource(
     },
     retry: false,
   }));
+  // A lost response may hide a change that landed: read it back. Only an
+  // answer refuses the change; without one the receipt follows the booking.
+  const readBack = async (error: unknown, change: UnansweredChange) => {
+    const lost = isTransientFailure(error);
+    if (lost) setUnanswered(change);
+    await receipt.refetch();
+    if (!lost) throw error;
+  };
   return {
     receipt,
-    cancel: async () => {
+    change: (): ChangeStatus | undefined => {
+      const pending = unanswered();
+      const data = receipt.isPending ? undefined : receipt.data;
+      if (!pending || !data) return undefined;
+      return {
+        kind: pending.kind,
+        progress: changeProgress(pending, data.booking, receipt.dataUpdatedAt),
+      };
+    },
+    /** Resolves to the cancelled booking, or nothing when the answer was lost. */
+    cancel: async (): Promise<Booking | undefined> => {
+      setUnanswered(undefined);
       const key = receiptKey();
-      const { booking } = await cancel.mutateAsync().catch(async (error) => {
-        // A lost response may hide a change that landed: read it back once.
-        await receipt.refetch();
-        throw error;
-      });
+      let booking: Booking;
+      try {
+        ({ booking } = await cancel.mutateAsync());
+      } catch (error) {
+        await readBack(error, {
+          kind: 'cancel',
+          seenAt: receipt.dataUpdatedAt,
+        });
+        return undefined;
+      }
       keep(key, booking);
       await receipt.refetch();
       return booking;
     },
     reschedule: async (startsAt: string) => {
+      setUnanswered(undefined);
       const key = receiptKey();
-      const moved = await reschedule
-        .mutateAsync(startsAt)
-        .catch(async (error) => {
-          await receipt.refetch();
-          throw error;
+      let moved: BookingReceipt;
+      try {
+        moved = await reschedule.mutateAsync(startsAt);
+      } catch (error) {
+        await readBack(error, {
+          kind: 'move',
+          startsAt,
+          seenAt: receipt.dataUpdatedAt,
         });
+        return;
+      }
       keep(key, moved.booking);
       await receipt.refetch();
     },

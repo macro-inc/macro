@@ -1,3 +1,4 @@
+import { fireAndForget } from '@core/util/fireAndForget';
 import { useLocation, useNavigate } from '@solidjs/router';
 import { Show, Suspense } from 'solid-js';
 import {
@@ -81,6 +82,8 @@ function ReceiptContent(params: { id: string }) {
     <BookingReceiptView
       receipt={source.receipt.isPending ? undefined : source.receipt.data}
       unavailable={source.receipt.isError}
+      onRetry={() => fireAndForget(source.receipt.refetch(), 'scheduling')}
+      change={source.change()}
       cancel={source.cancel}
       loadSlots={source.replacementSlots}
       reschedule={source.reschedule}
