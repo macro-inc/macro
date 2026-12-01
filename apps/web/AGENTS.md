@@ -629,10 +629,16 @@ A calendar's color, picked from the Calendar sidebar's dot over the real
 calendar list, occurrence and color queries, has a backend-free regression: it
 saves for the account, recolors the calendar's events on the grid, holds after
 a fresh load, resets to the provider's color, and leaves showing and hiding to
-the row's checkbox and name:
+the row's checkbox and name. The same suite opens the picker from a row halfway
+down a 900px and a 640px window, in the sidebar and in Settings → Calendar's
+list (`?surface=settings`, the real `ConnectedCalendars`; `?top=<px>` moves
+the list down), and from the keyboard, and checks the whole picker stays in the
+window:
 `bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts colors.browser.e2e.ts`.
 Key calendar rows by calendar id: the source list is rebuilt on every color
-change, and a remounted row closes its open picker.
+change, and a remounted row closes its open picker. Keep the picker's `overlap`:
+without it a picker with no room for all of it above or below its square runs
+off the window.
 
 A booking link's details step has a backend-free browser regression over the
 scheduling fixture (`/src/features/scheduling/browser-test/index.html`): a
