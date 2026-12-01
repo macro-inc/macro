@@ -11,8 +11,9 @@
 //!   and builds no macro-box image.
 
 use std::collections::BTreeMap;
+use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 use anyhow::{Context, Result, bail};
 use clap::Args;
@@ -25,9 +26,9 @@ use super::{Mode, repo_root};
 #[cfg(test)]
 mod test;
 
-/// Tag `nix build .#macro-box-docker` loads as.
+/// Tag the `.#macro-box-docker` image stream loads as.
 pub const DOCKER_IMAGE: &str = "macro-box:latest";
-/// Tag `nix build .#macro-box-agent-docker` loads as: the agent-mode guest
+/// Tag the `.#macro-box-agent-docker` image stream loads as: the agent-mode guest
 /// agent teammates' computers run.
 pub const DOCKER_AGENT_IMAGE: &str = "macro-box-agent:latest";
 pub const DOCKER_HOST_NAME: &str = "local-docker";
@@ -165,9 +166,9 @@ impl Computers {
         Ok(settings)
     }
 
-    /// Build and load the macro-box image for the Docker fleet. Nix is the
-    /// build cache; the load is skipped while the daemon still holds the
-    /// image this store path last loaded.
+    /// Build and load the macro-box images for the Docker fleet. Nix is the
+    /// build cache; the load is skipped while the daemon holds an image tagged
+    /// with the build's store hash.
     pub fn ensure_image(&self, stage: &Stage, no_build: bool) -> Result<()> {
         if self.fleet != Fleet::Docker {
             return Ok(());
@@ -224,69 +225,56 @@ fn in_network(env: &BTreeMap<String, String>, name: &str) -> Result<String> {
         .with_context(|| format!("computers need {name}, which the local env does not set"))
 }
 
-/// The store path and image id the last `docker load` used, shared by every
-/// instance (they share one daemon).
-#[derive(Debug, PartialEq, Eq)]
-pub struct LoadedImage {
-    pub store_path: String,
-    pub image_id: String,
-}
-
-impl LoadedImage {
-    pub fn parse(raw: &str) -> Option<Self> {
-        let (store_path, image_id) = raw.trim().split_once(' ')?;
-        Some(Self {
-            store_path: store_path.to_owned(),
-            image_id: image_id.to_owned(),
-        })
-    }
-
-    pub fn render(&self) -> String {
-        format!("{} {}\n", self.store_path, self.image_id)
-    }
-}
-
-/// A guest image the Docker fleet runs: the flake output that builds it, the
-/// tag it loads as, and the marker recording what was loaded.
+/// A guest image the Docker fleet runs: the flake output that streams it, the
+/// repository and tag it loads as.
 struct GuestBuild {
     attribute: &'static str,
+    repository: &'static str,
     tag: &'static str,
-    marker: &'static str,
 }
 
 const REGULAR_BUILD: GuestBuild = GuestBuild {
     attribute: "macro-box-docker",
+    repository: "macro-box",
     tag: DOCKER_IMAGE,
-    marker: ".macro-box-image",
 };
 
 const AGENT_BUILD: GuestBuild = GuestBuild {
     attribute: "macro-box-agent-docker",
+    repository: "macro-box-agent",
     tag: DOCKER_AGENT_IMAGE,
-    marker: ".macro-box-agent-image",
 };
-
-fn loaded_image_marker(build: &GuestBuild) -> PathBuf {
-    repo_root().join("infra/local/generated").join(build.marker)
-}
 
 const GUEST_BUILDS: [GuestBuild; 2] = [REGULAR_BUILD, AGENT_BUILD];
 
-/// Load `build`'s image at `store_path` into Docker unless the daemon already
-/// has it.
+/// Prefix of the tags naming the build an image was loaded from.
+const BUILD_TAG_PREFIX: &str = "nix-";
+
+/// `<repository>:nix-<store hash>`: the tag a load from `store_path` gets.
+/// The daemon is shared, so every worktree on the machine sees it.
+fn build_tag(repository: &str, store_path: &str) -> Result<String> {
+    let hash = Path::new(store_path)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .and_then(|name| name.split_once('-'))
+        .map(|(hash, _)| hash)
+        .filter(|hash| !hash.is_empty())
+        .with_context(|| format!("{store_path} is not a Nix store path"))?;
+    Ok(format!("{repository}:{BUILD_TAG_PREFIX}{hash}"))
+}
+
+/// Point `build.tag` at the image streamed from `store_path`, loading it only
+/// when no worktree on this machine has loaded that build yet.
 fn load_image(stage: &Stage, build: &GuestBuild, store_path: String) -> Result<()> {
-    let marker = loaded_image_marker(build);
-    let recorded = std::fs::read_to_string(&marker)
-        .ok()
-        .and_then(|raw| LoadedImage::parse(&raw));
-    if let (Some(recorded), Some(current)) = (&recorded, image_id(build.tag)?)
-        && recorded.store_path == store_path
-        && recorded.image_id == current
-    {
-        return Ok(());
+    let loaded = build_tag(build.repository, &store_path)?;
+    if image_id(&loaded)?.is_some() {
+        return docker_tag(&loaded, build.tag);
     }
     stage.run_step(&format!("Loading {} into Docker", build.tag), || {
-        docker_load_image(build, &marker, store_path)
+        stream_into_docker(&store_path)?;
+        docker_tag(build.tag, &loaded)?;
+        remove_older_build_tags(build.repository, &loaded);
+        Ok(())
     })
 }
 
@@ -331,33 +319,103 @@ fn built_store_paths(stdout: &str, expected: usize) -> Result<Vec<String>> {
     Ok(paths)
 }
 
-/// Load the image at `store_path` and remember which store path it came from.
-fn docker_load_image(build: &GuestBuild, marker: &Path, store_path: String) -> Result<()> {
+/// Run the `streamLayeredImage` script at `store_path` into `docker load`: the
+/// image is never written out as a tarball.
+fn stream_into_docker(store_path: &str) -> Result<()> {
+    let mut stream = Command::new(store_path)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .with_context(|| format!("running {store_path}"))?;
+    let image = stream
+        .stdout
+        .take()
+        .context("the image stream has no stdout")?;
+    // The stream logs every layer to stderr; drain it so it never blocks.
+    let mut stream_stderr = stream
+        .stderr
+        .take()
+        .context("the image stream has no stderr")?;
+    let stderr_reader = std::thread::spawn(move || {
+        let mut log = String::new();
+        let _ = stream_stderr.read_to_string(&mut log);
+        log
+    });
     let load = Command::new("docker")
-        .args(["load", "--quiet", "--input", &store_path])
+        .args(["load", "--quiet"])
+        .stdin(image)
         .output()
         .context("running docker load")?;
+    let status = stream
+        .wait()
+        .with_context(|| format!("waiting for {store_path}"))?;
+    let log = stderr_reader
+        .join()
+        .map_err(|_| anyhow::anyhow!("reading the image stream's log panicked"))?;
+    // A failed load closes the pipe and fails the stream too; report the load.
     if !load.status.success() {
         bail!(
-            "docker load {store_path} failed: {}",
+            "docker load from {store_path} failed: {}",
             String::from_utf8_lossy(&load.stderr).trim()
         );
     }
-    let image_id = image_id(build.tag)?
-        .with_context(|| format!("docker load {store_path} did not produce {}", build.tag))?;
-    if let Some(parent) = marker.parent() {
-        std::fs::create_dir_all(parent)
-            .with_context(|| format!("creating {}", parent.display()))?;
+    if !status.success() {
+        let tail: Vec<&str> = log.lines().rev().take(20).collect();
+        bail!(
+            "{store_path} failed:\n{}",
+            tail.into_iter().rev().collect::<Vec<_>>().join("\n")
+        );
     }
-    std::fs::write(
-        marker,
-        LoadedImage {
-            store_path,
-            image_id,
-        }
-        .render(),
-    )
-    .with_context(|| format!("writing {}", marker.display()))
+    Ok(())
+}
+
+fn docker_tag(source: &str, target: &str) -> Result<()> {
+    let output = Command::new("docker")
+        .args(["tag", source, target])
+        .output()
+        .context("running docker tag")?;
+    if !output.status.success() {
+        bail!(
+            "docker tag {source} {target} failed: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        );
+    }
+    Ok(())
+}
+
+/// Untag the builds loaded before `current`, so the daemon keeps one build per
+/// repository. Best effort: an image a container still runs keeps its layers.
+fn remove_older_build_tags(repository: &str, current: &str) {
+    let Ok(listed) = Command::new("docker")
+        .args([
+            "image",
+            "ls",
+            repository,
+            "--format",
+            "{{.Repository}}:{{.Tag}}",
+        ])
+        .output()
+    else {
+        return;
+    };
+    let older: Vec<String> = String::from_utf8_lossy(&listed.stdout)
+        .lines()
+        .map(str::trim)
+        .filter(|tag| is_older_build_tag(repository, current, tag))
+        .map(str::to_owned)
+        .collect();
+    if older.is_empty() {
+        return;
+    }
+    let _ = Command::new("docker").arg("rmi").args(&older).output();
+}
+
+fn is_older_build_tag(repository: &str, current: &str, tag: &str) -> bool {
+    tag != current
+        && tag
+            .strip_prefix(repository)
+            .and_then(|rest| rest.strip_prefix(':'))
+            .is_some_and(|rest| rest.starts_with(BUILD_TAG_PREFIX))
 }
 
 /// The daemon's id for `tag`, `None` when it has none.

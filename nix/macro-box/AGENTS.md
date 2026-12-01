@@ -81,7 +81,9 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
 
 ## Outputs
 
-- `nix build .#macro-box-docker` → `docker load < result` → `macro-box:latest`.
+- `.#macro-box-docker` is a `streamLayeredImage` script:
+  `$(nix build --no-link --print-out-paths .#macro-box-docker) | docker load`
+  → `macro-box:latest`.
 - `nix build .#macro-box-agent-docker` (`macro-box-agent:latest`): an agent
   teammate's computer, the same guest with `macro.box.agentMode = true`
   (macro has no sudo and no docker). The fleet picks it for a computer with
