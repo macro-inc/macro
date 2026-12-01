@@ -337,7 +337,9 @@ artifact_shared_results              the stored answer, the only thing served
   LOCKED`) and re-runs each as its approver. A read stops (`access_lost`)
   when the approver can no longer read the query or view its database, and
   (`left_team`) when they left the team they were on at approval; a frozen
-  read is checked on the same schedule but never re-run.
+  read is checked on the same schedule but never re-run. The consumer and
+  the refresher open a span per event and per round, never one around their
+  loops.
 
 | Route | Access | Does |
 | --- | --- | --- |

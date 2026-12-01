@@ -108,8 +108,9 @@ impl<T: SharedReadMaintenance> DatabaseEventsConsumer<T> {
         }
     }
 
-    /// Runs the consumer until `shutdown` resolves.
-    #[tracing::instrument(name = "artifact.shared_read.database_events", skip_all, err)]
+    /// Runs the consumer until `shutdown` resolves. Each event is handled
+    /// under its own span, parented on the producer's trace; no span covers
+    /// the loop, which would never close.
     pub async fn run(
         &self,
         brokers: &str,
