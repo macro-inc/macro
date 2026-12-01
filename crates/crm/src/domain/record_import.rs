@@ -46,6 +46,22 @@ fn traced<T>(result: Result<T, TransferError>) -> Result<T, TransferError> {
     result
 }
 
+/// The viewer's receipt for `team`, the membership just read.
+fn team_receipt(
+    viewer: &Viewer,
+    team: entity_access::domain::models::UserTeamInfo,
+) -> Result<CrmTeamReceipt<MemberTeamRole>, TransferError> {
+    let receipt = EntityAccessReceipt::try_new_authenticated_user(
+        viewer.user_id.clone(),
+        Entity {
+            entity_id: team.team_id.to_string(),
+            entity_type: EntityType::Team,
+        },
+        EntityPermission::TeamRole { role: team.role },
+    )?;
+    Ok(CrmTeamReceipt::from_team_receipt(receipt)?)
+}
+
 /// What an import request made before, read ahead of any natural key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Requested {
@@ -267,27 +283,22 @@ where
             .ok_or_else(|| {
                 TransferError::Invalid("The user is not in a team, so they have no CRM.".into())
             })?;
-        let receipt = EntityAccessReceipt::try_new_authenticated_user(
-            viewer.user_id.clone(),
-            Entity {
-                entity_id: team.team_id.to_string(),
-                entity_type: EntityType::Team,
-            },
-            EntityPermission::TeamRole { role: team.role },
-        )?;
-        Ok(CrmTeamReceipt::from_team_receipt(receipt)?)
+        team_receipt(viewer, team)
     }
 
-    /// The viewer's team for an import request: a viewer in no team any more
-    /// left the request's team, which is a team change, not a refusal.
+    /// The viewer's team for an import request, from one read of their
+    /// membership: a viewer in no team any more left the request's team,
+    /// which is a team change, not a refusal.
     async fn import_team(
         &self,
         viewer: &Viewer,
     ) -> Result<CrmTeamReceipt<MemberTeamRole>, TransferError> {
-        if self.access.get_user_team(&viewer.user_id).await?.is_none() {
-            return Err(CrmError::ImportTeamChanged.into());
-        }
-        self.team(viewer).await
+        let team = self
+            .access
+            .get_user_team(&viewer.user_id)
+            .await?
+            .ok_or(CrmError::ImportTeamChanged)?;
+        team_receipt(viewer, team)
     }
 
     /// The viewer's team, when they may use its CRM.
