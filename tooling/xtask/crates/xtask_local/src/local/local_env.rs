@@ -959,9 +959,19 @@ impl BootStubEnv {
         // Doppler; real provider calls still fail on the dummy keys.
         // Doppler's shared_ai name is singular: FIREWORK_API_KEY.
         env.insert("FIREWORK_API_KEY".into(), "local-firework-key".into());
-        // Empty turns the harness's CAPTCHA solving off (`notConfigured`): a
-        // placeholder key would send real tasks to CapSolver and fail them.
-        env.insert("CAPSOLVER_API_KEY".into(), String::new());
+        // Required by the agent harness. The placeholder never reaches
+        // CapSolver: with no real key the stack runs the CapSolver emulator
+        // and points the harness at it (`capsolver_emulator.rs`).
+        env.insert(
+            super::capsolver_emulator::API_KEY_VAR.into(),
+            super::capsolver_emulator::PLACEHOLDER_API_KEY.into(),
+        );
+        // email_service requires a deadsimple.email key; the placeholder is the
+        // fake vendor's, so a stack without a real key runs the fake.
+        env.insert(
+            super::agent_mailbox_fake_vendor::API_KEY_VAR.into(),
+            super::agent_mailbox_fake_vendor::FAKE_API_KEY.into(),
+        );
         env.insert("MACROD_TELEMETRY_SIGNING_KEY".into(), String::new());
         env.insert("MACROD_TELEMETRY_SIGNING_KEY_ID".into(), String::new());
         env.insert("CEREBRAS_API_KEY".into(), "local-cerebras-key".into());

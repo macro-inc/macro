@@ -71,7 +71,7 @@ function envOverride(env: string | undefined): boolean | undefined {
 
 /**
  * Define a feature flag. Pass `key` for PostHog, or `env` (and no `key`)
- * for env-only. `env` is the name after `VITE_`, e.g. `'ENABLE_REMINDERS'`.
+ * for env-only. `env` is the name after `VITE_`, e.g. `'ENABLE_FOO'`.
  *
  * `default` is used when env is unset. A new flag is usually on in dev:
  * `DEV_MODE_ENV` for env-only, `onInDev` (`DEV_MODE_ENV || undefined`) for
@@ -510,8 +510,9 @@ export const enableTaskSourceProperty = defineFlag({
 });
 
 /**
- * Start Date on tasks and projects: the dates pill and picker, the details
- * row, the composer, and the range in list cells and board cards.
+ * Start Date on tasks and projects: the Start and Due pills and their own
+ * pickers, the details row, the composers, and the range in list cells and
+ * board cards.
  */
 export const enableTaskStartDate = defineFlag({
   key: 'enable-task-start-date',
@@ -534,16 +535,6 @@ export const enableTimeTracking = defineFlag({
 export const enableTaskTemplates = defineFlag({
   key: 'enable-task-templates',
   env: 'ENABLE_TASK_TEMPLATES',
-  default: onInDev,
-});
-
-// Email snooze: the "Remind me" action, its 'h' shortcut, and the shared
-// time-selection command menu.
-// Every surface routes through `makeCreateReminderAction().canExecute`, so this
-// is the single gate for all of them. PostHog-gated with a dev-mode default.
-export const enableReminders = defineFlag({
-  key: 'enable-reminders',
-  env: 'ENABLE_REMINDERS',
   default: onInDev,
 });
 
@@ -581,6 +572,17 @@ export const enableMicrosoftSignup = defineFlag({
 
 export const enableSoupGroupBy = defineFlag({
   key: 'enable-soup-group-by',
+  default: onInDev,
+});
+
+/**
+ * Typed search in the Search view: operators in its field with their
+ * suggestions and tips, and the phone's operator pills. Off, the Search view
+ * filters from its filter row and phone Search by its category pills.
+ */
+export const enableSearchOperators = defineFlag({
+  key: 'enable-search-operators',
+  env: 'ENABLE_SEARCH_OPERATORS',
   default: onInDev,
 });
 

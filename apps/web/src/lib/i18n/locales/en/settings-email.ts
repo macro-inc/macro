@@ -1,6 +1,8 @@
 export default {
   displayOptions: 'Display options',
   displayOptionsDescription: 'Choose how your email list looks.',
+  behavior: 'Behavior',
+  markReadOnOpen: 'Mark as read when opened',
   rowStyle: 'Row style',
   minimalist: 'Minimalist',
   classic: 'Classic',

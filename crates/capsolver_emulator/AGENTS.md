@@ -5,8 +5,10 @@
 Test support for the agent harness's CAPTCHA gateway (`/brain/captcha/solve`):
 a stand-in for CapSolver's `createTask` / `getTaskResult` API that answers
 scripted outcomes instead of solving anything. The gateway's CapSolver adapter
-runs against it in `cargo test`, as a standalone process, or (later) as part
-of a local stack. CapSolver is never called.
+runs against it in `cargo test`, as a standalone process, or as the
+`capsolver_emulator` sidecar of a local stack with no real CapSolver key
+(`tooling/xtask/crates/xtask_local/src/local/capsolver_emulator.rs`).
+CapSolver is never called.
 
 ## How it works
 
@@ -32,7 +34,9 @@ of a local stack. CapSolver is never called.
   the `clientKey` itself is never kept or returned, since a service may
   send a real key here).
 - A service reaches it through `OVERRIDE_CAPSOLVER_API_URL`
-  (`macro_service_urls::CapsolverApiUrl`).
+  (`macro_service_urls::CapsolverApiUrl`). On a local stack it listens on
+  container port 8080 as `capsolver-emulator`, published on the instance's
+  `CapsolverEmulator` port (8484 on the default instance).
 
 ## Start here
 
