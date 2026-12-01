@@ -163,9 +163,25 @@ export const committer = ({
     return Temporal.Duration.from({ seconds: Math.round(seconds) });
   };
 
-  /** Commits the pending batch after whatever commit is running; with `always`, even an empty one. */
-  const run = (always?: Change): Promise<CommitResult | undefined> => {
+  /**
+   * Commits the pending batch after whatever commit is running; with
+   * `always`, even an empty one. A `paced` run (a timer's) checks the pacing
+   * again once the commit before it has finished, and leaves the batch for
+   * a later wait if the gap or a backoff isn't over.
+   */
+  const run = ({
+    always,
+    paced,
+  }: {
+    readonly always?: Change;
+    readonly paced?: boolean;
+  } = {}): Promise<CommitResult | undefined> => {
     running = running.then(async () => {
+      if (paced) {
+        const due = dueAt(clock.now());
+        if (due !== undefined && Temporal.Instant.compare(due, clock.now()) > 0)
+          return undefined;
+      }
       const batch = [...pending, ...(always === undefined ? [] : [always])];
       pending = [];
       firstAsked = undefined;
@@ -251,7 +267,7 @@ export const committer = ({
           schedule();
           return;
         }
-        await run();
+        await run({ paced: true });
         // What arrived while committing goes in the next batch.
         schedule();
       })
@@ -270,7 +286,12 @@ export const committer = ({
   return {
     soon,
     flush: () => run(),
-    sync: (what) => run({ what, urgent: false }),
+    sync: async (what) => {
+      const result = await run({ always: { what, urgent: false } });
+      // A sync that failed left its batch pending, backing off: wait it out.
+      schedule();
+      return result;
+    },
     look: async () => {
       // Something asked for already has its commit coming, or is backing off.
       if (pending.length > 0) return;

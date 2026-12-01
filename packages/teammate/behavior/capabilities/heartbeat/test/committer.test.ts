@@ -429,6 +429,49 @@ describe('committer', () => {
     await clock.advance(60);
     expect(git.messages).toHaveLength(2);
   });
+
+  test('a sync that did not reach the remote is retried after its backoff, with nothing else asked', async () => {
+    const clock = manualClock(start);
+    const results: CommitResult[] = ['push-failed', 'pushed'];
+    const messages: string[] = [];
+    const commits = committer({
+      commit: async (message) => {
+        messages.push(message);
+        return results.shift() ?? 'clean';
+      },
+      unsaved: nothing,
+      clock,
+      log: () => {},
+    });
+    expect(await commits.sync('sync')).toBe('push-failed');
+    await clock.advance(19);
+    expect(messages).toHaveLength(1);
+    await clock.advance(1);
+    expect(messages).toEqual(['teammate: sync', 'teammate: sync']);
+  });
+
+  test('a look during a running commit waits out the gap after it', async () => {
+    const clock = manualClock(start);
+    const at: number[] = [];
+    const began = Temporal.Instant.from(start);
+    const commits = committer({
+      // Each commit takes 2 s.
+      commit: async () => {
+        at.push(clock.now().since(began).total('seconds'));
+        await clock.sleep(2_000);
+        return 'pushed';
+      },
+      unsaved: async () => true,
+      clock,
+      log: () => {},
+    });
+    commits.soon({ what: 'created', job: 'a', urgent: true });
+    await clock.advance(3);
+    // The first commit runs from 2 s to 4 s; a look at 3 s commits at 14 s.
+    await commits.look();
+    await clock.advance(30);
+    expect(at).toEqual([2, 14]);
+  });
 });
 
 test('looks: one every 30 s, for as long as it is read', async () => {
