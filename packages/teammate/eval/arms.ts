@@ -1,0 +1,130 @@
+/**
+ * The eval's arms: which brain runs a wake, on which model. A is today's
+ * Claude Code; B, C and D are Pi on three providers. Each arm builds the
+ * package's real brain with the real guards; the eval only measures it.
+ */
+import { query, type SDKMessage } from '@anthropic-ai/claude-agent-sdk';
+import type { Agent } from '@macro-inc/muppet/core/agent';
+import {
+  agentClaude,
+  type Profile,
+  type Query,
+  type Trace,
+} from '../behavior/agent/claude.ts';
+import type { Guard } from '../behavior/agent/guard.ts';
+import { claude } from '../behavior/context/children.ts';
+
+export type ArmName = 'A' | 'B' | 'C' | 'D';
+
+/** What a run adds up about a wake, whichever brain ran it. */
+export type Meter = {
+  usage: {
+    input: number;
+    cacheRead: number;
+    cacheWrite: number;
+    output: number;
+  };
+  costUsd: number | undefined;
+  turns: number | undefined;
+  /** The brain's last words: its final reply's text. */
+  finalText: string | undefined;
+};
+
+export const emptyMeter = (): Meter => ({
+  usage: { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 },
+  costUsd: undefined,
+  turns: undefined,
+  finalText: undefined,
+});
+
+/** Everything an arm's brain is built from, the same for every arm. */
+export type BrainInputs = {
+  readonly profile: Profile;
+  readonly environment: () => Promise<
+    Readonly<Record<string, string | undefined>>
+  >;
+  readonly guards: readonly Guard[];
+  readonly record: (entry: object) => Promise<void>;
+  readonly trace: Trace;
+  readonly wakeId: () => string;
+  readonly meter: Meter;
+};
+
+export type Arm = {
+  readonly name: ArmName;
+  readonly brain: 'claude-code' | 'pi';
+  readonly model: string;
+  /** The brain, or why this arm can't run yet. */
+  readonly build: (
+    inputs: BrainInputs
+  ) => { readonly agent: Agent } | { readonly unavailable: string };
+};
+
+const usageOf = (message: SDKMessage): Meter['usage'] | undefined => {
+  if (message.type !== 'result') return undefined;
+  const usage = message.usage;
+  return {
+    input: usage.input_tokens,
+    cacheRead: usage.cache_read_input_tokens ?? 0,
+    cacheWrite: usage.cache_creation_input_tokens ?? 0,
+    output: usage.output_tokens,
+  };
+};
+
+/** The SDK's `query`, reading usage and the last text off its messages as they pass. */
+export const metered =
+  (run: Query, meter: Meter): Query =>
+  (params) => ({
+    [Symbol.asyncIterator]: async function* () {
+      for await (const message of run(params)) {
+        if (message.type === 'assistant')
+          for (const block of message.message.content)
+            if (block.type === 'text') meter.finalText = block.text;
+        const usage = usageOf(message);
+        if (usage !== undefined) meter.usage = usage;
+        if (message.type === 'result') {
+          meter.costUsd = message.total_cost_usd;
+          meter.turns = message.num_turns;
+        }
+        yield message;
+      }
+    },
+  });
+
+const claudeCode =
+  (model: string): Arm['build'] =>
+  (inputs) => ({
+    agent: agentClaude({
+      query: metered(query, inputs.meter),
+      claude,
+      mcpServers: {},
+      model,
+      profile: () => inputs.profile,
+      environment: inputs.environment,
+      after: (milliseconds, run) => {
+        const timer = setTimeout(run, milliseconds);
+        return () => clearTimeout(timer);
+      },
+      guards: inputs.guards,
+      wakeId: inputs.wakeId,
+      trace: inputs.trace,
+      record: inputs.record,
+    }),
+  });
+
+/** Pi arrives with spec PR 5 (`agentPi`); until then its arms say so instead of running. */
+const pi = (): Arm['build'] => () => ({
+  unavailable: 'the Pi brain (agentPi, spec PR 5) is not in this package yet',
+});
+
+export const arms: readonly Arm[] = [
+  {
+    name: 'A',
+    brain: 'claude-code',
+    model: 'claude-sonnet-5-5',
+    build: claudeCode('claude-sonnet-5-5'),
+  },
+  { name: 'B', brain: 'pi', model: 'anthropic/claude-sonnet-5-5', build: pi() },
+  { name: 'C', brain: 'pi', model: 'openai/gpt-6.2-sol', build: pi() },
+  { name: 'D', brain: 'pi', model: 'google/gemini-4-neon', build: pi() },
+];
