@@ -23,6 +23,7 @@ import type { CrmRoute, CrmWorkspace } from './context/workspace-context';
 import type { CrmViewConfig } from './core/saved-view';
 import { createCrmCollectionFilters } from './filter-adapter';
 import { COMPANY_GROUP_OPTIONS } from './group-options';
+import { createCompanySearch } from './primitives/company-search';
 import {
   bindPeopleVisibility,
   createPeopleVisibility,
@@ -129,6 +130,7 @@ export function createCrmWorkspace(
     },
   });
   const soupView = { ...state.context, ...filters.state };
+  const companySearch = createCompanySearch(soupView.queryFilters);
   const preset = getViewPreset('companies');
   const initialUrlTab = untrack(() => {
     const tab = route.tab();
@@ -204,12 +206,19 @@ export function createCrmWorkspace(
         initialClientFilters: initialCrmView
           ? (initialCrmView.clientFilters ?? {})
           : (persistedPredicates ?? fallbackPreset?.clientFilters),
-        initialSearchText: initialCrmView
-          ? (initialCrmView.searchText ?? '')
-          : persistedSearchText,
+        initialSearchText: '',
         preferInitialFilters:
           initialCrmView !== undefined || initialTabPreset !== undefined,
       });
+      // Views and entries saved before the search moved to the listing keep
+      // their text in `searchText`; it becomes the company search filter.
+      const legacySearch = initialCrmView
+        ? initialCrmView.searchText
+        : persistedSearchText;
+      const restoredSearch =
+        untrack(() => soupView.queryFilters.state.include.crmCompanySearch) ??
+        legacySearch?.trim();
+      if (restoredSearch) companySearch.restore(restoredSearch);
 
       const sortIds = initialCrmView?.sort ?? sortPref();
       const initialSortIds = sortIds.length > 0 ? sortIds : ['updated_at'];
@@ -308,6 +317,9 @@ export function createCrmWorkspace(
   bindPeopleVisibility(peopleVisibility, soupView);
   const context: CrmWorkspace = {
     ...soupView,
+    // Companies search through the CRM listing, never the search service.
+    searchText: companySearch.text,
+    setSearchText: companySearch.set,
     peopleVisibility,
     setActiveTab: wrappedSetActiveTab,
     host: {

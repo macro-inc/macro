@@ -112,6 +112,11 @@ and, on touch, from the filter drawer's Sort section (`CRM_COMPANY_SORT_OPTIONS`
 chosen direction; loaded rows reorder with the same comparator (`compareSoupNames`,
 unnamed rows last, ties newest first). Timestamp reversals still reorder only the
 loaded rows.
+The Companies search box (`primitives/company-search.ts`) sets the
+`crmCompanySearch` query filter after a short pause, as People sets
+`crmContactSearch`; the workspace's `searchText` is that box, so the Soup view's
+search service never runs for companies and results keep the list's sort and
+paging. Saved views and entries with an older `searchText` restore into the filter.
 CRM supplies row/header/empty state slots, filter choices, grouping policy, and
 its own collection state to the shared collection renderer. Shared collection code must not acquire CRM hooks or
 CRM-specific state again.
