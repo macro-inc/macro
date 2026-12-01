@@ -13,7 +13,7 @@ import {
   report,
   summarize,
 } from '../report.ts';
-import { type RunResult, runOnce } from '../run.ts';
+import { metering, type RunResult, runOnce } from '../run.ts';
 import { startSite } from '../site.ts';
 import { world } from '../world/index.ts';
 
@@ -211,4 +211,25 @@ test('percentiles pick from the sorted runs', () => {
   expect(percentile([5, 1, 3], 50)).toBe(3);
   expect(percentile([5, 1, 3, 9], 95)).toBe(9);
   expect(percentile([], 50)).toBeUndefined();
+});
+
+test('a brain is measured from its wake span', async () => {
+  const meter = emptyMeter();
+  await metering(meter)('agent.wake', async (span) => {
+    span.set('agent.cost_usd', 0.25);
+    span.set('agent.turns', 4);
+    span.set('agent.tokens.input', 100);
+    span.set('agent.tokens.cached', 900);
+    span.set('agent.tokens.output', 50);
+    span.set('agent.event', 'conversations');
+  });
+  await metering(meter)('brain.turn', async (span) => {
+    span.set('agent.cost_usd', 9);
+  });
+  expect(meter).toEqual({
+    ...emptyMeter(),
+    costUsd: 0.25,
+    turns: 4,
+    usage: { input: 100, cacheRead: 900, cacheWrite: 0, output: 50 },
+  });
 });

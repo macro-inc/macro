@@ -144,9 +144,31 @@ const counted = (
   })),
 ];
 
-/** A trace that records nothing: the eval measures through its meter. */
+/** A trace that records nothing: the world's own spans. */
 const quiet: Trace = (_name, work) =>
   work({ set: () => undefined, traceparent: () => undefined });
+
+/**
+ * A trace that reads the wake span's measures into the meter (the spec's
+ * `agent.wake` attributes), so any brain that records them is measured the
+ * same way, without code of its own here.
+ */
+export const metering =
+  (meter: Meter): Trace =>
+  (name, work) =>
+    work({
+      set: (attribute, value) => {
+        if (name !== 'agent.wake' || typeof value !== 'number') return;
+        if (attribute === 'agent.cost_usd') meter.costUsd = value;
+        if (attribute === 'agent.turns') meter.turns = value;
+        if (attribute === 'agent.tokens.input') meter.usage.input = value;
+        if (attribute === 'agent.tokens.cached') meter.usage.cacheRead = value;
+        if (attribute === 'agent.tokens.cache_write')
+          meter.usage.cacheWrite = value;
+        if (attribute === 'agent.tokens.output') meter.usage.output = value;
+      },
+      traceparent: () => undefined,
+    });
 
 export type RunOptions = {
   readonly out: string;
@@ -230,7 +252,7 @@ export const runOnce = async (
     }),
     guards: counted(realGuards, calls, refusals),
     record: async () => undefined,
-    trace: quiet,
+    trace: metering(meter),
     wakeId: () => Bun.randomUUIDv7(),
     meter,
   });
