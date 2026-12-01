@@ -24,6 +24,10 @@ import {
 import type { CalendarDateRange } from '../context/calendar-navigation-context';
 import { useCalendarSources } from '../hooks/use-calendar-sources';
 import {
+  teamOooSourceOwnerId,
+  useTeamOooMemberSelection,
+} from '../hooks/use-team-ooo';
+import {
   type CalendarEvent,
   type CalendarPeriodView,
   type CalendarTimeFormat,
@@ -264,14 +268,18 @@ export const [CalendarViewContextProvider, useCalendarView] =
     (props: CalendarViewContextProps) => {
       const [preferences, setPreferences] = useCalendarPreferences();
       const { sources, sourceById, sourcesReady } = useCalendarSources();
+      const teamMembers = useTeamOooMemberSelection();
       // Sources default to visible, so calendars discovered after a
       // preference was saved (or events whose calendar is still loading)
       // never silently disappear.
       const hiddenSourceIds = createMemo<ReadonlySet<string>>(
         () => new Set(preferences.hiddenSourceIds)
       );
-      const isSourceVisible = (sourceId: string) =>
-        !hiddenSourceIds().has(sourceId);
+      const isSourceVisible = (sourceId: string) => {
+        const owner = teamOooSourceOwnerId(sourceId);
+        if (owner !== undefined) return teamMembers.isMemberVisible(owner);
+        return !hiddenSourceIds().has(sourceId);
+      };
 
       const selection = createCalendarEventSelection(
         props.onFocusedEventIdChange
@@ -426,16 +434,22 @@ export const [CalendarViewContextProvider, useCalendarView] =
         visible: boolean
       ) => {
         const hidden = new Set(preferences.hiddenSourceIds);
-        let changed = false;
+        const owners = sourceIds
+          .map(teamOooSourceOwnerId)
+          .filter((id) => id !== undefined);
+        let changed = teamMembers.setMembersVisible(owners, visible);
+        let hiddenChanged = false;
         for (const sourceId of sourceIds) {
-          if (visible) changed = hidden.delete(sourceId) || changed;
+          if (teamOooSourceOwnerId(sourceId) !== undefined) continue;
+          if (visible) hiddenChanged = hidden.delete(sourceId) || hiddenChanged;
           else if (!hidden.has(sourceId)) {
             hidden.add(sourceId);
-            changed = true;
+            hiddenChanged = true;
           }
         }
+        changed = hiddenChanged || changed;
         if (!changed) return;
-        setPreferences('hiddenSourceIds', [...hidden]);
+        if (hiddenChanged) setPreferences('hiddenSourceIds', [...hidden]);
 
         const selected = selection.event();
         if (
@@ -455,6 +469,8 @@ export const [CalendarViewContextProvider, useCalendarView] =
         sourceById,
         sourcesReady,
         hiddenSourceIds,
+        teamOooMembers: teamMembers.members,
+        teamOooMemberIds: teamMembers.selectedMemberIds,
         isSourceVisible,
         setSourceVisibility,
         setSourcesVisibility,

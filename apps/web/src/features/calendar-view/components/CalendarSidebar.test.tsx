@@ -9,7 +9,13 @@ import {
   TEAM_OOO_SOURCE_ID,
 } from '@app/features/calendar/types';
 import type { TeamOutOfOfficeItem } from '@service-storage/generated/schemas/teamOutOfOfficeItem';
-import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@solidjs/testing-library';
 import {
   QueryClient,
   QueryClientProvider,
@@ -18,7 +24,7 @@ import {
 } from '@tanstack/solid-query';
 import userEvent from '@testing-library/user-event';
 import { addDays, format } from 'date-fns';
-import { createSignal } from 'solid-js';
+import { createSignal, type JSX } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CalendarFocusOccurrence } from '../calendar-focus-target';
 import {
@@ -35,6 +41,7 @@ const requests = vi.hoisted(() => ({
 
 vi.mock('@core/context/user', () => ({
   useUserId: () => () => requests.userId,
+  useEmail: () => () => 'viewer@example.com',
 }));
 vi.mock('@core/user', () => ({
   getDisplayName: (id: string) =>
@@ -42,12 +49,85 @@ vi.mock('@core/user', () => ({
       ? 'Jackson Kustec'
       : `Teammate ${id.slice('macro|teammate-'.length, id.indexOf('@'))}`,
   tryMacroId: (id: string) => id,
+  macroIdToEmail: (id: string) => id.slice('macro|'.length),
+  useAugmentUserWithDmActivity:
+    () => (user: { id: string; email: string; name?: string }) =>
+      user,
 }));
 vi.mock('@core/component/UserIcon', () => ({
   UserIcon: () => <span />,
 }));
 vi.mock('@app/features/scheduling/calendar-actions', () => ({
   CalendarSchedulingActions: () => null,
+}));
+
+// Keep the real people picker and ordering; replace only unrelated directory sources.
+vi.mock('virtua/solid', async () => {
+  const { For } = await import('solid-js');
+  return {
+    Virtualizer: (props: {
+      data: readonly unknown[];
+      children: (item: unknown, index: () => number) => JSX.Element;
+    }) => <For each={props.data}>{props.children}</For>,
+  };
+});
+vi.mock('@core/context/quickAccess', () => ({
+  useQuickAccess: () => ({
+    useList: () => ({
+      items: () => [],
+      isLoading: () => false,
+      isSearching: () => false,
+      isLoadingMore: () => false,
+      hasMore: () => false,
+      error: () => undefined,
+      windowKey: () => undefined,
+      loadMore: async () => {},
+    }),
+  }),
+}));
+vi.mock('@app/lib/analytics/posthog', () => ({
+  useFeatureFlag: () => () => ({ enabled: false }),
+}));
+vi.mock('@app/features/crm/record-adapter', () => ({
+  useCrmContactMentionSource: () => ({
+    entities: () => [],
+    hasMore: () => false,
+    isLoading: () => false,
+    isLoadingMore: () => false,
+    error: () => undefined,
+    retry: async () => {},
+    loadMore: async () => {},
+  }),
+}));
+vi.mock('@app/features/crm/crm-search', () => ({
+  useCrmCompanySearchSource: () => ({
+    companies: () => [],
+    hasMore: () => false,
+    isLoading: () => false,
+    isLoadingMore: () => false,
+    error: () => undefined,
+    retry: async () => {},
+    loadMore: async () => {},
+  }),
+}));
+vi.mock('@queries/contacts/use-directory', () => ({
+  usePinnedContactUsers: () => () => [],
+}));
+vi.mock('@queries/soup/search', () => ({
+  validateSearchServiceText: () => false,
+  useSearchSoupQuery: () => ({
+    status: 'pending',
+    data: undefined,
+    isFetching: false,
+  }),
+}));
+vi.mock('@entity', async (original) => ({
+  ...(await original<Record<string, unknown>>()),
+  createEmailsInfiniteQuery: () => ({
+    data: [],
+    isLoading: false,
+    isPending: false,
+  }),
 }));
 vi.mock('@queries/calendar/team-ooo', () => ({
   useTeamOutOfOfficeQueries: (input: () => { ranges: { start: string }[] }) =>
@@ -88,7 +168,22 @@ const [selectedEventAnchor, setSelectedEventAnchor] =
   createSignal<HTMLElement>();
 const [overlayVisible, setOverlayVisible] = createSignal(false);
 const [hiddenSources, setHiddenSources] = createSignal(new Set<string>());
+const teamMemberIds = Array.from(
+  { length: 7 },
+  (_, index) => `macro|teammate-${index + 1}@example.com`
+);
+const [chosenMembers, setChosenMembers] = createSignal(
+  teamMemberIds.slice(0, 5)
+);
 const setSourcesVisibility = vi.fn((ids: string[], visible: boolean) => {
+  const owners = ids
+    .filter((id) => id.startsWith('team-ooo:'))
+    .map((id) => id.slice('team-ooo:'.length));
+  setChosenMembers((current) =>
+    visible
+      ? [...new Set([...current, ...owners])]
+      : current.filter((id) => !owners.includes(id))
+  );
   if (ids.includes(TEAM_OOO_SOURCE_ID)) setOverlayVisible(visible);
   setHiddenSources((current) => {
     const next = new Set(current);
@@ -131,6 +226,8 @@ vi.mock('@app/features/calendar/components/CalendarViewContext', () => ({
       setSourcesVisibility([id], visible),
     setSourcesVisibility,
     sourcesReady: () => true,
+    teamOooMembers: () => teamMemberIds.map((user_id) => ({ user_id })),
+    teamOooMemberIds: () => new Set(chosenMembers()),
     selectedEvent,
     selectedEventAnchor,
     selectEvent,
@@ -218,6 +315,7 @@ afterEach(() => {
   setSelectedEventAnchor(undefined);
   setOverlayVisible(false);
   setHiddenSources(new Set<string>());
+  setChosenMembers(teamMemberIds.slice(0, 5));
   vi.useRealTimers();
   vi.clearAllMocks();
   vi.unstubAllGlobals();
@@ -264,21 +362,23 @@ describe('calendar source groups', () => {
     );
     const member = await screen.findByRole('checkbox', { name: 'Teammate 1' });
     expect(member.closest('[data-view-sidebar-branch]')).not.toBeNull();
+    expect(member).toHaveProperty('checked', true);
+    expect(member).toHaveProperty('disabled', true);
+    fireEvent.click(
+      screen.getByRole('checkbox', { name: 'Team out of office' })
+    );
+    expect(member).toHaveProperty('disabled', false);
     fireEvent.click(member);
     expect(setSourcesVisibility).toHaveBeenLastCalledWith(
-      [TEAM_OOO_SOURCE_ID, 'team-ooo:macro|teammate-1@example.com'],
-      true
-    );
-    expect(screen.getByRole('checkbox', { name: 'Teammate 2' })).toHaveProperty(
-      'checked',
+      ['team-ooo:macro|teammate-1@example.com'],
       false
     );
-    fireEvent.click(
-      screen.getByRole('checkbox', { name: 'Team out of office' })
+    expect(screen.queryByRole('checkbox', { name: 'Teammate 1' })).toBeNull();
+    expect(screen.getAllByRole('checkbox', { name: /Teammate/ })).toHaveLength(
+      4
     );
-    expect(screen.getByRole('checkbox', { name: 'Teammate 1' })).toHaveProperty(
-      'checked',
-      true
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Configure team calendars' })
     );
     expect(screen.getByRole('checkbox', { name: 'Teammate 2' })).toHaveProperty(
       'checked',
@@ -287,13 +387,9 @@ describe('calendar source groups', () => {
     fireEvent.click(
       screen.getByRole('checkbox', { name: 'Team out of office' })
     );
-    expect(screen.getByRole('checkbox', { name: 'Teammate 1' })).toHaveProperty(
-      'checked',
-      false
-    );
     expect(screen.getByRole('checkbox', { name: 'Teammate 2' })).toHaveProperty(
       'checked',
-      false
+      true
     );
     first.unmount();
     const second = render(App);
@@ -317,6 +413,81 @@ describe('calendar source groups', () => {
         .getByRole('button', { name: 'Expand Team out of office' })
         .getAttribute('aria-expanded')
     ).toBe('false');
+    client.clear();
+  });
+  it('keeps people-picker rows fixed while toggling and sorts selected teammates first on reopening', async () => {
+    requests.teamOoo.mockResolvedValue([]);
+    setChosenMembers([teamMemberIds[2], teamMemberIds[4]]);
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(() => (
+      <QueryClientProvider client={client}>
+        <CalendarSourcesSection />
+      </QueryClientProvider>
+    ));
+    const user = userEvent.setup();
+    await user.click(
+      screen.getByRole('button', { name: 'Expand Team out of office' })
+    );
+    const trigger = screen.getByRole('button', {
+      name: 'Configure team calendars',
+    });
+    await user.click(trigger);
+    const names = () =>
+      Array.from(
+        document.querySelectorAll('[data-entity-index]'),
+        (row) => row.textContent?.match(/Teammate \d+/)?.[0]
+      );
+    const initial = names();
+    expect(initial.slice(0, 2)).toEqual(['Teammate 3', 'Teammate 5']);
+    const row = (name: string) =>
+      Array.from(
+        document.querySelectorAll<HTMLElement>('[data-entity-index]')
+      ).find((item) => item.textContent?.includes(name))!;
+    await user.click(row('Teammate 3'));
+    await user.click(row('Teammate 7'));
+    expect(names()).toEqual(initial);
+    expect(chosenMembers()).toEqual([teamMemberIds[4], teamMemberIds[6]]);
+    await user.click(screen.getByRole('textbox', { name: 'Search teammates' }));
+    await user.keyboard('{Escape}');
+    await waitFor(() =>
+      expect(document.querySelector('[data-entity-index]')).toBeNull()
+    );
+    await user.click(trigger);
+    expect(names().slice(0, 2)).toEqual(['Teammate 5', 'Teammate 7']);
+    await user.type(
+      screen.getByRole('textbox', { name: 'Search teammates' }),
+      '7'
+    );
+    expect(names()).toEqual(['Teammate 7']);
+    expect(screen.getAllByRole('checkbox', { name: /Teammate/ })).toHaveLength(
+      2
+    );
+    client.clear();
+  });
+
+  it('omits the upcoming area and its queries with no chosen teammates', async () => {
+    setChosenMembers([]);
+    requests.teamOoo.mockResolvedValue([]);
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(() => (
+      <QueryClientProvider client={client}>
+        <CalendarSourcesSection />
+      </QueryClientProvider>
+    ));
+    await userEvent
+      .setup()
+      .click(screen.getByRole('button', { name: 'Expand Team out of office' }));
+    expect(
+      screen.getByRole('button', { name: 'Configure team calendars' })
+    ).toBeTruthy();
+    expect(screen.queryByText('Upcoming events')).toBeNull();
+    expect(screen.queryByText(/No shared time off/)).toBeNull();
+    expect(screen.queryByText('No teammates chosen')).toBeNull();
+    expect(requests.teamOoo).not.toHaveBeenCalled();
     client.clear();
   });
 });

@@ -70,6 +70,19 @@ vi.mock('@queries/calendar/graphql/mutations', () => ({
     return () => moves.listeners.delete(listener);
   },
 }));
+vi.mock('@core/context/user', () => ({ useUserId: () => () => 'viewer' }));
+vi.mock('../hooks/use-calendar-ui-flag', () => ({
+  useCalendarTeamOooFlag: () => () => true,
+}));
+vi.mock('@queries/team/teams', () => ({
+  useCurrentTeamQuery: () => ({
+    isSuccess: true,
+    data: {
+      team: { id: 'team' },
+      members: [{ user_id: 'member' }, { user_id: 'other-member' }],
+    },
+  }),
+}));
 vi.mock('../hooks/use-calendar-sources', () => ({
   useCalendarSources: () => ({
     sources: () => [],
@@ -79,7 +92,8 @@ vi.mock('../hooks/use-calendar-sources', () => ({
 }));
 const [preferences, setPreferences] = createStore<{
   hiddenSourceIds: string[];
-}>({ hiddenSourceIds: [] });
+  teamOooMemberSelections: Record<string, string[]>;
+}>({ hiddenSourceIds: [], teamOooMemberSelections: {} });
 vi.mock('../utils/preferences', () => ({
   useCalendarPreferences: () => [preferences, setPreferences],
 }));
@@ -171,6 +185,7 @@ describe('CalendarViewContext with a row waiting for its chip', () => {
     cleanup();
     vi.useRealTimers();
     setPreferences('hiddenSourceIds', []);
+    setPreferences('teamOooMemberSelections', {});
   });
 
   it.each([TEAM_OOO_SOURCE_ID, 'team-ooo:member'])(

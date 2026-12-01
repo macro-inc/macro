@@ -27,16 +27,19 @@ import {
 } from '@app/features/calendar/types';
 import { calendarMonthLabel } from '@app/features/calendar/utils/calendar-label';
 import { SidebarRoutineSuggestions } from '@app/features/routine-suggestions/routine-suggestions';
-import { CalendarSchedulingActions } from '@app/features/scheduling/calendar-actions';
 import { TutorialSidebarItem } from '@app/features/video-tutorials';
 import { t } from '@app/lib/i18n';
 import { makePersistedState } from '@app/lib/persistence';
+import { beginInteraction } from '@app/observability/flow';
+import { PickerSheet } from '@components/app/mobile/PickerSheet';
 import { UserIcon } from '@core/component/UserIcon';
 import { useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
-import { getDisplayName, tryMacroId } from '@core/user';
+import { getDisplayName, macroIdToEmail, tryMacroId } from '@core/user';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
-import { useCurrentTeamQuery } from '@queries/team/teams';
+import GearIcon from '@icon/system/regular/gear.svg';
+import { Popover } from '@kobalte/core/popover';
+import { PropertyEntitySelector } from '@property/editors/selectors/PropertyEntitySelector';
 import type { TeamWithMembers } from '@service-auth/generated/schemas/teamWithMembers';
 import { Key } from '@solid-primitives/keyed';
 import {
@@ -48,15 +51,7 @@ import {
 } from '@ui';
 import { tourTarget } from '@ui/components/Tour';
 import { format, getDaysInMonth } from 'date-fns';
-import {
-  batch,
-  createMemo,
-  createSignal,
-  For,
-  Match,
-  Show,
-  Switch,
-} from 'solid-js';
+import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { CalendarCallSidebar } from '../calendar-call-sidebar';
 import { useCalendarFocus } from '../calendar-focus-target';
@@ -158,12 +153,7 @@ export function CalendarSourcesSection() {
   const setCalendarColor = useSetCalendarColor();
   const userId = useUserId();
   const teamOooEnabled = useCalendarTeamOooFlag();
-  const teamQuery = useCurrentTeamQuery(teamOooEnabled);
-  const members = createMemo(() =>
-    (teamQuery.isSuccess ? (teamQuery.data?.members ?? []) : []).filter(
-      (member) => member.user_id !== userId()
-    )
-  );
+  const members = calendarView.teamOooMembers;
   const showTeam = () => teamOooEnabled() && members().length > 0;
   const ownSources = createMemo(() =>
     calendarView
@@ -248,11 +238,20 @@ function TeamOooSkeleton() {
   );
 }
 
-export function TeamOooUpcomingList() {
+export function TeamOooUpcomingList(
+  props: { memberIds?: ReadonlySet<string> } = {}
+) {
   const navigation = useCalendarNavigation();
   const shell = useViewShell();
   const upcoming = useUpcomingTeamOoo();
-  const windows = upcoming.windows;
+  const windows = createMemo(() =>
+    upcoming
+      .windows()
+      .filter(
+        (window) =>
+          props.memberIds === undefined || props.memberIds.has(window.ownerId)
+      )
+  );
   const calendarView = useCalendarView();
   const calendarFocus = useCalendarFocus();
   const isActive = (window: TeamOooWindow) =>
@@ -381,29 +380,80 @@ function CalendarTeamOooSources(props: {
   onOpenChange: (open: boolean) => void;
 }) {
   const calendarView = useCalendarView();
-  const sourceIds = () =>
-    props.members.map((member) => teamOooSourceId(member.user_id));
-  const visibleCount = () =>
-    calendarView.isSourceVisible(TEAM_OOO_SOURCE_ID)
-      ? sourceIds().filter(calendarView.isSourceVisible).length
-      : 0;
+  const [configureOpen, setConfigureOpen] = createSignal(false);
+  let configureTrigger: HTMLButtonElement | undefined;
+  const selected = calendarView.teamOooMemberIds;
+  const inlineMembers = createMemo(() => {
+    const focused = calendarView.selectedEvent()?.teamProjection?.ownerId;
+    return props.members
+      .filter((member) => selected().has(member.user_id))
+      .sort(
+        (left, right) =>
+          Number(right.user_id === focused) - Number(left.user_id === focused)
+      )
+      .slice(0, 5);
+  });
+  const users = createMemo(() =>
+    props.members.map((member) => {
+      const id = tryMacroId(member.user_id);
+      return {
+        id: member.user_id,
+        email: id ? macroIdToEmail(id) : member.user_id,
+        name: getDisplayName(id) || member.user_id,
+      };
+    })
+  );
+  const changeOpen = (open: boolean) => {
+    const interaction = beginInteraction('calendar.team.configure');
+    try {
+      setConfigureOpen(open);
+    } finally {
+      interaction.end();
+    }
+  };
+  const triggerContent = () => (
+    <>
+      <ViewSidebar.Icon>
+        <GearIcon class="size-3.5" />
+      </ViewSidebar.Icon>
+      <span class="min-w-0 flex-1 truncate">Configure</span>
+      <span class="text-xs text-ink-muted">{selected().size}</span>
+    </>
+  );
+  const selector = (sheet = false) => (
+    <PropertyEntitySelector
+      config={{
+        specificEntityType: 'USER',
+        isMultiSelect: true,
+        placeholder: 'Search teammates',
+        users,
+        fillHeight: sheet,
+      }}
+      presentation={sheet ? 'sheet' : undefined}
+      selectedOptions={() => new Set(selected())}
+      setSelectedOptions={(ids) => {
+        for (const member of props.members) {
+          const next = ids.has(member.user_id);
+          if (next !== selected().has(member.user_id))
+            calendarView.setSourceVisibility(
+              teamOooSourceId(member.user_id),
+              next
+            );
+        }
+      }}
+      onClose={() => changeOpen(false)}
+      onCancel={() => changeOpen(false)}
+    />
+  );
 
   return (
     <div class="min-w-0">
       <div class="relative min-w-0">
         <Checkbox
           size="md"
-          checked={
-            visibleCount() > 0 && visibleCount() === props.members.length
-          }
-          indeterminate={
-            visibleCount() > 0 && visibleCount() < props.members.length
-          }
+          checked={calendarView.isSourceVisible(TEAM_OOO_SOURCE_ID)}
           onChange={(visible) =>
-            calendarView.setSourcesVisibility(
-              [TEAM_OOO_SOURCE_ID, ...sourceIds()],
-              visible
-            )
+            calendarView.setSourceVisibility(TEAM_OOO_SOURCE_ID, visible)
           }
           class="flex h-(--sidebar-row-height) w-full min-w-0 gap-3 rounded-lg px-(--sidebar-item-inset) pr-9 text-sm text-ink-muted hover:bg-hover hover:text-ink"
         >
@@ -428,55 +478,89 @@ function CalendarTeamOooSources(props: {
       </div>
       <ViewSidebar.Branch open={props.open}>
         <div class="flex min-w-0 flex-col gap-(--sidebar-row-gap)">
-          <Key each={props.members} by={(member) => member.user_id}>
-            {(member) => {
-              const sourceId = () => teamOooSourceId(member().user_id);
-              return (
-                <Checkbox
-                  size="md"
-                  checked={
-                    calendarView.isSourceVisible(TEAM_OOO_SOURCE_ID) &&
-                    calendarView.isSourceVisible(sourceId())
-                  }
-                  onChange={(visible) => {
-                    if (visible) {
-                      batch(() => {
-                        if (!calendarView.isSourceVisible(TEAM_OOO_SOURCE_ID)) {
-                          calendarView.setSourcesVisibility(
-                            sourceIds().filter((id) => id !== sourceId()),
-                            false
-                          );
-                        }
-                        calendarView.setSourcesVisibility(
-                          [TEAM_OOO_SOURCE_ID, sourceId()],
-                          true
-                        );
-                      });
-                    } else {
-                      calendarView.setSourceVisibility(sourceId(), false);
-                    }
-                  }}
-                  class="flex h-(--sidebar-row-height) w-full min-w-0 gap-3 rounded-lg px-(--sidebar-item-inset) text-sm text-ink-muted hover:bg-hover hover:text-ink"
-                >
-                  <Checkbox.Control />
-                  <UserIcon
-                    id={member().user_id}
-                    size="sm"
-                    suppressClick
-                    showTooltip={false}
-                  />
-                  <Checkbox.Label class="min-w-0 flex-1 truncate">
-                    {getDisplayName(tryMacroId(member().user_id))}
-                  </Checkbox.Label>
-                </Checkbox>
-              );
-            }}
+          <Key each={inlineMembers()} by={(member) => member.user_id}>
+            {(member) => (
+              <Checkbox
+                size="md"
+                checked
+                disabled={!calendarView.isSourceVisible(TEAM_OOO_SOURCE_ID)}
+                onChange={(visible) => {
+                  calendarView.setSourceVisibility(
+                    teamOooSourceId(member().user_id),
+                    visible
+                  );
+                  configureTrigger?.focus({ preventScroll: true });
+                }}
+                class="flex h-(--sidebar-row-height) w-full min-w-0 gap-3 rounded-lg px-(--sidebar-item-inset) text-sm text-ink-muted hover:bg-hover hover:text-ink"
+              >
+                <Checkbox.Control />
+                <UserIcon
+                  id={member().user_id}
+                  size="sm"
+                  suppressClick
+                  showTooltip={false}
+                />
+                <Checkbox.Label class="min-w-0 flex-1 truncate">
+                  {getDisplayName(tryMacroId(member().user_id)) ||
+                    member().user_id}
+                </Checkbox.Label>
+              </Checkbox>
+            )}
           </Key>
         </div>
-        <h3 class="px-(--sidebar-item-inset) pt-2 text-xs text-ink-muted">
-          Upcoming events
-        </h3>
-        <TeamOooUpcomingList />
+        <Show
+          when={isTouchDevice()}
+          fallback={
+            <Popover
+              open={configureOpen()}
+              onOpenChange={changeOpen}
+              placement="right-start"
+              modal={false}
+            >
+              <Popover.Trigger
+                as={ViewSidebar.Item}
+                ref={configureTrigger}
+                aria-label="Configure team calendars"
+              >
+                {triggerContent()}
+              </Popover.Trigger>
+              <Show when={configureOpen()}>
+                <Popover.Portal>
+                  <Popover.Content class="menu-surface z-action-menu w-80 max-w-[calc(100vw-2rem)]">
+                    <Popover.Title class="sr-only">
+                      Configure team calendars
+                    </Popover.Title>
+                    {selector()}
+                  </Popover.Content>
+                </Popover.Portal>
+              </Show>
+            </Popover>
+          }
+        >
+          <ViewSidebar.Item
+            ref={configureTrigger}
+            aria-label="Configure team calendars"
+            onClick={() => changeOpen(true)}
+          >
+            {triggerContent()}
+          </ViewSidebar.Item>
+          <PickerSheet.Root
+            open={configureOpen()}
+            onCancel={() => changeOpen(false)}
+          >
+            <PickerSheet.Header
+              title="Configure team calendars"
+              onDone={() => changeOpen(false)}
+            />
+            <PickerSheet.Body>{selector(true)}</PickerSheet.Body>
+          </PickerSheet.Root>
+        </Show>
+        <Show when={selected().size > 0}>
+          <h3 class="px-(--sidebar-item-inset) pt-2 text-xs text-ink-muted">
+            Upcoming events
+          </h3>
+          <TeamOooUpcomingList memberIds={selected()} />
+        </Show>
       </ViewSidebar.Branch>
     </div>
   );
@@ -528,7 +612,6 @@ function DesktopCalendarSidebar() {
         >
           <CalendarMiniCalendar />
         </ViewSidebar.Section>
-        <CalendarSchedulingActions sidebar />
         <UpcomingEventsSection />
         <CalendarSourcesSection />
       </ViewSidebar.Content>

@@ -26,6 +26,7 @@ import { TEAM_OOO_SOURCE_ID } from '../types';
 import {
   teamOooWindows,
   useTeamOooEvents,
+  useTeamOooMemberSelection,
   useUpcomingTeamOoo,
 } from './use-team-ooo';
 
@@ -52,15 +53,27 @@ function when(predicate: () => boolean) {
   });
 }
 
+const [viewer, setViewer] = createSignal('user');
+const [team, setTeam] = createSignal<{
+  team: { id: string };
+  members: { user_id: string }[];
+}>();
 vi.mock('@core/context/user', () => ({
-  useUserId: () => () => 'user',
+  useUserId: () => viewer,
 }));
 vi.mock('@core/user', () => ({
   getDisplayName: () => 'Ada',
   tryMacroId: (id: string) => id,
 }));
 vi.mock('@queries/team/teams', () => ({
-  useCurrentTeamQuery: () => ({ isSuccess: false }),
+  useCurrentTeamQuery: () => ({
+    get isSuccess() {
+      return team() !== undefined;
+    },
+    get data() {
+      return team();
+    },
+  }),
 }));
 vi.mock('./use-calendar-ui-flag', () => ({
   useCalendarTeamOooFlag: () => () => true,
@@ -83,6 +96,8 @@ afterEach(() => {
   cleanup();
   for (const dispose of waiters.splice(0)) dispose();
   requests.teamOoo.mockReset();
+  setTeam(undefined);
+  setViewer('user');
   vi.useRealTimers();
 });
 
@@ -115,6 +130,77 @@ function TeamOooTitles(props: {
   );
 }
 
+describe('useTeamOooMemberSelection', () => {
+  it('persists explicit choices independently of the team, viewer, and master switch', () => {
+    const firstTeam = {
+      team: { id: 'team-one' },
+      members: ['user', 'g', 'f', 'e', 'd', 'c', 'b', 'a'].map((user_id) => ({
+        user_id,
+      })),
+    };
+    setTeam(firstTeam);
+    let selection!: ReturnType<typeof useTeamOooMemberSelection>;
+    function Probe() {
+      selection = useTeamOooMemberSelection();
+      return null;
+    }
+    const first = render(() => <Probe />);
+    expect([...selection.selectedMemberIds()]).toEqual([
+      'a',
+      'b',
+      'c',
+      'd',
+      'e',
+    ]);
+    selection.setMembersVisible(['a'], false);
+    selection.setMembersVisible(['g'], true);
+    expect([...selection.selectedMemberIds()]).toEqual([
+      'b',
+      'c',
+      'd',
+      'e',
+      'g',
+    ]);
+    setTeam({ ...firstTeam, team: { id: 'team-two' } });
+    expect([...selection.selectedMemberIds()]).toEqual([
+      'a',
+      'b',
+      'c',
+      'd',
+      'e',
+    ]);
+    setTeam(firstTeam);
+    expect([...selection.selectedMemberIds()]).toEqual([
+      'b',
+      'c',
+      'd',
+      'e',
+      'g',
+    ]);
+    setViewer('another-viewer');
+    expect([...selection.selectedMemberIds()]).toEqual([
+      'a',
+      'b',
+      'c',
+      'd',
+      'e',
+    ]);
+    setViewer('user');
+    selection.setMembersVisible(['b', 'c', 'd', 'e', 'g'], false);
+    expect(selection.selectedMemberIds().size).toBe(0);
+    const persisted = JSON.parse(
+      localStorage.getItem('macro:pref:calendar:settings') ?? '{}'
+    );
+    expect(
+      persisted.teamOooMemberSelections[JSON.stringify(['user', 'team-one'])]
+    ).toEqual([]);
+    first.unmount();
+    render(() => <Probe />);
+    expect(selection.selectedMemberIds().size).toBe(0);
+    selection.setMembersVisible(['g', 'unknown'], true);
+    expect([...selection.selectedMemberIds()]).toEqual(['g']);
+  });
+});
 describe('useTeamOooEvents', () => {
   it('filters one member without refetching or hiding other members', async () => {
     const range = localRange(new Date(), 7);
