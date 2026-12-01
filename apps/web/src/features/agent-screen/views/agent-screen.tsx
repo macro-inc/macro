@@ -13,6 +13,7 @@ import StopIcon from '@icon/system/regular/stop.svg';
 import { Button } from '@ui/components/Button';
 import { cn } from '@ui/utils/classname';
 import { createSignal, Match, Show, Switch } from 'solid-js';
+import { ActivityLine } from '../components/activity-line';
 import { ControlLostBanner } from '../components/control-lost-banner';
 import { HandBackDialog } from '../components/hand-back-dialog';
 import { StatusPill } from '../components/status-pill';
@@ -185,6 +186,24 @@ export function AgentScreen(props: { model: AgentScreenModel }) {
             />
           </Show>
           <Show when={!isPopover()}>{drivingPill('overlay')}</Show>
+          {/*
+            What the agent does, at the foot of the picture. While someone
+            drives the driving pill says it instead. Clear of the zoom
+            control, and of the pointer: it never takes input.
+          */}
+          <Show when={!driver() && session.activity()}>
+            {(activity) => (
+              <div
+                class="pointer-events-none absolute inset-x-2 bottom-2 z-10 flex justify-center"
+                classList={{ 'pr-36': props.model.input.viewport().zoom > 1 }}
+              >
+                <ActivityLine
+                  activity={activity()}
+                  class="max-w-full rounded-full border border-edge-muted bg-panel px-3 py-1 text-xs shadow"
+                />
+              </div>
+            )}
+          </Show>
         </ScreenPicture>
 
         <div class="flex flex-wrap items-center gap-2">

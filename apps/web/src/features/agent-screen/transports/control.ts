@@ -43,6 +43,19 @@ const serverMessageSchema = z.discriminatedUnion('type', [
     viewers: lenient('viewers', z.number(), 0),
     drivingHere: lenient('drivingHere', z.boolean().optional(), undefined),
     leaseId: lenient('leaseId', z.string().nullable().optional(), undefined),
+    // Without a valid line the viewer shows none; the frame still counts.
+    activity: lenient(
+      'activity',
+      z
+        .object({
+          line: z.string(),
+          kind: z.enum(['working', 'idle']),
+          at: z.string(),
+        })
+        .nullable()
+        .optional(),
+      undefined
+    ),
   }),
   z.object({
     type: z.literal('error'),

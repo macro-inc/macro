@@ -27,6 +27,7 @@ import {
   viewerCloseReason,
 } from '../transports/attempt-telemetry';
 import type {
+  ScreenActivity,
   ScreenError,
   ScreenErrorCode,
   ScreenFrameSize,
@@ -814,8 +815,18 @@ export function createScreenSession(options: ScreenSessionOptions) {
     };
   };
 
+  /**
+   * The agent's status line, while the picture is live: a dropped connection's
+   * line may be old by the time it comes back.
+   */
+  const activity = (): ScreenActivity | undefined => {
+    if (store.status.kind !== 'live') return undefined;
+    return store.server?.activity ?? undefined;
+  };
+
   return {
     store,
+    activity,
     drivingMe,
     drivingElsewhere,
     controlLost,
