@@ -508,11 +508,7 @@ const due: DateProperty = {
 function PickDate(props: { label: string; value: DateApiValue }) {
   const ctx = useProperty();
   const pick = async () => {
-    try {
-      await ctx.onSave?.(ctx.property(), props.value);
-    } catch {
-      // Each test settles its saves.
-    }
+    await ctx.onSave?.(ctx.property(), props.value);
   };
   return (
     <button onClick={() => fireAndForget(pick(), 'property-root-test')}>
@@ -521,13 +517,11 @@ function PickDate(props: { label: string; value: DateApiValue }) {
   );
 }
 
-it("shows a date pick's time, or its whole day, while it saves", () => {
-  const wholeDay = new Date('2026-12-06T00:00:00Z');
-  const timed = new Date('2026-12-07T02:00:00Z');
-  const [source, setSource] = createSignal<DateProperty>(due);
+/** Shows a date property's pill text through a save that never lands. */
+function renderHeldDate(source: DateProperty, pick: DateApiValue) {
   render(() => (
     <Root
-      property={source()}
+      property={source}
       canEdit
       onSave={() => Promise.withResolvers<void>().promise}
     >
@@ -538,25 +532,32 @@ it("shows a date pick's time, or its whole day, while it saves", () => {
             <output>
               {formatDateValue(date().value!, date().hasTime, true)}
             </output>
-            <PickDate
-              label="Remove time"
-              value={{ valueType: 'DATE', value: wholeDay }}
-            />
-            <PickDate
-              label="Add time"
-              value={{ valueType: 'DATE', value: timed, hasTime: true }}
-            />
+            <PickDate label="Pick" value={pick} />
           </>
         );
       }}
     </Root>
   ));
-  const shown = () => screen.getByRole('status').textContent;
+  fireEvent.click(screen.getByText('Pick'));
+  return screen.getByRole('status').textContent;
+}
 
-  fireEvent.click(screen.getByText('Remove time'));
-  expect(shown()).toBe(formatDateValue(wholeDay, false, true));
+it('shows a whole day picked from a timed date while it saves', () => {
+  const wholeDay = new Date('2026-12-06T00:00:00Z');
 
-  setSource({ ...due, value: wholeDay, hasTime: undefined });
-  fireEvent.click(screen.getByText('Add time'));
-  expect(shown()).toBe(formatDateValue(timed, true, true));
+  expect(renderHeldDate(due, { valueType: 'DATE', value: wholeDay })).toBe(
+    formatDateValue(wholeDay, false, true)
+  );
+});
+
+it('shows a time added to a whole day while it saves', () => {
+  const { hasTime: _, ...wholeDayDue } = due;
+  const timed = new Date('2026-12-07T02:00:00Z');
+
+  expect(
+    renderHeldDate(
+      { ...wholeDayDue, value: new Date('2026-12-06T00:00:00Z') },
+      { valueType: 'DATE', value: timed, hasTime: true }
+    )
+  ).toBe(formatDateValue(timed, true, true));
 });
