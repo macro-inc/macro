@@ -372,6 +372,45 @@ async fn drive_lists_databases_and_forms_in_one_page(pool: PgPool) {
     );
 }
 
+/// A properties filter matching on a tag, or (`negated`) on its absence.
+fn tag_filter(negated: bool) -> Arc<Expr<item_filters::ast::properties::PropertiesLiteral>> {
+    let tag = Expr::val(item_filters::ast::properties::PropertiesLiteral {
+        property_definition_id: Uuid::from_u128(9),
+        entity_type: None,
+        value: item_filters::ast::properties::PropertyMatchValue::SelectOption(Uuid::from_u128(10)),
+    });
+    Arc::new(if negated { Expr::is_not(tag) } else { tag })
+}
+
+#[sqlx::test(fixtures("test/drive.sql"), migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_properties_filter_keeps_databases_and_forms_only_when_propertyless_rows_match(
+    pool: PgPool,
+) {
+    let drive = |negated| EntityFilterAst {
+        properties_filter: Some(tag_filter(negated)),
+        ..drive_of(Some(include()), Some(Expr::val(FormLiteral::Include)))
+    };
+    assert_eq!(
+        page_ids(&pool, viewer(), SimpleSortMethod::UpdatedAt, drive(true)).await,
+        vec![
+            FEEDBACK,
+            INTAKE_FORM,
+            FEATURE_REQUESTS,
+            INTAKE,
+            HIRING,
+            BUDGET,
+            ROADMAP
+        ],
+        "databases and forms have no tags, so they lack this one"
+    );
+    assert!(
+        page_ids(&pool, viewer(), SimpleSortMethod::UpdatedAt, drive(false))
+            .await
+            .is_empty(),
+        "and never carry it"
+    );
+}
+
 async fn grouped_by_kind(
     pool: &PgPool,
     databases: Expr<DatabaseLiteral>,
