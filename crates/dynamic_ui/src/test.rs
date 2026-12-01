@@ -361,11 +361,11 @@ fn a_chart_that_cannot_be_drawn_says_what_to_change() {
                 json!(["Mon"]),
                 json!([{ "name": "Trials", "values": [1] }, { "name": " Trials ", "values": [2] }]),
             ),
-            "view.widgets[1] should give every series its own name",
+            "view.widgets[1] should give series[1] a name of its own, neither blank nor another series' name",
         ),
         (
             chart(json!(["Mon"]), json!([{ "name": " ", "values": [1] }])),
-            "view.widgets[1] should give every series its own name",
+            "view.widgets[1] should give series[0] a name of its own, neither blank nor another series' name",
         ),
         (
             chart(
@@ -711,4 +711,14 @@ fn the_generative_ui_schema_is_the_view_itself() {
     assert_eq!(schema["required"], json!(["widgets"]));
     assert!(schema["properties"]["widgets"].is_object());
     assert!(schema["properties"].get("view").is_none());
+}
+
+/// A view sent as JSON text says to pass the object.
+#[test]
+fn a_view_sent_as_text_says_to_pass_the_object() {
+    let text = json!(r#"{"widgets":[]}"#);
+    assert_eq!(
+        decode_view(&text),
+        Err("view should be the view object itself, not a JSON string: pass the object, without JSON.stringify".to_owned())
+    );
 }

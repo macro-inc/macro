@@ -7,7 +7,8 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 
 /// How numbers read: plain, money or a percentage, with a unit and a fixed
-/// number of decimals.
+/// number of decimals. Give money style "currency" and shares style
+/// "percent".
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
 pub struct NumberFormat {
     /// "currency" reads in `currency`; "percent" reads a fraction as a

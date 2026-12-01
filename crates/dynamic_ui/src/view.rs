@@ -221,8 +221,10 @@ pub enum Widget {
     /// Two to four options side by side for the user to weigh, such as
     /// plans, vendors, approaches or candidates, with your recommendation
     /// marked. Use it when the user decides between alternatives; use a
-    /// table for many records with the same fields. Don't restate the facts
-    /// in prose: say which you recommend and why in a sentence.
+    /// table for many records with the same fields. Give only facts the data
+    /// holds: leave one out, or say "Unknown", rather than fill it in. Don't
+    /// restate the facts in prose: say which you recommend and why in a
+    /// sentence.
     Comparison {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[specta(optional, type = String)]

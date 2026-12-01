@@ -546,13 +546,15 @@ export type ListSource_Serialize =
 
 /**
  *  How numbers read: plain, money or a percentage, with a unit and a fixed
- *  number of decimals.
+ *  number of decimals. Give money style "currency" and shares style
+ *  "percent".
  */
 export type NumberFormat = NumberFormat_Serialize | NumberFormat_Deserialize;
 
 /**
  *  How numbers read: plain, money or a percentage, with a unit and a fixed
- *  number of decimals.
+ *  number of decimals. Give money style "currency" and shares style
+ *  "percent".
  */
 export type NumberFormat_Deserialize = {
   /**
@@ -579,7 +581,8 @@ export type NumberFormat_Deserialize = {
 
 /**
  *  How numbers read: plain, money or a percentage, with a unit and a fixed
- *  number of decimals.
+ *  number of decimals. Give money style "currency" and shares style
+ *  "percent".
  */
 export type NumberFormat_Serialize = {
   /**
@@ -1477,8 +1480,10 @@ export type Widget_Deserialize =
    *  Two to four options side by side for the user to weigh, such as
    *  plans, vendors, approaches or candidates, with your recommendation
    *  marked. Use it when the user decides between alternatives; use a
-   *  table for many records with the same fields. Don't restate the facts
-   *  in prose: say which you recommend and why in a sentence.
+   *  table for many records with the same fields. Give only facts the data
+   *  holds: leave one out, or say "Unknown", rather than fill it in. Don't
+   *  restate the facts in prose: say which you recommend and why in a
+   *  sentence.
    */
   | ({
       type: 'comparison';
@@ -2302,8 +2307,10 @@ export type Widget_Serialize =
    *  Two to four options side by side for the user to weigh, such as
    *  plans, vendors, approaches or candidates, with your recommendation
    *  marked. Use it when the user decides between alternatives; use a
-   *  table for many records with the same fields. Don't restate the facts
-   *  in prose: say which you recommend and why in a sentence.
+   *  table for many records with the same fields. Give only facts the data
+   *  holds: leave one out, or say "Unknown", rather than fill it in. Don't
+   *  restate the facts in prose: say which you recommend and why in a
+   *  sentence.
    */
   | ({
       type: 'comparison';
