@@ -1258,3 +1258,75 @@ async fn a_member_who_left_every_team_is_refused_as_a_team_change(pool: PgPool) 
         assert_eq!(error.import_error_kind(), "team_changed");
     }
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_member_who_leaves_while_their_contact_is_finished_completes_nothing(pool: PgPool) {
+    let Setup {
+        imports,
+        crm,
+        access,
+        team_id,
+        ..
+    } = setup(&pool).await;
+    let owner = viewer(OWNER);
+    let request = request(team_id);
+    let emails: Vec<String> = vec![
+        "pat@imported.example.com".into(),
+        "pat.home@imported.example.com".into(),
+    ];
+    let team = team_receipt(&access, &owner).await;
+    crm.import_contact(
+        ImportContactParent::Team(&team),
+        request,
+        "Pat Doe",
+        Some(&emails[0]),
+        false,
+    )
+    .await
+    .unwrap();
+    // The finishing writer waits on the receipt row inside its completion
+    // transaction.
+    let mut held = pool.begin().await.unwrap();
+    sqlx::query!(
+        "SELECT request_id FROM crm_import_requests WHERE request_id = $1 FOR UPDATE",
+        request.id
+    )
+    .fetch_one(&mut *held)
+    .await
+    .unwrap();
+    let holder = sqlx::query_scalar!(r#"SELECT pg_backend_pid() AS "pid!""#)
+        .fetch_one(&mut *held)
+        .await
+        .unwrap();
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(30);
+
+    let joined = tokio::time::timeout_at(deadline, async {
+        tokio::join!(
+            imports.create_contact(&owner, "Pat Doe", &emails, None, request),
+            async {
+                blocked_by(&pool, holder, deadline).await;
+                // The member leaves the team meanwhile.
+                sqlx::query!("DELETE FROM team_user WHERE user_id = $1", OWNER)
+                    .execute(&pool)
+                    .await
+                    .unwrap();
+                held.commit().await.unwrap();
+            }
+        )
+    })
+    .await;
+    let Ok((left, _)) = joined else {
+        panic!("the completion never waited on its receipt before the deadline");
+    };
+
+    let left = left.unwrap_err();
+    assert!(left.team_changed(), "{left:?}");
+    let completed = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "n!" FROM crm_import_requests WHERE request_id = $1 AND completed_at IS NOT NULL"#,
+        request.id
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(completed, 0);
+}

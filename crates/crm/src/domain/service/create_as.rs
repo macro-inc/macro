@@ -41,7 +41,12 @@ where
         id: Option<uuid::Uuid>,
         import: Option<ImportMark>,
     ) -> Result<CrmCompanyWithContacts, CrmError> {
-        access.check_access(&self.companies_repository).await?;
+        // An import's caller is classified from one membership read against
+        // its request's team; an interactive create checks plain access.
+        match &import {
+            Some(mark) => self.authorize_import(access, &mark.request).await?,
+            None => access.check_access(&self.companies_repository).await?,
+        }
         let name = validate_display_name(name)?;
         let domain = domain.map(normalize_company_domain).transpose()?;
 
@@ -106,7 +111,12 @@ where
         id: Option<uuid::Uuid>,
         import: Option<ImportMark>,
     ) -> Result<CrmContact, CrmError> {
-        access.check_access(&self.companies_repository).await?;
+        // An import's caller is classified from one membership read against
+        // its request's team; an interactive create checks plain access.
+        match &import {
+            Some(mark) => self.authorize_import(access, &mark.request).await?,
+            None => access.check_access(&self.companies_repository).await?,
+        }
         let name = validate_display_name(name)?;
         let email = email
             .map(str::trim)
@@ -181,17 +191,14 @@ where
     /// create's own error stands.
     async fn replay_or(
         &self,
-        access: &CrmTeamReceipt<MemberTeamRole>,
         request: &ImportRequest,
         kind: ImportRecordKind,
         error: CrmError,
     ) -> Result<ImportedRecord, CrmError> {
-        match error {
-            CrmError::ImportTeamChanged => return Err(error),
-            // A create's own access check, or the write's member check,
-            // refused: say whether the member left the team meanwhile.
-            CrmError::AccessDenied => return Err(self.denial(access, request).await?),
-            _ => {}
+        // A membership refusal was already classified, from one read, by the
+        // check that made it; another read could only relabel it.
+        if matches!(error, CrmError::ImportTeamChanged | CrmError::AccessDenied) {
+            return Err(error);
         }
         let made = self
             .companies_repository
@@ -230,29 +237,6 @@ where
             // A team-scoped bot or an internal caller has no membership.
             None => access.check_access(&self.companies_repository).await,
         }
-    }
-
-    /// A refusal of `access`'s member: [`CrmError::ImportTeamChanged`] when
-    /// they are no longer in the request's team, else
-    /// [`CrmError::AccessDenied`].
-    async fn denial(
-        &self,
-        access: &CrmTeamReceipt<MemberTeamRole>,
-        request: &ImportRequest,
-    ) -> Result<CrmError, CrmError> {
-        let Some(user) = access.member_user() else {
-            return Ok(CrmError::AccessDenied);
-        };
-        Ok(
-            match self
-                .companies_repository
-                .current_member_access(user)
-                .await?
-            {
-                Some((team_id, _)) if team_id == request.team_id => CrmError::AccessDenied,
-                _ => CrmError::ImportTeamChanged,
-            },
-        )
     }
 
     #[tracing::instrument(name = "crm.import.company", skip_all, fields(team_id = %access.team_id(), request_id = %request.id, outcome = tracing::field::Empty))]
@@ -295,7 +279,7 @@ where
                     completed: true,
                 }),
                 Err(error) => {
-                    self.replay_or(access, &request, ImportRecordKind::Company, error)
+                    self.replay_or(&request, ImportRecordKind::Company, error)
                         .await
                 }
             }
@@ -364,7 +348,7 @@ where
                     completed,
                 }),
                 Err(error) => {
-                    self.replay_or(parent.team(), &request, ImportRecordKind::Contact, error)
+                    self.replay_or(&request, ImportRecordKind::Contact, error)
                         .await
                 }
             }
@@ -423,7 +407,7 @@ where
                     CrmError::InvalidRequest("This import request has no contact to finish.".into())
                 })?;
             self.companies_repository
-                .complete_import_request(&request, &receipt.record_id)
+                .complete_import_request(&request, &receipt.record_id, access.member_user())
                 .await
         }
         .await;

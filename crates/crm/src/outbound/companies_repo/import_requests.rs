@@ -2,7 +2,9 @@
 //! [`crate::outbound::import_requests`]).
 
 use super::*;
-use crate::outbound::import_requests::{complete_contact, lock_member, mark, read, reserve};
+use crate::outbound::import_requests::{
+    complete_contact, lock_member, mark, read, read_for_update, reserve,
+};
 
 impl CompaniesRepositoryImpl {
     /// Check `import`'s member and stamp its receipt in the transaction that
@@ -19,23 +21,7 @@ impl CompaniesRepositoryImpl {
         // stays so until the commit. Only this lock and the stamp after it
         // are bounded by the five-second lock_timeout set here.
         if let Some(member) = &import.member {
-            // A member change holding the row past this returns Contended
-            // for a retry, instead of queueing the domain behind it.
-            sqlx::query!("SET LOCAL lock_timeout = '5s'")
-                .execute(&mut **tx)
-                .await
-                .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-            let teams = lock_member(&mut **tx, member)
-                .await
-                .map_err(|e| lock_timeout_as_contended(CrmError::StorageLayerError(e.into())))?;
-            match teams
-                .iter()
-                .find(|(team_id, _)| *team_id == import.request.team_id)
-            {
-                Some((_, true)) => {}
-                Some((_, false)) => return Err(CrmError::AccessDenied),
-                None => return Err(CrmError::ImportTeamChanged),
-            }
+            Self::lock_import_member(tx, member, &import.request).await?;
         }
         // Under the member check's lock_timeout too: a receipt held past it
         // by another write of the request is Contended.
@@ -46,6 +32,27 @@ impl CompaniesRepositoryImpl {
             return Err(CrmError::ImportRequestAlreadyMade);
         }
         Ok(())
+    }
+
+    /// Classify the import's member from one read of their membership,
+    /// share-locked until `tx` ends so a removal or CRM-access change waits
+    /// for it. A member change holding the row past the five-second
+    /// lock_timeout set here returns Contended for a retry, instead of
+    /// queueing the domain behind it; the timeout also bounds the statements
+    /// after it.
+    async fn lock_import_member(
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        member: &str,
+        request: &ImportRequest,
+    ) -> Result<(), CrmError> {
+        sqlx::query!("SET LOCAL lock_timeout = '5s'")
+            .execute(&mut **tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        let teams = lock_member(&mut **tx, member)
+            .await
+            .map_err(|e| lock_timeout_as_contended(CrmError::StorageLayerError(e.into())))?;
+        crate::domain::auth::import_membership(teams.first().copied(), request.team_id)
     }
 
     /// Under the record's id lock, before any check a create could refuse
@@ -107,15 +114,33 @@ impl CompaniesRepositoryImpl {
         &self,
         request: &ImportRequest,
         record_id: &Uuid,
+        member: Option<&str>,
     ) -> Result<(), CrmError> {
         let storage = |e: sqlx::Error| CrmError::StorageLayerError(e.into());
-        if complete_contact(&self.pool, request, *record_id)
+        let mut tx = self.pool.begin().await.map_err(storage)?;
+        // Every wait of the completion is bounded: a write of the same
+        // request holding the receipt past it returns Contended for a retry.
+        sqlx::query!("SET LOCAL lock_timeout = '5s'")
+            .execute(&mut *tx)
             .await
-            .map_err(storage)?
+            .map_err(storage)?;
+        // The receipt first, then the member: a membership change while this
+        // waits on the receipt is seen by the member check, which holds the
+        // membership until the commit.
+        let receipt = read_for_update(&mut *tx, request)
+            .await
+            .map_err(|e| lock_timeout_as_contended(storage(e)))?;
+        if let Some(member) = member {
+            Self::lock_import_member(&mut tx, member, request).await?;
+        }
+        if complete_contact(&mut *tx, request, *record_id)
+            .await
+            .map_err(|e| lock_timeout_as_contended(storage(e)))?
         {
+            tx.commit().await.map_err(storage)?;
             return Ok(());
         }
-        match read(&self.pool, request).await.map_err(storage)? {
+        match receipt {
             Some(receipt)
                 if receipt.kind == ImportRecordKind::Contact
                     && receipt.record_id == *record_id

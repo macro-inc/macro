@@ -1272,8 +1272,9 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         &self,
         request: &ImportRequest,
         record_id: &Uuid,
+        member: Option<&str>,
     ) -> Result<(), CrmError> {
-        self.complete_request(request, record_id).await
+        self.complete_request(request, record_id, member).await
     }
 
     async fn import_record_now(

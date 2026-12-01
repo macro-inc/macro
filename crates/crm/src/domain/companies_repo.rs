@@ -395,6 +395,7 @@ pub trait CompaniesRepository:
         &self,
         request: &ImportRequest,
         record_id: &uuid::Uuid,
+        member: Option<&str>,
     ) -> impl Future<Output = Result<(), CrmError>> + Send;
 
     /// The company or contact `record_id` of `team_id` is now: itself while
