@@ -523,6 +523,11 @@ tools — hexagonal, heavily feature-gated.
   link, settlement, provider, and retry-queue ports. Provider admission remains
   inside the host's existing Gmail adapter.
 - Recompute thread metadata inside staged Gmail SPAM/TRASH writes so restored All Mail previews, ordering, and signal state do not wait for the provider worker.
+  A staged INBOX write that moves a thread into the inbox recomputes it too,
+  then sets `inbox_visible` itself: Gmail's sync clears
+  `latest_inbound_message_ts`, which every inbox list sorts by, when it drops
+  INBOX from mail archived or trashed elsewhere, and Gmail's echo of the write
+  changes no label to set it again.
 - Gmail Report spam and Not spam move the thread between the inbox and Spam
   (`set_gmail_thread_junk`): a SPAM write and an INBOX write, each its own
   thread label write, and the agent tool `UpdateThreadLabels` routes `SPAM`
