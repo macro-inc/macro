@@ -5,7 +5,7 @@ use channels::domain::models::ChannelType;
 use channels::domain::ports::ChannelRepo;
 use macro_uuid::Uuid;
 
-use crate::domain::processing::ChannelTypeLookup;
+use agent_trigger_core::processing::ChannelTypeLookup;
 
 /// Reads a channel's type from the channels repository.
 pub struct ChannelRepoTypeLookup<Repo> {

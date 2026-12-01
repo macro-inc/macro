@@ -1,3 +1,5 @@
+//! Part of `agent_trigger`: the domain: models, ports and services. No I/O.
+
 pub mod broker_events;
 pub mod context;
 pub mod conversations;

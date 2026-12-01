@@ -11,7 +11,7 @@ use jev_classifier::domain::{YesNoClassifier, YesNoQuestion};
 use messages::domain::events::MessagePostedMetadata;
 use serde_json::{Value, json};
 
-use crate::domain::service::ImplicitTriggerJudge;
+use agent_trigger_core::service::ImplicitTriggerJudge;
 
 use super::image_caption::{ImageCaptioner, append_image_blurbs, blurbs_for_attachments};
 

@@ -14,7 +14,7 @@ use properties_types::{
 };
 use system_properties::SystemPropertyKey;
 
-use crate::domain::task_assignment::{TaskAssignmentContext, TaskBrief};
+use agent_trigger_core::task_assignment::{TaskAssignmentContext, TaskBrief};
 
 #[cfg(test)]
 mod test;

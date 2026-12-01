@@ -12,7 +12,7 @@ use channel_sender::ChannelSender;
 use sqlx::PgPool;
 use trigger_context::ContextPerson;
 
-use crate::domain::context::PeopleDirectory;
+use agent_trigger_core::context::PeopleDirectory;
 
 /// Stands in for a name part a user never filled in.
 const UNSET_NAME: &str = "N/A";

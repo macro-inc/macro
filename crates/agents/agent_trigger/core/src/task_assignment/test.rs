@@ -1,5 +1,5 @@
 use super::*;
-use crate::domain::sources::{MessageTriggerEvents, TriggerEvents};
+use crate::sources::{MessageTriggerEvents, TriggerEvents};
 use chrono::Utc;
 use macro_event_broker::{Event, MacroEvent, MacroEventCollection};
 use messages::domain::ports::MessageError;
@@ -340,7 +340,7 @@ impl MacroEventBroker for RecordedEvents {
 
 #[tokio::test]
 async fn authorized_assignment_publishes_the_task_brief_for_toolless_runtimes() {
-    use crate::domain::service::*;
+    use crate::service::*;
     use agent_session::domain::{model::ThreadSession, ports::MockAgentSessionRepo};
     use messages::domain::api::MockMessageCommands;
 
@@ -410,7 +410,7 @@ async fn authorized_assignment_publishes_the_task_brief_for_toolless_runtimes() 
             message.content = input.content;
             Ok(message)
         });
-    let mut people = crate::domain::context::MockPeopleDirectory::new();
+    let mut people = crate::context::MockPeopleDirectory::new();
     people.expect_people().once().returning(|ids| {
         Box::pin(async move {
             Ok(ids

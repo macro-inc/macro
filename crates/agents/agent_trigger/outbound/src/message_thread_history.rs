@@ -3,12 +3,12 @@
 #[cfg(test)]
 mod test;
 
-use crate::domain::{
+use agent_session::domain::error::{AgentSessionError, Result};
+use agent_trigger_core::{
     context::PeopleDirectory,
     service::{AuthorizedInvocation, ThreadHistory},
     thread_window::ThreadMessage,
 };
-use agent_session::domain::error::{AgentSessionError, Result};
 use entity_access::domain::{
     models::{AccessError, EntityAccessReceipt, EntityType},
     ports::EntityAccessService,

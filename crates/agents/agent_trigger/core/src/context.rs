@@ -6,8 +6,8 @@ use trigger_context::{
     AddressedBy, ContextPerson, DiscussionContext, FollowUpContext, TriggerContext,
 };
 
-use crate::domain::broker_events::{ThreadMessageKind, TriggerDecision};
-use crate::domain::service::AuthorizedInvocation;
+use crate::broker_events::{ThreadMessageKind, TriggerDecision};
+use crate::service::AuthorizedInvocation;
 
 /// Reads the discussion a message was posted in, under the poster's verified
 /// capability on its parent.

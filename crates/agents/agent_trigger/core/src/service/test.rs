@@ -17,7 +17,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 use messages::domain::models::SimpleMention;
 
-use crate::domain::broker_events::TriggerDecision;
+use crate::broker_events::TriggerDecision;
 
 fn user() -> MacroUserIdStr<'static> {
     MacroUserIdStr::parse_from_str("macro|trigger-service-test@macro.com")

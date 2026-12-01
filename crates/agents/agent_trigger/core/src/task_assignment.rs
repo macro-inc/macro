@@ -7,7 +7,7 @@ use chrono::{DateTime, Utc};
 use trigger_context::origin::{AgentActor, Caller, Lineage};
 use trigger_context::{TaskAssignedContext, TaskSnapshot, TriggerContext, TriggerOrigin};
 
-use crate::domain::context::PeopleDirectory;
+use crate::context::PeopleDirectory;
 use agent_session::domain::ports::AgentSessionRepo;
 use bot_id::{BotId, BotIdStr};
 use macro_event_broker::MacroEventBroker;

@@ -24,9 +24,9 @@ use channel_sender::ChannelSender;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 
-use crate::domain::broker_events::{ThreadMessageKind, TriggerDecision};
-use crate::domain::thread_window::{ThreadMessage, render_transcript, thread_window};
-use crate::domain::yield_event::{
+use crate::broker_events::{ThreadMessageKind, TriggerDecision};
+use crate::thread_window::{ThreadMessage, render_transcript, thread_window};
+use crate::yield_event::{
     AgentSessionEventDecision, NoEventReason, PotentialTriggerEvent, is_own_message, yield_event,
 };
 use messages::domain::agent_hops::{MAX_AGENT_HOPS, agent_hops};

@@ -50,6 +50,8 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`agent_session_realtime/core`](agent_session_realtime/core/AGENTS.md) (package `agent_session_realtime_core`) | Part of `agent_session_realtime`: the domain: models, ports and services. No I/O. |
 | [`agent_session_realtime/outbound`](agent_session_realtime/outbound/AGENTS.md) (package `agent_session_realtime_outbound`) | Part of `agent_session_realtime`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`agent_trigger`](agent_trigger/AGENTS.md) | Part of agent sessions: decides whether a posted channel message, task assignment, or project assignment should start an agent session, and assembles the prompt context … |
+| [`agent_trigger/core`](agent_trigger/core/AGENTS.md) (package `agent_trigger_core`) | Part of `agent_trigger`: the domain: models, ports and services. No I/O. |
+| [`agent_trigger/outbound`](agent_trigger/outbound/AGENTS.md) (package `agent_trigger_outbound`) | Part of `agent_trigger`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`bots`](bots/AGENTS.md) | Part of agent sessions: owns the bot entity itself — models, persistence, ownership (user or team), and HTTP/AI-tool adapters, plus lifecycle events for bot mutations … |
 | [`computer_screen`](computer_screen/AGENTS.md) | Computer screen frame and live-view storage for agent sessions. |
 | `claude_fold` |  |

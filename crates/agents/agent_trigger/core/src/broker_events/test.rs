@@ -409,7 +409,7 @@ fn a_conversation_turn_carries_its_trigger_without_the_channel() {
         message: posted(MessageParent::Channel(Uuid::from_u128(1)), None),
     };
 
-    let context = crate::domain::context::discussion_trigger(&decision, discussion.clone());
+    let context = crate::context::discussion_trigger(&decision, discussion.clone());
     assert_eq!(
         context,
         TriggerContext::Conversation(trigger_context::DiscussionContext {

@@ -6,7 +6,7 @@ use channel_sender::ChannelSender;
 use messages::domain::events::MessagePostedMetadata;
 use messages::domain::mentions::bot_mention_ids;
 
-use crate::domain::broker_events::{ThreadMessageKind, TriggerDecision};
+use crate::broker_events::{ThreadMessageKind, TriggerDecision};
 
 /// Why evaluating a message did not produce an agent-session event.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, strum::AsRefStr)]

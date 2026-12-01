@@ -7,7 +7,7 @@ use messages::domain::service::MessageWrite;
 use project::domain::{events::InitiativeEventActor, lookup::InitiativeReader};
 use trigger_context::ProjectRef;
 
-use crate::domain::project_assignment::{ProjectAssignmentAccess, ProjectMemberships};
+use crate::project_assignment::{ProjectAssignmentAccess, ProjectMemberships};
 
 use super::{TaskAssignmentContext, TaskBrief};
 

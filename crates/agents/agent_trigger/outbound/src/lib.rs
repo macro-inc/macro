@@ -1,3 +1,5 @@
+//! Part of `agent_trigger`: the outbound adapters behind the core's ports: storage, queues and external clients.
+//!
 //! Adapters implementing the trigger's implicit-evaluation ports.
 
 mod bot_repo_agent_lookup;

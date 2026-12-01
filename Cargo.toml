@@ -527,6 +527,8 @@ members = [
   "crates/agents/codex_cloud_agents/core",
   "crates/agents/codex_cloud_agents/inbound",
   "crates/agents/codex_cloud_agents/outbound",
+  "crates/agents/agent_trigger/core",
+  "crates/agents/agent_trigger/outbound",
 ]
 
 [workspace.dependencies]
@@ -954,6 +956,8 @@ agent_session_realtime_core = { path = "crates/agents/agent_session_realtime/cor
 agent_session_realtime_outbound = { path = "crates/agents/agent_session_realtime/outbound", default-features = false }
 agent_tools = { path = "crates/ai/agent_tools" }
 agent_trigger = { path = "crates/agents/agent_trigger" }
+agent_trigger_core = { path = "crates/agents/agent_trigger/core", default-features = false }
+agent_trigger_outbound = { path = "crates/agents/agent_trigger/outbound", default-features = false }
 ai_admission = { path = "crates/billing/ai_admission", default-features = false }
 ai_billing = { path = "crates/billing/ai_billing" }
 ai_billing_core = { path = "crates/billing/ai_billing/core", default-features = false }

@@ -29,7 +29,7 @@ use trigger_context::{
     ContextThread, DiscussionContext, DiscussionSurface, MarkedPassage, ReplyTarget,
 };
 
-use crate::domain::{
+use agent_trigger_core::{
     context::{DiscussionReader, PeopleDirectory},
     service::AuthorizedInvocation,
 };

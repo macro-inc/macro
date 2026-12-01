@@ -3,7 +3,7 @@
 use agent_session::domain::error::Result;
 use lexical_client::LexicalClient;
 
-use crate::domain::service::{ExplicitReplyExtractor, ExtractedExplicitReply};
+use agent_trigger_core::service::{ExplicitReplyExtractor, ExtractedExplicitReply};
 
 /// Extracts explicit replies by parsing the markdown with the lexical service,
 /// so the reply-target matches the `ReplyTargetNode` the editor itself produces.

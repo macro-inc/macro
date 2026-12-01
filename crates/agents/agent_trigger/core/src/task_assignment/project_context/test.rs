@@ -1,5 +1,5 @@
 use super::*;
-use crate::domain::{
+use crate::{
     project_assignment::{MockProjectAssignmentAccess, MockProjectMemberships},
     task_assignment::MockTaskAssignmentContext,
 };
