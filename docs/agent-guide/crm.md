@@ -479,7 +479,9 @@ with the new card in Pipelines; a stage with required fields opens **Add deal**
 matching pipelines the menu says `No company pipelines yet` (or contact).
 Team lists the contacts with `Add contact`. Emails keeps the
 `Signal`/`All` and `Team`/`Me` toggles; `Team` shows teammates' threads even to
-a viewer with no connected mailbox. Files, Tasks, and Calls list items
+a viewer with no connected mailbox. It leaves out a teammate's thread that
+copies a contact of a company with email sync off, and, for a plain member,
+one that copies a hidden contact or a contact of a hidden company. Files, Tasks, and Calls list items
 *associated* with the company: its `Companies` property names the company, its
 `Contacts` property names one of the company's contacts, or it @mentions (or a
 message attaches) the company or one of those contacts. Tasks and References
