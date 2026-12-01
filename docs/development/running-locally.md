@@ -768,9 +768,10 @@ drives none of them; `--fresh` removes them.
 `macro-box:latest` and `macro-box-agent:latest`. Nix caches the builds, and a
 load only runs again when the store path or the daemon's image changes
 (`infra/local/generated/.macro-box-image`, `.macro-box-agent-image`). macrod
-and harnessd build from their own crate closures (`.#macro-box-macrod`,
-`.#macro-box-harnessd`), so only a change to a crate they depend on rebuilds
-them; the first build is slow.
+and harnessd (`.#macro-box-macrod`, `.#macro-box-harnessd`) build from a
+workspace pruned to their crate closure, so only a change to a crate they
+depend on rebuilds them, and their third-party deps rebuild only when a guest
+manifest or a package they lock changes; the first build is slow.
 
 Computers are privileged `macro-box` containers named `macro-computer-<id>`
 on the instance's `<project>_services` network, so macrod dials the agent
