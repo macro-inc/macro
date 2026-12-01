@@ -239,13 +239,15 @@ people who get the composer's **Customer / Contact** pill) also see
 empty until set: each row's **Add** opens its company or contact picker, and the
 first pick saves the property. They are the first list rows, above Subtasks,
 Depends On and Relevant Docs, and offer no remove action until they hold a
-value; removing a set row brings the empty row back. Neither is pinned below
-the title by default, and the panel's **Add property** doesn't offer them.
+value; removing a set row, or its last value, brings the plain empty row back,
+on a phone too. Neither is pinned below the title by default, and the panel's
+**Add property** doesn't offer them.
 Signed-out viewers, people in no team, and members whose access is denied,
-or whose first check is still running or failed, get neither empty row (the
-rows appear once the check proves access, and a later re-check keeps them
-until it proves a denial); a value already set still shows, like any other
-property.
+or whose first check is still running or failed, see neither row, even on a
+task that holds a value or once held one, nor a Companies or Contacts pill
+pinned below the title, and **Add property** doesn't offer them either; the
+values stay stored. The rows appear once the check proves access, and a later
+re-check keeps them until it proves a denial.
 Enter activates a pill or any other document control holding focus, including one
 that gets focus back when its picker or menu closes, however it closed. After a
 mouse click on a control, Enter still moves to the editor. Tab reaches an editable
@@ -1508,7 +1510,8 @@ project access. People who can use CRM (the task panel's audience) also see
 empty **Companies** and **Contacts** rows there, desktop and phone, as on a
 task: **Add** opens the company or contact picker, the first pick saves, and
 the panel's **Add property** doesn't offer them; the record's **Projects** tab
-then lists the project (see the CRM guide). Editors can rename the project; its owner can delete it.
+then lists the project (see the CRM guide). Everyone else sees neither row,
+set or not, as on a task. Editors can rename the project; its owner can delete it.
 Deleting a project leaves its tasks in the workspace.
 Opening a project without access shows `You don't have access to this project`
 with the same Request access row and access level as documents. The owner

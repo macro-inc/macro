@@ -160,7 +160,8 @@ Use `crmAccessAllowed` for navigation and create entry points, and
 `crmAccessAuthority.allowed` for record data and `CrmContext.canAccess`; pending
 or failed proofs keep entry points visible while workspace content shows its
 loading or retry state. Fields that link a task to CRM records (the task
-composer's Customer / Contact pill, a task's Companies and Contacts rows) use
+composer's Customer / Contact pill, a task's or project's Companies and
+Contacts rows and pinned title pills, set or not) use
 `useCanUseCrm` (`features/crm/can-use-crm.ts`): signed in, in a team with CRM,
 and access proven (`crmAccessAuthority.provenAllowed`), so they stay hidden
 while a first proof is pending or after it fails, and a later re-check keeps
@@ -629,10 +630,16 @@ A calendar's color, picked from the Calendar sidebar's dot over the real
 calendar list, occurrence and color queries, has a backend-free regression: it
 saves for the account, recolors the calendar's events on the grid, holds after
 a fresh load, resets to the provider's color, and leaves showing and hiding to
-the row's checkbox and name:
+the row's checkbox and name. The same suite opens the picker from a row halfway
+down a 900px and a 640px window, in the sidebar and in Settings → Calendar's
+list (`?surface=settings`, the real `ConnectedCalendars`; `?top=<px>` moves
+the list down), and from the keyboard, and checks the whole picker stays in the
+window:
 `bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts colors.browser.e2e.ts`.
 Key calendar rows by calendar id: the source list is rebuilt on every color
-change, and a remounted row closes its open picker.
+change, and a remounted row closes its open picker. Keep the picker's `overlap`:
+without it a picker with no room for all of it above or below its square runs
+off the window.
 
 A booking link's details step has a backend-free browser regression over the
 scheduling fixture (`/src/features/scheduling/browser-test/index.html`): a
@@ -1705,6 +1712,8 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   `useSoupAstItemsQuery` (backed by `createSoupLiveQuery`) for Soup lists; see
   [choosing a reactive read](docs/graphql-normalized-cache-plan.md#choosing-a-reactive-read).
   Keep predicate failure recovery generic: bound stale reads, retain same-scope rows, hydrate only missing identities, and preserve revision/generation fences; projection selection must not change recovery policy.
+  Call baselines sort by `startedAt` for creation and `endedAt` for recency,
+  falling back to `startedAt` when the server returns a null `endedAt`.
 - Reconcile cached Mail pages with same-query server membership; missing local
   previews are unknown, not proof that a fetched email left the inbox. Keep
   local pagination cursors independent of retained server rows. Preserve live

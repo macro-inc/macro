@@ -18,6 +18,7 @@ agent (Claude) ─ solveCaptcha({ reason })                         packages/tea
                       ─ relay /brain/captcha/solve ─ harness ─ CapSolver createTask / getTaskResult
                       ─ token into the widget's field, its callback run (`data-callback`, or for a
                         widget rendered from script the one in `___grecaptcha_cfg`), the page looked at again
+  │  ends the run ─ relay /brain/captcha/runs/<runId>/end {observed} ─ harness keeps it on the run
   ← observed outcome + `next` (+ the owner's screen link when it's theirs to do)
 ```
 
@@ -33,7 +34,12 @@ agent (Claude) ─ solveCaptcha({ reason })                         packages/tea
   not evidence, since the solver runs it itself. `injected` means the token is in the form (and the
   callback ran) but the challenge is still shown, so the agent submits it. Of two attempts in a
   run, the better outcome is the one reported. The result comes from the MCP server's record of what it
-  did, never from the model's words.
+  did, never from the model's words. Ending the run sends that outcome's kind (and, for `solved`,
+  its evidence) as `{"observed": {"outcome", "evidence"?}}`; the harness keeps it on the run row
+  (`agent_captcha_runs.observed_outcome` / `observed_evidence`) and on its `captcha_gateway.end_run`
+  span, so a solve CapSolver answered `solved` whose page stayed challenged shows up as `injected`
+  or `stillChallenged` there. A kind the harness can't read (a newer agent's) still ends the
+  run, kept as `unknown` with the kind as its evidence. A failed end only delays the next run.
 - **The owner as fallback.** A Cloudflare interstitial, hCaptcha, DataDome, AWS WAF, GeeTest,
   Arkose, PerimeterX and image puzzles come back `unsupported`. Those and every failure tell the
   agent to stop, not retry, and tell its owner that a person has to complete the check in its browser: **Take over** its screen
@@ -56,7 +62,7 @@ agent (Claude) ─ solveCaptcha({ reason })                         packages/tea
 | Per agent: 1 unexpired run, 20 runs an hour, 100 a day (`budgetExceeded`). So the calls-per-hour bound is 20 × 16 = 320, and at most 2 calls run at once | harness `solver_runs`, in Postgres |
 | Per agent: 1 concurrent solve, 20 an hour, 100 a day, counted from the solve rows, so every replica and deploy shares them; 120 s of polling per solve | harness `captcha_gateway`, in Postgres |
 | Idempotent by `solveId` across replicas: a finished solve replays its answer, one still running answers 409 `solve_in_progress`, another agent's id 409 `solve_id_taken`. Each attempt sends a fresh id | harness `captcha_gateway`, in Postgres |
-| Only Kimi K3 on the Fireworks route; `max_tokens` at most 2048, `n` 1, 5 minutes per call | harness `fireworks_gateway` |
+| Only Kimi K3 on the Fireworks route; `max_tokens` at most 2048, `n` 1, reasoning off (`reasoning_effort: none`), 5 minutes per call | harness `fireworks_gateway` |
 | The harness holds every `/brain/*` call while the owner drives the agent's screen | agent screen (pending: lands with the screen take-over work) |
 
 The agent's charter (`packages/teammate/behavior/capabilities/captcha/guidance.md`) says to use it only for what the owner asked: never to make

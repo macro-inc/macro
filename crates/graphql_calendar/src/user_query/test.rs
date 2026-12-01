@@ -111,8 +111,11 @@ impl CalendarOccurrenceService for FakeReads {
         unreachable!("calendar GraphQL reads never list team out-of-office")
     }
 
-    async fn primary_time_zone(&self, _requester_id: &str) -> Result<Option<String>, Report> {
-        unreachable!("calendar GraphQL reads never resolve the primary time zone")
+    async fn time_zone(
+        &self,
+        _requester_id: &str,
+    ) -> Result<Option<calendar_events::domain::time_zone::ResolvedTimeZone>, Report> {
+        unreachable!("calendar GraphQL reads never resolve the user's time zone")
     }
 
     async fn meeting_copies(

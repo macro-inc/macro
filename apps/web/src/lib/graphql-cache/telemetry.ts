@@ -36,6 +36,7 @@ export const CACHE_TELEMETRY_EVENT_NAMES = [
   'graphql_cache.linear_memory',
   'graphql_cache.queue_diagnostics',
   'graphql_cache.wal_checkpoint',
+  'graphql_cache.attachment_facts',
   // A failed flush of the WAL that cache COMMITs appended to.
   'graphql_cache.wal_flush',
   // The engine's COMMITs and storage writes and flushes since its last report.

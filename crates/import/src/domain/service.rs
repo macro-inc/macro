@@ -320,6 +320,7 @@ pub struct ImportServiceImpl<R, S, C, W = NoSlackSource, N = NoNotionConnections
         Arc<dyn import_tracker::domain::model::TrackerConnections>,
     >,
     hubspot: Option<HubspotImport>,
+    rollout: Arc<dyn crate::domain::ports::ImportRollout>,
     slack_source: Arc<W>,
     mcp_tools: Arc<S>,
     creator: Arc<C>,
@@ -374,6 +375,7 @@ impl<R: Clone, S, C, W: SlackWorkspaceSource, N> Clone for ImportServiceImpl<R, 
             workspace_source: self.workspace_source,
             trackers: self.trackers.clone(),
             hubspot: self.hubspot.clone(),
+            rollout: self.rollout.clone(),
             slack_source: self.slack_source.clone(),
             mcp_tools: self.mcp_tools.clone(),
             creator: self.creator.clone(),
@@ -401,6 +403,7 @@ impl<R, S, C> ImportServiceImpl<R, S, C> {
             workspace_source: ImportSource::Notion,
             trackers: Default::default(),
             hubspot: None,
+            rollout: Arc::new(crate::domain::ports::ImportsOff),
             slack_source: Arc::new(NoSlackSource),
             mcp_tools,
             creator,
@@ -426,6 +429,7 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceIm
             workspace_source: self.workspace_source,
             trackers: self.trackers,
             hubspot: self.hubspot,
+            rollout: self.rollout,
             mcp_tools: self.mcp_tools,
             creator: self.creator,
             recorder: self.recorder,
@@ -446,6 +450,26 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceIm
     ) -> Self {
         self.trackers.insert(ImportSource::Linear, linear);
         self.trackers.insert(ImportSource::Jira, jira);
+        self
+    }
+
+    /// Register the read-only ClickUp adapter supplied by the host. Planning
+    /// also waits on ClickUp's rollout flag (see [`Self::with_import_rollout`]).
+    pub fn with_clickup(
+        mut self,
+        clickup: Arc<dyn import_tracker::domain::model::TrackerConnections>,
+    ) -> Self {
+        self.trackers.insert(ImportSource::Clickup, clickup);
+        self
+    }
+
+    /// Decide which users may plan an import still being rolled out
+    /// through `rollout`. Hosts without it leave every flagged import off.
+    pub fn with_import_rollout(
+        mut self,
+        rollout: Arc<dyn crate::domain::ports::ImportRollout>,
+    ) -> Self {
+        self.rollout = rollout;
         self
     }
 
@@ -492,6 +516,7 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceIm
             workspace_source: self.workspace_source,
             trackers: self.trackers,
             hubspot: self.hubspot,
+            rollout: self.rollout,
             mcp_tools: self.mcp_tools,
             creator: self.creator,
             recorder: self.recorder,
@@ -755,9 +780,13 @@ where
                 }
                 .await
             }
-            // Notion rows go through the agent session, never here; Jira and
-            // HubSpot rows only through their reviewed workspace writes.
-            ImportSource::Notion | ImportSource::Jira | ImportSource::Hubspot => return,
+            // Notion rows go through the agent session, never here; Jira,
+            // HubSpot and ClickUp rows only through their reviewed workspace
+            // writes.
+            ImportSource::Notion
+            | ImportSource::Jira
+            | ImportSource::Hubspot
+            | ImportSource::Clickup => return,
         };
 
         let persisted = match created {
@@ -983,7 +1012,8 @@ where
     ) -> Result<RunImportOutcome> {
         for id in &import_ids {
             if let Some(row) = self.repo.get(&user, *id).await?
-                && (row.metadata.get("plan").is_some() || row.source == ImportSource::Jira)
+                && (row.metadata.get("plan").is_some()
+                    || matches!(row.source, ImportSource::Jira | ImportSource::Clickup))
             {
                 return Err(ImportError::NotReady(
                     "Workspace plans must be approved through their review.",
@@ -1399,6 +1429,11 @@ where
             ImportSource::Hubspot => {
                 return Err(ImportError::NotReady(
                     "HubSpot imports require an approved workspace review.",
+                ));
+            }
+            ImportSource::Clickup => {
+                return Err(ImportError::NotReady(
+                    "ClickUp imports require an approved workspace review.",
                 ));
             }
             ImportSource::Slack => {

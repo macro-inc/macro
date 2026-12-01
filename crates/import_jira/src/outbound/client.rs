@@ -124,6 +124,9 @@ impl JiraRead {
     }
 }
 
+/// A Jira response that did not have the documented shape.
+const SHAPE: &str = "a Jira response with an unexpected shape";
+
 /// Jira's catalog app.
 const JIRA_APP: &str = "jira";
 
@@ -171,7 +174,7 @@ impl<S: ApiConnectionsService> Client<S> {
                 .read(read.method(), &read.url(), read.body().as_ref())
                 .await?,
         )
-        .map_err(|error| TrackerError::Decode(error.to_string()))
+        .map_err(|_| TrackerError::Decode(SHAPE))
     }
 
     async fn site(
@@ -221,7 +224,7 @@ impl<S: ApiConnectionsService> Client<S> {
             }
             if count == 0 {
                 return Err(TrackerError::Decode(
-                    "Jira projects pagination made no progress".into(),
+                    "Jira projects pagination made no progress",
                 ));
             }
             start += count;
@@ -318,9 +321,9 @@ impl<S: ApiConnectionsService> Client<S> {
             let next = page
                 .next_page_token
                 .filter(|token| !token.is_empty())
-                .ok_or_else(|| TrackerError::Decode("missing Jira nextPageToken".into()))?;
+                .ok_or_else(|| TrackerError::Decode("missing Jira nextPageToken"))?;
             if !seen_tokens.insert(next.clone()) {
-                return Err(TrackerError::Decode("Jira search cursor repeated".into()));
+                return Err(TrackerError::Decode("Jira search cursor repeated"));
             }
             token = Some(next);
         }
@@ -383,7 +386,7 @@ impl<S: ApiConnectionsService> Client<S> {
                 }
                 if count == 0 {
                     return Err(TrackerError::Decode(
-                        "Jira comments pagination made no progress".into(),
+                        "Jira comments pagination made no progress",
                     ));
                 }
             }
@@ -422,6 +425,8 @@ impl<S: ApiConnectionsService> Client<S> {
                 cycle: None,
                 url,
                 comments,
+                dates: None,
+                due_at: None,
             });
             progress(inventory.issues.len(), inventory.groups.len());
         }

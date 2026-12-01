@@ -1,5 +1,5 @@
 import { listOwnedSlotName } from '@app/components/list/owned-slots';
-import { useCrmRecordDefaultProperties } from '@app/features/crm/crm-record-properties';
+import { useCrmRecordRows } from '@app/features/crm/crm-record-properties';
 import {
   makeCopyEntityIdAction,
   makeCopyLinkAction,
@@ -84,7 +84,7 @@ export function createProjectsContext(): ProjectsContext {
         open: createProjectReferenceNavigation(),
       };
     },
-    crmRecordProperties: useCrmRecordDefaultProperties(),
+    crmRecordRows: useCrmRecordRows(),
   };
 }
 

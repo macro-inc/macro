@@ -41,7 +41,9 @@ export function ProjectWorkspaceLayout(
   // Made once for the layout: a source read inside a JSX prop would be made
   // again, with its own query, on every read of that prop.
   const references = projects.createReferencesSource?.(() => props.project.id);
-  const crmRecordProperties = () => projects.crmRecordProperties?.() ?? [];
+  const crmRecordProperties = () => projects.crmRecordRows?.defaults() ?? [];
+  const hiddenCrmRecordIds = () =>
+    projects.crmRecordRows?.hiddenDefinitionIds() ?? CRM_RECORD_ORDER;
   return (
     <SidePanel.Layout headerToggle={false} floating defaultOpen={false}>
       <SidePanel.Footer>
@@ -72,11 +74,13 @@ export function ProjectWorkspaceLayout(
                     : []),
                   ...crmRecordProperties(),
                 ]}
-                addPropertyHiddenDefinitionIds={() =>
-                  crmRecordProperties().map(
+                hidePropertyDefinitionIds={hiddenCrmRecordIds()}
+                addPropertyHiddenDefinitionIds={() => [
+                  ...crmRecordProperties().map(
                     (property) => property.propertyDefinitionId
-                  )
-                }
+                  ),
+                  ...hiddenCrmRecordIds(),
+                ]}
                 requiredPropertyDefinitionIds={PROJECT_PROPERTY_ORDER}
                 pinnedPropertyDefinitionOrder={[
                   ...(startDateEnabled()

@@ -94,7 +94,7 @@ export const importNotionPageHandler = createToolRenderer({
 
 /** Progress while the short plan call waits; the persisted review takes over. */
 function WorkspaceScanProgress(props: {
-  source: 'notion' | 'linear' | 'jira' | 'hubspot';
+  source: 'notion' | 'linear' | 'jira' | 'hubspot' | 'clickup';
 }) {
   const report = useWorkspaceImportReportQuery(() => props.source);
   return (
@@ -104,7 +104,7 @@ function WorkspaceScanProgress(props: {
           {scanned().pages}{' '}
           {match(props.source)
             .with('notion', () => 'pages')
-            .with('linear', 'jira', () => 'issues')
+            .with('linear', 'jira', 'clickup', () => 'issues')
             .with('hubspot', () => 'records')
             .exhaustive()}
           <Show when={props.source !== 'hubspot'}>
@@ -124,8 +124,11 @@ function WorkspaceImportTool(
     | 'ImportFromLinear'
     | 'ImportFromJira'
     | 'ImportFromHubspot'
+    | 'ImportFromClickup'
   > &
-    RenderContext & { source: 'notion' | 'linear' | 'jira' | 'hubspot' }
+    RenderContext & {
+      source: 'notion' | 'linear' | 'jira' | 'hubspot' | 'clickup';
+    }
 ) {
   const [isExpanded, setIsExpanded] = createSignal(false);
   const hasResponse = () => ctx.response !== undefined;
@@ -136,6 +139,7 @@ function WorkspaceImportTool(
       .with('linear', () => 'Linear')
       .with('jira', () => 'Jira')
       .with('hubspot', () => 'HubSpot')
+      .with('clickup', () => 'ClickUp')
       .exhaustive();
   const label = () =>
     match(ctx.tool.data.action)
@@ -184,6 +188,10 @@ export const importFromLinearHandler = createToolRenderer({
 export const importFromJiraHandler = createToolRenderer({
   name: 'ImportFromJira',
   render: (ctx) => <WorkspaceImportTool {...ctx} source="jira" />,
+});
+export const importFromClickupHandler = createToolRenderer({
+  name: 'ImportFromClickup',
+  render: (ctx) => <WorkspaceImportTool {...ctx} source="clickup" />,
 });
 export const importFromHubspotHandler = createToolRenderer({
   name: 'ImportFromHubspot',
