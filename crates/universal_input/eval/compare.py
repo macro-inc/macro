@@ -24,6 +24,9 @@ def normalize(field, value, suite):
         }
         if field == "recipients":
             people.update({channel.casefold(): channel for channel in suite.get("channels", [])})
+        else:
+            # A first-person word names the viewer, as the web reads it.
+            people.update({word: "me" for word in ("me", "my", "mine", "myself", "i")})
         return sorted({people.get(term.strip().casefold(), term.strip()) for term in value or []})
     if field == "query":
         return value or ""

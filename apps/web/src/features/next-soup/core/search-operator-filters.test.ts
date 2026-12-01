@@ -380,6 +380,9 @@ describe('searchFiltersOperatorText', () => {
       LOOKUP
     );
     expect(read.state.task.createdBy).toEqual(state.task.createdBy);
+    expect(searchOperatorQuery(read).include?.documentOwnerId).toEqual(
+      state.task.createdBy
+    );
   });
 
   it('writes a channel, tag or inbox it has no name for by id, still bound to it', () => {

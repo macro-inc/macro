@@ -26,6 +26,8 @@ export function searchPeopleTerms(value: string): string[] {
   return [];
 }
 
+const FIRST_PERSON = new Set(['me', 'my', 'mine', 'myself', 'i']);
+
 /** Resolve against the directory; ambiguous or missing identities cannot broaden a search. */
 export function resolveSearchFilters(
   value: string,
@@ -44,15 +46,19 @@ export function resolveSearchFilters(
       ...result.unresolved,
     ];
   };
-  // "Me" is the viewer, as `assignee:me` is in Search.
+  // A first-person word is the viewer, as `assignee:me` is in Search. The
+  // extraction returns the word as the draft wrote it (my documents, tasks I
+  // created), since one provider only returns words the draft contains.
   const isMe = (term: string) =>
-    Boolean(viewerId) && term.trim().toLowerCase() === 'me';
+    Boolean(viewerId) && FIRST_PERSON.has(term.trim().toLowerCase());
   const resolvePeople = (terms: string[]) => [
-    ...(terms.some(isMe) && viewerId ? [viewerId] : []),
-    ...resolve(
-      terms.filter((term) => !isMe(term)),
-      people
-    ),
+    ...new Set([
+      ...(terms.some(isMe) && viewerId ? [viewerId] : []),
+      ...resolve(
+        terms.filter((term) => !isMe(term)),
+        people
+      ),
+    ]),
   ];
   const state = { ...draft };
   if (draft.type === 'channels')

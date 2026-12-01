@@ -145,10 +145,6 @@ export function compileSearchQuery(state: SearchFiltersState): Query {
     if (state.task.createdBy.length) {
       include.documentOwnerId = state.task.createdBy;
     }
-  } else if (state.type === 'document-or-file') {
-    if (state.task.createdBy.length) {
-      include.documentOwnerId = state.task.createdBy;
-    }
   }
 
   return { include, exclude };

@@ -9,11 +9,11 @@ message addressed to a named channel, task search facets (first-person assignees
 run of keywords routed to search. Fields without an expectation are left
 unconstrained.
 
-`generalization.json` adds 41 separately authored variations covering retrieval
+`generalization.json` adds 43 separately authored variations covering retrieval
 versus creation, questions versus record lists, opening actions with conflicting
 body topics, multiword channel recipients, weekday order/abbreviations, and
-supported versus unsupported search filters, described document searches and
-keyword runs. This is a development regression
+supported versus unsupported search filters, described document searches,
+first-person people and keyword runs. This is a development regression
 suite, not an untouched holdout; validate final rules on fresh phrases as well.
 Follow the [prompt evaluation guidance](../prompts/README.md) and
 do not change expectations to accommodate predictions. Run the command below,

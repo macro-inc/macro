@@ -75,9 +75,8 @@ describe('model-owned search fields', () => {
     );
     expect(fields.query).toBe('frogs');
     expect(resolved.unresolved).toEqual([]);
-    expect(compileSearchQuery(resolved.state).include?.documentOwnerId).toEqual(
-      [julia.id]
-    );
+    expect(resolved.state.type).toBe('document-or-file');
+    expect(resolved.state.task.createdBy).toEqual([julia.id]);
   });
   it('maps task status and priority while distinguishing assignees from creators', () => {
     const fields = extractedSearchFields({

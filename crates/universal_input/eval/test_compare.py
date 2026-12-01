@@ -26,6 +26,9 @@ class BaselineComparisonTests(unittest.TestCase):
         self.assertTrue(fields["assignees"]["pass"])
         missing = compare_fields({"author": ["teo@macro.com"]}, "search", {"type": "document-or-file"}, SUITE)
         self.assertFalse(missing["author"]["pass"])
+        first_person = compare_fields({"author": ["me"], "created_by": ["me"]}, "search", {"author": ["my"], "created_by": ["I"]}, SUITE)
+        self.assertTrue(first_person["author"]["pass"])
+        self.assertTrue(first_person["created_by"]["pass"])
 
     def test_invitee_order_and_case_do_not_change_the_result(self):
         fields = compare_fields(
