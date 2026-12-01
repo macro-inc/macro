@@ -93,7 +93,14 @@ async fn share_referenced_item_with_channel(
         ReferencedShareItemType::Document => get_document_file_type(db, item.entity_id()).await?,
         _ => None,
     };
-    let Some(level) = grant_level(item.entity_type(), file_type, sharer_access) else {
+    let artifact_shares_data =
+        file_type == Some(FileType::Artifact) && has_live_shared_read(db, item.entity_id()).await?;
+    let Some(level) = grant_level(
+        item.entity_type(),
+        file_type,
+        sharer_access,
+        artifact_shares_data,
+    ) else {
         return Ok(ReferenceShareOutcome::NotPermitted);
     };
     ensure_referenced_item_visible_to_channel(db, channel_id, item, level).await?;
@@ -117,6 +124,22 @@ async fn is_direct_conversation_session(db: &PgPool, session_id: &str) -> anyhow
     .fetch_one(db)
     .await
     .context("failed to read whether a session belongs to a direct agent conversation")
+}
+
+/// Whether artifact `document_id` shares data: it has a shared read its
+/// owner approved and has not revoked (`artifact_grants` rows with
+/// `revoked_at IS NULL`).
+async fn has_live_shared_read(db: &PgPool, document_id: &str) -> anyhow::Result<bool> {
+    sqlx::query_scalar!(
+        r#"SELECT EXISTS (
+               SELECT 1 FROM artifact_grants
+               WHERE document_id = $1 AND revoked_at IS NULL
+           ) AS "live!""#,
+        document_id,
+    )
+    .fetch_one(db)
+    .await
+    .context("failed to read whether an artifact shares data")
 }
 
 async fn get_document_file_type(

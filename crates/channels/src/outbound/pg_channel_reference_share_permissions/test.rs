@@ -84,6 +84,72 @@ async fn pdf_references_never_grant_more_than_the_sharer_holds(pool: PgPool) {
     fixtures(path = "../../../fixtures", scripts("reference_share_documents")),
     migrator = "MACRO_DB_MIGRATIONS"
 )]
+async fn an_artifact_with_a_live_shared_read_is_passed_on_only_by_its_owner(pool: PgPool) {
+    sqlx::query!(
+        r#"UPDATE "Document" SET "fileType" = 'artifact' WHERE id = $1"#,
+        MD_DOCUMENT_ID
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let grant_id = Uuid::now_v7();
+    sqlx::query!(
+        r#"INSERT INTO artifact_grants
+            (id, document_id, name, kind, target_id, database_id, config, approved_by, approved_at)
+        VALUES ($1, $2, 'quotas', 'shared_read', $3, $4, '{"frozen": true}', 'macro|owner@example.com', now())"#,
+        grant_id,
+        MD_DOCUMENT_ID,
+        Uuid::now_v7(),
+        Uuid::now_v7(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let item = ReferencedShareItem::from_raw(MD_DOCUMENT_ID, "document").unwrap();
+
+    let viewer_post = Uuid::now_v7();
+    let outcome =
+        share_referenced_item_with_channel(&pool, viewer_post, &item, Some(AccessLevel::View))
+            .await
+            .unwrap();
+    assert_eq!(outcome, ReferenceShareOutcome::NotPermitted);
+    assert_eq!(
+        document_channel_levels(&pool, MD_DOCUMENT_ID, viewer_post).await,
+        (None, None)
+    );
+
+    let owner_post = Uuid::now_v7();
+    share_referenced_item_with_channel(&pool, owner_post, &item, Some(AccessLevel::Owner))
+        .await
+        .unwrap();
+    assert_eq!(
+        document_channel_levels(&pool, MD_DOCUMENT_ID, owner_post).await,
+        (Some(AccessLevel::Comment), Some(AccessLevel::Comment))
+    );
+
+    // Once the read is revoked the artifact shares nothing, and anyone who
+    // can view it passes on their own level again.
+    sqlx::query!(
+        "UPDATE artifact_grants SET revoked_at = now(), revoked_reason = 'revoked' WHERE id = $1",
+        grant_id
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let later_post = Uuid::now_v7();
+    share_referenced_item_with_channel(&pool, later_post, &item, Some(AccessLevel::View))
+        .await
+        .unwrap();
+    assert_eq!(
+        document_channel_levels(&pool, MD_DOCUMENT_ID, later_post).await,
+        (Some(AccessLevel::View), Some(AccessLevel::View))
+    );
+}
+
+#[sqlx::test(
+    fixtures(path = "../../../fixtures", scripts("reference_share_documents")),
+    migrator = "MACRO_DB_MIGRATIONS"
+)]
 async fn non_pdf_document_references_grant_the_channel_view_access(pool: PgPool) {
     let channel_id = Uuid::now_v7();
     let item = ReferencedShareItem::from_raw(MD_DOCUMENT_ID, "document").unwrap();
@@ -144,7 +210,7 @@ async fn session_references_grant_view_and_preserve_existing_channel_access(pool
             tx.commit().await.unwrap();
         }
         let automatic_level =
-            grant_level(item.entity_type(), None, Some(AccessLevel::Owner)).unwrap();
+            grant_level(item.entity_type(), None, Some(AccessLevel::Owner), false).unwrap();
         for _ in 0..2 {
             ensure_referenced_item_visible_to_channel(&pool, channel_id, &item, automatic_level)
                 .await
@@ -169,7 +235,7 @@ async fn calendar_event_references_grant_the_channel_view_without_a_share_permis
     let channel_id = Uuid::now_v7();
     let event_id = Uuid::now_v7();
     let item = ReferencedShareItem::from_raw(event_id.to_string(), "calendar_event").unwrap();
-    let level = grant_level(item.entity_type(), None, Some(AccessLevel::Owner)).unwrap();
+    let level = grant_level(item.entity_type(), None, Some(AccessLevel::Owner), false).unwrap();
     for _ in 0..2 {
         ensure_referenced_item_visible_to_channel(&pool, channel_id, &item, level)
             .await
@@ -208,7 +274,7 @@ async fn form_references_grant_the_channel_view_and_keep_an_existing_grant(pool:
             .unwrap();
             transaction.commit().await.unwrap();
         }
-        let level = grant_level(item.entity_type(), None, Some(AccessLevel::Owner)).unwrap();
+        let level = grant_level(item.entity_type(), None, Some(AccessLevel::Owner), false).unwrap();
         for _ in 0..2 {
             ensure_referenced_item_visible_to_channel(&pool, channel_id, &item, level)
                 .await
@@ -235,11 +301,11 @@ async fn external_chat_mentions_let_the_channel_read_the_chat(pool: PgPool) {
     let item = ReferencedShareItem::from_raw(chat_id.to_string(), "external_chat").unwrap();
     assert_eq!(item.entity_type(), ReferencedShareItemType::ExternalChat);
     assert_eq!(
-        grant_level(item.entity_type(), None, None),
+        grant_level(item.entity_type(), None, None, false),
         None,
         "someone who cannot see the chat shares nothing"
     );
-    let level = grant_level(item.entity_type(), None, Some(AccessLevel::Owner)).unwrap();
+    let level = grant_level(item.entity_type(), None, Some(AccessLevel::Owner), false).unwrap();
     for _ in 0..2 {
         ensure_referenced_item_visible_to_channel(&pool, channel_id, &item, level)
             .await
