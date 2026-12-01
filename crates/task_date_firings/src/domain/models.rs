@@ -206,7 +206,8 @@ pub struct ScheduledDate {
 pub enum DateChange {
     /// A date was set or moved.
     Set(ScheduledDate),
-    /// A date was cleared. `set_at` is when, if the event says.
+    /// A date was cleared. `set_at` is when, if the event says; a clear
+    /// without it can't be ordered against a newer set of the date.
     Cleared {
         /// The task.
         task_id: Uuid,
@@ -215,7 +216,7 @@ pub enum DateChange {
         /// When the date was cleared, if the event says.
         set_at: Option<DateTime<Utc>>,
     },
-    /// Every property of the task was removed.
+    /// Every property of the task was removed. The event carries no time.
     AllCleared {
         /// The task.
         task_id: Uuid,
@@ -236,6 +237,9 @@ pub struct ClaimedFiring {
     pub date: TaskDate,
     /// When that date was set.
     pub set_at: DateTime<Utc>,
+    /// When the row was due to wake: the moment it was last planned for,
+    /// which a retry keeps.
+    pub wake_at: DateTime<Utc>,
     /// This claim; a write fenced by it does nothing once the row changed.
     pub claim: Uuid,
 }

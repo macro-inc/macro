@@ -12,7 +12,7 @@ use super::PgFiringRepo;
 use crate::domain::models::{CurrentTask, ScheduledDate, TaskDate, TaskDateKind};
 use crate::domain::ports::FiringRepo;
 use crate::domain::sweep::FiringSweep;
-use crate::domain::test_support::{FixedZones, MemoryTasks, RecordingHandler};
+use crate::domain::test_support::{MemoryTasks, OwnersZone, RecordingHandler};
 
 const MIGRATION: &str =
     include_str!("../../../../macro_db_client/migrations/20261201034809_task_date_firings.sql");
@@ -64,7 +64,7 @@ async fn an_older_write_never_replaces_a_newer_date(pool: PgPool) {
             .await
             .unwrap()
     );
-    repo.remove(TASK, TaskDateKind::Due, Some(at("2026-12-01T10:00:00Z")))
+    repo.remove(TASK, TaskDateKind::Due, at("2026-12-01T10:00:00Z"))
         .await
         .unwrap();
 
@@ -129,6 +129,70 @@ async fn a_claim_is_taken_over_only_once_its_lease_ran_out(pool: PgPool) {
     assert_eq!(row(&pool, TASK).await, None);
 }
 
+async fn wake(pool: &PgPool, task_id: Uuid, kind: TaskDateKind) -> DateTime<Utc> {
+    sqlx::query_scalar!(
+        "SELECT wake_at FROM task_date_firings WHERE task_id = $1 AND date_kind = $2",
+        task_id,
+        kind.as_ref(),
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_recheck_brings_only_later_wakes_forward(pool: PgPool) {
+    let repo = PgFiringRepo::new(pool.clone());
+    let ahead = TaskDate::new(at("2026-12-05T15:00:00Z"), true);
+    let overdue = Uuid::from_u128(0x7a5d);
+    repo.upsert(&due(TASK, ahead, at("2026-12-01T10:00:00Z")))
+        .await
+        .unwrap();
+    repo.upsert(&ScheduledDate {
+        kind: TaskDateKind::Start,
+        ..due(TASK, ahead, at("2026-12-01T10:00:00Z"))
+    })
+    .await
+    .unwrap();
+    repo.upsert(&due(overdue, ahead, at("2026-12-01T10:00:00Z")))
+        .await
+        .unwrap();
+    let now = at("2026-12-02T10:00:00Z");
+
+    repo.recheck(TASK, Some(TaskDateKind::Start), now)
+        .await
+        .unwrap();
+    assert_eq!(wake(&pool, TASK, TaskDateKind::Start).await, now);
+    assert_eq!(wake(&pool, TASK, TaskDateKind::Due).await, ahead.at());
+
+    let later = at("2026-12-06T10:00:00Z");
+    repo.recheck(overdue, None, later).await.unwrap();
+    assert_eq!(row(&pool, overdue).await.unwrap().1, ahead.at());
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_held_claim_keeps_its_wake_and_is_taken_again_when_its_lease_lapses(pool: PgPool) {
+    let repo = PgFiringRepo::new(pool.clone());
+    let date = TaskDate::new(at("2026-12-05T15:00:00Z"), true);
+    repo.upsert(&due(TASK, date, at("2026-12-01T10:00:00Z")))
+        .await
+        .unwrap();
+    let now = at("2026-12-05T15:00:01Z");
+    let lease = Duration::minutes(5);
+    let claimed = repo.claim_due(now, 10, now - lease).await.unwrap();
+    assert_eq!(claimed[0].wake_at, date.at());
+
+    let retry = now + Duration::seconds(30);
+    repo.hold(&claimed[0], retry - lease).await.unwrap();
+
+    let early = repo.claim_due(retry, 10, retry - lease).await.unwrap();
+    assert!(early.is_empty());
+    let after = retry + Duration::seconds(1);
+    let again = repo.claim_due(after, 10, after - lease).await.unwrap();
+    assert_eq!(again.len(), 1);
+    assert_eq!(again[0].wake_at, date.at());
+}
+
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn two_sweeps_fire_each_due_date_exactly_once(pool: PgPool) {
     let repo = PgFiringRepo::new(pool.clone());
@@ -160,13 +224,13 @@ async fn two_sweeps_fire_each_due_date_exactly_once(pool: PgPool) {
         FiringSweep::new(
             repo.clone(),
             tasks.clone(),
-            FixedZones(None),
+            OwnersZone::default(),
             handler.clone(),
         ),
         FiringSweep::new(
             repo.clone(),
             tasks.clone(),
-            FixedZones(None),
+            OwnersZone::default(),
             handler.clone(),
         ),
     ];
@@ -183,7 +247,7 @@ async fn two_sweeps_fire_each_due_date_exactly_once(pool: PgPool) {
     assert_eq!(repo.next_wake().await.unwrap(), None);
 }
 
-type PgSweep = FiringSweep<PgFiringRepo, MemoryTasks, FixedZones, RecordingHandler>;
+type PgSweep = FiringSweep<PgFiringRepo, MemoryTasks, OwnersZone, RecordingHandler>;
 
 /// Run rounds until one claims nothing.
 async fn drain(sweep: &PgSweep, now: DateTime<Utc>) {

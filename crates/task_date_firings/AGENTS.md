@@ -15,13 +15,18 @@ the due-date notification after it.
   task's Due Date or Start Date, whoever made it, into a `DateChange`.
 - `domain/schedule.rs` writes it to `task_date_firings`: one row per task date,
   never replaced by an older write (`set_at`), dropped when cleared or set after
-  its moment, and wakes this process's sweep for a date due within 30 s.
+  its moment, and wakes this process's sweep for a date due within 30 s. A
+  removal whose event carries no time (a deleted property, a task's properties
+  cleared) can't be ordered against a newer set, so it only makes the row due
+  now (`recheck`) and the sweep drops it if the task no longer has the date.
 - `inbound/sweeper.rs` runs `domain/sweep.rs` on every instance: claim due rows
   (`FOR UPDATE SKIP LOCKED`, a five-minute lease), read the task again by id
   (`CurrentTasks`), reschedule what is still ahead, drop what was cleared,
   closed, trashed, set after its moment or missed by more than 30 minutes, and
   hand the rest to the `FiringHandler`. It sleeps until the next wake time, at
-  most 30 s, or until the consumer wakes it.
+  most 30 s, or until the consumer wakes it. A failed firing keeps its claim,
+  restamped so the lease lapses after 30 s (`hold`), and its wake, so retries
+  never move the moment lateness counts from.
 
 ## Start here
 
@@ -50,7 +55,9 @@ the due-date notification after it.
   was picked in, read from the instant being that zone's 00:00 or 23:59:59.999
   (how the web app stores whole-day dates), else UTC. Only the sweep reads the
   zone: a whole-day row first wakes at the earliest any zone's 9:00 can be
-  (`TaskDate::wake_at`), then moves to the exact moment.
+  (`TaskDate::wake_at`), then moves to the exact moment. Lateness counts from
+  the later of the moment and the row's wake, so an owner who moves to an
+  earlier zone after that still gets the date when the sweep wakes.
 - The row is a schedule, not the truth: the sweep compares it with the task's
   current date (within a millisecond, `TaskDate::same_as`) and reschedules a
   date changed without an event as if set then.

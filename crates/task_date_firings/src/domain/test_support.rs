@@ -64,24 +64,28 @@ impl FiringRepo for MemoryRepo {
         &self,
         task_id: Uuid,
         kind: TaskDateKind,
-        set_before: Option<DateTime<Utc>>,
+        set_before: DateTime<Utc>,
     ) -> Result<(), Report> {
         self.rows
             .lock()
             .unwrap()
             .retain(|(task, date_kind, _), row| {
-                *task != task_id
-                    || *date_kind != kind
-                    || set_before.is_some_and(|before| row.set_at > before)
+                *task != task_id || *date_kind != kind || row.set_at > set_before
             });
         Ok(())
     }
 
-    async fn remove_task(&self, task_id: Uuid) -> Result<(), Report> {
-        self.rows
-            .lock()
-            .unwrap()
-            .retain(|(task, _, _), _| *task != task_id);
+    async fn recheck(
+        &self,
+        task_id: Uuid,
+        kind: Option<TaskDateKind>,
+        now: DateTime<Utc>,
+    ) -> Result<(), Report> {
+        for ((task, date_kind, _), row) in self.rows.lock().unwrap().iter_mut() {
+            if *task == task_id && kind.is_none_or(|kind| kind == *date_kind) {
+                row.wake_at = row.wake_at.min(now);
+            }
+        }
         Ok(())
     }
 
@@ -118,6 +122,7 @@ impl FiringRepo for MemoryRepo {
                     minutes_before,
                     date: row.date,
                     set_at: row.set_at,
+                    wake_at: row.wake_at,
                     claim,
                 }
             })
@@ -142,6 +147,17 @@ impl FiringRepo for MemoryRepo {
                 wake_at,
                 claim: None,
             };
+        }
+        Ok(())
+    }
+
+    async fn hold(&self, firing: &ClaimedFiring, claimed_at: DateTime<Utc>) -> Result<(), Report> {
+        let mut rows = self.rows.lock().unwrap();
+        let key = (firing.task_id, firing.kind, firing.minutes_before);
+        if let Some(row) = rows.get_mut(&key)
+            && row.claim.map(|(claim, _)| claim) == Some(firing.claim)
+        {
+            row.claim = Some((firing.claim, claimed_at));
         }
         Ok(())
     }
@@ -191,12 +207,23 @@ impl CurrentTasks for MemoryTasks {
     }
 }
 
+/// Every owner's zone, which a test can change between rounds.
 #[derive(Clone, Default)]
-pub struct FixedZones(pub Option<Tz>);
+pub struct OwnersZone(Arc<Mutex<Option<Tz>>>);
 
-impl OwnerZones for FixedZones {
+impl OwnersZone {
+    pub fn new(zone: Option<Tz>) -> Self {
+        Self(Arc::new(Mutex::new(zone)))
+    }
+
+    pub fn set(&self, zone: Option<Tz>) {
+        *self.0.lock().unwrap() = zone;
+    }
+}
+
+impl OwnerZones for OwnersZone {
     async fn zone(&self, _owner: &MacroUserIdStr<'static>) -> Option<Tz> {
-        self.0
+        *self.0.lock().unwrap()
     }
 }
 

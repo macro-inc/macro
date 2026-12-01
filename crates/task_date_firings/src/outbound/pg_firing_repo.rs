@@ -33,6 +33,7 @@ struct ClaimedRow {
     date_at: DateTime<Utc>,
     has_time: bool,
     set_at: DateTime<Utc>,
+    wake_at: DateTime<Utc>,
 }
 
 impl ClaimedRow {
@@ -45,6 +46,7 @@ impl ClaimedRow {
                 .map_err(|_| rootcause::report!("negative minutes_before in task_date_firings"))?,
             date: TaskDate::new(self.date_at, self.has_time),
             set_at: self.set_at,
+            wake_at: self.wake_at,
             claim,
         })
     }
@@ -89,14 +91,14 @@ impl FiringRepo for PgFiringRepo {
         &self,
         task_id: Uuid,
         kind: TaskDateKind,
-        set_before: Option<DateTime<Utc>>,
+        set_before: DateTime<Utc>,
     ) -> Result<(), Report> {
         sqlx::query!(
             r#"
             DELETE FROM task_date_firings
             WHERE task_id = $1
               AND date_kind = $2
-              AND ($3::timestamptz IS NULL OR set_at <= $3)
+              AND set_at <= $3
             "#,
             task_id,
             kind.as_ref(),
@@ -108,10 +110,26 @@ impl FiringRepo for PgFiringRepo {
     }
 
     #[tracing::instrument(err, skip_all)]
-    async fn remove_task(&self, task_id: Uuid) -> Result<(), Report> {
-        sqlx::query!("DELETE FROM task_date_firings WHERE task_id = $1", task_id)
-            .execute(&self.pool)
-            .await?;
+    async fn recheck(
+        &self,
+        task_id: Uuid,
+        kind: Option<TaskDateKind>,
+        now: DateTime<Utc>,
+    ) -> Result<(), Report> {
+        sqlx::query!(
+            r#"
+            UPDATE task_date_firings
+            SET wake_at = $3
+            WHERE task_id = $1
+              AND ($2::text IS NULL OR date_kind = $2)
+              AND wake_at > $3
+            "#,
+            task_id,
+            kind.as_ref().map(AsRef::<str>::as_ref),
+            now,
+        )
+        .execute(&self.pool)
+        .await?;
         Ok(())
     }
 
@@ -144,7 +162,7 @@ impl FiringRepo for PgFiringRepo {
               AND firing.date_kind = due.date_kind
               AND firing.minutes_before = due.minutes_before
             RETURNING firing.task_id, firing.date_kind, firing.minutes_before,
-                      firing.date_at, firing.has_time, firing.set_at
+                      firing.date_at, firing.has_time, firing.set_at, firing.wake_at
             "#,
             claim,
             now,
@@ -187,6 +205,28 @@ impl FiringRepo for PgFiringRepo {
             date.has_time(),
             set_at,
             wake_at,
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    #[tracing::instrument(err, skip_all)]
+    async fn hold(&self, firing: &ClaimedFiring, claimed_at: DateTime<Utc>) -> Result<(), Report> {
+        sqlx::query!(
+            r#"
+            UPDATE task_date_firings
+            SET claimed_at = $5
+            WHERE task_id = $1
+              AND date_kind = $2
+              AND minutes_before = $3
+              AND claim_token = $4
+            "#,
+            firing.task_id,
+            firing.kind.as_ref(),
+            minutes(firing)?,
+            firing.claim,
+            claimed_at,
         )
         .execute(&self.pool)
         .await?;

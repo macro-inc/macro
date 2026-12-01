@@ -113,26 +113,49 @@ async fn a_whole_day_date_is_scheduled_to_wake_before_any_zones_nine() {
 }
 
 #[tokio::test]
-async fn removing_a_tasks_properties_forgets_both_its_dates() {
-    let (schedule, repo, _) = schedule();
+async fn a_removal_without_a_time_has_the_sweep_read_the_task_again() {
+    let (schedule, repo, wake) = schedule();
     let now = at("2026-12-01T10:00:00Z");
+    let ahead = TaskDate::new(at("2026-12-05T15:00:00Z"), true);
     for kind in [TaskDateKind::Due, TaskDateKind::Start] {
         let change = DateChange::Set(ScheduledDate {
             task_id: TASK,
             kind,
-            date: TaskDate::new(at("2026-12-05T15:00:00Z"), true),
+            date: ahead,
             set_at: now,
         });
         schedule.apply(change, now).await.unwrap();
     }
+    let later = now + Duration::minutes(1);
 
-    schedule
-        .apply(DateChange::AllCleared { task_id: TASK }, now)
+    let deleted = DateChange::Cleared {
+        task_id: TASK,
+        kind: TaskDateKind::Start,
+        set_at: None,
+    };
+    assert_eq!(
+        schedule.apply(deleted, later).await.unwrap(),
+        Scheduled::Rechecked
+    );
+    assert_eq!(repo.row(TASK, TaskDateKind::Start).unwrap().wake_at, later);
+    assert_eq!(
+        repo.row(TASK, TaskDateKind::Due).unwrap().wake_at,
+        ahead.at()
+    );
+    tokio::time::timeout(StdDuration::from_secs(1), wake.notified())
         .await
-        .unwrap();
+        .expect("the sweep is woken");
 
-    assert_eq!(repo.row(TASK, TaskDateKind::Due), None);
-    assert_eq!(repo.row(TASK, TaskDateKind::Start), None);
+    let all = DateChange::AllCleared { task_id: TASK };
+    let latest = later + Duration::minutes(1);
+    assert_eq!(
+        schedule.apply(all, latest).await.unwrap(),
+        Scheduled::Rechecked
+    );
+    let due = repo.row(TASK, TaskDateKind::Due).unwrap();
+    let start = repo.row(TASK, TaskDateKind::Start).unwrap();
+    assert_eq!((due.date, due.wake_at), (ahead, latest));
+    assert_eq!((start.date, start.wake_at), (ahead, later));
 }
 
 #[tokio::test]

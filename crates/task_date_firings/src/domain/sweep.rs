@@ -26,7 +26,8 @@ pub const CLAIM_BATCH: u16 = 50;
 pub const CLAIM_LEASE: Duration = Duration::minutes(5);
 
 /// How long a firing whose handler failed waits before it is tried again,
-/// until [`LATENESS_BOUND`] drops it.
+/// until [`LATENESS_BOUND`] drops it. The row keeps its wake meanwhile: the
+/// claim is held, so the retry never moves the moment lateness counts from.
 pub const RETRY_AFTER: Duration = Duration::seconds(30);
 
 /// What became of one claimed row.
@@ -54,7 +55,8 @@ pub enum DropReason {
     Cleared,
     /// The date was set after its moment.
     SetAfter,
-    /// The moment passed more than [`LATENESS_BOUND`] ago.
+    /// The moment, or the later one the row was planned for, passed more
+    /// than [`LATENESS_BOUND`] ago.
     TooLate,
     /// The task is in the Trash.
     Trashed,
@@ -177,7 +179,7 @@ where
                 tracing::warn!(parent: &span, error = ?error, "task date firing failed; retrying");
                 let retry = self
                     .repo
-                    .reschedule(firing, firing.date, firing.set_at, now + RETRY_AFTER)
+                    .hold(firing, now + RETRY_AFTER - CLAIM_LEASE)
                     .await;
                 if let Err(error) = retry {
                     tracing::warn!(
@@ -233,7 +235,11 @@ where
         if fire_at <= firing.set_at {
             return self.discard(firing, DropReason::SetAfter).await;
         }
-        if fire_at < now - LATENESS_BOUND {
+        // Late is measured from the moment the row was planned for, when
+        // that is later than the date's moment now: an owner who moved to an
+        // earlier zone after the sweep planned their whole-day date still
+        // gets it, when the sweep wakes on time.
+        if fire_at.max(firing.wake_at) < now - LATENESS_BOUND {
             return self.discard(firing, DropReason::TooLate).await;
         }
         if task.trashed {

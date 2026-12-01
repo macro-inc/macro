@@ -6,8 +6,9 @@ use system_properties::StatusOption;
 use uuid::Uuid;
 
 use super::{FiringSweep, RETRY_AFTER};
-use crate::domain::models::{CurrentTask, TaskDate, TaskDateKind};
-use crate::domain::test_support::{FixedZones, MemoryRepo, MemoryTasks, RecordingHandler, Row};
+use crate::domain::models::{CurrentTask, DateChange, TaskDate, TaskDateKind};
+use crate::domain::schedule::DateSchedule;
+use crate::domain::test_support::{MemoryRepo, MemoryTasks, OwnersZone, RecordingHandler, Row};
 
 const TASK: Uuid = Uuid::from_u128(0x7a5c);
 
@@ -24,9 +25,10 @@ fn owner() -> Owner {
 }
 
 struct Fixture {
-    sweep: FiringSweep<MemoryRepo, MemoryTasks, FixedZones, RecordingHandler>,
+    sweep: FiringSweep<MemoryRepo, MemoryTasks, OwnersZone, RecordingHandler>,
     repo: MemoryRepo,
     tasks: MemoryTasks,
+    zones: OwnersZone,
     handler: RecordingHandler,
 }
 
@@ -34,11 +36,12 @@ fn fixture(zone: Option<&str>) -> Fixture {
     let repo = MemoryRepo::default();
     let tasks = MemoryTasks::default();
     let handler = RecordingHandler::default();
-    let zones = FixedZones(zone.map(|name| name.parse().expect("test zone")));
+    let zones = OwnersZone::new(zone.map(|name| name.parse().expect("test zone")));
     Fixture {
-        sweep: FiringSweep::new(repo.clone(), tasks.clone(), zones, handler.clone()),
+        sweep: FiringSweep::new(repo.clone(), tasks.clone(), zones.clone(), handler.clone()),
         repo,
         tasks,
+        zones,
         handler,
     }
 }
@@ -270,12 +273,81 @@ async fn a_failed_handler_is_tried_again_after_a_pause() {
 
     let failed = fixture.sweep.round(now).await.unwrap();
     assert_eq!(failed.failed, 1);
-    assert_eq!(failed.next_wake, Some(now + RETRY_AFTER));
+    let held = fixture.sweep.round(now + RETRY_AFTER).await.unwrap();
+    assert_eq!(held.claimed, 0);
+    assert_eq!(
+        fixture.repo.row(TASK, TaskDateKind::Due).unwrap().wake_at,
+        due.at()
+    );
 
     fixture.handler.fail(false);
-    fixture.sweep.round(now + RETRY_AFTER).await.unwrap();
+    let second = now + RETRY_AFTER + Duration::seconds(1);
+    fixture.sweep.round(second).await.unwrap();
     assert_eq!(fixture.handler.fired().len(), 1);
     assert_eq!(fixture.handler.fired()[0].fire_at, due.at());
+}
+
+#[tokio::test]
+async fn a_handler_that_keeps_failing_is_dropped_at_the_bound() {
+    let fixture = fixture(None);
+    let due = TaskDate::new(at("2026-12-05T15:00:00Z"), true);
+    fixture.task_due(due, at("2026-12-01T10:00:00Z"));
+    fixture.handler.fail(true);
+
+    let mut now = at("2026-12-05T15:00:01Z");
+    while now < at("2026-12-05T15:31:00Z") {
+        fixture.sweep.round(now).await.unwrap();
+        now += RETRY_AFTER + Duration::seconds(1);
+    }
+    fixture.handler.fail(false);
+    fixture.sweep.round(now).await.unwrap();
+
+    assert!(fixture.handler.fired().is_empty());
+    assert_eq!(fixture.repo.row(TASK, TaskDateKind::Due), None);
+}
+
+#[tokio::test]
+async fn an_owner_who_moves_to_an_earlier_zone_still_gets_their_whole_day_date() {
+    let fixture = fixture(Some("Asia/Tokyo"));
+    // 6 December, picked in Tokyo: its start of day there.
+    let due = TaskDate::new(at("2026-12-05T15:00:00Z"), false);
+    fixture.task_due(due, at("2026-12-01T10:00:00Z"));
+    let planned = fixture.sweep.round(due.wake_at()).await.unwrap();
+    assert_eq!(planned.next_wake, Some(at("2026-12-06T00:00:00Z")));
+
+    // Sydney's 9:00 on 6 December comes two hours before Tokyo's.
+    fixture.zones.set(Some("Australia/Sydney".parse().unwrap()));
+    fixture
+        .sweep
+        .round(at("2026-12-06T00:00:00Z"))
+        .await
+        .unwrap();
+
+    let fired = fixture.handler.fired();
+    assert_eq!(fired.len(), 1);
+    assert_eq!(fired[0].fire_at, at("2026-12-05T22:00:00Z"));
+}
+
+#[tokio::test]
+async fn a_date_set_again_before_an_untimed_removal_arrives_still_fires() {
+    let fixture = fixture(None);
+    let due = TaskDate::new(at("2026-12-05T15:00:00Z"), true);
+    fixture.task_due(due, at("2026-12-01T10:00:00Z"));
+    let schedule = DateSchedule::new(fixture.repo.clone(), Default::default());
+    let removal = DateChange::Cleared {
+        task_id: TASK,
+        kind: TaskDateKind::Due,
+        set_at: None,
+    };
+    let now = at("2026-12-01T10:01:00Z");
+
+    schedule.apply(removal, now).await.unwrap();
+    let reread = fixture.sweep.round(now).await.unwrap();
+    assert_eq!((reread.claimed, reread.fired), (1, 0));
+    assert_eq!(reread.next_wake, Some(due.at()));
+
+    fixture.sweep.round(due.at()).await.unwrap();
+    assert_eq!(fixture.handler.fired().len(), 1);
 }
 
 #[tokio::test]

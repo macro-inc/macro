@@ -1,6 +1,7 @@
 //! Keeps the schedule current from date changes: a date set or moved is
 //! scheduled at its new moment, a cleared one is forgotten, and a date set
-//! after its moment never fires.
+//! after its moment never fires. A removal the event can't time is left to
+//! the sweep, which reads the task again at once.
 
 use std::sync::Arc;
 
@@ -8,7 +9,9 @@ use chrono::{DateTime, Duration, Utc};
 use rootcause::Report;
 use tokio::sync::Notify;
 
-use super::models::DateChange;
+use uuid::Uuid;
+
+use super::models::{DateChange, TaskDateKind};
 use super::ports::FiringRepo;
 
 #[cfg(test)]
@@ -27,8 +30,11 @@ pub enum Scheduled {
     Stale,
     /// The date was set after its moment, so it won't fire.
     Passed,
-    /// The date, or every date of the task, is forgotten.
+    /// The date is forgotten.
     Removed,
+    /// The change can't be ordered against the date scheduled, so the sweep
+    /// reads the task again now.
+    Rechecked,
 }
 
 impl Scheduled {
@@ -39,6 +45,7 @@ impl Scheduled {
             Self::Stale => "stale",
             Self::Passed => "passed",
             Self::Removed => "removed",
+            Self::Rechecked => "rechecked",
         }
     }
 }
@@ -75,7 +82,7 @@ impl<R: FiringRepo> DateSchedule<R> {
                 span.record("task_date.kind", scheduled.kind.as_ref());
                 if scheduled.date.latest_fire() <= scheduled.set_at {
                     self.repo
-                        .remove(scheduled.task_id, scheduled.kind, Some(scheduled.set_at))
+                        .remove(scheduled.task_id, scheduled.kind, scheduled.set_at)
                         .await?;
                     Scheduled::Passed
                 } else if self.repo.upsert(&scheduled).await? {
@@ -94,16 +101,33 @@ impl<R: FiringRepo> DateSchedule<R> {
             } => {
                 span.record("task.id", tracing::field::display(task_id));
                 span.record("task_date.kind", kind.as_ref());
-                self.repo.remove(task_id, kind, set_at).await?;
-                Scheduled::Removed
+                match set_at {
+                    Some(set_at) => {
+                        self.repo.remove(task_id, kind, set_at).await?;
+                        Scheduled::Removed
+                    }
+                    None => self.recheck(task_id, Some(kind), now).await?,
+                }
             }
             DateChange::AllCleared { task_id } => {
                 span.record("task.id", tracing::field::display(task_id));
-                self.repo.remove_task(task_id).await?;
-                Scheduled::Removed
+                self.recheck(task_id, None, now).await?
             }
         };
         span.record("outcome", outcome.as_str());
         Ok(outcome)
+    }
+
+    // An event without a time may be older than a date set since; the sweep
+    // reads the task and drops the row only if the date is gone.
+    async fn recheck(
+        &self,
+        task_id: Uuid,
+        kind: Option<TaskDateKind>,
+        now: DateTime<Utc>,
+    ) -> Result<Scheduled, Report> {
+        self.repo.recheck(task_id, kind, now).await?;
+        self.wake.notify_one();
+        Ok(Scheduled::Rechecked)
     }
 }

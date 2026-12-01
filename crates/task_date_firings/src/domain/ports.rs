@@ -18,17 +18,24 @@ pub trait FiringRepo: Send + Sync + 'static {
     /// whether it was written. A write clears any claim on the row.
     fn upsert(&self, date: &ScheduledDate) -> impl Future<Output = Result<bool, Report>> + Send;
 
-    /// Forget one of a task's dates; with `set_before`, only a row set no
-    /// later than that, so an older event never removes a newer date.
+    /// Forget one of a task's dates if it was set no later than
+    /// `set_before`, so an older event never removes a newer date.
     fn remove(
         &self,
         task_id: Uuid,
         kind: TaskDateKind,
-        set_before: Option<DateTime<Utc>>,
+        set_before: DateTime<Utc>,
     ) -> impl Future<Output = Result<(), Report>> + Send;
 
-    /// Forget every date of a task.
-    fn remove_task(&self, task_id: Uuid) -> impl Future<Output = Result<(), Report>> + Send;
+    /// Make a task's rows (only `kind`'s, if given) due by `now`, so the
+    /// sweep reads the task again: for a change that can't be ordered
+    /// against the date the row holds. A row due earlier keeps its wake.
+    fn recheck(
+        &self,
+        task_id: Uuid,
+        kind: Option<TaskDateKind>,
+        now: DateTime<Utc>,
+    ) -> impl Future<Output = Result<(), Report>> + Send;
 
     /// Claim up to `limit` rows whose wake time has come, earliest first,
     /// skipping rows another sweep holds unless its claim was made before
@@ -48,6 +55,15 @@ pub trait FiringRepo: Send + Sync + 'static {
         date: TaskDate,
         set_at: DateTime<Utc>,
         wake_at: DateTime<Utc>,
+    ) -> impl Future<Output = Result<(), Report>> + Send;
+
+    /// Keep a claimed row as scheduled, its wake included, under a claim
+    /// restamped at `claimed_at`, so it can be claimed again only once that
+    /// claim's lease lapses. Does nothing if the row changed since the claim.
+    fn hold(
+        &self,
+        firing: &ClaimedFiring,
+        claimed_at: DateTime<Utc>,
     ) -> impl Future<Output = Result<(), Report>> + Send;
 
     /// Delete a claimed row, done with. Does nothing if the row changed since
