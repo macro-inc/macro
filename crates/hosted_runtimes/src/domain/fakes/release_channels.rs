@@ -22,6 +22,8 @@ pub struct ComputerRuntime {
     pub version: Option<Version>,
     /// An update could start on it now.
     pub ready: bool,
+    /// Held for operator recovery.
+    pub held: bool,
 }
 
 /// Channels by name, and the computers that exist.
@@ -261,10 +263,22 @@ impl ReleaseChannels for FakeReleaseChannels {
                 id: *id,
                 runtime_version: runtime.version.clone(),
                 ready: runtime.ready,
+                held: runtime.held,
             })
             .collect();
         computers.sort_by_key(|computer| computer.id.as_uuid());
         Ok(computers)
+    }
+
+    /// Always: the fake does not know the rollout's updates, so every pass
+    /// reads the channel.
+    async fn rollout_pending(
+        &self,
+        _name: &ChannelName,
+        _is_default: bool,
+        _version: &Version,
+    ) -> FakeResult<bool> {
+        Ok(true)
     }
 
     async fn record_runtime_version(

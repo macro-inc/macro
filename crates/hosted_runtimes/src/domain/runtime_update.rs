@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use crate::domain::ids::{ComputerId, HostId};
 use crate::domain::release_channel::ChannelName;
-use crate::domain::release_rollout::{RolloutAttempt, RolloutBatch};
+use crate::domain::release_rollout::{RolloutAttempt, RolloutBatch, RolloutScope, RolloutStart};
 
 /// How long after an update's restart an online report still ends its
 /// downtime. The guest transaction ends within its `RuntimeMaxSec` (800 s),
@@ -189,6 +189,8 @@ pub struct RuntimeUpdate {
     pub deadline: DateTime<Utc>,
     /// Whether a previous lease may already have reached the guest.
     pub attempted: bool,
+    /// The release rollout that started it, if one did.
+    pub rollout: Option<RolloutBatch>,
 }
 
 /// Runtime update request storage.
@@ -203,19 +205,22 @@ pub trait RuntimeUpdates: Send + Sync {
         bundle: &RuntimeBundle,
     ) -> impl Future<Output = Result<Option<Uuid>, Self::Err>> + Send;
 
-    /// Record `bundle` for `computer` as an update of `rollout`, as
-    /// [`Self::request_runtime_update`] does, but only while the channel is
-    /// unpaused and rolls `rollout.version` (its candidate, or with none its
-    /// target), and, for a computer new to the rollout, only while fewer
-    /// than `through` computers have updates of it. Starts on one channel
-    /// are serialized, so concurrent passes cannot overfill a batch.
-    fn request_rollout_update(
+    /// Record `starts`, in order, as updates of `scope`'s rollout, each as
+    /// [`Self::request_runtime_update`] does, in one transaction that
+    /// serializes the starts of one channel, so concurrent passes cannot
+    /// overfill a batch. Nothing starts unless the channel is unpaused and
+    /// rolls `scope.version` (its candidate, or with none its target). A
+    /// start stops being recorded once the rollout has `max_in_flight`
+    /// unsettled updates; a computer new to the rollout is skipped once
+    /// `through` of the channel's current computers have updates of it.
+    /// Returns the computers started.
+    fn request_rollout_updates(
         &self,
-        computer: ComputerId,
-        bundle: &RuntimeBundle,
-        rollout: &RolloutBatch,
+        scope: &RolloutScope,
         through: u32,
-    ) -> impl Future<Output = Result<Option<Uuid>, Self::Err>> + Send;
+        max_in_flight: u32,
+        starts: &[RolloutStart],
+    ) -> impl Future<Output = Result<Vec<ComputerId>, Self::Err>> + Send;
 
     /// Every update of the rollout of `version` on `channel`, oldest first.
     fn rollout_attempts(

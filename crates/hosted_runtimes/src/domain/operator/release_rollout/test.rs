@@ -2,7 +2,6 @@
 //! retries, exclusions, migrations, halts that page once, and promotion.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 use chrono::{DateTime, Duration, Utc};
 use semver::Version;
@@ -18,6 +17,7 @@ use crate::domain::ids::ComputerId;
 use crate::domain::release_channel::{
     BatchPlan, ChannelName, ChannelSettings, MaxUnavailableMs, NewReleaseChannel, RuntimeMajor,
 };
+use crate::domain::release_rollout::RolloutBatch;
 use crate::domain::runtime_release::{RuntimeCatalogError, release_key};
 use crate::domain::runtime_update::{RuntimeUpdateKind, RuntimeUpdateOutcome};
 
@@ -160,9 +160,26 @@ fn channel(rollout: &Rollout) -> ReleaseChannel {
     rollout.channels.channels.lock().unwrap()[&stable()].clone()
 }
 
-/// Counts the page the operator's alert keys on.
+/// The pages the operator's alert keys on, by message.
 #[derive(Clone, Default)]
-struct Pages(Arc<AtomicUsize>);
+struct Pages(Arc<std::sync::Mutex<Vec<String>>>);
+
+impl Pages {
+    fn messages(&self) -> Vec<String> {
+        self.0.lock().unwrap().clone()
+    }
+}
+
+/// Reads an event's message.
+struct Message(String);
+
+impl tracing::field::Visit for Message {
+    fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
+        if field.name() == "message" {
+            self.0 = format!("{value:?}");
+        }
+    }
+}
 
 impl<S: tracing::Subscriber> Layer<S> for Pages {
     fn on_event(&self, event: &tracing::Event<'_>, _context: Context<'_, S>) {
@@ -172,9 +189,23 @@ impl<S: tracing::Subscriber> Layer<S> for Pages {
             .iter()
             .any(|field| field.name() == "rollout.halted");
         if halted && *event.metadata().level() == tracing::Level::ERROR {
-            self.0.fetch_add(1, Ordering::SeqCst);
+            let mut message = Message(String::new());
+            event.record(&mut message);
+            self.0.lock().unwrap().push(message.0);
         }
     }
+}
+
+/// Whether `computer` can start an update now.
+fn set_ready(rollout: &Rollout, computer: ComputerId, ready: bool) {
+    rollout
+        .channels
+        .computers
+        .lock()
+        .unwrap()
+        .get_mut(&computer)
+        .unwrap()
+        .ready = ready;
 }
 
 #[tokio::test]
@@ -201,10 +232,17 @@ async fn a_paused_channel_starts_nothing() {
         .await
         .unwrap();
 
+    let pages = Pages::default();
+    let _default =
+        tracing::subscriber::set_default(tracing_subscriber::registry().with(pages.clone()));
+
+    rollout.pass().await.unwrap();
     rollout.pass().await.unwrap();
 
     assert!(updates(&rollout).is_empty());
     assert_eq!(channel(&rollout).candidate, Some(version("1.1.0")));
+    // An operator's pause pages once too, as a pause rather than a halt.
+    assert_eq!(pages.messages(), vec!["release channel paused".to_owned()]);
 }
 
 #[tokio::test]
@@ -310,12 +348,28 @@ async fn batches_start_only_after_the_previous_one_applied() {
         RuntimeUpdateOutcome::Applied,
         now(),
     );
+    // The last batch has 5, but at most 4 updates of a channel wait or
+    // run at once; the fifth starts as soon as one finishes.
     rollout.pass().await.unwrap();
-    assert_eq!(running(&rollout).len(), 5);
+    assert_eq!(
+        running(&rollout),
+        vec![computer(6), computer(7), computer(8), computer(9)]
+    );
+    finish(
+        &rollout,
+        &[computer(6)],
+        RuntimeUpdateOutcome::Applied,
+        now(),
+    );
+    rollout.pass().await.unwrap();
+    assert_eq!(
+        running(&rollout),
+        vec![computer(7), computer(8), computer(9), computer(10)]
+    );
     assert_eq!(channel(&rollout).candidate, Some(version("1.1.0")));
 
     // Once every computer runs it, the candidate becomes the target.
-    let rest: Vec<ComputerId> = (6..=10).map(computer).collect();
+    let rest: Vec<ComputerId> = (7..=10).map(computer).collect();
     finish(&rollout, &rest, RuntimeUpdateOutcome::Applied, now());
     rollout.pass().await.unwrap();
     let promoted = channel(&rollout);
@@ -453,7 +507,7 @@ async fn a_rollback_pauses_the_channel_and_pages_once() {
         rollout.pass().await.unwrap();
     }
 
-    assert_eq!(pages.0.load(Ordering::SeqCst), 1);
+    assert_eq!(pages.messages().len(), 1);
     let paused = channel(&rollout);
     let pause = paused.pause.unwrap();
     assert_eq!(
@@ -474,7 +528,7 @@ async fn a_rollback_pauses_the_channel_and_pages_once() {
     rollout.pass().await.unwrap();
     assert_eq!(channel(&rollout).pause, None);
     assert_eq!(running(&rollout), vec![computer(2)]);
-    assert_eq!(pages.0.load(Ordering::SeqCst), 1);
+    assert_eq!(pages.messages().len(), 1);
 }
 
 #[tokio::test]
@@ -527,4 +581,207 @@ async fn a_candidate_missing_from_the_catalog_pauses_the_channel() {
     let pause = channel(&rollout).pause.unwrap();
     assert_eq!(pause.reason.as_str(), "1.3.0 is not in the release catalog");
     assert!(pause.notified_at.is_some());
+}
+
+#[tokio::test]
+async fn a_sleeping_computer_blocks_neither_batches_nor_promotion() {
+    let (rollout, _) = rollout(
+        ChannelSettings {
+            batches: BatchPlan::try_new(vec![50, 100]).unwrap(),
+            ..ChannelSettings::default()
+        },
+        4,
+    )
+    .await;
+    promote(&rollout, "1.1.0").await;
+    // Stopped before the rollout began, and never started.
+    set_ready(&rollout, computer(2), false);
+
+    rollout.pass().await.unwrap();
+    assert_eq!(running(&rollout), vec![computer(1), computer(3)]);
+    finish(
+        &rollout,
+        &[computer(1), computer(3)],
+        RuntimeUpdateOutcome::Applied,
+        now(),
+    );
+    rollout.pass().await.unwrap();
+    assert_eq!(running(&rollout), vec![computer(4)]);
+    finish(
+        &rollout,
+        &[computer(4)],
+        RuntimeUpdateOutcome::Applied,
+        now(),
+    );
+
+    // Every running computer has it: the sleeper does not hold promotion.
+    rollout.pass().await.unwrap();
+    let promoted = channel(&rollout);
+    assert_eq!(promoted.target, Some(version("1.1.0")));
+    assert!(running(&rollout).is_empty());
+
+    // Once it runs, the next pass rolls the target to it.
+    set_ready(&rollout, computer(2), true);
+    rollout.pass().await.unwrap();
+    assert_eq!(running(&rollout), vec![computer(2)]);
+}
+
+#[tokio::test]
+async fn a_computer_that_slept_before_its_claim_is_deferred_not_retried_later() {
+    let (rollout, _) = rollout(ChannelSettings::default(), 2).await;
+    promote(&rollout, "1.1.0").await;
+    rollout.pass().await.unwrap();
+    // The control plane refused the first: it had hibernated, so the guest
+    // never ran the update.
+    finish(
+        &rollout,
+        &[computer(1)],
+        RuntimeUpdateOutcome::Refused,
+        now(),
+    );
+    finish(
+        &rollout,
+        &[computer(2)],
+        RuntimeUpdateOutcome::Applied,
+        now(),
+    );
+    set_ready(&rollout, computer(1), false);
+
+    rollout.pass().await.unwrap();
+    assert_eq!(channel(&rollout).target, Some(version("1.1.0")));
+
+    // Awake again, it starts at once: a deferral is no try to back off.
+    set_ready(&rollout, computer(1), true);
+    rollout.pass().await.unwrap();
+    assert_eq!(running(&rollout), vec![computer(1)]);
+}
+
+#[tokio::test]
+async fn a_held_computer_pauses_the_channel_and_pages_once() {
+    let (rollout, _) = rollout(ChannelSettings::default(), 2).await;
+    promote(&rollout, "1.1.0").await;
+    rollout
+        .channels
+        .computers
+        .lock()
+        .unwrap()
+        .get_mut(&computer(2))
+        .unwrap()
+        .held = true;
+    let pages = Pages::default();
+    let _default =
+        tracing::subscriber::set_default(tracing_subscriber::registry().with(pages.clone()));
+
+    rollout.pass().await.unwrap();
+    rollout.pass().await.unwrap();
+
+    assert!(updates(&rollout).is_empty());
+    assert_eq!(
+        channel(&rollout).pause.unwrap().reason.as_str(),
+        format!("{} is held for operator recovery during 1.1.0", computer(2))
+    );
+    assert_eq!(
+        pages.messages(),
+        vec!["release channel rollout halted".to_owned()]
+    );
+}
+
+#[tokio::test]
+async fn a_computer_the_guest_refuses_three_times_is_skipped() {
+    let (rollout, clock) = rollout(ChannelSettings::default(), 1).await;
+    promote(&rollout, "1.1.0").await;
+    for refusal in 1..=3 {
+        rollout.pass().await.unwrap();
+        assert_eq!(updates(&rollout).len(), refusal);
+        // An older guest refuses an incompatible bundle as a plain refusal,
+        // after reporting the runtime it would replace.
+        for update in rollout.updates.runtime_updates.lock().unwrap().iter_mut() {
+            update
+                .from_version
+                .get_or_insert_with(|| "image".to_owned());
+        }
+        finish(
+            &rollout,
+            &[computer(1)],
+            RuntimeUpdateOutcome::Refused,
+            clock.now(),
+        );
+        clock.advance(Duration::hours(1));
+    }
+
+    rollout.pass().await.unwrap();
+
+    assert_eq!(updates(&rollout).len(), 3);
+    assert_eq!(channel(&rollout).target, Some(version("1.1.0")));
+}
+
+#[tokio::test]
+async fn an_agent_that_never_reports_back_counts_as_down_for_the_window() {
+    let (rollout, clock) = rollout(
+        ChannelSettings {
+            batches: BatchPlan::try_new(vec![50, 100]).unwrap(),
+            max_unavailable: Some(MaxUnavailableMs::try_new(60_000).unwrap()),
+            ..ChannelSettings::default()
+        },
+        2,
+    )
+    .await;
+    promote(&rollout, "1.1.0").await;
+    rollout.pass().await.unwrap();
+    rollout.updates.runtime_updates.lock().unwrap()[0].fenced_at = Some(now());
+    finish(
+        &rollout,
+        &[computer(1)],
+        RuntimeUpdateOutcome::Applied,
+        now(),
+    );
+
+    // While it may still report back, the next batch waits.
+    clock.advance(Duration::minutes(29));
+    rollout.pass().await.unwrap();
+    assert_eq!(updates(&rollout).len(), 1);
+    assert_eq!(channel(&rollout).pause, None);
+
+    clock.advance(Duration::minutes(1));
+    rollout.pass().await.unwrap();
+    assert_eq!(updates(&rollout).len(), 1);
+    assert_eq!(
+        channel(&rollout).pause.unwrap().reason.as_str(),
+        "p95 unavailable 1800000 ms > 60000 ms in batch 1"
+    );
+}
+
+#[tokio::test]
+async fn a_followed_candidate_is_replaced_only_once_its_updates_finished() {
+    let (rollout, _) = rollout(
+        ChannelSettings {
+            follow_newest: true,
+            ..ChannelSettings::default()
+        },
+        1,
+    )
+    .await;
+    rollout.pass().await.unwrap();
+    assert_eq!(channel(&rollout).candidate, Some(version("1.1.0")));
+    assert_eq!(running(&rollout), vec![computer(1)]);
+
+    publish(&rollout.catalog, "1.2.0", OLD_SHA);
+    rollout.pass().await.unwrap();
+    assert_eq!(channel(&rollout).candidate, Some(version("1.1.0")));
+
+    // Its applied update is recorded as the replaced candidate goes.
+    finish(
+        &rollout,
+        &[computer(1)],
+        RuntimeUpdateOutcome::Applied,
+        now(),
+    );
+    rollout.pass().await.unwrap();
+    assert_eq!(channel(&rollout).candidate, Some(version("1.2.0")));
+    assert_eq!(
+        rollout.channels.computers.lock().unwrap()[&computer(1)].version,
+        Some(version("1.1.0"))
+    );
+    assert_eq!(running(&rollout), vec![computer(1)]);
+    assert_eq!(updates(&rollout)[1].bundle.version, OLD_SHA);
 }

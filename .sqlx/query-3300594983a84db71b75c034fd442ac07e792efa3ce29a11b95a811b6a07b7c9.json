@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, computer_id, batch AS \"batch!\", kind, outcome, finished_at,\n                   fenced_at, back_online_at\n            FROM agent_runtime_update\n            WHERE channel = $1 AND release_version = $2\n            ORDER BY id\n            ",
+  "query": "\n            SELECT id, computer_id, batch AS \"batch!\", kind, outcome, finished_at,\n                   fenced_at, back_online_at, from_version IS NOT NULL AS \"reached_guest!\"\n            FROM agent_runtime_update\n            WHERE channel = $1 AND release_version = $2\n            ",
   "describe": {
     "columns": [
       {
@@ -42,6 +42,11 @@
         "ordinal": 7,
         "name": "back_online_at",
         "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 8,
+        "name": "reached_guest!",
+        "type_info": "Bool"
       }
     ],
     "parameters": {
@@ -58,8 +63,9 @@
       true,
       true,
       true,
-      true
+      true,
+      null
     ]
   },
-  "hash": "a133bab5ece0cf8e3f6e67d9fc6dcf433596fb1fc05c6a9d88b27fd84d5c7f7a"
+  "hash": "3300594983a84db71b75c034fd442ac07e792efa3ce29a11b95a811b6a07b7c9"
 }

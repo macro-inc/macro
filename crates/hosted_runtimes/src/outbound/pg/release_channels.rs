@@ -125,6 +125,14 @@ impl TryFrom<ChannelRow> for ReleaseChannel {
     }
 }
 
+/// A channel computer as selected.
+struct ChannelComputerRow {
+    id: uuid::Uuid,
+    runtime_version: Option<String>,
+    ready: bool,
+    held: bool,
+}
+
 /// The settings as stored.
 struct SettingsColumns {
     batch_percents: Vec<i16>,
@@ -501,26 +509,62 @@ impl ReleaseChannels for PgReleaseChannels {
         name: &ChannelName,
         is_default: bool,
     ) -> PgResult<Vec<ChannelComputer>> {
-        // A named channel's computers come from the runtime_channel index;
-        // the default channel's from the agent computers index.
-        let rows = sqlx::query!(
-            r#"
-            SELECT computer.id, computer.runtime_version,
-                   (computer.state->'phase'->>'phase' = 'running'
-                    AND computer.hibernated_at IS NULL
-                    AND host.endpoint IS NOT NULL) AS "ready!"
-            FROM hosted_runtime computer
-            LEFT JOIN hosted_runtime_host host ON host.id = computer.host_id
-            WHERE computer.agent_user_id IS NOT NULL
-              AND (computer.runtime_channel = $1 OR ($2 AND computer.runtime_channel IS NULL))
-              AND computer.state->'phase'->>'phase' <> 'destroying'
-            ORDER BY computer.id
-            "#,
-            name.as_str(),
-            is_default,
-        )
-        .fetch_all(&self.pool)
-        .await
+        // Two statements, so a named channel's plan reads the
+        // runtime_channel index; the default channel has most of the fleet.
+        // Held: a needs_operator hold not cleared, or an update the update
+        // pass has not settled 30 minutes past its deadline (it expires one
+        // at the deadline).
+        let rows = if is_default {
+            sqlx::query_as!(
+                ChannelComputerRow,
+                r#"
+                SELECT computer.id, computer.runtime_version,
+                       (computer.state->'phase'->>'phase' = 'running'
+                        AND computer.hibernated_at IS NULL
+                        AND host.endpoint IS NOT NULL) AS "ready!",
+                       EXISTS (
+                           SELECT 1 FROM agent_runtime_update held
+                           WHERE held.computer_id = computer.id
+                             AND ((held.outcome = 'needs_operator' AND held.cleared_at IS NULL)
+                                  OR (held.outcome IS NULL
+                                      AND held.deadline_at < now() - interval '30 minutes'))
+                       ) AS "held!"
+                FROM hosted_runtime computer
+                JOIN hosted_runtime_host host ON host.id = computer.host_id
+                WHERE computer.agent_user_id IS NOT NULL
+                  AND (computer.runtime_channel IS NULL OR computer.runtime_channel = $1)
+                  AND computer.state->'phase'->>'phase' <> 'destroying'
+                "#,
+                name.as_str(),
+            )
+            .fetch_all(&self.pool)
+            .await
+        } else {
+            sqlx::query_as!(
+                ChannelComputerRow,
+                r#"
+                SELECT computer.id, computer.runtime_version,
+                       (computer.state->'phase'->>'phase' = 'running'
+                        AND computer.hibernated_at IS NULL
+                        AND host.endpoint IS NOT NULL) AS "ready!",
+                       EXISTS (
+                           SELECT 1 FROM agent_runtime_update held
+                           WHERE held.computer_id = computer.id
+                             AND ((held.outcome = 'needs_operator' AND held.cleared_at IS NULL)
+                                  OR (held.outcome IS NULL
+                                      AND held.deadline_at < now() - interval '30 minutes'))
+                       ) AS "held!"
+                FROM hosted_runtime computer
+                JOIN hosted_runtime_host host ON host.id = computer.host_id
+                WHERE computer.runtime_channel = $1
+                  AND computer.agent_user_id IS NOT NULL
+                  AND computer.state->'phase'->>'phase' <> 'destroying'
+                "#,
+                name.as_str(),
+            )
+            .fetch_all(&self.pool)
+            .await
+        }
         .map_err(storage)?;
         tracing::Span::current().record("computers", rows.len());
         rows.into_iter()
@@ -529,9 +573,79 @@ impl ReleaseChannels for PgReleaseChannels {
                     id: ComputerId::new_from_uuid(row.id),
                     runtime_version: stored_version(row.runtime_version)?,
                     ready: row.ready,
+                    held: row.held,
                 })
             })
             .collect()
+    }
+
+    #[tracing::instrument(name = "release_channel.rollout_pending", skip_all, fields(channel = %name, is_default, %version, pending = tracing::field::Empty), err)]
+    async fn rollout_pending(
+        &self,
+        name: &ChannelName,
+        is_default: bool,
+        version: &Version,
+    ) -> PgResult<bool> {
+        // Stops at the first computer with work, so it reads the whole
+        // channel only when there is none: in the steady state, and then
+        // instead of the computers' and attempts' rows.
+        let version = version.to_string();
+        let pending = if is_default {
+            sqlx::query_scalar!(
+                r#"
+                SELECT EXISTS (
+                    SELECT 1 FROM hosted_runtime computer
+                    JOIN hosted_runtime_host host ON host.id = computer.host_id
+                    WHERE computer.agent_user_id IS NOT NULL
+                      AND (computer.runtime_channel IS NULL OR computer.runtime_channel = $1)
+                      AND computer.state->'phase'->>'phase' = 'running'
+                      AND computer.hibernated_at IS NULL AND host.endpoint IS NOT NULL
+                      AND computer.runtime_version IS DISTINCT FROM $2
+                      AND NOT EXISTS (
+                          SELECT 1 FROM agent_runtime_update skipped
+                          WHERE skipped.computer_id = computer.id AND skipped.channel = $1
+                            AND skipped.release_version = $2 AND skipped.outcome = 'incompatible'
+                      )
+                ) OR EXISTS (
+                    SELECT 1 FROM agent_runtime_update
+                    WHERE channel = $1 AND release_version = $2 AND outcome IS NULL
+                ) AS "pending!"
+                "#,
+                name.as_str(),
+                version,
+            )
+            .fetch_one(&self.pool)
+            .await
+        } else {
+            sqlx::query_scalar!(
+                r#"
+                SELECT EXISTS (
+                    SELECT 1 FROM hosted_runtime computer
+                    JOIN hosted_runtime_host host ON host.id = computer.host_id
+                    WHERE computer.runtime_channel = $1
+                      AND computer.agent_user_id IS NOT NULL
+                      AND computer.state->'phase'->>'phase' = 'running'
+                      AND computer.hibernated_at IS NULL AND host.endpoint IS NOT NULL
+                      AND computer.runtime_version IS DISTINCT FROM $2
+                      AND NOT EXISTS (
+                          SELECT 1 FROM agent_runtime_update skipped
+                          WHERE skipped.computer_id = computer.id AND skipped.channel = $1
+                            AND skipped.release_version = $2 AND skipped.outcome = 'incompatible'
+                      )
+                ) OR EXISTS (
+                    SELECT 1 FROM agent_runtime_update
+                    WHERE channel = $1 AND release_version = $2 AND outcome IS NULL
+                ) AS "pending!"
+                "#,
+                name.as_str(),
+                version,
+            )
+            .fetch_one(&self.pool)
+            .await
+        }
+        .map_err(storage)?;
+        tracing::Span::current().record("pending", pending);
+        Ok(pending)
     }
 
     #[tracing::instrument(name = "release_channel.record_runtime_version", skip_all, fields(computer_id = %computer, version = %version), err)]

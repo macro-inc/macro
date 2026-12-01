@@ -8,7 +8,11 @@ use tracing::field::Empty;
 use super::internal;
 use crate::domain::ports::{BundleUrls, ReleaseChannels, RuntimeReleaseCatalog};
 use crate::domain::release_channel::{PauseReason, ReleaseChannel};
-use crate::domain::release_rollout::{BUNDLE_URL_LIFETIME, RolloutBatch, plan_rollout};
+use semver::Version;
+
+use crate::domain::release_rollout::{
+    BUNDLE_URL_LIFETIME, MAX_IN_FLIGHT, RolloutPlan, RolloutScope, RolloutStart, plan_rollout,
+};
 use crate::domain::runtime_release::RuntimeRelease;
 use crate::domain::runtime_update::{RuntimeBundle, RuntimeUpdates};
 use crate::domain::service::{Clock, ComputerError};
@@ -69,7 +73,9 @@ where
                 in_flight = Empty,
                 waiting = Empty,
                 excluded = Empty,
+                deferred = Empty,
                 unstarted = Empty,
+                idle = Empty,
                 started = Empty,
                 promoted = Empty,
                 halted = Empty,
@@ -83,59 +89,47 @@ where
     }
 
     async fn roll(&self, channel: ReleaseChannel) -> Result<(), ComputerError> {
+        let span = tracing::Span::current();
         if channel.pause.is_some() {
-            return self.page_once(&channel).await;
+            return self.page_once(&channel, PauseSource::Found).await;
         }
-        let channel = self.follow_newest(channel).await?;
+        let Some(channel) = self.follow_newest(channel).await? else {
+            span.record("halted", true);
+            return Ok(());
+        };
+        span.record("target", channel.target.as_ref().map(ToString::to_string));
+        span.record(
+            "candidate",
+            channel.candidate.as_ref().map(ToString::to_string),
+        );
         let Some(version) = channel.candidate.clone().or_else(|| channel.target.clone()) else {
             return Ok(());
         };
 
         // The catalog, not the channel row, says what the release is.
         let Some(release) = self.catalog.get(&version).await.map_err(internal)? else {
+            span.record("halted", true);
             return self
                 .halt(&channel, format!("{version} is not in the release catalog"))
                 .await;
         };
 
-        let computers = self
-            .channels
-            .channel_computers(&channel.name, channel.settings.is_default)
-            .await
-            .map_err(internal)?;
-        let attempts = self
-            .updates
-            .rollout_attempts(&channel.name, &version)
-            .await
-            .map_err(internal)?;
-        let plan = plan_rollout(
-            &channel,
-            channel.resumed_at,
-            &version,
-            &computers,
-            &attempts,
-            self.clock.now(),
-        );
-
-        let span = tracing::Span::current();
-        span.record("batch", plan.batch);
-        span.record("computers", plan.counts.computers);
-        span.record("applied", plan.counts.applied);
-        span.record("in_flight", plan.counts.in_flight);
-        span.record("waiting", plan.counts.waiting);
-        span.record("excluded", plan.counts.excluded);
-        span.record("unstarted", plan.counts.unstarted);
-
-        for computer in &plan.record_applied {
-            self.channels
-                .record_runtime_version(*computer, &version)
+        // In the steady state (no candidate, every running computer on the
+        // target, nothing in flight) one existence check replaces the reads.
+        if channel.candidate.is_none()
+            && !self
+                .channels
+                .rollout_pending(&channel.name, channel.settings.is_default, &version)
                 .await
-                .map_err(internal)?;
+                .map_err(internal)?
+        {
+            span.record("idle", true);
+            return Ok(());
         }
 
-        if let Some(reason) = plan.halt {
-            span.record("halted", true);
-            return self.halt(&channel, reason).await;
+        let plan = self.plan(&channel, &version).await?;
+        if self.settle(&channel, &version, &plan).await? {
+            return Ok(());
         }
 
         let mut started = 0_usize;
@@ -146,22 +140,26 @@ where
                 .bundle_url(&release, BUNDLE_URL_LIFETIME)
                 .await
                 .map_err(internal)?;
-            for start in &plan.starts {
-                let bundle = bundle(&release, url.clone()).with_kind(start.kind);
-                let rollout = RolloutBatch {
-                    channel: channel.name.clone(),
-                    version: version.clone(),
+            let starts: Vec<RolloutStart> = plan
+                .starts
+                .iter()
+                .map(|start| RolloutStart {
+                    computer: start.computer,
                     batch: start.batch,
-                };
-                let id = self
-                    .updates
-                    .request_rollout_update(start.computer, &bundle, &rollout, start.through)
-                    .await
-                    .map_err(internal)?;
-                if id.is_some() {
-                    started += 1;
-                }
-            }
+                    bundle: bundle(&release, url.clone()).with_kind(start.kind),
+                })
+                .collect();
+            let scope = RolloutScope {
+                channel: channel.name.clone(),
+                is_default: channel.settings.is_default,
+                version: version.clone(),
+            };
+            started = self
+                .updates
+                .request_rollout_updates(&scope, plan.through, MAX_IN_FLIGHT, &starts)
+                .await
+                .map_err(internal)?
+                .len();
         }
         span.record("started", started);
 
@@ -179,15 +177,69 @@ where
         Ok(())
     }
 
+    /// Read the channel's computers and the rollout's updates and plan the
+    /// pass, recording where the computers stand on the channel's span.
+    async fn plan(
+        &self,
+        channel: &ReleaseChannel,
+        version: &Version,
+    ) -> Result<RolloutPlan, ComputerError> {
+        let computers = self
+            .channels
+            .channel_computers(&channel.name, channel.settings.is_default)
+            .await
+            .map_err(internal)?;
+        let attempts = self
+            .updates
+            .rollout_attempts(&channel.name, version)
+            .await
+            .map_err(internal)?;
+        let plan = plan_rollout(channel, version, &computers, &attempts, self.clock.now());
+        let span = tracing::Span::current();
+        span.record("batch", plan.batch);
+        span.record("computers", plan.counts.computers);
+        span.record("applied", plan.counts.applied);
+        span.record("in_flight", plan.counts.in_flight);
+        span.record("waiting", plan.counts.waiting);
+        span.record("excluded", plan.counts.excluded);
+        span.record("deferred", plan.counts.deferred);
+        span.record("unstarted", plan.counts.unstarted);
+        Ok(plan)
+    }
+
+    /// Record what `plan` found applied, and halt the channel when it says
+    /// so. True when it halted.
+    async fn settle(
+        &self,
+        channel: &ReleaseChannel,
+        version: &Version,
+        plan: &RolloutPlan,
+    ) -> Result<bool, ComputerError> {
+        for computer in &plan.record_applied {
+            self.channels
+                .record_runtime_version(*computer, version)
+                .await
+                .map_err(internal)?;
+        }
+        let Some(reason) = &plan.halt else {
+            return Ok(false);
+        };
+        tracing::Span::current().record("halted", true);
+        self.halt(channel, reason.clone()).await?;
+        Ok(true)
+    }
+
     /// Make the newest release of the channel's major its candidate when
     /// the channel follows it and it is newer than both its target and its
-    /// candidate.
+    /// candidate. A candidate it replaces is settled first: its applied
+    /// updates are recorded and its rollbacks halt the channel (`None`),
+    /// and it is not replaced while any of its updates still waits or runs.
     async fn follow_newest(
         &self,
         channel: ReleaseChannel,
-    ) -> Result<ReleaseChannel, ComputerError> {
+    ) -> Result<Option<ReleaseChannel>, ComputerError> {
         if !channel.settings.follow_newest {
-            return Ok(channel);
+            return Ok(Some(channel));
         }
         let Some(newest) = self
             .catalog
@@ -195,14 +247,22 @@ where
             .await
             .map_err(internal)?
         else {
-            return Ok(channel);
+            return Ok(Some(channel));
         };
         let newest = newest.version();
-        let newer_than = |current: &Option<semver::Version>| {
-            current.as_ref().is_none_or(|current| newest > current)
-        };
+        let newer_than =
+            |current: &Option<Version>| current.as_ref().is_none_or(|current| newest > current);
         if !newer_than(&channel.target) || !newer_than(&channel.candidate) {
-            return Ok(channel);
+            return Ok(Some(channel));
+        }
+        if let Some(replaced) = &channel.candidate {
+            let plan = self.plan(&channel, replaced).await?;
+            if self.settle(&channel, replaced, &plan).await? {
+                return Ok(None);
+            }
+            if plan.counts.in_flight > 0 {
+                return Ok(Some(channel));
+            }
         }
         let updated = self
             .channels
@@ -210,7 +270,7 @@ where
             .await
             .map_err(internal)?;
         tracing::info!(channel = %channel.name, candidate = %newest, "release channel follows its newest release");
-        Ok(updated)
+        Ok(Some(updated))
     }
 
     /// Pause `channel` for `reason`, then page once about the pause.
@@ -221,17 +281,21 @@ where
             .await
             .map_err(internal)?;
         // Page about the pause as stored: the first pause's reason and time
-        // when another replica paused it first.
+        // when another replica or an operator paused it first.
         let Some(paused) = self.channels.get(&channel.name).await.map_err(internal)? else {
             return Ok(());
         };
-        self.page_once(&paused).await
+        self.page_once(&paused, PauseSource::Rollout).await
     }
 
     /// Page about `channel`'s pause unless someone already did. The mark
     /// comes first and only the replica that sets it pages, so each pause
     /// pages exactly once, however many passes and replicas see it.
-    async fn page_once(&self, channel: &ReleaseChannel) -> Result<(), ComputerError> {
+    async fn page_once(
+        &self,
+        channel: &ReleaseChannel,
+        source: PauseSource,
+    ) -> Result<(), ComputerError> {
         let Some(pause) = channel
             .pause
             .as_ref()
@@ -244,19 +308,44 @@ where
             .mark_pause_notified(&channel.name, pause.at, self.clock.now())
             .await
             .map_err(internal)?;
-        if marked {
-            let version = channel.candidate.as_ref().or(channel.target.as_ref());
-            tracing::error!(
+        if !marked {
+            return Ok(());
+        }
+        let version = channel
+            .candidate
+            .as_ref()
+            .or(channel.target.as_ref())
+            .map(ToString::to_string);
+        match source {
+            PauseSource::Rollout => tracing::error!(
                 rollout.halted = true,
                 channel = %channel.name,
                 reason = %pause.reason,
-                version = version.map(ToString::to_string),
+                version,
                 paused_at = %pause.at,
                 "release channel rollout halted"
-            );
+            ),
+            PauseSource::Found => tracing::error!(
+                rollout.halted = true,
+                channel = %channel.name,
+                reason = %pause.reason,
+                version,
+                paused_at = %pause.at,
+                "release channel paused"
+            ),
         }
         Ok(())
     }
+}
+
+/// Who paused a channel the pass pages about.
+#[derive(Debug, Clone, Copy)]
+enum PauseSource {
+    /// This pass halted it.
+    Rollout,
+    /// The pass found it paused (by an operator's CLI, or by a pass that
+    /// stopped before paging).
+    Found,
 }
 
 /// `release`'s bundle, downloaded from `url`.

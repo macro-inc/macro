@@ -7,7 +7,7 @@ use uuid::Uuid;
 use super::{FakeError, FakeRepo, now};
 use crate::domain::ids::{ComputerId, HostId};
 use crate::domain::release_channel::ChannelName;
-use crate::domain::release_rollout::{RolloutAttempt, RolloutBatch};
+use crate::domain::release_rollout::{RolloutAttempt, RolloutBatch, RolloutScope, RolloutStart};
 use crate::domain::runtime_update::{
     BACK_ONLINE_WINDOW, RuntimeBundle, RuntimeUpdate, RuntimeUpdateDowntime, RuntimeUpdateOutcome,
     RuntimeUpdateProgress, RuntimeUpdates,
@@ -100,38 +100,56 @@ impl RuntimeUpdates for FakeRepo {
     }
 
     /// As Postgres, except that it does not know the channel: it never
-    /// refuses a paused channel or one that rolls another release.
-    async fn request_rollout_update(
+    /// refuses a paused channel or one that rolls another release, and it
+    /// counts every computer the rollout holds against `through`.
+    async fn request_rollout_updates(
         &self,
-        computer: ComputerId,
-        bundle: &RuntimeBundle,
-        rollout: &RolloutBatch,
+        scope: &RolloutScope,
         through: u32,
-    ) -> Result<Option<Uuid>, FakeError> {
+        max_in_flight: u32,
+        starts: &[RolloutStart],
+    ) -> Result<Vec<ComputerId>, FakeError> {
         let mut updates = self.runtime_updates.lock().unwrap();
-        let of_rollout = || {
-            updates.iter().filter(|update| {
-                update.rollout.as_ref().is_some_and(|tagged| {
-                    tagged.channel == rollout.channel && tagged.version == rollout.version
+        let mut started = Vec::new();
+        for start in starts {
+            let of_rollout: Vec<&StoredRuntimeUpdate> = updates
+                .iter()
+                .filter(|update| {
+                    update.rollout.as_ref().is_some_and(|tagged| {
+                        tagged.channel == scope.channel && tagged.version == scope.version
+                    })
                 })
-            })
-        };
-        let includes_computer = of_rollout().any(|update| update.computer == computer);
-        let mut computers: Vec<ComputerId> = of_rollout().map(|update| update.computer).collect();
-        computers.sort_by_key(|id| id.as_uuid());
-        computers.dedup();
-        let full = computers.len() >= usize::try_from(through).unwrap_or(usize::MAX);
-        let unsettled = updates
-            .iter()
-            .any(|update| update.computer == computer && update.outcome.is_none());
-        if (!includes_computer && full) || unsettled || !bundle.valid() {
-            return Ok(None);
+                .collect();
+            let in_flight = of_rollout
+                .iter()
+                .filter(|update| update.outcome.is_none())
+                .count();
+            if in_flight >= usize::try_from(max_in_flight).unwrap_or(usize::MAX) {
+                break;
+            }
+            let mut computers: Vec<ComputerId> =
+                of_rollout.iter().map(|update| update.computer).collect();
+            computers.sort_by_key(|id| id.as_uuid());
+            computers.dedup();
+            let new = !computers.contains(&start.computer);
+            let full = computers.len() >= usize::try_from(through).unwrap_or(usize::MAX);
+            let unsettled = updates
+                .iter()
+                .any(|update| update.computer == start.computer && update.outcome.is_none());
+            if (new && full) || unsettled || !start.bundle.valid() {
+                continue;
+            }
+            let mut update =
+                StoredRuntimeUpdate::pending(Uuid::now_v7(), start.computer, start.bundle.clone());
+            update.rollout = Some(RolloutBatch {
+                channel: scope.channel.clone(),
+                version: scope.version.clone(),
+                batch: start.batch,
+            });
+            updates.push(update);
+            started.push(start.computer);
         }
-        let id = Uuid::now_v7();
-        let mut update = StoredRuntimeUpdate::pending(id, computer, bundle.clone());
-        update.rollout = Some(rollout.clone());
-        updates.push(update);
-        Ok(Some(id))
+        Ok(started)
     }
 
     async fn rollout_attempts(
@@ -154,6 +172,7 @@ impl RuntimeUpdates for FakeRepo {
                         finished_at: update.finished_at,
                         fenced_at: update.fenced_at,
                         back_online_at: update.back_online_at,
+                        reached_guest: update.from_version.is_some(),
                     },
                 )
             })
@@ -194,6 +213,7 @@ impl RuntimeUpdates for FakeRepo {
             bundle: update.bundle.clone(),
             deadline: update.deadline,
             attempted: false,
+            rollout: update.rollout.clone(),
         }))
     }
 

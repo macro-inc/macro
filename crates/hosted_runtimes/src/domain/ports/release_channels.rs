@@ -114,7 +114,8 @@ pub trait ReleaseChannels: Send + Sync {
         channel: Option<&ChannelName>,
     ) -> impl Future<Output = ChannelResult<Option<ChannelName>, Self::Err>> + Send;
 
-    /// The agent computers on channel `name`, not being released, by id:
+    /// The agent computers on channel `name`, not being released, in no
+    /// order:
     /// those pinned to it, and with `is_default` those with no channel of
     /// their own.
     fn channel_computers(
@@ -122,6 +123,17 @@ pub trait ReleaseChannels: Send + Sync {
         name: &ChannelName,
         is_default: bool,
     ) -> impl Future<Output = ChannelResult<Vec<ChannelComputer>, Self::Err>> + Send;
+
+    /// Whether rolling `version` out on channel `name` could have anything
+    /// to do: a running computer of the channel not on it (and not found
+    /// incompatible with it), or an unsettled update of the rollout. False
+    /// lets a pass skip reading the channel's computers.
+    fn rollout_pending(
+        &self,
+        name: &ChannelName,
+        is_default: bool,
+        version: &Version,
+    ) -> impl Future<Output = ChannelResult<bool, Self::Err>> + Send;
 
     /// Record the runtime release last applied to `computer`;
     /// [`ReleaseChannelError::BuildMetadata`] for a version no release has.
