@@ -1130,25 +1130,38 @@ async fn a_member_moved_while_a_filed_contact_waits_on_its_company_writes_nothin
         .await
         .unwrap();
 
-    let (moved, _) = tokio::join!(
-        imports.create_contact(&owner, "Pat Doe", &[], Some(acme), request),
-        async {
-            reserved.recv().await.unwrap();
-            // Only once the writer waits on the held company row, past every
-            // check outside its write transaction, the member moves to
-            // another team.
-            blocked_by(&pool, holder).await;
-            sqlx::query!(
-                "UPDATE team_user SET team_id = $1 WHERE user_id = $2",
-                elsewhere,
-                OWNER
-            )
-            .execute(&pool)
-            .await
-            .unwrap();
-            held.commit().await.unwrap();
-        }
-    );
+    // A failure must not hang the barrier: the writer and the held
+    // transaction are dropped at the deadline, which names the stage.
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(30);
+    let stage = std::sync::Mutex::new("waiting for the reservation");
+    let joined = tokio::time::timeout_at(deadline, async {
+        tokio::join!(
+            imports.create_contact(&owner, "Pat Doe", &[], Some(acme), request),
+            async {
+                reserved.recv().await.unwrap();
+                *stage.lock().unwrap() = "waiting for the writer to block on the company";
+                // Only once the writer waits on the held company row, past every
+                // check outside its write transaction, the member moves to
+                // another team.
+                blocked_by(&pool, holder, deadline).await;
+                *stage.lock().unwrap() = "moving the member and releasing the company";
+                sqlx::query!(
+                    "UPDATE team_user SET team_id = $1 WHERE user_id = $2",
+                    elsewhere,
+                    OWNER
+                )
+                .execute(&pool)
+                .await
+                .unwrap();
+                held.commit().await.unwrap();
+                *stage.lock().unwrap() = "waiting for the writer to finish";
+            }
+        )
+    })
+    .await;
+    let Ok((moved, _)) = joined else {
+        panic!("the barrier timed out {}", stage.lock().unwrap());
+    };
 
     let moved = moved.unwrap_err();
     assert!(moved.team_changed(), "{moved:?}");
@@ -1168,9 +1181,9 @@ async fn a_member_moved_while_a_filed_contact_waits_on_its_company_writes_nothin
 }
 
 /// Returns once another backend waits on a lock that backend `holder` holds.
-/// Each check is one query; nothing sleeps.
-async fn blocked_by(pool: &PgPool, holder: i32) {
-    for _ in 0..1_000_000 {
+/// Each check is one query; nothing sleeps. Panics at `deadline`.
+async fn blocked_by(pool: &PgPool, holder: i32, deadline: tokio::time::Instant) {
+    while tokio::time::Instant::now() < deadline {
         let waiting = sqlx::query_scalar!(
             r#"SELECT EXISTS (
                    SELECT 1 FROM pg_stat_activity
@@ -1185,5 +1198,5 @@ async fn blocked_by(pool: &PgPool, holder: i32) {
             return;
         }
     }
-    panic!("no backend waited on backend {holder}'s locks");
+    panic!("no backend waited on backend {holder}'s locks before the deadline");
 }
