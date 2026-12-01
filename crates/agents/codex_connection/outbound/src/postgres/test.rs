@@ -1,5 +1,5 @@
 use super::*;
-use crate::domain::{LoginAttempt, LoginStatus};
+use codex_connection_core::{LoginAttempt, LoginStatus};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use std::collections::HashMap;
 use tokio::sync::Mutex;
@@ -135,7 +135,7 @@ fn credentials(expires_at: u64) -> codex_cloud_agents::domain::Credentials {
 }
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn separate_service_replicas_rotate_one_owner_token_once(pool: PgPool) {
-    use crate::domain::{ConnectionService, ConnectionServiceImpl, StoredConnection};
+    use codex_connection_core::{ConnectionService, ConnectionServiceImpl, StoredConnection};
     let owner = "macro|owner@example.com";
     user(&pool, owner).await;
     let cipher = Arc::new(Cipher::default());

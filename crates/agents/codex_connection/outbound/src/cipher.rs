@@ -1,12 +1,12 @@
 //! AES-256-GCM envelopes with a fresh owner-bound KMS data key per write.
 
-use crate::domain::{ConnectionError, ConnectionState, EncryptedState, StateCipher};
 use aes_gcm::{
     Aes256Gcm, Nonce,
     aead::{Aead, AeadCore, KeyInit, OsRng, Payload},
 };
 use async_trait::async_trait;
 use aws_sdk_kms::{primitives::Blob, types::DataKeySpec};
+use codex_connection_core::{ConnectionError, ConnectionState, EncryptedState, StateCipher};
 use std::collections::HashMap;
 use zeroize::Zeroizing;
 

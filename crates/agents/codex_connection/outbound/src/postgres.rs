@@ -1,10 +1,10 @@
 //! Owner rows provide a cross-replica lock across token exchange and rotation.
 
-use crate::domain::{
+use async_trait::async_trait;
+use codex_connection_core::{
     ConnectionError, ConnectionRepository, ConnectionState, ConnectionTransaction, EncryptedState,
     StateCipher,
 };
-use async_trait::async_trait;
 use sqlx::{PgPool, Postgres, Transaction};
 use std::sync::Arc;
 

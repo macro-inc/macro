@@ -1,0 +1,23 @@
+[package]
+name = "codex_connection_outbound"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+aes-gcm = { workspace = true }
+async-trait = { workspace = true }
+aws-sdk-kms = { workspace = true }
+codex_connection_core = { workspace = true, default-features = false }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+zeroize = { workspace = true }
+
+[dev-dependencies]
+chrono = { workspace = true }
+codex_cloud_agents = { workspace = true }
+macro_db_migrator = { workspace = true }
+rootcause = { workspace = true }
+tokio = { workspace = true }
+uuid = { workspace = true }

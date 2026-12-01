@@ -1,6 +1,6 @@
 use super::*;
-use crate::domain::StoredConnection;
 use codex_cloud_agents::domain::{Credentials, Secret};
+use codex_connection_core::StoredConnection;
 
 struct Keys;
 #[async_trait]

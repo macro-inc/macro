@@ -58,6 +58,8 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`code_mode_assets`](code_mode_assets/AGENTS.md) | Agent code mode's generated assets: the public SDK and Handlebars bundled for Deno, the agent SDK documentation catalog, the SDK operation catalog (label, method, path … |
 | [`codex_cloud_agents`](codex_cloud_agents/AGENTS.md) | Part of agent sessions: Codex cloud transport and ACP conversations — OAuth/credentials, the OpenAI cloud-task HTTP client, and the ACP adapter used by both the … |
 | [`codex_connection`](codex_connection/AGENTS.md) | Part of agent sessions: owner-bound Codex OAuth connections — durable device login and encrypted credential storage/rotation for hosted Codex sessions. |
+| [`codex_connection/core`](codex_connection/core/AGENTS.md) (package `codex_connection_core`) | Part of `codex_connection`: the domain: models, ports and services. No I/O. |
+| [`codex_connection/outbound`](codex_connection/outbound/AGENTS.md) (package `codex_connection_outbound`) | Part of `codex_connection`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | `codex_fold` |  |
 | [`cursor_api_key`](cursor_api_key/AGENTS.md) | Part of agent sessions: a user's Cursor API key — KMS encryption (`cipher`) and row storage (`store`) for the per-user secret `@cursor` sessions run on. |
 | [`cursor_cloud_agents`](cursor_cloud_agents/AGENTS.md) | Part of agent sessions: an ACP agent backed by Cursor cloud agents — one ACP session is one Cursor *agent*, one `session/prompt` is one Cursor *run*, and the run's SSE … |

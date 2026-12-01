@@ -1,3 +1,6 @@
+#![deny(missing_docs)]
+//! Owner-bound Codex OAuth connections, durable device login and encrypted credential rotation.
+//!
 //! Connection lifecycle policy independent of HTTP, PostgreSQL and KMS.
 
 use async_trait::async_trait;
