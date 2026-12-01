@@ -87,3 +87,51 @@ async fn database_activity_reads_the_timeline_of_a_database_the_viewer_can_see()
         "a database the viewer cannot see is never read"
     );
 }
+
+struct DenyActivityPayloads;
+impl activity::ActivityPayloadVisibility for DenyActivityPayloads {
+    fn filter_payloads(
+        &self,
+        viewer: Option<MacroUserIdStr<'static>>,
+        _: Vec<activity::ActivityRecord>,
+    ) -> std::pin::Pin<
+        Box<
+            dyn Future<
+                    Output = Result<
+                        Vec<activity::ActivityRecord>,
+                        Box<dyn std::error::Error + Send + Sync>,
+                    >,
+                > + Send
+                + '_,
+        >,
+    > {
+        Box::pin(async move {
+            assert_eq!(viewer.unwrap().as_ref(), VALID_USER_ID);
+            Ok(Vec::new())
+        })
+    }
+}
+
+#[tokio::test]
+async fn database_activity_filters_payloads_for_the_authenticated_viewer() {
+    let harness = harness();
+    harness.activity_reader.set_records(vec![activity_record(
+        1,
+        ModelEntityType::Database,
+        VIEWABLE_DATABASE_ID,
+        activity::RecordedAction::Known(activity::Action::Edited),
+        100,
+    )]);
+    let response = harness.schema.execute(
+        harness.request(
+            &format!("{{ user {{ databaseActivity(databaseId: \"{VIEWABLE_DATABASE_ID}\") {{ id }} }} }}"),
+            authenticated_parts(),
+        ).data(MacroUserIdStr::parse_from_str(VALID_USER_ID).unwrap())
+        .data(Arc::new(DenyActivityPayloads) as Arc<dyn activity::ActivityPayloadVisibility>),
+    ).await;
+    assert!(response.errors.is_empty(), "{:?}", response.errors);
+    assert_eq!(
+        response.data,
+        async_graphql::value!({ "user": { "databaseActivity": [] } })
+    );
+}

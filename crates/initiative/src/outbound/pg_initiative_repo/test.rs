@@ -1038,3 +1038,24 @@ async fn appearance_history_failure_rolls_back_and_retry_is_idempotent(
     assert_eq!(page.records[0].subject_id, OWNER);
     Ok(())
 }
+
+struct PassThroughActivityPayloads;
+impl activity::ActivityPayloadVisibility for PassThroughActivityPayloads {
+    fn filter_payloads(
+        &self,
+        _: Option<macro_user_id::user_id::MacroUserIdStr<'static>>,
+        records: Vec<activity::ActivityRecord>,
+    ) -> std::pin::Pin<
+        Box<
+            dyn Future<
+                    Output = Result<
+                        Vec<activity::ActivityRecord>,
+                        Box<dyn std::error::Error + Send + Sync>,
+                    >,
+                > + Send
+                + '_,
+        >,
+    > {
+        Box::pin(async move { Ok(records) })
+    }
+}

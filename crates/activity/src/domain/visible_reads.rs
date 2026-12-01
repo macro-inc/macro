@@ -30,7 +30,7 @@ pub enum VisibleActivityError {
     /// Current entity permissions could not be resolved.
     #[error("activity access lookup failed")]
     Access(#[source] Box<dyn std::error::Error + Send + Sync>),
-    /// Current property payload permissions could not be resolved.
+    /// Property definitions or payload references could not be authorized.
     #[error("activity payload lookup failed")]
     Payload(#[source] Box<dyn std::error::Error + Send + Sync>),
 }

@@ -986,6 +986,7 @@ fn build_activity_router() -> axum::Router {
         Arc::new(crate::domain::history::InitiativeHistory::new(
             FakeActivityReads,
             access.clone(),
+            Arc::new(PassThroughActivityPayloads),
         )),
         access,
         MacroAuthorizationState::new(Arc::new(FakeAuthorizationService)),
@@ -1037,4 +1038,25 @@ async fn activity_rejects_half_a_cursor() {
     .await;
 
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+}
+
+struct PassThroughActivityPayloads;
+impl ::activity::ActivityPayloadVisibility for PassThroughActivityPayloads {
+    fn filter_payloads(
+        &self,
+        _: Option<macro_user_id::user_id::MacroUserIdStr<'static>>,
+        records: Vec<::activity::ActivityRecord>,
+    ) -> std::pin::Pin<
+        Box<
+            dyn Future<
+                    Output = Result<
+                        Vec<::activity::ActivityRecord>,
+                        Box<dyn std::error::Error + Send + Sync>,
+                    >,
+                > + Send
+                + '_,
+        >,
+    > {
+        Box::pin(async move { Ok(records) })
+    }
 }

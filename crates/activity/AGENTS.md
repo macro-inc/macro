@@ -92,3 +92,5 @@ distribution.
 
 - `domain/visible_reads.rs` owns current project and CRM visibility for personal/team/range reads and overview references. Compose it with the primary-backed `outbound/entity_access_audience` adapter. Keep raw cursors when filtering denied rows; subscription adapters also recheck retained events before emission.
 - `ActivityPayloadVisibility` is a feature-independent, object-safe port for current property and embedded-reference authorization on read-side records. The properties domain supplies `PropertiesActivityPayloadVisibility`; compose it at read boundaries before exposing payloads. Unknown and malformed property actions are dropped rather than exposed.
+
+- VisibleActivityReads filters personal and team feeds through `ActivityPayloadVisibility` with the human viewer; preserve raw page cursors when filtering rows.

@@ -196,6 +196,12 @@ fn insert_graphql_context_data(
     stream_page: Option<PageBudget>,
 ) {
     data.insert(state.clone());
+    let activity_payloads: std::sync::Arc<dyn activity::ActivityPayloadVisibility> =
+        std::sync::Arc::new(properties::PropertiesActivityPayloadVisibility::new(
+            state.properties_service.clone(),
+            state.entity_access_service.clone(),
+        ));
+    data.insert(activity_payloads);
     let saved_views: std::sync::Arc<dyn saved_views::domain::SavedViewApi> =
         state.saved_views.clone();
     data.insert(saved_views);

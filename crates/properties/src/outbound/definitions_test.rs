@@ -829,3 +829,70 @@ async fn definitions_by_id_include_database_owned_ones_with_their_options(
     );
     Ok(())
 }
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("properties"))
+)]
+async fn teammates_cannot_read_each_others_private_property_activity(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    use crate::domain::ports::{MockNotificationService, MockPermissionService};
+    use crate::domain::service_impl::PropertiesServiceImpl;
+    use activity::{
+        Action, ActivityPayloadVisibility, ActivityRecord, Actor, PropertyChange, RecordedAction,
+    };
+    use entity_access::{domain::service::EntityAccessServiceImpl, outbound::PgAccessRepository};
+    use std::sync::Arc;
+
+    let filter = crate::PropertiesActivityPayloadVisibility::new(
+        Arc::new(PropertiesServiceImpl::new(
+            PropertiesPgRepo::new(pool.clone()),
+            None::<MockPermissionService>,
+            None::<MockNotificationService>,
+        )),
+        Arc::new(EntityAccessServiceImpl::new(PgAccessRepository::new(pool))),
+    );
+    let base = ActivityRecord {
+        id: Uuid::new_v4(),
+        actor: Actor::new_from_user(user_1()),
+        subject_id: user_1().as_ref().to_owned(),
+        entity_type: activity::EntityType::CrmCompany,
+        entity_id: Uuid::new_v4().to_string(),
+        action: RecordedAction::Known(Action::Edited),
+        occurred_at: chrono::Utc::now(),
+        agent_correlation_id: None,
+        agent_verb: None,
+    };
+    let private = ActivityRecord {
+        action: RecordedAction::Known(Action::PropertyChanged(PropertyChange {
+            property: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb".to_owned(),
+            from: None,
+            to: Some(serde_json::json!({"type": "String", "value": "private"})),
+        })),
+        ..base.clone()
+    };
+    let team_property = ActivityRecord {
+        action: RecordedAction::Known(Action::PropertyChanged(PropertyChange {
+            property: "11111111-1111-1111-1111-111111111111".to_owned(),
+            from: None,
+            to: Some(serde_json::json!({"type": "String", "value": "shared"})),
+        })),
+        ..base.clone()
+    };
+    assert_eq!(
+        filter
+            .filter_payloads(Some(user_3()), vec![private.clone(), team_property.clone()])
+            .await
+            .map_err(|error| anyhow::anyhow!("{error}"))?,
+        vec![team_property],
+    );
+    assert_eq!(
+        filter
+            .filter_payloads(Some(user_1()), vec![private.clone()])
+            .await
+            .map_err(|error| anyhow::anyhow!("{error}"))?,
+        vec![private]
+    );
+    Ok(())
+}
