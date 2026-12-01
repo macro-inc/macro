@@ -84197,7 +84197,7 @@ export const createPrivateLinkBody = zod
     path: zod
       .string()
       .describe(
-        "The in-app path that shows the item, relative to `\/app` (such as\n`\/md\/<id>` or `\/channel\/<id>?message=<id>`). It must name the item's id."
+        "The in-app path that shows the item, relative to `\/app` (such as\n`\/md\/<id>` or `\/channel\/<id>?channel_message_id=<id>`). It must name the item's id."
       ),
   })
   .describe('Request to make a private link.');

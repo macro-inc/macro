@@ -15,6 +15,6 @@ export interface CreatePrivateLink {
   /** Kind of the item, whose access decides who may open the link. */
   entityType: CreatePrivateLinkEntityType;
   /** The in-app path that shows the item, relative to `/app` (such as
-`/md/<id>` or `/channel/<id>?message=<id>`). It must name the item's id. */
+`/md/<id>` or `/channel/<id>?channel_message_id=<id>`). It must name the item's id. */
   path: string;
 }

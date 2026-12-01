@@ -41224,7 +41224,7 @@
           },
           "path": {
             "type": "string",
-            "description": "The in-app path that shows the item, relative to `/app` (such as\n`/md/<id>` or `/channel/<id>?message=<id>`). It must name the item's id."
+            "description": "The in-app path that shows the item, relative to `/app` (such as\n`/md/<id>` or `/channel/<id>?channel_message_id=<id>`). It must name the item's id."
           }
         }
       },
