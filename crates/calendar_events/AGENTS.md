@@ -301,7 +301,12 @@ reminder dispatch, team availability, and provider/Postgres persistence.
   leaves cached events with the old ones until each changes; ship it with a
   migration that logs an upsert for every event it affects, as
   `20261026184741_log_events_organized_by_a_writable_calendar.sql` does for
-  events a writable calendar organizes. Each connected inbox gets its own copy
+  events a writable calendar organizes. Migrations run before services roll,
+  so a cache that refetches while an older instance answers takes the old
+  read and moves past the entry: merge that migration only after the release
+  carrying the read is live in production, or log once more then, as
+  `20261201001618_log_subscription_calendars_after_release.sql` does for
+  calendars added by URL or subscribed from the web. Each connected inbox gets its own copy
   (entity) of an event, written through that inbox's grant, so the viewer
   organizes or attends a copy only as its inbox: another of their inboxes on the
   same event lends it nothing, and only that inbox's row is `is_self`. Mutations
@@ -460,7 +465,9 @@ reminder dispatch, team availability, and provider/Postgres persistence.
   and the agent's `isSubscription`, reads it for Outlook and the calendar id
   for Google (`is_google_subscription`: system calendars, and calendars added
   by URL under `@import.calendar.google.com`, whatever role Google reports).
-  The sync's cadence still follows `system_calendar` only. A first import (a calendar never synced, in a scan from
+  `20261201001618_log_subscription_calendars_after_release.sql` logs both
+  kinds once more for caches that refetched from an older instance during the
+  release that introduced them. The sync's cadence still follows `system_calendar` only. A first import (a calendar never synced, in a scan from
   scratch) lists this month and next first (`OccurrenceRange::near_window`,
   a `calendarView` snapshot on any calendar, with
   `OutlookCalendarLease::near_window` set), then the whole window in a scan of

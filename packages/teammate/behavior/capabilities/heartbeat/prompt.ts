@@ -1,4 +1,5 @@
 import { fill } from '../../prompt/fill.ts';
+import repositoryText from './repository.md' with { type: 'text' };
 import tickText from './tick.md' with { type: 'text' };
 
 /**
@@ -8,7 +9,14 @@ import tickText from './tick.md' with { type: 'text' };
  */
 export const tickRequest = ({
   notes,
+  repository,
 }: {
   /** The agent's notes, in its shared memory. */
   readonly notes: string;
-}): string => fill(tickText, { notes });
+  /** Whether the snapshot has a section about the repository, which gets its recipes. */
+  readonly repository: boolean;
+}): string =>
+  fill(tickText, {
+    notes,
+    repository: repository ? `${fill(repositoryText)}\n\n` : '',
+  });

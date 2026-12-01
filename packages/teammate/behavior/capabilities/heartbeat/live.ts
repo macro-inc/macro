@@ -11,7 +11,12 @@ import { githubToken } from '../../context/identity.ts';
 import { output } from '../../context/shell.ts';
 import type { People } from '../../contracts.ts';
 import type { Chat } from '../chat/macro.ts';
-import { type RepositoryState, type Sources, snapshot } from './collect.ts';
+import {
+  type RepositoryState,
+  repositoryHeading,
+  type Sources,
+  snapshot,
+} from './collect.ts';
 import { commit } from './commit.ts';
 import { limits, logs, settings } from './config.ts';
 import type { HeartbeatContext } from './context.ts';
@@ -317,8 +322,14 @@ export const mergedPr = async (
 };
 
 /** The standing request of a tick, with this agent's paths in it. */
-export const requestOf = ({ heartbeat }: Needs): string =>
-  tickRequest({ notes: heartbeat.paths.notes });
+export const requestOf =
+  ({ heartbeat }: Needs) =>
+  (snapshot: string): string =>
+    tickRequest({
+      notes: heartbeat.paths.notes,
+      // The repository section, when there is one, comes first.
+      repository: snapshot.startsWith(repositoryHeading),
+    });
 
 /** Everything one tick touches, for the agent that is running. */
 export const beatOf = (

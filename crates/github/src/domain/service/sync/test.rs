@@ -2016,6 +2016,7 @@ async fn issue_comment_with_task_id() {
                 "number": 99,
                 "title": "some issue",
                 "body": null,
+                "pull_request": { "url": "https://api.github.com/repos/my-org/my-repo/pulls/99" },
                 "head": { "ref": "main" }
             },
             "comment": {
@@ -2035,6 +2036,75 @@ async fn issue_comment_with_task_id() {
     let comments = service.client.pr_comments();
     assert_eq!(comments.len(), 1);
     assert_eq!(comments[0].pull_number, 99);
+}
+
+fn task_mention_issue_comment(on_pull_request: bool) -> ValidatedGithubWebhookEvent {
+    let mut issue = serde_json::json!({
+        "number": 99,
+        "title": "some issue",
+        "body": null,
+        "state": "open"
+    });
+    if on_pull_request {
+        issue["pull_request"] =
+            serde_json::json!({ "url": "https://api.github.com/repos/my-org/my-repo/pulls/99" });
+    }
+    ValidatedGithubWebhookEvent::new(
+        "issue_comment".to_string(),
+        serde_json::json!({
+            "action": "created",
+            "issue": issue,
+            "comment": { "body": "relates to MACRO-2BuyvtY3aeEvHx4uG8iD51" },
+            "repository": {
+                "name": "my-repo",
+                "owner": { "login": "my-org" }
+            },
+            "installation": { "id": 12345 }
+        }),
+    )
+}
+
+#[tokio::test]
+async fn issue_comment_on_plain_issue_links_no_task() {
+    let (service, doc_service) = make_sync_service_with_doc_service();
+
+    service
+        .process_webhook_event(&task_mention_issue_comment(false))
+        .await
+        .unwrap();
+
+    let tracked = service
+        .repo
+        .get_task_ids(GithubKey::new("my-org", "my-repo", 99))
+        .await
+        .unwrap();
+    assert!(tracked.is_empty());
+    assert!(service.client.pr_comments().is_empty());
+    assert!(doc_service.task_status_calls().is_empty());
+}
+
+#[tokio::test]
+async fn issue_comment_on_pull_request_links_task() {
+    let (service, doc_service) = make_sync_service_with_doc_service();
+
+    service
+        .process_webhook_event(&task_mention_issue_comment(true))
+        .await
+        .unwrap();
+
+    let tracked = service
+        .repo
+        .get_task_ids(GithubKey::new("my-org", "my-repo", 99))
+        .await
+        .unwrap();
+    assert_eq!(
+        tracked,
+        vec![MacroTaskId::from_uuid(
+            &uuid::Uuid::parse_str(KNOWN_TASK_UUID).unwrap()
+        )]
+    );
+    assert_eq!(service.client.pr_comments().len(), 1);
+    assert_eq!(doc_service.task_status_calls().len(), 1);
 }
 
 #[tokio::test]
@@ -2126,6 +2196,11 @@ async fn pull_request_review_comment_with_task_id() {
         "pull_request_review_comment".to_string(),
         serde_json::json!({
             "action": "created",
+            "pull_request": {
+                "title": "some PR",
+                "body": null,
+                "head": { "ref": "main" }
+            },
             "comment": {
                 "body": "This line is related to MACRO-abc123"
             }
@@ -2212,6 +2287,7 @@ async fn issue_comment_duplicate_task_id_skipped() {
                 "number": 99,
                 "title": "fixes MACRO-abc123",
                 "body": null,
+                "pull_request": { "url": "https://api.github.com/repos/my-org/my-repo/pulls/99" },
                 "head": { "ref": "main" }
             },
             "comment": {
@@ -2242,6 +2318,7 @@ async fn issue_comment_new_task_id_not_skipped() {
             "issue": {
                 "title": "fixes MACRO-abc123",
                 "body": null,
+                "pull_request": { "url": "https://api.github.com/repos/my-org/my-repo/pulls/99" },
                 "head": { "ref": "main" }
             },
             "comment": {
@@ -2574,6 +2651,7 @@ async fn issue_comment_on_open_pr_sets_task_status_in_review() {
                 "title": "some issue",
                 "body": null,
                 "state": "open",
+                "pull_request": { "url": "https://api.github.com/repos/my-org/my-repo/pulls/99" },
                 "head": { "ref": "main" }
             },
             "comment": {
@@ -2607,6 +2685,7 @@ async fn issue_comment_on_closed_pr_does_not_update_task_status() {
                 "title": "some issue",
                 "body": null,
                 "state": "closed",
+                "pull_request": { "url": "https://api.github.com/repos/my-org/my-repo/pulls/99" },
                 "head": { "ref": "main" }
             },
             "comment": {
@@ -4326,6 +4405,7 @@ async fn comment_deduplicates_against_repo() {
                 "title": "fixes MACRO-2BuyvtY3aeEvHx4uG8iD51",
                 "body": null,
                 "state": "open",
+                "pull_request": { "url": "https://api.github.com/repos/my-org/my-repo/pulls/99" },
                 "head": { "ref": "main" }
             },
             "comment": {

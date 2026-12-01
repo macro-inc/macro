@@ -13,6 +13,9 @@ const parent = {
   DISPLAY: ':1',
   PULSE_SERVER: 'unix:/run/pulse',
   XDG_RUNTIME_DIR: '/run/user/1000',
+  DBUS_SESSION_BUS_ADDRESS: 'unix:path=/run/macro-agent/bus',
+  GSETTINGS_SCHEMA_DIR: '/nix/store/x-agent-accessibility-settings',
+  ACCESSIBILITY_ENABLED: '1',
   MUPPET_BROWSER_CDP_URL: 'http://127.0.0.1:9223',
   MACRO_API_KEY: 'mak_secret',
   CREDENTIALS_DIRECTORY: '/run/credentials/macro-agent.service',
@@ -30,6 +33,9 @@ describe('childEnvironment', () => {
       DISPLAY: ':1',
       PULSE_SERVER: 'unix:/run/pulse',
       XDG_RUNTIME_DIR: '/run/user/1000',
+      DBUS_SESSION_BUS_ADDRESS: 'unix:path=/run/macro-agent/bus',
+      GSETTINGS_SCHEMA_DIR: '/nix/store/x-agent-accessibility-settings',
+      ACCESSIBILITY_ENABLED: '1',
       MUPPET_BROWSER_CDP_URL: 'http://127.0.0.1:9223',
     });
   });

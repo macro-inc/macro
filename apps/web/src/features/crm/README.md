@@ -388,6 +388,15 @@ Sales Tasks reuse the production Tasks filters, sort, grouping, and list/board/G
 layouts (subject to the normal feature flags and touch fallback). They use a separate
 CRM persistence scope, and every query, including search and grouped continuation,
 retains the mandatory CRM association. Record-detail Tasks stay unchanged.
+A record's Projects tab (`record-projects-adapter.tsx`, `CrmContext.RecordProjects`)
+mounts the production project rows from `CrmRecordProjectsList` in the projects
+feature, scoped with Soup's `crmAssociation` (Tasks' association, without custom entity
+properties), in
+`RecordSection` with search and New project. Customers nests no projects, so a row
+opens through the projects feature's `openProject`, which reuses a split already
+showing it and takes Shift as a new split. New project opens the project composer
+with the record in Companies or Contacts (a contact adds its company), from the
+same `crmRecordPropertyValues` the task preset uses.
 Sales Email reuses the shared read/done/attachment/calendar/tag facets. Sales Notes expose
 creator and tag filters; Sales Calls expose audience and tag filters. These lists have independent
 per-entry search, sort direction, and date/none grouping settings. Date headings follow
