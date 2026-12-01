@@ -1,0 +1,49 @@
+{
+  "kv_config": {
+    "max_versions": "100",
+    "cas_required": true
+  },
+  "service_policy": "path \"passwords/data/*\" { capabilities = [\"create\", \"read\", \"update\"] }\npath \"passwords/metadata/*\" { capabilities = [\"read\"] }\npath \"passwords/destroy/*\" { capabilities = [\"update\"] }\npath \"totp/keys/*\" { capabilities = [\"create\", \"update\", \"delete\"] }\npath \"totp/code/*\" { capabilities = [\"read\"] }",
+  "service_role": {
+    "role_type": "jwt",
+    "user_claim": "sub",
+    "bound_subject": "macro-passwords-service",
+    "bound_audiences": [
+      "macro-passwords"
+    ],
+    "claim_mappings": {
+      "audit_id": "audit_id"
+    },
+    "clock_skew_leeway": "-1",
+    "expiration_leeway": "-1",
+    "not_before_leeway": "-1",
+    "token_policies": [
+      "passwords-service"
+    ],
+    "token_no_default_policy": true,
+    "token_ttl": "60s",
+    "token_max_ttl": "60s",
+    "token_explicit_max_ttl": "60s"
+  },
+  "lifecycle_role": {
+    "role_type": "jwt",
+    "user_claim": "team_id",
+    "bound_subject": "macro-passwords-lifecycle",
+    "bound_audiences": [
+      "macro-passwords-lifecycle"
+    ],
+    "claim_mappings": {
+      "audit_id": "audit_id"
+    },
+    "clock_skew_leeway": "-1",
+    "expiration_leeway": "-1",
+    "not_before_leeway": "-1",
+    "token_policies": [
+      "passwords-lifecycle"
+    ],
+    "token_no_default_policy": true,
+    "token_ttl": "60s",
+    "token_max_ttl": "60s",
+    "token_explicit_max_ttl": "60s"
+  }
+}

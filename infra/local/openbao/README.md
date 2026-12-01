@@ -94,8 +94,8 @@ initializing and provisioning the persistent vault. Postgres metadata cannot
 recover secret values. Keep Postgres and every other stack volume intact.
 
 Each `team-<uuid>` namespace contains `passwords` (KV v2, CAS required, 100 versions),
-`totp`, and JWT auth at `macro`. Role `passwords-service` accepts only RS256 JWTs
-from the configured issuer with `sub=macro-passwords-service`, `aud=macro-passwords`,
+`totp`, and JWT auth at `macro`. Role `passwords-service` accepts only JWTs signed
+with the configured algorithms (ES256 locally) from the configured issuer with `sub=macro-passwords-service`, `aud=macro-passwords`,
 and a matching `team_id`. It issues 60-second tokens with only `passwords-service`
 policy and no default policy. The values policy grants KV data create/read/update,
 metadata read, version destroy, TOTP key create/update/delete and code read only.
@@ -147,8 +147,12 @@ Upstream references: [namespaces](https://openbao.org/docs/concepts/namespaces/)
 
 The local bootstrap also provisions JWT auth at `macro-lifecycle` in the parent
 namespace. Role `team-<team-id>` binds lifecycle subject/audience and that team
-claim, with read/delete limited to `sys/namespaces/team-<team-id>` and a 60-second
-maximum TTL. It has no default policy. Services sign short-lived JWTs; the local
+claim (`user_claim=team_id`). The shared templated `passwords-lifecycle` policy
+limits its token to read/delete on `sys/namespaces/team-<team_id claim>`, with a
+60-second maximum TTL and no default policy. `bootstrap.py` sets up these
+root-level pieces with `bootstrap_root` before the teams; pass
+`--provisioner-public-key` and `--provisioner-issuer` to also create the scoped
+provisioner identity (`infra/openbao/README.md`). Services sign short-lived JWTs; the local
 bootstrap token remains local and is never used at runtime. Hosted environments
 require equivalent role provisioning before enabling namespace cleanup.
 
