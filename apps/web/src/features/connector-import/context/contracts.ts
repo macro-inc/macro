@@ -10,6 +10,9 @@ type ConnectionsSource = {
   /** Connected apps whose connection provides what Macro's import reads. */
   importable: Accessor<ReadonlySet<string>>;
   ready: Accessor<boolean>;
+  /** The answer could not be read; `retry` reads it again. */
+  error: Accessor<boolean>;
+  retry(): void;
 };
 
 export type ConnectorImportContext = {

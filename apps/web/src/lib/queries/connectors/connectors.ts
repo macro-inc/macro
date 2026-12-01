@@ -118,16 +118,29 @@ export function useConnectors(options?: {
 
 /** Put a connector the server just answered with into every reader's list. */
 export function upsertConnector(connector: Connector) {
-  queryClient.setQueryData(
-    connectorKeys.list.queryKey,
-    (current: Connector[] | undefined) => {
-      if (!current) return [connector];
-      const index = current.findIndex((row) => row.key === connector.key);
-      if (index === -1) return [...current, connector];
-      const next = [...current];
-      next[index] = connector;
-      return next;
-    }
+  updateEveryList((current) => {
+    if (!current) return [connector];
+    const index = current.findIndex((row) => row.key === connector.key);
+    if (index === -1) return [...current, connector];
+    const next = [...current];
+    next[index] = connector;
+    return next;
+  });
+}
+
+/**
+ * Apply a change the server made (or is making) to every cached copy of the
+ * user's connectors: the shared list and the import dialog's eligibility
+ * reads (`useImportEligibility`), which hold the same rows. An eligibility
+ * read with no answer yet is left to its own read.
+ */
+function updateEveryList(
+  update: (current: Connector[] | undefined) => Connector[] | undefined
+) {
+  queryClient.setQueryData(connectorKeys.list.queryKey, update);
+  queryClient.setQueriesData<Connector[]>(
+    { queryKey: connectorKeys.importEligibility._def },
+    (current) => current && update(current)
   );
 }
 
@@ -148,10 +161,8 @@ export function patchConnector(
   patch: (connector: Connector) => Connector
 ): Connector[] | undefined {
   const previous = snapshotConnectors();
-  queryClient.setQueryData(
-    connectorKeys.list.queryKey,
-    (current: Connector[] | undefined) =>
-      current?.map((row) => (row.key === key ? patch(row) : row))
+  updateEveryList((current) =>
+    current?.map((row) => (row.key === key ? patch(row) : row))
   );
   return previous;
 }
@@ -159,24 +170,32 @@ export function patchConnector(
 /** Drop a connector from every reader's list; returns the previous list. */
 export function dropConnector(key: string): Connector[] | undefined {
   const previous = snapshotConnectors();
-  queryClient.setQueryData(
-    connectorKeys.list.queryKey,
-    (current: Connector[] | undefined) =>
-      current?.filter((row) => row.key !== key)
-  );
+  updateEveryList((current) => current?.filter((row) => row.key !== key));
   return previous;
 }
 
-/** Put back the list a failed optimistic change replaced. */
+/**
+ * Put back the list a failed optimistic change replaced; the eligibility
+ * reads, which hold no snapshot, read again.
+ */
 export function restoreConnectors(previous: Connector[] | undefined) {
   queryClient.setQueryData(connectorKeys.list.queryKey, previous);
+  queryClient.invalidateQueries({
+    queryKey: connectorKeys.importEligibility._def,
+  });
 }
 
-/** Read the list again for every reader. */
+/**
+ * Read the list again for every reader, the import dialog's eligibility
+ * reads included; a read already out, from before the change, is replaced.
+ */
 export function invalidateConnectors() {
-  return queryClient.invalidateQueries({
-    queryKey: connectorKeys.list.queryKey,
-  });
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: connectorKeys.list.queryKey }),
+    queryClient.invalidateQueries({
+      queryKey: connectorKeys.importEligibility._def,
+    }),
+  ]);
 }
 
 function importEligibilityQueryOptions(offered: readonly string[]) {
@@ -197,25 +216,46 @@ export type ImportEligibility = {
   importable: Accessor<ReadonlySet<string>>;
   /** False until the server has answered for the current offered apps. */
   ready: Accessor<boolean>;
+  /** The first read for the current offered apps failed; see `retry`. */
+  error: Accessor<boolean>;
+  /** Read again after `error`. */
+  retry: () => void;
 };
 
 /**
  * The server's answer on importing from each of the `offered` apps, read for
  * exactly that set: when the set changes (a rollout flag turns on or off),
- * the dialog reads again under a new key, so a read from before the change
- * can never answer for it, and one it no longer needs is aborted. It never
- * touches the shared connectors list or its readers.
+ * the dialog reads again under that set's key, so a read from before the
+ * change never answers for it, and one it no longer needs is aborted. Every
+ * change of the set reads again (nothing is fresh), and an answer from
+ * before it, cached under the same key by an earlier offer, is not trusted
+ * meanwhile. Once answered, a failed background read keeps that answer.
+ * Connection writes update and re-read it (see `updateEveryList`).
  */
 export function useImportEligibility(
   offered: Accessor<readonly string[]>
 ): ImportEligibility {
+  const slugs = createMemo(() => [...offered()].sort(), undefined, {
+    equals: (a, b) =>
+      a.length === b.length && a.every((slug, index) => slug === b[index]),
+  });
+  // When the current offer began: only an answer from after it counts.
+  const offeredAt = createMemo(() => {
+    slugs();
+    return Date.now();
+  });
   const query = useQuery(() => ({
-    ...importEligibilityQueryOptions([...offered()].sort()),
+    ...importEligibilityQueryOptions(slugs()),
+    staleTime: 0,
     refetchOnMount: 'always' as const,
     refetchOnWindowFocus: 'always' as const,
   }));
+  const verified = () =>
+    queryReadyGate(query) && query.dataUpdatedAt >= offeredAt();
   const list = (): readonly Connector[] =>
-    query.isSuccess ? query.data : NO_CONNECTORS;
+    queryReadyGate(query) && query.dataUpdatedAt >= offeredAt()
+      ? query.data
+      : NO_CONNECTORS;
   const apps = (include: (connector: Connector) => boolean) =>
     new Set(
       list().flatMap((connector) =>
@@ -233,7 +273,13 @@ export function useImportEligibility(
         connector.status === 'connected' && connector.importAvailable
     )
   );
-  return { connected, importable, ready: () => query.isSuccess };
+  return {
+    connected,
+    importable,
+    ready: verified,
+    error: () => query.isError && !verified(),
+    retry: () => fireAndForget(query.refetch(), 'connectors'),
+  };
 }
 
 /** The viewer's connectors, read fresh, for a decision made on a click. */

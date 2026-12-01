@@ -31,6 +31,7 @@ vi.mock('@core/pipedream/oauth-popup', () => ({
 vi.mock('@queries/client', () => ({
   queryClient: {
     setQueryData: mocks.setData,
+    setQueriesData: vi.fn(),
     invalidateQueries: mocks.invalidate,
     getQueryData: () => ({ id: mocks.userId }),
   },
