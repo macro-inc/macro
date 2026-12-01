@@ -229,6 +229,8 @@ export const withFallback =
     deadline: AbortSignal,
     /** The tab the check was found on. */
     targetId: string,
+    /** Runs this solve has ended itself: the caller doesn't end them again. */
+    ended: Set<string>,
     plain: Solver
   ): Solver =>
   async (runId) => {
@@ -239,25 +241,51 @@ export const withFallback =
       return first;
     span.set('captcha.fallback', trigger);
     const { captcha } = needs;
+    const harness = {
+      relay: await needs.relay(),
+      fetch: (request: Request) =>
+        captcha.fetch(new Request(request, { signal: deadline })),
+    };
+    // The fallback runs in a run of its own, under the same lease: the
+    // harness ends the plain run with its last solve, and each run keeps
+    // what its own attempts came to.
+    await needs.trace('captcha.end_run', async () =>
+      endRun(harness, runId, observedOf(first))
+    );
+    ended.add(runId);
+    const second = await needs.trace('captcha.start_run', async () =>
+      startRun(harness)
+    );
+    if (second.outcome !== 'started') {
+      span.set('captcha.fallback_run', second.outcome);
+      return first;
+    }
+    span.set('captcha.fallback_run_id', second.runId);
+    let result: RunOutcome = first;
     try {
-      return await runFallback(
+      result = await runFallback(
         {
           ...fallback,
           config: captcha.config.fallback,
           withTarget: (target, use) =>
             withTargetPage(captcha.browserEndpoint, target, use),
-          relay: await needs.relay(),
+          relay: harness.relay,
           fetch: captcha.fetch,
           trace: needs.trace,
           ownerDriving: async () =>
             (await captcha.driving.driver()).kind === 'owner',
         },
-        { runId, targetId, plain: first, trigger, deadline }
+        { runId: second.runId, targetId, plain: first, trigger, deadline }
       );
+      return result;
     } catch {
       // A fallback that fails leaves the plain outcome standing.
       span.fail?.('fallback_threw');
       return first;
+    } finally {
+      await needs.trace('captcha.end_run', async () =>
+        endRun(harness, second.runId, observedOf(result))
+      );
     }
   };
 
@@ -363,6 +391,7 @@ export const solveCaptcha = (
       await tell(needs, span, 'captcha.start_line', startLine(place));
       span.set('captcha.run_id', run.runId);
       let observed: Observed = { outcome: 'solverFailed' };
+      const ended = new Set<string>();
       try {
         const deadline = AbortSignal.timeout(needs.captcha.config.deadlineMs);
         let result: RunOutcome;
@@ -373,6 +402,7 @@ export const solveCaptcha = (
               span,
               deadline,
               tab.targetId,
+              ended,
               plainSolver(needs, span, deadline)
             ),
             deadline
@@ -396,13 +426,14 @@ export const solveCaptcha = (
         return await answer(result);
       } finally {
         // A failure to end it only delays the next run until the run expires.
-        await needs.trace('captcha.end_run', async () =>
-          endRun(
-            { relay: await needs.relay(), fetch: needs.captcha.fetch },
-            run.runId,
-            observed
-          )
-        );
+        if (!ended.has(run.runId))
+          await needs.trace('captcha.end_run', async () =>
+            endRun(
+              { relay: await needs.relay(), fetch: needs.captcha.fetch },
+              run.runId,
+              observed
+            )
+          );
       }
     } finally {
       await needs.captcha.driving.release(leaseId);

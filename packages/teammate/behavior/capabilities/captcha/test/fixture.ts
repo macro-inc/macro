@@ -344,6 +344,12 @@ export const fixturePage = (path: string): Response => {
           });
         })();
       </script>`);
+  // A visible widget with no response field and no callback: each solve's
+  // token has nowhere to go, so the plain solve uses both of its run's solves.
+  if (path === '/recaptcha-two-attempts')
+    return html(
+      `<form id="contact"><div class="g-recaptcha" data-sitekey="${recaptchaTestKey}" style="width:300px;height:78px;background:#eee"></div></form>`
+    );
   if (path === '/welcome') return html('<p>Welcome</p>', 'Welcome');
   if (path === '/interstitial')
     return html('<form id="challenge-form"></form>', 'Just a moment...');
@@ -362,24 +368,42 @@ export type BrainSeen = {
 
 /** The run id the stand-in harness hands out. */
 export const standInRunId = '01a1fa00-0000-7000-8000-00000000c0de';
+/** The one it hands out for a fallback's own run, when a test asks for both. */
+export const standInFallbackRunId = '01a1fa00-0000-7000-8000-00000000c0df';
+
+/** Run ids for solves that each start a plain run and then a fallback's: the two, in turn. */
+export const plainThenFallbackRuns = () => {
+  let starts = 0;
+  return () => {
+    starts += 1;
+    return starts % 2 === 1 ? standInRunId : standInFallbackRunId;
+  };
+};
+
+/** A run's answer to being started, as the harness gives it. */
+const started = (runId: string) =>
+  Response.json({
+    outcome: 'started',
+    runId,
+    expiresAt: '2026-11-20T00:06:00Z',
+    modelCalls: 16,
+    solves: 2,
+    recognitions: 6,
+  });
 
 /**
  * One server for both: the fixture pages, and the brain routes the relay
  * would forward to (`/brain/captcha/solve` answers `solve`,
- * `/brain/captcha/recognize` answers `recognize`).
+ * `/brain/captcha/recognize` answers `recognize`). Like the harness, it
+ * ends a run with its second solve, or when asked, and refuses anything
+ * more on an ended run (403 `solver_run_ended`).
  */
 export const startFixture = ({
   solve,
   recognize = () => ({ outcome: 'unrecognized' }),
   end = () => Response.json({ outcome: 'ended' }),
-  start = () =>
-    Response.json({
-      outcome: 'started',
-      runId: standInRunId,
-      expiresAt: '2026-11-20T00:06:00Z',
-      modelCalls: 16,
-      solves: 2,
-    }),
+  start,
+  runIds = () => standInRunId,
 }: {
   readonly solve: (body: unknown) => unknown | Promise<unknown>;
   /** The answer to a recognize; `unrecognized` unless a test says otherwise. */
@@ -388,8 +412,14 @@ export const startFixture = ({
   readonly end?: () => Response;
   /** The answer to starting a run; a started stand-in run unless a test says otherwise. */
   readonly start?: () => Response;
+  /** The id of each run it starts; `standInRunId` unless a test says otherwise. */
+  readonly runIds?: () => string;
 }) => {
   const seen: BrainSeen[] = [];
+  /** Runs it started, which it ends like the harness; a test's own run ids are left alone. */
+  const startedRuns = new Set<string>();
+  const ended = new Set<string>();
+  const solves = new Map<string, number>();
   const server = Bun.serve({
     hostname: '127.0.0.1',
     port: 0,
@@ -403,10 +433,29 @@ export const startFixture = ({
         run: request.headers.get('x-macro-solver-run'),
         body,
       });
-      if (/^\/brain\/captcha\/runs\/[^/]+\/end$/.test(pathname)) return end();
-      if (pathname === '/brain/captcha/runs') return start();
-      if (pathname === '/brain/captcha/solve')
+      const ending = /^\/brain\/captcha\/runs\/([^/]+)\/end$/.exec(pathname);
+      if (ending !== null) {
+        ended.add(ending[1] ?? '');
+        return end();
+      }
+      if (pathname === '/brain/captcha/runs') {
+        if (start !== undefined) return start();
+        const runId = runIds();
+        startedRuns.add(runId);
+        ended.delete(runId);
+        solves.delete(runId);
+        return started(runId);
+      }
+      const run = request.headers.get('x-macro-solver-run') ?? '';
+      if (ended.has(run))
+        return Response.json({ error: 'solver_run_ended' }, { status: 403 });
+      if (pathname === '/brain/captcha/solve') {
+        const count = (solves.get(run) ?? 0) + 1;
+        solves.set(run, count);
+        // The harness ends a run with its last solve.
+        if (count >= 2 && startedRuns.has(run)) ended.add(run);
         return Response.json(await solve(body));
+      }
       if (pathname === '/brain/captcha/recognize')
         return Response.json(await recognize(body));
       return new Response('no such route', { status: 404 });

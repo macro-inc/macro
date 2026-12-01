@@ -63,6 +63,8 @@ const runResult = z.discriminatedUnion('outcome', [
     expiresAt: z.string(),
     modelCalls: z.number().int(),
     solves: z.number().int(),
+    /** How many recognitions the run allows; the harness's own count. */
+    recognitions: z.number().int().optional(),
   }),
   z.object({
     outcome: z.literal('budgetExceeded'),
@@ -230,7 +232,8 @@ const recognizeResult = z.discriminatedUnion('outcome', [
         kind: z.literal('vision'),
         distance: z.number().optional(),
         angle: z.number().optional(),
-        box: z.array(z.number()).optional(),
+        /** Exactly four numbers when present. */
+        box: z.array(z.number()).length(4).optional(),
       }),
       z.object({ kind: z.literal('imageToText'), text: z.string() }),
     ]),

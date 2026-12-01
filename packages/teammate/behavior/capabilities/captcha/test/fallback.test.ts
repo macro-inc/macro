@@ -34,9 +34,11 @@ import type { Clicker } from '../fallback.ts';
 import { solveCaptcha } from '../index.ts';
 import { withCurrentPage } from '../page.ts';
 import {
+  plainThenFallbackRuns,
   recaptchaTestKey,
   shadowCheckFrame,
   shadowCheckFrameBody,
+  standInFallbackRunId,
   standInRunId,
   startFixture,
 } from './fixture.ts';
@@ -49,6 +51,8 @@ const token = 'XXXX.DUMMY.TOKEN.XXXX';
 /** The tiles the stand-in harness reads off a grid. */
 let recognizedTiles = [1, 4, 7];
 const fixture = startFixture({
+  // Every solve here starts the plain run, then the fallback's own.
+  runIds: plainThenFallbackRuns(),
   solve: () => ({ outcome: 'solved', token, userAgent: null, taskId: 't1' }),
   recognize: () => ({
     outcome: 'recognized',
@@ -289,7 +293,8 @@ test.skipIf(!available)(
     });
     expect(await pageUrl()).toBe('/welcome');
     expect(faux.state.callCount).toBe(3);
-    // The plain solve's one token, and the run ended with what the page did.
+    // The plain run's one token, ended with what it came to; then the
+    // fallback's own run, ended with what the page did.
     expect(
       fixture.seen.slice(before).map(({ path, body }) => ({ path, body }))
     ).toEqual([
@@ -305,6 +310,11 @@ test.skipIf(!available)(
       },
       {
         path: `/brain/captcha/runs/${standInRunId}/end`,
+        body: { observed: { outcome: 'injected' } },
+      },
+      { path: '/brain/captcha/runs', body: {} },
+      {
+        path: `/brain/captcha/runs/${standInFallbackRunId}/end`,
         body: { observed: { outcome: 'solved', evidence: 'navigated' } },
       },
     ]);
@@ -395,14 +405,16 @@ test.skipIf(!available)(
     });
     expect(await pageUrl()).toBe('/welcome');
     const sent = fixture.seen.slice(before);
-    // No token to solve: the run went straight to the fallback.
+    // No token to solve: the plain run ends at once, and the fallback's own run reads the picture.
     expect(sent.map(({ path }) => path)).toEqual([
       '/brain/captcha/runs',
-      '/brain/captcha/recognize',
       `/brain/captcha/runs/${standInRunId}/end`,
+      '/brain/captcha/runs',
+      '/brain/captcha/recognize',
+      `/brain/captcha/runs/${standInFallbackRunId}/end`,
     ]);
-    const recognize = sent[1];
-    expect(recognize?.run).toBe(standInRunId);
+    const recognize = sent[3];
+    expect(recognize?.run).toBe(standInFallbackRunId);
     expect(recognize?.authorization).toBe('Bearer relay-capability');
     expect(recognize?.body).toEqual({
       recognizeId: expect.stringMatching(
@@ -1018,6 +1030,52 @@ test.skipIf(!available)(
       outcome: 'stillChallenged',
       why: 'verifyButtonMissing',
     });
+  },
+  90_000
+);
+
+test.skipIf(!available)(
+  "a plain solve that used both of its run's solves (which ends the run) still leaves the fallback a run of its own, and its recognize goes through",
+  async () => {
+    await open('/recaptcha-two-attempts');
+    const before = fixture.seen.length;
+    const { answer, spans } = await solveWithFallback([
+      fauxAssistantMessage(fauxToolCall('snapshot', {}), {
+        stopReason: 'toolUse',
+      }),
+      (context) => {
+        const widget = firstSnapshot(context).controls.find(
+          ({ role }) => role === 'widget'
+        );
+        return fauxAssistantMessage(
+          fauxToolCall('recognize', {
+            ref: widget?.ref ?? 'absent-999',
+            kind: 'imageToText',
+          }),
+          { stopReason: 'toolUse' }
+        );
+      },
+      fauxAssistantMessage(fauxToolCall('done', {}), {
+        stopReason: 'toolUse',
+      }),
+    ]);
+    const sent = fixture.seen.slice(before);
+    expect(sent.map(({ path, run }) => [path, run])).toEqual([
+      ['/brain/captcha/runs', null],
+      ['/brain/captcha/solve', standInRunId],
+      ['/brain/captcha/solve', standInRunId],
+      [`/brain/captcha/runs/${standInRunId}/end`, null],
+      ['/brain/captcha/runs', null],
+      ['/brain/captcha/recognize', standInFallbackRunId],
+      [`/brain/captcha/runs/${standInFallbackRunId}/end`, null],
+    ]);
+    expect(sent[3]?.body).toEqual({ observed: { outcome: 'stillChallenged' } });
+    expect(toolOutcomes(spans)).toEqual([
+      ['snapshot', 'ok'],
+      ['recognize', 'ok'],
+      ['done', 'ok'],
+    ]);
+    expect(answer.outcome).toBe('stillChallenged');
   },
   90_000
 );
