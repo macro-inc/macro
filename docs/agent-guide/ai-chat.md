@@ -1676,7 +1676,7 @@ existing text sizing.
   and `Gemini 4 Hydrogen`;
   in dev, heavy models carry a `2.5× usage` / `5× usage` hint.
   On the free plan everything but `Gemini 4 Hydrogen` is
-  dimmed with a lock and opens the `Smart models are premium` paywall when clicked.
+  dimmed with a lock and opens the `Smart models require Pro or Max` paywall when clicked.
 - `Send` button (disabled when empty). While streaming it becomes `Stop generating`.
 
 On desktop, production AI, new agent, and channel composers use 28px circular
@@ -2657,8 +2657,12 @@ agent settings leave a usable reservation available for the default agent.
 ### Free-plan models in the new Macro agent
 
 The in-memory Macro runtime uses the session owner's current permissions.
-Free users see only Gemini 4 Hydrogen in model discovery and the live session
-picker. New and resumed sessions replace an inaccessible saved model with Gemini.
+Model discovery lists only Gemini 4 Hydrogen for free users. The card-first
+selector (Home, new conversations, sessions, routine targets) adds the paid
+models back to Macro's catalog dimmed with a lock (`withPlanLockedModels` in
+`features/agents-view/core/plan-locked-models.ts`); choosing one closes the
+selector and opens the `Smart models require Pro or Max` paywall without changing
+the model. New and resumed sessions replace an inaccessible saved model with Gemini.
 A direct request to select a paid model is rejected, and each prompt rechecks
 permissions before inference, including after a plan downgrade. Permission
 lookup failures prevent inference. Paid users retain the full supported catalog.
@@ -2672,7 +2676,8 @@ becomes unavailable, choose another model before sending.
 
 To verify, start a Macro conversation as a free user with a previously saved
 paid-model preference: the composer should show Gemini and send that model.
-In a live session, confirm the model options contain only Gemini. Backend tests
+In a live session, confirm Gemini is the only selectable model and the paid
+models show locked, opening the paywall. Backend tests
 also exercise direct ACP model-change requests, downgrade, and resume.
 
 ## Composing routines from a conversation

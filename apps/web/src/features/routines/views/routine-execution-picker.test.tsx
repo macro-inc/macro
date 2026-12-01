@@ -30,6 +30,7 @@ const host = vi.hoisted(() => ({
 }));
 vi.mock('@core/context/user', () => ({
   useUserId: () => () => 'user',
+  useLicenseStatus: () => () => 'active',
 }));
 vi.mock('@components/app/split-layout/layout', () => ({
   useSplitLayout: () => host.layout,

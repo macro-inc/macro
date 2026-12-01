@@ -1,4 +1,5 @@
 import { UnifiedModelSelector } from '@app/features/agents-view/model-selector';
+import { useHasPaidAccess } from '@core/auth/license';
 import {
   catalogModelLabel,
   modelLabel,
@@ -17,6 +18,7 @@ import {
  */
 
 import { isMacroHarness } from '@app/features/agents-view/core/agent-kind';
+import { withPlanLockedModels } from '@app/features/agents-view/core/plan-locked-models';
 import { useOptionalChanges } from '@app/features/changes/context/changes-controller';
 import {
   type InputAttachmentData,
@@ -188,6 +190,14 @@ export function AgentComposer(props: {
       label: modelLabel(option.id, option.name, option.description),
       group: option.group ?? undefined,
     }))
+  );
+
+  // Macro's own catalog lists only the plan's models; show the rest locked.
+  const hasPaidAccess = useHasPaidAccess();
+  const macroCatalog = createMemo(() =>
+    isMacroHarness(session()?.harness)
+      ? withPlanLockedModels(catalog(), hasPaidAccess())
+      : catalog()
   );
 
   // A turn is open in some form: the send button becomes a stop square and
@@ -418,7 +428,7 @@ export function AgentComposer(props: {
                 changingModel(messages(), metadata()?.model ?? null) ??
                 sessionModel(),
               models: catalog(),
-              suggestedModels: catalog(),
+              suggestedModels: macroCatalog(),
               effort: effort(),
               effortValue: changingEffort(),
               defaultEffortValue: defaultEffortValue(),

@@ -143,7 +143,10 @@ vi.mock('@app/features/agents-view/model-selector', async (importOriginal) => {
     },
   };
 });
-vi.mock('@core/context/user', () => ({ useUserId: () => () => 'viewer' }));
+vi.mock('@core/context/user', () => ({
+  useUserId: () => () => 'viewer',
+  useLicenseStatus: () => () => 'active',
+}));
 vi.mock('./PermissionRequest', () => ({ PermissionRequest: () => null }));
 
 beforeEach(() => {

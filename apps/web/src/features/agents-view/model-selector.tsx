@@ -1,4 +1,5 @@
 import { startUiOperation } from '@app/observability/ui-operation';
+import { PaywallKey, usePaywallState } from '@core/constant/PaywallState';
 import { useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { createMemo, mergeProps, Show } from 'solid-js';
@@ -17,6 +18,7 @@ export function UnifiedModelSelector(props: {
   state: UnifiedModelSelectorState;
 }) {
   const userId = useUserId();
+  const { showPaywall } = usePaywallState();
   const recentModels = createMemo(() => createRecentModelSelections(userId()));
   const recentAgents = createMemo(() => createRecentAgentSelections(userId()));
   const track = (
@@ -85,6 +87,12 @@ export function UnifiedModelSelector(props: {
         () => (props.state.onSuggestedModel ?? props.state.onModel)(id),
         () => recentModels().remember(id)
       ),
+    // Plan-locked models open the upgrade paywall wherever the selector is used.
+    onLockedModel: (id: string) =>
+      track('agents.model_selector.locked', { 'model.id': id }, () => {
+        if (props.state.onLockedModel) props.state.onLockedModel(id);
+        else showPaywall(PaywallKey.O1_LIMIT);
+      }),
     onAgent: (
       agent: Parameters<NonNullable<UnifiedModelSelectorState['onAgent']>>[0]
     ) =>

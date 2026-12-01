@@ -1,5 +1,7 @@
+import { useHasPaidAccess } from '@core/auth/license';
 import { modelLabel } from '@core/component/AI/constant/model-label';
 import { createMemo } from 'solid-js';
+import { withPlanLockedModels } from '../core/plan-locked-models';
 import { MACRO_PERSONA_ID, type RosterAgent } from '../core/roster';
 import { UnifiedModelSelector } from '../model-selector';
 import { createComposerModels } from '../queries/composer-models';
@@ -18,6 +20,7 @@ export function AgentModelPicker(props: {
   const macro = () =>
     props.agents.find((agent) => agent.id === MACRO_PERSONA_ID);
   const macroCatalog = createComposerModels(macro);
+  const hasPaidAccess = useHasPaidAccess();
   const models = createMemo(() =>
     selectedCatalog.models().map((option) => ({
       id: option.id,
@@ -25,15 +28,16 @@ export function AgentModelPicker(props: {
       group: option.group ?? undefined,
     }))
   );
-  const suggestedModels = createMemo(() =>
-    (macro() ? macroCatalog.models() : selectedCatalog.models()).map(
-      (option) => ({
-        id: option.id,
-        label: modelLabel(option.id, option.name, option.description),
-        group: option.group ?? undefined,
-      })
-    )
-  );
+  const suggestedModels = createMemo(() => {
+    const options = (
+      macro() ? macroCatalog.models() : selectedCatalog.models()
+    ).map((option) => ({
+      id: option.id,
+      label: modelLabel(option.id, option.name, option.description),
+      group: option.group ?? undefined,
+    }));
+    return macro() ? withPlanLockedModels(options, hasPaidAccess()) : options;
+  });
 
   return (
     <UnifiedModelSelector

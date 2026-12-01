@@ -5,6 +5,7 @@ import { PosthogProvider } from '@app/lib/analytics/posthog';
 import { CURSOR_BOT_PRINCIPAL_ID } from '@core/constant/cursorAgent';
 import { MACRO_AGENT_PRINCIPAL_ID } from '@core/constant/macroAgent';
 import { MACRO_CODER_PRINCIPAL_ID } from '@core/constant/macroCoder';
+import { usePaywallState } from '@core/constant/PaywallState';
 import { ChannelDirectoryProvider } from '@core/context/channels';
 import { EmailLinksContextProvider } from '@core/context/emailLinks';
 import { QuickAccessContextProvider } from '@core/context/quickAccess/context';
@@ -14,13 +15,14 @@ import type {
   UserItem,
 } from '@core/context/quickAccess/types';
 import { UserContextProvider } from '@core/context/user';
+import { lazyNamed } from '@core/util/lazyNamed';
 import { EntityProvider } from '@entity';
 import { botProfileKeys } from '@queries/bots/keys';
 import { staticChannelDirectory } from '@queries/channel/directory';
 import { queryClient as client } from '@queries/client';
 import { MemoryRouter, Route } from '@solidjs/router';
 import { QueryClientProvider } from '@tanstack/solid-query';
-import { createSignal, For } from 'solid-js';
+import { createSignal, For, Show, Suspense } from 'solid-js';
 import { render } from 'solid-js/web';
 import { buildAgentRoster } from '../core/roster';
 import { NewChatPage, type StartConversation } from '../views/NewChatPage';
@@ -68,6 +70,9 @@ const QUICK_ACCESS: QuickAccessContextValue = {
   interactionForUser: () => undefined,
 };
 
+// Loaded only once a test opens it, as Layout does, so other tests stay light.
+const Paywall = lazyNamed(() => import('../../paywall/Paywall'), 'Paywall');
+
 const ROSTER = buildAgentRoster({
   agents: [],
   runtimes: [],
@@ -80,6 +85,8 @@ const ROSTER = buildAgentRoster({
 /** The Agents page's new-conversation composer, with a log of what it starts. */
 function Fixture() {
   const [started, setStarted] = createSignal<StartConversation[]>([]);
+  // A locked model opens the app's paywall, mounted here as Layout mounts it.
+  const { paywallOpen } = usePaywallState();
   const agentName = (botId: string | undefined) =>
     ROSTER.find((agent) => agent.botId === botId)?.name ?? 'Macro';
   return (
@@ -90,6 +97,11 @@ function Fixture() {
         onStart={(start) => setStarted((all) => [...all, start])}
         onOpenRoster={() => {}}
       />
+      <Show when={paywallOpen()}>
+        <Suspense>
+          <Paywall />
+        </Suspense>
+      </Show>
       <section aria-label="Started" class="mx-auto mt-6 max-w-2xl text-sm">
         <For each={started()}>
           {(start) => (
@@ -115,6 +127,23 @@ for (const person of PEOPLE) {
     botProfileKeys.detail(person.id.slice('bot|'.length)).queryKey,
     { name: person.data.name, avatarUrl: undefined, deleted: false }
   );
+}
+// `?plan=free` seeds a free user's Macro catalog: discovery lists only the
+// free model (the harness's service client never reaches the page's routes
+// without a session token).
+if (new URLSearchParams(location.search).get('plan') === 'free') {
+  client.setQueryData(['agent-models', 'load', null, 'in-memory', null], {
+    status: 'available',
+    currentModel: 'google/gemini-4-hydrogen',
+    models: [
+      {
+        id: 'google/gemini-4-hydrogen',
+        name: 'Gemini 4 Hydrogen',
+        description: null,
+        group: null,
+      },
+    ],
+  });
 }
 render(
   () => (

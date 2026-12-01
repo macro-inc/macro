@@ -8,6 +8,7 @@ import {
   uploadInputAttachments,
 } from '@channel/Input';
 import { FloatRegionOrInline } from '@components/app/mobile/float-regions/FloatRegion';
+import { useHasPaidAccess } from '@core/auth/license';
 import {
   catalogModelLabel,
   modelLabel,
@@ -55,6 +56,7 @@ import {
   agentsModeLabel,
   type ComposerMode,
 } from '../core/mode';
+import { withPlanLockedModels } from '../core/plan-locked-models';
 import { defaultBranchFor, sameRepository } from '../core/repository';
 import {
   MACRO_PERSONA_ID,
@@ -234,6 +236,7 @@ export function NewChatPage(props: {
   const selectedCatalog = createComposerModels(selected);
   const macro = () => options().find((agent) => agent.id === MACRO_PERSONA_ID);
   const macroCatalog = createComposerModels(macro);
+  const hasPaidAccess = useHasPaidAccess();
   /** Kept choices survive sends; only a successful catalog can retire one. */
   createEffect(
     on(
@@ -631,15 +634,16 @@ export function NewChatPage(props: {
       group: option.group ?? undefined,
     }))
   );
-  const suggestedModels = createMemo(() =>
-    (macro() ? macroCatalog.models() : selectedCatalog.models()).map(
-      (option) => ({
-        id: option.id,
-        label: modelLabel(option.id, option.name, option.description),
-        group: option.group ?? undefined,
-      })
-    )
-  );
+  const suggestedModels = createMemo(() => {
+    const options = (
+      macro() ? macroCatalog.models() : selectedCatalog.models()
+    ).map((option) => ({
+      id: option.id,
+      label: modelLabel(option.id, option.name, option.description),
+      group: option.group ?? undefined,
+    }));
+    return macro() ? withPlanLockedModels(options, hasPaidAccess()) : options;
+  });
   const agentSelector = () => (
     <UnifiedModelSelector
       state={{

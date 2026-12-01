@@ -130,6 +130,13 @@ export function ModelSelectionList(props: {
   };
   const pickModel = (id: string, override = false) => {
     if (state.disabled || (!override && state.suggestedDisabled)) return;
+    const options = override ? state.models : catalog();
+    if (options.find((model) => model.id === id)?.locked) {
+      // The paywall replaces the selector; the model stays as it was.
+      nav.changeOpen(false);
+      state.onLockedModel?.(id);
+      return;
+    }
     finishPick(
       (override ? state.onModel : (state.onSuggestedModel ?? state.onModel))(id)
     );

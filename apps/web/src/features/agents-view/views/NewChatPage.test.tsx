@@ -6,6 +6,7 @@ import {
 import { CURSOR_BOT_ID } from '@core/constant/cursorAgent';
 import { MACRO_CODER_BOT_ID } from '@core/constant/macroCoder';
 import { MACRO_NEW_BOT_ID } from '@core/constant/macroNew';
+import { PaywallKey, usePaywallState } from '@core/constant/PaywallState';
 import {
   cleanup,
   fireEvent,
@@ -91,6 +92,7 @@ vi.mock('@channel/Input', async () => ({
 vi.mock('@core/context/user', () => ({
   useUserId: () => () => mocks.userId(),
   useHasPermission: () => () => false,
+  useLicenseStatus: () => () => (mocks.freePlan ? undefined : 'active'),
 }));
 vi.mock('@queries/connectors', () => ({
   useConnectors: () => ({
@@ -1626,6 +1628,48 @@ describe('agent-led new conversation', () => {
       repoBranch: 'feature/other',
     });
   });
+  it('shows a free user the paid models locked and opens the paywall instead of picking one', async () => {
+    mocks.freePlan = true;
+    const user = userEvent.setup();
+    const send = page();
+    const paywall = usePaywallState();
+    paywall.hidePaywall();
+    const trigger = openAgents();
+    await user.click(
+      await screen.findByRole('button', { name: 'More models' })
+    );
+    expect(
+      screen.getByRole('button', { name: 'Gemini 4 Hydrogen' })
+    ).toBeTruthy();
+    const opus = screen.getByRole('button', {
+      name: 'Opus 5.5, upgrade required',
+    });
+    await user.click(opus);
+    expect(paywall.paywallOpen()).toBe(true);
+    expect(paywall.paywallKey()).toBe(PaywallKey.O1_LIMIT);
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(
+      screen.queryByRole('textbox', { name: 'Search agents and models' })
+    ).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(send).not.toHaveBeenCalledWith(
+      expect.objectContaining({ modelOverride: 'anthropic/claude-opus-5-5' })
+    );
+    paywall.hidePaywall();
+  });
+
+  it('lists no locked models for a paid plan', async () => {
+    const user = userEvent.setup();
+    page();
+    openAgents();
+    await user.click(
+      await screen.findByRole('button', { name: 'More models' })
+    );
+    expect(
+      screen.queryAllByRole('button', { name: /upgrade required/ })
+    ).toEqual([]);
+  });
+
   it('uses Gemini for a free user starting a saved in-memory agent', async () => {
     mocks.freePlan = true;
     const send = page(true, [
