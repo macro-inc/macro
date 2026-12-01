@@ -70,6 +70,8 @@ describe('node user data', () => {
     region: 'us-east-1',
     nodeId: 'openbao-dev-0',
     volumeId: 'vol-0123456789abcdef0',
+    networkInterfaceId: 'eni-0123456789abcdef0',
+    nodeIp: '10.89.0.10',
     imageUri:
       '169344408001.dkr.ecr.us-east-1.amazonaws.com/openbao-dev@sha256:abc',
     logGroupName: 'openbao-dev',
@@ -87,9 +89,15 @@ describe('node user data', () => {
     expect(userData).toMatch(/if ! blkid .*\n\s+mkfs\.xfs/);
   });
 
+  test('advertises its own interface, whose address survives the instance', () => {
+    expect(userData).toContain('--network-interface-id eni-0123456789abcdef0');
+    expect(userData).toContain('-e BAO_API_ADDR=https://10.89.0.10:8200');
+    expect(userData).toContain('-e BAO_CLUSTER_ADDR=https://10.89.0.10:8201');
+  });
+
   test('reads the TLS key from SSM, never from user data', () => {
     expect(userData).toContain(
-      'aws ssm get-parameter --name /openbao/dev/node-tls-key --with-decryption'
+      'aws ssm get-parameter --name /openbao/dev/node-tls-key \\\n    --with-decryption'
     );
     expect(userData).not.toContain('PRIVATE KEY');
   });

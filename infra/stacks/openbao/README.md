@@ -87,7 +87,7 @@ legacy vault is removed (step 5 below).
 | --- | --- |
 | Account | `macro-openbao`. Pulumi keeps the operator's main-account credentials and assumes `openbao:deployRoleArn` for this side; that provider tags everything `openbao:env=<stack>`. Roles live under `/openbao/<stack>/` with the `openbao-boundary-<stack>` permissions boundary, as the account bootstrap requires |
 | Nodes | `nodeCount` one-instance Auto Scaling groups `openbao-<stack>-<n>`, node `n` in zone `n mod 3`, so three nodes span three zones. Each instance runs Amazon Linux 2023 from a pinned AMI (`AMI_ID` in `vault.ts`), IMDSv2 only, with an encrypted root volume. Groups replace an instance that fails EC2 status checks, never one that is only sealed |
-| Storage | Integrated Raft, node ID `openbao-<stack>-<n>`, on that node's own encrypted gp3 EBS volume (20 GiB, `protect` + `retainOnDelete`). The volume outlives instances: a replacement attaches it at boot and rejoins with the same Raft identity |
+| Storage | Integrated Raft, node ID `openbao-<stack>-<n>`, on that node's own encrypted gp3 EBS volume (20 GiB, `protect` + `retainOnDelete`). The volume, and a network interface per node whose address the node advertises to Raft, outlive instances: a replacement attaches both at boot and comes back with the same Raft identity and address (Raft knows peers by address) |
 | Server | Docker runs our ECR image `openbao-<stack>` by digest (the same `image/Dockerfile` as the legacy vault) with host networking under the systemd unit `openbao`. First boot installs Docker from the Amazon Linux repository, at the version the pinned AMI's release locks |
 | Joining | `retry_join` with `auto_join` over the EC2 API: every node looks for instances tagged `openbao-cluster=openbao-<stack>` and joins the leader over verified TLS |
 | Seal | `awskms` through the `kms-aws` plugin baked into the image, sha256-checked before each launch; key `alias/openbao-<stack>`, rotation on, `protect` + `retainOnDelete`; only the node role may use it |
@@ -118,12 +118,14 @@ fetched at runtime except through the ECR and S3 endpoints.
 Before the first `pulumi up`, the account bootstrap must give the deploy role
 and the operators what this shape uses:
 
-- **Deploy role:** EC2 launch templates, instances, EBS volumes, Auto Scaling
+- **Deploy role:** EC2 launch templates, instances, EBS volumes, network
+  interfaces, Auto Scaling
   groups (and the Auto Scaling service-linked role), instance profiles with
   `iam:PassRole` on `/openbao/<stack>/*`, SSM parameters under
   `/openbao/<stack>/`, plus what the stack already creates.
 - **Permissions boundary:** must allow what the node role's policy grants: the
   Session Manager actions, `ec2:DescribeInstances`, `ec2:AttachVolume`,
+  `ec2:AttachNetworkInterface`,
   `ssm:GetParameter`, `kms:Decrypt`/`kms:CreateGrant` through SSM and EC2, the
   ECR pull, and CloudWatch Logs writes, plus the seal key's KMS actions.
 - **Operators (`OpenBaoOperator`):** `ssm:StartSession` on instances tagged
@@ -184,12 +186,13 @@ a time (explicit permission each time):
    ```
 
    The group launches a replacement from the latest template; it waits for the
-   volume, attaches it and rejoins.
+   node's volume and interface, attaches both and rejoins.
 3. Wait for autopilot to report `healthy` again, then the next standby.
 4. `bao operator step-down` on the leader, and roll it last.
 
 Never rename a node group or change `ZONES` order: either moves a protected
-volume and blocks the deploy.
+volume and blocks the deploy, and a replaced node interface changes the node's
+Raft address.
 
 ### Account vault backups and restore
 

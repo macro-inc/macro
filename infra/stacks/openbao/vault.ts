@@ -609,9 +609,9 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
   // --- Nodes --------------------------------------------------------------------
 
   // Each node is its own one-instance Auto Scaling group pinned to one zone,
-  // with a volume that outlives its instances. The group replaces a failed
-  // instance; the replacement attaches the same volume and rejoins with the
-  // same Raft identity. Pulumi never replaces a running instance: a changed
+  // with a volume and a network interface that outlive its instances. The
+  // group replaces a failed instance; the replacement attaches both and comes
+  // back with the same Raft identity and address (Raft knows peers by address). Pulumi never replaces a running instance: a changed
   // launch template applies when a node is rolled (README "Rolling the nodes").
   const nodes = Array.from({ length: topology.nodeCount }, (_, index) => {
     const nodeId = `${clusterName}-${index}`;
@@ -621,6 +621,8 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
       Name: nodeId,
       [CLUSTER_TAG_KEY]: clusterName,
       'openbao:node': nodeId,
+      // Launch-template tags don't get the provider's default tags.
+      'openbao:env': stack,
     };
     const volume = new aws.ebs.Volume(
       `${name}-data-${index}`,
@@ -634,10 +636,20 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
       // The node's Raft data; losing every volume loses the vault.
       { ...inAccount, ...DURABLE }
     );
-    return { index, nodeId, zoneIndex, nodeTags, volume };
+    const networkInterface = new aws.ec2.NetworkInterface(
+      `${name}-node-${index}-address`,
+      {
+        subnetId: network.subnetIds[zoneIndex],
+        securityGroups: [nodeSecurityGroup.id],
+        description: `OpenBao node ${nodeId}: its stable Raft address`,
+        tags: nodeTags,
+      },
+      inAccount
+    );
+    return { index, nodeId, zoneIndex, nodeTags, volume, networkInterface };
   });
 
-  new aws.iam.RolePolicy(
+  const nodePolicy = new aws.iam.RolePolicy(
     `${name}-node`,
     {
       role: nodeRole.id,
@@ -680,6 +692,26 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
             Sid: 'AttachToClusterInstances',
             Effect: 'Allow',
             Action: 'ec2:AttachVolume',
+            Resource: `${arnPrefix('ec2')}:instance/*`,
+            Condition: {
+              StringEquals: {
+                [`aws:ResourceTag/${CLUSTER_TAG_KEY}`]: clusterName,
+              },
+            },
+          },
+          {
+            Sid: 'AttachNodeInterfaces',
+            Effect: 'Allow',
+            Action: 'ec2:AttachNetworkInterface',
+            Resource: nodes.map(
+              ({ networkInterface }) =>
+                pulumi.interpolate`${arnPrefix('ec2')}:network-interface/${networkInterface.id}`
+            ),
+          },
+          {
+            Sid: 'AttachInterfacesToClusterInstances',
+            Effect: 'Allow',
+            Action: 'ec2:AttachNetworkInterface',
             Resource: `${arnPrefix('ec2')}:instance/*`,
             Condition: {
               StringEquals: {
@@ -742,35 +774,49 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
   );
 
   const autoScalingGroups = nodes.map(
-    ({ index, nodeId, zoneIndex, nodeTags, volume }) => {
+    ({ index, nodeId, zoneIndex, nodeTags, volume, networkInterface }) => {
       const userData = pulumi
         .all([
           sealKey.arn,
           volume.id,
+          networkInterface.id,
+          networkInterface.privateIp,
           image.image.imageUri,
           caCertificate.certPem,
           nodeCertificate.certPem,
           nodeKeyParameter.name,
         ])
-        .apply(([sealKeyArn, volumeId, imageUri, caPem, nodePem, keyName]) =>
-          Buffer.from(
-            renderNodeUserData({
-              region,
-              nodeId,
-              volumeId,
-              imageUri,
-              logGroupName: clusterName,
-              serverConfig: renderClusterServerConfig({
-                nodeId,
+        .apply(
+          ([
+            sealKeyArn,
+            volumeId,
+            networkInterfaceId,
+            nodeIp,
+            imageUri,
+            caPem,
+            nodePem,
+            keyName,
+          ]) =>
+            Buffer.from(
+              renderNodeUserData({
                 region,
-                sealKeyArn,
-                clusterTag: clusterName,
-              }),
-              caCertificatePem: caPem,
-              nodeCertificatePem: nodePem,
-              tlsKeyParameterName: keyName,
-            })
-          ).toString('base64')
+                nodeId,
+                volumeId,
+                networkInterfaceId,
+                nodeIp,
+                imageUri,
+                logGroupName: clusterName,
+                serverConfig: renderClusterServerConfig({
+                  nodeId,
+                  region,
+                  sealKeyArn,
+                  clusterTag: clusterName,
+                }),
+                caCertificatePem: caPem,
+                nodeCertificatePem: nodePem,
+                tlsKeyParameterName: keyName,
+              })
+            ).toString('base64')
         );
       const launchTemplate = new aws.ec2.LaunchTemplate(
         `${name}-node-${index}`,
@@ -833,7 +879,7 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
         },
         {
           ...inAccount,
-          dependsOn: [listener, ...nodeRules, ...network.ready],
+          dependsOn: [listener, nodePolicy, ...nodeRules, ...network.ready],
         }
       );
     }

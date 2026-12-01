@@ -1,4 +1,4 @@
-/** Mount point of the EFS access point; the upstream entrypoint owns `/openbao/file`. */
+/** The Raft volume in the container (legacy: EFS; account vault: EBS); the upstream entrypoint owns `/openbao/file`. */
 export const DATA_MOUNT_PATH = '/openbao/file';
 export const API_PORT = 8200;
 /** Raft and request forwarding between nodes, over OpenBao's own mTLS. */

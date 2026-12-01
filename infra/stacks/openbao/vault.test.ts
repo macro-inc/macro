@@ -27,6 +27,7 @@ beforeAll(async () => {
             latestVersion: 1,
             availabilityZone: args.inputs.availabilityZoneId,
             certPem: `${args.name} PEM`,
+            privateIp: '10.89.0.10',
             privateKeyPem: 'synthetic key',
             domainValidationOptions: [{}],
             dnsEntries: [{}],
@@ -180,6 +181,10 @@ describe('account vault', () => {
       (candidate) => candidate.inputs.metricName === 'HealthyHostCount'
     );
     expect(alarm?.inputs.threshold).toBe(3);
+  });
+
+  test('gives every node its own network interface in its zone', () => {
+    expect(ofType('aws:ec2/networkInterface:NetworkInterface')).toHaveLength(3);
   });
 
   test('lets nodes attach only their own volumes to tagged instances', async () => {

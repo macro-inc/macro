@@ -181,14 +181,21 @@ export function createNetwork(args: {
     `${name}-dns-aws`,
     {
       name: `${name}-dns-aws`,
-      domains: ['amazonaws.com.', '*.amazonaws.com.'],
+      // Plus the instances' own `ec2.internal` hostnames, so local tools
+      // resolve the node's name.
+      domains: [
+        'amazonaws.com.',
+        '*.amazonaws.com.',
+        'ec2.internal.',
+        '*.ec2.internal.',
+      ],
       tags,
     },
     options
   );
   const allDomains = new aws.route53.ResolverFirewallDomainList(
     `${name}-dns-all`,
-    { name: `${name}-dns-all`, domains: ['*.'], tags },
+    { name: `${name}-dns-all`, domains: ['*'], tags },
     options
   );
   const dnsRules = new aws.route53.ResolverFirewallRuleGroup(

@@ -46,7 +46,8 @@ set Pulumi mocks and module mocks globally.
 - Account vault nodes are rolled by hand, one at a time (README "Rolling the
   nodes"). Never let Pulumi replace node instances or groups: don't rename a
   group, reorder or remove `ZONES`, or move a volume's zone. Node volumes are
-  `protect` + `retainOnDelete`.
+  `protect` + `retainOnDelete`. Never replace a node's network interface: its
+  address is the node's Raft address.
 - Nothing secret goes in user data (anyone who can describe the instance reads
   it); the node TLS key comes from its SSM SecureString. Keep the AMI pinned by
   ID and instance types x86_64 Nitro.

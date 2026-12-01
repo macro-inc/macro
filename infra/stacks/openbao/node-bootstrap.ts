@@ -17,19 +17,27 @@ const HOST_TLS_DIRECTORY = '/etc/openbao/tls';
 
 /**
  * Runs once per instance (cloud-init). In order:
- * 1. Attach this node's volume, waiting while a replaced instance lets go of it.
+ * 1. Attach this node's volume and network interface, waiting while a replaced
+ *    instance lets go of them.
  * 2. Format it on first use only, then mount it by UUID.
  * 3. Write the server config and TLS files.
  * 4. Install Docker from the Amazon Linux repository (S3 gateway endpoint).
  * 5. Run the digest-pinned image under systemd with host networking, logging to
  *    CloudWatch through the awslogs driver.
  *
- * The data volume, and so the node's Raft state, survives the instance.
+ * The data volume and the interface, and so the node's Raft state and address,
+ * survive the instance.
  */
 export function renderNodeUserData(args: {
   region: string;
   nodeId: string;
   volumeId: string;
+  /**
+   * The node's own network interface and its address. Raft remembers a peer
+   * by address, so a replacement instance must come back on the same one.
+   */
+  networkInterfaceId: string;
+  nodeIp: string;
   /** Digest-pinned (`repo@sha256:...`). */
   imageUri: string;
   logGroupName: string;
@@ -53,15 +61,23 @@ imds() {
     "http://169.254.169.254/latest/meta-data/$1"
 }
 instance_id=$(imds instance-id)
-private_ip=$(imds local-ipv4)
+# Transient AWS or repository errors retry rather than leave a dead node.
+retry() { until "$@"; do sleep 10; done; }
 
-# 1. The volume is still attached to the instance this one replaces until that
-#    one has terminated.
+# 1. The volume and the node's network interface stay attached to the
+#    instance this one replaces until that one has terminated.
+until aws ec2 attach-network-interface \\
+  --network-interface-id ${args.networkInterfaceId} \\
+  --instance-id "$instance_id" --device-index 1 >/dev/null; do
+  sleep 10
+done
 until aws ec2 attach-volume --volume-id ${args.volumeId} \\
   --instance-id "$instance_id" --device /dev/sdf >/dev/null; do
   sleep 10
 done
 until [ -e ${device} ]; do sleep 2; done
+# amazon-ec2-net-utils configures the second interface and its routing.
+until ip -4 -o addr show | grep -q "inet ${args.nodeIp}/"; do sleep 2; done
 
 # 2. Never format a volume that already has a file system.
 if ! blkid ${device} >/dev/null; then
@@ -87,14 +103,15 @@ ${args.nodeCertificatePem.trimEnd()}
 OPENBAO_CERT
 (
   umask 077
-  aws ssm get-parameter --name ${args.tlsKeyParameterName} --with-decryption \\
-    --query Parameter.Value --output text > ${HOST_TLS_DIRECTORY}/node-key.pem
+  retry sh -c 'aws ssm get-parameter --name ${args.tlsKeyParameterName} \\
+    --with-decryption --query Parameter.Value --output text \\
+    > ${HOST_TLS_DIRECTORY}/node-key.pem'
 )
 chown ${OPENBAO_UID}:${OPENBAO_GID} ${HOST_TLS_DIRECTORY}/*.pem
 chmod 400 ${HOST_TLS_DIRECTORY}/node-key.pem
 
 # 4. Docker, at the version this AMI's release pins.
-dnf install -y docker
+retry dnf install -y docker
 systemctl enable --now docker
 
 # 5. The server.
@@ -109,16 +126,18 @@ RequiresMountsFor=${HOST_DATA_DIRECTORY}
 Restart=always
 RestartSec=5
 ExecStartPre=-/usr/bin/docker rm -f openbao
-ExecStartPre=/bin/sh -c 'aws ecr get-login-password | docker login --username AWS --password-stdin ${registry}'
-ExecStartPre=/usr/bin/docker pull ${args.imageUri}
+# Pinned by digest, so a node whose image is already local still restarts
+# when ECR is unreachable.
+ExecStartPre=-/bin/sh -c 'aws ecr get-login-password --region ${args.region} | docker login --username AWS --password-stdin ${registry}'
+ExecStartPre=-/usr/bin/docker pull ${args.imageUri}
 ExecStart=/usr/bin/docker run --rm --name openbao --network host \\
   --log-driver awslogs \\
   --log-opt awslogs-region=${args.region} \\
   --log-opt awslogs-group=${args.logGroupName} \\
   --log-opt awslogs-stream=${args.nodeId} \\
   -e SKIP_CHOWN=true \\
-  -e BAO_API_ADDR=https://$private_ip:${API_PORT} \\
-  -e BAO_CLUSTER_ADDR=https://$private_ip:${CLUSTER_PORT} \\
+  -e BAO_API_ADDR=https://${args.nodeIp}:${API_PORT} \\
+  -e BAO_CLUSTER_ADDR=https://${args.nodeIp}:${CLUSTER_PORT} \\
   -e BAO_ADDR=https://127.0.0.1:${API_PORT} \\
   -e BAO_CACERT=${NODE_TLS_DIRECTORY}/ca.pem \\
   -e BAO_TLS_SERVER_NAME=${NODE_TLS_SERVER_NAME} \\
