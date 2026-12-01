@@ -223,7 +223,11 @@ async fn fake_openai(answer: Answer) -> (String, Arc<Mutex<Vec<Seen>>>) {
                         Ok(head),
                         Err(std::io::Error::other("connection reset")),
                     ]);
-                    (StatusCode::OK, "application/json", Body::from_stream(broken))
+                    (
+                        StatusCode::OK,
+                        "application/json",
+                        Body::from_stream(broken),
+                    )
                 }
                 Answer::Flex => (
                     StatusCode::OK,
