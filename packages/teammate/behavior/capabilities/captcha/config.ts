@@ -20,28 +20,21 @@ export type CaptchaConfig = {
   readonly fallback: FallbackConfig;
 };
 
-/** The fallback's model unless one is given: small and quick, as a short look at a page needs. */
-export const fallbackModel = {
-  provider: 'anthropic',
-  id: 'claude-haiku-4-5',
-} as const;
-
 export const captchaConfig = ({
   config,
   join,
-  model = fallbackModel,
 }: {
   readonly config: Pick<Config, 'home'>;
   readonly join: (...parts: readonly string[]) => string;
-  /** Another model for the fallback; its price comes from the model catalog. */
-  readonly model?: FallbackConfig['model'];
 }): CaptchaConfig => ({
   harnessIdFile: join(config.home, ...harnessIdPath),
   deadlineMs: 300_000,
-  // At the default model's price (input at its dearest, a long-lived cache
-  // write at twice input) the worst case is 6 x (60k in + 1k out), about $0.75.
+  // The vision role reads screenshots; a teammate's `config/models.json` may
+  // change its model, whose price comes from the model catalog. At $1 in and
+  // $5 out per million tokens (input at its dearest, a long-lived cache write
+  // at twice input) the worst case is 6 x (60k in + 1k out), about $0.75.
   fallback: {
-    model,
+    role: 'vision',
     timeoutMs: 60_000,
     maxTurns: 6,
     maxOutputTokens: 1_024,

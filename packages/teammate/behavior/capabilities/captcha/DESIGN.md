@@ -29,7 +29,7 @@ solveCaptcha ─ driver lease (browser/driver.ts) ─ harness run (relay /brain/
   or `unsupported` for a picture or slider puzzle (`detect.ts`
   reads a 9- or 16-image grid or a slider inside a captcha-named element) does the fallback run:
   one Pi side run (`context/side.ts` `sideRuns`) in the same harness run, under the same lease,
-  on `config.fallback.model` (`anthropic/claude-haiku-4-5` unless set), capped at 60 s and 6 turns,
+  on the `vision` role's model (`agent/roles.ts`, thinking off), capped at 60 s and 6 turns,
   its cost on the daily ledger. Its session is in memory only, and its only tools are the
   fallback's own (`snapshot`, `screenshot`, `click`, `drag`, `recognize` through the harness's
   `/brain/captcha/recognize`, `solveToken` once and `inject` when the page has a token widget, an

@@ -111,7 +111,12 @@ export const sideCalls = ({
 export type SideRunCall = {
   readonly system: string;
   readonly prompt: string;
-  readonly model: ModelChoice;
+  /**
+   * Which role's model runs it (`agent/roles.ts`). Its thinking is always
+   * off, whatever the role says: the answers are capped, and thinking would
+   * share the cap.
+   */
+  readonly role: ModelRole;
   /** The run's only tools: none of Pi's own. */
   readonly tools: readonly ToolDefinition[];
   readonly timeoutMs: number;
@@ -140,6 +145,8 @@ export type SideRunEnd =
   | 'providerError';
 
 export type SideRunResult = {
+  /** The role's model it ran on, `provider/id`. */
+  readonly model: string;
   readonly end: SideRunEnd;
   readonly turns: number;
   readonly costUsd: number;
@@ -275,12 +282,14 @@ export const estimatedTokens = (payload: unknown): number => {
  * question's is.
  */
 export const sideRuns = ({
+  roles,
   openSession,
   spend,
   room,
   catalog,
   cwd,
 }: {
+  readonly roles: Pick<Roles, ModelRole>;
   readonly openSession: OpenSession;
   readonly spend: (entry: object) => Promise<void>;
   /** What the owner's day has left under its cap, in USD (`budget.ts` `dailyRoom`). */
@@ -294,14 +303,14 @@ export const sideRuns = ({
     // Checked before anything starts, against what has finished: like a
     // wake's check (`budget.ts`), runs in flight can still take the day over.
     // Within a millionth of a dollar is room enough: the ledger sums floats.
-    const cataloged = await catalog(call.model);
+    const { model } = roles[call.role];
+    const named = modelName(model);
+    const cataloged = await catalog(model);
     if (
       cataloged === undefined ||
       capOutput(cataloged.api, {}, call.maxOutputTokens) === undefined
     )
-      throw new Error(
-        `side run: ${modelName(call.model)} has no known price or output cap`
-      );
+      throw new Error(`side run: ${named} has no known price or output cap`);
     const { api, cost } = cataloged;
     const worstCaseUsd =
       (call.maxTurns *
@@ -310,7 +319,13 @@ export const sideRuns = ({
           call.maxOutputTokens * cost.output)) /
       1_000_000;
     if ((await room()) + 1e-6 < worstCaseUsd)
-      return { end: 'overBudget', turns: 0, costUsd: 0, spent: true };
+      return {
+        model: named,
+        end: 'overBudget',
+        turns: 0,
+        costUsd: 0,
+        spent: true,
+      };
     let turns = 0;
     let costUsd = 0;
     let stopped:
@@ -353,7 +368,7 @@ export const sideRuns = ({
       session = await openSession({
         cwd,
         systemPrompt: call.system,
-        model: call.model,
+        model,
         sessionManager: SessionManager.inMemory(cwd),
         tools: call.tools,
         hooks,
@@ -362,9 +377,7 @@ export const sideRuns = ({
       });
       // A model that can't turn thinking off would spend its capped answers thinking: it never runs.
       if (session.thinkingLevel !== 'off')
-        throw new Error(
-          `side run: ${modelName(call.model)} can't run with thinking off`
-        );
+        throw new Error(`side run: ${named} can't run with thinking off`);
       if (stopped === undefined) await session.prompt(call.prompt);
       const end: SideRunEnd =
         stopped ??
@@ -379,7 +392,7 @@ export const sideRuns = ({
         () => true,
         () => false
       );
-      return { end, turns, costUsd, spent };
+      return { model: named, end, turns, costUsd, spent };
     } catch (error) {
       // What it spent before it failed still counts toward the day.
       await spend({ event: call.purpose, cost_usd: costUsd }).catch(

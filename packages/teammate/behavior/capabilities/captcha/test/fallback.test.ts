@@ -21,6 +21,7 @@ import {
 } from '@earendil-works/pi-ai/providers/faux';
 import { chromium, type Running } from '@macro-inc/muppet/utilities/browser';
 import { dailyRoom, fileLedger } from '../../../agent/budget.ts';
+import { roles } from '../../../agent/roles.ts';
 import type { Trace } from '../../../agent/trace.ts';
 import { emptyRuntime, piSessions } from '../../../context/pi.ts';
 import { sideRuns } from '../../../context/side.ts';
@@ -28,7 +29,6 @@ import { fixedClock, memoryDisk } from '../../../context/test/fakes.ts';
 import { driverPorts } from '../../browser/driver.ts';
 import { claim, created } from '../../jobs/digest.ts';
 import { jobStore } from '../../jobs/store.ts';
-import { fallbackModel } from '../config.ts';
 import type { Acted, Snapshot } from '../controls.ts';
 import type { Clicker } from '../fallback.ts';
 import { solveCaptcha } from '../index.ts';
@@ -149,13 +149,16 @@ const solveWithFallback = async (
     now: () => Date.now(),
   });
   const runtime = await emptyRuntime();
+  // The package's own roles: the fallback runs on the shipped vision model.
+  const packaged = roles(undefined, 'config/models.json');
+  const vision = packaged.vision.model;
   const faux = fauxProvider({
-    provider: fallbackModel.provider,
-    // The default model's price per million tokens, so the budget check has a real worst case:
+    provider: vision.provider,
+    // A model's price per million tokens, so the budget check has a real worst case:
     // 6 turns x (60,000 in at twice the input price + 1,024 out) = $0.75072.
     models: [
       {
-        id: fallbackModel.id,
+        id: vision.id,
         cost: { input: 1, output: 5, cacheRead: 0.1, cacheWrite: 1.25 },
       },
     ],
@@ -169,6 +172,7 @@ const solveWithFallback = async (
   });
   const spent: object[] = [];
   const run = sideRuns({
+    roles: packaged,
     // Pi's fake provider reports no cost: each answer is given one.
     openSession: (options) =>
       open({
@@ -222,7 +226,7 @@ const solveWithFallback = async (
           harnessIdFile: join(directory, 'harness-id'),
           deadlineMs: 300_000,
           fallback: {
-            model: fallbackModel,
+            role: 'vision',
             timeoutMs: 60_000,
             maxTurns: 6,
             maxOutputTokens: 1_024,
@@ -323,7 +327,8 @@ test.skipIf(!available)(
     const fallback = spans.find(({ name }) => name === 'captcha.fallback');
     expect(fallback?.attributes).toMatchObject({
       'captcha.fallback.trigger': 'injected',
-      'captcha.fallback.model': 'anthropic/claude-haiku-4-5',
+      'captcha.fallback.role': 'vision',
+      'captcha.fallback.model': 'anthropic/claude-haiku-5-5',
       'captcha.fallback.turns': 3,
       'captcha.fallback.cost_usd': 0.03,
       'captcha.fallback.end': 'finished',

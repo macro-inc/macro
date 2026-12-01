@@ -108,6 +108,13 @@ test("a model that can't run with thinking off never starts", async () => {
       dispose: () => undefined,
     }) as unknown as AgentSession;
   const run = sideRuns({
+    roles: {
+      ...roles(undefined, 'config/models.json'),
+      vision: {
+        model: { provider: 'anthropic', id: 'thinking-only' },
+        thinking: 'off',
+      },
+    },
     openSession: opened,
     spend: async () => undefined,
     room: async () => 50,
@@ -121,7 +128,7 @@ test("a model that can't run with thinking off never starts", async () => {
     run({
       system: '',
       prompt: '',
-      model: { provider: 'anthropic', id: 'thinking-only' },
+      role: 'vision',
       tools: [],
       timeoutMs: 1_000,
       maxTurns: 6,

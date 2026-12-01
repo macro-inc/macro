@@ -16,7 +16,6 @@ import { fixedClock, memoryDisk } from '../../../context/test/fakes.ts';
 import { driverPorts } from '../../browser/driver.ts';
 import { claim, created } from '../../jobs/digest.ts';
 import { jobStore } from '../../jobs/store.ts';
-import { fallbackModel } from '../config.ts';
 import { solveCaptcha } from '../index.ts';
 import {
   type Page,
@@ -166,7 +165,7 @@ const solveOn = async ({
           harnessIdFile: join(directory, 'harness-id'),
           deadlineMs,
           fallback: {
-            model: fallbackModel,
+            role: 'vision',
             timeoutMs: 60_000,
             maxTurns: 6,
             maxOutputTokens: 1_024,

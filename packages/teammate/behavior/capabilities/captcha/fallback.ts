@@ -14,8 +14,7 @@ import {
 import { match, P } from 'ts-pattern';
 import { Type } from 'typebox';
 import { z } from 'zod';
-import type { ModelChoice } from '../../agent/pi/models.ts';
-import { modelName } from '../../agent/pi/models.ts';
+import type { ModelRole } from '../../agent/roles.ts';
 import type { TraceSpan } from '../../agent/trace.ts';
 import type { SideRun, SideRunEnd } from '../../context/side.ts';
 import { type RecognizeTask, requestRecognize, requestSolve } from './brain.ts';
@@ -38,8 +37,8 @@ import {
 import { contextDestroyed, type SolveNeeds } from './solve.ts';
 
 export type FallbackConfig = {
-  /** The model the run is on: a small, fast one by default. */
-  readonly model: ModelChoice;
+  /** The role whose model the run is on (`agent/roles.ts`): `vision`, as it reads screenshots. */
+  readonly role: ModelRole;
   /** Most wall time, tools included. */
   readonly timeoutMs: number;
   /** Most model calls. */
@@ -244,7 +243,7 @@ export const runFallback = (
   needs.trace('captcha.fallback', async (span) => {
     const started = performance.now();
     span.set('captcha.fallback.trigger', run.trigger);
-    span.set('captcha.fallback.model', modelName(needs.config.model));
+    span.set('captcha.fallback.role', needs.config.role);
     const finish = (result: RunOutcome): RunOutcome => {
       span.set('captcha.fallback.outcome', result.outcome);
       if (result.why !== undefined)
@@ -605,7 +604,7 @@ const drive = async (
   const ran = await needs.run({
     system: system(needs.config.maxTurns),
     prompt: prompt(trigger),
-    model: needs.config.model,
+    role: needs.config.role,
     tools,
     timeoutMs: needs.config.timeoutMs,
     maxTurns: needs.config.maxTurns,
@@ -615,6 +614,7 @@ const drive = async (
     signal,
     ...(parent === undefined ? {} : { traceparent: parent }),
   });
+  span.set('captcha.fallback.model', ran.model);
   span.set('captcha.fallback.turns', ran.turns);
   span.set('captcha.fallback.cost_usd', ran.costUsd);
   span.set('captcha.fallback.end', ran.end);

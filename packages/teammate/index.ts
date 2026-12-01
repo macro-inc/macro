@@ -313,6 +313,7 @@ const openPiSession = piSessions({
 
 // Short runs with an area's own tools (the captcha fallback), on the same ledger.
 const sideRun = sideRuns({
+  roles: base.config.roles,
   openSession: openPiSession,
   spend,
   room: dailyRoom({
