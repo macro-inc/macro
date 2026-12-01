@@ -3,9 +3,10 @@
 use super::{PgComputerError, PgComputerRepo, Tx};
 use crate::domain::ids::{ComputerId, HostId};
 use crate::domain::runtime_update::{
-    RuntimeBundle, RuntimeUpdate, RuntimeUpdateOutcome, RuntimeUpdates,
+    BACK_ONLINE_WINDOW, RuntimeBundle, RuntimeUpdate, RuntimeUpdateDowntime, RuntimeUpdateOutcome,
+    RuntimeUpdateProgress, RuntimeUpdates,
 };
-use chrono::Duration;
+use chrono::{DateTime, Duration, Utc};
 use uuid::Uuid;
 
 impl PgComputerRepo {
@@ -171,6 +172,110 @@ impl RuntimeUpdates for PgComputerRepo {
         .fetch_optional(&self.pool)
         .await?;
         Ok(terminal.flatten().unwrap_or(false))
+    }
+
+    async fn record_runtime_update_progress(
+        &self,
+        holder: Uuid,
+        id: Uuid,
+        progress: &RuntimeUpdateProgress,
+        at: DateTime<Utc>,
+    ) -> Result<bool, PgComputerError> {
+        // A retried attempt fences and restarts again: its stamps replace
+        // the earlier attempt's, so an online report pairs with this one.
+        // The first reported source version stays: a retry after a finished
+        // swap reads the target as the current selection.
+        let updated = match progress {
+            RuntimeUpdateProgress::Replacing(version) => sqlx::query!(
+                r#"
+                UPDATE agent_runtime_update SET from_version = COALESCE(from_version, $3)
+                WHERE id = $1 AND lease_holder = $2 AND lease_until > now() AND outcome IS NULL
+                "#,
+                id,
+                holder,
+                version,
+            )
+            .execute(&self.pool)
+            .await?
+            .rows_affected(),
+            RuntimeUpdateProgress::Fenced => sqlx::query!(
+                r#"
+                UPDATE agent_runtime_update
+                SET fenced_at = $3, restarted_at = NULL, back_online_at = NULL
+                WHERE id = $1 AND lease_holder = $2 AND lease_until > now() AND outcome IS NULL
+                "#,
+                id,
+                holder,
+                at,
+            )
+            .execute(&self.pool)
+            .await?
+            .rows_affected(),
+            RuntimeUpdateProgress::Restarted => sqlx::query!(
+                r#"
+                UPDATE agent_runtime_update SET restarted_at = $3, back_online_at = NULL
+                WHERE id = $1 AND lease_holder = $2 AND lease_until > now() AND outcome IS NULL
+                "#,
+                id,
+                holder,
+                at,
+            )
+            .execute(&self.pool)
+            .await?
+            .rows_affected(),
+        };
+        Ok(updated == 1)
+    }
+
+    async fn runtime_update_back_online(
+        &self,
+        computer: ComputerId,
+        at: DateTime<Utc>,
+    ) -> Result<Option<RuntimeUpdateDowntime>, PgComputerError> {
+        // Only the newest update counts: an older one the agent never
+        // reported back from must not pair with a later, unrelated start.
+        // Ids are UUIDv7, so the largest is the newest; a computer's update
+        // history is a few rows, which `agent_runtime_update_computer` bounds.
+        let row = sqlx::query!(
+            r#"
+            UPDATE agent_runtime_update item SET back_online_at = $2
+            FROM (
+                SELECT id FROM agent_runtime_update
+                WHERE computer_id = $1 ORDER BY id DESC LIMIT 1
+            ) newest
+            WHERE item.id = newest.id AND item.restarted_at <= $2
+              AND item.restarted_at > $3
+              AND item.back_online_at IS NULL
+            RETURNING item.id, item.version, item.from_version, item.outcome,
+                      item.fenced_at, item.restarted_at AS "restarted_at!",
+                      item.back_online_at AS "back_online_at!"
+            "#,
+            computer.as_uuid(),
+            at,
+            at - BACK_ONLINE_WINDOW,
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        row.map(|row| {
+            let outcome = row
+                .outcome
+                .map(|outcome| {
+                    outcome.parse().map_err(|_| {
+                        PgComputerError::Corrupt("invalid runtime update outcome".to_owned())
+                    })
+                })
+                .transpose()?;
+            Ok(RuntimeUpdateDowntime {
+                id: row.id,
+                to_version: row.version,
+                from_version: row.from_version,
+                outcome,
+                fenced_at: row.fenced_at,
+                restarted_at: row.restarted_at,
+                back_online_at: row.back_online_at,
+            })
+        })
+        .transpose()
     }
 
     async fn finish_runtime_update(

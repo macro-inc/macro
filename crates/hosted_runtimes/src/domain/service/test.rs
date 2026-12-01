@@ -23,6 +23,7 @@ mod first_start;
 mod purchase_offers;
 mod quarantine;
 pub(crate) mod rollout;
+mod runtime_update_downtime;
 mod sold_resources;
 mod status;
 
