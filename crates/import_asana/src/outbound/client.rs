@@ -149,6 +149,17 @@ impl AsanaRead {
         }
     }
 
+    /// The task this read lists what is under, if it does.
+    fn task(&self) -> Option<&ObjectId> {
+        match self {
+            Self::Subtasks { task, .. } | Self::Stories { task, .. } => Some(task),
+            Self::Workspaces { .. }
+            | Self::Users { .. }
+            | Self::Projects { .. }
+            | Self::Tasks { .. } => None,
+        }
+    }
+
     /// What this read lists, for warnings and errors.
     fn noun(&self) -> &'static str {
         match self {
@@ -274,8 +285,9 @@ struct Losses {
     unreadable_deadlines: usize,
     /// Teams that came back without their name.
     unnamed_teams: usize,
-    /// Tasks deleted, or made unreadable, between being listed and read.
-    vanished: usize,
+    /// Tasks deleted, or made unreadable, between being listed and read,
+    /// each once however many of its reads failed.
+    vanished: HashSet<ObjectId>,
     comments_without_text: usize,
     /// Workspaces that refused to list their members.
     hidden_members: usize,
@@ -367,9 +379,9 @@ impl Losses {
                 "are due at a time of day; their Due dates keep the date, and their details keep the time.",
             ));
         }
-        if self.vanished > 0 {
+        if !self.vanished.is_empty() {
             warnings.push(tasks(
-                self.vanished,
+                self.vanished.len(),
                 "could not be read again after it was listed, so its comments or subtasks were not all imported.",
                 "could not be read again after they were listed, so their comments or subtasks were not all imported.",
             ));
@@ -393,6 +405,17 @@ struct Listed {
     task: Task,
     projects: Vec<ObjectId>,
     parent: Option<ObjectId>,
+    /// Whether any copy of the task said it may have subtasks (a positive
+    /// or missing count): only when every copy says none is the read
+    /// skipped.
+    may_have_subtasks: bool,
+    /// Whether its subtasks were already queued for reading.
+    queued: bool,
+}
+
+/// Whether `task` may have subtasks: its count is positive or missing.
+fn may_have_subtasks(task: &Task) -> bool {
+    !matches!(task.num_subtasks, Field::Present(0))
 }
 
 /// Tasks in the order they were found, deduplicated by gid.
@@ -416,15 +439,50 @@ impl Found {
             if listed.parent.is_none() {
                 listed.parent = parent.cloned();
             }
+            listed.may_have_subtasks |= may_have_subtasks(&task);
+            // Every copy's memberships count, so the task's home does not
+            // depend on which copy came first.
+            if let Field::Present(more) = task.memberships {
+                match &mut listed.task.memberships {
+                    Field::Present(memberships) => {
+                        for membership in more {
+                            let project = membership.project.as_ref().map(|project| &project.gid);
+                            if !memberships.iter().any(|known| {
+                                known.project.as_ref().map(|project| &project.gid) == project
+                            }) {
+                                memberships.push(membership);
+                            }
+                        }
+                    }
+                    missing => *missing = Field::Present(more),
+                }
+            }
             return false;
         }
         self.index.insert(task.gid.clone(), self.tasks.len());
         self.tasks.push(Listed {
+            may_have_subtasks: may_have_subtasks(&task),
+            queued: false,
             task,
             projects: project.into_iter().cloned().collect(),
             parent: parent.cloned(),
         });
         true
+    }
+
+    /// Queue `gid`'s subtasks for reading once, if any copy says it may
+    /// have some.
+    fn queue(&mut self, gid: &ObjectId) -> bool {
+        let Some(&at) = self.index.get(gid) else {
+            return false;
+        };
+        let listed = &mut self.tasks[at];
+        if listed.may_have_subtasks && !listed.queued {
+            listed.queued = true;
+            true
+        } else {
+            false
+        }
     }
 }
 
@@ -456,7 +514,9 @@ impl<S: ApiConnectionsService> Client<S> {
                 // A task deleted after it was listed is that task's loss,
                 // not the workspace's; what was read of it is kept.
                 Err(TrackerError::Upstream { status: 404, .. }) if read.under_task() => {
-                    losses.vanished += 1;
+                    if let Some(task) = read.task() {
+                        losses.vanished.insert(task.clone());
+                    }
                     return Ok(items);
                 }
                 value => value?,
@@ -625,13 +685,17 @@ impl<S: ApiConnectionsService> Client<S> {
         // Subtasks, breadth first, so a parent's home is known before its
         // subtasks are placed. A task whose subtask count is missing is
         // read anyway: the subtask listing is the authority.
-        let wants_subtasks = |task: &Task| !matches!(task.num_subtasks, Field::Present(0));
-        let mut pending: VecDeque<ObjectId> = found
+        let mut pending: VecDeque<ObjectId> = VecDeque::new();
+        let gids: Vec<ObjectId> = found
             .tasks
             .iter()
-            .filter(|listed| wants_subtasks(&listed.task))
             .map(|listed| listed.task.gid.clone())
             .collect();
+        for gid in gids {
+            if found.queue(&gid) {
+                pending.push_back(gid);
+            }
+        }
         while let Some(parent) = pending.pop_front() {
             let subtasks: Vec<Task> = self
                 .list(
@@ -644,8 +708,8 @@ impl<S: ApiConnectionsService> Client<S> {
                 .await?;
             for subtask in subtasks {
                 let gid = subtask.gid.clone();
-                let wants = wants_subtasks(&subtask);
-                if found.add(subtask, None, Some(&parent)) && wants {
+                found.add(subtask, None, Some(&parent));
+                if found.queue(&gid) {
                     pending.push_back(gid);
                 }
             }
@@ -722,6 +786,7 @@ fn issue(
         task,
         projects: listed_under,
         parent: listed_parent,
+        ..
     } = listed;
     let mut degraded = task.degraded();
 

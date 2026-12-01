@@ -717,3 +717,140 @@ async fn a_team_without_its_name_keeps_its_projects() {
         inventory.warnings
     );
 }
+
+/// A listed task in project `project` with `num_subtasks` and `memberships`.
+fn listed_task(
+    gid: &str,
+    num_subtasks: usize,
+    memberships: serde_json::Value,
+    notes: &str,
+) -> serde_json::Value {
+    json!({
+        "gid": gid, "name": gid, "completed": false, "notes": notes, "due_on": null,
+        "due_at": null, "assignee": null, "parent": null, "memberships": memberships,
+        "tags": [], "custom_fields": [], "dependencies": [], "num_subtasks": num_subtasks,
+    })
+}
+
+fn empty_page() -> ApiResponse {
+    support::ok(json!({"data": [], "next_page": null}))
+}
+
+/// A task whose subtask and comment reads both fail after it was listed is
+/// one vanished task, not two.
+#[tokio::test(start_paused = true)]
+async fn a_vanished_task_is_counted_once() {
+    let gone = || {
+        support::answer(
+            StatusCode::NOT_FOUND,
+            json!({"errors": [{"message": "task: Unknown object: 1301"}]}),
+        )
+    };
+    let (_, service) = support::connected(
+        "asana",
+        vec![
+            support::ok(json!({"data": [{"gid": "1100", "name": "Acme"}], "next_page": null})),
+            empty_page(),
+            support::ok(
+                json!({"data": [{"gid": "1201", "name": "P", "team": null}], "next_page": null}),
+            ),
+            support::ok(
+                json!({"data": [listed_task("1301", 1, json!([]), "")], "next_page": null}),
+            ),
+            gone(),
+            gone(),
+        ],
+    );
+    let inventory = AsanaConnections::new(service)
+        .inventory(&support::user(), &|_, _| {})
+        .await
+        .unwrap();
+    assert!(
+        inventory
+            .warnings
+            .iter()
+            .any(|warning| warning.starts_with("1 Asana task could not be read again")),
+        "{:?}",
+        inventory.warnings
+    );
+}
+
+/// A task listed under two projects has its subtasks read when any copy
+/// says it has some, whichever copy came first.
+#[tokio::test(start_paused = true)]
+async fn any_copy_with_subtasks_has_them_read() {
+    let (fake, service) = support::connected(
+        "asana",
+        vec![
+            support::ok(json!({"data": [{"gid": "1100", "name": "Acme"}], "next_page": null})),
+            empty_page(),
+            support::ok(json!({"data": [
+                {"gid": "1201", "name": "P", "team": null},
+                {"gid": "1202", "name": "Q", "team": null},
+            ], "next_page": null})),
+            support::ok(
+                json!({"data": [listed_task("1301", 0, json!([]), "")], "next_page": null}),
+            ),
+            support::ok(
+                json!({"data": [listed_task("1301", 1, json!([]), "")], "next_page": null}),
+            ),
+            support::ok(
+                json!({"data": [listed_task("1302", 0, json!([]), "")], "next_page": null}),
+            ),
+            empty_page(),
+            empty_page(),
+        ],
+    );
+    let inventory = AsanaConnections::new(service)
+        .inventory(&support::user(), &|_, _| {})
+        .await
+        .unwrap();
+    assert!(
+        reads(&fake).contains(&"/api/1.0/tasks/1301/subtasks?".to_string()),
+        "{:?}",
+        reads(&fake)
+    );
+    let subtask = inventory
+        .issues
+        .iter()
+        .find(|issue| issue.id == id("1302"))
+        .expect("the subtask was read");
+    assert_eq!(subtask.parent, Some(id("1301")));
+}
+
+/// A multi-homed task's home merges every copy's memberships, so it does not
+/// depend on which copy came first.
+#[tokio::test(start_paused = true)]
+async fn a_multi_homed_task_merges_every_copys_memberships() {
+    let (_, service) = support::connected(
+        "asana",
+        vec![
+            support::ok(json!({"data": [{"gid": "1100", "name": "Acme"}], "next_page": null})),
+            empty_page(),
+            support::ok(json!({"data": [
+                {"gid": "1200", "name": "O", "team": null},
+                {"gid": "1201", "name": "P", "team": null},
+                {"gid": "1202", "name": "Q", "team": null},
+            ], "next_page": null})),
+            empty_page(),
+            support::ok(
+                json!({"data": [listed_task("1301", 0, json!([]), "")], "next_page": null}),
+            ),
+            support::ok(json!({"data": [listed_task(
+                "1301",
+                0,
+                json!([
+                    {"project": {"gid": "1200"}, "section": null},
+                    {"project": {"gid": "1202"}, "section": null},
+                ]),
+                "",
+            )], "next_page": null})),
+            empty_page(),
+        ],
+    );
+    let inventory = AsanaConnections::new(service)
+        .inventory(&support::user(), &|_, _| {})
+        .await
+        .unwrap();
+    assert_eq!(inventory.issues[0].group, Some(id("1200")));
+}
