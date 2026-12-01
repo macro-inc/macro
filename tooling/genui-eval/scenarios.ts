@@ -368,12 +368,12 @@ return { data: { days } };`,
         call: 'databases.query',
         label: 'Query databases',
         value: {
-          columns: ['customer', 'revenue_2026', 'segment'],
+          columns: ['customer', 'revenue_2026_usd', 'segment'],
           rows: customerRevenue.map(([customer, revenue, segment]) => [customer, revenue, segment]),
         },
       },
     ],
-    fetch: `const result = await macro.databases.query("select customer, sum(amount) as revenue_2026, segment from invoices where paid_at >= '2026-01-01' group by customer, segment order by 2 desc");
+    fetch: `const result = await macro.databases.query("select customer, sum(amount_usd) as revenue_2026_usd, segment from invoices where paid_at >= '2026-01-01' group by customer, segment order by 2 desc");
 return { data: result };`,
     chatTool: 'ListEntities',
     chatArgs: { type: 'database' },
@@ -478,7 +478,7 @@ return { data: { rows } };`,
     expected: ['chart', 'stats'],
     facts: [
       ...funnel.map(([stage, count]) => `${stage}: ${count}`),
-      `Applied to accepted: 3 of 214 (1.4%). Biggest drop: Applied to Recruiter screen (60% drop).`,
+      `Applied to accepted: 3 of 214 (1.4%). Most candidates lost: Applied to Recruiter screen (128, a 60% drop); steepest rate: Onsite to Offer (71% drop).`,
     ],
     reads: [
       {

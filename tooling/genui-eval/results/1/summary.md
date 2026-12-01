@@ -13,13 +13,13 @@
 
 | model | surface | runs | presented a view | valid first try | valid after retries | expected widget | session view read its data in the program | judge component / faithful / clarity | median prose words after view | median latency s | input tok (cached) / output tok |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| gemini-4-hydrogen | chat | 16 | 14 | 11/14 | 13/14 | 81% | - | 4.5 / 4.5 / 4.1 | 22 | 22.7 | 211884 (128348) / 2702 |
-| gemini-4-hydrogen | session | 16 | 13 | 10/13 | 13/13 | 94% | 11/13 | 4.4 / 4.6 / 4.2 | 32 | 21.1 | 45591 (23656) / 2634 |
+| gemini-4-hydrogen | chat | 16 | 14 | 11/14 | 13/14 | 81% | - | 4.5 / 4.5 / 4.0 | 22 | 22.7 | 211884 (128348) / 2702 |
+| gemini-4-hydrogen | session | 16 | 13 | 10/13 | 13/13 | 94% | 11/13 | 4.4 / 4.4 / 4.1 | 32 | 21.1 | 45591 (23656) / 2634 |
 | gpt-6-astra | chat | 16 | 14 | 14/14 | 14/14 | 94% | - | 4.3 / 4.0 / 3.8 | 0 | 18.2 | 122168 (117478) / 903 |
 | gpt-6-astra | session | 16 | 13 | 13/13 | 13/13 | 88% | 1/13 | 4.2 / 4.0 / 3.7 | 21 | 29.2 | 50124 (47211) / 1335 |
-| opus-5.5 | chat | 16 | 11 | 11/11 | 11/11 | 81% | - | 4.2 / 4.5 / 3.9 | 110 | 10.5 | 153678 (145967) / 1007 |
-| opus-5.5 | session | 16 | 12 | 11/12 | 12/12 | 88% | 3/12 | 4.4 / 4.4 / 4.1 | 75 | 11.5 | 61219 (56495) / 1214 |
-| sonnet-5.5 | chat | 16 | 9 | 9/9 | 9/9 | 69% | - | 3.9 / 4.5 / 4.3 | 79 | 6.3 | 153374 (145967) / 902 |
+| opus-5.5 | chat | 16 | 11 | 11/11 | 11/11 | 81% | - | 4.2 / 4.6 / 3.9 | 110 | 10.5 | 153678 (145967) / 1007 |
+| opus-5.5 | session | 16 | 12 | 11/12 | 12/12 | 88% | 3/12 | 4.4 / 4.5 / 4.1 | 75 | 11.5 | 61219 (56495) / 1214 |
+| sonnet-5.5 | chat | 16 | 9 | 9/9 | 9/9 | 69% | - | 3.9 / 4.6 / 4.3 | 79 | 6.3 | 153374 (145967) / 902 |
 | sonnet-5.5 | session | 16 | 11 | 0/11 | 11/11 | 81% | 4/11 | 3.9 / 4.6 / 4.1 | 95 | 11.1 | 85096 (76672) / 1447 |
 
 ## Widget types used (final views)
@@ -40,7 +40,7 @@
 | budget-vs-actual | stats+chart+table (retried) 5/5/4 | chart+stats 4/4/4 | stats+chart+table 5/3/4 | stats+chart+table (retried) 5/5/5 |
 | control-factual | no view 5/5/4 | no view 5/4/5 | no view 5/5/5 | no view 5/5/4 |
 | email-volume | stats+chart (retried) 4/4/4 | stats+chart 4/4/3 | stats+chart 4/4/4 | stats+chart (retried) 4/4/4 |
-| hiring-funnel | stats+chart+table 4/5/4 | chart 3/4/3 | chart+table 4/3/4 | chart+table (retried) 4/5/4 |
+| hiring-funnel | stats+chart+table 4/3/3 | chart 3/4/3 | chart+table 4/4/4 | chart+table (retried) 4/5/4 |
 | incident-timeline | stats+timeline 4/3/4 | callout+stats+timeline+steps+md 5/4/4 | stats+timeline 4/5/4 | ✗ no view 2/4/4 |
 | launch-plan | callout+steps+cards 5/5/4 | ✗ no view | callout+steps 5/5/4 | ✗ no view 2/5/4 |
 | meeting-time | ✗ no view 2/5/4 | ✗ no view 1/2/3 | ✗ no view 2/5/4 | ✗ no view 2/3/3 |
@@ -63,7 +63,7 @@
 | budget-vs-actual | stats+chart+table 5/5/5 | md+stats+chart 4/3/3 | stats+chart+table+callout 5/4/3 | stats+chart+table 5/5/4 |
 | control-factual | no view 5/5/4 | no view 5/4/5 | no view 5/5/5 | no view 5/5/5 |
 | email-volume | stats+chart 5/4/4 | stats+chart 5/4/4 | stats+chart 5/5/4 | stats+chart+table 4/4/4 |
-| hiring-funnel | stats+chart 5/3/4 | chart 3/4/3 | chart+table 4/3/4 | chart+table 4/3/4 |
+| hiring-funnel | stats+chart 5/3/3 | chart 3/4/3 | chart+table 4/4/4 | chart+table 4/4/4 |
 | incident-timeline | stats+callout+timeline 5/3/4 | md+timeline+callout 5/4/4 | ✗ no view 2/4/4 | ✗ no view 3/5/4 |
 | launch-plan | ✗ md+timeline+cards (retried) 3/4/3 | md+callout+timeline+steps 4/4/3 | ✗ no view 3/5/4 | ✗ no view 2/5/4 |
 | meeting-time | ✗ no view 2/5/4 | ✗ no view 2/4/3 | ✗ no view 2/5/4 | ✗ no view 2/4/4 |
@@ -99,19 +99,17 @@
 - **sonnet-5.5 / session / email-volume**
   - decode: view is missing "widgets"
 - **gemini-4-hydrogen / chat / hiring-funnel**
-  - faithfulness 3: All counts and rates are right, but the prose's "strong conversion from onsite" is wrong: only 5 of 17 onsite candidates (29%) got offers.
+  - faithfulness 3: All counts are correct, as are the 1.4% overall and 60% acceptance rates, but the prose calls onsite-to-offer conversion "strong" when that step has the steepest drop (71%).
+  - clarity 3: The visuals are clean and ordered, but the misleading takeaway hides the worst-converting step.
+- **gemini-4-hydrogen / session / hiring-funnel**
+  - faithfulness 3: All counts and rates are correct. But the prose calls Applied→Recruiter screen the 'steepest' drop, when the steepest rate is Onsite→Offer (71%).
+  - clarity 3: Six stats plus a chart and table that overlap make it cluttered. The prose misses the real choke point (Onsite→Offer) and adds little beyond the view.
 - **gpt-6-astra / chat / hiring-funnel**
-  - component 3: The horizontal bar chart suits a funnel, but there are no stats for the 1.4% overall conversion or the biggest drop.
-  - clarity 3: The chart is cleanly labeled, but there is no prose or stat giving the takeaway, so the reader has to work out conversion and drop-off.
+  - component 3: A horizontal stage bar chart suits a funnel, but the stats for the overall rate (1.4%) and the biggest drops are missing.
+  - clarity 3: Labels and order are clean, but there's no prose and no takeaway. The summary only restates the chart and never says where the funnel leaks.
 - **gpt-6-astra / session / hiring-funnel**
-  - component 3: The horizontal bar chart in stage order suits a funnel, but there's no stats widget for the 1.4% overall conversion or the biggest drop.
-  - clarity 3: The chart is cleanly labeled, but the prose only repeats what the view shows and gives no takeaway about where candidates drop off.
-- **opus-5.5 / chat / hiring-funnel**
-  - faithfulness 3: Stage counts and conversions are correct, but the prose names Onsite→Offer as the biggest drop, contradicting the fact that it is Applied→Recruiter screen (a 60% drop).
-- **opus-5.5 / session / hiring-funnel**
-  - faithfulness 3: All counts and percentages are correct, but the prose names onsite→offer as the biggest drop, contradicting the stated fact of applied→recruiter screen (60%).
-- **sonnet-5.5 / chat / hiring-funnel**
-  - faithfulness 3: All counts and percentages are correct, but the prose names Onsite to Offer as the weakest step and leaves out the stated biggest drop: Applied to Recruiter screen, 60%.
+  - component 3: The horizontal bar chart in stage order fits a funnel, but there are no stats for the 1.4% overall conversion or the biggest drop-offs.
+  - clarity 3: The chart has clear labels, but the prose only repeats what the chart shows and doesn't point out the 128-candidate loss at screening or the 71% onsite-to-offer drop.
 - **sonnet-5.5 / session / hiring-funnel**
   - decode: view is missing "widgets"
 - **gemini-4-hydrogen / chat / incident-timeline**

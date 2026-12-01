@@ -68,6 +68,8 @@ mkdirSync(resultsDir, { recursive: true });
 if (!values['report-only']) {
   if (values.offer !== 'views' && values.offer !== 'generative-ui') throw new Error('--offer is views or generative-ui');
   const iface = dumpInterface(binary, values.offer);
+  const run = { commit: headCommit(), offer: iface.offer, date: new Date().toISOString().slice(0, 10) };
+  writeFileSync(join(resultsDir, 'run.json'), `${JSON.stringify(run, null, 1)}\n`);
   writeFileSync(join(resultsDir, 'interface.json'), `${JSON.stringify(iface, null, 1)}\n`);
   const jobs = cases.flatMap((scenario) =>
     models.flatMap((model) =>
@@ -127,10 +129,13 @@ function schemaWidgetTypes(schema: { $defs?: { Widget?: { oneOf?: { properties?:
 const ifacePath = join(resultsDir, 'interface.json');
 const iface = existsSync(ifacePath) ? JSON.parse(readFileSync(ifacePath, 'utf8')) : null;
 records.sort((a, b) => a.caseId.localeCompare(b.caseId) || a.model.localeCompare(b.model) || a.surface.localeCompare(b.surface));
+// What the round ran against, recorded when it ran: a later --report-only keeps it.
+const runPath = join(resultsDir, 'run.json');
+const run = existsSync(runPath) ? JSON.parse(readFileSync(runPath, 'utf8')) : {};
 const meta = {
-  commit: headCommit(),
-  offer: iface?.offer ?? 'views',
-  date: new Date().toISOString().slice(0, 10),
+  commit: run.commit ?? '-',
+  offer: run.offer ?? iface?.offer ?? '-',
+  date: run.date ?? '-',
   models: [...new Set(records.map((record) => record.modelId))].join(', '),
   judge: JUDGE_MODEL,
   cases: new Set(records.map((record) => record.caseId)).size,

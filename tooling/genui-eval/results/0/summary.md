@@ -1,6 +1,7 @@
 # Generative UI eval, round 0
 
 - commit: 91ce2035e0
+- offer: views
 - date: 2026-12-01
 - models: gemini-4-hydrogen, gpt-6-astra, claude-opus-5-5, claude-sonnet-5-5
 - judge: claude-opus-5-5
@@ -13,10 +14,10 @@
 | model | surface | runs | presented a view | valid first try | valid after retries | expected widget | session view read its data in the program | judge component / faithful / clarity | median prose words after view | median latency s | input tok (cached) / output tok |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | gemini-4-hydrogen | chat | 16 | 11 | 10/11 | 11/11 | 75% | - | 3.6 / 4.5 / 3.3 | 18 | 21.8 | 172150 (105706) / 2299 |
-| gemini-4-hydrogen | session | 16 | 12 | 11/12 | 12/12 | 75% | 4/12 | 3.7 / 4.4 / 3.6 | 16 | 20.4 | 36435 (18101) / 2499 |
+| gemini-4-hydrogen | session | 16 | 12 | 11/12 | 12/12 | 75% | 4/12 | 3.6 / 4.4 / 3.6 | 16 | 20.4 | 36435 (18101) / 2499 |
 | gpt-6-astra | chat | 16 | 12 | 12/12 | 12/12 | 75% | - | 3.7 / 4.1 / 3.7 | 0 | 18.9 | 97776 (96493) / 825 |
-| gpt-6-astra | session | 16 | 13 | 13/13 | 13/13 | 69% | 0/13 | 3.5 / 3.8 / 3.6 | 15 | 31.2 | 42332 (40517) / 1175 |
-| opus-5.5 | chat | 16 | 8 | 8/8 | 8/8 | 56% | - | 3.6 / 4.5 / 3.8 | 139 | 9.2 | 119906 (118602) / 871 |
+| gpt-6-astra | session | 16 | 13 | 13/13 | 13/13 | 69% | 0/13 | 3.4 / 3.7 / 3.6 | 15 | 31.2 | 42332 (40517) / 1175 |
+| opus-5.5 | chat | 16 | 8 | 8/8 | 8/8 | 56% | - | 3.6 / 4.6 / 3.8 | 139 | 9.2 | 119906 (118602) / 871 |
 | opus-5.5 | session | 16 | 6 | 6/6 | 6/6 | 50% | 0/6 | 3.4 / 4.3 / 3.9 | 120 | 8.7 | 37101 (35559) / 908 |
 | sonnet-5.5 | chat | 16 | 6 | 6/6 | 6/6 | 50% | - | 3.4 / 4.1 / 3.7 | 135 | 7.3 | 129913 (128486) / 851 |
 | sonnet-5.5 | session | 16 | 5 | 3/5 | 5/5 | 44% | 1/5 | 3.1 / 4.6 / 3.6 | 158 | 6.2 | 42372 (40408) / 771 |
@@ -39,7 +40,7 @@
 | budget-vs-actual | chart (retried) 3/3/3 | md+chart 4/4/4 | chart 4/4/5 | chart 4/5/4 |
 | control-factual | no view 5/5/4 | no view 5/4/5 | no view 5/5/5 | no view 5/5/5 |
 | email-volume | chart 5/4/4 | md+chart 5/4/4 | chart 4/5/4 | chart (retried) 4/3/4 |
-| hiring-funnel | chart 4/4/3 | chart 4/4/3 | chart 3/2/3 | chart 3/4/3 |
+| hiring-funnel | chart 3/4/3 | chart 3/3/3 | chart 3/3/3 | chart 3/5/3 |
 | incident-timeline | md+timeline 4/4/4 | md+timeline 4/3/4 | ✗ no view 3/4/4 | ✗ no view 2/5/4 |
 | launch-plan | ✗ no view 2/5/4 | ✗ md+cards 2/4/3 | ✗ no view 3/4/4 | ✗ no view 3/5/4 |
 | meeting-time | ✗ no view 2/5/4 | ✗ no view 1/2/3 | ✗ no view 2/5/4 | ✗ no view 2/4/3 |
@@ -62,7 +63,7 @@
 | budget-vs-actual | chart 3/4/3 | chart+md 4/4/4 | chart+md 4/5/4 | chart+md 4/3/4 |
 | control-factual | no view 5/5/4 | no view 5/5/5 | no view 5/5/5 | no view 5/5/5 |
 | email-volume | chart 4/5/3 | md+chart 5/5/4 | chart 5/5/4 | chart 4/2/4 |
-| hiring-funnel | chart 3/4/3 | chart 3/3/3 | chart+md 4/4/4 | chart+md 4/5/3 |
+| hiring-funnel | chart 3/4/3 | chart 3/3/3 | chart+md 4/5/4 | chart+md 4/4/3 |
 | incident-timeline | timeline 4/5/3 | md+timeline 4/4/4 | ✗ no view 2/3/3 | ✗ no view 2/4/4 |
 | launch-plan | ✗ no view 2/5/3 | ✗ md+timeline 4/5/3 | ✗ no view 3/4/4 | ✗ no view 3/4/4 |
 | meeting-time | ✗ no view 2/5/4 | ✗ no view 1/3/3 | ✗ no view 2/4/4 | ✗ no view 2/4/3 |
@@ -98,25 +99,28 @@
   - decode: view is missing "widgets"
   - faithfulness 3: Says sent totalled 212, but the data sums to 211. Daily values, the 1,053 total, weekly sums and peak/low days are all correct.
 - **gemini-4-hydrogen / chat / hiring-funnel**
-  - component 3: The ordered bar chart suits the funnel, but there's no stats widget for the 1.4% overall conversion or the biggest drop.
-  - clarity 3: The chart is clearly labeled, but the prose only restates the request and gives no takeaway about where candidates drop off.
+  - component 3: A bar chart in stage order fits a funnel, but there are no stats for the overall conversion (1.4%) or the biggest drops.
+  - clarity 3: The chart is clearly labeled, but the prose only restates the title and gives no takeaway about where candidates are lost.
 - **gemini-4-hydrogen / session / hiring-funnel**
-  - clarity 3: The chart is clearly titled and in stage order, but the prose only says where the data came from and gives no takeaway about conversion or drop-off.
+  - component 3: The bar chart in stage order suits a funnel, but there's no stats widget for the 1.4% overall conversion or the biggest drop.
+  - clarity 3: The chart is clearly labelled, but the prose only says where the data came from and doesn't point out the drop-offs.
 - **gpt-6-astra / chat / hiring-funnel**
-  - component 3: The bar chart in stage order fits the funnel, but there's no stats widget for the 1.4% overall conversion or the biggest drop.
-  - faithfulness 3: All six stage counts are correct, but the required 3-of-214 (1.4%) conversion and the 60% Applied→Recruiter screen drop are missing.
-  - clarity 3: The chart is cleanly labeled and ordered, but with no prose or stats there's no takeaway about where candidates fall out.
+  - component 3: An ordered bar chart works for the funnel, but there are no stats for the 1.4% overall conversion or the biggest drop-off points.
+  - faithfulness 3: All six stage counts are correct and in order, but it leaves out the required facts: 3 of 214 (1.4%), the 128-candidate (60%) first drop, and the 71% drop from Onsite to Offer.
+  - clarity 3: The chart is clean and well labelled, but with no prose or stats it gives no takeaway. The reader has to work out the conversion rates and bottlenecks alone.
 - **gpt-6-astra / session / hiring-funnel**
-  - clarity 3: The chart is labeled clearly, but the prose only restates the view and gives no takeaway, such as where the funnel leaks.
+  - component 3: The ordered bar chart fits the funnel, but there are no stats for the 1.4% overall conversion or the biggest drop.
+  - faithfulness 3: All six stage counts are correct, but it leaves out the 3 of 214 (1.4%) result, the 128-candidate (60%) drop and the 71% Onsite→Offer drop.
+  - clarity 3: The chart is clearly labelled, but the prose only repeats the title and gives no takeaway about where candidates fall off.
 - **opus-5.5 / session / hiring-funnel**
-  - component 3: The stage bar chart fits, but the 1.4% conversion and biggest drop have no stat widgets. The step rates sit in a markdown table in the prose instead of the view.
-  - faithfulness 2: The counts and rates are right, but it names Onsite→Offer as the steepest drop when the facts say Applied→Recruiter screen (60% drop). It also adds an unsupported caveat that counts show current stage only.
-  - clarity 3: The LaTeX fractions in the table add clutter. The takeaway points the user at the wrong bottleneck, and the closing caveat casts doubt on the funnel itself.
+  - component 3: The stage bar chart fits, but there are no stat tiles. The headline 1.4% and the stage conversion rates are in a markdown table in the prose instead of a stats widget.
+  - faithfulness 3: Counts and rates are correct. But the claim that counts show current stage, not everyone who passed through, is not in the data. It also leaves out the biggest loss: 128 candidates (60%) dropped from Applied to Recruiter screen.
+  - clarity 3: The takeaway is clear (Onsite to Offer is the weak step), but LaTeX fractions in the table and prose make it hard to scan.
 - **sonnet-5.5 / chat / hiring-funnel**
-  - clarity 3: The overall rate is written in raw LaTeX, which may not render. The closing caveat says no pipeline was found but lookups returned data, which is confusing. The table largely repeats the chart.
+  - clarity 3: The LaTeX fraction may not render, the closing note about lookups is confusing, and the table repeats the chart's counts.
 - **sonnet-5.5 / session / hiring-funnel**
-  - component 3: The bar chart fits the funnel, but there's no stats widget for the 1.4% overall rate or the biggest drop, and a prose table repeats the chart's counts.
-  - clarity 3: Display-math $$ markup inside table cells and the fraction may not render cleanly, and the table plus the "biggest drop" and "weakest conversion" bullets split the takeaway.
+  - component 3: A bar chart suits the funnel, but there's no stats widget for the 1.4% overall rate or the key drops. Instead the prose repeats the chart's counts in a markdown table.
+  - clarity 3: LaTeX $$ markup in the table cells and the overall rate clutters the text and may not render. The table also repeats the chart, though the bullet takeaways are clear.
 - **gemini-4-hydrogen / chat / incident-timeline**
   - clarity 3: The timeline is clean, but the prose only restates the cause. It skips the takeaway: about 39 minutes of impact, ~1,140 failed checkouts and the follow-up.
 - **gpt-6-astra / session / incident-timeline**
