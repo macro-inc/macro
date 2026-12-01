@@ -19,7 +19,10 @@ Databases open at
 they open inline at `/app/drive/database/<uuid>` with Drive's sidebar in place.
 `?tableId=<uuid>&viewId=<uuid>` (what the SDK's table and view `webUrl()` hand out)
 opens that table and view over the viewer's remembered tab; without `viewId` the
-table opens on its remembered view.
+table opens on its remembered view. Adding `&rowId=<uuid>` shows that row where
+it sits in the table, highlighted (opened as a record when the view does not
+show it, as a related-record link does); a row that no longer exists leaves the
+table open. The route consumes these keys, so a reload does not reopen the row.
 A database contains tables; records belong to a table and
 its properties describe each record. The database name in the split header is a
 static label until edited. Double-click it or choose **Rename** in Database actions

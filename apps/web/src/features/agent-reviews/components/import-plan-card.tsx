@@ -1,4 +1,5 @@
 import { isMobile } from '@core/mobile/isMobile';
+import IconAsana from '@icon/import/asana.svg';
 import { ClickUpIcon } from '@icon/import/clickup-icon';
 import IconHubSpot from '@icon/import/hubspot.svg';
 import IconJira from '@icon/import/jira.svg';
@@ -412,6 +413,7 @@ function PlanContents(
             .with('notion', () => <IconNotion class="size-4" />)
             .with('linear', () => <IconLinear class="size-4" />)
             .with('jira', () => <IconJira class="size-4" />)
+            .with('asana', () => <IconAsana class="size-4" />)
             .with('hubspot', () => <IconHubSpot class="size-4" />)
             .with('attio', () => <IconAddressBook class="size-4" />)
             .with('clickup', () => <ClickUpIcon class="size-4" />)

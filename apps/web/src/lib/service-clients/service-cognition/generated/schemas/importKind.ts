@@ -33,6 +33,8 @@ export const ImportKind = {
   attio_company: 'attio_company',
   attio_person: 'attio_person',
   attio_deal: 'attio_deal',
+  asana_task: 'asana_task',
+  asana_project: 'asana_project',
   clickup_workspace: 'clickup_workspace',
   clickup_space: 'clickup_space',
   clickup_folder: 'clickup_folder',

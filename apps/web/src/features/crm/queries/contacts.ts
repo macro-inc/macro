@@ -13,7 +13,7 @@ import { queryOptions, useMutation, useQuery } from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
 import type { CrmRecordDependencies } from './dependencies';
 import { crmKeys } from './keys';
-import { listCanIncludeCrmContacts } from './list-refresh';
+import { inputCanIncludeCrmContacts } from './list-refresh';
 import {
   updateVisibilityDetails,
   visibilityDetailsFilter,
@@ -178,7 +178,9 @@ export function useSetContactNameMutation(deps: CrmRecordDependencies) {
           deps.client.invalidateQueries({ queryKey: soupKeys._def }),
           // The rename writes no Soup row and the cache dropped the contact,
           // so the lists that held it read it again.
-          refreshActiveGraphqlSoupQueries({ where: listCanIncludeCrmContacts }),
+          refreshActiveGraphqlSoupQueries({
+            where: inputCanIncludeCrmContacts,
+          }),
         ]);
       },
     }),
@@ -244,7 +246,7 @@ export function useSetContactHiddenMutation(deps: CrmRecordDependencies) {
                     // can hand its email to another the cache cannot vouch
                     // for, as an email edit can.
                     refreshActiveGraphqlSoupQueries({
-                      where: listCanIncludeCrmContacts,
+                      where: inputCanIncludeCrmContacts,
                     }),
                     deps.client.invalidateQueries({
                       predicate: visibilityQueryFilter(change),

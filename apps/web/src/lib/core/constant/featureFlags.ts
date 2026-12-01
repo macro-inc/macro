@@ -964,6 +964,15 @@ export const enableEmailLabeledTrigger = defineFlag({
   default: onInDev,
 });
 
+// The "Task is due" and "Task starts" routine triggers. The server checks the
+// same key per routine owner, on save and before each run, and turns it on in
+// development while PostHog has no such flag; so does this default.
+export const enableTaskDateTriggers = defineFlag({
+  key: 'enable-task-date-triggers',
+  env: 'ENABLE_TASK_DATE_TRIGGERS',
+  default: onInDev,
+});
+
 // The Recent view: the touched-by-me feed (everything the viewer mutated,
 // newest own-touch first). Gates the view (the route redirects to the inbox
 // when off) and its sidebar entry. PostHog-gated with a dev-mode default;
@@ -1049,6 +1058,17 @@ export const enablePasswords = defineFlag({
   key: 'enable-passwords-v1',
   env: 'ENABLE_PASSWORDS',
   default: LOCAL_ONLY || undefined,
+});
+
+/**
+ * The reviewed Asana import (`ImportFromAsana`), still being rolled out. Off
+ * everywhere, dev included, until PostHog turns it on: the backend gates the
+ * same key (`ImportSource::rollout_flag`). While it is off the Tasks import
+ * card keeps handing Asana to the agent.
+ */
+export const enableAsanaImport = defineFlag({
+  key: 'enable-asana-import',
+  env: 'ENABLE_ASANA_IMPORT',
 });
 
 /**

@@ -1051,6 +1051,7 @@ export type ImportSource =
   | 'slack'
   | 'hubspot'
   | 'attio'
+  | 'asana'
   | 'clickup';
 /**
  * Status values accepted by [`CreateImportEntity`].
@@ -1157,6 +1158,8 @@ export type RoutineEvent =
   | 'task.status_changed'
   | 'task.priority_changed'
   | 'task.property_changed'
+  | 'task.due'
+  | 'task.starting'
   | 'document.created'
   | 'document.deleted'
   | 'channel.created'
@@ -3734,6 +3737,10 @@ export type Granularity = 'day' | 'week' | 'month' | 'summary';
  */
 export type NotionImportAction = 'plan' | 'status' | 'cancel';
 /**
+ * Who a Notion workspace import shares what it writes with.
+ */
+export type NotionSharing = 'team' | 'personal' | 'ai';
+/**
  * Why an item was left for the user in the reviewed plan.
  */
 export type NotionReviewOmissionKind = 'left_out' | 'excluded' | 'by_hand';
@@ -3762,6 +3769,8 @@ export type ImportKind =
   | 'attio_company'
   | 'attio_person'
   | 'attio_deal'
+  | 'asana_task'
+  | 'asana_project'
   | 'clickup_workspace'
   | 'clickup_space'
   | 'clickup_folder'
@@ -3829,10 +3838,6 @@ export type CrmLoss =
   | 'contact_without_company'
   | 'deal_people'
   | 'archived_stage';
-/**
- * Who a Notion workspace import shares what it writes with.
- */
-export type NotionSharing = 'team' | 'personal' | 'ai';
 /**
  * A kind of action or inactivity the user should see: `permission` to run a tool, an
  * `elicitation` question or form, a `tool_approval` held for the owner, or `stalled` with no
@@ -8573,7 +8578,7 @@ export interface CreateProjectResponse {
  *
  * A routine is triggers plus steps. Pass `steps` as a JSON array encoded in a string.
  *
- * Triggers: `once` (future RFC3339 time), `cron` (six-field expression and IANA time zone), or `event` (activity such as `email.message_received`, `task.created` or `channel.message_posted`, optionally limited to item `ids` and gated by a yes/no `condition`; `email.labeled`, alone in its trigger, runs when a thread gains one of the label ids from ListLabels in `labels`, or any label without them). Only people's actions trigger routines, so labels a routine or an agent adds never start one.
+ * Triggers: `once` (future RFC3339 time), `cron` (six-field expression and IANA time zone), or `event` (activity such as `email.message_received`, `task.created` or `channel.message_posted`, or a task's date arriving with `task.due` and `task.starting`, optionally limited to item `ids` and gated by a yes/no `condition`; `email.labeled`, alone in its trigger, runs when a thread gains one of the label ids from ListLabels in `labels`, or any label without them). Activity starts routines only when people act, so labels a routine or an agent adds never start one; a task date arriving starts them whoever set the date.
  *
  * Steps run in order and a failed step stops the run:
  * - `code`: TypeScript against Macro's SDK, for anything that acts or decides: labeling or archiving email, setting properties, creating tasks, posting messages, or judging items with `macro.ai.decide`. See Code steps at the end.
@@ -11281,15 +11286,19 @@ export interface ToolAddedOptions {
   labels: string[];
 }
 /**
- * Import a connected Attio workspace into the team's Macro CRM (only where the Attio import is turned on for the account; elsewhere it is refused): Attio's deal stages become one Sales pipeline named "Attio deals", companies and people become CRM companies and contacts, and deals become pipeline entries with stage, outcome, value and owner. Plan reads every company, person and deal through the user's connected Attio account; nothing is written to Attio. Records belong to the team, so there is no sharing question. Present the plan immediately with PresentReview kind import, drafts [{source: attio}], even while it is running. Do not poll status or recreate records with other tools. Nothing is written until approval. Once the plan is ready, ask Should I kick it off? If the user says yes, approve it with DecideReview (a submit decision) using the review id. While it is still being planned, do not ask or approve: the user approves it on the card once it is ready. Status reports progress; cancel stops this import and keeps records already written.
+ * Import Asana into Macro: tasks and subtasks become tasks, and teams and projects become Macro projects. Plan reads every workspace visible through the user's connected Asana account; no source writes are possible. First plan without sharing unless the user already chose. If sharing is required, ask team, personal, or AI; users without a team get a personal import. Present the plan immediately with PresentReview kind import, drafts [{source: asana}], even while it is running. Do not poll status or recreate plan items with other tools. Nothing is written until approval. Once the plan is ready, ask Should I kick it off? If the user says yes, approve it with DecideReview (a submit decision) using the review id. While it is still being planned, do not ask or approve: the user approves it on the card once it is ready. Status reports progress; cancel stops this import and keeps completed copies.
  */
-export interface ImportFromAttio {
+export interface ImportFromAsana {
   action: NotionImportAction;
+  /**
+   * The user's visibility choice: team, personal or AI. Ask if required.
+   */
+  sharing?: NotionSharing | null;
 }
 /**
- * Where an Attio import stands and what the agent should do next.
+ * Where a reviewed tracker import stands and what the agent should do next.
  */
-export interface AttioImportResponse {
+export interface TrackerImportResponse {
   report: NotionImportReport;
   /**
    * Guidance on presenting or approving the current plan.
@@ -11754,6 +11763,22 @@ export interface CrmLossCount {
   count: number;
 }
 /**
+ * Import a connected Attio workspace into the team's Macro CRM (only where the Attio import is turned on for the account; elsewhere it is refused): Attio's deal stages become one Sales pipeline named "Attio deals", companies and people become CRM companies and contacts, and deals become pipeline entries with stage, outcome, value and owner. Plan reads every company, person and deal through the user's connected Attio account; nothing is written to Attio. Records belong to the team, so there is no sharing question. Present the plan immediately with PresentReview kind import, drafts [{source: attio}], even while it is running. Do not poll status or recreate records with other tools. Nothing is written until approval. Once the plan is ready, ask Should I kick it off? If the user says yes, approve it with DecideReview (a submit decision) using the review id. While it is still being planned, do not ask or approve: the user approves it on the card once it is ready. Status reports progress; cancel stops this import and keeps records already written.
+ */
+export interface ImportFromAttio {
+  action: NotionImportAction;
+}
+/**
+ * Where an Attio import stands and what the agent should do next.
+ */
+export interface AttioImportResponse {
+  report: NotionImportReport;
+  /**
+   * Guidance on presenting or approving the current plan.
+   */
+  message: string;
+}
+/**
  * Import ClickUp into Macro: tasks and subtasks become tasks, and Workspaces, Spaces, Folders and Lists become Macro projects. Works only where the ClickUp import is turned on for the user (early access). Plan reads every Workspace visible through the user's connected ClickUp account; no source writes are possible. First plan without sharing unless the user already chose. If sharing is required, ask team, personal, or AI; users without a team get a personal import. Present the plan immediately with PresentReview kind import, drafts [{source: clickup}], even while it is running. Do not poll status or recreate plan items with other tools. Nothing is written until approval. Once the plan is ready, ask Should I kick it off? If the user says yes, approve it with DecideReview (a submit decision) using the review id. While it is still being planned, do not ask or approve: the user approves it on the card once it is ready. Status reports progress; cancel stops this import and keeps completed copies.
  */
 export interface ImportFromClickup {
@@ -11762,16 +11787,6 @@ export interface ImportFromClickup {
    * The user's visibility choice: team, personal or AI. Ask if required.
    */
   sharing?: NotionSharing | null;
-}
-/**
- * Where a reviewed tracker import stands and what the agent should do next.
- */
-export interface TrackerImportResponse {
-  report: NotionImportReport;
-  /**
-   * Guidance on presenting or approving the current plan.
-   */
-  message: string;
 }
 /**
  * Import a connected HubSpot portal into the team's Macro CRM: deal pipelines become Sales pipelines with their stages, companies and contacts become CRM records, and deals become pipeline entries with stage, outcome, amount, close date and owner. Plan reads every company, contact and deal through the user's connected HubSpot account; nothing is written to HubSpot. Records belong to the team, so there is no sharing question. Present the plan immediately with PresentReview kind import, drafts [{source: hubspot}], even while it is running. Do not poll status or recreate records with other tools. Nothing is written until approval. Once the plan is ready, ask Should I kick it off? If the user says yes, approve it with DecideReview (a submit decision) using the review id. While it is still being planned, do not ask or approve: the user approves it on the card once it is ready. Status reports progress; cancel stops this import and keeps records already written.

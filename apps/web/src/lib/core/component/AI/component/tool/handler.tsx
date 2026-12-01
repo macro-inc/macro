@@ -123,6 +123,7 @@ import { getThreadHandler } from './GetThread';
 import {
   createImportEntityHandler,
   deleteImportEntityHandler,
+  importFromAsanaHandler,
   importFromAttioHandler,
   importFromClickupHandler,
   importFromHubspotHandler,
@@ -277,6 +278,7 @@ const toolHandlers: ToolHandlerMap<RenderContext> = {
   ImportFromNotion: importFromNotionHandler,
   ImportFromLinear: importFromLinearHandler,
   ImportFromJira: importFromJiraHandler,
+  ImportFromAsana: importFromAsanaHandler,
   ImportFromHubspot: importFromHubspotHandler,
   ImportFromAttio: importFromAttioHandler,
   ImportFromClickup: importFromClickupHandler,

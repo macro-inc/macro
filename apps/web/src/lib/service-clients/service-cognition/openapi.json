@@ -6357,6 +6357,8 @@
           "attio_company",
           "attio_person",
           "attio_deal",
+          "asana_task",
+          "asana_project",
           "clickup_workspace",
           "clickup_space",
           "clickup_folder",
@@ -6467,6 +6469,7 @@
           "slack",
           "hubspot",
           "attio",
+          "asana",
           "clickup"
         ]
       },

@@ -1,27 +1,26 @@
 import type { SoupUpdatesSubscription } from '@service-storage/graphql/generated/graphql';
 import { refreshActiveGraphqlSoupQueries } from './active-queries';
+import {
+  graphqlExprExcludes,
+  soupInitialOf,
+  soupInputFilters,
+} from './input-readers';
 
 const NIL_UUID = '00000000-0000-0000-0000-000000000000';
 
 type SoupPatch = SoupUpdatesSubscription['soupUpdates'][number];
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
-}
-
-/** Mirrors `item_filter_index`: only a positive nil `CallId`, possibly AND-ed
- * with anything, proves a call filter selects nothing. */
-function excludesCalls(ast: unknown): boolean {
-  if (!isRecord(ast)) return false;
-  const and = ast['&'];
-  if (Array.isArray(and)) return and.some(excludesCalls);
-  const literal = ast.l;
-  return isRecord(literal) && literal.CallId === NIL_UUID;
-}
-
-/** Whether a Soup list's REST-shaped filter body can contain calls. */
-export function listCanIncludeCalls(body: unknown): boolean {
-  return isRecord(body) && !excludesCalls(body.callf);
+/** Whether a registered Soup list can contain calls. Mirrors
+ * `item_filter_index`: only a positive nil call ID, possibly AND-ed with
+ * anything, proves a call filter selects nothing. */
+export function inputCanIncludeCalls(input: unknown): boolean {
+  return (
+    soupInitialOf(input) !== undefined &&
+    !graphqlExprExcludes(
+      soupInputFilters(input)?.callFilter,
+      (literal) => literal.callId === NIL_UUID
+    )
+  );
 }
 
 function updatesCall(patch: SoupPatch): boolean {
@@ -43,7 +42,7 @@ export async function revalidateCallListsForSoupUpdates(
 ): Promise<void> {
   if (!patches.some(updatesCall)) return;
   await refreshActiveGraphqlSoupQueries({
-    where: listCanIncludeCalls,
+    where: inputCanIncludeCalls,
     unmaintainedOnly: true,
   });
 }

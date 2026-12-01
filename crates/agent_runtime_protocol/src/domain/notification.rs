@@ -216,6 +216,8 @@ pub enum ImportWorkspace {
     Hubspot,
     /// Attio companies, people and deals.
     Attio,
+    /// Asana projects and tasks.
+    Asana,
     /// ClickUp Workspaces, Spaces, Folders, Lists and tasks.
     Clickup,
 }

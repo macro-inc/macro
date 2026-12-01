@@ -18,5 +18,6 @@ export const ImportSource = {
   slack: 'slack',
   hubspot: 'hubspot',
   attio: 'attio',
+  asana: 'asana',
   clickup: 'clickup',
 } as const;

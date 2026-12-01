@@ -20,6 +20,7 @@ const SOURCE_NAMES: Record<WorkspaceSource, string> = {
   jira: 'Jira',
   hubspot: 'HubSpot',
   attio: 'Attio',
+  asana: 'Asana',
   clickup: 'ClickUp',
 };
 

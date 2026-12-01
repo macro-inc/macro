@@ -14,6 +14,7 @@ export type WorkspaceSource =
   | 'jira'
   | 'hubspot'
   | 'attio'
+  | 'asana'
   | 'clickup';
 
 /** Where one import job stands, as the tray shows it. */
@@ -76,6 +77,7 @@ export function isWorkspaceSource(
     source === 'jira' ||
     source === 'hubspot' ||
     source === 'attio' ||
+    source === 'asana' ||
     source === 'clickup'
   );
 }

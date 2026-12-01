@@ -57,8 +57,8 @@ belong to `import`; credentials belong to `connectors`.
   carries `Retry-After` as an HTTP date, which `connectors::ApiResponse::
   retry_after` reads; the shared transport retries a bounded number of times.
 - Errors keep no provider text (`AttioError`'s `Display` and `Debug` are safe
-  to record): only the status and an allowlisted Attio error `code`
-  (`AttioCode`). 401 is `NeedsReauth`. Attio's 403 codes (`unauthorized`,
+  to record): only the status and, for a 403, an allowlisted Attio error
+  `code` (`AttioCode`); the shared transport keeps no other answer's body. 401 is `NeedsReauth`. Attio's 403 codes (`unauthorized`,
   `billing_error`) say nothing about scopes, so a 403 is `MissingScope` only
   when the token's scopes from `GET /v2/self` lack one the read needs (records
   need `record_permission:read` and `object_configuration:read`), else

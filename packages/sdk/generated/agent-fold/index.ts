@@ -1257,6 +1257,8 @@ export type ImportWorkspace =
 "hubspot" |
 /**  Attio companies, people and deals. */
 "attio" |
+/**  Asana projects and tasks. */
+"asana" |
 /**  ClickUp Workspaces, Spaces, Folders, Lists and tasks. */
 "clickup";
 

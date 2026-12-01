@@ -264,6 +264,16 @@ describe('planSummary', () => {
     expect(summary).not.toContain('importing nothing');
   });
 
+  it('names Asana items tasks, as Asana does', () => {
+    const counts = { ...planCounts([]), pages: 9, databases: 5 };
+    expect(planSummary(counts, importVolume([], []), 'asana')).toBe(
+      'Asana shared 9 tasks and 5 projects — importing nothing'
+    );
+    expect(planSummary(counts, importVolume([], []), 'jira')).toBe(
+      'Jira shared 9 issues and 5 projects — importing nothing'
+    );
+  });
+
   it('reads the plan size and decisions', () => {
     expect(planSummary(planCounts(entries), importVolume(entries, []))).toBe(
       'Notion shared 4 pages and 1 database — importing 2 pages, 40 tasks · 1 skipped, 1 needs you'

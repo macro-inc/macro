@@ -68,6 +68,8 @@ pub enum ImportSource {
     Hubspot,
     /// Attio CRM companies, people and deals, read through Attio's REST API.
     Attio,
+    /// Asana tasks and projects.
+    Asana,
     /// ClickUp tasks, and the Workspaces, Spaces, Folders and Lists they sit
     /// in.
     Clickup,
@@ -83,12 +85,13 @@ impl ImportSource {
             Self::Slack => "Slack",
             Self::Hubspot => "HubSpot",
             Self::Attio => "Attio",
+            Self::Asana => "Asana",
             Self::Clickup => "ClickUp",
         }
     }
 
     /// All import sources.
-    pub fn all() -> [ImportSource; 7] {
+    pub fn all() -> [ImportSource; 8] {
         [
             ImportSource::Linear,
             ImportSource::Jira,
@@ -96,6 +99,7 @@ impl ImportSource {
             ImportSource::Slack,
             ImportSource::Hubspot,
             ImportSource::Attio,
+            ImportSource::Asana,
             ImportSource::Clickup,
         ]
     }
@@ -112,7 +116,24 @@ impl ImportSource {
             | ImportSource::Hubspot => None,
             // Off until proved against a real Attio workspace.
             ImportSource::Attio => Some("enable-attio-import"),
+            ImportSource::Asana => Some("enable-asana-import"),
             ImportSource::Clickup => Some("enable-clickup-import"),
+        }
+    }
+
+    /// Whether this source imports through a reviewed workspace run, which a
+    /// lease keeps alive, rather than through discovery. The discovery
+    /// reapers never touch these runs or their planned rows.
+    pub fn imports_workspaces(self) -> bool {
+        match self {
+            ImportSource::Linear
+            | ImportSource::Jira
+            | ImportSource::Notion
+            | ImportSource::Hubspot
+            | ImportSource::Attio
+            | ImportSource::Asana
+            | ImportSource::Clickup => true,
+            ImportSource::Slack => false,
         }
     }
 
@@ -127,6 +148,7 @@ impl ImportSource {
             ImportSource::Slack => "slack",
             ImportSource::Hubspot => "hubspot",
             ImportSource::Attio => "attio",
+            ImportSource::Asana => "asana",
             ImportSource::Clickup => "clickup",
         })
     }
@@ -141,6 +163,7 @@ impl ImportSource {
             ImportSource::Slack => ImportKind::Channel,
             ImportSource::Hubspot => ImportKind::HubspotCompany,
             ImportSource::Attio => ImportKind::AttioCompany,
+            ImportSource::Asana => ImportKind::AsanaTask,
             ImportSource::Clickup => ImportKind::ClickupTask,
         }
     }
@@ -149,7 +172,10 @@ impl ImportSource {
     /// fixed — importers have latitude on content, never on shape.
     pub fn entity_type(self) -> &'static str {
         match self {
-            ImportSource::Linear | ImportSource::Jira | ImportSource::Clickup => "task",
+            ImportSource::Linear
+            | ImportSource::Jira
+            | ImportSource::Asana
+            | ImportSource::Clickup => "task",
             ImportSource::Notion => "md",
             ImportSource::Slack => "channel",
             // Companies are the bulk of a CRM import; each written row records
@@ -172,6 +198,7 @@ impl ImportSource {
             | ImportSource::Jira
             | ImportSource::Hubspot
             | ImportSource::Attio
+            | ImportSource::Asana
             | ImportSource::Clickup => raw.to_string(),
             // Page ids survive renames; URLs don't. Accept either and store
             // the id whenever one is present.
@@ -250,6 +277,10 @@ pub enum ImportKind {
     AttioPerson,
     /// An Attio deal.
     AttioDeal,
+    /// An Asana task or subtask.
+    AsanaTask,
+    /// An Asana project, team or workspace.
+    AsanaProject,
     /// A ClickUp Workspace.
     ClickupWorkspace,
     /// A ClickUp Space.
@@ -282,6 +313,7 @@ impl ImportKind {
             | ImportKind::AttioCompany
             | ImportKind::AttioPerson
             | ImportKind::AttioDeal => ImportSource::Attio,
+            ImportKind::AsanaTask | ImportKind::AsanaProject => ImportSource::Asana,
             ImportKind::ClickupWorkspace
             | ImportKind::ClickupSpace
             | ImportKind::ClickupFolder
@@ -898,7 +930,7 @@ pub fn validate_metadata(
     metadata: serde_json::Value,
 ) -> Result<serde_json::Value, serde_json::Error> {
     match source {
-        ImportSource::Linear | ImportSource::Jira => {
+        ImportSource::Linear | ImportSource::Jira | ImportSource::Asana => {
             serde_json::to_value(serde_json::from_value::<LinearIssueMeta>(metadata)?.capped())
         }
         ImportSource::Notion => {
@@ -928,6 +960,7 @@ pub fn metadata_label(source: ImportSource, metadata: &serde_json::Value) -> Str
         | ImportSource::Notion
         | ImportSource::Hubspot
         | ImportSource::Attio
+        | ImportSource::Asana
         | ImportSource::Clickup => "title",
         ImportSource::Slack => "name",
     };
@@ -1039,6 +1072,10 @@ pub struct ImportRun {
     /// The agent session presenting that review.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review_session_id: Option<Uuid>,
+    /// What the current plan's inventory warned about, read with the run so
+    /// the two never come from different plans. Shown in the report only.
+    #[serde(skip)]
+    pub plan_warnings: Vec<String>,
 }
 
 /// What a planning run has found in the source so far.

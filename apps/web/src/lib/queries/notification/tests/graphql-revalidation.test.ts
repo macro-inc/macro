@@ -20,6 +20,8 @@ vi.mock('@app/lib/urql-solid', () => ({
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupClient: () => mocks.client,
   hasGraphqlCacheHost: () => false,
+}));
+vi.mock('@queries/notification/graphql/map-notification', () => ({
   mapGraphqlNotification: vi.fn(),
 }));
 

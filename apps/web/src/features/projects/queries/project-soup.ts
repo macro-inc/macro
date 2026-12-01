@@ -9,6 +9,7 @@ import {
   registerGraphqlSoupRevalidations,
 } from '@queries/soup/graphql/active-queries';
 import { buildGraphqlEntitySoupInput } from '@queries/soup/graphql/entity-input';
+import { mapGraphqlProperties } from '@queries/soup/graphql/record-fields';
 import {
   type GraphqlCrmAssociation,
   type GraphqlFilterPropertiesExpr,
@@ -18,7 +19,6 @@ import {
   type ProjectSoupQueryVariables,
   type SoupInput,
 } from '@service-storage/graphql/generated/graphql';
-import { mapGraphqlProperties } from '@service-storage/graphql-soup';
 import type { Client } from '@urql/core';
 import { type Accessor, createMemo, onCleanup } from 'solid-js';
 import { match } from 'ts-pattern';

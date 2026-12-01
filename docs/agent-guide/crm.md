@@ -601,8 +601,10 @@ members and agents. A message's copied link is the record URL
 `/app/company/<uuid>?comment_id=<message>` (or `/app/contact/…`); opening it, or
 a CRM discussion notification, scrolls to and highlights that message. The
 scroll waits until the header and the Pipelines cards above the Discussion have
-loaded, so cards that arrive late don't push the message out of view, and gives
-up if they take more than ten seconds. On desktop the record opens in Customers
+loaded, so cards that arrive late don't push the message out of view, and for
+the messages themselves, however long either takes: unless you scroll, type or
+press meanwhile, a slow Discussion still lands on the message when it arrives.
+On desktop the record opens in Customers
 with the message in the pane search `sN.crm-record.commentId`, which the next
 record or list you open drops. On touch, a Customers record URL carrying that
 search opens the record's own page, which scrolls to the message the same way

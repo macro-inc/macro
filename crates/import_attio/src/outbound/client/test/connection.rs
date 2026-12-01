@@ -2,6 +2,7 @@
 //! mid-read.
 
 use super::*;
+use import_tracker::domain::model::UpstreamReason;
 
 #[tokio::test(start_paused = true)]
 async fn an_inactive_token_must_be_reconnected() {
@@ -168,19 +169,12 @@ fn an_error_keeps_no_provider_text_or_proxy_url() {
     const BODY_SENTINEL: &str = "sentinel-body-ada@example.org";
     const URL_SENTINEL: &str = "external_user_id=sentinel-user";
     let read = AttioRead::Objects;
-    let body = serde_json::json!({
-        "status_code": 400,
-        "type": "invalid_request_error",
-        "code": "filter_error",
-        "message": BODY_SENTINEL,
-    })
-    .to_string();
     let errors = [
         map_error(
             read,
             TrackerError::Upstream {
                 status: 400,
-                message: body,
+                reason: UpstreamReason::Other,
             },
             None,
         ),
@@ -188,7 +182,7 @@ fn an_error_keeps_no_provider_text_or_proxy_url() {
             read,
             TrackerError::Upstream {
                 status: 418,
-                message: BODY_SENTINEL.into(),
+                reason: UpstreamReason::Other,
             },
             None,
         ),
@@ -231,7 +225,7 @@ fn an_error_keeps_no_provider_text_or_proxy_url() {
         errors[0],
         AttioError::Upstream {
             status: 400,
-            code: Some(AttioCode::FilterError)
+            code: None
         }
     ));
     assert!(matches!(

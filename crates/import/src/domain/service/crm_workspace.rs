@@ -216,6 +216,7 @@ where
             ImportSource::Attio => self.check_attio_connected(user).await,
             ImportSource::Linear
             | ImportSource::Jira
+            | ImportSource::Asana
             | ImportSource::Notion
             | ImportSource::Slack
             | ImportSource::Clickup => Err(NOT_AVAILABLE),

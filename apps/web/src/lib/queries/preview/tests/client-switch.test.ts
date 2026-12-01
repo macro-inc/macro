@@ -17,6 +17,8 @@ vi.mock('@service-storage/graphql-soup', () => ({
     fixture.availability?.();
     return undefined;
   },
+}));
+vi.mock('@queries/soup/graphql/record-fields', () => ({
   mapGraphqlProperties: (properties: unknown[]) => properties,
 }));
 vi.mock('@app/lib/graphql-cache', () => ({

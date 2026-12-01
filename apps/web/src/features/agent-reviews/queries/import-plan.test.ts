@@ -1,5 +1,6 @@
 import type { ImportEntity, NotionImportReport } from '@queries/import';
 import { describe, expect, it } from 'vitest';
+import { importVolume } from '../core/import-plan';
 import { decodeImportProgress, decodePlanEntries } from './import-plan';
 
 const row: ImportEntity = {
@@ -267,6 +268,37 @@ it("reads the CRM section of the review's own source", () => {
     losses: [{ loss: 'deal_people', count: 2 }],
   });
   expect(decodeImportProgress(report, 'hubspot').crm).toBeNull();
+});
+
+it('decodes an Asana plan into tasks and projects in its totals', () => {
+  const entries = decodePlanEntries(
+    [
+      {
+        ...row,
+        id: 't',
+        source: 'asana',
+        kind: 'asana_task',
+        metadata: { title: 'Ship', plan: { decision: 'copy' } },
+      },
+      {
+        ...row,
+        id: 'p',
+        source: 'asana',
+        kind: 'asana_project',
+        metadata: { title: 'Launch', plan: { decision: 'copy' } },
+      },
+    ],
+    'review'
+  );
+  expect(entries.map(({ id, kind }) => [id, kind])).toEqual([
+    ['t', 'task'],
+    ['p', 'project'],
+  ]);
+  expect(importVolume(entries, [])).toMatchObject({
+    tasks: 1,
+    projects: 1,
+    documents: 0,
+  });
 });
 
 it('decodes ClickUp tasks and its four group kinds as projects', () => {

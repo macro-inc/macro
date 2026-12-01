@@ -1,50 +1,56 @@
-import { QueryClient } from '@tanstack/solid-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { client, refreshActiveGraphqlSoupQueries } = vi.hoisted(() => ({
-  client: { current: undefined as unknown as QueryClient },
+const { refreshActiveGraphqlSoupQueries } = vi.hoisted(() => ({
   refreshActiveGraphqlSoupQueries: vi.fn(async () => {}),
-}));
-vi.mock('@queries/client', () => ({
-  get queryClient() {
-    return client.current;
-  },
 }));
 vi.mock('./graphql/active-queries', () => ({
   refreshActiveGraphqlSoupQueries,
 }));
 
 import {
-  hasCrmAssociation,
+  inputHasCrmAssociation,
   messageReferencesCrmRecord,
   refreshCrmAssociatedSoupQueries,
 } from './crm-association';
-import { soupKeys } from './keys';
 
-const filesBody = {
-  df: {
-    '&': [
-      { '!': { l: { dst: 'task' } } },
-      { '|': [{ l: { crm: { company: 'c' } } }, { l: { eap: 'a@b.c' } }] },
-    ],
+/** A registered list's input. */
+const list = (filters: object) => ({ initial: { filters } });
+
+// A CRM record's files: no tasks, and associated with the company or mailed by
+// one of its addresses.
+const files = list({
+  documentFilter: {
+    and: {
+      left: { not: { literal: { subType: 'TASK' } } },
+      right: {
+        or: {
+          left: { literal: { crmAssociated: { company: 'c' } } },
+          right: {
+            literal: { emailAttachmentParticipant: 'person@example.com' },
+          },
+        },
+      },
+    },
   },
-};
-
-const listKey = (body: unknown) =>
-  soupKeys.astItems({ params: { limit: 100 }, body: body as never }).queryKey;
+});
 
 describe('CRM-associated Soup lists', () => {
   beforeEach(() => {
-    client.current = new QueryClient();
     refreshActiveGraphqlSoupQueries.mockClear();
   });
 
   it('recognizes the scope and document literals', () => {
-    expect(hasCrmAssociation({ crma: { contact: 'c' } })).toBe(true);
-    expect(hasCrmAssociation(filesBody)).toBe(true);
-    expect(hasCrmAssociation({ df: { l: { dst: 'task' } } })).toBe(false);
-    expect(hasCrmAssociation({ propf: { l: { crm: {} } } })).toBe(false);
-    expect(hasCrmAssociation(undefined)).toBe(false);
+    expect(
+      inputHasCrmAssociation(list({ crmAssociation: { contact: 'c' } }))
+    ).toBe(true);
+    expect(inputHasCrmAssociation(files)).toBe(true);
+    expect(
+      inputHasCrmAssociation(
+        list({ documentFilter: { literal: { subType: 'TASK' } } })
+      )
+    ).toBe(false);
+    expect(inputHasCrmAssociation(list({}))).toBe(false);
+    expect(inputHasCrmAssociation(undefined)).toBe(false);
   });
 
   it('recognizes CRM message references', () => {
@@ -67,40 +73,10 @@ describe('CRM-associated Soup lists', () => {
     expect(messageReferencesCrmRecord({})).toBe(false);
   });
 
-  it('refetches only associated lists on both transports', async () => {
-    const lists = {
-      files: listKey(filesBody),
-      tasks: listKey({ df: { l: { dst: 'task' } } }),
-      search: soupKeys.search({
-        params: {},
-        body: { crma: { company: 'c' } } as never,
-      }).queryKey,
-    };
-    for (const queryKey of Object.values(lists)) {
-      client.current.setQueryData(queryKey, { items: [] });
-    }
-
+  it('refreshes the GraphQL lists restricted to a CRM association', async () => {
     await refreshCrmAssociatedSoupQueries();
-
-    const invalidated = (queryKey: readonly unknown[]) =>
-      client.current.getQueryState(queryKey)?.isInvalidated;
-    expect(invalidated(lists.files)).toBe(true);
-    expect(invalidated(lists.tasks)).toBe(false);
-    expect(invalidated(lists.search)).toBe(false);
-    expect(refreshActiveGraphqlSoupQueries).toHaveBeenCalledWith({
-      where: hasCrmAssociation,
+    expect(refreshActiveGraphqlSoupQueries).toHaveBeenCalledExactlyOnceWith({
+      where: inputHasCrmAssociation,
     });
-  });
-
-  it('skips REST invalidation when no associated list is cached', async () => {
-    client.current.setQueryData(listKey({ df: { l: { dst: 'task' } } }), {
-      items: [],
-    });
-    const invalidate = vi.spyOn(client.current, 'invalidateQueries');
-
-    await refreshCrmAssociatedSoupQueries();
-
-    expect(invalidate).not.toHaveBeenCalled();
-    expect(refreshActiveGraphqlSoupQueries).toHaveBeenCalled();
   });
 });

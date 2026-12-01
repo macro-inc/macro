@@ -415,6 +415,10 @@ export type ImportKind =
   | 'attio_person'
   /**  An Attio deal. */
   | 'attio_deal'
+  /**  An Asana task or subtask. */
+  | 'asana_task'
+  /**  An Asana project, team or workspace. */
+  | 'asana_project'
   /**  A ClickUp Workspace. */
   | 'clickup_workspace'
   /**  A ClickUp Space. */
@@ -438,6 +442,8 @@ export type ImportReviewSource =
   | 'hubspot'
   /**  An Attio plan, staged by ImportFromAttio. */
   | 'attio'
+  /**  An Asana plan, staged by ImportFromAsana. */
+  | 'asana'
   /**  A ClickUp plan, staged by ImportFromClickup. */
   | 'clickup';
 

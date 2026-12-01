@@ -697,6 +697,9 @@ pub async fn build_tool_service_context_from_env(
                 Arc::new(import_jira::outbound::client::JiraConnections::new(
                     Arc::clone(&connections),
                 )),
+                Arc::new(import_asana::outbound::client::AsanaConnections::new(
+                    Arc::clone(&connections),
+                )),
             )
             .with_clickup(Arc::new(
                 import_clickup::outbound::client::ClickupConnections::new(Arc::clone(&connections)),

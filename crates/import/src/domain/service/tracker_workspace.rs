@@ -21,8 +21,9 @@ use crate::domain::models::{
 };
 use crate::domain::ports::{
     CanonicalImportRepo, EntityCreator, ImportError, ImportRepo, ImportVisibility,
-    ImportedTaskProperties, NotionPlanRepo, NotionRunRepo, PlanRow, Result, SharedEntity,
-    SlackWorkspaceSource, SourceDates, TrackerTaskRelations, WorkspaceWriter, WrittenObjects,
+    ImportedTaskProperties, NotionPlanRepo, NotionRunRepo, PlanRow, Result, ReviewedApproval,
+    SharedEntity, SlackWorkspaceSource, SourceDates, TrackerTaskRelations, WorkspaceWriter,
+    WrittenObjects,
 };
 
 pub(in crate::domain::service) mod claim;
@@ -102,6 +103,11 @@ where
         if control.reason().is_some() {
             return Ok(());
         }
+        // Kept on the run, not on a row: a plan can have no rows, or a first
+        // row an earlier import already holds.
+        self.repo
+            .set_plan_warnings(user, self.workspace_source, &found.warnings)
+            .await?;
         let on_team = self.repo.user_team_id(user).await?.is_some();
         let mut rows = plan::rows(self.workspace_source, &found, sharing, on_team)?;
         let copies = super::lifecycle::team_copies(
@@ -196,50 +202,40 @@ where
         if planned.is_empty() {
             return Err(crate::domain::ports::UnreviewableRun::NothingLeft.into());
         }
-        let mut shared = Vec::new();
-        let mut personal = Vec::new();
+        let mut approval = ReviewedApproval::default();
         for row in &planned {
             let meta: Planned = serde_json::from_value(row.metadata.clone())
                 .map_err(|error| ImportError::from(error).not_started())?;
             if meta.plan.shareable {
                 if choices.personal.contains(&row.id) {
-                    personal.push(row.id);
+                    approval.personal.push(row.id);
                 } else if choices.shared.contains(&row.id) {
-                    shared.push(row.id);
+                    approval.shared.push(row.id);
                 }
             }
+            if choices.excluded.contains(&row.id)
+                || meta.plan.decision == Some(NotionDecision::Skip)
+            {
+                approval.discard.push(row.id);
+            } else if meta.plan.decision == Some(NotionDecision::Copy) {
+                approval.claim.push(row.id);
+            }
         }
-        // The fence first: a stale card never approves the replacement plan,
-        // and a refused write changes nothing about it.
-        let from = self
-            .repo
-            .start_reviewed_write(user, self.workspace_source, review)
+        // One transaction: the fence (a stale card never approves the
+        // replacement plan), the sharing choices, the exclusions and the rows
+        // to write. A process that stops before it commits changed nothing;
+        // one that stops after leaves exactly the claimed rows, which an
+        // adopted write resumes; a refused write changes nothing.
+        self.repo
+            .approve_reviewed_write(user, self.workspace_source, review, &approval)
             .await
             .map_err(ImportError::not_started)?;
-        if let Err(error) = self.repo.set_plan_sharing(user, &shared, &personal).await {
-            self.reopen_plan(user, from).await;
-            return Err(error.not_started());
-        }
         self.hold_new_run(
             user,
             RunStatus::Importing,
             &NotionJob::Write { review_id: review },
         )
         .await?;
-        let mut ids = Vec::new();
-        // Claims are taken per object during writing, so one failed claimant
-        // does not prevent unrelated rows being copied.
-        for row in &planned {
-            let meta: Planned = serde_json::from_value(row.metadata.clone())?;
-            if choices.excluded.contains(&row.id)
-                || meta.plan.decision == Some(NotionDecision::Skip)
-            {
-                self.repo.discard(user, row.id).await?;
-            } else if meta.plan.decision == Some(NotionDecision::Copy) {
-                ids.push(row.id);
-            }
-        }
-        self.repo.claim_importing(user, &ids, &[], None).await?;
         let service = self.clone();
         let owner = user.clone();
         self.jobs.tracker.spawn(
