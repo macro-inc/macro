@@ -96,6 +96,10 @@
         builtins.match ".*/(crates|services)/[^/]+/templates/.*\\.css$" (toString path) != null;
       # Rust local HTTP clients embed only the public proxy CA, never its keys.
       localCaFilter = path: _type: pkgs.lib.hasSuffix "/infra/local/certs/ca.pem" (toString path);
+      # vault_provisioning embeds the team-vault spec the Python provisioning
+      # shares, across the crate boundary.
+      teamVaultSpecFilter =
+        path: _type: pkgs.lib.hasSuffix "/infra/openbao/team_vault_spec.json" (toString path);
       binFilter = path: _type: builtins.match ".*\\.bin$" path != null;
       # agent_git embeds the starter agent across the crate boundary, every
       # file but its installed packages, which are not Cargo sources or
@@ -191,7 +195,8 @@
       # Workspace-root files that crates read across crate boundaries: the
       # .sqlx offline cache (sqlx macros resolve it from the workspace root),
       # shared assets under static_assets/ (include_bytes!-ed from workspace
-      # crates), and the [patch.crates-io] crates under vendor/, which
+      # crates), the local proxy CA and the team-vault spec (`infra/`), and
+      # the [patch.crates-io] crates under vendor/, which
       # mkDummySrc would otherwise stub out. Included in every pruned source, so a
       # sqlx prepare still invalidates all leaves — coarser than ideal, but
       # the query-to-crate mapping is not recoverable from the file names.
@@ -207,6 +212,8 @@
           || (rel == "infra/local")
           || (rel == "infra/local/certs")
           || (localCaFilter path type)
+          || (rel == "infra/openbao")
+          || (teamVaultSpecFilter path type)
           || (rel == ".sqlx")
           || (pkgs.lib.hasPrefix ".sqlx/" rel)
           || (rel == "static_assets")
@@ -620,6 +627,12 @@
           serviceName = "local-seed-cli";
           packageName = "seed_cli";
           binaries = [ "seed_cli" ];
+        }
+        # Local-only until its infra stack and Doppler project exist.
+        {
+          serviceName = "local-openbao-provisioner";
+          packageName = "openbao_provisioner";
+          binaries = [ "openbao_provisioner" ];
         }
       ];
 
