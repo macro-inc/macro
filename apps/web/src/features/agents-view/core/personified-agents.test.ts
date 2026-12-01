@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   type AgentConversationFact,
   agentActivityAt,
+  agentDmLine,
   agentPresence,
   agentUnavailability,
   conversationsByAgent,
@@ -293,5 +294,48 @@ describe('orderAgentsByActivity', () => {
       agentActivityAt({ createdAt: 50 }, [{ ...IDLE, updatedAt: 90 }])
     ).toBe(90);
     expect(agentActivityAt({}, [])).toBeUndefined();
+  });
+});
+
+describe('direct messages', () => {
+  it('counts a reply being written in the DM as working, below waiting', () => {
+    expect(agentPresence([IDLE], { working: true })).toBe('working');
+    expect(agentPresence([UNREAD], { working: true })).toBe('working');
+    expect(agentPresence([WAITING], { working: true })).toBe('waiting');
+    expect(agentPresence([UNREAD], { working: false })).toBe('unread');
+  });
+
+  it('speaks the agent’s newest DM words on one line', () => {
+    const said = {
+      latest: {
+        text: 'Done.\n\nTwo files  changed.',
+        at: 500,
+        fromAgent: true,
+      },
+    };
+
+    expect(agentDmLine(said, [])).toBe('Done. Two files changed.');
+    expect(agentDmLine(said, [{ ...IDLE, updatedAt: 400 }])).toBe(
+      'Done. Two files changed.'
+    );
+  });
+
+  it('leaves the line to a newer conversation or to the viewer’s own message', () => {
+    const said = { latest: { text: 'Done.', at: 500, fromAgent: true } };
+    const asked = {
+      latest: { text: 'Please do it', at: 500, fromAgent: false },
+    };
+
+    expect(agentDmLine(said, [{ ...IDLE, updatedAt: 900 }])).toBeUndefined();
+    expect(agentDmLine(asked, [])).toBeUndefined();
+    expect(agentDmLine(undefined, [])).toBeUndefined();
+  });
+
+  it('treats a DM message as activity when ordering agents', () => {
+    expect(
+      agentActivityAt({ createdAt: 50 }, [], {
+        latest: { text: 'hi', at: 700, fromAgent: false },
+      })
+    ).toBe(700);
   });
 });

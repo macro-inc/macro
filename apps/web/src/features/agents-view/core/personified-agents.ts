@@ -21,6 +21,23 @@ export type AgentConversationFact = {
   title: string;
 };
 
+/** What the sidebar knows about the viewer's direct message with an agent. */
+export type AgentDmFact = {
+  botId: string;
+  channelId: string;
+  /** The agent is answering there right now. */
+  working: boolean;
+  /** The newest message in it, from either side. */
+  latest?: { text: string; at: number; fromAgent: boolean };
+};
+
+/** Each agent's direct message, keyed by bare bot id. */
+export function dmsByAgent(
+  dms: readonly AgentDmFact[]
+): Map<string, AgentDmFact> {
+  return new Map(dms.map((dm) => [bareBotId(dm.botId), dm]));
+}
+
 /** The face an agent's badge wears, summed over all of its conversations. */
 export type AgentPresence = Extract<
   SessionStatus,
@@ -87,7 +104,8 @@ export function conversationsByAgent(
  * over what is running, which wins over what is merely unread.
  */
 export function agentPresence(
-  conversations: readonly AgentConversationFact[]
+  conversations: readonly AgentConversationFact[],
+  dm?: Pick<AgentDmFact, 'working'>
 ): AgentPresence {
   if (conversations.some((conversation) => conversation.state === 'waiting'))
     return 'waiting';
@@ -96,11 +114,28 @@ export function agentPresence(
     (conversation) =>
       conversation.state === 'working' || conversation.state === 'starting'
   );
-  if (running) return 'working';
+  // A reply being written in the direct message is work too.
+  if (running || dm?.working) return 'working';
 
   if (conversations.some((conversation) => conversation.unread))
     return 'unread';
   return 'idle';
+}
+
+/**
+ * The agent's own newest words in its direct message, on one line, when they
+ * are newer than its newest conversation; otherwise the conversation speaks.
+ */
+export function agentDmLine(
+  dm: Pick<AgentDmFact, 'latest'> | undefined,
+  conversations: readonly AgentConversationFact[]
+): string | undefined {
+  const latest = dm?.latest;
+  if (!latest?.fromAgent) return undefined;
+  if (latest.at < (conversations[0]?.updatedAt ?? 0)) return undefined;
+
+  const line = latest.text.replace(/\s+/g, ' ').trim();
+  return line || undefined;
 }
 
 /**
@@ -127,11 +162,14 @@ export function agentUnavailability(
  */
 export function agentActivityAt(
   agent: Pick<RosterAgent, 'createdAt'>,
-  conversations: readonly AgentConversationFact[]
+  conversations: readonly AgentConversationFact[],
+  dm?: Pick<AgentDmFact, 'latest'>
 ): number | undefined {
-  const times = [agent.createdAt, conversations[0]?.updatedAt].filter(
-    (time): time is number => typeof time === 'number' && time > 0
-  );
+  const times = [
+    agent.createdAt,
+    conversations[0]?.updatedAt,
+    dm?.latest?.at,
+  ].filter((time): time is number => typeof time === 'number' && time > 0);
   return times.length > 0 ? Math.max(...times) : undefined;
 }
 
@@ -142,12 +180,13 @@ export function agentActivityAt(
  */
 export function orderAgentsByActivity(
   agents: readonly RosterAgent[],
-  byAgent: ReadonlyMap<string, readonly AgentConversationFact[]>
+  byAgent: ReadonlyMap<string, readonly AgentConversationFact[]>,
+  dms: ReadonlyMap<string, AgentDmFact> = new Map()
 ): RosterAgent[] {
   const ranked = agents.map((agent, index) => ({
     agent,
     index,
-    at: agentActivityAt(agent, byAgent.get(agent.id) ?? []),
+    at: agentActivityAt(agent, byAgent.get(agent.id) ?? [], dms.get(agent.id)),
   }));
 
   ranked.sort((a, b) => {

@@ -572,10 +572,12 @@ the shimmer.
   agent (the viewer's own and the team's; Macro and Cursor are not listed) with
   its picture, name, and one line from its newest conversation, most recently
   active agent first. The badge on the picture sums that agent's loaded
-  conversations: Waiting on you, then Working, then Unread, else Idle. Clicking
-  a row opens the agent's newest conversation; an agent with none opens its
-  direct conversation, or the new-conversation composer with it selected where
-  agent direct conversations are off. Five agents show before an **N more**
+  conversations: Waiting on you, then Working, then Unread, else Idle; a reply
+  being written in the agent's direct message also reads as Working, and the
+  agent's newest message there becomes the line. Clicking a row opens the
+  agent's direct message in the main pane (`/app/agents/dm/<channel id>`), with
+  the sidebar still on the left and the row selected: the same channel view as
+  in Chat, with its header and one-line input. Five agents show before an **N more**
   row, which expands in place to every agent while the sidebar content scrolls;
   sidebar search filters agents by name and hides the section when none match.
   The header's **+** and the empty row open the **New agent** dialog: a banner
@@ -585,8 +587,8 @@ the shimmer.
   machine), **Who can use it** (Only you, Team), **Apps** (Your connected apps,
   Specific apps…) and **Advanced**. Specific apps… and Advanced open the full
   agent editor with the draft carried over. **Create agent** saves with the
-  editor's defaults and opens the new-conversation composer with the new agent
-  selected. The picked colour and background are remembered in the browser
+  editor's defaults and opens the new agent's direct message with focus in its
+  input. The picked colour and background are remembered in the browser
   only. Phone and tablet lists show none of this.
   Desktop rows are one line: a status glyph, the title, and a PR or branch icon.
   The working glyph is the transcript's rotating five-dot plus; idle is an outline

@@ -282,6 +282,7 @@ successfully rather than hashing the empty JavaScript placeholder.
 | `/app/agents/<uuid>` | Chat agent session with the Agents sidebar |
 | `/app/screen/<harnessId>` | An agent teammate's computer screen: watch, and take over as an owner or admin ([agent-screen.md](agent-screen.md)) |
 | `/app/coders/<uuid>` | Code session with the Agents sidebar |
+| `/app/agents/dm/<channel uuid>` | An agent's direct message beside the Agents sidebar (`enable-personified-agents`, desktop); otherwise redirects to the channel |
 | `/app/agents/chat/<uuid>` | Legacy AI chat opened in the Agents workspace (`/app/agent-chats/<uuid>` remains a compatibility alias) |
 | `/app/calls` | Calls list |
 | `/app/companies` | Customers (CRM; needs a team). The selected list is `sN.crm.tab` |

@@ -26,7 +26,7 @@ export function PersonifiedAgentRow(props: {
   /** The agent cannot run right now; `line` says why. */
   unavailable?: boolean;
   active?: boolean;
-  onOpen: (event: MouseEvent) => void;
+  onOpen: () => void;
 }) {
   let nameElement: HTMLSpanElement | undefined;
   let lineElement: HTMLSpanElement | undefined;
@@ -60,7 +60,7 @@ export function PersonifiedAgentRow(props: {
           aria-label={props.name}
           aria-description={`${props.presenceLabel}, ${props.line}`}
           aria-current={props.active ? 'page' : undefined}
-          {...pressHandlers((event) => props.onOpen(event))}
+          {...pressHandlers(() => props.onOpen())}
         />
         <Tooltip.Portal>
           <Tooltip.Content>

@@ -24,12 +24,15 @@ import {
   AGENT_ROW_LIMIT,
   AGENT_SCROLL_LIMIT,
   type AgentConversationFact,
+  type AgentDmFact,
   type AgentPresence,
   type AgentUnavailability,
+  agentDmLine,
   agentPresence,
   agentUnavailability,
   bareBotId,
   conversationsByAgent,
+  dmsByAgent,
   foldAgents,
   matchAgents,
   orderAgentsByActivity,
@@ -56,12 +59,12 @@ export type PersonifiedAgentsSectionProps = {
   activeConversationId?: string;
   /** The look picked for an agent's generated portrait, when one was. */
   lookOf?: (agentId: string) => AgentLook | undefined;
-  /** Opens the agent: its newest conversation when it has one. */
-  onOpenAgent: (
-    agent: RosterAgent,
-    latest: AgentConversationEntity | undefined,
-    event: MouseEvent
-  ) => void;
+  /** The viewer's direct messages with agents, for status and the line. */
+  dms?: readonly AgentDmFact[];
+  /** The direct message on screen, whose agent's row reads as selected. */
+  activeDmChannelId?: string;
+  /** Opens the agent's direct message. */
+  onOpenAgent: (agent: RosterAgent) => void;
   onCreateAgent: () => void;
 };
 
@@ -104,23 +107,31 @@ function AgentRow(props: {
   agent: RosterAgent;
   portrait: AgentPortrait;
   conversations: readonly AgentConversationFact[];
+  dm: AgentDmFact | undefined;
   availabilityLoading: boolean;
   active: boolean;
-  onOpen: (event: MouseEvent) => void;
+  onOpen: () => void;
 }) {
   const latest = () => props.conversations[0];
   const activity = useSessionActivity(() => latest()?.id);
   const unavailable = () =>
     agentUnavailability(props.agent, props.availabilityLoading);
 
-  // An agent that cannot run says so; otherwise its newest conversation
-  // speaks: the live line while that one is running, else its title.
+  // An agent that cannot run says so. Otherwise its own newest words in its
+  // direct message speak, or its newest conversation: the live line while
+  // that one is running, else its title.
   const line = () => {
     const reason = unavailable();
     if (reason) return unavailabilityLabel(reason);
 
+    const said = agentDmLine(props.dm, props.conversations);
+    if (said) return said;
+
     const conversation = latest();
-    if (!conversation) return t('agentWork.noConversationsYet');
+    if (!conversation)
+      return props.dm?.working
+        ? t('agentWork.rowWorking')
+        : t('agentWork.noConversationsYet');
 
     const running =
       conversation.state === 'working' || conversation.state === 'starting';
@@ -132,7 +143,7 @@ function AgentRow(props: {
       ? t('agentWork.agentStarting')
       : t('agentWork.untitledConversation');
   };
-  const presence = () => agentPresence(props.conversations);
+  const presence = () => agentPresence(props.conversations, props.dm);
 
   return (
     <PersonifiedAgentRow
@@ -163,7 +174,10 @@ export function PersonifiedAgentsSection(props: PersonifiedAgentsSectionProps) {
     conversationsByAgent(props.conversations.map(conversationFact))
   );
   // Most recently active first, so an agent just made or just used is on show.
-  const ordered = createMemo(() => orderAgentsByActivity(agents(), byAgent()));
+  const dms = createMemo(() => dmsByAgent(props.dms ?? []));
+  const ordered = createMemo(() =>
+    orderAgentsByActivity(agents(), byAgent(), dms())
+  );
   const matching = createMemo(() => matchAgents(ordered(), props.search));
   const folded = createMemo(() => foldAgents(matching(), expanded()));
   // Dealt over every agent, so a search never changes a face.
@@ -183,20 +197,19 @@ export function PersonifiedAgentsSection(props: PersonifiedAgentsSectionProps) {
     } * var(--sidebar-row-gap))`;
   const conversationsOf = (agent: RosterAgent) => byAgent().get(agent.id) ?? [];
 
-  // The row of the agent whose conversation is on screen reads as selected.
+  // The row of the agent whose direct message or conversation is on screen
+  // reads as selected.
   const activeAgentId = () => {
+    const dm = (props.dms ?? []).find(
+      (item) => item.channelId === props.activeDmChannelId
+    );
+    if (dm) return bareBotId(dm.botId);
+
     const active = props.conversations.find(
       (conversation) => conversation.id === props.activeConversationId
     );
     const botId = active ? conversationBotId(active) : undefined;
     return botId ? bareBotId(botId) : undefined;
-  };
-  const openAgent = (agent: RosterAgent, event: MouseEvent) => {
-    const latestId = conversationsOf(agent)[0]?.id;
-    const latest = props.conversations.find(
-      (conversation) => conversation.id === latestId
-    );
-    props.onOpenAgent(agent, latest, event);
   };
 
   const searching = () => props.search.trim().length > 0;
@@ -272,9 +285,10 @@ export function PersonifiedAgentsSection(props: PersonifiedAgentsSectionProps) {
                       agent={agent()}
                       portrait={portraitOf(agent())}
                       conversations={conversationsOf(agent())}
+                      dm={dms().get(agent().id)}
                       availabilityLoading={props.availabilityLoading}
                       active={activeAgentId() === agent().id}
-                      onOpen={(event) => openAgent(agent(), event)}
+                      onOpen={() => props.onOpenAgent(agent())}
                     />
                   )}
                 </Key>

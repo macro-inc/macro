@@ -17,6 +17,8 @@ export default {
   moreAgents: { one: '{{count}} more', other: '{{count}} more' },
   fewerAgents: 'Show fewer',
   agentStarting: 'Starting…',
+  contentAlreadyOpen: 'Content already open',
+  agentDmOpenFailed: 'Could not open this conversation. Please try again.',
   portraitColour: 'Color',
   colourBlue: 'Blue',
   colourTeal: 'Teal',

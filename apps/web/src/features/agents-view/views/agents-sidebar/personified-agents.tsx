@@ -1,8 +1,12 @@
+import { useChannelDirectory } from '@core/context/channels';
 import type { AgentWithHarnessId } from '@queries/agents/agents';
+import { getTypingAgents } from '@queries/messages/typing';
 import { createMemo, createSignal, Show } from 'solid-js';
-import { type AgentKind, kindForHarness } from '../../core/agent-kind';
 import { type AgentLook, nextAgentPortrait } from '../../core/agent-portrait';
-import { personifiedAgents } from '../../core/personified-agents';
+import {
+  type AgentDmFact,
+  personifiedAgents,
+} from '../../core/personified-agents';
 import { createAgentLooks } from '../../primitives/agent-looks';
 import { NewAgentDialog } from '../new-agent-dialog/new-agent-dialog';
 import {
@@ -12,30 +16,55 @@ import {
 
 export type PersonifiedAgentsProps = Omit<
   PersonifiedAgentsSectionProps,
-  'onCreateAgent' | 'lookOf'
+  'onCreateAgent' | 'onOpenAgent' | 'lookOf' | 'dms'
 > & {
   /** Whose browser-local portrait looks to read and write. */
   ownerId: string | undefined;
   /** The full agent editor took over a draft and should be shown. */
   onOpenEditor: () => void;
-  /** An agent was made from the short create form. */
-  onAgentCreated: (agent: { id: string; kind: AgentKind }) => void;
+  /** Shows the direct message with the bot beside the sidebar. */
+  onOpenAgentDm: (botId: string) => void;
 };
 
 /**
- * The agents section with its short create form, sharing the looks picked
- * for generated portraits so a new agent's row matches what was made.
+ * The agents section with its short create form. An agent is talked to in
+ * its direct message, so rows open it and read their status and line from
+ * it too, and the looks picked for generated portraits are shared so a new
+ * agent's row matches what was made.
  */
 export function PersonifiedAgents(props: PersonifiedAgentsProps) {
   const [creating, setCreating] = createSignal(false);
   const looks = createMemo(() => createAgentLooks(props.ownerId));
+  const directory = useChannelDirectory();
+
+  // From the channel directory the app already keeps and the typing it
+  // already receives: no request per agent.
+  const dms = createMemo(() => {
+    const facts: AgentDmFact[] = [];
+
+    for (const channel of directory.channels()) {
+      const agent = channel.agentDm;
+      if (!agent) continue;
+
+      const message = channel.latestMessage;
+      const shown = message && !message.deletedAt ? message : undefined;
+      facts.push({
+        botId: agent.botId,
+        channelId: channel.id,
+        working: getTypingAgents({ type: 'channel', id: channel.id }).size > 0,
+        latest: shown && {
+          text: shown.content,
+          at: Date.parse(shown.createdAt),
+          fromAgent: shown.senderId.endsWith(agent.botId),
+        },
+      });
+    }
+    return facts;
+  });
 
   const created = (agent: AgentWithHarnessId, look: AgentLook) => {
     looks().keep(agent.bot.id, look);
-    props.onAgentCreated({
-      id: agent.bot.id,
-      kind: kindForHarness(agent.harness),
-    });
+    props.onOpenAgentDm(agent.bot.id);
   };
 
   return (
@@ -48,7 +77,11 @@ export function PersonifiedAgents(props: PersonifiedAgentsProps) {
         conversations={props.conversations}
         search={props.search}
         activeConversationId={props.activeConversationId}
-        onOpenAgent={props.onOpenAgent}
+        activeDmChannelId={props.activeDmChannelId}
+        dms={dms()}
+        onOpenAgent={(agent) => {
+          if (agent.botId) props.onOpenAgentDm(agent.botId);
+        }}
         lookOf={(agentId) => looks().look(agentId)}
         onCreateAgent={() => setCreating(true)}
       />

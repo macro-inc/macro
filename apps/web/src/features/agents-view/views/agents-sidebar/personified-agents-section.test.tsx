@@ -134,23 +134,50 @@ describe('PersonifiedAgentsSection', () => {
     expect(row('quiet')?.textContent).toContain('No conversations yet');
   });
 
-  it('opens an agent on its newest conversation', () => {
-    const newest = session('newest', 'scout', {
-      updatedAt: '2026-11-02T10:00:00Z',
-    });
+  it('opens the agent that was clicked', () => {
     const { onOpenAgent } = renderSection({
       roster: rosterOf([saved('scout', 'Scout'), saved('quiet', 'Quiet')]),
-      conversations: [session('older', 'scout'), newest],
+      conversations: [session('older', 'scout')],
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Scout' }));
-    expect(onOpenAgent).toHaveBeenCalledTimes(1);
-    expect(onOpenAgent.mock.calls[0][0].id).toBe('scout');
-    expect(onOpenAgent.mock.calls[0][1]).toBe(newest);
-
     fireEvent.click(screen.getByRole('button', { name: 'Quiet' }));
-    expect(onOpenAgent.mock.calls[1][0].id).toBe('quiet');
-    expect(onOpenAgent.mock.calls[1][1]).toBeUndefined();
+    expect(onOpenAgent).toHaveBeenCalledTimes(1);
+    expect(onOpenAgent.mock.calls[0][0].id).toBe('quiet');
+  });
+
+  it('reads status, line and selection from an agent’s direct message', () => {
+    const { row } = renderSection({
+      roster: rosterOf([saved('scout', 'Scout'), saved('writer', 'Writer')]),
+      conversations: [
+        session('old', 'scout', { updatedAt: '2026-11-01T09:00:00Z' }),
+      ],
+      dms: [
+        {
+          botId: 'scout',
+          channelId: 'scout-dm',
+          working: false,
+          latest: {
+            text: 'Here is the summary.',
+            at: Date.parse('2026-11-05T09:00:00Z'),
+            fromAgent: true,
+          },
+        },
+        { botId: 'writer', channelId: 'writer-dm', working: true },
+      ],
+      activeDmChannelId: 'writer-dm',
+    });
+
+    expect(row('scout')?.textContent).toContain('Here is the summary.');
+    expect(row('writer')?.dataset.presence).toBe('working');
+    expect(row('writer')?.textContent).toContain('Working');
+    expect(
+      screen
+        .getByRole('button', { name: 'Writer' })
+        .getAttribute('aria-current')
+    ).toBe('page');
+    expect(
+      screen.getByRole('button', { name: 'Scout' }).getAttribute('aria-current')
+    ).toBeNull();
   });
 
   it('marks the agent whose conversation is open', () => {

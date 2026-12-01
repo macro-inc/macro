@@ -37,6 +37,7 @@ import type { AgentsMode } from '../../core/mode';
 import type { AgentsPage } from '../../core/pages';
 import type { AgentConversationEntity } from '../../core/recent-conversations';
 import { createConversationList } from '../../primitives/conversation-list';
+import type { AgentRosterSource } from '../../queries/agent-roster-source';
 import { ConversationContextMenu } from '../shared/conversation-context-menu/conversation-context-menu';
 import { ConversationRow } from '../shared/conversation-row/conversation-row';
 import {
@@ -54,6 +55,8 @@ export type DesktopAgentsSidebarProps = ConversationFiltersProps & {
   onCreateRoutine: () => void;
   modeForConversation: (conversation: AgentConversationEntity) => AgentsMode;
   activeConversationId?: string;
+  /** An agent's direct message shown in the main pane. */
+  activeDmChannelId?: string;
   search: string;
   conversations: AgentConversationEntity[];
   archived: AgentConversationEntity[];
@@ -71,16 +74,9 @@ export type DesktopAgentsSidebarProps = ConversationFiltersProps & {
   onLoadMore: () => void;
   actions: ConversationActions;
   /** The agents section's data; it renders only behind its flag. */
-  agents: Pick<
-    PersonifiedAgentsProps,
-    | 'roster'
-    | 'loading'
-    | 'availabilityLoading'
-    | 'error'
-    | 'conversations'
-    | 'onOpenAgent'
-    | 'onAgentCreated'
-  >;
+  agents: Pick<PersonifiedAgentsProps, 'conversations' | 'onOpenAgentDm'> & {
+    source: AgentRosterSource;
+  };
 };
 
 export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
@@ -205,13 +201,13 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
         >
           <Show when={personifiedAgents().enabled}>
             <PersonifiedAgents
-              roster={props.agents.roster}
-              loading={props.agents.loading}
-              availabilityLoading={props.agents.availabilityLoading}
-              error={props.agents.error}
+              roster={props.agents.source.roster()}
+              loading={props.agents.source.loading()}
+              availabilityLoading={props.agents.source.availabilityLoading()}
+              error={props.agents.source.error()}
               conversations={props.agents.conversations}
-              onOpenAgent={props.agents.onOpenAgent}
-              onAgentCreated={props.agents.onAgentCreated}
+              onOpenAgentDm={props.agents.onOpenAgentDm}
+              activeDmChannelId={props.activeDmChannelId}
               ownerId={props.ownerId}
               search={props.search}
               activeConversationId={props.activeConversationId}
