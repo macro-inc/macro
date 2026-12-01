@@ -3,6 +3,7 @@ import {
   getSortedKeyProperties,
   soupPropertyToProperty,
 } from '@entity/extractors-property/property-helpers';
+import { stripLeadingReplyTargetMarkdown } from '@macro-inc/lexical-core';
 import type { SoupProperty } from '@service-storage/generated/schemas/soupProperty';
 import { match } from 'ts-pattern';
 
@@ -121,9 +122,12 @@ export function itemContent(
   // What the sender wrote, not the linked channel's latest message.
   if (meta?.tag === 'ping') return meta.content.body;
 
+  // A reply's quote of the message it answers is drawn above it in the
+  // conversation; a preview shows only the reply's own words.
   const channel = channelMessageContent(entity);
-  if (channel) return channel;
-  return notification ? notificationContent(notification) : undefined;
+  if (channel) return stripLeadingReplyTargetMarkdown(channel);
+  const text = notification ? notificationContent(notification) : undefined;
+  return text === undefined ? undefined : stripLeadingReplyTargetMarkdown(text);
 }
 
 export function getGithubLocationLabel(

@@ -47,6 +47,7 @@ import QuestionIcon from '@icon/system/regular/question.svg?component-solid';
 import SmileyIcon from '@icon/system/regular/smiley.svg?component-solid';
 import AgentIcon from '@icon/system/regular/sparkle.svg?component-solid';
 import UserPlusIcon from '@icon/system/regular/user-plus.svg?component-solid';
+import { stripLeadingReplyTargetMarkdown } from '@macro-inc/lexical-core';
 import { formatCalendarReminderTime } from '@notifications';
 import { channelPlace } from '@notifications/channel-place';
 import {
@@ -904,7 +905,9 @@ export function ChannelThreadCardLayout(props: InboxCardLayoutProps) {
     let contextIsAttachmentSummary = false;
     if (metadata?.tag === 'channel_message_reply') {
       // Current message is the reply; the quoted context is the original (root).
-      content = metadata.content.messageContent;
+      content = stripLeadingReplyTargetMarkdown(
+        metadata.content.messageContent
+      );
       if (!content.trim()) {
         const reply = props.item.entity.thread.preview.find(
           (candidate) => candidate.id === metadata.content.messageId
@@ -914,7 +917,9 @@ export function ChannelThreadCardLayout(props: InboxCardLayoutProps) {
         content = attachmentSummary(reply?.attachments.length || 1);
         contentIsAttachmentSummary = true;
       }
-      const original = props.item.entity.content.trim();
+      const original = stripLeadingReplyTargetMarkdown(
+        props.item.entity.content
+      ).trim();
       context = original.length
         ? original
         : attachmentSummary(rootAttachments.length);

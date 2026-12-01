@@ -11,6 +11,7 @@ vi.mock('@app/util/favicon', () => ({
 
 vi.mock('@macro-inc/lexical-core', () => ({
   markdownToPlainText: (content: string) => content,
+  stripLeadingReplyTargetMarkdown: (content: string) => content,
 }));
 
 vi.mock('../../theme/signals/themeSignals', () => ({

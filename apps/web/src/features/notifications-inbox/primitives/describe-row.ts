@@ -4,6 +4,7 @@ import {
   channelPlace,
 } from '@notifications/channel-place';
 import {
+  channelMessagePreview,
   getNotificationAction,
   getNotificationContent,
   getNotificationTargetName,
@@ -332,7 +333,7 @@ const rootMessage = (row: NotificationInboxRow) => {
         },
         ({ content }) =>
           content.messageId === row.threadId
-            ? content.messageContent
+            ? channelMessagePreview(content)
             : undefined
       )
       .otherwise(() => undefined);
