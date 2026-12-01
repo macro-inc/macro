@@ -17,6 +17,6 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["index.ts", "cli.ts", "behavior", "test"],
+  "include": ["index.ts", "cli.ts", "behavior", "capabilities", "test"],
   "exclude": ["behavior/capabilities/dashboard/page"]
 }
