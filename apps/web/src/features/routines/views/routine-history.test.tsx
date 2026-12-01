@@ -591,15 +591,69 @@ describe('runs list', () => {
       rowNames().filter((name) => name === 'Invoice is overdue').length - 1;
     fireEvent.pointerDown(more, { pointerId: 1 });
     setRecords([{ ...TRIAGE, id: 'run-newer' }, TRIAGE, ...SKIPS]);
-    fireEvent.pointerUp(more, { pointerId: 1 });
+    fireEvent.pointerUp(more, { pointerId: 1, clientX: 100, clientY: 300 });
     // A mouse clicks another row, and Space presses the fold's row, before
     // the touch's click arrives.
-    fireEvent.click(rowButton('Invoice is overdue'), { detail: 1 });
+    fireEvent.click(rowButton('Invoice is overdue'), {
+      detail: 1,
+      clientX: 100,
+      clientY: 200,
+    });
     fireEvent.click(more, { detail: 0 });
     expect(newerRuns()).toBe(0);
     fireEvent.click(more, { detail: 1 });
     expect(newerRuns()).toBe(1);
     expect(rowButton('3 more skipped')).toBe(more);
+  });
+
+  it('lets a press go for a click moved onto a row nearby', () => {
+    const source = sources();
+    const [records, setRecords] = createSignal([TRIAGE, ...SKIPS]);
+    render(() => (
+      <RoutineHistory {...source} records={records()} isPending={false} />
+    ));
+    const before = rowNames();
+    // A tap on the day's heading whose click the browser moves onto the run
+    // under it.
+    const heading = screen.getByText('Today');
+    fireEvent.pointerDown(heading, { pointerId: 1 });
+    setRecords([{ ...TRIAGE, id: 'run-newer' }, TRIAGE, ...SKIPS]);
+    fireEvent.pointerUp(heading, { pointerId: 1, clientX: 40, clientY: 100 });
+    expect(rowNames()).toEqual(before);
+    fireEvent.click(rowButton('Invoice is overdue'), {
+      detail: 1,
+      clientX: 44,
+      clientY: 124,
+    });
+    expect(rowNames()).toHaveLength(before.length + 1);
+  });
+
+  it('keeps a touch held through a context menu another pointer opens', () => {
+    vi.useFakeTimers();
+    try {
+      const source = sources();
+      const [records, setRecords] = createSignal([TRIAGE, ...SKIPS]);
+      render(() => (
+        <RoutineHistory {...source} records={records()} isPending={false} />
+      ));
+      const more = rowButton('3 more skipped');
+      const before = rowNames();
+      fireEvent.pointerDown(more, { pointerId: 2 });
+      setRecords([{ ...TRIAGE, id: 'run-newer' }, TRIAGE, ...SKIPS]);
+      // The mouse opens a context menu elsewhere while the finger stays down.
+      fireEvent(
+        document.body,
+        new PointerEvent('contextmenu', { pointerId: 1, bubbles: true })
+      );
+      vi.advanceTimersByTime(2000);
+      expect(rowNames()).toEqual(before);
+      fireEvent.pointerUp(more, { pointerId: 2 });
+      fireEvent.click(more, { detail: 1 });
+      expect(more.getAttribute('aria-expanded')).toBe('true');
+      expect(rowButton('3 more skipped')).toBe(more);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('lets the rows move after a context menu takes the release', () => {
