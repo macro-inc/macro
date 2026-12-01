@@ -15,3 +15,4 @@ ai_tools = { path = "../../../crates/ai_tools" }
 dynamic_ui = { path = "../../../crates/dynamic_ui" }
 prompt = { path = "../../../crates/prompt" }
 serde_json = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../crates/workspace-hack" }

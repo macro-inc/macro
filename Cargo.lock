@@ -9527,6 +9527,7 @@ dependencies = [
  "dynamic_ui",
  "prompt",
  "serde_json",
+ "workspace-hack",
 ]
 
 [[package]]
