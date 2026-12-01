@@ -65,6 +65,12 @@ describe('inference decisions', () => {
     expect(fields.title).toBe(
       'Open C:\\Users and fix `\\d+\\.\\d+`, not ` alone'
     );
+    const longer = applySuggestions({}, [], {
+      title: 'Rename `` `foo\\_bar` `` and foo\\_bar',
+      recipients: [],
+      guests: [],
+    });
+    expect(longer.title).toBe('Rename `` `foo\\_bar` `` and foo_bar');
   });
   it.each<Intent>([
     'ai',

@@ -150,8 +150,10 @@ export function applySuggestions(
   return next;
 }
 
-const MARKDOWN_ESCAPE = /\\([!-/:-@[-`{-~])/g;
-const CODE_SPAN = /((?<!\\)`+[^`]*`+)/;
+// A code span, closed by a backtick run as long as the one that opened it, or
+// a Markdown escape.
+const CODE_SPAN_OR_ESCAPE =
+  /(?<![\\`])(`+)[\s\S]*?(?<!`)\1(?!`)|\\([!-/:-@[-`{-~])/g;
 
 /**
  * Command K's editor writes its text as Markdown, which escapes punctuation
@@ -162,12 +164,11 @@ const CODE_SPAN = /((?<!\\)`+[^`]*`+)/;
  */
 function plainText<T>(value: T): T {
   if (typeof value === 'string')
-    return value
-      .split(CODE_SPAN)
-      .map((part, index) =>
-        index % 2 ? part : part.replace(MARKDOWN_ESCAPE, '$1')
-      )
-      .join('') as T;
+    return value.replace(
+      CODE_SPAN_OR_ESCAPE,
+      (match, run: string | undefined, escaped: string | undefined) =>
+        run ? match : (escaped ?? match)
+    ) as T;
   if (Array.isArray(value)) return value.map(plainText) as T;
   if (value && typeof value === 'object')
     return Object.fromEntries(
