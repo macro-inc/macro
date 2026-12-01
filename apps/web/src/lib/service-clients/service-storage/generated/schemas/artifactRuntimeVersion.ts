@@ -16,4 +16,5 @@ export type ArtifactRuntimeVersion =
 // eslint-disable-next-line @typescript-eslint/no-redeclare
 export const ArtifactRuntimeVersion = {
   NUMBER_1: '1',
+  NUMBER_2: '2',
 } as const;

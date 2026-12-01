@@ -1310,7 +1310,7 @@ export const createArtifactBody = zod
                   .describe('True or false.'),
                 zod
                   .object({
-                    entity_type: zod
+                    entityType: zod
                       .string()
                       .describe(
                         'The entity type, as Macro names it (`project`, `document`, …).'
@@ -1375,7 +1375,7 @@ export const createArtifactBody = zod
       .union([
         zod.null(),
         zod
-          .enum(['1'])
+          .enum(['1', '2'])
           .describe(
             'The runtime contract a version pins. The serving edge injects the stub\nfor exactly this contract, so a page keeps the runtime it was written for\nafter a newer one ships.'
           ),
@@ -1434,6 +1434,25 @@ export const listArtifactsExposingDatabaseResponse = zod
   .describe('`GET \/artifacts\/databases\/{database_id}\/exposing`.');
 
 /**
+ * @summary The artifacts on the caller's rail that they can still open.
+ */
+export const listArtifactRailPinsResponse = zod
+  .object({
+    pins: zod
+      .array(
+        zod
+          .object({
+            documentId: zod.string().describe('The artifact document.'),
+            name: zod.string().describe('Its name.'),
+            pinnedAt: zod.iso.datetime({}).describe('When it was pinned.'),
+          })
+          .describe("An artifact on the caller's rail.")
+      )
+      .describe('Oldest first; only artifacts the caller can still open.'),
+  })
+  .describe('`GET \/artifacts\/pins`.');
+
+/**
  * @summary The artifact and the version it serves.
  */
 export const getArtifactParams = zod.object({
@@ -1483,7 +1502,7 @@ export const getArtifactResponse = zod
                       .describe('True or false.'),
                     zod
                       .object({
-                        entity_type: zod
+                        entityType: zod
                           .string()
                           .describe(
                             'The entity type, as Macro names it (`project`, `document`, …).'
@@ -1556,7 +1575,7 @@ export const getArtifactResponse = zod
           })
           .describe('Who saved a version.'),
         runtime: zod
-          .enum(['1'])
+          .enum(['1', '2'])
           .describe(
             'The runtime contract a version pins. The serving edge injects the stub\nfor exactly this contract, so a page keeps the runtime it was written for\nafter a newer one ships.'
           ),
@@ -1581,6 +1600,112 @@ export const getArtifactResponse = zod
     name: zod.string().describe('Its name.'),
   })
   .describe('An artifact and the version it serves.');
+
+/**
+ * @summary The caller's consent to the page acting as them.
+ */
+export const getArtifactConsentParams = zod.object({
+  document_id: zod.string().describe('The artifact document'),
+});
+
+export const getArtifactConsentResponse = zod
+  .object({
+    consent: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            grantedAt: zod.iso.datetime({}).describe('When they agreed.'),
+          })
+          .describe("A viewer's consent to a page acting as them."),
+      ])
+      .optional(),
+  })
+  .describe('`GET \/artifacts\/{document_id}\/consent`.');
+
+/**
+ * @summary Let the page act as the caller in Macro. Asked once per artifact; a new
+version asks nothing. Granting again keeps the first consent.
+ */
+export const grantArtifactConsentParams = zod.object({
+  document_id: zod.string().describe('The artifact document'),
+});
+
+export const grantArtifactConsentResponse = zod
+  .object({
+    grantedAt: zod.iso.datetime({}).describe('When they agreed.'),
+  })
+  .describe("A viewer's consent to a page acting as them.");
+
+/**
+ * @summary Withdraw the caller's consent. The page keeps showing its own data and
+shared reads.
+ */
+export const revokeArtifactConsentParams = zod.object({
+  document_id: zod.string().describe('The artifact document'),
+});
+
+/**
+ * @summary A short-lived credential for Macro's frame to run the caller's requests
+from the artifact's page, scoped by the caller's level: reads only at
+"Can view", changes too from "Can use" up. Rate-limited per artifact and
+viewer.
+ */
+export const issueArtifactPageCredentialParams = zod.object({
+  document_id: zod.string().describe('The artifact document'),
+});
+
+export const issueArtifactPageCredentialResponse = zod
+  .object({
+    consent: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            grantedAt: zod.iso.datetime({}).describe('When they agreed.'),
+          })
+          .describe("A viewer's consent to a page acting as them."),
+      ])
+      .optional(),
+    expiresAt: zod.iso
+      .datetime({})
+      .describe(
+        'When it stops being accepted; the frame renews it before then.'
+      ),
+    level: zod
+      .enum(['view', 'use', 'edit', 'owner'])
+      .describe(
+        'A viewer\'s level on an artifact, as the page sees it. \"Can use\" is the\nstored Comment level.'
+      ),
+    scope: zod
+      .enum(['view', 'use'])
+      .describe(
+        'The scope an artifact credential signs. Every SDK host holds a credential\nto its scope.'
+      ),
+    token: zod
+      .string()
+      .describe(
+        'A Macro API token for the caller that signs the artifact and `scope`.'
+      ),
+  })
+  .describe(
+    "What Macro's frame holds to run the caller's requests from a page. The\ntoken is for the frame only: it is never given to the page."
+  );
+
+/**
+ * @summary Pin the artifact to the caller's rail. Anyone who can open it can pin it;
+pinning it again changes nothing.
+ */
+export const pinArtifactToRailParams = zod.object({
+  document_id: zod.string().describe('The artifact document'),
+});
+
+/**
+ * @summary Remove the artifact from the caller's rail. Needs no access to it.
+ */
+export const unpinArtifactFromRailParams = zod.object({
+  document_id: zod.string().describe('The artifact document'),
+});
 
 /**
  * @summary The artifact's shared reads: what each shows and where it stands.
@@ -1938,7 +2063,7 @@ export const publishArtifactVersionBody = zod
                   .describe('True or false.'),
                 zod
                   .object({
-                    entity_type: zod
+                    entityType: zod
                       .string()
                       .describe(
                         'The entity type, as Macro names it (`project`, `document`, …).'
@@ -2003,7 +2128,7 @@ export const publishArtifactVersionBody = zod
       .union([
         zod.null(),
         zod
-          .enum(['1'])
+          .enum(['1', '2'])
           .describe(
             'The runtime contract a version pins. The serving edge injects the stub\nfor exactly this contract, so a page keeps the runtime it was written for\nafter a newer one ships.'
           ),
@@ -2088,7 +2213,7 @@ export const getArtifactVersionResponse = zod
                   .describe('True or false.'),
                 zod
                   .object({
-                    entity_type: zod
+                    entityType: zod
                       .string()
                       .describe(
                         'The entity type, as Macro names it (`project`, `document`, …).'
@@ -2158,7 +2283,7 @@ export const getArtifactVersionResponse = zod
       })
       .describe('Who saved a version.'),
     runtime: zod
-      .enum(['1'])
+      .enum(['1', '2'])
       .describe(
         'The runtime contract a version pins. The serving edge injects the stub\nfor exactly this contract, so a page keeps the runtime it was written for\nafter a newer one ships.'
       ),

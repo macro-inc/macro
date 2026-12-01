@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT p.document_id, d.name, p.pinned_at\n            FROM artifact_rail_pins p\n            JOIN \"Document\" d ON d.id = p.document_id\n            WHERE p.user_id = $1\n              AND d.\"fileType\" = 'artifact'\n              AND d.\"deletedAt\" IS NULL\n            ORDER BY p.pinned_at, p.document_id\n            ",
+  "query": "\n            SELECT p.document_id, d.name, p.pinned_at\n            FROM artifact_rail_pins p\n            JOIN \"Document\" d ON d.id = p.document_id\n            WHERE p.user_id = $1\n              AND d.\"fileType\" = 'artifact'\n              AND d.\"deletedAt\" IS NULL\n            ORDER BY p.pinned_at, p.document_id\n            LIMIT 64\n            ",
   "describe": {
     "columns": [
       {
@@ -30,5 +30,5 @@
       false
     ]
   },
-  "hash": "d5f9d7cdef28dd0cf672cf285cb834c79b4a1392453cb1a59ef1e7db26689ef1"
+  "hash": "bcfdf5f5dad6caad2e53dda7a26f59c3607cce433c5450caf3e958fedc452661"
 }

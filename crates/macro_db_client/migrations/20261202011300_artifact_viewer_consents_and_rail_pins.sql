@@ -10,8 +10,8 @@ SET LOCAL lock_timeout = '3s';
 CREATE TABLE artifact_viewer_consents (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     document_id text NOT NULL REFERENCES "Document" (id) ON DELETE CASCADE,
-    -- The person who agreed.
-    user_id text NOT NULL,
+    -- The person who agreed. Their consents go with their account.
+    user_id text NOT NULL REFERENCES "User" (id) ON DELETE CASCADE,
     granted_at timestamptz NOT NULL DEFAULT now(),
     revoked_at timestamptz,
     CONSTRAINT artifact_viewer_consents_revoked_after_granted
@@ -23,8 +23,9 @@ CREATE UNIQUE INDEX artifact_viewer_consents_live
     ON artifact_viewer_consents (document_id, user_id)
     WHERE revoked_at IS NULL;
 
--- Deleting a document finds every consent row, revoked ones included.
+-- Deleting a document or a person finds every consent row, revoked ones included.
 CREATE INDEX artifact_viewer_consents_document_idx ON artifact_viewer_consents (document_id);
+CREATE INDEX artifact_viewer_consents_user_idx ON artifact_viewer_consents (user_id);
 
 -- Artifacts a person pinned to the outer rail, to open full screen like an
 -- app. Kept on the server so they follow the person across devices.
