@@ -20,9 +20,15 @@ CREATE FUNCTION file_crm_notification_under_surviving_record()
     AS
 $$
     DECLARE
-        record_id uuid := NEW.event_item_id::uuid;
+        record_id uuid;
         survivor uuid;
     BEGIN
+        -- Record ids are uuids; anything else names no record and goes in as
+        -- it is, rather than failing every retry of its queued delivery.
+        IF NEW.event_item_id !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
+            RETURN NEW;
+        END IF;
+        record_id := NEW.event_item_id::uuid;
         IF NEW.event_item_type = 'crm_contact' THEN
             PERFORM 1 FROM crm_contacts WHERE id = record_id FOR KEY SHARE;
             IF FOUND THEN
