@@ -103,6 +103,23 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   `boot_args` turns the serial port off (`8250.nr_uarts=0`: a guest could
   flood the host's log); `macro.box.firecracker.serialConsole = true` gives a
   console on ttyS0 for debugging an image by hand.
+- `nix build .#teammate-runtime-image` → `./result | docker load` →
+  `teammate-runtime:latest`: the teammate runtime container for an owner's
+  machine (`_teammate-image.nix`, docs/design/teammate-runtime.md). The
+  agent's closure is `_agent-closure.nix`, shared with `_agent.nix`, so a
+  teammate runs the same runtime, Claude Code, computer use, desktop and
+  `start-agent` boot on both; refactoring it must leave the Docker and
+  Firecracker image derivations unchanged. The entrypoint
+  (`files/teammate-entrypoint`) counts `TEAMMATE_PREVIOUS_EXIT` with
+  `agent-stopped` (only when that container launched the agent: a desktop
+  that failed to come up is not the code's failure), keeps the desktop up,
+  and exits 75 when the runtime touches its restart marker. Unlike a Macro
+  computer's unit (`KillMode = "process"`), that restart ends the
+  container, so a call in progress during a land is hung up. `HARNESSD_STATE_DIRECTORY` is an empty
+  read-only directory: there is no provider sign-in on an owner's machine.
+  `nix run .#teammate-runtime-test` (the container contract under macrod's
+  flags) and `nix run .#teammate-egress-test -- docker|podman` (the egress
+  policy, adversarially) need a local engine.
 - `nix build .#macro-box-claude-code` → the pinned model-compatible Claude Code.
 - `nix build .#macro-box-harnessd` → the harnessd binary (and
   `.#macro-box-macrod` → macrod) the images bake in.

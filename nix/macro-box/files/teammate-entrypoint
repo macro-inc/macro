@@ -1,0 +1,167 @@
+# The teammate runtime container's entrypoint (under tini): count the last
+# run's exit, start the agent's desktop (session bus, Xvnc, Openbox,
+# PulseAudio, Chromium), then `start-agent run`, the same boot as a Macro
+# computer's unit (it rolls the code back after failed boots and execs the
+# runtime). A desktop process that dies is started again. The container
+# exits with the agent's exit code; macrod reads it and passes it to the next
+# container as TEAMMATE_PREVIOUS_EXIT, which `agent-stopped` counts here as
+# systemd's ExecStopPost counts it on a Macro computer, so a container killed
+# outright is still counted once. After a land the runtime touches its
+# restart marker (MUPPET_RESTART_FILE), which a path unit acts on on a Macro
+# computer; here a watcher stops the agent and the container exits 75, so
+# macrod starts it again at once. SIGTERM (`docker stop`) goes to the agent,
+# which syncs once more and exits 0.
+# `_teammate-image.nix` prepends `desktop_runtime`, `runtime_control`,
+# `browser_profile`, `display_socket`, `bus_command`, `display_command`,
+# `openbox_command`, `sound_command`, `browser_command`, `boot_command` (an
+# array), `agent_stopped` and `claude_settings`.
+umask 077
+
+# A stop can come at any point of the start: it is taken from the first line.
+stopping=0
+agent=''
+# shellcheck disable=SC2329 # the trap calls it
+on_term() {
+  stopping=1
+  [[ -n $agent ]] && kill -TERM "$agent" 2>/dev/null || true
+}
+trap on_term TERM INT
+
+# The volume's layout (the runtime contract in docs/design/teammate-runtime.md);
+# a fresh volume is empty.
+mkdir -p "$HOME" "$CLAUDE_CONFIG_DIR" "$(dirname "$MUPPET_LAST_GOOD_FILE")" "$browser_profile"
+mkdir -p "$desktop_runtime/pulse" "$runtime_control/receipts"
+chmod 0700 "$desktop_runtime" "$runtime_control"
+
+# The last run's exit as macrod saw it: `unknown` (nothing ran, or it ended
+# while macrod was down) is never counted, so nothing is counted twice. It is
+# counted only when that container got as far as launching the agent (the
+# marker below): a desktop that failed to come up, or an engine kill before
+# the boot, is not the code's failure, as systemd's bindsTo makes it on a
+# Macro computer.
+launched=$(dirname "$MUPPET_LAST_GOOD_FILE")/agent-launched
+if [[ -e $launched ]]; then
+  case ${TEAMMATE_PREVIOUS_EXIT:-unknown} in
+    unknown) ;;
+    *[!0-9]* | '') echo "teammate-entrypoint: ignoring TEAMMATE_PREVIOUS_EXIT=$TEAMMATE_PREVIOUS_EXIT" >&2 ;;
+    *) EXIT_CODE=exited EXIT_STATUS=$TEAMMATE_PREVIOUS_EXIT "$agent_stopped" ;;
+  esac
+  rm -f "$launched"
+fi
+# Claude Code's first-run screens never show here.
+[[ -e "$CLAUDE_CONFIG_DIR/.claude.json" ]] || cp "$claude_settings" "$CLAUDE_CONFIG_DIR/.claude.json"
+chmod u+w "$CLAUDE_CONFIG_DIR/.claude.json"
+# The last container's Chromium is gone, but its profile lock names that
+# container's hostname, so this one's would refuse the profile.
+rm -f "$browser_profile"/Singleton{Lock,Socket,Cookie}
+
+declare -A commands=() pids=()
+start() {
+  local name=$1 words
+  read -ra words <<<"${commands[$name]}"
+  "${words[@]}" &
+  pids[$name]=$!
+}
+wait_for_display() {
+  local tries=0
+  until [[ -S $display_socket ]]; do
+    if ((++tries > 150)); then
+      echo "teammate-entrypoint: the display did not come up in 30 s" >&2
+      return 1
+    fi
+    sleep 0.2
+  done
+}
+
+commands=(
+  [bus]=$bus_command
+  [display]=$display_command
+  [openbox]=$openbox_command
+  [sound]=$sound_command
+  [browser]=$browser_command
+)
+start bus
+start display
+start sound
+wait_for_display || exit 1
+start openbox
+start browser
+
+marker_state() { stat -c '%i:%Y.%y' "$MUPPET_RESTART_FILE" 2>/dev/null || echo absent; }
+restart_flag=$runtime_control/restart-asked
+rm -f "$restart_flag"
+
+status=''
+watcher=''
+# A stop that came while the desktop started: the agent never starts.
+if ((stopping)); then
+  status=0
+else
+  : >"$launched"
+  "${boot_command[@]}" &
+  agent=$!
+  # A stop that came while the agent was being started.
+  ((stopping)) && kill -TERM "$agent" 2>/dev/null
+  # The restart marker after a land: stop the agent (it has landed, so it
+  # has nothing left to sync) and exit 75.
+  (
+    before=$(marker_state)
+    while sleep 1; do
+      if [[ $(marker_state) != "$before" ]]; then
+        : >"$restart_flag"
+        kill -TERM "$agent" 2>/dev/null || true
+        exit 0
+      fi
+    done
+  ) &
+  watcher=$!
+fi
+while [[ -z $status ]]; do
+  exited=''
+  code=0
+  # errexit (writeShellApplication) must not end the loop: a child's
+  # failure or the stop's signal is a status here.
+  wait -n -p exited || code=$?
+  # A signal (the stop) interrupted the wait; nothing exited (and bash
+  # unsets the variable).
+  [[ -z ${exited:-} ]] && continue
+  if [[ $exited == "$agent" ]]; then
+    status=$code
+    break
+  fi
+  [[ $exited == "$watcher" ]] && continue
+  for name in "${!pids[@]}"; do
+    if [[ ${pids[$name]} == "$exited" ]] && ((!stopping)); then
+      echo "teammate-entrypoint: $name exited with $code; starting it again" >&2
+      sleep 2
+      start "$name"
+    fi
+  done
+done
+
+# As under systemd, an agent that a stop ended with SIGHUP, SIGINT, SIGTERM
+# or SIGPIPE (one stopped during its boot or before its handler was in
+# place) stopped cleanly.
+if ((stopping)) && [[ $status =~ ^(129|130|141|143)$ ]]; then
+  status=0
+fi
+# The watcher asked for the restart: whatever the agent's exit, it is one.
+if [[ -e $restart_flag ]]; then
+  rm -f "$restart_flag"
+  status=75
+fi
+[[ -n $watcher ]] && kill "$watcher" 2>/dev/null || true
+
+stopping=1
+kill -TERM "${pids[@]}" 2>/dev/null || true
+# The desktop gets 10 s; whatever still runs is killed, so the container
+# always exits (on the 75 path nothing else would kill it).
+for _ in $(seq 50); do
+  alive=0
+  for pid in "${pids[@]}"; do kill -0 "$pid" 2>/dev/null && alive=1; done
+  ((alive)) || break
+  sleep 0.2
+done
+kill -KILL "${pids[@]}" 2>/dev/null || true
+wait "${pids[@]}" 2>/dev/null || true
+exit "$status"

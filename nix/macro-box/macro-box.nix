@@ -102,9 +102,69 @@ in
           ln -s ${rootfs}/rootfs.img $out/rootfs.ext4
           echo ${lib.escapeShellArg (lib.concatStringsSep " " nixos.config.macro.box.firecracker.kernelParams)} > $out/boot_args
         '';
+      # The teammate runtime image (`_teammate-image.nix`): the same runtime,
+      # Claude Code and computer use as a Macro computer's, for owners'
+      # machines.
+      teammateImage = import ./_teammate-image.nix {
+        inherit pkgs;
+        inherit (box.agent) runtime;
+        computerUse = box.agent.computerUse.package;
+        inherit (box) claudeCode;
+      };
     in
     {
       packages = lib.optionalAttrs (system == "x86_64-linux") {
+        teammate-runtime-image = teammateImage;
+        # Runs the image in the local Docker engine with macrod's flags and
+        # asserts the container contract (`files/teammate-runtime-test`).
+        teammate-runtime-test = pkgs.writeShellApplication {
+          name = "teammate-runtime-test";
+          runtimeInputs = [
+            pkgs.git
+            pkgs.gzip
+            pkgs.gawk
+            pkgs.coreutils
+          ];
+          text = ''
+            image=${teammateImage}
+            seccomp=${./files/teammate-seccomp.json}
+            starter_agent=${
+              lib.fileset.toSource {
+                root = ../../packages/starter-agent;
+                fileset = lib.fileset.difference ../../packages/starter-agent (
+                  lib.fileset.maybeMissing ../../packages/starter-agent/node_modules
+                );
+              }
+            }
+            git_server=${./files/test-git-server.py}
+            python=${lib.getExe pkgs.python3}
+            git_bin=${pkgs.git}/bin
+          ''
+          + builtins.readFile ./files/teammate-runtime-test;
+        };
+        # Enforced egress, adversarially, in the local Docker or rootless
+        # Podman (`-- docker|podman`; files/teammate-egress-test).
+        teammate-egress-test = pkgs.writeShellApplication {
+          name = "teammate-egress-test";
+          runtimeInputs = [
+            pkgs.podman
+            pkgs.nftables
+            pkgs.iproute2
+            pkgs.jq
+            pkgs.gawk
+            pkgs.gnugrep
+            pkgs.gnused
+            pkgs.coreutils
+            pkgs.findutils
+          ];
+          text = ''
+            image=${teammateImage}
+            seccomp=${./files/teammate-seccomp.json}
+            helper=${./files/teammate-egress-helper.py}
+            python=${lib.getExe pkgs.python3}
+          ''
+          + builtins.readFile ./files/teammate-egress-test;
+        };
         macro-box-claude-code = box.claudeCode;
         macro-box-claude-agent-acp = box.claudeAgentAcp;
         macro-agent-runtime = box.agent.runtime;
