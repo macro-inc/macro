@@ -199,14 +199,17 @@ let
 
   # Both objectives' burn rate over the hour before each point, from the load
   # balancer's counts in Mimir: a rolling hour, so a burn shows as soon as
-  # its buckets arrive rather than at the next whole hour.
+  # its buckets arrive rather than at the next whole hour. A point is drawn
+  # only once its hour's last bucket is in Mimir (some service has a sample
+  # there; a quiet service has none of its own): the counts arrive 10 to 15
+  # minutes late, and an hour still arriving would read as no burn.
   burnPanel =
     service: gridPos:
     let
       burn = refId: legendFormat: kind: {
         inherit refId legendFormat;
         datasource = prometheus;
-        expr = "(1 - (${albSli service kind "1h"})) / ${slo.budgetOf service kind}";
+        expr = "(1 - (${albSli service kind "1h"})) / ${slo.budgetOf service kind} and on () (count(${slo.albMetrics.series.requests.name}{job=\"${slo.albMetrics.job}\"} offset ${toString slo.albMetrics.bucket}s) > 0)";
         range = true;
         instant = false;
       };
@@ -214,15 +217,12 @@ let
     {
       type = "timeseries";
       title = "Burn rate, last hour";
-      description = "How fast each objective spends its budget over the hour before each point: at 1 it lasts exactly ${toString windowDays} days. Fast-burn alerts fire above 14.4 (one hour) and 6 (six hours), slow-burn above 3 (one day) and 1 (three days), each only while its short window agrees. The graph ends 15 minutes ago, as the load balancer's counts reach Mimir 10 to 15 minutes late; the alerts read CloudWatch and are not delayed.";
+      description = "How fast each objective spends its budget over the hour before each point: at 1 it lasts exactly ${toString windowDays} days. Fast-burn alerts fire above 14.4 (one hour) and 6 (six hours), slow-burn above 3 (one day) and 1 (three days), each only while its short window agrees. The load balancer's counts reach Mimir 10 to 15 minutes late, so the newest points appear that late; the alerts read CloudWatch and are not delayed.";
       datasource = prometheus;
       # A point every 5 minutes at most, the buckets' size, and close enough
       # on 30 days (Mimir's retention) that each bucket is in some point's hour.
       interval = "5m";
       maxDataPoints = 2000;
-      # Ends 15 minutes ago: the load balancer's counts reach Mimir 10 to 15
-      # minutes late, so a later point would count an hour still arriving.
-      timeShift = "15m";
       inherit gridPos;
       targets = [
         (burn "aburn" "Availability" "availability")
