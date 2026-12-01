@@ -982,7 +982,7 @@ describe('createUrqlInfiniteQuery', () => {
   }
 
   it('repairs from where a page moved after a repair read failed and before the pass ended', async () => {
-    const { fake } = await repairFailingAsAPageMoves((fake) =>
+    const { fake, query } = await repairFailingAsAPageMoves((fake) =>
       fake.executions[0]?.next({
         values: ['newer', 'new'],
         nextCursor: 'after-new',
@@ -991,6 +991,69 @@ describe('createUrqlInfiniteQuery', () => {
 
     await vi.waitFor(() => expect(fake.executions).toHaveLength(4));
     expect(fake.executions[3]?.variables).toEqual({ cursor: 'after-new' });
+    // The failure was for a cursor the chain has left.
+    expect(query.error).toBeNull();
+  });
+
+  it('pauses, doubling, between failed repair reads when a page moves after each one', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const observer = InfiniteQueryObserver.prototype as unknown as {
+        replacePage(...args: unknown[]): Promise<{ kind: string }>;
+      };
+      const replace = observer.replacePage;
+      const moves: (() => void)[] = [];
+      vi.spyOn(observer, 'replacePage').mockImplementation(async function (
+        this: unknown,
+        ...args: unknown[]
+      ) {
+        const outcome = await replace.apply(this, args);
+        const move = outcome.kind === 'failed' ? moves.shift() : undefined;
+        if (move) queueMicrotask(move);
+        return outcome;
+      });
+      const { fake, query } = await twoPagesRepairedWhile(() => true);
+      pushMemberAcross(fake);
+      await vi.waitFor(() => expect(fake.executions).toHaveLength(3));
+      // The first page flips between two tops, once after each failed read.
+      moves.push(
+        () =>
+          fake.executions[0]?.next({
+            values: ['newer', 'new'],
+            nextCursor: 'after-new',
+          }),
+        () =>
+          fake.executions[0]?.next({
+            values: ['new', 'b'],
+            nextCursor: 'after-b',
+          })
+      );
+      const offline = new CombinedError({ networkError: new Error('offline') });
+
+      // The shortest pause is 250 ms, and each pass cut short doubles it.
+      fake.executions[2]?.fail(offline);
+      await vi.advanceTimersByTimeAsync(249);
+      expect(fake.executions).toHaveLength(3);
+      expect(query.error).toBeNull();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(fake.executions).toHaveLength(4);
+      expect(fake.executions[3]?.variables).toEqual({ cursor: 'after-new' });
+
+      fake.executions[3]?.fail(offline);
+      await vi.advanceTimersByTimeAsync(499);
+      expect(fake.executions).toHaveLength(4);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(fake.executions).toHaveLength(5);
+      expect(fake.executions[4]?.variables).toEqual({ cursor: 'after-b' });
+
+      // A failure the chain stays broken at waits for the next page update.
+      fake.executions[4]?.fail(offline);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(fake.executions).toHaveLength(5);
+      expect(query.error).toBe(offline);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('clears a failed repair whose chain a page healed after the read failed and before the pass ended', async () => {

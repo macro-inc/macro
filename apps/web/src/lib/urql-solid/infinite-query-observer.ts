@@ -885,14 +885,25 @@ export class InfiniteQueryObserver<
    * After a failed read, waits for a page update before trying again, unless
    * one already came: a chain no longer broken where the read failed was
    * moved since, by an update that found the pass running and left the
-   * chain to it. After a pass a moving page cut short, repairs after a
-   * pause, which doubles while each pass is cut short. Page updates during
-   * the pause start no pass: the one at its end covers them, and meanwhile
-   * the query is idle, so the refresh queue and a queued next page or
-   * refetch get their turn.
+   * chain to it. The read is then dropped, error and all, like one whose
+   * page moved while it was out, and a chain still broken is a pass a moving
+   * page cut short. After such a pass, repairs after a pause, which doubles
+   * while each pass is cut short, so a page that moves after every failed
+   * read never sets off reads back to back. Page updates during the pause
+   * start no pass: the one at its end covers them, and meanwhile the query
+   * is idle, so the refresh queue and a queued next page or refetch get
+   * their turn.
    */
   private holdRepair(end: RepairPassEnd): void {
-    if (end === 'failed') this.repairWaitsForPage = this.brokenAtRepairTarget();
+    if (end === 'failed') {
+      const chain = this.checkContinuations();
+      if (this.brokenAtRepairTarget(chain)) {
+        this.repairWaitsForPage = true;
+      } else {
+        this.setState({ repairError: undefined });
+        if (chain.kind === 'broken') end = 'moved';
+      }
+    }
     if (end !== 'moved') {
       this.repairPauseMs = 0;
       return;
@@ -910,11 +921,10 @@ export class InfiniteQueryObserver<
     }, this.repairPauseMs);
   }
 
-  /** Whether the chain is still broken where the latest repair pass was. */
-  private brokenAtRepairTarget(): boolean {
+  /** Whether `chain` is still broken where the latest repair pass was. */
+  private brokenAtRepairTarget(chain: ContinuationCheck<PageParam>): boolean {
     const target = this.repairTarget;
     if (!target) return true;
-    const chain = this.checkContinuations();
     return (
       chain.kind === 'broken' &&
       chain.pageIndex === target.pageIndex &&
