@@ -104,6 +104,7 @@ impl LastImportRow {
             unfinished_claims: 0,
             notification: None,
             from_notification: false,
+            claim: claim::MessageClaim::Import,
         }
     }
 
