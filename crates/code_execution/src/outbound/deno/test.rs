@@ -1559,7 +1559,7 @@ async fn a_read_per_search_result_past_the_budget_points_at_the_hit_metadata() {
         ..Limits::default()
     })
     .await;
-    let (host, _served) = counting_server(r#"{"results":[],"thread":{}}"#).await;
+    let (host, served) = counting_server(r#"{"results":[],"thread":{}}"#).await;
     let source = r#"
 export async function main({ macro }) {
   await macro._client.search.unifiedSearch({ body: { query: "launch", match_type: "partial" }, query: { page_size: 100 } });
@@ -1568,10 +1568,36 @@ export async function main({ macro }) {
   }
 }
 "#;
-    let outcome = run_in_session(&service, source, &host, None, 10_000).await;
+    // Both services reach the fixture, so the search succeeds and the reads
+    // run up to the budget.
+    let mut environment = session_run(&host, None);
+    for service_name in ["search", "storage"] {
+        environment
+            .endpoints
+            .hosts
+            .insert(service_name.into(), host.clone());
+    }
+    let outcome = collect(
+        service
+            .execute(
+                ExecuteRequest {
+                    source: source.into(),
+                    timeout_ms: 10_000,
+                },
+                environment,
+            )
+            .unwrap(),
+    )
+    .await
+    .1;
     let Outcome::Failed { error } = outcome else {
         panic!("{outcome:?}");
     };
+    assert_eq!(
+        served.load(std::sync::atomic::Ordering::SeqCst),
+        4,
+        "one search and three reads reach the fixture"
+    );
     assert!(
         error
             .message
