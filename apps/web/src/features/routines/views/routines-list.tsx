@@ -1,12 +1,15 @@
+import { t } from '@app/lib/i18n';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
-import type { Accessor, JSX } from 'solid-js';
+import { type Accessor, createMemo, type JSX } from 'solid-js';
 import type { RoutineRowMenuActions } from '../components/routine-row-menu';
 import {
   type RoutinesDiscover,
   RoutinesList,
 } from '../components/routines-list';
+import { atLeast, usageShort } from '../components/usage-text';
 import type { RoutineListSource } from '../context/routine-sources';
+import type { RoutinesUsage } from '../context/usage';
 import type { RoutineTemplate } from '../core/routine-templates';
 import type { RoutineRow } from '../core/types';
 import { createRoutineRows } from '../primitives/routines-list';
@@ -27,6 +30,8 @@ export function RoutinesListView(props: {
   discover?: RoutinesDiscover;
   /** What each row's context menu does; absent where rows have none. */
   menu?: RoutineRowMenuActions;
+  /** Reads what the listed routines spent on AI; absent while usage is off. */
+  createUsage?: (routineIds: Accessor<readonly string[]>) => RoutinesUsage;
 }) {
   // A phone lists top-level routines only; what they created is on their pages.
   const rows = createRoutineRows(
@@ -34,6 +39,27 @@ export function RoutinesListView(props: {
     props.userId,
     () => !isTouchDevice()
   );
+  // Only the owner sees what a routine spent (D6).
+  const ownedIds = createMemo(
+    () =>
+      rows()
+        .flatMap((row) => [row, ...row.children])
+        .filter((row) => row.editable)
+        .map((row) => row.id),
+    [],
+    { equals: (a, b) => a.join() === b.join() }
+  );
+  const usage = createMemo(() => props.createUsage?.(ownedIds));
+  const usageOf = (id: string) => {
+    const read = usage();
+    const unit = read?.unit();
+    if (!read || !unit) return undefined;
+    const listed = read.routine(id);
+    if (listed.status !== 'ready' || !listed.value) return undefined;
+    return t('routineUsage.listUsage', {
+      usage: atLeast(usageShort(listed.value, unit), listed.value.partial),
+    });
+  };
   // Turning one off on desktop can be taken back; a phone keeps its list as it was.
   const toggle = (row: RoutineRow) =>
     toggleRoutine(props.source, row, { undo: !isTouchDevice() });
@@ -54,6 +80,7 @@ export function RoutinesListView(props: {
       onTemplate={props.onTemplate}
       discover={props.discover}
       menu={props.menu}
+      usage={usage() ? usageOf : undefined}
     />
   );
 }

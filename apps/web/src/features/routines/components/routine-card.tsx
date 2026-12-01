@@ -80,6 +80,8 @@ function lastRunText(run: NonNullable<RoutineRow['lastRun']>): string {
  */
 function RoutineByline(props: {
   row: RoutineRow;
+  /** What it spent on AI lately, e.g. "6.4% · 30d". */
+  usage?: string;
   stopPending: boolean;
   onStop?: () => void;
 }) {
@@ -123,6 +125,16 @@ function RoutineByline(props: {
                 <span class="shrink-0">
                   {t('subRoutines.count', { count: props.row.children.length })}
                 </span>
+              </Show>
+              <Show when={props.usage}>
+                {(usage) => (
+                  <Tooltip
+                    label={t('routineUsage.listColumn')}
+                    class="shrink-0 tabular-nums"
+                  >
+                    {usage()}
+                  </Tooltip>
+                )}
               </Show>
             </span>
           </>
@@ -212,6 +224,8 @@ export function RoutineCard(props: {
   stopPending: boolean;
   /** What its "…" menu does; absent where it has none. */
   menu?: RoutineRowMenuActions;
+  /** What it spent on AI lately; absent while unknown or not shown. */
+  usage?: string;
 }) {
   return (
     // Discover's card surface, so the two pages' cards match.
@@ -231,6 +245,7 @@ export function RoutineCard(props: {
         </button>
         <RoutineByline
           row={props.row}
+          usage={props.usage}
           stopPending={props.stopPending}
           onStop={
             // Only its owner can stop its run.

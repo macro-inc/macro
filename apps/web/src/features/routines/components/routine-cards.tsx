@@ -76,6 +76,8 @@ export function RoutineCardSections(props: {
   onOpen(id: string): void;
   onToggle(row: RoutineRow): void;
   menu?: RoutineRowMenuActions;
+  /** What a routine spent on AI lately, as text; absent where not shown. */
+  usage?: (id: string) => string | undefined;
 }) {
   return (
     // Keyed by group and routine: each list update makes new row objects,
@@ -110,6 +112,7 @@ export function RoutineCardSections(props: {
                       menu={props.menu}
                       onStop={props.menu?.onStop}
                       stopPending={props.menu?.stopPending(row()) ?? false}
+                      usage={props.usage?.(row().id)}
                     />
                   </RoutineRowMenu>
                 </li>
