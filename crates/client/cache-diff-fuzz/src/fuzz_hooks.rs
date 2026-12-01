@@ -24,6 +24,30 @@ impl EngineHandle {
         #[cfg(not(idle_checkpoint))]
         None
     }
+
+    /// Writes the next batch of the Mail attachment facts an older cache
+    /// still lacks, as the host's idle task does. `None` on storage that has
+    /// no such batches (it writes them in the open, or not at all); otherwise
+    /// `None` inside when none was left to write, else whether one is left
+    /// after this one, or the batch's error.
+    pub(crate) async fn fuzz_attachment_batch(&self) -> Option<Result<Option<bool>, String>> {
+        #[cfg(attachment_batches)]
+        {
+            let state = self.inner.lock().await;
+            let storage = state.engine.storage();
+            if !storage.attachment_facts_pending() {
+                return Some(Ok(None));
+            }
+            Some(
+                storage
+                    .write_attachment_facts()
+                    .map(|step| Some(!step.done))
+                    .map_err(|error| error.to_string()),
+            )
+        }
+        #[cfg(not(attachment_batches))]
+        None
+    }
 }
 
 /// A hydrate staged ahead of the op before it (see [`EngineHandle::fuzz_stage_hydrate`]).

@@ -54,12 +54,14 @@ the Soup-backed thread list, and saved email views.
   people after `from:`/`to:`/`cc:`/`bcc:`, labels and tags after `label:`,
   otherwise the filter a plain word stands for (`attachment` gives
   `has:attachment`), the operators that finish the typed token and mail from
-  or to someone a word names, then recent searches
+  or to the people a name typed at the end names (up to three words, matched
+  whole, digits allowed, by `components/view-shell/trailing-name.ts`, which the
+  Search field shares), then recent searches
   (`create-email-search-suggestions.ts`, drawn by
   `components/EmailSearchSuggestionList.tsx`, fed people and labels by
   `queries/use-email-search-values.ts`, which reads them only while the
-  field has focus and such an operator, or a plain word of three letters or
-  more, is typed), behind
+  field has focus and such an operator, or a name whose last word has three
+  characters or more and a letter, is typed), behind
   `enable-email-wide-search`. `components/EmailSearchTips.tsx` is the
   operator list the header's info button shows on hover and the touch field's
   Search tips sheet shows, linking to the docs' `#search-mail` section; the
@@ -170,14 +172,18 @@ the Soup-backed thread list, and saved email views.
   resume (the socket reconnects, or its subscriptions reattach on a socket
   that stayed open), every mounted list that shows mail (`emailView` in its
   body: Mail's tabs and saved views, Home's Noise and touch Signal, a
-  record's email)
-  reads its first page again once the server listens
-  (`SUBSCRIBE_REGISTRATION_MS` later; a hidden tab waits until it shows),
-  one pass for breaks that end together (`revalidateMailListsAfterMissedUpdates`,
+  record's email) reads its first page again once the server listens
+  (`SUBSCRIBE_REGISTRATION_MS` later; a hidden tab waits until it shows), one
+  pass for breaks that end together (`revalidateMailListsAfterMissedUpdates`,
   span `email.lists.catch_up`). Later pages are read again only when the new
   first page moved where they start; a list mounted later reads the server as
   it mounts. Desktop Home's Signal is the work feed, which follows the
   reconnect on its own.
+- Sender filter edits refresh mounted importance lists that read membership
+  from the server. A locally maintained list can rely on the push when the
+  reply confirms the publish fit under the cap and the same Soup subscription
+  stayed connected during the edit. Legacy Mail profiles, capped replies and
+  interrupted subscriptions still use the scoped refresh.
 - Build participant and subject ORs as balanced trees; a flat OR exceeds the
   ingress depth limit.
 - The data source keeps the previous rows while a search loads only when

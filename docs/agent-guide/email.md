@@ -104,7 +104,12 @@ field, in an open thread, and in another mailbox, whose header has no tabs,
 `Tab` is browser focus order. Leaving the
 search field (`Escape`, `ArrowDown`, `Enter`, or picking a recent search)
 hands the keyboard to the view; a search shows no tabs, so `Tab` and `1`–`3`
-switch them again once it closes. Calendar mail
+switch them again once it closes. `j`/`k`, `e` and `Cmd+K` keep working after
+a click on Saved views' `+` or Create view, and after the Save view or routine
+suggestions dialog closes, which hands focus back to the button that opened
+it, or to Mail's split when the empty list's Create view has gone; `Enter` on
+a focused button presses it.
+Calendar mail
 remains available through
 the calendar filter and existing Calendar route. Touch shows the same Inbox
 pills as desktop: Signal and Noise, with Focus first when enabled. Other
@@ -926,14 +931,14 @@ must still refresh affected lists after commit. Scroll across a retained row and
 check that the next page remains ordered; a baseline beyond 5,000 rows returns to
 the live server list instead of freezing local membership.
 Tag selections use cached property postings;
-attachment filters list from the server, which has the thread flags this local
-profile lacks. Sender/recipient filters and
+attachment filters use the `mail-attachment` facts projected from each thread's
+attachment types, by the MIME prefixes of the server's thread flags. Sender/recipient filters and
 non-created/updated sorts remain outside this local profile. Grouping and sort-selector
 coverage are separate from the filter-selection matrix. No cache-format wipe is required: Mail uses a separate versioned profile
 and a new backfill checkpoint, preserving existing queued work. Deploy the backend
 schema additions before the client: it selects canonical message eligibility/recency
 fields, body-free canonical preview references, and viewer-relative share facts.
-The `soup-mail-v3` property-aware profile and new backfill checkpoint rebuild Mail proof without
+The property-aware profile (`soup-mail-v6` now) and new backfill checkpoint rebuild Mail proof without
 changing the persisted mutation queue format. Native Tauri maintains the same
 predicate projections and local page contract as the browser.
 Checkpoint v14 restarts older scans to populate property-aware indexes without wiping

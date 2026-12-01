@@ -371,6 +371,36 @@ test('the shared global Search input keeps addresses it is given as text', async
   );
 });
 
+test('the shared global Search input pastes formatted text as plain words', async ({
+  page,
+}) => {
+  await page.goto('/?searchbar');
+  const input = page.getByRole('textbox', {
+    name: 'Standalone search',
+    exact: true,
+  });
+  await input.click();
+  await input.evaluate((field) => {
+    const data = new DataTransfer();
+    data.setData('text/plain', 'frogs\nzzqx');
+    data.setData('text/html', '<h2><b>frogs</b></h2><p>zzqx</p>');
+    field.dispatchEvent(
+      new ClipboardEvent('paste', {
+        clipboardData: data,
+        bubbles: true,
+        cancelable: true,
+      })
+    );
+  });
+  await expect(page.getByTestId('standalone-query')).toHaveText('frogs zzqx');
+  await expect(input.locator('h2, strong, b')).toHaveCount(0);
+
+  await page.keyboard.type(' birds');
+  await expect(page.getByTestId('standalone-query')).toHaveText(
+    'frogs zzqx birds'
+  );
+});
+
 test('keeps typing in Search for in place while a sender is unresolved', async ({
   page,
 }) => {

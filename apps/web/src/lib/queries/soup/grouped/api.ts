@@ -59,6 +59,13 @@ function hasProperties<T extends SoupApiItem>(
   return true;
 }
 
+/** An item's properties as a group reads them; types without any have none. */
+export function soupItemGroupProperties(
+  item: SoupApiItem | undefined
+): SoupProperty[] | undefined {
+  return item && hasProperties(item) ? item.data.properties : undefined;
+}
+
 export function serializeGroupByField(
   field: GroupByField
 ): ApiGroupedSoupField {
@@ -117,7 +124,8 @@ export type ResolvedGroupMeta = Pick<
 export function resolveGroupMetaForKey(
   groupBy: GroupByField | undefined,
   key: string,
-  item?: SoupApiItem
+  /** The first row's properties, for a property group (see `soupItemGroupProperties`). */
+  properties?: readonly SoupProperty[]
 ): ResolvedGroupMeta | undefined {
   if (!groupBy) return;
 
@@ -153,10 +161,10 @@ export function resolveGroupMetaForKey(
         return { key, label: 'Not Set', displayOrder: Number.MAX_SAFE_INTEGER };
       }
 
-      const propertyValueType = getGroupedPropertyValueType(
-        item,
-        propertyGroupBy
-      );
+      const propertyValueType = properties?.find(
+        (property) =>
+          property.definition?.id === propertyGroupBy.propertyDefinitionId
+      )?.value?.type;
 
       if (propertyValueType === 'SelectOption') {
         return {
@@ -176,25 +184,6 @@ export function resolveGroupMetaForKey(
       return { key, label: DATE_GROUP_BUCKETS[displayOrder][1], displayOrder };
     })
     .exhaustive(() => undefined);
-}
-
-function getGroupedPropertyValueType(
-  item: SoupApiItem | undefined,
-  groupBy: GroupByField
-): string | undefined {
-  if (!item || groupBy.type !== 'property') return;
-
-  if (!hasProperties(item)) return;
-
-  const properties = item.data.properties;
-
-  const prop = properties?.find(
-    (p) => p.definition?.id === groupBy.propertyDefinitionId
-  );
-
-  const value = prop?.value;
-
-  return value?.type;
 }
 
 const PRIORITY_GROUP_ORDER: readonly string[] = TASK_PRIORITY_OPTIONS.map(

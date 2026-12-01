@@ -43,10 +43,14 @@ const filtersByAttachment = (body: unknown) =>
     (literal) => literal.Attachment !== undefined
   );
 
-/** Sender filter writes return the rule, so the cache needs fresh server
- * membership for lists that use the recomputed thread classification. */
-export function revalidateMailImportanceLists(): Promise<void> {
-  return refreshActiveGraphqlSoupQueries({ where: filtersByImportance });
+/** Reconcile network readers after the sender filter changes importance. */
+export function revalidateMailImportanceLists(
+  unmaintainedOnly = false
+): Promise<void> {
+  return refreshActiveGraphqlSoupQueries({
+    where: filtersByImportance,
+    unmaintainedOnly,
+  });
 }
 
 function carriesAttachment(patch: SoupPatch): boolean {
@@ -58,17 +62,21 @@ function carriesAttachment(patch: SoupPatch): boolean {
 }
 
 /**
- * The local Mail projection has no attachment facts, so a list filtered by
- * attachment kind reads the server and the cache cannot place an arriving
- * thread in it. Mounted lists with that filter refetch when one arrives.
+ * A host that evaluates Mail locally keeps lists filtered by attachment kind
+ * current from the threads' attachment facts. Elsewhere (a desktop or mobile
+ * binary whose engine predates them, a cold cache) such a list reads the
+ * server and the cache cannot place an arriving thread in it, so mounted lists
+ * the cache does not maintain refetch when one arrives. When the cache did not
+ * take the push (`cacheApplied` false), maintained lists lack it too and refetch.
  */
 export async function revalidateMailAttachmentListsForSoupUpdates(
-  patches: readonly SoupPatch[]
+  patches: readonly SoupPatch[],
+  cacheApplied: boolean
 ): Promise<void> {
   if (!patches.some(carriesAttachment)) return;
   await refreshActiveGraphqlSoupQueries({
     where: filtersByAttachment,
-    unmaintainedOnly: true,
+    unmaintainedOnly: cacheApplied,
   });
 }
 
@@ -81,13 +89,14 @@ const showsMail = (body: unknown) =>
  * subscriptions detached) never reached the cache, so neither the lists it
  * keeps nor the server pages show it until they read the server again. Each
  * mounted list that shows mail reads its first page once more, where new mail
- * sorts; its later pages stay as they are. A list mounted later reads the
- * server as it mounts.
+ * sorts, and later pages only where that moved their start. A list mounted
+ * later reads the server as it mounts.
  */
 export function revalidateMailListsAfterMissedUpdates(
-  trace: TraceContext
+  trace: TraceContext,
+  signal?: AbortSignal
 ): Promise<GraphqlSoupFirstPagesRead> {
-  return refreshActiveGraphqlSoupFirstPages(showsMail, trace);
+  return refreshActiveGraphqlSoupFirstPages(showsMail, trace, signal);
 }
 
 const listsMailFolder = (body: unknown) =>

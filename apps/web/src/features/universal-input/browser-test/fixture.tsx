@@ -55,6 +55,7 @@ import { QuickAccessContextProvider } from '@core/context/quickAccess/context';
 import { createPersonList } from '@core/context/quickAccess/person-list';
 import type { QuickAccessContextValue } from '@core/context/quickAccess/types';
 import { UserContextProvider } from '@core/context/user';
+import { matchesTokenSubsequences } from '@core/util/string';
 import { staticChannelDirectory } from '@queries/channel/directory';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { createSignal, Show } from 'solid-js';
@@ -377,6 +378,28 @@ export function UniversalInputFixture(
       channelType: 'direct_message',
     },
   });
+  // `cache-search` lists rows as the cache's search does: every typed token's
+  // letters in order, however far apart, which keeps a long chat title for
+  // nearly any short query.
+  const cacheSearch = new URLSearchParams(window.location.search).has(
+    'cache-search'
+  );
+  if (cacheSearch)
+    records.push({
+      id: 'long-chat',
+      kind: 'entity',
+      bucket: 'chat',
+      searchText:
+        'Help me plan the design sprint, summarize the meeting notes and list the tasks for next week',
+      sortTimestamp: 3,
+      timestamps: {},
+      data: {
+        type: 'chat',
+        id: 'long-chat',
+        name: 'Help me plan the design sprint, summarize the meeting notes and list the tasks for next week',
+        ownerId: 'fixture',
+      },
+    });
   function useList(): QuickAccessList;
   function useList<B extends Bucket>(
     bucket: B
@@ -420,7 +443,12 @@ export function UniversalInputFixture(
             ...records.filter(
               (record) =>
                 record.kind !== 'user' &&
-                (!buckets.length || buckets.includes(record.bucket))
+                (!buckets.length || buckets.includes(record.bucket)) &&
+                (!cacheSearch ||
+                  matchesTokenSubsequences(
+                    record.searchText,
+                    options?.searchTerm?.() ?? ''
+                  ))
             ),
             ...people.items(),
           ]
@@ -438,7 +466,7 @@ export function UniversalInputFixture(
   const quickAccess: QuickAccessContextValue = {
     useList,
     usesRecordSelection: () => false,
-    usesSearchProjection: () => false,
+    usesSearchProjection: () => cacheSearch,
     isLoading: () => false,
     refresh: () => {},
     getById: () => undefined,

@@ -270,8 +270,19 @@ impl CalendarRepository for FakeRepo {
         unreachable!("calendar colors are not exercised here")
     }
 
-    async fn primary_time_zone(&self, _requester_id: &str) -> Result<Option<String>, Report> {
-        Ok(None)
+    async fn time_zone_facts(
+        &self,
+        _requester_id: &str,
+    ) -> Result<crate::domain::time_zone::TimeZoneFacts, Report> {
+        Ok(crate::domain::time_zone::TimeZoneFacts::default())
+    }
+
+    async fn set_time_zone_settings(
+        &self,
+        _requester_id: &str,
+        _change: crate::domain::time_zone::TimeZoneSettingsChange,
+    ) -> Result<(), Report> {
+        unreachable!("calendar service tests never change time zone settings")
     }
 
     async fn event_copies(

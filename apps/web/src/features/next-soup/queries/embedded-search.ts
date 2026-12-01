@@ -10,6 +10,8 @@ import {
   searchOperatorFilters,
   searchOperatorQuery,
   searchOperatorTagAst,
+  searchResultIndexes,
+  searchServiceText,
   withSearchOperatorQuery,
 } from '../core/search-operator-filters';
 import {
@@ -51,10 +53,12 @@ export function createEmbeddedSearchSource(options: {
       ? searchOperatorFilters(parts().read, options.operatorLookup())
       : undefined
   );
+  const serviceText = () =>
+    searchServiceText(parts(), options.operatorLookup());
   // The feed can't tell messages or calls by sender, so a sender alone, with
   // no word for the service, waits for one.
   const needsKeywords = () =>
-    !parts().serviceText.trim() &&
+    !serviceText().trim() &&
     parts().read.groups.some((group) => group.name === 'from');
   const enabled = () => options.enabled() && !needsKeywords();
   const browseBody = createMemo(() => {
@@ -83,10 +87,16 @@ export function createEmbeddedSearchSource(options: {
     );
   };
   const filtered = () => parts().nameText === '';
+  const browsing = () => serviceText().trim().length === 0;
   const matches = createMemo(() => {
     const searchable = createSearchResultFilter('all', ALL);
-    // The types `type:` and the other operators leave are alternatives.
-    const inOperatorTypes = (operatorFilters()?.indexes ?? []).map((index) =>
+    // The types `type:` and the other operators leave are alternatives. The
+    // service resolved every name for its results; the lookup's names narrow
+    // only the browsed rows.
+    const indexes = browsing()
+      ? operatorFilters()?.indexes
+      : searchResultIndexes(parts().read);
+    const inOperatorTypes = (indexes ?? []).map((index) =>
       createSearchResultFilter(index, ALL)
     );
     const leftOut = parts().leftOutWords;
@@ -101,7 +111,7 @@ export function createEmbeddedSearchSource(options: {
   );
   const search = createSearchState({
     surface: () => 'universal-input',
-    text: () => parts().serviceText,
+    text: serviceText,
     nameText: () => parts().nameText,
     enabled,
     disableLocalSearch: filtered,
@@ -112,7 +122,6 @@ export function createEmbeddedSearchSource(options: {
       return { ...request, params: { page_size: 25 } };
     },
   });
-  const browsing = () => parts().serviceText.trim().length === 0;
   const browse = useSoupAstItemsQuery(
     () => ({
       params: { limit: 25, sort_method: 'updated_at' },

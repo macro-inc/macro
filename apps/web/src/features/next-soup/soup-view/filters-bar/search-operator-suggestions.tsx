@@ -44,7 +44,10 @@ function PlainWordRow(
   );
 }
 
-/** What a row adds to the operator it writes, when that says something new. */
+/**
+ * What a row adds to the operator it writes, when that says something new: a
+ * channel only when it shares its name with another.
+ */
 function rowDetail(row: SearchOperatorCompletion): string | undefined {
   return match(row)
     .with({ kind: 'name' }, ({ name }) =>
@@ -63,6 +66,7 @@ function rowDetail(row: SearchOperatorCompletion): string | undefined {
     .with({ kind: 'person' }, ({ person }) =>
       person === 'me' ? t('searchOperators.you') : person.name
     )
+    .with({ kind: 'channel' }, ({ channel }) => channel.detail)
     .otherwise(() => undefined);
 }
 
