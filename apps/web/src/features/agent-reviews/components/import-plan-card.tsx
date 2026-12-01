@@ -590,7 +590,10 @@ function PlanContents(
         <section aria-label="Failures" class="flex flex-col gap-1">
           <h4 class="text-xs font-medium text-ink-muted">
             {isCrmSource(props.source)
-              ? `${plural(failures().length, 'object')} couldn't be imported`
+              ? `${plural(
+                  props.progress?.failureCount ?? failures().length,
+                  'object'
+                )} couldn't be imported`
               : failedItemSentence(
                   props.progress?.failureCount ?? failures().length
                 )}
