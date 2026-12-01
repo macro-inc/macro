@@ -704,12 +704,15 @@ fn left_out<'a>(
 }
 
 /// Whether a selected contact is planned without its company because the
-/// owner left the company out.
+/// owner left the company out. A contact whose write failed was not created,
+/// so it is a failure, not a contact without its company.
 fn without_company(row: &ImportEntity, meta: &CrmMeta, left_out: &HashSet<&str>) -> bool {
+    let failed = row.status == ImportStatus::Staged && row.last_error.is_some();
     matches!(
         &meta.object,
         CrmObject::Contact { company: Some(company), .. } if left_out.contains(company.as_str())
     ) && row.status != ImportStatus::Discarded
+        && !failed
 }
 
 /// Withdraws the planned [`CrmLoss::ContactWithoutCompany`] of each contact of

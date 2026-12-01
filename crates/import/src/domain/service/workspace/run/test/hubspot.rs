@@ -862,6 +862,11 @@ async fn contacts_of_a_left_out_company_are_counted(pool: PgPool) {
     let team = Uuid::now_v7();
     let owner = teammate(&pool, "hubspot-excluded", team).await;
     let crm = crm_for(team, &[&owner]);
+    // Bob's create fails: he is a failed write, not a contact without a company.
+    crm.failing_contacts
+        .lock()
+        .unwrap()
+        .insert("Person 22".to_owned());
     let planned = plan(
         &pool,
         portal("hubspot-excluded@example.com"),
@@ -878,9 +883,9 @@ async fn contacts_of_a_left_out_company_are_counted(pool: PgPool) {
     };
     let report = finish(planned, &owner, choices).await;
 
-    // Ada, Bob and Carol are created without a company, and counted.
+    // Ada and Carol are created without a company, and counted.
     let contacts = crm.contacts.lock().unwrap().clone();
-    assert_eq!(contacts.len(), 4, "{contacts:?}");
+    assert_eq!(contacts.len(), 3, "{contacts:?}");
     assert!(
         contacts
             .iter()
@@ -890,9 +895,17 @@ async fn contacts_of_a_left_out_company_are_counted(pool: PgPool) {
     assert!(
         losses.contains(&CrmLossCount {
             loss: CrmLoss::ContactWithoutCompany,
-            count: 3
+            count: 2
         }),
         "{losses:?}"
+    );
+    assert!(
+        report
+            .failures
+            .iter()
+            .any(|failure| failure.title == "Person 22"),
+        "{:?}",
+        report.failures
     );
     // The deal that tracks Acme cannot be written and says why.
     assert!(
