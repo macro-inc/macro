@@ -22,6 +22,11 @@ word docs, Illustrator/Photoshop files).
 - Native Canvas creation follows markdown: metadata → canonical shared snapshot →
   ready SyncService content, with compensation on failure. `create_canvas` and
   CreateDocument with empty Canvas content need no browser initialization.
+- Artifacts (file type `artifact`) are created only by
+  `DocumentCreator::create_artifact`, link sharing exactly off; `create_document`
+  refuses any other create or upload of the type, `edit_document` refuses an
+  artifact link above View or open to anyone, and copy and `location_v3`
+  refuse artifacts. Their versions and files are `crates/artifacts`.
 - `src/domain/canvas.rs`: permission-scoped Canvas read/render/edit workflows, native
   type checks, actor-bearing tokens, AI admission and per-model metering.
   `ReadCanvas`/`RenderCanvas` are view-scoped; `ApplyCanvasEdits` applies

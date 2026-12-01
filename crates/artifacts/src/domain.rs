@@ -1,0 +1,12 @@
+//! Artifact models, rules and use cases, independent of HTTP, Postgres and S3.
+
+pub mod api;
+pub mod assets;
+pub mod error;
+pub mod manifest;
+pub mod models;
+pub mod origins;
+pub mod policy;
+pub mod ports;
+pub mod service;
+pub mod token;

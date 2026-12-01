@@ -133,6 +133,7 @@ const _ValidBlockCombinations: BlockCombinationRules = {
   pptx: allBlockNames,
   psd: allBlockNames,
   fig: allBlockNames,
+  artifact: allBlockNames,
   ai: allBlockNames,
   project: allBlockNames,
   unknown: allBlockNames,
@@ -159,6 +160,7 @@ export const ValidNestingCombinations: BlockCombinationRules = {
   pptx: new Set([]),
   psd: new Set([]),
   fig: new Set([]),
+  artifact: new Set([]),
   ai: new Set([]),
   database: new Set([]),
   // A form card fills in place inside messages and documents (RFC 03 §1).

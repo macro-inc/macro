@@ -1434,6 +1434,318 @@ export type ApprovePairingRequest = {
 };
 
 /**
+ * What a version declares to Macro before its page runs. It never lists the
+ * calls the page makes: those run as the viewer and are limited by the
+ * viewer's level, not by a declaration.
+ */
+export type ArtifactDeclares = {
+    /**
+     * The artifact's own database, when it keeps data.
+     */
+    database?: string | null;
+    /**
+     * Whether the page asks for model calls billed to the owner.
+     */
+    modelCalls?: boolean;
+    /**
+     * Typed inputs set by whoever embeds the artifact.
+     */
+    props?: {
+        [key: string]: ArtifactPropDeclaration;
+    };
+    /**
+     * Names of the reads the owner shares with everyone who can open it.
+     */
+    shared?: Array<string>;
+};
+
+/**
+ * One file read back.
+ */
+export type ArtifactFileContentResponse = {
+    /**
+     * Its bytes, base64.
+     */
+    contentBase64: string;
+    /**
+     * The content type it is served with.
+     */
+    contentType: string;
+    /**
+     * Its path.
+     */
+    path: string;
+    /**
+     * Lowercase hex SHA-256.
+     */
+    sha256: string;
+    /**
+     * Size in bytes.
+     */
+    size: number;
+};
+
+/**
+ * One file of a save: its bytes, or the hash of bytes an earlier version of
+ * this artifact stores.
+ */
+export type ArtifactFileInput = {
+    /**
+     * The file's bytes, base64. Give this or `sha256`.
+     */
+    contentBase64?: string | null;
+    /**
+     * Relative path, `/`-separated.
+     */
+    path: string;
+    /**
+     * The SHA-256 of bytes an earlier version stores, to reuse them.
+     */
+    sha256?: string | null;
+};
+
+/**
+ * `GET /artifacts/{document_id}/versions/{number}/files`.
+ */
+export type ArtifactFilesResponse = {
+    /**
+     * Every file, by path.
+     */
+    files: Array<ArtifactFileContentResponse>;
+    /**
+     * The version read.
+     */
+    version: U32;
+};
+
+/**
+ * The page a save describes.
+ */
+export type ArtifactPageRequest = {
+    /**
+     * What the version declares.
+     */
+    declares?: ArtifactDeclares;
+    /**
+     * Every file of the version, `index.html` included.
+     */
+    files: Array<ArtifactFileInput>;
+    /**
+     * What changed.
+     */
+    message?: string | null;
+    runtime?: null | ArtifactRuntimeVersion;
+    /**
+     * Entry points other than `index.html`.
+     */
+    scenes?: Array<ArtifactScene>;
+};
+
+/**
+ * The type of a property a host sets when it embeds the artifact.
+ */
+export type ArtifactPropDeclaration = {
+    type: 'string';
+} | {
+    type: 'number';
+} | {
+    type: 'boolean';
+} | {
+    /**
+     * The entity type, as Macro names it (`project`, `document`, …).
+     */
+    entity_type: string;
+    type: 'entity';
+};
+
+/**
+ * Who saved a version.
+ */
+export type ArtifactPublisherResponse = {
+    /**
+     * The bot that saved it for them.
+     */
+    botId?: string | null;
+    /**
+     * The person.
+     */
+    userId: string;
+};
+
+/**
+ * An artifact and the version it serves.
+ */
+export type ArtifactResponse = {
+    /**
+     * The served version.
+     */
+    current: ArtifactVersionResponse;
+    /**
+     * The artifact document.
+     */
+    documentId: string;
+    /**
+     * Its name.
+     */
+    name: string;
+};
+
+/**
+ * The runtime contract a version pins. The serving edge injects the stub
+ * for exactly this contract, so a page keeps the runtime it was written for
+ * after a newer one ships.
+ */
+export type ArtifactRuntimeVersion = '1';
+
+/**
+ * A named entry point into a version: a page a host can open on its own,
+ * such as one screen of a flow.
+ */
+export type ArtifactScene = {
+    /**
+     * Slug, unique within the version.
+     */
+    id: string;
+    /**
+     * The HTML file the scene opens.
+     */
+    path: string;
+    /**
+     * What a person sees in the scene picker.
+     */
+    title: string;
+};
+
+/**
+ * One stored file of a version. The bytes live once per artifact, under
+ * their SHA-256, so a file unchanged across versions is stored once.
+ */
+export type ArtifactStoredFile = {
+    /**
+     * The content type it is served with, chosen from its extension.
+     */
+    contentType: string;
+    /**
+     * Lowercase hex SHA-256 of the bytes.
+     */
+    sha256: string;
+    /**
+     * Size in bytes.
+     */
+    size: number;
+};
+
+/**
+ * A version with its file table.
+ */
+export type ArtifactVersionResponse = {
+    /**
+     * When.
+     */
+    createdAt: string;
+    /**
+     * What it declares.
+     */
+    declares: ArtifactDeclares;
+    /**
+     * Path → stored file.
+     */
+    files: {
+        [key: string]: ArtifactStoredFile;
+    };
+    /**
+     * What changed.
+     */
+    message?: string | null;
+    /**
+     * Its number.
+     */
+    number: U32;
+    /**
+     * Who saved it.
+     */
+    publisher: ArtifactPublisherResponse;
+    /**
+     * The runtime contract it pins.
+     */
+    runtime: ArtifactRuntimeVersion;
+    /**
+     * Entry points other than `index.html`.
+     */
+    scenes: Array<ArtifactScene>;
+};
+
+/**
+ * A version in the history.
+ */
+export type ArtifactVersionSummaryResponse = {
+    /**
+     * When.
+     */
+    createdAt: string;
+    /**
+     * How many files it holds.
+     */
+    fileCount: number;
+    /**
+     * What changed.
+     */
+    message?: string | null;
+    /**
+     * Its number.
+     */
+    number: U32;
+    /**
+     * Who saved it.
+     */
+    publisher: ArtifactPublisherResponse;
+    /**
+     * Their total size in bytes.
+     */
+    totalSize: number;
+};
+
+/**
+ * `GET /artifacts/{document_id}/versions`.
+ */
+export type ArtifactVersionsResponse = {
+    /**
+     * Newest first.
+     */
+    versions: Array<ArtifactVersionSummaryResponse>;
+};
+
+/**
+ * What a host needs to show a version.
+ */
+export type ArtifactViewResponse = {
+    /**
+     * When the token stops working.
+     */
+    expiresAt: string;
+    /**
+     * The frame document to embed.
+     */
+    frameUrl: string;
+    /**
+     * The page the frame loads, carrying the token.
+     */
+    pageUrl: string;
+    /**
+     * The scene opened.
+     */
+    scene?: string | null;
+    /**
+     * The content token, to renew in place before `expiresAt`.
+     */
+    token: string;
+    /**
+     * The version shown.
+     */
+    version: U32;
+};
+
+/**
  * Attachment changes interpreted by the common command boundary.
  */
 export type AttachmentChange = {
@@ -5124,6 +5436,20 @@ export type CreateAgentRequest = {
      * Team owner. Omit for a private, user-owned agent.
      */
     team_id?: string | null;
+};
+
+/**
+ * `POST /artifacts`.
+ */
+export type CreateArtifactRequest = ArtifactPageRequest & {
+    /**
+     * The artifact's name.
+     */
+    name: string;
+    /**
+     * The folder to file it in.
+     */
+    projectId?: string | null;
 };
 
 /**
@@ -11697,7 +12023,7 @@ export type FileSystemNodeWithIds = {
  * - ContentType::mime_type() - Gets MIME type for ContentType
  *
  */
-export type FileType = 'docx' | 'pdf' | 'md' | 'spreadsheet' | 'canvas' | 'coffee' | 'cson' | 'iced' | 'c' | 'i' | 'cpp' | 'cppm' | 'cc' | 'ccm' | 'cxx' | 'cxxm' | 'cplusplus' | 'cplusplusm' | 'hpp' | 'hh' | 'hxx' | 'hplusplus' | 'h' | 'ii' | 'ino' | 'inl' | 'ipp' | 'ixx' | 'tpp' | 'txx' | 'hppin' | 'hin' | 'cu' | 'cuh' | 'cs' | 'csx' | 'cake' | 'css' | 'dart' | 'diff' | 'patch' | 'rej' | 'dockerfile' | 'containerfile' | 'go' | 'handlebars' | 'hbs' | 'hjs' | 'hlsl' | 'hlsli' | 'fx' | 'fxh' | 'vsh' | 'psh' | 'cginc' | 'compute' | 'html' | 'htm' | 'shtml' | 'xhtml' | 'xht' | 'mdoc' | 'jsp' | 'asp' | 'aspx' | 'jshtm' | 'volt' | 'ejs' | 'rhtml' | 'ini' | 'conf' | 'properties' | 'cfg' | 'directory' | 'gitattributes' | 'gitconfig' | 'gitmodules' | 'editorconfig' | 'repo' | 'java' | 'jav' | 'jsx' | 'js' | 'es6' | 'mjs' | 'cjs' | 'pac' | 'json' | 'bowerrc' | 'jscsrc' | 'webmanifest' | 'jsmap' | 'cssmap' | 'tsmap' | 'har' | 'jslintrc' | 'jsonld' | 'geojson' | 'ipynb' | 'vuerc' | 'jsonc' | 'eslintrc' | 'eslintrcjson' | 'jsfmtrc' | 'jshintrc' | 'swcrc' | 'hintrc' | 'babelrc' | 'jsonl' | 'ndjson' | 'codesnippets' | 'jl' | 'jmd' | 'sty' | 'cls' | 'bbx' | 'cbx' | 'tex' | 'ltx' | 'ctx' | 'bib' | 'less' | 'log' | 'lua' | 'mak' | 'mk' | 'mkd' | 'mdwn' | 'mdown' | 'markdown' | 'markdn' | 'mdtxt' | 'mdtext' | 'workbook' | 'm' | 'mm' | 'pl' | 'pm' | 'pod' | 't' | 'psgi' | 'raku' | 'rakumod' | 'rakutest' | 'rakudoc' | 'nqp' | 'p6' | 'pl6' | 'pm6' | 'php' | 'php4' | 'php5' | 'phtml' | 'ctp' | 'ps1' | 'psm1' | 'psd1' | 'pssc' | 'psrc' | 'py' | 'rpy' | 'pyw' | 'cpy' | 'gyp' | 'gypi' | 'pyi' | 'ipy' | 'pyt' | 'r' | 'rhistory' | 'rprofile' | 'rt' | 'cshtml' | 'razor' | 'rb' | 'rbx' | 'rjs' | 'gemspec' | 'rake' | 'ru' | 'erb' | 'podspec' | 'rbi' | 'rs' | 'scss' | 'sass' | 'shader' | 'sh' | 'bash' | 'bashrc' | 'bashaliases' | 'bashprofile' | 'bashlogin' | 'ebuild' | 'eclass' | 'profile' | 'bashlogout' | 'xprofile' | 'xsession' | 'xsessionrc' | 'zsh' | 'zshrc' | 'zprofile' | 'zlogin' | 'zlogout' | 'zshenv' | 'zshtheme' | 'fish' | 'ksh' | 'csh' | 'cshrc' | 'tcshrc' | 'yashrc' | 'yashprofile' | 'sql' | 'dsql' | 'swift' | 'ts' | 'cts' | 'mts' | 'tsx' | 'tsbuildinfo' | 'xml' | 'xsd' | 'ascx' | 'atom' | 'axml' | 'axaml' | 'bpmn' | 'cpt' | 'csl' | 'csproj' | 'csprojuser' | 'dita' | 'ditamap' | 'dtd' | 'ent' | 'mod' | 'dtml' | 'fsproj' | 'fxml' | 'iml' | 'isml' | 'jmx' | 'launch' | 'menu' | 'mxml' | 'nuspec' | 'opml' | 'owl' | 'proj' | 'props' | 'pt' | 'publishsettings' | 'pubxml' | 'pubxmluser' | 'rbxlx' | 'rbxmx' | 'rdf' | 'rng' | 'rss' | 'shproj' | 'storyboard' | 'targets' | 'tld' | 'tmx' | 'vbproj' | 'vbprojuser' | 'vcxproj' | 'vcxprojfilters' | 'wsdl' | 'wxi' | 'wxl' | 'wxs' | 'xaml' | 'xbl' | 'xib' | 'xlf' | 'xliff' | 'xpdl' | 'xul' | 'xoml' | 'xsl' | 'xslt' | 'yaml' | 'yml' | 'eyaml' | 'eyml' | 'cff' | 'yamltmlanguage' | 'yamltmpreferences' | 'yamltmtheme' | 'winget' | 'txt' | 'csv' | 'tsv' | 'jpeg' | 'jpg' | 'png' | 'gif' | 'svg' | 'webp' | 'avif' | 'bmp' | 'ico' | 'tiff' | 'tif' | 'heic' | 'heif' | 'tar' | 'targz' | 'tgz' | 'gz' | 'bz2' | 'tarbz2' | 'tbz2' | 'z' | 'tarz' | 'lz' | 'tarlz' | 'xz' | 'tarxz' | 'txz' | 'lzma' | 'tarlzma' | 'rar' | 'sevenz' | 'zst' | 'tarzst' | 'tzst' | 'zip' | 'exe' | 'msi' | 'dll' | 'bat' | 'cmd' | 'com' | 'appimage' | 'app' | 'bin' | 'deb' | 'rpm' | 'apk' | 'dmg' | 'pkg' | 'crx' | 'xpi' | 'mp3' | 'wav' | 'ogg' | 'flac' | 'aac' | 'm4a' | 'wma' | 'mid' | 'midi' | 'mp4' | 'mkv' | 'webm' | 'avi' | 'mov' | 'wmv' | 'mpg' | 'mpeg' | 'm4v' | 'flv' | 'f4v' | 'threegp' | 'ttf' | 'otf' | 'woff' | 'woff2' | 'eot' | 'rtf' | 'odt' | 'ods' | 'odp' | 'odg' | 'odf' | 'epub' | 'mobi' | 'azw' | 'azw3' | 'djvu' | 'xls' | 'xlsm' | 'ppt' | 'doc' | 'pptx' | 'xlsx' | 'db' | 'sqlite' | 'sqlite3' | 'mdb' | 'accdb' | 'dbf' | 'plist' | 'toml' | 'env' | 'dot' | 'gv' | 'torrent' | 'ics' | 'vcf' | 'ai' | 'eps' | 'ps' | 'dxf' | 'dwg' | 'fig' | 'psd' | 'psb' | 'stl' | 'obj' | 'fbx' | 'blend' | 'dae' | 'threeds' | 'gltf' | 'glb' | 'vhd' | 'vhdx' | 'vmdk' | 'ova' | 'ovf' | 'iso' | 'img' | 'swf';
+export type FileType = 'docx' | 'pdf' | 'md' | 'spreadsheet' | 'canvas' | 'artifact' | 'coffee' | 'cson' | 'iced' | 'c' | 'i' | 'cpp' | 'cppm' | 'cc' | 'ccm' | 'cxx' | 'cxxm' | 'cplusplus' | 'cplusplusm' | 'hpp' | 'hh' | 'hxx' | 'hplusplus' | 'h' | 'ii' | 'ino' | 'inl' | 'ipp' | 'ixx' | 'tpp' | 'txx' | 'hppin' | 'hin' | 'cu' | 'cuh' | 'cs' | 'csx' | 'cake' | 'css' | 'dart' | 'diff' | 'patch' | 'rej' | 'dockerfile' | 'containerfile' | 'go' | 'handlebars' | 'hbs' | 'hjs' | 'hlsl' | 'hlsli' | 'fx' | 'fxh' | 'vsh' | 'psh' | 'cginc' | 'compute' | 'html' | 'htm' | 'shtml' | 'xhtml' | 'xht' | 'mdoc' | 'jsp' | 'asp' | 'aspx' | 'jshtm' | 'volt' | 'ejs' | 'rhtml' | 'ini' | 'conf' | 'properties' | 'cfg' | 'directory' | 'gitattributes' | 'gitconfig' | 'gitmodules' | 'editorconfig' | 'repo' | 'java' | 'jav' | 'jsx' | 'js' | 'es6' | 'mjs' | 'cjs' | 'pac' | 'json' | 'bowerrc' | 'jscsrc' | 'webmanifest' | 'jsmap' | 'cssmap' | 'tsmap' | 'har' | 'jslintrc' | 'jsonld' | 'geojson' | 'ipynb' | 'vuerc' | 'jsonc' | 'eslintrc' | 'eslintrcjson' | 'jsfmtrc' | 'jshintrc' | 'swcrc' | 'hintrc' | 'babelrc' | 'jsonl' | 'ndjson' | 'codesnippets' | 'jl' | 'jmd' | 'sty' | 'cls' | 'bbx' | 'cbx' | 'tex' | 'ltx' | 'ctx' | 'bib' | 'less' | 'log' | 'lua' | 'mak' | 'mk' | 'mkd' | 'mdwn' | 'mdown' | 'markdown' | 'markdn' | 'mdtxt' | 'mdtext' | 'workbook' | 'm' | 'mm' | 'pl' | 'pm' | 'pod' | 't' | 'psgi' | 'raku' | 'rakumod' | 'rakutest' | 'rakudoc' | 'nqp' | 'p6' | 'pl6' | 'pm6' | 'php' | 'php4' | 'php5' | 'phtml' | 'ctp' | 'ps1' | 'psm1' | 'psd1' | 'pssc' | 'psrc' | 'py' | 'rpy' | 'pyw' | 'cpy' | 'gyp' | 'gypi' | 'pyi' | 'ipy' | 'pyt' | 'r' | 'rhistory' | 'rprofile' | 'rt' | 'cshtml' | 'razor' | 'rb' | 'rbx' | 'rjs' | 'gemspec' | 'rake' | 'ru' | 'erb' | 'podspec' | 'rbi' | 'rs' | 'scss' | 'sass' | 'shader' | 'sh' | 'bash' | 'bashrc' | 'bashaliases' | 'bashprofile' | 'bashlogin' | 'ebuild' | 'eclass' | 'profile' | 'bashlogout' | 'xprofile' | 'xsession' | 'xsessionrc' | 'zsh' | 'zshrc' | 'zprofile' | 'zlogin' | 'zlogout' | 'zshenv' | 'zshtheme' | 'fish' | 'ksh' | 'csh' | 'cshrc' | 'tcshrc' | 'yashrc' | 'yashprofile' | 'sql' | 'dsql' | 'swift' | 'ts' | 'cts' | 'mts' | 'tsx' | 'tsbuildinfo' | 'xml' | 'xsd' | 'ascx' | 'atom' | 'axml' | 'axaml' | 'bpmn' | 'cpt' | 'csl' | 'csproj' | 'csprojuser' | 'dita' | 'ditamap' | 'dtd' | 'ent' | 'mod' | 'dtml' | 'fsproj' | 'fxml' | 'iml' | 'isml' | 'jmx' | 'launch' | 'menu' | 'mxml' | 'nuspec' | 'opml' | 'owl' | 'proj' | 'props' | 'pt' | 'publishsettings' | 'pubxml' | 'pubxmluser' | 'rbxlx' | 'rbxmx' | 'rdf' | 'rng' | 'rss' | 'shproj' | 'storyboard' | 'targets' | 'tld' | 'tmx' | 'vbproj' | 'vbprojuser' | 'vcxproj' | 'vcxprojfilters' | 'wsdl' | 'wxi' | 'wxl' | 'wxs' | 'xaml' | 'xbl' | 'xib' | 'xlf' | 'xliff' | 'xpdl' | 'xul' | 'xoml' | 'xsl' | 'xslt' | 'yaml' | 'yml' | 'eyaml' | 'eyml' | 'cff' | 'yamltmlanguage' | 'yamltmpreferences' | 'yamltmtheme' | 'winget' | 'txt' | 'csv' | 'tsv' | 'jpeg' | 'jpg' | 'png' | 'gif' | 'svg' | 'webp' | 'avif' | 'bmp' | 'ico' | 'tiff' | 'tif' | 'heic' | 'heif' | 'tar' | 'targz' | 'tgz' | 'gz' | 'bz2' | 'tarbz2' | 'tbz2' | 'z' | 'tarz' | 'lz' | 'tarlz' | 'xz' | 'tarxz' | 'txz' | 'lzma' | 'tarlzma' | 'rar' | 'sevenz' | 'zst' | 'tarzst' | 'tzst' | 'zip' | 'exe' | 'msi' | 'dll' | 'bat' | 'cmd' | 'com' | 'appimage' | 'app' | 'bin' | 'deb' | 'rpm' | 'apk' | 'dmg' | 'pkg' | 'crx' | 'xpi' | 'mp3' | 'wav' | 'ogg' | 'flac' | 'aac' | 'm4a' | 'wma' | 'mid' | 'midi' | 'mp4' | 'mkv' | 'webm' | 'avi' | 'mov' | 'wmv' | 'mpg' | 'mpeg' | 'm4v' | 'flv' | 'f4v' | 'threegp' | 'ttf' | 'otf' | 'woff' | 'woff2' | 'eot' | 'rtf' | 'odt' | 'ods' | 'odp' | 'odg' | 'odf' | 'epub' | 'mobi' | 'azw' | 'azw3' | 'djvu' | 'xls' | 'xlsm' | 'ppt' | 'doc' | 'pptx' | 'xlsx' | 'db' | 'sqlite' | 'sqlite3' | 'mdb' | 'accdb' | 'dbf' | 'plist' | 'toml' | 'env' | 'dot' | 'gv' | 'torrent' | 'ics' | 'vcf' | 'ai' | 'eps' | 'ps' | 'dxf' | 'dwg' | 'fig' | 'psd' | 'psb' | 'stl' | 'obj' | 'fbx' | 'blend' | 'dae' | 'threeds' | 'gltf' | 'glb' | 'vhd' | 'vhdx' | 'vmdk' | 'ova' | 'ovf' | 'iso' | 'img' | 'swf';
 
 /**
  * Represents a file type update: either set to a specific type or clear to null.
@@ -18759,6 +19085,17 @@ export type PropertyValue = {
 };
 
 /**
+ * `POST /artifacts/{document_id}/versions`.
+ */
+export type PublishArtifactVersionRequest = ArtifactPageRequest & {
+    /**
+     * The version this save was made from: the current one, or the save is
+     * refused with 409.
+     */
+    baseVersion: U32;
+};
+
+/**
  * A versioned query definition.
  */
 export type QueryDefinition = {
@@ -19163,6 +19500,21 @@ export type ResponseSummary = {
      * Responses saved.
      */
     submitted: number;
+};
+
+/**
+ * `POST /artifacts/{document_id}/versions/{number}/restore`.
+ */
+export type RestoreArtifactVersionRequest = {
+    /**
+     * The current version, or the restore is refused with 409.
+     */
+    baseVersion: U32;
+    /**
+     * What the restore says in the history; "Restored version N" when
+     * omitted.
+     */
+    message?: string | null;
 };
 
 /**
@@ -25181,6 +25533,17 @@ export type View = {
 };
 
 /**
+ * `POST /artifacts/{document_id}/view`.
+ */
+export type ViewArtifactRequest = {
+    /**
+     * The scene to open; `index.html` when omitted.
+     */
+    scene?: string | null;
+    version?: null | U32;
+};
+
+/**
  * A change to one view.
  */
 export type ViewChange = {
@@ -25999,6 +26362,8 @@ export type WriteDocumentMarkdownRequest = {
  */
 export type ZOrder = 'front' | 'back' | 'forward' | 'backward';
 
+export type U32 = number;
+
 export type ListAccountManagersData = {
     body?: never;
     path?: never;
@@ -26341,6 +26706,226 @@ export type CreateAnchorResponses = {
 };
 
 export type CreateAnchorResponse = CreateAnchorResponses[keyof CreateAnchorResponses];
+
+export type CreateArtifactData = {
+    body: CreateArtifactRequest;
+    path?: never;
+    query?: never;
+    url: '/artifacts';
+};
+
+export type CreateArtifactErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type CreateArtifactError = CreateArtifactErrors[keyof CreateArtifactErrors];
+
+export type CreateArtifactResponses = {
+    201: ArtifactResponse;
+};
+
+export type CreateArtifactResponse = CreateArtifactResponses[keyof CreateArtifactResponses];
+
+export type GetArtifactData = {
+    body?: never;
+    path: {
+        /**
+         * The artifact document
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/artifacts/{document_id}';
+};
+
+export type GetArtifactErrors = {
+    401: ErrorResponse;
+    404: ErrorResponse;
+};
+
+export type GetArtifactError = GetArtifactErrors[keyof GetArtifactErrors];
+
+export type GetArtifactResponses = {
+    200: ArtifactResponse;
+};
+
+export type GetArtifactResponse = GetArtifactResponses[keyof GetArtifactResponses];
+
+export type ListArtifactVersionsData = {
+    body?: never;
+    path: {
+        /**
+         * The artifact document
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/artifacts/{document_id}/versions';
+};
+
+export type ListArtifactVersionsErrors = {
+    401: ErrorResponse;
+    404: ErrorResponse;
+};
+
+export type ListArtifactVersionsError = ListArtifactVersionsErrors[keyof ListArtifactVersionsErrors];
+
+export type ListArtifactVersionsResponses = {
+    200: ArtifactVersionsResponse;
+};
+
+export type ListArtifactVersionsResponse = ListArtifactVersionsResponses[keyof ListArtifactVersionsResponses];
+
+export type PublishArtifactVersionData = {
+    body: PublishArtifactVersionRequest;
+    path: {
+        /**
+         * The artifact document
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/artifacts/{document_id}/versions';
+};
+
+export type PublishArtifactVersionErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    /**
+     * The base version is not the current one
+     */
+    409: ErrorResponse;
+};
+
+export type PublishArtifactVersionError = PublishArtifactVersionErrors[keyof PublishArtifactVersionErrors];
+
+export type PublishArtifactVersionResponses = {
+    201: ArtifactVersionResponse;
+};
+
+export type PublishArtifactVersionResponse = PublishArtifactVersionResponses[keyof PublishArtifactVersionResponses];
+
+export type GetArtifactVersionData = {
+    body?: never;
+    path: {
+        /**
+         * The artifact document
+         */
+        document_id: string;
+        /**
+         * The version number
+         */
+        number: number;
+    };
+    query?: never;
+    url: '/artifacts/{document_id}/versions/{number}';
+};
+
+export type GetArtifactVersionErrors = {
+    401: ErrorResponse;
+    404: ErrorResponse;
+};
+
+export type GetArtifactVersionError = GetArtifactVersionErrors[keyof GetArtifactVersionErrors];
+
+export type GetArtifactVersionResponses = {
+    200: ArtifactVersionResponse;
+};
+
+export type GetArtifactVersionResponse = GetArtifactVersionResponses[keyof GetArtifactVersionResponses];
+
+export type GetArtifactVersionFilesData = {
+    body?: never;
+    path: {
+        /**
+         * The artifact document
+         */
+        document_id: string;
+        /**
+         * The version number
+         */
+        number: number;
+    };
+    query?: never;
+    url: '/artifacts/{document_id}/versions/{number}/files';
+};
+
+export type GetArtifactVersionFilesErrors = {
+    401: ErrorResponse;
+    404: ErrorResponse;
+};
+
+export type GetArtifactVersionFilesError = GetArtifactVersionFilesErrors[keyof GetArtifactVersionFilesErrors];
+
+export type GetArtifactVersionFilesResponses = {
+    200: ArtifactFilesResponse;
+};
+
+export type GetArtifactVersionFilesResponse = GetArtifactVersionFilesResponses[keyof GetArtifactVersionFilesResponses];
+
+export type RestoreArtifactVersionData = {
+    body: RestoreArtifactVersionRequest;
+    path: {
+        /**
+         * The artifact document
+         */
+        document_id: string;
+        /**
+         * The version to restore
+         */
+        number: number;
+    };
+    query?: never;
+    url: '/artifacts/{document_id}/versions/{number}/restore';
+};
+
+export type RestoreArtifactVersionErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    /**
+     * The base version is not the current one
+     */
+    409: ErrorResponse;
+};
+
+export type RestoreArtifactVersionError = RestoreArtifactVersionErrors[keyof RestoreArtifactVersionErrors];
+
+export type RestoreArtifactVersionResponses = {
+    201: ArtifactVersionResponse;
+};
+
+export type RestoreArtifactVersionResponse = RestoreArtifactVersionResponses[keyof RestoreArtifactVersionResponses];
+
+export type ViewArtifactData = {
+    body: ViewArtifactRequest;
+    path: {
+        /**
+         * The artifact document
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/artifacts/{document_id}/view';
+};
+
+export type ViewArtifactErrors = {
+    401: ErrorResponse;
+    404: ErrorResponse;
+};
+
+export type ViewArtifactError = ViewArtifactErrors[keyof ViewArtifactErrors];
+
+export type ViewArtifactResponses = {
+    200: ArtifactViewResponse;
+};
+
+export type ViewArtifactResponse = ViewArtifactResponses[keyof ViewArtifactResponses];
 
 export type ListBotsData = {
     body?: never;

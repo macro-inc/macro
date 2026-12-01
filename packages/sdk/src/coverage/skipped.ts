@@ -339,6 +339,9 @@ export const staticFilesBacklog =
   [] as const satisfies readonly (keyof StaticFilesSdk)[];
 
 export const storageExcluded = [
+  // The web frame's content token: a page URL for one viewer, renewed every
+  // few minutes. Programs read an artifact's files with `files()` instead.
+  'viewArtifact',
   // Superseded in the SDK by createCrmPipelineWithFields, which also takes
   // stages and fields.
   'createCrmPipeline',

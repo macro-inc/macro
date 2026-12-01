@@ -280,6 +280,7 @@ const LEGACY_TYPES_OPEN_TO_AGENTS = [
   'pptx',
   'psd',
   'fig',
+  'artifact',
   'ai',
   'write',
   'csv',

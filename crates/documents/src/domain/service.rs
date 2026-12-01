@@ -14,7 +14,7 @@ use models_permissions::share_permission::team_share::{
     authorize_team_share,
 };
 use models_permissions::share_permission::{
-    LinkShare, SharePermissionV2, UpdateSharePermissionRequestV2,
+    LinkShare, LinkShareState, SharePermissionV2, UpdateSharePermissionRequestV2,
 };
 use models_properties::EntityReference;
 use models_properties::api::SetPropertyValue;
@@ -126,6 +126,51 @@ fn validate_spreadsheet_creation(
     if file_type == Some(FileType::Spreadsheet) && sha != EMPTY_SHA256 {
         return Err(DocumentError::BadRequest(
             "Native spreadsheet file imports are not supported; create a blank spreadsheet and paste cells instead".to_string(),
+        ));
+    }
+    Ok(())
+}
+
+/// An artifact's content is its versions, saved by the artifact domain, and
+/// its link sharing starts exactly off. Only `DocumentCreator::create_artifact`
+/// makes documents that satisfy both, so an upload or a plain create naming
+/// the type is refused.
+fn validate_artifact_creation(document: &NewDocument) -> Result<(), DocumentError> {
+    let is_artifact_creation = document.sha == crate::domain::models::EMPTY_SHA256
+        && document.initial_link_share == InitialLinkShare::Exact(LinkShareState::Off);
+    if document.file_type == Some(FileType::Artifact) && !is_artifact_creation {
+        return Err(DocumentError::BadRequest(
+            "artifacts are created through the artifacts API".to_string(),
+        ));
+    }
+    Ok(())
+}
+
+/// An artifact's page is code that runs as whoever opens it, so nobody who
+/// arrives by its link may change anything: a link grants View at most. Can
+/// use (Comment) and Edit go to named people, teams and channels only. Anyone
+/// with the link is refused until the team switch for public artifact links
+/// exists; until then every team has it off.
+fn validate_artifact_link_share(
+    file_type: Option<&str>,
+    share_permission: Option<&UpdateSharePermissionRequestV2>,
+) -> Result<(), DocumentError> {
+    let Some(request) = share_permission else {
+        return Ok(());
+    };
+    if file_type != Some(FileType::Artifact.as_str()) {
+        return Ok(());
+    }
+
+    if matches!(request.link_share, Some(Some(LinkShare::Public))) {
+        return Err(DocumentError::BadRequest(
+            "an artifact cannot be shared with anyone who has the link".to_string(),
+        ));
+    }
+    if matches!(request.link_share_access_level, Some(Some(level)) if level > models_permissions::share_permission::access_level::AccessLevel::View)
+    {
+        return Err(DocumentError::BadRequest(
+            "an artifact's link can grant view access at most".to_string(),
         ));
     }
     Ok(())
@@ -882,6 +927,9 @@ impl<
         let mime_type = content_type.mime_type().to_string();
 
         let presigned_url = match file_type {
+            // An artifact's files belong to its versions, which the artifact
+            // domain stores; the document has no object of its own.
+            Some(FileType::Artifact) => Ok(None),
             Some(FileType::Spreadsheet) => {
                 if let Err(error) = self
                     .sync_service_client
@@ -1288,6 +1336,14 @@ impl<
             .file_type
             .as_deref()
             .and_then(|f| FileType::from_str(f).ok());
+
+        // An artifact has no object of its own: its versions' files are
+        // shown through the artifacts API, on the artifact's own origin.
+        if file_type == Some(FileType::Artifact) {
+            return Err(DocumentError::BadRequest(
+                "an artifact is opened through the artifacts API".to_string(),
+            ));
+        }
 
         let document_id = entity_access_receipt.entity().entity_id.clone();
         let content = self.content_for_document(&document_id, file_type).await?;
@@ -1729,6 +1785,7 @@ impl<
         job_id: Option<String>,
     ) -> Result<CreateDocumentResponseData, DocumentError> {
         validate_spreadsheet_creation(document.file_type, &document.sha)?;
+        validate_artifact_creation(&document)?;
         if document.document_name.graphemes(true).count() > MAX_DOCUMENT_NAME_GRAPHEMES {
             return Err(DocumentError::NameTooLong {
                 max: MAX_DOCUMENT_NAME_GRAPHEMES,
@@ -1821,6 +1878,11 @@ impl<
                 max: MAX_DOCUMENT_NAME_GRAPHEMES,
             });
         }
+
+        validate_artifact_link_share(
+            document_context.file_type.as_deref(),
+            args.share_permission.as_ref(),
+        )?;
 
         let team_share = self
             .authorize_document_team_share(
@@ -2012,6 +2074,14 @@ impl<
         if document_context.deleted_at.is_some() {
             return Err(DocumentError::BadRequest(
                 "cannot copy deleted document".to_string(),
+            ));
+        }
+
+        // An artifact's body is its version history, which a document copy
+        // does not carry; remixing an artifact is its own operation.
+        if document_context.file_type.as_deref() == Some(FileType::Artifact.as_str()) {
+            return Err(DocumentError::BadRequest(
+                "artifacts cannot be copied".to_string(),
             ));
         }
 

@@ -855,3 +855,16 @@ service_url! {
         prod: "https://gateway.macro.com/preview",
     }
 }
+
+service_url! {
+    /// The artifact content domain. Each artifact's page is served from
+    /// `<document id>.<this host>` and Macro's frame document from
+    /// `frame.<this host>`, by the document storage service. It sits in the
+    /// preview gateway's zone, a registrable domain outside macro.com, because
+    /// the pages run code their viewers did not write.
+    pub struct ArtifactContentUrl {
+        local: "http://artifacts.localhost:8086",
+        dev: "https://artifacts.dev.macro-agent-gateway.com",
+        prod: "https://artifacts.macro-agent-gateway.com",
+    }
+}
