@@ -9,11 +9,13 @@ import {
   fieldLabel,
   filterCounts,
   firstProblemCall,
+  foldedWith,
   foldReach,
   foldSkips,
   groupReads,
   matchesFilter,
   outputPreview,
+  pageEnd,
   runActions,
   runSteps,
   sentenceLabel,
@@ -485,6 +487,39 @@ describe('run list', () => {
     expect(foldReach(list, 2, now)).toBe(4);
     expect(foldReach(list, 4, now)).toBe(4);
     expect(foldReach(list, 5, now)).toBe(6);
+  });
+
+  it('ends a page past the first skip of a fold, so the fold shows', () => {
+    const now = new Date('2026-11-30T18:00:00');
+    const at = (record: HistoryRecord, day: number, hour: number) => ({
+      ...record,
+      startedAt: new Date(2026, 10, day, hour).toISOString(),
+    });
+    const list = [
+      at(ran('a'), 30, 13),
+      at(skip('b'), 30, 12),
+      at(skip('c'), 30, 11),
+      at(skip('d'), 30, 10),
+      at(ran('e'), 30, 9),
+      at(skip('f'), 30, 8),
+      at(skip('g'), 30, 7),
+      at(skip('h'), 29, 23),
+    ];
+    expect(pageEnd(list, 1, now)).toBe(1);
+    expect(pageEnd(list, 2, now)).toBe(3);
+    expect(pageEnd(list, 3, now)).toBe(3);
+    // Two skips of the day are no fold, and the next day starts its own.
+    expect(pageEnd(list, 6, now)).toBe(6);
+  });
+
+  it('finds the fold a run is in where skips fold', () => {
+    const list = [ran('a'), skip('b'), skip('c'), skip('d'), ran('e')];
+    expect(foldedWith(list, list[3]!).map((record) => record.id)).toEqual([
+      'c',
+      'd',
+    ]);
+    expect(foldedWith(list, list[1]!)).toEqual([]);
+    expect(foldedWith(list, list[4]!)).toEqual([]);
   });
 
   it('lists two skips in a row without folding either', () => {
