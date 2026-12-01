@@ -406,6 +406,35 @@ describe('createNotificationInboxSource', () => {
     expect(row('document:doc-s#top_level').count).toBe(3);
   });
 
+  it('lets a whole-row done take away a row whose notification an Undo held', async () => {
+    vi.useFakeTimers();
+    const { fake, feed, row, rowIds } = await loadedStack({
+      ...doneResult,
+      MarkNotificationInboxNotificationDone: {
+        markNotificationInboxNotificationDone: {
+          patches: [],
+          undoToken: 'undo-n-2',
+        },
+      },
+      UndoNotificationInboxRowsDone: {
+        undoNotificationInboxRowsDone: { patches: [upsertedPatch(stacked)] },
+      },
+    });
+    const stack = row('document:doc-s#top_level');
+    fake.lagRereads();
+    const done = await feed.markNotificationDone(
+      stack,
+      stack.content.notifications[1]
+    );
+    await flush();
+    await done.undo();
+    await flush();
+
+    await feed.markDone([row('document:doc-s#top_level')]);
+    await flush();
+    expect(rowIds()).not.toContain('document:doc-s#top_level');
+  });
+
   it('shows the notification again when its done fails', async () => {
     vi.useFakeTimers();
     const { feed, row, restoreNotifications } = await loadedStack();

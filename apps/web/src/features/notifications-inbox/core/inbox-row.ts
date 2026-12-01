@@ -177,7 +177,7 @@ export function withoutDoneNotifications<
 /**
  * `rows` with what an Undo brought back that they lack, from its copy: a
  * whole row at its place, or one notification of a stack (`notificationId`)
- * back in its row.
+ * back in its row while that row is listed.
  */
 export function withRestoredInboxRows<
   Content extends { notifications: readonly { id: string }[] },
@@ -188,6 +188,8 @@ export function withRestoredInboxRows<
   let shown = rows;
   for (const { row: copy, notificationId } of restored) {
     const index = shown.findIndex((row) => row.id === copy.id);
+    // One notification of a stack goes back only into its listed row.
+    if (index < 0 && notificationId !== undefined) continue;
     if (index < 0) {
       const before = shown.findIndex((row) => compareInboxRows(copy, row) < 0);
       shown = [...shown];

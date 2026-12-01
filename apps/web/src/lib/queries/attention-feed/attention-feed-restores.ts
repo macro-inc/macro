@@ -56,30 +56,44 @@ export function releaseRestored<Copy>(
   return next.size === restores.size ? restores : next;
 }
 
+/** Which restored keys show from their copy, and which keys it has seen. */
+export type HeldRestores = {
+  held: readonly string[];
+  known: readonly string[];
+};
+
+export const NO_HELD_RESTORES: HeldRestores = { held: [], known: [] };
+
 /**
  * The keys under `scope` to show from their copy: each whose reversal has
- * not landed, and a landed one still held (`held`, the previous answer)
- * until a page result after the landing (`reads` counts them) lists it. A
- * result from before can be a read that lacks it, or one from before the
- * done; from the listing on, the feed decides.
+ * not landed, and a landed one until a page result after the landing
+ * (`reads` counts them) lists it. A result from before can be a read that
+ * lacks it, or one from before the done. A key `previous` released stays
+ * released: from the listing on, the feed decides.
  */
 export function heldRestoreKeys<Copy>(
-  held: readonly string[],
+  previous: HeldRestores,
   restores: AttentionFeedRestores<Copy>,
   scope: string,
   reads: number,
   listed: (key: string) => boolean
-): string[] {
-  if (restores.size === 0) return [];
-  return [...restores].flatMap(([key, { scope: heldUnder, landedAt }]) =>
-    heldUnder === scope &&
-    (landedAt === undefined ||
-      (held.includes(key) && !(reads > landedAt && listed(key))))
-      ? [key]
-      : []
+): HeldRestores {
+  if (restores.size === 0) return NO_HELD_RESTORES;
+  const held = [...restores].flatMap(
+    ([key, { scope: heldUnder, landedAt }]) => {
+      if (heldUnder !== scope) return [];
+      if (landedAt === undefined) return [key];
+      const holding =
+        previous.held.includes(key) || !previous.known.includes(key);
+      return holding && !(reads > landedAt && listed(key)) ? [key] : [];
+    }
   );
+  return { held, known: [...restores.keys()] };
 }
 
-/** Whether two answers of `heldRestoreKeys` hold the same keys. */
-export const sameRestoreKeys = (a: readonly string[], b: readonly string[]) =>
+const sameKeys = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((key, index) => key === b[index]);
+
+/** Whether two answers of `heldRestoreKeys` are the same. */
+export const sameHeldRestores = (a: HeldRestores, b: HeldRestores) =>
+  sameKeys(a.held, b.held) && sameKeys(a.known, b.known);

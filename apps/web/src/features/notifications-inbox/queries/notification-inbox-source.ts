@@ -5,11 +5,13 @@ import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import type { UnifiedNotification } from '@notifications/types';
 import {
   type AttentionFeedRestores,
+  type HeldRestores,
   heldRestoreKeys,
   holdRestored,
   landRestored,
+  NO_HELD_RESTORES,
   releaseRestored,
-  sameRestoreKeys,
+  sameHeldRestores,
 } from '@queries/attention-feed/attention-feed-restores';
 import { createLiveAttentionFeed } from '@queries/attention-feed/live-attention-feed';
 import {
@@ -69,6 +71,8 @@ import { notificationInboxShape } from './notification-inbox-shape';
 type RestoredInboxRow = {
   row: NotificationInboxRow;
   notificationId?: string;
+  /** The entry the row was listed under, which a removal names. */
+  groupId?: string;
 };
 
 /** Rows are store objects reconciled in place, so an Undo keeps a copy. */
@@ -241,6 +245,29 @@ export function createNotificationInboxSource(
       if (reopened.length > 0) {
         setDone((current) => unmarkRows(current, reopened));
       }
+      // A removal that arrives after an Undo's reversal landed is newer
+      // than it, so what is held from a copy under that entry goes.
+      const removedGroups = new Set(
+        patches.flatMap((patch) =>
+          patch.__typename === 'NotificationInboxEntryRemoved'
+            ? [patch.groupId]
+            : []
+        )
+      );
+      if (removedGroups.size > 0) {
+        setRestored((current) =>
+          releaseRestored(
+            current,
+            [...current].flatMap(([key, { copy, landedAt }]) =>
+              landedAt !== undefined &&
+              copy.groupId !== undefined &&
+              removedGroups.has(copy.groupId)
+                ? [key]
+                : []
+            )
+          )
+        );
+      }
     },
     onRefetched: () => {
       setDone((current) => settleRowMarks(current, ordered));
@@ -284,7 +311,7 @@ export function createNotificationInboxSource(
   });
 
   const heldScope = () => JSON.stringify(scopeInput());
-  const held = createMemo<string[]>(
+  const held = createMemo<HeldRestores>(
     (previous) => {
       const restores = restored();
       const rowsById = new Map(listed().map((row) => [row.id, row]));
@@ -306,8 +333,8 @@ export function createNotificationInboxSource(
         }
       );
     },
-    [],
-    { equals: sameRestoreKeys }
+    NO_HELD_RESTORES,
+    { equals: sameHeldRestores }
   );
 
   const rows = createMemo(() => {
@@ -315,15 +342,15 @@ export function createNotificationInboxSource(
     const running = clears.running();
     const restores = restored();
     const shown = withSeenRows(
-      withRestoredInboxRows(
-        withoutDoneNotifications(
+      withoutDoneNotifications(
+        withRestoredInboxRows(
           withoutDoneRows(listed(), done()),
-          doneNotifications()
+          held().held.flatMap((key) => {
+            const copy = restores.get(key)?.copy;
+            return copy ? [copy] : [];
+          })
         ),
-        held().flatMap((key) => {
-          const copy = restores.get(key)?.copy;
-          return copy ? [copy] : [];
-        })
+        doneNotifications()
       ),
       seen()
     ).filter((row) => options.includeRow?.(row) ?? true);
@@ -331,6 +358,23 @@ export function createNotificationInboxSource(
       ? shown
       : shown.filter((row) => !running.some((clear) => clearHides(clear, row)));
   });
+
+  /** The entry a loaded row is listed under. */
+  const groupOf = (rowId: string) =>
+    query.data?.groups.find((group) =>
+      group.rows.some((row) => row.id === rowId)
+    )?.groupId;
+
+  /** Stop holding what an Undo brought back of these rows. */
+  const releaseRows = (rowIds: readonly string[]) =>
+    setRestored((current) =>
+      releaseRestored(
+        current,
+        [...current].flatMap(([key, { copy }]) =>
+          rowIds.includes(copy.row.id) ? [key] : []
+        )
+      )
+    );
 
   /**
    * Patches for a filter that has since changed would add rows it hides.
@@ -346,13 +390,29 @@ export function createNotificationInboxSource(
     return true;
   };
 
+  /** Write an Undo's reversal into the pages, then mark its holds landed. */
+  const landRestore = async (
+    keys: readonly string[],
+    scope: NotificationInboxScopeInput,
+    patches: NotificationInboxPatchFieldsFragment[],
+    generation: string
+  ) => {
+    const applied = await applyIfCurrent(scope, patches, generation);
+    const landedAt = reads();
+    setRestored((current) =>
+      applied
+        ? landRestored(current, keys, landedAt)
+        : releaseRestored(current, keys)
+    );
+  };
+
   /**
    * Show what an Undo brought back from its copies until its reversal is in
    * the inbox's pages and a read lists it again: shown earlier from the
    * pages alone, it would drop out while the done's change reaches the list.
    * Copies from another filter are not held.
    */
-  const restoreUntilPlaced = async (restore: {
+  const restoreUntilPlaced = (restore: {
     copies: readonly (readonly [string, RestoredInboxRow])[];
     /** The filter the done was made under. */
     doneScope: NotificationInboxScopeInput;
@@ -371,23 +431,19 @@ export function createNotificationInboxSource(
       );
     }
     restore.reveal();
-    // The restored places land now rather than with the stream.
-    const applied = await applyIfCurrent(
-      restore.scope,
-      patches,
-      restore.generation
-    );
+    // A row the reversal did not place back in this inbox is not waited for.
     const placed = placedRowIds(patches);
-    const landedAt = reads();
     setRestored((current) =>
-      applied
-        ? releaseRestored(
-            landRestored(current, keys, landedAt),
-            copies.flatMap(([key, copy]) =>
-              placed.has(copy.row.id) ? [] : [key]
-            )
-          )
-        : releaseRestored(current, keys)
+      releaseRestored(
+        current,
+        copies.flatMap(([key, copy]) => (placed.has(copy.row.id) ? [] : [key]))
+      )
+    );
+    // The restored places land now rather than with the stream; the Undo
+    // itself does not wait for them.
+    fireAndForget(
+      landRestore(keys, restore.scope, patches, restore.generation),
+      'notifications-inbox'
     );
   };
 
@@ -396,14 +452,13 @@ export function createNotificationInboxSource(
     const ids = targets.map((row) => row.id);
     const doneScope = scopeInput();
     const copies = targets.map(
-      (row) => [`row:${row.id}`, { row: copyRow(row) }] as const
+      (row) =>
+        [
+          `row:${row.id}`,
+          { row: copyRow(row), groupId: groupOf(row.id) },
+        ] as const
     );
-    setRestored((current) =>
-      releaseRestored(
-        current,
-        copies.map(([key]) => key)
-      )
-    );
+    releaseRows(ids);
     setDone((current) => markRows(current, targets));
     const restoreNotifications = options.overrideNotificationsDone?.(
       targets.flatMap((row) =>
@@ -427,7 +482,7 @@ export function createNotificationInboxSource(
         const patches = await undoInboxRowsDone(client, undoToken, scope);
         restoreNotifications?.();
         revalidate(client);
-        await restoreUntilPlaced({
+        restoreUntilPlaced({
           copies,
           doneScope,
           reveal: () => setDone((current) => unmarkRows(current, ids)),
@@ -447,7 +502,11 @@ export function createNotificationInboxSource(
     const scope = scopeInput();
     const generation = cacheSessionGeneration.capture();
     const key = `notification:${notification.id}`;
-    const copy = { row: copyRow(row), notificationId: notification.id };
+    const copy = {
+      row: copyRow(row),
+      notificationId: notification.id,
+      groupId: groupOf(row.id),
+    };
     setRestored((current) => releaseRestored(current, [key]));
     hideNotification(notification.id, true);
     const restoreNotifications = options.overrideNotificationsDone?.([
@@ -483,7 +542,7 @@ export function createNotificationInboxSource(
         );
         restoreNotifications?.();
         revalidate(client);
-        await restoreUntilPlaced({
+        restoreUntilPlaced({
           copies: [[key, copy]],
           doneScope: scope,
           reveal: () => hideNotification(notification.id, false),
