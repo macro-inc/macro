@@ -131,11 +131,17 @@ const makePorts = (base: Base): BrowserPorts => {
         }),
     };
   }
+  // What a script may reach itself: checked on the path, then where it really is.
+  const places = {
+    writes: [config.screenshots, base.config.root],
+    reads: [base.config.root, config.downloads, config.screenshots],
+  };
   const session = browserSession({
     endpoint: config.endpoint,
     downloads: config.downloads,
     snapshots: config.snapshots,
     join: base.join,
+    places,
   });
   const guarded = (action: Step, parent?: string) =>
     step(
@@ -143,10 +149,7 @@ const makePorts = (base: Base): BrowserPorts => {
         driver: driving.driver,
         session: session.step,
         trace: base.trace,
-        places: {
-          writes: [config.screenshots, base.config.root],
-          reads: [base.config.root, config.downloads, config.screenshots],
-        },
+        places,
       },
       action,
       parent

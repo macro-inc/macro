@@ -45,7 +45,7 @@ export const fill = (
 ): Promise<Stepped> =>
   needs.browser.step({ kind: 'fill', target, text: value });
 
-/** Types `value` key by key, for fields that react to each key (autocompletes, comboboxes). */
+/** Replaces what is in a field with `value`, typed key by key: for fields that react to each key (autocompletes, comboboxes). */
 export const type = (
   needs: Needs,
   { value, ...target }: Target & { readonly value: string }
@@ -165,6 +165,13 @@ export const withPage = (
       attach: needs.browser.attach,
       driver: needs.browser.driving.driver,
       sleep: needs.clock.sleep,
+      deadline: (milliseconds) => {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const elapsed = new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, milliseconds);
+        });
+        return { elapsed, cancel: () => clearTimeout(timer) };
+      },
       trace: needs.trace,
     },
     run

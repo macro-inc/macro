@@ -10,6 +10,7 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
 | `config.ts`  | The endpoint (from startup), and where screenshots, downloads and long snapshots go.                            |
 | `browse.ts`  | The steps, each a `browser.step` span refused while someone else drives; untrusted wrapping; `onPage`. Pure.    |
 | `session.ts` | The real session: one Playwright connection, the current tab, events, dialogs, settling, snapshots. Only `context.ts` uses it. |
+| `files.ts`   | A sandboxed script's screenshot and upload files, opened where they really are, links resolved.                |
 | `bridge.ts`  | How a script's process sends its steps to the agent's session over the relay (`/local/browser/step`).         |
 | `context.ts` | The ports: in the agent's process the session, served on the relay; in a script's process the bridge.        |
 | `driver.ts`  | Who drives the screen: the agent, its owner (the harness's take-over file), or the CAPTCHA solver.              |
@@ -31,26 +32,33 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   tab the action opened becomes current. The result is the new snapshot (cut at 12000 characters,
   the whole one in `snapshots/`), the events since the last step (tabs opened and closed, downloads
   saved, dialogs), and an open dialog, which holds every other step until `answerDialog` (unless
-  someone else answered it: a page that runs a probe has none open).
+  someone else answered it: the browser says so, and a page that runs a probe has none open).
+  Titles and a prompt's default are wrapped as untrusted too. `type` replaces a field's value like
+  `fill`, key by key.
 - **Downloads** are the browser's own (`Browser.setDownloadBehavior`): Playwright doesn't take
   them over in a browser it attached to. Each lands in the run state's `downloads/`.
 - **One driver at a time.** Every step first checks `driver.ts`: while the owner has taken over
   the screen (`$HOME/state/screen-driver`) or the CAPTCHA solver holds its lease, the step refuses.
+  `withPage` is a `page` step first, so it is refused the same way before it connects. A step
+  that waited behind others checks again when its turn comes. The relay keeps a browser step's
+  request open past Bun's idle timeout, since a step may wait and run for longer.
   Desktop tool calls are held the same way, in the session's `PreToolUse` hook
   (`behavior/agent/computer.ts`): denied as `blocked_owner_control` or `blocked_solver`, and
   refused when who drives can't be read. Their spans also say who drove when a call ended
   (`computer.driver_end`) and whether a take-over froze the agent mid-call (`computer.paused`:
   the event loop stood still over 5 s, so a shorter freeze goes unseen and a long stall counts).
-  `withPage` is a `page` step first, so it is refused the same way before it connects.
 - **`withPage` is the only way to Playwright.** It hands `run` the session's current tab over a
   connection of the script's own, disconnects after, and returns what `run` returned as untrusted
   JSON. Attaching checks who drives itself, and while `run` runs who drives is checked every
-  second: the owner taking over, the solver starting, or 60 s closes the connection under it. A
+  second: the owner taking over, the solver starting, or 60 s on a timer of its own fails it at
+  once and closes the connection under it. A
   dialog the page shows ends it too (that connection never answers one), and the session holds
   the dialog for `answerDialog`.
 - **A script's files stay its own.** The agent's process writes screenshots and reads uploads for
   scripts that are sandboxed, so a step's paths must be under the workspace or the browser's own
-  directories. The `browser-devtools` guard (`agent/guards/browser.ts`) refuses a script that connects
+  directories, where they really are: `files.ts` opens each file without following a link at its
+  end, then checks the opened file's real path (`/proc/self/fd`), and makes no directory or file
+  through a link that leads out. The `browser-devtools` guard (`agent/guards/browser.ts`) refuses a script that connects
   to the browser itself (`connectOverCDP`, puppeteer, the DevTools port, the capability's own
   `attach`, the CAPTCHA solver's page), the same in the agent's own `capabilities/`, a shell
   command that names this browser's address or variable, and any write of its address. Reading

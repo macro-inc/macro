@@ -19,12 +19,14 @@ import {
 import {
   mostSnapshot,
   mostText,
+  type Places,
   type Seen,
   type Step,
   type TabInfo,
   type Target,
   wrapped,
 } from './browse.ts';
+import { readWithin, writeWithin } from './files.ts';
 
 /** How long an action waits for its element before it fails with the page as it is. */
 export const actionTimeoutMs = 5_000;
@@ -59,6 +61,8 @@ export type SessionPorts = {
   /** Where a snapshot too long to return whole is written. */
   readonly snapshots: string;
   readonly join: (...parts: readonly string[]) => string;
+  /** Where a screenshot and an upload may really be, for a sandboxed script; anywhere when absent. */
+  readonly places?: Places;
 };
 
 /** An error for a browser that never answered: the step didn't reach it. */
@@ -92,6 +96,7 @@ export const browserSession = ({
   downloads,
   snapshots,
   join,
+  places,
 }: SessionPorts) => {
   let live: Promise<Live> | undefined;
 
@@ -101,6 +106,12 @@ export const browserSession = ({
       session.dialogPage = page;
       session.events.push(`a ${dialog.type()} dialog opened`);
       session.dialogShown?.();
+    });
+    // Answered elsewhere (the owner, a script's own connection): only that dialog.
+    page.on('dialogclosed', (dialog) => {
+      if (session.dialog !== dialog) return;
+      session.dialog = undefined;
+      session.dialogPage = undefined;
     });
     page.on('close', () => {
       session.events.push(`a tab closed: ${page.url()}`);
@@ -264,9 +275,16 @@ export const browserSession = ({
   const seen = async (
     live: Live,
     more: Partial<Seen> = {},
-    { snapshot = true }: { readonly snapshot?: boolean } = {}
+    {
+      snapshot = true,
+      from = live.page,
+    }: {
+      readonly snapshot?: boolean;
+      /** The tab the result describes: the one its data came from. */
+      readonly from?: Page;
+    } = {}
   ): Promise<Seen> => {
-    const page = live.page;
+    const page = from;
     const title = await page.title().catch(() => '');
     const dialog =
       live.dialog === undefined
@@ -286,7 +304,8 @@ export const browserSession = ({
       page.ariaSnapshot({ mode: 'ai', timeout: snapshotWithinMs }),
       opens.shown,
     ]).finally(opens.done);
-    if (full === 'dialog') return seen(live, more, { snapshot: false });
+    if (full === 'dialog')
+      return seen(live, more, { snapshot: false, from: page });
     live.snapshots++;
     if (full.length <= mostSnapshot)
       return { ...base, ...events(), snapshot: full };
@@ -320,14 +339,7 @@ export const browserSession = ({
       await Promise.race([run(live.page), opens.shown]);
     } catch (error) {
       opens.done();
-      const now = await seen(live).catch(() => undefined);
-      const why =
-        error instanceof Error
-          ? (error.message.split('\n')[0] ?? '')
-          : String(error);
-      throw new Error(
-        `${why}\nThe page may have changed: use the refs of the page as it is now.${now === undefined ? '' : `\n${JSON.stringify(wrapped(now))}`}`
-      );
+      throw await failed(live, error);
     }
     opens.done();
     if (live.dialog === undefined) {
@@ -339,6 +351,18 @@ export const browserSession = ({
       if (live.page !== before) await settle(live.page);
     }
     return seen(live);
+  };
+
+  /** A failed step's error, carrying the page as it is now so the next step can use fresh refs. */
+  const failed = async (live: Live, error: unknown): Promise<Error> => {
+    const now = await seen(live).catch(() => undefined);
+    const why =
+      error instanceof Error
+        ? (error.message.split('\n')[0] ?? '')
+        : String(error);
+    return new Error(
+      `${why}\nThe page may have changed: use the refs of the page as it is now.${now === undefined ? '' : `\n${JSON.stringify(wrapped(now))}`}`
+    );
   };
 
   const refuseWhileDialog = async (live: Live) => {
@@ -382,12 +406,19 @@ export const browserSession = ({
     const isInput =
       (await locator.getAttribute('type', { timeout: actionTimeoutMs })) ===
       'file';
-    if (isInput) return locator.setInputFiles([...paths]);
+    // For a sandboxed script, read here, where each file really is.
+    const files =
+      places === undefined
+        ? [...paths]
+        : await Promise.all(
+            paths.map((path) => readWithin(path, places.reads))
+          );
+    if (isInput) return locator.setInputFiles(files);
     const [chooser] = await Promise.all([
       page.waitForEvent('filechooser', { timeout: actionTimeoutMs }),
       locator.click({ timeout: actionTimeoutMs }),
     ]);
-    await chooser.setFiles([...paths]);
+    await chooser.setFiles(files);
   };
 
   const answer = async (
@@ -439,12 +470,15 @@ export const browserSession = ({
           })
         );
       case 'type':
-        return act(live, (page) =>
-          locate(page, action.target).pressSequentially(action.text, {
+        // Like fill, it replaces what the field held.
+        return act(live, async (page) => {
+          const field = locate(page, action.target);
+          await field.fill('', { timeout: actionTimeoutMs });
+          await field.pressSequentially(action.text, {
             delay: 30,
             timeout: actionTimeoutMs,
-          })
-        );
+          });
+        });
       case 'paste':
         return act(live, (page) => paste(page, locate(page, action.target)));
       case 'select':
@@ -504,25 +538,39 @@ export const browserSession = ({
       }
       case 'read': {
         await refuseWhileDialog(live);
-        const text =
-          action.target === undefined
-            ? await live.page.innerText('body', { timeout: actionTimeoutMs })
-            : await locate(live.page, action.target).innerText({
-                timeout: actionTimeoutMs,
-              });
+        const page = live.page;
+        const text = await (action.target === undefined
+          ? page.innerText('body', { timeout: actionTimeoutMs })
+          : locate(page, action.target).innerText({
+              timeout: actionTimeoutMs,
+            })
+        ).catch(async (error: unknown) => {
+          throw await failed(live, error);
+        });
         return seen(
           live,
           { text: text.slice(0, mostText) },
-          { snapshot: false }
+          { snapshot: false, from: page }
         );
       }
-      case 'screenshot':
+      case 'screenshot': {
         await refuseWhileDialog(live);
-        await live.page.screenshot({
-          path: action.path,
-          fullPage: action.fullPage ?? false,
-        });
-        return seen(live, { path: action.path }, { snapshot: false });
+        const page = live.page;
+        const fullPage = action.fullPage ?? false;
+        if (places === undefined)
+          await page.screenshot({ path: action.path, fullPage });
+        else
+          await writeWithin(
+            action.path,
+            places.writes,
+            await page.screenshot({ fullPage })
+          );
+        return seen(
+          live,
+          { path: action.path },
+          { snapshot: false, from: page }
+        );
+      }
       case 'fullscreen': {
         await live.page.bringToFront();
         const cdp = await live.context.newCDPSession(live.page);
@@ -537,30 +585,37 @@ export const browserSession = ({
         }
         return seen(live, {}, { snapshot: false });
       }
-      case 'page':
+      case 'page': {
+        const page = live.page;
         return seen(
           live,
-          { attach: { endpoint, targetId: await targetOf(live.page) } },
-          { snapshot: false }
+          { attach: { endpoint, targetId: await targetOf(page) } },
+          { snapshot: false, from: page }
         );
+      }
     }
   };
 
   // One step at a time: two scripts' steps on one tab would take each other's
   // events, dialogs and current tab.
   let queue: Promise<unknown> = Promise.resolve();
-  const one = async (action: Step): Promise<Seen> => {
+  const one = async (
+    action: Step,
+    ready?: () => Promise<void>
+  ): Promise<Seen> => {
     const live = await session();
     await current(live);
+    // Its turn has come: who drives may have changed while it waited.
+    await ready?.();
     return run(live, action);
   };
 
   return {
     /** Does one step on the current tab, after any step already running. */
-    step: (action: Step): Promise<Seen> => {
+    step: (action: Step, ready?: () => Promise<void>): Promise<Seen> => {
       const next = queue.then(
-        () => one(action),
-        () => one(action)
+        () => one(action, ready),
+        () => one(action, ready)
       );
       queue = next.catch(() => undefined);
       return next;

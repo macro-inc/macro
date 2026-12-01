@@ -208,8 +208,12 @@ export const invalid = (action: Step, places?: Places): string | undefined => {
 /** What a step needs: who drives the screen, the session that does it, and a trace. */
 export type StepPorts = {
   readonly driver: () => Promise<Driver>;
-  /** Does the step on the browser's current tab and returns what it saw then. */
-  readonly session: (action: Step) => Promise<Seen>;
+  /**
+   * Does the step on the browser's current tab and returns what it saw then.
+   * It calls `ready` once its turn comes, just before it acts, which throws
+   * if someone else took the screen while the step waited.
+   */
+  readonly session: (action: Step, ready: () => Promise<void>) => Promise<Seen>;
   readonly trace: Trace;
   /** Where a step's own files may be; anywhere when absent (the agent's own process). */
   readonly places?: Places;
@@ -221,9 +225,14 @@ export type SessionError = Error & { readonly reached?: boolean };
 const blocked = (driver: Driver): ComputerOutcome =>
   driver.kind === 'owner' ? 'blocked_owner_control' : 'blocked_solver';
 
-/** `Seen` as the model gets it: page content wrapped. */
+/** A short text a page controls (a title, a prompt's default), wrapped unless empty. */
+const pageSays = (text: string): string =>
+  text === '' ? text : untrusted(text);
+
+/** `Seen` as the model gets it: what pages say wrapped, titles and dialogs included. */
 export const wrapped = ({ events, ...seen }: Seen): Stepped => ({
   ...seen,
+  title: pageSays(seen.title),
   ...(seen.snapshot === undefined
     ? {}
     : { snapshot: untrusted(seen.snapshot) }),
@@ -234,7 +243,13 @@ export const wrapped = ({ events, ...seen }: Seen): Stepped => ({
         dialog: {
           ...seen.dialog,
           message: untrusted(seen.dialog.message),
+          defaultValue: pageSays(seen.dialog.defaultValue),
         },
+      }),
+  ...(seen.tabs === undefined
+    ? {}
+    : {
+        tabs: seen.tabs.map((tab) => ({ ...tab, title: pageSays(tab.title) })),
       }),
   ...(events.length === 0 ? {} : { events: untrusted(events.join('\n')) }),
 });
@@ -267,10 +282,19 @@ export const step = async (
         outcome(blocked(driving));
         return { refused };
       }
+      // Who drives may change while the step waits behind others.
+      let taken: { readonly by: Driver; readonly refused: string } | undefined;
+      const ready = async () => {
+        const now = await driver();
+        const reason = refusal(now);
+        if (reason === undefined) return;
+        taken = { by: now, refused: reason };
+        throw new Error(reason);
+      };
       try {
         const bad = invalid(action, places);
         if (bad !== undefined) throw new Error(bad);
-        const seen = await session(action);
+        const seen = await session(action, ready);
         span.set('browser.host', hostOf(seen.url));
         span.set('browser.dialog_open', seen.dialog !== undefined);
         if (seen.events.length > 0)
@@ -280,6 +304,11 @@ export const step = async (
         outcome('ok');
         return wrapped(seen);
       } catch (error) {
+        if (taken !== undefined) {
+          span.set(computerAttributes.driver, taken.by.kind);
+          outcome(blocked(taken.by));
+          return { refused: taken.refused };
+        }
         const reached =
           !(error instanceof Error) ||
           !('reached' in error) ||
@@ -309,6 +338,11 @@ export type PagePorts<PageLike> = {
   }>;
   readonly driver: () => Promise<Driver>;
   readonly sleep: (milliseconds: number) => Promise<void>;
+  /** A timer of its own, which `cancel` stops. */
+  readonly deadline: (milliseconds: number) => {
+    readonly elapsed: Promise<void>;
+    readonly cancel: () => void;
+  };
   readonly trace: Trace;
 };
 
@@ -320,13 +354,13 @@ export const driverCheckEveryMs = 1_000;
 /**
  * Hands `run` the current tab, only after a `page` step (checked against who
  * drives, and a span) said where it is. While it runs, who drives is checked
- * every second: if the owner takes over or the CAPTCHA solver starts, or it
- * runs past `withPageWithinMs`, the connection is closed under it and it
- * fails. It always disconnects after, and returns what `run` returned as
+ * every second, and a timer of its own runs: if the owner takes over or the
+ * CAPTCHA solver starts, or it runs past `withPageWithinMs`, it fails at once
+ * and the connection is closed under it. It always disconnects after, and returns what `run` returned as
  * JSON, wrapped as untrusted data.
  */
 export const onPage = async <PageLike>(
-  { step: ask, attach, driver, sleep, trace }: PagePorts<PageLike>,
+  { step: ask, attach, driver, sleep, deadline, trace }: PagePorts<PageLike>,
   run: (page: PageLike) => Promise<unknown>
 ): Promise<string> => {
   const { attach: at } = await ask({ kind: 'page' });
@@ -334,27 +368,31 @@ export const onPage = async <PageLike>(
   return trace('browser.with_page', async (span) => {
     const attached = await attach(at);
     let finished = false;
-    const stopped = async (): Promise<string> => {
-      for (let waited = 0; !finished; waited += driverCheckEveryMs) {
-        if (waited >= withPageWithinMs)
-          return `withPage ran past ${withPageWithinMs / 1_000} s: do less in one run`;
+    let stop: (reason: string) => void = () => undefined;
+    // Fails `run` the moment a reason is known; the connection closes after.
+    const stopped = new Promise<never>((_, reject) => {
+      stop = (reason) => {
+        if (finished) return;
+        reject(new Error(reason));
+        attached.close().catch(() => undefined);
+      };
+    });
+    const timer = deadline(withPageWithinMs);
+    timer.elapsed.then(() =>
+      stop(
+        `withPage ran past ${withPageWithinMs / 1_000} s: do less in one run`
+      )
+    );
+    const watch = async () => {
+      while (!finished) {
         const refused = refusal(await driver());
-        if (refused !== undefined) return refused;
+        if (refused !== undefined) return stop(refused);
         await sleep(driverCheckEveryMs);
       }
-      return '';
     };
-    const watched = stopped().then(async (reason) => {
-      if (!finished) await attached.close().catch(() => undefined);
-      return reason;
-    });
+    watch().catch(() => undefined);
     try {
-      const value = await Promise.race([
-        run(attached.page),
-        watched.then((reason) => {
-          throw new Error(reason);
-        }),
-      ]);
+      const value = await Promise.race([run(attached.page), stopped]);
       span.set('browser.with_page_outcome', 'ok');
       return untrusted(JSON.stringify(value ?? null));
     } catch (error) {
@@ -367,6 +405,7 @@ export const onPage = async <PageLike>(
       throw error;
     } finally {
       finished = true;
+      timer.cancel();
       await attached.close().catch(() => undefined);
     }
   });

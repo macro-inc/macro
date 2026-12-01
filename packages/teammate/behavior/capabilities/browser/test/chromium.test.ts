@@ -3,11 +3,11 @@
  * Runs when `chromium` is on PATH (the agent's image has it).
  */
 import { afterAll, beforeAll, expect, test } from 'bun:test';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type Running } from '@macro-inc/muppet/utilities/browser';
-import { chromium as playwright } from 'playwright-core';
+import { type Dialog, chromium as playwright } from 'playwright-core';
 import { passthrough } from '../../../agent/claude.ts';
 import { keyHeader, startRelay } from '../../../context/relay.ts';
 import { bridgeClient, bridgeHandler, routeName } from '../bridge.ts';
@@ -179,9 +179,19 @@ test.skipIf(!available)(
       kind: 'click',
       target: { text: 'Download receipt' },
     });
-    const events =
-      got.events ?? (await run({ kind: 'wait', ms: 500 })).events ?? '';
-    const saved = events.match(/download saved: (\S+)/)?.[1];
+    // The download finishes a moment after the click, later on a busy machine.
+    let events = got.events ?? '';
+    for (
+      let waits = 0;
+      !events.includes('download saved') && waits < 20;
+      waits++
+    )
+      events += (await run({ kind: 'wait', ms: 500 })).events ?? '';
+    const prefix = 'download saved: ';
+    const saved = events
+      .split('\n')
+      .find((line) => line.startsWith(prefix))
+      ?.slice(prefix.length);
     expect(saved).toBeDefined();
     expect(await Bun.file(saved ?? '').text()).toBe('code: RC-42');
     const listed = await run({ kind: 'tabs' });
@@ -309,17 +319,133 @@ test.skipIf(!available)(
 test.skipIf(!available)(
   'two steps sent at once run one after the other, each with its own page',
   async () => {
-    const opened = await run({ kind: 'open', url: at('/form') });
-    const [filled, read] = await Promise.all([
-      run({
-        kind: 'fill',
-        target: { ref: ref(opened, /textbox "User"/) },
-        text: 'lin',
-      }),
+    await run({ kind: 'open', url: at('/form') });
+    const [opened, read] = await Promise.all([
+      run({ kind: 'open', url: at('/receipt') }),
       run({ kind: 'read' }),
     ]);
-    expect(filled.snapshot).toContain('textbox "User"');
-    expect(read.text).toContain('Sign in');
+    expect(opened.snapshot).toContain('Download receipt');
+    // The read waited for the open: it reads the page the open left.
+    expect(read.text).toContain('Download receipt');
+    expect(read.text).not.toContain('Sign in');
+  }
+);
+
+test.skipIf(!available)(
+  'type replaces what a field held, like fill, key by key',
+  async () => {
+    await run({ kind: 'open', url: at('/form') });
+    await run({ kind: 'fill', target: { label: 'User' }, text: 'old' });
+    await run({ kind: 'type', target: { label: 'User' }, text: 'ada' });
+    const after = await run({
+      kind: 'click',
+      target: { role: 'button', name: 'Sign in' },
+    });
+    expect(after.snapshot).toContain('Hi ada');
+    expect(after.snapshot).not.toContain('oldada');
+  }
+);
+
+test.skipIf(!available)(
+  'a read that fails shows the page as it is now, like a failed action',
+  async () => {
+    await run({ kind: 'open', url: at('/form') });
+    const failed = await run({ kind: 'read', target: { ref: 'e999' } }).then(
+      () => '',
+      (error: unknown) =>
+        error instanceof Error ? error.message : String(error)
+    );
+    expect(failed).toContain('use the refs of the page as it is now');
+    expect(failed).toContain('Sign in');
+  }
+);
+
+test.skipIf(!available)(
+  'a dialog answered elsewhere is no longer reported',
+  async () => {
+    await run({ kind: 'open', url: at('/danger') });
+    // Another connection, as the owner's browser window is: it sees the dialog too.
+    const other = await playwright.connectOverCDP(endpoint);
+    const theirs = other
+      .contexts()[0]
+      ?.pages()
+      .find((each) => each.url() === at('/danger'));
+    if (theirs === undefined) throw new Error('no tab for the page');
+    const shown = new Promise<Dialog>((resolve) =>
+      theirs.on('dialog', resolve)
+    );
+    const asked = await run({
+      kind: 'click',
+      target: { role: 'button', name: 'Delete' },
+    });
+    expect(asked.dialog?.type).toBe('confirm');
+    await (await shown).dismiss();
+    await other.close();
+    const after = await run({ kind: 'snapshot' });
+    expect(after.dialog).toBeUndefined();
+    expect(after.snapshot).toContain('button "Delete"');
+  }
+);
+
+test.skipIf(!available)(
+  "a script's screenshot and upload can't follow a link out of its directories",
+  async () => {
+    const mine = join(profile, 'mine');
+    const outside = join(profile, 'outside');
+    await mkdir(mine, { recursive: true });
+    await mkdir(outside, { recursive: true });
+    await Bun.write(join(outside, 'secret.txt'), 'credentials');
+    await Bun.write(join(mine, 'avatar.png'), 'not really a png');
+    await symlink(join(outside, 'secret.txt'), join(mine, 'secret.txt'));
+    await symlink(join(outside, 'shot.png'), join(mine, 'shot.png'));
+    await symlink(outside, join(mine, 'away'));
+    const sandboxed = browserSession({
+      endpoint,
+      downloads: join(profile, 'downloads'),
+      snapshots: join(profile, 'snapshots'),
+      join,
+      places: { writes: [mine], reads: [mine] },
+    });
+    const go = (action: Step) =>
+      step(
+        {
+          driver: async () => ({ kind: 'agent' }),
+          session: sandboxed.step,
+          trace: passthrough,
+          places: { writes: [mine], reads: [mine] },
+        },
+        action
+      );
+    try {
+      await go({ kind: 'open', url: at('/upload') });
+      for (const path of [join(mine, 'shot.png'), join(mine, 'away/shot.png')])
+        await expect(go({ kind: 'screenshot', path })).rejects.toThrow(
+          /can't be opened|outside/
+        );
+      expect(await Bun.file(join(outside, 'shot.png')).exists()).toBe(false);
+      for (const path of [
+        join(mine, 'secret.txt'),
+        join(mine, 'away/secret.txt'),
+      ])
+        await expect(
+          go({
+            kind: 'upload',
+            target: { role: 'button', name: 'Choose file' },
+            paths: [path],
+          })
+        ).rejects.toThrow(/can't be opened|outside/);
+      const uploaded = await go({
+        kind: 'upload',
+        target: { role: 'button', name: 'Choose file' },
+        paths: [join(mine, 'avatar.png')],
+      });
+      expect(uploaded.snapshot).toContain('avatar.png');
+      const shot = join(mine, 'real.png');
+      await go({ kind: 'screenshot', path: shot });
+      expect(await Bun.file(shot).exists()).toBe(true);
+    } finally {
+      await sandboxed.close();
+    }
   }
 );
 

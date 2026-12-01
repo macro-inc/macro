@@ -79,7 +79,18 @@ const scriptNeeds = (send: ReturnType<typeof bridgeClient>) => {
 /** withPage's ports over `send`, attaching to a stand-in page and recording it. */
 const pagePorts = (
   send: ReturnType<typeof bridgeClient>,
-  drivers: readonly Driver[] = [{ kind: 'agent' }]
+  drivers: readonly Driver[] = [{ kind: 'agent' }],
+  {
+    late = false,
+    driver,
+    onClose = async () => undefined,
+  }: {
+    /** Whether withPage's own timer has already run out. */
+    readonly late?: boolean;
+    /** Who drives, in place of `drivers`. */
+    readonly driver?: () => Promise<Driver>;
+    readonly onClose?: () => Promise<void>;
+  } = {}
 ) => {
   let asked = 0;
   const attached: { endpoint: string; targetId: string }[] = [];
@@ -96,14 +107,21 @@ const pagePorts = (
           page: { tab: to.targetId },
           close: async () => {
             closed++;
+            await onClose();
           },
           dialogOpened: () => false,
         };
       },
       // Who drives, each time it is asked; the last answer from then on.
-      driver: async () =>
-        drivers[Math.min(asked++, drivers.length - 1)] ?? { kind: 'agent' },
-      sleep: async () => undefined,
+      driver:
+        driver ??
+        (async () =>
+          drivers[Math.min(asked++, drivers.length - 1)] ?? { kind: 'agent' }),
+      sleep: () => Bun.sleep(1),
+      deadline: () => ({
+        elapsed: late ? Promise.resolve() : new Promise<void>(() => undefined),
+        cancel: () => undefined,
+      }),
       trace: passthrough,
     },
     attached,
@@ -215,10 +233,32 @@ test('when the owner takes over while withPage runs, its connection is closed un
   resolveRun('too late');
 });
 
-test('withPage that runs too long is stopped', async () => {
+test('withPage that runs too long is stopped by its own timer, even while asking who drives never answers', async () => {
   const { send } = wired();
-  const { ports } = pagePorts(send);
+  const { ports, closed } = pagePorts(send, [], {
+    late: true,
+    driver: () => new Promise(() => undefined),
+  });
   await expect(
     onPage(ports, () => new Promise(() => undefined))
   ).rejects.toThrow('withPage ran past');
+  expect(closed()).toBeGreaterThanOrEqual(1);
+});
+
+test('once the owner takes over, withPage fails even if its run finishes while the connection closes', async () => {
+  const { send } = wired();
+  let finish: (value: string) => void = () => undefined;
+  const { ports } = pagePorts(send, [{ kind: 'owner' }], {
+    // The run's value arrives while the refusal closes its connection.
+    onClose: async () => finish('finished during the close'),
+  });
+  await expect(
+    onPage(
+      ports,
+      () =>
+        new Promise<string>((resolve) => {
+          finish = resolve;
+        })
+    )
+  ).rejects.toThrow('your owner is driving your screen');
 });
