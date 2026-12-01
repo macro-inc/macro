@@ -16,7 +16,7 @@ use documents::domain::content::{DocumentContent, DocumentContentLocation, Docum
 use documents::domain::create::{MarkdownSubtype, NewDocumentMetadata, NonMarkdownFileType};
 use documents::domain::models::DocumentError;
 use documents::domain::ports::DocumentService as _;
-use documents::domain::ports::create::DocumentCreationService as _;
+use documents::domain::ports::create::InterruptedCopies as _;
 use import::domain::ports::{
     DriveImportWriter, DriveTarget, ImportVisibility, SourceDates, WorkspaceWriter,
 };
@@ -193,49 +193,42 @@ impl DriveImportWriter for DriveDocumentWriter {
         id: Uuid,
     ) -> anyhow::Result<bool> {
         let key = id.to_string();
-        if self.earlier(user, &key).await? != Earlier::Pending || !self.sync.exists(&key).await? {
+        // The snapshot is in place for this id, which is this import's alone.
+        if !self.sync.exists(&key).await? {
             return Ok(false);
         }
-        self.creator
+        Ok(self
+            .creator
             .document_service
-            .set_document_content(
+            .ready_if_unfinished(
                 &key,
+                user.as_ref(),
                 DocumentContent::ready(DocumentContentLocation::SyncService),
             )
-            .await?;
-        Ok(true)
+            .await?)
     }
 
-    #[tracing::instrument(name = "import.drive.clear_unfinished", skip_all, fields(document_id = %id), err)]
-    async fn clear_unfinished(
+    #[tracing::instrument(name = "import.drive.remove_superseded", skip_all, fields(document_id = %id, removed = tracing::field::Empty), err)]
+    async fn remove_superseded(
         &self,
         user: &MacroUserIdStr<'static>,
         id: Uuid,
-    ) -> anyhow::Result<DriveTarget> {
+    ) -> anyhow::Result<()> {
         let documents = &self.creator.document_service;
         let key = id.to_string();
-        match self.earlier(user, &key).await? {
-            Earlier::Pending | Earlier::PendingFile => {
-                documents.cleanup_created_document(&key).await;
-                match documents.internal_get_basic_document(&key).await {
-                    Err(DocumentError::NotFound(_)) => {}
-                    Ok(_) => anyhow::bail!("an unfinished earlier copy could not be removed"),
-                    Err(error) => return Err(error.into()),
+        let removed = documents.remove_if_unfinished(&key, user.as_ref()).await?;
+        tracing::Span::current().record("removed", removed);
+        // A snapshot is removed only when no document has this id anymore.
+        match documents.internal_get_basic_document(&key).await {
+            Err(DocumentError::NotFound(_)) => {
+                if self.sync.exists(&key).await? {
+                    self.sync.delete(&key).await?;
                 }
             }
-            Earlier::Nothing => {}
-            Earlier::Done => return Ok(DriveTarget::Complete),
-            Earlier::Trashed => return Ok(DriveTarget::Trashed),
-            Earlier::Foreign => {
-                anyhow::bail!("another owner's document already has this import's id")
-            }
+            Ok(_) => {}
+            Err(error) => return Err(error.into()),
         }
-        // The id is this import's alone: a snapshot left under it belongs to
-        // the removed copy and would refuse the new one.
-        if self.sync.exists(&key).await? {
-            self.sync.delete(&key).await?;
-        }
-        Ok(DriveTarget::Free)
+        Ok(())
     }
 
     fn file_type(&self, name: &str) -> Option<FileType> {

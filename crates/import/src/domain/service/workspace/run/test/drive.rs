@@ -309,6 +309,11 @@ struct Macro {
     stop_before_store: Mutex<Option<(String, CancellationToken)>>,
     /// Content stored under these ids for documents that were removed.
     orphans: Mutex<HashSet<Uuid>>,
+    /// Every id the import asked to remove as superseded, in order.
+    superseded: Mutex<Vec<Uuid>>,
+    /// Creating the item with this name fails before anything is stored
+    /// (an upload or validation failure), once each.
+    failing_creates: Mutex<HashSet<String>>,
     /// Every visibility asked for.
     visibilities: Mutex<Vec<ImportVisibility>>,
     /// Folders the owner shared with someone; what is inside is reachable.
@@ -388,6 +393,9 @@ impl Macro {
     fn create(&self, id: Uuid, mut made: Made) -> anyhow::Result<Uuid> {
         let name = made.name.clone();
         self.file(&name, made.folder)?;
+        if self.failing_creates.lock().unwrap().remove(&name) {
+            anyhow::bail!("the upload failed");
+        }
         let unstored = self
             .stop_before_store
             .lock()
@@ -457,18 +465,16 @@ impl DriveImportWriter for Macro {
             _ => Ok(false),
         }
     }
-    async fn clear_unfinished(
-        &self,
-        _: &MacroUserIdStr<'static>,
-        id: Uuid,
-    ) -> anyhow::Result<DriveTarget> {
+    async fn remove_superseded(&self, _: &MacroUserIdStr<'static>, id: Uuid) -> anyhow::Result<()> {
+        self.superseded.lock().unwrap().push(id);
         let mut documents = self.documents.lock().unwrap();
-        if documents.get(&id).is_some_and(|made| made.ready) {
-            return Ok(DriveTarget::Complete);
+        if documents.get(&id).is_some_and(|made| !made.ready) {
+            documents.remove(&id);
         }
-        documents.remove(&id);
-        self.orphans.lock().unwrap().remove(&id);
-        Ok(DriveTarget::Free)
+        if !documents.contains_key(&id) {
+            self.orphans.lock().unwrap().remove(&id);
+        }
+        Ok(())
     }
     async fn folder_is_shared(
         &self,

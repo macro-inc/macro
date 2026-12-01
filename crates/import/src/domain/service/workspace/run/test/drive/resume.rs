@@ -317,3 +317,106 @@ async fn an_unfinished_copy_is_kept_until_drive_gives_its_replacement(pool: PgPo
         );
     }
 }
+
+/// Live copies of `name`: ready documents, plus pending ones and orphaned
+/// content an attempt left (none of which may be lost before a replacement).
+fn copies(writer: &Macro, name: &str) -> (usize, usize) {
+    let documents = writer.documents.lock().unwrap();
+    let ready = documents
+        .values()
+        .filter(|made| made.name == name && made.ready)
+        .count();
+    let left = documents
+        .values()
+        .filter(|made| made.name == name && !made.ready)
+        .count()
+        + writer.orphans.lock().unwrap().len();
+    (ready, left)
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_failed_replacement_never_costs_the_old_copy_and_a_retry_leaves_one(pool: PgPool) {
+    for case in ["upload", "orphan", "settle"] {
+        let owner = teammate(&pool, &format!("drive-replace-{case}"), Uuid::now_v7()).await;
+        let reader = Arc::new(reader());
+        let writer = Arc::new(Macro::default());
+        let shutdown = CancellationToken::new();
+        *writer.stop_before_store.lock().unwrap() = Some(("Launch plan".into(), shutdown.clone()));
+        write_until_stopped(&pool, reader.clone(), writer.clone(), &owner, shutdown).await;
+        let old = writer
+            .documents
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|(_, made)| made.name == "Launch plan")
+            .map(|(id, _)| *id)
+            .unwrap();
+        if case == "orphan" {
+            // The creator removed its row and left the stored content (409).
+            writer.documents.lock().unwrap().remove(&old);
+            writer.orphans.lock().unwrap().insert(old);
+        }
+        // The replacement fails after Drive gave the content.
+        if case == "settle" {
+            for statement in [
+                "CREATE SEQUENCE drive_replace_settle_failures",
+                r#"CREATE FUNCTION drive_fail_replace_settling_once() RETURNS trigger AS $$
+                   BEGIN
+                     IF NEW.status = 'imported' AND OLD.status = 'importing'
+                        AND NEW.foreign_id = '1DocPlan00000000001'
+                        AND nextval('drive_replace_settle_failures') = 1 THEN
+                       RAISE EXCEPTION 'the ledger is unavailable';
+                     END IF;
+                     RETURN NEW;
+                   END $$ LANGUAGE plpgsql"#,
+                "CREATE TRIGGER drive_fail_replace_settling_once BEFORE UPDATE ON import_entity FOR EACH ROW EXECUTE FUNCTION drive_fail_replace_settling_once()",
+            ] {
+                sqlx::raw_sql(statement).execute(&pool).await.unwrap();
+            }
+        } else {
+            writer
+                .failing_creates
+                .lock()
+                .unwrap()
+                .insert("Launch plan".to_owned());
+        }
+
+        let failed = adopt(&pool, reader.clone(), writer.clone(), &owner).await;
+
+        assert!(
+            failed
+                .failures
+                .iter()
+                .any(|failure| failure.title == "Launch plan"),
+            "{case}: {failed:?}"
+        );
+        // What the earlier attempt left is still there.
+        if case == "orphan" {
+            assert!(writer.orphans.lock().unwrap().contains(&old), "{case}");
+        } else {
+            assert!(
+                writer.documents.lock().unwrap().contains_key(&old),
+                "{case}"
+            );
+        }
+
+        let retried = import(&pool, reader.clone(), writer.clone(), &owner).await;
+
+        assert!(
+            !retried
+                .failures
+                .iter()
+                .any(|failure| failure.title == "Launch plan"),
+            "{case}: {retried:?}"
+        );
+        assert_eq!(
+            copies(&writer, "Launch plan"),
+            (1, 0),
+            "{case}: exactly one live copy"
+        );
+        assert!(
+            !writer.documents.lock().unwrap().contains_key(&old),
+            "{case}"
+        );
+    }
+}

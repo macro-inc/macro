@@ -290,8 +290,20 @@ async fn deletes(http: &wiremock::MockServer) -> usize {
         .count()
 }
 
+async fn trash(pool: &PgPool, id: Uuid) -> anyhow::Result<()> {
+    sqlx::query!(
+        r#"UPDATE "Document" SET "deletedAt" = NOW() WHERE id = $1"#,
+        id.to_string()
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
 #[sqlx::test(migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS")]
-async fn inspecting_an_interrupted_copy_never_removes_it(pool: PgPool) -> anyhow::Result<()> {
+async fn interrupted_copies_change_only_while_they_are_the_users_unfinished_ones(
+    pool: PgPool,
+) -> anyhow::Result<()> {
     on_a_deep_stack(&pool, |pool| async move {
         let users = users(&pool).await?;
         let host = host::host(&pool).await;
@@ -302,35 +314,34 @@ async fn inspecting_an_interrupted_copy_never_removes_it(pool: PgPool) -> anyhow
             host.sync.clone(),
         );
 
-        // Content stored, never marked ready: finished in place.
+        // Content stored, never marked ready: finished in place, once.
         let stored_copy = pending_document(&creator, &users.owner).await?;
         stored(&host.http, stored_copy).await;
         assert_eq!(
             writer.prepare_target(&users.owner, stored_copy).await?,
             DriveTarget::Stored
         );
-        assert_eq!(content_ready(&creator, stored_copy).await?, Some(false));
         assert!(writer.finish_stored(&users.owner, stored_copy).await?);
         assert_eq!(content_ready(&creator, stored_copy).await?, Some(true));
-        assert_eq!(
-            writer.prepare_target(&users.owner, stored_copy).await?,
-            DriveTarget::Complete
+        assert!(
+            !writer.finish_stored(&users.owner, stored_copy).await?,
+            "a copy already ready is not finished again"
         );
+        // Someone else's pending copy and a trashed one are not finished.
+        assert!(!writer.finish_stored(&users.teammate, stored_copy).await?);
+        let trashed = pending_document(&creator, &users.owner).await?;
+        stored(&host.http, trashed).await;
+        trash(&pool, trashed).await?;
+        assert!(!writer.finish_stored(&users.owner, trashed).await?);
 
-        // No stored content: reported, kept until the replacement is in hand.
+        // Inspecting never removes: an unfinished copy and an orphaned
+        // snapshot stay until the row moved past them.
         let unfinished = pending_document(&creator, &users.owner).await?;
         assert_eq!(
             writer.prepare_target(&users.owner, unfinished).await?,
             DriveTarget::Unfinished
         );
         assert_eq!(content_ready(&creator, unfinished).await?, Some(false));
-        assert_eq!(
-            writer.clear_unfinished(&users.owner, unfinished).await?,
-            DriveTarget::Free
-        );
-        assert_eq!(content_ready(&creator, unfinished).await?, None);
-
-        // Content stored for a removed document: kept until then too.
         let orphan = Uuid::now_v7();
         stored(&host.http, orphan).await;
         assert_eq!(
@@ -338,10 +349,25 @@ async fn inspecting_an_interrupted_copy_never_removes_it(pool: PgPool) -> anyhow
             DriveTarget::Unfinished
         );
         assert_eq!(deletes(&host.http).await, 0, "inspecting deletes nothing");
+
+        // Removing a superseded copy touches only the user's own,
+        // untrashed, unfinished copy, and a snapshot no document holds.
+        writer
+            .remove_superseded(&users.teammate, unfinished)
+            .await?;
+        assert_eq!(content_ready(&creator, unfinished).await?, Some(false));
+        writer.remove_superseded(&users.owner, stored_copy).await?;
+        assert_eq!(content_ready(&creator, stored_copy).await?, Some(true));
+        writer.remove_superseded(&users.owner, trashed).await?;
+        assert!(content_ready(&creator, trashed).await?.is_some());
         assert_eq!(
-            writer.clear_unfinished(&users.owner, orphan).await?,
-            DriveTarget::Free
+            deletes(&host.http).await,
+            0,
+            "snapshots under live rows stay"
         );
+        writer.remove_superseded(&users.owner, unfinished).await?;
+        assert_eq!(content_ready(&creator, unfinished).await?, None);
+        writer.remove_superseded(&users.owner, orphan).await?;
         assert_eq!(deletes(&host.http).await, 1);
         Ok(())
     })

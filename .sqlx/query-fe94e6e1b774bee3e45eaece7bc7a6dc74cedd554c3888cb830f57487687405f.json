@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE \"Document\"\n            SET \"uploaded\" = TRUE,\n                \"contentState\" = $3,\n                \"contentLocation\" = $4,\n                \"updatedAt\" = NOW()\n            WHERE id = $1 AND owner = $2 AND \"deletedAt\" IS NULL\n              AND \"contentState\" IS DISTINCT FROM 'ready'\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fe94e6e1b774bee3e45eaece7bc7a6dc74cedd554c3888cb830f57487687405f"
+}

@@ -152,9 +152,11 @@ where
     }
 
     /// Write `row` where it is filed. A Doc or file an earlier attempt
-    /// finished is settled before anything else. When the guard refuses the
-    /// filing (its folder was shared after the check), the folder is
-    /// replaced by a new private twin and the item written there once more.
+    /// finished is settled before anything else, and one it left unfinished
+    /// is written again under a new id, never over the old one. When the
+    /// guard refuses the filing (its folder was shared after the check), the
+    /// folder is replaced by a new private twin and the item written there
+    /// once more.
     async fn write_filed(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -162,25 +164,24 @@ where
         state: &mut WriteState<'_>,
         drive: &super::super::DriveImport,
     ) -> Result<Option<Uuid>> {
-        let unfinished = if matches!(row.kind, ImportKind::DriveDocument | ImportKind::DriveFile) {
-            match earlier_target(user, row, drive).await? {
-                Earlier::Done => {
-                    let id = document_id(row.id);
+        let copy = if matches!(row.kind, ImportKind::DriveDocument | ImportKind::DriveFile) {
+            match self.copy_target(user, row, drive).await? {
+                CopyTarget::Done { id, superseded } => {
                     let marked = self.settle(user, row, id).await?;
+                    remove_superseded(user, &superseded, drive).await;
                     return Ok(marked.map(|_| id));
                 }
-                Earlier::Unfinished => true,
-                Earlier::Free => false,
+                CopyTarget::Write(copy) => Some(copy),
             }
         } else {
-            false
+            None
         };
         let folder = match self.destination(user, row, state, drive).await? {
             Destination::Folder(folder) => folder,
             Destination::Deferred => return Err(ImportError::NotReady(PARENT_FAILED)),
         };
         match self
-            .write_drive_item(user, row, folder, unfinished, &mut state.earlier, drive)
+            .write_drive_item(user, row, folder, copy.as_ref(), &mut state.earlier, drive)
             .await
         {
             Err(error) if refused(&error) => {
@@ -193,7 +194,7 @@ where
                     user,
                     row,
                     Some(folder),
-                    unfinished,
+                    copy.as_ref(),
                     &mut state.earlier,
                     drive,
                 )
@@ -203,46 +204,89 @@ where
         }
     }
 
-    /// Clear what an earlier attempt left unfinished under `row`'s id, now
-    /// that its replacement content is in hand. `Some` when the row is
-    /// settled instead: the copy turned out to be done meanwhile.
-    async fn clear_unfinished(
+    /// Where a Doc or file row's copy stands: the latest generation of its
+    /// document (recorded as `WrittenKind::Document` markers) is settled when
+    /// it is whole, finished in place when only its ready mark is missing,
+    /// and otherwise a new generation is written, keeping the old one until
+    /// the row points at its replacement.
+    async fn copy_target(
         &self,
         user: &MacroUserIdStr<'static>,
         row: &ImportEntity,
         drive: &super::super::DriveImport,
-    ) -> Result<Option<Option<Uuid>>> {
-        let id = document_id(row.id);
-        match drive.writer.clear_unfinished(user, id).await? {
-            DriveTarget::Free => Ok(None),
-            DriveTarget::Complete => {
-                let marked = self.settle(user, row, id).await?;
-                Ok(Some(marked.map(|_| id)))
-            }
-            DriveTarget::Trashed => Err(ImportError::NotReady(IN_TRASH)),
-            DriveTarget::Stored | DriveTarget::Unfinished => {
-                Err(ImportError::NotReady(STORED_CHANGED))
-            }
+    ) -> Result<CopyTarget> {
+        let mut generations: Vec<(u32, Uuid)> = self
+            .repo
+            .written(user, &[row.id])
+            .await?
+            .into_iter()
+            .filter(|object| object.kind == WrittenKind::Document)
+            .filter_map(|object| Some((copy_generation(&object.object)?, object.macro_id)))
+            .collect();
+        generations.sort_unstable();
+        let (generation, id) = generations
+            .last()
+            .copied()
+            .unwrap_or((0, document_id(row.id)));
+        let older: Vec<Uuid> = generations
+            .iter()
+            .map(|(_, older)| *older)
+            .filter(|older| *older != id)
+            .collect();
+        let mut target = drive.writer.prepare_target(user, id).await?;
+        if target == DriveTarget::Stored {
+            target = if drive.writer.finish_stored(user, id).await? {
+                DriveTarget::Complete
+            } else {
+                // It changed meanwhile: look once more, never take it as done.
+                match drive.writer.prepare_target(user, id).await? {
+                    DriveTarget::Stored => DriveTarget::Unfinished,
+                    other => other,
+                }
+            };
         }
+        Ok(match target {
+            DriveTarget::Complete => CopyTarget::Done {
+                id,
+                superseded: older,
+            },
+            DriveTarget::Trashed => return Err(ImportError::NotReady(IN_TRASH)),
+            // Nothing at all is there: write it under this generation's id.
+            DriveTarget::Free => CopyTarget::Write(Copy {
+                id,
+                generation,
+                superseded: older,
+            }),
+            DriveTarget::Stored | DriveTarget::Unfinished => {
+                let next = generation + 1;
+                CopyTarget::Write(Copy {
+                    id: generation_id(row.id, next),
+                    generation: next,
+                    superseded: older.into_iter().chain([id]).collect(),
+                })
+            }
+        })
     }
 
-    /// Record, before creating it, the document `row` writes. The marker
-    /// keeps the row (and so its id, and the document id derived from it)
-    /// through the next plan, so an item whose copy was made but whose row
-    /// could not be marked imported is settled later, never copied twice.
+    /// Record, before creating it, the document `row` writes as `copy`'s
+    /// generation. The marker keeps the row (and so its id) through the next
+    /// plan, so an item whose copy was made but whose row could not be marked
+    /// imported is settled later, never copied twice.
     async fn record_intent(
         &self,
         user: &MacroUserIdStr<'static>,
         row: &ImportEntity,
+        copy: &Copy,
     ) -> Result<()> {
         self.repo
             .record_written(
                 user,
-                &[WrittenObject::own(
-                    row.id,
-                    WrittenKind::Document,
-                    document_id(row.id),
-                )],
+                &[WrittenObject {
+                    import_id: row.id,
+                    kind: WrittenKind::Document,
+                    object: copy_key(copy.generation),
+                    macro_id: copy.id,
+                }],
             )
             .await?;
         Ok(())
@@ -356,7 +400,7 @@ where
         user: &MacroUserIdStr<'static>,
         row: &ImportEntity,
         folder: Option<Uuid>,
-        unfinished: bool,
+        copy: Option<&Copy>,
         earlier: &mut HashMap<Uuid, Uuid>,
         drive: &super::super::DriveImport,
     ) -> Result<Option<Uuid>> {
@@ -397,16 +441,13 @@ where
                 let exported = String::from_utf8(exported)
                     .map_err(|_| DriveError::Decode("a Doc's markdown export is not UTF-8"))?;
                 let markdown = without_embedded_images(&exported);
-                if unfinished && let Some(settled) = self.clear_unfinished(user, row, drive).await?
-                {
-                    return Ok(settled);
-                }
-                self.record_intent(user, row).await?;
+                let copy = copy.ok_or(ImportError::NotReady(NO_TARGET))?;
+                self.record_intent(user, row, copy).await?;
                 drive
                     .writer
                     .create_markdown(
                         user,
-                        document_id(row.id),
+                        copy.id,
                         &meta.title,
                         &markdown,
                         folder,
@@ -427,16 +468,13 @@ where
                     }
                     None => drive.reader.download(user, &file, FILE_LIMIT).await?,
                 };
-                if unfinished && let Some(settled) = self.clear_unfinished(user, row, drive).await?
-                {
-                    return Ok(settled);
-                }
-                self.record_intent(user, row).await?;
+                let copy = copy.ok_or(ImportError::NotReady(NO_TARGET))?;
+                self.record_intent(user, row, copy).await?;
                 drive
                     .writer
                     .create_file(
                         user,
-                        document_id(row.id),
+                        copy.id,
                         &meta.title,
                         *file_type,
                         bytes,
@@ -453,6 +491,10 @@ where
             }
         };
         let marked = self.settle(user, row, id).await?;
+        // Only now that the row points at the new copy: what it replaced.
+        if let Some(copy) = copy {
+            remove_superseded(user, &copy.superseded, drive).await;
+        }
         Ok(marked.map(|_| id))
     }
 
@@ -558,49 +600,71 @@ pub(super) fn refused(error: &ImportError) -> bool {
     matches!(error, ImportError::Other(error) if error.downcast_ref::<PrivateFilingRefused>().is_some())
 }
 
-/// What an earlier attempt left for a Doc or file row, after anything
-/// stored was finished in place.
-pub(super) enum Earlier {
-    /// The copy is done: settle the row without reading Drive.
-    Done,
-    /// Something unfinished is there with no stored content: read Drive,
-    /// then clear it and create the copy.
-    Unfinished,
-    /// Nothing is there.
-    Free,
+/// What a Doc or file row writes: the document id of its generation and
+/// the earlier generations' ids to remove once the row points at it.
+pub(super) struct Copy {
+    id: Uuid,
+    generation: u32,
+    superseded: Vec<Uuid>,
 }
 
-/// What an earlier attempt left under the row's id. A copy whose content
-/// was stored but never marked ready is finished in place, never removed.
-pub(super) async fn earlier_target(
-    user: &MacroUserIdStr<'static>,
-    row: &ImportEntity,
-    drive: &super::super::DriveImport,
-) -> Result<Earlier> {
-    let id = document_id(row.id);
-    match drive.writer.prepare_target(user, id).await? {
-        DriveTarget::Complete => Ok(Earlier::Done),
-        DriveTarget::Stored => {
-            if drive.writer.finish_stored(user, id).await? {
-                Ok(Earlier::Done)
-            } else {
-                Err(ImportError::NotReady(STORED_CHANGED))
-            }
-        }
-        DriveTarget::Unfinished => Ok(Earlier::Unfinished),
-        DriveTarget::Free => Ok(Earlier::Free),
-        DriveTarget::Trashed => Err(ImportError::NotReady(IN_TRASH)),
+/// Where a Doc or file row's copy stands.
+pub(super) enum CopyTarget {
+    /// The copy `id` is whole: settle the row on it without reading Drive.
+    Done { id: Uuid, superseded: Vec<Uuid> },
+    /// Read Drive and write this copy.
+    Write(Copy),
+}
+
+/// The document id of `row`'s copy of `generation`: the first keeps the
+/// original ledger-derived id.
+pub(super) fn generation_id(row: Uuid, generation: u32) -> Uuid {
+    if generation == 0 {
+        document_id(row)
+    } else {
+        Uuid::new_v5(&row, format!("drive-document:{generation}").as_bytes())
     }
 }
+
+/// The written-object key of a copy of `generation`.
+pub(super) fn copy_key(generation: u32) -> String {
+    if generation == 0 {
+        String::new()
+    } else {
+        format!("generation:{generation}")
+    }
+}
+
+/// The generation a copy's written-object key names.
+pub(super) fn copy_generation(key: &str) -> Option<u32> {
+    if key.is_empty() {
+        return Some(0);
+    }
+    key.strip_prefix("generation:")?.parse().ok()
+}
+
+/// Remove copies a row no longer points at. Best effort: a failure leaves an
+/// unreachable leftover, which is logged, never the row's copy.
+pub(super) async fn remove_superseded(
+    user: &MacroUserIdStr<'static>,
+    superseded: &[Uuid],
+    drive: &super::super::DriveImport,
+) {
+    for id in superseded {
+        if let Err(error) = drive.writer.remove_superseded(user, *id).await {
+            tracing::warn!(error = %error, document_id = %id, "a superseded Drive copy was left in place");
+        }
+    }
+}
+
+/// A Doc or file row reached the write without a copy target.
+pub(super) const NO_TARGET: &str = "Macro could not save this item; plan again to retry it.";
 
 /// The reason a row whose copy was made could not be marked imported.
 pub(in crate::domain::service) const COPY_NOT_RECORDED: &str = "Its copy is in Macro, but Macro could not record it yet; the next run settles it without copying it again.";
 /// The reason a row waits on a copy in the user's trash.
 pub(super) const IN_TRASH: &str =
     "Its earlier copy is in your trash; restore it, or empty the trash and plan again.";
-/// The reason a row waits on a stored copy that changed while it was finished.
-pub(super) const STORED_CHANGED: &str =
-    "Its earlier copy changed while Macro was finishing it; plan again to retry it.";
 
 /// What a failed row shows: Macro's own words for each kind of failure,
 /// never Drive's text or a file's name.

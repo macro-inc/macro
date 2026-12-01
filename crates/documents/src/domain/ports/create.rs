@@ -134,6 +134,50 @@ where
     }
 }
 
+/// Conditional transitions for an import resuming a copy an earlier attempt
+/// left: each changes the document only while it is the expected owner's,
+/// not trashed and not ready, and says whether it did.
+pub trait InterruptedCopies: Send + Sync {
+    /// Mark document `document_id` ready with `content`.
+    fn ready_if_unfinished(
+        &self,
+        document_id: &str,
+        owner: &str,
+        content: DocumentContent,
+    ) -> impl Future<Output = Result<bool, DocumentError>> + Send;
+
+    /// Delete document `document_id`.
+    fn remove_if_unfinished(
+        &self,
+        document_id: &str,
+        owner: &str,
+    ) -> impl Future<Output = Result<bool, DocumentError>> + Send;
+}
+
+impl<T> InterruptedCopies for Arc<T>
+where
+    T: InterruptedCopies + ?Sized,
+{
+    async fn ready_if_unfinished(
+        &self,
+        document_id: &str,
+        owner: &str,
+        content: DocumentContent,
+    ) -> Result<bool, DocumentError> {
+        (**self)
+            .ready_if_unfinished(document_id, owner, content)
+            .await
+    }
+
+    async fn remove_if_unfinished(
+        &self,
+        document_id: &str,
+        owner: &str,
+    ) -> Result<bool, DocumentError> {
+        (**self).remove_if_unfinished(document_id, owner).await
+    }
+}
+
 /// Inbound service for saving file bytes as a document using the existing upload lifecycle.
 pub trait DocumentUploadService: Send + Sync {
     /// Validate the destination and file, create the document, and upload its bytes.

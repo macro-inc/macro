@@ -1672,11 +1672,12 @@ pub enum DriveTarget {
     /// never marked ready (an attempt stopped in between): finish it in
     /// place with [`DriveImportWriter::finish_stored`], without reading Drive.
     Stored,
-    /// An attempt left something unfinished with no stored content to keep:
+    /// An attempt left something unfinished that is not known to be whole:
     /// the user's document whose content never became ready, or content
-    /// stored for a document that was removed. Nothing is removed yet: read
-    /// the item from Drive first, then [`DriveImportWriter::clear_unfinished`]
-    /// and create it.
+    /// stored for a document that was removed. It is kept: the item is
+    /// written again under a new id, and the old one removed with
+    /// [`DriveImportWriter::remove_superseded`] only once the row points at
+    /// the new copy.
     Unfinished,
 }
 
@@ -1697,23 +1698,23 @@ pub trait DriveImportWriter: Send + Sync + 'static {
     ) -> anyhow::Result<DriveTarget>;
 
     /// Mark the user's document `id`, found [`DriveTarget::Stored`], ready
-    /// with the content already stored for it. Returns whether it is ready
-    /// now; `false` when it no longer is the user's pending document with
-    /// stored content, so the row is left for a later run.
+    /// with the content already stored for it: one conditional transition,
+    /// only while it is the user's, untrashed and not ready. Returns whether
+    /// this call made it ready; `false` changes nothing, and the caller looks
+    /// again.
     async fn finish_stored(&self, user: &MacroUserIdStr<'static>, id: Uuid)
     -> anyhow::Result<bool>;
 
-    /// Remove what an attempt left unfinished under `id`
-    /// ([`DriveTarget::Unfinished`]), once the replacement content is in
-    /// hand: the user's own, untrashed document whose content is not ready,
-    /// and content stored for a document that no longer exists. Returns
-    /// [`DriveTarget::Free`] when `id` is free to create, or what is there
-    /// now when it changed meanwhile (left untouched).
-    async fn clear_unfinished(
+    /// Remove a copy the row no longer points at (an earlier generation's):
+    /// the user's own, untrashed document only while it is not ready, and
+    /// content stored under `id` only when no document has it. Anything else
+    /// is left. Called only after the row settled on its replacement, so a
+    /// crash leaves at most an unreachable leftover, never a loss.
+    async fn remove_superseded(
         &self,
         user: &MacroUserIdStr<'static>,
         id: Uuid,
-    ) -> anyhow::Result<DriveTarget>;
+    ) -> anyhow::Result<()>;
 
     /// The Macro file type a Drive file with this name is stored as, or
     /// `None` when Macro cannot store it (markdown included: Docs are the

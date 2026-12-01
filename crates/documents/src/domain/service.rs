@@ -1014,6 +1014,45 @@ impl<
     F: ForeignEntityService,
     B: MacroEventBroker,
     S: DocumentSyncPort,
+> crate::domain::ports::create::InterruptedCopies
+    for DocumentServiceImpl<R, U, T, C, Eam, F, B, S>
+{
+    #[tracing::instrument(skip(self, owner, content), err)]
+    async fn ready_if_unfinished(
+        &self,
+        document_id: &str,
+        owner: &str,
+        content: DocumentContent,
+    ) -> Result<bool, DocumentError> {
+        self.repo
+            .ready_owned_unfinished(document_id, owner, content)
+            .await
+            .map_err(|e| DocumentError::Internal(e.into()))
+    }
+
+    #[tracing::instrument(skip(self, owner), err)]
+    async fn remove_if_unfinished(
+        &self,
+        document_id: &str,
+        owner: &str,
+    ) -> Result<bool, DocumentError> {
+        self.repo
+            .delete_owned_unfinished(document_id, owner)
+            .await
+            .map_err(|e| DocumentError::Internal(e.into()))
+    }
+}
+
+#[cfg(feature = "document_create")]
+impl<
+    R: DocumentRepo,
+    U: PresignedUploadUrlPort,
+    T: TaskPropertiesPort,
+    C: ConnectionService,
+    Eam: EntityAccessManagementService,
+    F: ForeignEntityService,
+    B: MacroEventBroker,
+    S: DocumentSyncPort,
 > DocumentCreationService for DocumentServiceImpl<R, U, T, C, Eam, F, B, S>
 {
     async fn create_document(
