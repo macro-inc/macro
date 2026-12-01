@@ -1523,7 +1523,8 @@ where
             .map_err(anyhow::Error::from)?)
     }
 
-    #[tracing::instrument(skip(self, team, request, user_id), fields(request = ?request), err)]
+    // The request is never recorded: an option value can be a tag name.
+    #[tracing::instrument(skip(self, team, request, user_id), err)]
     async fn add_property_option(
         &self,
         user_id: &MacroUserIdStr<'_>,

@@ -1145,7 +1145,12 @@ impl<B: BotFacts + 'static> DocumentRepo for PgDocumentRepo<B> {
     }
 
     // The command names the owner, whose id is an email: never recorded.
-    #[tracing::instrument(err, skip(self, command), fields(entity_id = %command.expected().entity.entity_id))]
+    #[tracing::instrument(err, skip(self, command), fields(
+        entity_id = %command.expected().entity.entity_id,
+        owner_team_id = ?command.expected().owner_team_id,
+        target_team_id = ?command.target().map(|grant| grant.team_id),
+        next_revision = command.next_revision(),
+    ))]
     async fn set_team_share(
         &self,
         command: models_permissions::share_permission::team_share::AuthorizedTeamShareCommand,

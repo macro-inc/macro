@@ -743,7 +743,8 @@ impl<'writer> tracing_subscriber::fmt::MakeWriter<'writer> for Captured {
 /// An imported tracker task whose assignee matches a teammate records
 /// neither the importer's nor the assignee's email (user ids are emails) in
 /// any span or event the real tracker writer opens: a project, then a task
-/// in it with a label.
+/// in it with a tag naming a person and an address, shared with the team,
+/// and a roster read that fails.
 // Uses `EnvFilter` from `tracing-subscriber`'s `env-filter` feature.
 #[sqlx::test(migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS")]
 async fn an_imported_task_keeps_user_emails_out_of_traces(pool: PgPool) -> anyhow::Result<()> {
@@ -760,6 +761,8 @@ async fn an_imported_task_keeps_user_emails_out_of_traces(pool: PgPool) -> anyho
         .with_ansi(false)
         .finish();
     let _guard = tracing::subscriber::set_default(subscriber);
+    // An Asana tag may name a person, or carry an address.
+    let tag = format!("Ada Lovelace {}", users.teammate.email_str());
     let project = host
         .creator
         .create_tracker_project(
@@ -794,10 +797,30 @@ async fn an_imported_task_keeps_user_emails_out_of_traces(pool: PgPool) -> anyho
             &import::domain::ports::TrackerTaskRelations {
                 project: Some(project),
                 parent: None,
-                labels: vec!["launch".into()],
+                labels: vec![tag.clone()],
             },
         )
         .await?;
+    host.creator
+        .share_with_team(&users.owner, SharedEntity::Document(id))
+        .await?;
+    // A roster read that fails is logged without the user.
+    sqlx::query!("ALTER TABLE team_user RENAME TO team_user_hidden")
+        .execute(&pool)
+        .await?;
+    let (team, roster) = host.creator.team_roster(&users.owner).await;
+    sqlx::query!("ALTER TABLE team_user_hidden RENAME TO team_user")
+        .execute(&pool)
+        .await?;
+    assert_eq!((team, roster.len()), (None, 0), "the roster read failed");
+    // The tag reached the property writer and was kept.
+    let tags: i64 = sqlx::query_scalar!(
+        r#"SELECT COUNT(*) AS "count!" FROM property_options WHERE string_value = $1"#,
+        tag,
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(tags, 1, "the tag was not kept");
     // The teammate matched and was assigned, so the writer handled their id.
     let assigned: i64 = sqlx::query_scalar!(
         r#"SELECT COUNT(*) AS "count!" FROM entity_properties
@@ -816,6 +839,15 @@ async fn an_imported_task_keeps_user_emails_out_of_traces(pool: PgPool) -> anyho
     )
     .to_string();
     assert!(!text.is_empty(), "nothing was traced");
+    for reached in [
+        "add_property_option",
+        "set_team_share",
+        "failed to get user's team",
+    ] {
+        assert!(text.contains(reached), "{reached} was not traced");
+    }
+    let tag_lines: Vec<&str> = text.lines().filter(|line| line.contains("Ada Lovelace")).collect();
+    assert!(tag_lines.is_empty(), "the tag was traced:\n{}", tag_lines.join("\n"));
     for email in [users.owner.email_str(), users.teammate.email_str()] {
         let lines: Vec<&str> = text.lines().filter(|line| line.contains(email)).collect();
         assert!(lines.is_empty(), "{email} traced:\n{}", lines.join("\n"));
