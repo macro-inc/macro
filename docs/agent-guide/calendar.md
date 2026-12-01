@@ -606,8 +606,15 @@ Desktop `Booking links` lives below the sidebar mini calendar and above
 `Upcoming events` at every pane width, not in the header. Select an active link
 from the existing dropdown to copy it; `Manage booking links` opens Scheduling,
 even while links load or none are active. Its menu matches the sidebar trigger's
-width. Phone booking links stay in the navigation drawer. The calendar
-automatically sets up a default personal link for a new profile. Public
+width. Phone booking links stay in the navigation drawer. The first of the
+dropdown, the phone drawer's booking links or the Scheduling workspace to open
+after the person has a calendar that can take bookings (a primary, writable
+calendar on a connected inbox) sets up their default personal link
+(`usePersonalBookingProfile`). Until then the dropdown and drawer offer
+`Connect calendar` instead of links, the workspace's personal Booking links tab
+shows `Connect your calendar` with no New or Create with agent, and the scheduling
+service refuses to save a first personal profile. A profile saved earlier keeps
+its links and keeps saving. Public
 `/app/book/:profile/:slug?` pages accept bookings without Macro sign-in. Guests
 choose an event on the profile landing page, then choose their timezone, date,
 and time before entering attendee details. Date & time and Your details steps

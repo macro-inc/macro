@@ -352,10 +352,18 @@ async fn set_thread_inbox_visible(
     link_id: Uuid,
     inbox_visible: bool,
 ) -> Result<(), sqlx::Error> {
+    // Gmail keeps mail in Trash or Spam out of the inbox whatever its INBOX
+    // label, as recompute_thread_metadata does.
     sqlx::query!(
         r#"
         UPDATE email_threads
-        SET inbox_visible = $1, updated_at = NOW()
+        SET inbox_visible = $1 AND EXISTS (
+                SELECT 1 FROM email_messages m
+                JOIN email_message_mailbox_facts f ON f.id = m.id
+                WHERE m.thread_id = $2 AND m.link_id = $3 AND f.is_present
+                    AND NOT f.in_trash AND NOT f.in_junk
+            ),
+            updated_at = NOW()
         WHERE id = $2 AND link_id = $3
         "#,
         inbox_visible,

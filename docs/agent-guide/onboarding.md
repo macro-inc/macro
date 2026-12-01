@@ -69,7 +69,9 @@ a replacement subscription. The comparison below the offer includes Free,
 Pro, and Max (see [login](login.md#desktop-onboarding)). Customers can also
 purchase plans afterwards in **Settings → Billing**. Max in that comparison
 starts paid checkout with no trial. A later switch from a Pro trial to Max
-ends the trial and charges Max immediately.
+ends the trial and charges Max immediately. In the desktop app checkout opens
+in the system browser and returns to the web app; the plan step stays usable,
+so closing that browser leaves Start trial and Continue with Free available.
 
 ## Routines step — `/app/onboarding`
 

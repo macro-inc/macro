@@ -1,7 +1,7 @@
 //! Durable mailbox enumeration independent from provider-specific notifications.
 
 use crate::domain::backfill_jobs::worker::is_unstorable_sqlstate;
-use claim::{ClaimTurns, StreamClaim};
+use claim::{ClaimTurns, MessageClaim, StreamClaim};
 use email_api_client::domain::models::{
     EmailApiError, FolderRole, MailFolder, MailFolderCatalog, MailboxChangePage, MailboxMessage,
     ProviderId, RoundStart, StreamPosition, StreamToken,
@@ -45,6 +45,8 @@ mod retry;
 pub mod schedule;
 pub mod settings;
 pub mod telemetry;
+#[cfg(test)]
+mod test;
 pub mod watches;
 
 #[derive(Debug, thiserror::Error)]
@@ -245,6 +247,8 @@ pub struct MessageLease {
     /// A change notification queued this message by the id it names, not a
     /// folder page.
     pub from_notification: bool,
+    /// Which line the claim took the message from.
+    pub claim: MessageClaim,
 }
 
 #[derive(Debug)]
@@ -596,11 +600,18 @@ impl<R: MailboxSyncRepository, P: MailboxGateway, I: MailboxIngest> MailboxSyncS
     /// stream of the same claim. A waiting round is due again seconds later:
     /// without moving on, a large mailbox's waiting rounds would take the
     /// turns every other mailbox's new mail needs.
+    ///
+    /// An import-first turn whose claims all wait for room goes on as a
+    /// longest-due turn. While every importing mailbox has its import
+    /// queued, every import-first turn would otherwise read nothing, and the
+    /// polls of finished folders would get only the other half of the turns.
     pub async fn enumerate_once(&self) -> Result<bool, MailboxError> {
         // Chosen at the turn's first mail folder claim and kept for its
         // retries, so a live pass doesn't use up an import-first turn.
         let mut folder_claim = None;
-        for _ in 0..PACED_CLAIMS_PER_TURN {
+        let mut claims_left = PACED_CLAIMS_PER_TURN;
+        while claims_left > 0 {
+            claims_left -= 1;
             let Some((lease, claim)) = self
                 .claim_folder_stream(&mut folder_claim)
                 .await
@@ -613,6 +624,10 @@ impl<R: MailboxSyncRepository, P: MailboxGateway, I: MailboxIngest> MailboxSyncS
             // Only an import round waiting for room comes back without reading.
             if self.enumerate(&lease).instrument(span).await? {
                 return Ok(true);
+            }
+            if claims_left == 0 && folder_claim == Some(StreamClaim::ImportFirst) {
+                folder_claim = Some(StreamClaim::LongestDue);
+                claims_left = PACED_CLAIMS_PER_TURN;
             }
         }
         Ok(false)
@@ -781,6 +796,7 @@ impl<R: MailboxSyncRepository, P: MailboxGateway, I: MailboxIngest> MailboxSyncS
             mailbox.link_id = %lease.mailbox.link_id,
             mailbox.sync_generation = lease.mailbox.sync_generation,
             outlook.is_import = lease.is_import,
+            outlook.claim = lease.claim.as_str(),
             outlook.from_notification = lease.from_notification,
             outlook.attempts = lease.attempts,
             outlook.graph_calls = tracing::field::Empty,
@@ -882,11 +898,25 @@ impl<R: MailboxSyncRepository, P: MailboxGateway, I: MailboxIngest> MailboxSyncS
                     "absent"
                 }
             };
-            let import_completed = self.repo.complete_message(lease).await?;
-            span.record("outlook.db_write_ms", elapsed_ms(started));
-            Ok((outcome, import_completed))
+            Ok((outcome, started))
         };
-        let result = maintain_lease(operation, || self.repo.renew(SyncLease::Message(lease))).await;
+        let read = maintain_lease(operation, || self.repo.renew(SyncLease::Message(lease))).await;
+        // Completion runs once the renewals have stopped: its transaction
+        // deletes the leased row, which a renewal would wait on and then find
+        // gone, and the last import row's completion goes on to work through
+        // the whole mailbox, which can take minutes.
+        let result = match read {
+            Ok((outcome, started)) => {
+                self.repo
+                    .complete_message(lease)
+                    .await
+                    .map(|import_completed| {
+                        span.record("outlook.db_write_ms", elapsed_ms(started));
+                        (outcome, import_completed)
+                    })
+            }
+            Err(error) => Err(error),
+        };
         let error = match result {
             Ok((outcome, import_completed)) => {
                 record_done(&span, outcome);
@@ -940,8 +970,21 @@ fn adopt_notification_trace(span: &Span, notification: Option<&Notification>) {
     crate::trace_context::adopt(span, traceparent);
 }
 
+/// How long after the last renewal ended a running operation renews its lease.
+const LEASE_RENEWAL_INTERVAL: std::time::Duration = std::time::Duration::from_secs(30);
+
 /// Keep long catalogue scans and uploads fenced without imposing an arbitrary
 /// mailbox-size limit. Losing ownership cancels the operation, never its successor.
+///
+/// The renewal runs beside the operation, never instead of it. A renewal can
+/// wait on a row the operation's open transaction holds (a message's queue
+/// row, which its ingest locks), and that transaction ends only while the
+/// operation is polled: awaiting the renewal alone left the transaction idle,
+/// holding its mailbox row, until the database's idle-in-transaction timeout
+/// ended it five minutes later. So the operation goes first whenever both are
+/// ready, a renewal still running when the operation ends is finished rather
+/// than dropped mid-query, and one that timed out on a lock is tried again at
+/// the next tick instead of cancelling the operation.
 pub(crate) async fn maintain_lease<F, H, HF, T>(
     operation: F,
     mut renew: H,
@@ -952,10 +995,33 @@ where
     HF: Future<Output = Result<(), MailboxError>>,
 {
     tokio::pin!(operation);
+    let mut renewal: Option<std::pin::Pin<Box<HF>>> = None;
     loop {
+        // The running renewal's result, or `None` once the next one is due.
+        let renewal_turn = async {
+            match renewal.as_mut() {
+                Some(running) => Some(running.await),
+                None => {
+                    tokio::time::sleep(LEASE_RENEWAL_INTERVAL).await;
+                    None
+                }
+            }
+        };
         tokio::select! {
-            result = &mut operation => return result,
-            _ = tokio::time::sleep(std::time::Duration::from_secs(30)) => renew().await?,
+            biased;
+            result = &mut operation => {
+                if let Some(running) = renewal {
+                    // The operation's own writes are fenced by its lease, so
+                    // the renewal's outcome no longer matters.
+                    let _ = running.await;
+                }
+                return result;
+            }
+            turn = renewal_turn => match turn {
+                None => renewal = Some(Box::pin(renew())),
+                Some(Err(error)) if !error.is_lock_timeout() => return Err(error),
+                Some(_) => renewal = None,
+            },
         }
     }
 }
@@ -1034,8 +1100,9 @@ const NO_MAILBOX_FIRST_PROBE_SECONDS: u32 = 30;
 const NO_MAILBOX_PROBE_MAX_SECONDS: u32 = 12 * 60 * 60;
 
 /// Waiting import rounds one `enumerate_once` passes over before it gives up
-/// its turn. Each costs a claim, a count or a gate check, and a release, and
-/// no Graph request.
+/// its turn, or, on an import-first turn, before it goes on as a longest-due
+/// turn. Each costs a claim, a count or a gate check, and a release, and no
+/// Graph request.
 const PACED_CLAIMS_PER_TURN: u32 = 8;
 
 /// Claims in a row that may end without an outcome before a message, or a
