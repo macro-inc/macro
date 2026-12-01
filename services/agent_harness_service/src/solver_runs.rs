@@ -80,7 +80,8 @@ impl Default for RunLimits {
 /// What the agent saw the page do after its run: the outcome of its best
 /// attempt, as the agent's `captcha` capability names it. Sent when the agent
 /// ends the run, stored on the run, so a solve CapSolver called solved but the
-/// page never took shows up. An unknown kind is refused, never stored.
+/// page never took shows up. A kind this harness doesn't know is an
+/// [`Observed::Unknown`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, strum::IntoStaticStr)]
 #[serde(tag = "outcome", rename_all = "camelCase")]
 #[strum(serialize_all = "camelCase")]
@@ -117,6 +118,79 @@ impl ObservedOutcome {
             Self::Solved { evidence } => Some(evidence),
             _ => None,
         }
+    }
+}
+
+/// What the agent said it saw: a kind this harness knows, or one it doesn't
+/// (from a newer agent, or malformed). An unknown one still ends the run, so
+/// the agent's next run isn't blocked until this one expires.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Observed {
+    Known(ObservedOutcome),
+    Unknown(UnknownKind),
+}
+
+impl Observed {
+    /// The agent's `observed` value as sent: a known outcome, or the kind it
+    /// named (`{"outcome": kind}`, or a bare string), or `unparsed`.
+    pub(crate) fn from_value(value: serde_json::Value) -> Self {
+        if let Ok(known) = serde_json::from_value::<ObservedOutcome>(value.clone()) {
+            return Self::Known(known);
+        }
+        let named = value
+            .get("outcome")
+            .and_then(serde_json::Value::as_str)
+            .or_else(|| value.as_str());
+        Self::Unknown(UnknownKind::new(named.unwrap_or_default()))
+    }
+
+    /// The stored and traced outcome name.
+    pub(crate) fn outcome(&self) -> &'static str {
+        match self {
+            Self::Known(known) => known.into(),
+            Self::Unknown(_) => "unknown",
+        }
+    }
+
+    /// The stored and traced evidence: how a `solved` page showed it, or the
+    /// unknown kind's name.
+    pub(crate) fn evidence(&self) -> Option<&str> {
+        match self {
+            Self::Known(known) => known.evidence().map(<&'static str>::from),
+            Self::Unknown(kind) => Some(kind.as_str()),
+        }
+    }
+}
+
+/// The name of an outcome kind this harness doesn't know, kept to ASCII
+/// letters, digits and `_`, and at most [`UnknownKind::MAX_LEN`] of them;
+/// `unparsed` when nothing is left.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct UnknownKind(String);
+
+impl UnknownKind {
+    const MAX_LEN: usize = 64;
+    const UNPARSED: &'static str = "unparsed";
+
+    pub(crate) fn new(sent: &str) -> Self {
+        let kept: String = sent
+            .chars()
+            .filter(|letter| letter.is_ascii_alphanumeric() || *letter == '_')
+            .take(Self::MAX_LEN)
+            .collect();
+        if kept.is_empty() {
+            Self(Self::UNPARSED.to_owned())
+        } else {
+            Self(kept)
+        }
+    }
+
+    pub(crate) fn unparsed() -> Self {
+        Self(Self::UNPARSED.to_owned())
+    }
+
+    pub(crate) fn as_str(&self) -> &str {
+        &self.0
     }
 }
 
@@ -223,7 +297,7 @@ pub(crate) trait SolverRuns: Send + Sync {
         &self,
         run: SolverRunId,
         agent: &MacroUserIdStr<'static>,
-        observed: Option<ObservedOutcome>,
+        observed: Option<&Observed>,
     ) -> Result<(), LedgerError>;
 
     /// Give back the in-flight slot of a finished model call.
