@@ -2,7 +2,12 @@
 //! belongs there, never what the view holds, since it is logged with the
 //! failed call.
 
-use crate::chart::chart_problem;
+use crate::chart::{ChartParts, chart_problem};
+use crate::format::{NumberFormat, format_problem};
+use crate::offer::{GENERATIVE_CHART_KINDS, GENERATIVE_WIDGETS};
+use crate::widgets::{
+    choices_problem, comparison_problem, stats_problem, steps_problem, table_problem,
+};
 use crate::{View, Widget};
 use lazy_regex::{regex_captures, regex_is_match};
 use serde_json::Value;
@@ -24,20 +29,77 @@ pub fn decode_view(view: &Value) -> Result<View, String> {
 }
 
 /// What the renderer would reject in widgets whose parts each decode: a
-/// chart's labels and series checked against each other.
+/// chart's labels and series checked against each other and its kind, a
+/// table's rows against its columns, counts the schema bounds, and formats.
 fn widgets_problem(widgets: &[Widget], place: &str) -> Option<String> {
-    widgets
-        .iter()
-        .enumerate()
-        .find_map(|(index, widget)| match widget {
-            Widget::Chart { labels, series, .. } => {
-                chart_problem(labels, series).map(|problem| format!("{place}[{index}] {problem}"))
-            }
-            Widget::Container { children, .. } => {
-                widgets_problem(children, &format!("{place}[{index}].children"))
-            }
-            _ => None,
+    widgets.iter().enumerate().find_map(|(index, widget)| {
+        let place = format!("{place}[{index}]");
+        if let Widget::Container { children, .. } = widget {
+            return widgets_problem(children, &format!("{place}.children"));
+        }
+        widget_problem(widget).map(|problem| format!("{place} {problem}"))
+    })
+}
+
+/// What the renderer would reject in one widget, after its place.
+fn widget_problem(widget: &Widget) -> Option<String> {
+    let problem = match widget {
+        Widget::Chart {
+            kind,
+            labels,
+            series,
+            stacked,
+            horizontal,
+            goal,
+            ..
+        } => chart_problem(&ChartParts {
+            kind: *kind,
+            labels,
+            series,
+            stacked: *stacked == Some(true),
+            horizontal: *horizontal == Some(true),
+            goal: goal.is_some(),
         })
+        .map(|problem| problem.to_string()),
+        Widget::Table { columns, rows, .. } => {
+            table_problem(columns, rows).map(|problem| problem.to_string())
+        }
+        Widget::Stats { items, .. } => stats_problem(items).map(|problem| problem.to_string()),
+        Widget::Comparison { options, .. } => {
+            comparison_problem(options).map(|problem| problem.to_string())
+        }
+        Widget::Choices { options, .. } => {
+            choices_problem(options).map(|problem| problem.to_string())
+        }
+        Widget::Steps { items, .. } => steps_problem(items).map(|problem| problem.to_string()),
+        _ => None,
+    };
+    problem.or_else(|| {
+        formats(widget)
+            .into_iter()
+            .find_map(format_problem)
+            .map(|problem| problem.to_string())
+    })
+}
+
+/// Every number format a widget holds.
+fn formats(widget: &Widget) -> Vec<&NumberFormat> {
+    match widget {
+        Widget::Chart { format, .. } => format.iter().collect(),
+        Widget::Table { columns, .. } => columns
+            .iter()
+            .filter_map(|column| column.format.as_ref())
+            .collect(),
+        Widget::Stats { items, .. } => items
+            .iter()
+            .flat_map(|item| {
+                item.format
+                    .iter()
+                    .chain(item.delta.iter().filter_map(|delta| delta.format.as_ref()))
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
 }
 
 /// What serde says is wrong, with the value it found left out. Serde quotes
@@ -57,7 +119,7 @@ fn without_content(message: &str) -> String {
         );
     }
     if let Some((_, expected)) = regex_captures!(r"^unknown variant .*, expected (.*)$", message) {
-        return format!("should be {expected}");
+        return format!("should be {}", without_generative_names(expected));
     }
     if let Some((_, expected)) = regex_captures!(r"^invalid value: .*, expected (.*)$", message) {
         return format!("should be {}", expected_name(expected));
@@ -73,6 +135,27 @@ fn without_content(message: &str) -> String {
         return format!("matches no shape of {name}");
     }
     "is not valid".to_owned()
+}
+
+/// Serde's list of variants without generative UI's widgets and chart kinds:
+/// a problem reaches models that were never offered them, so it must not
+/// suggest them. What is left reads as serde writes a list that long.
+fn without_generative_names(expected: &str) -> String {
+    let Some(list) = expected.strip_prefix("one of ") else {
+        return expected.to_owned();
+    };
+    let names: Vec<&str> = list
+        .split(", ")
+        .filter(|name| {
+            let bare = name.trim_matches('`');
+            !GENERATIVE_WIDGETS.contains(&bare) && !GENERATIVE_CHART_KINDS.contains(&bare)
+        })
+        .collect();
+    match names.as_slice() {
+        [only] => (*only).to_owned(),
+        [first, second] => format!("{first} or {second}"),
+        _ => format!("one of {}", names.join(", ")),
+    }
 }
 
 /// What serde expected, as a phrase: a struct or tagged enum is an object.
