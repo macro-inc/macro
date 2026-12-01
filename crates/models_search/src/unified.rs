@@ -92,9 +92,10 @@ pub struct UnifiedSearchRequest {
     /// messages narrowed by `channel_filters` sender, mention, thread or date
     /// filters or by a `from:` sender, calls by a `from:` sender, calendar
     /// events by a `from:` or `author:` organizer, and email narrowed by an
-    /// email filter or operator; any other
-    /// empty query is refused with a 400. Results come newest first by last
-    /// update, never by relevance. It reads operators that choose what to search, each narrowing the
+    /// email filter or operator, whatever `search_on` says; any other empty
+    /// query is refused with a 400. Results come newest first by last
+    /// update, never by relevance. It reads operators that choose what to
+    /// search, each narrowing the
     /// search to the kinds it applies to: `type:` `doc`, `task`, `email`,
     /// `channel`, `call`, `folder`, `agent` or `calendar` (their plurals,
     /// `documents` and `mail` too), or a file type narrowing to documents of

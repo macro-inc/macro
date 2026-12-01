@@ -815,7 +815,7 @@ async fn search_unified_sources(
         .map_err(|_| SearchError::InvalidUserId)?
         .lowercase();
 
-    let search_on = req.search_on;
+    let requested_search_on = req.search_on;
     let user_organization_id = user_context.organization_id;
     let collapse = req.collapse.unwrap_or(false);
 
@@ -915,6 +915,14 @@ async fn search_unified_sources(
     tracing::Span::current().record("search.typed_operators", typed.operators);
     tracing::Span::current().record("search.excluded_terms", excluded_terms.len());
     tracing::Span::current().record("search.filters_only", search_terms.is_empty());
+    // With no word, filters choose what a search lists: there is no name to
+    // match, so a search of names alone still lists the messages and mail
+    // its filters admit.
+    let search_on = if search_terms.is_empty() {
+        SearchOn::Content
+    } else {
+        requested_search_on
+    };
     let requested_sessions = search_filters
         .agent_session_filters
         .ids
@@ -1257,7 +1265,8 @@ async fn search_unified_sources(
     // Postgres below. Documents match `document_name`, emails their
     // subject, projects their `name`, calls their `name`, calendar
     // events their `title`. Projects and calendar events have no
-    // content, so a content-only search drops them.
+    // content, so a content-only search drops them, except that an organizer
+    // with no word lists their calendar events.
     match search_on {
         SearchOn::Name => {
             unified_search_args.document_search_args.mode = DocumentSearchMode::Name;
@@ -1281,9 +1290,11 @@ async fn search_unified_sources(
             unified_search_args
                 .search_indices
                 .remove(&models_opensearch::OpenSearchEntityType::Projects);
-            unified_search_args
-                .search_indices
-                .remove(&models_opensearch::OpenSearchEntityType::CalendarEvents);
+            if !search_terms.is_empty() {
+                unified_search_args
+                    .search_indices
+                    .remove(&models_opensearch::OpenSearchEntityType::CalendarEvents);
+            }
         }
     }
     // A call's name says nothing of who spoke, so a `from:` search of calls

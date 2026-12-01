@@ -215,6 +215,9 @@ async fn seed_and_search(
             ));
         }
         for hit in &hits {
+            if hit.highlight.content.is_empty() {
+                failures.push(format!("{:?} came back without its text", message_id(hit)));
+            }
             if let Some(SearchGotoContent::Channels(goto)) = &hit.goto
                 && goto.channel_message_id != message(3)
                 && goto.mentioned_user_ids != [ADA]

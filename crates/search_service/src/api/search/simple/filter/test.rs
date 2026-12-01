@@ -215,3 +215,14 @@ fn every_from_joined_by_or_must_hold() {
         "a message has one sender"
     );
 }
+
+#[test]
+fn mentioned_users_match_as_the_index_stores_them_whichever_form_they_arrive_in() {
+    assert_eq!(
+        super::user_mentions(&[
+            "macro|ada@example.com".to_string(),
+            "user:macro|bo@example.com".to_string(),
+        ]),
+        ["user:macro|ada@example.com", "user:macro|bo@example.com"]
+    );
+}

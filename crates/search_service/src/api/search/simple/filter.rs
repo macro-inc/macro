@@ -71,12 +71,19 @@ impl FilterVariantToSearchArgs for item_filters::DocumentFilters {
     }
 }
 
+/// How the channel index prefixes a mentioned user's id.
+const USER_MENTION_PREFIX: &str = "user:";
+
 /// The channel index's `mentions` values for users mentioned, by Macro user
-/// id: each indexed as `user:<id>`.
+/// id: each indexed as `user:<id>`. A value already in that form is kept, as
+/// `/search/channel` once took it.
 pub(in crate::api::search) fn user_mentions(user_ids: &[String]) -> Vec<String> {
     user_ids
         .iter()
         .map(|user_id| {
+            if user_id.starts_with(USER_MENTION_PREFIX) {
+                return user_id.clone();
+            }
             SimpleMention {
                 entity_type: "user".to_string(),
                 entity_id: user_id.clone(),
