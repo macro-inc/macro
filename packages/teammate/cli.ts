@@ -277,11 +277,22 @@ switch (command) {
     // Under the agent process's script span, so the run is one trace.
     const executed = await underParent(process.env, () =>
       trace('agent.capability_script.exec', async (span) => {
-        const ran = await execute(
-          (await built()).decorations,
-          scripts.load
-        )(source);
+        // Building the context is the same work for every script: its own
+        // span, so a slow start shows apart from the script's own calls.
+        const { decorations } = await trace(
+          'agent.capability_script.context',
+          () => built()
+        );
+        let rejected = false;
+        const ran = await execute(decorations, async (script) => {
+          const loaded = await scripts.load(script);
+          rejected = loaded.kind === 'rejected';
+          return loaded;
+        })(source);
         span.set('agent.script_outcome', ran.kind);
+        // Why it failed, as a class: the error's text went to the agent.
+        if (ran.kind === 'failed')
+          span.set('agent.script_failure', rejected ? 'type_errors' : 'threw');
         return ran;
       })
     );
