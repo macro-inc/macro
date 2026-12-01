@@ -10,15 +10,20 @@
 #   nix build .#macro-box-docker -o person-image
 #   nix shell nixpkgs#skopeo -c nix/macro-box/files/test-docker-agent-inbox.sh agent-image person-image
 #
+# Each image is the streamLayeredImage script those builds produce; it is
+# streamed into an archive under a temporary directory first.
+#
 # The images are loaded under a throwaway tag, never `:latest`, so a local
 # stack's images stay as they are. KEEP=1 leaves the containers running.
 set -euo pipefail
 
-agent_archive=$1
-person_archive=$2
+agent_image=$1
+person_image=$2
 here=$(cd "$(dirname "$0")" && pwd)
 run=inbox-test-$$
 work=$(mktemp -d)
+agent_archive=$work/agent.tar
+person_archive=$work/person.tar
 port=41009
 
 cleanup() {
@@ -54,6 +59,8 @@ eventually() {
 }
 
 echo '{"default": [{"type": "insecureAcceptAnything"}]}' > "$work/policy.json"
+"$agent_image" > "$agent_archive"
+"$person_image" > "$person_archive"
 skopeo --policy "$work/policy.json" copy --quiet "docker-archive:$agent_archive" "docker-daemon:macro-box-agent-test:$run"
 skopeo --policy "$work/policy.json" copy --quiet "docker-archive:$person_archive" "docker-daemon:macro-box-test:$run"
 

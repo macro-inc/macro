@@ -84,7 +84,7 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
 - `.#macro-box-docker` is a `streamLayeredImage` script:
   `$(nix build --no-link --print-out-paths .#macro-box-docker) | docker load`
   → `macro-box:latest`.
-- `nix build .#macro-box-agent-docker` (`macro-box-agent:latest`): an agent
+- `.#macro-box-agent-docker` streams `macro-box-agent:latest` the same way: an agent
   teammate's computer, the same guest with `macro.box.agentMode = true`
   (macro has no sudo and no docker). The fleet picks it for a computer with
   an agent.
@@ -501,7 +501,8 @@ existing credentials: no new pairing and no Claude login.
   the models computers default to. Regenerate its hash from that version's
   upstream `https://downloads.claude.ai/claude-code-releases/<version>/manifest.json`
   (`platforms.linux-x64.checksum`) when upgrading.
-- `nix build .#macro-box-docker` and the Docker smoke test above.
+- `$(nix build --no-link --print-out-paths .#macro-box-docker) | docker load`
+  and the Docker smoke test above.
 - `files/test-docker-agent-inbox.sh <agent image> <person image>` (its
   header has the commands; needs Docker and skopeo) runs both locally built
   Docker images as DockerFleet does against `files/test-fake-macro.py` on
