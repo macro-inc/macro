@@ -1,0 +1,47 @@
+//! Port for the teammate runtime release catalog.
+
+use std::future::Future;
+
+use semver::Version;
+
+use crate::domain::runtime_release::{RuntimeCatalogError, RuntimeRelease};
+
+/// The published teammate runtime releases. Read-only: only CI writes the
+/// catalog.
+pub trait RuntimeReleaseCatalog: Send + Sync {
+    /// Every released version, oldest first by SemVer precedence. Objects
+    /// that name no version are skipped with a warning.
+    fn list_versions(
+        &self,
+    ) -> impl Future<Output = Result<Vec<Version>, RuntimeCatalogError>> + Send;
+
+    /// `version`'s release, or `None` when it has none.
+    fn get(
+        &self,
+        version: &Version,
+    ) -> impl Future<Output = Result<Option<RuntimeRelease>, RuntimeCatalogError>> + Send;
+
+    /// The release with the highest SemVer precedence, prereleases included.
+    /// A malformed or vanished record is skipped with a warning for the next
+    /// highest; only an unreadable catalog fails.
+    fn newest(
+        &self,
+    ) -> impl Future<Output = Result<Option<RuntimeRelease>, RuntimeCatalogError>> + Send {
+        async move {
+            let versions = self.list_versions().await?;
+            for version in versions.iter().rev() {
+                match self.get(version).await {
+                    Ok(Some(release)) => return Ok(Some(release)),
+                    Ok(None) => {
+                        tracing::warn!(%version, "a listed runtime release has no record");
+                    }
+                    Err(RuntimeCatalogError::Malformed { version, source }) => {
+                        tracing::warn!(%version, error = %source, "skipping a malformed runtime release");
+                    }
+                    Err(error) => return Err(error),
+                }
+            }
+            Ok(None)
+        }
+    }
+}
