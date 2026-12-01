@@ -275,3 +275,155 @@ fn an_empty_document_has_no_root_and_exports_shallow() {
     assert_eq!(choice, CompactExport::Shallow { retained_ops: 0 });
     assert_same_document(&snapshot, &doc);
 }
+
+/// One edit from a third peer, then two peers taking turns `rounds` times,
+/// then the third peer and one of the two editing at the same time.
+fn turns_after_a_third_peer_then_concurrent_edits(rounds: usize) -> LoroDoc {
+    let (first, left, right) = (peer(1), peer(2), peer(3));
+    edit(&first, 0);
+    sync(&first, &left);
+    sync(&first, &right);
+    for round in 0..rounds {
+        edit(&left, round);
+        sync(&left, &right);
+        edit(&right, round);
+        sync(&right, &left);
+    }
+    sync(&right, &first);
+    edit(&first, 1);
+    edit(&left, rounds);
+    sync(&left, &first);
+    LoroDoc::from_snapshot(&first.export(ExportMode::Snapshot).unwrap()).unwrap()
+}
+
+#[test]
+fn a_root_below_the_state_exports_shallow_only_while_the_history_is_short() {
+    let short = turns_after_a_third_peer_then_concurrent_edits(100);
+    assert_eq!(short.oplog_frontiers().len(), 2);
+    let (snapshot, choice) = export(&short, DOCUMENT_ID).unwrap();
+    assert!(
+        matches!(choice, CompactExport::Shallow { retained_ops } if retained_ops > 0),
+        "{choice:?}"
+    );
+    assert_same_document(&snapshot, &short);
+
+    // Loro's checkout of the root costs time that grows with the whole
+    // history here, though the export would keep two operations.
+    let long = turns_after_a_third_peer_then_concurrent_edits(5_500);
+    assert!(long.len_changes() > MAX_CHANGES_FOR_SHALLOW_BELOW_STATE);
+    assert!(matches!(walk(&long, u32::MAX), Search::Root { retained_ops } if retained_ops < 10));
+    let (snapshot, choice) = export(&long, DOCUMENT_ID).unwrap();
+    assert_eq!(choice, CompactExport::Full);
+    assert!(!assert_same_document(&snapshot, &long).is_shallow());
+}
+
+/// Deterministic pseudo-random numbers for the walk comparison below.
+struct Xorshift(u64);
+
+impl Xorshift {
+    fn below(&mut self, bound: u64) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0 % bound
+    }
+}
+
+fn random_edit(doc: &LoroDoc, random: &mut Xorshift) {
+    let text = doc.get_text("content");
+    match random.below(4) {
+        0 if text.len_unicode() > 4 => {
+            let start = usize::try_from(random.below(text.len_unicode() as u64 - 2)).unwrap();
+            text.mark(start..start + 2, "bold", true).unwrap();
+        }
+        1 => {
+            let key = format!("key{}", random.below(5));
+            doc.get_map("properties").insert(&key, 1).unwrap();
+        }
+        _ => text
+            .insert(
+                0,
+                &"ab".repeat(usize::try_from(random.below(3)).unwrap() + 1),
+            )
+            .unwrap(),
+    }
+    doc.commit();
+}
+
+/// The Durable Object's documents: peers edit and sync at random, and the
+/// server merges some of them, sometimes after loading a full or shallow
+/// snapshot and taking more edits on top.
+fn random_server_document(seed: u64) -> LoroDoc {
+    let mut random = Xorshift(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+    let peers: Vec<LoroDoc> = (1..=2 + random.below(3)).map(peer).collect();
+    if random.below(2) == 0 {
+        for _ in 0..random.below(20) {
+            random_edit(&peers[0], &mut random);
+        }
+        for other in &peers[1..] {
+            sync(&peers[0], other);
+        }
+    }
+    for _ in 0..random.below(80) {
+        let from = usize::try_from(random.below(peers.len() as u64)).unwrap();
+        if random.below(4) == 0 {
+            let to = usize::try_from(random.below(peers.len() as u64)).unwrap();
+            if from != to {
+                sync(&peers[from], &peers[to]);
+            }
+        } else {
+            random_edit(&peers[from], &mut random);
+        }
+    }
+    let loading = random.below(3);
+    let mut server =
+        LoroDoc::from_snapshot(&peers[0].export(ExportMode::Snapshot).unwrap()).unwrap();
+    if loading == 2 {
+        let shallow = server
+            .export(ExportMode::shallow_snapshot_owned(server.state_frontiers()))
+            .unwrap();
+        server = LoroDoc::from_snapshot(&shallow).unwrap();
+    }
+    for other in &peers[1..] {
+        if random.below(2) == 0 {
+            // A peer whose edits are below a shallow server's root is refused.
+            let _ = server.import(
+                &other
+                    .export(ExportMode::updates(&server.oplog_vv()))
+                    .unwrap(),
+            );
+        }
+    }
+    for _ in 0..random.below(3) {
+        random_edit(&peers[1], &mut random);
+    }
+    if random.below(2) == 0 {
+        let _ = server.import(
+            &peers[1]
+                .export(ExportMode::updates(&server.oplog_vv()))
+                .unwrap(),
+        );
+    }
+    if loading >= 1 {
+        server = LoroDoc::from_snapshot(&server.export(ExportMode::Snapshot).unwrap()).unwrap();
+    }
+    server
+}
+
+#[test]
+fn the_walk_counts_the_history_loro_keeps_on_random_documents() {
+    for seed in 1..=300 {
+        let doc = random_server_document(seed);
+        if doc.oplog_frontiers().is_empty() {
+            continue;
+        }
+        let kept = loro_shallow_history(&doc);
+        match walk(&doc, u32::MAX) {
+            Search::Root { retained_ops } => {
+                assert_eq!(kept, u64::from(retained_ops) + 1, "seed {seed}");
+            }
+            Search::NoRoot => assert_eq!(kept, history_len(&doc), "seed {seed}"),
+            Search::OverBudget => panic!("seed {seed}: no budget was set"),
+        }
+    }
+}
