@@ -5,13 +5,13 @@
  * API for managing scheduled actions
  * OpenAPI spec version: 0.1.0
  */
-import type { RunStartOneOfSixKind } from './runStartOneOfSixKind';
+import type { RunStartOneOfSevenKind } from './runStartOneOfSevenKind';
 
 /**
  * Its owner started it by hand.
  */
-export type RunStartOneOfSix = {
+export type RunStartOneOfSeven = {
   /** Who started it. */
   by: string;
-  kind: RunStartOneOfSixKind;
+  kind: RunStartOneOfSevenKind;
 };

@@ -6,10 +6,10 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export type RunStartOneOfSixKind =
-  (typeof RunStartOneOfSixKind)[keyof typeof RunStartOneOfSixKind];
+export type RunStartOneOfSevenKind =
+  (typeof RunStartOneOfSevenKind)[keyof typeof RunStartOneOfSevenKind];
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare
-export const RunStartOneOfSixKind = {
+export const RunStartOneOfSevenKind = {
   manual: 'manual',
 } as const;

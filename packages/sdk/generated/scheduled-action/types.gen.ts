@@ -1681,6 +1681,24 @@ export type RunReport = {
 };
 
 /**
+ * The item that triggered the run, captured under the routine owner's access.
+ */
+export type RunItem = {
+    /**
+     * The sender's display name, clipped to 80 characters when available.
+     */
+    from?: string | null;
+    /**
+     * The item's kind, such as email, message, task or document.
+     */
+    kind: string;
+    /**
+     * The item's title, clipped to 120 characters.
+     */
+    title: string;
+};
+
+/**
  * What started a run, for its page.
  */
 export type RunStart = {
@@ -1702,6 +1720,7 @@ export type RunStart = {
      * The event's name, e.g. `email.message_received`.
      */
     event: string;
+    item?: null | RunItem;
     kind: 'event';
 } | {
     /**
