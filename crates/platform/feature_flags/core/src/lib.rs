@@ -1,3 +1,4 @@
+#![deny(missing_docs)]
 //! Provider-neutral flag loading and immutable evaluation results.
 
 use macro_user_id::user_id::MacroUserIdStr;

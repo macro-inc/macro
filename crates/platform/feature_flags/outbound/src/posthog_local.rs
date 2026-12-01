@@ -7,7 +7,9 @@
 //! `is_not`, `icontains`, `not_icontains`, `is_set` or `is_not_set`, and a
 //! rollout percentage. Any other definition fails the load: it never guesses.
 
-use crate::{FeatureFlags, FlagSnapshot, FlagValue};
+use feature_flags_core::FeatureFlags;
+use feature_flags_core::FlagSnapshot;
+use feature_flags_core::FlagValue;
 use macro_env::Environment;
 use macro_user_id::user_id::MacroUserIdStr;
 use reqwest::{Client, StatusCode, Url, header};

@@ -16,7 +16,7 @@ use agent_fold_core::model::{ProjectedSegment, SegmentKind, TurnId, TurnSignal};
 use ai_admission::AiAdmissionService;
 use ai_usage_core::{AiFeature, UsageContext};
 use dashmap::DashMap;
-use feature_flags::FeatureFlags;
+use feature_flags_core::FeatureFlags;
 use serde::Serialize;
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;

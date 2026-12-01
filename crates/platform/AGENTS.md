@@ -20,6 +20,8 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | `decode_jwt` |  |
 | `ensure_exists` |  |
 | [`feature_flags`](feature_flags/AGENTS.md) | Shared infrastructure for cross-feature rollout gating: async flag loading for authenticated Macro users or explicit global service contexts; one load returns a stable … |
+| [`feature_flags/core`](feature_flags/core/AGENTS.md) (package `feature_flags_core`) | Part of `feature_flags`: the domain: models, ports and services. No I/O. |
+| [`feature_flags/outbound`](feature_flags/outbound/AGENTS.md) (package `feature_flags_outbound`) | Part of `feature_flags`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`genai_telemetry`](genai_telemetry/AGENTS.md) | Supports the agent sessions feature's observability: adds `gen_ai.*` content/tool-definition attributes that Datadog LLM Observability needs on top of the structural … |
 | `ip_extractor` |  |
 | [`kafka_util`](kafka_util/AGENTS.md) | Shared environment-aware Kafka transports: plaintext locally, MSK IAM in hosted environments, with trace propagation and typed grouped/ungrouped consumers. |

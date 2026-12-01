@@ -317,7 +317,8 @@ async fn connection_failure_is_not_a_missing_flag() {
 
 #[tokio::test]
 async fn service_evaluation_uses_explicit_context_and_the_same_strict_transport() {
-    use crate::{ServiceContext, ServiceFeatureFlags};
+    use feature_flags_core::ServiceContext;
+    use feature_flags_core::ServiceFeatureFlags;
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .and(path("/flags/"))

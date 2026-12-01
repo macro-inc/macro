@@ -547,6 +547,8 @@ members = [
   "crates/platform/agent_correlation/core",
   "crates/platform/agent_correlation/inbound",
   "crates/platform/agent_correlation/outbound",
+  "crates/platform/feature_flags/core",
+  "crates/platform/feature_flags/outbound",
 ]
 
 [workspace.dependencies]
@@ -1142,6 +1144,8 @@ favorites_core = { path = "crates/entities/favorites/core", default-features = f
 favorites_inbound = { path = "crates/entities/favorites/inbound", default-features = false }
 favorites_outbound = { path = "crates/entities/favorites/outbound", default-features = false }
 feature_flags = { path = "crates/platform/feature_flags" }
+feature_flags_core = { path = "crates/platform/feature_flags/core", default-features = false }
+feature_flags_outbound = { path = "crates/platform/feature_flags/outbound", default-features = false }
 fig_engine = { path = "crates/engines/fig_engine", default-features = false }
 filter_ast = { path = "crates/types/filter_ast" }
 firecracker_host_api = { path = "crates/clients/firecracker_host_api" }
