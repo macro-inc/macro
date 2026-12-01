@@ -1,6 +1,7 @@
 mod fakes;
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use call::domain::imports::ImportedCallRecord;
 use call::domain::records::ExternalCallId;
@@ -14,7 +15,9 @@ use models_databases::{
 };
 use uuid::Uuid;
 
-use self::fakes::{FakeAccess, FakeGranola, FakeNotion, FakeRepo, FakeTables, FakeTeam, REFUSED};
+use self::fakes::{
+    FakeAccess, FakeGranola, FakeNotion, FakeRepo, FakeTables, FakeTeam, Hook, REFUSED,
+};
 use super::*;
 use crate::domain::columns::TableColumn;
 use crate::domain::models::{
@@ -406,7 +409,7 @@ async fn an_unfinished_insert_is_resumed_under_its_reserved_ids_without_duplicat
                 external_id: "note_kickoff".to_string(),
                 row_id: kickoff_row,
                 fingerprint: None,
-                refused: false,
+                refused_at: None,
             },
         ),
         (
@@ -415,7 +418,7 @@ async fn an_unfinished_insert_is_resumed_under_its_reserved_ids_without_duplicat
                 external_id: "note_review".to_string(),
                 row_id: review_row,
                 fingerprint: None,
-                refused: false,
+                refused_at: None,
             },
         ),
     ]);
@@ -474,7 +477,7 @@ async fn a_refused_row_is_left_for_the_next_run_and_the_rest_are_written() {
         .lock()
         .unwrap()
         .iter()
-        .map(|(_, mapping)| (mapping.external_id.clone(), mapping.refused))
+        .map(|(_, mapping)| (mapping.external_id.clone(), mapping.refused_at.is_some()))
         .collect();
     recorded.sort();
     assert_eq!(
@@ -486,55 +489,252 @@ async fn a_refused_row_is_left_for_the_next_run_and_the_rest_are_written() {
     );
     assert_eq!(
         repository.syncs.lock().unwrap()[0].status,
-        SyncStatus::Partial { skipped_rows: 1 }
+        SyncStatus::Partial {
+            skipped_rows: 1,
+            read_complete: true
+        }
     );
 }
 
+fn refused_meeting(n: u128) -> ImportedCallRecord {
+    ImportedCallRecord {
+        id: Uuid::from_u128(1_000 + n),
+        title: Some(REFUSED.to_string()),
+        external_id: ExternalCallId(format!("note_refused_{n:02}")),
+        ..review()
+    }
+}
+
+fn granola_sync() -> NewSync {
+    NewSync {
+        id: SYNC,
+        source: SyncSource::GranolaMeetings,
+    }
+}
+
+/// Run the sync once more, and how many refusals that run met.
+async fn run_again(service: &Service, tables: &FakeTables) -> usize {
+    let before = *tables.refusals.lock().unwrap();
+    service.sync_now(alice_edits(DATABASE), SYNC).await.unwrap();
+    assert!(service.run_due().await.unwrap());
+    *tables.refusals.lock().unwrap() - before
+}
+
 #[tokio::test]
-async fn rows_the_table_keeps_refusing_never_hold_back_new_rows() {
+async fn rows_the_table_keeps_refusing_never_hold_back_new_rows_for_long() {
     let (service, repository, tables, _, granola, _) = service();
     granola
         .meetings
         .lock()
         .unwrap()
-        .extend((0..40u128).map(|n| ImportedCallRecord {
-            id: Uuid::from_u128(1_000 + n),
-            title: Some(REFUSED.to_string()),
-            external_id: ExternalCallId(format!("note_refused_{n}")),
-            ..review()
-        }));
+        .extend((0..40).map(refused_meeting));
     granola.meetings.lock().unwrap().push(kickoff());
     let sync = service
-        .create_sync(
-            alice_edits(DATABASE),
-            NewSync {
-                id: SYNC,
-                source: SyncSource::GranolaMeetings,
-            },
-        )
+        .create_sync(alice_edits(DATABASE), granola_sync())
         .await
         .unwrap();
 
-    // The first run meets each refused row once, and writes the rest.
+    // Each run meets at most 16 refusals; rows behind them wait a run, and
+    // rows refused before go after every new row.
     assert!(service.run_due().await.unwrap());
-    assert_eq!(*tables.refusals.lock().unwrap(), 40);
+    assert_eq!(*tables.refusals.lock().unwrap(), 16);
+    assert!(tables.table_rows(sync.table_id).is_empty());
+    assert_eq!(
+        repository.syncs.lock().unwrap()[0].status,
+        SyncStatus::Partial {
+            skipped_rows: 41,
+            read_complete: true
+        }
+    );
+    assert_eq!(run_again(&service, &tables).await, 16 + 16);
+    assert_eq!(run_again(&service, &tables).await, 8 + 16);
     assert_eq!(tables.table_rows(sync.table_id).len(), 1);
     assert_eq!(
         repository.syncs.lock().unwrap()[0].status,
-        SyncStatus::Partial { skipped_rows: 40 }
+        SyncStatus::Partial {
+            skipped_rows: 40,
+            read_complete: true
+        }
     );
 
-    // Later runs try the refused rows after a new one, and give up on them
-    // after 16 refusals, without dropping the new row.
+    // A new row is written in the run that first sees it.
     granola.meetings.lock().unwrap().insert(0, review());
-    service.sync_now(alice_edits(DATABASE), SYNC).await.unwrap();
-    assert!(service.run_due().await.unwrap());
-    assert_eq!(*tables.refusals.lock().unwrap(), 56);
+    assert_eq!(run_again(&service, &tables).await, 16);
     assert_eq!(tables.table_rows(sync.table_id).len(), 2);
+}
+
+#[tokio::test]
+async fn a_row_the_table_stops_refusing_is_written_within_a_few_runs() {
+    let (service, repository, tables, _, granola, _) = service();
+    granola
+        .meetings
+        .lock()
+        .unwrap()
+        .extend((0..40).map(refused_meeting));
+    let sync = service
+        .create_sync(alice_edits(DATABASE), granola_sync())
+        .await
+        .unwrap();
+    assert!(service.run_due().await.unwrap());
+    run_again(&service, &tables).await;
+    run_again(&service, &tables).await;
+    assert!(
+        repository
+            .rows
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|(_, mapping)| mapping.refused_at.is_some())
+    );
+
+    // The row refused last, so tried last, now fits.
+    let healed = granola
+        .meetings
+        .lock()
+        .unwrap()
+        .iter_mut()
+        .find(|meeting| meeting.external_id.0 == "note_refused_39")
+        .map(|meeting| {
+            meeting.title = Some("Fits now".to_string());
+            meeting.id
+        })
+        .unwrap();
+
+    let mut runs = 0;
+    while !tables.table_rows(sync.table_id).values().any(|cells| {
+        cells.contains(&CellWrite {
+            column: column_of(&sync, GranolaField::Title),
+            value: CellValue::Text("Fits now".to_string()),
+        })
+    }) {
+        runs += 1;
+        assert!(runs <= 3, "the healed row waited more than 40 / 16 + 1 runs");
+        assert!(run_again(&service, &tables).await <= 16);
+    }
+    assert_eq!(tables.table_rows(sync.table_id).len(), 1);
+    let _ = healed;
+}
+
+#[tokio::test]
+async fn a_refused_update_waits_behind_the_other_writes_and_recovers() {
+    let (service, repository, tables, _, granola, _) = service();
+    granola
+        .meetings
+        .lock()
+        .unwrap()
+        .extend([kickoff(), review()]);
+    let sync = service
+        .create_sync(alice_edits(DATABASE), granola_sync())
+        .await
+        .unwrap();
+    assert!(service.run_due().await.unwrap());
+    let title = column_of(&sync, GranolaField::Title);
+    let row_of = |external_id: &str| {
+        repository
+            .rows
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|(_, mapping)| mapping.external_id == external_id)
+            .unwrap()
+            .1
+            .row_id
+    };
+    let (kickoff_row, review_row) = (row_of("note_kickoff"), row_of("note_review"));
+
+    // The kickoff's update is refused; the review's still lands.
+    {
+        let mut meetings = granola.meetings.lock().unwrap();
+        meetings[0].title = Some(REFUSED.to_string());
+        meetings[1].title = Some("Review, renamed".to_string());
+    }
+    assert_eq!(run_again(&service, &tables).await, 1);
+    let rows = tables.table_rows(sync.table_id);
+    assert!(rows[&kickoff_row].contains(&CellWrite {
+        column: title,
+        value: CellValue::Text("Kickoff".to_string()),
+    }));
+    assert!(rows[&review_row].contains(&CellWrite {
+        column: title,
+        value: CellValue::Text("Review, renamed".to_string()),
+    }));
+
+    // Next run: the review changes again and the kickoff is still refused.
+    // The review's update goes first, then the kickoff's retry.
+    granola.meetings.lock().unwrap()[1].title = Some("Review, again".to_string());
+    let batches_before = tables.batches.lock().unwrap().len();
+    assert_eq!(run_again(&service, &tables).await, 1);
+    let batches = tables.batches.lock().unwrap()[batches_before..].to_vec();
+    assert_eq!(batches.len(), 1, "only the review's update was applied");
     assert_eq!(
         repository.syncs.lock().unwrap()[0].status,
-        SyncStatus::Partial { skipped_rows: 40 }
+        SyncStatus::Partial {
+            skipped_rows: 1,
+            read_complete: true
+        }
     );
+
+    // Once it fits, the kickoff is written and the sync is whole.
+    granola.meetings.lock().unwrap()[0].title = Some("Kickoff, fixed".to_string());
+    assert_eq!(run_again(&service, &tables).await, 0);
+    assert!(tables.table_rows(sync.table_id)[&kickoff_row].contains(&CellWrite {
+        column: title,
+        value: CellValue::Text("Kickoff, fixed".to_string()),
+    }));
+    assert_eq!(
+        repository.syncs.lock().unwrap()[0].status,
+        SyncStatus::Synced
+    );
+}
+
+#[tokio::test]
+async fn a_run_that_lost_its_lease_writes_nothing_more() {
+    let (service, repository, tables, _, granola, _) = service();
+    granola
+        .meetings
+        .lock()
+        .unwrap()
+        .extend([kickoff(), review()]);
+    let sync = service
+        .create_sync(alice_edits(DATABASE), granola_sync())
+        .await
+        .unwrap();
+
+    // Another worker takes the sync over while this run inserts its rows.
+    let leases = repository.leases.clone();
+    *tables.after_apply.lock().unwrap() = Some(Hook(Box::new(move || {
+        leases.lock().unwrap().insert(SYNC, Uuid::from_u128(78));
+    })));
+    assert!(service.run_due().await.unwrap());
+
+    assert_eq!(tables.table_rows(sync.table_id).len(), 2);
+    assert!(
+        repository
+            .rows
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|(_, mapping)| mapping.fingerprint.is_none()),
+        "the rows were not recorded under a lease the run lost"
+    );
+    assert!(repository.finished.lock().unwrap().is_empty());
+
+    // A sync deleted mid-run stops the run before its next write.
+    let (service, repository, tables, _, granola, _) = self::service();
+    granola.meetings.lock().unwrap().push(kickoff());
+    service
+        .create_sync(alice_edits(DATABASE), granola_sync())
+        .await
+        .unwrap();
+    granola.meetings.lock().unwrap().push(review());
+    let syncs = repository.syncs.clone();
+    *tables.after_apply.lock().unwrap() = Some(Hook(Box::new(move || {
+        syncs.lock().unwrap().clear();
+    })));
+    let batches_before = tables.batches.lock().unwrap().len();
+    assert!(service.run_due().await.unwrap());
+    assert_eq!(tables.batches.lock().unwrap().len(), batches_before + 1);
+    assert!(repository.rows.lock().unwrap().iter().all(|(_, mapping)| mapping.fingerprint.is_none()));
 }
 
 fn notion_page(id: &str, title: &str, status: &str, owner: &str) -> NotionPage {
@@ -831,5 +1031,294 @@ async fn sources_list_the_notion_data_sources_the_connection_reads() {
                 title: "Tasks".to_string(),
             }],
         }
+    );
+}
+
+#[tokio::test]
+async fn an_unreadable_notion_row_keeps_the_rows_notion_did_not_list() {
+    let (service, repository, tables, _, _, notion) = service();
+    *notion.source.lock().unwrap() = Some(tasks_source(vec![NotionPropertySchema {
+        id: "title".to_string(),
+        name: "Name".to_string(),
+        kind: NotionPropertyKind::Title,
+    }]));
+    notion.rows.lock().unwrap().extend([
+        notion_page(TASK_ONE, "Write the plan", "Doing", TASK_TWO),
+        notion_page(TASK_TWO, "Ship it", "Doing", TASK_TWO),
+    ]);
+    let sync = service
+        .create_sync(
+            alice_edits(DATABASE),
+            NewSync {
+                id: SYNC,
+                source: SyncSource::NotionDataSource {
+                    data_source_id: NotionId::parse(NOTION_SOURCE).unwrap(),
+                },
+            },
+        )
+        .await
+        .unwrap();
+    assert!(service.run_due().await.unwrap());
+
+    // One row comes back unreadable: the read is not whole, so nothing goes.
+    notion.rows.lock().unwrap().truncate(1);
+    *notion.unread.lock().unwrap() = 1;
+    service.sync_now(alice_edits(DATABASE), SYNC).await.unwrap();
+    assert!(service.run_due().await.unwrap());
+
+    assert_eq!(tables.table_rows(sync.table_id).len(), 2);
+    assert_eq!(
+        repository.syncs.lock().unwrap()[0].status,
+        SyncStatus::Partial {
+            skipped_rows: 0,
+            read_complete: false
+        }
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_long_notion_read_writes_what_it_read_and_the_next_run_resumes() {
+    let (mut service, repository, tables, _, _, mut notion) = service();
+    notion.page_size = Some(1);
+    service.notion = notion.clone();
+    *notion.source.lock().unwrap() = Some(tasks_source(vec![NotionPropertySchema {
+        id: "title".to_string(),
+        name: "Name".to_string(),
+        kind: NotionPropertyKind::Title,
+    }]));
+    let three = "33333333333333333333333333333333";
+    notion.rows.lock().unwrap().extend([
+        notion_page(TASK_ONE, "One", "Doing", TASK_TWO),
+        notion_page(TASK_TWO, "Two", "Doing", TASK_TWO),
+        notion_page(three, "Three", "Doing", TASK_TWO),
+    ]);
+    let sync = service
+        .create_sync(
+            alice_edits(DATABASE),
+            NewSync {
+                id: SYNC,
+                source: SyncSource::NotionDataSource {
+                    data_source_id: NotionId::parse(NOTION_SOURCE).unwrap(),
+                },
+            },
+        )
+        .await
+        .unwrap();
+    // Each page takes just over half the read budget, so a run reads two.
+    *notion.page_delay.lock().unwrap() = READ_BUDGET / 2 + Duration::from_secs(1);
+
+    assert!(service.run_due().await.unwrap());
+    assert_eq!(tables.table_rows(sync.table_id).len(), 2);
+    assert_eq!(
+        repository.syncs.lock().unwrap()[0].status,
+        SyncStatus::Partial {
+            skipped_rows: 0,
+            read_complete: false
+        }
+    );
+
+    // The next run resumes where the first stopped, and still deletes
+    // nothing: it did not see the first rows.
+    assert!(service.run_due().await.unwrap());
+    assert_eq!(
+        *repository.claimed_cursors.lock().unwrap(),
+        vec![None, Some("2".to_string())]
+    );
+    assert_eq!(tables.table_rows(sync.table_id).len(), 3);
+
+    // A read that fits is whole again.
+    *notion.page_delay.lock().unwrap() = Duration::ZERO;
+    service.sync_now(alice_edits(DATABASE), SYNC).await.unwrap();
+    assert!(service.run_due().await.unwrap());
+    assert_eq!(
+        repository.syncs.lock().unwrap()[0].status,
+        SyncStatus::Synced
+    );
+}
+
+#[tokio::test]
+async fn notion_people_stay_as_they_are_while_the_directory_is_unreadable() {
+    let (service, repository, tables, _, _, notion) = service();
+    let bob_notion = "b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0";
+    *notion.source.lock().unwrap() = Some(tasks_source(vec![
+        NotionPropertySchema {
+            id: "title".to_string(),
+            name: "Name".to_string(),
+            kind: NotionPropertyKind::Title,
+        },
+        NotionPropertySchema {
+            id: "ow".to_string(),
+            name: "Owner".to_string(),
+            kind: NotionPropertyKind::People,
+        },
+    ]));
+    notion
+        .rows
+        .lock()
+        .unwrap()
+        .push(notion_page(TASK_ONE, "Write the plan", "Doing", bob_notion));
+    notion.users.lock().unwrap().push(NotionUser {
+        id: NotionId::parse(bob_notion).unwrap(),
+        name: Some("Bob".to_string()),
+        email: Some("bob@example.com".to_string()),
+    });
+    let sync = service
+        .create_sync(
+            alice_edits(DATABASE),
+            NewSync {
+                id: SYNC,
+                source: SyncSource::NotionDataSource {
+                    data_source_id: NotionId::parse(NOTION_SOURCE).unwrap(),
+                },
+            },
+        )
+        .await
+        .unwrap();
+    assert!(service.run_due().await.unwrap());
+    let owner = CellWrite {
+        column: sync.columns[1].column,
+        value: CellValue::Entities(vec![EntityRef {
+            entity_type: EntityKind::User,
+            entity_id: BOB.to_string(),
+        }]),
+    };
+    assert!(tables.table_rows(sync.table_id).values().next().unwrap().contains(&owner));
+
+    *notion.users_forbidden.lock().unwrap() = true;
+    notion.rows.lock().unwrap()[0].title = "Write the plan, v2".to_string();
+    service.sync_now(alice_edits(DATABASE), SYNC).await.unwrap();
+    assert!(service.run_due().await.unwrap());
+
+    let cells = tables.table_rows(sync.table_id).into_values().next().unwrap();
+    assert!(cells.contains(&owner), "{cells:?}");
+    assert!(cells.contains(&CellWrite {
+        column: sync.columns[0].column,
+        value: CellValue::Text("Write the plan, v2".to_string()),
+    }));
+    assert_eq!(
+        repository.syncs.lock().unwrap()[0].status,
+        SyncStatus::Synced
+    );
+}
+
+#[tokio::test]
+async fn a_synced_create_that_stopped_after_making_its_database_reuses_it() {
+    let (service, repository, tables, access, _, notion) = service();
+    *notion.source.lock().unwrap() = Some(tasks_source(vec![NotionPropertySchema {
+        id: "title".to_string(),
+        name: "Name".to_string(),
+        kind: NotionPropertyKind::Title,
+    }]));
+    let made = DatabaseId::from_uuid(Uuid::from_u128(500));
+    access.editors.lock().unwrap().push((ALICE.to_string(), made));
+    let create = || NewSync {
+        id: SYNC,
+        source: SyncSource::NotionDataSource {
+            data_source_id: NotionId::parse(NOTION_SOURCE).unwrap(),
+        },
+    };
+
+    *tables.fail_next_apply.lock().unwrap() = true;
+    assert!(service.create_synced_database(&alice(), create()).await.is_err());
+    let sync = service
+        .create_synced_database(&alice(), create())
+        .await
+        .unwrap();
+
+    assert_eq!(sync.database_id, made);
+    assert_eq!(tables.created_databases.lock().unwrap().len(), 1);
+    assert_eq!(
+        tables.databases.lock().unwrap()[&made]
+            .iter()
+            .map(|table| table.id)
+            .collect::<Vec<_>>(),
+        vec![sync.table_id]
+    );
+    assert!(repository.claims.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_synced_create_losing_to_a_parallel_attempt_removes_only_its_own_database() {
+    let (service, repository, tables, access, _, notion) = service();
+    *notion.source.lock().unwrap() = Some(tasks_source(vec![NotionPropertySchema {
+        id: "title".to_string(),
+        name: "Name".to_string(),
+        kind: NotionPropertyKind::Title,
+    }]));
+    // The parallel attempt made database 600 and claimed it first.
+    let winner = DatabaseId::from_uuid(Uuid::from_u128(600));
+    let winner_starter = TableId::from_uuid(Uuid::from_u128(601));
+    tables.databases.lock().unwrap().insert(
+        winner,
+        vec![SyncTable {
+            id: winner_starter,
+            name: "Table 1".to_string(),
+            columns: vec![],
+        }],
+    );
+    *repository.racing_claim.lock().unwrap() = Some((winner, winner_starter));
+    access.editors.lock().unwrap().push((ALICE.to_string(), winner));
+
+    let sync = service
+        .create_synced_database(
+            &alice(),
+            NewSync {
+                id: SYNC,
+                source: SyncSource::NotionDataSource {
+                    data_source_id: NotionId::parse(NOTION_SOURCE).unwrap(),
+                },
+            },
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(sync.database_id, winner);
+    let databases = tables.databases.lock().unwrap();
+    assert!(
+        !databases.contains_key(&DatabaseId::from_uuid(Uuid::from_u128(500))),
+        "this attempt's own database is removed"
+    );
+    assert_eq!(
+        databases[&winner].iter().map(|table| table.id).collect::<Vec<_>>(),
+        vec![sync.table_id]
+    );
+}
+
+#[tokio::test]
+async fn a_create_that_loses_the_id_to_another_creator_is_refused() {
+    let (service, repository, tables, _, _, _) = service();
+    // A parallel request by someone else stores its sync under the id
+    // first, with the table this attempt is about to take up.
+    *repository.racing_sync.lock().unwrap() = Some(NewSyncRecord {
+        id: SYNC,
+        database_id: DATABASE,
+        table_id: crate::domain::source::table_id(SYNC),
+        created_by: MacroUserIdStr::parse_from_str(BOB).unwrap(),
+        source: SyncSource::GranolaMeetings,
+        columns: vec![],
+    });
+
+    let created = service
+        .create_sync(alice_edits(DATABASE), granola_sync())
+        .await;
+
+    assert!(matches!(created, Err(DatabaseSyncError::IdTaken)), "{created:?}");
+    assert_eq!(tables.batches.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn sources_answer_a_rate_limit_as_one() {
+    let (service, _, _, _, _, notion) = service();
+    *notion.rate_limited.lock().unwrap() = true;
+
+    let sources = service.sources(&alice()).await;
+
+    assert!(
+        matches!(
+            sources,
+            Err(DatabaseSyncError::RateLimited { retry_after: Some(delay) })
+                if delay == Duration::from_secs(20)
+        ),
+        "{sources:?}"
     );
 }

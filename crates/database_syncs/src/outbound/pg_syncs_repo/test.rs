@@ -142,6 +142,8 @@ async fn two_claims_never_take_one_sync_and_a_stale_lease_cannot_finish(pool: Pg
                 detached_columns: vec![],
                 failure: None,
                 skipped_rows: 0,
+                read_complete: true,
+                read_cursor: None,
                 next_run_in: Duration::ZERO,
             },
         )
@@ -156,6 +158,8 @@ async fn two_claims_never_take_one_sync_and_a_stale_lease_cannot_finish(pool: Pg
                 detached_columns: vec![],
                 failure: Some(SyncFailure::SourceNotFound),
                 skipped_rows: 0,
+                read_complete: true,
+                read_cursor: None,
                 next_run_in: Duration::from_secs(1800),
             },
         )
@@ -201,6 +205,8 @@ async fn a_sync_marked_due_during_its_run_runs_again_after(pool: PgPool) {
                 detached_columns: vec![],
                 failure: None,
                 skipped_rows: 0,
+                read_complete: true,
+                read_cursor: None,
                 next_run_in: Duration::from_secs(1800),
             },
         )
@@ -261,12 +267,14 @@ async fn rows_are_reserved_then_recorded_and_go_with_the_table(pool: PgPool) {
     let repository = PgSyncsRepo::new(pool.clone());
     let new = new_sync(database, table, ALICE, SyncSource::GranolaMeetings);
     repository.insert_sync(new.clone()).await.unwrap();
+    let lease = repository.claim_due(LEASE).await.unwrap().unwrap().lease;
     let kickoff = RowId::from_uuid(Uuid::now_v7());
     let review = RowId::from_uuid(Uuid::now_v7());
 
     repository
         .reserve_rows(
             new.id,
+            lease,
             &[
                 ("note_kickoff".to_string(), kickoff),
                 ("note_review".to_string(), review),
@@ -275,7 +283,7 @@ async fn rows_are_reserved_then_recorded_and_go_with_the_table(pool: PgPool) {
         .await
         .unwrap();
     repository
-        .record_rows(new.id, &[("note_kickoff".to_string(), kickoff, [7; 32])])
+        .record_rows(new.id, lease, &[("note_kickoff".to_string(), kickoff, [7; 32])])
         .await
         .unwrap();
     let mut mappings = repository.row_mappings(new.id).await.unwrap();
@@ -288,19 +296,19 @@ async fn rows_are_reserved_then_recorded_and_go_with_the_table(pool: PgPool) {
                 external_id: "note_kickoff".to_string(),
                 row_id: kickoff,
                 fingerprint: Some([7; 32]),
-                refused: false,
+                refused_at: None,
             },
             RowMapping {
                 external_id: "note_review".to_string(),
                 row_id: review,
                 fingerprint: None,
-                refused: false,
+                refused_at: None,
             },
         ]
     );
 
     repository
-        .forget_rows(new.id, &["note_review".to_string()])
+        .forget_rows(new.id, lease, &["note_review".to_string()])
         .await
         .unwrap();
     assert_eq!(repository.row_mappings(new.id).await.unwrap().len(), 1);
@@ -321,51 +329,28 @@ async fn a_refused_row_stays_reserved_until_recorded_and_the_run_reads_partial(p
     let new = new_sync(database, table, ALICE, SyncSource::GranolaMeetings);
     repository.insert_sync(new.clone()).await.unwrap();
     let claimed = repository.claim_due(LEASE).await.unwrap().unwrap();
+    let lease = claimed.lease;
     let review = RowId::from_uuid(Uuid::now_v7());
 
     repository
-        .reserve_rows(new.id, &[("note_review".to_string(), review)])
+        .reserve_rows(new.id, lease, &[("note_review".to_string(), review)])
         .await
         .unwrap();
     repository
-        .park_rows(new.id, &["note_review".to_string()])
+        .park_rows(new.id, lease, &["note_review".to_string()])
         .await
         .unwrap();
     repository
-        .reserve_rows(new.id, &[("note_review".to_string(), review)])
+        .reserve_rows(new.id, lease, &[("note_review".to_string(), review)])
         .await
         .unwrap();
-    assert_eq!(
-        repository.row_mappings(new.id).await.unwrap(),
-        vec![RowMapping {
-            external_id: "note_review".to_string(),
-            row_id: review,
-            fingerprint: None,
-            refused: true,
-        }]
-    );
+    let mappings = repository.row_mappings(new.id).await.unwrap();
+    assert_eq!(mappings.len(), 1);
+    assert_eq!(mappings[0].fingerprint, None);
+    assert!(mappings[0].refused_at.is_some(), "reserving again keeps the refusal");
 
     repository
-        .finish(
-            new.id,
-            claimed.lease,
-            FinishedRun {
-                columns: new.columns.clone(),
-                detached_columns: vec![],
-                failure: None,
-                skipped_rows: 1,
-                next_run_in: Duration::ZERO,
-            },
-        )
-        .await
-        .unwrap();
-    assert_eq!(
-        repository.sync(new.id).await.unwrap().unwrap().status,
-        SyncStatus::Partial { skipped_rows: 1 }
-    );
-
-    repository
-        .record_rows(new.id, &[("note_review".to_string(), review, [7; 32])])
+        .record_rows(new.id, lease, &[("note_review".to_string(), review, [7; 32])])
         .await
         .unwrap();
     assert_eq!(
@@ -374,7 +359,151 @@ async fn a_refused_row_stays_reserved_until_recorded_and_the_run_reads_partial(p
             external_id: "note_review".to_string(),
             row_id: review,
             fingerprint: Some([7; 32]),
-            refused: false,
+            refused_at: None,
         }]
+    );
+
+    repository
+        .finish(
+            new.id,
+            lease,
+            FinishedRun {
+                columns: new.columns.clone(),
+                detached_columns: vec![],
+                failure: None,
+                skipped_rows: 1,
+                read_complete: false,
+                read_cursor: Some("resume-here".to_string()),
+                next_run_in: Duration::ZERO,
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        repository.sync(new.id).await.unwrap().unwrap().status,
+        SyncStatus::Partial {
+            skipped_rows: 1,
+            read_complete: false
+        }
+    );
+    let resumed = repository.claim_due(LEASE).await.unwrap().unwrap();
+    assert_eq!(resumed.read_cursor.as_deref(), Some("resume-here"));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn row_writes_under_a_lease_the_run_lost_change_nothing(pool: PgPool) {
+    insert_user(&pool, ALICE).await;
+    let (database, table) = insert_database(&pool, ALICE).await;
+    let repository = PgSyncsRepo::new(pool);
+    let new = new_sync(database, table, ALICE, SyncSource::GranolaMeetings);
+    repository.insert_sync(new.clone()).await.unwrap();
+    let lease = repository.claim_due(LEASE).await.unwrap().unwrap().lease;
+    let review = RowId::from_uuid(Uuid::now_v7());
+    repository
+        .reserve_rows(new.id, lease, &[("note_review".to_string(), review)])
+        .await
+        .unwrap();
+    let stale = Uuid::now_v7();
+    let rows = |id: &str| vec![(id.to_string(), RowId::from_uuid(Uuid::now_v7()))];
+
+    assert!(!repository.holds_lease(new.id, stale).await.unwrap());
+    assert!(repository.holds_lease(new.id, lease).await.unwrap());
+    assert!(
+        !repository
+            .reserve_rows(new.id, stale, &rows("note_kickoff"))
+            .await
+            .unwrap()
+    );
+    assert!(
+        !repository
+            .record_rows(new.id, stale, &[("note_review".to_string(), review, [7; 32])])
+            .await
+            .unwrap()
+    );
+    assert!(
+        !repository
+            .park_rows(new.id, stale, &["note_review".to_string()])
+            .await
+            .unwrap()
+    );
+    assert!(
+        !repository
+            .forget_rows(new.id, stale, &["note_review".to_string()])
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        repository.row_mappings(new.id).await.unwrap(),
+        vec![RowMapping {
+            external_id: "note_review".to_string(),
+            row_id: review,
+            fingerprint: None,
+            refused_at: None,
+        }]
+    );
+
+    // A deleted sync fences its own run out too.
+    assert!(repository.delete_sync(database, new.id).await.unwrap());
+    assert!(!repository.holds_lease(new.id, lease).await.unwrap());
+    assert!(
+        !repository
+            .reserve_rows(new.id, lease, &rows("note_kickoff"))
+            .await
+            .unwrap()
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_create_claim_keeps_the_first_database_it_is_given(pool: PgPool) {
+    insert_user(&pool, ALICE).await;
+    let (first, first_starter) = insert_database(&pool, ALICE).await;
+    let (second, second_starter) = insert_database(&pool, ALICE).await;
+    let repository = PgSyncsRepo::new(pool);
+    let alice = MacroUserIdStr::parse_from_str(ALICE).unwrap();
+    let sync_id = Uuid::now_v7();
+
+    let claim = repository
+        .claim_create(sync_id, &alice, &SyncSource::GranolaMeetings)
+        .await
+        .unwrap();
+    let again = repository
+        .claim_create(
+            sync_id,
+            &alice,
+            &SyncSource::NotionDataSource {
+                data_source_id: NotionId::parse("0123456789abcdef0123456789abcdef").unwrap(),
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(claim.database, None);
+    assert_eq!(again, claim, "the first claim under the id stands");
+
+    let kept = repository
+        .claim_database(sync_id, first, first_starter)
+        .await
+        .unwrap();
+    let lost = repository
+        .claim_database(sync_id, second, second_starter)
+        .await
+        .unwrap();
+    assert_eq!(kept, Some((first, first_starter)));
+    assert_eq!(lost, Some((first, first_starter)));
+    assert_eq!(
+        repository
+            .claim_create(sync_id, &alice, &SyncSource::GranolaMeetings)
+            .await
+            .unwrap()
+            .database,
+        Some((first, first_starter))
+    );
+
+    repository.drop_claim(sync_id).await.unwrap();
+    assert_eq!(
+        repository
+            .claim_database(sync_id, second, second_starter)
+            .await
+            .unwrap(),
+        None
     );
 }

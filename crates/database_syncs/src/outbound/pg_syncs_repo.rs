@@ -19,7 +19,8 @@ use crate::domain::models::{
     SyncSource, SyncStatus,
 };
 use crate::domain::plan::{Fingerprint, RowMapping};
-use crate::domain::ports::DatabaseSyncsRepo;
+use crate::domain::ports::{CreateClaim, DatabaseSyncsRepo};
+use crate::trace_context;
 
 /// [`DatabaseSyncsRepo`] over MacroDB.
 #[derive(Debug, Clone)]
@@ -83,6 +84,7 @@ struct SyncRow {
     last_synced_at: Option<DateTime<Utc>>,
     last_failure: Option<String>,
     last_skipped_rows: i32,
+    last_read_complete: bool,
     created_at: DateTime<Utc>,
 }
 
@@ -97,11 +99,14 @@ impl TryFrom<SyncRow> for DatabaseSync {
             .transpose()?;
         let skipped_rows = u32::try_from(row.last_skipped_rows)
             .map_err(|_| rootcause::report!("stored skipped rows are negative"))?;
-        let status = match (failure, row.last_synced_at, skipped_rows) {
-            (Some(failure), _, _) => SyncStatus::Failed { failure },
-            (None, Some(_), 0) => SyncStatus::Synced,
-            (None, Some(_), skipped_rows) => SyncStatus::Partial { skipped_rows },
-            (None, None, _) => SyncStatus::Pending,
+        let status = match (failure, row.last_synced_at) {
+            (Some(failure), _) => SyncStatus::Failed { failure },
+            (None, Some(_)) if skipped_rows == 0 && row.last_read_complete => SyncStatus::Synced,
+            (None, Some(_)) => SyncStatus::Partial {
+                skipped_rows,
+                read_complete: row.last_read_complete,
+            },
+            (None, None) => SyncStatus::Pending,
         };
         Ok(Self {
             id: row.id,
@@ -119,6 +124,24 @@ impl TryFrom<SyncRow> for DatabaseSync {
     }
 }
 
+/// Whether the run holding `lease` still holds the sync, locking the sync's
+/// row until `transaction` ends so it is neither deleted nor taken over
+/// while the run writes.
+async fn lease_held(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    sync_id: SyncId,
+    lease: Uuid,
+) -> Result<bool, rootcause::Report> {
+    let held = sqlx::query_scalar!(
+        "SELECT id FROM database_syncs WHERE id = $1 AND lease_id = $2 FOR SHARE",
+        sync_id,
+        lease,
+    )
+    .fetch_optional(&mut **transaction)
+    .await?;
+    Ok(held.is_some())
+}
+
 impl DatabaseSyncsRepo for PgSyncsRepo {
     #[tracing::instrument(skip_all, fields(sync_id = %sync.id), err)]
     async fn insert_sync(&self, sync: NewSyncRecord) -> Result<(), rootcause::Report> {
@@ -126,8 +149,9 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
         sqlx::query!(
             r#"
             INSERT INTO database_syncs
-                (id, database_id, table_id, created_by, source, source_config, columns)
-            VALUES ($1, $2, $3, $4, $5, $6, $7)
+                (id, database_id, table_id, created_by, source, source_config, columns,
+                    due_traceparent)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
             ON CONFLICT (id) DO NOTHING
             "#,
             sync.id,
@@ -137,6 +161,7 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
             kind.as_ref(),
             config,
             serde_json::to_value(&sync.columns)?,
+            trace_context::current(),
         )
         .execute(&self.pool)
         .await?;
@@ -149,7 +174,8 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
             SyncRow,
             r#"
             SELECT id, database_id, table_id, created_by, source, source_config, columns,
-                detached_columns, last_synced_at, last_failure, last_skipped_rows, created_at
+                detached_columns, last_synced_at, last_failure, last_skipped_rows,
+                last_read_complete, created_at
             FROM database_syncs
             WHERE id = $1
             "#,
@@ -170,7 +196,8 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
             SyncRow,
             r#"
             SELECT id, database_id, table_id, created_by, source, source_config, columns,
-                detached_columns, last_synced_at, last_failure, last_skipped_rows, created_at
+                detached_columns, last_synced_at, last_failure, last_skipped_rows,
+                last_read_complete, created_at
             FROM database_syncs
             WHERE database_id = $1
             ORDER BY created_at, id
@@ -207,9 +234,13 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
         sync_id: SyncId,
     ) -> Result<bool, rootcause::Report> {
         let marked = sqlx::query!(
-            "UPDATE database_syncs SET due_at = now() WHERE id = $1 AND database_id = $2",
+            r#"
+            UPDATE database_syncs SET due_at = now(), due_traceparent = $3
+            WHERE id = $1 AND database_id = $2
+            "#,
             sync_id,
             database_id.as_uuid(),
+            trace_context::current(),
         )
         .execute(&self.pool)
         .await?;
@@ -223,9 +254,13 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
         kind: SourceKind,
     ) -> Result<(), rootcause::Report> {
         sqlx::query!(
-            "UPDATE database_syncs SET due_at = now() WHERE created_by = $1 AND source = $2",
+            r#"
+            UPDATE database_syncs SET due_at = now(), due_traceparent = $3
+            WHERE created_by = $1 AND source = $2
+            "#,
             created_by.as_ref(),
             kind.as_ref(),
+            trace_context::current(),
         )
         .execute(&self.pool)
         .await?;
@@ -238,8 +273,7 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
         lease_for: std::time::Duration,
     ) -> Result<Option<ClaimedSync>, rootcause::Report> {
         let lease = macro_uuid::generate_uuid_v7();
-        let row = sqlx::query_as!(
-            SyncRow,
+        let row = sqlx::query!(
             r#"
             UPDATE database_syncs
             SET lease_id = $1,
@@ -254,7 +288,8 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
                 FOR UPDATE SKIP LOCKED
             )
             RETURNING id, database_id, table_id, created_by, source, source_config, columns,
-                detached_columns, last_synced_at, last_failure, last_skipped_rows, created_at
+                detached_columns, last_synced_at, last_failure, last_skipped_rows,
+                last_read_complete, created_at, read_cursor, due_traceparent
             "#,
             lease,
             lease_for.as_secs_f64(),
@@ -262,9 +297,28 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
         .fetch_optional(&self.pool)
         .await?;
         row.map(|row| {
+            let read_cursor = row.read_cursor;
+            let traceparent = row.due_traceparent;
+            let sync = DatabaseSync::try_from(SyncRow {
+                id: row.id,
+                database_id: row.database_id,
+                table_id: row.table_id,
+                created_by: row.created_by,
+                source: row.source,
+                source_config: row.source_config,
+                columns: row.columns,
+                detached_columns: row.detached_columns,
+                last_synced_at: row.last_synced_at,
+                last_failure: row.last_failure,
+                last_skipped_rows: row.last_skipped_rows,
+                last_read_complete: row.last_read_complete,
+                created_at: row.created_at,
+            })?;
             Ok(ClaimedSync {
-                sync: DatabaseSync::try_from(row)?,
+                sync,
                 lease,
+                read_cursor,
+                traceparent,
             })
         })
         .transpose()
@@ -274,7 +328,7 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
     async fn row_mappings(&self, sync_id: SyncId) -> Result<Vec<RowMapping>, rootcause::Report> {
         let rows = sqlx::query!(
             r#"
-            SELECT external_id, row_id, fingerprint, refused
+            SELECT external_id, row_id, fingerprint, refused_at
             FROM database_sync_rows
             WHERE sync_id = $1
             "#,
@@ -297,20 +351,40 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
                     external_id: row.external_id,
                     row_id: RowId::from_uuid(row.row_id),
                     fingerprint,
-                    refused: row.refused,
+                    refused_at: row.refused_at,
                 })
             })
             .collect()
     }
 
-    #[tracing::instrument(skip(self, rows), fields(rows = rows.len()), err)]
+    #[tracing::instrument(skip(self, lease), err)]
+    async fn holds_lease(&self, sync_id: SyncId, lease: Uuid) -> Result<bool, rootcause::Report> {
+        Ok(sqlx::query_scalar!(
+            r#"
+            SELECT EXISTS (
+                SELECT 1 FROM database_syncs WHERE id = $1 AND lease_id = $2
+            ) AS "held!"
+            "#,
+            sync_id,
+            lease,
+        )
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
+    #[tracing::instrument(skip(self, lease, rows), fields(rows = rows.len()), err)]
     async fn reserve_rows(
         &self,
         sync_id: SyncId,
+        lease: Uuid,
         rows: &[(String, RowId)],
-    ) -> Result<(), rootcause::Report> {
+    ) -> Result<bool, rootcause::Report> {
         let external_ids: Vec<String> = rows.iter().map(|(id, _)| id.clone()).collect();
         let row_ids: Vec<Uuid> = rows.iter().map(|(_, row)| row.into_uuid()).collect();
+        let mut transaction = self.pool.begin().await?;
+        if !lease_held(&mut transaction, sync_id, lease).await? {
+            return Ok(false);
+        }
         sqlx::query!(
             r#"
             INSERT INTO database_sync_rows (sync_id, external_id, row_id)
@@ -323,23 +397,29 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
             &external_ids,
             &row_ids,
         )
-        .execute(&self.pool)
+        .execute(&mut *transaction)
         .await?;
-        Ok(())
+        transaction.commit().await?;
+        Ok(true)
     }
 
-    #[tracing::instrument(skip(self, rows), fields(rows = rows.len()), err)]
+    #[tracing::instrument(skip(self, lease, rows), fields(rows = rows.len()), err)]
     async fn record_rows(
         &self,
         sync_id: SyncId,
+        lease: Uuid,
         rows: &[(String, RowId, Fingerprint)],
-    ) -> Result<(), rootcause::Report> {
+    ) -> Result<bool, rootcause::Report> {
         let external_ids: Vec<String> = rows.iter().map(|(id, _, _)| id.clone()).collect();
         let row_ids: Vec<Uuid> = rows.iter().map(|(_, row, _)| row.into_uuid()).collect();
         let fingerprints: Vec<Vec<u8>> = rows
             .iter()
             .map(|(_, _, fingerprint)| fingerprint.to_vec())
             .collect();
+        let mut transaction = self.pool.begin().await?;
+        if !lease_held(&mut transaction, sync_id, lease).await? {
+            return Ok(false);
+        }
         sqlx::query!(
             r#"
             INSERT INTO database_sync_rows (sync_id, external_id, row_id, fingerprint)
@@ -349,47 +429,151 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
             ON CONFLICT (sync_id, external_id)
                 DO UPDATE SET row_id = EXCLUDED.row_id,
                     fingerprint = EXCLUDED.fingerprint,
-                    refused = false
+                    refused_at = NULL
             "#,
             sync_id,
             &external_ids,
             &row_ids,
             &fingerprints,
         )
-        .execute(&self.pool)
+        .execute(&mut *transaction)
         .await?;
-        Ok(())
+        transaction.commit().await?;
+        Ok(true)
     }
 
-    #[tracing::instrument(skip(self, external_ids), fields(rows = external_ids.len()), err)]
+    #[tracing::instrument(skip(self, lease, external_ids), fields(rows = external_ids.len()), err)]
     async fn park_rows(
         &self,
         sync_id: SyncId,
+        lease: Uuid,
         external_ids: &[String],
-    ) -> Result<(), rootcause::Report> {
+    ) -> Result<bool, rootcause::Report> {
+        let mut transaction = self.pool.begin().await?;
+        if !lease_held(&mut transaction, sync_id, lease).await? {
+            return Ok(false);
+        }
+        // clock_timestamp, not now(): rows parked one after another in a run
+        // keep the order they were refused in.
         sqlx::query!(
             r#"
-            UPDATE database_sync_rows SET refused = true
+            UPDATE database_sync_rows SET refused_at = clock_timestamp()
             WHERE sync_id = $1 AND external_id = ANY($2)
             "#,
             sync_id,
             external_ids,
         )
-        .execute(&self.pool)
+        .execute(&mut *transaction)
         .await?;
-        Ok(())
+        transaction.commit().await?;
+        Ok(true)
     }
 
-    #[tracing::instrument(skip(self, external_ids), fields(rows = external_ids.len()), err)]
+    #[tracing::instrument(skip(self, lease, external_ids), fields(rows = external_ids.len()), err)]
     async fn forget_rows(
         &self,
         sync_id: SyncId,
+        lease: Uuid,
         external_ids: &[String],
-    ) -> Result<(), rootcause::Report> {
+    ) -> Result<bool, rootcause::Report> {
+        let mut transaction = self.pool.begin().await?;
+        if !lease_held(&mut transaction, sync_id, lease).await? {
+            return Ok(false);
+        }
         sqlx::query!(
             "DELETE FROM database_sync_rows WHERE sync_id = $1 AND external_id = ANY($2)",
             sync_id,
             external_ids,
+        )
+        .execute(&mut *transaction)
+        .await?;
+        transaction.commit().await?;
+        Ok(true)
+    }
+
+    #[tracing::instrument(skip(self, created_by, source), err)]
+    async fn claim_create(
+        &self,
+        sync_id: SyncId,
+        created_by: &MacroUserIdStr<'static>,
+        source: &SyncSource,
+    ) -> Result<CreateClaim, rootcause::Report> {
+        let (kind, config) = stored_source(source)?;
+        sqlx::query!(
+            r#"
+            INSERT INTO database_sync_creates (sync_id, created_by, source, source_config)
+            VALUES ($1, $2, $3, $4)
+            ON CONFLICT (sync_id) DO NOTHING
+            "#,
+            sync_id,
+            created_by.as_ref(),
+            kind.as_ref(),
+            config,
+        )
+        .execute(&self.pool)
+        .await?;
+        let row = sqlx::query!(
+            r#"
+            SELECT created_by, source, source_config, database_id, starter_table_id
+            FROM database_sync_creates
+            WHERE sync_id = $1
+            "#,
+            sync_id,
+        )
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(CreateClaim {
+            created_by: MacroUserIdStr::try_from(row.created_by)
+                .map_err(|error| rootcause::report!("stored creator is not a user id: {error}"))?,
+            source: read_source(&row.source, row.source_config)?,
+            database: row
+                .database_id
+                .zip(row.starter_table_id)
+                .map(|(database, table)| (DatabaseId::from_uuid(database), TableId::from_uuid(table))),
+        })
+    }
+
+    #[tracing::instrument(skip(self), err)]
+    async fn claim_database(
+        &self,
+        sync_id: SyncId,
+        database_id: DatabaseId,
+        starter_table: TableId,
+    ) -> Result<Option<(DatabaseId, TableId)>, rootcause::Report> {
+        sqlx::query!(
+            r#"
+            UPDATE database_sync_creates
+            SET database_id = $2, starter_table_id = $3
+            WHERE sync_id = $1 AND database_id IS NULL
+            "#,
+            sync_id,
+            database_id.as_uuid(),
+            starter_table.as_uuid(),
+        )
+        .execute(&self.pool)
+        .await?;
+        let row = sqlx::query!(
+            r#"
+            SELECT database_id, starter_table_id
+            FROM database_sync_creates
+            WHERE sync_id = $1
+            "#,
+            sync_id,
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(row.and_then(|row| {
+            row.database_id
+                .zip(row.starter_table_id)
+                .map(|(database, table)| (DatabaseId::from_uuid(database), TableId::from_uuid(table)))
+        }))
+    }
+
+    #[tracing::instrument(skip(self), err)]
+    async fn drop_claim(&self, sync_id: SyncId) -> Result<(), rootcause::Report> {
+        sqlx::query!(
+            "DELETE FROM database_sync_creates WHERE sync_id = $1",
+            sync_id,
         )
         .execute(&self.pool)
         .await?;
@@ -411,6 +595,8 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
                 last_failure = $5,
                 last_synced_at = CASE WHEN $5::text IS NULL THEN now() ELSE last_synced_at END,
                 last_skipped_rows = CASE WHEN $5::text IS NULL THEN $7 ELSE last_skipped_rows END,
+                last_read_complete = CASE WHEN $5::text IS NULL THEN $8 ELSE last_read_complete END,
+                read_cursor = $9,
                 due_at = LEAST(due_at, now() + make_interval(secs => $6)),
                 lease_id = NULL,
                 lease_expires_at = NULL
@@ -423,6 +609,8 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
             run.failure.map(|failure| failure.as_ref().to_string()),
             run.next_run_in.as_secs_f64(),
             i32::try_from(run.skipped_rows).unwrap_or(i32::MAX),
+            run.read_complete,
+            run.read_cursor,
         )
         .execute(&self.pool)
         .await?;

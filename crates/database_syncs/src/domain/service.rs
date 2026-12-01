@@ -5,6 +5,7 @@ mod run;
 #[cfg(test)]
 mod test;
 
+use std::collections::HashSet;
 use std::time::Duration;
 
 use databases::domain::models::{DatabaseError, Viewer};
@@ -12,9 +13,9 @@ use databases::domain::ports::CreatorAccess;
 use entity_access::domain::models::{
     EditAccessLevel, EntityAccessReceipt, EntityType, RequiredPermission,
 };
-use import_notion::domain::inventory::{all_rows, all_users};
+use import_notion::domain::inventory::all_users;
 use import_notion::domain::macro_cells::{PeopleMap, Person, capped_name};
-use import_notion::domain::model::{NotionId, SearchHit, SearchObject};
+use import_notion::domain::model::{NotionId, NotionPage, RowsNext, SearchHit, SearchObject};
 use import_notion::domain::ports::{NotionApi, NotionConnections, NotionError};
 use macro_user_id::user_id::MacroUserIdStr;
 use models_databases::{DatabaseId, DatabaseOp, TableChange};
@@ -22,7 +23,7 @@ use models_databases::{DatabaseId, DatabaseOp, TableChange};
 use crate::domain::columns::{WantedColumn, reconcile, unique_name};
 use crate::domain::models::{
     AvailableSources, DatabaseSync, DatabaseSyncError, GranolaAvailability, NewSync, NewSyncRecord,
-    NotionAvailability, NotionDataSourceSummary, SourceKind, SyncId, SyncSource,
+    NotionAvailability, NotionDataSourceSummary, SourceKind, SyncField, SyncId, SyncSource,
 };
 use crate::domain::ports::{
     DatabaseSyncsRepo, DatabaseSyncsService, GranolaMeetings, SyncTables, TeamDirectory,
@@ -42,6 +43,14 @@ const NOTION_EVERY: Duration = Duration::from_secs(30 * 60);
 
 /// Name for a source with a blank title.
 const UNTITLED: &str = "Untitled";
+
+/// How long a run reads a Notion data source before it stops, writes what it
+/// read, and leaves the rest to the next run, which resumes where it stopped.
+/// Well inside the run's budget, so the writes always get their turn.
+const READ_BUDGET: Duration = Duration::from_secs(LEASE.as_secs() / 5);
+
+/// Pages of search results discovery reads before it stops; 100 each.
+const DISCOVERY_PAGES: usize = 20;
 
 /// The syncs service over its ports.
 #[derive(Debug, Clone)]
@@ -84,6 +93,11 @@ enum SourceError {
     Disconnected,
     /// It is gone, or the connection may not read it.
     NotFound,
+    /// It asked Macro to slow down, and retries ran out.
+    RateLimited {
+        /// How long it asked to wait, when it said.
+        retry_after: Option<Duration>,
+    },
     /// It could not be read just now.
     Unavailable(rootcause::Report),
     /// Macro failed to read what the source needs.
@@ -95,6 +109,9 @@ impl From<SourceError> for DatabaseSyncError {
         match error {
             SourceError::Disconnected => DatabaseSyncError::SourceDisconnected,
             SourceError::NotFound => DatabaseSyncError::SourceNotFound,
+            SourceError::RateLimited { retry_after } => {
+                DatabaseSyncError::RateLimited { retry_after }
+            }
             SourceError::Unavailable(report) => DatabaseSyncError::SourceUnavailable(report),
             SourceError::Internal(report) => DatabaseSyncError::Repository(report),
         }
@@ -105,22 +122,37 @@ fn notion_error(error: NotionError) -> SourceError {
     match error {
         NotionError::NotFound | NotionError::Forbidden => SourceError::NotFound,
         NotionError::AccessLost | NotionError::ConnectionUnavailable => SourceError::Disconnected,
-        NotionError::RateLimited { .. }
-        | NotionError::Upstream { .. }
+        NotionError::RateLimited { retry_after } => SourceError::RateLimited { retry_after },
+        NotionError::Upstream { .. }
         | NotionError::Decode(_)
         | NotionError::IncompleteViewList
         | NotionError::Transport { .. } => {
-            SourceError::Unavailable(rootcause::report!("reading Notion: {error}"))
+            // Only the class: a Notion message or decode detail can quote
+            // the workspace's content.
+            let class = <&'static str>::from(error.class());
+            SourceError::Unavailable(rootcause::report!("reading Notion failed ({class})"))
         }
     }
 }
 
-/// A source read in full: the columns it wants and its rows.
+/// What a run read of its source.
 struct SourceRead {
     wanted: Vec<WantedColumn>,
     items: Vec<SourceItem>,
-    /// Whether every row was read; only then may rows be deleted.
+    /// Whether every row was read in this run; only then may rows be
+    /// deleted.
     complete: bool,
+    /// Where the next run resumes reading, when this one stopped early.
+    resume: Option<String>,
+    /// Fields this read could not tell, whose cells stay as they are.
+    unknown_fields: Vec<SyncField>,
+}
+
+/// A data source's rows as far as one run read them.
+struct NotionRows {
+    rows: Vec<NotionPage>,
+    complete: bool,
+    resume: Option<String>,
 }
 
 /// The database a receipt was minted for.
@@ -136,6 +168,8 @@ fn receipt_database_id<Level: RequiredPermission>(
         .parse()
         .map_err(|_| DatabaseSyncError::NotFound)
 }
+
+use self::run::database_error_class;
 
 fn database_error(error: DatabaseError) -> DatabaseSyncError {
     match error {
@@ -188,6 +222,17 @@ where
         }
     }
 
+    /// Remove a database this attempt made and no sync uses.
+    async fn remove_database(&self, database_id: DatabaseId) {
+        if let Err(error) = self.tables.delete_database(database_id).await {
+            tracing::warn!(
+                error_class = database_error_class(&error),
+                database_id = %database_id,
+                "the unused database of a synced create stayed"
+            );
+        }
+    }
+
     /// The user's Notion workspace.
     async fn notion_api(&self, user: &MacroUserIdStr<'static>) -> Result<Notion::Api, SourceError> {
         self.notion
@@ -235,12 +280,14 @@ where
         }
     }
 
-    /// Everything the source holds now.
+    /// What the source holds now, from `resume` when the last run stopped
+    /// reading early.
     async fn read_source(
         &self,
         user: &MacroUserIdStr<'static>,
         sync_id: SyncId,
         source: &SyncSource,
+        resume: Option<String>,
     ) -> Result<SourceRead, SourceError> {
         match source {
             SyncSource::GranolaMeetings => {
@@ -255,10 +302,13 @@ where
                     wanted: granola_columns(sync_id),
                     items: meetings.iter().map(granola_item).collect(),
                     complete: true,
+                    resume: None,
+                    unknown_fields: Vec::new(),
                 })
             }
             SyncSource::NotionDataSource { data_source_id } => {
-                self.read_notion(user, sync_id, data_source_id).await
+                self.read_notion(user, sync_id, data_source_id, resume)
+                    .await
             }
         }
     }
@@ -268,6 +318,7 @@ where
         user: &MacroUserIdStr<'static>,
         sync_id: SyncId,
         data_source_id: &NotionId,
+        resume: Option<String>,
     ) -> Result<SourceRead, SourceError> {
         let api = self.notion_api(user).await?;
         let data_source = api
@@ -278,8 +329,11 @@ where
             return Err(SourceError::NotFound);
         }
         let columns = NotionColumns::new(sync_id, &data_source);
-        let rows = all_rows(&api, data_source_id).await.map_err(notion_error)?;
-        let people = self.people(&api, user).await?;
+        let rows = notion_rows(&api, data_source_id, resume).await?;
+        let (people, unknown_fields) = match self.people(&api, user).await? {
+            Some(people) => (people, Vec::new()),
+            None => (PeopleMap::new(), columns.people_fields().to_vec()),
+        };
         Ok(SourceRead {
             wanted: columns.wanted().to_vec(),
             items: rows
@@ -289,20 +343,22 @@ where
                 .map(|row| columns.item(row, &people))
                 .collect(),
             complete: rows.complete,
+            resume: rows.resume,
+            unknown_fields,
         })
     }
 
-    /// Notion users matched to the user's team by email. A connection Notion
-    /// will not list users for leaves people columns empty, on every run
-    /// alike.
+    /// Notion users matched to the user's team by email, or `None` when
+    /// Notion will not list users for the connection: people are then
+    /// unknown, not absent, and their cells are left as they are.
     async fn people(
         &self,
         api: &Notion::Api,
         user: &MacroUserIdStr<'static>,
-    ) -> Result<PeopleMap, SourceError> {
+    ) -> Result<Option<PeopleMap>, SourceError> {
         let notion_users = match all_users(api).await {
             Ok(users) => users,
-            Err(NotionError::Forbidden) => return Ok(PeopleMap::new()),
+            Err(NotionError::Forbidden) => return Ok(None),
             Err(error) => return Err(notion_error(error)),
         };
         let members = self
@@ -310,19 +366,21 @@ where
             .team_members(user)
             .await
             .map_err(SourceError::Internal)?;
-        Ok(notion_users
-            .into_iter()
-            .map(|notion_user| {
-                let email = notion_user.email.map(|email| email.to_lowercase());
-                let macro_user = email.as_ref().and_then(|email| {
-                    members
-                        .iter()
-                        .find(|member| member.email_str() == email.as_str())
-                        .cloned()
-                });
-                (notion_user.id, Person { email, macro_user })
-            })
-            .collect())
+        Ok(Some(
+            notion_users
+                .into_iter()
+                .map(|notion_user| {
+                    let email = notion_user.email.map(|email| email.to_lowercase());
+                    let macro_user = email.as_ref().and_then(|email| {
+                        members
+                            .iter()
+                            .find(|member| member.email_str() == email.as_str())
+                            .cloned()
+                    });
+                    (notion_user.id, Person { email, macro_user })
+                })
+                .collect(),
+        ))
     }
 
     /// Add the synced table to the database, then store the sync. A table an
@@ -381,6 +439,8 @@ where
             }
         };
 
+        let sync_id = sync.id;
+        let source = sync.source.clone();
         let stored = self
             .repository
             .insert_sync(NewSyncRecord {
@@ -408,18 +468,27 @@ where
                 )
                 .await
                 .inspect_err(|undo| {
-                    tracing::warn!(error = ?undo, sync_id = %sync.id, "the synced table of a failed create stayed");
+                    tracing::warn!(error_class = database_error_class(undo), sync_id = %sync_id, "the synced table of a failed create stayed");
                 });
             return Err(DatabaseSyncError::Repository(error));
         }
 
-        self.repository
-            .sync(sync.id)
+        // The store keeps the first sync under the id: a parallel attempt's
+        // may have won, so answer only one made for this database, source and
+        // creator.
+        let stored = self
+            .repository
+            .sync(sync_id)
             .await
             .map_err(DatabaseSyncError::Repository)?
             .ok_or_else(|| {
                 DatabaseSyncError::Repository(rootcause::report!("a stored sync was not found"))
-            })
+            })?;
+        if stored.database_id != database_id || stored.source != source || &stored.created_by != creator
+        {
+            return Err(DatabaseSyncError::IdTaken);
+        }
+        Ok(stored)
     }
 }
 
@@ -472,57 +541,93 @@ where
             return Ok(existing);
         }
 
+        // Claim the create before making a database, so a retry, or an
+        // attempt running alongside, finishes the database the first one
+        // made instead of making another.
+        let claim = self
+            .repository
+            .claim_create(sync.id, user, &sync.source)
+            .await
+            .map_err(DatabaseSyncError::Repository)?;
+        if &claim.created_by != user || claim.source != sync.source {
+            return Err(DatabaseSyncError::IdTaken);
+        }
+
         let sync_id = sync.id;
         let (name, wanted) = self.source_columns(user, sync_id, &sync.source).await?;
-        let (database_id, starter_table) = self
-            .tables
-            .create_database(user, name.clone())
-            .await
-            .map_err(database_error)?;
+        let (database_id, starter_table) = match claim.database {
+            Some(made) => made,
+            None => {
+                let made = self
+                    .tables
+                    .create_database(user, name.clone())
+                    .await
+                    .map_err(database_error)?;
+                let kept = self
+                    .repository
+                    .claim_database(sync_id, made.0, made.1)
+                    .await;
+                match kept {
+                    Ok(Some(kept)) if kept == made => made,
+                    // Another attempt gave the claim its database first: this
+                    // attempt's is unused, and only this attempt knows it.
+                    Ok(Some(kept)) => {
+                        self.remove_database(made.0).await;
+                        kept
+                    }
+                    Ok(None) => {
+                        self.remove_database(made.0).await;
+                        return Err(DatabaseSyncError::Repository(rootcause::report!(
+                            "the create claim disappeared"
+                        )));
+                    }
+                    Err(error) => {
+                        self.remove_database(made.0).await;
+                        return Err(DatabaseSyncError::Repository(error));
+                    }
+                }
+            }
+        };
 
-        let created = async {
-            let receipt = self
-                .access
-                .edit_receipt(user, database_id)
-                .await
-                .map_err(DatabaseSyncError::Repository)?
-                .ok_or(DatabaseSyncError::Forbidden(
-                    "the new database is not editable by its owner",
-                ))?;
-            // The synced table takes the starter table's place.
-            let remove_starter = DatabaseOp::Table {
-                table: starter_table,
-                change: TableChange::Delete,
-            };
-            self.create_table(
+        let receipt = self
+            .access
+            .edit_receipt(user, database_id)
+            .await
+            .map_err(DatabaseSyncError::Repository)?
+            .ok_or(DatabaseSyncError::Forbidden(
+                "the new database is not editable by its owner",
+            ))?;
+        // The synced table takes the starter table's place, unless an
+        // earlier attempt already removed it.
+        let starter_present = self
+            .tables
+            .database(database_id)
+            .await
+            .map_err(database_error)?
+            .ok_or(DatabaseSyncError::NotFound)?
+            .tables
+            .iter()
+            .any(|table| table.id == starter_table);
+        let remove_starter = starter_present.then_some(DatabaseOp::Table {
+            table: starter_table,
+            change: TableChange::Delete,
+        });
+        let created = self
+            .create_table(
                 receipt,
                 user,
                 database_id,
                 sync,
                 name,
                 wanted,
-                vec![remove_starter],
+                remove_starter.into_iter().collect(),
             )
-            .await
+            .await?;
+        // The sync is stored; a leftover claim only costs a row.
+        if let Err(error) = self.repository.drop_claim(sync_id).await {
+            tracing::warn!(error = ?error, sync_id = %sync_id, "a finished create kept its claim");
         }
-        .await;
-
-        // Once the sync is stored the database is a finished create, even if
-        // reading it back failed; when that can't be told, keep the database.
-        let stored = match &created {
-            Ok(_) => true,
-            Err(_) => !matches!(self.repository.sync(sync_id).await, Ok(None)),
-        };
-        if !stored {
-            let _ = self
-                .tables
-                .delete_database(database_id)
-                .await
-                .inspect_err(|error| {
-                    tracing::warn!(error = ?error, database_id = %database_id, "the database of a failed synced create stayed");
-                });
-        }
-        created
+        Ok(created)
     }
 
     #[tracing::instrument(skip(self, receipt), err)]
@@ -575,7 +680,7 @@ where
         }
     }
 
-    #[tracing::instrument(skip_all, fields(data_sources), err)]
+    #[tracing::instrument(skip_all, fields(data_sources, discovery_capped), err)]
     async fn sources(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -627,15 +732,17 @@ where
     }
 }
 
-/// Every data source the connection can read, most recently edited first.
+/// The data sources the connection can read, most recently edited first,
+/// as far as [`DISCOVERY_PAGES`] pages of search reach.
 async fn notion_data_sources<Api: NotionApi>(
     api: &Api,
 ) -> Result<Vec<NotionDataSourceSummary>, SourceError> {
     let mut summaries = Vec::new();
-    let mut cursor = None;
-    loop {
+    let mut cursor: Option<String> = None;
+    let mut seen_cursors: HashSet<String> = HashSet::new();
+    for _ in 0..DISCOVERY_PAGES {
         let page = api
-            .search(SearchObject::DataSource, cursor)
+            .search(SearchObject::DataSource, cursor.take())
             .await
             .map_err(notion_error)?;
         for hit in page.results {
@@ -655,8 +762,79 @@ async fn notion_data_sources<Api: NotionApi>(
             });
         }
         match page.next_cursor {
+            Some(next) if !seen_cursors.insert(next.clone()) => {
+                return Err(SourceError::Unavailable(rootcause::report!(
+                    "Notion repeated a search cursor"
+                )));
+            }
             Some(next) => cursor = Some(next),
             None => return Ok(summaries),
+        }
+    }
+    tracing::Span::current().record("discovery_capped", true);
+    Ok(summaries)
+}
+
+/// A data source's rows, from `resume`, for at most [`READ_BUDGET`]. The
+/// read is complete only when it started at the first row, reached the
+/// last, and read every row it was given; a read that stops early says
+/// where the next run resumes.
+async fn notion_rows<Api: NotionApi>(
+    api: &Api,
+    data_source: &NotionId,
+    resume: Option<String>,
+) -> Result<NotionRows, SourceError> {
+    let deadline = tokio::time::Instant::now() + READ_BUDGET;
+    let mut complete = resume.is_none();
+    let mut cursor = resume;
+    let mut seen_rows: HashSet<NotionId> = HashSet::new();
+    let mut seen_cursors: HashSet<String> = HashSet::new();
+    let mut rows = Vec::new();
+    loop {
+        let page = api
+            .query_data_source(data_source, cursor.take())
+            .await
+            .map_err(notion_error)?;
+        if page.unread > 0 {
+            complete = false;
+        }
+        // A query that restarts past Notion's result cap repeats the rows
+        // created in the same instant as the last one it returned.
+        rows.extend(
+            page.rows
+                .into_iter()
+                .filter(|row| seen_rows.insert(row.id.clone())),
+        );
+        match page.next {
+            RowsNext::End => {
+                return Ok(NotionRows {
+                    rows,
+                    complete,
+                    resume: None,
+                });
+            }
+            RowsNext::Truncated => {
+                return Ok(NotionRows {
+                    rows,
+                    complete: false,
+                    resume: None,
+                });
+            }
+            RowsNext::More { cursor: next } => {
+                if !seen_cursors.insert(next.clone()) {
+                    return Err(SourceError::Unavailable(rootcause::report!(
+                        "Notion repeated a query cursor"
+                    )));
+                }
+                if tokio::time::Instant::now() >= deadline {
+                    return Ok(NotionRows {
+                        rows,
+                        complete: false,
+                        resume: Some(next),
+                    });
+                }
+                cursor = Some(next);
+            }
         }
     }
 }

@@ -55,12 +55,25 @@ minutes and Notion every 30.
 - Ids are derived (UUIDv5) from the sync id, so a retried create or a run cut
   short finds the table, columns and options it made; insert row ids are
   reserved before the insert and reused on the next run.
-- A row the databases service refuses is marked `refused` in
-  `database_sync_rows` and planned after the other rows on later runs, so it
-  never holds them back; a batch tries at most `REFUSALS_PER_BATCH` of those
-  again. The run then finishes `Partial { skipped_rows }`, not `Synced`.
-- A run is cut off at two thirds of its lease, so no second worker takes the
-  sync while it still writes. Never extend a run past `LEASE`.
+- A row the databases service refuses is marked `refused_at` in
+  `database_sync_rows` and retried after every other write, at most
+  `RETRIES_PER_RUN` per run, least recently refused first; a batch stops
+  after `REFUSALS_PER_BATCH` refusals and leaves its untried rows for the next
+  run. The run then finishes `Partial { skipped_rows, read_complete }`.
+- A Notion read stops after `READ_BUDGET` and stores `read_cursor`; the next
+  run resumes there. Only a read that started at the first row, reached the
+  last and read every row it was given is complete, so only it deletes rows.
+- Every row write and table op checks the run's lease (`holds_lease`, and the
+  repository's `FOR SHARE` lock), so a deleted or taken-over sync stops its
+  run at the next write.
+- `POST /databases/syncs` claims its sync id in `database_sync_creates`
+  before making the database, so a retry or a parallel attempt reuses that
+  database; a loser removes only the database it made.
+- An unreadable Notion user directory (403) leaves people cells as they are.
+- A run is cut off at half its lease (`RUN_BUDGET`, the worker's backstop
+  at two thirds), so no second worker takes the sync while it still writes.
+  Never extend a run past `LEASE`. A run links its span to the request that
+  made the sync due (`due_traceparent`).
 
 ## Related
 

@@ -3,6 +3,7 @@
 //! a run cut short resumes without duplicating rows.
 
 use std::collections::HashMap;
+use std::time::Duration;
 
 use databases::domain::models::{DatabaseError, OpRefusal, Viewer};
 use databases::domain::ports::CreatorAccess;
@@ -13,27 +14,39 @@ use models_databases::{
     RowsChange, TableId,
 };
 use tracing::Instrument;
+use uuid::Uuid;
 
-use super::{DatabaseSyncsServiceImpl, SourceError, cadence};
+use super::{DatabaseSyncsServiceImpl, LEASE, SourceError, cadence};
 use crate::domain::columns::reconcile;
 use crate::domain::models::{
     ClaimedSync, DatabaseSync, DatabaseSyncError, DetachedColumn, FinishedRun, SyncFailure,
-    SyncField, SyncedColumn,
+    SyncField, SyncId, SyncedColumn,
 };
-use crate::domain::plan::{RowDelete, RowInsert, RowUpdate, SourceRow, plan};
+use crate::domain::plan::{
+    Fingerprint, RowDelete, RowInsert, RowRetry, RowUpdate, SourceRow, plan,
+};
 use crate::domain::ports::{DatabaseSyncsRepo, GranolaMeetings, SyncTables, TeamDirectory};
 use crate::domain::source::SourceItem;
 
 /// Rows per write. A run writes, then records, one batch at a time.
 const BATCH: usize = 500;
-/// Refusals of rows the table refused before that a batch retries around,
-/// before it leaves the rest of them for the next run. Each refusal names
-/// one row and costs a request, so a row is tried one by one only the
-/// first time the table refuses it; after that it waits behind the other
-/// rows, and at most this many of them are tried per batch.
+/// Refusals a batch works around before it leaves its untried rows for the
+/// next run. Each refusal names one row and costs a request, so this bounds
+/// the requests a batch the table keeps refusing can make.
 const REFUSALS_PER_BATCH: usize = 16;
+/// Rows the table refused before that a run tries again, in one request,
+/// after every other write. The least recently refused go first and a row
+/// refused again goes to the back, so with `n` such rows each is tried
+/// within `n / RETRIES_PER_RUN + 1` runs.
+const RETRIES_PER_RUN: usize = 16;
+/// How long a run spends on its whole run before it stops, inside its
+/// lease, leaving the lease to expire.
+pub(super) const RUN_BUDGET: Duration = Duration::from_secs(LEASE.as_secs() / 2);
+/// How soon a run that stopped reading early runs again, to resume.
+const RESUME_AFTER: Duration = Duration::from_secs(30);
 
-/// Why a run stopped, and what went wrong.
+/// Why a run stopped, and what went wrong. The cause names what failed and
+/// its class, never source or cell text.
 struct RunFailure {
     failure: SyncFailure,
     cause: rootcause::Report,
@@ -47,7 +60,32 @@ fn repository_failure(cause: rootcause::Report) -> RunFailure {
     failed(SyncFailure::Internal, cause)
 }
 
+/// Another worker took the sync over, or it was deleted: stop writing.
+fn lease_lost() -> RunFailure {
+    failed(
+        SyncFailure::Internal,
+        rootcause::report!("the run no longer holds the sync's lease"),
+    )
+}
+
+/// A content-free name for a databases service error.
+pub(super) fn database_error_class(error: &DatabaseError) -> &'static str {
+    match error {
+        DatabaseError::RowInUse => "row_in_use",
+        DatabaseError::OptionInUse => "option_in_use",
+        DatabaseError::NotFound => "not_found",
+        DatabaseError::Unauthorized => "unauthorized",
+        DatabaseError::InvalidAppearance(_) => "invalid_appearance",
+        DatabaseError::InvalidSchemaOperation(_) => "invalid_schema_operation",
+        DatabaseError::InvalidSharing(_) => "invalid_sharing",
+        DatabaseError::VersionConflict => "version_conflict",
+        DatabaseError::InvalidOp(_) => "invalid_op",
+        DatabaseError::Repo(_) => "repository",
+    }
+}
+
 fn database_failure(error: DatabaseError) -> RunFailure {
+    let class = database_error_class(&error);
     let failure = match error {
         DatabaseError::NotFound => SyncFailure::DatabaseUnavailable,
         DatabaseError::Unauthorized => SyncFailure::CreatorLostAccess,
@@ -55,7 +93,7 @@ fn database_failure(error: DatabaseError) -> RunFailure {
     };
     failed(
         failure,
-        rootcause::report!("writing the synced table: {error}"),
+        rootcause::report!("writing the synced table failed ({class})"),
     )
 }
 
@@ -69,6 +107,10 @@ impl From<SourceError> for RunFailure {
             SourceError::NotFound => failed(
                 SyncFailure::SourceNotFound,
                 rootcause::report!("the source is gone or unreadable"),
+            ),
+            SourceError::RateLimited { .. } => failed(
+                SyncFailure::SourceUnavailable,
+                rootcause::report!("the source rate limited the run"),
             ),
             SourceError::Unavailable(cause) => failed(SyncFailure::SourceUnavailable, cause),
             SourceError::Internal(cause) => failed(SyncFailure::Internal, cause),
@@ -84,10 +126,14 @@ struct RunCounts {
     deleted: usize,
     /// Rows the databases service refused this run.
     refused: usize,
-    /// Rows left unwritten: those refused, and refused-before rows left
-    /// untried once a batch reached [`REFUSALS_PER_BATCH`].
+    /// Rows left unwritten: those refused, those a batch left untried
+    /// after [`REFUSALS_PER_BATCH`] refusals, and refused-before rows past
+    /// [`RETRIES_PER_RUN`].
     skipped: usize,
+    /// Whether the run read the whole source.
     complete: bool,
+    /// Where the next run resumes reading.
+    read_cursor: Option<String>,
 }
 
 /// The columns a run leaves the sync with, kept as the run changes them so
@@ -97,8 +143,10 @@ struct RunColumns {
     detached: Vec<DetachedColumn>,
 }
 
-/// Where a run writes, and as whom.
+/// Where a run writes, as whom, and under which lease.
 struct Target {
+    sync_id: SyncId,
+    lease: Uuid,
     receipt: EntityAccessReceipt<EditAccessLevel>,
     viewer: Viewer,
     table: TableId,
@@ -151,6 +199,86 @@ fn refused_row(error: &DatabaseError, rows: usize) -> Option<usize> {
     }
 }
 
+/// Rows of one write, in request order.
+enum Pending<'plan> {
+    Inserts(Vec<(&'plan RowInsert, RowId)>),
+    Updates(Vec<&'plan RowUpdate>),
+}
+
+impl Pending<'_> {
+    fn len(&self) -> usize {
+        match self {
+            Pending::Inserts(rows) => rows.len(),
+            Pending::Updates(rows) => rows.len(),
+        }
+    }
+
+    fn op(&self, table: TableId) -> DatabaseOp {
+        match self {
+            Pending::Inserts(rows) => DatabaseOp::Rows {
+                table,
+                change: RowsChange::Insert {
+                    rows: rows
+                        .iter()
+                        .map(|(insert, _)| {
+                            insert
+                                .cells
+                                .iter()
+                                .filter(|cell| cell.value != CellValue::Clear)
+                                .cloned()
+                                .collect()
+                        })
+                        .collect(),
+                    ids: Some(rows.iter().map(|(_, id)| *id).collect()),
+                },
+            },
+            Pending::Updates(rows) => DatabaseOp::Rows {
+                table,
+                change: RowsChange::Update {
+                    changes: RowChanges::PerRow {
+                        rows: rows
+                            .iter()
+                            .map(|update| RowChange {
+                                row: update.row_id,
+                                cells: update.cells.clone(),
+                            })
+                            .collect(),
+                    },
+                },
+            },
+        }
+    }
+
+    /// Take out the row at `index`: its source id.
+    fn remove(&mut self, index: usize) -> String {
+        match self {
+            Pending::Inserts(rows) => rows.remove(index).0.external_id.clone(),
+            Pending::Updates(rows) => rows.remove(index).external_id.clone(),
+        }
+    }
+
+    /// Leave every row from `index` on untried: how many.
+    fn leave_from(&mut self, index: usize) -> usize {
+        match self {
+            Pending::Inserts(rows) => rows.split_off(index).len(),
+            Pending::Updates(rows) => rows.split_off(index).len(),
+        }
+    }
+
+    fn recorded(&self) -> Vec<(String, RowId, Fingerprint)> {
+        match self {
+            Pending::Inserts(rows) => rows
+                .iter()
+                .map(|(insert, id)| (insert.external_id.clone(), *id, insert.fingerprint))
+                .collect(),
+            Pending::Updates(rows) => rows
+                .iter()
+                .map(|update| (update.external_id.clone(), update.row_id, update.fingerprint))
+                .collect(),
+        }
+    }
+}
+
 impl<Repository, Tables, Access, Granola, Notion, Team>
     DatabaseSyncsServiceImpl<Repository, Tables, Access, Granola, Notion, Team>
 where
@@ -170,6 +298,7 @@ where
             database_id = %sync.database_id,
             table_id = %sync.table_id,
             source = sync.source.kind().as_ref(),
+            resumed = claimed.read_cursor.is_some(),
             inserted = tracing::field::Empty,
             updated = tracing::field::Empty,
             deleted = tracing::field::Empty,
@@ -178,13 +307,29 @@ where
             complete = tracing::field::Empty,
             outcome = tracing::field::Empty,
         );
+        crate::trace_context::link(&span, claimed.traceparent.as_deref());
         let mut columns = RunColumns {
             columns: sync.columns.clone(),
             detached: sync.detached_columns.clone(),
         };
+        let target_lease = claimed.lease;
 
-        let result = self.run(&sync, &mut columns).instrument(span.clone()).await;
-        let (failure, skipped_rows) = match result {
+        let run = self.run(&sync, target_lease, claimed.read_cursor.clone(), &mut columns);
+        let Ok(result) = tokio::time::timeout(RUN_BUDGET, run.instrument(span.clone())).await
+        else {
+            // The writes so far are recorded; the lease expires and the next
+            // run picks up from there.
+            span.record("outcome", "timed_out");
+            span.in_scope(|| {
+                tracing::warn!(
+                    sync_id = %sync.id,
+                    budget_secs = RUN_BUDGET.as_secs(),
+                    "a database sync run ran out of time; its lease will expire"
+                );
+            });
+            return Ok(());
+        };
+        let finished_run = match result {
             Ok(counts) => {
                 span.record("inserted", counts.inserted);
                 span.record("updated", counts.updated);
@@ -194,13 +339,25 @@ where
                 span.record("complete", counts.complete);
                 span.record(
                     "outcome",
-                    if counts.skipped == 0 {
+                    if counts.skipped == 0 && counts.complete {
                         "synced"
                     } else {
                         "partial"
                     },
                 );
-                (None, u32::try_from(counts.skipped).unwrap_or(u32::MAX))
+                FinishedRun {
+                    columns: columns.columns,
+                    detached_columns: columns.detached,
+                    failure: None,
+                    skipped_rows: u32::try_from(counts.skipped).unwrap_or(u32::MAX),
+                    read_complete: counts.complete,
+                    next_run_in: if counts.read_cursor.is_some() {
+                        RESUME_AFTER
+                    } else {
+                        cadence(sync.source.kind())
+                    },
+                    read_cursor: counts.read_cursor,
+                }
             }
             Err(run_failure) => {
                 span.record("outcome", run_failure.failure.as_ref());
@@ -211,28 +368,29 @@ where
                         "database sync run failed"
                     );
                 });
-                (Some(run_failure.failure), 0)
+                FinishedRun {
+                    columns: columns.columns,
+                    detached_columns: columns.detached,
+                    failure: Some(run_failure.failure),
+                    skipped_rows: 0,
+                    read_complete: true,
+                    // A resumed read that keeps failing starts over.
+                    read_cursor: None,
+                    next_run_in: cadence(sync.source.kind()),
+                }
             }
         };
 
         let finished = self
             .repository
-            .finish(
-                sync.id,
-                claimed.lease,
-                FinishedRun {
-                    columns: columns.columns,
-                    detached_columns: columns.detached,
-                    failure,
-                    skipped_rows,
-                    next_run_in: cadence(sync.source.kind()),
-                },
-            )
+            .finish(sync.id, claimed.lease, finished_run)
             .instrument(span.clone())
             .await
             .map_err(DatabaseSyncError::Repository)?;
         if !finished {
-            span.in_scope(|| tracing::warn!("a database sync run outlived its lease"));
+            span.in_scope(|| {
+                tracing::warn!(sync_id = %sync.id, "a database sync run outlived its lease");
+            });
         }
         Ok(())
     }
@@ -240,6 +398,8 @@ where
     async fn run(
         &self,
         sync: &DatabaseSync,
+        lease: Uuid,
+        read_cursor: Option<String>,
         columns: &mut RunColumns,
     ) -> Result<RunCounts, RunFailure> {
         let receipt = self
@@ -254,6 +414,8 @@ where
                 )
             })?;
         let target = Target {
+            sync_id: sync.id,
+            lease,
             receipt,
             viewer: Viewer {
                 user_id: sync.created_by.clone(),
@@ -280,7 +442,7 @@ where
             .ok_or_else(unavailable)?;
 
         let read = self
-            .read_source(&sync.created_by, sync.id, &sync.source)
+            .read_source(&sync.created_by, sync.id, &sync.source, read_cursor)
             .await?;
 
         let changes = reconcile(
@@ -291,17 +453,20 @@ where
             &read.wanted,
         );
         if !changes.ops.is_empty() {
-            self.tables
-                .apply(target.receipt.clone(), target.viewer.clone(), changes.ops)
-                .await
-                .map_err(database_failure)?;
+            self.apply(&target, changes.ops).await?;
         }
         columns.columns = changes.columns;
         columns.detached = changes.detached;
 
-        // A field the source dropped keeps its column and cells, unwritten.
-        let wanted_fields: Vec<&SyncField> =
-            read.wanted.iter().map(|column| &column.field).collect();
+        // A field the source dropped, or one this read could not tell (people
+        // whose directory is unreadable), keeps its column and cells,
+        // unwritten.
+        let wanted_fields: Vec<&SyncField> = read
+            .wanted
+            .iter()
+            .map(|column| &column.field)
+            .filter(|field| !read.unknown_fields.contains(field))
+            .collect();
         let written: Vec<&SyncedColumn> = columns
             .columns
             .iter()
@@ -328,184 +493,162 @@ where
 
         let mut counts = RunCounts {
             complete: read.complete,
+            read_cursor: read.resume,
             ..RunCounts::default()
         };
         for batch in planned.inserts.chunks(BATCH) {
-            self.insert_batch(sync, &target, batch, &mut counts).await?;
+            let rows = self.reserve(&target, batch.iter()).await?;
+            self.write(&target, rows, &mut counts).await?;
         }
         for batch in planned.updates.chunks(BATCH) {
-            self.update_batch(sync, &target, batch, &mut counts).await?;
+            self.write(&target, Pending::Updates(batch.iter().collect()), &mut counts)
+                .await?;
         }
         for batch in planned.deletes.chunks(BATCH) {
-            self.delete_batch(sync, &target, batch, &mut counts).await?;
+            self.delete_batch(&target, batch, &mut counts).await?;
+        }
+
+        // Rows the table refused before go last, and only some of them.
+        let tried = planned.retries.len().min(RETRIES_PER_RUN);
+        counts.skipped += planned.retries.len() - tried;
+        let (retry_inserts, retry_updates): (Vec<_>, Vec<_>) = planned.retries[..tried]
+            .iter()
+            .partition(|retry| matches!(retry, RowRetry::Insert(_)));
+        let retry_inserts: Vec<&RowInsert> = retry_inserts
+            .into_iter()
+            .filter_map(|retry| match retry {
+                RowRetry::Insert(insert) => Some(insert),
+                RowRetry::Update(_) => None,
+            })
+            .collect();
+        let retry_updates: Vec<&RowUpdate> = retry_updates
+            .into_iter()
+            .filter_map(|retry| match retry {
+                RowRetry::Update(update) => Some(update),
+                RowRetry::Insert(_) => None,
+            })
+            .collect();
+        if !retry_inserts.is_empty() {
+            let rows = self.reserve(&target, retry_inserts.into_iter()).await?;
+            self.write(&target, rows, &mut counts).await?;
+        }
+        if !retry_updates.is_empty() {
+            self.write(&target, Pending::Updates(retry_updates), &mut counts)
+                .await?;
         }
         Ok(counts)
     }
 
-    /// Insert rows under reserved ids, then record them. A row the
-    /// databases service refuses keeps its reserved id, is marked refused,
-    /// and is tried again next run after the other rows.
-    async fn insert_batch(
+    /// Apply ops to the synced table, if the run still holds its lease.
+    async fn apply(&self, target: &Target, ops: Vec<DatabaseOp>) -> Result<(), RunFailure> {
+        self.try_apply(target, ops).await?.map_err(database_failure)
+    }
+
+    /// Apply ops if the run still holds its lease, keeping the databases
+    /// service's answer for the caller to read.
+    async fn try_apply(
         &self,
-        sync: &DatabaseSync,
         target: &Target,
-        batch: &[RowInsert],
-        counts: &mut RunCounts,
-    ) -> Result<(), RunFailure> {
-        let mut rows: Vec<(&RowInsert, RowId)> = batch
-            .iter()
+        ops: Vec<DatabaseOp>,
+    ) -> Result<Result<(), DatabaseError>, RunFailure> {
+        self.fenced(
+            self.repository
+                .holds_lease(target.sync_id, target.lease)
+                .await,
+        )?;
+        Ok(self
+            .tables
+            .apply(target.receipt.clone(), target.viewer.clone(), ops)
+            .await
+            .map(|_| ()))
+    }
+
+    /// A fenced repository write's answer: lost leases stop the run.
+    fn fenced(&self, held: Result<bool, rootcause::Report>) -> Result<(), RunFailure> {
+        match held {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(lease_lost()),
+            Err(cause) => Err(repository_failure(cause)),
+        }
+    }
+
+    /// Reserve ids for inserts about to be sent, reusing those an earlier,
+    /// unfinished insert reserved.
+    async fn reserve<'plan>(
+        &self,
+        target: &Target,
+        inserts: impl Iterator<Item = &'plan RowInsert>,
+    ) -> Result<Pending<'plan>, RunFailure> {
+        let rows: Vec<(&RowInsert, RowId)> = inserts
             .map(|insert| (insert, insert.row_id.unwrap_or_else(RowId::new)))
             .collect();
         let reserved: Vec<(String, RowId)> = rows
             .iter()
             .map(|(insert, id)| (insert.external_id.clone(), *id))
             .collect();
-        self.repository
-            .reserve_rows(sync.id, &reserved)
-            .await
-            .map_err(repository_failure)?;
-
-        let mut refused_again = 0;
-        while !rows.is_empty() {
-            let op = DatabaseOp::Rows {
-                table: target.table,
-                change: RowsChange::Insert {
-                    rows: rows
-                        .iter()
-                        .map(|(insert, _)| {
-                            insert
-                                .cells
-                                .iter()
-                                .filter(|cell| cell.value != CellValue::Clear)
-                                .cloned()
-                                .collect()
-                        })
-                        .collect(),
-                    ids: Some(rows.iter().map(|(_, id)| *id).collect()),
-                },
-            };
-            match self
-                .tables
-                .apply(target.receipt.clone(), target.viewer.clone(), vec![op])
-                .await
-            {
-                Ok(_) => break,
-                Err(error) => {
-                    let Some(index) = refused_row(&error, rows.len()) else {
-                        return Err(database_failure(error));
-                    };
-                    let (refused, _) = rows.remove(index);
-                    tracing::warn!(error = %error, "a synced row was refused; it is retried next run");
-                    self.repository
-                        .park_rows(sync.id, std::slice::from_ref(&refused.external_id))
-                        .await
-                        .map_err(repository_failure)?;
-                    counts.refused += 1;
-                    counts.skipped += 1;
-                    if refused.refused {
-                        refused_again += 1;
-                    }
-                    if refused_again >= REFUSALS_PER_BATCH {
-                        // Refused-before rows come last, so every row after
-                        // this one was refused before too.
-                        counts.skipped += rows.split_off(index).len();
-                    }
-                }
-            }
-        }
-
-        let recorded: Vec<_> = rows
-            .iter()
-            .map(|(insert, id)| (insert.external_id.clone(), *id, insert.fingerprint))
-            .collect();
-        self.repository
-            .record_rows(sync.id, &recorded)
-            .await
-            .map_err(repository_failure)?;
-        counts.inserted += recorded.len();
-        Ok(())
+        self.fenced(
+            self.repository
+                .reserve_rows(target.sync_id, target.lease, &reserved)
+                .await,
+        )?;
+        Ok(Pending::Inserts(rows))
     }
 
-    /// Rewrite changed rows, then record them. A row the databases service
-    /// refuses is left as it was, marked refused, and tried again next run
-    /// after the other rows.
-    async fn update_batch(
+    /// Write rows, then record them. A row the databases service refuses
+    /// is taken out and marked refused, and the rest are sent again; after
+    /// [`REFUSALS_PER_BATCH`] refusals the rows not yet written wait for the
+    /// next run. A refused insert keeps its reserved id.
+    async fn write(
         &self,
-        sync: &DatabaseSync,
         target: &Target,
-        batch: &[RowUpdate],
+        mut rows: Pending<'_>,
         counts: &mut RunCounts,
     ) -> Result<(), RunFailure> {
-        let mut rows: Vec<&RowUpdate> = batch.iter().collect();
-
-        let mut refused_again = 0;
-        while !rows.is_empty() {
-            let op = DatabaseOp::Rows {
-                table: target.table,
-                change: RowsChange::Update {
-                    changes: RowChanges::PerRow {
-                        rows: rows
-                            .iter()
-                            .map(|update| RowChange {
-                                row: update.row_id,
-                                cells: update.cells.clone(),
-                            })
-                            .collect(),
-                    },
-                },
+        let mut refusals = 0;
+        while rows.len() > 0 {
+            let op = rows.op(target.table);
+            let error = match self.try_apply(target, vec![op]).await? {
+                Ok(()) => break,
+                Err(error) => error,
             };
-            match self
-                .tables
-                .apply(target.receipt.clone(), target.viewer.clone(), vec![op])
-                .await
-            {
-                Ok(_) => break,
-                Err(error) => {
-                    let Some(index) = refused_row(&error, rows.len()) else {
-                        return Err(database_failure(error));
-                    };
-                    let refused = rows.remove(index);
-                    tracing::warn!(error = %error, "a synced row was refused; it is retried next run");
-                    self.repository
-                        .park_rows(sync.id, std::slice::from_ref(&refused.external_id))
-                        .await
-                        .map_err(repository_failure)?;
-                    counts.refused += 1;
-                    counts.skipped += 1;
-                    if refused.refused {
-                        refused_again += 1;
-                    }
-                    if refused_again >= REFUSALS_PER_BATCH {
-                        // Refused-before rows come last, so every row after
-                        // this one was refused before too.
-                        counts.skipped += rows.split_off(index).len();
-                    }
-                }
+            let Some(index) = refused_row(&error, rows.len()) else {
+                return Err(database_failure(error));
+            };
+            let external_id = rows.remove(index);
+            self.fenced(
+                self.repository
+                    .park_rows(target.sync_id, target.lease, std::slice::from_ref(&external_id))
+                    .await,
+            )?;
+            counts.refused += 1;
+            counts.skipped += 1;
+            refusals += 1;
+            if refusals >= REFUSALS_PER_BATCH {
+                // The table checks rows in order, so those before the refused
+                // one passed; the rest wait for the next run.
+                counts.skipped += rows.leave_from(index);
             }
         }
 
-        let recorded: Vec<_> = rows
-            .iter()
-            .map(|update| {
-                (
-                    update.external_id.clone(),
-                    update.row_id,
-                    update.fingerprint,
-                )
-            })
-            .collect();
-        self.repository
-            .record_rows(sync.id, &recorded)
-            .await
-            .map_err(repository_failure)?;
-        counts.updated += recorded.len();
+        let recorded = rows.recorded();
+        if recorded.is_empty() {
+            return Ok(());
+        }
+        self.fenced(
+            self.repository
+                .record_rows(target.sync_id, target.lease, &recorded)
+                .await,
+        )?;
+        match rows {
+            Pending::Inserts(_) => counts.inserted += recorded.len(),
+            Pending::Updates(_) => counts.updated += recorded.len(),
+        }
         Ok(())
     }
 
     /// Remove the rows of source rows that are gone, then forget them.
     async fn delete_batch(
         &self,
-        sync: &DatabaseSync,
         target: &Target,
         batch: &[RowDelete],
         counts: &mut RunCounts,
@@ -516,20 +659,18 @@ where
                 table: target.table,
                 change: RowsChange::Delete { rows: rows.clone() },
             };
-            self.tables
-                .apply(target.receipt.clone(), target.viewer.clone(), vec![op])
-                .await
-                .map_err(database_failure)?;
+            self.apply(target, vec![op]).await?;
         }
 
         let forgotten: Vec<String> = batch
             .iter()
             .map(|delete| delete.external_id.clone())
             .collect();
-        self.repository
-            .forget_rows(sync.id, &forgotten)
-            .await
-            .map_err(repository_failure)?;
+        self.fenced(
+            self.repository
+                .forget_rows(target.sync_id, target.lease, &forgotten)
+                .await,
+        )?;
         counts.deleted += rows.len();
         Ok(())
     }

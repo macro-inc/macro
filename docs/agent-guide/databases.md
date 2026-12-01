@@ -881,9 +881,14 @@ column you delete or retype stops syncing (listed in `detachedColumns`); new
 Notion properties add columns. Writes act as the sync's creator and stop with
 `status.failure = "creator_lost_access"` if they lose edit access. Rows the
 table refuses (a value a column doesn't allow) are left out and retried after
-the other rows on every run; the sync then reads
-`status = { state: "partial", skippedRows }` instead of `synced`. Verify by
-running a sync and reading the table, then changing the source and choosing run.
+the other rows, a few per run, least recently refused first. A run reads a
+Notion data source for a few minutes at most and resumes where it stopped on
+the next run; a read that stopped early, or met rows it could not read,
+deletes nothing. Either way the sync reads
+`status = { state: "partial", skippedRows, readComplete }` instead of
+`synced`. If Notion will not list the workspace's users, people cells keep
+their values. Verify by running a sync and reading the table, then changing
+the source and choosing run.
 
 ## Side panel and activity
 

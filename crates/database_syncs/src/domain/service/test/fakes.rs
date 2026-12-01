@@ -2,9 +2,10 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use call::domain::imports::ImportedCallRecord;
-use chrono::{TimeZone, Utc};
+use chrono::{DateTime, TimeZone, Utc};
 use databases::domain::models::{DatabaseError, OpRefusal, Viewer};
 use databases::domain::ports::CreatorAccess;
 use entity_access::domain::models::{EditAccessLevel, EntityAccessReceipt, EntityType};
@@ -23,12 +24,27 @@ use uuid::Uuid;
 
 use crate::domain::columns::TableColumn;
 use crate::domain::models::{
-    ClaimedSync, DatabaseSync, FinishedRun, NewSyncRecord, SourceKind, SyncId, SyncStatus,
+    ClaimedSync, DatabaseSync, FinishedRun, NewSyncRecord, SourceKind, SyncId, SyncSource,
+    SyncStatus,
 };
 use crate::domain::plan::{Fingerprint, RowMapping};
 use crate::domain::ports::{
-    DatabaseSyncsRepo, GranolaMeetings, SyncDatabase, SyncTable, SyncTables, TeamDirectory,
+    CreateClaim, DatabaseSyncsRepo, GranolaMeetings, SyncDatabase, SyncTable, SyncTables,
+    TeamDirectory,
 };
+
+/// The lease every fake claim hands out.
+pub(crate) const LEASE: Uuid = Uuid::from_u128(77);
+
+/// Something a test runs at a chosen point of a run, such as another
+/// worker taking the sync over.
+pub(crate) struct Hook(pub(crate) Box<dyn FnOnce() + Send>);
+
+impl std::fmt::Debug for Hook {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("Hook")
+    }
+}
 
 /// A cell value the fake databases service refuses.
 pub(crate) const REFUSED: &str = "refused by the databases service";
@@ -40,13 +56,40 @@ pub(crate) struct FakeRepo {
     pub(crate) due: Arc<Mutex<Vec<SyncId>>>,
     pub(crate) rows: Arc<Mutex<Vec<(SyncId, RowMapping)>>>,
     pub(crate) finished: Arc<Mutex<Vec<FinishedRun>>>,
+    /// The lease each sync is held under.
+    pub(crate) leases: Arc<Mutex<HashMap<SyncId, Uuid>>>,
+    /// Where each sync's next run resumes reading.
+    pub(crate) read_cursors: Arc<Mutex<HashMap<SyncId, String>>>,
+    /// The cursor each claim handed its run.
+    pub(crate) claimed_cursors: Arc<Mutex<Vec<Option<String>>>>,
+    /// Synced database creates, by sync id.
+    pub(crate) claims: Arc<Mutex<HashMap<SyncId, CreateClaim>>>,
+    /// A sync another attempt stores under the same id just before this
+    /// one does.
+    pub(crate) racing_sync: Arc<Mutex<Option<NewSyncRecord>>>,
+    /// Times rows were refused at, one second apart.
+    pub(crate) clock: Arc<Mutex<i64>>,
+    /// The database a parallel create gives the claim just before this
+    /// attempt does.
+    pub(crate) racing_claim: Arc<Mutex<Option<(DatabaseId, TableId)>>>,
 }
 
-impl DatabaseSyncsRepo for FakeRepo {
-    async fn insert_sync(&self, sync: NewSyncRecord) -> Result<(), rootcause::Report> {
+impl FakeRepo {
+    fn held(&self, sync_id: SyncId, lease: Uuid) -> bool {
+        let exists = self.syncs.lock().unwrap().iter().any(|sync| sync.id == sync_id);
+        exists && self.leases.lock().unwrap().get(&sync_id) == Some(&lease)
+    }
+
+    fn tick(&self) -> DateTime<Utc> {
+        let mut clock = self.clock.lock().unwrap();
+        *clock += 1;
+        Utc.with_ymd_and_hms(2026, 11, 6, 9, 0, 0).unwrap() + chrono::Duration::seconds(*clock)
+    }
+
+    fn store(&self, sync: NewSyncRecord) {
         let mut syncs = self.syncs.lock().unwrap();
         if syncs.iter().any(|stored| stored.id == sync.id) {
-            return Ok(());
+            return;
         }
         syncs.push(DatabaseSync {
             id: sync.id,
@@ -61,6 +104,15 @@ impl DatabaseSyncsRepo for FakeRepo {
             created_at: Utc.with_ymd_and_hms(2026, 11, 6, 9, 0, 0).unwrap(),
         });
         self.due.lock().unwrap().push(sync.id);
+    }
+}
+
+impl DatabaseSyncsRepo for FakeRepo {
+    async fn insert_sync(&self, sync: NewSyncRecord) -> Result<(), rootcause::Report> {
+        if let Some(racing) = self.racing_sync.lock().unwrap().take() {
+            self.store(racing);
+        }
+        self.store(sync);
         Ok(())
     }
 
@@ -149,9 +201,17 @@ impl DatabaseSyncsRepo for FakeRepo {
             .iter()
             .find(|sync| sync.id == sync_id)
             .cloned();
-        Ok(sync.map(|sync| ClaimedSync {
+        let Some(sync) = sync else {
+            return Ok(None);
+        };
+        self.leases.lock().unwrap().insert(sync_id, LEASE);
+        let read_cursor = self.read_cursors.lock().unwrap().get(&sync_id).cloned();
+        self.claimed_cursors.lock().unwrap().push(read_cursor.clone());
+        Ok(Some(ClaimedSync {
             sync,
-            lease: Uuid::from_u128(77),
+            lease: LEASE,
+            read_cursor,
+            traceparent: None,
         }))
     }
 
@@ -166,16 +226,25 @@ impl DatabaseSyncsRepo for FakeRepo {
             .collect())
     }
 
+    async fn holds_lease(&self, sync_id: SyncId, lease: Uuid) -> Result<bool, rootcause::Report> {
+        Ok(self.held(sync_id, lease))
+    }
+
     async fn reserve_rows(
         &self,
         sync_id: SyncId,
+        lease: Uuid,
         rows: &[(String, RowId)],
-    ) -> Result<(), rootcause::Report> {
+    ) -> Result<bool, rootcause::Report> {
+        if !self.held(sync_id, lease) {
+            return Ok(false);
+        }
         let mut stored = self.rows.lock().unwrap();
         for (external_id, row_id) in rows {
-            let refused = stored.iter().any(|(owner, mapping)| {
-                *owner == sync_id && &mapping.external_id == external_id && mapping.refused
-            });
+            let refused_at = stored
+                .iter()
+                .find(|(owner, mapping)| *owner == sync_id && &mapping.external_id == external_id)
+                .and_then(|(_, mapping)| mapping.refused_at);
             stored.retain(|(owner, mapping)| {
                 !(*owner == sync_id && &mapping.external_id == external_id)
             });
@@ -185,18 +254,22 @@ impl DatabaseSyncsRepo for FakeRepo {
                     external_id: external_id.clone(),
                     row_id: *row_id,
                     fingerprint: None,
-                    refused,
+                    refused_at,
                 },
             ));
         }
-        Ok(())
+        Ok(true)
     }
 
     async fn record_rows(
         &self,
         sync_id: SyncId,
+        lease: Uuid,
         rows: &[(String, RowId, Fingerprint)],
-    ) -> Result<(), rootcause::Report> {
+    ) -> Result<bool, rootcause::Report> {
+        if !self.held(sync_id, lease) {
+            return Ok(false);
+        }
         let mut stored = self.rows.lock().unwrap();
         for (external_id, row_id, fingerprint) in rows {
             stored.retain(|(owner, mapping)| {
@@ -208,51 +281,121 @@ impl DatabaseSyncsRepo for FakeRepo {
                     external_id: external_id.clone(),
                     row_id: *row_id,
                     fingerprint: Some(*fingerprint),
-                    refused: false,
+                    refused_at: None,
                 },
             ));
         }
-        Ok(())
+        Ok(true)
     }
 
     async fn park_rows(
         &self,
         sync_id: SyncId,
+        lease: Uuid,
         external_ids: &[String],
-    ) -> Result<(), rootcause::Report> {
+    ) -> Result<bool, rootcause::Report> {
+        if !self.held(sync_id, lease) {
+            return Ok(false);
+        }
+        let now = self.tick();
         for (owner, mapping) in self.rows.lock().unwrap().iter_mut() {
             if *owner == sync_id && external_ids.contains(&mapping.external_id) {
-                mapping.refused = true;
+                mapping.refused_at = Some(now);
             }
         }
-        Ok(())
+        Ok(true)
     }
 
     async fn forget_rows(
         &self,
         sync_id: SyncId,
+        lease: Uuid,
         external_ids: &[String],
-    ) -> Result<(), rootcause::Report> {
+    ) -> Result<bool, rootcause::Report> {
+        if !self.held(sync_id, lease) {
+            return Ok(false);
+        }
         self.rows.lock().unwrap().retain(|(owner, mapping)| {
             !(*owner == sync_id && external_ids.contains(&mapping.external_id))
         });
+        Ok(true)
+    }
+
+    async fn claim_create(
+        &self,
+        sync_id: SyncId,
+        created_by: &MacroUserIdStr<'static>,
+        source: &SyncSource,
+    ) -> Result<CreateClaim, rootcause::Report> {
+        Ok(self
+            .claims
+            .lock()
+            .unwrap()
+            .entry(sync_id)
+            .or_insert_with(|| CreateClaim {
+                created_by: created_by.clone(),
+                source: source.clone(),
+                database: None,
+            })
+            .clone())
+    }
+
+    async fn claim_database(
+        &self,
+        sync_id: SyncId,
+        database_id: DatabaseId,
+        starter_table: TableId,
+    ) -> Result<Option<(DatabaseId, TableId)>, rootcause::Report> {
+        let mut claims = self.claims.lock().unwrap();
+        let Some(claim) = claims.get_mut(&sync_id) else {
+            return Ok(None);
+        };
+        if let Some(racing) = self.racing_claim.lock().unwrap().take() {
+            claim.database.get_or_insert(racing);
+        }
+        Ok(Some(
+            *claim.database.get_or_insert((database_id, starter_table)),
+        ))
+    }
+
+    async fn drop_claim(&self, sync_id: SyncId) -> Result<(), rootcause::Report> {
+        self.claims.lock().unwrap().remove(&sync_id);
         Ok(())
     }
 
     async fn finish(
         &self,
         sync_id: SyncId,
-        _lease: Uuid,
+        lease: Uuid,
         run: FinishedRun,
     ) -> Result<bool, rootcause::Report> {
+        if !self.held(sync_id, lease) {
+            return Ok(false);
+        }
+        self.leases.lock().unwrap().remove(&sync_id);
+        match &run.read_cursor {
+            Some(cursor) => {
+                self.read_cursors
+                    .lock()
+                    .unwrap()
+                    .insert(sync_id, cursor.clone());
+                self.due.lock().unwrap().push(sync_id);
+            }
+            None => {
+                self.read_cursors.lock().unwrap().remove(&sync_id);
+            }
+        }
         let mut syncs = self.syncs.lock().unwrap();
         if let Some(sync) = syncs.iter_mut().find(|sync| sync.id == sync_id) {
             sync.columns = run.columns.clone();
             sync.detached_columns = run.detached_columns.clone();
-            sync.status = match (run.failure, run.skipped_rows) {
-                (Some(failure), _) => SyncStatus::Failed { failure },
-                (None, 0) => SyncStatus::Synced,
-                (None, skipped_rows) => SyncStatus::Partial { skipped_rows },
+            sync.status = match run.failure {
+                Some(failure) => SyncStatus::Failed { failure },
+                None if run.skipped_rows == 0 && run.read_complete => SyncStatus::Synced,
+                None => SyncStatus::Partial {
+                    skipped_rows: run.skipped_rows,
+                    read_complete: run.read_complete,
+                },
             };
         }
         self.finished.lock().unwrap().push(run);
@@ -273,6 +416,10 @@ pub(crate) struct FakeTables {
     /// How many requests it refused for one row.
     pub(crate) refusals: Arc<Mutex<usize>>,
     pub(crate) created_databases: Arc<Mutex<Vec<(String, String)>>>,
+    /// Runs once, after the next batch is applied.
+    pub(crate) after_apply: Arc<Mutex<Option<Hook>>>,
+    /// Fails the next batch, as a process stop would.
+    pub(crate) fail_next_apply: Arc<Mutex<bool>>,
 }
 
 impl FakeTables {
@@ -483,6 +630,9 @@ impl SyncTables for FakeTables {
         ops: Vec<DatabaseOp>,
     ) -> Result<Vec<OpResult>, DatabaseError> {
         let database_id: DatabaseId = receipt.entity().entity_id.parse().unwrap();
+        if std::mem::take(&mut *self.fail_next_apply.lock().unwrap()) {
+            return Err(DatabaseError::Repo(rootcause::report!("the process stopped")));
+        }
         // All or nothing: apply to copies, keep them only when every op fits.
         let saved_databases = self.databases.lock().unwrap().clone();
         let saved_rows = self.rows.lock().unwrap().clone();
@@ -502,6 +652,10 @@ impl SyncTables for FakeTables {
             }
         }
         self.batches.lock().unwrap().push(ops);
+        let hook = self.after_apply.lock().unwrap().take();
+        if let Some(Hook(hook)) = hook {
+            hook();
+        }
         Ok(results)
     }
 
@@ -510,8 +664,10 @@ impl SyncTables for FakeTables {
         owner: &MacroUserIdStr<'static>,
         name: String,
     ) -> Result<(DatabaseId, TableId), DatabaseError> {
-        let database_id = DatabaseId::from_uuid(Uuid::from_u128(500));
-        let starter = TableId::from_uuid(Uuid::from_u128(501));
+        // The first database is 500 (starter table 501), the next 502, ...
+        let made = self.created_databases.lock().unwrap().len() as u128;
+        let database_id = DatabaseId::from_uuid(Uuid::from_u128(500 + 2 * made));
+        let starter = TableId::from_uuid(Uuid::from_u128(501 + 2 * made));
         self.databases.lock().unwrap().insert(
             database_id,
             vec![SyncTable {
@@ -588,7 +744,20 @@ pub(crate) struct FakeNotion {
     pub(crate) rows: Arc<Mutex<Vec<NotionPage>>>,
     /// Whether the row query is cut off at Notion's cap.
     pub(crate) truncated: Arc<Mutex<bool>>,
+    /// Rows the query lists but cannot read.
+    pub(crate) unread: Arc<Mutex<usize>>,
+    /// Rows per query page, when the query pages: the cursor is the index
+    /// of the page's first row.
+    pub(crate) page_size: Option<usize>,
+    /// How long each query page takes.
+    pub(crate) page_delay: Arc<Mutex<Duration>>,
+    /// The cursor of each query.
+    pub(crate) queried: Arc<Mutex<Vec<Option<String>>>>,
     pub(crate) users: Arc<Mutex<Vec<NotionUser>>>,
+    /// Whether the user directory refuses the connection.
+    pub(crate) users_forbidden: Arc<Mutex<bool>>,
+    /// Whether every request is rate limited.
+    pub(crate) rate_limited: Arc<Mutex<bool>>,
 }
 
 impl NotionApi for FakeNotion {
@@ -598,6 +767,11 @@ impl NotionApi for FakeNotion {
         _cursor: Option<String>,
     ) -> Result<Paged<SearchHit>, NotionError> {
         assert_eq!(object, SearchObject::DataSource);
+        if *self.rate_limited.lock().unwrap() {
+            return Err(NotionError::RateLimited {
+                retry_after: Some(Duration::from_secs(20)),
+            });
+        }
         Ok(Paged {
             results: self
                 .source
@@ -647,19 +821,38 @@ impl NotionApi for FakeNotion {
     async fn query_data_source(
         &self,
         _id: &NotionId,
-        _cursor: Option<String>,
+        cursor: Option<String>,
     ) -> Result<RowsPage, NotionError> {
+        self.queried.lock().unwrap().push(cursor.clone());
+        let delay = *self.page_delay.lock().unwrap();
+        if !delay.is_zero() {
+            tokio::time::sleep(delay).await;
+        }
+        let rows = self.rows.lock().unwrap().clone();
+        let (page, more) = match self.page_size {
+            None => (rows, None),
+            Some(size) => {
+                let start: usize = cursor.map(|cursor| cursor.parse().unwrap()).unwrap_or(0);
+                let end = (start + size).min(rows.len());
+                let more = (end < rows.len()).then(|| end.to_string());
+                (rows[start..end].to_vec(), more)
+            }
+        };
         Ok(RowsPage {
-            rows: self.rows.lock().unwrap().clone(),
-            next: if *self.truncated.lock().unwrap() {
-                RowsNext::Truncated
-            } else {
-                RowsNext::End
+            unread: *self.unread.lock().unwrap(),
+            rows: page,
+            next: match more {
+                Some(cursor) => RowsNext::More { cursor },
+                None if *self.truncated.lock().unwrap() => RowsNext::Truncated,
+                None => RowsNext::End,
             },
         })
     }
 
     async fn users(&self, _cursor: Option<String>) -> Result<Paged<NotionUser>, NotionError> {
+        if *self.users_forbidden.lock().unwrap() {
+            return Err(NotionError::Forbidden);
+        }
         Ok(Paged {
             results: self.users.lock().unwrap().clone(),
             next_cursor: None,
