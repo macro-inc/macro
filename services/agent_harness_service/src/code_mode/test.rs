@@ -727,8 +727,9 @@ fn an_artifact_page_deletes_nothing_for_good() {
         "auth.undoCancelTeamComputer",
         // Links and settings the person can set again: a session's links and
         // work, a connector, inbox sync and calendar, notification
-        // subscriptions, a blocked domain, a template's sharing, and webhooks,
-        // whose removal stops data going out.
+        // subscriptions, a blocked domain, a template's sharing, webhooks,
+        // whose removal stops data going out, and a database's sync, whose
+        // table and rows stay.
         "agent-harness.unlinkAgentSessionPullRequest",
         "agent-harness.unregisterAgentSessionWork",
         "cognition.removeConnector",
@@ -743,6 +744,7 @@ fn an_artifact_page_deletes_nothing_for_good() {
         "scheduled-action.unshareScheduledActionTemplate",
         "storage.deleteDatabaseWebhook",
         "storage.deleteWebhook",
+        "cognition.deleteDatabaseSync",
         // A bot leaving a channel; a page's credential is no bot's.
         "storage.removeBotFromChannelByBot",
         // Refused by their routes to every scoped credential
