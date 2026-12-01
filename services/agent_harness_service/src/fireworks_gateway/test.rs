@@ -189,12 +189,7 @@ fn access(teammates_on: bool) -> BrainAccess {
     }
 }
 
-fn gateway_with(
-    pool: &PgPool,
-    upstream_url: &str,
-    teammates_on: bool,
-    key: Option<&str>,
-) -> (Router, Recorded) {
+fn gateway(pool: &PgPool, upstream_url: &str, teammates_on: bool) -> (Router, Recorded) {
     let (events, usage) = tokio::sync::mpsc::unbounded_channel();
     let (finals_sender, finals) = tokio::sync::mpsc::unbounded_channel();
     let tracking = Arc::new(Observations {
@@ -209,7 +204,7 @@ fn gateway_with(
         }),
         Arc::new(PgSolverRuns::new(pool.clone(), RunLimits::default())),
         upstream_url,
-        key,
+        "firework-key",
         tokio_util::task::TaskTracker::new(),
     )
     .unwrap();
@@ -221,10 +216,6 @@ fn gateway_with(
             tracking,
         },
     )
-}
-
-fn gateway(pool: &PgPool, upstream_url: &str, teammates_on: bool) -> (Router, Recorded) {
-    gateway_with(pool, upstream_url, teammates_on, Some("firework-key"))
 }
 
 /// The agent exists and has a live run.
@@ -626,24 +617,4 @@ async fn two_calls_of_a_run_may_run_at_once(pool: PgPool) {
     assert_eq!(finished, StatusCode::OK);
     assert_eq!(fourth, StatusCode::OK);
     assert_eq!(seen.lock().unwrap().len(), 3);
-}
-
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn without_a_key_every_call_is_not_configured(pool: PgPool) {
-    let run = run(&pool).await;
-    let (upstream_url, seen) = fake_fireworks().await;
-    let (app, _) = gateway_with(&pool, &upstream_url, true, None);
-
-    let response = app
-        .oneshot(chat_request(
-            "mak_agent",
-            &run,
-            json!({ "model": KIMI_K3, "messages": [] }),
-        ))
-        .await
-        .unwrap();
-
-    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
-    assert_eq!(error_of(response).await["type"], "not_configured");
-    assert!(seen.lock().unwrap().is_empty());
 }

@@ -355,7 +355,8 @@ pkgs.testers.runNixOSTest {
       with subtest("a rewritten agent environment restarts the agent, which clones and runs"):
           agent.succeed("install -m 0600 -o macro -g macro ${goodAgentEnvironment} /var/lib/macrod/agent.env")
           agent.wait_until_succeeds("journalctl -u macro-agent.service | grep -F 'starting the runtime at'")
-          agent.wait_until_succeeds("pgrep -u macro -f 'bun /home/macro/agent/workspace/cli.ts run'")
+          # With muppet's maintenance hooks preloaded.
+          agent.wait_until_succeeds("pgrep -u macro -f 'bun --preload [^ ]+/node_modules/@macro-inc/muppet/host/maintenance.ts /home/macro/agent/workspace/cli.ts run'")
           agent.succeed("[ $(systemctl show macro-agent.service --property=User --value) = macro ]")
           agent.succeed("[ $(stat -c %U /home/macro/agent/workspace) = macro ]")
           # The image's packages, with muppet and the SDK beside them.

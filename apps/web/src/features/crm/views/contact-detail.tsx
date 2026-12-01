@@ -141,7 +141,10 @@ function ContactContent(props: ContactProps) {
                   record={{ type: 'contact', id: props.contactId }}
                   onOpenPipeline={props.onOpenPipeline}
                 />
-                <ContactDiscussionSection contactId={props.contactId} />
+                <ContactDiscussionSection
+                  contactId={props.contactId}
+                  headerReady={!contactQuery.isPending}
+                />
               </RecordOverview>
             </Match>
             <Match when={section() === 'emails'}>
