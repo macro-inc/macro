@@ -30,9 +30,8 @@ impl IntoResponse for TeammateApiError {
     fn into_response(self) -> Response {
         match self.0 {
             CodeModeError::NotFound => (StatusCode::NOT_FOUND, "not found").into_response(),
-            CodeModeError::Unavailable | CodeModeError::Storage(_) => {
-                tracing::error!(error = ?self.0, "a teammate route failed");
-                (StatusCode::SERVICE_UNAVAILABLE, "try again later").into_response()
+            error @ CodeModeError::TeammateAppsUnavailable => {
+                (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response()
             }
             error => CodeExecutionApiError(error).into_response(),
         }

@@ -156,6 +156,18 @@ pub struct TeammateAppService {
     stdio: Arc<dyn StdioServers>,
 }
 
+/// An outage on a teammate route, as these routes word it. The cause was
+/// logged where it happened; refusals and upstream answers pass unchanged.
+fn teammate_outage(error: CodeModeError) -> CodeModeError {
+    match error {
+        CodeModeError::Unavailable | CodeModeError::Storage(_) | CodeModeError::Task(_) => {
+            tracing::error!(error = ?error, "a teammate route's store or directory failed");
+            CodeModeError::TeammateAppsUnavailable
+        }
+        error => error,
+    }
+}
+
 impl TeammateAppService {
     /// Bind the teammate directory, the account's connected apps and the
     /// teammates' stdio servers.
@@ -173,7 +185,12 @@ impl TeammateAppService {
 
     /// Admit only an agent teammate's own account.
     async fn admit(&self, caller: &MacroUserIdStr<'static>) -> Result<(), CodeModeError> {
-        match self.teammates.teammate(caller).await? {
+        match self
+            .teammates
+            .teammate(caller)
+            .await
+            .map_err(teammate_outage)?
+        {
             Some(_) => Ok(()),
             None => Err(CodeModeError::Forbidden),
         }
@@ -189,7 +206,11 @@ impl TeammateAppService {
         let account = MacroUserIdStr::parse_from_str(account)
             .map(CowLike::into_owned)
             .map_err(|_| CodeModeError::NotFound)?;
-        let teammate = self.teammates.teammate(&account).await?;
+        let teammate = self
+            .teammates
+            .teammate(&account)
+            .await
+            .map_err(teammate_outage)?;
         match teammate {
             Some(Teammate { owner: Some(owner) }) if owner == *caller => Ok(account),
             _ => Err(CodeModeError::NotFound),
@@ -203,7 +224,7 @@ impl TeammateAppService {
         caller: &MacroUserIdStr<'static>,
     ) -> Result<Vec<StdioServer>, CodeModeError> {
         self.admit(caller).await?;
-        self.stdio.list(caller).await
+        self.stdio.list(caller).await.map_err(teammate_outage)
     }
 
     /// Record the calling teammate's image catalog.
@@ -236,7 +257,10 @@ impl TeammateAppService {
                 "the catalog names a server twice".to_owned(),
             ));
         }
-        self.stdio.report(caller, &catalog.catalog).await
+        self.stdio
+            .report(caller, &catalog.catalog)
+            .await
+            .map_err(teammate_outage)
     }
 
     /// An owned teammate's stdio servers, for its owner.
@@ -247,7 +271,7 @@ impl TeammateAppService {
         account: &str,
     ) -> Result<Vec<StdioServer>, CodeModeError> {
         let agent = self.owned(caller, account).await?;
-        self.stdio.list(&agent).await
+        self.stdio.list(&agent).await.map_err(teammate_outage)
     }
 
     /// Turn an owned teammate's stdio server on or off.
@@ -262,7 +286,12 @@ impl TeammateAppService {
         let agent = self.owned(caller, account).await?;
         let name =
             StdioServerName::try_new(name.to_owned()).map_err(|_| CodeModeError::NotFound)?;
-        if self.stdio.set_enabled(&agent, &name, set.enabled).await? {
+        if self
+            .stdio
+            .set_enabled(&agent, &name, set.enabled)
+            .await
+            .map_err(teammate_outage)?
+        {
             Ok(())
         } else {
             Err(CodeModeError::NotFound)
@@ -276,7 +305,7 @@ impl TeammateAppService {
         caller: &MacroUserIdStr<'static>,
     ) -> Result<Vec<ConnectedApp>, CodeModeError> {
         self.admit(caller).await?;
-        let apps = self.apps.apps(caller).await?;
+        let apps = self.apps.apps(caller).await.map_err(teammate_outage)?;
         tracing::Span::current().record("apps", apps.len());
         Ok(apps)
     }
@@ -289,7 +318,7 @@ impl TeammateAppService {
         app: ConnectedAppRef,
     ) -> Result<Vec<ConnectedTool>, CodeModeError> {
         self.admit(caller).await?;
-        self.apps.tools(caller, &app).await
+        self.apps.tools(caller, &app).await.map_err(teammate_outage)
     }
 
     /// Call one of an app's tools as the teammate.
@@ -305,7 +334,11 @@ impl TeammateAppService {
         call: CallConnectedTool,
     ) -> Result<ConnectedToolResult, CodeModeError> {
         self.admit(caller).await?;
-        let result = self.apps.call(caller, &app, call).await?;
+        let result = self
+            .apps
+            .call(caller, &app, call)
+            .await
+            .map_err(teammate_outage)?;
         let outcome = if result.is_error { "tool_error" } else { "ok" };
         tracing::Span::current().record("mcp.outcome", outcome);
         Ok(result)
@@ -319,7 +352,7 @@ impl TeammateAppService {
         query: &str,
     ) -> Result<ConnectedToolSearch, CodeModeError> {
         self.admit(caller).await?;
-        let apps = self.apps.apps(caller).await?;
+        let apps = self.apps.apps(caller).await.map_err(teammate_outage)?;
         let own = Arc::clone(&self.apps);
         let user = caller.clone();
         Ok(search_across(apps, query, move |reference| {

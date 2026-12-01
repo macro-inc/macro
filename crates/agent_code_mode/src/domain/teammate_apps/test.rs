@@ -348,3 +348,36 @@ fn a_stdio_server_name_is_lowercase_letters_digits_and_hyphens() {
         assert!(StdioServerName::try_new(bad.to_owned()).is_err(), "{bad}");
     }
 }
+
+/// A directory that is down.
+struct DirectoryDown;
+
+#[async_trait]
+impl Teammates for DirectoryDown {
+    async fn teammate(
+        &self,
+        _: &MacroUserIdStr<'static>,
+    ) -> Result<Option<Teammate>, CodeModeError> {
+        Err(CodeModeError::Unavailable)
+    }
+}
+
+#[tokio::test]
+async fn an_outage_on_a_teammate_route_says_so_in_its_own_words() {
+    let service = TeammateAppService::new(
+        Arc::new(DirectoryDown),
+        Arc::new(Apps::default()),
+        Arc::new(Stdio::default()),
+    );
+
+    let failed = service.apps(&teammate()).await;
+
+    assert!(matches!(
+        failed,
+        Err(CodeModeError::TeammateAppsUnavailable)
+    ));
+    assert_eq!(
+        CodeModeError::TeammateAppsUnavailable.to_string(),
+        "the teammate's connected apps are unavailable; try again later"
+    );
+}
