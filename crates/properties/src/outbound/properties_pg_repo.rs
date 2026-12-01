@@ -91,6 +91,18 @@ impl PropertiesRepo for PropertiesPgRepo {
         .await
     }
 
+    async fn get_readable_property_definitions_batch(
+        &self,
+        ids: &[Uuid],
+        user: &MacroUserIdStr<'_>,
+        team_id: Option<Uuid>,
+    ) -> Result<std::collections::HashSet<Uuid>, Self::Err> {
+        property_definition_queries::get_readable_property_definitions_batch(
+            &self.pool, ids, user, team_id,
+        )
+        .await
+    }
+
     #[tracing::instrument(skip(self, user_id), err)]
     async fn list_property_definitions(
         &self,

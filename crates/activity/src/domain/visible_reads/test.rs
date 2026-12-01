@@ -134,10 +134,28 @@ impl ActivityAudienceExpander for Access {
     }
 }
 
+struct PassThroughPayloads;
+impl crate::ActivityPayloadVisibility for PassThroughPayloads {
+    fn filter_payloads(
+        &self,
+        _: Option<MacroUserIdStr<'static>>,
+        records: Vec<ActivityRecord>,
+    ) -> std::pin::Pin<
+        Box<
+            dyn Future<
+                    Output = Result<Vec<ActivityRecord>, Box<dyn std::error::Error + Send + Sync>>,
+                > + Send
+                + '_,
+        >,
+    > {
+        Box::pin(async move { Ok(records) })
+    }
+}
+
 #[tokio::test]
 async fn member_revocation_and_regrant_filter_every_personal_activity_surface() {
     let access = Access::default();
-    let reads = VisibleActivityReads::new(Reads, access.clone());
+    let reads = VisibleActivityReads::new(Reads, access.clone(), Arc::new(PassThroughPayloads));
     let cursor = Some((Utc::now(), Uuid::now_v7()));
     let limit = NonZeroU32::new(100).unwrap();
     let day = chrono::NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();

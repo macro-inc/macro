@@ -1,0 +1,177 @@
+//! Current property and embedded-reference authorization for historical activity.
+
+use std::collections::{HashMap, HashSet};
+use std::error::Error;
+use std::pin::Pin;
+
+use activity::{Action, ActivityPayloadVisibility, ActivityRecord, RecordedAction};
+use entity_access::domain::models::{
+    AccessError, Entity, EntityAccessReceipt, EntityPermission, EntityType,
+};
+use entity_access::domain::ports::EntityAccessService;
+use macro_user_id::user_id::MacroUserIdStr;
+use models_properties::EntityReference;
+use models_properties::service::property_value::PropertyValue;
+use serde_json::Value;
+use uuid::Uuid;
+
+use super::service::{PropertiesService, TeamReceipt};
+
+/// Filters activity with the owning properties service and primary-backed entity access.
+/// Pass an access service backed by the primary database, not a replica.
+pub struct PropertiesActivityPayloadVisibility<P, A> {
+    properties: P,
+    access: A,
+}
+
+impl<P, A> PropertiesActivityPayloadVisibility<P, A> {
+    /// Compose current definition and entity authorization for activity reads.
+    pub fn new(properties: P, access: A) -> Self {
+        Self { properties, access }
+    }
+}
+
+/// Decode through the canonical property codec so unrecognized or malformed
+/// JSON cannot disguise a reference. Accepted values are reserialized.
+pub(crate) fn decode_value(raw: &Value) -> Option<(Value, Vec<EntityReference>)> {
+    let value: PropertyValue = serde_json::from_value(raw.clone()).ok()?;
+    let references = match &value {
+        PropertyValue::EntityRef(references) => references.clone(),
+        _ => Vec::new(),
+    };
+    Some((serde_json::to_value(value).ok()?, references))
+}
+
+pub(crate) fn prepare(
+    mut record: ActivityRecord,
+) -> Option<(ActivityRecord, Vec<Uuid>, Vec<EntityReference>)> {
+    let mut ids = Vec::new();
+    let mut references = Vec::new();
+    match &mut record.action {
+        RecordedAction::Unknown { .. } => return None,
+        RecordedAction::Known(Action::PropertyChanged(change)) => {
+            ids.push(Uuid::parse_str(&change.property).ok()?);
+            for raw in [&mut change.from, &mut change.to].into_iter().flatten() {
+                let (value, refs) = decode_value(raw)?;
+                *raw = value;
+                references.extend(refs);
+            }
+        }
+        RecordedAction::Known(Action::RecordMerged(merge)) => {
+            for dropped in &mut merge.dropped {
+                ids.push(Uuid::parse_str(&dropped.property).ok()?);
+                let (value, refs) = decode_value(&dropped.value)?;
+                dropped.value = value;
+                references.extend(refs);
+            }
+        }
+        RecordedAction::Known(_) => {}
+    }
+    Some((record, ids, references))
+}
+
+fn denied(error: &AccessError) -> bool {
+    matches!(
+        error,
+        AccessError::Unauthorized
+            | AccessError::UnauthorizedWithMessage(_)
+            | AccessError::NotFound(_)
+            | AccessError::BadRequest(_)
+    )
+}
+
+impl<P: PropertiesService, A: EntityAccessService> ActivityPayloadVisibility
+    for PropertiesActivityPayloadVisibility<P, A>
+{
+    fn filter_payloads(
+        &self,
+        viewer: Option<MacroUserIdStr<'static>>,
+        records: Vec<ActivityRecord>,
+    ) -> Pin<
+        Box<
+            dyn Future<Output = Result<Vec<ActivityRecord>, Box<dyn Error + Send + Sync>>>
+                + Send
+                + '_,
+        >,
+    > {
+        Box::pin(async move {
+            let prepared: Vec<_> = records.into_iter().filter_map(prepare).collect();
+            let Some(viewer) = viewer else {
+                return Ok(prepared
+                    .into_iter()
+                    .filter_map(|(record, ids, _)| ids.is_empty().then_some(record))
+                    .collect());
+            };
+
+            let ids: HashSet<_> = prepared
+                .iter()
+                .flat_map(|(_, ids, _)| ids.iter().copied())
+                .collect();
+            let team: Option<TeamReceipt> = if ids.is_empty() {
+                None
+            } else {
+                self.access
+                    .get_user_team(&viewer)
+                    .await?
+                    .map(|team| {
+                        EntityAccessReceipt::try_new_authenticated_user(
+                            viewer.clone(),
+                            Entity {
+                                entity_id: team.team_id.to_string(),
+                                entity_type: EntityType::Team,
+                            },
+                            EntityPermission::TeamRole { role: team.role },
+                        )
+                    })
+                    .transpose()?
+            };
+            let mut readable = HashSet::new();
+            let ids: Vec<_> = ids.into_iter().collect();
+            for chunk in ids.chunks(256) {
+                readable.extend(
+                    self.properties
+                        .get_readable_property_definitions_batch(chunk, &viewer, team.as_ref())
+                        .await?,
+                );
+            }
+
+            let mut checked = HashMap::new();
+            let mut retained = Vec::new();
+            for (record, ids, references) in prepared {
+                if !ids.iter().all(|id| readable.contains(id)) {
+                    continue;
+                }
+                let mut allowed = true;
+                for reference in references {
+                    let kind = super::model::canonical_entity_type(reference.entity_type);
+                    let key = (kind, reference.entity_id);
+                    let visible = if let Some(visible) = checked.get(&key) {
+                        *visible
+                    } else {
+                        let visible = match self
+                            .access
+                            .get_entity_permission(Some(&viewer), &key.1, kind, None)
+                            .await
+                        {
+                            Ok(_) => true,
+                            Err(error) if denied(&error) => false,
+                            Err(error) => {
+                                return Err(Box::new(error) as Box<dyn Error + Send + Sync>);
+                            }
+                        };
+                        checked.insert(key, visible);
+                        visible
+                    };
+                    if !visible {
+                        allowed = false;
+                        break;
+                    }
+                }
+                if allowed {
+                    retained.push(record);
+                }
+            }
+            Ok(retained)
+        })
+    }
+}
