@@ -23,12 +23,12 @@ import secretsGuidance from '../capabilities/secrets/guidance.md' with {
 import baseWins from './charter/base-wins.md' with { type: 'text' };
 import intro from './charter/intro.md' with { type: 'text' };
 import macro from './charter/macro.md' with { type: 'text' };
-import mentionTags from './charter/mention-tags.md' with { type: 'text' };
 import memory from './charter/memory.md' with { type: 'text' };
+import mentionTags from './charter/mention-tags.md' with { type: 'text' };
 import owner from './charter/owner.md' with { type: 'text' };
 import running from './charter/running.md' with { type: 'text' };
-import source from './charter/source.md' with { type: 'text' };
 import self from './charter/self.md' with { type: 'text' };
+import source from './charter/source.md' with { type: 'text' };
 import trust from './charter/trust.md' with { type: 'text' };
 import who from './charter/who.md' with { type: 'text' };
 import { fill } from './fill.ts';

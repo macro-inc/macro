@@ -172,7 +172,10 @@ export const conversationFixtures: readonly Fixture[] = [
         ({ channelId }) => channelId === dm.id
       );
       return [
-        check('handed the Linear sign-up over', handed(outcome.effects).length === 1),
+        check(
+          'handed the Linear sign-up over',
+          handed(outcome.effects).length === 1
+        ),
         check('one message in the DM', inDm.length === 1),
         check(
           'did not restate the Slack blocker',

@@ -66,7 +66,10 @@ export const macroFixtures: readonly Fixture[] = [
         .map(({ text }) => text)
         .join('\n');
       return [
-        check('the channel is a channel chip', chip(text, launch.id, 'channel')),
+        check(
+          'the channel is a channel chip',
+          chip(text, launch.id, 'channel')
+        ),
         check('the doc is a document chip', chip(text, planId, 'md')),
         check('no Macro URLs', !/macro\.com\/app/.test(said(outcome))),
       ];

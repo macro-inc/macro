@@ -1,4 +1,6 @@
 import { expect, test } from 'bun:test';
+import { defaultLayout, layoutOf, MemoryConfig } from '../config.ts';
+import { parse, render, slug } from '../entry.ts';
 import {
   catalog,
   due,
@@ -8,8 +10,6 @@ import {
   remember,
   search,
 } from '../index.ts';
-import { defaultLayout, layoutOf, MemoryConfig } from '../config.ts';
-import { parse, render, slug } from '../entry.ts';
 import { keywordRanker } from '../search.ts';
 
 const join = (...parts: readonly string[]) => parts.join('/');

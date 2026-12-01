@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test';
-import { PassThrough } from 'node:stream';
-import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
+import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { agentClaude, capabilityServer, mainLoop } from '../claude.ts';
 import { packagedPlugin } from '../skills.ts';
 

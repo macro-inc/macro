@@ -7,10 +7,10 @@
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
 import type { Base } from '../../context/index.ts';
-import { type Layout, type Scope, readLayout } from './config.ts';
+import { type Layout, readLayout, type Scope } from './config.ts';
 import { type Entry, isId, parse, render, slug } from './entry.ts';
 import { keywordRanker, type Ranker, snippet } from './search.ts';
-import { type Needs as StoreNeeds, pathOf, refresh } from './store.ts';
+import { pathOf, refresh, type Needs as StoreNeeds } from './store.ts';
 
 /** What memory needs of the context; an embedding `ranker` may be added later. */
 export type Needs = StoreNeeds & { readonly ranker?: Ranker };
