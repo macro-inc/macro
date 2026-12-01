@@ -48,6 +48,10 @@ enforced by the ordinary backend APIs.
   `limitSearches` in code mode, whose bootstrap installs 4): every client's
   searches, every entity's search included, share it and wait in call order.
   Other processes (agent teammates, workers, npm users) set none.
+- `src/entities/agent-mailbox/`: `macro.agentMailbox`, an agent teammate's own
+  mailbox over email `/email/agent-mailbox` (`docs/design/agent-mailboxes.md`).
+  No method names a mailbox; a send or reply goes out at once, and needs only
+  an idempotency key.
 - `src/entities/calendar/booking-namespace.ts`: `macro.calendar.booking`, booking links
   (`BookingLink`), settings, booked meetings (`Booking`) and insights over calendar
   `/scheduling`. Link writes carry the user's quoted `userConfirmation`, which the
@@ -350,6 +354,10 @@ the existing gateway prefixes.
 - `crm.emailPrivacy` (`src/entities/crm-email-privacy/`, the `crmEmailPrivacy` code-mode category) wraps own-member policy and existing privacy endpoints; preserve exact observed tokens, caller-supplied idempotency keys, preview slot identities and explicit partial counts. Never refresh a token or retry a sharing decision after a conflict. Rule target handles do not fetch content on inspection. Validation and replacement share server admission limits; preserve their named errors and never treat validation as reserved capacity. Live growth may later fail a Team read; withdrawal stays available.
 - CRM records and initiatives share `messages/discussion.ts`: their comments are
   messages under a `crm_company`, `crm_contact` or `initiative` parent.
+- `Initiative` implements `Propertied` without extending `PropertiedEntity`,
+  because the favorites service refuses initiatives; it and `PropertiedEntity`
+  share the property calls in `entity.ts` (`readEntityProperties`,
+  `setEntityProperty`, ...), and the properties namespace takes any `Propertied`.
 - `crm.blockDomain` refuses domains covering a team member's connected primary
   mailbox; preserve the server's validation message through `MacroApiError`.
 - Meeting list lookup only covers the owner's newest 100 standalone meetings;

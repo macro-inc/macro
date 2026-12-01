@@ -31,9 +31,10 @@ export function useHomeUnreadQuery(): Accessor<boolean> {
     { tab: 'signal', facets: { read: ['unread'] } },
     { enabled: () => !enabled() }
   );
-  // Notified-at sorting is REST-only, and presence does not depend on order:
-  // the witness keeps the updated-at candidate page whatever Home's list sorts
-  // by, instead of the REST list, whose rows read the notification feed.
+  // Presence does not depend on order: the witness keeps the updated-at
+  // candidate page whatever Home's list sorts by. The device cache orders that
+  // page itself, while a notified-at page is sorted by the server and changes
+  // only on its next read.
   // Disabled queries must not compile an unsupported AST either.
   const variables = createMemo(() => {
     if (!enabled()) return undefined;

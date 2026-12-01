@@ -128,18 +128,6 @@ vi.mock('@queries/soup/graphql/optimistic-done', () => ({
 vi.mock('@queries/soup/graphql/active-queries', () => ({
   refreshActiveGraphqlSoupQueries: operationMocks.refreshGraphqlSoup,
 }));
-vi.mock('@core/constant/featureFlags', async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import('@core/constant/featureFlags')>();
-  return {
-    ...actual,
-    enableReminders: { key: 'enable-reminders' },
-    isFeatureEnabled: (flag: Parameters<typeof actual.isFeatureEnabled>[0]) =>
-      'key' in flag && flag.key === 'enable-reminders'
-        ? true
-        : actual.isFeatureEnabled(flag),
-  };
-});
 
 import type { SerializedSearchParams } from '@app/lib/split-router';
 import { paneRoute } from '@app/routes/app-route';
@@ -357,6 +345,64 @@ describe('project rows', () => {
           notifications: () => [{ ...notification, state: 'done' }],
         }).search.project?.discussionId
       ).toEqual(['']);
+    }
+  );
+
+  it.each([
+    [false, 'reply'],
+    [true, undefined],
+  ] as const)(
+    'opens a project row at its discussion message on desktop, not on touch (touch: %s)',
+    async (touch, discussionId) => {
+      vi.mocked(isTouchDevice).mockReturnValue(touch);
+      const openWithSplit = vi.fn(() => ({ status: 'opened' }));
+      setGlobalSplitManager({
+        activeSplit: () => undefined,
+        getOrchestrator: () => ({
+          getBlockHandle: vi.fn(async () => undefined),
+        }),
+        openWithSplit,
+      } as unknown as SplitManager);
+      const notification: UnifiedNotification = {
+        id: 'project-comment-notification',
+        entity_id: projectId,
+        entity_type: 'initiative',
+        sender_id: null,
+        state: 'unseen',
+        created_at: '2026-10-01T12:00:00Z',
+        updated_at: '2026-10-01T12:00:00Z',
+        sent: true,
+        viewed_at: null,
+        notification_event_type: 'initiative_discussion',
+        notification_metadata: {
+          tag: 'initiative_discussion',
+          content: {
+            projectName: 'Roadmap',
+            owner: 'owner',
+            reason: 'reply',
+            messageId: 'reply',
+            threadId: 'root',
+            text: 'Update',
+          },
+        },
+      };
+      const row = { ...entity, notifications: () => [notification] };
+      await openEntityInSplitFromUnifiedList(row, { openInNewSplit: true });
+      expect(openWithSplit).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          type: 'initiative',
+          id: projectId,
+          entryMetadata: expect.objectContaining({
+            search: {
+              tasks: { tab: ['projects'] },
+              ...(discussionId
+                ? { project: { discussionId: [discussionId] } }
+                : {}),
+            },
+          }),
+        }),
+        expect.objectContaining({ preferNewSplit: true })
+      );
     }
   );
 

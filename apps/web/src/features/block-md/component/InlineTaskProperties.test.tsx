@@ -169,33 +169,20 @@ vi.mock('../context/markdown-document-context', () => ({
   }),
 }));
 vi.mock('./InlinePropertyValue', () => ({
-  InlinePropertyValue: (props: {
-    property: Property;
-    valueText?: string;
-    unlink?: { available: () => boolean; clear: () => Promise<unknown> };
-  }) => {
+  InlinePropertyValue: (props: { property: Property; prefix?: string }) => {
     const context = usePropertiesContext();
     return (
-      <>
-        <button
-          onClick={() =>
-            context.onPropertyUnpinned?.(props.property.propertyId)
-          }
-        >
-          Unpin {props.property.displayName}
-          {props.valueText ? ` (${props.valueText})` : ''}
-        </button>
-        {props.unlink?.available() ? (
-          <button
-            onClick={() => {
-              // The real pill reports a failed save and keeps the values.
-              props.unlink?.clear().catch(() => undefined);
-            }}
-          >
-            Unlink {props.property.displayName}
-          </button>
-        ) : null}
-      </>
+      <button
+        onClick={() =>
+          context.onPropertyUnpinned?.(
+            props.property.propertyId,
+            props.property.propertyDefinitionId
+          )
+        }
+      >
+        Unpin {props.property.displayName}
+        {props.prefix ? ` (${props.prefix})` : ''}
+      </button>
     );
   },
 }));
@@ -340,99 +327,95 @@ const startDate: Property = {
   value: new Date(2026, 10, 23),
 };
 
-it("reads a task's due date pill as the range once a start is set", async () => {
-  mocks.kind = 'task';
-  mocks.startDates = true;
-  setup([dueDate, startDate]);
-  await waitFor(() =>
-    expect(
-      screen.getByRole('button', {
-        name: `Unpin Due Date (Nov 23 → Nov 27${new Date().getFullYear() === 2026 ? '' : ', 2026'})`,
-      })
-    ).toBeTruthy()
-  );
-  // Start Date is not a default pin, so it has no pill of its own.
-  expect(screen.queryByRole('button', { name: /Unpin Start Date/ })).toBeNull();
-});
+const pillNames = () =>
+  screen.getAllByRole('button').map((button) => button.textContent);
 
-it("keeps a task's due date pill as it was without start dates", async () => {
-  mocks.kind = 'task';
-  setup([dueDate, startDate]);
-  await waitFor(() =>
-    expect(screen.getByRole('button', { name: 'Unpin Due Date' })).toBeTruthy()
-  );
-});
-
-const clearedDefinitions = () =>
-  entityWrite.mock.calls.flatMap(([variables]) =>
-    variables.properties
-      .filter(
-        (item: { apiValues: { value: unknown } }) =>
-          item.apiValues.value === null
-      )
-      .map((item: { property: Property }) => item.property.propertyDefinitionId)
-  );
-
-it('unlinks both dates from a range pill in one save, as Clear both does', async () => {
+it("shows a task's Start pill right before its Due pill, each named by a word", async () => {
   mocks.kind = 'task';
   mocks.startDates = true;
   setup([dueDate, startDate]);
 
-  await fireEvent.click(
-    await screen.findByRole('button', { name: 'Unlink Due Date' })
-  );
-
   await waitFor(() =>
-    expect(clearedDefinitions()).toEqual([
-      SYSTEM_PROPERTY_IDS.START_DATE,
-      SYSTEM_PROPERTY_IDS.DUE_DATE,
+    expect(pillNames()).toEqual([
+      'Unpin Start Date (Start)',
+      'Unpin Due Date (Due)',
+      'Unpin Project',
     ])
   );
-  expect(entityWrite).toHaveBeenCalledTimes(1);
 });
 
-it('shows both dates cleared from the click, and both back when the save fails', async () => {
+it('shows an empty Start pill beside a due date until a start is set', async () => {
   mocks.kind = 'task';
   mocks.startDates = true;
-  const save = Promise.withResolvers<void>();
-  entityWrite.mockReturnValueOnce(save.promise);
-  setup([dueDate, startDate]);
-  const range = await screen.findByRole('button', {
-    name: /^Unpin Due Date \(Nov 23 → Nov 27/,
-  });
+  setup([dueDate]);
 
-  fireEvent.click(screen.getByRole('button', { name: 'Unlink Due Date' }));
-
-  // One step: the pill is empty before the save answers, never the due alone.
-  expect(range.textContent).toBe('Unpin Due Date');
-  expect(entityWrite).toHaveBeenCalledTimes(1);
-
-  save.reject(new Error('offline'));
   await waitFor(() =>
-    expect(range.textContent).toMatch(/^Unpin Due Date \(Nov 23 → Nov 27/)
+    expect(pillNames()).toEqual([
+      'Unpin Start Date (Start)',
+      'Unpin Due Date (Due)',
+      'Unpin Project',
+    ])
   );
 });
 
-it('offers Unlink on a pill that shows only a start date, and clears it', async () => {
+it('shows the Start pill beside a Due pill pinned before start dates', async () => {
   mocks.kind = 'task';
   mocks.startDates = true;
-  setup([{ ...dueDate, value: null } as Property, startDate]);
+  const editor = setup([dueDate, startDate]);
+
+  editor.dispatchCommand(ADD_PINNED_PROPERTY_COMMAND, dueDate.propertyId);
+
+  await waitFor(() =>
+    expect(pillNames()).toEqual([
+      'Unpin Start Date (Start)',
+      'Unpin Due Date (Due)',
+    ])
+  );
+});
+
+it('unpins the Start and Due pills together', async () => {
+  mocks.kind = 'task';
+  mocks.startDates = true;
+  const editor = setup([dueDate, startDate]);
 
   await fireEvent.click(
-    await screen.findByRole('button', { name: 'Unlink Due Date' })
+    await screen.findByRole('button', { name: 'Unpin Start Date (Start)' })
   );
 
+  await waitFor(() => expect(pillNames()).toEqual(['Unpin Project']));
+  const stored = editor.getEditorState().read($getStoredPinnedProperties);
+  expect(stored).not.toContain(dueDate.propertyId);
+  expect(stored).not.toContain(startDate.propertyId);
+});
+
+it('stores only the due date when either date is pinned, so no reader without start dates finds a Start pin', async () => {
+  mocks.kind = 'task';
+  mocks.startDates = true;
+  const editor = setup([dueDate, startDate]);
+  const pins = createRoot((dispose) => {
+    disposers.push(dispose);
+    return createPinnedProperties(
+      () => editor,
+      () => [],
+      () => true
+    );
+  });
+
+  pins.pin(startDate.propertyId, [dueDate, startDate]);
+
   await waitFor(() =>
-    expect(clearedDefinitions()).toEqual([SYSTEM_PROPERTY_IDS.START_DATE])
+    expect(editor.getEditorState().read($getStoredPinnedProperties)).toEqual([
+      dueDate.propertyId,
+    ])
   );
 });
 
-it('keeps the due date pill on its own Unlink without start dates', async () => {
+it("keeps a task's one Due date pill as it was without start dates", async () => {
   mocks.kind = 'task';
   setup([dueDate, startDate]);
-
-  await screen.findByRole('button', { name: 'Unpin Due Date' });
-  expect(screen.queryByRole('button', { name: 'Unlink Due Date' })).toBeNull();
+  await waitFor(() =>
+    expect(pillNames()).toEqual(['Unpin Due Date', 'Unpin Project'])
+  );
 });
 
 const taskDefinitions = [

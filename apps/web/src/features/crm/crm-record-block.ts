@@ -1,8 +1,9 @@
 import { createSearchParams } from '@app/lib/split-router';
 import { useEntryState } from '@components/app/split-layout/entry-state';
 import type { SplitContent } from '@components/app/split-layout/layoutManager';
+import type { ParamsState } from '@core/component/ParamsProvider';
 import { COMMENT_LINK_PARAM } from '@core/messages/comment-link';
-import { untrack } from 'solid-js';
+import { createEffect, on, untrack } from 'solid-js';
 import { z } from 'zod';
 import {
   COMPANY_SECTIONS,
@@ -12,6 +13,7 @@ import {
   type CrmMergeSurvivor,
   type CrmRecordSection,
 } from './core/record';
+import { crmRecordSearch } from './crm-route';
 
 /** What a record block is sent when it opens: the Discussion message to show. */
 export type CrmRecordBlockProps = { [COMMENT_LINK_PARAM]?: string };
@@ -77,4 +79,30 @@ export function createRecordSection<
     setLink({ section: '' }, { history: 'replace' });
   }
   return [section, setSection] as const;
+}
+
+/**
+ * Shows a record page's Discussion at the message it was opened on: the one
+ * an in-place open handed it (`sent`), and each one a link names. A phone
+ * opens a Customers record link on the record's page with the link's search,
+ * where, as in Customers, every new `seek` scrolls to the message again.
+ */
+export function followRecordCommentLink(
+  params: ParamsState,
+  sent: string | undefined
+) {
+  const [link] = createSearchParams(crmRecordSearch);
+  if (sent && untrack(() => link.commentId) !== sent)
+    params.navigate({ [COMMENT_LINK_PARAM]: sent });
+  createEffect(
+    on(
+      () => link.commentId && `${link.commentId}:${link.seek}`,
+      (request) => {
+        if (!request) return;
+        params.navigate({
+          [COMMENT_LINK_PARAM]: untrack(() => link.commentId),
+        });
+      }
+    )
+  );
 }

@@ -8,9 +8,7 @@ import {
   testFacets,
 } from '@app/features/soup';
 import { withEntityNotifications } from '@app/features/soup/entity-notifications';
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
-import { enableReminders } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { type EmailEntity, isEmailEntity } from '@entity';
@@ -47,12 +45,10 @@ export function useReminderEmailSource(
   options: UseEmailDataSourceOptions
 ): EmailDataSource {
   const userId = useUserId();
-  const enabled = useFeatureFlag(enableReminders);
   const notificationSource = useGlobalNotificationSource();
   const tagContext = createMemo(() => createTagFacetContext(options.tagSets()));
   const ready = () => tagFacetReady(state.facets, options.tagSetsReady());
-  const active = () =>
-    state.tab === 'reminders' && enabled().enabled && ready();
+  const active = () => state.tab === 'reminders' && ready();
   const filters = createMemo(
     (): ListEmailRemindersParams => ({
       inboxIds: state.inboxIds,
@@ -312,7 +308,6 @@ export function useReminderEmailSource(
     reminderForThread: (threadId) => reminders().get(threadId),
     items,
     isLoading: () =>
-      (state.tab === 'reminders' && enabled().loading) ||
       !ready() ||
       collection.isLoading ||
       (entities().length === 0 && (pending() || aliasAdvance.isFetching())),

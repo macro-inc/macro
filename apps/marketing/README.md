@@ -26,6 +26,10 @@ and keep text at 4.5:1 on both palettes. The page's color wash
 (`--page-aura-strength`) and the homepage's section ovals (`--section-oval-*`)
 are tuned for black; cream keeps only a trace of them so the page stays a
 neutral `#f3efe8` instead of drifting toward each module's hue.
+Controls that sit on wallpaper, video or the hero (the homepage tour's tab
+strip and next button, Book a demo, the Email hero's provider buttons, the
+pricing video's play pill and the tutorial video dialog) take the shared light
+glass from the `--light-control-*` tokens on the light palette.
 
 An app capture that has a light counterpart renders both images, classed
 `palette-dark-only` and `palette-light-only`; CSS shows the one for the
@@ -596,7 +600,9 @@ Product heroes put **Watch demo** beside Get started (`ProductHero`'s
 section also has one for MacroD. It opens `TutorialVideoDialog`: the app's
 Block tutorial, paused behind the app's play pill (play disc, presenter, "Watch
 demo · m:ss") until the visitor presses it. Escape and the backdrop close it,
-and focus returns to the button. Titles and lengths in
+and focus returns to the button. On the light palette the dialog, its backdrop and the play
+pill are light (the `--light-control-*` tokens in `cream-preview.css`); the
+video itself stays as filmed. Titles and lengths in
 `core/tutorial-videos.ts` copy the app's `tutorials` messages; change both
 together.
 

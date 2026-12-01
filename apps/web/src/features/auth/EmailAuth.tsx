@@ -23,6 +23,7 @@ import {
 } from '@core/email-link/link-outcome';
 import {
   consumeInboxLinkReturn,
+  markInboxLinkHandled,
   readInboxLinkReturn,
 } from '@core/email-link/return-layout';
 import { isMobile } from '@core/mobile/isMobile';
@@ -164,11 +165,17 @@ const ADMIN_CONSENT_REQUIRED_ERROR = 'admin_consent_required';
 const CONSENT_CANCELLED_ERROR = 'cancelled';
 /** Google's consent came back without the email permissions; nothing was connected. */
 const GMAIL_NOT_GRANTED_ERROR = 'gmail_not_granted';
+/**
+ * The consent finished after its attempt was gone: it expired, or a newer
+ * connect replaced it. Nothing was connected.
+ */
+const LINK_EXPIRED_ERROR = 'expired';
 
 const KNOWN_LINK_ERRORS = [
   ADMIN_CONSENT_REQUIRED_ERROR,
   CONSENT_CANCELLED_ERROR,
   GMAIL_NOT_GRANTED_ERROR,
+  LINK_EXPIRED_ERROR,
 ];
 
 const stringParam = (value: string | string[] | undefined) =>
@@ -237,6 +244,38 @@ function promptForEmailAccess(scopes: ConsentScopes | undefined) {
 }
 
 /**
+ * A sign-in finished in a browser tab whose connect attempt had expired or
+ * been replaced by a newer connect. The account was not connected; the
+ * action starts a new connect with the permissions this one asked for.
+ */
+function announceLinkExpired(scopes: ConsentScopes | undefined) {
+  const toastId = toast.custom(
+    {
+      title: 'Account not connected',
+      icon: EnvelopeIcon,
+      color: 'var(--color-failure)',
+      titleColor: 'var(--color-failure)',
+      dismissLabel: t('common.maybeLater'),
+      content: () => 'That sign-in expired before it finished.',
+      actions: [
+        {
+          label: 'Connect again',
+          icon: ArrowCounterClockwise,
+          onClick: () => {
+            toast.dismiss(toastId);
+            openAddInboxDialog({ scopes });
+          },
+        },
+      ],
+    },
+    {
+      persistent: true,
+      region: isMobile() ? 'mobile-prompt-region' : 'prompt-region',
+    }
+  );
+}
+
+/**
  * The inbox consent return route. A desktop deep link reaches it through the
  * split router, which mounts the route before Solid Router's location catches
  * up (the URL is written a task later), so until the location shows this
@@ -284,7 +323,9 @@ function EmailLinkCallback(
  * `email_link_error` instead: a cancel says nothing was connected, a tenant
  * that needs admin approval gets the dialog with the approval link, a Google
  * consent that left out the email permissions gets a prompt that stays until
- * dismissed and retries the same request, and anything else gets a toast.
+ * dismissed and retries the same request, a consent whose attempt expired or
+ * was replaced by a newer connect offers to connect again, and anything else
+ * gets a toast.
  * An administrator who approved the tenant arrives with `email_link_notice`.
  *
  * Web consent navigates the page; desktop returns from the system browser via
@@ -458,6 +499,12 @@ function EmailLinkCallbackHandler(props: Pick<EmailAuthParams, 'successPath'>) {
       navigateAfterLink();
       return;
     }
+    if (error === LINK_EXPIRED_ERROR) {
+      trackOutcome('expired');
+      announceLinkExpired(stashed?.scopes);
+      navigateAfterLink();
+      return;
+    }
     if (error === GMAIL_NOT_GRANTED_ERROR) {
       trackOutcome('gmail_not_granted');
       // The retry asks for what this flow asked for: a calendar entry point
@@ -498,7 +545,10 @@ function EmailLinkCallbackHandler(props: Pick<EmailAuthParams, 'successPath'>) {
       'email.link.callback.has_token',
       stringParam(searchParams.token) !== null
     );
-    if (linkId) span.setAttr('email.link.id', linkId);
+    if (linkId) {
+      span.setAttr('email.link.id', linkId);
+      markInboxLinkHandled(linkId);
+    }
     if (linkError) {
       const code = telemetryCode(linkError, KNOWN_LINK_ERRORS);
       span.setAttr('email.link.callback.error', code);

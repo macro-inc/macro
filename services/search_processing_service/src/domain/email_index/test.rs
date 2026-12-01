@@ -63,6 +63,13 @@ struct FakeSource {
     /// How long each thread page takes to read, in turn, on the test's paused
     /// clock; pages after these take no time.
     page_times: Mutex<VecDeque<std::time::Duration>>,
+    /// After each thread page read, in turn, whether to delete the first
+    /// message that page returned, as a change committed between two pages.
+    delete_first_after_page: Mutex<VecDeque<bool>>,
+    /// Fail every page read whose number (counted from 1 over the source's
+    /// life) is a multiple of this, as a transient database error.
+    fail_every_page_read: Mutex<Option<usize>>,
+    page_reads: AtomicU64,
 }
 
 impl FakeSource {
@@ -114,21 +121,47 @@ impl EmailIndexSource for Arc<FakeSource> {
     async fn thread_page(
         &self,
         thread_id: Uuid,
-        offset: i64,
+        after: Option<ThreadCursor>,
         limit: i64,
-    ) -> Result<Vec<ParsedSearchMessage>, Report> {
-        let page: Vec<_> = self
-            .in_threads(&[thread_id])
+    ) -> Result<ThreadPage, Report> {
+        let reads = self.page_reads.fetch_add(1, Ordering::SeqCst) + 1;
+        if let Some(every) = *self.fail_every_page_read.lock().unwrap()
+            && reads.is_multiple_of(u64::try_from(every).unwrap())
+        {
+            return Err(report!("the database dropped the connection"));
+        }
+        // Newest first by date and then id, after `after`, as the database
+        // pages; an undated message sorts as stored at the epoch.
+        let cursor = |message: &ParsedSearchMessage| ThreadCursor {
+            date: message
+                .internal_date_ts
+                .unwrap_or(chrono::DateTime::UNIX_EPOCH),
+            message_id: message.db_id,
+        };
+        let key = |cursor: ThreadCursor| (cursor.date, cursor.message_id);
+        let mut thread = self.in_threads(&[thread_id]);
+        thread.sort_by_key(|message| std::cmp::Reverse(key(cursor(message))));
+        let page: Vec<_> = thread
             .into_iter()
-            .skip(usize::try_from(offset).unwrap())
+            .filter(|message| after.is_none_or(|after| key(cursor(message)) < key(after)))
             .take(usize::try_from(limit).unwrap())
             .collect();
+        let last = page.last().map(cursor);
+        let delete_first = self.delete_first_after_page.lock().unwrap().pop_front();
+        if delete_first == Some(true)
+            && let Some(first) = page.first()
+        {
+            self.delete(first.db_id);
+        }
         self.release_held().await;
         let page_time = self.page_times.lock().unwrap().pop_front();
         if let Some(page_time) = page_time {
             tokio::time::sleep(page_time).await;
         }
-        Ok(page)
+        Ok(ThreadPage {
+            messages: page,
+            last,
+        })
     }
 
     async fn threads_messages(
@@ -230,7 +263,8 @@ impl EmailThreadLeases for Arc<FakeLeases> {
 #[derive(Default)]
 struct FakeIndex {
     documents: Mutex<BTreeMap<EmailDocumentKey, (u64, Option<String>)>>,
-    failures: Mutex<VecDeque<IndexWriteError>>,
+    /// The outcome of each write in turn: `None` writes, a failure fails it.
+    failures: Mutex<VecDeque<Option<IndexWriteError>>>,
 }
 
 impl FakeIndex {
@@ -269,7 +303,7 @@ impl EmailSearchIndex for Arc<FakeIndex> {
         _index_override: Option<&str>,
         _writer: EmailWriter,
     ) -> Result<EmailWrites, IndexWriteError> {
-        if let Some(failure) = self.failures.lock().unwrap().pop_front() {
+        if let Some(Some(failure)) = self.failures.lock().unwrap().pop_front() {
             return Err(failure);
         }
         let mut writes = EmailWrites::default();
@@ -629,6 +663,73 @@ async fn a_thread_reindex_renews_before_a_page_that_would_end_past_its_deadline(
     assert_eq!(index.live().len(), 200);
 }
 
+/// A message deleted between two pages of a thread's reindex leaves every
+/// other message of the thread written: the next page does not move past one.
+#[tokio::test]
+async fn a_message_deleted_between_two_pages_leaves_no_other_message_out() {
+    let (service, source, _, index) = service(true);
+    let ids: Vec<Uuid> = (0..101).map(|n| Uuid::from_u128(0x1000 + n)).collect();
+    for id in &ids {
+        source.put(message(*id, THREAD, Some("body")));
+    }
+    source
+        .delete_first_after_page
+        .lock()
+        .unwrap()
+        .push_back(true);
+
+    service
+        .reconcile_threads(&[THREAD], None, EmailWriter::Bulk, LeasePool::Bulk)
+        .await
+        .unwrap();
+
+    let live = index.live();
+    let left_out: Vec<Uuid> = source
+        .in_threads(&[THREAD])
+        .into_iter()
+        .map(|message| message.db_id)
+        .filter(|id| !live.contains_key(&key(THREAD, *id)))
+        .collect();
+    assert!(left_out.is_empty(), "left out of the index: {left_out:?}");
+}
+
+/// A thread longer than one attempt gets through, because each attempt fails
+/// partway, still finishes over its retries: each retry goes on from the last
+/// page the attempts before it wrote instead of starting over.
+#[tokio::test]
+async fn a_thread_longer_than_one_attempt_writes_finishes_over_its_retries() {
+    let (service, source, _, index) = service(true);
+    for n in 0..450 {
+        source.put(message(Uuid::from_u128(0x1000 + n), THREAD, Some("body")));
+    }
+    *source.fail_every_page_read.lock().unwrap() = Some(3);
+
+    let resume = ThreadResume::default();
+    let mut attempts = 0;
+    loop {
+        attempts += 1;
+        match service
+            .reconcile_threads_resuming(
+                &[THREAD],
+                None,
+                EmailWriter::Live,
+                LeasePool::Live,
+                &resume,
+            )
+            .await
+        {
+            Ok(_) => break,
+            Err(error) => assert!(
+                attempts < 10,
+                "still failing after {attempts} attempts: {error:?}"
+            ),
+        }
+    }
+
+    assert_eq!(index.live().len(), 450);
+    assert_eq!(attempts, 3, "a retry read pages an attempt before it wrote");
+}
+
 /// A batch leases its threads once, in order, whatever order they came in.
 #[tokio::test]
 async fn a_batch_leases_its_threads_once_in_order() {
@@ -662,7 +763,7 @@ async fn a_page_with_failed_items_does_not_stop_the_thread() {
         .failures
         .lock()
         .unwrap()
-        .push_back(IndexWriteError::ItemsFailed(report!("mapping error")));
+        .push_back(Some(IndexWriteError::ItemsFailed(report!("mapping error"))));
 
     let result = service
         .reconcile_threads(&[THREAD], None, EmailWriter::Live, LeasePool::Live)
@@ -670,6 +771,104 @@ async fn a_page_with_failed_items_does_not_stop_the_thread() {
 
     assert!(result.is_err());
     assert_eq!(index.live().len(), 50, "the second page was not written");
+}
+
+/// A retry starts no later than a page whose items failed, though the pages
+/// after it were written: the failed items are written again.
+#[tokio::test]
+async fn a_retry_writes_again_a_page_whose_items_failed() {
+    let (service, source, _, index) = service(true);
+    for n in 0..250 {
+        source.put(message(Uuid::from_u128(0x1000 + n), THREAD, Some("body")));
+    }
+    index.failures.lock().unwrap().extend([
+        None,
+        Some(IndexWriteError::ItemsFailed(report!("mapping error"))),
+    ]);
+    let resume = ThreadResume::default();
+
+    let first = service
+        .reconcile_threads_resuming(&[THREAD], None, EmailWriter::Live, LeasePool::Live, &resume)
+        .await;
+    assert!(first.is_err());
+    assert_eq!(index.live().len(), 150, "the pages around the failed one");
+
+    let retry = service
+        .reconcile_threads_resuming(&[THREAD], None, EmailWriter::Live, LeasePool::Live, &resume)
+        .await
+        .unwrap();
+
+    // The first attempt's full first page, then the failed page and the one
+    // after it written again: 350 had the retry started over, 150 had it
+    // skipped the failed page.
+    assert_eq!(
+        retry.writes.indexed, 250,
+        "the retry did not start at the failed page"
+    );
+    assert_eq!(index.live().len(), 250);
+}
+
+/// A retry that finds nothing left to read still reports the pages the
+/// attempts before it wrote, so the event's outcome covers all its attempts.
+#[tokio::test]
+async fn a_resumed_reindex_reports_the_writes_of_the_attempts_before_it() {
+    let (service, source, _, index) = service(true);
+    for n in 0..100 {
+        source.put(message(Uuid::from_u128(0x1000 + n), THREAD, Some("body")));
+    }
+    *source.fail_every_page_read.lock().unwrap() = Some(2);
+    let resume = ThreadResume::default();
+    let failed = service
+        .reconcile_threads_resuming(
+            &[THREAD],
+            None,
+            EmailWriter::Property,
+            LeasePool::Live,
+            &resume,
+        )
+        .await;
+    assert!(failed.is_err(), "the read after the full page failed");
+    *source.fail_every_page_read.lock().unwrap() = None;
+
+    let retried = service
+        .reconcile_threads_resuming(
+            &[THREAD],
+            None,
+            EmailWriter::Property,
+            LeasePool::Live,
+            &resume,
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(retried.writes.indexed, 100);
+    assert_eq!(index.live().len(), 100);
+}
+
+/// A reindex without a resume point, as a new event's is, reads the thread
+/// from its newest message, even after another event's attempt stopped
+/// partway.
+#[tokio::test]
+async fn a_new_reindex_starts_from_the_newest_message() {
+    let (service, source, _, index) = service(true);
+    for n in 0..250 {
+        source.put(message(Uuid::from_u128(0x1000 + n), THREAD, Some("body")));
+    }
+    *source.fail_every_page_read.lock().unwrap() = Some(2);
+    let resume = ThreadResume::default();
+    let stopped = service
+        .reconcile_threads_resuming(&[THREAD], None, EmailWriter::Live, LeasePool::Live, &resume)
+        .await;
+    assert!(stopped.is_err());
+    *source.fail_every_page_read.lock().unwrap() = None;
+
+    let reindexed = service
+        .reconcile_threads(&[THREAD], None, EmailWriter::Live, LeasePool::Live)
+        .await
+        .unwrap();
+
+    assert_eq!(reindexed.writes.indexed, 250);
+    assert_eq!(index.live().len(), 250);
 }
 
 /// A writer still working at its deadline stops and releases its lease, so

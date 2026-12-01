@@ -20,6 +20,10 @@ use uuid::Uuid;
 /// as `.test`, so this is one a company could have.
 const COMPANY: &str = "acme.com";
 
+/// The domain of a second company, which a scenario may add to the team's
+/// CRM.
+const OTHER_COMPANY: &str = "globex.com";
+
 /// A team of the two users with `COMPANY` among its CRM companies, each
 /// member sharing their primary inbox's mail with the team.
 async fn seed_team(stack: &Stack, members: &[(&User, &Inbox)]) -> Result<(), Report> {
@@ -297,6 +301,155 @@ async fn gmail_a_contacts_page_lists_the_mail_exchanged_with_them() -> Result<()
 #[tokio::test(flavor = "multi_thread")]
 async fn outlook_a_contacts_page_lists_the_mail_exchanged_with_them() -> Result<(), Report> {
     a_contacts_page_lists_the_mail_exchanged_with_them(Provider::Outlook).await
+}
+
+/// A team of an owner (Ada), a plain member (Bob) and an admin (Cy). Dave
+/// at the company is a contact the team has hidden, and Erin is a contact
+/// of another company the team has hidden. A plain member lists none of
+/// the teammates' threads either of them is on, on the company's page or
+/// on a colleague's (Carol's) page, and still lists the other threads and
+/// those of their own inbox; the owner and the admin list them all. When
+/// this fails a member lists threads that the CRM does not let them open.
+async fn a_member_lists_no_teammate_thread_with_a_hidden_contact(
+    provider: Provider,
+) -> Result<(), Report> {
+    let stack = Stack::start_with(StackOptions {
+        document_storage: true,
+        ..StackOptions::default()
+    })
+    .await?;
+    let ada = stack.user("ada").await?;
+    let bob = stack.user("bob").await?;
+    let cy = stack.user("cy").await?;
+    let ada_primary = ada.link(provider, ada.email()).await?;
+    let bob_primary = bob.link(provider, bob.email()).await?;
+    let cy_primary = cy.link(provider, cy.email()).await?;
+    seed_team(
+        &stack,
+        &[
+            (&ada, &ada_primary),
+            (&bob, &bob_primary),
+            (&cy, &cy_primary),
+        ],
+    )
+    .await?;
+    sqlx::query("UPDATE team_user SET team_role = 'admin' WHERE user_id = $1")
+        .bind(cy.macro_id())
+        .execute(stack.db())
+        .await?;
+    let team = team_of(&stack, &ada).await?;
+    let other_company = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO crm_companies (id, team_id, email_sync, first_interaction, last_interaction) \
+         VALUES ($1, $2, TRUE, now(), now())",
+    )
+    .bind(other_company)
+    .bind(team)
+    .execute(stack.db())
+    .await?;
+    sqlx::query("INSERT INTO crm_domains (company_id, team_id, domain) VALUES ($1, $2, $3)")
+        .bind(other_company)
+        .bind(team)
+        .bind(OTHER_COMPANY)
+        .execute(stack.db())
+        .await?;
+    let carol = format!("carol@{COMPANY}");
+    let dave = format!("dave@{COMPANY}");
+    let erin = format!("erin@{OTHER_COMPANY}");
+
+    // Dave and Erin write first, so the CRM knows them before they are
+    // copied.
+    ada_primary.deliver(&Mail::new(
+        &format!("Dave <{dave}>"),
+        "Introduction",
+        "Carol asked me to write.",
+    ))?;
+    ada_primary.deliver(&Mail::new(
+        &format!("Erin <{erin}>"),
+        "Hello",
+        "We work with Carol.",
+    ))?;
+    wait_for_contact(&ada, &dave).await?;
+    wait_for_contact(&ada, &erin).await?;
+    ada_primary.deliver(&Mail {
+        cc: Some(format!("Dave <{dave}>")),
+        ..Mail::new(&format!("Carol <{carol}>"), "Renewal", "Shall we renew?")
+    })?;
+    ada_primary.deliver(&Mail {
+        cc: Some(format!("Erin <{erin}>")),
+        ..Mail::new(&format!("Carol <{carol}>"), "Pricing", "Our prices.")
+    })?;
+    ada_primary.deliver(&Mail::new(
+        &format!("Carol <{carol}>"),
+        "Invoice",
+        "Attached.",
+    ))?;
+    bob_primary.deliver(&Mail {
+        cc: Some(format!("Dave <{dave}>")),
+        ..Mail::new(&format!("Carol <{carol}>"), "Follow-up", "Any news?")
+    })?;
+    for subject in ["Introduction", "Renewal", "Pricing", "Invoice"] {
+        ada_primary.wait_for_preview("inbox", subject).await?;
+    }
+    bob_primary.wait_for_preview("inbox", "Follow-up").await?;
+    wait_for_contact(&ada, &carol).await?;
+    sqlx::query("UPDATE crm_contacts SET hidden = TRUE WHERE team_id = $1 AND email = $2")
+        .bind(team)
+        .bind(&dave)
+        .execute(stack.db())
+        .await?;
+    sqlx::query("UPDATE crm_companies SET hidden = TRUE WHERE id = $1")
+        .bind(other_company)
+        .execute(stack.db())
+        .await?;
+
+    let held = |subject: &str, owner: &User| (subject.to_owned(), owner.macro_id().to_owned());
+    let everything = vec![
+        held("Follow-up", &bob),
+        held("Introduction", &ada),
+        held("Invoice", &ada),
+        held("Pricing", &ada),
+        held("Renewal", &ada),
+    ];
+    for reader in [&ada, &cy] {
+        assert_eq!(
+            company_threads(reader, COMPANY).await?,
+            (200, everything.clone()),
+            "an owner or admin lists every thread with the company"
+        );
+        assert_eq!(
+            contact_threads(reader, &carol).await?,
+            (
+                200,
+                ["Follow-up", "Invoice", "Pricing", "Renewal"]
+                    .map(String::from)
+                    .to_vec()
+            ),
+            "an owner or admin lists every thread with the contact"
+        );
+    }
+    assert_eq!(
+        company_threads(&bob, COMPANY).await?,
+        (200, vec![held("Follow-up", &bob), held("Invoice", &ada)]),
+        "a member lists their own threads and the teammates' without a hidden contact"
+    );
+    assert_eq!(
+        contact_threads(&bob, &carol).await?,
+        (200, ["Follow-up", "Invoice"].map(String::from).to_vec()),
+        "a member lists their own threads and the teammates' without a hidden contact"
+    );
+
+    stack.finish().await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn gmail_a_member_lists_no_teammate_thread_with_a_hidden_contact() -> Result<(), Report> {
+    a_member_lists_no_teammate_thread_with_a_hidden_contact(Provider::Gmail).await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn outlook_a_member_lists_no_teammate_thread_with_a_hidden_contact() -> Result<(), Report> {
+    a_member_lists_no_teammate_thread_with_a_hidden_contact(Provider::Outlook).await
 }
 
 /// How many times the CRM names the inbox as where it learned of the

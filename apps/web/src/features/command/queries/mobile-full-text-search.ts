@@ -22,6 +22,45 @@ import type { EntityData } from '@entity';
 import { queryReadyGate } from '@queries/gate';
 import { useSoupAstItemsQuery } from '@queries/soup/items';
 import { type Accessor, createMemo } from 'solid-js';
+import { getCategorySearchFilters } from '../category-search-filters';
+import type { EntitySearchCategory } from './entity-search';
+
+/**
+ * The phone's full-text search without typed search: the field's text as
+ * typed, in the category its pills picked. It never reads saved view facets
+ * or mailbox selections.
+ */
+export function createMobileCategoryFullTextSearch(
+  text: Accessor<string>,
+  category: Accessor<EntitySearchCategory>
+) {
+  const search = createSearchState({
+    surface: () => 'mobile_search',
+    text,
+    disableLocalSearch: () => true,
+    enabled: () => category() !== 'projects' && !!text().trim(),
+    buildRequest: (search) =>
+      buildSoupSearchRequest(
+        queryStateFrom(
+          getCategorySearchFilters(category())?.filters ??
+            getViewPreset('search')?.filters ??
+            {}
+        ),
+        search
+      ),
+  });
+  return {
+    data: search.data,
+    isSettling: () =>
+      search.isSettling() ||
+      (search.searchQuery.isEnabled && search.searchQuery.isPending),
+    error: search.error,
+    refetch: search.refetch,
+    hasNextPage: search.hasNextPage,
+    isFetchingNextPage: search.isFetchingNextPage,
+    fetchNextPage: search.fetchNextPage,
+  };
+}
 
 /**
  * The phone's full-text search of its field: typed operators beside a word

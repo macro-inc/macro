@@ -6,9 +6,24 @@
 --
 -- Viewed companies get their own branch because a generic plan can look up a
 -- company's view time by scanning the user's whole history for each company.
--- Small explicit-ID batches seek one view per company. Larger explicit sets
--- retain their previous join, as they can exceed the returned page size.
-WITH limited_companies AS (
+-- Small explicit-ID batches read their view times once, before the join.
+-- Larger explicit sets retain their previous join, as they can exceed the
+-- returned page size.
+WITH listed_views AS MATERIALIZED (
+    -- The view times of a small explicit set, read once: whichever history
+    -- index the planner picks bounds the read by the listed ids or by the
+    -- viewer's company history. A seek per company, planned for a viewer with
+    -- a long history, sorted that whole history once for every company. The
+    -- ids come back as uuids: the join below may compare every company with
+    -- every view, and a text join would cast each company's id each time.
+    SELECT "itemId"::uuid AS company_id, "updatedAt"
+    FROM "UserHistory"
+    WHERE cardinality($2::uuid[]) BETWEEN 1 AND 500
+      AND "userId" = $8
+      AND "itemType" = 'crm_company'
+      AND "itemId" IN (SELECT listed::text FROM unnest($2::uuid[]) AS listed)
+),
+limited_companies AS (
     SELECT *
     FROM (
         -- Explicit ids are few, so this branch has no index order or limit.
@@ -34,19 +49,7 @@ WITH limited_companies AS (
                 WHERE id = ANY($2::uuid[])
                 OFFSET 0
             ) c
-            LEFT JOIN LATERAL (
-                -- Seek one row by the full history primary key, then require
-                -- an exact match below. Equality alone can choose a stale
-                -- user-only index and scan the viewer's history per company;
-                -- an item-only fence reads every viewer of a popular company.
-                SELECT "userId", "itemId", "itemType", "updatedAt"
-                FROM "UserHistory"
-                WHERE ("userId", "itemId", "itemType") >= ($8, c.id::text, 'crm_company')
-                ORDER BY "userId", "itemId", "itemType"
-                LIMIT 1
-            ) uh ON uh."userId" = $8
-                AND uh."itemId" = c.id::text
-                AND uh."itemType" = 'crm_company'
+            LEFT JOIN listed_views uh ON uh.company_id = c.id
             WHERE cardinality($2::uuid[]) BETWEEN 1 AND 500
               AND c.team_id = $1
               AND c.hidden = COALESCE($5::bool, FALSE)

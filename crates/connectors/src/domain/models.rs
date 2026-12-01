@@ -370,6 +370,16 @@ impl ApiHandle {
         &self.app
     }
 
+    /// Whether both resolutions identify the same vendor credential.
+    pub fn uses_same_credential(&self, other: &Self) -> bool {
+        self.user == other.user
+            && self.app == other.app
+            && self
+                .connection
+                .credential_identity()
+                .is_some_and(|identity| other.connection.credential_identity() == Some(identity))
+    }
+
     /// The source's connection, to call through.
     pub(crate) fn connection(&self) -> &Arc<dyn ApiConnection> {
         &self.connection

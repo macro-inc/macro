@@ -35,6 +35,9 @@ tools/HTTP/GraphQL surfaces over them.
   existing deal entry is found from its company's entries
   (`record_entries`, indexed by record), never by scanning the pipeline.
 - `src/inbound/axum_router.rs` (+ `axum_router/*.rs`): HTTP handlers.
+- `../graphql_crm/src/mutations.rs`: the web's GraphQL company and contact
+  creates, company rename, domain edits, and merge commits use these domain
+  services and return Soup effects. The SDK also uses the HTTP write routes.
 - `src/inbound/pipeline_workflows.rs`: HTTP routes over the pipeline workflows
   and CSV transfers (entries by record, fields by name, options by label),
   merged into `/crm` beside `src/inbound/pipelines.rs`; the SDK's pipeline
@@ -178,8 +181,9 @@ tools/HTTP/GraphQL surfaces over them.
 - A company merged away keeps answering to its old id through
   `crm_company_aliases`: the `/crm/companies/{company_id}` routes, the company and
   pipeline tools, a contact's company, record associations and `/crm/previews`.
-  The company extractor and `company_receipt` mint the receipt for the company
-  the id names now, so act on the receipt's id, never on the path or argument.
+  The company extractor and GraphQL contact create share
+  `CrmCompanyReceipt::for_user`. It mints the receipt for the company the id
+  names now, so act on the receipt's id. The tools use `company_receipt`.
   A contact merged away does the same through `crm_contact_aliases`: the
   `/crm/contacts/{contact_id}` routes (the contact extractor), pipeline entries,
   record associations, `/crm/previews`, and a contact's discussion and
@@ -192,6 +196,13 @@ tools/HTTP/GraphQL surfaces over them.
   locks, resolve authorized IDs first, then lock that set in ID order; a locking
   lateral can lock foreign rows before its outer filter and sort. Larger company
   ID sets keep their set-based join; the output page limit does not cap input IDs.
+  Such a list reads the viewer's views of its IDs once, in one `MATERIALIZED`
+  read that returns uuids (`listed_views`): under 30 ms for 500 IDs on Postgres
+  14 whatever the viewer's history. A view-time seek per company was planned as
+  a sort of the viewer's whole history for every company (about 2 s for 2,000
+  company views), and a text join cast each company's id once per view.
+  `test/list_companies_for_soup_plan.rs` holds both plan modes, on fresh and
+  stale statistics, to that one read.
 
 - A generic pipeline has `record_type: None` and an unprotected primary column,
   which can change type or be deleted, leaving `primary_column_id` naming no
@@ -389,6 +400,17 @@ tools/HTTP/GraphQL surfaces over them.
   reads refuse (401, for a missing record too). Change both together;
   `companies_repo/test/previews.rs` compares them for every role and caller,
   including revocation and regrant on the same session and contact-page route.
+
+- `POST /crm/pipelines/{id}/previews` (`PipelineService::record_previews`)
+  and the workflows' `row_records` name the records a pipeline's rows
+  reference for anyone with View on it, a member denied CRM access included:
+  `PipelineRepo::record_names` applies the `/crm/previews` visibility without
+  the CRM access flag (current membership of the record's team, no hidden
+  record for a member), so change it with `companies_repo/previews.rs`. The
+  route checks each id against the pipeline's primary cells
+  (`referencing_rows`, at most 100 ids); `row_records` takes rows already read
+  through the receipt and skips that probe, which reads about 60 buffers per
+  id. The grant never opens a record.
 
 - Keep team/visibility filters outside the per-history-ID `LIMIT` in
   `list_companies_for_soup.sql`, so stale team estimates cannot replace the

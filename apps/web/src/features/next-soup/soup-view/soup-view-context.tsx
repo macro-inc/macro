@@ -77,6 +77,7 @@ import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import {
   ENABLE_FEATURED_SEARCH_RESULTS,
   enableInboxNotifiedSort,
+  enableSearchOperators,
   enableSupportedSoupForeignEntities,
 } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
@@ -197,6 +198,8 @@ export interface SoupViewContextValues {
   initialize: (options?: SoupViewInitializeOptions) => void;
   source: DataSource<EntityData>;
   searchText: Accessor<string>;
+  /** The Search view's field reads search operators (`type:`, `from:`). */
+  typedSearch: Accessor<boolean>;
   /** Search has nothing to search for yet, such as an operator half typed. */
   searchAwaitingInput: Accessor<boolean>;
   setSearchText: (value: string) => void;
@@ -532,9 +535,11 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     return true;
   };
 
+  const typedSearchFlag = useFeatureFlag(enableSearchOperators);
+  const typedSearch = () => typedSearchFlag().enabled;
   const tagFilter = createTagFilter(queryFilters);
   const filterByTag = (optionId: string) => {
-    if (activeListView() !== 'search') {
+    if (activeListView() !== 'search' || !typedSearch()) {
       tagFilter.onChange([optionId]);
       return;
     }
@@ -648,8 +653,8 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
           persistedActiveTabs()[view] ??
           activeTab()
       );
-      // Search holds its filters as typed operators, as initialize keeps it.
-      const restoresFilters = view !== 'search';
+      // Typed search holds its filters as operators, as initialize keeps it.
+      const restoresFilters = view !== 'search' || !typedSearch();
       const query =
         !restoresFilters || (entryState && 'search.filters' in entryState)
           ? undefined
@@ -884,7 +889,7 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     })
   );
   const searchParts = createMemo(() =>
-    activeListView() === 'search'
+    activeListView() === 'search' && typedSearch()
       ? searchQueryParts(searchText(), searchBindings())
       : undefined
   );
@@ -1023,10 +1028,13 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
           },
           preferInitialFilters: options.preferInitialFilters,
         });
-        // Search holds its filters as typed operators, so only its preset
+        // Typed search holds its filters as operators, so only its preset
         // applies: filters an older entry or session picked would be hidden
         // from its field.
-        const preset = view === 'search' ? getViewPreset('search') : undefined;
+        const preset =
+          view === 'search' && typedSearch()
+            ? getViewPreset('search')
+            : undefined;
         queryFilters.replace(
           preset ? (preset.filters ?? null) : (filters.query ?? null)
         );
@@ -1041,6 +1049,23 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
       initializing = false;
     }
   };
+  // Typed search holds Search's filters in its field. When the flag turns it
+  // on after Search opened, the filters its filter row picked go: the field
+  // couldn't show them.
+  createEffect(
+    on(
+      typedSearch,
+      (typed) => {
+        if (!typed || !enabled() || activeListView() !== 'search') return;
+        const preset = getViewPreset('search');
+        batch(() => {
+          queryFilters.replace(preset?.filters ?? null);
+          soup.predicates.set(preset?.clientFilters ?? {});
+        });
+      },
+      { defer: true }
+    )
+  );
 
   const showSupportedForeignEntitiesFF = useFeatureFlag(
     enableSupportedSoupForeignEntities
@@ -1817,6 +1842,7 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     items,
     rows: soup.rows,
     searchText: search.searchText,
+    typedSearch,
     searchAwaitingInput,
     setSearchText: search.setSearchText,
     searchBindings,

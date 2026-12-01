@@ -286,7 +286,9 @@ async fn verify_pending_link_owner(
             Some(sqlx::Error::RowNotFound)
         ) {
             tracing::warn!(link_id = %state.link_id, "pending account link not found");
-            error_response(StatusCode::NOT_FOUND, "pending account link not found")
+            lapsed_link_response(state).unwrap_or_else(|| {
+                error_response(StatusCode::NOT_FOUND, "pending account link not found")
+            })
         } else {
             tracing::error!(error=?error, "unable to load pending account link");
             error_response(
@@ -308,6 +310,32 @@ async fn verify_pending_link_owner(
     }
 
     Ok(())
+}
+
+/// The `email_link_error` the app reads when an inbox connect attempt the
+/// browser finished is gone: it expired, or a newer connect released it.
+const LAPSED_LINK_ERROR: &str = "expired";
+
+/// Sends a browser that finished a Gmail or Outlook consent whose attempt is
+/// gone back to the app that started it, which explains it and offers to
+/// connect again. `None` for any other link, or one without a usable return
+/// URL: the caller answers with its error body.
+fn lapsed_link_response(state: &AccountLinkState) -> Option<Response> {
+    match state.provider {
+        LinkProvider::Google | LinkProvider::Microsoft => {}
+        LinkProvider::Github => return None,
+    }
+    let original_url = state.original_url.as_deref()?;
+    validate_original_url(Some(original_url)).ok()?;
+    account_link::build_return_redirect(
+        original_url,
+        &[
+            ("link_id", &state.link_id.to_string()),
+            ("email_link_error", LAPSED_LINK_ERROR),
+            ("provider", provider_query_value(state.provider)),
+        ],
+    )
+    .ok()
 }
 
 /// Sends the administrator's browser back to the app with the result of a
@@ -408,16 +436,18 @@ pub(in crate::api) async fn handler(
         chrono::Utc::now().timestamp(),
     ) {
         Ok(state) => state,
-        Err(CallbackStateError::Signed(AccountLinkStateError::Expired { link_id })) => {
+        Err(CallbackStateError::Signed(AccountLinkStateError::Expired(link_state))) => {
             // The token is authentic, so the pending row it names is safe to
             // release instead of counting toward the user's in-progress cap
             // for the rest of the day.
-            tracing::warn!(%link_id, "account-link state expired before the provider called back");
-            account_link::cleanup_pending_link(&ctx, &link_id).await;
-            return Err(error_response(
-                StatusCode::BAD_REQUEST,
-                "account link request expired; start it again",
-            ));
+            tracing::warn!(link_id = %link_state.link_id, "account-link state expired before the provider called back");
+            account_link::cleanup_pending_link(&ctx, &link_state.link_id).await;
+            return Err(lapsed_link_response(&link_state).unwrap_or_else(|| {
+                error_response(
+                    StatusCode::BAD_REQUEST,
+                    "account link request expired; start it again",
+                )
+            }));
         }
         Err(error) => {
             tracing::error!(error=?error, "rejected oauth2 callback state");
