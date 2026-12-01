@@ -48,10 +48,13 @@ open or edit it; its id is derived from its slug.
 - Compose Routines comes after the routines guide (`packages/sdk`), which
   says what a routine is, its events and its cron rule; the skill adds only
   how a session finds, writes, checks, saves and reports a routine, how steps
-  use items and tell the owner, and `routine_program::CODE_STEPS`. `DIRECT`
+  use items (in entity knobs), ping people about an item
+  (`macro.notifications.send` from a code step) and tell the owner anything
+  else, and `routine_program::CODE_STEPS`. `DIRECT`
   leaves out `CODE_STEPS`, since `CreateRoutine`'s description carries it.
-- Keep how steps use items and tell the owner in step with the drafter's
-  (`scheduled_action`'s `drafts/finding/items.md` and `finding.rs`): both
+- Keep how steps use items, ping and tell the owner in step with the
+  drafter's (`scheduled_action`'s `drafts/finding/items.md` and
+  `finding.rs`) and with the SDK's routines and notifications guides: all
   write routines the same owner reviews.
 
 ## Related

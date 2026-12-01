@@ -437,6 +437,13 @@ fn the_instructions_say_what_this_kind_of_draft_may_write() {
     let code = prompts.instructions(true, true, model);
     assert!(code.contains(CODE_STEPS));
     assert!(code.contains("a code step never messages or emails the routine's owner"));
+    assert!(code.contains("macro.notifications.send({body, link, to})"));
+    assert!(code.contains("is a once trigger and one code step, never an Ask AI step"));
+    assert!(code.contains("at most 280 characters"));
+    assert!(code.contains("MacroForbiddenError"));
+    assert!(code.contains("Links to routines, databases and forms are refused."));
+    assert!(code.contains("put it in an `entity` knob"));
+    assert!(code.contains("or all it reports is an item for them to pick, you are done"));
     assert!(code.contains(&format!("model: '{model}'")));
     assert!(code.contains("may carry a `condition`"));
     assert!(
