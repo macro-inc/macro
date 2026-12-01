@@ -757,7 +757,11 @@ async fn the_search_span_leaves_out_the_user_id() {
 
     assert!(matches!(result, Err(NameSearchError::EmptySearchTerm)));
     let span = fields.0.lock().expect("span fields lock poisoned").clone();
-    assert_eq!(span["limit"], "10");
+    assert_eq!(
+        span.get("term_len").map(String::as_str),
+        Some("3"),
+        "{span:?}"
+    );
     assert!(!span.contains_key("user_id"), "{span:?}");
     assert!(span.values().all(|value| !value.contains('@')), "{span:?}");
 }
