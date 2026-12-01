@@ -187,8 +187,22 @@ teammate's email sharing names a merged company, Keep sharing the same mail or
 Stop sharing it (Keep is unavailable when it wouldn't fit); that teammate then
 gets one "Your CRM email sharing changed" row in Notifications, under Email,
 naming no company, count or person, which opens Settings → CRM. People under
-different companies with the same address block the merge, archived ones
-included. A review that changed before the confirm is fetched again with a
+different companies with the same address are merged in the same merge: the
+review's "People in more than one of these companies" section shows one card
+per group (people linked by a shared address), its address, a choice of whom
+to keep (by default the person under the company being kept) and that people
+merge's own review (addresses afterwards, what moves to the person kept,
+values that differ, and Keep or Stop for teammates' sharing that names a
+person merged away). Choosing someone else reviews again in place, and Merge
+waits for it. One confirm merges the companies and every group in one
+transaction, each group a people merge of its own in the merge log (aliases,
+Activity, notification refiling); a teammate whose rules changed gets one
+notice, about companies if a company rule of theirs changed. A group with an
+archived person (restore them first), more than 11 people, or more than 50
+groups keeps the block, which says which. The API keeps
+`blocked: same_address_people` beside `peopleMerges`, so an older client still
+shows the block; a commit resolves it by naming one people merge per group
+(`people`), and `keepPeople` on the preview chooses whom each keeps. A review that changed before the confirm is fetched again with a
 notice; when the merge flag couldn't be read, the review stays open with a
 "try again" notice (or Try again, if the review itself hit it). A review that
 gets no answer (a dropped connection) says it couldn't load and offers Try
