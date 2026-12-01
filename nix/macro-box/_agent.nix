@@ -134,11 +134,25 @@ let
         glib-compile-schemas --strict $out
       '';
 
+  # computer-use-linux reads :1 and AT-SPI on the agent's bus as it starts. A
+  # computer restored for a new agent starts that desktop only once the agent
+  # is healthy (or after 30 s), and a wake can come first: wait for both
+  # sockets, at most 45 s, then start it anyway (it fails as before).
+  computerUseWhenReady = pkgs.writeShellScript "computer-use-when-ready" ''
+    for _ in {1..180}; do
+      if [ -S /tmp/.X11-unix/X${toString displayNumber} ] && [ -S ${desktopRuntime}/bus ]; then
+        break
+      fi
+      ${pkgs.coreutils}/bin/sleep 0.25
+    done
+    exec ${lib.getExe cfg.computerUse.package} "$@"
+  '';
+
   # Stdio MCP servers the runtime adds to its Claude Code query.
   mcpServers = {
     computer-use-linux = {
       type = "stdio";
-      command = lib.getExe cfg.computerUse.package;
+      command = "${computerUseWhenReady}";
       args = [ "mcp" ];
       env = desktopEnvironment // {
         # The agent's desktop is plain X11 under Openbox. Without the session

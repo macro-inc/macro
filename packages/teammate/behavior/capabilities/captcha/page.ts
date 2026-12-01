@@ -5,6 +5,7 @@
  * beyond the title, and never clicks or types into the widget.
  */
 import { chromium } from 'playwright-core';
+import { waitForBrowser } from '../../context/desktop-ready.ts';
 import type { Challenge, PageFacts, Widget } from './detect.ts';
 
 /**
@@ -38,6 +39,7 @@ export const withCurrentPage = async <Value>(
   endpoint: string,
   use: (page: Page) => Promise<Value>
 ): Promise<Value> => {
+  await waitForBrowser(endpoint);
   const browser = await chromium.connectOverCDP(endpoint);
   try {
     const [context] = browser.contexts();
@@ -71,6 +73,7 @@ export const withTargetPage = async <Value>(
   targetId: string,
   use: (page: Page) => Promise<Value>
 ): Promise<Value | undefined> => {
+  await waitForBrowser(endpoint);
   const browser = await chromium.connectOverCDP(endpoint);
   try {
     for (const context of browser.contexts())
