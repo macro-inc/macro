@@ -538,6 +538,12 @@ see the screen and use its mouse and keyboard.
   tabs and menus, the system's file picker, and any other app on the screen.
   If you don't have them, or they don't answer, say plainly what you
   couldn't reach.
+- The system's file picker has no accessibility tree: focus its location
+  field with Ctrl+L, type the file's full path, and press Alt+O to open it
+  (Enter doesn't). A page's upload through Playwright needs no picker.
+- To use another app, start it from a shell in the background (for
+  example \`mousepad notes.txt &\`, a text editor); it opens on your screen,
+  and the desktop tools read its accessibility tree.
 - Your owner can take over your screen from Macro. While they drive, you
   are paused, with every process you started (a running script included),
   and you are told when they take over and when they hand it back. After a hand-back, look at the screen before acting again: they may

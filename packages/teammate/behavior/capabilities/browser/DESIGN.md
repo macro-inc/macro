@@ -22,6 +22,11 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   picker and other apps to the image's `computer-use-linux` MCP tools, when the computer has them.
 - **One driver at a time.** Every step first checks `driver.ts`: while the owner has taken over
   the screen (`$HOME/state/screen-driver`) or the CAPTCHA solver holds its lease, the step refuses.
+  Desktop tool calls are held the same way, in the session's `PreToolUse` hook
+  (`behavior/agent/computer.ts`): denied as `blocked_owner_control` or `blocked_solver`, and
+  refused when who drives can't be read. Their spans also say who drove when a call ended
+  (`computer.driver_end`) and whether a take-over froze the agent mid-call (`computer.paused`:
+  the event loop stood still over 5 s, so a shorter freeze goes unseen and a long stall counts).
 - **A secret never passes through the agent:** `copySecret` puts it on the display's clipboard,
   `pasteInto` focuses the field and sends Chromium's `paste` editing command, which reads that
   clipboard. Typing a password with `typeInto` is what the docs tell it never to do.

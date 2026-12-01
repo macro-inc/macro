@@ -748,18 +748,23 @@ pub enum GraphqlCrmScope {
 }
 
 impl GraphqlCrmScope {
-    /// Convert this value into the ast representation.
+    /// Convert this value into the ast representation, validated and
+    /// lowercased as the typed REST filters do.
     fn into_ast(self) -> InputResult<CrmScope> {
-        match self {
+        let (domains, addresses) = match self {
             Self::Domains(domains) if domains.is_empty() => {
-                Err(InputError::new("CrmScope.domains cannot be empty"))
+                return Err(InputError::new("CrmScope.domains cannot be empty"));
             }
-            Self::Domains(domains) => Ok(CrmScope::Domains(domains)),
             Self::Addresses(addresses) if addresses.is_empty() => {
-                Err(InputError::new("CrmScope.addresses cannot be empty"))
+                return Err(InputError::new("CrmScope.addresses cannot be empty"));
             }
-            Self::Addresses(addresses) => Ok(CrmScope::Addresses(addresses)),
-        }
+            Self::Domains(domains) => (domains, Vec::new()),
+            Self::Addresses(addresses) => (Vec::new(), addresses),
+        };
+        item_filters::ast::email::expand_crm_scope(domains, addresses)
+            .map_err(|error| InputError::new(format!("CrmScope: {error}")))?
+            .map(|(_, scope)| scope)
+            .ok_or_else(|| InputError::new("CrmScope cannot be empty"))
     }
 }
 
