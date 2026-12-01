@@ -11,20 +11,27 @@ OpenBao.
 
 - `openbao-deploy-main-<env>` trusts only GitHub's token for the
   `openbao-<env>` environment on `main`. It may change exactly the
-  main-account resources of the account vault (`vault.ts`) and the signing
-  key's statement on the document storage role for that environment, and assume
+  main-account resources of the account vault (`vault.ts`) for that
+  environment, with no IAM write but `PassRole` of the Firehose role to Logs,
+  and assume
   `openbao-deploy/openbao-deploy-<env>` in the OpenBao account, which the
   `openbao` stack's `openbaoAccount` provider does.
 - `openbao-preview-main` trusts any branch of this repository, reads metadata
   only, and assumes the read-only `openbao-deploy/openbao-preview`. The
   workflow points the stack's `openbao:deployRoleArn` at that role for previews.
+- `openbao-passwords-jwt-sign`, an inline policy on each existing
+  `cloud-storage-service-role-<env>` (managed here by role name; the role
+  stays `cloud-storage-service`'s): `kms:Sign` (ES256) and
+  `kms:GetPublicKey` on the key aliased `alias/passwords-jwt-<env>` in the
+  OpenBao account. It is the identity half of the grant whose key policy the
+  `openbao` stack owns, and it lives here so CI never writes to that role.
 - The OpenBao-account roles are created by hand (account bootstrap, "Deploy
   roles"); their trust names these role ARNs.
 
 ## Start here
 
 - `policies.ts`: every trust and permission document, pure and tested.
-- `index.ts`: the three roles.
+- `index.ts`: the three roles and the document storage signing policies.
 
 ## Checks
 
@@ -45,8 +52,8 @@ From `infra/`: `bun test stacks/openbao-ci`, `bun run check`,
 - The legacy main-account vault in the `openbao` stack's `index.ts` is not
   covered: a run that changes it (an `image/` bump rebuilds its image too) or
   removes it needs an administrator, by hand, until that code is gone.
-- `iam:PutRolePolicy` on the document storage role can write any inline
-  policy there; the GitHub environment's reviewers are the control until the
-  signing statement moves to `cloud-storage-service`.
+- `cloud-storage-service` must keep not managing its role's inline policies
+  (no `inlinePolicies`, no `RolePoliciesExclusive`), or its next deploy
+  deletes `openbao-passwords-jwt-sign` and DSS loses signing.
 - The GitHub OIDC provider belongs to the prod `observability` stack; don't
   create a second one.

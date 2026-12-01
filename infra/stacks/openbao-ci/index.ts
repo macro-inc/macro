@@ -1,8 +1,10 @@
-// Main-account roles that `deploy-openbao.yml` assumes through GitHub OIDC.
+// Main-account roles that `deploy-openbao.yml` assumes through GitHub OIDC,
+// and the document storage role's static half of the signing-key grant.
 // See AGENTS.md. One stack, `prod`, because the roles are account-wide.
 import * as aws from '@pulumi/aws';
 import { stack } from '../../packages/shared';
 import {
+  DOCUMENT_STORAGE_SIGNING_POLICY_NAME,
   deployPolicy,
   deployTrustPolicy,
   ENVIRONMENTS,
@@ -10,6 +12,7 @@ import {
   PREVIEW_TRUST_POLICY,
   previewPolicy,
   ROLE_PATH,
+  documentStorageSigningPolicy,
 } from './policies';
 
 if (stack !== 'prod') {
@@ -67,6 +70,18 @@ new aws.iam.RolePolicy(`${BASE_NAME}-preview-main`, {
   role: previewRole.id,
   policy: JSON.stringify(previewPolicy()),
 });
+
+// The document storage roles belong to `cloud-storage-service`, which doesn't
+// manage their inline policies (no `inlinePolicies`, no exclusive
+// attachment), so this one survives its deploys. Only the policy is managed
+// here, by role name.
+for (const environment of Object.keys(ENVIRONMENTS) as OpenBaoEnvironment[]) {
+  new aws.iam.RolePolicy(`${BASE_NAME}-document-storage-sign-${environment}`, {
+    name: DOCUMENT_STORAGE_SIGNING_POLICY_NAME,
+    role: ENVIRONMENTS[environment].documentStorageRoleName,
+    policy: JSON.stringify(documentStorageSigningPolicy(environment)),
+  });
+}
 
 export const deployMainDevRoleArn = deployRoles.dev;
 export const deployMainProdRoleArn = deployRoles.prod;

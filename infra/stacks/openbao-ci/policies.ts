@@ -123,17 +123,12 @@ export const PREVIEW_TRUST_POLICY = githubTrustPolicy(
 const ec2 = (resource: string) =>
   `arn:aws:ec2:${REGION}:${MAIN_ACCOUNT_ID}:${resource}`;
 
-function documentStorageRoleArn(environment: OpenBaoEnvironment) {
-  const { documentStorageRoleName } = ENVIRONMENTS[environment];
-  return `arn:aws:iam::${MAIN_ACCOUNT_ID}:role/${documentStorageRoleName}`;
-}
-
 /**
  * Reads a preview or deploy makes in the main account without a refresh: the
  * data sources (zone, caller) and the read-back after each write. Metadata
  * only; nothing here reads objects, log events or secrets.
  */
-function readStatements(environments: OpenBaoEnvironment[]): Statement[] {
+function readStatements(): Statement[] {
   return [
     {
       Sid: 'ReadMetadata',
@@ -164,17 +159,6 @@ function readStatements(environments: OpenBaoEnvironment[]): Statement[] {
       ],
       Resource: '*',
     },
-    {
-      Sid: 'ReadDocumentStorageRole',
-      Effect: 'Allow',
-      Action: [
-        'iam:GetRole',
-        'iam:GetRolePolicy',
-        'iam:ListRolePolicies',
-        'iam:ListAttachedRolePolicies',
-      ],
-      Resource: environments.map(documentStorageRoleArn),
-    },
   ];
 }
 
@@ -189,7 +173,7 @@ export function previewPolicy(): PolicyDocument {
         Action: 'sts:AssumeRole',
         Resource: OPENBAO_PREVIEW_ROLE_ARN,
       },
-      ...readStatements(['dev', 'prod']),
+      ...readStatements(),
     ],
   };
 }
@@ -199,6 +183,9 @@ export function previewPolicy(): PolicyDocument {
  * openbao stack manages for this environment, plus the hop into its
  * OpenBao-account role. Everything it creates in EC2 carries the stack's
  * `project` and `environment` tags, and only tagged resources can change.
+ * It holds no IAM write but `PassRole` of the Firehose role to Logs: in
+ * particular nothing on the document storage role, whose signing statement
+ * is `documentStorageSigningPolicy`, applied by hand.
  */
 export function deployPolicy(
   environment: OpenBaoEnvironment,
@@ -222,15 +209,7 @@ export function deployPolicy(
         Action: 'sts:AssumeRole',
         Resource: openbaoDeployRoleArn(environment),
       },
-      ...readStatements([environment]),
-      // The `kms:Sign` statement on the document storage task role
-      // (`jwt-signing-key.ts`).
-      {
-        Sid: 'DocumentStorageSigningPolicy',
-        Effect: 'Allow',
-        Action: ['iam:PutRolePolicy', 'iam:DeleteRolePolicy'],
-        Resource: documentStorageRoleArn(environment),
-      },
+      ...readStatements(),
       // The vault's name and the certificate's validation records under it.
       {
         Sid: 'OwnDnsRecords',
@@ -369,6 +348,51 @@ export function deployPolicy(
           'ec2:RevokeSecurityGroupEgress',
         ],
         Resource: ec2('security-group-rule/*'),
+      },
+    ],
+  };
+}
+
+/** The inline policy's name on the document storage role. */
+export const DOCUMENT_STORAGE_SIGNING_POLICY_NAME =
+  'openbao-passwords-jwt-sign';
+
+/**
+ * The document storage task role's half of the cross-account grant on the
+ * Passwords JWT signing key (the key policy in the openbao stack is the
+ * other). Static and applied by hand with this stack, so no CI role ever
+ * writes to the document storage role. The key is named by its alias:
+ * `kms:ResourceAliases` is evaluated for `Sign` and `GetPublicKey`, across
+ * accounts too, and the key's ARN only exists once the openbao stack ran.
+ */
+export function documentStorageSigningPolicy(
+  environment: OpenBaoEnvironment
+): PolicyDocument {
+  const aliasCondition = {
+    'ForAnyValue:StringEquals': {
+      'kms:ResourceAliases': `alias/passwords-jwt-${environment}`,
+    },
+  };
+  const keys = `arn:aws:kms:${REGION}:${OPENBAO_ACCOUNT_ID}:key/*`;
+  return {
+    Version: '2012-10-17',
+    Statement: [
+      {
+        Sid: 'SignPasswordsJwts',
+        Effect: 'Allow',
+        Action: 'kms:Sign',
+        Resource: keys,
+        Condition: {
+          ...aliasCondition,
+          StringEquals: { 'kms:SigningAlgorithm': 'ECDSA_SHA_256' },
+        },
+      },
+      {
+        Sid: 'ReadPasswordsJwtPublicKey',
+        Effect: 'Allow',
+        Action: ['kms:GetPublicKey', 'kms:DescribeKey'],
+        Resource: keys,
+        Condition: aliasCondition,
       },
     ],
   };

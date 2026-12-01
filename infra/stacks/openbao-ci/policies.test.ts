@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  documentStorageSigningPolicy,
   deployPolicy,
   deployTrustPolicy,
   PREVIEW_TRUST_POLICY,
@@ -34,16 +35,12 @@ describe('deploy roles', () => {
     expect(text).toContain('openbao-deploy/openbao-deploy-dev');
   });
 
-  test('may create no IAM role and attach no managed policy', () => {
-    const allowed = actions(deployPolicy('prod', ZONE_ID));
-    for (const forbidden of [
-      'iam:CreateRole',
-      'iam:AttachRolePolicy',
-      'iam:UpdateAssumeRolePolicy',
-      'iam:*',
-      '*',
-    ]) {
-      expect(allowed).not.toContain(forbidden);
+  test('hold no IAM permission but passing the Firehose role to Logs', () => {
+    for (const environment of ['dev', 'prod'] as const) {
+      const iam = actions(deployPolicy(environment, ZONE_ID)).filter(
+        (action) => action.startsWith('iam:') || action === '*'
+      );
+      expect(iam).toEqual(['iam:PassRole']);
     }
   });
 
@@ -85,5 +82,38 @@ describe('preview role', () => {
         )
     );
     expect(writes).toEqual(['sts:AssumeRole']);
+  });
+});
+
+describe('document storage signing policy', () => {
+  test('signs ES256 only, with the passwords key of its environment only', () => {
+    expect(documentStorageSigningPolicy('prod')).toEqual({
+      Version: '2012-10-17',
+      Statement: [
+        {
+          Sid: 'SignPasswordsJwts',
+          Effect: 'Allow',
+          Action: 'kms:Sign',
+          Resource: 'arn:aws:kms:us-east-1:169344408001:key/*',
+          Condition: {
+            'ForAnyValue:StringEquals': {
+              'kms:ResourceAliases': 'alias/passwords-jwt-prod',
+            },
+            StringEquals: { 'kms:SigningAlgorithm': 'ECDSA_SHA_256' },
+          },
+        },
+        {
+          Sid: 'ReadPasswordsJwtPublicKey',
+          Effect: 'Allow',
+          Action: ['kms:GetPublicKey', 'kms:DescribeKey'],
+          Resource: 'arn:aws:kms:us-east-1:169344408001:key/*',
+          Condition: {
+            'ForAnyValue:StringEquals': {
+              'kms:ResourceAliases': 'alias/passwords-jwt-prod',
+            },
+          },
+        },
+      ],
+    });
   });
 });
