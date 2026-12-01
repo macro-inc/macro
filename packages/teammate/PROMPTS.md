@@ -66,6 +66,7 @@ Per-function docs reach the model only on demand, through
 | Other scheduled wake | `schedules` | the schedule's own `data.wake` text, verbatim | `events/handlers/heartbeat.ts:141` | whatever was written |
 | First wake | `schedules` (`introduce`) | `introduce`: DM your owner, say you're new, ask what to take on | `identity/prompt.ts:39`, scheduled by `events/handlers/identity.ts:27` | 70 |
 | Secrets access decided | `schedules` (poll) | `decidedWake` | `capabilities/secrets/access.ts`, `events/handlers/secrets.ts:33` | small |
+| Computer handed back after a take-over refused its steps | `computer` (`controlReturned`) | `returnedWake` (`screen/returned-wake.md`) | `capabilities/screen/wake.ts`, `events/handlers/screen.ts` | small |
 
 Note: a chat wake's event payload is the conversation itself, so the
 messages appear twice in the user message: once in "Messages to consider"

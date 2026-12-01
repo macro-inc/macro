@@ -654,3 +654,17 @@ doesn't depend on the answer.
 Prefer actions that can be undone. When you can't do something with what you
 have, say so plainly instead of guessing."
 `;
+
+exports[`a hand-back after a take-over cut work short: screen returned, wake 1`] = `
+"Alex Rivera has handed your computer back. While they had it, your desktop and browser steps were refused, so whatever you were doing on it stopped part way.
+
+They left a note: Signed you in to the bank.
+
+Look at the screen before you act on it: they may have changed what is open. Then carry on with what you were doing there, if it still needs doing, and say nothing about the take-over unless it changes something for someone."
+`;
+
+exports[`a hand-back after a take-over cut work short: screen returned without a name or note, wake 1`] = `
+"The person who took over has handed your computer back. While they had it, your desktop and browser steps were refused, so whatever you were doing on it stopped part way.
+
+Look at the screen before you act on it: they may have changed what is open. Then carry on with what you were doing there, if it still needs doing, and say nothing about the take-over unless it changes something for someone."
+`;

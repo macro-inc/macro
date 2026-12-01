@@ -12,6 +12,7 @@ import { type Tab, withTab } from '@macro-inc/muppet/utilities/browser';
 import { type Page, chromium as playwright } from 'playwright-core';
 import type { Base } from '../../context/index.ts';
 import { keyHeader } from '../../context/relay.ts';
+import { screenPorts } from '../screen/context.ts';
 import { bridgeClient, bridgeHandler, routeName } from './bridge.ts';
 import { type Step, type Stepped, step } from './browse.ts';
 import { type BrowserConfig, browserConfig } from './config.ts';
@@ -143,10 +144,18 @@ const makePorts = (base: Base): BrowserPorts => {
     join: base.join,
     places,
   });
+  // A step a take-over refuses is recorded, so the hand-back wakes the agent to carry on.
+  const screen = screenPorts(base);
+  const driver = async () => {
+    const current = await driving.driver();
+    if (current.kind === 'owner' && current.driveId !== undefined)
+      await screen.interrupt(current.driveId);
+    return current;
+  };
   const guarded = (action: Step, parent?: string) =>
     step(
       {
-        driver: driving.driver,
+        driver,
         session: session.step,
         trace: base.trace,
         places,

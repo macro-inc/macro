@@ -41,6 +41,7 @@ import {
   peopleContext,
 } from './capabilities/people/context.ts';
 import { peopleCapabilities } from './capabilities/people/index.ts';
+import { screenContext } from './capabilities/screen/context.ts';
 import { secretsContext } from './capabilities/secrets/context.ts';
 import {
   type Needs as SecretsNeeds,
@@ -59,9 +60,11 @@ import { laterHandlers, showTasks } from './events/handlers/later.ts';
 import { lifecycleHandlers } from './events/handlers/lifecycle.ts';
 import { peopleHandlers, showPeople } from './events/handlers/people.ts';
 import { sectionsInOrder } from './events/handlers/prompt.ts';
+import { screenHandlers } from './events/handlers/screen.ts';
 import { noteAccess, secretsHandlers } from './events/handlers/secrets.ts';
 import { callsSources } from './events/sources/calls.ts';
 import { chatSources } from './events/sources/chat.ts';
+import { screenSources } from './events/sources/screen.ts';
 
 /** The owner of the schedules' state. */
 const schedulesOwner = 'schedules';
@@ -152,6 +155,11 @@ export const assistant = (
   const tools = toolsContext(base);
   const browser = browserContext(base);
   const captcha = captchaContext(base, browser.decorations.browser);
+  const screen = screenContext(base);
+  const screenEvents = screenSources({
+    ...screen.decorations,
+    clock: base.clock,
+  });
   const secrets = secretsContext(base, scheduled.decorations.schedules);
   const mailbox = mailboxContext(base);
   const built = behavior()
@@ -196,6 +204,9 @@ export const assistant = (
     .use(browserCapabilities)
     .use(captcha)
     .use(captchaCapabilities)
+    .use(screen)
+    .use(screenEvents)
+    .use(screenHandlers(screenEvents))
     .use(secrets)
     .use(secretsCapabilities)
     .use(secretsHandlers(scheduled))

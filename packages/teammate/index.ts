@@ -31,6 +31,7 @@ import { wakes } from './behavior/agent/wakes.ts';
 import { browserPorts } from './behavior/capabilities/browser/context.ts';
 import { conversationsSource } from './behavior/capabilities/chat/entry.ts';
 import { restarter } from './behavior/capabilities/heartbeat/restart.ts';
+import { screenPorts } from './behavior/capabilities/screen/context.ts';
 import { childEnvironment, claude } from './behavior/context/children.ts';
 import { base as makeBase } from './behavior/context/index.ts';
 import { ownCapabilities } from './behavior/context/own.ts';
@@ -232,7 +233,7 @@ const claudeSandbox = {
 
 /** Who drives the screen: desktop calls wait for the agent's turn, and their spans record it. */
 const screen = browserPorts(base).driving;
-/** The times a take-over froze this process, for the desktop calls it froze mid-way. */
+/** The times a take-over froze this process (an older harness), for the desktop calls it froze mid-way. */
 const stops = processStops({ now: () => performance.now() });
 setInterval(stops.tick, 1_000).unref();
 
@@ -254,7 +255,13 @@ const claudeAgent = agentClaude({
   wakeId: () => Bun.randomUUIDv7(),
   started: wakeIds.started,
   trace,
-  screenDriver: async () => (await screen.driver()).kind,
+  screenDriver: async () => {
+    const current = await screen.driver();
+    // A desktop call a take-over refuses: the hand-back wakes the agent to carry on.
+    if (current.kind === 'owner' && current.driveId !== undefined)
+      await screenPorts(base).interrupt(current.driveId);
+    return current.kind;
+  },
   // A reply's request lists its conversation's messages already.
   shownInRequest: [conversationsSource],
   processStopped: stops.stopped,

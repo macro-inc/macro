@@ -47,6 +47,11 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   refused when who drives can't be read. Their spans also say who drove when a call ended
   (`computer.driver_end`) and whether a take-over froze the agent mid-call (`computer.paused`:
   the event loop stood still over 5 s, so a shorter freeze goes unseen and a long stall counts).
+  A take-over pauses only this computer use: the rest of the agent keeps running, a refused
+  step records its drive (`capabilities/screen`), and the hand-back wakes the agent to look again
+  and carry on. Older harnesses also freeze the agent's unit; the runtime says it keeps this gate
+  in `$HOME/state/screen-gate`. A Bash command can still reach the display past these checks until
+  the display is reached only through the broker (a follow-up).
 - **`withPage` is the only way to Playwright.** It hands `run` the session's current tab over a
   connection of the script's own, disconnects after, and returns what `run` returned as untrusted
   JSON. Attaching checks who drives itself, and while `run` runs who drives is checked every
