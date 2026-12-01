@@ -18,8 +18,8 @@ use tower::ServiceExt;
 use uuid::Uuid;
 
 use super::{SkillRouterState, skills_router};
-use crate::domain::model::{SkillContent, SkillError, SkillMatchType, SkillSummary};
-use crate::domain::ports::SkillService;
+use skills_core::model::{SkillContent, SkillError, SkillMatchType, SkillSummary};
+use skills_core::ports::SkillService;
 
 const USER_ID: &str = "macro|skills-router@example.com";
 const DEPLOY_SKILL: Uuid = uuid::uuid!("0190b6a5-6a40-7c4e-8b1e-2f6d1f0a9c11");

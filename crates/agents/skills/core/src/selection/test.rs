@@ -8,7 +8,7 @@ use cognition::domain::{
 use rootcause::Report;
 
 use super::*;
-use crate::domain::model::{SkillContent, SkillMatchType};
+use crate::model::{SkillContent, SkillMatchType};
 
 /// The numbered skill a question asks about (`Skills::numbered` names them
 /// "Skill <id>").

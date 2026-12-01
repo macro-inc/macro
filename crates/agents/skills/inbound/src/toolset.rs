@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use ai_toolset::AsyncToolCollection;
 
-use crate::domain::ports::SkillService;
+use skills_core::ports::SkillService;
 
 pub use list_skills::{ListSkills, ListSkillsResponse};
 pub use read_skill::{ReadSkill, ReadSkillResponse};

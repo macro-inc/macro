@@ -21,8 +21,8 @@ use soup::domain::{
 use soup_types::item::SoupItem;
 use uuid::Uuid;
 
-use crate::domain::model::{SkillError, SkillSummary};
-use crate::domain::ports::SkillLister;
+use skills_core::model::{SkillError, SkillSummary};
+use skills_core::ports::SkillLister;
 
 /// Largest Soup page a skill listing asks for.
 const MAX_SOUP_PAGE: u16 = 500;

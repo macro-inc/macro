@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::SkillToolContext;
-use crate::domain::model::{SkillError, SkillMatchType};
-use crate::domain::ports::SkillService;
+use skills_core::model::{SkillError, SkillMatchType};
+use skills_core::ports::SkillService;
 
 /// How search terms are matched against skill names.
 #[derive(Debug, Clone, Copy, Default, Deserialize, JsonSchema)]

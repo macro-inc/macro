@@ -21,8 +21,8 @@ use macro_user_id::user_id::MacroUserIdStr;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use crate::domain::model::{SkillError, SkillSummary};
-use crate::domain::ports::SkillService;
+use crate::model::{SkillError, SkillSummary};
+use crate::ports::SkillService;
 
 /// Parallel Jev calls per turn; candidates past `MAX_CALLS * 32` are not
 /// routed, and stay reachable through `ReadSkill`.

@@ -20,8 +20,8 @@ use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
-use crate::domain::model::{SkillContent, SkillError, SkillMatchType, SkillSummary};
-use crate::domain::ports::SkillService;
+use skills_core::model::{SkillContent, SkillError, SkillMatchType, SkillSummary};
+use skills_core::ports::SkillService;
 
 #[cfg(test)]
 mod test;

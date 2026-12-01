@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use super::SkillToolContext;
 use super::search_skills::SkillSearchResult;
-use crate::domain::ports::SkillService;
+use skills_core::ports::SkillService;
 
 /// AI tool input for listing the user's skills.
 #[derive(Debug, JsonSchema, Deserialize, Clone, Default)]

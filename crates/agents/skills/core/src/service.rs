@@ -5,13 +5,13 @@ mod test;
 
 use macro_user_id::user_id::MacroUserIdStr;
 
-use crate::domain::model::{SkillContent, SkillError, SkillMatchType, SkillSummary};
-use crate::domain::ports::{SkillLister, SkillReader, SkillSearcher, SkillService};
+use crate::model::{SkillContent, SkillError, SkillMatchType, SkillSummary};
+use crate::ports::{SkillLister, SkillReader, SkillSearcher, SkillService};
 
 /// Maximum number of skills returned from a single listing.
 const LIST_LIMIT: u16 = 100;
 /// Maximum number of the user's skills routing considers: eight Jev calls of
-/// 32 questions (see [`crate::domain::selection`]).
+/// 32 questions (see [`crate::selection`]).
 const ROUTABLE_LIMIT: u16 = 256;
 
 /// Skill domain service backed by discovery and authorized document reading ports.

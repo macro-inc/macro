@@ -525,6 +525,9 @@ members = [
   "crates/agents/scheduled_action/core",
   "crates/agents/scheduled_action/inbound",
   "crates/agents/scheduled_action/outbound",
+  "crates/agents/skills/core",
+  "crates/agents/skills/inbound",
+  "crates/agents/skills/outbound",
 ]
 
 [workspace.dependencies]
@@ -1367,6 +1370,9 @@ shared_types = { path = "crates/types/shared_types", default-features = false }
 shown_text = { path = "crates/ai/shown_text" }
 single_flight = { path = "crates/platform/single_flight" }
 skills = { path = "crates/agents/skills", default-features = false }
+skills_core = { path = "crates/agents/skills/core", default-features = false }
+skills_inbound = { path = "crates/agents/skills/inbound", default-features = false }
+skills_outbound = { path = "crates/agents/skills/outbound", default-features = false }
 slack_integration = { path = "crates/comms/slack_integration" }
 sns_client = { path = "crates/aws/sns_client" }
 soup = { path = "crates/search/soup" }

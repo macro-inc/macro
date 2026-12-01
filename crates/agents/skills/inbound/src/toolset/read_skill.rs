@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::SkillToolContext;
-use crate::domain::ports::SkillService;
+use skills_core::ports::SkillService;
 
 /// Read complete instructions for a skill discovered in Macro.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]

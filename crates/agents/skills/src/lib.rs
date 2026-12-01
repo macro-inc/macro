@@ -1,21 +1,18 @@
 #![deny(missing_docs)]
-//! Skills hexagonal architecture crate.
-//!
-//! Skills are markdown documents (document sub type `skill`) containing
-//! instructions that AI reads and follows when the skill is referenced in an
-//! AI input. This crate defines the skill discovery and reading toolset and other skill
-//! functionality.
-//!
-//! # Architecture
-//!
-//! - **domain**: domain models, ports (traits), service implementation
-//! - **inbound**: adapters for incoming requests (AI toolset, HTTP)
-//! - **outbound**: adapters for external dependencies (search service)
+//! Facade over the split `skills` crates, kept so imports such as
+//! `skills::domain::...` keep working. New code should depend on the layer it
+//! needs:
+//! - `skills_core`: the domain: models, ports and services. No I/O.
+//! - `skills_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+//! - `skills_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
 
-pub mod domain;
+/// The domain: models, ports and services. No I/O (`skills_core`).
+pub use skills_core as domain;
 
+/// The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core (`skills_inbound`).
 #[cfg(any(feature = "ai_tools", feature = "axum"))]
-pub mod inbound;
+pub use skills_inbound as inbound;
 
+/// The outbound adapters behind the core's ports: storage, queues and external clients (`skills_outbound`).
 #[cfg(feature = "outbound")]
-pub mod outbound;
+pub use skills_outbound as outbound;

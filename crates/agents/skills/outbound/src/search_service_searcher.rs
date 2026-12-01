@@ -11,8 +11,8 @@ use search_types::unified::{
     entity_filters_from_include,
 };
 
-use crate::domain::model::{SkillError, SkillMatchType, SkillSummary};
-use crate::domain::ports::SkillSearcher;
+use skills_core::model::{SkillError, SkillMatchType, SkillSummary};
+use skills_core::ports::SkillSearcher;
 
 /// Maximum number of skills returned from a single search.
 const PAGE_SIZE: i64 = 50;

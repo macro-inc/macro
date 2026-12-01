@@ -1,0 +1,42 @@
+[package]
+edition = "2024"
+name = "skills_inbound"
+publish = false
+version = "0.1.0"
+
+[features]
+axum = ["dep:axum", "dep:macro_authorization", "dep:utoipa"]
+ai_tools = [
+  "dep:ai_toolset",
+  "dep:async-trait",
+  "dep:schemars",
+  "skills_core/ai_tools",
+]
+default = ["ai_tools", "skills_core/default"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ai_toolset = { workspace = true, optional = true }
+anyhow = { workspace = true }
+async-trait = { workspace = true, optional = true }
+axum = { workspace = true, optional = true }
+chrono = { workspace = true }
+entity_access = { workspace = true, features = ["ports"] }
+macro_authorization = { workspace = true, features = ["axum"], optional = true }
+schemars = { workspace = true, optional = true }
+serde = { workspace = true }
+skills_core = { workspace = true, default-features = false }
+system_skills = { workspace = true }
+tracing = { workspace = true }
+utoipa = { workspace = true, features = ["chrono"], optional = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+async-trait = { workspace = true }
+axum = { workspace = true }
+macro_user_id = { workspace = true }
+model_user = { workspace = true }
+rootcause = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
+tower = { workspace = true, features = ["util"] }

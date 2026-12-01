@@ -5,7 +5,7 @@ use entity_access::domain::models::{
     AccessError, EntityAccessReceipt, EntityType, ViewAccessLevel,
 };
 
-use crate::domain::model::SkillDocumentMetadata;
+use crate::model::SkillDocumentMetadata;
 
 use super::*;
 
@@ -440,8 +440,8 @@ async fn missing_documents_and_content_failures_are_propagated() {
 #[cfg(feature = "ai_tools")]
 #[tokio::test]
 async fn discovery_and_reading_work_through_json_tool_dispatch() {
-    use crate::inbound::toolset::{SkillToolContext, skill_toolset};
     use ai_toolset::{RequestContext, ToolSet};
+    use skills_inbound::toolset::{SkillToolContext, skill_toolset};
 
     let id = uuid::Uuid::from_u128(1);
     let service = SkillServiceImpl::new(

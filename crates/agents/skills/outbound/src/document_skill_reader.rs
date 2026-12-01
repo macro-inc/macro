@@ -11,7 +11,7 @@ use lexical_client::LexicalClient;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
-use crate::domain::{
+use skills_core::{
     model::{SkillDocumentMetadata, SkillError},
     ports::SkillReader,
 };
