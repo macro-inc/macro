@@ -14,8 +14,6 @@ test-support = []
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 anyhow = { workspace = true }
 chrono = { workspace = true }
-anyhow = { workspace = true }
-chrono = { workspace = true }
 cognition = { workspace = true }
 document_sub_type = { workspace = true, default-features = true }
 entity_access = { workspace = true, features = ["ports"] }

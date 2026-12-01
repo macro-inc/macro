@@ -1,8 +1,8 @@
 diff --git a/crates/agents/skills/core/Cargo.toml b/crates/agents/skills/core/Cargo.toml
-index 8d31206168e..c43b04330ff 100644
+index 8d31206168e..b173ec4e646 100644
 --- a/crates/agents/skills/core/Cargo.toml
 +++ b/crates/agents/skills/core/Cargo.toml
-@@ -7,11 +7,15 @@ version = "0.1.0"
+@@ -7,6 +7,8 @@ version = "0.1.0"
  [features]
  ai_tools = []
  default = ["ai_tools"]
@@ -11,13 +11,6 @@ index 8d31206168e..c43b04330ff 100644
  
  [dependencies]
  workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
- anyhow = { workspace = true }
- chrono = { workspace = true }
-+anyhow = { workspace = true }
-+chrono = { workspace = true }
- cognition = { workspace = true }
- document_sub_type = { workspace = true, default-features = true }
- entity_access = { workspace = true, features = ["ports"] }
 diff --git a/crates/agents/skills/core/src/service.rs b/crates/agents/skills/core/src/service.rs
 index de98593a654..51095a4c76c 100644
 --- a/crates/agents/skills/core/src/service.rs
