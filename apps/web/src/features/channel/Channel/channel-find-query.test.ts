@@ -163,6 +163,13 @@ describe('a sender named by name', () => {
     expect(read('from:pine budget')).toEqual({ kind: 'nothing' });
   });
 
+  it('finds nothing past five names, as the Search view', () => {
+    const six = 'from:a OR from:b OR from:c OR from:d OR from:e OR from:pine';
+    expect(readChannelFindQuery(six, VIEWER, people(PINE))).toEqual({
+      kind: 'nothing',
+    });
+  });
+
   it('looks up only the names after from:', () => {
     expect(channelFindPersonNames('from:Pine OR from:me launch')).toEqual([
       'pine',

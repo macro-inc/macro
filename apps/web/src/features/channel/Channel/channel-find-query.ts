@@ -1,5 +1,6 @@
 import type { SearchOperatorPerson } from '@app/features/next-soup/core/search-operator-completions';
 import {
+  namesTooManyPeople,
   personNamesOf,
   type SearchOperatorScope,
   searchQueryParts,
@@ -112,6 +113,8 @@ export function readChannelFindQuery(
   people?: ChannelFindPeople
 ): ChannelFindQuery {
   const { read } = searchQueryParts(text, [], CHANNEL_FIND_SCOPE);
+  // Past the names the Search view resolves, it finds nothing; so does find.
+  if (namesTooManyPeople(read)) return NOTHING;
   // Each `from:` keeps the messages one of its people sent; two of them keep
   // only the senders both name.
   let senders: string[] | undefined;
