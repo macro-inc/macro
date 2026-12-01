@@ -170,8 +170,8 @@ const rig = async ({
     ...(job === undefined
       ? {}
       : { thread: () => ({ kind: 'job' as const, id: job }) }),
-    settled: async (kind, id) => {
-      settled.push(`${kind}/${id}`);
+    ended: async (run) => {
+      settled.push(`${run.session.kind}/${run.session.id} ${run.outcome}`);
     },
     clock: { now: () => Temporal.Now.instant() },
     guards,
@@ -640,7 +640,7 @@ test("a wake's session records where the run started and how it ended, and is se
   expect(entries(file).find((entry) => entry.type === 'label')).toMatchObject({
     label: 'run-1',
   });
-  expect(settled).toEqual([`wake/${wakeId}`]);
+  expect(settled).toEqual([`wake/${wakeId} done`]);
 });
 
 test('a job cut off mid-tool goes on in its session: the dangling call gets a real result, by its effects', async () => {
