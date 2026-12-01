@@ -136,6 +136,11 @@ pub struct Issue {
     pub assignee_email: Option<String>,
     /// ISO date.
     pub due_date: Option<String>,
+    /// The source's exact due instant, where `due_date` is only derived from
+    /// it (ClickUp, which does not say which due dates have a time). Kept in
+    /// the task body so nothing of the source is lost.
+    #[serde(default)]
+    pub due_at: Option<chrono::DateTime<chrono::Utc>>,
     /// Source labels.
     pub labels: Vec<String>,
     /// Estimate in source units.

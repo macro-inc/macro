@@ -426,6 +426,7 @@ impl<S: ApiConnectionsService> Client<S> {
                 url,
                 comments,
                 dates: None,
+                due_at: None,
             });
             progress(inventory.issues.len(), inventory.groups.len());
         }

@@ -19,5 +19,6 @@ tracing = { workspace = true }
 workspace-hack = { version = "0.1", path = "../workspace-hack" }
 
 [dev-dependencies]
+futures = { workspace = true }
 connectors = { path = "../connectors", features = ["test-fakes"] }
 tokio = { workspace = true, features = ["test-util"] }

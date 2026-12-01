@@ -12,6 +12,9 @@ use tokio::time::Instant;
 
 use crate::domain::model::{ForbiddenReason, TrackerError};
 
+/// The longest a provider's rate-limit answer may hold an account.
+pub const MAX_HOLD: Duration = Duration::from_secs(15 * 60);
+
 /// One account's request budget, retained across clients and retry delays.
 #[derive(Debug)]
 pub struct RequestPacer {
@@ -46,10 +49,11 @@ impl RequestPacer {
         }
     }
 
-    /// Delay every request on this account.
+    /// Delay every request on this account, for at most [`MAX_HOLD`]: the
+    /// delay comes from a provider's headers and is not trusted.
     pub async fn hold(&self, delay: Duration) {
         let mut next = self.next.lock().await;
-        *next = (*next).max(Instant::now() + delay);
+        *next = (*next).max(Instant::now() + delay.min(MAX_HOLD));
     }
 }
 
@@ -268,13 +272,15 @@ impl<S: ApiConnectionsService> Session<S> {
             {
                 if attempt == 4 && response.status == StatusCode::TOO_MANY_REQUESTS {
                     // Out of retries: the window still applies to every other
-                    // request on this account.
-                    if let Some(reset) = response
-                        .retry_after()
-                        .or_else(|| self.limits.reset(&response.headers))
-                    {
-                        self.pacer.hold(reset).await;
-                    }
+                    // request on this account, with the same fallback.
+                    self.pacer
+                        .hold(
+                            response
+                                .retry_after()
+                                .or_else(|| self.limits.reset(&response.headers))
+                                .unwrap_or(Duration::from_secs(1 << attempt)),
+                        )
+                        .await;
                 }
                 if attempt < 4 {
                     // Never immediately retry a rate error, including

@@ -245,24 +245,28 @@ async fn a_queued_waiter_honours_a_hold_installed_while_it_slept() {
     let pacer = Arc::new(RequestPacer::new(Duration::from_secs(1)));
     let started = Instant::now();
     pacer.wait().await;
-    let queued = tokio::spawn({
-        let pacer = pacer.clone();
-        async move {
-            pacer.wait().await;
-            Instant::now()
-        }
-    });
-    // Advancing the clock runs the queued waiter until it sleeps on the
-    // next slot; the hold lands while it sleeps.
-    tokio::time::advance(Duration::from_millis(500)).await;
+    let mut queued = std::pin::pin!(pacer.wait());
+    // Poll the waiter once: it is now asleep on the next slot.
+    assert!(futures::poll!(queued.as_mut()).is_pending());
     pacer.hold(Duration::from_secs(10)).await;
 
-    let admitted = queued.await.unwrap();
+    queued.await;
     assert!(
-        admitted - started >= Duration::from_millis(10_500),
+        Instant::now() - started >= Duration::from_secs(10),
         "{:?}",
-        admitted - started
+        Instant::now() - started
     );
+}
+
+/// A provider's hold is capped, so an absurd `Retry-After` neither
+/// overflows the clock nor parks the account for good.
+#[tokio::test(start_paused = true)]
+async fn a_hold_is_capped() {
+    let pacer = RequestPacer::new(Duration::ZERO);
+    let started = Instant::now();
+    pacer.hold(Duration::MAX).await;
+    pacer.wait().await;
+    assert_eq!(Instant::now() - started, MAX_HOLD);
 }
 
 /// The last 429 of a read that gave up still holds the account, so the next
@@ -328,4 +332,30 @@ async fn errors_carry_no_provider_text() {
             "{error:?}"
         );
     }
+}
+
+/// A read that gave up on a 429 without any reset still holds the account
+/// for its backoff.
+#[tokio::test(start_paused = true)]
+async fn a_final_rate_limit_without_a_reset_holds_its_backoff() {
+    let limited = || support::answer(StatusCode::TOO_MANY_REQUESTS, json!({}));
+    let (_, service) = support::connected(
+        "clickup",
+        vec![
+            limited(),
+            limited(),
+            limited(),
+            limited(),
+            limited(),
+            support::ok(json!({"ok":true})),
+        ],
+    );
+    let connections = Connections::new(service, "clickup", Duration::ZERO)
+        .with_rate_limit_headers(RateLimitHeaders::UnixSeconds);
+    let session = connections.open(&support::user()).await.unwrap();
+    let url = "https://api.clickup.com/api/v2/team";
+    assert!(session.read(Method::GET, url, None).await.is_err());
+    let gave_up = Instant::now();
+    session.read(Method::GET, url, None).await.unwrap();
+    assert_eq!(Instant::now() - gave_up, Duration::from_secs(16));
 }

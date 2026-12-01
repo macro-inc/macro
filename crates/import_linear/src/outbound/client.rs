@@ -238,6 +238,7 @@ impl<S: ApiConnectionsService> TrackerConnections for LinearConnections<S> {
                     })
                     .collect(),
                 dates: None,
+                due_at: None,
             });
             progress(inventory.issues.len(), inventory.groups.len());
         }
