@@ -46,3 +46,5 @@ axum = { workspace = true }
 macro_db_migrator = { workspace = true }
 rmcp = { workspace = true, features = ["server"] }
 tokio = { workspace = true, features = ["io-util", "test-util"] }
+tracing-subscriber = { workspace = true }
+wiremock = { workspace = true }

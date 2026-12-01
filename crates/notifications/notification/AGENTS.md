@@ -119,13 +119,29 @@ through the same service.
   The `notification.filter_recipients` span records the fallback, exclusion
   and section-muted counts.
 
+- A notification whose `NotificationExtIos::mobile_push_preference` names a
+  `MobilePushPreference` (WhatsApp chat messages: `whatsapp-mobile-notification`)
+  skips mobile push, iOS and Android alike, for recipients who disabled that
+  type; ingress drops them from the push targets only, so the inbox row and
+  desktop delivery are unchanged. Like `mobile_push_exclusions`, a dropped
+  push also drops its email digest fallback. The preference type must stay in
+  the service's `BLOCKABLE_NOTIFICATIONS` and the web
+  `notification-event-catalog.ts`.
+
 - `user_notification` carries copies of its notification's `event_item_type`,
   `event_item_id` and `notification_event_type`. Entity reads find a viewer's
   rows through `idx_user_notification_viewer_entity` on those copies, and an
   entity read's event-type filter reads the copied type from that index, so a row
   inserted without them never matches an entity read or mark-seen, and a
   migration that rewrites those `notification` columns must update
-  `user_notification` too.
+  `user_notification` too. A notification's entity changes after insert only
+  when a CRM merge files a retired company's or contact's notifications under
+  the record that stays (`outbound/src/merge.rs`, on the merge's transaction), and
+  it moves the copies with them. One inserted later, or while the merge
+  commits, is filed there by the `crm_notification_surviving_record` insert
+  trigger, which locks the record `FOR KEY SHARE` and so waits for a merge
+  holding it; `create_notification` copies and delivers the entity the insert
+  returns, never the request's.
 - Feature flags gate code: `clear_ios_push`, `schema` and `ai_tool` here, and
   `axum`/`ai_tool` on `notification_inbound` and the default `kafka` (the Kafka
   publishers and consumer) on `notification_outbound`. Building without the
@@ -144,7 +160,7 @@ through the same service.
 - A `calendar_event_join_request` insert is skipped by a `notification` trigger
   when its event has gone or been cancelled or its request is no longer pending,
   since queued ingress can run after that cleanup. `create_notification` reads
-  the skipped insert as nothing to deliver, so keep that `rows_affected` check.
+  the skipped insert, which returns no row, as nothing to deliver; keep it so.
   The triggers read `requestId` from the stored metadata, so renaming that field
   needs a migration.
 - librdkafka is only in `notification_outbound` (feature `kafka`). Crates on

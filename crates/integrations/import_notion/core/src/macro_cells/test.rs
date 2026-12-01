@@ -565,3 +565,20 @@ fn snapshot_labels_survive_long_names_and_do_not_collide_with_existing_columns()
     assert_ne!(names.of(&properties[1]), names.of(&properties[2]));
     assert_eq!(names, ColumnNames::new(&properties));
 }
+
+#[test]
+fn only_a_url_with_a_host_counts_as_a_web_url() {
+    assert!(is_web_url(
+        "https://www.notion.so/Plan-598337872cf94fdf8782e53db20768a5"
+    ));
+    assert!(is_web_url("http://example.com"));
+    for malformed in [
+        "https://",
+        "https://[sentinel-secret",
+        "http:// spaced.example.com",
+        "ftp://example.com",
+        "notes",
+    ] {
+        assert!(!is_web_url(malformed), "{malformed}");
+    }
+}

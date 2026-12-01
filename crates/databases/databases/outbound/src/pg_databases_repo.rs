@@ -5,6 +5,7 @@ mod creation;
 mod folders;
 /// The change journal's statements, shared with the cell store's batches.
 pub(crate) mod journal;
+mod references;
 /// Row identity statements, shared with the cell store's batches.
 pub(crate) mod rows;
 mod saved_queries;

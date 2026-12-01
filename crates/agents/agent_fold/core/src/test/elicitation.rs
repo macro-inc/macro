@@ -650,6 +650,35 @@ fn claude_code_collapses_every_question_including_multi_select() {
     assert_eq!(custom_field.as_deref(), Some("question_1_custom"));
 }
 
+/// A multi-select's typed "Other" answer resolves like a single select's:
+/// the custom text is the answer, and it claims the checked choices' key, as
+/// the adapter's own reading does.
+#[test]
+fn claude_code_multi_select_custom_answer_wins_over_its_choices() {
+    let (machine, _) = drive(&lines(&[
+        &announce("@agentclientprotocol/claude-agent-acp"),
+        PROMPT,
+        CLAUDE_TWO_QUESTIONS,
+        &accept(1, r#"{"question_1":["auth"],"question_1_custom":"mars"}"#),
+    ]));
+    let parts = elicitations(&machine);
+    let MessagePart::Elicitation { outcome, .. } = parts[0] else {
+        panic!("a question");
+    };
+    assert_eq!(
+        *outcome,
+        ElicitationOutcome::Accepted {
+            answers: vec![AnsweredField {
+                name: "question_1".to_owned(),
+                label: "question_1".to_owned(),
+                value: AnsweredValue::Custom {
+                    text: "mars".to_owned()
+                },
+            }],
+        }
+    );
+}
+
 #[test]
 fn codex_companions_are_recognized_by_their_own_marker() {
     let (machine, _) = drive(&lines(&[

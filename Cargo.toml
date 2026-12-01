@@ -39,6 +39,7 @@ members = [
   "crates/agents/agent_git",
   "crates/agents/agent_harness",
   "crates/agents/agent_inmem",
+  "crates/agents/agent_mailbox",
   "crates/agents/agent_preview",
   "crates/agents/agent_prompts",
   "crates/agents/agent_runtime_protocol",
@@ -148,6 +149,7 @@ members = [
   "crates/databases/database_sql_engine",
   "crates/databases/database_sql_runner",
   "crates/databases/database_sql_wasm",
+  "crates/databases/database_syncs",
   "crates/databases/database_webhooks",
   "crates/databases/database_webhooks/core",
   "crates/databases/database_webhooks/inbound",
@@ -272,6 +274,8 @@ members = [
   "crates/integrations/granola_sync/inbound",
   "crates/integrations/granola_sync/outbound",
   "crates/integrations/import",
+  "crates/integrations/import_asana",
+  "crates/integrations/import_clickup",
   "crates/integrations/import_hubspot",
   "crates/integrations/import_jira",
   "crates/integrations/import_linear",
@@ -330,6 +334,7 @@ members = [
   "crates/platform/service_urls/connection_gateway_websocket_url",
   "crates/platform/service_urls/contacts_service_url",
   "crates/platform/service_urls/convert_service_url",
+  "crates/platform/service_urls/dead_simple_api_url",
   "crates/platform/service_urls/document_cognition_service_url",
   "crates/platform/service_urls/document_storage_service_url",
   "crates/platform/service_urls/email_service_url",
@@ -378,6 +383,7 @@ members = [
   "crates/projects/project/core",
   "crates/projects/project/inbound",
   "crates/projects/project/outbound",
+  "crates/projects/task_date_firings",
   "crates/projects/task_dedup",
   "crates/projects/task_templates",
   "crates/projects/time_tracking",
@@ -397,6 +403,7 @@ members = [
   "crates/search/work_feed",
   "crates/soup_filter_cache_adapter",
   "crates/soup_filter_projection",
+  "crates/testing/agent_mailbox_fake_vendor",
   "crates/testing/capsolver_emulator",
   "crates/testing/connectors_e2e",
   "crates/testing/email_e2e",
@@ -649,7 +656,7 @@ livekit-protocol = "0.7.2"
 log = "0.4.26"
 logos = "0.16"
 lol_html = "2.4.0"
-loro = "=1.17.1"
+loro = "=1.19.1"
 lru = "0.16"
 md-5 = "0.10.6"
 merge = "0.2.0"
@@ -850,6 +857,7 @@ html5ever = "0.26"
 serde_urlencoded = "0.7.1"
 strum_macros = "0.27.1"
 unicode-segmentation = "1.9.0"
+unicode-normalization = "0.1.25"
 url = "2.5.0"
 zip = { version = "9.0.5", default-features = false, features = [
   "aes-crypto",
@@ -904,6 +912,8 @@ agent_harness_egress_url = { path = "crates/platform/service_urls/agent_harness_
 agent_harness_service_url = { path = "crates/platform/service_urls/agent_harness_service_url" }
 agent_inmem = { path = "crates/agents/agent_inmem" }
 agent_loop = { path = "crates/ai/agent_loop" }
+agent_mailbox = { path = "crates/agents/agent_mailbox" }
+agent_mailbox_fake_vendor = { path = "crates/testing/agent_mailbox_fake_vendor" }
 agent_preview = { path = "crates/agents/agent_preview" }
 agent_prompts = { path = "crates/agents/agent_prompts" }
 agent_runtime_protocol = { path = "crates/agents/agent_runtime_protocol", default-features = false }
@@ -1018,6 +1028,7 @@ cursor_cloud_agents = { path = "crates/agents/cursor_cloud_agents" }
 database_id = { path = "crates/types/database_id" }
 database_sql_engine = { path = "crates/databases/database_sql_engine" }
 database_sql_runner = { path = "crates/databases/database_sql_runner" }
+database_syncs = { path = "crates/databases/database_syncs" }
 database_webhooks = { path = "crates/databases/database_webhooks" }
 database_webhooks_core = { path = "crates/databases/database_webhooks/core", default-features = false }
 database_webhooks_inbound = { path = "crates/databases/database_webhooks/inbound", default-features = false }
@@ -1029,6 +1040,7 @@ databases_outbound = { path = "crates/databases/databases/outbound", default-fea
 databases_types = { path = "crates/types/databases_types" }
 datastore_env_vars = { path = "crates/platform/datastore_env_vars" }
 dcs_types = { path = "crates/types/dcs_types" }
+dead_simple_api_url = { path = "crates/platform/service_urls/dead_simple_api_url" }
 decode_jwt = { path = "crates/platform/decode_jwt" }
 dictation = { path = "crates/ai/dictation" }
 document_cognition_service_url = { path = "crates/platform/service_urls/document_cognition_service_url" }
@@ -1168,6 +1180,8 @@ illustrator_engine = { path = "crates/engines/illustrator_engine" }
 image_generation = { path = "crates/ai/image_generation" }
 image_proxy_service_url = { path = "crates/platform/service_urls/image_proxy_service_url" }
 import = { path = "crates/integrations/import" }
+import_asana = { path = "crates/integrations/import_asana" }
+import_clickup = { path = "crates/integrations/import_clickup" }
 import_hubspot = { path = "crates/integrations/import_hubspot" }
 import_jira = { path = "crates/integrations/import_jira" }
 import_linear = { path = "crates/integrations/import_linear" }
@@ -1367,6 +1381,7 @@ system_properties_core = { path = "crates/databases/system_properties/core", def
 system_properties_outbound = { path = "crates/databases/system_properties/outbound", default-features = false }
 system_skills = { path = "crates/agents/system_skills" }
 system_status = { path = "crates/accounts/system_status" }
+task_date_firings = { path = "crates/projects/task_date_firings" }
 task_dedup = { path = "crates/projects/task_dedup" }
 task_templates = { path = "crates/projects/task_templates" }
 team_agents = { path = "crates/agents/team_agents" }

@@ -17,8 +17,8 @@ use crate::pg_databases_repo::schema::{self, Inserted, Removed};
 use crate::pg_databases_repo::{PgDatabasesRepoError, journal, rows, views};
 use databases_core::journal::{Before, JournalActor, RowImage, cell_value, row_cells};
 use databases_core::models::{
-    ColumnProtection, NewDefinition, OptionId, PropertyDefinitionId, RowId, TableId, TakenId,
-    Write, Writes, WritesOutcome,
+    ColumnProtection, NewDefinition, OptionId, PropertyDefinitionId, RowId, SyncWriteFence,
+    TableId, TakenId, Write, Writes, WritesOutcome,
 };
 use databases_core::ports::CellStore;
 
@@ -188,6 +188,42 @@ where
 
         if !rows::lock_live_database(&mut transaction, writes.database_id).await? {
             return Ok(missing_database(writes));
+        }
+        self.apply_in(transaction, writes).await
+    }
+
+    #[tracing::instrument(err, skip(self, writes, fence), fields(writes = writes.writes.len(), sync_id = %fence.sync_id))]
+    async fn apply_fenced_writes(
+        &self,
+        writes: &Writes,
+        fence: &SyncWriteFence,
+    ) -> Result<WritesOutcome, Self::Error> {
+        let mut transaction = self.pool.begin().await?;
+
+        if !rows::lock_live_database(&mut transaction, writes.database_id).await?
+            || !schema::lock_database(
+                &mut transaction,
+                writes.database_id,
+                writes.changes_tables(),
+            )
+            .await?
+        {
+            return Ok(missing_database(writes));
+        }
+        // The sync's row stays locked until this transaction ends, so its
+        // delete or takeover waits for these writes to commit or roll back.
+        // It is locked after the database's own lock, as a table delete
+        // cascading to the sync takes them, so the two never deadlock.
+        let held = sqlx::query_scalar!(
+            r#"SELECT database_sync_fenced_write($1, $2, $3) AS "held!""#,
+            fence.sync_id,
+            fence.lease,
+            fence.ledger_rows,
+        )
+        .fetch_one(&mut *transaction)
+        .await?;
+        if !held {
+            return Ok(WritesOutcome::SyncLeaseLost);
         }
         self.apply_in(transaction, writes).await
     }

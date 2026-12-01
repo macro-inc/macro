@@ -759,7 +759,7 @@ export type EventFilters = Array<EventFilter>;
  * Closed allowlist: unknown names, deletions and ambiguous attribution are not
  * selectors. Adding a broker variant does not automatically enable routines.
  */
-export type EventName = 'document.created' | 'document.updated' | 'document.deleted' | 'task.created' | 'task.status_changed' | 'task.priority_changed' | 'task.property_changed' | 'email.message_received' | 'email.labeled' | 'channel.created' | 'channel.message_posted' | 'channel.mentioned' | 'channel.message_patched' | 'channel.message_attachment_created' | 'call.started' | 'call.ended' | 'github';
+export type EventName = 'document.created' | 'document.updated' | 'document.deleted' | 'task.created' | 'task.status_changed' | 'task.priority_changed' | 'task.property_changed' | 'task.due' | 'task.starting' | 'email.message_received' | 'email.labeled' | 'channel.created' | 'channel.message_posted' | 'channel.mentioned' | 'channel.message_patched' | 'channel.message_attachment_created' | 'call.started' | 'call.ended' | 'github';
 
 /**
  * A finished run, with the routines it created.
@@ -1220,6 +1220,26 @@ export type RewriteSuggestion = {
      * The key of the topic it now belongs to, or null for none.
      */
     topic?: string | null;
+};
+
+/**
+ * Stable code clients match on.
+ */
+export type RoutineAppsCode = 'apps_not_connected' | 'apps_unsupported';
+
+/**
+ * A run refused over the apps its routine requires.
+ */
+export type RoutineAppsErrorBody = {
+    /**
+     * The routine's apps by name, each once.
+     */
+    apps: Array<string>;
+    code: RoutineAppsCode;
+    /**
+     * Human-readable explanation naming the apps.
+     */
+    error: string;
 };
 
 /**
@@ -3053,6 +3073,10 @@ export type ExecuteScheduledActionNowErrors = {
      * Action is already running
      */
     409: string;
+    /**
+     * The routine's apps aren't all connected, or its agent can't use apps
+     */
+    422: RoutineAppsErrorBody;
     500: string;
     /**
      * AI usage validation unavailable; retry later

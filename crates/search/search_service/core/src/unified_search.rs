@@ -98,6 +98,9 @@ pub struct RequestedSources {
     /// CRM is opt-in: it runs only for a caller that asks and has a team.
     pub crm: bool,
     pub crm_company_filters: CrmCompanyFilters,
+    /// `from:me` (true) or `-from:me` (false): mail from one of the
+    /// caller's own inboxes, or from none of them.
+    pub from_me: Option<bool>,
 }
 
 /// What a search reads in the caller's turn: the tag, inbox and channel
@@ -340,6 +343,7 @@ where
                     projects: &sources.project_filters,
                     calls: &sources.call_filters,
                     calendar_events: &sources.calendar_event_filters,
+                    from_me: sources.from_me,
                 },
                 SourceInclusion {
                     documents: should_include_documents,

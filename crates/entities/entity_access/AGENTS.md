@@ -67,6 +67,21 @@ the entity-access domain service.
 - `EntityAccessReceipt<R: RequiredPermission>` is the only proof a caller
   checked access at the right level; domain code downstream (e.g.
   `entity_mutation`) takes a receipt, not a raw boolean/level.
+- `get_documents_access` checks many documents in one statement
+  (`queries/document_access/documents_access.sql`) and must answer each one as
+  `get_document_access` does: change their sources together, and extend
+  `test/documents_access.rs` and its fixture, which compare the two.
+- `get_threads_access` checks many email threads in checks of at most
+  `MAX_THREADS_PER_CHECK` (a Soup page), one at a time, each with a fixed
+  number of statements (owned ids, then `get_thread_access`'s share
+  statement and its CRM statement split into `CRM_CHUNKS` concurrent chunks,
+  each evaluated per id) and must answer each thread as `get_thread_access`
+  does: change their SQL together, and extend `thread_access/test/batch.rs`, which compares the two
+  for every fixture viewer and thread. A failed share statement or CRM chunk
+  lists only the threads it covered as failed, as `Unavailable` or `Internal`
+  (classified as `AccessError` is), and the service refuses them with that
+  variant; keep that, and never answer a failed thread from the statements
+  that ran.
 - Spans here never record a user id (a `MacroUserId` is an email): skip it.
   Checks record how many source ids they bound as `source_id_count`, through
   `user_source_ids` in `entity_access_outbound` and `core/src/telemetry.rs`; a caller
@@ -82,7 +97,12 @@ the entity-access domain service.
   `get_entity_users`. Channel rosters there are cached for 10 s per process
   (`get_channel_users`); `get_current_channel_users` reads one now, for a
   caller reacting to a membership change (`soup_realtime`).
+  Fresh rosters walk the active-membership index in 500-user pages inside
+  one read-only snapshot so imports and membership changes reach every member.
   `outbound/tests/current_channel_users.rs` runs with that cache on.
+- Resolve Soup call viewers with `get_call_list_viewers`: direct grants for
+  standalone calls and direct, channel, and team grants for channel calls.
+  Call share edits and deletions read this audience before changing grants.
 - `get_user_source_ids` is cached for 10 s per process and concurrent misses
   for one user share one query through `single_flight`. A failure then arrives
   as `Arc<sqlx::Error>`; `anyhow_access_error` classifies both forms, so route

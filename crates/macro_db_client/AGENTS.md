@@ -28,6 +28,12 @@ queries used across Rust services.
 notification frames have their own log direction. Session deletion cascades
 outbox rows, and migrations retain compatibility with prior table writers.
 
+`agent_session_gemini_4_replay` stores bounded, private Gemini replay state for
+every Gemini model, scoped to one session and prompt. Saves prune it: rows
+older than 7 days by `created_at`, and a session's oldest rows past its byte
+budget. It follows full session deletion by foreign-key cascade and stays
+outside the session frame log.
+
 The agent-session notification migration backfills legacy review outcomes and
 bridges old-producer writes during rollout; keep that bridge until legacy
 review producers have retired. Encode empty legacy item lists as JSON arrays so
@@ -49,7 +55,7 @@ The legacy JSON favorite bit stays for rollback but is no longer a read source;
 remove it in a later migration after rollback compatibility is retired.
 
 `contact_list_members` and `contact_inbox_members` (migration `20261120222032`)
-are the directed, list-aware contact directory owned by `crates/contacts`; they
+are the directed, list-aware contact directory owned by `crates/comms/contacts_outbound`; they
 replace `contacts_connections`, which stays until its readers are gone. Both store
 only canonical lowercase `macro|` ids in `COLLATE "C"` keys. Inbox rows cascade
 with their `email_links` row; `user_id` and `list_key` on them repeat the link's
@@ -59,6 +65,8 @@ foreign key: the contacts worker removes them on account deletion.
 `agent_runtime_update` stores leased dev operator requests for one
 Firecracker teammate. Unfinished rows hold the computer and keep the
 presigned download URL, which is cleared when an outcome is written.
+`from_version`, `fenced_at`, `restarted_at` and `back_online_at` time how
+long an update keeps the teammate unavailable (`crates/agents/hosted_runtimes`).
 
 ## Boundaries
 
@@ -257,6 +265,14 @@ foreign keys; the broker deletes expired rows.
 - Spam/Trash candidate indexes cover `email_messages(link_id, id)` only for the corresponding positive `mailbox_state` JSON containment predicate; keep query literals aligned with the partial-index predicates.
 - If a concurrent index migration is interrupted, inspect `pg_index.indisvalid` and drop only its invalid index before retrying; `CREATE INDEX IF NOT EXISTS` would silently preserve an unusable index.
 - `idx_ep_crm_record_references_gin` (migration `20261119222316`) holds only the `entity_properties` values that reference a company or contact outside the Companies and Contacts properties and database rows. Soup's CRM property edges use it by repeating its predicate; keep the two in step. If its concurrent build is interrupted, inspect `pg_index.indisvalid` and drop only the invalid index before retrying.
+- `idx_entity_properties_updated_at_brin` (migration `20261130160254`) is a
+  block-range index for the search properties backfill's time window, made
+  for windows under about a day old. It narrows only because rows land in
+  `updated_at` order; updated rows also land in old ranges, so each day of a
+  window's age adds a tenth or so of the table to what it reads. A b-tree was
+  declined: it adds an index write to every row version for a rarely run
+  backfill. Built concurrently with no `IF NOT EXISTS`: if interrupted, drop
+  the invalid index before retrying.
 - `document::get_all_documents::get_documents_to_delete` pages expired trash in `("deletedAt", id)` order through the partial `idx_document_deleted_at_id`, under a 10 s statement timeout; keep its `ORDER BY` and keyset comparison matching that index, or each page reads the whole Document table.
 
 - `agent_correlation` owns invocation mappings; activity and scheduled-email correlation columns remain nullable for older writers. Build the activity correlation index concurrently, outside a transaction.

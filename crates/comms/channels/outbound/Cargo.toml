@@ -52,3 +52,4 @@ macro_db_migrator = { workspace = true }
 rootcause = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal", "test-util"] }
+tracing-subscriber = { workspace = true }

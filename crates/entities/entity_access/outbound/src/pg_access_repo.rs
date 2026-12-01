@@ -17,7 +17,8 @@ use entity_access_core::telemetry::{record_source_ids, span_count};
 use entity_access_core::{
     models::{
         AccessError, AccessLevel as DomainAccessLevel, AgentSessionParent, BotId, CallChannelInfo,
-        ChannelRoleResult, CrmEntityAccess, EntityAudience, EntityType, UserTeamInfo,
+        ChannelRoleResult, CheckFailure, CrmEntityAccess, EmailThreadsAccess, EntityAudience,
+        EntityType, UserTeamInfo,
     },
     ports::AccessRepository,
 };
@@ -242,6 +243,39 @@ impl AccessRepository for PgAccessRepository {
         queries::thread_access::get_thread_access(&self.pool, &thread_uuid, &source_ids, user_id)
             .await
             .map_err(access_error)
+    }
+
+    #[tracing::instrument(
+        name = "entity_access.threads_access",
+        err,
+        skip_all,
+        fields(
+            thread_count = thread_ids.len(),
+            allowed_count = tracing::field::Empty,
+            failed_count = tracing::field::Empty,
+            source_id_count = tracing::field::Empty,
+        )
+    )]
+    async fn get_threads_access(
+        &self,
+        thread_ids: &[Uuid],
+        user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> Result<EmailThreadsAccess, AccessError> {
+        if thread_ids.is_empty() {
+            return Ok(EmailThreadsAccess::default());
+        }
+        let source_ids = user_source_ids(&self.pool, Some(user_id)).await?;
+        let access = queries::thread_access::get_threads_access(
+            &self.pool,
+            thread_ids,
+            &source_ids,
+            user_id,
+        )
+        .await;
+        let span = tracing::Span::current();
+        span.record("allowed_count", span_count(access.levels.len()));
+        span.record("failed_count", span_count(access.failed.len()));
+        Ok(access)
     }
 
     #[tracing::instrument(err, skip(self, user_id))]
@@ -1148,6 +1182,16 @@ fn is_transient(e: &sqlx::Error) -> bool {
         sqlx::Error::Database(db)
             if matches!(db.code().as_deref(), Some("40001") | Some("40P01"))
     )
+}
+
+/// How a failed statement of a batched check failed, classified as
+/// [`AccessError`] is.
+pub(super) fn check_failure(e: &sqlx::Error) -> CheckFailure {
+    if is_transient(e) {
+        CheckFailure::Unavailable
+    } else {
+        CheckFailure::Internal
+    }
 }
 
 fn classified(transient: bool, report: rootcause::Report) -> AccessError {

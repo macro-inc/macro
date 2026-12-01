@@ -47,6 +47,9 @@ tracing = { workspace = true }
 utoipa = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+feature_flags = { workspace = true }
+lazy-regex = { workspace = true }
+url = { workspace = true }
 
 [dev-dependencies]
 tracing-subscriber = { workspace = true }

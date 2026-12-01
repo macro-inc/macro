@@ -271,7 +271,7 @@ impl SystemPropertiesRepository for PgSystemPropertiesRepository {
         sqlx::query!(
             r#"
             UPDATE entity_properties
-            SET values = $2
+            SET values = $2, updated_at = NOW()
             WHERE entity_id = $1
             AND property_definition_id = $3
             "#,

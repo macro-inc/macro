@@ -17,8 +17,8 @@
 //! Unchecked convenience constructors remain crate-private and test-only.
 
 use entity_access_core::models::{
-    AccessError, Entity, EntityAccessAuth, EntityAccessReceipt, EntityType, RequiredPermission,
-    TeamRole,
+    AccessError, Entity, EntityAccessAuth, EntityAccessReceipt, EntityPermission, EntityType,
+    RequiredPermission, TeamRole,
 };
 use entity_access_core::ports::EntityAccessService;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -77,13 +77,18 @@ pub struct CrmCompanyReceipt<T: RequiredPermission> {
 }
 
 impl<T: RequiredPermission> CrmCompanyReceipt<T> {
-    /// Resolve current access for an acting user and mint a bound company capability.
+    /// Resolve aliases and current access for an acting user, and mint a
+    /// bound capability for the company the id names now.
     /// Lookup, permission validation, and authenticated minting run in that order.
     pub async fn for_user(
         service: &impl EntityAccessService,
         actor: MacroUserIdStr<'static>,
         entity_id: String,
     ) -> Result<Self, CrmReceiptError> {
+        let entity_id = service
+            .current_entity_id(&entity_id, EntityType::CrmCompany)
+            .await
+            .map_err(CrmReceiptError::Lookup)?;
         let (permission, team_id, team_role) = service
             .get_crm_entity_permission_with_team(Some(&actor), &entity_id, EntityType::CrmCompany)
             .await
@@ -335,6 +340,29 @@ pub struct CrmTeamReceipt<T: RequiredPermission> {
 }
 
 impl<T: RequiredPermission> CrmTeamReceipt<T> {
+    /// Mint a CRM team receipt using the authenticated user's current team membership.
+    pub async fn for_user(
+        service: &impl EntityAccessService,
+        user_id: MacroUserIdStr<'static>,
+    ) -> Result<Self, AccessError> {
+        let team = service
+            .get_user_team(&user_id)
+            .await?
+            .ok_or(AccessError::UnauthorizedWithMessage("not in a team"))?;
+        let receipt = EntityAccessReceipt::try_new_authenticated_user(
+            user_id,
+            Entity {
+                entity_id: team.team_id.to_string(),
+                entity_type: EntityType::Team,
+            },
+            EntityPermission::TeamRole { role: team.role },
+        )?;
+        Ok(Self {
+            receipt,
+            team_id: team.team_id,
+        })
+    }
+
     /// Mint from a verified team-scoped access receipt (e.g. one
     /// produced by `MacroUserTeamExtractorV2`). Public because the receipt
     /// is itself the capability and `team_id` is derived from its entity

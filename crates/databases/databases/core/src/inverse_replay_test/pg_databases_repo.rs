@@ -8,6 +8,8 @@ mod creation;
 mod folders;
 #[path = "../../../outbound/src/pg_databases_repo/journal.rs"]
 pub(crate) mod journal;
+#[path = "../../../outbound/src/pg_databases_repo/references.rs"]
+mod references;
 /// Row identity statements, shared with the cell store's batches.
 #[path = "../../../outbound/src/pg_databases_repo/rows.rs"]
 pub(crate) mod rows;

@@ -119,9 +119,11 @@ fn the_unified_search_span_carries_the_mode_and_not_the_request() {
     assert_eq!(span["search.entity_types"], "chats,crm_companies,emails");
     assert_eq!(span["search.terms"], "3");
     assert_eq!(span["search.dropped_terms"], "0");
+    assert_eq!(span["fusionauth_user_id"], "fusion-user-id");
     assert_eq!(
         span.keys().copied().collect::<Vec<_>>(),
         [
+            "fusionauth_user_id",
             "search.caller",
             "search.caller_agent",
             "search.dropped_terms",
@@ -130,12 +132,15 @@ fn the_unified_search_span_carries_the_mode_and_not_the_request() {
             "search.page_size",
             "search.search_on",
             "search.terms",
-            "user_id",
         ]
     );
     for value in span.values() {
         assert!(!value.contains("severance"), "the query reached the span");
         assert!(!value.contains(chat_id), "a filter value reached the span");
+        assert!(
+            !value.contains('@'),
+            "the email-form user id reached the span"
+        );
     }
 }
 
@@ -170,6 +175,143 @@ fn the_unified_search_span_defaults_the_page_size() {
     let span = fields.of("perform_unified_search");
     assert_eq!(span["search.caller"], "session");
     assert_eq!(span["search.page_size"], "10");
+}
+
+/// An internal caller without a FusionAuth id leaves the field off the span
+/// rather than recording it empty.
+#[test]
+fn the_unified_search_span_leaves_out_a_missing_fusionauth_id() {
+    use crate::api::search::span_capture::SpanFields;
+
+    let (fields, _guard) = SpanFields::install();
+    let mut user = caller(macro_authorization::CredentialOrigin::Internal);
+    user.user_context.fusion_user_id = String::new();
+    let req = UnifiedSearchRequest {
+        query: "quarterly plan".to_string(),
+        match_type: MatchType::Exact,
+        filters: Default::default(),
+        search_on: SearchOn::Content,
+        include_crm: false,
+        calendar_event_scope: Default::default(),
+        term_matching: Default::default(),
+        collapse: None,
+        time_zone: None,
+    };
+    let query_params = SearchPaginationParams {
+        page: None,
+        page_size: None,
+        cursor: None,
+    };
+
+    let _span = unified_search_span(&user, &query_params, &req);
+
+    let span = fields.of("perform_unified_search");
+    assert!(!span.contains_key("fusionauth_user_id"), "{span:?}");
+    assert!(span.values().all(|value| !value.contains('@')), "{span:?}");
+}
+
+/// Opens `future`'s span by polling it once, then drops it.
+fn open_span(future: impl std::future::Future) {
+    let mut future = std::pin::pin!(future);
+    let _ = std::future::Future::poll(
+        future.as_mut(),
+        &mut std::task::Context::from_waker(std::task::Waker::noop()),
+    );
+}
+
+/// The spans that enrich and filter a search's hits leave out the searcher's
+/// user id, an email address: the search's own span names them by their
+/// FusionAuth id, and these spans belong to its trace.
+#[tokio::test]
+async fn the_enrich_and_filter_spans_leave_out_the_user_id() {
+    use crate::api::search::simple::{
+        simple_call_record, simple_channel, simple_chat, simple_document, simple_project,
+    };
+    use crate::api::search::span_capture::SpanFields;
+    use crate::api::search::{
+        calendar_event, call_record, channel, chat, document, email, enrich, project,
+    };
+
+    let (fields, _guard) = SpanFields::install();
+    let ctx = unreachable_state(one_at_a_time());
+    let user_id = "macro|searcher@example.com";
+
+    open_span(calendar_event::enrich_calendar_events(
+        &ctx,
+        user_id,
+        vec![],
+    ));
+    open_span(call_record::enrich_call_records(&ctx, user_id, vec![]));
+    open_span(channel::enrich_channels(
+        &ctx,
+        user_id,
+        vec![],
+        Default::default(),
+    ));
+    open_span(channel::enrich_channel_messages(&ctx, user_id, vec![]));
+    open_span(channel::enrich_channel_names(&ctx, user_id, vec![]));
+    open_span(chat::enrich_chats(&ctx, user_id, vec![]));
+    open_span(document::enrich_documents(&ctx, user_id, vec![], None));
+    open_span(email::enrich_emails(&ctx, user_id, vec![]));
+    open_span(project::enrich_projects(&ctx, user_id, vec![]));
+    open_span(enrich::enrich_search_response(
+        &ctx,
+        user_id,
+        vec![],
+        opensearch_types::SearchEntityType::Emails,
+        None,
+    ));
+    open_span(simple_call_record::filter_calls(
+        &ctx,
+        user_id,
+        &Default::default(),
+    ));
+    open_span(simple_channel::filter_channels(
+        &ctx,
+        user_id,
+        None,
+        &Default::default(),
+    ));
+    open_span(simple_chat::filter_chats(
+        &ctx,
+        user_id,
+        &Default::default(),
+    ));
+    open_span(simple_document::filter_documents(
+        &ctx,
+        user_id,
+        &Default::default(),
+    ));
+    open_span(simple_project::filter_projects(
+        &ctx,
+        user_id,
+        &Default::default(),
+    ));
+
+    for span in [
+        "enrich_calendar_events",
+        "enrich_call_records",
+        "enrich_channels",
+        "enrich_channel_messages",
+        "enrich_channel_names",
+        "enrich_chats",
+        "enrich_documents",
+        "enrich_emails",
+        "enrich_projects",
+        "enrich_search_response",
+        "filter_calls",
+        "filter_channels",
+        "filter_chats",
+        "filter_documents",
+        "filter_projects",
+    ] {
+        let recorded = fields.of(span);
+        assert!(!recorded.contains_key("user_id"), "{span}: {recorded:?}");
+        assert!(
+            recorded.values().all(|value| !value.contains('@')),
+            "{span}: {recorded:?}"
+        );
+    }
 }
 
 // ============ Tests for the caller's turn (search lanes) ============
@@ -932,6 +1074,50 @@ fn operators_alone_need_a_word_unless_they_search_email_alone() {
         read_before.terms.is_empty(),
         "email operators alone still search"
     );
+}
+
+#[test]
+fn a_sender_or_an_in_name_alone_searches_the_mail_it_reaches() {
+    for query in [
+        "from:me",
+        "from:ana@example.com",
+        "in:travel",
+        "from:me -draft",
+    ] {
+        let mut filters = every_kind_and_sessions();
+        let read = read(&mut filters, query).unwrap();
+        assert!(read.terms.is_empty(), "{query}");
+        assert!(filters.should_include_emails, "{query}");
+        assert!(
+            !filters.should_include_channels && !filters.should_include_call_records,
+            "{query}: channels and calls need a word"
+        );
+    }
+
+    for query in ["type:channel from:me", "from:me in:#launch"] {
+        let refused = read(&mut every_kind_and_sessions(), query);
+        assert!(
+            matches!(refused, Err(SearchError::OperatorsNeedAWord)),
+            "{query}: no mail to search alone"
+        );
+    }
+}
+
+#[test]
+fn from_me_read_by_either_reader_asks_for_the_callers_own_mail() {
+    for query in [
+        "from:me launch",
+        "from:me subject:launch",
+        "type:email from:me launch",
+    ] {
+        let read = read(&mut every_kind_and_sessions(), query).unwrap();
+        assert_eq!(read.from_me, Some(true), "{query}");
+    }
+
+    let mut filters = every_kind_and_sessions();
+    let read = read(&mut filters, "from:me -from:me launch").unwrap();
+    assert_eq!(read.from_me, None);
+    assert!(!filters.should_include_emails, "no mail is both");
 }
 
 #[test]

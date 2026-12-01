@@ -1939,11 +1939,11 @@ async fn run_server() -> anyhow::Result<()> {
             )
             .with_admission(admission.clone()),
         ),
-        Arc::new(channel_bots::outbound::PrimaryCalendarTimeZones::new(
-            Arc::new(calendar_events::domain::service::CalendarService::new(
+        Arc::new(channel_bots::outbound::CalendarTimeZones::new(Arc::new(
+            calendar_events::domain::service::CalendarService::new(
                 calendar_events::outbound::pg::PgCalendarRepository::new(readonly_db.clone()),
-            )),
-        )),
+            ),
+        ))),
         Arc::new(channel_bots::outbound::LexicalCommentMarks::new(
             (*lexical_client).clone(),
         )),
@@ -2509,6 +2509,15 @@ async fn run_server() -> anyhow::Result<()> {
         }
     });
 
+    consumer_tracker.spawn(crate::imported_channel_updates::run(
+        db.clone(),
+        SoupRealtimeServiceImpl::new(
+            EntityAccessExpander::new(entity_access_service.as_ref().clone()),
+            KafkaSoupRealtimePublisher::new(macro_event_broker.clone()),
+        ),
+        consumer_cancellation_token.clone(),
+    ));
+
     let favorites_mutation_service = Arc::new(FavoritesMutationServiceImpl::new(
         favorites_service.clone(),
         entity_access_service.clone(),
@@ -2704,6 +2713,7 @@ async fn run_server() -> anyhow::Result<()> {
                 sqs_client.clone(),
                 macro_event_broker.clone(),
             )),
+            initiative_service.clone(),
         ));
 
     // Routine writes still use the scheduled-action service. Read from the
@@ -2901,6 +2911,8 @@ async fn run_server() -> anyhow::Result<()> {
                 entity_access_service.as_ref().clone(),
             ),
         ),
+        graphql_database_references_context:
+            graphql_databases::DatabaseReferencesGraphqlContext::new(databases_service.clone()),
         graphql_primary_channel_soup: graphql_soup::PrimaryChannelSoup(primary_channel_soup),
         graphql_sync_stream_soup: graphql_soup::SyncStreamSoup(sync_stream_soup),
         graphql_primary_soup_item_loader: graphql_soup::PrimarySoupItemLoader::new(
@@ -2920,6 +2932,12 @@ async fn run_server() -> anyhow::Result<()> {
             email::outbound::FocusPgRepository(readonly_db.clone()),
         )),
         graphql_crm_context: graphql_crm::CrmGraphqlContext::new(pipeline_service.clone()),
+        graphql_crm_mutation_context: graphql_crm::CrmMutationContext::new(
+            Arc::new(crm_service.clone()),
+            entity_access_service.clone(),
+        )
+        .with_merge_service(merge_service.clone(), entity_access_service.clone())
+        .with_pipeline_service(pipeline_service.clone(), entity_access_service.clone()),
         graphql_initiative_context: graphql_initiative::InitiativeGraphqlContext::new(
             initiative_service.clone(),
             entity_access_service.clone(),

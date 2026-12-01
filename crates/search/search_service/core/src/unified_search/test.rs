@@ -50,6 +50,10 @@ impl AccessFacts for Unread {
     async fn search_inboxes(&self, _: &MacroUserId<Lowercase<'_>>) -> Result<Vec<SearchInbox>, ()> {
         unreachable!("emails are left out")
     }
+
+    async fn own_inbox_addresses(&self, _: &MacroUserId<Lowercase<'_>>) -> Result<Vec<String>, ()> {
+        unreachable!("emails are left out")
+    }
 }
 
 impl NameIndex for Unread {
@@ -262,6 +266,7 @@ fn search(crm: bool) -> UnifiedSearch<Resolved> {
                 agent_session_owners: Vec::new(),
                 crm,
                 crm_company_filters: CrmCompanyFilters::default(),
+                from_me: None,
             },
         }),
     }

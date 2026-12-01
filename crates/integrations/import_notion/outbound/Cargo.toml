@@ -21,8 +21,10 @@ serde_json = { workspace = true }
 strum = { workspace = true }
 tokio = { workspace = true, features = ["time"] }
 tracing = { workspace = true }
+urlencoding = { workspace = true }
 
 [dev-dependencies]
 connectors = { workspace = true, features = ["test-fakes"] }
 tokio = { workspace = true, features = ["test-util"] }
 tracing-subscriber = { workspace = true }
+futures = { workspace = true }

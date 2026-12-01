@@ -15,7 +15,7 @@ import { createMemo, createRoot, createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fromPromise, mergeMap, pipe } from 'wonka';
 
-vi.mock('@service-storage/graphql-soup', () => ({
+vi.mock('@queries/soup/graphql/record-fields', () => ({
   mapGraphqlProperties: () => [],
 }));
 vi.mock('@queries/activity/push-registry', () => ({
@@ -404,6 +404,30 @@ describe('project Soup source', () => {
         },
       },
     });
+  });
+
+  it('asks the server for the projects linked to a CRM record, and only then', () => {
+    expect(
+      projectSoupInput({ crmRecord: { type: 'company', id: 'acme' } }).initial
+        ?.filters?.crmAssociation
+    ).toEqual({ company: 'acme' });
+    const contact = projectSoupInput({
+      query: 'Launch',
+      crmRecord: { type: 'contact', id: 'ada' },
+    });
+    expect(contact.initial?.filters?.crmAssociation).toEqual({
+      contact: 'ada',
+    });
+    expect(contact.initial?.filters?.initiativeFilter).toEqual({
+      and: {
+        left: { literal: { include: true } },
+        right: { literal: { nameContains: 'Launch' } },
+      },
+    });
+    expect(contact.initial?.sortMethod).toBe('UPDATED_AT');
+    expect(
+      projectSoupInput({ query: 'Launch' }).initial?.filters
+    ).not.toHaveProperty('crmAssociation');
   });
 
   it('keeps canonical descending Soup cursors even for a legacy ascending preference', () => {

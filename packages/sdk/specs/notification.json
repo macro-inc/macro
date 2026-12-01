@@ -2469,7 +2469,7 @@
       "CrmEmailSharingChangeReason": {
         "type": "string",
         "description": "Why someone's CRM email sharing rules changed without them.",
-        "enum": ["companies_merged"]
+        "enum": ["companies_merged", "contacts_merged"]
       },
       "CrmEmailSharingChangedMetadata": {
         "type": "object",

@@ -27,7 +27,8 @@ use crate::{
     ports::{GithubSyncClient, GithubSyncRealtime, GithubSyncRepo},
 };
 
-use super::{GithubSyncServiceImpl, PullRequestForeignEntityUpsert};
+use super::GithubSyncServiceImpl;
+use crate::service::pull_request_records::PullRequestForeignEntityUpsert;
 
 impl<
     D: DocumentService,

@@ -79,6 +79,7 @@ utoipa = { workspace = true, features = ["axum_extras", "chrono"] }
 tower = { workspace = true }
 macro_tower_layers = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+task_date_firings = { workspace = true }
 
 [dev-dependencies]
 opentelemetry_sdk = { workspace = true, features = ["trace", "testing"] }

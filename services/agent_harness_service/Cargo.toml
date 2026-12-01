@@ -130,7 +130,9 @@ image_generation = { workspace = true, features = ["axum"] }
 import = { workspace = true }
 import_notion = { workspace = true }
 import_linear = { workspace = true }
+import_clickup = { workspace = true }
 import_jira = { workspace = true }
+import_asana = { workspace = true }
 import_hubspot = { workspace = true }
 project = { workspace = true, features = ["messages", "postgres"] }
 jev_classifier = { workspace = true, features = ["decisions", "outbound"] }
@@ -191,6 +193,8 @@ roles_and_permissions = { workspace = true, features = ["outbound"] }
 rootcause = { workspace = true }
 routine_program = { workspace = true }
 scheduled_action = { workspace = true }
+task_date_firings = { workspace = true }
+properties_types = { workspace = true }
 suggestions = { workspace = true }
 suggestion_generation = { workspace = true }
 trigger_context = { workspace = true }
@@ -259,6 +263,7 @@ agent_git_service_url = { workspace = true }
 chat_id = { workspace = true }
 code_execution_core = { workspace = true }
 code_execution_outbound = { workspace = true }
+database_syncs = { workspace = true, features = ["inbound", "postgres"] }
 
 [dev-dependencies]
 capsolver_emulator = { workspace = true }

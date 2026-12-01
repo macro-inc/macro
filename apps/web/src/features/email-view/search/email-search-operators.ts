@@ -74,6 +74,13 @@ const isLeftOutView = (
 /** The views `-in:` can leave out. */
 export const EMAIL_SEARCH_VIEWS_LEFT_OUT = SERVICE_VIEWS.filter(isLeftOutView);
 
+/**
+ * Whether `in:` names one of Mail's views, or `focus`, the ranked list only
+ * the web app reads, by this lowercased value: anything else is a name.
+ */
+export const namesMailView = (value: string) =>
+  (SERVICE_VIEWS as readonly string[]).includes(value) || value === 'focus';
+
 type OperatorToken = {
   exclude: boolean;
   /** The operator's name as typed, lowercased. */
@@ -299,6 +306,8 @@ export type EmailSearchOperatorCompletion =
       person: EmailSearchPerson;
       /** Offered for a plain word that names them, not after an operator. */
       byName?: boolean;
+      /** The name it writes over, as typed, when offered by name. */
+      replaces?: string;
     }
   | {
       kind: 'label';

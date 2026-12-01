@@ -12,6 +12,7 @@ use crm_core::{
     auth::CrmTeamReceipt,
     pipelines::{
         AccessiblePipeline, CreatePipeline, PipelineError, PipelineService, PipelineSharing,
+        records::{MAX_RECORD_PREVIEWS, PipelineRecord},
     },
 };
 use entity_access::{
@@ -28,7 +29,7 @@ use macro_authorization::{
     MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState, UserOrInternal,
 };
 use permissions_types::share_permission::{SharePermissionV2, UpdateSharePermissionRequestV2};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -83,6 +84,7 @@ where
             get(rows::<P, E, A>).post(query_rows::<P, E, A>),
         )
         .route("/{id}/ops", post(apply_ops::<P, E, A>))
+        .route("/{id}/previews", post(record_previews::<P, E, A>))
         .route(
             "/{id}/stage-requirements",
             get(stage_requirements::<P, E, A>).put(set_stage_requirement::<P, E, A>),
@@ -252,6 +254,54 @@ pub async fn query_rows<
             )
             .await?,
     ))
+}
+
+/// The companies or contacts whose names a pipeline's rows need.
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PipelineRecordPreviewsRequest {
+    /// Record ids, at most 100.
+    pub record_ids: Vec<Uuid>,
+}
+
+/// The requested records this pipeline's rows reference that its viewer may see.
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct PipelineRecordPreviews {
+    /// Named records, in no particular order; any other requested id is left out.
+    pub records: Vec<PipelineRecord>,
+}
+
+/// Name the companies or contacts a pipeline's rows reference.
+///
+/// For anyone who can view the pipeline: a team member without CRM access
+/// sees which record each row is, though the records still don't open for
+/// them. A record the pipeline doesn't reference, or that the viewer's team
+/// membership wouldn't show, is left out.
+#[utoipa::path(post, path = "/crm/pipelines/{id}/previews", operation_id = "preview_crm_pipeline_records",
+    request_body = PipelineRecordPreviewsRequest, params(("id" = Uuid, Path)),
+    responses((status = 200, body = PipelineRecordPreviews), (status = 400, description = "More than 100 ids")))]
+pub async fn record_previews<
+    P: PipelineService,
+    E: EntityAccessService,
+    A: MacroAuthorizationService,
+>(
+    auth: MacroAuthorizationExtractor<A, UserOrInternal>,
+    State(state): State<PipelineRouterState<P, E, A>>,
+    Path(id): Path<Uuid>,
+    Json(request): Json<PipelineRecordPreviewsRequest>,
+) -> Result<Json<PipelineRecordPreviews>, PipelineHttpError> {
+    if request.record_ids.len() > MAX_RECORD_PREVIEWS {
+        return Err(PipelineError::Invalid("Preview at most 100 records at a time").into());
+    }
+    Ok(Json(PipelineRecordPreviews {
+        records: state
+            .service
+            .record_previews(
+                receipt::<ViewAccessLevel, _, _>(&*state.access, auth, id).await?,
+                &request.record_ids,
+            )
+            .await?,
+    }))
 }
 
 /// Edit pipeline schema or records with the common typed operations.
@@ -488,7 +538,8 @@ impl IntoResponse for PipelineHttpError {
                     | DatabaseError::InvalidAppearance(_) => StatusCode::BAD_REQUEST,
                     DatabaseError::RowInUse
                     | DatabaseError::OptionInUse
-                    | DatabaseError::VersionConflict => StatusCode::CONFLICT,
+                    | DatabaseError::VersionConflict
+                    | DatabaseError::SyncLeaseLost => StatusCode::CONFLICT,
                     DatabaseError::Repo(error) => {
                         tracing::error!(error = ?error, "pipeline database request failed");
                         return StatusCode::INTERNAL_SERVER_ERROR.into_response();

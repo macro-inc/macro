@@ -21,6 +21,7 @@ nom = { workspace = true }
 serde_json = { workspace = true }
 strum = { workspace = true }
 urlencoding = { workspace = true }
+url = { workspace = true }
 
 [dev-dependencies]
 indexmap = { workspace = true }

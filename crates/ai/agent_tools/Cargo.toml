@@ -147,6 +147,8 @@ static_file_service_url = { workspace = true }
 sync_service_url = { workspace = true }
 project_id = { workspace = true }
 properties_inbound = { workspace = true, features = ["ai_tools"] }
+import_clickup = { workspace = true }
+import_asana = { workspace = true }
 
 [dev-dependencies]
 wiremock = { workspace = true }
@@ -157,3 +159,4 @@ macro_db_migrator = { workspace = true }
 calendar_scheduling = { workspace = true, features = ["inbound"] }
 macro_authorization = { workspace = true, default-features = true, features = ["axum"] }
 model_user = { workspace = true }
+tracing-subscriber = { workspace = true }

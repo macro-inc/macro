@@ -1,19 +1,24 @@
 //! Operators typed into any search that choose the kinds of item it reaches
 //! and narrow them: `type:task`, `status:in_progress`, `priority:high`,
 //! `assignee:me`, `author:ana@example.com`, `tag:finance`,
-//! `inbox:ana@example.com`, `in:#launch`, and `from:` in a search of
-//! channels or calls alone.
+//! `inbox:ana@example.com`, `in:#launch`, and in a search that reaches
+//! channels or calls, `from:me` and `in:launch`.
 //!
 //! They are read before the email operators ([`super::email_operators`]),
 //! from the same terms, so the same typed text searches the same way from
-//! every caller. `OR` between two of the same operator joins their values
-//! (`tag:a OR tag:b`); repeated without it, each must hold (`tag:a tag:b`).
+//! every caller. `OR` (in any case) between two of the same operator joins
+//! their values (`tag:a OR tag:b`); repeated without it, each must hold
+//! (`tag:a tag:b`), except for the operators an item has one value of
+//! (`type:`, `status:`, `priority:`), whose values are alternatives however
+//! they are repeated (`type:task type:doc`).
 //! A term that names no operator, or one with an invalid value, stays a
-//! search term, and so does a `from:` that the email operators read.
+//! search term, and so do a `from:` and an `in:` that the email operators
+//! read.
 //! `type:` names the kinds outright; every other operator narrows the search
 //! to the kinds it applies to. `assignee:`, `author:` and `from:` take `me`
 //! or an address.
 
+use item_filters::ast::document::resolve_file_types;
 use item_filters::{CallFilters, CallStatus};
 use macro_user_id::user_id::MacroUserId;
 use nom::{
@@ -23,10 +28,13 @@ use nom::{
 use opensearch_client::search::documents::PropertyFilterArg;
 use search_types::MatchType;
 use search_types::unified::SearchEntityFilters;
+use search_types::unified::is_searchable_file_type;
 use system_properties::{PriorityOption, StatusOption, SystemPropertyKey};
 use uuid::Uuid;
 
-use super::email_operators::name_and_value;
+use item_filters::{EmailLabelMatch, EmailTextMatch, EmailTextPart};
+
+use super::email_operators::{name_and_value, names_mail_view};
 use super::terms::names_something;
 use crate::api::search::simple::SearchError;
 use search_service_core::operator_names::{NamedIds, TypedNames};
@@ -73,18 +81,83 @@ impl Kinds {
         self.0 & kinds.0 != 0
     }
 
+    /// The kind a lowercased `name` names: its name, its plural, or the
+    /// Search view's name for it (`documents`, `mail`).
     fn named(name: &str) -> Option<Self> {
         Some(match name {
-            "doc" => Self::DOCUMENTS,
-            "task" => Self::TASKS,
-            "email" => Self::EMAIL,
-            "channel" => Self::CHANNELS,
-            "call" => Self::CALLS,
-            "folder" => Self::FOLDERS,
-            "agent" => Self::AGENTS,
-            "calendar" => Self::CALENDAR,
+            "doc" | "docs" | "document" | "documents" => Self::DOCUMENTS,
+            "task" | "tasks" => Self::TASKS,
+            "email" | "emails" | "mail" => Self::EMAIL,
+            "channel" | "channels" => Self::CHANNELS,
+            "call" | "calls" => Self::CALLS,
+            "folder" | "folders" => Self::FOLDERS,
+            "agent" | "agents" => Self::AGENTS,
+            "calendar" | "calendars" => Self::CALENDAR,
             _ => return None,
         })
+    }
+}
+
+/// The file types `type:` names, as Drive's file type filter groups them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FileKind {
+    Markdown,
+    Canvas,
+    Spreadsheet,
+    Code,
+    Image,
+    Pdf,
+    Docx,
+    Video,
+    Snippet,
+    Skill,
+    Other,
+}
+
+impl FileKind {
+    /// The file type a lowercased `name` names, by Drive's name for it, its
+    /// plural, or its extension.
+    fn named(name: &str) -> Option<Self> {
+        Some(match name {
+            "markdown" | "md" => Self::Markdown,
+            "canvas" | "canvases" => Self::Canvas,
+            "spreadsheet" | "spreadsheets" => Self::Spreadsheet,
+            "code" => Self::Code,
+            "image" | "images" => Self::Image,
+            "pdf" | "pdfs" => Self::Pdf,
+            "docx" => Self::Docx,
+            "video" | "videos" => Self::Video,
+            "snippet" | "snippets" => Self::Snippet,
+            "skill" | "skills" => Self::Skill,
+            "other" => Self::Other,
+            _ => return None,
+        })
+    }
+
+    /// The file types it covers as the document filters take them: an
+    /// extension or an `assoc:` group.
+    fn file_types(self) -> &'static [&'static str] {
+        match self {
+            Self::Markdown | Self::Snippet | Self::Skill => &["md"],
+            Self::Canvas => &["canvas"],
+            Self::Spreadsheet => &["spreadsheet"],
+            Self::Code => &["assoc:code"],
+            Self::Image => &["assoc:image"],
+            Self::Pdf => &["pdf"],
+            Self::Docx => &["docx"],
+            Self::Video => &["assoc:video"],
+            Self::Other => &["assoc:other"],
+        }
+    }
+
+    /// The document sub type it is: a snippet or a skill is a Markdown
+    /// document of that sub type.
+    fn sub_type(self) -> Option<&'static str> {
+        match self {
+            Self::Snippet => Some("snippet"),
+            Self::Skill => Some("skill"),
+            _ => None,
+        }
     }
 }
 
@@ -111,6 +184,8 @@ enum Person {
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Value {
     Kind(Kinds),
+    /// Documents of a file type.
+    FileKind(FileKind),
     TaskStatus(StatusOption),
     CallStatus(CallStatus),
     Priority(PriorityOption),
@@ -118,6 +193,9 @@ enum Value {
     /// A tag name, an inbox address or a channel name, resolved for the
     /// caller once the search has its turn.
     Name(String),
+    /// A name `in:` gives without a `#`: the channel called that, or the
+    /// Mail label, each kind matched by its own.
+    ChannelOrLabel(String),
 }
 
 /// One operator, or several of the same joined by `OR`, with the terms it
@@ -127,14 +205,17 @@ struct Group {
     name: Name,
     values: Vec<Value>,
     terms: Vec<String>,
+    /// How many operators were typed: `status:open` is one with three values.
+    typed: usize,
 }
 
 impl Group {
     /// The kinds this operator can apply to.
     fn applies(&self) -> Kinds {
-        self.values.iter().fold(Kinds::NONE, |kinds, value| {
+        let kinds = self.values.iter().fold(Kinds::NONE, |kinds, value| {
             kinds.or(match (self.name, value) {
                 (_, Value::Kind(kinds)) => *kinds,
+                (_, Value::FileKind(_)) => Kinds::DOCUMENTS,
                 (_, Value::CallStatus(_)) => Kinds::CALLS,
                 (Name::Author, _) => Kinds::DOCUMENTS.or(Kinds::TASKS),
                 (Name::Status | Name::Priority | Name::Assignee, _) => Kinds::TASKS,
@@ -143,7 +224,33 @@ impl Group {
                 (Name::Channel | Name::From, _) => Kinds::CHANNELS.or(Kinds::CALLS),
                 (Name::Type, _) => Kinds::NONE,
             })
-        })
+        });
+        if self.reaches_email() {
+            kinds.or(Kinds::EMAIL)
+        } else {
+            kinds
+        }
+    }
+
+    /// Whether a `from:` or an `in:` applies to email too: mail meets one
+    /// sender by its From and one name without a `#` by its label, but
+    /// neither of two joined by `OR`, since its conditions all must hold.
+    fn reaches_email(&self) -> bool {
+        match self.name {
+            Name::From => self.values.len() == 1,
+            Name::Channel => self.label().is_some(),
+            _ => false,
+        }
+    }
+
+    /// The Mail label an `in:` names: its one name without a `#`.
+    fn label(&self) -> Option<&str> {
+        let mut labels = self.values.iter().filter_map(|value| match value {
+            Value::ChannelOrLabel(name) => Some(name.as_str()),
+            _ => None,
+        });
+        let label = labels.next()?;
+        labels.next().is_none().then_some(label)
     }
 
     /// The kinds this operator narrows a search to when no `type:` names
@@ -202,7 +309,7 @@ impl Group {
 
     fn names(&self) -> impl Iterator<Item = &str> {
         self.values.iter().filter_map(|value| match value {
-            Value::Name(name) => Some(name.as_str()),
+            Value::Name(name) | Value::ChannelOrLabel(name) => Some(name.as_str()),
             _ => None,
         })
     }
@@ -232,12 +339,31 @@ fn person(value: &str) -> Option<Person> {
     Some(Person::User(user_id.as_ref().to_string()))
 }
 
-fn status(value: &str) -> Option<Value> {
-    Some(match value {
-        "missed" => Value::CallStatus(CallStatus::Missed),
-        "attended" => Value::CallStatus(CallStatus::Attended),
-        "unattended" => Value::CallStatus(CallStatus::Unattended),
-        _ => Value::TaskStatus(StatusOption::try_from(value).ok()?),
+/// The statuses a lowercased `value` names: a call's (`missed`), or a task's
+/// by its id (`in_progress`) or by the name the app shows, a space or a
+/// hyphen between its words (`in progress`), and the words people use for
+/// them: `done` is completed, `todo` not started, `cancelled` canceled, and
+/// `open` every status of a task still being worked on.
+fn statuses(value: &str) -> Option<Vec<Value>> {
+    let id: String = value
+        .trim()
+        .chars()
+        .map(|c| if c == ' ' || c == '-' { '_' } else { c })
+        .collect();
+    let task = |status| vec![Value::TaskStatus(status)];
+    Some(match id.as_str() {
+        "missed" => vec![Value::CallStatus(CallStatus::Missed)],
+        "attended" => vec![Value::CallStatus(CallStatus::Attended)],
+        "unattended" => vec![Value::CallStatus(CallStatus::Unattended)],
+        "done" => task(StatusOption::Completed),
+        "todo" | "to_do" => task(StatusOption::NotStarted),
+        "cancelled" => task(StatusOption::Canceled),
+        "open" => vec![
+            Value::TaskStatus(StatusOption::NotStarted),
+            Value::TaskStatus(StatusOption::InProgress),
+            Value::TaskStatus(StatusOption::InReview),
+        ],
+        id => task(StatusOption::try_from(id).ok()?),
     })
 }
 
@@ -251,8 +377,9 @@ fn priority(value: &str) -> Option<PriorityOption> {
     })
 }
 
-/// The operator `term` names, if it is one with a valid value.
-fn operator(term: &str) -> Option<(Name, Value)> {
+/// The operator `term` names, if it is one with a valid value, and the
+/// values it names: one, but `status:open` names several.
+fn operator(term: &str) -> Option<(Name, Vec<Value>)> {
     let (name, value) = name_and_value(term).ok()?;
     if !names_something(value) {
         return None;
@@ -270,76 +397,139 @@ fn operator(term: &str) -> Option<(Name, Value)> {
         "from" => Name::From,
         _ => return None,
     };
+    if name == Name::Status {
+        return Some((name, statuses(&lowered)?));
+    }
     let value = match name {
-        Name::Type => Value::Kind(Kinds::named(&lowered)?),
-        Name::Status => status(&lowered)?,
+        Name::Type => match Kinds::named(&lowered) {
+            Some(kinds) => Value::Kind(kinds),
+            None => Value::FileKind(FileKind::named(&lowered)?),
+        },
+        Name::Status => return None,
         Name::Priority => Value::Priority(priority(&lowered)?),
         Name::Assignee | Name::Author | Name::From => Value::Person(person(&lowered)?),
         Name::Tag => Value::Name(value.to_string()),
         Name::Inbox => Value::Name(address(&lowered)?.to_string()),
-        // `in:` without a `#` names a Mail view or label.
-        Name::Channel => {
-            let channel = value.strip_prefix('#')?;
-            if !names_something(channel) {
-                return None;
-            }
-            Value::Name(channel.to_string())
-        }
+        // `in:` without a `#` names a Mail view, or a channel or label.
+        Name::Channel => match value.strip_prefix('#') {
+            Some(channel) if names_something(channel) => Value::Name(channel.to_string()),
+            Some(_) => return None,
+            None if names_mail_view(&lowered) => return None,
+            None => Value::ChannelOrLabel(value.to_string()),
+        },
     };
-    Some((name, value))
+    Some((name, vec![value]))
+}
+
+/// Whether an item has one value of the operator `name`, so its values
+/// repeated are alternatives: `type:task type:doc` is tasks or docs.
+fn takes_one_value(name: Name) -> bool {
+    matches!(name, Name::Type | Name::Status | Name::Priority)
+}
+
+fn is_or(term: &str) -> bool {
+    term.eq_ignore_ascii_case(OR)
 }
 
 enum Entry {
     Word(String),
     Operator(Group),
+    /// Where a repeated operator stood that joined the group at this index,
+    /// so an `OR` beside it reads its neighbours in the order typed.
+    Folded(usize),
 }
 
 /// `terms` as words and operators, joining an operator to the one before it
-/// when `OR` stands between two of the same name. An `OR` beside an operator
-/// that joins nothing is dropped: it means the operators' `OR`, not a word to
+/// when `OR` stands between two of the same name, and to any before it of
+/// the same name that [`takes_one_value`]. An `OR` beside an operator that
+/// joins nothing is dropped: it means the operators' `OR`, not a word to
 /// find.
 fn entries(terms: Vec<String>) -> Vec<Entry> {
     let mut entries = joined_entries(terms);
-    let is_operator = |entry: Option<&Entry>| matches!(entry, Some(Entry::Operator(_)));
+    let is_operator =
+        |entry: Option<&Entry>| matches!(entry, Some(Entry::Operator(_) | Entry::Folded(_)));
     let mut kept: Vec<Entry> = Vec::with_capacity(entries.len());
     let mut rest = entries.drain(..).peekable();
     while let Some(entry) = rest.next() {
-        let stray_or = matches!(&entry, Entry::Word(word) if word == OR)
+        let stray_or = matches!(&entry, Entry::Word(word) if is_or(word))
             && (is_operator(kept.last()) || is_operator(rest.peek()));
         if !stray_or {
             kept.push(entry);
         }
     }
+    kept.retain(|entry| !matches!(entry, Entry::Folded(_)));
     kept
 }
 
 fn joined_entries(terms: Vec<String>) -> Vec<Entry> {
     let mut entries: Vec<Entry> = Vec::new();
-    for term in terms {
-        let Some((name, value)) = operator(&term) else {
-            entries.push(Entry::Word(term));
+    let mut terms = terms.into_iter().peekable();
+    while let Some(term) = terms.next() {
+        let mut read_terms = vec![term];
+        let read = match operator(&read_terms[0]) {
+            Some(read) => Some(read),
+            // A status the app shows in two words, typed without quotes.
+            None => match terms.peek() {
+                Some(next) if is_status_start(&read_terms[0]) => {
+                    let joined = format!("{} {next}", read_terms[0]);
+                    let read = operator(&joined);
+                    if read.is_some()
+                        && let Some(next) = terms.next()
+                    {
+                        read_terms.push(next);
+                    }
+                    read
+                }
+                _ => None,
+            },
+        };
+        let Some((name, values)) = read else {
+            entries.extend(read_terms.into_iter().map(Entry::Word));
             continue;
         };
-        let joins = matches!(
-            entries.as_slice(),
-            [.., Entry::Operator(group), Entry::Word(or)] if group.name == name && or == OR
-        );
-        if joins
+        // The group the operator before an `OR` stands for, by the order typed.
+        let joined_by_or = match entries.as_slice() {
+            [.., Entry::Operator(_), Entry::Word(or)] if is_or(or) => Some(entries.len() - 2),
+            [.., Entry::Folded(at), Entry::Word(or)] if is_or(or) => Some(*at),
+            _ => None,
+        }
+        .filter(|&at| matches!(&entries[at], Entry::Operator(group) if group.name == name));
+        if let Some(at) = joined_by_or
             && let Some(Entry::Word(or)) = entries.pop()
-            && let Some(Entry::Operator(group)) = entries.last_mut()
+            && let Some(Entry::Operator(group)) = entries.get_mut(at)
         {
-            group.values.push(value);
+            group.values.extend(values);
             group.terms.push(or);
-            group.terms.push(term);
+            group.terms.extend(read_terms);
+            group.typed += 1;
+            continue;
+        }
+        if takes_one_value(name)
+            && let Some(at) = entries
+                .iter()
+                .rposition(|entry| matches!(entry, Entry::Operator(group) if group.name == name))
+            && let Some(Entry::Operator(group)) = entries.get_mut(at)
+        {
+            group.values.extend(values);
+            group.terms.extend(read_terms);
+            group.typed += 1;
+            entries.push(Entry::Folded(at));
             continue;
         }
         entries.push(Entry::Operator(Group {
             name,
-            values: vec![value],
-            terms: vec![term],
+            values,
+            terms: read_terms,
+            typed: 1,
         }));
     }
     entries
+}
+
+/// Whether `term` starts a `status:` whose value may go on in the next word.
+fn is_status_start(term: &str) -> bool {
+    name_and_value(term)
+        .is_ok_and(|(name, value)| name.eq_ignore_ascii_case("status") && names_something(value))
 }
 
 /// A search's terms with its operators read out of them.
@@ -355,9 +545,9 @@ pub(in crate::api::search) struct SearchOperators {
 }
 
 /// Reads the operators out of `terms`. `reaches_channels` says whether the
-/// request can reach channels or calls. `in:#` names channels only while the
-/// other operators leave channels or calls to search too; otherwise it is a
-/// Mail label, which the email operators read.
+/// request can reach channels or calls. `from:` and `in:` name senders and
+/// channels only while the other operators leave channels or calls to search
+/// too; otherwise they are Mail's, which the email operators read.
 pub(in crate::api::search) fn read_search_operators(
     terms: Vec<String>,
     reaches_channels: bool,
@@ -370,17 +560,12 @@ pub(in crate::api::search) fn read_search_operators(
             _ => None,
         })
         .reduce(Kinds::and);
-    // `from:` is the email operator unless `type:` leaves email out and
-    // names channels or calls, whose senders and speakers it then names.
-    let reads_from = types.is_some_and(|types| {
-        !types.has(Kinds::EMAIL) && types.has(Kinds::CHANNELS.or(Kinds::CALLS))
-    });
     let narrowed = entries
         .iter()
         .filter_map(|entry| match entry {
             Entry::Operator(group)
-                if !matches!(group.name, Name::Type | Name::Channel)
-                    && readable(group, reads_from, false) =>
+                if !matches!(group.name, Name::Type | Name::Channel | Name::From)
+                    && readable(group, false) =>
             {
                 Some(narrowed_by(group, types))
             }
@@ -396,8 +581,9 @@ pub(in crate::api::search) fn read_search_operators(
     for entry in entries {
         match entry {
             Entry::Word(word) => read.terms.push(word),
-            Entry::Operator(group) if readable(&group, reads_from, reads_channels) => {
-                read.operators += group.values.len();
+            Entry::Folded(_) => {}
+            Entry::Operator(group) if readable(&group, reads_channels) => {
+                read.operators += group.typed;
                 read.groups.push(group);
             }
             Entry::Operator(group) => read.terms.extend(group.terms),
@@ -417,10 +603,9 @@ fn narrowed_by(group: &Group, types: Option<Kinds>) -> Kinds {
 
 /// Whether `group` can apply. A call has one status, so two different call
 /// statuses joined by `OR` name no filter and stay words.
-fn readable(group: &Group, reads_from: bool, reads_channels: bool) -> bool {
+fn readable(group: &Group, reads_channels: bool) -> bool {
     match group.name {
-        Name::From => reads_from,
-        Name::Channel => reads_channels,
+        Name::From | Name::Channel => reads_channels,
         Name::Status => group.call_statuses().len() <= 1,
         _ => true,
     }
@@ -438,6 +623,9 @@ pub(in crate::api::search) struct TypedConditions {
     /// segments say, so a channel or call matched by its name alone cannot
     /// meet it.
     pub names_senders: bool,
+    /// `from:me` named the caller, whose mail comes from one of their own
+    /// inboxes.
+    pub from_me: Option<bool>,
 }
 
 impl SearchOperators {
@@ -453,6 +641,14 @@ impl SearchOperators {
 
     fn groups_named(&self, name: Name) -> impl Iterator<Item = &Group> {
         self.groups.iter().filter(move |group| group.name == name)
+    }
+
+    /// Whether a `from:` or an `in:` without a `#` reaches email, which its
+    /// conditions alone can search.
+    pub(in crate::api::search) fn reaches_mail_alone(&self) -> bool {
+        self.groups
+            .iter()
+            .any(|group| matches!(group.name, Name::From | Name::Channel) && group.reaches_email())
     }
 
     /// The names to look up before [`apply_names`] can apply them.
@@ -578,9 +774,13 @@ pub(in crate::api::search) fn apply_search_operators(
 
     narrow_kinds(filters, read.kinds(), &mut conditions);
     // A call's speakers are known per segment, so meeting two `from:` needs a
-    // call with a segment by each, which its search can't ask.
+    // call with a segment by each, which its search can't ask: refused when
+    // `type:` asks for calls, and otherwise calls are left out.
     if read.groups_named(Name::From).count() > 1 && filters.should_include_call_records {
-        return Err(SearchError::SpeakersDontCombine);
+        if read.types.is_some_and(|types| types.has(Kinds::CALLS)) {
+            return Err(SearchError::SpeakersDontCombine);
+        }
+        filters.should_include_call_records = false;
     }
     for group in &read.groups {
         match group.name {
@@ -622,11 +822,126 @@ pub(in crate::api::search) fn apply_search_operators(
                 if !narrow_ids(&mut filters.call_filters.speaker_ids, &people) {
                     filters.should_include_call_records = false;
                 }
+                if group.reaches_email() {
+                    apply_mail_sender(group, filters, &mut conditions);
+                }
             }
-            Name::Type | Name::Tag | Name::Inbox | Name::Channel => {}
+            Name::Channel => {
+                if let Some(label) = group.label() {
+                    filters.email_filters.label_names.push(EmailLabelMatch {
+                        name: label.to_string(),
+                        exclude: false,
+                    });
+                }
+            }
+            Name::Type => apply_file_kinds(group, filters, &mut conditions)?,
+            Name::Tag | Name::Inbox => {}
         }
     }
     Ok((read, conditions))
+}
+
+/// Narrows the documents searched to the file types `type:` names, by Drive's
+/// file type filter: a file type by its file types, a snippet or a skill by
+/// its sub type. `doc` beside them keeps every document. A file type and a
+/// sub type (a task's too) can't be alternatives in one document filter, so
+/// those are refused.
+fn apply_file_kinds(
+    group: &Group,
+    filters: &mut SearchEntityFilters,
+    conditions: &mut TypedConditions,
+) -> Result<(), SearchError> {
+    let file_kinds: Vec<FileKind> = group
+        .values
+        .iter()
+        .filter_map(|value| match value {
+            Value::FileKind(kind) => Some(*kind),
+            _ => None,
+        })
+        .collect();
+    let names = |kinds: Kinds| {
+        group
+            .values
+            .iter()
+            .any(|value| matches!(value, Value::Kind(named) if named.has(kinds)))
+    };
+    if file_kinds.is_empty() || names(Kinds::DOCUMENTS) {
+        return Ok(());
+    }
+    let (sub_typed, plain): (Vec<FileKind>, Vec<FileKind>) = file_kinds
+        .into_iter()
+        .partition(|kind| kind.sub_type().is_some());
+    let mut sub_types: Vec<String> = sub_typed
+        .iter()
+        .filter_map(|kind| kind.sub_type())
+        .map(str::to_string)
+        .collect();
+    if names(Kinds::TASKS) {
+        sub_types.push(TASK_SUB_TYPE.to_string());
+    }
+    match (plain.is_empty(), sub_types.is_empty()) {
+        (false, false) => Err(SearchError::TypesDontCombine),
+        (false, true) => {
+            let file_types = searchable_file_types(&plain);
+            if !narrow_ids(&mut filters.document_filters.file_types, &file_types) {
+                filters.should_include_documents = false;
+            }
+            // Drive's Markdown leaves out the documents it names by sub type.
+            if plain.contains(&FileKind::Markdown) {
+                for sub_type in [FileKind::Snippet, FileKind::Skill].map(FileKind::sub_type) {
+                    conditions
+                        .excluded_sub_types
+                        .extend(sub_type.map(str::to_string));
+                }
+            }
+            Ok(())
+        }
+        (true, _) => {
+            if !narrow_ids(&mut filters.document_filters.sub_types, &sub_types) {
+                filters.should_include_documents = false;
+            }
+            Ok(())
+        }
+    }
+}
+
+/// The file types `kinds` cover that search indexes, each `assoc:` group
+/// expanded to its extensions.
+fn searchable_file_types(kinds: &[FileKind]) -> Vec<String> {
+    let mut file_types: Vec<String> = Vec::new();
+    for file_type in kinds
+        .iter()
+        .flat_map(|kind| kind.file_types())
+        .flat_map(|name| resolve_file_types(name))
+        .filter(is_searchable_file_type)
+    {
+        let file_type = file_type.as_str().to_string();
+        if !file_types.contains(&file_type) {
+            file_types.push(file_type);
+        }
+    }
+    file_types
+}
+
+/// The mail a `from:` of one person reaches: from that address, as Mail's
+/// `from:` reads it, or for `me` from one of the caller's own inboxes.
+fn apply_mail_sender(
+    group: &Group,
+    filters: &mut SearchEntityFilters,
+    conditions: &mut TypedConditions,
+) {
+    match group.values.as_slice() {
+        [Value::Person(Person::Me)] => conditions.from_me = Some(true),
+        [Value::Person(Person::User(user_id))] => {
+            let address = user_id.strip_prefix("macro|").unwrap_or(user_id);
+            filters.email_filters.text_matches.push(EmailTextMatch {
+                part: EmailTextPart::From,
+                text: address.to_string(),
+                exclude: false,
+            });
+        }
+        _ => {}
+    }
 }
 
 /// The tags a search requires: groups that must each hold, any one option

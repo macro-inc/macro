@@ -20,7 +20,7 @@ use crate::api::{
 
 /// Enriches search results with metadata and converts to UnifiedSearchResponseItem
 #[tracing::instrument(
-    skip(ctx, results, search_term),
+    skip(ctx, user_id, results, search_term),
     fields(result_count = results.len()),
     err
 )]

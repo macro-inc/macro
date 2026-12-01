@@ -17,6 +17,12 @@ tokio = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+chrono = { workspace = true }
+graphql_entity_mutation = { workspace = true }
+graphql_soup = { workspace = true }
+entity_kind = { workspace = true }
+databases_types = { workspace = true }
+serde_json = { workspace = true }
 
 [dev-dependencies]
 chrono = { workspace = true }

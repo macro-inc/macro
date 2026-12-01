@@ -26,7 +26,11 @@ strum = { workspace = true }
 tokio = { workspace = true }
 url = { workspace = true }
 uuid = { workspace = true }
+httpdate = { workspace = true }
+feature_flags = { workspace = true }
 
 [dev-dependencies]
 connectors = { workspace = true, features = ["test-fakes"] }
 macro_db_migrator = { workspace = true }
+tracing-subscriber = { workspace = true }
+tracing = { workspace = true }

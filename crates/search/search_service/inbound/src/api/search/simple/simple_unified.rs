@@ -107,6 +107,8 @@ struct ReadQuery {
     /// CRM companies stay in only when no operator was read: none can meet
     /// one.
     include_crm: bool,
+    /// `from:me` (true) or `-from:me` (false), as either reader read it.
+    from_me: Option<bool>,
 }
 
 /// Reads the operators that choose kinds and name tasks, tags, inboxes and
@@ -140,10 +142,26 @@ fn read_query(
         clock,
     )?;
     let include_crm = include_crm && email_query.is_none();
+    // Alone, a sender or an `in:` name searches the mail it reaches, as
+    // Mail's operators do: channels and calls need a word to match.
+    if terms.is_empty() && filters.should_include_emails && typed.reaches_mail_alone() {
+        filters.should_include_channels = false;
+        filters.should_include_call_records = false;
+    }
     let reads_conditions = typed.operators > 0 || !excluded_terms.is_empty();
     if reads_conditions && terms.is_empty() && reaches_beyond_email(filters, include_crm) {
         return Err(SearchError::OperatorsNeedAWord);
     }
+    let from_me = match (
+        conditions.from_me,
+        email_query.as_ref().and_then(|query| query.from_me),
+    ) {
+        (Some(typed), Some(mail)) if typed != mail => {
+            filters.should_include_emails = false;
+            None
+        }
+        (typed, mail) => typed.or(mail),
+    };
     Ok(ReadQuery {
         terms,
         excluded_terms,
@@ -151,6 +169,7 @@ fn read_query(
         typed,
         conditions,
         include_crm,
+        from_me,
     })
 }
 
@@ -176,16 +195,18 @@ fn truncate_text_matches(filters: &mut item_filters::EmailFilters) {
 const DEFAULT_PAGE_SIZE: u32 = 10;
 
 /// The span of one unified search. It carries what a slow search is filtered
-/// by: who called, the mode, and sizes. The request itself stays off it, since
-/// the query and the filter values are whatever the user typed or picked.
+/// by: who called (by their FusionAuth id, never the email-form user id, and
+/// only when the caller has one: internal callers often don't), the mode, and
+/// sizes. The request itself stays off it, since the query and the filter
+/// values are whatever the user typed or picked.
 fn unified_search_span(
     user: &MacroUserAuthentication,
     query_params: &SearchPaginationParams,
     req: &UnifiedSearchRequest,
 ) -> tracing::Span {
-    tracing::info_span!(
+    let span = tracing::info_span!(
         "perform_unified_search",
-        user_id = %user.user_context.user_id,
+        fusionauth_user_id = tracing::field::Empty,
         search.caller = caller_label(user),
         search.caller_agent = user.agent_id.is_some(),
         search.search_on = %req.search_on,
@@ -211,7 +232,12 @@ fn unified_search_span(
         search.rate_limit = tracing::field::Empty,
         search.rate_limit_remaining = tracing::field::Empty,
         search.rate_limit_wait_ms = tracing::field::Empty,
-    )
+    );
+    let fusion_user_id = user.user_context.fusion_user_id.as_str();
+    if !fusion_user_id.is_empty() {
+        span.record("fusionauth_user_id", fusion_user_id);
+    }
+    span
 }
 
 /// One page of unified search hits, with the CRM receipt the search ran
@@ -254,6 +280,7 @@ pub(in crate::api::search) async fn perform_unified_search(
                 SearchError::RateLimited { .. }
                     | SearchError::OperatorsNeedAWord
                     | SearchError::SpeakersDontCombine
+                    | SearchError::TypesDontCombine
                     | SearchError::TooManyChannelNames(_)
             ) {
                 tracing::error!(error = %error);
@@ -285,6 +312,7 @@ struct RequestSources<'a> {
     requested_sessions: Vec<Uuid>,
     include_crm: bool,
     crm_company_filters: item_filters::CrmCompanyFilters,
+    from_me: Option<bool>,
 }
 
 impl TurnInputs for RequestSources<'_> {
@@ -300,6 +328,7 @@ impl TurnInputs for RequestSources<'_> {
             requested_sessions,
             include_crm,
             crm_company_filters,
+            from_me,
         } = self;
         let typed_names = typed.names();
         let named = if typed_names.is_empty() {
@@ -334,6 +363,7 @@ impl TurnInputs for RequestSources<'_> {
                 agent_session_owners: filters.agent_session_filters.owners,
                 crm: include_crm,
                 crm_company_filters,
+                from_me,
             },
         })
     }
@@ -354,7 +384,7 @@ async fn search_unified_sources(
         return Err(SearchError::NoUserId);
     }
     let user_id = MacroUserId::parse_from_str(&user_id)
-        .map_err(|_| SearchError::InvalidUserId(user_id.to_string()))?
+        .map_err(|_| SearchError::InvalidUserId)?
         .lowercase();
 
     let search_on = req.search_on;
@@ -433,8 +463,10 @@ async fn search_unified_sources(
                 property_filters: typed_property_filters,
                 excluded_sub_types,
                 names_senders,
+                from_me: _,
             },
         include_crm,
+        from_me,
     } = read;
     let mut property_filter_args = property_filter_args;
     property_filter_args.extend(typed_property_filters);
@@ -511,6 +543,7 @@ async fn search_unified_sources(
                     requested_sessions,
                     include_crm,
                     crm_company_filters,
+                    from_me,
                 },
             },
         )
@@ -559,7 +592,6 @@ pub async fn handler(
     let user = &authorization.authorization.user;
 
     tracing::info!(
-        user_id = user.user_context.user_id,
         search_on = ?req.search_on,
         "simple_unified_search"
     );

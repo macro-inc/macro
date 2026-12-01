@@ -12,6 +12,7 @@
 
 use std::{
     collections::{BTreeSet, HashMap},
+    sync::{Mutex, PoisonError},
     time::Duration,
 };
 
@@ -135,6 +136,52 @@ pub struct ThreadFacts {
     pub properties: Vec<ThreadProperty>,
 }
 
+/// Where a newest-first read of a thread's messages stands: the key of the
+/// last message a page held, its date (or when it was stored) and its id.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ThreadCursor {
+    pub date: chrono::DateTime<chrono::Utc>,
+    pub message_id: Uuid,
+}
+
+/// One page of a thread's messages, newest first.
+#[derive(Debug, Default)]
+pub struct ThreadPage {
+    pub messages: Vec<ParsedSearchMessage>,
+    /// The key of the page's last message, which the next page reads after.
+    pub last: Option<ThreadCursor>,
+}
+
+/// Where a thread reindex goes on from when its event is attempted again:
+/// after the last page an earlier attempt wrote in full, so a thread of any
+/// length finishes over its retries instead of repeating its first pages.
+/// One per event, shared by its attempts: a new event starts from the newest
+/// message, since its change may concern pages an earlier reindex passed.
+/// Going on is safe under the fence, because every change to a page already
+/// written has a writer of its own after it.
+#[derive(Debug, Default)]
+pub struct ThreadResume(Mutex<Resumed>);
+
+/// The pages earlier attempts wrote in full: up to and including the one
+/// whose last message is `after`, and what writing them did.
+#[derive(Debug, Default, Clone, Copy)]
+struct Resumed {
+    after: Option<ThreadCursor>,
+    writes: EmailWrites,
+}
+
+impl ThreadResume {
+    fn resumed(&self) -> Resumed {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn written_through(&self, after: Option<ThreadCursor>, page: EmailWrites) {
+        let mut resumed = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        resumed.after = after;
+        resumed.writes += page;
+    }
+}
+
 /// Current email state, read from the primary under the lease.
 pub trait EmailIndexSource: Send + Sync + 'static {
     /// `None` once the message is deleted.
@@ -143,13 +190,16 @@ pub trait EmailIndexSource: Send + Sync + 'static {
         message_id: Uuid,
     ) -> impl Future<Output = Result<Option<ParsedSearchMessage>, Report>> + Send;
 
-    /// One page of a thread's messages.
+    /// Up to `limit` of a thread's messages, newest first, after `after`
+    /// (from the newest when `None`). Pages follow the messages' keys, not
+    /// their positions, so a message deleted or added between two pages never
+    /// moves another past the page boundary.
     fn thread_page(
         &self,
         thread_id: Uuid,
-        offset: i64,
+        after: Option<ThreadCursor>,
         limit: i64,
-    ) -> impl Future<Output = Result<Vec<ParsedSearchMessage>, Report>> + Send;
+    ) -> impl Future<Output = Result<ThreadPage, Report>> + Send;
 
     /// Every message of `thread_ids`.
     fn threads_messages(
@@ -263,11 +313,11 @@ pub struct EmailReconciled {
     pub waited: LeaseWait,
 }
 
-/// What a thread reindex finished under one lease: every page before
-/// `offset`.
+/// What a thread reindex finished under one lease: every page up to and
+/// including the one whose last message is `after`.
 #[derive(Default)]
 struct Progress {
-    offset: i64,
+    after: Option<ThreadCursor>,
     writes: EmailWrites,
     items_failed: Option<Report>,
 }
@@ -484,6 +534,30 @@ impl<S: EmailIndexSource, L: EmailThreadLeases, I: EmailSearchIndex> EmailIndexS
     /// thread. One thread is read and written a page at a time, renewing its
     /// lease between pages when the reindex runs long; several are read and
     /// written together.
+    pub async fn reconcile_threads(
+        &self,
+        thread_ids: &[Uuid],
+        index_override: Option<&str>,
+        writer: EmailWriter,
+        pool: LeasePool,
+    ) -> Result<EmailReconciled, Report> {
+        self.reconcile_threads_resuming(
+            thread_ids,
+            index_override,
+            writer,
+            pool,
+            &ThreadResume::default(),
+        )
+        .await
+    }
+
+    /// [`Self::reconcile_threads`] for an attempt of an event that may be
+    /// attempted again: a one-thread reindex starts after the last page an
+    /// earlier attempt with the same `resume` wrote in full, and records each
+    /// page it writes in full there. A batch of threads is read whole and
+    /// always starts over. The span's write counts are this attempt's; the
+    /// result's add the pages earlier attempts wrote in full, so the event's
+    /// outcome covers all of its attempts.
     #[tracing::instrument(
         name = "search.email.reconcile_threads",
         err,
@@ -498,12 +572,13 @@ impl<S: EmailIndexSource, L: EmailThreadLeases, I: EmailSearchIndex> EmailIndexS
             refused_stale = tracing::field::Empty,
         )
     )]
-    pub async fn reconcile_threads(
+    pub async fn reconcile_threads_resuming(
         &self,
         thread_ids: &[Uuid],
         index_override: Option<&str>,
         writer: EmailWriter,
         pool: LeasePool,
+        resume: &ThreadResume,
     ) -> Result<EmailReconciled, Report> {
         let mut reindexed = thread_ids.to_vec();
         reindexed.sort_unstable();
@@ -518,7 +593,8 @@ impl<S: EmailIndexSource, L: EmailThreadLeases, I: EmailSearchIndex> EmailIndexS
         let mut leased = reindexed.clone();
         let mut reconciled = EmailReconciled::default();
         let mut items_failed = None;
-        let mut offset = 0;
+        let resumed = resume.resumed();
+        let mut after = resumed.after;
         let mut leases = 0_u32;
         let mut widenings = 0;
         loop {
@@ -530,7 +606,10 @@ impl<S: EmailIndexSource, L: EmailThreadLeases, I: EmailSearchIndex> EmailIndexS
                 self.threads_under_lease(
                     &reindexed,
                     &leased,
-                    offset,
+                    after,
+                    // A page that failed items is written again on a retry,
+                    // so the retry starts no later than it.
+                    items_failed.is_none().then_some(resume),
                     granted.version,
                     index_override,
                     writer,
@@ -542,18 +621,18 @@ impl<S: EmailIndexSource, L: EmailThreadLeases, I: EmailSearchIndex> EmailIndexS
             let mut finished = |progress: Progress| {
                 reconciled.writes += progress.writes;
                 items_failed = items_failed.take().or(progress.items_failed);
-                progress.offset
+                progress.after
             };
             match step.map_err(|_| deadline_passed())?? {
                 LeaseStep::Done(progress) => {
                     finished(progress);
                     break;
                 }
-                LeaseStep::Renew(progress) => offset = finished(progress),
+                LeaseStep::Renew(progress) => after = finished(progress),
                 // Copies to delete under threads this lease does not hold:
                 // lease them too and redo the page that found them.
                 LeaseStep::Widen { extra, progress } => {
-                    offset = finished(progress);
+                    after = finished(progress);
                     widenings += 1;
                     if widenings > MAX_LEASE_WIDENINGS {
                         return Err(kept_widening());
@@ -565,18 +644,25 @@ impl<S: EmailIndexSource, L: EmailThreadLeases, I: EmailSearchIndex> EmailIndexS
 
         tracing::Span::current().record("leases", leases);
         record_writes(reconciled.writes);
+        reconciled.writes += resumed.writes;
         items_failed.map_or(Ok(reconciled), Err)
     }
 
-    /// One lease's work on `reindexed`, from `offset` for a single thread.
-    /// Items one page failed must not keep the later pages out of the index;
-    /// a failure of a whole request stops the reconcile, since the later pages
-    /// would meet the same trouble.
+    /// One lease's work on `reindexed`, after `after` for a single thread,
+    /// recording each page written in full in `resume`. Items one page failed
+    /// must not keep the later pages out of the index; a failure of a whole
+    /// request stops the reconcile, since the later pages would meet the same
+    /// trouble.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "one lease's work and where it reads from; a struct would only name them again"
+    )]
     async fn threads_under_lease(
         &self,
         reindexed: &[Uuid],
         leased: &[Uuid],
-        offset: i64,
+        after: Option<ThreadCursor>,
+        resume: Option<&ThreadResume>,
         version: ProjectionVersion,
         index_override: Option<&str>,
         writer: EmailWriter,
@@ -606,23 +692,32 @@ impl<S: EmailIndexSource, L: EmailThreadLeases, I: EmailSearchIndex> EmailIndexS
         let started = tokio::time::Instant::now();
         let mut slowest_page = Duration::ZERO;
         let mut progress = Progress {
-            offset,
+            after,
             ..Progress::default()
         };
         loop {
             let page_started = tokio::time::Instant::now();
-            let messages = self
+            let page = self
                 .source
-                .thread_page(*thread_id, progress.offset, THREAD_PAGE_MESSAGES)
+                .thread_page(*thread_id, progress.after, THREAD_PAGE_MESSAGES)
                 .await?;
-            if messages.is_empty() {
+            let read = page.messages.len();
+            if read == 0 {
                 return Ok(LeaseStep::Done(progress));
             }
+            let mut written = EmailWrites::default();
             match self
-                .write_messages(version, messages, &facts, leased, index_override, writer)
+                .write_messages(
+                    version,
+                    page.messages,
+                    &facts,
+                    leased,
+                    index_override,
+                    writer,
+                )
                 .await
             {
-                Ok(LeaseStep::Done(page)) => progress.writes += page,
+                Ok(LeaseStep::Done(page)) => written = page,
                 // Pages before this one stay written; the wider lease redoes
                 // this one.
                 Ok(LeaseStep::Widen { extra, .. }) => {
@@ -636,7 +731,17 @@ impl<S: EmailIndexSource, L: EmailThreadLeases, I: EmailSearchIndex> EmailIndexS
                 }
                 Err(IndexWriteError::Failed(report)) => return Err(report),
             }
-            progress.offset += THREAD_PAGE_MESSAGES;
+            progress.writes += written;
+            progress.after = page.last;
+            if progress.items_failed.is_none()
+                && let Some(resume) = resume
+            {
+                resume.written_through(progress.after, written);
+            }
+            // A short page is the thread's last.
+            if i64::try_from(read).is_ok_and(|read| read < THREAD_PAGE_MESSAGES) {
+                return Ok(LeaseStep::Done(progress));
+            }
             // Renew before a page that, as slow as the slowest so far, would
             // end past the renewal point, so each page starts with at least
             // the rest of the deadline ahead of it. Each lease writes at

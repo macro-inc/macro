@@ -115,3 +115,6 @@ pub mod contact_update;
 /// Adding and removing a company's domains.
 #[cfg(feature = "ports")]
 pub mod company_domains;
+/// The text a Companies search matches, from what a person typed.
+#[cfg(feature = "ports")]
+pub mod company_search;

@@ -48,6 +48,7 @@ mod metadata;
 mod ops;
 mod options;
 mod reads;
+mod references;
 mod relations;
 mod rename_column;
 mod row_writes;

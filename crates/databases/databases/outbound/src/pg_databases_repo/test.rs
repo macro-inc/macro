@@ -26,6 +26,8 @@ mod folders;
 #[cfg(feature = "gateway")]
 mod journal;
 #[cfg(feature = "gateway")]
+mod references;
+#[cfg(feature = "gateway")]
 mod rename_column;
 #[cfg(feature = "gateway")]
 mod reorder_tables;

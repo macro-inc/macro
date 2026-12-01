@@ -28,6 +28,7 @@ import {
   createChatHistoryMetadata,
 } from './queries/history-metadata';
 import { createRoutineDetailSource } from './queries/routine-sources';
+import { runRefusalMessage } from './queries/run-refusal';
 import {
   createRoutineConnectedApps,
   RoutineApps,
@@ -85,7 +86,9 @@ export function RoutineDetail(props: {
       : openAgentsPage(layout, 'routines', { routineId: id });
   const source = createRoutineDetailSource(() => props.scheduleId, userId, {
     onError: (title, error) =>
-      toast.alert(title, { subtext: getErrorMessage(error) }),
+      toast.alert(title, {
+        subtext: runRefusalMessage(error) ?? getErrorMessage(error),
+      }),
     onDuplicated: (id) => {
       toast.success('Duplicated');
       open(id);

@@ -113,12 +113,13 @@ pub trait BackfillSource: Send + Sync + 'static {
         offset: usize,
     ) -> impl Future<Output = Result<SourcePage, BackfillError>> + Send;
 
-    /// Distinct entity ids holding property rows of the requested type,
-    /// paginated by plain offset over `entity_properties`.
+    /// Distinct entity ids holding property rows of the requested type (in
+    /// the request's time window, if it has one), in id order after
+    /// `after_entity_id`. An empty page signals end-of-source.
     fn fetch_entity_properties(
         &self,
         req: &PropertiesBackfillRequest,
-        offset: usize,
+        after_entity_id: Option<String>,
     ) -> impl Future<Output = Result<PropertySourcePage, BackfillError>> + Send;
 
     /// Projects paginate by keyset cursor (mirroring documents): each call

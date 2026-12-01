@@ -29,9 +29,10 @@ use super::{
         CalendarEventLabelReader, CalendarEventWrite, CalendarEventWriteOutcome,
         CalendarOccurrenceService, CalendarProviderError, CalendarProviderErrorKind,
         CalendarReauthNotifier, CalendarRepository, CalendarSyncHealthReader,
-        GoogleCalendarProvider, GoogleCalendarSyncRepository, GoogleEventSyncContext,
-        RetiredCalendarEvent,
+        CalendarTimeZoneService, GoogleCalendarProvider, GoogleCalendarSyncRepository,
+        GoogleEventSyncContext, RetiredCalendarEvent,
     },
+    time_zone::{ResolvedTimeZone, TimeZoneSettings, TimeZoneSettingsChange, TimeZoneSource},
 };
 
 /// Domain validation failures.
@@ -244,10 +245,49 @@ where
         Ok(previews)
     }
 
-    /// The IANA time zone of the requester's primary calendar.
-    #[tracing::instrument(skip(self, requester_id), err)]
-    pub async fn primary_time_zone(&self, requester_id: &str) -> Result<Option<String>, Report> {
-        self.repository.primary_time_zone(requester_id).await
+    /// The requester's time zone: the default they chose in calendar
+    /// settings, else their primary calendar's.
+    #[tracing::instrument(skip(self, requester_id), fields(source = tracing::field::Empty), err)]
+    pub async fn time_zone(&self, requester_id: &str) -> Result<Option<ResolvedTimeZone>, Report> {
+        let resolved = self
+            .repository
+            .time_zone_facts(requester_id)
+            .await?
+            .resolve();
+        record_time_zone_source(resolved);
+        Ok(resolved)
+    }
+
+    /// The requester's zone and prompt switch, as calendar settings show them.
+    #[tracing::instrument(skip(self, requester_id), fields(source = tracing::field::Empty), err)]
+    pub async fn time_zone_settings(&self, requester_id: &str) -> Result<TimeZoneSettings, Report> {
+        let settings = self
+            .repository
+            .time_zone_facts(requester_id)
+            .await?
+            .settings();
+        record_time_zone_source(settings.time_zone);
+        Ok(settings)
+    }
+
+    /// Store the requester's time zone settings and return them as they now
+    /// read. Macro's own value: no provider calendar changes zone.
+    #[tracing::instrument(skip(self, requester_id), fields(source = tracing::field::Empty), err)]
+    pub async fn set_time_zone_settings(
+        &self,
+        requester_id: &str,
+        change: TimeZoneSettingsChange,
+    ) -> Result<TimeZoneSettings, Report> {
+        self.repository
+            .set_time_zone_settings(requester_id, change)
+            .await?;
+        let settings = self
+            .repository
+            .time_zone_facts(requester_id)
+            .await?
+            .settings();
+        record_time_zone_source(settings.time_zone);
+        Ok(settings)
     }
 
     /// Every copy of `event_id`'s meeting the requester holds through one of
@@ -439,11 +479,11 @@ where
         CalendarService::list_team_out_of_office(self, requester_id, range, limit)
     }
 
-    fn primary_time_zone(
+    fn time_zone(
         &self,
         requester_id: &str,
-    ) -> impl Future<Output = Result<Option<String>, Report>> + Send {
-        CalendarService::primary_time_zone(self, requester_id)
+    ) -> impl Future<Output = Result<Option<ResolvedTimeZone>, Report>> + Send {
+        CalendarService::time_zone(self, requester_id)
     }
 
     fn meeting_copies(
@@ -463,6 +503,35 @@ where
         let event_id = event_id.into_uuid();
         CalendarService::event_ics(self, requester_id, event_id)
     }
+}
+
+impl<R> CalendarTimeZoneService for CalendarService<R>
+where
+    R: CalendarRepository,
+{
+    fn time_zone_settings(
+        &self,
+        requester_id: &str,
+    ) -> impl Future<Output = Result<TimeZoneSettings, Report>> + Send {
+        CalendarService::time_zone_settings(self, requester_id)
+    }
+
+    fn set_time_zone_settings(
+        &self,
+        requester_id: &str,
+        change: TimeZoneSettingsChange,
+    ) -> impl Future<Output = Result<TimeZoneSettings, Report>> + Send {
+        CalendarService::set_time_zone_settings(self, requester_id, change)
+    }
+}
+
+fn record_time_zone_source(resolved: Option<ResolvedTimeZone>) {
+    let source = match resolved.map(|resolved| resolved.source) {
+        Some(TimeZoneSource::Setting) => "setting",
+        Some(TimeZoneSource::PrimaryCalendar) => "primary_calendar",
+        None => "none",
+    };
+    tracing::Span::current().record("source", source);
 }
 
 impl<R> CalendarSyncHealthReader for CalendarService<R>

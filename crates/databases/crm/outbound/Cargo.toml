@@ -121,3 +121,4 @@ properties = { workspace = true, features = ["outbound", "ports"] }
 rootcause = { workspace = true }
 tokio = { workspace = true, features = ["macros"] }
 tower = { workspace = true }
+serde = { workspace = true }

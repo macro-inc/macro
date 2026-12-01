@@ -41,6 +41,7 @@ use std::{sync::Arc, time::Duration};
 use ::jev_classifier::{domain::JevClassifier, outbound::SystemOneJev};
 use activity::outbound::pg_activity_repo::PgActivityRepo;
 use agent_harness_service_url::AgentHarnessServiceUrl;
+use calendar_events::domain::service::CalendarService;
 use calendar_events::outbound::pg::PgCalendarRepository;
 use connection_gateway_client::ConnectionGatewayClient;
 use connection_gateway_url::ConnectionGatewayUrl;
@@ -140,7 +141,7 @@ async fn main() -> Result<(), Report> {
         TimedStore::new(FocusPgRepository(db.clone()), metrics.clone()),
         MemoryProfiles::new(
             PgMemoryRepo::new(db.clone()),
-            PgCalendarRepository::new(db.clone()),
+            CalendarService::new(PgCalendarRepository::new(db.clone())),
         ),
         MeteredClassifier::new(
             PacedClassifier::new(

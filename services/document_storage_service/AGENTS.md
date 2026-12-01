@@ -65,6 +65,8 @@ threads, pins, recents, notifications, folders, activity.
   notification/withdrawal/realtime ports. Policy lives in `crates/entities/access_requests`.
   It also builds the attention feeds (Home's work feed and the notifications
   inbox) from one set of `attention_feed` adapters, triggers and viewer lookup.
+- `src/imported_channel_updates.rs`: drains committed archive changes through
+  the existing Soup fanout with current channel membership.
 - `src/external_chat.rs`: composes `ExternalChatService<WhatsAppProvider>`,
   mounts `/external-chats` (`crates/comms/external_chat`) and `/whatsapp`
   (`crates/whatsapp/whatsapp_linked`) and runs the notification/import worker (LISTEN
@@ -82,8 +84,9 @@ threads, pins, recents, notifications, folders, activity.
 - `src/outbound/entity_mutation/sql_types.rs` owns the private SQL access-level
   codec; lifecycle service records keep the public neutral enum.
 - `src/service/entity_mutation.rs`: generic entity-mutation plumbing used
-  across item types. Folder duplication, trash, restore and permanent delete
-  run on their own task (`run_on_own_task`), so a dropped request cannot stop
+  across item types. Document and initiative appearance reuse the owning
+  domain services and return updated Soup effects. Folder duplication, trash,
+  restore and permanent delete run on their own task (`run_on_own_task`), so a dropped request cannot stop
   them partway; duplication copies documents and chats through
   `entity_mutation/project_contents.rs`, the projects domain's
   `ProjectContentCopier` port.

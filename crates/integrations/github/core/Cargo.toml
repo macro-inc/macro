@@ -16,6 +16,7 @@ sync = [
   "dep:foreign_entity_core",
   "dep:entity_kind",
   "dep:github_pr_notification_types",
+  "dep:tokio",
   "dep:notification_core",
   "github_pull_requests_core/ports",
   "ports",
@@ -53,6 +54,7 @@ tracing = { workspace = true }
 upstream_error = { workspace = true, default-features = false }
 url = { workspace = true }
 uuid = { workspace = true }
+tokio = { workspace = true, features = ["rt", "sync", "time"], optional = true }
 
 [dev-dependencies]
 document_sub_type = { workspace = true, default-features = true }
@@ -63,4 +65,4 @@ model_owner = { workspace = true }
 permissions_types = { workspace = true }
 rootcause = { workspace = true }
 shared_types = { workspace = true, default-features = true }
-tokio = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }

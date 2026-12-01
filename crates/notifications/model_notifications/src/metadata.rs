@@ -31,7 +31,7 @@ use mention_utils::parse::{ParsedXmlText, PlainTextFormatter, XmlFormatter};
 use model_owner::Owner;
 pub use notification::domain::models::NotificationTitle;
 use notification::domain::models::{
-    NotifCollapseKey, Notification, NotificationExtIos,
+    MobilePushPreference, NotifCollapseKey, Notification, NotificationExtIos,
     apple::{
         APNSPushNotification, Alert, AlertDictionary, Aps, InterruptionLevel, PushNotificationData,
     },
@@ -305,6 +305,8 @@ impl NotificationTitle for InboxReauthRequiredMetadata {
 pub enum CrmEmailSharingChangeReason {
     /// Companies their rules named were merged into another.
     CompaniesMerged,
+    /// People (contacts) their rules named were merged into another.
+    ContactsMerged,
 }
 
 /// Metadata for a notice that the recipient's CRM email sharing rules
@@ -339,6 +341,9 @@ impl NotificationTitle for CrmEmailSharingChangedMetadata {
         Ok(match self.reason {
             CrmEmailSharingChangeReason::CompaniesMerged => {
                 "Companies your sharing rules named were merged, so your rules were updated. Review them in CRM settings."
+            }
+            CrmEmailSharingChangeReason::ContactsMerged => {
+                "People your sharing rules named were merged, so your rules were updated. Review them in CRM settings."
             }
         }
         .to_string())
@@ -1707,6 +1712,14 @@ impl NotificationExtIos for ExternalChatMessageMetadata {
         notification_id: Uuid,
     ) -> Option<APNSPushNotification<Self::NotifData>> {
         alert_apns(self, sender_id, notification_id, None).ok()
+    }
+
+    fn mobile_push_preference(&self) -> Option<MobilePushPreference> {
+        match self.provider {
+            entity_kind::ExternalChatProvider::WhatsApp => {
+                Some(MobilePushPreference::WhatsappMobileNotification)
+            }
+        }
     }
 }
 

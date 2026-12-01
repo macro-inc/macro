@@ -11,7 +11,9 @@ use item_filters::{
 };
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
 use messages_core::models::SimpleMention;
-use opensearch_types::search::emails::{EmailLabelCondition, EmailTextCondition, EmailTextFields};
+use opensearch_types::search::emails::{
+    EmailLabelCondition, EmailSenderCondition, EmailTextCondition, EmailTextFields,
+};
 use opensearch_types::search::unified::{
     UnifiedCalendarEventSearchArgs, UnifiedCallRecordSearchArgs, UnifiedChannelMessageSearchArgs,
     UnifiedChatSearchArgs, UnifiedDocumentSearchArgs, UnifiedEmailSearchArgs,
@@ -117,6 +119,13 @@ pub trait AccessFacts: Send + Sync {
         &self,
         user: &MacroUserId<Lowercase<'_>>,
     ) -> impl Future<Output = Result<Vec<SearchInbox>, Self::Error>> + Send;
+
+    /// The addresses of the inboxes the caller owns, not those delegated to
+    /// them: where `from:me` mail comes from.
+    fn own_inbox_addresses(
+        &self,
+        user: &MacroUserId<Lowercase<'_>>,
+    ) -> impl Future<Output = Result<Vec<String>, Self::Error>> + Send;
 }
 
 /// Why the sources' arguments could not be resolved.
@@ -147,6 +156,9 @@ pub struct SourceFilters<'a> {
     pub projects: &'a ProjectFilters,
     pub calls: &'a CallFilters,
     pub calendar_events: &'a CalendarEventFilters,
+    /// `from:me` (true) or `-from:me` (false): mail from one of the
+    /// caller's own inboxes, or from none of them.
+    pub from_me: Option<bool>,
 }
 
 /// Which sources a search reaches. A source left out reads nothing.
@@ -194,7 +206,14 @@ pub async fn resolve_source_args<Facts: AccessFacts, Source: EmailSearchSource>(
             include.channel_messages
         ),
         chat_args(facts, user, filters.chats, include.chats),
-        email_search_args(facts, email_search, user_id, filters.emails, include.emails),
+        email_search_args(
+            facts,
+            email_search,
+            user_id,
+            filters.emails,
+            include.emails,
+            filters.from_me
+        ),
         project_args(facts, user, filters.projects, include.projects),
         call_args(facts, user, filters.calls, include.calls),
         calendar_event_args(
@@ -371,22 +390,67 @@ fn text_condition(text_match: &EmailTextMatch) -> EmailTextCondition {
     }
 }
 
+/// Who the mail searched may be from.
+#[derive(Debug, PartialEq, Eq)]
+pub enum MailSenders {
+    /// Any sender.
+    Anyone,
+    /// Only, or none of, these senders.
+    Only(EmailSenderCondition),
+    /// `from:me` from a caller who owns no inbox.
+    Nobody,
+}
+
+/// What `from:me` (true) or `-from:me` (false) asks of the mail searched,
+/// given the addresses of the caller's own inboxes.
+pub fn mail_senders(from_me: Option<bool>, addresses: Vec<String>) -> MailSenders {
+    match from_me {
+        None => MailSenders::Anyone,
+        Some(true) if addresses.is_empty() => MailSenders::Nobody,
+        Some(_) if addresses.is_empty() => MailSenders::Anyone,
+        Some(from_me) => MailSenders::Only(EmailSenderCondition {
+            addresses,
+            exclude: !from_me,
+        }),
+    }
+}
+
 /// Resolves the email threads `filters` reach for the caller, or `None` when
-/// emails are left out or no thread can match.
+/// emails are left out or no thread can match. `from_me` asks for mail from
+/// one of the caller's own inboxes (true) or from none of them (false).
 async fn email_search_args<Facts: AccessFacts, Source: EmailSearchSource>(
     facts: &Facts,
     email_search: &EmailSearchService<Source>,
     user_id: &MacroUserId<Lowercase<'_>>,
     filters: &EmailFilters,
     include: bool,
+    from_me: Option<bool>,
 ) -> Result<Option<EmailSearch>, ResolveError<Facts::Error>> {
     if !include {
         return Ok(None);
     }
-    let inboxes = facts
-        .search_inboxes(user_id)
-        .await
-        .map_err(ResolveError::Facts)?;
+    let (inboxes, own_addresses) = tokio::try_join!(
+        async {
+            facts
+                .search_inboxes(user_id)
+                .await
+                .map_err(ResolveError::Facts)
+        },
+        async {
+            match from_me {
+                Some(_) => facts
+                    .own_inbox_addresses(user_id)
+                    .await
+                    .map_err(ResolveError::Facts),
+                None => Ok(Vec::new()),
+            }
+        },
+    )?;
+    let sender_condition = match mail_senders(from_me, own_addresses) {
+        MailSenders::Nobody => return Ok(None),
+        MailSenders::Anyone => None,
+        MailSenders::Only(condition) => Some(condition),
+    };
     // A mailbox being disconnected keeps its documents until its rows are
     // purged, which can take hours; its mail stops matching from the start.
     let disconnecting: Vec<String> = inboxes
@@ -451,6 +515,7 @@ async fn email_search_args<Facts: AccessFacts, Source: EmailSearchSource>(
                 .collect(),
             sent_after_millis: filters.sent_after.map(|after| after.timestamp_millis()),
             sent_before_millis: filters.sent_before.map(|before| before.timestamp_millis()),
+            sender_condition,
             ..Default::default()
         },
         hit_states: threads.hit_states,

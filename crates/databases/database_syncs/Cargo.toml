@@ -1,0 +1,67 @@
+[package]
+edition = "2024"
+name = "database_syncs"
+publish = false
+version = "0.1.0"
+
+[features]
+default = []
+# Axum HTTP router, the background worker, and the call-import hook.
+inbound = [
+  "dep:axum",
+  "dep:macro_authorization",
+  "dep:model_error_response",
+  "dep:tokio-util",
+  "databases/inbound",
+  "entity_access/inbound",
+]
+# Postgres persistence, and adapters over the databases service, entity
+# access, Granola accounts and team rosters.
+postgres = [
+  "dep:granola_sync",
+  "dep:sqlx",
+  "dep:teams",
+  "databases/outbound",
+]
+
+[dependencies]
+async-trait = { workspace = true }
+axum = { workspace = true, optional = true }
+call = { workspace = true, features = ["ports"] }
+chrono = { workspace = true, features = ["serde"] }
+databases = { workspace = true, features = ["ports"] }
+entity_access = { workspace = true, features = ["ports"] }
+granola_sync = { workspace = true, optional = true }
+hex = { workspace = true }
+import_notion = { workspace = true }
+macro_authorization = { workspace = true, optional = true, features = ["axum"] }
+macro_user_id = { workspace = true }
+macro_uuid = { workspace = true }
+model_error_response = { workspace = true, optional = true }
+databases_types = { workspace = true }
+opentelemetry = { workspace = true, features = ["trace"] }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+sqlx = { workspace = true, optional = true }
+strum = { workspace = true }
+teams = { workspace = true, optional = true, features = ["ports"] }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["time"] }
+tokio-util = { workspace = true, optional = true }
+tracing = { workspace = true }
+tracing-opentelemetry = { workspace = true }
+utoipa = { workspace = true }
+uuid = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+
+[dev-dependencies]
+# The real databases service and entity access, for the end-to-end test.
+databases = { workspace = true, features = ["postgres"] }
+entity_access = { workspace = true, features = ["outbound"] }
+macro_db_migrator = { workspace = true }
+macro_event_broker = { workspace = true }
+teams = { workspace = true, features = ["outbound"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
+tracing-subscriber = { workspace = true }

@@ -21,6 +21,14 @@ struct DeleteWriter;
 impl crate::catalog::PropertyCatalogWriter for DeleteWriter {}
 
 impl EntityPropertyWriter for DeleteWriter {
+    async fn apply_entity_property_options(
+        &self,
+        _entity: entity_kind::Entity<'static>,
+        _updates: Vec<EntityPropertyOptionDelta>,
+    ) -> Result<(), rootcause::Report> {
+        unreachable!("this test does not request composed option updates")
+    }
+
     async fn delete_entity_property(
         &self,
         entity_type: entity_kind::EntityType,

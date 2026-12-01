@@ -254,7 +254,8 @@ impl PropertiesRepo for PropertiesPgRepo {
         .await
     }
 
-    #[tracing::instrument(skip(self), err)]
+    // The value is never recorded: an option value can be a tag name.
+    #[tracing::instrument(skip(self, value), err)]
     async fn create_property_option(
         &self,
         property_definition_id: Uuid,

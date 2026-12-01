@@ -106,6 +106,9 @@ the `enable-browser-otel` cohort report). Group by `platform` and `outcome`;
 `network`, `decode`, `truncated` and `server_end`. `write` is the cache
 failing to store pages: check the app version. Follow one sync across tabs and
 the server by `cache.sync_session` (client) and `sync.session` (server).
+To watch one client's sync live, a staff account opens Settings → Debug in
+the leader tab: it shows the mode, each pass's lanes, the stream or wait in
+progress, recent streams and the session id to search traces by.
 
 ## Clients falling back to paging
 

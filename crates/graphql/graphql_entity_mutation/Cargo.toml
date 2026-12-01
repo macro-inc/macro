@@ -14,6 +14,7 @@ entity_kind = { workspace = true }
 permissions_types = { workspace = true }
 tracing = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+rootcause = { workspace = true }
 
 [dev-dependencies]
 macro_user_id = { workspace = true }

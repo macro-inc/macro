@@ -40,6 +40,10 @@ impl AccessFacts for OneChannel {
     async fn search_inboxes(&self, _: &MacroUserId<Lowercase<'_>>) -> Result<Vec<SearchInbox>, ()> {
         unreachable!("emails are left out")
     }
+
+    async fn own_inbox_addresses(&self, _: &MacroUserId<Lowercase<'_>>) -> Result<Vec<String>, ()> {
+        unreachable!("emails are left out")
+    }
 }
 
 /// No thread is ever read: emails are left out.
@@ -139,6 +143,7 @@ async fn only_included_sources_read_their_facts() {
             projects: &ProjectFilters::default(),
             calls: &CallFilters::default(),
             calendar_events: &CalendarEventFilters::default(),
+            from_me: None,
         },
         SourceInclusion {
             channel_messages: true,
@@ -155,4 +160,31 @@ async fn only_included_sources_read_their_facts() {
     );
     assert!(args.emails.is_none());
     assert!(args.documents.document_ids.is_empty() && !args.documents.ids_only);
+}
+
+#[test]
+fn from_me_asks_for_mail_from_the_callers_own_inboxes() {
+    let own = vec!["ana@example.com".to_string(), "ana@example.org".to_string()];
+
+    assert_eq!(mail_senders(None, Vec::new()), MailSenders::Anyone);
+    assert_eq!(
+        mail_senders(Some(true), own.clone()),
+        MailSenders::Only(EmailSenderCondition {
+            addresses: own.clone(),
+            exclude: false,
+        })
+    );
+    assert_eq!(
+        mail_senders(Some(false), own.clone()),
+        MailSenders::Only(EmailSenderCondition {
+            addresses: own,
+            exclude: true,
+        })
+    );
+    assert_eq!(
+        mail_senders(Some(true), Vec::new()),
+        MailSenders::Nobody,
+        "a caller who owns no inbox sent no mail"
+    );
+    assert_eq!(mail_senders(Some(false), Vec::new()), MailSenders::Anyone);
 }

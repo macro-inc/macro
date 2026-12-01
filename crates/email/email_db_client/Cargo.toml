@@ -10,6 +10,7 @@ chrono = { workspace = true }
 doppleganger = { workspace = true }
 email_utils = { workspace = true }
 futures = { workspace = true }
+item_filters = { workspace = true }
 macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }
 email_types = { workspace = true }

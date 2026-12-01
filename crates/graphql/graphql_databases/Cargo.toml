@@ -18,6 +18,8 @@ entity_kind = { workspace = true }
 databases_types = { workspace = true }
 tracing = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+tokio = { workspace = true }
+uuid = { workspace = true }
 
 [dev-dependencies]
 rootcause = { workspace = true }

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE agent_mailboxes\n            SET provider_mailbox_id = $3, address = $4\n            WHERE user_id = $1 AND create_key = $2\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "63de41a06f46639b235cf7fd6fbefe569b7eb88566f529d865011d4d84f473b8"
+}

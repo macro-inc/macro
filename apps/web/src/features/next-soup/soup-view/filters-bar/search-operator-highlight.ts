@@ -1,9 +1,11 @@
 import {
   type SearchOperatorBinding,
+  type SearchOperatorKnownNames,
   type SearchOperatorScope,
   searchOperatorSpans,
 } from '@app/features/next-soup/core/search-operators';
 import type { LexicalEditor } from 'lexical';
+import { createEffect, createRoot, on } from 'solid-js';
 
 /**
  * The highlight the Search field draws typed operators with, styled by
@@ -64,10 +66,11 @@ function position(segments: Segment[], offset: number, atEnd: boolean) {
 export function operatorRanges(
   root: HTMLElement,
   bindings: readonly SearchOperatorBinding[] = [],
-  scope?: SearchOperatorScope
+  scope?: SearchOperatorScope,
+  known?: SearchOperatorKnownNames
 ): Range[] {
   const { text, segments } = fieldText(root);
-  return searchOperatorSpans(text, bindings, scope).flatMap(
+  return searchOperatorSpans(text, bindings, scope, known).flatMap(
     ({ start, end }) => {
       const from = position(segments, start, false);
       const to = position(segments, end, true);
@@ -87,23 +90,30 @@ export function operatorRanges(
 export const searchOperatorHighlights =
   (
     bindings: () => readonly SearchOperatorBinding[],
-    scope: () => SearchOperatorScope | undefined = () => undefined
+    scope: () => SearchOperatorScope | undefined = () => undefined,
+    known: () => SearchOperatorKnownNames | undefined = () => undefined
   ) =>
   (editor: LexicalEditor): (() => void) => {
     const draw = () => {
       const root = editor.getRootElement();
       fieldRanges.set(
         editor,
-        root ? operatorRanges(root, bindings(), scope()) : []
+        root ? operatorRanges(root, bindings(), scope(), known()) : []
       );
       redraw();
     };
     const unregisterUpdate = editor.registerUpdateListener(draw);
     const unregisterRoot = editor.registerRootListener(draw);
+    // Names that load after the text was typed change how it reads.
+    const stopKnown = createRoot((dispose) => {
+      createEffect(on(known, draw, { defer: true }));
+      return dispose;
+    });
     draw();
     return () => {
       unregisterUpdate();
       unregisterRoot();
+      stopKnown();
       fieldRanges.delete(editor);
       redraw();
     };

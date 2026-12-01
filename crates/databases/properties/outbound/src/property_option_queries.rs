@@ -156,7 +156,8 @@ pub async fn get_property_options_batch(
 }
 
 /// Creates a new property option.
-#[tracing::instrument(skip(pool))]
+/// The value is never recorded: an option value can be a tag name.
+#[tracing::instrument(skip(pool, value))]
 pub async fn create_property_option(
     pool: &Pool<Postgres>,
     property_definition_id: Uuid,
@@ -177,7 +178,8 @@ pub async fn create_property_option(
 }
 
 /// Inserts a property option under an id the caller minted.
-#[tracing::instrument(skip(executor), err)]
+/// The value is never recorded: an option value can be a tag name.
+#[tracing::instrument(skip(executor, value), err)]
 pub async fn insert_property_option(
     executor: impl PgExecutor<'_>,
     id: Uuid,

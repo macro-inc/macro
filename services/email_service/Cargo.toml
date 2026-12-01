@@ -97,6 +97,7 @@ sfs_delete = []
 
 [dependencies]
 agent_correlation = { workspace = true, features = ["http", "postgres"] }
+agent_mailbox = { workspace = true, features = ["inbound", "outbound"] }
 calendar_events = { workspace = true, features = ["gateway-refresh", "google", "inbound", "postgres", "schema"] }
 anyhow = { workspace = true }
 authentication_service_client = { workspace = true }
@@ -215,6 +216,7 @@ document_storage_service_url = { workspace = true }
 email_service_url = { workspace = true }
 static_file_service_url = { workspace = true }
 google_oauth_token_info_url = { workspace = true }
+dead_simple_api_url = { workspace = true }
 
 [dev-dependencies]
 opentelemetry = { workspace = true, features = ["trace"] }

@@ -122,4 +122,21 @@ impl AccessFacts for RequestAccessFacts<'_> {
             })
             .collect())
     }
+
+    /// The addresses of the inboxes the caller owns, not those delegated to
+    /// them: where `from:me` mail comes from.
+    async fn own_inbox_addresses(
+        &self,
+        user: &MacroUserId<Lowercase<'_>>,
+    ) -> Result<Vec<String>, SearchError> {
+        let links =
+            email_db_client::links::get::fetch_inboxes_for_macro_id(&self.ctx.db, user.as_ref())
+                .await
+                .map_err(SearchError::InternalError)?;
+        Ok(links
+            .into_iter()
+            .filter(|link| link.macro_id.as_ref().eq_ignore_ascii_case(user.as_ref()))
+            .map(|link| String::from(link.email_address))
+            .collect())
+    }
 }

@@ -28,7 +28,7 @@ use channels_core::models::{ChannelType, NameLookup};
 /// person" for DM channels; it is not an authorization check.
 ///
 /// Channels the query can't find simply have no entry in the returned map.
-#[tracing::instrument(skip(pool), err)]
+#[tracing::instrument(skip_all, fields(channel_count = channel_ids.len()), err)]
 pub async fn batch_resolve_channel_names<'a>(
     pool: &PgPool,
     channel_ids: &[Uuid],

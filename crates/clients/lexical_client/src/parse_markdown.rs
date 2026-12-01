@@ -493,12 +493,13 @@ impl From<LexicalResponseItem> for MarkdownParseResult {
     }
 }
 
-/// An answer from the lexical service other than `200 OK`. Its message is the
-/// answer's body.
+/// An answer from the lexical service other than `200 OK`. It keeps the
+/// status and what the body said about the document, never the body itself,
+/// which can quote document content.
 #[derive(Debug)]
 pub struct UnexpectedResponse {
     status: reqwest::StatusCode,
-    body: String,
+    document_not_found: bool,
 }
 
 /// The message the lexical service answers with when the sync service holds
@@ -509,15 +510,22 @@ impl UnexpectedResponse {
     /// Whether the lexical service answered that the sync service holds no
     /// copy of the document, as opposed to a 404 from a route or gateway.
     pub fn is_document_not_found(&self) -> bool {
-        self.status == reqwest::StatusCode::NOT_FOUND
-            && serde_json::from_str::<serde_json::Value>(&self.body)
-                .is_ok_and(|body| body["message"] == DOCUMENT_NOT_FOUND)
+        self.document_not_found
+    }
+
+    fn new(status: reqwest::StatusCode, body: &str) -> Self {
+        Self {
+            status,
+            document_not_found: status == reqwest::StatusCode::NOT_FOUND
+                && serde_json::from_str::<serde_json::Value>(body)
+                    .is_ok_and(|body| body["message"] == DOCUMENT_NOT_FOUND),
+        }
     }
 }
 
 impl std::fmt::Display for UnexpectedResponse {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.body)
+        write!(f, "the lexical service answered {}", self.status)
     }
 }
 
@@ -529,8 +537,9 @@ pub(crate) async fn check_response(response: reqwest::Response) -> Result<reqwes
     }
     let status = response.status();
     let body = response.text().await?;
-    tracing::error!(body=%body, status=%status, "unexpected response from lexical service");
-    Err(UnexpectedResponse { status, body }.into())
+    // The body is never logged: it can quote document content.
+    tracing::error!(status=%status, body_bytes = body.len(), "unexpected response from lexical service");
+    Err(UnexpectedResponse::new(status, &body).into())
 }
 
 impl LexicalClient {

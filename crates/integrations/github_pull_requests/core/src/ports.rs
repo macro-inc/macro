@@ -42,6 +42,12 @@ pub trait GithubPullRequestService: Send + Sync + 'static {
         pull_request: &EnrichedGithubPullRequest,
     ) -> impl Future<Output = Result<Vec<ForeignEntity>, GithubPullRequestError>> + Send;
 
+    /// The sources that have a record of the pull request stored under `github_key`.
+    fn stored_sources(
+        &self,
+        github_key: &str,
+    ) -> impl Future<Output = Result<Vec<SourceId>, GithubPullRequestError>> + Send;
+
     /// The pull request behind the record `receipt` grants view access to. A record that is not
     /// a pull request is not found.
     fn get_pull_request(

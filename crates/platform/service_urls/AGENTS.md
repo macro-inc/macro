@@ -71,6 +71,7 @@ re-exports all of them and keeps the `ServiceUrls` collection.
 | `google_generative_ai_api_url` | `GoogleGenerativeAiApiUrl` |
 | `telemetry_intake_url` | `TelemetryIntakeUrl` |
 | `typesafe_api_url` | `TypesafeApiUrl` |
+| `dead_simple_api_url` | `DeadSimpleApiUrl` |
 
 ## Related
 

@@ -669,3 +669,13 @@ plugin may have received the start after the stop.
 - Attributes are counts, durations and fixed classes; lane errors and failure
   messages are not recorded.
 - A failure to record never fails the sync: the stream runs untraced.
+
+### Debug view
+
+Settings → Debug (staff only) shows the leader tab's sync as it runs:
+streamed or paged and why, each pass's lanes (done, failed, skipped) with
+their pages, items and write time, the stream or wait in progress, the last
+50 streams, the session id, and when all data synced. `sync/sync-debug.ts`
+folds events the run loop and `runCacheSync` record; lanes move once per
+stream, since a host reports a stream's lanes when it ends. Another tab shows
+that it is not running the sync.

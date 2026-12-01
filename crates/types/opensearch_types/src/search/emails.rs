@@ -29,6 +29,17 @@ pub struct EmailTextCondition {
     pub exclude: bool,
 }
 
+/// Messages whose sender's address is one of `addresses`, exactly, never one
+/// that only contains it or a display name holding it; or, with `exclude`,
+/// from none of them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EmailSenderCondition {
+    /// The sender addresses, matched whole.
+    pub addresses: Vec<String>,
+    /// Whether a hit must be from none of them.
+    pub exclude: bool,
+}
+
 /// A tag or provider label every hit's thread must, or must not, carry: any
 /// of `labels` or of the tag options `tag_option_ids`.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -1851,7 +1851,8 @@ impl ToolEntityCreator {
         let team_id = match self.entity_access_service.get_user_team(user).await {
             Ok(team) => team.map(|team| team.team_id),
             Err(e) => {
-                tracing::warn!(%user, error = ?e, "failed to get user's team");
+                // The user id is an email: never logged.
+                tracing::warn!(error = ?e, "failed to get user's team");
                 None
             }
         };
@@ -1867,7 +1868,7 @@ impl ToolEntityCreator {
                     .collect(),
             ),
             Err(e) => {
-                tracing::warn!(%user, %team_id, error = ?e, "failed to list team members");
+                tracing::warn!(%team_id, error = ?e, "failed to list team members");
                 (Some(team_id), Vec::new())
             }
         }
@@ -2122,14 +2123,16 @@ impl ToolEntityCreator {
     }
 }
 
-/// The entity-access type an import from `source` is recorded as. Linear
-/// and Jira issues become tasks, which are documents.
+/// The entity-access type an import from `source` is recorded as. Linear,
+/// Jira and Asana issues become tasks, which are documents.
 fn imported_entity_type(source: import::domain::models::ImportSource) -> entity_kind::EntityType {
     use import::domain::models::ImportSource;
     match source {
-        ImportSource::Linear | ImportSource::Jira | ImportSource::Notion => {
-            entity_kind::EntityType::Document
-        }
+        ImportSource::Linear
+        | ImportSource::Jira
+        | ImportSource::Asana
+        | ImportSource::Clickup
+        | ImportSource::Notion => entity_kind::EntityType::Document,
         ImportSource::Slack => entity_kind::EntityType::Channel,
         ImportSource::Hubspot => entity_kind::EntityType::CrmCompany,
     }

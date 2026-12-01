@@ -542,6 +542,16 @@ where
             .collect::<Result<_, PositionError>>()?)
     }
 
+    #[tracing::instrument(skip(self, entity_ids), fields(kind = kind.name(), entities = entity_ids.len()), err)]
+    async fn rows_referencing(
+        &self,
+        kind: databases_types::EntityKind,
+        entity_ids: &[String],
+        limit: u16,
+    ) -> Result<Vec<databases_core::models::ReferencingRow>, Self::Error> {
+        references::rows_referencing(&self.pool, kind, entity_ids, limit).await
+    }
+
     #[tracing::instrument(skip(self), err)]
     async fn databases_by_ids(&self, ids: &[DatabaseId]) -> Result<Vec<Database>, Self::Error> {
         Ok(sqlx::query_as!(

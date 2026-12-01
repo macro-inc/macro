@@ -17,6 +17,7 @@ import type { RoutineListSource } from './context/routine-sources';
 import { getErrorMessage } from './core/routine-draft';
 import type { RoutineRow } from './core/types';
 import { createRoutineRowOperations } from './queries/routine-sources';
+import { runRefusalMessage } from './queries/run-refusal';
 import { openShareRoutineDialog } from './routine-template';
 
 /** Where the list is shown, and how it opens a routine. */
@@ -50,7 +51,7 @@ export function useRoutineRowMenuActions(
           .with('duplicate', () => t('routineMenu.duplicateFailed'))
           .with('keep', () => t('routineMenu.keepFailed'))
           .exhaustive(),
-        { subtext: getErrorMessage(error) }
+        { subtext: runRefusalMessage(error) ?? getErrorMessage(error) }
       ),
     onRunStarted: () => toast.success(t('routineMenu.runStarted')),
     // The copy stays in the list; the toast opens it.

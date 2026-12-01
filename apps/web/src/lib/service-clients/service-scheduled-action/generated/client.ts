@@ -36,6 +36,7 @@ import type {
   RetireSuggestion,
   RetireSuggestionRequest,
   RewriteSuggestion,
+  RoutineAppsErrorBody,
   RoutineCatalogParams,
   RoutineCheck,
   RoutineLimitErrorBody,
@@ -1608,6 +1609,11 @@ export type executeScheduledActionNowResponse409 = {
   status: 409;
 };
 
+export type executeScheduledActionNowResponse422 = {
+  data: RoutineAppsErrorBody;
+  status: 422;
+};
+
 export type executeScheduledActionNowResponse500 = {
   data: string;
   status: 500;
@@ -1628,6 +1634,7 @@ export type executeScheduledActionNowResponseError = (
   | executeScheduledActionNowResponse402
   | executeScheduledActionNowResponse404
   | executeScheduledActionNowResponse409
+  | executeScheduledActionNowResponse422
   | executeScheduledActionNowResponse500
   | executeScheduledActionNowResponse503
 ) & {

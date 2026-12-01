@@ -35,7 +35,7 @@ impl SqsCrmEnqueuer {
 impl CrmEnqueuer for SqsCrmEnqueuer {
     type Err = anyhow::Error;
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, macro_id), err)]
     async fn enqueue_populate_crm_for_user(
         &self,
         macro_id: &MacroUserIdStr<'_>,

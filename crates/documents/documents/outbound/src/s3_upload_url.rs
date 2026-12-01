@@ -51,7 +51,31 @@ impl PresignedUploadUrlPort for S3UploadUrlAdapter {
         Ok(())
     }
 
-    #[tracing::instrument(skip(self), err)]
+    // The key starts with the owner's principal, an email address.
+    #[tracing::instrument(skip_all, err)]
+    async fn document_object_exists(&self, key: &str) -> anyhow::Result<bool> {
+        match self
+            .client
+            .head_object()
+            .bucket(&self.document_storage_bucket)
+            .key(key)
+            .send()
+            .await
+        {
+            Ok(_) => Ok(true),
+            Err(error)
+                if error
+                    .as_service_error()
+                    .is_some_and(|error| error.is_not_found()) =>
+            {
+                Ok(false)
+            }
+            Err(error) => Err(error).context("could not look up a document object"),
+        }
+    }
+
+    // The key starts with the owner's id, an email: never recorded.
+    #[tracing::instrument(skip(self, key), err)]
     async fn put_document_storage_presigned_url(
         &self,
         key: &str,

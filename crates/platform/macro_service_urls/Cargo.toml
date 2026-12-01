@@ -51,6 +51,7 @@ google_oauth_token_info_url = { workspace = true }
 microsoft_graph_url = { workspace = true }
 microsoft_login_url = { workspace = true }
 microsoft_login_page_url = { workspace = true }
+dead_simple_api_url = { workspace = true }
 [dev-dependencies]
 macro_env = { workspace = true }
 service_url = { workspace = true, features = ["testing"] }

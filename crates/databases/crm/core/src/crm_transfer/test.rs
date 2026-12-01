@@ -10,10 +10,10 @@ use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use super::*;
 use crate::{
     pipeline_workflows::{
-        AddedEntries, EntryTarget, EntryUpdate, FoundEntries, PipelineEntryView, PipelineRecord,
-        RecordEntries, RemovedEntries, UpdatedEntries,
+        AddedEntries, EntryTarget, EntryUpdate, FoundEntries, PipelineEntryView, RecordEntries,
+        RemovedEntries, UpdatedEntries,
     },
-    pipelines::{AccessiblePipeline, Pipeline},
+    pipelines::{AccessiblePipeline, Pipeline, records::PipelineRecord},
 };
 
 fn viewer() -> Viewer {

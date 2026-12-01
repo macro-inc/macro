@@ -7,7 +7,7 @@ use search_cursor_types::SearchCursorOption;
 use super::{
     call_records::CallRecordSearchMode,
     documents::{DocumentSearchMode, DocumentTermMatching, PropertyFilterArg},
-    emails::{EmailLabelCondition, EmailTextCondition},
+    emails::{EmailLabelCondition, EmailSenderCondition, EmailTextCondition},
 };
 use crate::OpenSearchEntityType;
 
@@ -136,6 +136,8 @@ pub struct UnifiedEmailSearchArgs {
     pub text_conditions: Vec<EmailTextCondition>,
     /// Tags or provider labels every hit's thread must, or must not, carry.
     pub label_conditions: Vec<EmailLabelCondition>,
+    /// The senders every hit must, or must not, be from.
+    pub sender_condition: Option<EmailSenderCondition>,
     /// Threads no hit may belong to.
     pub exclude_thread_ids: Vec<String>,
     /// Only messages sent at or after this time, in epoch milliseconds.

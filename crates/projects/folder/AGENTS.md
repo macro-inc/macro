@@ -66,6 +66,7 @@ soft delete/restore/purge, and bulk upload into a project tree.
 
 - Folder duplication copies at most `MAX_PROJECT_DUPLICATE_ENTRIES` subfolders,
   documents, and chats, and discards the whole copy if any part fails.
+  It returns the root first, followed by effects for each copied descendant.
   Email threads are filed by a link on the thread, not owned by the folder,
   so they stay with the source.
 - The bulk-upload extractor registers a whole folder in one request through

@@ -25,6 +25,7 @@ pub use connection_gateway_url::ConnectionGatewayUrl;
 pub use connection_gateway_websocket_url::ConnectionGatewayWebsocketUrl;
 pub use contacts_service_url::ContactsServiceUrl;
 pub use convert_service_url::ConvertServiceUrl;
+pub use dead_simple_api_url::DeadSimpleApiUrl;
 pub use document_cognition_service_url::DocumentCognitionServiceUrl;
 pub use document_storage_service_url::DocumentStorageServiceUrl;
 pub use email_service_url::EmailServiceUrl;

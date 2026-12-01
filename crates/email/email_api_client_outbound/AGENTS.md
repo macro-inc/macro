@@ -49,9 +49,13 @@ admission gate every Graph request passes.
   request waits in the gate for room (two waiters per mailbox, up to 20 s)
   before it defers. It defers at once when both waiters' places are taken or
   its refusal lasts longer than the wait (a full window, a cooldown); `Live`
-  requests never wait. A full window is reported before busy slots. A mailbox
-  with every slot busy asks for a retry in a second: the 90-second permit
-  lease only frees a crashed caller's slot and is never a retry delay.
+  requests never wait. `LiveQueued` (the email service's attachment reads)
+  has the live window and two of the three slots, leaving one to `Live`, and
+  waits up to 10 s in a line of its own, six places per mailbox, so import
+  waiters never fill it. A full window is reported
+  before busy slots. A mailbox with every slot busy asks for a retry in a
+  second: the 90-second permit lease only frees a crashed caller's slot and
+  is never a retry delay.
 - Graph answers a bodyless POST or PATCH without `Content-Length: 0` with 411
   Length Required. `transport.rs` adds the header, so new Graph calls must go
   through `request`/`conditional_request` rather than the raw client. A GET
@@ -115,6 +119,9 @@ admission gate every Graph request passes.
   edit (`preserve_meeting_details`) removes that run the same way and writes
   Outlook's own block from the current body back in its place, so the block
   keeps its markers; a description it cannot separate is written as given.
+  Given no body, Exchange writes a new Teams meeting's block as text
+  converted to HTML, without the markers, so Outlook `create_event` always
+  sends an HTML body, empty when the draft has no description.
 - A replacement lays the editor's unsaved changes over the copied event
   with the same `patch_body` an Outlook update sends, so its create body holds
   no field the copy or an update does not already send. A series that moves

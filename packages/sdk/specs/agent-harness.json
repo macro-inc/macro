@@ -6747,6 +6747,25 @@
         "type": "string",
         "description": "A validated document identifier. Historical document ids need not be UUIDs."
       },
+      "DocumentSearchSuggestions": {
+        "type": "object",
+        "description": "Document search reads who wrote, owns or shared a document; it has no date filter.",
+        "required": ["author"],
+        "properties": {
+          "author": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Names or supplied addresses of the people who wrote, own or shared the documents."
+          },
+          "query": {
+            "type": ["string", "null"],
+            "description": "Remaining keyword phrase."
+          }
+        },
+        "additionalProperties": false
+      },
       "EditQueuedActionRequest": {
         "type": "object",
         "description": "Request body for editing a queued prompt.",
@@ -8423,8 +8442,8 @@
           {
             "allOf": [
               {
-                "$ref": "#/components/schemas/QuerySearchSuggestions",
-                "description": "Document or file topic."
+                "$ref": "#/components/schemas/DocumentSearchSuggestions",
+                "description": "Document or file topic and authors."
               },
               {
                 "type": "object",
@@ -8437,7 +8456,7 @@
                 }
               }
             ],
-            "description": "Document or file topic."
+            "description": "Document or file topic and authors."
           },
           {
             "allOf": [

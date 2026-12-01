@@ -737,20 +737,25 @@ pub async fn build_tool_service_context_from_env(
                 Arc::new(import_jira::outbound::client::JiraConnections::new(
                     Arc::clone(&connections),
                 )),
+                Arc::new(import_asana::outbound::client::AsanaConnections::new(
+                    Arc::clone(&connections),
+                )),
             )
+            .with_clickup(Arc::new(
+                import_clickup::outbound::client::ClickupConnections::new(Arc::clone(&connections)),
+            ))
+            .with_import_rollout(import_rollout(side_effect_clients.feature_flags.clone()))
             .with_notion_connections(Arc::new(
                 import_notion::outbound::connected::ConnectedNotion::new(Arc::clone(&connections)),
             ))
-            .with_hubspot(
-                Arc::new(import_hubspot::outbound::client::HubspotApi::new(
-                    connections,
-                )),
-                Arc::new(crate::HubspotCrmWriter::new(
-                    &crm_tool_context,
-                    &pipeline_tool_context,
-                    entity_creator,
-                )),
-            )
+            .with_hubspot(Arc::new(import_hubspot::outbound::client::HubspotApi::new(
+                connections,
+            )))
+            .with_crm_writer(Arc::new(crate::CrmRecordWriter::new(
+                &crm_tool_context,
+                &pipeline_tool_context,
+                entity_creator,
+            )))
             .with_admission(admission.clone())
             .with_notifier(import::outbound::gateway_notifier::gateway_import_notify(
                 side_effect_clients.connection_gateway.clone(),
@@ -849,6 +854,17 @@ pub async fn build_tool_service_context_from_env(
         recorder,
         usage_context: ai_usage::UsageContext::system(ai_usage::AiFeature::Chat),
     })
+}
+
+/// Which users may plan an import still being rolled out: its flag where the
+/// host has a flag client, off where it has none.
+pub fn import_rollout(
+    flags: Option<feature_flags::outbound::posthog::PostHogFeatureFlags>,
+) -> Arc<dyn import::domain::ports::ImportRollout> {
+    match flags {
+        Some(flags) => Arc::new(import::outbound::import_rollout::FlaggedImports(flags)),
+        None => Arc::new(import::domain::ports::ImportsOff),
+    }
 }
 
 /// The vendor behind `WebSearch` and `WebFetch`: Tavily, keyed by

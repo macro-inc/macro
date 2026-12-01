@@ -31,7 +31,10 @@ pub enum AttachmentError {
     #[error("Reconnect the source inbox to download this attachment")]
     Reauthorization,
     #[error("The email provider is busy; try again shortly")]
-    RateLimited,
+    RateLimited {
+        /// When to try again, when the provider or its request gate said.
+        retry_after: Option<std::time::Duration>,
+    },
 }
 
 #[derive(Debug, Clone)]

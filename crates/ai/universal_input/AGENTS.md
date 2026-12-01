@@ -9,8 +9,12 @@ the due date read from an email thread for Focus.
   domain validation must not re-parse it with regexes. `domain/fallback.rs` owns provider failover policy.
   `domain/search.rs` selects search type before extracting its supported facets.
   Extraction schemas and field names derive from the typed search response models;
-  every model field requires guidance, enforced by tests. Providers share
-  `prompts/extract_search_query_prompt.txt` so filter-only searches have no query.
+  every model field requires guidance, enforced by tests. Providers share the
+  per-type query prompts (`prompts/extract_search_query_prompt.txt`, the
+  unfiltered one, and the document one) so filter-only searches have no query.
+  Person fields return first-person words as the draft writes them (me, my, I),
+  because the Clairic extractor only returns words the draft contains; the web
+  reads them as the viewer.
 - `prompts/` holds classification questions and all extraction instructions, including typed field guidance
   and temporal task/output instructions; see `prompts/README.md` for the file map.
 - `src/outbound.rs` implements the field-extraction port through the shared

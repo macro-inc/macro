@@ -645,7 +645,7 @@ async fn cancel_between_pages_stops_drain_after_current_page() {
 
 struct FakePropertySource {
     pages: Mutex<VecDeque<PropertySourcePage>>,
-    offsets: Mutex<Vec<usize>>,
+    cursors: Mutex<Vec<Option<String>>>,
     entity_type: EntityType,
 }
 
@@ -653,13 +653,16 @@ impl FakePropertySource {
     fn new(entity_type: EntityType, pages: Vec<PropertySourcePage>) -> Self {
         Self {
             pages: Mutex::new(pages.into_iter().collect()),
-            offsets: Mutex::new(Vec::new()),
+            cursors: Mutex::new(Vec::new()),
             entity_type,
         }
     }
 
-    async fn fetch_page(&self, offset: usize) -> Result<PropertySourcePage, BackfillError> {
-        self.offsets.lock().unwrap().push(offset);
+    async fn fetch_page(
+        &self,
+        after_entity_id: Option<String>,
+    ) -> Result<PropertySourcePage, BackfillError> {
+        self.cursors.lock().unwrap().push(after_entity_id);
         Ok(self
             .pages
             .lock()
@@ -668,8 +671,8 @@ impl FakePropertySource {
             .unwrap_or_else(|| PropertySourcePage::empty(self.entity_type)))
     }
 
-    fn observed_offsets(&self) -> Vec<usize> {
-        self.offsets.lock().unwrap().clone()
+    fn observed_cursors(&self) -> Vec<Option<String>> {
+        self.cursors.lock().unwrap().clone()
     }
 }
 
@@ -701,13 +704,16 @@ impl PropertyBackfillIndexer for RecordingPropertyIndexer {
 fn property_page(
     entity_type: EntityType,
     entity_ids: impl IntoIterator<Item = impl Into<String>>,
-    rows_consumed: usize,
 ) -> PropertySourcePage {
     PropertySourcePage {
         entity_ids: entity_ids.into_iter().map(Into::into).collect(),
         entity_type,
-        rows_consumed,
+        last: false,
     }
+}
+
+fn cursors(ids: &[Option<&str>]) -> Vec<Option<String>> {
+    ids.iter().map(|id| id.map(str::to_owned)).collect()
 }
 
 #[tokio::test]
@@ -716,8 +722,8 @@ async fn property_backfill_drains_multiple_pages() {
     let source = FakePropertySource::new(
         entity_type,
         vec![
-            property_page(entity_type, ["one", "two"], 2),
-            property_page(entity_type, ["three"], 1),
+            property_page(entity_type, ["one", "two"]),
+            property_page(entity_type, ["three"]),
         ],
     );
     let indexer = RecordingPropertyIndexer::default();
@@ -728,7 +734,7 @@ async fn property_backfill_drains_multiple_pages() {
         &BackfillGate::open(20),
         &progress,
         &cancel,
-        |offset| source.fetch_page(offset),
+        |after| source.fetch_page(after),
     )
     .await
     .unwrap();
@@ -742,18 +748,88 @@ async fn property_backfill_drains_multiple_pages() {
             ("three".to_owned(), EntityType::Document),
         ]
     );
-    assert_eq!(source.observed_offsets(), vec![0, 2, 3]);
+    assert_eq!(
+        source.observed_cursors(),
+        cursors(&[None, Some("two"), Some("three")])
+    );
+}
+
+/// Entities with property rows in a time window, read two at a time in id
+/// order after a cursor, as the Postgres source does.
+struct WindowedPropertySource {
+    in_window: Mutex<Vec<&'static str>>,
+}
+
+impl WindowedPropertySource {
+    async fn fetch_page(
+        &self,
+        after_entity_id: Option<String>,
+    ) -> Result<PropertySourcePage, BackfillError> {
+        let entity_ids: Vec<String> = self
+            .in_window
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|id| after_entity_id.as_deref().is_none_or(|after| **id > after))
+            .take(2)
+            .map(|id| (*id).to_owned())
+            .collect();
+        Ok(PropertySourcePage {
+            last: entity_ids.len() < 2,
+            entity_ids,
+            entity_type: EntityType::Thread,
+        })
+    }
+
+    fn edit_out_of_window(&self, entity_id: &str) {
+        self.in_window.lock().unwrap().retain(|id| *id != entity_id);
+    }
 }
 
 #[tokio::test]
-async fn property_backfill_advances_offset_by_rows_consumed() {
-    let entity_type = EntityType::Thread;
+async fn an_entity_edited_out_of_the_window_moves_no_other_past_a_page() {
+    let source = WindowedPropertySource {
+        in_window: Mutex::new(vec!["a", "b", "c", "d"]),
+    };
+    let indexer = RecordingPropertyIndexer::default();
+    let (progress, cancel) = detached();
+
+    let receipt = drain_property_source(
+        &indexer,
+        &BackfillGate::open(20),
+        &progress,
+        &cancel,
+        |after| {
+            let page = source.fetch_page(after);
+            // A live edit to "a" after the first page moves it out of the
+            // window; "c" must still be read.
+            if indexer.indexed_count() == 2 {
+                source.edit_out_of_window("a");
+            }
+            page
+        },
+    )
+    .await
+    .unwrap();
+
+    let mut indexed: Vec<String> = indexer
+        .indexed_entities()
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect();
+    indexed.sort();
+    assert_eq!(indexed, ["a", "b", "c", "d"]);
+    assert_eq!(receipt.enqueued, 4);
+}
+
+#[tokio::test]
+async fn a_short_last_page_ends_the_property_backfill_without_another_read() {
+    let entity_type = EntityType::Task;
+    let mut last_page = property_page(entity_type, ["three"]);
+    last_page.last = true;
     let source = FakePropertySource::new(
         entity_type,
-        vec![
-            property_page(entity_type, ["one", "two"], 100),
-            property_page(entity_type, ["three"], 40),
-        ],
+        vec![property_page(entity_type, ["one", "two"]), last_page],
     );
     let indexer = RecordingPropertyIndexer::default();
     let (progress, cancel) = detached();
@@ -763,14 +839,13 @@ async fn property_backfill_advances_offset_by_rows_consumed() {
         &BackfillGate::open(20),
         &progress,
         &cancel,
-        |offset| source.fetch_page(offset),
+        |after| source.fetch_page(after),
     )
     .await
     .unwrap();
 
-    assert_eq!(receipt.enqueued, 140);
-    assert_eq!(indexer.indexed_count(), 3);
-    assert_eq!(source.observed_offsets(), vec![0, 100, 140]);
+    assert_eq!(receipt.enqueued, 3);
+    assert_eq!(source.observed_cursors(), cursors(&[None, Some("two")]));
 }
 
 #[tokio::test]
@@ -778,7 +853,7 @@ async fn property_backfill_updates_progress_after_successful_page() {
     let entity_type = EntityType::Project;
     let source = FakePropertySource::new(
         entity_type,
-        vec![property_page(entity_type, ["one", "two"], 7)],
+        vec![property_page(entity_type, ["one", "two"])],
     );
     let indexer = RecordingPropertyIndexer::default();
     let (progress, cancel) = detached();
@@ -788,13 +863,13 @@ async fn property_backfill_updates_progress_after_successful_page() {
         &BackfillGate::open(20),
         &progress,
         &cancel,
-        |offset| source.fetch_page(offset),
+        |after| source.fetch_page(after),
     )
     .await
     .unwrap();
 
-    assert_eq!(receipt.enqueued, 7);
-    assert_eq!(progress.local_count(), 7);
+    assert_eq!(receipt.enqueued, 2);
+    assert_eq!(progress.local_count(), 2);
 }
 
 #[tokio::test]
@@ -809,7 +884,7 @@ async fn property_backfill_empty_page_indexes_nothing() {
         &BackfillGate::open(20),
         &progress,
         &cancel,
-        |offset| source.fetch_page(offset),
+        |after| source.fetch_page(after),
     )
     .await
     .unwrap();
@@ -817,7 +892,7 @@ async fn property_backfill_empty_page_indexes_nothing() {
     assert_eq!(receipt.enqueued, 0);
     assert_eq!(progress.local_count(), 0);
     assert_eq!(indexer.indexed_count(), 0);
-    assert_eq!(source.observed_offsets(), vec![0]);
+    assert_eq!(source.observed_cursors(), cursors(&[None]));
 }
 
 struct CancellingPropertyIndexer {
@@ -843,8 +918,8 @@ async fn property_backfill_cancellation_stops_between_pages() {
     let source = FakePropertySource::new(
         entity_type,
         vec![
-            property_page(entity_type, ["indexed"], 1),
-            property_page(entity_type, ["not-indexed"], 1),
+            property_page(entity_type, ["indexed"]),
+            property_page(entity_type, ["not-indexed"]),
         ],
     );
     let (progress, cancel) = detached();
@@ -858,7 +933,7 @@ async fn property_backfill_cancellation_stops_between_pages() {
         &BackfillGate::open(20),
         &progress,
         &cancel,
-        |offset| source.fetch_page(offset),
+        |after| source.fetch_page(after),
     )
     .await
     .unwrap();
@@ -866,7 +941,7 @@ async fn property_backfill_cancellation_stops_between_pages() {
     assert_eq!(receipt.enqueued, 1);
     assert_eq!(progress.local_count(), 1);
     assert_eq!(indexer.indexed.load(Ordering::Relaxed), 1);
-    assert_eq!(source.observed_offsets(), vec![0]);
+    assert_eq!(source.observed_cursors(), cursors(&[None]));
 }
 
 struct FailingPropertyIndexer;
@@ -884,10 +959,8 @@ impl PropertyBackfillIndexer for FailingPropertyIndexer {
 #[tokio::test]
 async fn property_backfill_reindex_failure_propagates_without_progress() {
     let entity_type = EntityType::Channel;
-    let source = FakePropertySource::new(
-        entity_type,
-        vec![property_page(entity_type, ["failure"], 1)],
-    );
+    let source =
+        FakePropertySource::new(entity_type, vec![property_page(entity_type, ["failure"])]);
     let indexer = FailingPropertyIndexer;
     let (progress, cancel) = detached();
 
@@ -896,14 +969,14 @@ async fn property_backfill_reindex_failure_propagates_without_progress() {
         &BackfillGate::open(20),
         &progress,
         &cancel,
-        |offset| source.fetch_page(offset),
+        |after| source.fetch_page(after),
     )
     .await
     .unwrap_err();
 
     assert!(matches!(error, BackfillError::Reindex(_)));
     assert_eq!(progress.local_count(), 0);
-    assert_eq!(source.observed_offsets(), vec![0]);
+    assert_eq!(source.observed_cursors(), cursors(&[None]));
 }
 
 #[derive(Default)]
@@ -934,10 +1007,7 @@ impl PropertyBackfillIndexer for ConcurrencyTrackingPropertyIndexer {
 async fn property_backfill_limits_reindexes_to_twenty_simultaneous_operations() {
     let entity_type = EntityType::Document;
     let entity_ids = (0..45).map(|index| format!("entity-{index}"));
-    let source = FakePropertySource::new(
-        entity_type,
-        vec![property_page(entity_type, entity_ids, 45)],
-    );
+    let source = FakePropertySource::new(entity_type, vec![property_page(entity_type, entity_ids)]);
     let indexer = ConcurrencyTrackingPropertyIndexer::default();
     let (progress, cancel) = detached();
 
@@ -946,7 +1016,7 @@ async fn property_backfill_limits_reindexes_to_twenty_simultaneous_operations() 
         &BackfillGate::open(20),
         &progress,
         &cancel,
-        |offset| source.fetch_page(offset),
+        |after| source.fetch_page(after),
     )
     .await
     .unwrap();
@@ -978,7 +1048,7 @@ impl PropertyBackfillIndexer for ConcurrencyRecordingIndexer {
 async fn property_reindexes_share_the_backfill_cap() {
     let entity_type = EntityType::Document;
     let ids: Vec<String> = (0..40).map(|i| format!("doc-{i}")).collect();
-    let source = FakePropertySource::new(entity_type, vec![property_page(entity_type, ids, 40)]);
+    let source = FakePropertySource::new(entity_type, vec![property_page(entity_type, ids)]);
     let indexer = ConcurrencyRecordingIndexer::default();
     let (progress, cancel) = detached();
 
@@ -987,7 +1057,7 @@ async fn property_reindexes_share_the_backfill_cap() {
         &BackfillGate::open(3),
         &progress,
         &cancel,
-        |offset| source.fetch_page(offset),
+        |after| source.fetch_page(after),
     )
     .await
     .unwrap();
@@ -1056,7 +1126,7 @@ async fn a_property_page_cancelled_while_paused_is_not_counted() {
     let entity_type = EntityType::Document;
     let source = FakePropertySource::new(
         entity_type,
-        vec![property_page(entity_type, ["one", "two"], 2)],
+        vec![property_page(entity_type, ["one", "two"])],
     );
     let indexer = RecordingPropertyIndexer::default();
     let (progress, cancel) = detached();
@@ -1072,9 +1142,9 @@ async fn a_property_page_cancelled_while_paused_is_not_counted() {
     // so the page's writes wait on it.
     let receipt = tokio::time::timeout(
         std::time::Duration::from_secs(60),
-        drain_property_source(&indexer, &gate, &progress, &cancel, |offset| {
+        drain_property_source(&indexer, &gate, &progress, &cancel, |after| {
             pause.send_replace(true);
-            source.fetch_page(offset)
+            source.fetch_page(after)
         }),
     )
     .await
