@@ -23,7 +23,7 @@ use email::domain::{
         FocusService, FocusStore, ProfileSource,
     },
 };
-use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer};
+use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer, Prefetch};
 use macro_event_broker::{
     KafkaConsumerAdapter, MacroEvent as _, MacroEventCollection as _, MacroEventConsumerService,
 };
@@ -48,6 +48,13 @@ impl GroupName for EmailFocusGroup {
     const GROUP_NAME: &'static str = "email-focus";
     // The sweep covers mail from before the group existed; never replay the topic.
     const INITIAL_OFFSET: InitialOffset = InitialOffset::Latest;
+    // With librdkafka's defaults a consumer behind on `macro.email` queues up
+    // to 100,000 records ahead of the loop, which takes one at a time, so a
+    // short queue keeps it fed.
+    const PREFETCH: Prefetch = Prefetch::Bounded {
+        records: 100,
+        partition_bytes: 64 * 1024,
+    };
 }
 
 /// The thread an event touches, when the event can change the thread's Focus.
