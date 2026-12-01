@@ -70,7 +70,11 @@ export function DesktopModelSelector() {
           <UnifiedModelTriggerContent />
         </Popover.Trigger>
       </UnifiedModelTrigger>
-      <Popover.Portal>
+      {/* In a dialog (Command K), mount inside it: a portal to the page
+          would sit behind the dialog's modal layer and take no clicks. */}
+      <Popover.Portal
+        mount={trigger?.closest<HTMLElement>('.portal-scope') ?? undefined}
+      >
         <Popover.Content
           ref={content}
           class="portal-scope menu-surface z-modal flex max-h-[min(40rem,var(--kb-popper-content-available-height,80dvh))] max-w-[calc(100vw-1rem)] flex-col rounded-2xl p-0 overflow-hidden outline-none"
