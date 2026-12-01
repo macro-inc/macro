@@ -948,6 +948,10 @@ pub trait WorkspaceWriter: ImportedTargetReader {
     /// until relationship enrichment succeeds. Persist any returned omission notice.
     /// Created and updated with the source's `dates` where it has them, so an
     /// import of old work stays out of Home. Never uses Notion conversion.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "a task carries its id, content, properties, dates and visibility"
+    )]
     fn create_tracker_task(
         &self,
         user: &MacroUserIdStr<'static>,

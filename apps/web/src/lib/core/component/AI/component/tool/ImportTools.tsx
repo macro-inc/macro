@@ -126,7 +126,9 @@ function WorkspaceImportTool(
     | 'ImportFromHubspot'
     | 'ImportFromClickup'
   > &
-    RenderContext & { source: 'notion' | 'linear' | 'jira' | 'hubspot' | 'clickup' }
+    RenderContext & {
+      source: 'notion' | 'linear' | 'jira' | 'hubspot' | 'clickup';
+    }
 ) {
   const [isExpanded, setIsExpanded] = createSignal(false);
   const hasResponse = () => ctx.response !== undefined;
