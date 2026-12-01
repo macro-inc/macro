@@ -509,16 +509,23 @@ every item.
 The server's catalog (`crates/soup_sync_stream/src/catalog.rs`) holds each
 pass's lanes in this order; the app runs the passes and paces their streams.
 
-First pass (one stream, no `maxPages`): `channels`, `tasks`,
-`task-projects`, `email-recent` (60 days, no bodies), `email-shared`,
-`documents-recent` (1,000 most recently viewed or updated), `calendar-near-*`
-(2 months each way), then the membership lanes `tasks-ids`,
-`task-projects-ids`, `channels-ids`, `documents-ids` and `email-shared-ids`.
+A pass's lanes write in order within its stream, so the order decides what
+the app holds first. The first pass runs the small lanes the whole app
+reads, then the inbox, the calendar and recent documents, and every task
+last; the second pass starts with the rest of the core entities and
+documents.
+
+First pass (one stream, no `maxPages`): `channels`, `task-projects`,
+`email-shared`, `email-recent` (60 days, no bodies), `calendar-near-*`
+(2 months each way), `documents-recent` (1,000 most recently viewed or
+updated), `tasks` (every task, minimal rows), then the membership lanes
+`tasks-ids`, `task-projects-ids`, `channels-ids`, `documents-ids` and
+`email-shared-ids`, which list complete scopes.
 
 Second pass (repeated streams, each resuming from saved state, 2 s apart):
-`crm-contacts`, `core-rest`, `documents-rest`, `calendar-far-*` (12 months
-each way), `email-older` (back to 1 year, at most 10,000 threads), then full
-details for tasks and documents and email message pages
+`core-rest`, `documents-rest`, `calendar-far-*` (12 months each way),
+`email-older` (back to 1 year, at most 10,000 threads), `crm-contacts`, then
+full details for tasks and documents and email message pages
 (`email-content`). The first stream asks for 20 pages; each later one for as
 many as the previous stream's rate says fit 15 s and 32 MiB (10 to 2,000
 pages), and a stream still running after 30 s is stopped, keeping its written
