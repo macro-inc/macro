@@ -11,7 +11,7 @@ use models_databases::{DatabaseId, DatabaseOp, OpResult, RowId, TableId};
 use crate::domain::columns::TableColumn;
 use crate::domain::models::{
     AvailableSources, ClaimedSync, DatabaseSync, DatabaseSyncError, FinishedRun, NewSync,
-    NewSyncRecord, SourceKind, SyncId,
+    NewSyncRecord, SourceKind, SyncId, SyncStatus,
 };
 use crate::domain::plan::{Fingerprint, RowMapping};
 
@@ -175,13 +175,14 @@ pub trait DatabaseSyncsRepo: Send + Sync + 'static {
         external_ids: &[String],
     ) -> impl Future<Output = Result<bool, rootcause::Report>> + Send;
 
-    /// End a run that holds `lease`; whether it still held it.
+    /// End a run that holds `lease`: the sync's status as stored, counted
+    /// from its ledger; `None` when the run no longer held the lease.
     fn finish(
         &self,
         sync_id: SyncId,
         lease: uuid::Uuid,
         run: FinishedRun,
-    ) -> impl Future<Output = Result<bool, rootcause::Report>> + Send;
+    ) -> impl Future<Output = Result<Option<SyncStatus>, rootcause::Report>> + Send;
 }
 
 /// A row as written: its source id, table row, cells' fingerprint, and the

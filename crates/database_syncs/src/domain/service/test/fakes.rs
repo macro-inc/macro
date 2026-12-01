@@ -407,9 +407,9 @@ impl DatabaseSyncsRepo for FakeRepo {
         sync_id: SyncId,
         lease: Uuid,
         run: FinishedRun,
-    ) -> Result<bool, rootcause::Report> {
+    ) -> Result<Option<SyncStatus>, rootcause::Report> {
         if !self.held(sync_id, lease) {
-            return Ok(false);
+            return Ok(None);
         }
         self.leases.lock().unwrap().remove(&sync_id);
         if run.scan.cursor.is_some() {
@@ -442,8 +442,12 @@ impl DatabaseSyncsRepo for FakeRepo {
                 },
             };
         }
+        let status = syncs
+            .iter()
+            .find(|sync| sync.id == sync_id)
+            .map(|sync| sync.status);
         self.finished.lock().unwrap().push(run);
-        Ok(true)
+        Ok(status)
     }
 }
 

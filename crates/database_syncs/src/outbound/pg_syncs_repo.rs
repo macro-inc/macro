@@ -22,6 +22,26 @@ use crate::domain::plan::{Fingerprint, RowMapping};
 use crate::domain::ports::DatabaseSyncsRepo;
 use crate::trace_context;
 
+/// A sync's status from its stored outcome columns.
+fn stored_status(
+    failure: Option<SyncFailure>,
+    last_synced_at: Option<DateTime<Utc>>,
+    last_skipped_rows: i32,
+    last_read_complete: bool,
+) -> Result<SyncStatus, rootcause::Report> {
+    let skipped_rows = u32::try_from(last_skipped_rows)
+        .map_err(|_| rootcause::report!("stored skipped rows are negative"))?;
+    Ok(match (failure, last_synced_at) {
+        (Some(failure), _) => SyncStatus::Failed { failure },
+        (None, Some(_)) if skipped_rows == 0 && last_read_complete => SyncStatus::Synced,
+        (None, Some(_)) => SyncStatus::Partial {
+            skipped_rows,
+            read_complete: last_read_complete,
+        },
+        (None, None) => SyncStatus::Pending,
+    })
+}
+
 /// [`DatabaseSyncsRepo`] over MacroDB.
 #[derive(Debug, Clone)]
 pub struct PgSyncsRepo {
@@ -97,17 +117,12 @@ impl TryFrom<SyncRow> for DatabaseSync {
             .as_deref()
             .map(SyncFailure::from_str)
             .transpose()?;
-        let skipped_rows = u32::try_from(row.last_skipped_rows)
-            .map_err(|_| rootcause::report!("stored skipped rows are negative"))?;
-        let status = match (failure, row.last_synced_at) {
-            (Some(failure), _) => SyncStatus::Failed { failure },
-            (None, Some(_)) if skipped_rows == 0 && row.last_read_complete => SyncStatus::Synced,
-            (None, Some(_)) => SyncStatus::Partial {
-                skipped_rows,
-                read_complete: row.last_read_complete,
-            },
-            (None, None) => SyncStatus::Pending,
-        };
+        let status = stored_status(
+            failure,
+            row.last_synced_at,
+            row.last_skipped_rows,
+            row.last_read_complete,
+        )?;
         Ok(Self {
             id: row.id,
             database_id: DatabaseId::from_uuid(row.database_id),
@@ -594,7 +609,7 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
         sync_id: SyncId,
         lease: Uuid,
         run: FinishedRun,
-    ) -> Result<bool, rootcause::Report> {
+    ) -> Result<Option<SyncStatus>, rootcause::Report> {
         let finished = sqlx::query!(
             r#"
             UPDATE database_syncs
@@ -618,6 +633,7 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
                 lease_id = NULL,
                 lease_expires_at = NULL
             WHERE id = $1 AND lease_id = $2 AND lease_expires_at > now()
+            RETURNING last_failure, last_synced_at, last_skipped_rows, last_read_complete
             "#,
             sync_id,
             lease,
@@ -630,8 +646,20 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
             run.scan.generation,
             run.scan.clean,
         )
-        .execute(&self.pool)
+        .fetch_optional(&self.pool)
         .await?;
-        Ok(finished.rows_affected() > 0)
+        finished
+            .map(|row| {
+                stored_status(
+                    row.last_failure
+                        .as_deref()
+                        .map(SyncFailure::from_str)
+                        .transpose()?,
+                    row.last_synced_at,
+                    row.last_skipped_rows,
+                    row.last_read_complete,
+                )
+            })
+            .transpose()
     }
 }

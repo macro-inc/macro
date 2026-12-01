@@ -88,7 +88,7 @@ minutes and Notion every 30.
   forward. A delete waits, a takeover skips, cancellation rolls back. The
   creator's edit access is resolved again before every write. Row-ledger
   writes outside a table write (`reserve_rows`, `park_rows`, `forget_rows`,
-  `mark_seen`, `advance_revisions`) and `finish` check the lease the same way.
+  `mark_seen`, `settle_rows`, `defer_rows`) and `finish` check the lease the same way.
 - A deleted sync's id goes to `database_sync_tombstones`, so a create of it
   still in flight cannot store it again; `insert_sync` and `delete_sync` both
   take the id's advisory lock first, so the tombstone check never reads a

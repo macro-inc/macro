@@ -1,0 +1,49 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE database_syncs\n            SET columns = $3,\n                detached_columns = $4,\n                last_failure = $5,\n                last_synced_at = CASE WHEN $5::text IS NULL THEN now() ELSE last_synced_at END,\n                -- What the ledger still lacks, not what this run met: rows\n                -- the table refused, reserved and never written, or left\n                -- untried, in any part of the scan.\n                last_skipped_rows = CASE WHEN $5::text IS NULL THEN (\n                    SELECT count(*)::int FROM database_sync_rows\n                    WHERE sync_id = $1\n                        AND (refused_at IS NOT NULL OR fingerprint IS NULL OR deferred_at IS NOT NULL)\n                ) ELSE last_skipped_rows END,\n                last_read_complete = CASE WHEN $5::text IS NULL THEN $7 ELSE last_read_complete END,\n                read_cursor = $8,\n                scan_generation = $9,\n                scan_clean = $10,\n                due_at = LEAST(due_at, now() + make_interval(secs => $6)),\n                lease_id = NULL,\n                lease_expires_at = NULL\n            WHERE id = $1 AND lease_id = $2 AND lease_expires_at > now()\n            RETURNING last_failure, last_synced_at, last_skipped_rows, last_read_complete\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "last_failure",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "last_synced_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 2,
+        "name": "last_skipped_rows",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 3,
+        "name": "last_read_complete",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Jsonb",
+        "Jsonb",
+        "Text",
+        "Float8",
+        "Bool",
+        "Text",
+        "Int8",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "a19635ef0631a91e3fcc13a1a03afb415773ef7dd76124dec40b4822018a4cb9"
+}
