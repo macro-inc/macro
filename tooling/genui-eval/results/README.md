@@ -118,3 +118,58 @@ Rendered (desktop light, phone dark): alignment, repeated ticks, raw dates and
 the duplicate badge are fixed. Still seen: phone tables show three or four
 columns behind a fade; `cards` and `list` widgets sit at different widths and
 offsets than the other widgets; a stat with hours shows "5.25" with no unit.
+
+## Round 3: second backend fixes (feat/generative-ui 914c0e8), web fixes (genui-web 0d788df)
+
+What the backend changed: firmer "present, don't write markdown" guidance,
+a one-to-two-sentence takeaway, only facts from the data, currency formats,
+tasks as list items (documents), crisper decode problems.
+
+What changed, round 2 to round 3:
+
+- Claude now presents in sessions: Sonnet 10 to 14 of 16, Opus 11 to 14 of
+  16 (the incident timeline, launch plan and week summary are views now).
+  Every model and surface hits an expected widget in 94-100% of cases (was
+  75-100%), judge component scores 4.3-4.8 (3.9-4.7). Decode problems are
+  down to one Gemini retry in 128 runs.
+- Choices for the meeting time: 8 of 8 runs (7 of 8).
+- Prose length barely moved: Opus median 51-65 words, Sonnet 60-80; GPT and
+  Gemini grew slightly (24-36).
+- Sonnet still types numbers in more often than it reads them (8 of 14).
+
+Top remaining problems:
+
+1. "Only facts from the data" made models drop the currency: GPT labels
+   amounts "currency not specified" or even `XXX`, and Opus says the currency
+   is unknown, when the rows carry plain numbers (as most real data does).
+   Faithfulness scores for GPT fell to 3.9 in sessions. The guidance should
+   allow the workspace's currency (or USD) for money columns.
+2. Prose after the view still carries the wrong claims: Sonnet gave the date
+   range as Nov 11 to Dec 1 and named Engineering the biggest overrun
+   (Marketing is), Opus said volume rose every week (it fell in week 3). The
+   view's numbers are right; the sentence around it is computed by eye.
+3. Timelines copy raw chat lines as event titles ("Found it:", "I am IC")
+   with authors in the description, instead of summarizing each event.
+4. No model used a donut or area chart: shares of a whole (ticket
+   categories) got horizontal bars every time.
+5. Small polish: ISO day labels on 21-bar charts clutter the axis; Gemini
+   invented a `calendar_agenda` widget once; Opus once wrote LaTeX in chat
+   prose; steps repeat their status as the description ("In progress").
+
+Rendered (genui-web 0d788df): tables keep their columns on phone, cards and
+lists line up with the other widgets, bar charts label values. The judge marks
+tasks shown as `document` list items as wrong, but that is the backend's
+intended representation.
+
+Eight views that together show every new widget (all session unless noted):
+
+| case | model | shows |
+|---|---|---|
+| budget-vs-actual | opus-5.5 | stats, horizontal grouped bars, table |
+| pipeline-by-stage | sonnet-5.5 | stats, bar chart with value labels, table |
+| mrr-trend | sonnet-5.5 | stats with sparkline and progress, line with goal |
+| vendor-compare | opus-5.5 | comparison with recommended option |
+| meeting-time | opus-5.5 | choices with a typed answer |
+| launch-plan | sonnet-5.5 | warning callout, steps with statuses |
+| ticket-categories | gemini-4-hydrogen | stats, horizontal bars |
+| incident-timeline | gpt-6-astra (chat) | stats, timeline |
