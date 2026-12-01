@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO artifacts (document_id, database_id) VALUES ($1, $2)\n            ON CONFLICT (document_id) DO UPDATE SET database_id = EXCLUDED.database_id\n            WHERE artifacts.database_id IS NULL\n            RETURNING document_id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "document_id",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c4b43bb2efb31b1222b750061ea7bf543c35e08cf568e32fc242eaab524c2516"
+}

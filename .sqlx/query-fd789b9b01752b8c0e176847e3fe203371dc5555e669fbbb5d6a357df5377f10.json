@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO team_artifact_settings (team_id, public_links_enabled) VALUES ($1, $2)\n            ON CONFLICT (team_id) DO UPDATE\n            SET public_links_enabled = EXCLUDED.public_links_enabled, updated_at = now()\n            RETURNING public_links_enabled\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "public_links_enabled",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "fd789b9b01752b8c0e176847e3fe203371dc5555e669fbbb5d6a357df5377f10"
+}
