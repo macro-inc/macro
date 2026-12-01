@@ -6110,23 +6110,6 @@
           }
         }
       },
-      "RunMode": {
-        "type": "string",
-        "description": "How a prompt suggestion runs.",
-        "enum": ["composer", "background"]
-      },
-      "RunReport": {
-        "type": "object",
-        "description": "What a background run did, in one line for the person, written by the\nrun before its last message.",
-        "required": ["report"],
-        "properties": {
-          "report": {
-            "type": "string",
-            "description": "What it did and what it sent, as the card shows it, such as \"12 seats\nadded · Nothing was sent\". One plain line; it names no email address,\nphone number or street address."
-          }
-        },
-        "additionalProperties": false
-      },
       "RunItem": {
         "type": "object",
         "description": "The item that triggered the run, captured under the routine owner's access.",
@@ -6147,6 +6130,23 @@
             "maxLength": 120
           }
         }
+      },
+      "RunMode": {
+        "type": "string",
+        "description": "How a prompt suggestion runs.",
+        "enum": ["composer", "background"]
+      },
+      "RunReport": {
+        "type": "object",
+        "description": "What a background run did, in one line for the person, written by the\nrun before its last message.",
+        "required": ["report"],
+        "properties": {
+          "report": {
+            "type": "string",
+            "description": "What it did and what it sent, as the card shows it, such as \"12 seats\nadded · Nothing was sent\". One plain line; it names no email address,\nphone number or street address."
+          }
+        },
+        "additionalProperties": false
       },
       "RunStart": {
         "oneOf": [
