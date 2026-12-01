@@ -85,8 +85,9 @@ impl Kinds {
         self.0 & kinds.0 != 0
     }
 
-    /// The kind a lowercased `name` names: its name, its plural, or the
-    /// Search view's name for it (`documents`, `mail`).
+    /// The kind a lowercased `name` names: its name, its plural, the Search
+    /// view's name for it (`documents`, `mail`), or what people call its
+    /// items (calendar `events` and `meetings`).
     fn named(name: &str) -> Option<Self> {
         Some(match name {
             "doc" | "docs" | "document" | "documents" => Self::DOCUMENTS,
@@ -96,7 +97,9 @@ impl Kinds {
             "call" | "calls" => Self::CALLS,
             "folder" | "folders" => Self::FOLDERS,
             "agent" | "agents" => Self::AGENTS,
-            "calendar" | "calendars" => Self::CALENDAR,
+            "calendar" | "calendars" | "event" | "events" | "meeting" | "meetings" => {
+                Self::CALENDAR
+            }
             _ => return None,
         })
     }

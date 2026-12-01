@@ -21,6 +21,7 @@ import {
   type SearchOperatorName,
   type SearchOperatorScope,
   type SearchOperatorType,
+  searchOperatorTypeNames,
   splitSearchTerms,
 } from './search-operators';
 
@@ -201,6 +202,15 @@ export function searchOperatorBeingTyped(
   };
 }
 
+const valueRow = (
+  name: SearchOperatorName,
+  value: string
+): SearchOperatorCompletion => ({
+  kind: 'value',
+  text: value,
+  insert: `${name}:${value}`,
+});
+
 const listed = (
   name: SearchOperatorName,
   values: readonly string[],
@@ -208,11 +218,21 @@ const listed = (
 ): SearchOperatorCompletion[] =>
   values
     .filter((value) => startsWith(value, typed))
-    .map((value) => ({
-      kind: 'value',
-      text: value,
-      insert: `${name}:${value}`,
-    }));
+    .map((value) => valueRow(name, value));
+
+/**
+ * The kinds a `type:` value can still name, each by its first name the value
+ * starts: its own (`type:ca` offers `call` and `calendar`), or another it
+ * takes (`type:mee` offers `meeting`), so the row writes the word being
+ * typed and one typed whole needs no row.
+ */
+const typeRows = (typed: string): SearchOperatorCompletion[] =>
+  SEARCH_OPERATOR_TYPES.flatMap((type) => {
+    const name = searchOperatorTypeNames(type).find((candidate) =>
+      startsWith(candidate, typed)
+    );
+    return name ? [valueRow('type', name)] : [];
+  });
 
 /**
  * The kinds the `type:` operators before the token being typed narrow the
@@ -330,13 +350,10 @@ function offeredRows(
             ),
           ];
     return match(name)
-      .with('type', () =>
-        listed(
-          name,
-          [...SEARCH_OPERATOR_TYPES, ...SEARCH_OPERATOR_FILE_TYPES],
-          value
-        )
-      )
+      .with('type', () => [
+        ...typeRows(value),
+        ...listed(name, SEARCH_OPERATOR_FILE_TYPES, value),
+      ])
       .with('status', () =>
         listed(
           name,

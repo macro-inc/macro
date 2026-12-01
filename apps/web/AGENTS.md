@@ -259,6 +259,16 @@ filters (the real phone filter trigger, which `?filters=12` gives a two-digit
 count, one button on desktop) and for the Tasks view's pill:
 `bunx playwright test --config src/features/projects/browser-test/tasks-header/playwright.config.ts`.
 
+A task's Project picker creating a project (the real pill, `EntityEditor`,
+picker, create row, composer dialog and `CreateProject` over an in-memory
+project create) has a backend-free desktop/phone regression: a typed name no
+project has is created, selected and listed, an existing name offers nothing,
+a create row reached by keyboard or hover keeps Enter as a page lands above it,
+and New project opens the composer, keeps a refused draft with its reason and
+selects what it creates. `CREATE_FROM_PICKER_SCREENSHOT_DIR` saves its
+screenshots:
+`bunx playwright test --config src/features/projects/browser-test/create-from-picker/playwright.config.ts`.
+
 The Reviews list header (the real `ReviewsListHeader`, status tabs, New and
 Search) has a backend-free regression for making room as the pane narrows:
 labelled tabs while everything fits, icon-only tabs and then no scope name only
