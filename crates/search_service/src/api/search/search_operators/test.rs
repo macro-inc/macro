@@ -5,8 +5,8 @@ use system_properties::{PriorityOption, StatusOption, SystemPropertyKey};
 use uuid::Uuid;
 
 use super::{
-    Kinds, MAX_CHANNEL_NAMES, Name, SearchOperators, TagFilter, TypedConditions, apply_names,
-    apply_search_operators, reaches_beyond_email, read_search_operators,
+    Kinds, MAX_CHANNEL_NAMES, MAX_PERSON_NAMES, Name, SearchOperators, TagFilter, TypedConditions,
+    apply_names, apply_search_operators, reaches_beyond_email, read_search_operators,
 };
 use crate::api::search::simple::SearchError;
 use crate::api::search::terms::split_search_terms;
@@ -955,4 +955,20 @@ fn a_name_that_names_nobody_leaves_out_what_its_operator_narrows() {
         ["emails"],
         "mail still matches a sender by that name"
     );
+}
+
+#[test]
+fn a_search_names_at_most_five_people_by_name() {
+    let mut filters = every_kind();
+    let five = "from:a OR from:b OR from:c OR from:d OR from:e OR from:A launch";
+    assert!(
+        apply_search_operators(&mut filters, terms(five), MatchType::Partial, VIEWER).is_ok(),
+        "a repeated name counts once"
+    );
+    let mut filters = every_kind();
+    let six = "from:a OR from:b OR from:c OR from:d OR from:e OR from:f launch";
+    assert!(matches!(
+        apply_search_operators(&mut filters, terms(six), MatchType::Partial, VIEWER),
+        Err(SearchError::TooManyPersonNames(MAX_PERSON_NAMES))
+    ));
 }

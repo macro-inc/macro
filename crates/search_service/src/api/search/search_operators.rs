@@ -50,6 +50,10 @@ const TASK_SUB_TYPE: &str = "task";
 /// Most `in:#` channel names one search looks up.
 pub(in crate::api::search) const MAX_CHANNEL_NAMES: usize = 5;
 
+/// Most distinct people's names one search looks up: each reads the caller's
+/// whole directory (about 0.3 s for the largest dev directory).
+pub(in crate::api::search) const MAX_PERSON_NAMES: usize = 5;
+
 /// A set of the kinds of item a search reaches.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::api::search) struct Kinds(u8);
@@ -801,9 +805,15 @@ pub(in crate::api::search) fn apply_search_operators(
         return Ok((read, conditions));
     }
 
-    let channel_names = read.names().channels;
-    if channel_names.len() > MAX_CHANNEL_NAMES {
+    let names = read.names();
+    if names.channels.len() > MAX_CHANNEL_NAMES {
         return Err(SearchError::TooManyChannelNames(MAX_CHANNEL_NAMES));
+    }
+    let mut person_names = names.people;
+    person_names.sort_unstable();
+    person_names.dedup();
+    if person_names.len() > MAX_PERSON_NAMES {
+        return Err(SearchError::TooManyPersonNames(MAX_PERSON_NAMES));
     }
 
     narrow_kinds(filters, read.kinds(), &mut conditions);

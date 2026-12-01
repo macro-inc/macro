@@ -13,6 +13,7 @@ import {
   type SearchOperatorType,
   searchBindingsIn,
   searchOperatorIndexes,
+  searchOperatorPersonNames,
   searchOperatorSpans,
   searchQueryParts,
   splitSearchTerms,
@@ -641,5 +642,20 @@ describe('a tag or channel named across words', () => {
     expect(
       searchQueryParts('in:gab test3', [], undefined, KNOWN).read.terms
     ).toEqual(['test3']);
+  });
+});
+
+describe('searchOperatorPersonNames', () => {
+  it('lists the people named by name, each once, as many as the service resolves', () => {
+    expect(
+      searchOperatorPersonNames(
+        'assignee:Ana from:me author:"Bo Chen" assignee:ana@example.com from:ANA budget'
+      )
+    ).toEqual(['ana', 'bo chen']);
+    expect(
+      searchOperatorPersonNames(
+        'from:a OR from:b OR from:c OR from:d OR from:e OR from:f budget'
+      )
+    ).toEqual(['a', 'b', 'c', 'd', 'e']);
   });
 });

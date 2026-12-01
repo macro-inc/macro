@@ -28,6 +28,7 @@ crm = { path = "../crm", default-features = false, features = ["search"] }
 document_sub_type = { path = "../document_sub_type" }
 email_db_client = { path = "../email_db_client" }
 favorites = { path = "../favorites", default-features = false, features = ["postgres"] }
+futures = { workspace = true }
 feature_flags = { path = "../feature_flags" }
 entity_access = { path = "../entity_access", default-features = false, features = [
   "outbound",

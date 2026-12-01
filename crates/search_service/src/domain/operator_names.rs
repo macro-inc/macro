@@ -262,14 +262,12 @@ impl<S: OperatorNameSource> OperatorNamesService<S> {
             Ok::<_, Report>(named)
         };
 
-        let people = async {
-            let mut named = Vec::with_capacity(people_names.len());
-            for name in &people_names {
-                let ids = self.0.people_named(user, name, MAX_PEOPLE_NAMED).await?;
-                named.push((name.clone(), ids));
-            }
-            Ok::<_, Report>(named)
-        };
+        // Each name reads the whole directory, so they run side by side; the
+        // search caps how many it sends.
+        let people = futures::future::try_join_all(people_names.iter().map(|name| async move {
+            let ids = self.0.people_named(user, name, MAX_PEOPLE_NAMED).await?;
+            Ok::<_, Report>((name.clone(), ids))
+        }));
 
         let (tags, inboxes, channels, people) = tokio::try_join!(tags, inboxes, channels, people)?;
         Ok(NamedIds {

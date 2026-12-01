@@ -373,8 +373,14 @@ function person(value: string): SearchOperatorPerson | undefined {
 }
 
 /**
+ * Most distinct people's names one search resolves, as the search service
+ * caps them (`MAX_PERSON_NAMES`): each reads the person's whole directory.
+ */
+const MAX_PERSON_NAMES = 5;
+
+/**
  * The names of people `text` gives after `from:`, `assignee:` or `author:`,
- * lowercased, each once, for a lookup to resolve.
+ * lowercased, each once, at most `MAX_PERSON_NAMES`, for a lookup to resolve.
  */
 export function searchOperatorPersonNames(text: string): string[] {
   const names = readSearchOperators(splitSearchTerms(text)).groups.flatMap(
@@ -385,7 +391,7 @@ export function searchOperatorPersonNames(text: string): string[] {
           : []
       )
   );
-  return [...new Set(names)];
+  return [...new Set(names)].slice(0, MAX_PERSON_NAMES);
 }
 
 /** The words people use for task statuses, by the status each names. */

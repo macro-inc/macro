@@ -19012,6 +19012,7 @@ dependencies = [
  "entity_access",
  "favorites",
  "feature_flags",
+ "futures",
  "indexmap 2.14.0",
  "item_filters",
  "macro_auth",
