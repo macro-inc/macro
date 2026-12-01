@@ -39,6 +39,7 @@ pub struct ActivityWireRow {
     /// Whose activity this is (a principal string).
     pub subject_id: String,
     /// The kind of entity acted on.
+    #[cfg_attr(feature = "schema", schema(value_type = String))]
     pub entity_type: EntityType,
     /// The entity acted on.
     pub entity_id: String,

@@ -262,3 +262,93 @@ async fn resolves_property_and_option_names_for_the_reader() {
         }
     );
 }
+
+#[cfg(feature = "outbound")]
+#[tokio::test]
+async fn entity_inspector_filters_for_the_viewer_without_losing_the_raw_cursor() {
+    use crate::ActivityPayloadVisibility;
+    use crate::domain::{inspector::ActivityInspector, ports::EntityActivityReads};
+    use entity_access::domain::models::{
+        AccessLevel, Entity, EntityAccessReceipt, EntityPermission, ViewAccessLevel,
+    };
+    use std::{future::Future, pin::Pin};
+
+    struct Reads(ActivityFeedPage);
+    impl EntityActivityReads for Reads {
+        type Err = FakeReadError;
+        async fn entity_feed(
+            &self,
+            kind: crate::EntityType,
+            id: &str,
+            _: Option<(DateTime<Utc>, Uuid)>,
+            _: NonZeroU32,
+        ) -> Result<ActivityFeedPage, Self::Err> {
+            assert_eq!((kind, id), (crate::EntityType::Document, "doc-1"));
+            Ok(self.0.clone())
+        }
+    }
+
+    struct Visibility;
+    impl ActivityPayloadVisibility for Visibility {
+        fn filter_payloads(
+            &self,
+            viewer: Option<MacroUserIdStr<'static>>,
+            records: Vec<ActivityRecord>,
+        ) -> Pin<
+            Box<
+                dyn Future<
+                        Output = Result<
+                            Vec<ActivityRecord>,
+                            Box<dyn std::error::Error + Send + Sync>,
+                        >,
+                    > + Send
+                    + '_,
+            >,
+        > {
+            Box::pin(async move {
+                assert_eq!(viewer, Some(user("macro|viewer@example.com")));
+                Ok(records
+                    .into_iter()
+                    .filter(|record| {
+                        !matches!(
+                            record.action,
+                            RecordedAction::Known(Action::PropertyChanged(_))
+                        )
+                    })
+                    .collect())
+            })
+        }
+    }
+
+    let mut private = record();
+    private.action = RecordedAction::Known(Action::PropertyChanged(PropertyChange {
+        property: Uuid::from_u128(7).to_string(),
+        from: None,
+        to: Some(serde_json::json!({"type": "String", "value": ["private"]})),
+    }));
+    let next = Some((private.occurred_at, private.id));
+    let inspector = ActivityInspector::new(
+        Reads(ActivityFeedPage {
+            records: vec![private],
+            next,
+        }),
+        Arc::new(Visibility),
+    );
+    let receipt = EntityAccessReceipt::<ViewAccessLevel>::try_new_authenticated_user(
+        user("macro|viewer@example.com"),
+        Entity {
+            entity_type: crate::EntityType::Document,
+            entity_id: "doc-1".into(),
+        },
+        EntityPermission::AccessLevel {
+            access_level: AccessLevel::View,
+        },
+    )
+    .unwrap();
+    let page = inspector
+        .read(receipt, None, NonZeroU32::new(25).unwrap())
+        .await
+        .unwrap();
+    assert!(page.records.is_empty());
+    assert_eq!(page.next, next);
+}

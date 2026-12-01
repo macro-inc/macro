@@ -3019,6 +3019,10 @@ async fn run_server() -> anyhow::Result<()> {
                 crate::service::activity::EntityAccessActivityAudience::new(
                     entity_access_service.clone(),
                 ),
+                Arc::new(properties::PropertiesActivityPayloadVisibility::new(
+                    properties_service.clone(),
+                    entity_access_service.clone(),
+                )),
             ),
         )),
         graphql_entity_mutation_service,

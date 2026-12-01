@@ -434,6 +434,7 @@ export const storageExcluded = [
   'healthHandler',
   'ingestTranscript',
   'initializeUserDocuments',
+  'inspectActivity', // Local-debug-only diagnostics, absent from release services.
   'installSync',
   'jobProcessingResultHandler',
   'joinChannelByCode',

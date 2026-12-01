@@ -72,6 +72,7 @@ distribution.
   out of the team feed until `team_feed.sql` gets a visibility case for it.
 - Add a feed/timeline query: `src/domain/timeline.rs` or
   `src/domain/overview.rs` → `src/domain/ports.rs` → `src/outbound/pg_activity_repo.rs`.
+- `domain/inspector.rs` reads one receipt-authorized CRM record, pipeline, document or task for local diagnostics; apply the shared payload filter and retain raw cursors even for empty visible pages.
 
 ## Checks
 

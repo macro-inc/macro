@@ -11,6 +11,7 @@ import {
 import { enableSoupFilterPersistence } from '@core/constant/featureFlags';
 import { Button, ToggleSwitch } from '@ui';
 import { For, Show } from 'solid-js';
+import { ActivityDebug } from './components/activity-debug';
 import { CacheSyncDebug } from './components/cache-sync-debug';
 import { SettingsCard, SettingsPage, SettingsRow } from './primitives';
 
@@ -74,6 +75,7 @@ export function Admin() {
       </SettingsCard>
 
       <CacheSyncDebug />
+      {import.meta.env.DEV && <ActivityDebug />}
     </SettingsPage>
   );
 }

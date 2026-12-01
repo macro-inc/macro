@@ -4,6 +4,8 @@
 #[cfg(feature = "reads")]
 pub mod activity_range;
 pub mod events;
+#[cfg(feature = "outbound")]
+pub mod inspector;
 pub mod models;
 pub mod overview;
 pub mod ports;

@@ -3,6 +3,7 @@
 use std::collections::{HashMap, HashSet};
 use std::error::Error;
 use std::pin::Pin;
+use std::sync::Arc;
 
 use activity::{Action, ActivityPayloadVisibility, ActivityRecord, RecordedAction};
 use entity_access::domain::models::{
@@ -20,13 +21,13 @@ use super::service::{PropertiesService, TeamReceipt};
 /// Filters activity with the owning properties service and primary-backed entity access.
 /// Pass an access service backed by the primary database, not a replica.
 pub struct PropertiesActivityPayloadVisibility<P, A> {
-    properties: P,
-    access: A,
+    properties: Arc<P>,
+    access: Arc<A>,
 }
 
 impl<P, A> PropertiesActivityPayloadVisibility<P, A> {
     /// Compose current definition and entity authorization for activity reads.
-    pub fn new(properties: P, access: A) -> Self {
+    pub fn new(properties: Arc<P>, access: Arc<A>) -> Self {
         Self { properties, access }
     }
 }

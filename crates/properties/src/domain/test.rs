@@ -80,8 +80,8 @@ async fn activity_visibility_preserves_payload_free_and_denies_properties_withou
         None::<MockNotificationService>,
     );
     let filter = super::activity_visibility::PropertiesActivityPayloadVisibility::new(
-        service,
-        NoOpEntityAccessService,
+        std::sync::Arc::new(service),
+        std::sync::Arc::new(NoOpEntityAccessService),
     );
     let user = ["macro|viewer", "test.invalid"].join("@");
     let base = ActivityRecord {

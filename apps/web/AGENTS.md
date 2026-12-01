@@ -1054,6 +1054,7 @@ Route database row rename and delete through `renameDatabase` and
 Shared diff and Changes views expand files with at most 40 additions + deletions
 by default; keep saved per-capture choices and explicit toggles authoritative.
 Use `/app/debug/diff-view-ui` to exercise the 40/41-line boundary.
+- Settings → Debug includes an activity inspector only under `import.meta.env.DEV`; it requires a local debug storage service, uses current-user permissions, and never persists payloads or impersonates another member.
 
 Project grouping in Soup and its live cache projection uses the system Project
 property (initiative membership), with an empty key labeled No Project. The

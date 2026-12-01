@@ -96,3 +96,16 @@ fn email_policy_schemas_reject_unknown_fields_like_the_handlers() {
         }
     }
 }
+
+#[test]
+fn activity_inspection_is_documented_only_for_debug_builds() {
+    let spec = dss_spec();
+    assert_eq!(
+        spec["paths"]["/debug/activity"].is_object(),
+        cfg!(debug_assertions)
+    );
+    assert_eq!(
+        spec["components"]["schemas"]["InspectActivityRequest"].is_object(),
+        cfg!(debug_assertions)
+    );
+}
