@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT ta.user_id AS \"user_id!\"\n            FROM team_agents ta\n            WHERE EXISTS (\n                SELECT 1 FROM teammate_wake_segment s\n                WHERE s.agent_user_id = ta.user_id AND s.started_at >= $1 AND s.started_at < $2\n            ) OR EXISTS (\n                SELECT 1 FROM ai_usage u\n                WHERE u.user_id = ta.user_id AND u.created_at >= $1 AND u.created_at < $2\n                  AND u.feature = 'agent_session'\n            )\n            ORDER BY ta.user_id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "2b2b926c304e848e23f92ce5e7ab01a143c0daaae58b8e5bdf1571fbb022c9f9"
+}

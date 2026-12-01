@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE teammate_wake_segment\n            SET logged_at = now(), entry_id = $3\n            WHERE wake_id = $1 AND started_at = $2\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b7e96bcd9b3bbbbac7ecea3afb725edde2fb31c94270df1dcf209156e6e361ad"
+}

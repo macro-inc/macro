@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO teammate_wake\n                (id, agent_user_id, team_id, task_id, time_zone, first_seen_at, last_seen_at)\n            VALUES ($1, $2, $3, $4, $5, $6, $6)\n            ON CONFLICT (id) DO UPDATE\n            SET last_seen_at = GREATEST(teammate_wake.last_seen_at, EXCLUDED.last_seen_at),\n                task_id = COALESCE(teammate_wake.task_id, EXCLUDED.task_id),\n                time_zone = COALESCE(EXCLUDED.time_zone, teammate_wake.time_zone)\n            WHERE teammate_wake.agent_user_id = EXCLUDED.agent_user_id\n              AND teammate_wake.settled_at IS NULL\n            RETURNING (xmax = 0) AS \"inserted!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "inserted!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Text",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "87a0b71056f8ddaa7a78b71aa361f7af7eeb5e94d026f90615d23bd2b4afe3cb"
+}

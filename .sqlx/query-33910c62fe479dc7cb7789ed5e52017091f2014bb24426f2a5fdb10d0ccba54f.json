@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE teammate_wake_segment SET next_try_at = $3 WHERE wake_id = $1 AND started_at = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "33910c62fe479dc7cb7789ed5e52017091f2014bb24426f2a5fdb10d0ccba54f"
+}

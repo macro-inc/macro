@@ -153,6 +153,19 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   taken by one conditional `UPDATE`; starting a run and claiming a solve
   hold a per-agent advisory lock. `track` delivers `ai_usage` tracking
   observations (begin + finalize, three tries) under the run id.
+- `src/teammate_time.rs`: agent teammates billed on native time tracking
+  (`crates/teammate_billing`) and their work log (`crates/teammate_work_log`).
+  The Anthropic gateway stamps each `/brain/anthropic` message on its wake
+  (`stamp_of`, at its start and its answer's end) and refuses it with 429
+  `teammate_budget_reached` once the month's budget is spent (`BudgetCap`,
+  checked once a minute per agent; a failed read is a 503, never a pass).
+  The runtime calls `POST /brain/teammate/wakes/{id}/finish`,
+  `/brain/teammate/standing-task` and `/brain/teammate/work-log` with its key.
+  People on the team read `GET /teammates/{agent}/work-log` and
+  `/teammates/{agent}/billing`; owners and admins `PUT
+  /teammates/{agent}/budget`. One worker, every minute, settles ended wakes
+  into runtime time entries and logs take-overs; hourly it reconciles today
+  and yesterday (`teammate.billing.reconcile`: drift and unmatched usage).
 - `src/captcha_gateway.rs` + `src/captcha_gateway/`: `POST /brain/captcha/runs`
   and `POST /brain/captcha/solve` on the egress listener, for agent
   teammates' `captcha` MCP. Same brain key, `enable-agent-teammates` check and

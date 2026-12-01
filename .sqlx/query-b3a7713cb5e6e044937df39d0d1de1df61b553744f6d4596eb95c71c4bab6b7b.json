@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT (awake.hour AT TIME ZONE 'UTC')::date AS \"day!\",\n                   sum(bit_count(awake.minutes))::bigint AS \"minutes!\"\n            FROM hosted_runtime_awake_hour awake\n            JOIN hosted_runtime computer ON computer.id = awake.computer_id\n            WHERE computer.agent_user_id = $1\n              AND awake.hour >= $2 AND awake.hour < $3\n            GROUP BY 1\n            ORDER BY 1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "day!",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 1,
+        "name": "minutes!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "b3a7713cb5e6e044937df39d0d1de1df61b553744f6d4596eb95c71c4bab6b7b"
+}

@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO teammate_wake_segment\n                (wake_id, started_at, ended_at, agent_user_id, entry_date, job_task_id, entry_id)\n            SELECT wake_id, started_at, ended_at, $1, entry_date, job_task_id, entry_id\n            FROM UNNEST($2::uuid[], $3::timestamptz[], $4::timestamptz[], $5::date[], $6::text[], $7::uuid[])\n                AS s(wake_id, started_at, ended_at, entry_date, job_task_id, entry_id)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "UuidArray",
+        "TimestamptzArray",
+        "TimestamptzArray",
+        "DateArray",
+        "TextArray",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "63fc28aa7be4e13e858c73b1fa302d94756e61e837616b558327aca871a0fb0b"
+}

@@ -824,9 +824,12 @@ dependencies = [
  "sync_service_client",
  "system_properties",
  "team_agents",
+ "teammate_billing",
+ "teammate_work_log",
  "teams",
  "tempfile",
  "thiserror 2.0.18",
+ "time_tracking",
  "tokio",
  "tokio-retry",
  "tokio-stream",
@@ -21457,6 +21460,43 @@ dependencies = [
  "tracing",
  "user_api_key",
  "utoipa",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "teammate_billing"
+version = "0.1.0"
+dependencies = [
+ "agent_credentials",
+ "chrono",
+ "chrono-tz",
+ "macro_db_migrator",
+ "macro_user_id",
+ "rootcause",
+ "serde",
+ "sqlx",
+ "thiserror 2.0.18",
+ "time_tracking",
+ "tracing",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "teammate_work_log"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "macro_db_migrator",
+ "macro_user_id",
+ "model-entity",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "thiserror 2.0.18",
+ "tracing",
  "uuid",
  "workspace-hack",
 ]

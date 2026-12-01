@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE teammate_wake_segment\n            SET job_task_id = NULL, next_try_at = NULL\n            WHERE wake_id = $1 AND started_at = $2 AND logged_at IS NULL\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "59771baf83c11db8d178dbb7b56c9083467c022cba3e53a90f3e31a78616d16f"
+}

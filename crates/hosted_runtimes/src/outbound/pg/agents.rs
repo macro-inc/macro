@@ -22,6 +22,21 @@ impl PgComputerAgents {
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
     }
+
+    /// Every computer that has run the agent, released ones included.
+    #[tracing::instrument(skip_all, err)]
+    pub async fn computers_of_agent(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> Result<Vec<ComputerId>, PgComputerError> {
+        let ids = sqlx::query_scalar!(
+            "SELECT id FROM hosted_runtime WHERE agent_user_id = $1",
+            agent.as_ref(),
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(ids.into_iter().map(ComputerId::new_from_uuid).collect())
+    }
 }
 
 impl ComputerAgents for PgComputerRepo {
