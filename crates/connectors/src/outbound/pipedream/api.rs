@@ -17,6 +17,8 @@ use std::time::{Duration, Instant};
 use url::Url;
 
 mod capabilities;
+#[cfg(test)]
+mod test;
 
 /// Default base URL of the Pipedream REST API.
 pub const DEFAULT_API_URL: &str = "https://api.pipedream.com";
@@ -128,6 +130,7 @@ impl PipedreamClient {
             ])
             .send()
             .await
+            .map_err(reqwest::Error::without_url)
             .context("requesting Pipedream access token")?;
         let response = error_for_status(response).await?;
 
@@ -181,6 +184,7 @@ impl PipedreamClient {
             .json(&body)
             .send()
             .await
+            .map_err(reqwest::Error::without_url)
             .context("creating Pipedream connect token")?;
         let response = error_for_status(response).await?;
 
@@ -213,6 +217,7 @@ impl PipedreamClient {
             .await?
             .send()
             .await
+            .map_err(reqwest::Error::without_url)
             .context("listing Pipedream accounts")?;
         let response = error_for_status(response).await?;
 
@@ -235,6 +240,7 @@ impl PipedreamClient {
             .await?
             .send()
             .await
+            .map_err(reqwest::Error::without_url)
             .context("deleting Pipedream account")?;
 
         if response.status() == reqwest::StatusCode::NOT_FOUND {
@@ -267,6 +273,7 @@ impl PipedreamClient {
             .await?
             .send()
             .await
+            .map_err(reqwest::Error::without_url)
             .context("retrieving Pipedream app")?;
         if response.status() == reqwest::StatusCode::NOT_FOUND {
             return Ok(None);
@@ -324,6 +331,7 @@ impl ConnectorDirectory for PipedreamClient {
             .query(&query)
             .send()
             .await
+            .map_err(reqwest::Error::without_url)
             .context("querying Pipedream app directory")?;
         let response = error_for_status(response).await?;
 
@@ -468,15 +476,19 @@ impl PipedreamClient {
             request = request.json(body);
         }
 
+        // The request URL names the user (an email) and errors are logged
+        // and traced, so a failed call keeps no URL.
         let response = request
             .send()
             .await
+            .map_err(reqwest::Error::without_url)
             .context("calling the Pipedream Connect proxy")?;
         let status = response.status();
         let headers = response.headers().clone();
         let body = response
             .text()
             .await
+            .map_err(reqwest::Error::without_url)
             .context("reading the Pipedream Connect proxy response")?;
         Ok(ApiResponse {
             status,
@@ -531,8 +543,9 @@ async fn error_for_status(response: reqwest::Response) -> anyhow::Result<reqwest
     if status.is_success() {
         return Ok(response);
     }
-    let body = response.text().await.unwrap_or_default();
-    anyhow::bail!("Pipedream API returned {status}: {body}");
+    // Pipedream's error text is never kept: it can echo the request,
+    // including user ids, which are emails.
+    anyhow::bail!("Pipedream API returned {status}");
 }
 
 // -- wire types ---------------------------------------------------------------
