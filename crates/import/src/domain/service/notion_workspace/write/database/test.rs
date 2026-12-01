@@ -122,6 +122,7 @@ impl NotionApi for FakeNotion {
             cancel.stop();
         }
         Ok(RowsPage {
+            unread: 0,
             rows: self.rows.clone(),
             next: if self.paginated && cursor.is_none() {
                 RowsNext::More {

@@ -1,6 +1,7 @@
 //! A [`NotionApi`] over Notion's REST API: request shapes, decoding,
 //! pacing and retries, independent of how requests reach Notion.
 
+use std::collections::HashSet;
 use std::future::Future;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -51,6 +52,14 @@ const MAX_JITTER_MILLIS: u64 = 250;
 
 /// How much of an error body is kept.
 const ERROR_BODY_CHARS: usize = 500;
+
+/// Pages of one property's people or related pages read before the client
+/// gives up on it; 100 each.
+const REFERENCE_PAGES: usize = 100;
+
+/// Notion's `rate_limit_reason` for a connection whose API access it
+/// restricted: retrying does not help.
+const REQUEST_BLOCKED: &str = "public_api_request_blocked";
 
 /// A request the importer makes to Notion. The client can send nothing
 /// else: every variant is a read (a `GET`, or one of the two `POST`s Notion
@@ -222,7 +231,7 @@ impl NotionRead {
 
 fn with_cursor(mut path: String, cursor: &Option<String>) -> String {
     if let Some(cursor) = cursor {
-        path.push_str(&format!("&start_cursor={cursor}"));
+        path.push_str(&format!("&start_cursor={}", urlencoding::encode(cursor)));
     }
     path
 }
@@ -255,33 +264,67 @@ pub trait NotionTransport: Send + Sync + 'static {
 #[derive(Debug)]
 pub struct RequestPacer {
     interval: Duration,
-    next: Mutex<Instant>,
+    state: Mutex<PacerState>,
+}
+
+#[derive(Debug)]
+struct PacerState {
+    /// The next free turn.
+    next: Instant,
+    /// No request goes before this, whenever it took its turn.
+    held_until: Instant,
 }
 
 impl RequestPacer {
     /// A pacer letting one request through every `interval`.
     pub fn new(interval: Duration) -> Self {
+        let now = Instant::now();
         Self {
             interval,
-            next: Mutex::new(Instant::now()),
+            state: Mutex::new(PacerState {
+                next: now,
+                held_until: now,
+            }),
         }
     }
 
-    /// Wait for this request's turn.
-    async fn wait(&self) {
-        let slot = {
-            let mut next = self.next.lock().unwrap_or_else(PoisonError::into_inner);
-            let slot = (*next).max(Instant::now());
-            *next = slot + self.interval;
-            slot
-        };
-        tokio::time::sleep_until(slot).await;
+    /// Wait for this request's turn. A hold Notion asks for while a request
+    /// waits holds it too: it takes a new turn after the hold.
+    pub(crate) async fn wait(&self) {
+        loop {
+            let slot = {
+                let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+                let slot = state.next.max(state.held_until).max(Instant::now());
+                state.next = slot + self.interval;
+                slot
+            };
+            tokio::time::sleep_until(slot).await;
+            let held_until = self
+                .state
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .held_until;
+            if Instant::now() >= held_until {
+                return;
+            }
+        }
     }
 
-    /// Hold every request for `delay`, as Notion asked.
-    fn hold(&self, delay: Duration) {
-        let mut next = self.next.lock().unwrap_or_else(PoisonError::into_inner);
-        *next = (*next).max(Instant::now() + delay);
+    /// Hold every request for `delay`, as Notion asked, including those
+    /// already waiting for their turn.
+    pub(crate) fn hold(&self, delay: Duration) {
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        let until = Instant::now() + delay;
+        state.held_until = state.held_until.max(until);
+        state.next = state.next.max(until);
+    }
+
+    /// Whether nothing holds the connection now, so forgetting the pacer
+    /// loses nothing.
+    pub(crate) fn idle(&self) -> bool {
+        let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        let now = Instant::now();
+        state.held_until <= now && state.next <= now
     }
 }
 
@@ -324,7 +367,11 @@ impl<Transport: NotionTransport> NotionRestClient<Transport> {
         let result = sent.and_then(|text| {
             serde_json::from_str(&text).map_err(|error| {
                 attempts.outcome = RequestOutcome::NotRetryable;
-                NotionError::Decode(format!("{}: {error}", read.endpoint()))
+                NotionError::Decode(format!(
+                    "{}: {}",
+                    <&'static str>::from(read.endpoint()),
+                    serde_class(&error)
+                ))
             })
         });
         let span = tracing::Span::current();
@@ -383,6 +430,11 @@ impl<Transport: NotionTransport> NotionRestClient<Transport> {
             };
             if attempts.count >= MAX_ATTEMPTS {
                 attempts.outcome = RequestOutcome::Exhausted;
+                // The connection stays held for the wait Notion asked for, so
+                // the next request on it, whoever sends it, waits too.
+                if let Some(delay) = retry_after {
+                    self.pacer.hold(delay);
+                }
                 return (Err(error), attempts);
             }
             tracing::debug!(
@@ -429,36 +481,52 @@ impl<Transport: NotionTransport> NotionRestClient<Transport> {
     ) -> Result<Vec<wire::WireReference>, NotionError> {
         let mut references = Vec::new();
         let mut cursor: Option<String> = None;
-        loop {
+        let mut seen_cursors: HashSet<String> = HashSet::new();
+        for _ in 0..REFERENCE_PAGES {
             let read = NotionRead::PageProperty {
                 page: page.clone(),
                 property: property.to_owned(),
                 cursor: cursor.take(),
             };
-            let list: WireList = self.request(read.clone()).await?;
+            let endpoint = <&'static str>::from(read.endpoint());
+            let list: WireList = self.request(read).await?;
             for item in &list.results {
                 let item = WirePropertyItem::deserialize(item).map_err(|error| {
-                    NotionError::Decode(format!("{}: {error}", read.endpoint()))
+                    NotionError::Decode(format!("{endpoint}: {}", serde_class(&error)))
                 })?;
                 references.extend(item.reference().map(|id| wire::WireReference { id }));
             }
-            match list.next() {
-                Some(next) => cursor = Some(next),
+            match list.next(endpoint)? {
+                Some(next) => cursor = Some(followed(endpoint, &mut seen_cursors, next)?),
                 None => return Ok(references),
             }
         }
+        Err(NotionError::Decode(format!(
+            "page_property: more than {REFERENCE_PAGES} pages of references"
+        )))
     }
 
-    async fn pages(&self, list: &WireList) -> Result<Vec<NotionPage>, NotionError> {
+    /// A query page's rows, and how many of its items could not be read as
+    /// rows (partial or unexpected page objects).
+    async fn pages(&self, list: &WireList) -> Result<(Vec<NotionPage>, usize), NotionError> {
         let mut pages = Vec::with_capacity(list.results.len());
+        let mut unread = 0;
         for item in &list.results {
             match WireObject::deserialize(item) {
                 Ok(WireObject::Page(page)) => pages.push(self.complete(page).await?),
-                Ok(WireObject::DataSource(_) | WireObject::Other) => {}
-                Err(error) => skip(item, &error),
+                // Child data sources of a wiki are not rows.
+                Ok(WireObject::DataSource(_)) => {}
+                Ok(WireObject::Other) => {
+                    unread += 1;
+                    skip(item, None);
+                }
+                Err(error) => {
+                    unread += 1;
+                    skip(item, Some(&error));
+                }
             }
         }
-        Ok(pages)
+        Ok((pages, unread))
     }
 }
 
@@ -487,15 +555,15 @@ impl<Transport: NotionTransport> NotionApi for NotionRestClient<Transport> {
                 Ok(WireObject::Page(page)) => results.push(SearchHit::Page(page.into_page())),
                 Ok(WireObject::DataSource(source)) => match source.into_data_source() {
                     Ok(source) => results.push(SearchHit::DataSource(source)),
-                    Err(error) => skip(item, &error),
+                    Err(_) => skip(item, None),
                 },
                 Ok(WireObject::Other) => {}
-                Err(error) => skip(item, &error),
+                Err(error) => skip(item, Some(&error)),
             }
         }
         Ok(Paged {
             results,
-            next_cursor: list.next(),
+            next_cursor: list.next("search")?,
         })
     }
 
@@ -515,9 +583,9 @@ impl<Transport: NotionTransport> NotionApi for NotionRestClient<Transport> {
     async fn data_source(&self, id: &NotionId) -> Result<NotionDataSource, NotionError> {
         let read = NotionRead::DataSource(id.clone());
         let source: WireDataSource = self.request(read.clone()).await?;
-        source
-            .into_data_source()
-            .map_err(|error| NotionError::Decode(format!("{}: {error}", read.endpoint())))
+        source.into_data_source().map_err(|_| {
+            NotionError::Decode(format!("{}: unreadable schema", read.endpoint()))
+        })
     }
 
     async fn database_sources(&self, database: &NotionId) -> Result<Vec<NotionId>, NotionError> {
@@ -590,9 +658,9 @@ impl<Transport: NotionTransport> NotionApi for NotionRestClient<Transport> {
                 body,
             })
             .await?;
-        let rows = self.pages(&list).await?;
+        let (rows, unread) = self.pages(&list).await?;
 
-        let next = match list.next() {
+        let next = match list.next("query_data_source")? {
             Some(start) => QueryCursor {
                 start_cursor: Some(start),
                 created_on_or_after: cursor.created_on_or_after,
@@ -611,31 +679,23 @@ impl<Transport: NotionTransport> NotionApi for NotionRestClient<Transport> {
             },
             None => RowsNext::End,
         };
-        Ok(RowsPage { rows, next })
+        Ok(RowsPage { rows, next, unread })
     }
 
     async fn users(&self, cursor: Option<String>) -> Result<Paged<NotionUser>, NotionError> {
-        let list: WireList = match self.request(NotionRead::Users { cursor }).await {
-            Ok(list) => list,
-            // Listing members needs a capability the connection may lack.
-            Err(NotionError::Forbidden) => {
-                return Ok(Paged {
-                    results: Vec::new(),
-                    next_cursor: None,
-                });
-            }
-            Err(error) => return Err(error),
-        };
+        // Listing members needs a capability the connection may lack; that
+        // stays `Forbidden`, which callers keep apart from an empty list.
+        let list: WireList = self.request(NotionRead::Users { cursor }).await?;
         let mut results = Vec::with_capacity(list.results.len());
         for item in &list.results {
             match WireUser::deserialize(item) {
                 Ok(user) => results.extend(user.into_user()),
-                Err(error) => skip(item, &error),
+                Err(error) => skip(item, Some(&error)),
             }
         }
         Ok(Paged {
             results,
-            next_cursor: list.next(),
+            next_cursor: list.next("users")?,
         })
     }
 }
@@ -682,13 +742,29 @@ fn failure(response: TransportResponse) -> Failure {
     let from_notion = wire
         .as_ref()
         .is_some_and(|error| error.object.as_deref() == Some("error"));
-    let code = wire.and_then(|error| error.code);
+    let (code, additional) = match wire {
+        Some(error) => (error.code, error.additional_data),
+        None => (None, None),
+    };
+    let reason = additional
+        .as_ref()
+        .and_then(|data| data.rate_limit_reason.as_deref());
+    // Notion repeats `Retry-After` in the body for clients without headers.
+    let retry_after = response.retry_after.or_else(|| {
+        additional
+            .as_ref()
+            .and_then(|data| data.retry_after.as_deref())
+            .and_then(|seconds| seconds.trim().parse::<u64>().ok())
+            .map(Duration::from_secs)
+    });
     match (response.status, code.as_deref()) {
+        // A connection Notion blocked: retrying won't help.
+        (StatusCode::TOO_MANY_REQUESTS, _) if reason == Some(REQUEST_BLOCKED) => {
+            Failure::Final(upstream(response))
+        }
         (StatusCode::TOO_MANY_REQUESTS, _) | (_, Some("rate_limited")) => Failure::Transient {
-            error: NotionError::RateLimited {
-                retry_after: response.retry_after,
-            },
-            retry_after: response.retry_after,
+            error: NotionError::RateLimited { retry_after },
+            retry_after,
         },
         (
             StatusCode::INTERNAL_SERVER_ERROR
@@ -744,9 +820,41 @@ fn backoff(attempt: u8) -> Duration {
     exponential.min(MAX_BACKOFF) + jitter
 }
 
-fn skip(item: &serde_json::Value, error: &dyn std::fmt::Display) {
+/// A serde error's class, without the text it may quote from the response.
+fn serde_class(error: &serde_json::Error) -> &'static str {
+    match error.classify() {
+        serde_json::error::Category::Io => "io",
+        serde_json::error::Category::Syntax => "syntax",
+        serde_json::error::Category::Data => "data",
+        serde_json::error::Category::Eof => "eof",
+    }
+}
+
+/// `next` as the cursor to follow, unless the listing already gave it: a
+/// repeated cursor would page forever.
+fn followed(
+    endpoint: &str,
+    seen: &mut HashSet<String>,
+    next: String,
+) -> Result<String, NotionError> {
+    if seen.insert(next.clone()) {
+        Ok(next)
+    } else {
+        Err(NotionError::Decode(format!("{endpoint}: repeated cursor")))
+    }
+}
+
+/// Log an object the client cannot read: its id and the error's class, never
+/// the error's text, which can quote the object's content.
+fn skip(item: &serde_json::Value, error: Option<&serde_json::Error>) {
     let id = item.get("id").and_then(serde_json::Value::as_str);
-    tracing::warn!(id, error = %error, "skipping a Notion object the importer cannot read");
+    let object = item.get("object").and_then(serde_json::Value::as_str);
+    tracing::warn!(
+        id,
+        object,
+        error_class = error.map(serde_class),
+        "skipping a Notion object the importer cannot read"
+    );
 }
 
 #[cfg(test)]

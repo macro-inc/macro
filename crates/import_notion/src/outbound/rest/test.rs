@@ -417,7 +417,7 @@ async fn concurrent_requests_on_one_connection_are_spaced_out() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn users_skip_bots_and_a_forbidden_listing_is_empty() {
+async fn users_skip_bots_and_a_forbidden_listing_stays_forbidden() {
     let transport = ScriptedTransport::new(vec![
         ok(json!({
             "object": "list",
@@ -441,7 +441,7 @@ async fn users_skip_bots_and_a_forbidden_listing_is_empty() {
     );
 
     let first = client.users(None).await.unwrap();
-    let second = client.users(first.next_cursor.clone()).await.unwrap();
+    let second = client.users(first.next_cursor.clone()).await;
 
     assert_eq!(
         first,
@@ -461,13 +461,9 @@ async fn users_skip_bots_and_a_forbidden_listing_is_empty() {
             next_cursor: Some("next-users".into()),
         }
     );
-    assert_eq!(
-        second,
-        Paged {
-            results: vec![],
-            next_cursor: None,
-        }
-    );
+    // An unreadable directory is not an empty one: callers keep what they
+    // know rather than clear people.
+    assert!(matches!(second, Err(NotionError::Forbidden)), "{second:?}");
     let paths: Vec<String> = transport
         .requests()
         .into_iter()
@@ -685,6 +681,296 @@ async fn a_truncated_relation_is_fetched_in_full() {
             "/v1/pages/598337872cf94fdf8782e53db20768a5/properties/pJ%3B?page_size=100&start_cursor=more".to_owned(),
         ]
     );
+}
+
+
+fn query_row(id: &str) -> serde_json::Value {
+    json!({
+        "object": "page",
+        "id": id,
+        "created_time": "2026-02-01T12:00:00.000Z",
+        "last_edited_time": "2026-02-01T12:00:00.000Z",
+        "parent": {"type": "data_source_id", "data_source_id": "1a44be12-0953-4631-a1d6-7d4c2b1b4a2f", "database_id": "d9824bdc-8445-4327-be8b-5b47500af6ce"},
+        "url": "https://www.notion.so/row",
+        "properties": {}
+    })
+}
+
+fn client_of(transport: &Arc<ScriptedTransport>) -> NotionRestClient<Arc<ScriptedTransport>> {
+    NotionRestClient::new(
+        transport.clone(),
+        Arc::new(RequestPacer::new(NOTION_REQUEST_INTERVAL)),
+    )
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_query_page_that_says_more_without_a_cursor_is_not_the_end() {
+    let source = NotionId::parse("1a44be1209534631a1d67d4c2b1b4a2f").unwrap();
+    let explicit_null = json!({
+        "object": "list",
+        "results": [query_row("598337872cf94fdf8782e53db20768a5")],
+        "next_cursor": null,
+        "has_more": true
+    });
+    let missing = json!({
+        "object": "list",
+        "results": [query_row("598337872cf94fdf8782e53db20768a5")],
+        "has_more": true
+    });
+    for body in [explicit_null, missing] {
+        let transport = ScriptedTransport::new(vec![ok(body)]);
+
+        let drained = crate::domain::inventory::all_rows(&client_of(&transport), &source).await;
+
+        assert!(matches!(drained, Err(NotionError::Decode(_))), "{drained:?}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_query_page_missing_its_results_or_has_more_is_not_an_empty_end() {
+    let source = NotionId::parse("1a44be1209534631a1d67d4c2b1b4a2f").unwrap();
+    for body in [
+        json!({"object": "list"}),
+        json!({"object": "list", "results": [], "next_cursor": null}),
+        json!({"object": "list", "has_more": false, "next_cursor": null}),
+    ] {
+        let transport = ScriptedTransport::new(vec![ok(body)]);
+
+        let drained = crate::domain::inventory::all_rows(&client_of(&transport), &source).await;
+
+        assert!(matches!(drained, Err(NotionError::Decode(_))), "{drained:?}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_row_the_client_cannot_read_leaves_the_drain_incomplete() {
+    let transport = ScriptedTransport::new(vec![ok(json!({
+        "object": "list",
+        "results": [
+            query_row("598337872cf94fdf8782e53db20768a5"),
+            // A partial page object, as Notion documents it.
+            {"object": "page", "id": "c7f0aa50-1f0e-4a52-9a17-e2f6f3a3b0c1"}
+        ],
+        "next_cursor": null,
+        "has_more": false
+    }))]);
+    let source = NotionId::parse("1a44be1209534631a1d67d4c2b1b4a2f").unwrap();
+
+    let page = client_of(&transport)
+        .query_data_source(&source, None)
+        .await
+        .unwrap();
+    assert_eq!(page.rows.len(), 1);
+    assert_eq!(page.unread, 1);
+
+    let transport = ScriptedTransport::new(vec![ok(json!({
+        "object": "list",
+        "results": [
+            query_row("598337872cf94fdf8782e53db20768a5"),
+            {"object": "page", "id": "c7f0aa50-1f0e-4a52-9a17-e2f6f3a3b0c1"}
+        ],
+        "next_cursor": null,
+        "has_more": false
+    }))]);
+    let drained = crate::domain::inventory::all_rows(&client_of(&transport), &source)
+        .await
+        .unwrap();
+    assert_eq!(drained.rows.len(), 1);
+    assert!(!drained.complete, "a row was listed but not read");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_cursor_notion_repeats_ends_a_drain_with_an_error() {
+    let source = NotionId::parse("1a44be1209534631a1d67d4c2b1b4a2f").unwrap();
+    let page = |id: &str| {
+        ok(json!({
+            "object": "list",
+            "results": [query_row(id)],
+            "next_cursor": "same",
+            "has_more": true
+        }))
+    };
+    let transport = ScriptedTransport::new(vec![
+        page("598337872cf94fdf8782e53db20768a5"),
+        page("c7f0aa501f0e4a529a17e2f6f3a3b0c1"),
+    ]);
+    let drained = crate::domain::inventory::all_rows(&client_of(&transport), &source).await;
+    assert!(matches!(drained, Err(NotionError::Decode(_))), "{drained:?}");
+    assert_eq!(transport.requests().len(), 2);
+
+    let users = || {
+        ok(json!({
+            "object": "list",
+            "results": [],
+            "next_cursor": "same",
+            "has_more": true
+        }))
+    };
+    let transport = ScriptedTransport::new(vec![users(), users()]);
+    let listed = crate::domain::inventory::all_users(&client_of(&transport)).await;
+    assert!(matches!(listed, Err(NotionError::Decode(_))), "{listed:?}");
+    assert_eq!(transport.requests().len(), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_relation_listing_that_repeats_its_cursor_is_an_error() {
+    let more = || {
+        ok(json!({
+            "object": "list",
+            "results": [
+                {"object": "property_item", "id": "pJ%3B", "type": "relation", "relation": {"id": "a1b2c3d4-0000-4000-8000-000000000001"}}
+            ],
+            "next_cursor": "again",
+            "has_more": true
+        }))
+    };
+    let transport = ScriptedTransport::new(vec![
+        ok(json!({
+            "object": "page",
+            "id": "59833787-2cf9-4fdf-8782-e53db20768a5",
+            "created_time": "2026-03-01T09:30:00.000Z",
+            "last_edited_time": "2026-03-01T09:30:00.000Z",
+            "parent": {"type": "page_id", "page_id": "c7f0aa50-1f0e-4a52-9a17-e2f6f3a3b0c1"},
+            "url": "https://www.notion.so/598337872cf94fdf8782e53db20768a5",
+            "properties": {
+                "Projects": {"id": "pJ%3B", "type": "relation", "relation": [], "has_more": true}
+            }
+        })),
+        more(),
+        more(),
+    ]);
+
+    let page = client_of(&transport)
+        .page(&NotionId::parse("598337872cf94fdf8782e53db20768a5").unwrap())
+        .await;
+
+    assert!(matches!(page, Err(NotionError::Decode(_))), "{page:?}");
+    assert_eq!(transport.requests().len(), 3);
+}
+
+#[tokio::test(start_paused = true)]
+async fn people_at_the_inline_limit_are_fetched_in_full_without_a_has_more_marker() {
+    let inline: Vec<serde_json::Value> = (1..=25)
+        .map(|n| json!({"object": "user", "id": format!("a1b2c3d4-0000-4000-8000-{n:012}")}))
+        .collect();
+    let listed: Vec<serde_json::Value> = (1..=26)
+        .map(|n| {
+            json!({"object": "property_item", "id": "ow", "type": "people", "people": {"object": "user", "id": format!("a1b2c3d4-0000-4000-8000-{n:012}")}})
+        })
+        .collect();
+    let transport = ScriptedTransport::new(vec![
+        ok(json!({
+            "object": "page",
+            "id": "59833787-2cf9-4fdf-8782-e53db20768a5",
+            "created_time": "2026-03-01T09:30:00.000Z",
+            "last_edited_time": "2026-03-01T09:30:00.000Z",
+            "parent": {"type": "page_id", "page_id": "c7f0aa50-1f0e-4a52-9a17-e2f6f3a3b0c1"},
+            "url": "https://www.notion.so/598337872cf94fdf8782e53db20768a5",
+            "properties": {
+                "Owners": {"id": "ow", "type": "people", "people": inline}
+            }
+        })),
+        ok(json!({
+            "object": "list",
+            "results": listed,
+            "next_cursor": null,
+            "has_more": false
+        })),
+    ]);
+
+    let page = client_of(&transport)
+        .page(&NotionId::parse("598337872cf94fdf8782e53db20768a5").unwrap())
+        .await
+        .unwrap();
+
+    let Some(NotionValue::People(people)) = page.properties.get("Owners") else {
+        panic!("{:?}", page.properties);
+    };
+    assert_eq!(people.len(), 26);
+    assert_eq!(transport.requests().len(), 2);
+}
+
+fn rate_limited(retry_after: Option<Duration>, additional: serde_json::Value) -> TransportResponse {
+    TransportResponse {
+        status: StatusCode::TOO_MANY_REQUESTS,
+        retry_after,
+        body: json!({"object": "error", "status": 429, "code": "rate_limited", "message": "slow down", "additional_data": additional}).to_string(),
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_blocked_connection_is_not_retried() {
+    let transport = ScriptedTransport::new(vec![rate_limited(
+        None,
+        json!({"rate_limit_reason": "public_api_request_blocked"}),
+    )]);
+
+    let error = client_of(&transport)
+        .page(&NotionId::parse("598337872cf94fdf8782e53db20768a5").unwrap())
+        .await
+        .unwrap_err();
+
+    assert!(
+        matches!(error, NotionError::Upstream { status: 429, .. }),
+        "{error:?}"
+    );
+    assert_eq!(transport.requests().len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_wait_notion_repeats_in_the_body_is_honoured() {
+    let transport = ScriptedTransport::new(vec![
+        rate_limited(None, json!({"retry_after": "7"})),
+        ok(json!({"object": "database", "data_sources": []})),
+    ]);
+
+    client_of(&transport)
+        .database_sources(&NotionId::parse("d9824bdc84454327be8b5b47500af6ce").unwrap())
+        .await
+        .unwrap();
+
+    let requests = transport.requests();
+    assert_eq!(requests.len(), 2);
+    assert_eq!(requests[1].after, Duration::from_secs(7));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_rate_limit_that_outlasts_the_retries_still_holds_the_connection() {
+    let mut steps = vec![rate_limited(Some(Duration::from_secs(20)), json!({})); 5];
+    steps.push(ok(json!({"object": "database", "data_sources": []})));
+    let transport = ScriptedTransport::new(steps);
+    let client = client_of(&transport);
+    let database = NotionId::parse("d9824bdc84454327be8b5b47500af6ce").unwrap();
+
+    let error = client.database_sources(&database).await.unwrap_err();
+    assert!(matches!(error, NotionError::RateLimited { .. }), "{error:?}");
+    client.database_sources(&database).await.unwrap();
+
+    let requests = transport.requests();
+    assert_eq!(requests.len(), 6);
+    assert!(
+        requests[5].after >= requests[4].after + Duration::from_secs(20),
+        "{requests:?}"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_hold_also_stops_requests_already_waiting_for_their_turn() {
+    let pacer = Arc::new(RequestPacer::new(Duration::from_secs(1)));
+    let started = Instant::now();
+    pacer.wait().await;
+    // Two requests take their turns (at 1 s and 2 s) before Notion asks the
+    // connection to hold.
+    let mut second = Box::pin(pacer.wait());
+    let mut third = Box::pin(pacer.wait());
+    assert!(futures::poll!(&mut second).is_pending());
+    assert!(futures::poll!(&mut third).is_pending());
+    pacer.hold(Duration::from_secs(30));
+
+    second.await;
+    assert!(started.elapsed() >= Duration::from_secs(30));
+    third.await;
+    assert!(started.elapsed() >= Duration::from_secs(30));
 }
 
 /// Every request the client can build, named once per variant so a new one

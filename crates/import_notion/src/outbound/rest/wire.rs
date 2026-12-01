@@ -15,22 +15,36 @@ use crate::domain::model::{
     NotionDataSource, NotionFile, NotionId, NotionOption, NotionPage, NotionParent,
     NotionPropertyKind, NotionPropertySchema, NotionUser, NotionValue,
 };
+use crate::domain::ports::NotionError;
+
+/// The most people or related pages Notion puts inline in a property; a
+/// property holding this many may have more, with or without `has_more`.
+const INLINE_REFERENCES: usize = 25;
 
 /// A paginated list; items stay raw so one odd item can be skipped.
+/// `results` and `has_more` are required: a list without them is not an
+/// empty last page.
 #[derive(Deserialize)]
 pub(super) struct WireList {
-    #[serde(default)]
     pub results: Vec<serde_json::Value>,
-    pub next_cursor: Option<String>,
     #[serde(default)]
+    pub next_cursor: Option<String>,
     pub has_more: bool,
     pub request_status: Option<WireRequestStatus>,
 }
 
 impl WireList {
-    /// The cursor of the next page, when Notion says there is one.
-    pub fn next(&self) -> Option<String> {
-        self.next_cursor.clone().filter(|_| self.has_more)
+    /// The cursor of the next page, when Notion says there is one. A page
+    /// that says there is more without a cursor cannot be followed, and is
+    /// not the end either.
+    pub fn next(&self, endpoint: &str) -> Result<Option<String>, NotionError> {
+        match (self.has_more, &self.next_cursor) {
+            (false, _) => Ok(None),
+            (true, Some(cursor)) => Ok(Some(cursor.clone())),
+            (true, None) => Err(NotionError::Decode(format!(
+                "{endpoint}: has_more without next_cursor"
+            ))),
+        }
     }
 
     /// Whether Notion stopped short of the full result (its 10,000 row cap).
@@ -165,10 +179,13 @@ pub(super) enum WireValue {
 impl WireValue {
     /// Whether Notion truncated this value's references (at 25).
     pub fn truncated(&self) -> bool {
-        matches!(
-            self,
-            Self::People { has_more: true, .. } | Self::Relation { has_more: true, .. }
-        )
+        match self {
+            Self::People { people, has_more } => *has_more || people.len() >= INLINE_REFERENCES,
+            Self::Relation { relation, has_more } => {
+                *has_more || relation.len() >= INLINE_REFERENCES
+            }
+            _ => false,
+        }
     }
 }
 
@@ -394,6 +411,16 @@ pub(super) struct WireError {
     pub object: Option<String>,
     pub code: Option<String>,
     pub message: Option<String>,
+    pub additional_data: Option<WireErrorData>,
+}
+
+/// What Notion adds to a rate limit: which limit, and the wait repeated
+/// from `Retry-After` for clients that cannot read headers.
+#[derive(Deserialize)]
+pub(super) struct WireErrorData {
+    pub rate_limit_reason: Option<String>,
+    /// Whole seconds, as a string.
+    pub retry_after: Option<String>,
 }
 
 impl From<WireParent> for NotionParent {
