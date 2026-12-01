@@ -46,6 +46,7 @@ import {
   type Needs as SecretsNeeds,
   secretsCapabilities,
 } from './capabilities/secrets/index.ts';
+import { selfCapabilities } from './capabilities/self/index.ts';
 import { toolsContext } from './capabilities/tools/context.ts';
 import { toolsCapabilities } from './capabilities/tools/index.ts';
 import type { Base } from './context/index.ts';
@@ -185,6 +186,7 @@ export const assistant = (
     .use(peopleHandlers())
     .use(heartbeat)
     .use(heartbeatCapabilities)
+    .use(selfCapabilities)
     .use(heartbeatHandlers(scheduled))
     .use(tools)
     .use(toolsCapabilities)

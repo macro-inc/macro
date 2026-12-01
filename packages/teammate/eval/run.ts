@@ -11,6 +11,7 @@ import type { Trace } from '../behavior/agent/claude.ts';
 import type { Guard } from '../behavior/agent/guard.ts';
 import { guards as realGuards } from '../behavior/agent/guards/index.ts';
 import { profile } from '../behavior/agent/profile.ts';
+import { starterPrinciples } from '../behavior/capabilities/identity/principles.ts';
 import {
   givenName,
   unknown,
@@ -19,7 +20,6 @@ import tasksText from '../behavior/capabilities/later/handed.md' with {
   type: 'text',
 };
 import { noIdentity } from '../behavior/context/identity.ts';
-import { starterPrinciples } from '../behavior/capabilities/identity/principles.ts';
 import { charter } from '../behavior/prompt/charter.ts';
 import { fill } from '../behavior/prompt/fill.ts';
 import { type Arm, emptyMeter, type Meter } from './arms.ts';
@@ -180,15 +180,21 @@ export type RunOptions = {
   readonly out: string;
   readonly chromium: string;
   readonly scriptTimeoutMs: number;
+  /** The guiding principles every run's charter has: a candidate `PRINCIPLES.md`, or the starter set. */
+  readonly principles?: string;
 };
 
 /** The system prompt a wake gets: the framework, catalog and charter, then the sections every wake ends with. */
-const systemPromptOf = (state: AgentState, fixture: Fixture): string =>
+const systemPromptOf = (
+  state: AgentState,
+  fixture: Fixture,
+  principles: string
+): string =>
   [
-    systemPromptFor(state, charter({
-      principles: starterPrinciples(undefined),
-      standing: fixture.standing ?? '',
-    })),
+    systemPromptFor(
+      state,
+      charter({ principles, standing: fixture.standing ?? '' })
+    ),
     unknown(givenName(evalAgent.name)),
     fill(tasksText, {
       tasks:
@@ -334,7 +340,11 @@ export const runOnce = async (
     try {
       woke = await brain.agent.wake({
         request,
-        systemPrompt: systemPromptOf(state, fixture),
+        systemPrompt: systemPromptOf(
+          state,
+          fixture,
+          options.principles ?? starterPrinciples(undefined)
+        ),
         event: fixture.event,
         state,
       });
