@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   consumeInboxLinkReturn,
+  isRepeatedInboxLinkCallback,
+  markInboxLinkHandled,
   readInboxLinkReturn,
   rememberInboxLinkReturn,
 } from './return-layout';
@@ -120,5 +122,52 @@ describe('inbox link return layout', () => {
     });
 
     expect(consumeInboxLinkReturn(LINK_ID)).toBeUndefined();
+  });
+});
+
+describe('inbox link callbacks already handled', () => {
+  const query = (linkId: string) => `link_id=${linkId}&token=${linkId}`;
+
+  it('lets the first callback for a link through', () => {
+    expect(
+      isRepeatedInboxLinkCallback('/inbox-link-callback', query(LINK_ID))
+    ).toBe(false);
+  });
+
+  it('drops a callback for a link the app already handled', () => {
+    markInboxLinkHandled(LINK_ID);
+
+    expect(
+      isRepeatedInboxLinkCallback('/inbox-link-callback', query(LINK_ID))
+    ).toBe(true);
+    expect(
+      isRepeatedInboxLinkCallback('/inbox-link-callback', query('link-2'))
+    ).toBe(false);
+    expect(isRepeatedInboxLinkCallback('/login', query(LINK_ID))).toBe(false);
+  });
+
+  it('remembers several links, and only the most recent twenty', () => {
+    for (let i = 0; i < 21; i++) markInboxLinkHandled(`link-${i}`);
+
+    expect(
+      isRepeatedInboxLinkCallback('/inbox-link-callback', query('link-0'))
+    ).toBe(false);
+    expect(
+      isRepeatedInboxLinkCallback('/inbox-link-callback', query('link-1'))
+    ).toBe(true);
+    expect(
+      isRepeatedInboxLinkCallback('/inbox-link-callback', query('link-20'))
+    ).toBe(true);
+  });
+
+  it('lets a callback through when storage is unreadable', () => {
+    markInboxLinkHandled(LINK_ID);
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('storage blocked');
+    });
+
+    expect(
+      isRepeatedInboxLinkCallback('/inbox-link-callback', query(LINK_ID))
+    ).toBe(false);
   });
 });

@@ -87,6 +87,55 @@ export function readInboxLinkReturn(
   return { url: stored.url, scopes, addition: stored.addition };
 }
 
+const HANDLED_LINKS_KEY = 'macro:inbox-link:handled';
+const HANDLED_LINKS_KEPT = 20;
+
+function readHandledLinks(): string[] {
+  let raw: string | null;
+  try {
+    raw = sessionStorage.getItem(HANDLED_LINKS_KEY);
+  } catch {
+    return [];
+  }
+  if (raw === null) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((id): id is string => typeof id === 'string')
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Record that the callback for `linkId` ran. A desktop consent's browser page
+ * keeps its Return to Macro link after opening the app, so the same callback
+ * can arrive again; {@link isRepeatedInboxLinkCallback} drops it then.
+ */
+export function markInboxLinkHandled(linkId: string): void {
+  const handled = readHandledLinks().filter((id) => id !== linkId);
+  handled.push(linkId);
+  try {
+    sessionStorage.setItem(
+      HANDLED_LINKS_KEY,
+      JSON.stringify(handled.slice(-HANDLED_LINKS_KEPT))
+    );
+  } catch {
+    // Without storage a repeat runs the callback again.
+  }
+}
+
+/** A desktop deep link to the inbox callback for a link already handled. */
+export function isRepeatedInboxLinkCallback(
+  path: string,
+  query: string
+): boolean {
+  if (path !== '/inbox-link-callback') return false;
+  const linkId = new URLSearchParams(query).get('link_id');
+  return linkId !== null && readHandledLinks().includes(linkId);
+}
+
 /** Read and clear the stash, as {@link readInboxLinkReturn} reads it. */
 export function consumeInboxLinkReturn(
   linkId: string
