@@ -566,17 +566,24 @@ which the shared report reads as text). Writes go pipelines, companies,
 contacts, deals. Each object is claimed for the team, then reuses a
 `WrittenKind::CrmRecord` marker from a stopped write, then a natural key
 (company domain, the contact's primary address, the deal's source URL in
-the `Source link` of its company's entries in that pipeline, matched by its
-path since the host follows the portal's region, read once per company and
-pipeline per write), and only then
-creates. Stage labels are shortened to fit a select option, suffix included,
+the `Source link` of its company's entries in that pipeline, read once per
+company and pipeline per write), and only then creates. A deal's source URL
+is compared whole, query included, and an opaque key verbatim; only a HubSpot
+import treats an HTTPS record page (`/contacts/{portal}/record/{type}/{id}`,
+default port, no query) on any HubSpot app host (`app.hubspot.com`,
+`app-<region>.hubspot.com`) as the same deal by its path, since that host
+follows the portal's region (`CrmKinds::deal_link`). Stage labels are shortened to fit a select option, suffix included,
 and told apart without case. A company or pipeline a teammate links during
 the write is read again before its contacts and deals are refused. A shutdown leaves the
 object it cut short importing for the adopting process, and only a row the
 write marked imported becomes a link target.
 A contact or deal whose company is not imported yet fails and retries;
 only a company the owner left out leaves its contacts without one
-(`ContactWithoutCompany`, counted for this review only, and withdrawn once
-written for a contact matched to an existing one, which keeps its company). Left open: a crash between creating a name-only company, an
+(`ContactWithoutCompany`, counted for this review only). The plan counts
+every selected contact of a left-out company; once written, a contact whose
+create failed is a failure instead, and one imported without its own
+`CrmRecord` marker (matched to an existing contact or linked to a teammate's,
+which keeps its company) is withdrawn. A contact still parked on a teammate's
+claim is still counted (a known overcount). Left open: a crash between creating a name-only company, an
 address-less contact or a pipeline and recording its marker duplicates that
 one record. Deleted CRM copies are not re-imported (their targets read as live).

@@ -29,6 +29,8 @@ use crate::domain::ports::{
 };
 
 pub(in crate::domain::service) mod plan;
+#[cfg(test)]
+mod test;
 
 /// The ledger kinds one CRM source stages, by role.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -162,6 +164,8 @@ struct Known {
     deal_entries: HashMap<(Uuid, Uuid), HashMap<DealLink, Uuid>>,
     /// Plan keys of objects the owner left out of this review.
     left_out: HashSet<String>,
+    /// The source being written, which decides how deal links compare.
+    kinds: CrmKinds,
 }
 
 /// The CRM writer, for hosts that wired one.
@@ -320,6 +324,7 @@ where
                 })
                 .map(|row| row.foreign_id.clone())
                 .collect(),
+            kinds,
         };
         let mut failed = 0;
         let mut written = 0;
@@ -502,6 +507,7 @@ where
             targets,
             left_out,
             deal_entries,
+            kinds,
             ..
         } = known;
         match &meta.object {
@@ -575,11 +581,11 @@ where
                             .deal_entries(user, pipeline, company)
                             .await?
                             .into_iter()
-                            .map(|(link, entry)| (DealLink::of(&link), entry))
+                            .map(|(link, entry)| (kinds.deal_link(&link), entry))
                             .collect(),
                     ),
                 };
-                if let Some(existing) = entries.get(&DealLink::of(link)) {
+                if let Some(existing) = entries.get(&kinds.deal_link(link)) {
                     return Ok((*existing, false));
                 }
                 let entry = NewDealEntry {
@@ -594,7 +600,7 @@ where
                     link: link.to_owned(),
                 };
                 let added = writer.add_deal_entry(user, pipeline, &entry).await?;
-                entries.insert(DealLink::of(link), added);
+                entries.insert(kinds.deal_link(link), added);
                 Ok((added, true))
             }
         }
@@ -606,37 +612,48 @@ fn link(row: &ImportEntity, meta: &CrmMeta) -> String {
     meta.url.clone().unwrap_or_else(|| row.foreign_id.clone())
 }
 
-/// What identifies a deal entry by its source link: the source's origin and
-/// the record's path. HubSpot serves a portal from regional hosts
-/// (`app.hubspot.com`, `app-eu1.hubspot.com`) and a plan may name either, so
-/// a link on any HubSpot app host is told apart by its path alone, which
-/// names the portal and the record.
+/// What identifies a deal entry by its source link, for one CRM source.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 enum DealLink {
-    /// A record page on a HubSpot app host, by path.
-    Hubspot(String),
-    /// Any other link, by origin and path; one that does not parse, as is.
-    Exact(String),
+    /// A HubSpot record page, by path: HubSpot serves a portal from regional
+    /// HTTPS hosts (`app.hubspot.com`, `app-eu1.hubspot.com`) and a plan may
+    /// name either, while the path names the portal and the record.
+    HubspotRecord(String),
+    /// Any other link, exactly as the source gave it.
+    Source(String),
 }
 
-impl DealLink {
-    fn of(link: &str) -> Self {
-        let Ok(url) = url::Url::parse(link) else {
-            return Self::Exact(link.to_owned());
-        };
-        match url.host_str() {
-            Some(host)
-                if lazy_regex::regex_is_match!(r"^app(-[a-z0-9]+)?\.hubspot\.com$", host) =>
-            {
-                Self::Hubspot(url.path().to_owned())
-            }
-            _ => Self::Exact(format!(
-                "{}{}",
-                url.origin().ascii_serialization(),
-                url.path()
-            )),
+impl CrmKinds {
+    /// The identity of a deal entry's `link` for this source. Only a HubSpot
+    /// import treats a record page on another regional host as the same
+    /// deal, and only for an HTTPS record URL on the default port; every other
+    /// link, including an opaque key, is kept whole.
+    fn deal_link(self, link: &str) -> DealLink {
+        if self.source == ImportSource::Hubspot
+            && let Some(path) = hubspot_record_path(link)
+        {
+            return DealLink::HubspotRecord(path);
         }
+        DealLink::Source(link.to_owned())
     }
+}
+
+/// The path of a HubSpot record page on one of its regional app hosts.
+fn hubspot_record_path(link: &str) -> Option<String> {
+    let url = url::Url::parse(link).ok()?;
+    let host = url.host_str()?;
+    let recognized = url.scheme() == "https"
+        && url.port().is_none()
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.query().is_none()
+        && url.fragment().is_none()
+        && lazy_regex::regex_is_match!(r"^app(-[a-z0-9]+)?\.hubspot\.com$", host)
+        && lazy_regex::regex_is_match!(
+            r"^/contacts/[0-9]+/record/[0-9]+-[0-9]+/[0-9]+$",
+            url.path()
+        );
+    recognized.then(|| url.path().to_owned())
 }
 
 /// The review card's section for one CRM source, from the current plan's
