@@ -59,6 +59,7 @@ pub mod id;
 pub mod jsonpath;
 pub mod kv_store;
 pub mod loro;
+pub mod memory;
 pub mod op;
 pub mod oplog;
 pub mod subscription;
@@ -93,12 +94,17 @@ pub(crate) use loro_common::InternalString;
 pub use container::ContainerType;
 pub use encoding::json_schema::json;
 pub use fractional_index::FractionalIndex;
+pub use loro::{
+    global_memory_budget, global_memory_stats, reclaim_global_memory, set_global_memory_budget,
+    try_reclaim_global_to_budget, wasm_linear_memory_exceeded,
+};
 pub use loro_common::{loro_value, to_value};
 pub use loro_common::{
     Counter, CounterSpan, IdLp, IdSpan, IdSpanVector, Lamport, LoroEncodeError, LoroError,
-    LoroResult, LoroTreeError, PeerID, TreeID, ID,
+    LoroResult, LoroTreeError, MemoryLimitExceeded, MemoryLimitKind, PeerID, TreeID, ID,
 };
 pub use loro_common::{LoroBinaryValue, LoroListValue, LoroMapValue, LoroStringValue};
+pub use memory::{DocMemoryStats, GlobalMemoryBudget, GlobalMemoryStats, MemoryBudget};
 #[cfg(feature = "wasm")]
 pub use value::wasm;
 pub use value::{ApplyDiff, LoroValue, ToJson};
@@ -121,15 +127,55 @@ pub use version::VersionVector;
 /// `LoroDoc::detach()` separates [DocState] from [OpLog]. In this mode,
 /// updates to [OpLog] won't affect [DocState], while updates to [DocState]
 /// will continue to affect [OpLog].
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 #[repr(transparent)]
 pub struct LoroDoc {
-    inner: Arc<LoroDocInner>,
+    // Released explicitly in `Drop for LoroDoc` after updating `user_handles`.
+    inner: std::mem::ManuallyDrop<Arc<LoroDocInner>>,
+}
+
+impl Clone for LoroDoc {
+    #[inline]
+    fn clone(&self) -> Self {
+        self.inner
+            .user_handles
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Self {
+            inner: self.inner.clone(),
+        }
+    }
 }
 
 impl LoroDoc {
+    #[inline]
     pub(crate) fn from_inner(inner: Arc<LoroDocInner>) -> Self {
-        Self { inner }
+        inner
+            .user_handles
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Self {
+            inner: std::mem::ManuallyDrop::new(inner),
+        }
+    }
+
+    #[inline]
+    pub(crate) fn from_new_inner(inner: Arc<LoroDocInner>) -> Self {
+        debug_assert_eq!(
+            inner
+                .user_handles
+                .load(std::sync::atomic::Ordering::Relaxed),
+            1
+        );
+        Self {
+            inner: std::mem::ManuallyDrop::new(inner),
+        }
+    }
+
+    /// Borrows a `&LoroDoc` view over an existing `&Arc<LoroDocInner>` without
+    /// creating or dropping a counted user handle.
+    #[inline]
+    pub(crate) fn borrow_from_inner(inner: &Arc<LoroDocInner>) -> &Self {
+        // SAFETY: `LoroDoc` and `ManuallyDrop<Arc<LoroDocInner>>` are both `#[repr(transparent)]`.
+        unsafe { &*(inner as *const Arc<LoroDocInner> as *const Self) }
     }
 }
 
@@ -171,15 +217,104 @@ pub struct LoroDocInner {
     first_commit_from_peer_subs:
         SubscriberSetWithQueue<(), FirstCommitFromPeerCallback, FirstCommitFromPeerPayload>,
     pre_commit_subs: SubscriberSetWithQueue<(), PreCommitCallback, PreCommitCallbackPayload>,
+    pub(crate) undo_managers: crate::sync::Mutex<
+        Vec<
+            std::sync::Weak<
+                parking_lot::ReentrantMutex<std::cell::RefCell<undo::UndoManagerInner>>,
+            >,
+        >,
+    >,
+    pub(crate) active_undo_managers: std::sync::atomic::AtomicUsize,
+    pub(crate) memory_budget: crate::sync::Mutex<memory::MemoryBudget>,
+    pub(crate) budget_flags: std::sync::atomic::AtomicU8,
+    pub(crate) kv_block_cache: kv_store::SharedBlockCache,
+    pub(crate) pool_doc_id: u64,
+    pub(crate) cached_doc_bytes: std::sync::atomic::AtomicUsize,
+    /// `spilled_disk_bytes` of the statistics `cached_doc_bytes` came from.
+    pub(crate) cached_spilled_bytes: std::sync::atomic::AtomicUsize,
+    /// Whether `cached_doc_bytes` may be stale; see [`loro::DocStatsDirty`].
+    pub(crate) stats_dirty: Arc<loro::DocStatsDirty>,
+    /// Skips per-document soft sweeps that recently failed; see [`loro::SoftBackoff`].
+    pub(crate) soft_backoff: loro::SoftBackoff,
+    pub(crate) last_access_tick: std::sync::atomic::AtomicU64,
+    /// Number of live user-facing `LoroDoc` handles (including attached container
+    /// handlers). Temporary internal `Arc<LoroDocInner>` upgrades (such as
+    /// `RegistryRef` or `Transaction::commit`) do not touch this counter, so the
+    /// last user handle commits lock-free without racing registry scans.
+    pub(crate) user_handles: crate::sync::AtomicUsize,
+}
+
+impl Drop for LoroDocInner {
+    fn drop(&mut self) {
+        loro::unregister_doc_from_global_pool(
+            self.pool_doc_id,
+            self.cached_doc_bytes
+                .load(std::sync::atomic::Ordering::Relaxed),
+            self.cached_spilled_bytes
+                .load(std::sync::atomic::Ordering::Relaxed),
+        );
+    }
 }
 
 /// The version of the loro crate
 pub const LORO_VERSION: &str = include_str!("../VERSION");
 
 impl Drop for LoroDoc {
+    #[inline]
     fn drop(&mut self) {
-        if Arc::strong_count(&self.inner) == 1 {
+        use std::sync::atomic::Ordering::{AcqRel, Relaxed};
+
+        let mut cur = self.inner.user_handles.load(Relaxed);
+        loop {
+            if cur > 1 {
+                match self
+                    .inner
+                    .user_handles
+                    .compare_exchange(cur, cur - 1, AcqRel, Relaxed)
+                {
+                    Ok(_) => {
+                        // SAFETY: `inner` is not used after this.
+                        unsafe { std::mem::ManuallyDrop::drop(&mut self.inner) };
+                        return;
+                    }
+                    Err(actual) => {
+                        cur = actual;
+                        continue;
+                    }
+                }
+            }
+
+            struct ReleaseOnUnwind(*mut std::mem::ManuallyDrop<Arc<LoroDocInner>>);
+            impl Drop for ReleaseOnUnwind {
+                fn drop(&mut self) {
+                    // SAFETY: points at `LoroDoc::inner`, which is not used after
+                    // unwinding exits `Drop::drop`.
+                    unsafe {
+                        let inner = &mut *self.0;
+                        inner.user_handles.fetch_sub(1, AcqRel);
+                        std::mem::ManuallyDrop::drop(inner);
+                    }
+                }
+            }
+
+            let guard = ReleaseOnUnwind(&mut self.inner);
             let _ = self.implicit_commit_then_stop();
+            std::mem::forget(guard);
+
+            match self
+                .inner
+                .user_handles
+                .compare_exchange(1, 0, AcqRel, Relaxed)
+            {
+                Ok(_) => {
+                    // SAFETY: `inner` is not used after this.
+                    unsafe { std::mem::ManuallyDrop::drop(&mut self.inner) };
+                    return;
+                }
+                Err(actual) => {
+                    cur = actual;
+                }
+            }
         }
     }
 }

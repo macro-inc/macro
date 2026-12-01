@@ -21,13 +21,13 @@ use crate::delta::{TreeDiff, TreeDiffItem, TreeExternalDiff};
 use crate::diff_calc::DiffMode;
 use crate::event::InternalDiff;
 use crate::op::Op;
+use crate::LoroDocInner;
 use crate::{
     container::tree::tree_op::TreeOp,
     delta::TreeInternalDiff,
     event::{Diff, Index},
     op::RawOp,
 };
-use crate::{DocState, LoroDocInner};
 
 #[derive(Clone, Debug, EnumAsInner)]
 pub enum TreeFractionalIndexConfigInner {
@@ -395,6 +395,26 @@ mod btree {
             self.tree.root_cache().len
         }
 
+        pub(super) fn estimated_heap_bytes(&self) -> usize {
+            let tree_len = self.len();
+            let leaf_bytes = self.id_to_leaf_index.capacity()
+                * (std::mem::size_of::<TreeID>() + std::mem::size_of::<LeafIndex>() + 8);
+            let fi_bytes: usize = self
+                .tree
+                .iter()
+                .map(|elem| {
+                    std::mem::size_of::<Elem>() + 16 + elem.pos.position.as_bytes().len() + 16
+                })
+                .sum();
+            std::mem::size_of::<Self>()
+                .saturating_add(leaf_bytes)
+                .saturating_add(fi_bytes.max(tree_len * std::mem::size_of::<Elem>()))
+        }
+
+        pub(super) fn shrink_to_fit(&mut self) {
+            self.id_to_leaf_index.shrink_to_fit();
+        }
+
         pub(super) fn get_elem_at(&self, pos: usize) -> Option<&Elem> {
             let result = self.tree.query::<LengthFinder>(&pos)?;
             if !result.found {
@@ -648,6 +668,15 @@ impl NodePosition {
     }
 }
 
+/// A tree's fractional-index generation setting without its RNG. It is local
+/// configuration, not part of the document, so it is carried over by hand when
+/// a tree state is replaced (see `DocState::tree_fractional_index_settings`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FractionalIndexSetting {
+    Disabled,
+    Jitter(u8),
+}
+
 pub(crate) enum FiIfNotConfigured {
     UseJitterZero,
     #[allow(unused)]
@@ -664,7 +693,9 @@ impl TreeState {
             children: Default::default(),
             fractional_index_config: TreeFractionalIndexConfigInner::GenerateFractionalIndex {
                 jitter: 0,
-                rng: Box::new(rand::rngs::StdRng::seed_from_u64(0)),
+                // Seed from the peer, as `enable_generate_fractional_index` does, so
+                // that enabling jitter later draws different bytes on each peer.
+                rng: Box::new(rand::rngs::StdRng::seed_from_u64(peer_id)),
             },
             peer_id,
         }
@@ -984,6 +1015,22 @@ impl TreeState {
         self.fractional_index_config = TreeFractionalIndexConfigInner::MoveDisabled;
     }
 
+    pub(crate) fn fractional_index_setting(&self) -> FractionalIndexSetting {
+        match &self.fractional_index_config {
+            TreeFractionalIndexConfigInner::GenerateFractionalIndex { jitter, .. } => {
+                FractionalIndexSetting::Jitter(*jitter)
+            }
+            TreeFractionalIndexConfigInner::MoveDisabled => FractionalIndexSetting::Disabled,
+        }
+    }
+
+    pub(crate) fn set_fractional_index_setting(&mut self, setting: FractionalIndexSetting) {
+        match setting {
+            FractionalIndexSetting::Disabled => self.disable_generate_fractional_index(),
+            FractionalIndexSetting::Jitter(jitter) => self.enable_generate_fractional_index(jitter),
+        }
+    }
+
     pub(crate) fn get_position(&self, target: &TreeID) -> Option<FractionalIndex> {
         self.trees.get(target).and_then(|x| x.position.clone())
     }
@@ -1160,7 +1207,7 @@ impl TreeState {
     /// Pushes a `Create` for every node below `root`: parents before their
     /// children and siblings in order, so each `index` is valid when the
     /// events are applied in sequence.
-    fn push_subtree_creation(&self, root: TreeID, ans: &mut Vec<TreeDiffItem>) {
+    pub(crate) fn push_subtree_creation(&self, root: TreeID, ans: &mut Vec<TreeDiffItem>) {
         let mut stack = vec![root];
         while let Some(node) = stack.pop() {
             let parent = TreeParentId::Node(node);
@@ -1342,6 +1389,41 @@ impl ContainerState for TreeState {
 
     // How we apply the diff is coupled with the [DiffMode] we used to calculate the diff.
     // So be careful when you modify this function.
+    fn undo_record(&mut self, diff: &InternalDiff) -> super::undo_log::StateUndo {
+        let InternalDiff::Tree(tree) = diff else {
+            unreachable!()
+        };
+        // Applying an item changes only its target's record (and the target's
+        // entry in the children cache, which follows from the record).
+        let mut seen = FxHashSet::default();
+        let mut nodes = Vec::new();
+        for item in tree.diff.iter() {
+            if seen.insert(item.target) {
+                nodes.push((item.target, self.trees.get(&item.target).cloned()));
+            }
+        }
+        super::undo_log::StateUndo::Tree(nodes)
+    }
+
+    fn apply_undo(&mut self, undo: super::undo_log::StateUndo) {
+        let super::undo_log::StateUndo::Tree(nodes) = undo else {
+            unreachable!()
+        };
+        for (target, old) in nodes.into_iter().rev() {
+            match old {
+                // Its original move op id restores its place among its siblings.
+                Some(node) => self
+                    .mov(target, node.parent, node.last_move_op, node.position, false)
+                    .expect("moving a node back without checks cannot fail"),
+                None => {
+                    if let Some(node) = self.trees.remove(&target) {
+                        self.try_delete_position_cache(&node.parent, &target);
+                    }
+                }
+            }
+        }
+    }
+
     fn apply_diff(&mut self, diff: InternalDiff, ctx: DiffApplyContext) -> LoroResult<()> {
         if let InternalDiff::Tree(tree) = &diff {
             let need_check = !matches!(ctx.mode, DiffMode::Checkout | DiffMode::Linear);
@@ -1504,20 +1586,6 @@ impl ContainerState for TreeState {
     }
 }
 
-// convert map container to LoroValue
-#[allow(clippy::ptr_arg)]
-pub(crate) fn get_meta_value(nodes: &mut Vec<LoroValue>, state: &mut DocState) {
-    let mut pending = nodes.iter_mut().rev().collect::<Vec<_>>();
-    while let Some(node) = pending.pop() {
-        let map = node.as_map_mut().unwrap().make_mut();
-        let meta = map.get_mut("meta").unwrap();
-        let id = meta.as_container().unwrap();
-        *meta = state.get_container_deep_value(state.arena.register_container(id));
-        let children = map.get_mut("children").unwrap().as_list_mut().unwrap();
-        pending.extend(children.make_mut().iter_mut().rev());
-    }
-}
-
 #[derive(Debug, Clone)]
 pub struct TreeNode {
     pub id: TreeID,
@@ -1583,6 +1651,49 @@ impl Drop for TreeNodeWithChildren {
         while let Some(mut node) = pending.pop() {
             pending.append(&mut node.children);
         }
+    }
+}
+
+impl TreeState {
+    pub(crate) fn estimated_heap_bytes(&self) -> usize {
+        let tree_map_bytes = self.trees.capacity()
+            * (std::mem::size_of::<TreeID>() + std::mem::size_of::<TreeStateNode>() + 8)
+            + self
+                .trees
+                .values()
+                .map(|n| n.position.as_ref().map_or(0, |p| p.as_bytes().len()))
+                .sum::<usize>();
+        let children_map_bytes = self.children.0.capacity()
+            * (std::mem::size_of::<TreeParentId>() + std::mem::size_of::<NodeChildren>() + 8)
+            + self
+                .children
+                .0
+                .values()
+                .map(|nc| match nc {
+                    NodeChildren::Vec(v) => {
+                        v.capacity() * std::mem::size_of::<(NodePosition, TreeID)>()
+                            + v.iter()
+                                .map(|(p, _)| p.position.as_bytes().len())
+                                .sum::<usize>()
+                    }
+                    NodeChildren::BTree(bt) => bt.estimated_heap_bytes(),
+                })
+                .sum::<usize>();
+        std::mem::size_of::<Self>()
+            .saturating_add(tree_map_bytes)
+            .saturating_add(children_map_bytes)
+    }
+
+    pub(crate) fn reclaim_auxiliary_caches(&mut self) {
+        self.trees.shrink_to_fit();
+        self.children.0.retain(|_, v| v.len() > 0);
+        for children in self.children.0.values_mut() {
+            match children {
+                NodeChildren::Vec(v) => v.shrink_to_fit(),
+                NodeChildren::BTree(bt) => bt.shrink_to_fit(),
+            }
+        }
+        self.children.0.shrink_to_fit();
     }
 }
 

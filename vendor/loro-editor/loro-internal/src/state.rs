@@ -1,6 +1,4 @@
 pub mod container_tree;
-#[cfg(all(test, feature = "native-editor"))]
-mod event_recording_test;
 
 use crate::sync::{AtomicU64, Mutex, RwLock};
 #[cfg(test)]
@@ -9,6 +7,11 @@ use std::sync::{Arc, Weak};
 use std::{borrow::Cow, io::Write, sync::atomic::Ordering};
 
 use container_store::ContainerStore;
+pub(crate) use container_store::DemoteResult;
+#[cfg(test)]
+pub(crate) use container_store::{
+    cold_state_demotions_for_test, reset_cold_state_demotions_for_test,
+};
 use dead_containers_cache::DeadContainersCache;
 use enum_as_inner::EnumAsInner;
 use enum_dispatch::enum_dispatch;
@@ -25,9 +28,9 @@ use crate::{
     delta::TreeExternalDiff,
     diff_calc::{DiffCalculator, DiffMode},
     event::{Diff, EventTriggerKind, Index, InternalContainerDiff, InternalDiff, KeptChange},
-    fx_map,
     handler::ValueOrHandler,
     id::PeerID,
+    kv_store::{KvStore, SharedBlockCache},
     lock::{LoroLockGroup, LoroMutex},
     op::{Op, RawOp, RawOpContent},
     version::{Frontiers, VersionVector},
@@ -39,22 +42,29 @@ pub(crate) mod container_store;
 #[cfg(feature = "counter")]
 mod counter_state;
 mod dead_containers_cache;
+mod deep_value;
+pub(crate) mod direct_import;
 mod list_state;
 mod map_state;
 mod mergeable;
 mod movable_list_state;
 mod richtext_state;
 mod tree_state;
+pub(crate) mod undo_log;
 mod unknown_state;
 mod value_decode;
 
-pub(crate) use self::movable_list_state::{IndexType, MovableListState};
+pub(crate) use self::movable_list_state::{
+    Element as MovableListElement, IndexType, MovableListState,
+};
 pub(crate) use container_store::GcStore;
 pub(crate) use list_state::ListState;
 pub(crate) use map_state::MapState;
 pub(crate) use richtext_state::{redact_dead_style_values, RichtextState};
 pub(crate) use tree_state::FiIfNotConfigured;
-pub(crate) use tree_state::{get_meta_value, FractionalIndexGenResult, NodePosition, TreeState};
+pub(crate) use tree_state::{
+    FractionalIndexGenResult, FractionalIndexSetting, NodePosition, TreeState,
+};
 pub use tree_state::{TreeNode, TreeNodeWithChildren, TreeParentId};
 
 use self::{container_store::ContainerWrapper, unknown_state::UnknownState};
@@ -74,6 +84,30 @@ pub(crate) fn fail_next_import_state_apply_for_test() {
     FAIL_NEXT_IMPORT_STATE_APPLY.with(|fail| fail.set(true));
 }
 
+/// Whether this import must fail before any container write.
+///
+/// The origin match does not clear the thread-local, matching `apply_diff`.
+/// The thread-local is consumed only when it is set. Call this only when the
+/// direct path is about to mutate; a skip must leave the flag for `apply_diff`.
+#[cfg(test)]
+pub(crate) fn take_import_apply_failpoint(origin: &str) -> bool {
+    if origin == "__loro_fail_import_state_apply" {
+        return true;
+    }
+    FAIL_NEXT_IMPORT_STATE_APPLY.with(|fail| {
+        let should_fail = fail.get();
+        if should_fail {
+            fail.set(false);
+        }
+        should_fail
+    })
+}
+
+#[cfg(not(test))]
+pub(crate) fn take_import_apply_failpoint(_origin: &str) -> bool {
+    false
+}
+
 fn visible_container_value_is_empty(kind: ContainerType, value: &LoroValue) -> bool {
     match kind {
         ContainerType::Text => value.as_string().is_some_and(|value| value.is_empty()),
@@ -85,6 +119,23 @@ fn visible_container_value_is_empty(kind: ContainerType, value: &LoroValue) -> b
         ContainerType::Counter => false,
         ContainerType::Unknown(_) => false,
     }
+}
+
+#[test]
+fn small_commits_release_transaction_mark_capacity_after_a_large_batch() {
+    let doc = crate::LoroDoc::new();
+    doc.start_auto_commit();
+    for index in 0..4096 {
+        doc.get_map(format!("map-{index}"))
+            .insert("value", index as i64)
+            .unwrap();
+    }
+    let _ = doc.commit_then_renew();
+    assert!(doc.state.lock().changed_idx_in_txn.capacity() >= 4096);
+    doc.get_map("map-0").insert("value", 42).unwrap();
+    let _ = doc.commit_then_renew();
+    assert!(doc.state.lock().changed_idx_in_txn.capacity() <= 64);
+    assert_eq!(doc.get_map("map-4095").get("value"), Some(4095.into()));
 }
 
 fn deleted_root_container_value_is_cleared(kind: ContainerType, value: &LoroValue) -> bool {
@@ -158,6 +209,66 @@ fn decode_lamport_from_delta(
     u32::try_from(lamport).map_err(|_| state_decode_error(format!("{context}: negative lamport")))
 }
 
+#[derive(Debug, Default)]
+struct ChangedIdxSet {
+    first: Option<ContainerIdx>,
+    rest: FxHashSet<ContainerIdx>,
+}
+
+impl ChangedIdxSet {
+    #[inline]
+    fn insert(&mut self, idx: ContainerIdx) {
+        match self.first {
+            None => self.first = Some(idx),
+            Some(first) if first == idx => {}
+            Some(_) => {
+                self.rest.insert(idx);
+            }
+        }
+    }
+
+    #[inline]
+    fn is_empty(&self) -> bool {
+        self.first.is_none()
+    }
+
+    #[inline]
+    fn clear(&mut self) {
+        self.first = None;
+        if !self.rest.is_empty() {
+            self.rest.clear();
+        }
+    }
+
+    #[inline]
+    fn clear_shrinking(&mut self) {
+        self.first = None;
+        let cap = self.rest.capacity();
+        if cap == 0 {
+            return;
+        }
+        if cap > self.rest.len().saturating_mul(4).max(64) {
+            self.rest = FxHashSet::default();
+        } else if !self.rest.is_empty() {
+            self.rest.clear();
+        }
+    }
+
+    fn to_pinned_set(&self, extra_pinned: &FxHashSet<ContainerIdx>) -> FxHashSet<ContainerIdx> {
+        let mut pinned = self.rest.clone();
+        if let Some(first) = self.first {
+            pinned.insert(first);
+        }
+        pinned.extend(extra_pinned.iter().copied());
+        pinned
+    }
+
+    #[cfg(test)]
+    fn capacity(&self) -> usize {
+        self.rest.capacity()
+    }
+}
+
 pub struct DocState {
     pub(super) peer: Arc<AtomicU64>,
 
@@ -170,7 +281,7 @@ pub struct DocState {
     doc: Weak<LoroDocInner>,
     // txn related stuff
     in_txn: bool,
-    changed_idx_in_txn: FxHashSet<ContainerIdx>,
+    changed_idx_in_txn: ChangedIdxSet,
 
     // diff related stuff
     event_recorder: EventRecorder,
@@ -181,9 +292,12 @@ pub struct DocState {
     /// ([`crate::undo::DiffBatch::from_changes`]: revert, undo). Containers that keep their
     /// state are then not revived at all, which skips building full states nobody reads.
     record_changes_only: bool,
-    /// Set while a local transaction that may be rolled back runs (`apply_diff`,
-    /// `revert_to`). See [`Self::begin_local_rollback`].
-    local_rollback: Option<LocalRollbackJournal>,
+    /// Stack of active local rollback scopes (`budget_base_scope` and nested
+    /// `apply_diff` / `revert_to` scopes). See [`Self::begin_local_rollback`].
+    local_rollback_stack: Vec<LocalRollbackJournal>,
+    /// Records what `apply_diff` changes so a rejected import can be undone
+    /// without reading history; see [`Self::begin_import_undo`].
+    import_undo: Option<undo_log::ImportUndoLog>,
 }
 
 /// What undoing a local transaction's ops by checkout cannot restore exactly,
@@ -191,6 +305,9 @@ pub struct DocState {
 struct LocalRollbackJournal {
     /// The `apply_diff` scope that began it.
     scope: u64,
+    /// `StrArena` byte checkpoint captured at scope entry so rolled-back text inserts release
+    /// their appended bytes instead of permanently bloating `arena_bytes`.
+    str_checkpoint: crate::arena::StrArenaCheckpoint,
     /// The value of each counter before the transaction's first op on it:
     /// subtracting the increments again may not give back the same float.
     #[cfg(feature = "counter")]
@@ -299,6 +416,20 @@ pub(crate) trait ContainerState {
     }
 
     fn apply_local_op(&mut self, raw_op: &RawOp, op: &Op) -> LoroResult<ApplyLocalOpReturn>;
+
+    /// What undoes `diff` on this state, read before `diff` is applied. Costs
+    /// about as much as the part of the state `diff` changes. See
+    /// `state/undo_log.rs`.
+    fn undo_record(&mut self, diff: &InternalDiff) -> undo_log::StateUndo;
+
+    /// Undo a record from [`Self::undo_record`]. The diffs applied after its
+    /// diff have been undone already, so the state is as it was right after it.
+    fn apply_undo(&mut self, undo: undo_log::StateUndo);
+
+    /// Called after the diff of [`Self::undo_record`] was applied, for states
+    /// that record while applying.
+    fn finish_undo_record(&mut self, _undo: &mut undo_log::StateUndo) {}
+
     /// Convert a state to a diff, such that an empty state will be transformed into the same as this state when it's applied.
     fn to_diff(&mut self, doc: &Weak<LoroDocInner>) -> Diff;
 
@@ -361,6 +492,18 @@ impl<T: ContainerState> ContainerState for Box<T> {
 
     fn apply_local_op(&mut self, raw_op: &RawOp, op: &Op) -> LoroResult<ApplyLocalOpReturn> {
         self.as_mut().apply_local_op(raw_op, op)
+    }
+
+    fn undo_record(&mut self, diff: &InternalDiff) -> undo_log::StateUndo {
+        self.as_mut().undo_record(diff)
+    }
+
+    fn apply_undo(&mut self, undo: undo_log::StateUndo) {
+        self.as_mut().apply_undo(undo)
+    }
+
+    fn finish_undo_record(&mut self, undo: &mut undo_log::StateUndo) {
+        self.as_mut().finish_undo_record(undo)
     }
 
     #[doc = r" Convert a state to a diff, such that an empty state will be transformed into the same as this state when it's applied."]
@@ -493,6 +636,28 @@ impl State {
             State::UnknownState(unknown_state) => State::UnknownState(unknown_state.fork(config)),
         }
     }
+
+    pub(crate) fn estimated_heap_bytes(&self) -> usize {
+        let inner = match self {
+            State::ListState(s) => s.estimated_heap_bytes(),
+            State::MovableListState(s) => s.estimated_heap_bytes(),
+            State::MapState(s) => s.estimated_heap_bytes(),
+            State::RichtextState(s) => s.estimated_heap_bytes(),
+            State::TreeState(s) => s.estimated_heap_bytes(),
+            #[cfg(feature = "counter")]
+            State::CounterState(s) => s.estimated_heap_bytes(),
+            State::UnknownState(s) => s.estimated_heap_bytes(),
+        };
+        std::mem::size_of::<Self>().saturating_add(inner)
+    }
+
+    pub(crate) fn reclaim_auxiliary_caches(&mut self) {
+        match self {
+            State::TreeState(s) => s.reclaim_auxiliary_caches(),
+            State::RichtextState(s) => s.reclaim_auxiliary_caches(),
+            _ => {}
+        }
+    }
 }
 
 impl DocState {
@@ -503,25 +668,48 @@ impl DocState {
         config: Configure,
         lock_group: &LoroLockGroup,
     ) -> Arc<LoroMutex<Self>> {
+        Self::new_arc_with_cache(
+            doc,
+            arena,
+            config,
+            lock_group,
+            SharedBlockCache::default_per_doc(),
+        )
+    }
+
+    #[inline]
+    pub(crate) fn new_arc_with_cache(
+        doc: Weak<LoroDocInner>,
+        arena: SharedArena,
+        config: Configure,
+        lock_group: &LoroLockGroup,
+        block_cache: SharedBlockCache,
+    ) -> Arc<LoroMutex<Self>> {
         let peer = DefaultRandom.next_u64();
         // TODO: maybe we should switch to certain version in oplog?
 
         let peer = Arc::new(AtomicU64::new(peer));
         Arc::new(lock_group.new_lock(
             Self {
-                store: ContainerStore::new(arena.clone(), config.clone(), peer.clone()),
+                store: ContainerStore::new_with_cache(
+                    arena.clone(),
+                    config.clone(),
+                    peer.clone(),
+                    block_cache,
+                ),
                 peer,
                 arena,
                 frontiers: Frontiers::default(),
                 doc,
                 config,
                 in_txn: false,
-                changed_idx_in_txn: FxHashSet::default(),
+                changed_idx_in_txn: ChangedIdxSet::default(),
                 event_recorder: Default::default(),
                 dead_containers_cache: Default::default(),
                 alive_containers_cache: None,
                 record_changes_only: false,
-                local_rollback: None,
+                local_rollback_stack: Vec::new(),
+                import_undo: None,
             },
             crate::lock::LockKind::DocState,
         ))
@@ -543,16 +731,16 @@ impl DocState {
             config,
             doc,
             in_txn: false,
-            changed_idx_in_txn: FxHashSet::default(),
+            changed_idx_in_txn: ChangedIdxSet::default(),
             event_recorder: Default::default(),
             dead_containers_cache: Default::default(),
             alive_containers_cache: None,
             record_changes_only: false,
-            local_rollback: None,
+            local_rollback_stack: Vec::new(),
+            import_undo: None,
         }))
     }
 
-    #[cfg(not(feature = "native-editor"))]
     pub fn start_recording(&mut self) {
         if self.is_recording() {
             return;
@@ -560,48 +748,6 @@ impl DocState {
 
         self.event_recorder.recording_diff = true;
         self.event_recorder.diff_start_version = Some(self.frontiers.clone());
-    }
-
-    /// Resuming after suspend_recording_for_local_commit keeps the start
-    /// version upstream would have: note_unrecorded_local_commit moved it to
-    /// the committed version if the commit wrote a change; an empty commit
-    /// leaves the unreported start from before the suspension.
-    #[cfg(feature = "native-editor")]
-    pub fn start_recording(&mut self) {
-        if self.is_recording() {
-            return;
-        }
-
-        self.event_recorder.recording_diff = true;
-        if !std::mem::take(&mut self.event_recorder.suspended) {
-            self.event_recorder.diff_start_version = Some(self.frontiers.clone());
-        }
-    }
-
-    /// A local change committed while recording is suspended for it. Upstream
-    /// would have converted its diff into an event, so the next event starts
-    /// at the version it reached.
-    #[cfg(feature = "native-editor")]
-    pub(crate) fn note_unrecorded_local_commit(&mut self, new_version: &Frontiers) {
-        if self.event_recorder.suspended {
-            self.event_recorder.diff_start_version = Some(new_version.clone());
-        }
-    }
-
-    /// Suspend event materialization for one known local commit only when no
-    /// earlier events are pending. Resume with start_recording after commit.
-    /// The caller owns observer delivery and undo checkpoint bookkeeping.
-    #[cfg(feature = "native-editor")]
-    pub fn suspend_recording_for_local_commit(&mut self) -> bool {
-        if !self.is_recording()
-            || !self.event_recorder.diffs.is_empty()
-            || !self.event_recorder.events.is_empty()
-        {
-            return false;
-        }
-        self.event_recorder.recording_diff = false;
-        self.event_recorder.suspended = true;
-        true
     }
 
     #[inline(always)]
@@ -761,6 +907,7 @@ impl DocState {
             self.dead_containers_cache.clear_revivable();
         }
         self.pre_txn(diff.origin.clone(), diff.by);
+        self.store.advance_access_epoch();
 
         // # Revival
         //
@@ -787,6 +934,7 @@ impl DocState {
         // Suppose A is revived and B is A's child, and B also needs to be revived; therefore,
         // we should process each level alternately.
 
+        let by_import = diff.by == EventTriggerKind::Import;
         self.register_meta_parents_of_created_tree_nodes(&diffs);
         // We need to ensure diff is processed in order
         diffs.sort_by_cached_key(|diff| self.arena.get_depth(diff.idx));
@@ -827,20 +975,33 @@ impl DocState {
                     if is_recording {
                         let state = self.store.get_or_create_mut(diff.idx);
                         let extern_diff = state.to_diff(&self.doc);
+                        // Like `revive_without_diff`: a kept container's full state is
+                        // not a change, and neither is what it holds.
+                        let is_kept = kept.contains(&idx);
                         trigger_on_new_container(
                             &extern_diff,
                             |cid| {
                                 to_revive_in_next_layer.insert(cid);
+                                if is_kept {
+                                    kept.insert(cid);
+                                }
                             },
                             &self.arena,
                         );
+                        if is_kept {
+                            diff.kept = Some(KeptChange::Unchanged);
+                        }
                         diff.diff = extern_diff.into();
                     }
                 }
                 crate::event::DiffVariant::Internal(inner_diff) => {
                     self.ensure_containers_created_by_internal_diff(inner_diff);
                     let cid = self.arena.idx_to_id(idx).unwrap();
-                    info_span!("apply diff on", container_id = ?cid).in_scope(
+                    let undo_record = self
+                        .import_undo
+                        .is_some()
+                        .then(|| self.store.get_or_create_mut(idx).undo_record(inner_diff));
+                    let applied = info_span!("apply diff on", container_id = ?cid).in_scope(
                         || -> LoroResult<()> {
                             if self.in_txn {
                                 self.changed_idx_in_txn.insert(idx);
@@ -878,6 +1039,16 @@ impl DocState {
                                 };
                                 let arena = &self.arena;
                                 let changes_only = self.record_changes_only;
+                                // An import's tree `Create` names a node's metadata map,
+                                // whose id is the node's and whose state outlives the node
+                                // being deleted, or deleted and re-created by the import's
+                                // diff (loro-dev/loro#1310). A node new to the import has no
+                                // state yet, or its own diff, which is then the change.
+                                // Checkout diffs (revert, undo) are applied as new ops that
+                                // re-create the node under a new id, which needs the full
+                                // state, so they keep it.
+                                let creates_tree_meta =
+                                    by_import && matches!(external_diff, Diff::Tree(_));
                                 trigger_on_new_container(
                                     &external_diff,
                                     |cid| {
@@ -894,7 +1065,7 @@ impl DocState {
                                         } else {
                                             // A container that keeps its id re-activates a
                                             // mergeable child at its deterministic cid.
-                                            is_mergeable(arena, cid)
+                                            creates_tree_meta || is_mergeable(arena, cid)
                                         };
                                         if keeps_state {
                                             kept.insert(cid);
@@ -914,7 +1085,15 @@ impl DocState {
                             }
                             Ok(())
                         },
-                    )?;
+                    );
+                    if let Some(mut undo) = undo_record {
+                        let state = self.store.get_or_create_mut(idx);
+                        state.finish_undo_record(&mut undo);
+                        if let Some(log) = &mut self.import_undo {
+                            log.entries.push((idx, undo));
+                        }
+                    }
+                    applied?;
                 }
                 crate::event::DiffVariant::External(_) => unreachable!(),
             }
@@ -1085,7 +1264,9 @@ impl DocState {
             self.changed_idx_in_txn.insert(op.container);
         }
         #[cfg(feature = "counter")]
-        if let (Some(journal), State::CounterState(counter)) = (&mut self.local_rollback, &*state) {
+        if let (Some(journal), State::CounterState(counter)) =
+            (self.local_rollback_stack.last_mut(), &*state)
+        {
             journal
                 .counters
                 .entry(op.container)
@@ -1106,28 +1287,81 @@ impl DocState {
     /// local ops applied from now on: the containers that get new state and the
     /// counters' values.
     ///
-    /// `scope` identifies the caller. A journal of another scope is replaced: two
-    /// scopes never share a transaction, so that scope's transaction was
-    /// committed by another thread and cannot be rolled back anyway.
+    /// Scopes can nest (for example, `apply_diff` inside a `MemoryBudget`
+    /// base scope on the open transaction).
     pub(crate) fn begin_local_rollback(&mut self, scope: u64) {
         self.store.begin_created_journal();
-        self.local_rollback = Some(LocalRollbackJournal {
+        let str_checkpoint = self.arena.str_checkpoint();
+        self.local_rollback_stack.push(LocalRollbackJournal {
             scope,
+            str_checkpoint,
             #[cfg(feature = "counter")]
             counters: Default::default(),
         });
     }
 
-    /// Stop recording for `scope`, keeping the ops.
+    /// Stop recording for `scope`, keeping the ops and merging into any enclosing scope.
     pub(crate) fn end_local_rollback(&mut self, scope: u64) {
-        if self
-            .local_rollback
-            .as_ref()
-            .is_some_and(|j| j.scope == scope)
-        {
-            self.store.take_created_journal();
-            self.local_rollback = None;
+        if let Some(popped) = self.local_rollback_stack.pop_if(|j| j.scope == scope) {
+            #[cfg(feature = "counter")]
+            if let Some(parent) = self.local_rollback_stack.last_mut() {
+                for (idx, value) in popped.counters {
+                    parent.counters.entry(idx).or_insert(value);
+                }
+            }
+            #[cfg(not(feature = "counter"))]
+            let _ = popped;
+            if self.local_rollback_stack.is_empty() {
+                self.store.take_created_journal();
+            } else {
+                self.store.commit_top_created_journal();
+            }
         }
+    }
+
+    /// The state of `idx`, created or loaded if needed (a reference-returning
+    /// [`Self::with_state_mut`]).
+    pub(crate) fn container_state_mut(&mut self, idx: ContainerIdx) -> &mut State {
+        self.store.get_or_create_mut(idx)
+    }
+
+    /// Start recording an import undo log: until [`Self::take_import_undo`],
+    /// `apply_diff` asks each container for the record that undoes its diff
+    /// before applying it. See `state/undo_log.rs`.
+    pub(crate) fn begin_import_undo(&mut self) {
+        debug_assert!(self.import_undo.is_none(), "import undo logs do not nest");
+        self.import_undo = Some(Default::default());
+    }
+
+    /// Stop recording; `None` if nothing was recording.
+    pub(crate) fn take_import_undo(&mut self) -> Option<undo_log::ImportUndoLog> {
+        self.import_undo.take()
+    }
+
+    /// Undo everything `log` recorded, newest first, and set the state's version
+    /// back to `frontiers` (its version when recording began). Reads no
+    /// history, so it cannot fail. Containers the import created keep their
+    /// (emptied) entries: the caller removes them with the created journal,
+    /// after this. Events of the undone changes are discarded.
+    pub(crate) fn undo_import(&mut self, log: undo_log::ImportUndoLog, frontiers: Frontiers) {
+        debug_assert!(self.import_undo.is_none());
+        for (idx, undo) in log.entries.into_iter().rev() {
+            self.store.get_or_create_mut(idx).apply_undo(undo);
+        }
+        self.frontiers = frontiers;
+        self.dead_containers_cache.clear();
+        self.alive_containers_cache = None;
+        let _ = self.take_events();
+    }
+
+    pub(crate) fn clear_local_rollback_stack(&mut self) {
+        self.local_rollback_stack.clear();
+        self.clear_changed_idx_in_txn();
+        self.store.clear_created_journals();
+    }
+
+    pub(crate) fn clear_changed_idx_in_txn(&mut self) {
+        self.changed_idx_in_txn.clear_shrinking();
     }
 
     /// Takes the event recorder out, so that a state change the caller discards
@@ -1158,21 +1392,20 @@ impl DocState {
         start_counter: crate::id::Counter,
     ) {
         let created = self.store.take_created_journal();
-        let journal = self.local_rollback.take();
+        let journal = self.local_rollback_stack.pop();
         assert!(
             journal.as_ref().is_some_and(|j| j.scope == scope),
             "the journal of a rolled back apply_diff was replaced"
         );
-        #[cfg(feature = "counter")]
         if let Some(journal) = journal {
+            #[cfg(feature = "counter")]
             for (idx, value) in journal.counters {
                 if let Some(State::CounterState(counter)) = self.store.get_container_mut(idx) {
                     counter.set_value(value);
                 }
             }
+            self.arena.rollback_str(journal.str_checkpoint);
         }
-        #[cfg(not(feature = "counter"))]
-        let _ = journal;
         self.store.remove_created(&created);
         self.arena
             .forget_parents_of_discarded_ops(peer, start_counter);
@@ -1182,6 +1415,7 @@ impl DocState {
 
     pub(crate) fn start_txn(&mut self, origin: InternalString, trigger: EventTriggerKind) {
         self.pre_txn(origin, trigger);
+        self.store.advance_access_epoch();
         self.in_txn = true;
     }
 
@@ -1247,6 +1481,7 @@ impl DocState {
 
     pub(crate) fn commit_txn(&mut self, new_frontiers: Frontiers, diff: Option<InternalDocDiff>) {
         self.in_txn = false;
+        self.clear_local_rollback_stack();
         self.frontiers = new_frontiers;
         if let Some(diff) = diff {
             if self.is_recording() {
@@ -1257,8 +1492,8 @@ impl DocState {
 
     /// Ensure the container is created and will be encoded in the next `encode` call
     #[inline]
-    pub(crate) fn ensure_container(&mut self, id: &ContainerID) {
-        self.store.ensure_container(id);
+    pub(crate) fn ensure_container(&mut self, id: &ContainerID) -> ContainerIdx {
+        self.store.ensure_container(id)
     }
 
     /// Ensure all alive containers are created in DocState and will be encoded in the next
@@ -1415,6 +1650,7 @@ impl DocState {
         origin: InternalString,
     ) -> LoroResult<()> {
         self.pre_txn(Default::default(), EventTriggerKind::Import);
+        self.store.advance_access_epoch();
         if need_to_register_parent {
             for state in self.store.iter_and_decode_all() {
                 let idx = state.container_idx();
@@ -1427,7 +1663,6 @@ impl DocState {
         }
 
         if !unknown_containers.is_empty() {
-            let mut diff_calc = DiffCalculator::new(false);
             let stack_vv;
             let vv = if oplog.frontiers() == &frontiers {
                 oplog.vv()
@@ -1436,7 +1671,7 @@ impl DocState {
                 stack_vv.as_ref().unwrap()
             };
 
-            let (unknown_diffs, _diff_mode) = diff_calc.calc_diff_internal(
+            let (unknown_diffs, _diff_mode) = DiffCalculator::new(false).calc_diff_internal(
                 oplog,
                 &Default::default(),
                 &Default::default(),
@@ -1450,6 +1685,7 @@ impl DocState {
                     by: EventTriggerKind::Import,
                     diff: unknown_diffs.into(),
                     new_version: Cow::Owned(frontiers.clone()),
+                    local_inverse: None,
                 },
                 DiffMode::Checkout,
             )?;
@@ -1482,6 +1718,7 @@ impl DocState {
                 by: EventTriggerKind::Import,
                 diff: diff.into(),
                 new_version: Cow::Borrowed(&frontiers),
+                local_inverse: None,
             });
         }
 
@@ -1509,6 +1746,26 @@ impl DocState {
         f(state)
     }
 
+    /// Fractional-index settings of decoded trees that differ from the default.
+    /// They live in the tree states, so code that replaces those states (snapshot
+    /// import, fork) reapplies them with [`Self::set_tree_fractional_index_settings`].
+    pub(crate) fn tree_fractional_index_settings(
+        &self,
+    ) -> Vec<(ContainerIdx, FractionalIndexSetting)> {
+        self.store.tree_fractional_index_settings()
+    }
+
+    pub(crate) fn set_tree_fractional_index_settings(
+        &mut self,
+        settings: &[(ContainerIdx, FractionalIndexSetting)],
+    ) {
+        for &(idx, setting) in settings {
+            if let State::TreeState(tree) = self.store.get_or_create_mut(idx) {
+                tree.set_fractional_index_setting(setting);
+            }
+        }
+    }
+
     pub(crate) fn set_record_changes_only(&mut self, on: bool) {
         self.record_changes_only = on;
     }
@@ -1521,6 +1778,37 @@ impl DocState {
 
     pub(crate) fn is_container_state_empty(&mut self, idx: ContainerIdx) -> bool {
         self.store.get_or_create_mut(idx).is_state_empty()
+    }
+
+    /// The full state of each container in `roots`, and of the containers they hold,
+    /// parents first, skipping empty ones. For the local event of a tree node moved
+    /// back from the deleted tree (`TreeHandler::revive_for_apply_diff`).
+    pub(crate) fn full_states_below(
+        &mut self,
+        roots: impl IntoIterator<Item = ContainerID>,
+    ) -> Vec<(ContainerIdx, Diff)> {
+        let mut stack: Vec<ContainerIdx> = roots
+            .into_iter()
+            .map(|id| self.arena.register_container(&id))
+            .collect();
+        stack.reverse();
+        let mut seen = FxHashSet::default();
+        let mut ans = Vec::new();
+        while let Some(idx) = stack.pop() {
+            if !seen.insert(idx) {
+                continue;
+            }
+            let state = self.store.get_or_create_mut(idx);
+            if state.is_state_empty() {
+                continue;
+            }
+            let diff = state.to_diff(&self.doc);
+            let mut children = Vec::new();
+            trigger_on_new_container(&diff, |c| children.push(c), &self.arena);
+            stack.extend(children.into_iter().rev());
+            ans.push((idx, diff));
+        }
+        ans
     }
 
     /// Revives a container that has no diff of its own in this batch: its event is its full
@@ -1569,9 +1857,13 @@ impl DocState {
     pub(crate) fn reset_to_empty_for_failed_snapshot_import(&mut self) {
         let was_recording = self.is_recording();
         self.frontiers = Frontiers::default();
-        self.store =
-            ContainerStore::new(self.arena.clone(), self.config.clone(), self.peer.clone());
+        self.store = self.store.new_empty_same_backend(
+            self.arena.clone(),
+            self.config.clone(),
+            self.peer.clone(),
+        );
         self.in_txn = false;
+        self.local_rollback_stack.clear();
         self.changed_idx_in_txn.clear();
         self.event_recorder = Default::default();
         if was_recording {
@@ -1613,19 +1905,23 @@ impl DocState {
             let id = self.arena.idx_to_id(root_idx).unwrap();
             match &id {
                 loro_common::ContainerID::Root { name, .. } => {
+                    let is_deleted = deleted_root_container.contains(&id);
+                    if should_hide_empty_root_container || is_deleted {
+                        let kind = root_idx.get_type();
+                        let shallow = self
+                            .store
+                            .get_value_ephemeral(root_idx)
+                            .unwrap_or_else(|| kind.default_value());
+                        if (should_hide_empty_root_container
+                            && visible_container_value_is_empty(kind, &shallow))
+                            || (is_deleted
+                                && deleted_root_container_value_is_cleared(kind, &shallow))
+                        {
+                            continue;
+                        }
+                    }
+
                     let v = self.get_container_deep_value(root_idx);
-                    if should_hide_empty_root_container
-                        && visible_container_value_is_empty(root_idx.get_type(), &v)
-                    {
-                        continue;
-                    }
-
-                    if deleted_root_container.contains(&id)
-                        && deleted_root_container_value_is_cleared(root_idx.get_type(), &v)
-                    {
-                        continue;
-                    }
-
                     ans.insert(name.to_string(), v);
                 }
                 loro_common::ContainerID::Normal { .. } => {
@@ -1635,6 +1931,70 @@ impl DocState {
         }
 
         LoroValue::Map(ans.into())
+    }
+
+    /// Return `(name, idx, id, shallow_value)` for visible root containers,
+    /// checking visibility and deletion rules using only shallow values first.
+    pub fn visible_root_shallow_values(
+        &mut self,
+    ) -> LoroResult<Vec<(InternalString, ContainerIdx, ContainerID, LoroValue)>> {
+        let roots = self.preferred_root_containers();
+        let mut visible = Vec::with_capacity(roots.len());
+        let binding = self.config.deleted_root_containers.clone();
+        let deleted_root_container = binding.lock();
+        let should_hide_empty_root_container = self
+            .config
+            .hide_empty_root_containers
+            .load(Ordering::Relaxed);
+        for root_idx in roots {
+            let id = self
+                .arena
+                .idx_to_id(root_idx)
+                .ok_or_else(|| LoroError::DecodeError("Missing container ID".into()))?;
+            match &id {
+                loro_common::ContainerID::Root { name, .. } => {
+                    let kind = root_idx.get_type();
+                    let shallow = self
+                        .store
+                        .try_get_value_ephemeral(root_idx)?
+                        .unwrap_or_else(|| kind.default_value());
+                    if should_hide_empty_root_container
+                        && visible_container_value_is_empty(kind, &shallow)
+                    {
+                        continue;
+                    }
+                    if deleted_root_container.contains(&id)
+                        && deleted_root_container_value_is_cleared(kind, &shallow)
+                    {
+                        continue;
+                    }
+                    visible.push((name.clone(), root_idx, id, shallow));
+                }
+                loro_common::ContainerID::Normal { .. } => {
+                    unreachable!()
+                }
+            }
+        }
+        Ok(visible)
+    }
+
+    /// Get the shallow value of `idx` without retaining a decoded entry in `value_cache`.
+    pub fn try_get_container_shallow_value_ephemeral(
+        &mut self,
+        idx: ContainerIdx,
+    ) -> LoroResult<LoroValue> {
+        Ok(self
+            .store
+            .try_get_value_ephemeral(idx)?
+            .unwrap_or_else(|| idx.get_type().default_value()))
+    }
+
+    pub fn register_container_id(&self, cid: &ContainerID) -> ContainerIdx {
+        self.arena.register_container(cid)
+    }
+
+    pub fn idx_to_id(&self, idx: ContainerIdx) -> Option<ContainerID> {
+        self.arena.idx_to_id(idx)
     }
 
     pub fn get_deep_value_with_id(&mut self) -> LoroValue {
@@ -1745,6 +2105,11 @@ impl DocState {
     }
 
     fn root_container_is_empty(&mut self, idx: ContainerIdx) -> bool {
+        // Avoid constructing a whole root map just to choose a visible root.
+        // Cold/undecoded containers retain the existing ephemeral read below.
+        if let Some(is_empty) = self.store.resident_map_is_empty(idx) {
+            return is_empty;
+        }
         let value = self
             .store
             .get_value_ephemeral(idx)
@@ -1763,168 +2128,18 @@ impl DocState {
         LoroValue::Map(map.into())
     }
 
+    /// See [`Self::deep_value_of`]; iterative, since container chains can be arbitrarily deep.
     pub(crate) fn get_container_deep_value_with_id(
         &mut self,
         container: ContainerIdx,
         id: Option<ContainerID>,
     ) -> LoroValue {
-        let id = id.unwrap_or_else(|| self.arena.idx_to_id(container).unwrap());
-        let Some(value) = self.store.get_value_ephemeral(container) else {
-            return container.get_type().default_value();
-        };
-        // The `cid` is the container id's Display string, the same form that the
-        // JS `container.id` getter returns (e.g. `cid:root-map:Map`,
-        // `cid:92@2311024965712536503:Map`).
-        let cid_str = LoroValue::String(id.to_string().into());
-        match value {
-            LoroValue::Container(_) => unreachable!(),
-            LoroValue::List(mut list) => {
-                if container.get_type() == ContainerType::Tree {
-                    get_meta_value(list.make_mut(), self);
-                } else {
-                    if list.iter().all(|x| !x.is_container()) {
-                        return LoroValue::Map(
-                            (fx_map!(
-                                "cid".into() => cid_str,
-                                "value".into() =>  LoroValue::List(list)
-                            ))
-                            .into(),
-                        );
-                    }
-
-                    let list_mut = list.make_mut();
-                    for item in list_mut.iter_mut() {
-                        if item.is_container() {
-                            let container = item.as_container().unwrap();
-                            let container_idx = self.arena.register_container(container);
-                            let value = self.get_container_deep_value_with_id(
-                                container_idx,
-                                Some(container.clone()),
-                            );
-                            *item = value;
-                        }
-                    }
-                }
-                LoroValue::Map(
-                    (fx_map!(
-                        "cid".into() => cid_str,
-                        "value".into() => LoroValue::List(list)
-                    ))
-                    .into(),
-                )
-            }
-            LoroValue::Map(mut map) => {
-                // A map's mergeable children are encoded as compact binary markers in the map's
-                // own value table (loro-dev/loro#759), so they are already present in `map` here.
-                // Derive the active children straight from that value — re-fetching the
-                // `MapState` would force the snapshot-backed container to decode and break the
-                // lazy-value invariant for roots.
-                let mergeable_children = self.mergeable_children_from_value(&id, &map);
-
-                let map_mut = map.make_mut();
-                for (_key, value) in map_mut.iter_mut() {
-                    if value.is_container() {
-                        let container = value.as_container().unwrap();
-                        let container_idx = self.arena.register_container(container);
-                        let new_value = self.get_container_deep_value_with_id(
-                            container_idx,
-                            Some(container.clone()),
-                        );
-                        *value = new_value;
-                    }
-                }
-                // Replace each marker with the nested deep value of its resolved child, keyed
-                // under the same logical key.
-                for (key, cid) in mergeable_children {
-                    let child_idx = self.arena.register_container(&cid);
-                    let new_value = self.get_container_deep_value_with_id(child_idx, Some(cid));
-                    map_mut.insert(key.to_string(), new_value);
-                }
-
-                LoroValue::Map(
-                    (fx_map!(
-                        "cid".into() => cid_str,
-                        "value".into() => LoroValue::Map(map)
-                    ))
-                    .into(),
-                )
-            }
-            _ => LoroValue::Map(
-                (fx_map!(
-                    "cid".into() => cid_str,
-                    "value".into() => value
-                ))
-                .into(),
-            ),
-        }
+        self.deep_value_of(container, id, true)
     }
 
+    /// See [`Self::deep_value_of`]; iterative, since container chains can be arbitrarily deep.
     pub fn get_container_deep_value(&mut self, container: ContainerIdx) -> LoroValue {
-        let Some(value) = self.store.get_value_ephemeral(container) else {
-            return container.get_type().default_value();
-        };
-        match value {
-            LoroValue::Container(_) => unreachable!(),
-            LoroValue::List(mut list) => {
-                if container.get_type() == ContainerType::Tree {
-                    // Each tree node has an associated map container to represent
-                    // the metadata of this node. When the user get the deep value,
-                    // we need to add a field named `meta` to the tree node,
-                    // whose value is deep value of map container.
-                    get_meta_value(list.make_mut(), self);
-                } else {
-                    if list.iter().all(|x| !x.is_container()) {
-                        return LoroValue::List(list);
-                    }
-
-                    let list_mut = list.make_mut();
-                    for item in list_mut.iter_mut() {
-                        if item.is_container() {
-                            let container = item.as_container().unwrap();
-                            let container_idx = self.arena.register_container(container);
-                            let value = self.get_container_deep_value(container_idx);
-                            *item = value;
-                        }
-                    }
-                }
-                LoroValue::List(list)
-            }
-            LoroValue::Map(mut map) => {
-                // A map's mergeable children are encoded as compact binary markers in the map's
-                // own value table (loro-dev/loro#759), so they are already present in `map` here.
-                // Derive the active children straight from that value — re-fetching the
-                // `MapState` would force the snapshot-backed container to decode and break the
-                // lazy-value invariant for roots.
-                let mergeable_children = self
-                    .arena
-                    .idx_to_id(container)
-                    .map(|parent_id| self.mergeable_children_from_value(&parent_id, &map))
-                    .unwrap_or_default();
-
-                if mergeable_children.is_empty() && map.iter().all(|x| !x.1.is_container()) {
-                    return LoroValue::Map(map);
-                }
-
-                let map_mut = map.make_mut();
-                for (_key, value) in map_mut.iter_mut() {
-                    if value.is_container() {
-                        let container = value.as_container().unwrap();
-                        let container_idx = self.arena.register_container(container);
-                        let new_value = self.get_container_deep_value(container_idx);
-                        *value = new_value;
-                    }
-                }
-                // Replace each marker with the nested deep value of its resolved child, keyed
-                // under the same logical key.
-                for (key, cid) in mergeable_children {
-                    let child_idx = self.arena.register_container(&cid);
-                    let new_value = self.get_container_deep_value(child_idx);
-                    map_mut.insert(key.to_string(), new_value);
-                }
-                LoroValue::Map(map)
-            }
-            _ => value,
-        }
+        self.deep_value_of(container, None, false)
     }
 
     /// Get the deep value of a list/movable-list container's elements in the range
@@ -2310,18 +2525,60 @@ impl DocState {
             panic!("diffs is empty");
         }
 
+        // One container: skip the dedup map. A missing path falls through so a
+        // hidden container matches the slow path.
+        if diffs.len() == 1 && diffs[0].diff.len() == 1 {
+            let idx = diffs[0].diff[0].idx;
+            if let Some(path) = self.get_path(idx) {
+                let diff0 = diffs.into_iter().next().unwrap();
+                let id = self.arena.get_container_id(idx).unwrap();
+                let is_unknown = id.is_unknown();
+                let container_diff = diff0.diff.into_owned().into_iter().next().unwrap();
+                return DocDiff {
+                    from,
+                    to: diff0.new_version.into_owned(),
+                    origin: diff0.origin,
+                    by: diff0.by,
+                    diff: vec![ContainerDiff {
+                        id,
+                        idx,
+                        diff: container_diff.diff.into_external().unwrap(),
+                        is_unknown,
+                        path,
+                        kept: container_diff.kept,
+                    }],
+                    local_inverse: diff0.local_inverse,
+                };
+            }
+        }
+
         let triggered_by = diffs[0].by;
         debug_assert!(diffs.iter().all(|x| x.by == triggered_by));
         let mut containers = FxHashMap::default();
         let to = (*diffs.last().unwrap().new_version).to_owned();
         let origin = diffs[0].origin.clone();
+        // Several local commits in one event: their inverses chain only if each
+        // continues right after the previous one.
+        let mut local_inverse = diffs[0].local_inverse.clone();
+        for next in diffs[1..].iter() {
+            local_inverse =
+                crate::undo::LocalInverse::chain(local_inverse, next.local_inverse.as_ref());
+        }
         for diff in diffs {
             #[allow(clippy::unnecessary_to_owned)]
             for container_diff in diff.diff.into_owned() {
                 let Some((last_container_diff, last_kept, _)) =
                     containers.get_mut(&container_diff.idx)
                 else {
-                    if let Some(path) = self.get_path(container_diff.idx) {
+                    // Undo/revert need actual changes even when the target
+                    // version hides this container. These internal batches use
+                    // container ids, not paths; public events still omit it.
+                    let path = self.get_path(container_diff.idx).or_else(|| {
+                        (self.record_changes_only
+                            && self.is_hidden_only_by_mergeable_edges(container_diff.idx))
+                        .then(Vec::new)
+                    });
+                    if let Some(path) = path {
                         containers.insert(
                             container_diff.idx,
                             (container_diff.diff, container_diff.kept, path),
@@ -2392,7 +2649,11 @@ impl DocState {
 
         diff.sort_by_key(|x| {
             (
-                x.path.len(),
+                if self.record_changes_only {
+                    self.arena.get_depth(x.idx).map_or(0, |d| d.get() as usize)
+                } else {
+                    x.path.len()
+                },
                 match &x.id {
                     ContainerID::Root { .. } => 0,
                     ContainerID::Normal { counter, .. } => *counter + 1,
@@ -2405,6 +2666,7 @@ impl DocState {
             origin,
             by: triggered_by,
             diff,
+            local_inverse,
         }
     }
 
@@ -2441,8 +2703,32 @@ impl DocState {
         }
     }
 
-    // the container may be override, so it may return None
+    /// A missing mergeable marker can return at the same id. A broken normal
+    /// edge instead requires recreation, whose full state supplies its edits.
+    fn is_hidden_only_by_mergeable_edges(&mut self, mut idx: ContainerIdx) -> bool {
+        loop {
+            let id = self.arena.idx_to_id(idx).unwrap();
+            if let Some(parent) = self.arena.get_parent(idx) {
+                if !self.contains_logical_child(parent, &id) && !id.is_mergeable() {
+                    return false;
+                }
+                idx = parent;
+            } else {
+                return id.is_root() && !id.is_mergeable();
+            }
+        }
+    }
+
+    // The container may be overwritten, so it may return None.
     pub(super) fn get_path(&mut self, idx: ContainerIdx) -> Option<Vec<(ContainerID, Index)>> {
+        let first_id = self.arena.idx_to_id(idx)?;
+        if !first_id.is_mergeable() {
+            if let ContainerID::Root { ref name, .. } = first_id {
+                let name = name.clone();
+                return Some(vec![(first_id, Index::Key(name))]);
+            }
+        }
+
         let mut ans = Vec::new();
         let mut idx = idx;
         loop {
@@ -2477,9 +2763,7 @@ impl DocState {
 
     pub(crate) fn check_before_decode_snapshot(&self) -> LoroResult<()> {
         if self.is_in_txn() {
-            return Err(LoroError::DecodeError(
-                "State is in txn".to_string().into_boxed_str(),
-            ));
+            return Err(LoroError::ImportWhenInTxn);
         }
 
         if !self.can_import_snapshot() {
@@ -2816,6 +3100,86 @@ impl DocState {
     pub(crate) fn shallow_root_store(&self) -> Option<&Arc<GcStore>> {
         self.store.shallow_root_store()
     }
+
+    pub(crate) fn kv_estimated_bytes(&self) -> usize {
+        self.store.kv_estimated_bytes()
+    }
+
+    pub(crate) fn state_estimated_bytes(&self) -> usize {
+        self.store.estimated_state_bytes()
+    }
+
+    pub(crate) fn value_cache_bytes(&self) -> usize {
+        self.store.value_cache_bytes()
+    }
+
+    pub(crate) fn spilled_disk_bytes(&self) -> usize {
+        self.store.spilled_disk_bytes()
+    }
+
+    pub(crate) fn take_spill_error(&self) -> Option<String> {
+        self.store.take_spill_error()
+    }
+
+    pub(crate) fn evict_value_cache_to_bytes(&mut self, max_bytes: usize) -> usize {
+        self.store.evict_value_cache_to_bytes(max_bytes)
+    }
+
+    pub(crate) fn reclaim_auxiliary_caches(&mut self) -> usize {
+        let mut freed = self.store.reclaim_auxiliary_caches();
+        if let Some(cache) = self.alive_containers_cache.take() {
+            freed = freed.saturating_add(estimated_alive_containers_cache_bytes(
+                cache.roots.capacity(),
+                &cache.indices,
+            ));
+        }
+        freed
+    }
+
+    pub(crate) fn set_block_cache(&mut self, cache: SharedBlockCache) {
+        self.store.set_block_cache(cache);
+    }
+
+    pub(crate) fn flush_kv(&mut self) {
+        self.store.flush_kv();
+    }
+
+    pub(crate) fn prepare_kv_backend(
+        &self,
+        kv: Arc<Mutex<dyn KvStore>>,
+    ) -> Result<container_store::PreparedKvBackend, String> {
+        self.store.prepare_kv_backend(kv)
+    }
+
+    pub(crate) fn install_kv_backend(&mut self, prepared: container_store::PreparedKvBackend) {
+        self.store.install_kv_backend(prepared);
+    }
+
+    #[inline]
+    pub(crate) fn advance_access_epoch(&mut self) {
+        self.store.advance_access_epoch();
+    }
+
+    #[inline]
+    pub(crate) fn take_had_refaults(&mut self) -> bool {
+        self.store.take_had_refaults()
+    }
+
+    pub(crate) fn demote_cold_states(
+        &mut self,
+        target_state_bytes: usize,
+        extra_pinned: &FxHashSet<ContainerIdx>,
+        hard_or_force: bool,
+    ) -> DemoteResult {
+        if !self.in_txn || self.changed_idx_in_txn.is_empty() {
+            return self
+                .store
+                .demote_cold_states(target_state_bytes, extra_pinned, hard_or_force);
+        }
+        let pinned = self.changed_idx_in_txn.to_pinned_set(extra_pinned);
+        self.store
+            .demote_cold_states(target_state_bytes, &pinned, hard_or_force)
+    }
 }
 
 fn create_state_(idx: ContainerIdx, config: &Configure, peer: u64) -> State {
@@ -2896,9 +3260,6 @@ pub(crate) struct EventRecorder {
     diffs: Vec<InternalDocDiff<'static>>,
     events: Vec<DocDiff>,
     diff_start_version: Option<Frontiers>,
-    /// Suspended by suspend_recording_for_local_commit until recording resumes.
-    #[cfg(feature = "native-editor")]
-    suspended: bool,
 }
 
 impl EventRecorder {

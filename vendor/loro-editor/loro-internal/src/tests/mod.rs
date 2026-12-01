@@ -3,7 +3,10 @@ fn init() {
     dev_utils::setup_test_log();
 }
 
+mod full_tracker_reuse;
 mod import_atomicity;
+mod import_undo_log;
+mod lazy_history;
 mod op_count;
 mod replay_base;
 mod text_arena_growth;
@@ -49,3 +52,5 @@ fn size_of() {
     println!("InternalString {}", std::mem::size_of::<InternalString>());
 }
 mod undo_atomicity;
+
+mod replay_order;

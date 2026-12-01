@@ -20,8 +20,8 @@ use append_only_bytes::BytesSlice;
 use enum_as_inner::EnumAsInner;
 use generic_btree::rle::HasLength;
 use loro_common::{
-    ContainerID, ContainerType, IdFull, InternalString, LoroError, LoroResult, LoroValue, PeerID,
-    TreeID, ID,
+    CompactIdLp, ContainerID, ContainerType, IdFull, IdLp, InternalString, LoroError, LoroResult,
+    LoroValue, PeerID, TreeID, ID,
 };
 use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{Deserialize, Serialize};
@@ -34,6 +34,19 @@ mod full_state;
 mod movable_list_apply_delta;
 pub(crate) use full_state::align_full_state;
 mod tree;
+
+fn text_units(s: &str) -> (usize, usize) {
+    if s.is_ascii() {
+        return (s.len(), s.len());
+    }
+    let mut unicode = 0;
+    let mut utf16 = 0;
+    for c in s.chars() {
+        unicode += 1;
+        utf16 += c.len_utf16();
+    }
+    (unicode, utf16)
+}
 
 const REGULAR_CONTAINER_VALUE_ARG_ERROR: &str =
     "Cannot use a LoroValue::Container as a regular value. To create a child container, use insert_container/set_container, or ensure_mergeable_* on maps for mergeable children";
@@ -156,6 +169,7 @@ pub trait HandlerTrait: Clone + Sized {
             .ok_or(LoroError::MisuseDetachedContainer {
                 method: "with_state",
             })?;
+        inner.doc.touch_access_tick();
         let state = inner.doc.state.clone();
         let mut guard = state.lock();
         guard.with_state_mut(inner.container_idx, f)
@@ -163,13 +177,27 @@ pub trait HandlerTrait: Clone + Sized {
 }
 
 fn create_handler(inner: &BasicHandler, id: ContainerID) -> Handler {
-    Handler::new_attached(id, inner.doc.clone())
+    Handler::new_attached_with_doc(id, inner.doc.clone())
 }
 
 fn value_to_value_or_handler(inner: &BasicHandler, value: LoroValue) -> ValueOrHandler {
     match value {
         LoroValue::Container(container_id) => {
             ValueOrHandler::Handler(create_handler(inner, container_id))
+        }
+        value => ValueOrHandler::Value(value),
+    }
+}
+
+fn value_to_shared_handler(
+    inner: &BasicHandler,
+    shared: &mut Option<BasicHandler>,
+    value: LoroValue,
+) -> ValueOrHandler {
+    match value {
+        LoroValue::Container(container_id) => {
+            let shared = shared.get_or_insert_with(|| inner.shared_for_children());
+            ValueOrHandler::Handler(create_handler(shared, container_id))
         }
         value => ValueOrHandler::Value(value),
     }
@@ -294,7 +322,24 @@ fn ensure_no_unknown_container_in_attached(handler: &Handler) -> LoroResult<()> 
 pub struct BasicHandler {
     id: ContainerID,
     container_idx: ContainerIdx,
-    doc: LoroDoc,
+    doc: HandlerDoc,
+}
+
+#[derive(Clone, Debug)]
+enum HandlerDoc {
+    Direct(LoroDoc),
+    Shared(Arc<LoroDoc>),
+}
+
+impl std::ops::Deref for HandlerDoc {
+    type Target = LoroDoc;
+
+    fn deref(&self) -> &Self::Target {
+        match self {
+            Self::Direct(doc) => doc,
+            Self::Shared(doc) => doc,
+        }
+    }
 }
 
 struct DetachedInner<T> {
@@ -363,13 +408,24 @@ impl<T> From<BasicHandler> for MaybeDetached<T> {
 
 impl BasicHandler {
     pub(crate) fn doc(&self) -> LoroDoc {
-        self.doc.clone()
+        (*self.doc).clone()
+    }
+
+    fn shared_for_children(&self) -> Self {
+        Self {
+            id: self.id.clone(),
+            container_idx: self.container_idx,
+            doc: match &self.doc {
+                HandlerDoc::Direct(doc) => HandlerDoc::Shared(Arc::new(doc.clone())),
+                HandlerDoc::Shared(doc) => HandlerDoc::Shared(doc.clone()),
+            },
+        }
     }
 
     #[inline]
     fn with_doc_state<R>(&self, f: impl FnOnce(&mut DocState) -> R) -> R {
-        let state = self.doc.state.clone();
-        let mut guard = state.lock();
+        self.doc.touch_access_tick();
+        let mut guard = self.doc.state.lock();
         f(&mut guard)
     }
 
@@ -381,6 +437,7 @@ impl BasicHandler {
     }
 
     fn get_parent(&self) -> Option<Handler> {
+        self.doc.touch_access_tick();
         let parent_idx = self.doc.arena.get_parent(self.container_idx)?;
         let parent_id = self.doc.arena.get_container_id(parent_idx).unwrap();
         {
@@ -418,10 +475,12 @@ impl BasicHandler {
     }
 
     pub fn get_value(&self) -> LoroValue {
+        self.doc.touch_access_tick();
         self.doc.state.lock().get_value_by_idx(self.container_idx)
     }
 
     pub fn get_deep_value(&self) -> LoroValue {
+        self.doc.touch_access_tick();
         self.doc
             .state
             .lock()
@@ -429,6 +488,7 @@ impl BasicHandler {
     }
 
     fn with_state<R>(&self, f: impl FnOnce(&mut State) -> R) -> R {
+        self.doc.touch_access_tick();
         let mut guard = self.doc.state.lock();
         guard.with_state_mut(self.container_idx, f)
     }
@@ -438,6 +498,7 @@ impl BasicHandler {
     }
 
     fn is_deleted(&self) -> bool {
+        self.doc.touch_access_tick();
         self.doc.state.lock().is_deleted(self.container_idx)
     }
 
@@ -1223,6 +1284,19 @@ impl HandlerTrait for Handler {
     }
 }
 
+/// The parent map is already a mergeable container whose ancestors' names together reach
+/// [`loro_common::MAX_MERGEABLE_ANCESTOR_NAME_BYTES`].
+fn mergeable_too_deep_error(parent: &ContainerID) -> LoroError {
+    LoroError::ArgErr(
+        format!(
+            "Cannot create a mergeable child of {parent}: mergeable containers are nested \
+             too deeply (their names exceed {} bytes together)",
+            loro_common::MAX_MERGEABLE_ANCESTOR_NAME_BYTES
+        )
+        .into_boxed_str(),
+    )
+}
+
 impl Handler {
     fn apply_map_container_diff_value(
         map: &MapHandler,
@@ -1235,6 +1309,9 @@ impl Handler {
             let parent_id = map.id();
             let kind = old_id.container_type();
             let new_id = ContainerID::new_mergeable(&parent_id, key, kind);
+            if !new_id.is_mergeable() {
+                return Err(mergeable_too_deep_error(&parent_id));
+            }
             let marker = loro_common::mergeable_marker(&parent_id, key, kind);
             map.insert_without_skipping(key, marker)?;
             // The deterministic cid may still hold hidden state, while the child's diff in
@@ -1251,9 +1328,28 @@ impl Handler {
     }
 
     pub(crate) fn new_attached(id: ContainerID, doc: LoroDoc) -> Self {
+        Self::new_attached_with_doc(id, HandlerDoc::Direct(doc))
+    }
+
+    #[inline]
+    pub(crate) fn new_attached_with_idx(
+        id: ContainerID,
+        container_idx: ContainerIdx,
+        doc: LoroDoc,
+    ) -> Self {
+        Self::new_attached_inner(id, container_idx, HandlerDoc::Direct(doc))
+    }
+
+    fn new_attached_with_doc(id: ContainerID, doc: HandlerDoc) -> Self {
+        let container_idx = doc.arena.register_container(&id);
+        Self::new_attached_inner(id, container_idx, doc)
+    }
+
+    #[inline]
+    fn new_attached_inner(id: ContainerID, container_idx: ContainerIdx, doc: HandlerDoc) -> Self {
         let kind = id.container_type();
         let handler = BasicHandler {
-            container_idx: doc.arena.register_container(&id),
+            container_idx,
             id,
             doc,
         };
@@ -1354,6 +1450,7 @@ impl Handler {
         diff: Diff,
         container_remap: &mut FxHashMap<ContainerID, ContainerID>,
         full_state_targets: &mut FxHashSet<ContainerID>,
+        revived_full_state: &mut FxHashSet<ContainerID>,
     ) -> LoroResult<()> {
         // In this method we will not clone the values of the containers if
         // they are remapped. It's the caller's duty to do so
@@ -1487,14 +1584,25 @@ impl Handler {
                                 // If it's alive, we should move it back instead of creating new one.
                                 x.move_at_with_target_for_apply_diff(parent, position, target)?;
                             } else {
-                                let new_target = x.__internal__next_tree_id();
-                                if x.create_at_with_target_for_apply_diff(
-                                    parent, position, new_target,
-                                )? {
-                                    container_remap.insert(
-                                        target.associated_meta_container(),
-                                        new_target.associated_meta_container(),
-                                    );
+                                if !x.is_node_unexist(&target) {
+                                    // The node was deleted: bring it back so it keeps its id,
+                                    // metadata and children (loro-dev/loro#1212).
+                                    if x.revive_for_apply_diff(parent, position, target)? {
+                                        // It still holds its metadata, and the batch's
+                                        // entry for it is a full state: align, don't append.
+                                        revived_full_state
+                                            .insert(target.associated_meta_container());
+                                    }
+                                } else {
+                                    let new_target = x.__internal__next_tree_id();
+                                    if x.create_at_with_target_for_apply_diff(
+                                        parent, position, new_target,
+                                    )? {
+                                        container_remap.insert(
+                                            target.associated_meta_container(),
+                                            new_target.associated_meta_container(),
+                                        );
+                                    }
                                 }
                             }
                         }
@@ -1512,14 +1620,25 @@ impl Handler {
                             // determine if the target is deleted
                             if x.is_node_unexist(&target) || x.is_node_deleted(&target)? {
                                 // create the target node, we should use the new target id
-                                let new_target = x.__internal__next_tree_id();
-                                if x.create_at_with_target_for_apply_diff(
-                                    parent, position, new_target,
-                                )? {
-                                    container_remap.insert(
-                                        target.associated_meta_container(),
-                                        new_target.associated_meta_container(),
-                                    );
+                                if !x.is_node_unexist(&target) {
+                                    // The node was deleted: bring it back so it keeps its id,
+                                    // metadata and children (loro-dev/loro#1212).
+                                    if x.revive_for_apply_diff(parent, position, target)? {
+                                        // It still holds its metadata, and the batch's
+                                        // entry for it is a full state: align, don't append.
+                                        revived_full_state
+                                            .insert(target.associated_meta_container());
+                                    }
+                                } else {
+                                    let new_target = x.__internal__next_tree_id();
+                                    if x.create_at_with_target_for_apply_diff(
+                                        parent, position, new_target,
+                                    )? {
+                                        container_remap.insert(
+                                            target.associated_meta_container(),
+                                            new_target.associated_meta_container(),
+                                        );
+                                    }
                                 }
                             } else {
                                 x.move_at_with_target_for_apply_diff(parent, position, target)?;
@@ -2092,6 +2211,14 @@ impl TextHandler {
             return Ok(());
         }
 
+        if let MaybeDetached::Attached(a) = &self.inner {
+            if pos_type == PosType::Unicode {
+                // Unicode boundaries need no extra check. The length check is
+                // inside `delete_with_txn_inline`, under the state lock.
+                return a.with_txn(|txn| self.delete_with_txn_inline(txn, pos, len, pos_type));
+            }
+        }
+
         let text_len = self.len(pos_type);
         let end = checked_range_end(pos, len, text_len, || {
             format!("Position: {}:{}", file!(), line!()).into_boxed_str()
@@ -2141,117 +2268,108 @@ impl TextHandler {
             return Ok(Vec::new());
         }
 
-        // Fast path: plain-text insert into a style-free document (non-wasm).
-        // With no style anchors, entity_index == unicode pos and the event index
-        // equals the unicode index, so bounds + no-styles are checked in a single
-        // state access and the entire read phase (cursor location + two
-        // visit_previous_caches walks + styles lookup) is skipped; apply_local_op
-        // then locates the cursor exactly once.
-        #[cfg(not(feature = "wasm"))]
-        if attr.is_none() && pos_type == PosType::Unicode {
-            let inner = self.inner.try_attached_state()?;
-            let fast = inner.with_state(|state| {
-                let rt = state.as_richtext_state_mut().unwrap();
-                if rt.has_styles() {
-                    return Ok(false);
-                }
-                let len = rt.len_unicode();
-                if pos > len {
-                    return Err(LoroError::OutOfBound {
-                        pos,
-                        len,
-                        info: format!("Position: {}:{}", file!(), line!()).into_boxed_str(),
-                    });
-                }
-                Ok(true)
-            })?;
-            if fast {
-                let unicode_len = s.chars().count();
-                txn.apply_local_op(
-                    inner.container_idx,
-                    crate::op::RawOpContent::List(
-                        crate::container::list::list_op::ListOp::Insert {
-                            slice: ListSlice::RawStr {
-                                str: Cow::Borrowed(s),
-                                unicode_len,
-                            },
-                            // entity_index == unicode pos (no style anchors)
-                            pos,
-                        },
-                    ),
-                    EventHint::InsertText {
-                        // event index == unicode index (non-wasm)
-                        pos: pos as u32,
-                        styles: StyleMeta::empty(),
-                        unicode_len: unicode_len as u32,
-                        event_len: unicode_len as u32,
-                    },
-                    &inner.doc,
-                )?;
-                return Ok(Vec::new());
-            }
-        }
-
-        match pos_type {
-            PosType::Event => {
-                if pos > self.len_event() {
-                    return Err(LoroError::OutOfBound {
-                        pos,
-                        len: self.len_event(),
-                        info: format!("Position: {}:{}", file!(), line!()).into_boxed_str(),
-                    });
-                }
-            }
-            PosType::Bytes => {
-                if pos > self.len_utf8() {
-                    return Err(LoroError::OutOfBound {
-                        pos,
-                        len: self.len_utf8(),
-                        info: format!("Position: {}:{}", file!(), line!()).into_boxed_str(),
-                    });
-                }
-            }
-            PosType::Unicode => {
-                if pos > self.len_unicode() {
-                    return Err(LoroError::OutOfBound {
-                        pos,
-                        len: self.len_unicode(),
-                        info: format!("Position: {}:{}", file!(), line!()).into_boxed_str(),
-                    });
-                }
-            }
-            PosType::Entity => {}
-            PosType::Utf16 => {
-                if pos > self.len_utf16() {
-                    return Err(LoroError::OutOfBound {
-                        pos,
-                        len: self.len_utf16(),
-                        info: format!("Position: {}:{}", file!(), line!()).into_boxed_str(),
-                    });
-                }
-            }
-        }
-        self.validate_text_boundary(pos, pos_type)?;
-
         let inner = self.inner.try_attached_state()?;
         let (entity_index, event_index, styles) = inner.with_state(|state| {
-            let richtext_state = state.as_richtext_state_mut().unwrap();
-            let ret = richtext_state.get_entity_index_for_text_insert(pos, pos_type);
+            let rt = state.as_richtext_state_mut().unwrap();
+
+            // Bounds check
+            match pos_type {
+                PosType::Event => {
+                    let len = rt.len_event();
+                    if pos > len {
+                        return Err(LoroError::OutOfBound {
+                            pos,
+                            len,
+                            info: format!("Position: {}:{}", file!(), line!()).into_boxed_str(),
+                        });
+                    }
+                }
+                PosType::Bytes => {
+                    let len = rt.len_utf8();
+                    if pos > len {
+                        return Err(LoroError::OutOfBound {
+                            pos,
+                            len,
+                            info: format!("Position: {}:{}", file!(), line!()).into_boxed_str(),
+                        });
+                    }
+                }
+                PosType::Unicode => {
+                    let len = rt.len_unicode();
+                    if pos > len {
+                        return Err(LoroError::OutOfBound {
+                            pos,
+                            len,
+                            info: format!("Position: {}:{}", file!(), line!()).into_boxed_str(),
+                        });
+                    }
+                }
+                PosType::Entity => {}
+                PosType::Utf16 => {
+                    let len = rt.len_utf16();
+                    if pos > len {
+                        return Err(LoroError::OutOfBound {
+                            pos,
+                            len,
+                            info: format!("Position: {}:{}", file!(), line!()).into_boxed_str(),
+                        });
+                    }
+                }
+            }
+
+            // Boundary validation inside the same lock
+            let boundary_err = match pos_type {
+                PosType::Bytes => Some(LoroError::UTF8InUnicodeCodePoint { pos }),
+                PosType::Utf16 => Some(LoroError::UTF16InUnicodeCodePoint { pos }),
+                PosType::Event if cfg!(feature = "wasm") => {
+                    Some(LoroError::UTF16InUnicodeCodePoint { pos })
+                }
+                _ => None,
+            };
+            if let Some(err) = boundary_err {
+                let len = rt.len(pos_type);
+                if pos <= len && len != rt.len_unicode() {
+                    let event_idx = if pos_type == PosType::Event {
+                        pos
+                    } else {
+                        rt.index_to_event_index(pos, pos_type)
+                    };
+                    let unicode_pos = rt.event_index_to_unicode_index(event_idx);
+                    let roundtrip_event = rt.index_to_event_index(unicode_pos, PosType::Unicode);
+                    let roundtrip_pos = if pos_type == PosType::Event {
+                        Some(roundtrip_event)
+                    } else if roundtrip_event <= rt.len_event() {
+                        Some(rt.event_index_to_index(roundtrip_event, pos_type))
+                    } else {
+                        None
+                    };
+                    if roundtrip_pos != Some(pos) {
+                        return Err(err);
+                    }
+                }
+            }
+
+            // Fast path: plain-text insert into a style-free document.
+            if attr.is_none() && !rt.has_styles() {
+                if cfg!(not(feature = "wasm"))
+                    && matches!(pos_type, PosType::Unicode | PosType::Event)
+                {
+                    return Ok((pos, pos, StyleMeta::empty()));
+                }
+                if cfg!(feature = "wasm") && matches!(pos_type, PosType::Utf16 | PosType::Event) {
+                    let (entity_index, _) = rt
+                        .get_entity_index_for_text_insert(pos, pos_type)
+                        .map_err(|_| LoroError::UTF16InUnicodeCodePoint { pos })?;
+                    return Ok((entity_index, pos, StyleMeta::empty()));
+                }
+            }
+
+            let ret = rt.get_entity_index_for_text_insert(pos, pos_type);
             let (entity_index, cursor) = match ret {
                 Err(_) => match pos_type {
-                    PosType::Bytes => {
-                        return (
-                            Err(LoroError::UTF8InUnicodeCodePoint { pos }),
-                            0,
-                            StyleMeta::empty(),
-                        );
-                    }
+                    PosType::Bytes => return Err(LoroError::UTF8InUnicodeCodePoint { pos }),
                     PosType::Utf16 | PosType::Event => {
-                        return (
-                            Err(LoroError::UTF16InUnicodeCodePoint { pos }),
-                            0,
-                            StyleMeta::empty(),
-                        );
+                        return Err(LoroError::UTF16InUnicodeCodePoint { pos });
                     }
                     _ => unreachable!(),
                 },
@@ -2260,29 +2378,24 @@ impl TextHandler {
             let event_index = if let Some(cursor) = cursor {
                 if pos_type == PosType::Event {
                     debug_assert_eq!(
-                        richtext_state.get_event_index_by_cursor(cursor),
+                        rt.get_event_index_by_cursor(cursor),
                         pos,
                         "pos={} cursor={:?} state={:#?}",
                         pos,
                         cursor,
-                        &richtext_state
+                        &rt
                     );
                     pos
                 } else {
-                    richtext_state.get_event_index_by_cursor(cursor)
+                    rt.get_event_index_by_cursor(cursor)
                 }
             } else {
                 assert_eq!(entity_index, 0);
                 0
             };
-            let styles = richtext_state.get_styles_at_entity_index(entity_index);
-            (Ok(entity_index), event_index, styles)
-        });
-
-        let entity_index = match entity_index {
-            Err(x) => return Err(x),
-            _ => entity_index.unwrap(),
-        };
+            let styles = rt.get_styles_at_entity_index(entity_index);
+            Ok((entity_index, event_index, styles))
+        })?;
 
         let mut override_styles = Vec::new();
         if let Some(attr) = attr {
@@ -2307,9 +2420,9 @@ impl TextHandler {
             }
         }
 
-        let unicode_len = s.chars().count();
+        let (unicode_len, utf16_len) = text_units(s);
         let event_len = if cfg!(feature = "wasm") {
-            count_utf16_len(s.as_bytes())
+            utf16_len
         } else {
             unicode_len
         };
@@ -2781,13 +2894,9 @@ impl TextHandler {
         let old_str = self.to_string();
         let new = text.chars().map(|x| x as u32).collect::<Vec<u32>>();
         let old = old_str.chars().map(|x| x as u32).collect::<Vec<u32>>();
-        diff(
-            &mut OperateProxy::new(text_update::DiffHook::new(self, &new)),
-            options,
-            &old,
-            &new,
-        )?;
-        Ok(())
+        let mut proxy = OperateProxy::new(text_update::DiffHook::new(self, &new));
+        let result = diff(&mut proxy, options, &old, &new);
+        proxy.unwrap().finish(result)
     }
 
     pub fn update_by_line(
@@ -2798,12 +2907,9 @@ impl TextHandler {
         let hook = text_update::DiffHookForLine::new(self, text);
         let old_lines = hook.get_old_arr().to_vec();
         let new_lines = hook.get_new_arr().to_vec();
-        diff(
-            &mut OperateProxy::new(hook),
-            options,
-            &old_lines,
-            &new_lines,
-        )
+        let mut proxy = OperateProxy::new(hook);
+        let result = diff(&mut proxy, options, &old_lines, &new_lines);
+        proxy.unwrap().finish(result)
     }
 
     #[allow(clippy::inherent_to_string)]
@@ -2910,7 +3016,8 @@ impl TextHandler {
                         continue;
                     }
 
-                    let next_attr = span.attributes.to_option_map();
+                    // Compare effective styles here; incremental diffs must keep null removals.
+                    let next_attr = span.attributes.to_option_map_without_null_value();
                     match delta.last_mut() {
                         Some(TextDelta::Insert { insert, attributes })
                             if &next_attr == attributes =>
@@ -3554,11 +3661,12 @@ impl ListHandler {
                 }
             }
             MaybeDetached::Attached(inner) => {
+                let mut shared = None;
                 let temp = inner.with_doc_state(|state| {
                     state
                         .get_list_values(inner.container_idx)
                         .into_iter()
-                        .map(|value| value_to_value_or_handler(inner, value))
+                        .map(|value| value_to_shared_handler(inner, &mut shared, value))
                         .collect::<Vec<_>>()
                 });
                 for v in temp.into_iter() {
@@ -4270,11 +4378,12 @@ impl MovableListHandler {
                 }
             }
             MaybeDetached::Attached(m) => {
+                let mut shared = None;
                 let temp = m.with_doc_state(|state| {
                     state
                         .get_list_values(m.container_idx)
                         .into_iter()
-                        .map(|value| value_to_value_or_handler(m, value))
+                        .map(|value| value_to_shared_handler(m, &mut shared, value))
                         .collect::<Vec<_>>()
                 });
 
@@ -4384,6 +4493,78 @@ impl MovableListHandler {
         self.delete_with_txn(txn, 0, self.len())
     }
 
+    /// Id of the element currently visible at `pos`.
+    ///
+    /// The id is assigned from the insert op and does not change when the
+    /// element is moved or its value is set.
+    ///
+    /// This is not the slot id a cursor anchors. [`Self::get_cursor`] anchors
+    /// the list item at a position (`{ peer, counter }`), which is the same
+    /// kind of id [`crate::handler::ListHandler::get_id_at`] returns for a
+    /// list. A move allocates a new list item and leaves this element id in
+    /// place.
+    ///
+    /// Returns `None` when the container is not attached to a document, or when
+    /// `pos` is past the last visible element. Does not panic.
+    pub fn get_elem_id_at(&self, pos: usize) -> Option<IdLp> {
+        match &self.inner {
+            MaybeDetached::Detached(_) => None,
+            MaybeDetached::Attached(a) => a.with_state(|state| {
+                let list = state.as_movable_list_state().unwrap();
+                // The length query treats `len` as the end cursor and can
+                // land on the last leaf. A user index is only valid below `len`.
+                if pos >= list.len() {
+                    return None;
+                }
+                list.get_elem_id_at(pos, IndexType::ForUser)
+                    .map(|id| id.to_id())
+            }),
+        }
+    }
+
+    /// User index of the visible element `id`, if it is in the current state.
+    ///
+    /// `id` is an element id, not the slot id from [`Self::get_cursor`] or
+    /// [`crate::handler::ListHandler::get_id_at`]. An unknown id, a deleted
+    /// element's id, and an id that cannot be a lamport id
+    /// (`lamport == u32::MAX`) return `None`. A detached container has no
+    /// element ids and returns `None`. Does not panic.
+    pub fn get_index_of_elem_id(&self, id: IdLp) -> Option<usize> {
+        let elem_id = CompactIdLp::try_from(id).ok()?;
+        match &self.inner {
+            MaybeDetached::Detached(_) => None,
+            MaybeDetached::Attached(a) => a.with_state(|state| {
+                state
+                    .as_movable_list_state()
+                    .unwrap()
+                    .get_index_of_elem(elem_id)
+            }),
+        }
+    }
+
+    /// Element ids of the values visible in the current state, in user order.
+    ///
+    /// A document checked out to an old version, a detached document, a
+    /// state-only snapshot, and a shallow document all report the elements
+    /// visible at the version their state is on. A detached container is not
+    /// in a document and returns an empty vec. Does not panic. These are
+    /// element ids, not the slot ids [`Self::get_cursor`] anchors or
+    /// [`crate::handler::ListHandler::get_id_at`] returns.
+    pub fn get_elem_ids(&self) -> Vec<IdLp> {
+        match &self.inner {
+            MaybeDetached::Detached(_) => Vec::new(),
+            MaybeDetached::Attached(a) => a.with_state(|state| {
+                let list = state.as_movable_list_state().unwrap();
+                (0..list.len())
+                    .filter_map(|index| {
+                        list.get_elem_id_at(index, IndexType::ForUser)
+                            .map(|id| id.to_id())
+                    })
+                    .collect()
+            }),
+        }
+    }
+
     pub fn get_creator_at(&self, pos: usize) -> Option<PeerID> {
         match &self.inner {
             MaybeDetached::Detached(_) => None,
@@ -4483,13 +4664,8 @@ impl MapHandler {
     ) -> LoroResult<()> {
         ensure_no_regular_container_value(&value)?;
 
-        if self.get(key).map(|x| x == value).unwrap_or(false) {
-            // skip if the value is already set
-            return Ok(());
-        }
-
         let inner = self.inner.try_attached_state()?;
-        txn.apply_local_op(
+        txn.apply_local_map_insert(
             inner.container_idx,
             crate::op::RawOpContent::Map(crate::container::map::MapSet {
                 key: key.into(),
@@ -4583,6 +4759,7 @@ impl MapHandler {
                 }
             }
             MaybeDetached::Attached(inner) => {
+                let mut shared = None;
                 let temp = inner.with_doc_state(|state| {
                     state
                         .get_map_entries(inner.container_idx)
@@ -4595,14 +4772,48 @@ impl MapHandler {
                             );
                             (
                                 key.to_string(),
-                                value_to_value_or_handler(inner, translated),
+                                value_to_shared_handler(inner, &mut shared, translated),
                             )
                         })
                         .collect::<Vec<_>>()
                 });
 
                 for (k, v) in temp.into_iter() {
-                    f(&k, v.clone());
+                    f(&k, v);
+                }
+            }
+        }
+    }
+
+    /// Snapshot map values for JSONPath without allocating owned key strings.
+    /// Keep key-bound marker translation and release the state lock before callbacks.
+    #[cfg(feature = "jsonpath")]
+    pub(crate) fn for_each_value_for_path<I>(&self, mut f: I)
+    where
+        I: FnMut(ValueOrHandler),
+    {
+        match &self.inner {
+            // Detached callbacks retain the public iterator's original lock behavior.
+            MaybeDetached::Detached(_) => self.for_each(|_, value| f(value)),
+            MaybeDetached::Attached(inner) => {
+                let mut shared = None;
+                let temp = inner.with_doc_state(|state| {
+                    state
+                        .get_map_entries(inner.container_idx)
+                        .into_iter()
+                        .map(|(key, value)| {
+                            let translated = loro_common::translate_mergeable_marker_value(
+                                &inner.id,
+                                key.as_ref(),
+                                value,
+                            );
+                            value_to_shared_handler(inner, &mut shared, translated)
+                        })
+                        .collect::<Vec<_>>()
+                });
+
+                for value in temp.into_iter() {
+                    f(value);
                 }
             }
         }
@@ -4760,6 +4971,9 @@ impl MapHandler {
         }
 
         let cid = ContainerID::new_mergeable(&parent.id, key, child.kind());
+        if !cid.is_mergeable() {
+            return Err(mergeable_too_deep_error(&parent.id));
+        }
         let marker = loro_common::mergeable_marker(&parent.id, key, child.kind());
 
         // Idempotent-skip on same marker: `MapHandler::get` translates markers to Container, so
@@ -4957,13 +5171,13 @@ fn with_txn<R>(doc: &LoroDoc, f: impl FnOnce(&mut Transaction) -> LoroResult<R>)
     loop {
         if let Some(txn) = &mut *txn {
             return f(txn);
-        } else if cfg!(target_arch = "wasm32") || !doc.can_edit() {
+        } else if !doc.can_edit() {
             return Err(LoroError::AutoCommitNotStarted);
         } else {
             drop(txn);
             #[cfg(loom)]
             loom::thread::yield_now();
-            doc.start_auto_commit();
+            doc.try_start_auto_commit()?;
             txn = doc.txn.lock();
         }
     }
@@ -5150,6 +5364,32 @@ mod test {
     use crate::{fx_map, ToJson};
     use loro_common::{ContainerID, ContainerType, LoroError, LoroValue, ID};
     use serde_json::json;
+
+    #[test]
+    fn scalar_iteration_does_not_add_document_owners() {
+        let doc = LoroDoc::new_auto_commit();
+        let list = doc.get_list("list");
+        let movable = doc.get_movable_list("movable");
+        for value in 0..8 {
+            list.push(value).unwrap();
+            movable.push(value.into()).unwrap();
+        }
+        doc.commit_then_renew();
+        let count_owners = || doc.user_handles.load(std::sync::atomic::Ordering::Relaxed);
+        let owners = count_owners();
+        let mut visited = 0;
+        list.for_each(|value| {
+            assert!(matches!(value, ValueOrHandler::Value(_)));
+            assert_eq!(count_owners(), owners);
+            visited += 1;
+        });
+        movable.for_each(|value| {
+            assert!(matches!(value, ValueOrHandler::Value(_)));
+            assert_eq!(count_owners(), owners);
+            visited += 1;
+        });
+        assert_eq!(visited, 16);
+    }
 
     fn recheck_fast_blob(mut bytes: Vec<u8>) -> Vec<u8> {
         let checksum = xxhash_rust::xxh32::xxh32(&bytes[20..], u32::from_le_bytes(*b"LORO"));

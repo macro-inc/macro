@@ -7,10 +7,17 @@ over graceful degradation.
 
 ## Internal Map
 
+- Transaction capacity, lock-free user handle counting, shared handler ownership,
+  and compact text/list inverse optimizations:
+  [../../context/hot-path-prototypes.md](../../context/hot-path-prototypes.md).
+
 - `src/undo.rs`: one recorded item per undo/redo call, including no-ops:
   [../../context/undo-history-boundaries.md](../../context/undo-history-boundaries.md).
 - Undo transaction rollback and writer gate:
   [../../context/undo-atomicity.md](../../context/undo-atomicity.md).
+- Undo steps use the inverse recorded at commit (`txn.rs` `local_op_inverse`,
+  `undo::LocalInverse`) instead of checkouts; `LORO_VERIFY_UNDO_LOG` compares
+  both: [../../context/undo-log.md](../../context/undo-log.md).
 - `src/loro.rs`: document-level orchestration for commit, import/export,
   checkout, barriers, state/oplog coordination, and event emission.
   `apply_diff`/`revert_to` roll a failed batch back:
@@ -25,8 +32,21 @@ over graceful degradation.
   or op/value encoding.
 - `src/oplog/` and `src/dag/`: change storage, dependency ordering, pending
   changes, version vectors/frontiers, shallow roots, and history traversal.
+  Frontiers and version vectors from callers:
+  [../../context/version-input-contract.md](../../context/version-input-contract.md).
   `ChangeStore` is also read without the op log lock, so keep its lock order:
   [../../context/arena-parent-links.md](../../context/arena-parent-links.md).
+- Retained memory by component, what forces a full history parse, explicit parsed-cache
+  release versus ordinary flushing, and why replay callers must pass a `from`
+  that is exactly the vv of `from_frontiers`:
+  [../../context/memory-analysis.md](../../context/memory-analysis.md).
+- `src/fork.rs` owns `fork_at_inner`; both fork paths copy the local memory
+  budget. See the memory-budget context below.
+- Bounded `LoroDoc` & global memory budgets (`MemoryBudget`,
+  `GlobalMemoryBudget`, `DocMemoryStats`, `GlobalMemoryStats`, Stage 1/2
+  hysteresis & clock/LRU demotion, Stage 3 hard quotas, state-before-oplog
+  rollback, and `try_commit`):
+  [../../context/memory-budget.md](../../context/memory-budget.md).
 - `src/arena.rs`: container IDs, indices, and parent links. How a parent is
   found in a lazily loaded document, and the locking rules:
   [../../context/arena-parent-links.md](../../context/arena-parent-links.md).
@@ -38,7 +58,12 @@ over graceful degradation.
   [../../context/callback-panics.md](../../context/callback-panics.md).
 - `src/state.rs` and `src/state/`: materialized document state, container stores,
   diff application, checkout/replay, deep value, dead-container tracking, and
-  mergeable container visibility. Read `src/state/AGENTS.md` and
+  mergeable container visibility. `src/state/direct_import.rs` (`try_apply`)
+  applies quiet attached linear causal appends (plain text, list, map, counter)
+  directly from `BlockChangeRef` to `DocState` after `validate_and_simulate`
+  pre-validation before any container write, falling back to `DiffCalculator` on
+  styled text, trees, movable lists, child containers, binary markers, deleted
+  or dangling containers, or subscribers. Read `src/state/AGENTS.md` and
   [../../context/mergeable-containers.md](../../context/mergeable-containers.md)
   before changing mergeable containers.
 - `src/handler.rs`: typed container handlers, local operation creation, and
@@ -54,6 +79,9 @@ over graceful degradation.
 - `src/container/richtext/`: text state with style anchors. Where local inserts
   go next to anchors, the insert cursor cache, and delete `start_id`s:
   [../../context/richtext-insert-positions.md](../../context/richtext-insert-positions.md).
+  `tracker/`: one big op is one rope leaf but many id-to-cursor fragments; keep
+  checkout linear in its length:
+  [../../context/large-text-linear-time.md](../../context/large-text-linear-time.md).
 - `docs/diff_calc.md`: design notes for diff calculation.
 - `docs/critical-version-spec.md`: specification and proof skeleton for
   replay-base selection (Eg-walker-aligned terminology; defines critical
@@ -68,13 +96,17 @@ over graceful degradation.
 - Movable-list `Move`/`Set` element validation on import, plus change-store
   rollback records and KV block-range decoding:
   [../../context/movable-list-op-validation.md](../../context/movable-list-op-validation.md).
+- Tree `Create`/`Move` parent and `Delete` target validation on import
+  (`validate_tree_parent_refs_in_import_scope`):
+  [../../context/tree-parent-validation.md](../../context/tree-parent-validation.md).
 - Root container visibility after import/checkout (`materialize_touched_roots`):
   [../../context/root-container-visibility.md](../../context/root-container-visibility.md).
 - Imported changes that reuse local op ids are checked against local history
   before anything is applied (`src/oplog/known_history.rs`):
   [../../context/import-peer-id-reuse.md](../../context/import-peer-id-reuse.md).
-- `import_batch` force-detach, its batch-wide rollback scope, and the
-  never-exit-detached invariant:
+- `import_batch` force-detach, its batch-wide rollback scope, the
+  never-exit-detached invariant, partial success, and `import_batch_detailed`
+  (both run `import_blobs_as_batch`):
   [../../context/import-batch-atomicity.md](../../context/import-batch-atomicity.md).
 
 ## Commands
@@ -101,7 +133,11 @@ coverage under `crates/fuzz` and ask before running long fuzz targets.
   instead); `dag.rs`/`oplog.rs` enforce it via the
   `ImportGreaterUpdates` entry check and, on conservative retreat, the
   multi-head fixpoint `OpLog::latest_critical_version_below_meet`, with
-  the `latest_single_head_critical_version` descent as fallback. Do not
+  the `latest_single_head_critical_version` descent as fallback. A retreat
+  (undo, checkout to an older version) certifies its target with the same
+  entry check, roles swapped (spec L14); list and movable-list trackers then
+  serve the retreat unless they have deleted part of their opaque span
+  (`Tracker::has_deleted_unknown`). Do not
   use "LCA" or "common ancestor" in new code or docs: the meet of two
   versions is generally NOT a safe replay base, and a caller that needs a
   critical version must ask for one (loro-dev/loro#1095). Read

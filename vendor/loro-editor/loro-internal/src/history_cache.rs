@@ -318,6 +318,46 @@ impl ContainerHistoryCache {
         self.shallow_maps_seeded.clear();
     }
 
+    pub(crate) fn estimated_memory_bytes(&self) -> usize {
+        let checkout_bytes = self.for_checkout.as_ref().map_or(0, |c| {
+            c.map
+                .map
+                .len()
+                .saturating_mul(std::mem::size_of::<MapHistoryCacheEntry>() + 32)
+                .saturating_add(c.map.keys.len().saturating_mul(32))
+                .saturating_add(
+                    c.movable_list
+                        .move_set
+                        .len()
+                        .saturating_mul(std::mem::size_of::<MovableListInnerDeltaEntry>() + 32),
+                )
+                .saturating_add(
+                    c.movable_list
+                        .set_set
+                        .len()
+                        .saturating_mul(std::mem::size_of::<MovableListSetDeltaEntry>() + 32),
+                )
+        });
+        let importing_bytes = self.for_importing.as_ref().map_or(0, |map| {
+            map.values()
+                .map(|v| match v {
+                    HistoryCacheForImporting::Tree(t) => t
+                        .ops
+                        .len()
+                        .saturating_mul(std::mem::size_of::<(IdLp, GroupedTreeOpInfo)>() + 48),
+                })
+                .sum::<usize>()
+                .saturating_add(map.capacity().saturating_mul(48))
+        });
+        let seeded_bytes = self
+            .shallow_maps_seeded
+            .capacity()
+            .saturating_mul(std::mem::size_of::<ContainerIdx>() + 8);
+        checkout_bytes
+            .saturating_add(importing_bytes)
+            .saturating_add(seeded_bytes)
+    }
+
     pub(crate) fn set_shallow_root_store(&mut self, shallow_root_store: Option<Arc<GcStore>>) {
         self.shallow_root_state = shallow_root_store;
         self.shallow_maps_seeded.clear();
@@ -349,6 +389,31 @@ impl ContainerHistoryCache {
             for (k, v) in m.iter() {
                 cache.map.record_shallow_root_state_entry(idx, k, v);
             }
+        }
+    }
+
+    /// Whether the tree `idx` holds node `target` in the shallow root state, deleted
+    /// nodes included. Nodes created before the shallow root cannot be resolved from the
+    /// trimmed history.
+    pub(crate) fn shallow_root_has_tree_node(
+        &self,
+        idx: ContainerIdx,
+        target: loro_common::TreeID,
+    ) -> bool {
+        let Some(state) = self.shallow_root_state.as_ref() else {
+            return false;
+        };
+        let mut store = state.store.lock();
+        let Some(c) = store.get_mut(idx) else {
+            return false;
+        };
+        let ctx = ContainerCreationContext {
+            configure: &Default::default(),
+            peer: 0,
+        };
+        match c.get_state_mut(idx, ctx) {
+            crate::state::State::TreeState(t) => !t.is_node_unexist(&target),
+            _ => false,
         }
     }
 
@@ -904,7 +969,8 @@ impl HistoryCacheTrait for MovableListHistoryCache {
                         counter: cur_id.counter,
                     });
                 }
-                crate::container::list::list_op::InnerListOp::Set { elem_id, .. } => {
+                crate::container::list::list_op::InnerListOp::Set(set) => {
+                    let elem_id = &set.elem_id;
                     self.set_set.insert(MovableListSetDeltaEntry {
                         element_lamport: elem_id.lamport,
                         element_peer: elem_id.peer,
@@ -1006,8 +1072,8 @@ impl MovableListHistoryCache {
                             debug_assert_eq!(op.atom_len(), 1);
                             let lamport = op.lamport();
                             match &op.content {
-                                InnerContent::List(InnerListOp::Set { value, .. }) => {
-                                    (lamport, value.clone())
+                                InnerContent::List(InnerListOp::Set(set)) => {
+                                    (lamport, set.value.clone())
                                 }
                                 _ => {
                                     unreachable!()
@@ -1066,5 +1132,26 @@ impl MovableListHistoryCache {
                     Some(IdFull::new(e.peer, e.counter, lamport))
                 },
             )
+    }
+}
+
+#[cfg(test)]
+mod reclamation_tests {
+    #[test]
+    fn freeing_checkout_cache_keeps_tree_import_index() {
+        let doc = crate::LoroDoc::new_auto_commit();
+        let oplog = doc.oplog().lock();
+        oplog.with_history_cache(|cache| {
+            cache.ensure_all_caches_exist();
+            assert!(cache.for_checkout.is_some());
+            assert!(cache.for_importing.is_some());
+        });
+        oplog.free_history_cache();
+        oplog.with_history_cache(|cache| {
+            assert!(cache.for_checkout.is_none());
+            assert!(cache.for_importing.is_some());
+            cache.free_all();
+            assert!(cache.for_importing.is_none());
+        });
     }
 }

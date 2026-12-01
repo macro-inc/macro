@@ -59,6 +59,22 @@ impl StrArena {
     }
 
     pub fn alloc(&mut self, input: &str) {
+        if input.is_ascii() {
+            // The char loop saves a chunk when `byte_index - last > 128`, so an
+            // ASCII chunk is 129 bytes and the tail is whatever remains.
+            let mut last = 0;
+            while last < input.len() {
+                let end = if input.len() - last > INDEX_INTERVAL as usize + 1 {
+                    last + INDEX_INTERVAL as usize + 1
+                } else {
+                    input.len()
+                };
+                let n = (end - last) as u32;
+                self._alloc(&input[last..end], n, n as i32);
+                last = end;
+            }
+            return;
+        }
         let mut utf16 = 0;
         let mut unicode_len = 0;
         let mut last_save_index = 0;
@@ -170,6 +186,20 @@ impl StrArena {
             .truncate(checkpoint.unicode_indexes_len);
         self.len = checkpoint.len;
     }
+
+    pub(crate) fn shrink_spare_capacity(&mut self) {
+        let len = self.bytes.len();
+        if self.bytes.capacity() > len {
+            if len == 0 {
+                self.bytes = AppendOnlyBytes::new();
+            } else {
+                let mut shrunk = AppendOnlyBytes::with_capacity(len);
+                shrunk.push_slice(&self.bytes[..len]);
+                self.bytes = shrunk;
+            }
+        }
+        self.unicode_indexes.shrink_to_fit();
+    }
 }
 
 fn unicode_to_byte_index(index: &[Index], unicode_index: u32, bytes: &AppendOnlyBytes) -> usize {
@@ -254,5 +284,20 @@ mod test {
 
         let slice = arena.slice_by_unicode(..);
         assert_eq!(slice.deref(), b"hello!");
+    }
+
+    #[test]
+    fn shrink_spare_capacity_preserves_contiguous_slices() {
+        let mut arena = StrArena::default();
+        arena.alloc("Hello");
+        let checkpoint = arena.checkpoint();
+        arena.alloc(&"X".repeat(4096));
+        arena.rollback(checkpoint);
+        arena.shrink_spare_capacity();
+        arena.alloc("World");
+
+        assert_eq!(arena.slice_by_unicode(0..5).deref(), b"Hello");
+        assert_eq!(arena.slice_by_unicode(4..8).deref(), b"oWor");
+        assert_eq!(arena.slice_by_unicode(..).deref(), b"HelloWorld");
     }
 }

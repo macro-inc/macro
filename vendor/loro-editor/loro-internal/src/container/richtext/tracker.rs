@@ -6,6 +6,7 @@ use generic_btree::{
 };
 use loro_common::{Counter, HasId, HasIdSpan, IdFull, IdSpan, Lamport, PeerID, ID};
 use rle::HasLength as _;
+use rustc_hash::FxHashSet;
 use tracing::instrument;
 
 use crate::{cursor::AbsolutePosition, VersionVector};
@@ -13,7 +14,7 @@ use crate::{cursor::AbsolutePosition, VersionVector};
 use self::{crdt_rope::CrdtRope, id_to_cursor::IdToCursor};
 
 use super::{
-    fugue_span::{FugueSpan, Status},
+    fugue_span::{FugueSpan, OptionalStatus, Status, UNKNOWN_REAL_ID_UNSET},
     RichtextChunk,
 };
 
@@ -33,6 +34,8 @@ pub(crate) struct Tracker {
     current_vv: VersionVector,
     rope: CrdtRope,
     id_to_cursor: IdToCursor,
+    /// Whether a delete or a move removed part of an `UNKNOWN_PEER_ID` span.
+    deleted_unknown: bool,
 }
 
 impl Default for Tracker {
@@ -49,14 +52,14 @@ impl Tracker {
             id_to_cursor: IdToCursor::default(),
             applied_vv: Default::default(),
             current_vv: Default::default(),
+            deleted_unknown: false,
         };
 
         let result = this.rope.tree.push(FugueSpan {
             content: RichtextChunk::new_unknown(UNKNOWN_SPAN_LEN),
-            id: IdFull::new(UNKNOWN_PEER_ID, 0, 0),
-            real_id: None,
+            id: IdFull::new(UNKNOWN_PEER_ID, 0, UNKNOWN_REAL_ID_UNSET),
             status: Status::default(),
-            diff_status: None,
+            diff_status: OptionalStatus::NONE,
             origin_left: None,
             origin_right: None,
         });
@@ -78,6 +81,7 @@ impl Tracker {
             id_to_cursor: IdToCursor::default(),
             applied_vv: Default::default(),
             current_vv: Default::default(),
+            deleted_unknown: false,
         }
     }
 
@@ -89,6 +93,13 @@ impl Tracker {
     #[inline]
     pub fn current_vv(&self) -> &VersionVector {
         &self.current_vv
+    }
+
+    /// While false, no diff of this tracker, retreats included, inserts an
+    /// `Unknown` chunk.
+    #[inline]
+    pub(crate) fn has_deleted_unknown(&self) -> bool {
+        self.deleted_unknown
     }
 
     pub(crate) fn insert(&mut self, op_id: IdFull, pos: usize, content: RichtextChunk) {
@@ -141,21 +152,19 @@ impl Tracker {
         &mut self,
         pos: usize,
         content: RichtextChunk,
-        op_id: IdFull,
+        mut op_id: IdFull,
         update_vv: bool,
     ) {
+        if op_id.peer == UNKNOWN_PEER_ID {
+            op_id.lamport = UNKNOWN_REAL_ID_UNSET;
+        }
         let result = self.rope.insert(
             pos,
             FugueSpan {
                 content,
                 id: op_id,
-                real_id: if op_id.peer == UNKNOWN_PEER_ID {
-                    None
-                } else {
-                    Some(op_id.id().try_into().unwrap())
-                },
                 status: Status::default(),
-                diff_status: None,
+                diff_status: OptionalStatus::NONE,
                 origin_left: None,
                 origin_right: None,
             },
@@ -186,7 +195,12 @@ impl Tracker {
             }
             _ => {
                 let mut updates = Vec::with_capacity(split.len());
+                let mut seen = FxHashSet::default();
                 for &new_leaf_idx in split {
+                    // The rope reports a leaf once per update that touched it; updating it once is enough.
+                    if !seen.insert(new_leaf_idx) {
+                        continue;
+                    }
                     let leaf = self.rope.tree().get_elem(new_leaf_idx).unwrap();
                     updates.push((leaf.id_span(), new_leaf_idx));
                 }
@@ -239,15 +253,19 @@ impl Tracker {
 
     fn _delete(&mut self, target_start_id: ID, pos: usize, len: usize, reverse: bool, op_id: ID) {
         let mut ans = Vec::new();
+        let mut deleted_unknown = false;
         let split = self
             .rope
             .delete(target_start_id, pos, len, reverse, &mut |span| {
+                deleted_unknown |= span.id.peer == UNKNOWN_PEER_ID;
                 let mut id_span = span.id_span();
                 if reverse {
                     id_span.reverse();
                 }
                 ans.push(id_span);
             });
+
+        self.deleted_unknown |= deleted_unknown;
 
         let mut cur_id = op_id;
         for id_span in ans {
@@ -325,6 +343,8 @@ impl Tracker {
             fake_delete_id = Some(s.id.id());
         });
 
+        self.deleted_unknown |= fake_delete_id.is_some_and(|id| id.peer == UNKNOWN_PEER_ID);
+
         for s in split {
             self.update_insert_by_split(&s.arr);
         }
@@ -337,14 +357,13 @@ impl Tracker {
                 // id_to_cursor need to track its split.
                 // It would be much harder to implement correctly
                 content: RichtextChunk::new_move(),
-                id: op_id,
-                real_id: if op_id.peer == UNKNOWN_PEER_ID {
-                    None
+                id: if op_id.peer == UNKNOWN_PEER_ID {
+                    IdFull::new(UNKNOWN_PEER_ID, op_id.counter, UNKNOWN_REAL_ID_UNSET)
                 } else {
-                    Some(op_id.id().try_into().unwrap())
+                    op_id
                 },
                 status: Status::default(),
-                diff_status: None,
+                diff_status: OptionalStatus::NONE,
                 origin_left: None,
                 origin_right: None,
             },
@@ -629,7 +648,7 @@ impl Tracker {
         let mut index = 0;
         for span in self.rope.tree.iter() {
             let is_activated = span.is_activated_in_diff();
-            let span_id = span.real_id();
+            let span_id = self.rope.real_id_or_placeholder(span);
             let id_span = span_id.to_span(span.rle_len());
             if id_span.contains(id) {
                 if is_activated {
@@ -692,7 +711,7 @@ impl Tracker {
             }
 
             let span_len = span.rle_len();
-            let real_id = span.real_id();
+            let real_id = self.rope.real_id_or_placeholder(span);
             if real_id.peer == UNKNOWN_PEER_ID {
                 index += span_len;
                 continue;
@@ -722,6 +741,16 @@ impl Tracker {
     pub(crate) fn mark_shallow_root_applied(&mut self, vv: &VersionVector) {
         self.applied_vv = vv.clone();
         self.current_vv = vv.clone();
+    }
+
+    pub(crate) fn estimated_heap_bytes(&self) -> usize {
+        let vv_bytes = (self.applied_vv.len() + self.current_vv.len()) * 16;
+        let rope_nodes = self.rope.tree.node_len();
+        let rope_bytes = rope_nodes * (std::mem::size_of::<FugueSpan>() + 12)
+            + self.rope.unknown_real_ids_bytes();
+        vv_bytes
+            .saturating_add(rope_bytes)
+            .saturating_add(self.id_to_cursor.estimated_heap_bytes())
     }
 }
 

@@ -144,11 +144,11 @@ impl UseLengthFinder<ListImpl> for ListImpl {
 enum ListEntries {
     Tiny {
         entries: SmallVec<[Elem; 1]>,
-        child_container_to_index: FxHashMap<ContainerID, usize>,
+        child_container_to_index: Option<Box<FxHashMap<ContainerID, usize>>>,
     },
     Tree {
         tree: BTree<ListImpl>,
-        child_container_to_index: FxHashMap<ContainerID, LeafIndex>,
+        child_container_to_index: Option<Box<FxHashMap<ContainerID, LeafIndex>>>,
     },
 }
 
@@ -156,7 +156,7 @@ impl ListEntries {
     fn new_tiny() -> Self {
         Self::Tiny {
             entries: SmallVec::new(),
-            child_container_to_index: Default::default(),
+            child_container_to_index: None,
         }
     }
 
@@ -199,11 +199,21 @@ impl ListState {
             return;
         };
 
-        child_container_to_index.clear();
+        if let Some(map) = child_container_to_index.as_mut() {
+            map.clear();
+        }
         for (index, elem) in entries.iter().enumerate() {
             if let LoroValue::Container(id) = &elem.v {
-                child_container_to_index.insert(id.clone(), index);
+                child_container_to_index
+                    .get_or_insert_with(Default::default)
+                    .insert(id.clone(), index);
             }
+        }
+        if child_container_to_index
+            .as_ref()
+            .is_some_and(|map| map.is_empty())
+        {
+            *child_container_to_index = None;
         }
     }
 
@@ -215,12 +225,14 @@ impl ListState {
         };
 
         let mut tree = BTree::new();
-        let mut child_container_to_index = FxHashMap::default();
+        let mut child_container_to_index: Option<Box<FxHashMap<ContainerID, LeafIndex>>> = None;
         for elem in entries {
             let container = elem.v.as_container().cloned();
             let leaf = tree.push(elem);
             if let Some(container) = container {
-                child_container_to_index.insert(container, leaf.leaf);
+                child_container_to_index
+                    .get_or_insert_with(Default::default)
+                    .insert(container, leaf.leaf);
             }
         }
 
@@ -242,9 +254,75 @@ impl ListState {
         let entries = tree.iter().cloned().collect();
         self.list = ListEntries::Tiny {
             entries,
-            child_container_to_index: Default::default(),
+            child_container_to_index: None,
         };
         self.rebuild_tiny_child_index();
+    }
+
+    pub(crate) fn estimated_heap_bytes(&self) -> usize {
+        let entries_bytes = match &self.list {
+            ListEntries::Tiny {
+                entries,
+                child_container_to_index,
+            } => {
+                entries.capacity() * std::mem::size_of::<Elem>()
+                    + entries
+                        .iter()
+                        .map(|elem| {
+                            elem.v
+                                .estimated_heap_bytes()
+                                .saturating_sub(std::mem::size_of::<LoroValue>())
+                        })
+                        .sum::<usize>()
+                    + child_container_to_index.as_ref().map_or(0, |map| {
+                        std::mem::size_of::<FxHashMap<ContainerID, usize>>()
+                            + map.capacity()
+                                * (std::mem::size_of::<ContainerID>()
+                                    + std::mem::size_of::<usize>()
+                                    + 8)
+                    })
+            }
+            ListEntries::Tree {
+                tree,
+                child_container_to_index,
+            } => {
+                tree.iter()
+                    .map(|elem| {
+                        std::mem::size_of::<Elem>()
+                            + 16
+                            + elem
+                                .v
+                                .estimated_heap_bytes()
+                                .saturating_sub(std::mem::size_of::<LoroValue>())
+                    })
+                    .sum::<usize>()
+                    + child_container_to_index.as_ref().map_or(0, |map| {
+                        std::mem::size_of::<FxHashMap<ContainerID, LeafIndex>>()
+                            + map.capacity()
+                                * (std::mem::size_of::<ContainerID>()
+                                    + std::mem::size_of::<LeafIndex>()
+                                    + 8)
+                    })
+            }
+        };
+        std::mem::size_of::<Self>().saturating_add(entries_bytes)
+    }
+
+    pub(crate) fn has_child_containers(&self) -> bool {
+        match &self.list {
+            ListEntries::Tiny {
+                child_container_to_index,
+                ..
+            } => child_container_to_index
+                .as_ref()
+                .is_some_and(|m| !m.is_empty()),
+            ListEntries::Tree {
+                child_container_to_index,
+                ..
+            } => child_container_to_index
+                .as_ref()
+                .is_some_and(|m| !m.is_empty()),
+        }
     }
 
     pub fn contains_child_container(&self, id: &ContainerID) -> bool {
@@ -252,16 +330,20 @@ impl ListState {
             ListEntries::Tiny {
                 entries,
                 child_container_to_index,
-            } => child_container_to_index.get(id).is_some_and(|index| {
-                entries
-                    .get(*index)
-                    .is_some_and(|elem| elem.v.as_container() == Some(id))
-            }),
+            } => child_container_to_index
+                .as_ref()
+                .and_then(|map| map.get(id))
+                .is_some_and(|index| {
+                    entries
+                        .get(*index)
+                        .is_some_and(|elem| elem.v.as_container() == Some(id))
+                }),
             ListEntries::Tree {
                 tree,
                 child_container_to_index,
             } => child_container_to_index
-                .get(id)
+                .as_ref()
+                .and_then(|map| map.get(id))
                 .is_some_and(|leaf| tree.get_elem(*leaf).is_some()),
         }
     }
@@ -272,14 +354,14 @@ impl ListState {
                 entries,
                 child_container_to_index,
             } => {
-                let index = *child_container_to_index.get(id)?;
+                let index = *child_container_to_index.as_ref()?.get(id)?;
                 entries.get(index)?;
                 return Some(index);
             }
             ListEntries::Tree {
                 tree,
                 child_container_to_index,
-            } => (*child_container_to_index.get(id)?, tree),
+            } => (*child_container_to_index.as_ref()?.get(id)?, tree),
         };
 
         list.get_elem(leaf)?;
@@ -334,7 +416,9 @@ impl ListState {
         );
 
         if value.is_container() {
-            child_container_to_index.insert(value.into_container().unwrap(), leaf.leaf);
+            child_container_to_index
+                .get_or_insert_with(Default::default)
+                .insert(value.into_container().unwrap(), leaf.leaf);
         }
 
         assert!(data.arr.is_empty());
@@ -367,7 +451,9 @@ impl ListState {
         });
 
         if value.is_container() {
-            child_container_to_index.insert(value.into_container().unwrap(), leaf.leaf);
+            child_container_to_index
+                .get_or_insert_with(Default::default)
+                .insert(value.into_container().unwrap(), leaf.leaf);
         }
     }
 
@@ -388,7 +474,12 @@ impl ListState {
         let leaf = tree.query::<LengthFinder>(&index);
         let leaf = tree.remove_leaf(leaf.unwrap().cursor).unwrap();
         if leaf.v.is_container() {
-            child_container_to_index.remove(leaf.v.as_container().unwrap());
+            if let Some(map) = child_container_to_index.as_mut() {
+                map.remove(leaf.v.as_container().unwrap());
+                if map.is_empty() {
+                    *child_container_to_index = None;
+                }
+            }
         }
         self.downgrade_tree_if_tiny();
         leaf.v
@@ -443,11 +534,19 @@ impl ListState {
         let end1 = tree.query::<LengthFinder>(&q.end);
         for v in iter::Drain::new(tree, start1, end1) {
             if v.v.is_container() {
-                child_container_to_index.remove(v.v.as_container().unwrap());
+                if let Some(map) = child_container_to_index.as_mut() {
+                    map.remove(v.v.as_container().unwrap());
+                }
                 if let Some(notify_deletion) = &mut notify_deletion {
                     notify_deletion.push(v.v.into_container().unwrap());
                 }
             }
+        }
+        if child_container_to_index
+            .as_ref()
+            .is_some_and(|map| map.is_empty())
+        {
+            *child_container_to_index = None;
         }
         self.downgrade_tree_if_tiny();
     }
@@ -626,6 +725,64 @@ impl ContainerState for ListState {
         Ok(())
     }
 
+    fn undo_record(&mut self, diff: &InternalDiff) -> super::undo_log::StateUndo {
+        use super::undo_log::ListUndoStep;
+        let InternalDiff::ListRaw(delta) = diff else {
+            unreachable!()
+        };
+        let mut steps = Vec::new();
+        // `index` is in the list as the diff has changed it so far; `index +
+        // deleted - inserted` is the same position in the list before the diff.
+        let (mut index, mut inserted, mut deleted) = (0usize, 0usize, 0usize);
+        for span in delta.iter() {
+            match span {
+                crate::delta::DeltaItem::Retain { retain: len, .. } => index += len,
+                crate::delta::DeltaItem::Insert { insert: value, .. } => {
+                    let len = match &value.values {
+                        either::Either::Left(values) => values.len(),
+                        either::Either::Right(_) => 1,
+                    };
+                    steps.push(ListUndoStep::Inserted { index, len });
+                    index += len;
+                    inserted += len;
+                }
+                crate::delta::DeltaItem::Delete { delete: len, .. } => {
+                    let old = index + deleted - inserted;
+                    let elems = (old..old + len)
+                        .map(|i| {
+                            (
+                                self.get(i).expect("validated list delete").clone(),
+                                self.get_id_at(i).expect("validated list delete"),
+                            )
+                        })
+                        .collect();
+                    steps.push(ListUndoStep::Deleted { index, elems });
+                    deleted += len;
+                }
+            }
+        }
+        super::undo_log::StateUndo::List(steps)
+    }
+
+    fn apply_undo(&mut self, undo: super::undo_log::StateUndo) {
+        use super::undo_log::ListUndoStep;
+        let super::undo_log::StateUndo::List(steps) = undo else {
+            unreachable!()
+        };
+        for step in steps.into_iter().rev() {
+            match step {
+                ListUndoStep::Inserted { index, len } => {
+                    self.delete_range(index..index + len, None)
+                }
+                ListUndoStep::Deleted { index, elems } => {
+                    for (i, (value, id)) in elems.into_iter().enumerate() {
+                        self.insert(index + i, value, id);
+                    }
+                }
+            }
+        }
+    }
+
     fn apply_diff(&mut self, diff: InternalDiff, _: DiffApplyContext) -> LoroResult<()> {
         match diff {
             InternalDiff::ListRaw(delta) => {
@@ -770,7 +927,7 @@ mod snapshot {
         ///    - Lamport timestamp (LEB128)
         fn encode_snapshot_fast<W: Write>(&mut self, mut w: W) {
             let value = self.get_value().into_list().unwrap();
-            postcard::to_io(&*value, &mut w).unwrap();
+            crate::state::value_decode::encode_list(&value, &mut w).unwrap();
             let mut peers: ValueRegister<PeerID> = ValueRegister::new();
             let mut ids = Vec::with_capacity(self.len());
             for elem in self.iter_with_id() {
@@ -968,5 +1125,46 @@ mod test {
         empty.encode_snapshot_fast(&mut bytes);
         let (_, state_bytes) = ListState::decode_value(&bytes).unwrap();
         assert!(ListState::decode_snapshot_fast(idx, (value, state_bytes), ctx).is_err());
+    }
+
+    #[test]
+    fn lazy_child_container_index_skips_scalar_lists() {
+        let mut list = ListState::new(ContainerIdx::from_index_and_type(
+            0,
+            loro_common::ContainerType::List,
+        ));
+        for i in 0..TINY_LIST_MAX + 8 {
+            list.push(LoroValue::I64(i as i64), IdFull::new(1, i as i32, i as u32));
+            let has_index = match &list.list {
+                ListEntries::Tiny {
+                    child_container_to_index,
+                    ..
+                } => child_container_to_index.is_some(),
+                ListEntries::Tree {
+                    child_container_to_index,
+                    ..
+                } => child_container_to_index.is_some(),
+            };
+            assert!(!has_index, "scalar lists must not allocate child index");
+        }
+
+        let child = ContainerID::new_root("sub", crate::ContainerType::Map);
+        let insert_idx = list.len();
+        list.insert(
+            insert_idx,
+            LoroValue::Container(child.clone()),
+            IdFull::new(1, 100, 100),
+        );
+        assert!(list.contains_child_container(&child));
+        assert_eq!(list.get_child_container_index(&child), Some(insert_idx));
+        list.delete(insert_idx);
+        assert!(!list.contains_child_container(&child));
+        if let ListEntries::Tree {
+            child_container_to_index,
+            ..
+        } = &list.list
+        {
+            assert!(child_container_to_index.is_none());
+        }
     }
 }

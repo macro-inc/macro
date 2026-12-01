@@ -158,9 +158,115 @@ impl VersionRange {
 ///
 /// It's more memory efficient than [VersionVector] when the version vector
 /// can be created from cloning and modifying other similar version vectors.
-#[repr(transparent)]
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ImVersionVector(im::HashMap<PeerID, Counter, rustc_hash::FxBuildHasher>);
+const IM_VV_INLINE_CAP: usize = 4;
+
+type ImVvHeapMap = imbl::GenericHashMap<
+    PeerID,
+    Counter,
+    rustc_hash::FxBuildHasher,
+    imbl::shared_ptr::DefaultSharedPtr,
+>;
+
+#[derive(Debug, Clone)]
+enum ImVersionVectorInner {
+    Inline(SmallVec<[(PeerID, Counter); IM_VV_INLINE_CAP]>),
+    Heap(ImVvHeapMap),
+}
+
+impl Default for ImVersionVectorInner {
+    fn default() -> Self {
+        Self::Inline(SmallVec::new())
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct ImVersionVector(ImVersionVectorInner);
+
+pub enum ImVersionVectorIter<'a> {
+    Inline(std::slice::Iter<'a, (PeerID, Counter)>),
+    Heap(imbl::hashmap::Iter<'a, PeerID, Counter, imbl::shared_ptr::DefaultSharedPtr>),
+}
+
+impl std::fmt::Debug for ImVersionVectorIter<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ImVersionVectorIter").finish()
+    }
+}
+
+impl<'a> Iterator for ImVersionVectorIter<'a> {
+    type Item = (&'a PeerID, &'a Counter);
+
+    #[inline]
+    fn next(&mut self) -> Option<Self::Item> {
+        match self {
+            Self::Inline(iter) => iter.next().map(|(k, v)| (k, v)),
+            Self::Heap(iter) => iter.next(),
+        }
+    }
+
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            Self::Inline(iter) => iter.size_hint(),
+            Self::Heap(iter) => iter.size_hint(),
+        }
+    }
+}
+
+impl ExactSizeIterator for ImVersionVectorIter<'_> {}
+impl std::iter::FusedIterator for ImVersionVectorIter<'_> {}
+
+impl Serialize for ImVersionVector {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        use serde::ser::SerializeMap;
+        let mut map = serializer.serialize_map(Some(self.len()))?;
+        for (k, v) in self.iter() {
+            map.serialize_entry(k, v)?;
+        }
+        map.end()
+    }
+}
+
+impl<'de> Deserialize<'de> for ImVersionVector {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        struct ImVvVisitor;
+        impl<'de> serde::de::Visitor<'de> for ImVvVisitor {
+            type Value = ImVersionVector;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+                formatter.write_str("a version vector map")
+            }
+
+            fn visit_map<M>(self, mut access: M) -> Result<Self::Value, M::Error>
+            where
+                M: serde::de::MapAccess<'de>,
+            {
+                let mut vv = ImVersionVector::new();
+                while let Some((k, v)) = access.next_entry::<PeerID, Counter>()? {
+                    vv.insert(k, v);
+                }
+                Ok(vv)
+            }
+        }
+        deserializer.deserialize_map(ImVvVisitor)
+    }
+}
+
+impl FromIterator<(PeerID, Counter)> for ImVersionVector {
+    fn from_iter<T: IntoIterator<Item = (PeerID, Counter)>>(iter: T) -> Self {
+        let mut vv = Self::new();
+        for (k, v) in iter {
+            vv.insert(k, v);
+        }
+        vv
+    }
+}
 
 #[inline]
 fn normalize_vv_counter(counter: Counter) -> Counter {
@@ -177,40 +283,108 @@ impl ImVersionVector {
         Self(Default::default())
     }
 
+    #[cfg(test)]
+    pub(crate) fn ptr_eq(&self, other: &Self) -> bool {
+        match (&self.0, &other.0) {
+            (ImVersionVectorInner::Heap(a), ImVersionVectorInner::Heap(b)) => a.ptr_eq(b),
+            _ => false,
+        }
+    }
+
+    pub(crate) fn estimated_heap_bytes(&self) -> usize {
+        match &self.0 {
+            ImVersionVectorInner::Inline(_) => 0,
+            ImVersionVectorInner::Heap(m) => m.len().saturating_mul(
+                std::mem::size_of::<PeerID>() + std::mem::size_of::<Counter>() + 16,
+            ),
+        }
+    }
+
     pub fn clear(&mut self) {
-        self.0.clear()
+        self.0 = ImVersionVectorInner::Inline(SmallVec::new());
     }
 
     pub fn get(&self, key: &PeerID) -> Option<&Counter> {
-        self.0.get(key)
+        match &self.0 {
+            ImVersionVectorInner::Inline(entries) => {
+                entries.iter().find(|(p, _)| p == key).map(|(_, c)| c)
+            }
+            ImVersionVectorInner::Heap(map) => map.get(key),
+        }
     }
 
     pub fn get_mut(&mut self, key: &PeerID) -> Option<&mut Counter> {
-        self.0.get_mut(key)
+        match &mut self.0 {
+            ImVersionVectorInner::Inline(entries) => {
+                entries.iter_mut().find(|(p, _)| p == key).map(|(_, c)| c)
+            }
+            ImVersionVectorInner::Heap(map) => map.get_mut(key),
+        }
     }
 
     pub fn insert(&mut self, k: PeerID, v: Counter) {
-        self.0.insert(k, v);
+        if self.get(&k).copied() == Some(v) {
+            return;
+        }
+        match &mut self.0 {
+            ImVersionVectorInner::Inline(entries) => {
+                if let Some((_, existing)) = entries.iter_mut().find(|(p, _)| *p == k) {
+                    *existing = v;
+                    return;
+                }
+                if entries.len() < IM_VV_INLINE_CAP {
+                    entries.push((k, v));
+                    return;
+                }
+                let mut heap = ImVvHeapMap::default();
+                for (ek, ev) in entries.drain(..) {
+                    heap.insert(ek, ev);
+                }
+                heap.insert(k, v);
+                self.0 = ImVersionVectorInner::Heap(heap);
+            }
+            ImVersionVectorInner::Heap(map) => {
+                map.insert(k, v);
+            }
+        }
     }
 
     pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        match &self.0 {
+            ImVersionVectorInner::Inline(entries) => entries.is_empty(),
+            ImVersionVectorInner::Heap(map) => map.is_empty(),
+        }
     }
 
-    pub fn iter(&self) -> im::hashmap::Iter<'_, PeerID, Counter> {
-        self.0.iter()
+    pub fn iter(&self) -> ImVersionVectorIter<'_> {
+        match &self.0 {
+            ImVersionVectorInner::Inline(entries) => ImVersionVectorIter::Inline(entries.iter()),
+            ImVersionVectorInner::Heap(map) => ImVersionVectorIter::Heap(map.iter()),
+        }
     }
 
     pub fn remove(&mut self, k: &PeerID) -> Option<Counter> {
-        self.0.remove(k)
+        match &mut self.0 {
+            ImVersionVectorInner::Inline(entries) => {
+                let pos = entries.iter().position(|(p, _)| p == k)?;
+                Some(entries.swap_remove(pos).1)
+            }
+            ImVersionVectorInner::Heap(map) => map.remove(k),
+        }
     }
 
     pub fn len(&self) -> usize {
-        self.0.len()
+        match &self.0 {
+            ImVersionVectorInner::Inline(entries) => entries.len(),
+            ImVersionVectorInner::Heap(map) => map.len(),
+        }
     }
 
     pub fn contains_key(&self, k: &PeerID) -> bool {
-        self.0.contains_key(k)
+        match &self.0 {
+            ImVersionVectorInner::Inline(entries) => entries.iter().any(|(p, _)| p == k),
+            ImVersionVectorInner::Heap(map) => map.contains_key(k),
+        }
     }
 
     pub fn encode(&self) -> Vec<u8> {
@@ -223,11 +397,11 @@ impl ImVersionVector {
     }
 
     pub fn to_vv(&self) -> VersionVector {
-        VersionVector(self.0.iter().map(|(&k, &v)| (k, v)).collect())
+        VersionVector(self.iter().map(|(&k, &v)| (k, v)).collect())
     }
 
     pub fn from_vv(vv: &VersionVector) -> Self {
-        ImVersionVector(vv.0.iter().map(|(&k, &v)| (k, v)).collect())
+        vv.0.iter().map(|(&k, &v)| (k, v)).collect()
     }
 
     pub fn extend_to_include_vv<'a>(
@@ -240,20 +414,17 @@ impl ImVersionVector {
                 continue;
             }
 
-            if let Some(my_counter) = self.0.get_mut(&client_id) {
-                *my_counter = normalize_vv_counter(*my_counter);
-                if *my_counter < counter {
-                    *my_counter = counter;
-                }
-            } else {
-                self.0.insert(client_id, counter);
+            // `get_mut` would copy the path to the entry even when nothing changes, and every
+            // DAG node keeps one of these maps.
+            if self.get(&client_id).is_none_or(|my| *my < counter) {
+                self.insert(client_id, counter);
             }
         }
     }
 
     #[inline]
     pub fn merge(&mut self, other: &Self) {
-        self.extend_to_include_vv(other.0.iter());
+        self.extend_to_include_vv(other.iter());
     }
 
     #[inline]
@@ -265,9 +436,9 @@ impl ImVersionVector {
     pub fn set_last(&mut self, id: ID) {
         let end = last_id_to_vv_end(id);
         if end == 0 {
-            self.0.remove(&id.peer);
+            self.remove(&id.peer);
         } else {
-            self.0.insert(id.peer, end);
+            self.insert(id.peer, end);
         }
     }
 
@@ -277,13 +448,14 @@ impl ImVersionVector {
             return;
         }
 
-        if let Some(counter) = self.0.get_mut(&id.peer) {
-            *counter = normalize_vv_counter(*counter);
-            if *counter < end {
-                *counter = end;
+        if let Some(&counter) = self.get(&id.peer) {
+            let normalized = normalize_vv_counter(counter);
+            let target = normalized.max(end);
+            if target != counter {
+                self.insert(id.peer, target);
             }
         } else {
-            self.0.insert(id.peer, end);
+            self.insert(id.peer, end);
         }
     }
 
@@ -310,12 +482,10 @@ impl Eq for VersionVector {}
 
 impl PartialEq for ImVersionVector {
     fn eq(&self, other: &Self) -> bool {
-        self.0.iter().all(|(client, counter)| {
-            normalize_vv_counter(*other.0.get(client).unwrap_or(&0))
-                == normalize_vv_counter(*counter)
-        }) && other.0.iter().all(|(client, counter)| {
-            normalize_vv_counter(*self.0.get(client).unwrap_or(&0))
-                == normalize_vv_counter(*counter)
+        self.iter().all(|(client, counter)| {
+            normalize_vv_counter(*other.get(client).unwrap_or(&0)) == normalize_vv_counter(*counter)
+        }) && other.iter().all(|(client, counter)| {
+            normalize_vv_counter(*self.get(client).unwrap_or(&0)) == normalize_vv_counter(*counter)
         })
     }
 }
@@ -983,11 +1153,11 @@ impl VersionVector {
     }
 
     pub fn to_im_vv(&self) -> ImVersionVector {
-        ImVersionVector(self.0.iter().map(|(&k, &v)| (k, v)).collect())
+        self.0.iter().map(|(&k, &v)| (k, v)).collect()
     }
 
     pub fn from_im_vv(im_vv: &ImVersionVector) -> Self {
-        VersionVector(im_vv.0.iter().map(|(&k, &v)| (k, v)).collect())
+        VersionVector(im_vv.iter().map(|(&k, &v)| (k, v)).collect())
     }
 }
 
@@ -1029,6 +1199,92 @@ pub(crate) fn try_shrink_frontiers(
         last_ids
     };
 
+    // Visit each retained head's ancestry once and mark all candidate IDs
+    // encountered, instead of repeating the same walk for every candidate.
+    let mut remaining: FxHashMap<PeerID, Counter> =
+        last_ids.iter().map(|id| (id.peer, id.counter)).collect();
+    let mut frontiers = Vec::new();
+    last_ids.sort_by_key(|id| id.lamport);
+    let mut oldest_remaining = 0;
+    for id in last_ids.iter().rev() {
+        if remaining.remove(&id.peer).is_none() {
+            continue;
+        }
+        frontiers.push(id.id());
+        if remaining.is_empty() {
+            break;
+        }
+        dag.try_travel_ancestors(id.id(), &mut |node| {
+            // Preserve the old early exit when all remaining candidates are
+            // newer than the ancestry we are visiting. The cursor advances
+            // only once per candidate over the whole reduction.
+            while oldest_remaining < last_ids.len()
+                && !remaining.contains_key(&last_ids[oldest_remaining].peer)
+            {
+                oldest_remaining += 1;
+            }
+            if oldest_remaining == last_ids.len()
+                || node.lamport_last() < last_ids[oldest_remaining].lamport
+            {
+                return ControlFlow::Break(());
+            }
+            if let Some(&counter) = remaining.get(&node.peer) {
+                if node.contains_id(ID::new(node.peer, counter)) {
+                    remaining.remove(&node.peer);
+                }
+            }
+            if remaining.is_empty() {
+                return ControlFlow::Break(());
+            }
+            if let Some(vv) = node.vv.get() {
+                // The version at the start of `node`, cached by an earlier
+                // query, answers for all of its ancestors (its own ops are
+                // `node.peer`'s, checked above), so resolve every remaining
+                // candidate against it instead of walking further down.
+                // Without this the walk runs to the oldest candidate's
+                // lamport: O(history) per import on a doc with many peers.
+                remaining.retain(|&peer, &mut counter| !vv.includes_id(ID::new(peer, counter)));
+                if remaining.is_empty() {
+                    ControlFlow::Break(())
+                } else {
+                    ControlFlow::Continue(false)
+                }
+            } else {
+                ControlFlow::Continue(true)
+            }
+        })?;
+    }
+
+    Ok(frontiers.into())
+}
+
+#[cfg(test)]
+fn shrink_frontiers_reference(last_ids: &Frontiers, dag: &AppDag) -> Result<Frontiers, ID> {
+    // it only keep the ids of ops that are concurrent to each other
+
+    if last_ids.len() <= 1 {
+        return Ok(last_ids.clone());
+    }
+
+    let mut last_ids = {
+        let ids = filter_duplicated_peer_id(last_ids);
+        if last_ids.len() == 1 {
+            let mut frontiers = Frontiers::default();
+            frontiers.push(last_ids.as_single().unwrap());
+            return Ok(frontiers);
+        }
+
+        let mut last_ids = Vec::with_capacity(ids.len());
+        for id in ids {
+            let Some(lamport) = dag.get_lamport(&id) else {
+                return Err(id);
+            };
+            last_ids.push(IdFull::new(id.peer, id.counter, lamport))
+        }
+
+        last_ids
+    };
+
     let mut frontiers = Vec::new();
     // Iterate from the greatest lamport to the smallest
     last_ids.sort_by_key(|x| x.lamport);
@@ -1046,9 +1302,12 @@ pub(crate) fn try_shrink_frontiers(
                     // Already travel to a node with smaller lamport, no need to continue, we are sure two ops are concurrent now
                     ControlFlow::Break(())
                 } else {
-                    ControlFlow::Continue(())
+                    // The reference deliberately ignores cached version
+                    // vectors so it stays independent of that shortcut.
+                    ControlFlow::Continue(true)
                 }
-            })?;
+            })
+            .unwrap();
         }
 
         if should_insert {
@@ -1142,6 +1401,108 @@ pub fn are_frontiers_eq(a: &[ID], b: &[ID]) -> bool {
 mod tests {
     #![allow(clippy::neg_cmp_op_on_partial_ord)]
     use super::*;
+    /// Spec D6/D7 and L5: remove ancestors, retain every concurrent maximum,
+    /// and keep the maintained current frontier equivalent to the history.
+    #[test]
+    fn frontier_contract_with_tied_heads_and_same_peer_prefixes() {
+        use crate::{loro::ExportMode, LoroDoc};
+        let a = LoroDoc::new_auto_commit();
+        a.set_peer_id(1).unwrap();
+        a.get_text("t").insert_unicode(0, "abc").unwrap();
+        a.commit_then_renew();
+        let historical = a.oplog_vv();
+        let b = a.fork();
+        b.set_peer_id(2).unwrap();
+        a.get_text("t").insert_unicode(3, "de").unwrap();
+        a.commit_then_renew();
+        b.get_text("t").insert_unicode(3, "fg").unwrap();
+        b.commit_then_renew();
+        a.import(&b.export(ExportMode::all_updates()).unwrap())
+            .unwrap();
+        let cold = LoroDoc::new_auto_commit();
+        cold.import(&a.export(ExportMode::Snapshot).unwrap())
+            .unwrap();
+        for doc in [&a, &cold] {
+            let oplog = doc.oplog().lock();
+            let dag = &oplog.dag;
+            // Include an interior op, redundant same-peer candidates, and
+            // equal-lamport concurrent tips. Expected heads are explicit,
+            // rather than another implementation of the shrink algorithm.
+            let candidates: Frontiers = vec![
+                ID::new(1, 0),
+                ID::new(1, 2),
+                ID::new(1, 4),
+                ID::new(2, 0),
+                ID::new(2, 1),
+            ]
+            .into();
+            let expected: Frontiers = vec![ID::new(1, 4), ID::new(2, 1)].into();
+            assert_eq!(shrink_frontiers(&candidates, dag).unwrap(), expected);
+            assert_eq!(dag.try_vv_to_frontiers(dag.vv()).unwrap(), expected);
+            assert_eq!(dag.frontiers_to_vv(&expected).unwrap(), *dag.vv());
+            assert_eq!(
+                dag.try_vv_to_frontiers(&historical).unwrap(),
+                Frontiers::from(ID::new(1, 2))
+            );
+            assert!(dag
+                .try_vv_to_frontiers(&VersionVector::default())
+                .unwrap()
+                .is_empty());
+        }
+    }
+
+    #[test]
+    fn frontier_walk_matches_reference_on_branched_history() {
+        use crate::{loro::ExportMode, LoroDoc};
+        let docs: Vec<_> = (1..=5)
+            .map(|peer| {
+                let doc = LoroDoc::new_auto_commit();
+                doc.set_peer_id(peer).unwrap();
+                doc
+            })
+            .collect();
+        let merged = LoroDoc::new_auto_commit();
+        for step in 0..80 {
+            let i = step % docs.len();
+            docs[i].get_text("text").insert_unicode(0, "abc").unwrap();
+            docs[i].commit_then_renew();
+            let update = docs[i].export(ExportMode::all_updates()).unwrap();
+            merged.import(&update).unwrap();
+            if step % 3 != 0 {
+                docs[(i + 1) % docs.len()].import(&update).unwrap();
+            }
+        }
+        let cold = LoroDoc::new_auto_commit();
+        cold.import(&merged.export(ExportMode::Snapshot).unwrap())
+            .unwrap();
+        let oplog = cold.oplog().lock();
+        let dag = &oplog.dag;
+        let mut random = 42u64;
+        let peers: Vec<_> = dag.vv().iter().map(|(&p, &c)| (p, c)).collect();
+        for _ in 0..1000 {
+            // Warm one node's cached version vector per round, so the walk
+            // runs against cold, partially warm and mostly warm caches.
+            random = random.wrapping_mul(6364136223846793005).wrapping_add(1);
+            let (peer, count) = peers[(random >> 33) as usize % peers.len()];
+            let id = ID::new(peer, (random % count as u64) as Counter);
+            let node = crate::dag::Dag::get(dag, id).unwrap();
+            dag.ensure_vv_for(&node);
+            let mut ids = Frontiers::default();
+            for (&peer, &count) in dag.vv().iter() {
+                random = random.wrapping_mul(6364136223846793005).wrapping_add(1);
+                if random % 4 != 0 {
+                    ids.push(ID::new(peer, (random % count as u64) as i32));
+                }
+            }
+            assert_eq!(
+                shrink_frontiers(&ids, dag),
+                shrink_frontiers_reference(&ids, dag)
+            );
+        }
+        let invalid: Frontiers = vec![ID::new(1, 0), ID::new(999, 0)].into();
+        assert_eq!(shrink_frontiers(&invalid, dag), Err(ID::new(999, 0)));
+    }
+
     mod cmp {
         use super::*;
         #[test]
@@ -1217,5 +1578,83 @@ mod tests {
         // Convert back to VersionVector and compare
         let decoded_vv = VersionVector::from_im_vv(&decoded_im_vv);
         assert_eq!(vv, decoded_vv);
+    }
+}
+
+#[cfg(test)]
+mod im_version_vector_merge_tests {
+    use super::*;
+
+    fn many_peers() -> ImVersionVector {
+        let mut vv = ImVersionVector::new();
+        for peer in 0..64 {
+            vv.insert(peer, 10);
+        }
+        vv
+    }
+
+    #[test]
+    fn merging_a_covered_vv_keeps_the_map_shared() {
+        let original = many_peers();
+        let mut merged = original.clone();
+
+        merged.extend_to_include_vv(original.iter());
+
+        assert!(merged.ptr_eq(&original));
+    }
+
+    #[test]
+    fn hybrid_inline_heap_roundtrips_zero_through_eight_peers() {
+        for count in 0..=8u64 {
+            let mut im_vv = ImVersionVector::new();
+            let mut vv = VersionVector::new();
+            for p in 1..=count {
+                let cnt = (p as Counter) * 7;
+                im_vv.insert(p, cnt);
+                vv.insert(p, cnt);
+            }
+            assert_eq!(im_vv.len(), count as usize);
+            assert_eq!(im_vv.is_empty(), count == 0);
+            if count <= 4 {
+                assert_eq!(im_vv.estimated_heap_bytes(), 0);
+            } else {
+                assert!(im_vv.estimated_heap_bytes() > 0);
+            }
+            assert_eq!(im_vv.to_vv(), vv);
+            assert_eq!(vv.to_im_vv(), im_vv);
+
+            let encoded_im = im_vv.encode();
+            let encoded_vv = vv.encode();
+            assert_eq!(ImVersionVector::decode(&encoded_im).unwrap(), im_vv);
+            assert_eq!(ImVersionVector::decode(&encoded_vv).unwrap(), im_vv);
+            assert_eq!(
+                postcard::from_bytes::<ImVersionVector>(&encoded_vv).unwrap(),
+                im_vv
+            );
+            assert_eq!(
+                postcard::from_bytes::<VersionVector>(&encoded_im).unwrap(),
+                vv
+            );
+        }
+    }
+
+    #[test]
+    fn merging_raises_lower_counters_only() {
+        let mut vv = ImVersionVector::new();
+        vv.insert(1, 5);
+        vv.insert(2, 5);
+        vv.insert(3, -1);
+        let mut other = ImVersionVector::new();
+        other.insert(1, 3);
+        other.insert(2, 8);
+        other.insert(3, 2);
+        other.insert(4, 1);
+        other.insert(5, 0);
+
+        vv.extend_to_include_vv(other.iter());
+
+        let mut merged: Vec<_> = vv.iter().map(|(&p, &c)| (p, c)).collect();
+        merged.sort();
+        assert_eq!(merged, vec![(1, 5), (2, 8), (3, 2), (4, 1)]);
     }
 }

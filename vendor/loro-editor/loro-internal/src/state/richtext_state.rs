@@ -27,6 +27,17 @@ use crate::{
 
 use super::{ApplyLocalOpReturn, ContainerState, DiffApplyContext};
 
+#[cfg(test)]
+thread_local! {
+    static SNAPSHOT_SCALAR_SCAN_BYTES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+fn snapshot_scalar_count(s: &str) -> usize {
+    #[cfg(test)]
+    SNAPSHOT_SCALAR_SCAN_BYTES.with(|count| count.set(count.get() + s.len()));
+    s.chars().count()
+}
+
 #[derive(Debug)]
 pub struct RichtextState {
     idx: ContainerIdx,
@@ -64,6 +75,11 @@ impl RichtextState {
     #[inline]
     pub fn get_version_id(&self) -> usize {
         self.version_id
+    }
+
+    #[inline(always)]
+    pub(crate) fn is_loaded(&self) -> bool {
+        matches!(self.state, LazyLoad::Dst(_))
     }
 
     /// Get the text content of the richtext
@@ -267,7 +283,8 @@ impl RichtextState {
     pub(crate) fn get_delta(&mut self) -> Vec<TextDelta> {
         let mut delta = Vec::new();
         for span in self.state.get_mut().iter() {
-            let next_attr = span.attributes.to_option_map();
+            // Compare effective styles here; incremental diffs must keep null removals.
+            let next_attr = span.attributes.to_option_map_without_null_value();
             match delta.last_mut() {
                 Some(TextDelta::Insert { insert, attributes }) if &next_attr == attributes => {
                     insert.push_str(span.text.as_str());
@@ -612,6 +629,76 @@ impl ContainerState for RichtextState {
         Ok(())
     }
 
+    fn undo_record(&mut self, diff: &InternalDiff) -> super::undo_log::StateUndo {
+        use super::undo_log::RichtextUndoStep;
+        let InternalDiff::RichtextRaw(delta) = diff else {
+            unreachable!()
+        };
+        let mut steps = Vec::new();
+        // Entity indexes, as in `apply_diff`: each `Replace` deletes, then
+        // inserts, at `index`; `index + deleted - inserted` is the same
+        // position before the diff.
+        let (mut index, mut inserted, mut deleted) = (0usize, 0usize, 0usize);
+        for span in delta.iter() {
+            match span {
+                loro_delta::DeltaItem::Retain { len, .. } => index += len,
+                loro_delta::DeltaItem::Replace { value, delete, .. } => {
+                    if *delete > 0 {
+                        let old = index + deleted - inserted;
+                        let chunks = self.state.get_mut().chunks_in_entity_range(old, *delete);
+                        steps.push(RichtextUndoStep::Deleted { index, chunks });
+                        deleted += delete;
+                    }
+                    let len = value.rle_len();
+                    if len > 0 {
+                        steps.push(RichtextUndoStep::Inserted { index, len });
+                        index += len;
+                        inserted += len;
+                    }
+                }
+            }
+        }
+        super::undo_log::StateUndo::Richtext(steps)
+    }
+
+    fn apply_undo(&mut self, undo: super::undo_log::StateUndo) {
+        use super::undo_log::RichtextUndoStep;
+        let super::undo_log::StateUndo::Richtext(steps) = undo else {
+            unreachable!()
+        };
+        // Reinserting goes through `apply_diff`, which restores the style
+        // ranges of reinserted anchors as an import would.
+        let doc = Weak::new();
+        for step in steps.into_iter().rev() {
+            let mut delta: DeltaRope<RichtextStateChunk, ()> = DeltaRope::new();
+            let index = match &step {
+                RichtextUndoStep::Inserted { index, .. }
+                | RichtextUndoStep::Deleted { index, .. } => *index,
+            };
+            if index > 0 {
+                delta.push_retain(index, ());
+            }
+            match step {
+                RichtextUndoStep::Inserted { len, .. } => {
+                    delta.push_delete(len);
+                }
+                RichtextUndoStep::Deleted { chunks, .. } => {
+                    for chunk in chunks {
+                        delta.push_insert(chunk, ());
+                    }
+                }
+            }
+            self.apply_diff(
+                InternalDiff::RichtextRaw(delta),
+                DiffApplyContext {
+                    mode: crate::diff_calc::DiffMode::Checkout,
+                    doc: &doc,
+                },
+            )
+            .expect("undoing a rich text diff cannot be rejected");
+        }
+    }
+
     fn apply_diff(&mut self, diff: InternalDiff, _ctx: DiffApplyContext) -> LoroResult<()> {
         self.update_version();
         let InternalDiff::RichtextRaw(richtext) = diff else {
@@ -857,6 +944,17 @@ impl ContainerState for RichtextState {
                     unicode_len: _,
                     pos,
                 } => {
+                    if let LazyLoad::Src(loader) = &mut self.state {
+                        if loader.start_anchor_pos.is_empty()
+                            && loader.style_ranges.is_empty()
+                            && *pos as usize == loader.entity_index
+                        {
+                            let chunk =
+                                RichtextStateChunk::try_new(slice.clone(), r_op.id_full()).unwrap();
+                            loader.push(chunk);
+                            return Ok(ApplyLocalOpReturn::default());
+                        }
+                    }
                     self.state.get_mut().insert_at_entity_index(
                         *pos as usize,
                         slice.clone(),
@@ -870,13 +968,7 @@ impl ContainerState for RichtextState {
                         None,
                     );
                 }
-                list_op::InnerListOp::StyleStart {
-                    start,
-                    end,
-                    key,
-                    value,
-                    info,
-                } => {
+                list_op::InnerListOp::StyleStart(style) => {
                     // Behavior here is a little different from apply_diff.
                     //
                     // When apply_diff, we only do the mark when we have included both
@@ -887,14 +979,14 @@ impl ContainerState for RichtextState {
                     // for apply_local_op. (Because for local behavior, when we mark,
                     // we always create a pair of style ops.)
                     self.state.get_mut().mark_with_entity_index(
-                        *start as usize..*end as usize,
+                        style.start as usize..style.end as usize,
                         Arc::new(StyleOp {
                             lamport: r_op.lamport,
                             peer: r_op.id.peer,
                             cnt: r_op.id.counter,
-                            key: key.clone(),
-                            value: value.clone(),
-                            info: *info,
+                            key: style.key.clone(),
+                            value: style.value.clone(),
+                            info: style.info,
                         }),
                     );
                 }
@@ -988,8 +1080,16 @@ impl RichtextState {
 
     #[inline]
     #[allow(dead_code)]
-    pub(crate) fn has_styles(&mut self) -> bool {
-        self.state.get_mut().has_styles()
+    pub(crate) fn has_styles(&self) -> bool {
+        match &self.state {
+            LazyLoad::Src(s) => !s.start_anchor_pos.is_empty() || !s.style_ranges.is_empty(),
+            LazyLoad::Dst(d) => d.has_styles(),
+        }
+    }
+
+    #[inline]
+    pub(crate) fn is_empty_lazy_loader(&self) -> bool {
+        matches!(&self.state, LazyLoad::Src(s) if s.elements.is_empty())
     }
 
     pub(crate) fn has_style_key_in_entity_range(
@@ -1028,6 +1128,41 @@ impl RichtextState {
     #[inline]
     pub fn len_unicode(&mut self) -> usize {
         self.state.get_mut().len_unicode()
+    }
+
+    pub(crate) fn estimated_heap_bytes(&self) -> usize {
+        let inner = match &self.state {
+            LazyLoad::Src(loader) => {
+                let text_bytes: usize = loader
+                    .elements
+                    .iter()
+                    .map(|c| match c {
+                        RichtextStateChunk::Text(t) => {
+                            t.as_str().len() + std::mem::size_of::<RichtextStateChunk>()
+                        }
+                        RichtextStateChunk::Style { .. } => {
+                            std::mem::size_of::<RichtextStateChunk>() + 64
+                        }
+                    })
+                    .sum();
+                let anchor_bytes = loader.start_anchor_pos.capacity()
+                    * (std::mem::size_of::<ID>() + std::mem::size_of::<usize>() + 8);
+                let style_bytes = loader.style_ranges.capacity()
+                    * std::mem::size_of::<(Arc<StyleOp>, Range<usize>)>();
+                std::mem::size_of::<RichtextStateLoader>()
+                    .saturating_add(text_bytes)
+                    .saturating_add(anchor_bytes)
+                    .saturating_add(style_bytes)
+            }
+            LazyLoad::Dst(inner) => inner.estimated_heap_bytes(),
+        };
+        std::mem::size_of::<Self>().saturating_add(inner)
+    }
+
+    pub(crate) fn reclaim_auxiliary_caches(&mut self) {
+        if let LazyLoad::Dst(inner) = &mut self.state {
+            inner.reclaim_auxiliary_caches();
+        }
     }
 
     #[cfg(test)]
@@ -1621,6 +1756,7 @@ mod snapshot {
             let span_iter = iters.spans.into_iter();
             let mut mark_iter = iters.marks.into_iter();
             let mut id_to_style = FxHashMap::default();
+            let mut remaining_scalars = super::snapshot_scalar_count(s.as_str());
             for span in span_iter {
                 let EncodedTextSpan {
                     peer_idx,
@@ -1677,12 +1813,13 @@ mod snapshot {
                         }
 
                         // Text
-                        if s.as_str().chars().count() < len as usize {
+                        if remaining_scalars < len as usize {
                             return Err(state_decode_error(
                                 "Decode richtext state failed: text span exceeds value length",
                             ));
                         }
 
+                        remaining_scalars -= len as usize;
                         let (new, rest) = s.split_at_unicode_pos(len as usize);
                         s = rest;
                         RichtextStateChunk::new_text(new.bytes().clone(), id_full)
@@ -1776,6 +1913,29 @@ mod snapshot {
                 ctx,
             )
             .is_err());
+        }
+
+        #[test]
+        fn fragmented_unicode_snapshot_counts_scalars_once() {
+            let text = "aé𝄞".repeat(1024);
+            let spans = (0..3072).map(|i| span(i * 2, 1)).collect();
+            let bytes = payload(&text, spans, vec![]);
+            let (value, rest) = RichtextState::decode_value(&bytes).unwrap();
+            let idx = ContainerIdx::from_index_and_type(0, ContainerType::Text);
+            let configure = Default::default();
+            let ctx = ContainerCreationContext {
+                configure: &configure,
+                peer: 0,
+            };
+            super::super::SNAPSHOT_SCALAR_SCAN_BYTES.with(|count| count.set(0));
+            let mut state = RichtextState::decode_snapshot_fast(idx, (value, rest), ctx).unwrap();
+            assert_eq!(state.get_value().into_string().unwrap().to_string(), text);
+            let scanned = super::super::SNAPSHOT_SCALAR_SCAN_BYTES.with(|count| count.get());
+            assert_eq!(
+                scanned,
+                text.len(),
+                "scalar validation must scan the value only once"
+            );
         }
 
         const PEER: PeerID = 7;
