@@ -175,7 +175,10 @@ two stay the same while both run; CI re-checks the render when it changes.
   component.
 - **Tempo** uses tempo-distributed 2.26.2 (Tempo 2.10), the last chart with
   the classic ingesters; later charts run Tempo 3, whose write path needs
-  Kafka.
+  Kafka. Reads go through a hand-written memcached (`tempo-memcached`, its
+  own service account) holding blocks' bloom filters and parquet footers and
+  the query frontend's per-block search and tag results; Tempo falls back to
+  S3 when it is down.
 - **Mimir** is a hand-written StatefulSet with `-target=all`, because the
   mimir-distributed chart has no monolithic mode. It takes Prometheus remote
   write at `/api/v1/push` (Prometheus took it at `/api/v1/write`) and serves
@@ -649,7 +652,7 @@ deletes; anything else, stop here.
    kubectl --context observability -n observability get configmap tempo-config -o yaml | grep 'bucket:'
    for w in statefulset/loki statefulset/tempo-ingester statefulset/tempo-metrics-generator \
      deployment/tempo-compactor deployment/tempo-querier deployment/tempo-query-frontend \
-     deployment/tempo-distributor; do
+     deployment/tempo-distributor deployment/tempo-memcached; do
      kubectl --context observability -n observability rollout status "$w"
    done
    ```
