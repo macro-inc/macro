@@ -21,7 +21,7 @@
     "temporal-polyfill": "1.0.6"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit -p .",
+    "typecheck": "bun ../../node_modules/typescript/bin/tsc --noEmit -p .",
     "test": "bun test"
   },
   "devDependencies": {
