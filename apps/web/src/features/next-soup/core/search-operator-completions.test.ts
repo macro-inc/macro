@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   type SearchOperatorValues,
+  searchNameBeingTyped,
   searchOperatorCompletions,
   searchOperatorTypedWhole,
 } from './search-operator-completions';
@@ -131,9 +132,12 @@ describe('searchOperatorCompletions', () => {
         { id: 'c5', name: 'Macronaught', detail: 'Team channel' },
       ],
     };
-    const rows = (text: string) =>
-      searchOperatorCompletions(text, values).map((row) =>
-        row.kind === 'channel' ? `${row.insert} ${row.channel.id}` : row.insert
+    const rows = (text: string, bindsChannels = true) =>
+      searchOperatorCompletions(text, values, undefined, bindsChannels).map(
+        (row) =>
+          row.kind === 'channel'
+            ? `${row.insert} ${row.channel.id}`
+            : row.insert
       );
     expect(rows('in:#macro')).toEqual([
       'in:#Macronaught c4',
@@ -143,6 +147,9 @@ describe('searchOperatorCompletions', () => {
       'in:#Macronaught c4',
       'in:#Macronaught c5',
     ]);
+    // A field that can't keep a pick has nothing to choose once it's whole.
+    expect(rows('in:#macro', false)).toHaveLength(2);
+    expect(rows('in:#macronaught', false)).toEqual([]);
   });
 
   it('offers the statuses and priorities of the kinds type: narrows to', () => {
@@ -221,6 +228,22 @@ describe('searchOperatorCompletions', () => {
     ]);
     // A word no one's name goes on with is a word of the search.
     expect(rowsFor('assignee:pine budget')).toEqual([]);
+    // A whole `me` is the searcher; the name after it is a word of its own.
+    expect(
+      rowsFor('assignee:me martin').filter((row) =>
+        row.replaces?.startsWith('assignee:')
+      )
+    ).toEqual([]);
+  });
+
+  it('reads no name inside an open phrase or from a number', () => {
+    expect(rowsFor('"budget pine martin')).toEqual([]);
+    expect(rowsFor('"q3 plan" pine martin').map((row) => row.insert)).toEqual([
+      'from:pine@example.com',
+      'assignee:pine@example.com',
+    ]);
+    expect(searchNameBeingTyped('invoice 2026')).toBeUndefined();
+    expect(searchNameBeingTyped('gab test3')).toBe('test3');
   });
 });
 

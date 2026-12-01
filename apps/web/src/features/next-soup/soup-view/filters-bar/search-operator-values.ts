@@ -4,7 +4,7 @@ import type {
   SearchOperatorChannel,
   SearchOperatorValues,
 } from '@app/features/next-soup/core/search-operator-completions';
-import { t } from '@app/lib/i18n';
+import { formatLocale, t } from '@app/lib/i18n';
 import { useQuickAccess } from '@core/context/quickAccess';
 import { useUserId } from '@core/context/user';
 import type { ChannelEntity } from '@entity';
@@ -36,17 +36,22 @@ export function createSearchOperatorValues(
   const teamName = () =>
     queryReadyGate(team) ? team.data?.team.name : undefined;
 
+  // Channels are their own memo, so a people lookup doesn't rebuild them.
+  const channelValues = createMemo(() =>
+    operatorChannels(
+      channels().map((channel) => channel.data),
+      viewer(),
+      teamName()
+    )
+  );
+
   return createMemo(() => ({
     people: people(),
     tags: tags().map((tag) => tag.label),
     inboxes: (queryReadyGate(linksQuery) ? linksQuery.data.links : []).map(
       (link) => link.email_address
     ),
-    channels: operatorChannels(
-      channels().map((channel) => channel.data),
-      viewer(),
-      teamName()
-    ),
+    channels: channelValues(),
   }));
 }
 
@@ -94,7 +99,10 @@ function channelDetail(
       ? t('searchOperators.publicChannel')
       : t('searchOperators.privateChannel');
   }
-  const shown = others.slice(0, 2).join(', ');
+  const shown = new Intl.ListFormat(formatLocale(), {
+    style: 'short',
+    type: 'unit',
+  }).format(others.slice(0, 2));
   return others.length > 2
     ? t('searchOperators.channelMembers', {
         names: shown,

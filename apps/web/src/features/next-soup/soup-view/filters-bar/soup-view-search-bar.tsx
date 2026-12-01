@@ -183,7 +183,13 @@ export function SoupSearchbar(props: SoupSearchbarProps) {
       operators={operators}
       floatingSuggestions={operators}
       bindings={searchBindings()}
-      onBind={(binding) => setSearchBindings([...searchBindings(), binding])}
+      onBind={(binding) =>
+        // A channel picked again for the same token replaces the one before.
+        setSearchBindings([
+          ...searchBindings().filter((bound) => bound.token !== binding.token),
+          binding,
+        ])
+      }
       value={searchText()}
       initialValue={untrack(searchText)}
       onChange={setSearchText}
@@ -267,7 +273,12 @@ export function SearchbarInput(
   }>();
   const operatorRows = createMemo(() =>
     operatorValues && focused() && dismissed()?.text !== fieldText()
-      ? searchOperatorCompletions(fieldText(), operatorValues(), props.scope)
+      ? searchOperatorCompletions(
+          fieldText(),
+          operatorValues(),
+          props.scope,
+          !!props.onBind
+        )
       : []
   );
   // The active row belongs to the text it was chosen for; typing resets it.

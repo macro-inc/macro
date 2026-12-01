@@ -5,7 +5,7 @@ import {
   nameTextAtEnd,
   nameWordsAtEnd,
   peopleNamedBy,
-} from '@core/util/trailing-name';
+} from '@app/components/view-shell/trailing-name';
 import {
   type Accessor,
   createEffect,

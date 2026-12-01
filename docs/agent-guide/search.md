@@ -45,14 +45,20 @@ offers the filter it stands for first (`tasks` gives `type:task`, also `email`,
 three letters or more, digits allowed) offers `from:` and `assignee:` for
 everyone it names, whole names first and then in the people source's order; a
 picked row writes over the whole name, and Enter alone still searches the
-words. Mail's field reads names the same way (`core/util/trailing-name.ts`).
+words. Mail's field reads names the same way
+(`components/view-shell/trailing-name.ts`); no name is read inside an open
+phrase quote, or from a last word without a letter.
 After `assignee:`, `author:` or `from:`, the words that follow go on with the
 value while they still start words of someone's name (`assignee:Pine Martin`)
-and are search words once they don't (`assignee:pine budget`). A finished
+and are search words once they don't (`assignee:pine budget`); a whole `me`
+never goes on. Enter and Tab take the top person row for such a value, as for
+any operator still being typed. A finished
 operator offers nothing, whatever its case (`TYPE:DOC`). Channels or DMs of
 one name are told apart by their other members, or their team; in the Search
-view a pick binds `in:#` to that one channel, while Command K's **Search for**
-and phone Search write the name, which searches all of them.
+view a pick binds `in:#` to that one channel (a later pick for the same token
+replaces it), and the rows stay listed when the name is typed whole. Command
+K's **Search for** and phone Search write the name, which searches all of
+them, and close the rows once it is typed whole.
 Hovering the info button beside the `Search` title lists eight operators with
 what each finds, and pressing it (or `All search operators`) opens the docs'
 `#search-operators` section; on touch, the empty bottom field has an info

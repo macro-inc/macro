@@ -7,7 +7,7 @@ import {
   nameTextAtEnd,
   nameWordsAtEnd,
   peopleNamedBy,
-} from '@core/util/trailing-name';
+} from '@app/components/view-shell/trailing-name';
 import { match } from 'ts-pattern';
 import {
   readSearchOperators,
@@ -157,7 +157,10 @@ export function searchPersonValueContinued(text: string):
     (candidate) => candidate === operator.slice(0, colon).toLowerCase()
   );
   const value = operator.slice(colon + 1);
-  if (!name || !isNameWord(value)) return undefined;
+  // A whole `me` is the searcher, and the words after it are search words.
+  if (!name || !isNameWord(value) || value.toLowerCase() === 'me') {
+    return undefined;
+  }
   return {
     name,
     value,
@@ -399,11 +402,16 @@ export function searchOperatorTypedWhole(
   );
 }
 
-/** The rows for the operator being typed at the end of `text`. */
+/**
+ * The rows for the operator being typed at the end of `text`. A field that
+ * binds a picked channel (`bindsChannels`) keeps channels of one name listed
+ * even when their name is typed whole, for one to be picked.
+ */
 export function searchOperatorCompletions(
   text: string,
   values: SearchOperatorValues,
-  scope?: SearchOperatorScope
+  scope?: SearchOperatorScope,
+  bindsChannels = false
 ): SearchOperatorCompletion[] {
   const rows = offeredRows(text, values);
   const token = searchTokenAtEnd(text) ?? '';
@@ -414,9 +422,9 @@ export function searchOperatorCompletions(
       row.insert.toLowerCase().startsWith(`${name}:`)
     );
   // An operator typed whole needs no row, whatever its case, unless it names
-  // channels of one name, which the rows tell apart.
+  // channels of one name the field can tell apart by a pick.
   const whole = (row: SearchOperatorCompletion) =>
     row.insert.toLowerCase() === token.toLowerCase() &&
-    !(row.kind === 'channel' && row.channel.detail);
+    !(bindsChannels && row.kind === 'channel' && row.channel.detail);
   return rows.filter((row) => !whole(row) && offered(row)).slice(0, MAX_ROWS);
 }

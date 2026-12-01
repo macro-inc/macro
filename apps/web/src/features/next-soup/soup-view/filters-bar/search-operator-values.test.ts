@@ -25,6 +25,7 @@ vi.mock('@core/context/user', () => ({
 }));
 vi.mock('@queries/team/teams', () => ({ useCurrentTeamQuery: () => ({}) }));
 vi.mock('@app/lib/i18n', () => ({
+  formatLocale: () => 'en',
   t: (key: string, values?: Record<string, unknown>) =>
     values ? `${key} ${JSON.stringify(values)}` : key,
 }));

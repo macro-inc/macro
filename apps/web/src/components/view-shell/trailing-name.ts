@@ -1,4 +1,9 @@
-import { foldName, nameMatchRank, startsWordsOf } from './name-match-score';
+import {
+  foldName,
+  nameMatchRank,
+  startsWordsOf,
+} from '@core/util/name-match-score';
+import { isPhraseQuote } from './search-terms';
 
 /**
  * What a search field reads as a person's name typed at its end, and the
@@ -25,6 +30,7 @@ export function isNameWord(text: string): boolean {
 
 /** The last `count` words of `text`, each a name word, or undefined. */
 function trailingWords(text: string, count: number): string | undefined {
+  if (count < 1) return undefined;
   const pattern = new RegExp(
     String.raw`(?<=^|\s)${NAME_WORD}(?:\s+${NAME_WORD}){${count - 1}}$`,
     'u'
@@ -38,12 +44,14 @@ function trailingWords(text: string, count: number): string | undefined {
  * space, an operator, or a last word too short to look people up by.
  */
 export function nameWordsAtEnd(text: string): string[] | undefined {
+  // Words inside an open phrase quote belong to the phrase.
+  if ([...text].filter(isPhraseQuote).length % 2 === 1) return undefined;
   for (let count = MAX_NAME_WORDS; count >= 1; count--) {
     const words = trailingWords(text, count)?.split(/\s+/);
     if (!words) continue;
     const last = words.at(-1) ?? '';
     if (last.length < MIN_LAST_WORD_LENGTH) return undefined;
-    if (!words.some((word) => /\p{L}/u.test(word))) return undefined;
+    if (!/\p{L}/u.test(last)) return undefined;
     return words;
   }
   return undefined;
