@@ -9,7 +9,7 @@ import {
   scheduler,
 } from '@macro-inc/muppet/utilities/schedules';
 import { budgeted, fileLedger, recordSpend } from '../../../agent/budget.ts';
-import { passthrough, type Trace } from '../../../agent/claude.ts';
+import { passthrough, type Trace } from '../../../agent/trace.ts';
 import { config as makeConfig } from '../../../context/config.ts';
 import { memoryCredentials } from '../../../context/credentials.ts';
 import type { Base } from '../../../context/index.ts';

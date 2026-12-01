@@ -1,7 +1,7 @@
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import { channel } from '@macro-inc/muppet/core/event';
 import { z } from 'zod';
-import type { Trace } from '../../agent/claude.ts';
+import type { Trace } from '../../agent/trace.ts';
 import type { Base } from '../../context/index.ts';
 import { batches } from '../../context/stream.ts';
 import type { Conversation, Queued } from './entry.ts';

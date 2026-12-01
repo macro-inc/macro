@@ -8,7 +8,7 @@
  * Desktop calls are also held here: one doesn't run while someone else
  * drives the screen, as a browser step doesn't.
  */
-import type { Trace } from './claude.ts';
+import type { Trace } from './trace.ts';
 
 /** The tools that act on the computer: the browser capability, or the desktop MCP server. */
 export type ComputerFamily = 'browser' | 'desktop';
