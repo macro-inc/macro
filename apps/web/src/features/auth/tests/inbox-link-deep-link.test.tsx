@@ -12,6 +12,9 @@ const mocks = vi.hoisted(() => ({
   refetch: vi.fn(),
   track: vi.fn(),
   failure: vi.fn(),
+  custom: vi.fn(),
+  dismiss: vi.fn(),
+  openAddInboxDialog: vi.fn(),
 }));
 
 vi.mock('@tauri-apps/api/event', () => ({ listen: mocks.listen }));
@@ -25,7 +28,7 @@ vi.mock('@core/util/platform', async (importOriginal) => ({
 }));
 vi.mock('@queries/auth', () => ({ invalidateGithubLinkStatus: vi.fn() }));
 vi.mock('@app/features/inbox/AddInboxDialog', () => ({
-  openAddInboxDialog: vi.fn(),
+  openAddInboxDialog: mocks.openAddInboxDialog,
 }));
 vi.mock('@app/features/inbox/AdminConsentRequiredDialog', () => ({
   AdminConsentRequiredDialog: () => null,
@@ -53,8 +56,8 @@ vi.mock('@core/component/Toast/Toast', () => ({
     success: vi.fn(),
     failure: mocks.failure,
     alert: vi.fn(),
-    custom: vi.fn(),
-    dismiss: vi.fn(),
+    custom: mocks.custom,
+    dismiss: mocks.dismiss,
   },
 }));
 vi.mock('@core/mobile/isMobile', () => ({ isMobile: () => false }));
@@ -208,6 +211,44 @@ describe('inbox consent return', () => {
     expect(mocks.init).toHaveBeenCalledExactlyOnceWith({
       linkId: LINK_ID,
       forceShare: false,
+    });
+  });
+
+  it('raises a lapsed consent as a prompt that connects again', async () => {
+    rememberInboxLinkReturn(LINK_ID, { url: '/home', scopes: 'gmail' });
+    mocks.custom.mockReturnValueOnce(7);
+    window.history.replaceState(
+      null,
+      '',
+      `/app/inbox-link-callback?link_id=${LINK_ID}&email_link_error=expired&provider=outlook`
+    );
+    render(() => (
+      <Router
+        base="/app"
+        root={() => <SplitRoutes base="/app" mode="path" />}
+      />
+    ));
+
+    await waitFor(() =>
+      expect(mocks.track).toHaveBeenCalledWith('email_link_callback_result', {
+        outcome: 'expired',
+      })
+    );
+    expect(mocks.init).not.toHaveBeenCalled();
+    expect(mocks.custom).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ title: 'Account not connected' }),
+      { persistent: true, region: 'prompt-region' }
+    );
+    const [config] = mocks.custom.mock.calls[0];
+    expect(config.content()).toBe('That sign-in expired before it finished.');
+    const [connectAgain] = config.actions;
+    expect(connectAgain.label).toBe('Connect again');
+
+    connectAgain.onClick();
+
+    expect(mocks.dismiss).toHaveBeenCalledExactlyOnceWith(7);
+    expect(mocks.openAddInboxDialog).toHaveBeenCalledExactlyOnceWith({
+      scopes: 'gmail',
     });
   });
 });

@@ -26,6 +26,10 @@ and keep text at 4.5:1 on both palettes. The page's color wash
 (`--page-aura-strength`) and the homepage's section ovals (`--section-oval-*`)
 are tuned for black; cream keeps only a trace of them so the page stays a
 neutral `#f3efe8` instead of drifting toward each module's hue.
+Controls that sit on wallpaper, video or the hero (the homepage tour's tab
+strip and next button, Book a demo, the Email hero's provider buttons, the
+pricing video's play pill and the tutorial video dialog) take the shared light
+glass from the `--light-control-*` tokens on the light palette.
 
 An app capture that has a light counterpart renders both images, classed
 `palette-dark-only` and `palette-light-only`; CSS shows the one for the
@@ -399,17 +403,29 @@ meta-ads repository's tutorial sets, taken at about 1000×600 in dark mode at 2x
 and stored as WebP in `src/features/marketing/assets/screens/`. Register each
 capture in `core/feature-screens.ts` with its alt text and an optional `focus`
 rectangle (capture pixels) that `FeatureScreenshot` outlines in the app accent.
-These screens have no light counterpart yet, and an exact one cannot be
-regenerated from what is committed: the fixture changes and capture steps used
-for them were never checked in. The committed tutorial sets show different
-people and data than the screens do, and several no longer run against the app
-revision of that time. They stay dark on the light palette, on their wallpaper
-stage or, on pages without one, a solid dark mat (`--feature-screenshot-stage`).
-To add light versions, re-take each screen in both palettes from a committed
-script: drive the fixture to the state, capture the dark frame, switch the app's
-theme in the same page (`applyTheme('Macro Light')`) and capture again, so both
-frames share one layout and one `focus` rectangle. Then render the pair with the
-`palette-dark-only` / `palette-light-only` classes.
+Each frame has a Macro Light twin (`lightSrc`, `<name>-light.webp`) taken
+from the same page state, so its `focus` lines up; `FeatureScreenshot` and
+`FeaturePhoneScreens` render both with the `palette-dark-only` /
+`palette-light-only` classes, and on the cream palette a screen with a light
+frame (`data-light`) gets a light stage and phone screen. A screen without one
+stays dark on a solid dark mat (`--feature-screenshot-stage`). The build loads
+each product page on `?theme=cream` at desktop and phone widths and fails if a
+screen with a light frame shows its dark one.
+
+To recapture a screen, run `scripts/capture-app-screens.mjs` with the set's
+scene file from meta-ads `site-screens/` (its README lists the sets and
+shots). It needs an app checkout at the revision the sets build against
+(`54058bdb8`) with dependencies installed:
+
+```sh
+MACRO=../../../macro-at-54058bdb8 ADS=../../../meta-ads node scripts/capture-app-screens.mjs chat ../../../meta-ads/site-screens/chat.mjs p-thread
+```
+
+If Playwright's browser for this repo isn't installed, set `CHROMIUM` to a
+Chromium binary. It writes `<set>-<shot>-dark.png` and `-light.png` (plus `-narrow-*` for
+shots with a `focus`) at 2x; convert them to WebP (quality 80) under the
+names in `core/feature-screens.ts`. The Docs history screen has no scene and
+no light frame: the set does not mock the sync service's edit history.
 On feature pages with their own hero palette, the screen sits on a toned `TutorialWallpaper` stage (varied per section with a subtle dark atmospheric scrim and grain); pages without a dedicated feature palette keep the flat 50% `#101010` stage.
 On phones the canvas is up to 640px wide, sized so the focus fits, and scrolls sideways starting on it.
 When the focus is too wide for that (about 580 capture pixels or more), add a
@@ -584,7 +600,9 @@ Product heroes put **Watch demo** beside Get started (`ProductHero`'s
 section also has one for MacroD. It opens `TutorialVideoDialog`: the app's
 Block tutorial, paused behind the app's play pill (play disc, presenter, "Watch
 demo · m:ss") until the visitor presses it. Escape and the backdrop close it,
-and focus returns to the button. Titles and lengths in
+and focus returns to the button. On the light palette the dialog, its backdrop and the play
+pill are light (the `--light-control-*` tokens in `cream-preview.css`); the
+video itself stays as filmed. Titles and lengths in
 `core/tutorial-videos.ts` copy the app's `tutorials` messages; change both
 together.
 
