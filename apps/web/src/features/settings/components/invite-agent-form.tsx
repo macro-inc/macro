@@ -2,7 +2,11 @@ import { t } from '@app/lib/i18n';
 import { agentInitial } from '@core/user/agent-initial';
 import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import type { ComputerSize, SizeOffer } from '@service-auth/computers';
-import type { CreateTeamAgent, TeamAgent } from '@service-auth/team-agents';
+import type {
+  CreateTeamAgent,
+  TeamAgent,
+  TeammateHost,
+} from '@service-auth/team-agents';
 import { Avatar, Button, Panel, TextField } from '@ui';
 import { createEffect, createSignal, Match, on, Show, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
@@ -18,6 +22,9 @@ import {
   MAX_AGENT_NAME_CHARS,
   teamAgentRequest,
 } from '../core/team-agent-draft';
+import { pickedHost } from '../core/teammate-host';
+import { ChoiceRow } from '../primitives';
+import { OwnMachinePicker } from './own-machine-picker';
 
 function refusalText(reason: AddRefusal): string {
   return match(reason)
@@ -45,10 +52,17 @@ export function InviteAgentForm(props: {
   offers: readonly SizeOffer[] | undefined;
   offersFailed: boolean;
   onRetryOffers: () => void;
+  /**
+   * The admin's own machines; when there are any, the agent can run on one
+   * instead of a new Macro computer. `undefined` or empty offers only a
+   * Macro computer.
+   */
+  hosts?: readonly TeammateHost[];
   state: AddAgentState;
   purchaseKey: string;
   onCancel: () => void;
-  onSubmit: (request: CreateTeamAgent, size: ComputerSize) => void;
+  /** `size` is the Macro computer's; absent for the admin's own machine. */
+  onSubmit: (request: CreateTeamAgent, size: ComputerSize | undefined) => void;
   /** Start a computer that didn't start again, with no new charge. */
   onRetryStart: (agent: TeamAgent) => void;
   /** The name or size changed after a refusal. */
@@ -71,6 +85,14 @@ export function InviteAgentForm(props: {
   const [asked, setAsked] = createSignal(false);
   // Add was pressed with every size sold out.
   const [sizeAsked, setSizeAsked] = createSignal(false);
+  // A new Macro computer, or one of the admin's own machines.
+  const [where, setWhere] = createSignal<'macro' | 'own'>('macro');
+  const [chosenHost, setChosenHost] = createSignal<string | undefined>();
+  // Add was pressed on My own computer with none that can run it.
+  const [hostAsked, setHostAsked] = createSignal(false);
+  const hosts = () => props.hosts ?? [];
+  const own = () => where() === 'own' && hosts().length > 0;
+  const host = () => pickedHost(hosts(), chosenHost());
   let nameInput: HTMLInputElement | undefined;
 
   const adding = () => props.state.kind === 'adding';
@@ -96,6 +118,7 @@ export function InviteAgentForm(props: {
     name: name(),
     size: offer()?.size,
     purchaseKey: props.purchaseKey,
+    ownMachine: own() ? { harnessId: host() } : undefined,
   });
   const trimmedName = () => name().trim();
   // The same letter the agent's avatar shows once it is added; while the
@@ -113,7 +136,7 @@ export function InviteAgentForm(props: {
     };
 
   const price = () => {
-    if (props.state.kind === 'not_started') return undefined;
+    if (props.state.kind === 'not_started' || own()) return undefined;
     const chosen = offer();
     if (!chosen || chosen.quote.amount === 0) return undefined;
     return formatQuote(chosen.quote);
@@ -138,6 +161,11 @@ export function InviteAgentForm(props: {
       nameInput?.focus();
       return;
     }
+    if (addBlocker(draft()) === 'machine') {
+      setHostAsked(true);
+      notice?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      return;
+    }
     if (addBlocker(draft()) === 'size') {
       // Sizes still loading or failed to load say so already.
       if (offers()) {
@@ -147,8 +175,13 @@ export function InviteAgentForm(props: {
       return;
     }
     const request = teamAgentRequest(draft());
+    if (!request) return;
+    if (own()) {
+      props.onSubmit(request, undefined);
+      return;
+    }
     const chosen = offer();
-    if (request && chosen) props.onSubmit(request, chosen.size);
+    if (chosen) props.onSubmit(request, chosen.size);
   };
 
   // The notice sits below the sizes; bring it into view and announce it, so
@@ -203,11 +236,45 @@ export function InviteAgentForm(props: {
     </TextField>
   );
 
-  const computer = (
+  // Offered only when the admin has paired machines and may use them.
+  const whereChoice = (
+    <Show when={hosts().length > 0}>
+      <fieldset class="flex min-w-0 flex-col gap-2">
+        <legend class="sr-only">{t('teamAgents.whereLegend')}</legend>
+        <ChoiceRow
+          name="macro-agent-where"
+          value="macro"
+          checked={!own()}
+          title={t('teamAgents.newComputer')}
+          description={t('teamAgents.newComputerDetail')}
+          onChange={() => edit(setWhere)('macro')}
+        />
+        <ChoiceRow
+          name="macro-agent-where"
+          value="own"
+          checked={own()}
+          title={t('teamAgents.ownMachine')}
+          description={t('teamAgents.ownMachineDetail')}
+          onChange={() => edit(setWhere)('own')}
+        />
+      </fieldset>
+    </Show>
+  );
+
+  const ownMachine = (
     <div class="flex flex-col gap-2">
-      <div class="text-sm font-medium text-ink">
-        {t('teamAgents.giveItAComputer')}
-      </div>
+      <OwnMachinePicker
+        hosts={hosts()}
+        selected={host()}
+        onSelect={edit(setChosenHost)}
+      />
+      {/* What running it here means, before anything is made. */}
+      <p class="text-xs text-ink-muted">{t('teamAgents.ownMachineTrust')}</p>
+    </div>
+  );
+
+  const macroComputer = (
+    <div class="flex flex-col gap-2">
       <Show
         when={offers()}
         fallback={
@@ -248,6 +315,18 @@ export function InviteAgentForm(props: {
                 })}
           </p>
         )}
+      </Show>
+    </div>
+  );
+
+  const computer = (
+    <div class="flex flex-col gap-2">
+      <div class="text-sm font-medium text-ink">
+        {t('teamAgents.giveItAComputer')}
+      </div>
+      {whereChoice}
+      <Show when={own()} fallback={macroComputer}>
+        {ownMachine}
       </Show>
     </div>
   );
@@ -295,7 +374,10 @@ export function InviteAgentForm(props: {
             {t('teamAgents.refunded', { name: trimmedName() })}
           </FailureNotice>
         </Match>
-        <Match when={sizeAsked() && offers() && !offer()}>
+        <Match when={own() && hostAsked() && !host()}>
+          <FailureNotice>{t('teamAgents.noOwnMachine')}</FailureNotice>
+        </Match>
+        <Match when={!own() && sizeAsked() && offers() && !offer()}>
           <FailureNotice>{t('teamAgents.noSizeForSale')}</FailureNotice>
         </Match>
         <Match when={props.state.kind === 'refused' && props.state.reason}>

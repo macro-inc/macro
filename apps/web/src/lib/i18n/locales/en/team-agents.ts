@@ -25,6 +25,29 @@ export default {
   voiceSaveFailed:
     "Couldn't save the voice. Your choice is still selected; try again.",
   giveItAComputer: 'Give it a computer',
+  whereLegend: 'Where the agent runs',
+  newComputer: 'A new Macro computer',
+  newComputerDetail: 'Always on, in the cloud. Billed to your team.',
+  ownMachine: 'My own computer',
+  ownMachineDetail:
+    'Runs in a container on a computer you paired with macrod. No computer charge.',
+  ownMachineLegend: 'Your computers',
+  ownMachineTrust:
+    "The agent runs on your computer, in a locked-down container that can't read your files or reach your local network. It uses your computer's CPU, memory and internet while it works, and is offline when the computer is.",
+  noOwnMachine: 'Pick one of your computers.',
+  noOwnMachines:
+    'No paired computers yet. Pair one with macrod, then come back.',
+  hostOffline: 'Offline',
+  hostNotReported: "Hasn't reported yet",
+  hostNoEngine: 'Needs Docker or Podman',
+  hostEngineUnreachable: "Docker or Podman isn't answering",
+  hostUnsupportedPlatform: 'Needs an x86-64 Linux computer',
+  hostBelowFloorCpus: 'Needs more CPU cores',
+  hostBelowFloorMemory: 'Needs more memory',
+  hostBelowFloorDisk: 'Needs more free disk',
+  hostInnerSandboxUnavailable: "Can't sandbox the agent's tools",
+  hostNetworkIsolationUnavailable: "Can't isolate the agent's network",
+  hostReady: 'Ready',
   chargeAdded:
     "Its own computer, always on. {{price}} is added to your team subscription, prorated for the rest of this billing period. The agent's seat costs nothing extra.",
   chargeIncluded:

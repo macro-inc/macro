@@ -9,6 +9,7 @@ import type {
   CreateTeamAgent,
   TeamAgent,
   TeamAgents,
+  TeammateHosts,
 } from './generated/schemas';
 import {
   type PurchaseRefusalErrorCode,
@@ -21,6 +22,8 @@ export type {
   TeamAgent,
   TeamAgentStatus,
   TeamAgents,
+  TeammateHost,
+  TeammateHosts,
 } from './generated/schemas';
 
 export type CreateTeamAgentErrorCode =
@@ -108,6 +111,11 @@ const voiceUrl = (agentUserId: string) =>
 /** The caller's current team's agent teammates. Writes need team admin. */
 export const teamAgentsClient = {
   list: () => fetchWithToken<TeamAgents>(base),
+  /**
+   * The admin's own machines, each with whether it can run an agent now.
+   * Refused (403) when running agents on one's own machine isn't enabled.
+   */
+  hosts: () => fetchWithToken<TeammateHosts>(`${base}/hosts`),
   create: (request: CreateTeamAgent) =>
     fetchWithToken<
       TeamAgent,

@@ -1,5 +1,6 @@
 import { fireAndForget } from '@core/util/fireAndForget';
 import { useComputerOffersQuery } from '@queries/computers/computers';
+import { useTeammateHostsQuery } from '@queries/team-agents/team-agents';
 import {
   openAgentDirectMessage,
   openBilling,
@@ -21,6 +22,7 @@ export function InviteAgentPanel(props: {
   onInvited: () => void;
 }) {
   const offers = useComputerOffersQuery(() => true);
+  const hosts = useTeammateHostsQuery(() => props.teamId);
   // What was typed before Update card took the admin to Billing.
   const draft = createAgentInviteDraft(props.teamId);
   const add = useAddTeamAgent({
@@ -37,6 +39,7 @@ export function InviteAgentPanel(props: {
       offers={offers.isSuccess ? offers.data : undefined}
       offersFailed={offers.isError}
       onRetryOffers={() => fireAndForget(offers.refetch(), 'team-agent.offers')}
+      hosts={hosts.data}
       state={add.state()}
       purchaseKey={add.purchaseKey()}
       initialName={draft.initial?.name}

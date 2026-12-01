@@ -16,6 +16,7 @@ import { teamAgentKeys } from './keys';
 import { recordAgentTelemetryId } from './telemetry-id';
 
 const PROVISIONING_POLL_MS = 3_000;
+const HOSTS_POLL_MS = 15_000;
 /**
  * How often a settled agent is checked again: its computer can stop
  * answering, or recover from a failure, with nothing on this client to cue a
@@ -74,6 +75,30 @@ export async function fetchTeamAgents(teamId: string): Promise<TeamAgents> {
     ...teamAgentsQueryOptions(teamId, true),
     staleTime: 0,
   });
+}
+
+/**
+ * The admin's own machines that could run an agent, for the Invite dialog.
+ * Empty when running agents on one's own machine isn't enabled, so the
+ * dialog offers only a Macro computer. Polled while open: a machine's
+ * report changes as its engine starts or its disk fills.
+ */
+export function useTeammateHostsQuery(teamId: Accessor<string>) {
+  return useQuery(() => ({
+    queryKey: teamAgentKeys.hosts(teamId()).queryKey,
+    enabled: !!teamId(),
+    retry: false,
+    refetchInterval: HOSTS_POLL_MS,
+    queryFn: async () => {
+      const result = await teamAgentsClient.hosts();
+      if (
+        result.isErr() &&
+        result.error.some((error) => error.code === 'FORBIDDEN')
+      )
+        return [];
+      return (await throwOnErr(() => Promise.resolve(result))).hosts;
+    },
+  }));
 }
 
 /** The team's agent teammates, oldest first; any member can read them. */

@@ -332,3 +332,78 @@ it('shows the live price alongside the fixed label when a quote is paid', () => 
   expect(add.textContent).toBe('Add agent');
   expect(name).toHaveProperty('value', longName);
 });
+
+it('runs the agent on one of your own computers, skipping those that cannot', () => {
+  const onSubmit = vi.fn();
+  const noop = () => {};
+  render(() => (
+    <InviteAgentForm
+      offers={[]}
+      offersFailed={false}
+      onRetryOffers={noop}
+      hosts={[
+        {
+          harnessId: 'laptop',
+          name: 'Laptop',
+          connected: false,
+          experimental: false,
+          eligibility: { ok: false, reason: 'offline' },
+        },
+        {
+          harnessId: 'desktop',
+          name: 'Desktop',
+          connected: true,
+          experimental: false,
+          eligibility: { ok: true },
+        },
+      ]}
+      state={{ kind: 'editing' }}
+      purchaseKey="example"
+      onCancel={noop}
+      onSubmit={onSubmit}
+      onRetryStart={noop}
+      onEdit={noop}
+      onBilling={noop}
+    />
+  ));
+
+  fireEvent.click(screen.getByRole('radio', { name: /My own computer/ }));
+  const laptop = screen.getByRole('radio', { name: /Laptop/ });
+  expect((laptop as HTMLInputElement).disabled).toBe(true);
+  expect(screen.getByText('Offline')).toBeTruthy();
+  expect(
+    (screen.getByRole('radio', { name: /Desktop/ }) as HTMLInputElement).checked
+  ).toBe(true);
+  // What running it on your computer means is said before Add.
+  expect(screen.getByText(/locked-down container/)).toBeTruthy();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Add agent' }));
+  expect(onSubmit).toHaveBeenCalledWith(
+    expect.objectContaining({
+      name: 'Macronaught',
+      computer: { kind: 'own', harnessId: 'desktop' },
+    }),
+    undefined
+  );
+  expect(onSubmit.mock.calls[0]?.[0]).not.toHaveProperty('size');
+});
+
+it('offers only a Macro computer when you have no machines to offer', () => {
+  const noop = () => {};
+  render(() => (
+    <InviteAgentForm
+      offers={undefined}
+      offersFailed={false}
+      onRetryOffers={noop}
+      hosts={[]}
+      state={{ kind: 'editing' }}
+      purchaseKey="example"
+      onCancel={noop}
+      onSubmit={noop}
+      onRetryStart={noop}
+      onEdit={noop}
+      onBilling={noop}
+    />
+  ));
+  expect(screen.queryByRole('radio', { name: /My own computer/ })).toBeNull();
+});

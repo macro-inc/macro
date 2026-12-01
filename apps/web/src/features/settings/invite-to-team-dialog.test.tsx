@@ -85,6 +85,8 @@ vi.mock('@queries/team-agents/team-agents', () => ({
     mutateAsync: mocks.createAgent,
   }),
   fetchTeamAgents: mocks.fetchAgents,
+  // No paired machines: the dialog offers only a Macro computer.
+  useTeammateHostsQuery: () => ({ data: [] }),
   useTeamAgentsQuery: () => ({
     isSuccess: true,
     get data() {

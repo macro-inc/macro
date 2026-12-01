@@ -106,13 +106,17 @@ export function useAddTeamAgent(options: {
       .exhaustive();
   };
 
-  const add = async (request: CreateTeamAgent, size: ComputerSize) => {
+  const add = async (
+    request: CreateTeamAgent,
+    size: ComputerSize | undefined
+  ) => {
     if (state().kind === 'adding') return;
     const teamId = options.teamId();
     setState({ kind: 'adding' });
     await Telemetry.span('team-agent.add', async (span) => {
       span.setAttr('team.id', teamId);
       if (request.size) span.setAttr('computer.size', request.size);
+      span.setAttr('computer.own', !!request.computer);
       span.setAttr('add.attempt', 1);
       let agent: TeamAgent;
       phase = 'request';
@@ -131,10 +135,12 @@ export function useAddTeamAgent(options: {
         setState(
           match(refused)
             .returnType<AddAgentState>()
-            .with({ kind: 'no_room' }, () => ({
-              kind: 'no_room',
-              size,
-            }))
+            .with({ kind: 'no_room' }, () =>
+              // Only a Macro computer runs out of room.
+              size
+                ? { kind: 'no_room', size }
+                : { kind: 'refused', reason: 'unknown' }
+            )
             .otherwise((other) => other)
         );
         return;

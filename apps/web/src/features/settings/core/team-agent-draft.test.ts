@@ -47,4 +47,26 @@ describe('team agent draft', () => {
       })
     ).toBeUndefined();
   });
+
+  it('runs on an own machine once one is picked, buying nothing', () => {
+    const draft = {
+      name: ' Ada ',
+      size: 'standard' as const,
+      purchaseKey: 'p',
+      ownMachine: { harnessId: undefined as string | undefined },
+    };
+    expect(addBlocker(draft)).toBe('machine');
+    expect(teamAgentRequest(draft)).toBeUndefined();
+
+    draft.ownMachine.harnessId = 'harness-1';
+    expect(addBlocker(draft)).toBeUndefined();
+    expect(teamAgentRequest(draft)).toEqual({
+      name: 'Ada',
+      jobDescription: '',
+      personality: '',
+      avatarUrl: null,
+      purchaseKey: 'p',
+      computer: { kind: 'own', harnessId: 'harness-1' },
+    });
+  });
 });
