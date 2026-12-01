@@ -43,6 +43,7 @@ import { BasePathComponent } from './BasePath';
 import {
   ActivityRouteView,
   AgentScreenRouteView,
+  ArtifactPublicRoutePage,
   AgentsRouteView,
   BookingLinksRouteView,
   CalendarRouteView,
@@ -109,6 +110,7 @@ import {
   agentsRoute,
   agentsViewRoute,
   appRoute,
+  artifactPublicRoute,
   authRoute,
   baseRoute,
   bookingLinksRoute,
@@ -256,6 +258,10 @@ export function appRouteElements(): JSX.Element {
         <Route
           definition={bookingReceiptRoute}
           component={BookingReceiptRoutePage}
+        />
+        <Route
+          definition={artifactPublicRoute}
+          component={ArtifactPublicRoutePage}
         />
       </Route>
       <Route
