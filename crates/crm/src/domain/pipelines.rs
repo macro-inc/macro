@@ -268,6 +268,28 @@ pub enum LockedImportRequest {
     Contended,
 }
 
+/// What a pipeline create did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PipelineCreated {
+    /// Made and committed.
+    Created,
+    /// An import's create was refused and rolled back.
+    Refused(ImportRefusal),
+}
+
+/// Why an import's pipeline create was refused in its transaction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImportRefusal {
+    /// Another write made the request's pipeline first.
+    AlreadyMade,
+    /// The member is no longer in the request's team.
+    TeamChanged,
+    /// The member no longer has CRM access in the request's team.
+    AccessDenied,
+    /// A member change held the member's row past the lock timeout.
+    Contended,
+}
+
 /// What an import entry write did.
 #[derive(Debug, Clone)]
 pub enum ImportEntryWrite {
@@ -409,11 +431,13 @@ pub trait PipelineRepo: Send + Sync + 'static + super::auth::CrmMemberAccess {
         viewer: &str,
         records: &[Uuid],
     ) -> impl Future<Output = Result<Vec<PipelineRecord>, Self::Error>> + Send;
-    /// Insert metadata, backing database and grants atomically.
+    /// Insert metadata, backing database and grants atomically. An import's
+    /// create checks its member and stamps its receipt in that transaction,
+    /// and is refused (nothing written) when either fails.
     fn create(
         &self,
         blueprint: &PipelineBlueprint,
-    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+    ) -> impl Future<Output = Result<PipelineCreated, Self::Error>> + Send;
     /// Reserve an import `request` for a record of `kind` (a pipeline or a
     /// pipeline entry), or read the receipt it was reserved with before;
     /// `None` when it made another kind of record.
@@ -843,6 +867,7 @@ pub(crate) fn import_blueprint(
     fields: Vec<ProvisionedColumn>,
     request: ImportRequest,
     record_id: Uuid,
+    member: Option<String>,
 ) -> PipelineBlueprint {
     let mut blueprint = pipeline_blueprint(team_id, creator, input, stages);
     blueprint.id = record_id;
@@ -851,7 +876,7 @@ pub(crate) fn import_blueprint(
         request,
         record_id,
         completed: true,
-        member: None,
+        member,
     });
     blueprint
 }
@@ -1083,7 +1108,9 @@ where
             labels,
         );
         let id = blueprint.id;
-        self.repo.create(&blueprint).await.map_err(storage)?;
+        if self.repo.create(&blueprint).await.map_err(storage)? != PipelineCreated::Created {
+            return Err(PipelineError::Invalid("The pipeline was not created."));
+        }
         let pipeline = self
             .repo
             .get_many(&[id])
@@ -1271,8 +1298,14 @@ where
                 fields,
                 request,
                 receipt.record_id,
+                team.member_user().map(str::to_owned),
             );
-            if let Err(error) = self.repo.create(&blueprint).await {
+            let refusal = match self.repo.create(&blueprint).await {
+                Ok(PipelineCreated::Created) => None,
+                Ok(PipelineCreated::Refused(refusal)) => Some(Ok(refusal)),
+                Err(error) => Some(Err(error)),
+            };
+            if let Some(refusal) = refusal {
                 // Another write for the same request made it first: its
                 // stamp, or its pipeline id, rolled this one back.
                 if self.made_pipeline(&request).await?.is_some() {
@@ -1280,7 +1313,17 @@ where
                         .imported(&creator, team.team_id(), receipt.record_id)
                         .await;
                 }
-                return Err(storage(error));
+                return Err(match refusal {
+                    Ok(ImportRefusal::TeamChanged) => {
+                        super::model::CrmError::ImportTeamChanged.into()
+                    }
+                    Ok(ImportRefusal::AccessDenied) => super::model::CrmError::AccessDenied.into(),
+                    Ok(ImportRefusal::Contended) => super::model::CrmError::Contended.into(),
+                    Ok(ImportRefusal::AlreadyMade) => PipelineError::Invalid(
+                        "The import request was not reserved for this pipeline.",
+                    ),
+                    Err(error) => storage(error),
+                });
             }
             let pipeline = self
                 .repo

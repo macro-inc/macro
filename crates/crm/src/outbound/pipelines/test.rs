@@ -1,6 +1,8 @@
 use super::*;
 use crate::domain::import_requests::{ImportRecordKind, ImportRequest};
-use crate::domain::pipelines::{CreatePipeline, PipelineRepo, import_blueprint};
+use crate::domain::pipelines::{
+    CreatePipeline, ImportRefusal, PipelineCreated, PipelineRepo, import_blueprint,
+};
 use databases::outbound::pg_cell_store::PgCellStore;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
@@ -70,9 +72,13 @@ async fn a_stale_import_writer_does_not_remake_a_removed_pipeline(pool: PgPool) 
             Vec::new(),
             request,
             reservation.record_id,
+            None,
         )
     };
-    repo.create(&blueprint()).await.unwrap();
+    assert_eq!(
+        repo.create(&blueprint()).await.unwrap(),
+        PipelineCreated::Created
+    );
     sqlx::query!(
         "DELETE FROM crm_pipeline_entities WHERE id = $1",
         reservation.record_id
@@ -84,7 +90,10 @@ async fn a_stale_import_writer_does_not_remake_a_removed_pipeline(pool: PgPool) 
     let stale = repo.create(&blueprint()).await;
 
     assert!(
-        matches!(stale, Err(PipelineRepoError::ImportAlreadyMade)),
+        matches!(
+            stale,
+            Ok(PipelineCreated::Refused(ImportRefusal::AlreadyMade))
+        ),
         "{stale:?}"
     );
     let pipelines = sqlx::query_scalar!(

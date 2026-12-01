@@ -4,8 +4,9 @@ use crate::domain::import_requests::{ImportMark, ImportReceipt, ImportRecordKind
 use crate::domain::pipeline_commercial::CommercialFields;
 use crate::domain::pipelines::requirements::StageRequirement;
 use crate::domain::pipelines::{
-    LockedImportRequest, Pipeline, PipelineBlueprint, PipelineRecordType, PipelineReference,
-    PipelineRepo, PipelineRowMatch, PipelineSharing, records::PipelineRecord,
+    ImportRefusal, LockedImportRequest, Pipeline, PipelineBlueprint, PipelineCreated,
+    PipelineRecordType, PipelineReference, PipelineRepo, PipelineRowMatch, PipelineSharing,
+    records::PipelineRecord,
 };
 use chrono::{DateTime, Utc};
 use databases::domain::provisioning::DatabaseStorageProvisioner;
@@ -28,10 +29,6 @@ pub enum PipelineRepoError {
     /// Database provisioning failure.
     #[error("Database provisioning failed: {0}")]
     Database(#[source] Box<dyn std::error::Error + Send + Sync>),
-    /// Another write made the import request's pipeline first, so this one
-    /// rolled back.
-    #[error("another write already made this import request's pipeline")]
-    ImportAlreadyMade,
 }
 
 /// A pipeline as `get_many` and `lock_live_many` read it.
@@ -104,7 +101,7 @@ where
         &self,
         transaction: &mut Transaction<'static, Postgres>,
         blueprint: &PipelineBlueprint,
-    ) -> Result<(), PipelineRepoError> {
+    ) -> Result<PipelineCreated, PipelineRepoError> {
         self.database
             .create_storage_in(transaction, &blueprint.database)
             .await
@@ -134,12 +131,42 @@ where
             )
             .await?;
         }
-        if let Some(import) = &blueprint.import
-            && !super::import_requests::mark(&mut **transaction, import).await?
-        {
-            return Err(PipelineRepoError::ImportAlreadyMade);
+        let Some(import) = &blueprint.import else {
+            return Ok(PipelineCreated::Created);
+        };
+        // After every wait of the provisioning, before it commits: the member
+        // must still be in the request's team with CRM access, and stays so
+        // until the commit.
+        if let Some(member) = &import.member {
+            sqlx::query!("SET LOCAL lock_timeout = '5s'")
+                .execute(&mut **transaction)
+                .await?;
+            let teams = match super::import_requests::lock_member(&mut **transaction, member).await
+            {
+                Ok(teams) => teams,
+                Err(error)
+                    if error.as_database_error().and_then(|e| e.code()).as_deref()
+                        == Some("55P03") =>
+                {
+                    return Ok(PipelineCreated::Refused(ImportRefusal::Contended));
+                }
+                Err(error) => return Err(error.into()),
+            };
+            match teams
+                .iter()
+                .find(|(team_id, _)| *team_id == import.request.team_id)
+            {
+                Some((_, true)) => {}
+                Some((_, false)) => {
+                    return Ok(PipelineCreated::Refused(ImportRefusal::AccessDenied));
+                }
+                None => return Ok(PipelineCreated::Refused(ImportRefusal::TeamChanged)),
+            }
         }
-        Ok(())
+        if !super::import_requests::mark(&mut **transaction, import).await? {
+            return Ok(PipelineCreated::Refused(ImportRefusal::AlreadyMade));
+        }
+        Ok(PipelineCreated::Created)
     }
 }
 
@@ -587,12 +614,15 @@ where
     }
 
     #[tracing::instrument(skip_all, err)]
-    async fn create(&self, blueprint: &PipelineBlueprint) -> Result<(), Self::Error> {
+    async fn create(&self, blueprint: &PipelineBlueprint) -> Result<PipelineCreated, Self::Error> {
         let mut transaction = self.pool.begin().await?;
         entity_access_db_utils::team_share::acquire_guard(&mut transaction).await?;
-        self.create_in(&mut transaction, blueprint).await?;
-        transaction.commit().await?;
-        Ok(())
+        let created = self.create_in(&mut transaction, blueprint).await?;
+        // A refused import rolls back with the dropped transaction.
+        if created == PipelineCreated::Created {
+            transaction.commit().await?;
+        }
+        Ok(created)
     }
 
     #[tracing::instrument(skip_all, err)]

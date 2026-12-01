@@ -997,3 +997,71 @@ async fn a_pipeline_trashed_while_its_overview_replays_is_unavailable(pool: PgPo
         "{replay:?}"
     );
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_member_moved_while_their_pipeline_is_provisioned_makes_nothing(pool: PgPool) {
+    let Fixture {
+        workflows, access, ..
+    } = fixture(&pool).await;
+    let owner = viewer(OWNER);
+    let request = request(&access, &owner).await;
+    let elsewhere = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO team (id, name, owner_id) VALUES ($1, 'Elsewhere', $2)",
+        elsewhere,
+        MEMBER
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    // The writer waits on the team row inside its provisioning transaction,
+    // after every check outside it.
+    let mut held = pool.begin().await.unwrap();
+    sqlx::query!(
+        "SELECT id FROM team WHERE id = $1 FOR UPDATE",
+        request.team_id
+    )
+    .fetch_one(&mut *held)
+    .await
+    .unwrap();
+    let holder = sqlx::query_scalar!(r#"SELECT pg_backend_pid() AS "pid!""#)
+        .fetch_one(&mut *held)
+        .await
+        .unwrap();
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(30);
+
+    let joined = tokio::time::timeout_at(deadline, async {
+        tokio::join!(workflows.import_pipeline(&owner, deals(), request), async {
+            waited_on(&pool, holder, deadline).await;
+            // The member moves to another team meanwhile.
+            sqlx::query!(
+                "UPDATE team_user SET team_id = $1 WHERE user_id = $2",
+                elsewhere,
+                OWNER
+            )
+            .execute(&pool)
+            .await
+            .unwrap();
+            held.commit().await.unwrap();
+        })
+    })
+    .await;
+    let Ok((moved, _)) = joined else {
+        panic!("the provisioning never waited on the team row before the deadline");
+    };
+
+    let moved = moved.unwrap_err();
+    assert!(moved.team_changed(), "{moved:?}");
+    let pipelines = sqlx::query_scalar!(r#"SELECT count(*) AS "n!" FROM crm_pipeline_entities"#)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(pipelines, 0);
+    let made = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "n!" FROM crm_import_requests WHERE made_at IS NOT NULL"#
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(made, 0);
+}
