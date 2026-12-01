@@ -144,7 +144,7 @@ async fn session_references_grant_view_and_preserve_existing_channel_access(pool
             tx.commit().await.unwrap();
         }
         let automatic_level =
-            grant_level(item.entity_type(), None, Some(AccessLevel::Owner)).unwrap();
+            grant_level(item.entity_type(), None, Some(AccessLevel::Owner), false).unwrap();
         for _ in 0..2 {
             ensure_referenced_item_visible_to_channel(&pool, channel_id, &item, automatic_level)
                 .await
@@ -169,7 +169,7 @@ async fn calendar_event_references_grant_the_channel_view_without_a_share_permis
     let channel_id = Uuid::now_v7();
     let event_id = Uuid::now_v7();
     let item = ReferencedShareItem::from_raw(event_id.to_string(), "calendar_event").unwrap();
-    let level = grant_level(item.entity_type(), None, Some(AccessLevel::Owner)).unwrap();
+    let level = grant_level(item.entity_type(), None, Some(AccessLevel::Owner), false).unwrap();
     for _ in 0..2 {
         ensure_referenced_item_visible_to_channel(&pool, channel_id, &item, level)
             .await
@@ -208,7 +208,7 @@ async fn form_references_grant_the_channel_view_and_keep_an_existing_grant(pool:
             .unwrap();
             transaction.commit().await.unwrap();
         }
-        let level = grant_level(item.entity_type(), None, Some(AccessLevel::Owner)).unwrap();
+        let level = grant_level(item.entity_type(), None, Some(AccessLevel::Owner), false).unwrap();
         for _ in 0..2 {
             ensure_referenced_item_visible_to_channel(&pool, channel_id, &item, level)
                 .await
@@ -235,11 +235,11 @@ async fn external_chat_mentions_let_the_channel_read_the_chat(pool: PgPool) {
     let item = ReferencedShareItem::from_raw(chat_id.to_string(), "external_chat").unwrap();
     assert_eq!(item.entity_type(), ReferencedShareItemType::ExternalChat);
     assert_eq!(
-        grant_level(item.entity_type(), None, None),
+        grant_level(item.entity_type(), None, None, false),
         None,
         "someone who cannot see the chat shares nothing"
     );
-    let level = grant_level(item.entity_type(), None, Some(AccessLevel::Owner)).unwrap();
+    let level = grant_level(item.entity_type(), None, Some(AccessLevel::Owner), false).unwrap();
     for _ in 0..2 {
         ensure_referenced_item_visible_to_channel(&pool, channel_id, &item, level)
             .await
