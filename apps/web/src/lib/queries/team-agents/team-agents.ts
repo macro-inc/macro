@@ -1,6 +1,7 @@
 import { thrownResultErrorHasCode, throwOnErr } from '@core/util/result';
 import { type Span, Telemetry } from '@macro-inc/observability';
 import {
+  type BuyAgentComputer,
   type CreateTeamAgent,
   type TeamAgent,
   type TeamAgents,
@@ -28,6 +29,13 @@ type CreateTeamAgentArgs = {
   teamId: string;
   request: CreateTeamAgent;
   /** The Add flow's span, so the invite joins its trace across the await. */
+  parentSpan?: Span;
+};
+type BuyTeamAgentComputerArgs = {
+  teamId: string;
+  userId: string;
+  request: BuyAgentComputer;
+  /** The caller's span, so the purchase joins its trace across the await. */
   parentSpan?: Span;
 };
 type RemoveTeamAgentArgs = { teamId: string; userId: string };
@@ -100,17 +108,20 @@ async function invalidateAfterAgentChange(teamId: string) {
   ]);
 }
 
-function storeCreatedAgent(teamId: string, agent: TeamAgent) {
+/** The agent as the server answered it, in its place in the list or last. */
+function storeAgent(teamId: string, agent: TeamAgent) {
   queryClient.setQueryData<TeamAgents>(
     teamAgentKeys.list(teamId).queryKey,
-    (current) => ({
-      agents: [
-        ...(current?.agents ?? []).filter(
-          (item) => item.userId !== agent.userId
+    (current) => {
+      const agents = current?.agents ?? [];
+      if (!agents.some((item) => item.userId === agent.userId))
+        return { agents: [...agents, agent] };
+      return {
+        agents: agents.map((item) =>
+          item.userId === agent.userId ? agent : item
         ),
-        agent,
-      ],
-    })
+      };
+    }
   );
 }
 
@@ -154,11 +165,55 @@ export function useCreateTeamAgentMutation() {
     retry: false,
     mutationFn: createTeamAgent,
     onSuccess: (agent: TeamAgent, vars: CreateTeamAgentArgs) =>
-      storeCreatedAgent(vars.teamId, agent),
+      storeAgent(vars.teamId, agent),
     onSettled: (
       _agent: TeamAgent | undefined,
       _error: Error | null,
       vars: CreateTeamAgentArgs
+    ) => invalidateAfterAgentChange(vars.teamId),
+  }));
+}
+
+async function buyTeamAgentComputer(vars: BuyTeamAgentComputerArgs) {
+  const buy = async (span: Span) => {
+    span.setAttr('team.id', vars.teamId);
+    if (vars.request.size) span.setAttr('computer.size', vars.request.size);
+    // Hashed alongside the request, which must start before any await to
+    // carry this span's trace. Never rejects, so it can't mask the result.
+    const recorded = recordAgentTelemetryId(span, vars.userId);
+    try {
+      const agent = await throwOnErr(() =>
+        teamAgentsClient.buyComputer(vars.userId, vars.request)
+      );
+      if (agent.computerId) span.setAttr('computer.id', agent.computerId);
+      return agent;
+    } catch (error) {
+      span.error('Buying the agent a computer failed');
+      throw error;
+    } finally {
+      await recorded;
+    }
+  };
+  if (vars.parentSpan)
+    return await vars.parentSpan.span('team-agent.buy_computer', buy);
+  return await Telemetry.span('team-agent.buy_computer', buy);
+}
+
+/**
+ * Buys a computer again for an agent whose card was declined; the agent
+ * reads as being set up as soon as the server answers.
+ */
+export function useBuyTeamAgentComputerMutation() {
+  return useMutation(() => ({
+    gcTime: 0,
+    retry: false,
+    mutationFn: buyTeamAgentComputer,
+    onSuccess: (agent: TeamAgent, vars: BuyTeamAgentComputerArgs) =>
+      storeAgent(vars.teamId, agent),
+    onSettled: (
+      _agent: TeamAgent | undefined,
+      _error: Error | null,
+      vars: BuyTeamAgentComputerArgs
     ) => invalidateAfterAgentChange(vars.teamId),
   }));
 }

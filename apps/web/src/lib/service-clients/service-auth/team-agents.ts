@@ -6,6 +6,7 @@ import { ok } from 'neverthrow';
 import { match } from 'ts-pattern';
 import type {
   AgentVoice,
+  BuyAgentComputer,
   CreateTeamAgent,
   TeamAgent,
   TeamAgents,
@@ -17,6 +18,7 @@ import {
 
 export type {
   AgentVoice,
+  BuyAgentComputer,
   CreateTeamAgent,
   TeamAgent,
   TeamAgentStatus,
@@ -28,6 +30,9 @@ export type CreateTeamAgentErrorCode =
   | 'AGENTS_NOT_ENABLED'
   | 'COMPUTER_UNAVAILABLE'
   | 'REPOSITORY_FAILED';
+
+/** The agent has a computer, or one being bought: nothing to buy again. */
+export type BuyAgentComputerErrorCode = 'HAS_COMPUTER';
 
 export type SetAgentVoiceErrorCode =
   | 'INVALID_VOICE'
@@ -70,6 +75,19 @@ async function createError(
   return { code, message: await serverMessage(response) };
 }
 
+async function buyComputerError(
+  response: Response
+): Promise<
+  ResultError<
+    BaseFetchErrorCode | BuyAgentComputerErrorCode | PurchaseRefusalErrorCode
+  >
+> {
+  const refused = await readPurchaseRefusal(response);
+  if (refused) return refused;
+  if (response.status !== 409) return statusError(response.status);
+  return { code: 'HAS_COMPUTER', message: await serverMessage(response) };
+}
+
 async function setVoiceError(
   response: Response
 ): Promise<ResultError<BaseFetchErrorCode | SetAgentVoiceErrorCode>> {
@@ -101,6 +119,20 @@ export const teamAgentsClient = {
   remove: (agentUserId: string) =>
     fetchWithToken(`${base}/${encodeURIComponent(agentUserId)}`, {
       method: 'DELETE',
+    }),
+  /**
+   * Buys a computer again for an agent whose last one's card was declined
+   * (`payment_declined`). The agent comes back `provisioning`; the card is
+   * charged after the answer, so a decline shows in the agent's status.
+   */
+  buyComputer: (agentUserId: string, request: BuyAgentComputer) =>
+    fetchWithToken<
+      TeamAgent,
+      BuyAgentComputerErrorCode | PurchaseRefusalErrorCode
+    >(`${base}/${encodeURIComponent(agentUserId)}/computer`, {
+      method: 'POST',
+      body: JSON.stringify(request),
+      errorResponseHandler: buyComputerError,
     }),
   /** The agent's call voice; `null` when none is set and calls use the default. */
   voice: async (agentUserId: string) => {
