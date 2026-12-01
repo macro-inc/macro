@@ -9,18 +9,18 @@ through `databases`' typed ops.
 
 ## Start here
 
-- `src/inbound/axum_router.rs`: `POST /databases/query`, delegating to the same SQL service.
+- `inbound/src/axum_router.rs`: `POST /databases/query`, delegating to the same SQL service.
 - `src/lib.rs`: module list and public re-exports (`DatabasesSql`, `SqlRequest`,
   `SqlOutcome`).
-- `src/service.rs`: the entry point — runs a parsed statement's engine
+- `core/src/service.rs`: the entry point — runs a parsed statement's engine
   `Request`s against `row_source`/`ops_sink` and returns a `SqlOutcome`.
-- `src/row_source.rs` / `src/ops_sink.rs`: the two adapters that plug this
+- `core/src/row_source.rs` / `core/src/ops_sink.rs`: the two adapters that plug this
   crate's Soup/contacts/databases access into the `database_sql_engine` engine's
   generic `RowSource`/write traits.
-- `src/toolset.rs` + `src/toolset/*.md`: the `QueryDatabase` and
+- `inbound/src/toolset.rs` + `inbound/src/toolset/*.md`: the `QueryDatabase` and
   `SaveDatabaseQuery` agent tools; the `.md` files are the tool descriptions
   sent to the model.
-- `src/view_only.rs`: a read-only variant of access, used where writes must be
+- `core/src/view_only.rs`: a read-only variant of access, used where writes must be
   refused.
 
 ## Scope
@@ -43,11 +43,11 @@ through `databases`' typed ops.
 
 ## Recipes
 
-- Change what a SQL read/write can see or do: `src/row_source.rs` or
-  `src/ops_sink.rs` → `src/service.rs`.
-- Edit a tool's behavior or its description: `src/toolset/query_database.rs` /
-  `query_database_writes.md` or `src/toolset/save_database_query.rs` →
-  `src/toolset/sql_guide.md` if the shared SQL guidance text changes.
+- Change what a SQL read/write can see or do: `core/src/row_source.rs` or
+  `core/src/ops_sink.rs` → `core/src/service.rs`.
+- Edit a tool's behavior or its description: `inbound/src/toolset/query_database.rs` /
+  `query_database_writes.md` or `inbound/src/toolset/save_database_query.rs` →
+  `inbound/src/toolset/sql_guide.md` if the shared SQL guidance text changes.
 
 ## Checks
 

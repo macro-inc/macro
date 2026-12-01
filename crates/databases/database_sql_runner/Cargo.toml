@@ -6,48 +6,10 @@ version = "0.1.0"
 
 [features]
 default = []
-# Authenticated HTTP query adapter.
-inbound = ["dep:axum", "dep:macro_authorization", "dep:model_error_response", "dep:utoipa", "database_sql_engine/openapi"]
-# The SQL agent tools: QueryDatabase and SaveDatabaseQuery.
-ai_tools = ["dep:ai_toolset", "dep:anyhow", "dep:async-trait", "dep:schemars"]
+inbound = ["database_sql_runner_core/inbound", "dep:database_sql_runner_inbound", "database_sql_runner_inbound/inbound"]
+ai_tools = ["database_sql_runner_core/ai_tools", "database_sql_runner_inbound?/ai_tools"]
 
 [dependencies]
-axum = { workspace = true, optional = true }
-macro_authorization = { workspace = true, features = ["axum"], optional = true }
-model_error_response = { workspace = true, optional = true }
-utoipa = { workspace = true, optional = true }
-ai_toolset = { workspace = true, optional = true }
-anyhow = { workspace = true, optional = true }
-async-trait = { workspace = true, optional = true }
-base64 = { workspace = true }
-bot_id = { workspace = true }
-chrono = { workspace = true }
-contacts_core = { workspace = true }
-database_sql_engine = { workspace = true, features = ["schema"] }
-databases = { workspace = true, features = ["ports", "view_rows"] }
-email = { workspace = true }
-entity_access = { workspace = true, features = ["ports"] }
-filter_ast = { workspace = true }
-item_filters = { workspace = true }
-macro_user_id = { workspace = true }
-databases_types = { workspace = true }
-grouping_types = { workspace = true }
-pagination_types = { workspace = true }
-properties_types = { workspace = true }
-soup_types = { workspace = true }
-rootcause = { workspace = true }
-schemars = { workspace = true, optional = true }
-serde = { workspace = true }
-serde_json = { workspace = true }
-sha2 = { workspace = true }
-soup = { workspace = true, features = ["ports"] }
-thiserror = { workspace = true }
-tracing = { workspace = true }
-uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
-
-[dev-dependencies]
-entity_kind = { workspace = true }
-tower = { workspace = true, features = ["util"] }
-model_owner = { workspace = true }
-tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+database_sql_runner_core = { workspace = true, default-features = false }
+database_sql_runner_inbound = { workspace = true, default-features = false, optional = true }

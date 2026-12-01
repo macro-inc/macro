@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use soup::domain::ports::SoupService;
 
 use super::{DatabasesSqlToolContext, QueryDatabaseDisplay, sql_error};
-use crate::service::ChartColumns;
+use database_sql_runner_core::service::ChartColumns;
 
 /// Most series one chart plots, matching what the document node accepts.
 const MAX_CHART_SERIES: usize = 5;

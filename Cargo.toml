@@ -542,6 +542,8 @@ members = [
   "crates/databases/saved_views",
   "crates/databases/saved_views/core",
   "crates/databases/saved_views/outbound",
+  "crates/databases/database_sql_runner/core",
+  "crates/databases/database_sql_runner/inbound",
 ]
 
 [workspace.dependencies]
@@ -1065,6 +1067,8 @@ cursor_cloud_agents = { path = "crates/agents/cursor_cloud_agents" }
 database_id = { path = "crates/types/database_id" }
 database_sql_engine = { path = "crates/databases/database_sql_engine" }
 database_sql_runner = { path = "crates/databases/database_sql_runner" }
+database_sql_runner_core = { path = "crates/databases/database_sql_runner/core", default-features = false }
+database_sql_runner_inbound = { path = "crates/databases/database_sql_runner/inbound", default-features = false }
 database_syncs = { path = "crates/databases/database_syncs" }
 database_webhooks = { path = "crates/databases/database_webhooks" }
 database_webhooks_core = { path = "crates/databases/database_webhooks/core", default-features = false }

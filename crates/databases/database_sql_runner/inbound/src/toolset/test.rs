@@ -25,7 +25,7 @@ use properties_types::shared::DataType;
 use uuid::Uuid;
 
 use super::*;
-use crate::test_support::{
+use database_sql_runner_core::test_support::{
     AppliedOps, FakeAccess, FakeContacts, FakeDatabases, FakeSoup, OWNER, Shared, StoredRow,
     VIEWER, World, sql, user,
 };

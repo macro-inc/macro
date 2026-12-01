@@ -17,8 +17,8 @@ use serde::{Deserialize, Serialize};
 use soup::domain::ports::SoupService;
 
 use super::{DatabasesSqlToolContext, sql_error};
-use crate::outcome::{ResultSet, SqlOutcome, SqlStatement};
-use crate::service::SqlRequest;
+use database_sql_runner_core::outcome::{ResultSet, SqlOutcome, SqlStatement};
+use database_sql_runner_core::service::SqlRequest;
 
 /// Run SQL against the user's databases.
 #[derive(Debug, Deserialize, JsonSchema, Clone)]

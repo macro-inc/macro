@@ -21,7 +21,11 @@ use model_error_response::ErrorResponse;
 use serde::Deserialize;
 use soup::domain::ports::SoupService;
 
-use crate::{ChartColumns, DatabasesSql, SqlError, SqlOutcome, SqlRequest};
+use database_sql_runner_core::outcome::SqlOutcome;
+use database_sql_runner_core::service::ChartColumns;
+use database_sql_runner_core::service::DatabasesSql;
+use database_sql_runner_core::service::SqlError;
+use database_sql_runner_core::service::SqlRequest;
 
 /// SQL service and the same principal authentication used by database routes.
 pub struct SqlRouterState<Databases, Access, Soup, Contacts, Authorization> {
