@@ -10,6 +10,7 @@ import {
   searchOperatorFilters,
   searchOperatorQuery,
   searchOperatorTagAst,
+  searchResultIndexes,
   searchServiceText,
   withSearchOperatorQuery,
 } from '../core/search-operator-filters';
@@ -88,8 +89,14 @@ export function createEmbeddedSearchSource(options: {
   const filtered = () => parts().nameText === '';
   const matches = createMemo(() => {
     const searchable = createSearchResultFilter('all', ALL);
-    // The types `type:` and the other operators leave are alternatives.
-    const inOperatorTypes = (operatorFilters()?.indexes ?? []).map((index) =>
+    // The types `type:` and the other operators leave are alternatives. The
+    // service resolved every name for its results; the lookup's names narrow
+    // only the browsed rows.
+    const indexes =
+      serviceText().trim().length === 0
+        ? operatorFilters()?.indexes
+        : searchResultIndexes(parts().read);
+    const inOperatorTypes = (indexes ?? []).map((index) =>
       createSearchResultFilter(index, ALL)
     );
     const leftOut = parts().leftOutWords;

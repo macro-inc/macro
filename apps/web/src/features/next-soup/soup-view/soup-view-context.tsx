@@ -10,6 +10,7 @@ import {
   searchOperatorFilters,
   searchOperatorQuery,
   searchOperatorTagAst,
+  searchResultIndexes,
   searchServiceText,
   searchTagOperator,
   withSearchOperatorQuery,
@@ -1321,9 +1322,17 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
         ? admittedByStatusFilter().ids
         : new Set<string>();
 
+    // The service resolved every name in the operators for its results; the
+    // lookup's names narrow only what the view lists itself.
     const operators = operatorFilters();
-    if (operators?.matchesNothing) return [];
-    const operatorPredicates = (operators?.indexes ?? []).flatMap((id) =>
+    const parts = searchParts();
+    const fromService = search.isSearching();
+    const operatorIndexes = fromService
+      ? parts && searchResultIndexes(parts.read)
+      : operators?.indexes;
+    if (fromService ? operatorIndexes?.length === 0 : operators?.matchesNothing)
+      return [];
+    const operatorPredicates = (operatorIndexes ?? []).flatMap((id) =>
       soup.predicates.available.filter((candidate) => candidate.id === id)
     );
 
