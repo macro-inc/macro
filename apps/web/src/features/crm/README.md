@@ -127,6 +127,9 @@ The Companies search box (`primitives/company-search.ts`) sets the
 `crmContactSearch`; the workspace's `searchText` is that box, so the Soup view's
 search service never runs for companies and results keep the list's sort and
 paging. Saved views and entries with an older `searchText` restore into the filter.
+A server that predates the listing's search refuses the filter (`refusesCompanySearch`);
+the box then falls back to the search service until the workspace remounts, so a
+web release that goes live before its backend still searches.
 CRM supplies row/header/empty state slots, filter choices, grouping policy, and
 its own collection state to the shared collection renderer. Shared collection code must not acquire CRM hooks or
 CRM-specific state again.

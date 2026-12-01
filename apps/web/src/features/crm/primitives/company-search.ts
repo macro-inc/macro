@@ -5,6 +5,13 @@ type CompanySearchFilters = {
   set(query: { include: { crmCompanySearch: string | undefined } }): void;
 };
 
+type CompanySearchOptions = {
+  filters: CompanySearchFilters;
+  /** The Soup view's own search, which queries the search service. */
+  searchService: (value: string) => void;
+  delayMs?: number;
+};
+
 /**
  * The Companies search box. Its text narrows the CRM company listing through
  * the `crmCompanySearch` filter, as People's search does through
@@ -12,11 +19,13 @@ type CompanySearchFilters = {
  * search service would return results in its own order. Typing waits a
  * moment before the list reloads; clearing applies at once.
  */
-export function createCompanySearch(
-  filters: CompanySearchFilters,
-  delayMs = 250
-) {
+export function createCompanySearch({
+  filters,
+  searchService,
+  delayMs = 250,
+}: CompanySearchOptions) {
   const [text, setText] = createSignal('');
+  let viaService = false;
   const apply = (value: string) =>
     filters.set({ include: { crmCompanySearch: value.trim() || undefined } });
   const applyLater = debounce(apply, delayMs);
@@ -25,6 +34,10 @@ export function createCompanySearch(
     text,
     set(value: string) {
       setText(value);
+      if (viaService) {
+        searchService(value);
+        return;
+      }
       if (value.trim()) {
         applyLater(value);
         return;
@@ -36,7 +49,29 @@ export function createCompanySearch(
     restore(value: string) {
       applyLater.clear();
       setText(value);
-      apply(value);
+      if (viaService) searchService(value);
+      else apply(value);
+    },
+    /**
+     * The server predates the listing's search and refused the filter, as
+     * while a release's web app is live before its backend: search through
+     * the search service, as before, until the workspace remounts.
+     */
+    fallBackToSearchService() {
+      if (viaService) return;
+      viaService = true;
+      applyLater.clear();
+      apply('');
+      searchService(text());
     },
   };
+}
+
+/** True when a server without the company listing's search refused it. */
+export function refusesCompanySearch(error: Error | null | undefined) {
+  return (
+    error?.message.includes(
+      'unknown field "search" of type "GraphqlCrmCompanyLiteral"'
+    ) ?? false
+  );
 }

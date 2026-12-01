@@ -23,7 +23,10 @@ import type { CrmRoute, CrmWorkspace } from './context/workspace-context';
 import type { CrmViewConfig } from './core/saved-view';
 import { createCrmCollectionFilters } from './filter-adapter';
 import { COMPANY_GROUP_OPTIONS } from './group-options';
-import { createCompanySearch } from './primitives/company-search';
+import {
+  createCompanySearch,
+  refusesCompanySearch,
+} from './primitives/company-search';
 import {
   bindPeopleVisibility,
   createPeopleVisibility,
@@ -130,7 +133,15 @@ export function createCrmWorkspace(
     },
   });
   const soupView = { ...state.context, ...filters.state };
-  const companySearch = createCompanySearch(soupView.queryFilters);
+  const companySearch = createCompanySearch({
+    filters: soupView.queryFilters,
+    searchService: soupView.setSearchText,
+  });
+  createEffect(() => {
+    if (refusesCompanySearch(soupView.source.error())) {
+      companySearch.fallBackToSearchService();
+    }
+  });
   const preset = getViewPreset('companies');
   const initialUrlTab = untrack(() => {
     const tab = route.tab();
