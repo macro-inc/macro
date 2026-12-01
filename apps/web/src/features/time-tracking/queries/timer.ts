@@ -20,8 +20,17 @@ export type RunningTimer = NonNullable<
   TimeTrackingFieldsFragment['runningTimer']
 >;
 
-/** The server's clock in a reply, and when this device received the reply. */
-export type ServerClockReading = { serverNow: string; receivedAt: number };
+/**
+ * The server's clock in a reply, and this device's time when the server read
+ * it: halfway through the request when its start is known, else on arrival.
+ */
+export type ServerClockReading = { serverNow: string; readAt: number };
+
+/**
+ * A reply slower than this says too little about the current time: its
+ * request likely waited out a frozen page or a sleeping device.
+ */
+const MAX_CLOCK_ROUND_TRIP_MS = 10_000;
 
 function timeTrackingOf(data: RunningTimerQuery): TimeTrackingFieldsFragment {
   return data.user.timeTracking;
@@ -38,17 +47,37 @@ function isServerReply(result: OperationResult): boolean {
   return (source === undefined || source === 'live-network') && !result.stale;
 }
 
+/** The server's clock in a reply that arrived just now, if it is usable. */
+function clockReading(
+  result: OperationResult<RunningTimerQuery>
+): ServerClockReading | undefined {
+  const serverNow = result.data?.user.timeTracking.serverNow;
+  if (!serverNow) return undefined;
+  const receivedAt = Date.now();
+  const metadata = normalizedCacheResultMetadata(result);
+  const requestedAt =
+    metadata?.source === 'live-network' ? metadata.requestedAt : undefined;
+  if (requestedAt === undefined) return { serverNow, readAt: receivedAt };
+  if (receivedAt - requestedAt > MAX_CLOCK_ROUND_TRIP_MS) return undefined;
+  return { serverNow, readAt: (requestedAt + receivedAt) / 2 };
+}
+
+/** What this page has heard from the server about its running timer. */
+type ServerReplies = { clock?: ServerClockReading };
+
 /**
  * The viewer's running timer, read through the GraphQL cache and refreshed
  * from the server when it mounts. Timer writes replace it from their reply.
- * `serverClock` is the server's time in the latest reply to this page's own
- * read, taken as it arrives; a cached copy says nothing about the current time.
+ * `serverClock` is the server's time in the latest usable reply to this
+ * page's own read; a cached copy says nothing about the current time.
+ * `answered` is whether the server has answered that read, or it failed:
+ * until then a cached copy can miss a timer started elsewhere.
  */
 export function createRunningTimerQuery(
   enabled: Accessor<boolean>,
   client: Accessor<Client>
 ) {
-  const [serverClock, setServerClock] = createSignal<ServerClockReading>();
+  const [replies, setReplies] = createSignal<ServerReplies>();
   const query = createLiveQuery(
     RunningTimerDocument,
     () => (enabled() ? {} : undefined),
@@ -57,18 +86,17 @@ export function createRunningTimerQuery(
       requestPolicy: 'cache-and-network',
       select: timeTrackingOf,
       onResult: (result) => {
-        const serverNow = result.data?.user.timeTracking.serverNow;
-        if (serverNow && isServerReply(result)) {
-          setServerClock({ serverNow, receivedAt: Date.now() });
-        }
+        if (!isServerReply(result)) return;
+        const clock = clockReading(result);
+        setReplies((previous) => ({ clock: clock ?? previous?.clock }));
       },
     })
   );
   return {
     timer: (): RunningTimer | undefined =>
       query.isPending ? undefined : (query.data?.runningTimer ?? undefined),
-    serverClock,
-    pending: () => query.isPending,
+    serverClock: () => replies()?.clock,
+    answered: () => replies() !== undefined || query.isError,
     refetch: () => query.refetch({ requestPolicy: 'network-only' }),
   };
 }

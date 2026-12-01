@@ -42,11 +42,14 @@ export function useTaskTimerTool(
     icon: Icon,
     action: () => {
       const state = live();
-      if (!state || state.timer.busy() || state.timer.pending()) return;
+      if (!state || state.timer.busy()) return;
       if (timingThis()) state.actions.stop();
       else state.actions.start(taskId());
     },
-    condition: () => live() !== undefined,
+    condition: () => {
+      const state = live();
+      return state !== undefined && !state.timer.pending();
+    },
     get disabledReason() {
       return live()?.timer.offline()
         ? t('timeTracking.timerOffline')

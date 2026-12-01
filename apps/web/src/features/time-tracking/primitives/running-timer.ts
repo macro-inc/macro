@@ -83,7 +83,7 @@ export function createRunningTimer(dependencies: RunningTimerDependencies) {
 
   const offset = () => {
     const reading = query.serverClock();
-    return reading ? serverOffset(reading.serverNow, reading.receivedAt) : 0;
+    return reading ? serverOffset(reading.serverNow, reading.readAt) : 0;
   };
 
   const timerId = createMemo(() => query.timer()?.id);
@@ -182,7 +182,11 @@ export function createRunningTimer(dependencies: RunningTimerDependencies) {
     },
     /** The server's current time, as this device best knows it, in ms. */
     now,
-    pending: query.pending,
+    /**
+     * The server has not answered this page's read of the running timer, so
+     * a cached copy can still miss a timer started elsewhere.
+     */
+    pending: () => !query.answered(),
     /** A timer write is in flight. */
     busy,
     /** Timer writes need a connection. */

@@ -32,7 +32,7 @@ vi.mock('../queries/timer', () => ({
   createRunningTimerQuery: () => ({
     timer,
     serverClock,
-    pending: () => false,
+    answered: () => serverClock() !== undefined,
     refetch: query.refetch,
   }),
   startTimer: query.startTimer,
@@ -91,11 +91,22 @@ it('counts on the server clock taken from its reply', () => {
   expect(state.seconds()).toBe(600);
   setServerClock({
     serverNow: '2026-11-23T10:10:05.000Z',
-    receivedAt: Date.now(),
+    readAt: Date.now(),
   });
   expect(state.seconds()).toBe(605);
   vi.advanceTimersByTime(2_000);
   expect(state.seconds()).toBe(607);
+});
+
+it('is pending until the server answers this page', () => {
+  const state = mountTimer();
+  setTimer(TIMER);
+  expect(state.pending()).toBe(true);
+  setServerClock({
+    serverNow: '2026-11-23T10:10:00.000Z',
+    readAt: Date.now(),
+  });
+  expect(state.pending()).toBe(false);
 });
 
 it('keeps the correction a reply gave as time passes', () => {
@@ -103,7 +114,7 @@ it('keeps the correction a reply gave as time passes', () => {
   setTimer(TIMER);
   setServerClock({
     serverNow: '2026-11-23T10:10:05.000Z',
-    receivedAt: Date.now(),
+    readAt: Date.now(),
   });
   vi.advanceTimersByTime(5 * 60_000);
   expect(state.seconds()).toBe(905);
