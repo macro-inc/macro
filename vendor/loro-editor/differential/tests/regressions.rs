@@ -170,3 +170,37 @@ fn suppressed_commit_moves_next_event_start_version() {
     let divergence = run(&config, &ops, &mut Stats::default());
     assert!(divergence.is_none(), "{}", divergence.unwrap());
 }
+
+/// Seed 20 (1.19): a projected checkpoint, then a remote change to a container
+/// it did not touch. Upstream knows the item's containers from its event and
+/// ignores that change, so the next local commit merges into the same undo
+/// item; the projected item must know its containers too.
+#[test]
+fn remote_change_to_another_container_does_not_split_a_projected_undo_item() {
+    let config = Config {
+        merge: MergeRegime::Always,
+        max_undo: None,
+    };
+    let ops = [
+        Op::Text {
+            peer: 2,
+            target: TextTarget::Root,
+            edit: TextEdit::Insert {
+                pos: 2_154_956_037,
+                s: 2,
+                unit: Unit::Unicode,
+            },
+        },
+        Op::CommitEditor { peer: 2 },
+        Op::MapSet {
+            peer: 0,
+            key: 1,
+            value: Value::B(false),
+        },
+        Op::Sync { from: 0, to: 2 },
+        Op::MapText { peer: 2, key: 3 },
+        Op::SyncSnapshot { from: 0, to: 2 },
+    ];
+    let divergence = run(&config, &ops, &mut Stats::default());
+    assert!(divergence.is_none(), "{}", divergence.unwrap());
+}

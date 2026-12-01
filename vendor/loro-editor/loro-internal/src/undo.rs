@@ -389,6 +389,9 @@ pub(crate) struct UndoManagerInner {
     /// The recorded inverse of the commit a projected checkpoint covers.
     #[cfg(feature = "native-editor")]
     projected_inverse: Option<Arc<LocalInverse>>,
+    /// The containers that commit's ops touch, standing in for the event's.
+    #[cfg(feature = "native-editor")]
+    projected_cids: FxHashSet<ContainerID>,
     merge_interval_in_ms: i64,
     max_stack_size: usize,
     max_undo_bytes: usize,
@@ -1515,6 +1518,8 @@ impl UndoManagerInner {
             time_source: None,
             #[cfg(feature = "native-editor")]
             projected_inverse: None,
+            #[cfg(feature = "native-editor")]
+            projected_cids: FxHashSet::default(),
             max_stack_size: usize::MAX,
             max_undo_bytes: usize::MAX,
             exclude_origin_prefixes: vec![],
@@ -1615,10 +1620,20 @@ impl UndoManagerInner {
             }
         }
 
+        #[cfg(not(feature = "native-editor"))]
         let affected_cids: FxHashSet<ContainerID> = event
             .iter()
             .flat_map(|e| e.events.iter().map(|item| item.id.clone()))
             .collect();
+        // Without them the item's containers are unknown, and every remote
+        // change would split the next local edit into a new undo row.
+        #[cfg(feature = "native-editor")]
+        let projected_cids = std::mem::take(&mut this.borrow_mut().projected_cids);
+        #[cfg(feature = "native-editor")]
+        let affected_cids: FxHashSet<ContainerID> = match event.as_ref() {
+            Some(e) => e.events.iter().map(|item| item.id.clone()).collect(),
+            None => projected_cids,
+        };
 
         let now = now.unwrap_or_else(|| get_sys_timestamp() as Timestamp);
         let meta = this
@@ -2033,20 +2048,18 @@ impl UndoManager {
     }
 
     /// Record a committed local projection without constructing document diffs.
-    /// Derive the group's touched containers from only the new local op span so
-    /// remote changes retain the same group-boundary and cursor semantics, and
-    /// keep the inverse the commit recorded so undo does not check out.
+    /// Derive the touched containers from only the new local op span, for the
+    /// undo item and any active group, so remote changes retain the same
+    /// row, group-boundary and cursor semantics, and keep the inverse the
+    /// commit recorded so undo does not check out.
     #[cfg(feature = "native-editor")]
     pub fn record_projected_checkpoint(&self) -> LoroResult<()> {
         let peer = self.peer();
         let counter = get_counter_end(&self.doc, peer);
         let inverse = self.doc.state.lock().take_unrecorded_local_inverse();
         let lock = self.lock_inner();
-        let (start, grouped) = {
-            let inner = lock.borrow();
-            (inner.next_counter.unwrap_or(counter), inner.group.is_some())
-        };
-        if counter > start && grouped {
+        let start = lock.borrow().next_counter.unwrap_or(counter);
+        if counter > start {
             let affected = {
                 let oplog = self.doc.oplog().lock();
                 let mut affected = FxHashSet::default();
@@ -2062,13 +2075,17 @@ impl UndoManager {
                 }
                 affected
             };
-            if let Some(group) = &mut lock.borrow_mut().group {
-                group.affected_cids.extend(affected);
+            let mut inner = lock.borrow_mut();
+            if let Some(group) = &mut inner.group {
+                group.affected_cids.extend(affected.iter().cloned());
             }
+            inner.projected_cids = affected;
         }
         lock.borrow_mut().projected_inverse = inverse;
         UndoManagerInner::record_checkpoint(&lock, counter, None);
-        lock.borrow_mut().projected_inverse = None;
+        let mut inner = lock.borrow_mut();
+        inner.projected_inverse = None;
+        inner.projected_cids.clear();
         Ok(())
     }
 

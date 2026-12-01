@@ -2,7 +2,7 @@
 //! undo manager gets its recorded inverse from record_projected_checkpoint.
 //! Undo must use that inverse instead of checking the document out.
 use super::*;
-use crate::{cursor::PosType, LoroDoc};
+use crate::{cursor::PosType, loro::ExportMode, LoroDoc};
 
 /// Commit the pending text insert with event recording suspended, as the
 /// native editor does, then record its projected checkpoint.
@@ -85,4 +85,26 @@ fn a_stale_inverse_never_reaches_a_later_checkpoint() {
     assert_eq!(text.to_string(), "ab");
     while undo.undo().unwrap() {}
     assert_eq!(text.to_string(), "");
+}
+
+#[test]
+fn a_remote_change_to_another_container_does_not_split_the_next_undo_step() {
+    let doc = LoroDoc::new_auto_commit();
+    doc.set_peer_id(1).unwrap();
+    let undo = UndoManager::new(&doc);
+    undo.set_merge_interval(1 << 50);
+    doc.get_text("text")
+        .insert(0, "hi", PosType::Unicode)
+        .unwrap();
+    commit_suppressed(&doc, &undo);
+
+    let remote = LoroDoc::new_auto_commit();
+    remote.set_peer_id(2).unwrap();
+    remote.get_map("m").insert("k", false).unwrap();
+    doc.import(&remote.export(ExportMode::all_updates()).unwrap())
+        .unwrap();
+
+    doc.get_map("m").insert("own", true).unwrap();
+    doc.commit_then_renew();
+    assert_eq!(undo.undo_count(), 1);
 }
