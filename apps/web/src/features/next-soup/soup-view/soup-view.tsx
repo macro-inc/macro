@@ -656,7 +656,6 @@ const SoupViewListContent = (props: SoupViewListProps) => {
     source,
     rows,
     searchText,
-    searchAwaitingInput,
     featuredIds,
     moreChatCount,
     showMoreChats,
@@ -1237,7 +1236,7 @@ const SoupViewListContent = (props: SoupViewListProps) => {
                         <EmptyState
                           content={props.emptyContent}
                           listView={currentView()}
-                          search={!!searchText() && !searchAwaitingInput()}
+                          search={searchText().trim().length > 0}
                           hasRefinementsFromBase={hasActiveRefinements()}
                           hasHiddenItems={hasHiddenItems()}
                           onClearFilters={resetToTabDefaults}

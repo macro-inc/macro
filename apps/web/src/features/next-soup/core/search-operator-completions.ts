@@ -171,7 +171,9 @@ export function searchPersonValueContinued(text: string):
 }
 
 /** `value` as a token's value: quoted when it holds whitespace. */
-const asValue = (value: string) => (/\s/.test(value) ? `"${value}"` : value);
+/** A name as an operator value: quoted when it holds a space. */
+export const asSearchValue = (value: string) =>
+  /\s/.test(value) ? `"${value}"` : value;
 
 const startsWith = (candidate: string, typed: string) =>
   candidate.toLowerCase().startsWith(typed.toLowerCase());
@@ -353,7 +355,7 @@ function offeredRows(
             (tag): SearchOperatorCompletion => ({
               kind: 'tag',
               text: tag,
-              insert: `tag:${asValue(nameAsTyped(tag))}`,
+              insert: `tag:${asSearchValue(nameAsTyped(tag))}`,
             })
           )
       )
@@ -389,7 +391,7 @@ function offeredRows(
             (channel): SearchOperatorCompletion => ({
               kind: 'channel',
               text: channel.name,
-              insert: `in:#${asValue(nameAsTyped(channel.name))}`,
+              insert: `in:#${asSearchValue(nameAsTyped(channel.name))}`,
               channel,
             })
           );

@@ -92,6 +92,19 @@ does, unless the search is of email alone. Opening Search on a tag writes
 `tag:`, a Command K category writes `type:`, the universal input writes its extracted
 filters as operators, and clicking a tag on a Search result adds `tag:`.
 
+A typed search that lists nothing shows `No results for "…"` with what was
+typed, never the empty-field copy (`soup-view/search-empty-state.tsx`). An
+operator that names no tag, channel or inbox, or a name after `assignee:` or
+`author:` (which read addresses), says `No <kind> named "…"` and offers the
+closest known name as `Did you mean …?`: a name starting with what was typed,
+then one holding it, then one a letter or two off; people come from the
+recipient source. Pressing it rewrites that token and puts the cursor back at
+the end of the field. Minus words alone, or an operator still being typed
+alone, say what they wait for. While the next search waits out its debounce
+and loads, the Search view keeps the last search's service results under a
+`Searching…` row at the top of the list (`keepRowsWhileSearching` on the
+shared search state); other views drop them as before.
+
 `Best Matches` are the three best name matches, listed before the search service
 answers: one-to-one DMs whose person matches first, then by how well the name
 matches (whole name, first word, start of a word, inside a word), with group
