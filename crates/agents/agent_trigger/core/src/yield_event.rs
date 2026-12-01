@@ -1,10 +1,10 @@
 //! What one incoming message means for one bot.
 
-use agent_session::domain::model::{AgentSessionId, ThreadSession};
+use agent_session_core::model::{AgentSessionId, ThreadSession};
 use bot_id::BotId;
 use channel_sender::ChannelSender;
-use messages::domain::events::MessagePostedMetadata;
-use messages::domain::mentions::bot_mention_ids;
+use messages_core::events::MessagePostedMetadata;
+use messages_core::mentions::bot_mention_ids;
 
 use crate::broker_events::{ThreadMessageKind, TriggerDecision};
 

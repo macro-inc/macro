@@ -8,15 +8,15 @@
 //! beside them, which those consumers drop as unknown: only the new surface
 //! waits for them to roll, never a channel mention.
 
-use agent_session::domain::model::AgentSessionId;
+use agent_session_core::model::AgentSessionId;
 use bot_id::BotId;
-use channels::domain::broker_events::{ChannelEventAttachment, ChannelMessagePostedMetadata};
-use channels::domain::models::ChannelType;
-use macro_event_broker::{Event, MacroEvent, TopicEvent};
+use channels_core::broker_events::{ChannelEventAttachment, ChannelMessagePostedMetadata};
+use channels_core::models::ChannelType;
+use macro_event_broker_core::{Event, MacroEvent, TopicEvent};
 use macro_event_topics::MacroAgentSessionsTopic;
 use macro_uuid::Uuid;
-use messages::domain::events::{MessageEventAttachment, MessagePostedMetadata};
-use messages::domain::models::MessageParent;
+use messages_core::events::{MessageEventAttachment, MessagePostedMetadata};
+use messages_core::models::MessageParent;
 use serde::{Deserialize, Serialize};
 
 use trigger_context::TriggerContext;

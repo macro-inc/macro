@@ -1,9 +1,9 @@
 use super::*;
 use crate::sources::{MessageTriggerEvents, TriggerEvents};
 use chrono::Utc;
-use macro_event_broker::{Event, MacroEvent, MacroEventCollection};
-use messages::domain::ports::MessageError;
-use properties::domain::events::{PropertyMacroEvent, PropertyTopicEvent};
+use macro_event_broker_core::{Event, MacroEvent, MacroEventCollection};
+use messages_core::ports::MessageError;
+use properties_core::events::{PropertyMacroEvent, PropertyTopicEvent};
 use properties_types::EntityReference;
 
 fn brief() -> TaskBrief {
@@ -133,8 +133,8 @@ fn only_task_assignees_with_an_invoking_user_trigger() {
 
 fn access(
     assignment: &TaskAssignment,
-) -> entity_access::domain::models::EntityAccessReceipt<MessageWrite> {
-    use entity_access::domain::models::{
+) -> entity_access_core::models::EntityAccessReceipt<MessageWrite> {
+    use entity_access_core::models::{
         AccessLevel, Entity, EntityAccessReceipt, EntityPermission, EntityType,
     };
     EntityAccessReceipt::try_new_authenticated_user(
@@ -150,9 +150,9 @@ fn access(
     .unwrap()
 }
 
-fn discussion(assignment: &TaskAssignment) -> messages::domain::models::Message {
-    messages::domain::models::Message {
-        kind: messages::domain::models::MessageKind::Message,
+fn discussion(assignment: &TaskAssignment) -> messages_core::models::Message {
+    messages_core::models::Message {
+        kind: messages_core::models::MessageKind::Message,
         id: discussion_id(assignment.event_id, BotId::TEST_A),
         parent: assignment.parent.clone(),
         thread_id: None,
@@ -175,7 +175,7 @@ fn discussion(assignment: &TaskAssignment) -> messages::domain::models::Message 
 
 #[tokio::test]
 async fn opens_one_bot_response_without_the_private_prompt() {
-    use messages::domain::api::MockMessageCommands;
+    use messages_core::api::MockMessageCommands;
     let assignment = TaskAssignment::from_update(Uuid::now_v7(), &update()).unwrap();
     let event_id = discussion_id(assignment.event_id, BotId::TEST_A);
     let mut commands = MockMessageCommands::new();
@@ -212,7 +212,7 @@ async fn opens_one_bot_response_without_the_private_prompt() {
 
 #[tokio::test]
 async fn a_replayed_assignment_reuses_its_persisted_discussion() {
-    use messages::domain::api::MockMessageCommands;
+    use messages_core::api::MockMessageCommands;
     let assignment = TaskAssignment::from_update(Uuid::now_v7(), &update()).unwrap();
     let message = discussion(&assignment);
     let mut commands = MockMessageCommands::new();
@@ -235,7 +235,7 @@ async fn a_replayed_assignment_reuses_its_persisted_discussion() {
 
 #[tokio::test]
 async fn deleted_or_unrelated_discussions_cannot_start_a_session() {
-    use messages::domain::api::MockMessageCommands;
+    use messages_core::api::MockMessageCommands;
     let assignment = TaskAssignment::from_update(Uuid::now_v7(), &update()).unwrap();
     for variant in 0..4 {
         let mut message = discussion(&assignment);
@@ -271,7 +271,7 @@ async fn deleted_or_unrelated_discussions_cannot_start_a_session() {
 
 #[tokio::test]
 async fn a_discussion_failure_does_not_yield_an_opening_message() {
-    use messages::domain::api::MockMessageCommands;
+    use messages_core::api::MockMessageCommands;
     let assignment = TaskAssignment::from_update(Uuid::now_v7(), &update()).unwrap();
     let mut commands = MockMessageCommands::new();
     commands
@@ -327,8 +327,8 @@ impl MacroEventBroker for RecordedEvents {
         &self,
         event: &E,
     ) -> Result<
-        tokio::task::JoinHandle<Result<(), macro_event_broker::EventBrokerError>>,
-        macro_event_broker::EventBrokerError,
+        tokio::task::JoinHandle<Result<(), macro_event_broker_core::EventBrokerError>>,
+        macro_event_broker_core::EventBrokerError,
     > {
         self.0
             .lock()
@@ -341,8 +341,8 @@ impl MacroEventBroker for RecordedEvents {
 #[tokio::test]
 async fn authorized_assignment_publishes_the_task_brief_for_toolless_runtimes() {
     use crate::service::*;
-    use agent_session::domain::{model::ThreadSession, ports::MockAgentSessionRepo};
-    use messages::domain::api::MockMessageCommands;
+    use agent_session_core::{model::ThreadSession, ports::MockAgentSessionRepo};
+    use messages_core::api::MockMessageCommands;
 
     let mut assignment = TaskAssignment::from_update(Uuid::now_v7(), &update()).unwrap();
     assignment.bots = vec![bot_id::CODEX_BOT_ID];
@@ -382,7 +382,7 @@ async fn authorized_assignment_publishes_the_task_brief_for_toolless_runtimes() 
         MockImplicitTriggerJudge::new(),
         history,
     );
-    let project_id = project::domain::models::InitiativeId::generate();
+    let project_id = project_core::models::InitiativeId::generate();
     let mut context = MockTaskAssignmentContext::new();
     context
         .expect_task_brief()

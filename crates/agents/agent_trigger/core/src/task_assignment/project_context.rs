@@ -1,10 +1,10 @@
 //! Current project context for an authorized task assignment.
 
-use agent_session::domain::error::{AgentSessionError, Result};
+use agent_session_core::error::{AgentSessionError, Result};
 use channel_sender::ChannelSender;
-use entity_access::domain::models::{EntityAccessAuth, EntityAccessReceipt};
-use messages::domain::service::MessageWrite;
-use project::domain::{events::InitiativeEventActor, lookup::InitiativeReader};
+use entity_access_core::models::{EntityAccessAuth, EntityAccessReceipt};
+use messages_core::service::MessageWrite;
+use project_core::{events::InitiativeEventActor, lookup::InitiativeReader};
 use trigger_context::ProjectRef;
 
 use crate::project_assignment::{ProjectAssignmentAccess, ProjectMemberships};

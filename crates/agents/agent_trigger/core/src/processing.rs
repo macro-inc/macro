@@ -1,12 +1,12 @@
 //! Shared committed-post processing for agent trigger consumers.
 
-use agent_session::domain::error::AgentSessionError;
-use agent_session::domain::ports::AgentSessionRepo;
-use channels::domain::models::ChannelType;
-use macro_event_broker::{EventBrokerError, MacroEvent as _, MacroEventBroker};
+use agent_session_core::error::AgentSessionError;
+use agent_session_core::ports::AgentSessionRepo;
+use channels_core::models::ChannelType;
+use macro_event_broker_core::{EventBrokerError, MacroEvent as _, MacroEventBroker};
 use macro_uuid::Uuid;
-use messages::domain::events::MessagePostedMetadata;
-use messages::domain::models::MessageParent;
+use messages_core::events::MessagePostedMetadata;
+use messages_core::models::MessageParent;
 
 use super::broker_events::{AgentSessionMacroEvent, AgentTriggerEventName};
 use super::context::{DiscussionReader, discussion_trigger};
@@ -35,7 +35,7 @@ pub trait ChannelTypeLookup: Send + Sync + 'static {
     fn channel_type(
         &self,
         channel_id: Uuid,
-    ) -> impl Future<Output = agent_session::domain::error::Result<Option<ChannelType>>> + Send;
+    ) -> impl Future<Output = agent_session_core::error::Result<Option<ChannelType>>> + Send;
 }
 
 /// Failure while evaluating or publishing one message event.
@@ -43,7 +43,7 @@ pub trait ChannelTypeLookup: Send + Sync + 'static {
 pub enum ProcessMessageEventError {
     /// The assignment's discussion could not be read or created.
     #[error("failed to open the task assignment discussion: {0}")]
-    Discussion(#[source] messages::domain::ports::MessageError),
+    Discussion(#[source] messages_core::ports::MessageError),
     /// Trigger evaluation could not read its session or bot context.
     #[error(transparent)]
     Evaluate(#[from] AgentSessionError),

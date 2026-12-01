@@ -1,7 +1,7 @@
 //! Reading why an agent was called, for the trigger events that call it.
 
-use agent_session::domain::error::Result;
-use messages::domain::events::MessagePostedMetadata;
+use agent_session_core::error::Result;
+use messages_core::events::MessagePostedMetadata;
 use trigger_context::{
     AddressedBy, ContextPerson, DiscussionContext, FollowUpContext, TriggerContext,
 };

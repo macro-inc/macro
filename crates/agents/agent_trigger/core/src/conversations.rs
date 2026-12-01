@@ -1,13 +1,13 @@
 //! Routing for a channel where an agent persona converses: messages there are
 //! turns for it, with no mention needed.
 
-use agent_session::domain::{
+use agent_session_core::{
     agent_conversation::{AgentConversation, AgentConversationRepo},
     error::{AgentSessionError, Result},
 };
 use bots::domain::ports::{AgentDmEligibility, BotError};
-use channels::domain::channel_agents::{ChannelAgentKind, ChannelAgentRepo};
-use messages::domain::{events::MessagePostedMetadata, models::MessageParent};
+use channels_core::channel_agents::{ChannelAgentKind, ChannelAgentRepo};
+use messages_core::{events::MessagePostedMetadata, models::MessageParent};
 
 use super::broker_events::TriggerDecision;
 

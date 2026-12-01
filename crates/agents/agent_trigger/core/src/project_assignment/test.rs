@@ -1,12 +1,12 @@
 use super::*;
 use channel_sender::ChannelSender;
 use chrono::Utc;
-use entity_access::domain::models::{
+use entity_access_core::models::{
     AccessLevel, Entity, EntityAccessReceipt, EntityPermission, RequiredPermission,
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
-use project::domain::events::InitiativeEventActor;
+use project_core::events::InitiativeEventActor;
 use properties_types::shared::EntityReference;
 
 fn user() -> MacroUserIdStr<'static> {

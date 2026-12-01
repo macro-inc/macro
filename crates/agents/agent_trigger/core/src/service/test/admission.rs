@@ -1,5 +1,5 @@
 use super::*;
-use ai_billing::{AdmissionFuture, AiAdmissionError, DenyReason};
+use ai_billing_core::{AdmissionFuture, AiAdmissionError, DenyReason};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 struct Admission {
@@ -45,7 +45,7 @@ async fn rejection_skips_the_entire_judge_including_image_preparation_and_acks()
             if with_image {
                 posted
                     .attachments
-                    .push(messages::domain::events::MessageEventAttachment {
+                    .push(messages_core::events::MessageEventAttachment {
                         attachment_id: Uuid::from_u128(5),
                         entity_type: "static_image".to_owned(),
                         entity_id: "image-to-caption".to_owned(),

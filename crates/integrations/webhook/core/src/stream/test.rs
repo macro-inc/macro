@@ -978,7 +978,7 @@ fn requested_session_candidate_for(
     requester: &str,
     runtime_user: Option<&str>,
 ) -> StreamCandidateEvent {
-    use agent_trigger::domain::broker_events::{
+    use agent_trigger_core::broker_events::{
         AgentSessionRequestedEvent, AgentTriggerTopicEvent, NewAgentSessionEvent,
     };
     let event = macro_event_broker_core::Event::new(AgentTriggerTopicEvent::New(

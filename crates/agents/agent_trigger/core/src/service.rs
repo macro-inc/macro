@@ -8,17 +8,19 @@ use std::sync::Arc;
 mod test;
 
 #[cfg(feature = "admission")]
-use ai_billing::{AiAdmissionService, AiFeature, DisabledAiAdmissionService};
+use ai_billing_core::{AiAdmissionService, DisabledAiAdmissionService};
+#[cfg(feature = "admission")]
+use ai_usage_core::AiFeature;
 
-use agent_session::domain::error::Result;
-use agent_session::domain::model::{AgentSession, AgentSessionId, ThreadSession};
-use agent_session::domain::ports::AgentSessionRepo;
+use agent_session_core::error::Result;
+use agent_session_core::model::{AgentSession, AgentSessionId, ThreadSession};
+use agent_session_core::ports::AgentSessionRepo;
 use bot_id::BotId;
 use bots::domain::models::{Agent, AgentChannelScope, Bot, BotKind, BotOwner};
-use entity_access::domain::models::EntityAccessReceipt;
-use messages::domain::mentions::bot_mention_ids;
-use messages::domain::service::MessageWrite;
-use messages::domain::{events::MessagePostedMetadata, models::MessageParent};
+use entity_access_core::models::EntityAccessReceipt;
+use messages_core::mentions::bot_mention_ids;
+use messages_core::service::MessageWrite;
+use messages_core::{events::MessagePostedMetadata, models::MessageParent};
 
 use channel_sender::ChannelSender;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -29,7 +31,7 @@ use crate::thread_window::{ThreadMessage, render_transcript, thread_window};
 use crate::yield_event::{
     AgentSessionEventDecision, NoEventReason, PotentialTriggerEvent, is_own_message, yield_event,
 };
-use messages::domain::agent_hops::{MAX_AGENT_HOPS, agent_hops};
+use messages_core::agent_hops::{MAX_AGENT_HOPS, agent_hops};
 
 /// Messages kept either side of a point where the agent spoke or was spoken to.
 /// Wide enough to carry the exchange around it, narrow enough that a long

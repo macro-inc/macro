@@ -1,10 +1,10 @@
 use super::*;
 use channel_sender::ChannelSender;
 use chrono::Utc;
-use macro_event_broker::MessageParts;
+use macro_event_broker_core::MessageParts;
 use macro_user_id::user_id::MacroUserIdStr;
-use messages::domain::events::MessagePostedMetadata;
-use messages::domain::models::MessageParent;
+use messages_core::events::MessagePostedMetadata;
+use messages_core::models::MessageParent;
 
 struct Record {
     topic: &'static str,
@@ -24,12 +24,12 @@ impl MessageParts for Record {
     }
 }
 
-fn record<E: macro_event_broker::MacroEvent>(event: &E) -> Record
+fn record<E: macro_event_broker_core::MacroEvent>(event: &E) -> Record
 where
     E::EventPayload: serde::Serialize,
 {
     Record {
-        topic: <<E::EventPayload as macro_event_broker::TopicEvent>::Topic as macro_event_broker::Topic>::TOPIC_STR,
+        topic: <<E::EventPayload as macro_event_broker_core::TopicEvent>::Topic as macro_event_broker_core::Topic>::TOPIC_STR,
         key: event.key().to_owned(),
         payload: serde_json::to_vec(event.event()).unwrap(),
     }
@@ -66,7 +66,7 @@ fn the_message_source_carries_the_persisted_parent_through() {
         })
     );
 
-    let patched = MessageMacroEvent::patched(messages::domain::events::MessagePatchedMetadata {
+    let patched = MessageMacroEvent::patched(messages_core::events::MessagePatchedMetadata {
         completed_reply: None,
         parent: MessageParent::parse("document", "doc-1").unwrap(),
         message_id: Uuid::from_u128(2),
@@ -94,12 +94,12 @@ fn the_trigger_reads_messages_and_properties() {
 
 #[test]
 fn a_task_joining_a_project_decodes_as_a_project_addition() {
-    use project::domain::models::InitiativeId;
-    use properties::domain::events::EntityPropertyUpdatedMetadata;
+    use project_core::models::InitiativeId;
+    use properties_core::events::EntityPropertyUpdatedMetadata;
     use properties_types::{
         EntityType, service::property_value::PropertyValue, shared::EntityReference,
     };
-    use system_properties::SystemPropertyKey;
+    use system_properties_core::model::SystemPropertyKey;
 
     let project = InitiativeId::generate();
     let user = MacroUserIdStr::try_from_email("asker@example.com").unwrap();
@@ -143,14 +143,14 @@ fn completed_bot_reply_mentions_reach_the_existing_trigger_path() {
         sender: ChannelSender::new_from_bot(bot_id::MACRO_NEW_BOT_ID),
         triggered_by: Some(sender().as_ref().to_owned()),
         content: "handoff".into(),
-        mentions: vec![messages::domain::models::SimpleMention {
+        mentions: vec![messages_core::models::SimpleMention {
             entity_type: "bot".into(),
             entity_id: bot_id::CURSOR_BOT_ID.into_storage_id().to_string(),
         }],
         attachments: vec![],
         created_at: Utc::now(),
     };
-    let patched = MessageMacroEvent::patched(messages::domain::events::MessagePatchedMetadata {
+    let patched = MessageMacroEvent::patched(messages_core::events::MessagePatchedMetadata {
         completed_reply: Some(posted.clone()),
         parent: posted.parent.clone(),
         message_id: posted.message_id,
@@ -171,9 +171,9 @@ fn completed_bot_reply_mentions_reach_the_existing_trigger_path() {
         .as_object_mut()
         .unwrap()
         .remove("completed_reply");
-    let older: messages::outbound::broker::MessageTopicEvent =
+    let older: messages_core::events::MessageTopicEvent =
         serde_json::from_value(old_payload).unwrap();
     assert!(
-        matches!(older, messages::outbound::broker::MessageTopicEvent::Patched(p) if p.completed_reply.is_none())
+        matches!(older, messages_core::events::MessageTopicEvent::Patched(p) if p.completed_reply.is_none())
     );
 }

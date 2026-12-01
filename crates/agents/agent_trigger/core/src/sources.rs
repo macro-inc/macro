@@ -13,12 +13,12 @@ mod test;
 use super::processing::TriggerInput;
 use super::project_assignment::ProjectTaskAdded;
 use super::task_assignment::TaskAssignment;
-use macro_event_broker::{MacroEvent as _, MacroEventCollection};
+use macro_event_broker_core::{MacroEvent as _, MacroEventCollection};
 use macro_uuid::Uuid;
-use messages::outbound::broker::{MessageMacroEvent, MessageTopicEvent};
-use properties::domain::events::{PropertyMacroEvent, PropertyTopicEvent};
+use messages_core::events::{MessageMacroEvent, MessageTopicEvent};
+use properties_core::events::{PropertyMacroEvent, PropertyTopicEvent};
 
-macro_event_broker::declare_topics!(MessageTriggerEvents: MessageMacroEvent, PropertyMacroEvent);
+macro_event_broker_core::declare_topics!(MessageTriggerEvents: MessageMacroEvent, PropertyMacroEvent);
 
 /// A decoded broker record from the trigger source.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -4,13 +4,13 @@ use crate::{
     task_assignment::MockTaskAssignmentContext,
 };
 use bot_id::BotId;
-use entity_access::domain::models::{
+use entity_access_core::models::{
     AccessError, AccessLevel, BotReceiptScope, Entity, EntityPermission, EntityType,
     RequiredPermission,
 };
 use macro_user_id::user_id::MacroUserIdStr;
-use project::domain::models::{InitiativeBasic, InitiativeError, InitiativeId};
-use properties::{EditReceipt, ViewReceipt};
+use project_core::models::{InitiativeBasic, InitiativeError, InitiativeId};
+use properties_core::model::{EditReceipt, ViewReceipt};
 use std::{collections::HashMap, pin::Pin};
 use trigger_context::ProjectRef;
 

@@ -6,16 +6,16 @@ mod call;
 mod configured_agent;
 mod task_assignment;
 
-use agent_session::domain::error::AgentSessionError;
-use agent_session::domain::model::{AgentSession, AgentSessionId, SessionStatus, ThreadSession};
-use agent_session::domain::ports::MockAgentSessionRepo;
+use agent_session_core::error::AgentSessionError;
+use agent_session_core::model::{AgentSession, AgentSessionId, SessionStatus, ThreadSession};
+use agent_session_core::ports::MockAgentSessionRepo;
 use bots::domain::models::{Agent, AgentChannelScope, AgentMcpServers, Bot, BotKind, BotOwner};
 use channel_sender::ChannelSender;
 use chrono::Utc;
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
-use messages::domain::models::SimpleMention;
+use messages_core::models::SimpleMention;
 
 use crate::broker_events::TriggerDecision;
 
@@ -94,7 +94,7 @@ fn system_bot(bot_id: BotId) -> Bot {
 
 fn message(mentions: Vec<SimpleMention>) -> MessagePostedMetadata {
     MessagePostedMetadata {
-        parent: messages::domain::models::MessageParent::Channel(Uuid::from_u128(1)),
+        parent: messages_core::models::MessageParent::Channel(Uuid::from_u128(1)),
         message_id: Uuid::from_u128(2),
         thread_id: Some(Uuid::from_u128(3)),
         root_id: Uuid::from_u128(3),
@@ -114,7 +114,7 @@ fn session(id: AgentSessionId, bot_id: BotId) -> AgentSession {
         pull_request_url: None,
         task_id: None,
         id,
-        name: agent_session::domain::model::DEFAULT_AGENT_SESSION_NAME.to_owned(),
+        name: agent_session_core::model::DEFAULT_AGENT_SESSION_NAME.to_owned(),
         archived: None,
         owner_id: model_owner::Owner::User(
             MacroUserIdStr::try_from_email("owner@example.com").expect("valid macro user id"),
@@ -127,7 +127,7 @@ fn session(id: AgentSessionId, bot_id: BotId) -> AgentSession {
         harness: "harness".to_owned(),
         repo_url: Some("https://example.com/repo".to_owned()),
         workspace: "/workspace".to_owned(),
-        sandbox_size: agent_session::domain::model::SandboxSize::Default,
+        sandbox_size: agent_session_core::model::SandboxSize::Default,
         instructions: None,
         mcp_servers: Default::default(),
         acp_session_id: None,
@@ -135,8 +135,8 @@ fn session(id: AgentSessionId, bot_id: BotId) -> AgentSession {
         status: SessionStatus::NoMessages,
         created_at: Utc::now(),
         modified_at: Utc::now(),
-        source: agent_session::domain::model::SessionSource::User,
-        visibility: agent_session::domain::model::SessionVisibility::Listed,
+        source: agent_session_core::model::SessionSource::User,
+        visibility: agent_session_core::model::SessionVisibility::Listed,
     }
 }
 
@@ -213,7 +213,7 @@ fn allow_invocation(
     parent: &MessageParent,
     root_id: Uuid,
 ) -> std::pin::Pin<Box<dyn Future<Output = Result<Option<AuthorizedInvocation>>> + Send>> {
-    use entity_access::domain::models::{AccessLevel, Entity, EntityPermission, ParticipantRole};
+    use entity_access_core::models::{AccessLevel, Entity, EntityPermission, ParticipantRole};
     let access = EntityAccessReceipt::try_new_authenticated_user(
         user.clone(),
         Entity {

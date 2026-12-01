@@ -3,18 +3,21 @@
 use std::collections::HashMap;
 
 use channel_sender::ChannelSender;
-use entity_access::domain::{
+use entity_access_core::{
     models::{AccessError, BotAccessScope, EntityAccessReceipt, EntityType, RequiredPermission},
     ports::EntityAccessService,
 };
-use project::domain::{
+use project_core::{
     events::InitiativeEventActor,
     models::{InitiativeError, InitiativeId},
 };
-use properties::domain::events::EntityPropertyUpdatedMetadata;
-use properties::{EditReceipt, PropertiesErr, PropertiesService, ViewReceipt};
+use properties_core::error::PropertiesErr;
+use properties_core::events::EntityPropertyUpdatedMetadata;
+use properties_core::model::{EditReceipt, ViewReceipt};
+use properties_core::service::PropertiesService;
 use properties_types::{EntityType as PropertyEntityType, service::property_value::PropertyValue};
-use system_properties::{SystemPropertiesService, SystemPropertyKey};
+use system_properties_core::model::SystemPropertyKey;
+use system_properties_core::service::SystemPropertiesService;
 
 #[cfg(test)]
 mod test;

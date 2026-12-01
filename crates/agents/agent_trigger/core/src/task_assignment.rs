@@ -2,25 +2,25 @@
 
 use std::collections::HashSet;
 
-use agent_session::domain::error::{AgentSessionError, Result as AgentResult};
+use agent_session_core::error::{AgentSessionError, Result as AgentResult};
 use chrono::{DateTime, Utc};
 use trigger_context::origin::{AgentActor, Caller, Lineage};
 use trigger_context::{TaskAssignedContext, TaskSnapshot, TriggerContext, TriggerOrigin};
 
 use crate::context::PeopleDirectory;
-use agent_session::domain::ports::AgentSessionRepo;
+use agent_session_core::ports::AgentSessionRepo;
 use bot_id::{BotId, BotIdStr};
-use macro_event_broker::MacroEventBroker;
+use macro_event_broker_core::MacroEventBroker;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
-use messages::domain::{
+use messages_core::{
     api::MessageCommands,
     models::{MessageAttribution, MessageParent, PostMessage, PostMessageNotificationPolicy},
     service::MessageWrite,
 };
-use properties::domain::events::EntityPropertyUpdatedMetadata;
+use properties_core::events::EntityPropertyUpdatedMetadata;
 use properties_types::{EntityType, service::property_value::PropertyValue};
-use system_properties::SystemPropertyKey;
+use system_properties_core::model::SystemPropertyKey;
 
 mod project_context;
 pub use project_context::ProjectTaskAssignmentContext;
@@ -64,7 +64,7 @@ pub trait TaskAssignmentContext: Send + Sync + 'static {
     /// Missing or no-longer-task documents yield no work; read failures are retried.
     fn task_brief(
         &self,
-        access: entity_access::domain::models::EntityAccessReceipt<MessageWrite>,
+        access: entity_access_core::models::EntityAccessReceipt<MessageWrite>,
     ) -> impl Future<Output = AgentResult<Option<TaskBrief>>> + Send;
 }
 
@@ -352,10 +352,10 @@ async fn assignment_discussion(
     assignment: &TaskAssignment,
     bot_id: BotId,
     discussion_id: Uuid,
-    access: entity_access::domain::models::EntityAccessReceipt<MessageWrite>,
+    access: entity_access_core::models::EntityAccessReceipt<MessageWrite>,
     commands: &dyn MessageCommands,
-) -> Result<Option<messages::domain::models::Message>, ProcessMessageEventError> {
-    use entity_access::domain::models::{BotReceiptScope, EntityAccessReceipt};
+) -> Result<Option<messages_core::models::Message>, ProcessMessageEventError> {
+    use entity_access_core::models::{BotReceiptScope, EntityAccessReceipt};
     // Agent availability and the assigning user's capability were checked by
     // authorize_task_assignment. The response spends that same capability.
     let access = EntityAccessReceipt::try_new_bot(
@@ -367,7 +367,7 @@ async fn assignment_discussion(
         *access.entity_permission(),
     )
     .map_err(|_| {
-        ProcessMessageEventError::Discussion(messages::domain::ports::MessageError::Forbidden)
+        ProcessMessageEventError::Discussion(messages_core::ports::MessageError::Forbidden)
     })?;
     let message = commands
         .post_from_event(
