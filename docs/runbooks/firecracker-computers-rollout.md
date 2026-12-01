@@ -302,9 +302,13 @@ unpaused channel:
    `expired` and `refused` retry the computer in its batch after 5
    minutes, doubling per consecutive failure to an hour; after 3 refusals
    in a row that ended before the fence (an image older than the
-   `incompatible` result refuses an incompatible bundle that way; a refusal
-   after the fence is an old image's drain timeout and never counts) the
-   computer is skipped for the release. `incompatible` skips it at once. A skip is counted `excluded`
+   `incompatible` result refuses an incompatible bundle that way) the
+   computer is skipped for the release. A refusal after the fence (an
+   image older than the `busy` result timing out its drain) never counts,
+   but only images built since the phase lines (#12676) report the fence:
+   on an older image a busy teammate's drain timeouts count, and three in a
+   row skip it for the release. Update such teammates' images, or promote
+   the release again after they drain. `incompatible` skips it at once. A skip is counted `excluded`
    and logged once (`release rollout skips a computer for this release`,
    with `computer_id`, `channel`, `version`, `reason`). `needs_migration`
    queues a `migrate` of the same bundle, which also selects it; a migrate
