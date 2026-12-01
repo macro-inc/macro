@@ -33,12 +33,13 @@ wording change is reviewed as its snapshot diff (`bun test --update-snapshots`).
 (its own copy of `behavior/`) into the thin one in one "Move to
 @macro-inc/teammate" commit, on a clone or the server's bare repository. It
 keeps `AGENT.md`'s standing instructions, `agent.json`, `config/`, `state/`,
-what the template never had, and own capabilities (moved to
-`capabilities/<name>` when they would load; one that would not is dropped and named); it drops what any
-template version seeded (`migrate/starter-history.json`) and names dropped
-files someone changed, which `--apply` refuses to lose without
-`--drop-changed`. Dry run by default (nothing written, not even objects);
-`--apply` moves the branch only if it hasn't moved since. For a dev teammate,
+what the template never had, and own capabilities that would load (moved to
+`capabilities/<name>`); it drops what any template version seeded
+(`migrate/starter-history.json`) and names each dropped file someone changed
+(and an own capability that would not load), which `--apply` refuses to
+lose without `--drop-changed`; the commit lists them, and its parent keeps
+them. Dry run by default (nothing written, not even objects); `--apply`
+moves the branch only if it hasn't moved since. For a dev teammate,
 `MACRO_DEV_API_KEY=... tooling/scripts/teammate-thin-dry-run.sh <agent user id>`
 prints the plan from a read-only clone. When `../starter-agent` changes, run
 `bun migrate/starter-history.ts` (its test fails until you do).
