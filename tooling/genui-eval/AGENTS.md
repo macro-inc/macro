@@ -19,7 +19,8 @@ commit, for a person without or with the `enable-generative-ui` flag
 is: the ask, an earlier ExecuteCode (or chat tool) call that read the data, and
 its result. The model's next programs run in bun (`src/sandbox/runner.ts`) with
 a stubbed `macro` that answers only the case's reads and a `present` that
-throws production's decode error text. Up to three tool rounds, then Claude
+throws production's decode error text. Up to three program (or
+`DisplayResults`) rounds, discovery calls aside, then Claude
 Opus judges each final view.
 
 ## Start here

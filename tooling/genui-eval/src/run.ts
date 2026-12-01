@@ -10,8 +10,18 @@ import type { Interface, Message, Scenario, ToolCall, ToolResult, Usage, ViewAtt
 
 export type Surface = 'session' | 'chat';
 
-/** Model calls after the data was read: three tool rounds and a last reply. */
-const MAX_MODEL_CALLS = 4;
+/**
+ * Tool rounds that run a program or present a view (ExecuteCode, DisplayResults)
+ * after the data was read: the first try and two retries. Discovery calls
+ * (DescribeCodeTools, ReadCodeDocs, search) don't count, up to a cap on all calls.
+ */
+const MAX_VIEW_ROUNDS = 3;
+const MAX_MODEL_CALLS = 8;
+
+/** Whether a call runs a program or presents a view, as opposed to discovery. */
+function isViewRound(calls: ToolCall[], surface: Surface): boolean {
+  return calls.some((call) => (surface === 'session' ? call.name.endsWith('ExecuteCode') : call.name === 'DisplayResults'));
+}
 
 export interface RunRecord {
   caseId: string;
@@ -221,6 +231,7 @@ export async function runCase(
   const tools = surface === 'session' ? iface.session.tools : iface.chat.tools;
   const replies: { index: number; text: string }[] = [];
   let error: string | null = null;
+  let viewRounds = 0;
   try {
     for (let index = 0; index < MAX_MODEL_CALLS; index++) {
       const completion = await complete(model, { system, tools, messages });
@@ -228,8 +239,11 @@ export async function runCase(
       messages.push({ role: 'assistant', text: completion.text, calls: completion.calls, raw: completion.raw });
       if (completion.text.trim()) replies.push({ index, text: completion.text });
       if (completion.calls.length === 0) break;
-      if (index === MAX_MODEL_CALLS - 1) {
-        error = 'still calling tools after three tool rounds';
+      if (isViewRound(completion.calls, surface)) viewRounds++;
+      if (viewRounds > MAX_VIEW_ROUNDS || index === MAX_MODEL_CALLS - 1) {
+        error = viewRounds > MAX_VIEW_ROUNDS
+          ? `still running programs after ${MAX_VIEW_ROUNDS} tool rounds`
+          : `still calling tools after ${MAX_MODEL_CALLS} model calls`;
         break;
       }
       const results = await Promise.all(completion.calls.map((call) => answer(call, index)));
