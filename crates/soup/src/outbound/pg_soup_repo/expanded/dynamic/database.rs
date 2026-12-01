@@ -74,7 +74,7 @@ const DATABASE_ACCESS_PER_CANDIDATE: &str = r#"(
 
 /// Whether every database the filter admits is one it names by id or a
 /// folder it names holds.
-fn database_candidates_named(filter: Option<&Expr<DatabaseLiteral>>) -> bool {
+pub(super) fn database_candidates_named(filter: Option<&Expr<DatabaseLiteral>>) -> bool {
     filter.is_some_and(|expr| {
         expr.collapse_frames(|frame: ExprFrame<bool, _>| match frame {
             ExprFrame::And(a, b) => a || b,

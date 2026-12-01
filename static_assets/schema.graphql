@@ -5713,11 +5713,13 @@ input GraphqlEntityFilterAst {
 	"""
 	databaseRowFilter: GraphqlDatabaseRowExpr
 	"""
-	The database filter to apply. Databases are opt-in.
+	The database filter to apply. Databases are opt-in. Grouped requests
+	list them only when this filter names them by id or folder.
 	"""
 	databaseFilter: GraphqlDatabaseExpr
 	"""
-	The form filter to apply. Forms are opt-in.
+	The form filter to apply. Forms are opt-in. Grouped requests list
+	them only when this filter names them by id or folder.
 	"""
 	formFilter: GraphqlFormExpr
 	"""

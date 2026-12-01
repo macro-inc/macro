@@ -1641,7 +1641,10 @@ export type GraphqlEntityFilterAst = {
    * normalized email address.
    */
   crmContactFilter?: GraphqlCrmContactExpr | null | undefined;
-  /** The database filter to apply. Databases are opt-in. */
+  /**
+   * The database filter to apply. Databases are opt-in. Grouped requests
+   * list them only when this filter names them by id or folder.
+   */
   databaseFilter?: GraphqlDatabaseExpr | null | undefined;
   /** The database row filter to apply. Rows are opt-in: name a table. */
   databaseRowFilter?: GraphqlDatabaseRowExpr | null | undefined;
@@ -1653,7 +1656,10 @@ export type GraphqlEntityFilterAst = {
   favoritesOnly?: boolean | null | undefined;
   /** The foreign entity filter to apply. */
   foreignEntityFilter?: GraphqlForeignEntityExpr | null | undefined;
-  /** The form filter to apply. Forms are opt-in. */
+  /**
+   * The form filter to apply. Forms are opt-in. Grouped requests list
+   * them only when this filter names them by id or folder.
+   */
   formFilter?: GraphqlFormExpr | null | undefined;
   /** The GitHub pull request filter to apply, on top of the foreign entity filter. */
   githubPullRequestFilter?: GraphqlGithubPullRequestExpr | null | undefined;

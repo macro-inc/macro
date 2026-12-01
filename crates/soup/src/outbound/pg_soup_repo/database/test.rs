@@ -372,16 +372,19 @@ async fn drive_lists_databases_and_forms_in_one_page(pool: PgPool) {
     );
 }
 
-#[sqlx::test(fixtures("test/drive.sql"), migrator = "MACRO_DB_MIGRATIONS")]
-async fn grouped_by_kind_databases_and_forms_fill_their_own_bins(pool: PgPool) {
-    let groups = expanded_dynamic_cursor_soup_grouped(
-        &pool,
+async fn grouped_by_kind(
+    pool: &PgPool,
+    databases: Expr<DatabaseLiteral>,
+    forms: Expr<FormLiteral>,
+) -> Vec<(String, usize, Uuid)> {
+    expanded_dynamic_cursor_soup_grouped(
+        pool,
         GroupedDynamicCursorArgs {
             user_id: viewer(),
             limit: 20,
             cursor: Query::Sort(
                 SimpleSortMethod::UpdatedAt.into(),
-                drive_of(Some(include()), Some(Expr::val(FormLiteral::Include))),
+                drive_of(Some(databases), Some(forms)),
             ),
             exclude_frecency: false,
             grouping: GroupingConfig {
@@ -394,10 +397,24 @@ async fn grouped_by_kind_databases_and_forms_fill_their_own_bins(pool: PgPool) {
     .await
     .unwrap()
     .map(|info| (info.key, info.total_group_count, info.item.id()))
-    .collect::<Vec<_>>();
+    .collect()
+}
+
+#[sqlx::test(fixtures("test/drive.sql"), migrator = "MACRO_DB_MIGRATIONS")]
+async fn grouped_by_kind_named_databases_and_forms_fill_their_own_bins(pool: PgPool) {
+    let databases = [ROADMAP, BUDGET, HIRING, INTAKE, SECRET]
+        .into_iter()
+        .map(|id| Expr::val(DatabaseLiteral::Id(id)))
+        .reduce(Expr::or)
+        .unwrap();
+    let forms = [FEATURE_REQUESTS, INTAKE_FORM, FEEDBACK]
+        .into_iter()
+        .map(|id| Expr::val(FormLiteral::Id(id)))
+        .reduce(Expr::or)
+        .unwrap();
 
     assert_eq!(
-        groups,
+        grouped_by_kind(&pool, databases, forms).await,
         vec![
             ("database".to_owned(), 4, INTAKE),
             ("database".to_owned(), 4, HIRING),
@@ -407,6 +424,27 @@ async fn grouped_by_kind_databases_and_forms_fill_their_own_bins(pool: PgPool) {
             ("form".to_owned(), 3, INTAKE_FORM),
             ("form".to_owned(), 3, FEATURE_REQUESTS),
         ]
+    );
+}
+
+#[sqlx::test(fixtures("test/drive.sql"), migrator = "MACRO_DB_MIGRATIONS")]
+async fn grouped_requests_leave_out_broad_database_and_form_listings(pool: PgPool) {
+    // Groups rank and count every row an arm admits: a broad arm would read
+    // all of the viewer's database and form grants on every page.
+    assert!(
+        grouped_by_kind(&pool, include(), Expr::val(FormLiteral::Include))
+            .await
+            .is_empty()
+    );
+    assert_eq!(
+        grouped_by_kind(
+            &pool,
+            Expr::val(DatabaseLiteral::ProjectId(PLANNING)),
+            Expr::val(FormLiteral::Include),
+        )
+        .await,
+        vec![("database".to_owned(), 1, ROADMAP)],
+        "a folder names its databases; the broad form listing stays out"
     );
 }
 

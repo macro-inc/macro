@@ -34,7 +34,7 @@ const FORM_ACCESS_PER_CANDIDATE: &str = r#"EXISTS (
 
 /// Whether every form the filter admits is one it names by id or a folder
 /// it names holds.
-fn form_candidates_named(filter: Option<&Expr<FormLiteral>>) -> bool {
+pub(super) fn form_candidates_named(filter: Option<&Expr<FormLiteral>>) -> bool {
     filter.is_some_and(|expr| {
         expr.collapse_frames(|frame: ExprFrame<bool, _>| match frame {
             ExprFrame::And(a, b) => a || b,

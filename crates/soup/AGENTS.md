@@ -275,7 +275,10 @@ forms, database rows, initiatives, ...) and get back a single unified, paginated
   two `IN`s is planned as a scan of every database filtering two hashed
   subplans. A filter that admits only ids or folders it names checks access
   per candidate behind `OFFSET 0` (`*_ACCESS_PER_CANDIDATE`), so hydration
-  and folder pages read their own rows, not the grant set. Trashed items and those kept
+  and folder pages read their own rows, not the grant set. Grouped requests
+  run these arms only for such a filter (`DynamicArms::grouped`): groups rank
+  and count every admitted row, so a broad arm would window the whole grant
+  set on every page. Trashed items and those kept
   out of Drive (a poll's form, and the database behind it) are left out
   unless the filter names `trashed` or `hiddenInDrive`; `by_ids` keeps the
   trash and access gates but not the Drive gate, since an id names the item.

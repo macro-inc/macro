@@ -12,11 +12,13 @@ mod form;
 mod initiative;
 mod property_filter;
 
-use database::{build_database_filter, database_opted_in, database_top_clause};
+use database::{
+    build_database_filter, database_candidates_named, database_opted_in, database_top_clause,
+};
 use database_row::{build_database_row_filter, database_row_opted_in, database_row_top_clause};
 pub(in crate::outbound::pg_soup_repo) use document_ids::DocumentIdArrays;
 use feed::{Feed, FeedArm, FeedReads, OrderedScans};
-use form::{build_form_filter, form_opted_in, form_top_clause};
+use form::{build_form_filter, form_candidates_named, form_opted_in, form_top_clause};
 use initiative::initiative_top_clause;
 pub(in crate::outbound::pg_soup_repo) use initiative::{
     build_initiative_filter, initiative_access_clause, initiative_opted_in,
@@ -1840,6 +1842,21 @@ impl DynamicArms {
         }
     }
 
+    /// The arms of a grouped query. Its groups rank and count every row an
+    /// arm admits before the group cap applies, so a broad database or form
+    /// arm would window all the viewer's grants on every page. Grouped
+    /// requests list databases and forms only when the filter names them by
+    /// id or folder, until `source_items` holds them.
+    fn grouped(filter_ast: &EntityFilterAst) -> Self {
+        let arms = Self::new(filter_ast);
+        Self {
+            databases: arms.databases
+                && database_candidates_named(filter_ast.database_filter.as_deref()),
+            forms: arms.forms && form_candidates_named(filter_ast.form_filter.as_deref()),
+            ..arms
+        }
+    }
+
     /// Whether the query can return a row. With no arm, it is a `WHERE false`
     /// placeholder; with only a project arm under the nil parent, it reads no
     /// row either. Callers skip both, and their transaction.
@@ -3170,12 +3187,11 @@ async fn begin_dynamic_query(db: &PgPool) -> Result<Transaction<'static, Postgre
 
 /// The database and form arms read every grant the viewer holds on their
 /// kind before they sort, as `source_items` does not hold them yet, so a
-/// page that asks for either runs under a statement timeout.
+/// page whose query runs either arm runs under a statement timeout.
 async fn bound_grant_scans(
     transaction: &mut Transaction<'static, Postgres>,
-    filter_ast: &EntityFilterAst,
+    arms: &DynamicArms,
 ) -> Result<(), sqlx::Error> {
-    let arms = DynamicArms::new(filter_ast);
     if arms.databases || arms.forms {
         sqlx::query!("SET LOCAL statement_timeout = '15s'")
             .execute(&mut **transaction)
@@ -3214,7 +3230,7 @@ async fn expanded_dynamic_cursor_soup_hydrated(
     }
 
     let mut transaction = begin_dynamic_query(db).await?;
-    bound_grant_scans(&mut transaction, cursor.filter()).await?;
+    bound_grant_scans(&mut transaction, &DynamicArms::new(cursor.filter())).await?;
     let source_ids = fetch_user_source_ids(&mut transaction, user_id.as_ref()).await?;
     let document_grants =
         DocumentGrants::count(&mut transaction, cursor.filter(), &source_ids).await?;
@@ -3514,7 +3530,7 @@ fn build_grouped_query<'a>(
         database_rows: include_database_rows,
         databases: include_databases,
         forms: include_forms,
-    } = DynamicArms::new(filter_ast);
+    } = DynamicArms::grouped(filter_ast);
     // Gated like the other three legs. Beyond skipping a union branch that can
     // never match, this keeps the NIL-id exclusion every Soup query now sends
     // from reaching `push_filter` below — see the bind-numbering note there.
@@ -3828,7 +3844,7 @@ pub async fn expanded_dynamic_cursor_soup_grouped(
     let completed_option_id = StatusOption::COMPLETED_UUID.to_string();
 
     let mut transaction = begin_dynamic_query(db).await?;
-    bound_grant_scans(&mut transaction, cursor.filter()).await?;
+    bound_grant_scans(&mut transaction, &DynamicArms::grouped(cursor.filter())).await?;
     let source_ids = fetch_user_source_ids(&mut transaction, user_id.as_ref()).await?;
     let document_grants =
         DocumentGrants::count(&mut transaction, cursor.filter(), &source_ids).await?;

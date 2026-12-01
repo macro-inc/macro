@@ -527,9 +527,11 @@ pub struct GraphqlEntityFilterAst {
     pub initiative_filter: Option<GraphqlInitiativeExpr>,
     /// The database row filter to apply. Rows are opt-in: name a table.
     pub database_row_filter: Option<GraphqlDatabaseRowExpr>,
-    /// The database filter to apply. Databases are opt-in.
+    /// The database filter to apply. Databases are opt-in. Grouped requests
+    /// list them only when this filter names them by id or folder.
     pub database_filter: Option<GraphqlDatabaseExpr>,
-    /// The form filter to apply. Forms are opt-in.
+    /// The form filter to apply. Forms are opt-in. Grouped requests list
+    /// them only when this filter names them by id or folder.
     pub form_filter: Option<GraphqlFormExpr>,
     /// The properties filter to apply.
     pub properties_filter: Option<GraphqlFilterPropertiesExpr>,
