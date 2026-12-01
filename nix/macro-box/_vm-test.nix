@@ -590,6 +590,18 @@ pkgs.testers.runNixOSTest {
           agent.wait_until_succeeds("grep -F direct /run/macro-agent/browser-network.json", timeout=120)
           agent.wait_until_succeeds("curl --fail --silent http://127.0.0.1:9223/json/version", timeout=120)
 
+      with subtest("a read that fails before it starts keeps the browser down too"):
+          # Past systemd's credential size limit: LoadCredential fails, so the
+          # read never runs; the root marker still says pending.
+          agent.succeed("cp ${goodAgentEnvironment} /tmp/agent.env && head -c 2000000 /dev/zero | tr '\\0' '#' >> /tmp/agent.env && echo >> /tmp/agent.env")
+          agent.succeed("install -m 0600 -o macro -g macro /tmp/agent.env /var/lib/macrod/agent.env")
+          agent.wait_until_succeeds("systemctl show macro-agent-browser-network.service --property=Result --value | grep -vx success")
+          agent.succeed("grep -F pending /run/macro-agent/browser-network.json")
+          agent.wait_until_succeeds("journalctl -u macro-agent-browser.service --since=-60s | grep -F \"the agent's browser network isn't known yet\"")
+          agent.fail("curl --silent --max-time 2 http://127.0.0.1:9223/json/version")
+          agent.succeed("install -m 0600 -o macro -g macro ${goodAgentEnvironment} /var/lib/macrod/agent.env")
+          agent.wait_until_succeeds("curl --fail --silent http://127.0.0.1:9223/json/version", timeout=120)
+
       with subtest("removing the agent environment stops the agent"):
           agent.succeed("rm /var/lib/macrod/agent.env")
           agent.wait_until_fails("systemctl is-active --quiet macro-agent.service")

@@ -694,11 +694,13 @@ in
             "macro-agent-openbox.service"
             "macro-agent-bus.service"
             "macro-agent-sound.service"
+            "macro-agent-browser-pending.service"
             "macro-agent-browser-network.service"
           ];
           wants = [
             "macro-agent-bus.service"
             "macro-agent-sound.service"
+            "macro-agent-browser-pending.service"
             "macro-agent-browser-network.service"
           ];
         };
@@ -706,6 +708,30 @@ in
     # starts. Without agent.env there is no agent, so nothing to read (the
     # condition skips it and the browser runs direct). A failed read leaves
     # it `pending` and retries; the browser refuses to start meanwhile.
+    # Before any read, as root (so it can't fail on the agent's credential):
+    # with an agent the setting is `pending` until a read replaces it, so
+    # neither a failed read nor a missing file lets the browser start direct.
+    systemd.services.macro-agent-browser-pending = {
+      description = "Mark the agent teammate's browser network unknown until read";
+      wantedBy = [ "multi-user.target" ];
+      before = [
+        "macro-agent-browser-network.service"
+        "macro-agent-browser.service"
+      ];
+      after = [ "systemd-tmpfiles-setup.service" ];
+      partOf = [ "macro-agent-browser.service" ];
+      unitConfig.ConditionPathExists = agentEnvironment;
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        UMask = "0077";
+        ExecStart = pkgs.writeShellScript "macro-agent-browser-pending" ''
+          printf '{"kind":"pending"}\n' > ${browserNetwork}.partial
+          ${lib.getExe' pkgs.coreutils "chown"} macro:macro ${browserNetwork}.partial
+          exec ${lib.getExe' pkgs.coreutils "mv"} -f ${browserNetwork}.partial ${browserNetwork}
+        '';
+      };
+    };
     systemd.services.macro-agent-browser-network = {
       description = "Read how the agent teammate's browser reaches the web";
       wantedBy = [ "multi-user.target" ];
@@ -754,7 +780,7 @@ in
           if [ ! -e ${agentEnvironment} ]; then
             ${lib.getExe' pkgs.coreutils "rm"} -f ${browserNetwork}
           fi
-          exec ${systemctl} restart macro-agent-browser-network.service macro-agent-browser.service
+          exec ${systemctl} restart macro-agent-browser-pending.service macro-agent-browser-network.service macro-agent-browser.service
         '';
       };
     };
