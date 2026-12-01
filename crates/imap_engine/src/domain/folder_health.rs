@@ -111,5 +111,33 @@ impl StaleView {
     }
 }
 
+/// The folder the account-level IDLE watches: Gmail's All Mail, else the physical INBOX.
+pub fn idle_target(
+    committed: &[super::models::FolderState],
+) -> Option<&super::models::FolderState> {
+    committed
+        .iter()
+        .find(|folder| folder.virtual_label.as_deref() == Some("\\All"))
+        .or_else(|| {
+            committed.iter().find(|folder| {
+                folder.path.eq_ignore_ascii_case("INBOX") && folder.virtual_label.is_none()
+            })
+        })
+}
+
+/// The scanned folder whose UIDs `folder` shows: itself, or for a Gmail label feed
+/// the physical folder on the same path.
+pub fn physical_folder<'folders>(
+    folders: &'folders std::collections::BTreeMap<String, super::models::FolderState>,
+    folder: &'folders super::models::FolderState,
+) -> Option<&'folders super::models::FolderState> {
+    if folder.physical {
+        return Some(folder);
+    }
+    folders
+        .values()
+        .find(|candidate| candidate.physical && candidate.path == folder.path)
+}
+
 #[cfg(test)]
 mod test;

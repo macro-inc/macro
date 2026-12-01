@@ -1,6 +1,6 @@
 //! Compile-time checked, fenced persistence for the IMAP engine's own tables.
 mod acquisition;
-mod fingerprints;
+mod folder_index;
 mod reads;
 mod settings;
 use crate::domain::{models::*, ports::*};
@@ -55,13 +55,6 @@ impl PgRepository {
 }
 #[async_trait::async_trait]
 impl Repository for PgRepository {
-    async fn lookup_locations(
-        &self,
-        account: &Account,
-        fingerprints: &[MessageFingerprint],
-    ) -> Result<Vec<Location>, Error> {
-        self.lookup_fingerprints(account, fingerprints).await
-    }
     async fn idle_state(
         &self,
         host_hash: &str,
@@ -405,7 +398,7 @@ impl Repository for PgRepository {
                     grant_generation = EXCLUDED.grant_generation,
                     credential_ciphertext = EXCLUDED.credential_ciphertext,
                     state = jsonb_set(
-                        imap_accounts.state - 'mailbox_issue' - 'sync_retry_at' - 'sync_size_failures',
+                        imap_accounts.state - 'mailbox_issue' - 'unreadable_messages',
                         '{needs_reauth}',
                         'false'::jsonb),
                     lease_id = NULL,

@@ -11,6 +11,8 @@ use zeroize::ZeroizeOnDrop;
 
 /// Maximum selectable folders retained in the operational catalog.
 pub const MAX_FOLDER_CATALOG: usize = 1000;
+/// Journal entries kept per folder; an older cursor is outdated and restarts.
+pub const JOURNAL_RETAINED: u64 = 10_000;
 /// Maximum ordinary physical folders scanned per account.
 pub const MAX_MONITORED_FOLDERS: usize = 200;
 
@@ -425,9 +427,6 @@ pub enum Error {
     /// The account command quota refused admission before this provider call.
     #[error("account busy")]
     AccountBusy,
-    /// A full synchronization snapshot exceeds its bounded safe working set.
-    #[error("snapshot too large")]
-    SnapshotTooLarge,
     /// The full message source exceeds the supported content limit.
     #[error("message too large")]
     MessageTooLarge,
@@ -460,9 +459,41 @@ pub struct Location {
     pub message_id: String,
     /// Cross-folder matching digest, including message bytes and date.
     pub fingerprint: MessageFingerprint,
+    /// Flags at the last comparison, without `\Recent`, sorted.
+    pub flags: Vec<String>,
+    /// MODSEQ at the last comparison.
+    pub modseq: Option<u64>,
+    /// Gmail labels at the last comparison.
+    pub gmail_labels: Option<Vec<String>>,
+    /// When this location took a fresh id; a vanish seen within the window relinks it.
+    pub fresh_since: Option<DateTime<Utc>>,
+    /// When a scan found it gone; it stays matchable for moves until expiry.
+    pub vanished_at: Option<DateTime<Utc>>,
 }
 
 impl Location {
+    /// A live location without comparison state yet.
+    pub fn new(
+        folder_id: String,
+        uid_validity: u32,
+        uid: u32,
+        message_id: String,
+        fingerprint: MessageFingerprint,
+    ) -> Self {
+        Self {
+            folder_id,
+            uid_validity,
+            uid,
+            message_id,
+            fingerprint,
+            flags: Vec::new(),
+            modseq: None,
+            gmail_labels: None,
+            fresh_since: None,
+            vanished_at: None,
+        }
+    }
+
     /// Stable byte-ordered key used by persistence and duplicate match selection.
     pub fn storage_key(&self) -> String {
         format!("{}:{}:{}", self.folder_id, self.uid_validity, self.uid)
@@ -478,9 +509,18 @@ pub struct FolderState {
     /// Gmail label represented by this feed; All Mail uses the non-writable marker \All.
     #[serde(default)]
     pub virtual_label: Option<String>,
-    /// Last known UIDNEXT, retained across transient SELECT failures.
-    #[serde(default)]
+    /// UIDNEXT at the last checkpointed SELECT (`imap_folder_state`).
+    #[serde(skip)]
     pub uid_next: Option<u32>,
+    /// MESSAGES at the last checkpointed SELECT; None before the first.
+    #[serde(skip)]
+    pub messages: Option<u32>,
+    /// When the last full scan completed.
+    #[serde(skip)]
+    pub last_full_sync: Option<DateTime<Utc>>,
+    /// When the next full scan is due, jittered.
+    #[serde(skip)]
+    pub full_sync_due: Option<DateTime<Utc>>,
     /// Repeated tagged SELECT refusals; never removes previously indexed messages.
     #[serde(default)]
     pub phantom: Option<super::folder_health::PhantomFolder>,
@@ -493,16 +533,109 @@ pub struct FolderState {
     pub path: String,
     /// UIDVALIDITY epoch.
     pub uid_validity: u32,
-    /// Last observed highest server MODSEQ.
-    #[serde(default)]
+    /// HIGHESTMODSEQ at the last checkpointed SELECT.
+    #[serde(skip)]
     pub highest_modseq: Option<u64>,
-    /// Selected provider synchronization tier.
+    /// Scanned on the server, as opposed to a Gmail label feed derived from All Mail.
     #[serde(default)]
-    pub sync_tier: Option<SyncTier>,
+    pub physical: bool,
+    /// Scan position, repair schedule and feed backfill (`imap_folder_state`).
+    #[serde(skip)]
+    pub progress: SyncProgress,
+    /// What the folder's rows were indexed from, and a generation that a rebuild
+    /// advances so earlier cursors are outdated. Required: every stored folder
+    /// document carries it, and one without it fails to load.
+    pub projection: Projection,
     /// Journal sequence, independent from the server's MODSEQ.
     pub sequence: u64,
     /// Bounded journal; old positions expire explicitly.
     pub journal: Vec<Change>,
+}
+
+/// What a folder's stored rows were indexed from. Reading them through any other
+/// mailbox is a rebuild: the old rows are retired before the new source is read.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Projection {
+    /// Advanced by every rebuild; cursors carry it.
+    pub generation: u32,
+    /// The All Mail path and label a label feed's rows came from; None when the
+    /// folder is not a feed.
+    pub source: Option<ProjectionSource>,
+    /// The wire mailbox the stored rows' UIDs came from (All Mail for a feed), with
+    /// the folder's epoch; None (stored as null) while the folder holds no rows. A
+    /// published path other than this one while rows exist is a rebuild. Required:
+    /// a document without it fails to load rather than defaulting to "no rows".
+    #[serde(deserialize_with = "required")]
+    pub indexed_source: Option<String>,
+}
+
+/// Deserialize a field that must be present, null included. Unlike a plain
+/// `Option`, a missing field is an error.
+fn required<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::<T>::deserialize(deserializer)
+}
+
+/// A label feed's source: All Mail's path and the label selecting its members.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProjectionSource {
+    /// All Mail's wire path.
+    pub path: String,
+    /// The Gmail label.
+    pub label: String,
+}
+
+/// Work a folder still owes across passes.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SyncProgress {
+    /// Work interrupted by its budget.
+    pub scan: Option<super::sync_core::ScanProgress>,
+    /// Scan in full next pass.
+    pub rescan_required: bool,
+    /// Refetch pending or stale rows from this time.
+    pub repair_due: Option<DateTime<Utc>>,
+    /// Retry unreadable headers from this time.
+    pub unreadable_due: Option<DateTime<Utc>>,
+    /// Last UID a repair round reached; the next round continues above it.
+    pub repair_after: Option<u32>,
+    /// A Gmail label feed still projecting All Mail rows above this UID.
+    pub backfill_after: Option<u32>,
+    /// A rebuilt feed waits for its old rows to be retired before it backfills, and
+    /// takes no projected rows until then.
+    pub rebuilding: bool,
+    /// The last STATUS of this folder, successful or not: STATUS goes to the least
+    /// recently checked folders first.
+    pub status_checked_at: Option<DateTime<Utc>>,
+    /// When a pass last worked on this folder, for rotation.
+    pub last_pass_at: Option<DateTime<Utc>>,
+}
+
+impl FolderState {
+    /// A newly listed folder without a checkpoint.
+    pub fn new(folder: Folder, path: String) -> Self {
+        Self {
+            monitored: true,
+            virtual_label: None,
+            uid_next: None,
+            messages: None,
+            last_full_sync: None,
+            full_sync_due: None,
+            phantom: None,
+            detected_role: None,
+            folder,
+            path,
+            uid_validity: 0,
+            highest_modseq: None,
+            physical: false,
+            progress: SyncProgress::default(),
+            projection: Projection::default(),
+            sequence: 0,
+            journal: Vec::new(),
+        }
+    }
 }
 
 pub(super) fn default_monitored() -> bool {
@@ -567,12 +700,9 @@ pub struct AccountState {
     /// Sync health independent of authentication.
     #[serde(default)]
     pub mailbox_issue: Option<models_email::service::link::MailboxIssue>,
-    /// Consecutive size failures; only a real provider snapshot advances this count.
+    /// Locations whose headers could not be read, as of the last pass.
     #[serde(default)]
-    pub sync_size_failures: u8,
-    /// Durable delay shared by actors, replicas, restarts and manual sync wakeups.
-    #[serde(default)]
-    pub sync_retry_at: Option<DateTime<Utc>>,
+    pub unreadable_messages: u32,
     /// A callback still needs delivery; journal polling remains a recovery path.
     #[serde(default)]
     pub notification_pending: bool,
@@ -828,8 +958,38 @@ pub enum Operation {
         /// Draft id.
         id: String,
     },
-    /// Trigger a remote snapshot now.
-    Sync,
+    /// Synchronize folders now.
+    Sync {
+        /// Which folders; all of them unless an IDLE or watch names one.
+        #[serde(default)]
+        scope: SyncScope,
+    },
+}
+
+/// The folders one synchronization pass checks.
+#[derive(
+    Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema, strum::AsRefStr,
+)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+pub enum SyncScope {
+    /// Every scanned folder: the timer and manual or configuration wakeups.
+    #[default]
+    All,
+    /// The folders an IDLE or a watch saw change.
+    Folders {
+        /// Folder ids.
+        ids: Vec<String>,
+    },
+}
+impl SyncScope {
+    /// Whether the pass checks this folder.
+    pub fn includes(&self, folder_id: &str) -> bool {
+        match self {
+            Self::All => true,
+            Self::Folders { ids } => ids.iter().any(|id| id == folder_id),
+        }
+    }
 }
 
 /// Whether an operation may mutate durable mailbox state.
@@ -861,19 +1021,9 @@ impl Operation {
             | Self::InspectUpload { .. }
             | Self::UploadRange { .. }
             | Self::Submit { .. }
-            | Self::Sync => OperationAccess::Command,
+            | Self::Sync { .. } => OperationAccess::Command,
         }
     }
-}
-
-/// Capabilities selected for one physical server connection.
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum SyncTier {
-    /// Compare a complete UID and flag set.
-    Full,
-    /// Fetch flags newer than the persisted MODSEQ and diff UIDs for expunges.
-    Condstore,
 }
 
 /// Fenced wakeup or credential-health update for the email domain.
@@ -887,12 +1037,12 @@ pub struct Notification {
     /// Optional for old senders; monotonic within this exact binding.
     #[serde(default)]
     pub revision: Option<i64>,
-    /// Separate sync health, cleared after a complete successful snapshot.
+    /// Separate sync health.
     #[serde(default)]
     pub mailbox_issue: Option<models_email::service::link::MailboxIssue>,
-    /// Durable retry guidance; absent on normal wakeups and older notifications.
+    /// Messages whose headers could not be read; retried by full scans.
     #[serde(default)]
-    pub sync_retry_at: Option<DateTime<Utc>>,
+    pub unreadable_messages: u32,
 }
 
 impl AccountState {
@@ -926,8 +1076,7 @@ impl AccountState {
         Self {
             needs_reauth: self.needs_reauth,
             mailbox_issue: self.mailbox_issue,
-            sync_size_failures: self.sync_size_failures,
-            sync_retry_at: self.sync_retry_at,
+            unreadable_messages: self.unreadable_messages,
             notification_pending: self.notification_pending,
             notification_pending_since: self.notification_pending_since,
             send_day: self.send_day,

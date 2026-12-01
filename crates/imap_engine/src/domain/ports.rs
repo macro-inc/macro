@@ -1,6 +1,8 @@
 //! Small ports for account persistence, credential encryption and mail protocols.
 use super::models::*;
+use super::sync_core;
 use chrono::{DateTime, Utc};
+use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
 /// Whether an organization write failed before transport admission or after it
@@ -100,7 +102,7 @@ pub enum StateEntryKind {
 pub enum StateSelection {
     /// Account scalars without any indexed folder or message rows.
     Health,
-    /// Full metadata snapshot for a synchronization pass.
+    /// Folders, their counters and draft Message-IDs; mailbox rows are read page by page.
     Sync,
     /// Small folder catalog and health only.
     Catalog,
@@ -142,7 +144,7 @@ pub struct VerifiedAccount {
 
 /// Persistence mechanics, independent from the use-case policy.
 #[async_trait::async_trait]
-pub trait Repository: Send + Sync {
+pub trait Repository: FolderIndex {
     /// Atomically admit verification before attempting any upstream login.
     async fn admit_verification(&self, scopes: &[(String, i32)]) -> Result<(), Error>;
     /// Restore bounded per-host timing evidence, without retaining the hostname.
@@ -193,13 +195,6 @@ pub trait Repository: Send + Sync {
     ) -> Result<Account, Error>;
     /// Recheck the original owner, active state and generations after remote IO.
     async fn validate_read(&self, account: &Account) -> Result<(), Error>;
-    /// Resolve at most FINGERPRINT_LOOKUP_BATCH digests within this leased account.
-    /// Failures must abort synchronization, never become an empty match set.
-    async fn lookup_locations(
-        &self,
-        account: &Account,
-        fingerprints: &[MessageFingerprint],
-    ) -> Result<Vec<Location>, Error>;
     /// Read one pending send's frozen content under the existing account lease.
     async fn frozen_submission(
         &self,
@@ -228,32 +223,6 @@ pub trait CredentialCipher: Send + Sync {
     /// Decrypt only for its original object and owner.
     async fn decrypt(&self, id: Uuid, owner: &str, ciphertext: &[u8])
     -> Result<Credentials, Error>;
-}
-
-/// A server folder and the data needed to diff its complete UID set.
-pub struct RemoteFolder {
-    /// Gmail label represented by this feed, including the read-only All Mail marker.
-    pub virtual_label: Option<String>,
-    /// Last observed UIDNEXT in this folder epoch.
-    pub uid_next: Option<u32>,
-    /// Repeated tagged SELECT refusal metadata.
-    pub phantom: Option<super::folder_health::PhantomFolder>,
-    /// Physical server role before owner preferences.
-    pub detected_role: Option<FolderRole>,
-    /// Whether a body/header scan was permitted for this folder.
-    pub monitored: bool,
-    /// Logical folder metadata.
-    pub folder: Folder,
-    /// Original IMAP name.
-    pub path: String,
-    /// UIDVALIDITY from SELECT.
-    pub uid_validity: u32,
-    /// Server highest MODSEQ after this pass.
-    pub highest_modseq: Option<u64>,
-    /// Capability-selected tier.
-    pub sync_tier: SyncTier,
-    /// Current messages in UID order.
-    pub messages: Vec<RemoteMessage>,
 }
 
 /// Remote message facts. All identifiers remain scoped by their owning folder.
@@ -361,12 +330,9 @@ pub trait MailTransport: Send + Sync {
         &self,
         credentials: &Credentials,
     ) -> Result<Option<super::server_features::ServerFeatures>, Error>;
-    /// Read a complete, bounded set of remote folders and UID facts.
-    async fn snapshot(
-        &self,
-        credentials: &Credentials,
-        known: &AccountState,
-    ) -> Result<Vec<RemoteFolder>, Error>;
+    /// Open a protocol session for one synchronization pass.
+    async fn open_folders(&self, credentials: &Credentials)
+    -> Result<Box<dyn FolderReader>, Error>;
     /// Read one current header/organization snapshot without downloading its body.
     async fn message(
         &self,
@@ -437,4 +403,394 @@ pub trait MailTransport: Send + Sync {
 pub trait Notifier: Send + Sync {
     /// Notify the email domain without including any mail or credential content.
     async fn notify(&self, notification: Notification) -> Result<(), Error>;
+}
+
+/// A folder as LIST, role detection and the owner's preferences describe it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CatalogFolder {
+    /// Exposed folder, with its effective role and feed admission.
+    pub folder: Folder,
+    /// Original wire name. A Gmail label feed carries All Mail's path.
+    pub path: String,
+    /// Server-detected role before owner overrides.
+    pub detected_role: Option<FolderRole>,
+    /// Gmail label this feed represents.
+    pub virtual_label: Option<String>,
+    /// Scanned on the server: monitored plain folders and Gmail's All Mail, Spam and Trash.
+    pub physical: bool,
+}
+
+/// Which server rows a FETCH requests. Every set is bounded by SELECT's UIDNEXT.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FetchSet {
+    /// A full-scan or new-mail window: at most `WINDOW_ROW_LIMIT` rows, else abandoned
+    /// with `FetchedRows::overflow`.
+    Window(sync_core::UidRange),
+    /// A CHANGEDSINCE stream over the folder, read in bounded chunks of any count.
+    Stream(sync_core::UidRange),
+    /// Exactly these UIDs, for header fetches; the reader may split them further.
+    Uids(Vec<u32>),
+}
+
+/// The items a FETCH requests besides UID and FLAGS.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FetchItems {
+    /// INTERNALDATE, RFC822.SIZE and BODY.PEEK[HEADER].
+    pub headers: bool,
+}
+
+/// One folder-scoped protocol session for a synchronization pass. Object safe
+/// because the engine holds `Arc<dyn MailTransport>`.
+#[async_trait::async_trait]
+pub trait FolderReader: Send {
+    /// Extensions enabled on this session.
+    fn caps(&self) -> sync_core::ServerCaps;
+    /// The bounded folder catalog under the owner's preferences.
+    async fn catalog(
+        &mut self,
+        preferences: &super::account_settings::FolderPreferences,
+    ) -> Result<Vec<CatalogFolder>, Error>;
+    /// STATUS without SELECT; None when the server refuses the folder.
+    async fn status(&mut self, path: &str) -> Result<Option<sync_core::MailboxStatus>, Error>;
+    /// SELECT, with CONDSTORE when enabled; None when the server refuses it.
+    async fn select(&mut self, path: &str) -> Result<Option<sync_core::MailboxStatus>, Error>;
+    /// Start one UID FETCH on the selected folder.
+    async fn fetch(
+        &mut self,
+        set: FetchSet,
+        items: FetchItems,
+        changed_since: Option<u64>,
+    ) -> Result<(), Error>;
+    /// The next at most `max` rows of the running FETCH; None after its tagged OK.
+    /// Header bytes come back beside rows when `items.headers` was requested.
+    async fn next_rows(&mut self, max: usize) -> Result<Option<FetchedRows>, Error>;
+    /// Drop the running FETCH, if any, leaving the folder selected on a usable
+    /// session (replaced and epoch-checked when the FETCH was still streaming).
+    async fn abandon(&mut self) -> Result<(), Error>;
+    /// The absolute deadline of every later read: a response still arriving then is
+    /// dropped and its chunk marked `cut`.
+    fn set_deadline(&mut self, deadline: tokio::time::Instant);
+    /// Bytes this pass may still read across its sessions.
+    fn transfer_left(&self) -> usize;
+    /// The most bytes one FETCH response may take, with or without headers.
+    fn response_limit(&self, headers: bool) -> usize;
+    /// Close the session.
+    async fn logout(self: Box<Self>) -> Result<(), Error>;
+}
+
+/// A chunk of one FETCH response.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FetchedRows {
+    /// The rows, as `reconcile_page` takes them.
+    pub page: sync_core::ServerPage,
+    /// Header blocks by UID, when requested. A header over
+    /// `MAX_MESSAGE_HEADER_BYTES` is absent and listed in `oversized`.
+    pub headers: BTreeMap<u32, Vec<u8>>,
+    /// UIDs whose header block exceeded the per-message limit.
+    pub oversized: Vec<u32>,
+    /// A full-scan window returned more than `WINDOW_ROW_LIMIT` rows or bytes: the
+    /// FETCH was abandoned on a fresh, epoch-checked session and these rows are only
+    /// a sample to narrow the window with. Nothing may be inferred from them.
+    pub overflow: bool,
+    /// For exact UIDs: this chunk ends one UID FETCH attempt (a sub-batch, a half
+    /// after an oversized reply, or a lone UID's metadata). The reader issues the next
+    /// attempt only on the next `next_rows`, so the caller can check its budget
+    /// between attempts.
+    pub attempt_done: bool,
+    /// With `attempt_done`: another attempt of this FETCH is queued. The caller grants
+    /// and charges it before the next `next_rows`; without one the FETCH is complete.
+    pub more_attempts: bool,
+    /// The attempt reached the pass deadline and was dropped; the session is
+    /// replaced before the next command. The rows are only a sample, as with
+    /// `overflow`.
+    pub cut: bool,
+}
+
+/// Why a location holds no message yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::EnumString, strum::AsRefStr)]
+#[strum(serialize_all = "snake_case")]
+pub enum UnreadableReason {
+    /// Seen by a metadata FETCH; its headers are fetched in bounded batches.
+    Pending,
+    /// The header block exceeded `MAX_MESSAGE_HEADER_BYTES`.
+    HeaderTooLarge,
+    /// The server returned no header block or no INTERNALDATE/size for it.
+    Incomplete,
+    /// The header block could not be parsed.
+    Malformed,
+}
+
+/// A folder incarnation.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct FolderKey {
+    /// Folder id.
+    pub folder_id: String,
+    /// UIDVALIDITY.
+    pub uid_validity: u32,
+}
+
+/// A location the next repair refetches.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RepairRow {
+    /// UID.
+    pub uid: u32,
+    /// Why it holds no message; None for a known message whose flags are stale.
+    pub reason: Option<UnreadableReason>,
+}
+
+/// Everything one page changes, written in one fenced transaction. Writes are
+/// keyed, so a page that meets the same message twice writes it once.
+#[derive(Debug, Clone, Default)]
+pub struct PageCommit {
+    /// Folders whose metadata, journal or progress changed; their `journal` holds
+    /// only the entries to append.
+    pub folders: Vec<FolderState>,
+    /// New or updated locations by (folder, UIDVALIDITY, UID).
+    pub locations: BTreeMap<(String, u32, u32), Location>,
+    /// Locations found gone at the commit time.
+    pub vanished: Vec<sync_core::identity::Locator>,
+    /// Pending-vanish locations consumed by a move, and relinked arrivals.
+    pub removed_locations: Vec<sync_core::identity::Locator>,
+    /// Move reservations consumed, by (folder, message).
+    pub removed_reservations: Vec<(String, String)>,
+    /// UIDs that hold no message yet, per folder incarnation.
+    pub unreadable: Vec<(FolderKey, u32, UnreadableReason)>,
+    /// Known messages whose flags a reply left stale, per folder incarnation.
+    pub stale: Vec<(FolderKey, u32)>,
+    /// New or updated messages by id.
+    pub messages: BTreeMap<String, Message>,
+    /// Messages replaced by a relink.
+    pub removed_messages: Vec<String>,
+    /// Header references to thread ids.
+    pub thread_refs: BTreeMap<String, String>,
+    /// Drafts whose Sent copy arrived.
+    pub drafts: BTreeMap<String, DraftState>,
+}
+
+impl PageCommit {
+    /// Record a location; a later write of the same locator replaces it.
+    pub fn location(&mut self, location: Location) {
+        self.locations.insert(
+            (
+                location.folder_id.clone(),
+                location.uid_validity,
+                location.uid,
+            ),
+            location,
+        );
+    }
+    /// Whether the page changes anything.
+    pub fn is_empty(&self) -> bool {
+        self.folders.is_empty()
+            && self.locations.is_empty()
+            && self.vanished.is_empty()
+            && self.removed_locations.is_empty()
+            && self.removed_reservations.is_empty()
+            && self.unreadable.is_empty()
+            && self.stale.is_empty()
+            && self.messages.is_empty()
+            && self.removed_messages.is_empty()
+            && self.thread_refs.is_empty()
+            && self.drafts.is_empty()
+    }
+}
+
+/// What one bounded maintenance round changed.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Maintenance {
+    /// Live locations of replaced epochs or removed folders made pending vanishes.
+    pub retired: u32,
+    /// Unreadable locations of replaced epochs or removed folders deleted.
+    pub retired_unreadable: u32,
+    /// Queued incarnations still to retire after this round.
+    pub retirements_left: bool,
+    /// Pending vanishes past `VANISHED_WINDOW` deleted.
+    pub expired: u32,
+    /// Messages deleted because no location was left.
+    pub deleted_messages: u32,
+    /// Move reservations past `MOVE_RESERVATION_TTL` deleted.
+    pub expired_reservations: u32,
+}
+
+impl Maintenance {
+    /// Whether a further round may find more.
+    pub fn more(&self, batch: u32) -> bool {
+        self.retirements_left
+            || self.retired >= batch
+            || self.retired_unreadable >= batch
+            || self.expired >= batch
+            || self.expired_reservations >= batch
+    }
+}
+
+/// Repair work a folder incarnation still owes.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct OwedRepairs {
+    /// Pending headers or stale flags: retried next pass.
+    pub soon: bool,
+    /// Unreadable headers: retried after `UNREADABLE_RETRY`.
+    pub unreadable: bool,
+}
+
+/// The per-folder synchronization index. Object safe because the engine holds
+/// `Arc<dyn Repository>`, of which this is a supertrait.
+#[async_trait::async_trait]
+pub trait FolderIndex: Send + Sync {
+    /// The UID of the `rows`-th live location after `after`, if there are that many.
+    async fn window_end(
+        &self,
+        account: &Account,
+        key: &FolderKey,
+        after: u32,
+        rows: u32,
+    ) -> Result<Option<u32>, Error>;
+    /// Live, pending and unreadable locations of `range`, without headers.
+    async fn read_range(
+        &self,
+        account: &Account,
+        key: &FolderKey,
+        range: sync_core::UidRange,
+    ) -> Result<Vec<sync_core::StoredRow>, Error>;
+    /// Live, pending and unreadable locations of exactly these UIDs.
+    async fn read_uids(
+        &self,
+        account: &Account,
+        key: &FolderKey,
+        uids: &[u32],
+    ) -> Result<Vec<sync_core::StoredRow>, Error>;
+    /// Live readable locations above `after`, at most `limit`, ascending.
+    async fn read_locations(
+        &self,
+        account: &Account,
+        key: &FolderKey,
+        after: u32,
+        limit: u32,
+    ) -> Result<Vec<Location>, Error>;
+    /// Rows a repair refetches above `after`, ascending, at most `limit`: pending
+    /// and stale rows, and unreadable ones when `unreadable` is set.
+    async fn read_repairs(
+        &self,
+        account: &Account,
+        key: &FolderKey,
+        after: u32,
+        limit: u32,
+        unreadable: bool,
+    ) -> Result<Vec<RepairRow>, Error>;
+    /// Which kinds of repair the folder incarnation still owes.
+    async fn owed_repairs(&self, account: &Account, key: &FolderKey) -> Result<OwedRepairs, Error>;
+    /// Live readable locations at exactly these UIDs of these folders, all in the
+    /// incarnation `uid_validity` (a physical folder and its label feeds).
+    async fn locations_at(
+        &self,
+        account: &Account,
+        folders: &[String],
+        uid_validity: u32,
+        uids: &[u32],
+    ) -> Result<Vec<Location>, Error>;
+    /// Of `message_ids`, those with a live location in `key`'s incarnation at a UID
+    /// not in `excluding`.
+    async fn members(
+        &self,
+        account: &Account,
+        key: &FolderKey,
+        message_ids: &[String],
+        excluding: &[u32],
+    ) -> Result<BTreeSet<String>, Error>;
+    /// Of `message_ids`, those with a live location in a current folder incarnation,
+    /// other than `excluding`.
+    async fn live_messages(
+        &self,
+        account: &Account,
+        message_ids: &[String],
+        excluding: &[sync_core::identity::Locator],
+    ) -> Result<BTreeSet<String>, Error>;
+    /// For each of `message_ids`, one live location in a current folder incarnation
+    /// outside `skip_folders` and other than `excluding`, lowest folder and UID first,
+    /// chosen before any limit: where a message lives once these rows are gone.
+    async fn canonical_locations(
+        &self,
+        account: &Account,
+        message_ids: &[String],
+        excluding: &[sync_core::identity::Locator],
+        skip_folders: &[String],
+    ) -> Result<BTreeMap<String, Location>, Error>;
+    /// Of `message_ids`, those with an unexpired move reservation in a folder other
+    /// than `destination` at `now`.
+    async fn reserved_elsewhere(
+        &self,
+        account: &Account,
+        message_ids: &[String],
+        destination: &str,
+        now: DateTime<Utc>,
+    ) -> Result<BTreeSet<String>, Error>;
+    /// Locations of these messages, at most `IDENTITY_FANOUT_LIMIT` per message, for
+    /// heuristics only: the set may be truncated.
+    async fn locations_of(
+        &self,
+        account: &Account,
+        message_ids: &[String],
+    ) -> Result<Vec<Location>, Error>;
+    /// Identity candidates with these digests, at most `FINGERPRINT_LOOKUP_BATCH`
+    /// digests and `IDENTITY_FANOUT_LIMIT` rows each: pending vanishes, recent fresh
+    /// arrivals, rows of replaced incarnations, and move reservations for
+    /// `destination` younger than `MOVE_RESERVATION_TTL` at `now`, newest first (as
+    /// UID-0 locations whose `fresh_since` is the reservation time); no reservations
+    /// without a destination.
+    async fn candidates(
+        &self,
+        account: &Account,
+        fingerprints: &[MessageFingerprint],
+        destination: Option<&str>,
+        now: DateTime<Utc>,
+    ) -> Result<Vec<Location>, Error>;
+    /// Message metadata of changed or relinked messages, without their headers.
+    async fn messages(&self, account: &Account, ids: &[String]) -> Result<Vec<Message>, Error>;
+    /// Thread ids of these header references.
+    async fn thread_refs(
+        &self,
+        account: &Account,
+        references: &[String],
+    ) -> Result<BTreeMap<String, String>, Error>;
+    /// Drafts whose frozen or current Message-ID is one of these (without angle
+    /// brackets), keyed by that Message-ID, with content projected to it.
+    async fn sent_drafts(
+        &self,
+        account: &Account,
+        message_ids: &[String],
+    ) -> Result<BTreeMap<String, (String, DraftState)>, Error>;
+    /// Write one page under the lease fence, with the account's health and wake intent.
+    async fn apply(
+        &self,
+        account: &mut Account,
+        commit: PageCommit,
+        now: DateTime<Utc>,
+    ) -> Result<(), Error>;
+    /// Store the counters a scan or partial sync started from and clear its progress.
+    async fn checkpoint(&self, account: &mut Account, folder: &FolderState) -> Result<(), Error>;
+    /// UIDVALIDITY changed: the folder takes the new epoch, its journal restarts, its
+    /// counters are cleared and its progress becomes `folder.progress`, in one
+    /// commit with its metadata. Maintenance retires older locations.
+    /// With the same epoch, a label feed is rebuilt: every current row is hidden at
+    /// once and deleted by maintenance.
+    async fn reset_folder(&self, account: &mut Account, folder: &FolderState) -> Result<(), Error>;
+    /// Whether rows of `folder_id` still wait for retirement.
+    async fn retiring(&self, account: &Account, folder_id: &str) -> Result<bool, Error>;
+    /// The folder left the catalog: drop its metadata, journal and state.
+    /// Maintenance retires its locations.
+    async fn remove_folder(&self, account: &mut Account, folder_id: &str) -> Result<(), Error>;
+    /// One fenced round of at most `batch` rows per step: retire the next queued
+    /// replaced incarnation (live rows become pending vanishes, unreadable rows go),
+    /// expire pending vanishes older than `vanished_before` and move reservations
+    /// older than `reserved_before`, and delete the messages either leaves without a
+    /// location or reservation (an app-sent fallback is kept).
+    async fn maintain(
+        &self,
+        account: &mut Account,
+        now: DateTime<Utc>,
+        vanished_before: DateTime<Utc>,
+        reserved_before: DateTime<Utc>,
+        batch: u32,
+    ) -> Result<Maintenance, Error>;
+    /// Unreadable and pending locations of the account.
+    async fn unreadable_count(&self, account: &Account) -> Result<u32, Error>;
 }
