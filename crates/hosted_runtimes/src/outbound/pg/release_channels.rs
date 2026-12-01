@@ -431,6 +431,40 @@ impl ReleaseChannels for PgReleaseChannels {
         ReleaseChannel::try_from(row)
     }
 
+    #[tracing::instrument(name = "release_channel.set_image_target", skip_all, fields(channel = %name, version = %version), err)]
+    async fn set_image_target(
+        &self,
+        name: &ChannelName,
+        version: &Version,
+        now: DateTime<Utc>,
+    ) -> PgResult<Option<Version>> {
+        check_image_version(version)?;
+        // The row lock makes the replaced target the one this write saw.
+        let row = sqlx::query!(
+            r#"
+            UPDATE release_channel channel
+            SET image_version = $2, updated_at = $3
+            FROM (
+                SELECT channel, image_version FROM release_channel
+                WHERE channel = $1
+                FOR UPDATE
+            ) previous
+            WHERE channel.channel = previous.channel
+            RETURNING previous.image_version AS previous_image_version
+            "#,
+            name.as_str(),
+            version.to_string(),
+            now,
+        )
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(storage)?
+        .ok_or_else(|| ReleaseChannelError::NotFound(name.clone()))?;
+        row.previous_image_version
+            .map(|previous| Version::parse(&previous).map_err(corrupt))
+            .transpose()
+    }
+
     #[tracing::instrument(name = "release_channel.promote_image_candidate", skip_all, fields(channel = %name, version = %candidate), err)]
     async fn promote_image_candidate(
         &self,
