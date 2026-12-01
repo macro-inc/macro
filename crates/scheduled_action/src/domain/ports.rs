@@ -1093,6 +1093,8 @@ pub struct CodeOutcome {
     pub calls: Vec<routine_program::CallRecord>,
     /// More calls ran than `calls` records.
     pub calls_truncated: bool,
+    /// Full operation totals, when available.
+    pub tally: Option<routine_program::CallTally>,
     /// How long it waited for a free slot, when that was a second or more.
     pub waited_ms: Option<u32>,
 }
@@ -1123,6 +1125,7 @@ impl RoutineCode for NoRoutineCode {
             result: Err(NO_CODE.to_owned()),
             calls: Vec::new(),
             calls_truncated: false,
+            tally: Some(routine_program::CallTally::default()),
             waited_ms: None,
         }
     }

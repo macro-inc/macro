@@ -27,6 +27,9 @@ composition root.
   the search cluster's few threads queue every user's search behind a
   program's burst, while one at a time pushes programs with dozens of searches
   past their deadline.
+  The SDK observer emits at most 128 calls' details. Unattended runs include
+  bounded failure diagnostics and send a full call tally before a terminal
+  frame. Attended runs keep their lifecycle-only progress protocol.
 - `src/outbound/deno/check.rs`: type-checking TypeScript against the SDK.
 - `src/domain/operations.rs`: the generated operation catalog (labels, routes,
   read or write) and the SDK fingerprint.

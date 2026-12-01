@@ -400,9 +400,11 @@ impl ScheduledAgentRunner for Runner {
         self.contexts.lock().unwrap().push(firing.event().cloned());
         handle.steps.push(routine_program::StepRecord {
             path: serde_json::from_value(json!("0")).unwrap(),
+            duration_ms: None,
             result: routine_program::StepResult::Code {
                 calls: Vec::new(),
                 calls_truncated: false,
+                tally: None,
                 waited_ms: None,
                 output: None,
                 error: None,

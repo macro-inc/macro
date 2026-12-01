@@ -402,6 +402,9 @@ each run.
   ID routes take a `ScheduledActionAccessExtractor` receipt and the domain
   loads the routine only for its owner (`granted_action`). Without a grant
   they answer 401; with a grant but not the owner, 404.
+- Run history records the elapsed time of each finished code or agent step,
+  including setup and slot wait. SDK call diagnostics stay in history and
+  are omitted from the earlier-step data an Ask AI step receives.
 - Appearance writes atomically record history through the activity adapter without changing configuration revisions, scheduling state, or content timestamps; routine deletion removes that history in the same transaction.
   An agent picks a routine's look through `appearance` on create, update
   and check (`ActionConfiguration`, `ActionConfigurationUpdate`; validated by

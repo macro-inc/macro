@@ -14,6 +14,7 @@ use routine_program::{
     AgentStep, AgentTask, RoutineProgram, Step, StepPath, StepRecord, StepResult,
 };
 use serde_json::{Map, Value, json};
+use tokio::time::Instant;
 use trigger_context::{
     ContextPerson, GithubWatch, RoutineContext, RoutineFiring, RoutineTrigger as ContextTrigger,
     TriggerContext,
@@ -151,6 +152,7 @@ where
         let mut known_items = HashMap::new();
         for (index, step) in program.steps.iter().enumerate() {
             let path = StepPath::root(index);
+            let started = Instant::now();
             match step {
                 Step::Code(step) => {
                     let run = CodeRun {
@@ -166,6 +168,7 @@ where
                             result: Err(failure),
                             calls: Vec::new(),
                             calls_truncated: false,
+                            tally: Some(Default::default()),
                             waited_ms: None,
                         },
                         None => self.code(owner, run).await,
@@ -181,9 +184,11 @@ where
                     };
                     handle.steps.push(StepRecord {
                         path,
+                        duration_ms: Some(step_duration_ms(started)),
                         result: StepResult::Code {
                             calls: outcome.calls,
                             calls_truncated: outcome.calls_truncated,
+                            tally: outcome.tally,
                             waited_ms: outcome.waited_ms,
                             output,
                             error: error.clone(),
@@ -199,6 +204,7 @@ where
                         .await;
                     handle.steps.push(StepRecord {
                         path,
+                        duration_ms: Some(step_duration_ms(started)),
                         result: StepResult::Agent {
                             error: result.as_ref().err().map(ToString::to_string),
                         },
@@ -213,6 +219,10 @@ where
     async fn cancel(&self, action: &ScheduledAction, handle: &ExecutionHandle) -> Result<()> {
         self.agents.cancel(action.owner_user()?, handle).await
     }
+}
+
+fn step_duration_ms(started: Instant) -> u32 {
+    u32::try_from(started.elapsed().as_millis()).unwrap_or(u32::MAX)
 }
 
 impl<Agents, Content, Code, Upgrades> ProgramRunner<Agents, Content, Code, Upgrades>
@@ -647,6 +657,12 @@ fn push_earlier_steps(prompt: &mut String, earlier: &[StepRecord], outputs: &Val
             .iter()
             .filter_map(|record| serde_json::to_value(record).ok())
             .map(|mut record| {
+                // Failed SDK calls can carry private API messages for history.
+                if let Some(calls) = record.get_mut("calls").and_then(Value::as_array_mut) {
+                    for call in calls.iter_mut().filter_map(Value::as_object_mut) {
+                        call.remove("error");
+                    }
+                }
                 if let Some(record) = record.as_object_mut() {
                     record.remove("output");
                 }

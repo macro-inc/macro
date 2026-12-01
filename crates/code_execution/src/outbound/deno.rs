@@ -594,9 +594,16 @@ async fn bridge(
     stdin.write_all(&initial).await.map_err(internal)?;
     // Credentials travel once through the private pipe, never argv or a file.
     drop(stdin);
+    // A routine's bounded diagnostics must also fit when the caller sets a
+    // small frame limit. The configured limit still applies to other output.
+    let max_stdout_frame_bytes = if environment.unattended.is_some() {
+        limits.max_frame_bytes.max(4 * 1024)
+    } else {
+        limits.max_frame_bytes
+    };
     let mut stdout = FramedRead::new(
         stdout,
-        LinesCodec::new_with_max_length(limits.max_frame_bytes),
+        LinesCodec::new_with_max_length(max_stdout_frame_bytes),
     );
     let mut stderr = FramedRead::new(
         stderr,
@@ -607,7 +614,13 @@ async fn bridge(
     let mut remaining = limits.max_output_bytes;
     // Reserve bounded observer overhead so SDK diagnostics do not consume the
     // program's existing stdout/stderr allowance.
-    let mut remaining_progress = 64 * 1024;
+    // Each of the 128 routine call records can add two 200-character error
+    // strings. In JSON a character can take up to six bytes when escaped.
+    let mut remaining_progress = if environment.unattended.is_some() {
+        384 * 1024
+    } else {
+        64 * 1024
+    };
     let mut remaining_total = remaining + remaining_progress;
     let mut outcome = None;
     while stdout_open || stderr_open {
@@ -615,13 +628,18 @@ async fn bridge(
             _ = events.closed() => return Ok(Some(Outcome::Cancelled)),
             line = stdout.next(), if stdout_open => {
                 let Some(line) = line else { stdout_open = false; continue };
-                let raw = bounded_line(frame_line(line, limits.max_frame_bytes)?, &mut remaining_total)?;
+                let raw = bounded_line(frame_line(line, max_stdout_frame_bytes)?, &mut remaining_total)?;
                 let line = redact_token(raw.clone(), &environment.token);
+                let frame = serde_json::from_str::<ChildFrame>(&line);
+                let progress = matches!(&frame, Ok(ChildFrame::Progress { .. }));
+                if !progress && raw.len() > limits.max_frame_bytes {
+                    return Err(frame_too_long(limits.max_frame_bytes));
+                }
                 if outcome.is_some() {
                     return Err(ExecutionFailure::new(FailureCode::Protocol, "output after terminal frame"));
                 }
-                let frame: ChildFrame = serde_json::from_str(&line).map_err(|_| ExecutionFailure::new(FailureCode::Protocol, "invalid child frame"))?;
-                let budget = if matches!(&frame, ChildFrame::Progress { .. }) {
+                let frame = frame.map_err(|_| ExecutionFailure::new(FailureCode::Protocol, "invalid child frame"))?;
+                let budget = if progress {
                     &mut remaining_progress
                 } else {
                     &mut remaining
@@ -667,14 +685,20 @@ fn frame_line(
     max_frame_bytes: usize,
 ) -> Result<String, ExecutionFailure> {
     line.map_err(|error| match error {
-        tokio_util::codec::LinesCodecError::MaxLineLengthExceeded => ExecutionFailure::new(
-            FailureCode::Limit,
-            format!("a single output line exceeded the {max_frame_bytes}-byte frame limit"),
-        ),
+        tokio_util::codec::LinesCodecError::MaxLineLengthExceeded => {
+            frame_too_long(max_frame_bytes)
+        }
         tokio_util::codec::LinesCodecError::Io(_) => {
             ExecutionFailure::new(FailureCode::Protocol, "invalid process output")
         }
     })
+}
+
+fn frame_too_long(max_frame_bytes: usize) -> ExecutionFailure {
+    ExecutionFailure::new(
+        FailureCode::Limit,
+        format!("a single output line exceeded the {max_frame_bytes}-byte frame limit"),
+    )
 }
 
 fn bounded_line(line: String, remaining: &mut usize) -> Result<String, ExecutionFailure> {

@@ -31,10 +31,10 @@ fn activity_becomes_calls_with_timing_and_outcome() {
         activity(1, "cognition.decisions", "completed"),
         Duration::from_millis(250),
     );
-    journal.observe(
-        activity(4, "email.createLabel", "failed"),
-        Duration::from_millis(30),
-    );
+    let mut failed = activity(4, "email.createLabel", "failed");
+    failed["error"] =
+        json!({ "status": 409, "code": "conflict", "message": format!("\0{}", "📝".repeat(201)) });
+    journal.observe(failed, Duration::from_millis(30));
     let summary: Vec<_> = journal
         .calls
         .iter()
@@ -76,6 +76,14 @@ fn activity_becomes_calls_with_timing_and_outcome() {
         ]
     );
     assert_eq!(journal.calls[0].label, "Classify content");
+    assert_eq!(
+        journal.calls[3].error,
+        Some(CallError {
+            status: Some(409),
+            code: Some("conflict".into()),
+            message: Some("📝".repeat(200)),
+        })
+    );
     assert!(!journal.truncated);
 }
 
@@ -106,6 +114,19 @@ fn the_journal_is_bounded() {
     }
     assert_eq!(journal.calls.len(), MAX_CALLS);
     assert!(journal.truncated);
+    assert!(journal.tally.is_none());
+    journal.observe(
+        json!({ "tally": { "reads": 220, "writes": 6, "failed": 9 } }),
+        Duration::ZERO,
+    );
+    assert_eq!(
+        journal.tally,
+        Some(CallTally {
+            reads: 220,
+            writes: 6,
+            failed: 9
+        })
+    );
 }
 
 #[test]
@@ -813,6 +834,14 @@ export async function main({ macro, trigger, steps, run }: StepContext) {
             ]
         );
         assert!(outcome.calls[0].duration_ms.is_some());
+        assert_eq!(
+            outcome.tally,
+            Some(CallTally {
+                reads: 1,
+                writes: 2,
+                failed: 0
+            })
+        );
         server.await.unwrap();
     }
 

@@ -516,6 +516,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   rewritten step, at run time or in the startup sweep) also signs the
   `dry_run` scope (`routine_claims`), so every SDK host refuses its writes
   even when code gets past the dry run inside its process.
+  The routine call journal stores bounded SDK error details and the final
+  call tally in run history. The activity parser, Deno bootstrap and SDK
+  bundle ship together in the harness binary.
   Entity knobs' items are checked as the owner on save, and in a run when
   the first code step that uses each starts (`KnobEntityAccess`, people through notifications' user check, and
   trash and a task's subtype through `RoutineLiveItems` in

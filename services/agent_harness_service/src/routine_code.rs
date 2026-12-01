@@ -1,8 +1,9 @@
 //! Run routine code steps with the routine owner's access in the harness's
 //! Deno executor, and type-check them against the SDK.
 //!
-//! Each SDK call the code makes becomes one entry in the run's history: the
-//! operation and how it ended, never its arguments or results.
+//! The run's history records the first 128 SDK calls and a tally over all
+//! calls. Each entry describes the operation and outcome, without arguments
+//! or results.
 
 use std::{
     collections::{HashMap, VecDeque},
@@ -22,8 +23,8 @@ use code_execution::domain::{
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 use routine_program::{
-    CallRecord, CallStatus, CodeIdentity, CodeStep, MAX_OUTPUT_BYTES, RoutineProgram, STEP_CONTEXT,
-    SdkFingerprint, code_version,
+    CallError, CallRecord, CallStatus, CallTally, CodeIdentity, CodeStep, MAX_OUTPUT_BYTES,
+    RoutineProgram, STEP_CONTEXT, SdkFingerprint, code_version,
 };
 use scheduled_action::domain::ports::{
     CodeOutcome, CodeRun, CodeUnavailable, RoutineCode, StepProblems,
@@ -50,6 +51,8 @@ const NOTABLE_WAIT: Duration = Duration::from_secs(1);
 const TOKEN_LIFETIME_SECONDS: usize = 60;
 /// Longest failure message kept in the run's history.
 const MAX_MESSAGE_CHARS: usize = 500;
+/// Longest text on a failed call's diagnostic.
+const MAX_CALL_ERROR_CHARS: usize = 200;
 /// Calls recorded per step; the executor reports at most this many.
 const MAX_CALLS: usize = 128;
 /// SDK declarations a rewrite reads, in bytes.
@@ -296,6 +299,7 @@ impl<Credentials: RoutineCredentials> RoutineCode for SdkRoutineCode<Credentials
                 )),
                 calls: Vec::new(),
                 calls_truncated: false,
+                tally: Some(CallTally::default()),
                 waited_ms,
             };
         };
@@ -311,6 +315,7 @@ impl<Credentials: RoutineCredentials> RoutineCode for SdkRoutineCode<Credentials
                     result: Err("This step's credential couldn't be issued.".to_owned()),
                     calls: Vec::new(),
                     calls_truncated: false,
+                    tally: Some(CallTally::default()),
                     waited_ms,
                 };
             }
@@ -369,6 +374,7 @@ impl<Credentials: RoutineCredentials> RoutineCode for SdkRoutineCode<Credentials
             result,
             calls: journal.calls,
             calls_truncated: journal.truncated,
+            tally: journal.tally,
             waited_ms,
         }
     }
@@ -865,6 +871,7 @@ struct Journal {
     /// Activity id to its call, for calls still running.
     running: HashMap<u64, usize>,
     truncated: bool,
+    tally: Option<CallTally>,
 }
 
 #[derive(Deserialize)]
@@ -874,12 +881,18 @@ struct Activity {
     service: String,
     operation: String,
     status: String,
+    #[serde(default)]
+    error: Option<CallError>,
 }
 
 impl Journal {
     fn observe(&mut self, value: Value, at: Duration) {
         if value.get("truncated") == Some(&Value::Bool(true)) {
             self.truncated = true;
+            return;
+        }
+        if let Some(tally) = value.get("tally") {
+            self.tally = serde_json::from_value(tally.clone()).ok();
             return;
         }
         let Ok(activity) = serde_json::from_value::<Activity>(value) else {
@@ -899,6 +912,9 @@ impl Journal {
         {
             call.status = ended;
             call.duration_ms = Some(at.saturating_sub(call.started_ms));
+            if ended == CallStatus::Failed {
+                call.error = activity.error.and_then(bounded_call_error);
+            }
         }
     }
 
@@ -922,6 +938,21 @@ impl Journal {
             status,
             started_ms: at,
             duration_ms: duration,
+            error: None,
         });
     }
+}
+
+fn bounded_call_error(mut error: CallError) -> Option<CallError> {
+    fn bounded_text(mut text: String) -> Option<String> {
+        text.retain(|char| char != '\0');
+        if let Some((end, _)) = text.char_indices().nth(MAX_CALL_ERROR_CHARS) {
+            text.truncate(end);
+        }
+        (!text.is_empty()).then_some(text)
+    }
+
+    error.message = error.message.and_then(bounded_text);
+    error.code = error.code.and_then(bounded_text);
+    (error.status.is_some() || error.code.is_some() || error.message.is_some()).then_some(error)
 }

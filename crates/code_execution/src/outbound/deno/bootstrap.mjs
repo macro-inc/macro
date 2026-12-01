@@ -23,6 +23,11 @@ function emit(frame) {
   let offset = 0;
   while (offset < bytes.length) offset += write(bytes.subarray(offset));
 }
+let tally;
+function emitTerminal(frame) {
+  if (tally) emit({type: "progress", value: {tally}});
+  emit(frame);
+}
 // A promise that rejects before anything awaits or catches it (one started
 // early and awaited after other work) makes Deno exit with no frame, and the
 // run reads only "Deno exited without a result". Report the rejection instead.
@@ -35,7 +40,7 @@ globalThis.addEventListener("unhandledrejection", (event) => {
   } catch {
     reason = inspect(event.reason, {colors: false, depth: 4, customInspect: false});
   }
-  emit({
+  emitTerminal({
     type: "error",
     message: `${reason}\nThis promise rejected before the program awaited or caught it, which ends the run. Calls already started, writes included, may have taken effect: check what they did before running anything again. Await or catch each promise where it starts, or collect them with Promise.allSettled.`,
   });
@@ -105,6 +110,7 @@ const unavailable = new Set(entries(parse(Deno.readTextFileSync(new URL("./impor
   .filter(([, target]) => target === "./unavailable.mjs").map(([specifier]) => specifier));
 try {
   const {maxResultBytes, maxCallsPerOperation, remainingMs, operations, unattended, ...context} = await new Response(Deno.stdin.readable).json();
+  if (unattended) tally = {reads: 0, writes: 0, failed: 0};
   // A dry run answers each write with an empty result, so it shows what the
   // program would do. Operations missing from the catalog count as writes.
   const dryRun = unattended?.dryRun === true;
@@ -128,7 +134,7 @@ try {
   };
   const advice = "Calls already started, writes included, may have taken effect: check what they did before running anything again. Then rewrite the program: stop iterating once you have what you need (break out of for await loops), read each item once and reuse it, prefer list and batch reads over one read per item, or narrow the search.";
   const stop = (message) => {
-    emit({type: "error", message});
+    emitTerminal({type: "error", message});
     exit(0);
   };
   gateRequests(({service, operation}) => {
@@ -196,14 +202,21 @@ try {
   observeRequests(value => {
     // A gated operation reports once, as skipped or refused, with no start.
     if (value.status === "started" || value.status === "skipped" || value.status === "refused") {
+      if (tally) {
+        const key = `${value.service}.${value.operation}`;
+        tally[catalog.get(key)?.write === false ? "reads" : "writes"]++;
+      }
       if (++observedRequests > 128) {
         if (observedRequests === 129) emit({type: "progress", value: {truncated: true}});
         return;
       }
       if (value.status === "started") activeRequests.add(value.id);
-    } else if (!activeRequests.delete(value.id)) return;
+    } else {
+      if (tally && value.status === "failed") tally.failed++;
+      if (!activeRequests.delete(value.id)) return;
+    }
     emit({type: "progress", value});
-  });
+  }, {includeErrors: Boolean(unattended)});
   limitSearches(SEARCHES_IN_FLIGHT);
   const macro = new Macro({token: context.token, hosts: context.hosts, webAppUrl: context.webAppUrl});
   // A literal dynamic import joins Deno's initial static graph, bypassing read
@@ -270,10 +283,10 @@ try {
     // of being summarized.
     const bytes = encoder.encode(stringify(value ?? null) ?? "null").length;
     if (bytes > maxResultBytes) {
-      emit({type: "error", message: `The step's output is ${Math.ceil(bytes / 1024)} KB as JSON; a step's output can be at most ${Math.floor(maxResultBytes / 1024)} KB. Return only what later steps need.`});
+      emitTerminal({type: "error", message: `The step's output is ${Math.ceil(bytes / 1024)} KB as JSON; a step's output can be at most ${Math.floor(maxResultBytes / 1024)} KB. Return only what later steps need.`});
       exit(0);
     }
-    emit({type: "result", value: value ?? null});
+    emitTerminal({type: "result", value: value ?? null});
   } else {
     emit(resultFrame(value ?? null, maxResultBytes));
   }
@@ -283,6 +296,6 @@ try {
   const message = link && unavailable.has(link[1])
     ? `Error: ${link[1]} is unavailable in ExecuteCode. Make requests with fetch or the macro SDK.`
     : String(error);
-  emit({type: "error", message});
+  emitTerminal({type: "error", message});
   exit(0);
 }

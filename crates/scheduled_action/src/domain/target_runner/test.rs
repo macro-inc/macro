@@ -841,7 +841,7 @@ async fn executor_failed_model_prompt_keeps_session_history_and_stops_once() {
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn executor_failed_prompt_finalizes_agent_history_and_stops_once() {
     use ai_billing::{AiAdmissionError, DenyReason};
     for error in [
@@ -871,7 +871,7 @@ async fn executor_failed_prompt_finalizes_agent_history_and_stops_once() {
         assert_eq!(metadata.error, Some(error.to_string()));
         assert_eq!(
             serde_json::to_value(&metadata.steps).unwrap(),
-            json!([{ "path": "0", "kind": "agent", "error": error.to_string() }])
+            json!([{ "path": "0", "kind": "agent", "duration_ms": 0, "error": error.to_string() }])
         );
         assert_eq!(sessions.prompts.lock().unwrap().len(), 1);
         assert_eq!(sessions.stops.lock().unwrap().len(), 1);

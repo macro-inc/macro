@@ -133,7 +133,7 @@ fingerprint stays valid until it changes.
 | Model-facing result (larger `data` is summarized; an unattended one fails) | 64 KiB |
 | Child frame | 256 KiB |
 | Combined program stdout/stderr | 2 MiB |
-| Additional bounded SDK progress frames | 64 KiB |
+| Additional bounded SDK progress frames | 64 KiB (routine steps: 384 KiB for failure diagnostics) |
 | Regular / advisory progress events | 1024 each |
 | Calls of one SDK operation (`Limits::max_calls_per_operation`); the next call stops the run with an error naming it | 200 (routine steps: 1000) |
 | Unfinished at the deadline after 50+ calls of one operation | the run stops just before the deadline, naming it as a likely loop |
