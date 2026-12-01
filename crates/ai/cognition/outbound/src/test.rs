@@ -135,7 +135,7 @@ async fn invalid_requests_fail_before_network_dispatch() {
     let server = MockServer::start().await;
     let client = client(&server.uri());
     let mut input = generation();
-    input.prompt = "x".repeat(crate::domain::MAX_PROMPT_BYTES + 1);
+    input.prompt = "x".repeat(cognition_core::MAX_PROMPT_BYTES + 1);
     assert!(client.generate_object(&user(), input).await.is_err());
     let mut input = decisions();
     input.questions.clear();

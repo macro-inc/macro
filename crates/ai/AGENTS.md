@@ -16,6 +16,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`ai_toolset`](ai_toolset/AGENTS.md) | Part of AI: the framework underneath every AI tool in the product — the `AsyncTool` trait, JSON schema generation via `schemars`, per-tool context extraction, and … |
 | [`attachment`](attachment/AGENTS.md) | Part of AI: the shared contract for turning a reference to any entity (a document, a channel message, a calendar event) into AI-consumable content, so AI tools and … |
 | [`cognition`](cognition/AGENTS.md) | Shared AI generation and named yes/no decisions, exposed as a typed internal client and optional tool adapters. |
+| [`cognition/core`](cognition/core/AGENTS.md) (package `cognition_core`) | Part of `cognition`: the domain: models, ports and services. No I/O. |
+| [`cognition/inbound`](cognition/inbound/AGENTS.md) (package `cognition_inbound`) | Part of `cognition`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`cognition/outbound`](cognition/outbound/AGENTS.md) (package `cognition_outbound`) | Part of `cognition`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`dictation`](dictation/AGENTS.md) | Backs voice dictation in document and chat composers: private, transient audio transcription that validates a recording, transcribes it via Whisper, and returns text — … |
 | `embedding` |  |
 | [`image_generation`](image_generation/AGENTS.md) | Belongs to AI tools: generates images from a prompt (with up to three reference images), stores them as static files, and exposes the flow through an AI toolset … |

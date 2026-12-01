@@ -1,10 +1,13 @@
+#![deny(missing_docs)]
+//! Part of `cognition`: the outbound adapters behind the core's ports: storage, queues and external clients.
+//!
 //! Pooled, authenticated HTTP access to the existing cognition endpoints.
 
-use crate::domain::{
+use async_trait::async_trait;
+use cognition_core::{
     Cognition, CognitionError, DecisionRequest, DecisionResponse, GenerateObjectRequest,
     GenerateObjectResponse, ModelId,
 };
-use async_trait::async_trait;
 use macro_authorization::{INTERNAL_API_KEY_HEADER, INTERNAL_MACRO_USER_ID_HEADER};
 use macro_user_id::user_id::MacroUserIdStr;
 use reqwest::{Client, Url, header::HeaderValue};

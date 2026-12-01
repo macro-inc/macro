@@ -8,12 +8,12 @@ HTTP endpoints directly; this crate does not register tools into a runtime.
 
 ## Start here
 
-- `src/domain.rs`: authenticated-user port, model identifier and request bounds;
+- `core/src/lib.rs`: authenticated-user port, model identifier and request bounds;
   re-exports Jev's `decide_in_batches` for callers asking more than 32
   questions. `RoutingRequest` (latest and previous user message) builds the
   clipped decision input skill and SDK doc routing both send.
-- `src/outbound.rs`: pooled HTTP adapter to the cognition service.
-- `src/inbound/toolset.rs`: optional `GenerateObject` and `Decide` adapters.
+- `outbound/src/lib.rs`: pooled HTTP adapter to the cognition service.
+- `inbound/src/toolset.rs`: optional `GenerateObject` and `Decide` adapters.
 
 ## Scope
 

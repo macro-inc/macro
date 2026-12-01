@@ -1,14 +1,14 @@
 //! Generation and decisions shared by chat, agents, and public MCP.
 
-use crate::domain::{
-    Cognition, CognitionError, DecisionRequest, DecisionResponse, GenerateObjectRequest,
-    GenerateObjectResponse,
-};
 use ai_toolset::{
     AsyncTool, AsyncToolCollection, RequestContext, ServiceContext, ToolAnnotated, ToolAnnotations,
     ToolCallError, ToolResult,
 };
 use async_trait::async_trait;
+use cognition_core::{
+    Cognition, CognitionError, DecisionRequest, DecisionResponse, GenerateObjectRequest,
+    GenerateObjectResponse,
+};
 use rootcause::Report;
 use rootcause::compat::anyhow1::IntoAnyhow;
 use schemars::JsonSchema;

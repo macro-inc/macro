@@ -511,6 +511,9 @@ members = [
   "tooling/teammate_dm_backfill",
   "tooling/xtask",
   "tooling/xtask/crates/*",
+  "crates/ai/cognition/core",
+  "crates/ai/cognition/inbound",
+  "crates/ai/cognition/outbound",
 ]
 
 [workspace.dependencies]
@@ -988,6 +991,9 @@ codex_cloud_agents = { path = "crates/agents/codex_cloud_agents" }
 codex_connection = { path = "crates/agents/codex_connection" }
 codex_fold = { path = "crates/agents/codex_fold" }
 cognition = { path = "crates/ai/cognition" }
+cognition_core = { path = "crates/ai/cognition/core", default-features = false }
+cognition_inbound = { path = "crates/ai/cognition/inbound", default-features = false }
+cognition_outbound = { path = "crates/ai/cognition/outbound", default-features = false }
 cognition_public_url = { path = "crates/platform/service_urls/cognition_public_url" }
 collab_surface = { path = "crates/documents/collab_surface" }
 collab_surface_core = { path = "crates/documents/collab_surface/core", default-features = false }
