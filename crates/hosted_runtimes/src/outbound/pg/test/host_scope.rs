@@ -146,3 +146,41 @@ async fn a_host_has_both_an_endpoint_and_a_certificate_or_neither(pool: PgPool) 
 
     assert!(refused.is_err());
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_host_added_by_hand_admits_only_once_it_holds_the_channel_images(pool: PgPool) {
+    insert_team(&pool).await;
+    let repo = PgComputerRepo::new(pool.clone(), policy());
+    // Registered by its control plane: a Docker home host holds no images.
+    let home = host(&repo, "runtime-dev-1", 31, 7, 3).await;
+    assert!(repo.hosts_awaiting_images().await.unwrap().is_empty());
+    // A Firecracker host row added as the runbook does, with far more room.
+    let added = host(&repo, "fc-host-1", 128, 0, 4).await;
+    sqlx::query!(
+        "UPDATE hosted_runtime_host SET images_staged_at = NULL WHERE id = $1",
+        added.id.into_inner(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let awaiting = repo.hosts_awaiting_images().await.unwrap();
+    assert_eq!(
+        awaiting.iter().map(|host| host.0).collect::<Vec<_>>(),
+        vec![added.id]
+    );
+    assert_eq!(reserve(&repo, standard(1)).await.host, home.id);
+    let allocation: Vec<HostId> = repo
+        .allocation()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|allocation| allocation.host.id)
+        .collect();
+    assert_eq!(allocation, vec![home.id]);
+
+    assert!(repo.mark_host_images_staged(added.id, now()).await.unwrap());
+    assert!(!repo.mark_host_images_staged(added.id, now()).await.unwrap());
+    assert!(repo.hosts_awaiting_images().await.unwrap().is_empty());
+    assert_eq!(reserve(&repo, standard(2)).await.host, added.id);
+}

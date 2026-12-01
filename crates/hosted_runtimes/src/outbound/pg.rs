@@ -946,6 +946,37 @@ impl ComputerRepo for PgComputerRepo {
     }
 
     #[tracing::instrument(skip(self), err)]
+    async fn hosts_awaiting_images(&self) -> Result<Vec<(HostId, DateTime<Utc>)>, PgComputerError> {
+        // A handful of host rows.
+        let rows = sqlx::query!(
+            "SELECT id, registered_at FROM hosted_runtime_host WHERE images_staged_at IS NULL ORDER BY id",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|row| (HostId::new(row.id), row.registered_at))
+            .collect())
+    }
+
+    #[tracing::instrument(skip(self), err)]
+    async fn mark_host_images_staged(
+        &self,
+        host: HostId,
+        now: DateTime<Utc>,
+    ) -> Result<bool, PgComputerError> {
+        let marked = sqlx::query!(
+            "UPDATE hosted_runtime_host SET images_staged_at = $2 WHERE id = $1 AND images_staged_at IS NULL",
+            host.into_inner(),
+            now,
+        )
+        .execute(&self.pool)
+        .await?
+        .rows_affected();
+        Ok(marked > 0)
+    }
+
+    #[tracing::instrument(skip(self), err)]
     async fn allocation(&self) -> Result<Vec<HostAllocation>, PgComputerError> {
         // The same holdings `reserve` checks: live computers and every reservation.
         let rows = sqlx::query!(
@@ -975,7 +1006,7 @@ impl ComputerRepo for PgComputerRepo {
             FROM hosted_runtime_host host
             LEFT JOIN held ON held.host_id = host.id
             -- The hosts purchases are placed on; see `reserve`.
-            WHERE host.admitting
+            WHERE host.admitting AND host.images_staged_at IS NOT NULL
             GROUP BY host.id
             ORDER BY host.id
             "#,

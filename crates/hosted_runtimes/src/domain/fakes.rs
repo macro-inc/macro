@@ -133,6 +133,9 @@ pub struct FakeRepo {
     pub other_hosts: Mutex<Vec<HostRecord>>,
     /// Hosts besides [`HOST`] that admit purchases, with nothing on them.
     pub other_admitting: Mutex<Vec<HostId>>,
+    /// Hosts awaiting the channel images, and when each was registered;
+    /// marking one staged moves it to `other_admitting`.
+    pub awaiting_images: Mutex<Vec<(HostId, DateTime<Utc>)>>,
     /// Registrations of other hosts, by name.
     pub registered: Mutex<Vec<crate::domain::models::HostName>>,
     /// The home host row's `max_concurrent_starts`; one when unset.
@@ -862,6 +865,25 @@ impl ComputerRepo for FakeRepo {
         }];
         hosts.extend(self.other_hosts.lock().unwrap().iter().cloned());
         Ok(hosts)
+    }
+
+    async fn hosts_awaiting_images(&self) -> Result<Vec<(HostId, DateTime<Utc>)>, FakeError> {
+        Ok(self.awaiting_images.lock().unwrap().clone())
+    }
+
+    async fn mark_host_images_staged(
+        &self,
+        host: HostId,
+        _now: DateTime<Utc>,
+    ) -> Result<bool, FakeError> {
+        let mut awaiting = self.awaiting_images.lock().unwrap();
+        let before = awaiting.len();
+        awaiting.retain(|(awaiting, _)| *awaiting != host);
+        if awaiting.len() == before {
+            return Ok(false);
+        }
+        self.other_admitting.lock().unwrap().push(host);
+        Ok(true)
     }
 
     async fn allocation(&self) -> Result<Vec<HostAllocation>, FakeError> {
