@@ -226,6 +226,7 @@ async fn creating_records_the_artifact_and_its_database() {
                 name: "Pipeline".to_owned(),
                 project_id: None,
                 page: with_database(DatabaseDeclaration::Own(true), "<p>one</p>"),
+                origin_session: None,
             },
             now(),
         )

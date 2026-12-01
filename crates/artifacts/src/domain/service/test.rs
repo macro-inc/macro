@@ -208,6 +208,14 @@ struct FakeRecords {
 }
 
 impl ArtifactRecords for FakeRecords {
+    async fn share_with_origin_channel(
+        &self,
+        _document_id: &str,
+        _session_id: uuid::Uuid,
+    ) -> Result<Option<uuid::Uuid>, ArtifactError> {
+        Ok(None)
+    }
+
     async fn insert(&self, document_id: &str) -> Result<(), ArtifactError> {
         self.databases
             .lock()
@@ -483,6 +491,7 @@ async fn created(service: &Service) -> Artifact {
                 name: "Pipeline".to_owned(),
                 project_id: None,
                 page: page(&[("index.html", "<p>one</p>"), ("app.js", "go()")]),
+                origin_session: None,
             },
             now(),
         )
@@ -503,6 +512,7 @@ async fn creating_saves_version_one_attributed_to_the_bot_and_its_person() {
                 name: "Pipeline".to_owned(),
                 project_id: None,
                 page: page(&[("index.html", "<p>one</p>")]),
+                origin_session: None,
             },
             now(),
         )
@@ -527,6 +537,7 @@ async fn artifacts_stay_off_for_people_without_the_flag() {
                 name: "Pipeline".to_owned(),
                 project_id: None,
                 page: page(&[("index.html", "<p>one</p>")]),
+                origin_session: None,
             },
             now(),
         )
@@ -550,6 +561,7 @@ async fn a_create_whose_version_fails_leaves_no_document() {
                 name: "Pipeline".to_owned(),
                 project_id: None,
                 page: input,
+                origin_session: None,
             },
             now(),
         )

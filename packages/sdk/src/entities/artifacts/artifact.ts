@@ -210,7 +210,10 @@ export class Artifact extends Document {
     return new Artifact(client, id);
   }
 
-  /** Create an artifact with its first version, shared with nobody. */
+  /**
+   * Create an artifact with its first version, shared with the channel it
+   * was made in, if any.
+   */
   static async create(
     client: MacroClient,
     opts: ArtifactPageOptions & { name: string; project?: Project },

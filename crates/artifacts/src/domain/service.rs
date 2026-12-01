@@ -137,6 +137,26 @@ where
     Databases: ArtifactDatabases,
     Saved: VersionSaved,
 {
+    /// Share a new artifact with the channel its agent session was started
+    /// in. A failure leaves it private, as if made in a private chat: the
+    /// artifact exists either way, and its owner can still share it.
+    async fn share_with_origin_channel(&self, document_id: &str, session_id: uuid::Uuid) {
+        match self
+            .records
+            .share_with_origin_channel(document_id, session_id)
+            .await
+        {
+            Ok(Some(channel_id)) => {
+                tracing::Span::current()
+                    .record("shared_channel", tracing::field::display(channel_id));
+            }
+            Ok(None) => {}
+            Err(error) => {
+                tracing::warn!(error = ?error, "failed to share a new artifact with its channel");
+            }
+        }
+    }
+
     async fn require_enabled(&self, publisher: &Publisher) -> Result<(), ArtifactError> {
         if self.rollout.enabled_for(&publisher.user_id).await {
             Ok(())
@@ -332,11 +352,17 @@ where
     }
 
     /// Create an artifact document for `principal`, link sharing off, with
-    /// `request.page` as version 1.
+    /// `request.page` as version 1, shared at "Can use" with the channel its
+    /// agent session was started in.
     #[tracing::instrument(
         name = "artifact.create",
         skip_all,
-        fields(document_id = tracing::field::Empty, file_count = request.page.files.len()),
+        fields(
+            document_id = tracing::field::Empty,
+            file_count = request.page.files.len(),
+            origin_session = ?request.origin_session,
+            shared_channel = tracing::field::Empty,
+        ),
         err
     )]
     async fn create(
@@ -386,12 +412,18 @@ where
         }
         .await;
         match saved {
-            Ok(current) => Ok(Artifact {
-                database_id: declared_database_id(&current),
-                document_id: document.document_id,
-                name: document.name,
-                current,
-            }),
+            Ok(current) => {
+                if let Some(session_id) = request.origin_session {
+                    self.share_with_origin_channel(&document.document_id, session_id)
+                        .await;
+                }
+                Ok(Artifact {
+                    database_id: declared_database_id(&current),
+                    document_id: document.document_id,
+                    name: document.name,
+                    current,
+                })
+            }
             Err(error) => {
                 if let Some(database_id) = created_database {
                     self.databases.discard(database_id).await;

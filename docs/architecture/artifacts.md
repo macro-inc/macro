@@ -132,7 +132,7 @@ public link's routes take no credential.
 
 | Route | Access | Does |
 | --- | --- | --- |
-| `POST /artifacts` | edit on `projectId` when given | Create the document, link sharing off, with version 1. 201. |
+| `POST /artifacts` | edit on `projectId` when given | Create the document, link sharing off, with version 1, shared at Can use with the channel its agent session was started in (none for a private chat with one's own agent or a call outside a session; a failed share leaves it private). 201. |
 | `GET /artifacts/{id}` | view, not a visitor | The artifact and its served version. |
 | `GET /artifacts/{id}/versions` | view, not a visitor | History, newest first, with file counts and sizes. |
 | `POST /artifacts/{id}/versions` | edit | Save a new version from `baseVersion`. 201, 409 when stale. |

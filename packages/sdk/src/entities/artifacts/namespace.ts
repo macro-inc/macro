@@ -16,8 +16,19 @@ import { Artifact, type ArtifactPageOptions } from './artifact';
  * relative URLs (`css/site.css`, never `/css/site.css`). `index.html` is
  * required; file paths use only letters, digits, `.`, `_`, `-`, `~` and
  * `/`. Never write workspace data (emails, tasks, records, people) into a
- * page's files: everyone who can open it reads them, in every version. A new
- * artifact is shared with nobody; link the user to it with `webUrl()`.
+ * page's files: everyone who can open it reads them, in every version. Link
+ * the user to it with `webUrl()`.
+ *
+ * A new artifact starts shared with the conversation it was made in: made in
+ * a channel, its members can use it; made in a private chat, only its owner
+ * can open it. Share it further like any document (`shareWithChannel`,
+ * `updateSharePermissions`) only when the user asks. The levels mean: view
+ * runs the page and reads; use (the comment level) also changes rows of its
+ * own database; edit also publishes new versions. A public link is the
+ * owner's to turn on, in Macro, and only when their team allows public
+ * artifact links; never turn one on yourself. After publishing, tell the user
+ * what to do next in Macro: allow the page to act as them when it asks, and
+ * approve each shared read it declares, which only they can do.
  *
  * In the page, `window.macro` is this SDK acting as the person viewing it:
  * `await macro.ready`, then call it as usual, e.g.
@@ -55,7 +66,8 @@ export class ArtifactNamespace {
   }
 
   /**
-   * Create an artifact with its first version, shared with nobody.
+   * Create an artifact with its first version, shared with the channel it
+   * was made in, if any.
    *
    * @write
    */

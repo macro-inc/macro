@@ -161,6 +161,16 @@ pub trait ArtifactRecords: Send + Sync + 'static {
     /// Record a new artifact. Recording one again changes nothing.
     fn insert(&self, document_id: &str) -> impl Future<Output = Result<(), ArtifactError>> + Send;
 
+    /// Share new artifact `document_id` at "Can use" with the channel agent
+    /// session `session_id` was started in, and return that channel. A
+    /// private chat with one's own agent, or a session started outside a
+    /// channel, shares nothing (`None`).
+    fn share_with_origin_channel(
+        &self,
+        document_id: &str,
+        session_id: uuid::Uuid,
+    ) -> impl Future<Output = Result<Option<uuid::Uuid>, ArtifactError>> + Send;
+
     /// The database `document_id` keeps its own data in, if any.
     fn database(
         &self,

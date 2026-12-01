@@ -4,6 +4,11 @@
 mod test;
 
 use macro_user_id::user_id::MacroUserIdStr;
+use models_permissions::share_permission::{
+    access_level::AccessLevel,
+    channel_share_permission::{UpdateChannelSharePermission, UpdateOperation},
+};
+use share_permission_db_utils::InsertChannelSharePermissionResult;
 use sqlx::PgPool;
 
 use crate::domain::error::ArtifactError;
@@ -36,6 +41,73 @@ fn internal(error: impl Into<anyhow::Error>) -> ArtifactError {
 }
 
 impl ArtifactRecords for PgArtifactRecords {
+    async fn share_with_origin_channel(
+        &self,
+        document_id: &str,
+        session_id: uuid::Uuid,
+    ) -> Result<Option<uuid::Uuid>, ArtifactError> {
+        // The channel the session's first message sits in, else its agent
+        // conversation's channel; never a private chat with an agent.
+        let channel_id = sqlx::query_scalar!(
+            r#"SELECT origin.channel_id AS "channel_id!"
+               FROM (
+                   SELECT message.parent_entity_id::uuid AS channel_id, 0 AS rank
+                   FROM agent_session session
+                   JOIN comms_messages message ON message.id = session.originating_message_id
+                   WHERE session.id = $1 AND message.parent_entity_type = 'channel'
+                   UNION ALL
+                   SELECT conversation.channel_id, 1 AS rank
+                   FROM agent_conversation_sessions conversation
+                   WHERE conversation.session_id = $1
+               ) origin
+               WHERE NOT EXISTS (
+                   SELECT 1 FROM comms_channel_agents agent
+                   WHERE agent.channel_id = origin.channel_id AND agent.kind = 'direct'
+               )
+               ORDER BY origin.rank
+               LIMIT 1"#,
+            session_id,
+        )
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(internal)?;
+        let Some(channel_id) = channel_id else {
+            return Ok(None);
+        };
+
+        let level = AccessLevel::Comment;
+        let share_permission_id =
+            share_permission_db_utils::get_share_permission_id(&self.pool, document_id, "document")
+                .await
+                .map_err(internal)?;
+        let mut transaction = self.pool.begin().await.map_err(internal)?;
+        let inserted = share_permission_db_utils::insert_channel_share_permission(
+            &mut *transaction,
+            &share_permission_id,
+            &channel_id.to_string(),
+            level,
+        )
+        .await
+        .map_err(internal)?;
+        if inserted == InsertChannelSharePermissionResult::AlreadyExists {
+            return Ok(Some(channel_id));
+        }
+        entity_access_db_utils::update_entity_access_channel_share_permissions(
+            &mut transaction,
+            &uuid::Uuid::parse_str(document_id).map_err(internal)?,
+            entity_access_db_utils::EntityType::Document,
+            &[UpdateChannelSharePermission {
+                channel_id: channel_id.to_string(),
+                operation: UpdateOperation::Add,
+                access_level: Some(level),
+            }],
+        )
+        .await
+        .map_err(internal)?;
+        transaction.commit().await.map_err(internal)?;
+        Ok(Some(channel_id))
+    }
+
     async fn insert(&self, document_id: &str) -> Result<(), ArtifactError> {
         sqlx::query!(
             "INSERT INTO artifacts (document_id) VALUES ($1) ON CONFLICT (document_id) DO NOTHING",

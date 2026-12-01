@@ -263,6 +263,9 @@ pub struct CreateArtifact {
     pub project_id: Option<uuid::Uuid>,
     /// Version 1.
     pub page: PageInput,
+    /// The agent session that made it, if any: a new artifact starts shared
+    /// with the channel that session was started in.
+    pub origin_session: Option<uuid::Uuid>,
 }
 
 /// An artifact with the version it serves.

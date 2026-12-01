@@ -638,6 +638,7 @@ where
                 name: request.name,
                 project_id: request.project_id,
                 page: page_input(request.page)?,
+                origin_session: agent_correlation::context::current_session(),
             },
             Utc::now(),
         )
