@@ -131,6 +131,7 @@ const cli = async (...args: string[]) => {
         PATH: process.env.PATH ?? '',
         AGENT_WORKSPACE: workspace,
         MUPPET_CREDENTIALS_FILE: credentials,
+        MUPPET_MCP_STDIO_CATALOG_JSON: '{}',
       },
     }
   );
