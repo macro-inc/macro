@@ -5,7 +5,7 @@ publish = false
 version = "0.1.0"
 
 [features]
-default = ["inbound", "harnesses_core/outbound", "harnesses_core/default"]
+default = ["inbound", "harnesses_core/default"]
 inbound = ["macro_authorization/axum", "harnesses_core/schema", "harnesses_core/inbound"]
 
 [dependencies]

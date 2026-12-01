@@ -21,7 +21,7 @@ inbound = [
   "harnesses_inbound/inbound",
   "harnesses_outbound?/inbound",
 ]
-outbound = ["ports", "harnesses_core/outbound", "dep:harnesses_outbound"]
+outbound = ["ports", "dep:harnesses_outbound"]
 ports = []
 schema = ["harnesses_core/schema", "harnesses_outbound?/schema"]
 test-utils = ["ports", "harnesses_core/test-utils"]

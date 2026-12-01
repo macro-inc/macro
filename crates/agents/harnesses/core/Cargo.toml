@@ -5,9 +5,8 @@ publish = false
 version = "0.1.0"
 
 [features]
-default = ["inbound", "outbound"]
+default = ["inbound"]
 inbound = ["schema"]
-outbound = ["dep:sqlx", "harnessd_protocol/sqlx"]
 schema = ["dep:utoipa", "harnessd_protocol/schema", "macro_user_id/schema"]
 test-utils = ["dep:mockall"]
 
@@ -17,17 +16,16 @@ anyhow = { workspace = true }
 bearer_token = { workspace = true }
 bot_id = { workspace = true, features = ["schema"] }
 chrono = { workspace = true }
-computer_id = { workspace = true, features = ["schema", "sqlx"] }
+computer_id = { workspace = true, features = ["schema"] }
 constant_time_eq = { workspace = true }
-harness_id = { workspace = true, features = ["schema", "sqlx"] }
+harness_id = { workspace = true, features = ["schema"] }
 harnessd_protocol = { workspace = true }
 hex = { workspace = true }
 macro_user_id = { workspace = true }
 mockall = { workspace = true, optional = true }
-pairing_id = { workspace = true, features = ["schema", "sqlx"] }
+pairing_id = { workspace = true, features = ["schema"] }
 rand = { workspace = true }
 serde = { workspace = true }
-sqlx = { workspace = true, optional = true, features = ["json"] }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 utoipa = { workspace = true, optional = true }

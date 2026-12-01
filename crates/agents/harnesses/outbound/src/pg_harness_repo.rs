@@ -23,8 +23,8 @@ use uuid::Uuid;
 
 use harnesses_core::{
     account_logins::{
-        AccountLoginChange, AccountLoginNotice, AccountNoticeStage, AgentProvider,
-        ComputerAccountLogin, HarnessAccountLogin,
+        AccountLoginChange, AccountLoginNotice, AccountNoticeStage as DomainAccountNoticeStage,
+        AgentProvider, ComputerAccountLogin, HarnessAccountLogin,
     },
     models::{
         ClaudeMode, Harness, HarnessAccess, HarnessAgent, HarnessOwner, HarnessResident,
@@ -443,7 +443,7 @@ impl HarnessRepo for PgHarnessRepo {
                 signed_in_at: row.signed_in_at,
                 expires_at: row.expires_at,
                 last_notice: row.notice_stage.map(|stage| AccountLoginNotice {
-                    stage,
+                    stage: stage.into(),
                     expires_at: row.notice_expires_at,
                 }),
             })
@@ -462,7 +462,7 @@ impl HarnessRepo for PgHarnessRepo {
             WHERE id = $1
             "#,
             login_id,
-            notice.stage as AccountNoticeStage,
+            AccountNoticeStage::from(notice.stage) as AccountNoticeStage,
             notice.expires_at,
         )
         .execute(&self.pool)
@@ -943,5 +943,35 @@ impl HarnessRepo for PgHarnessRepo {
                 modified_at: row.modified_at,
             })
             .collect())
+    }
+}
+
+/// The Postgres `account_notice_stage` enum, mirroring the domain's
+/// [`DomainAccountNoticeStage`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
+#[sqlx(type_name = "account_notice_stage", rename_all = "snake_case")]
+enum AccountNoticeStage {
+    ExpiresSoon,
+    ExpiresToday,
+    Expired,
+}
+
+impl From<AccountNoticeStage> for DomainAccountNoticeStage {
+    fn from(stage: AccountNoticeStage) -> Self {
+        match stage {
+            AccountNoticeStage::ExpiresSoon => Self::ExpiresSoon,
+            AccountNoticeStage::ExpiresToday => Self::ExpiresToday,
+            AccountNoticeStage::Expired => Self::Expired,
+        }
+    }
+}
+
+impl From<DomainAccountNoticeStage> for AccountNoticeStage {
+    fn from(stage: DomainAccountNoticeStage) -> Self {
+        match stage {
+            DomainAccountNoticeStage::ExpiresSoon => Self::ExpiresSoon,
+            DomainAccountNoticeStage::ExpiresToday => Self::ExpiresToday,
+            DomainAccountNoticeStage::Expired => Self::Expired,
+        }
     }
 }

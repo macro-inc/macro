@@ -84,11 +84,6 @@ impl AccountLoginChange {
 
 /// The last expiry notice sent for a login (`account_notice_stage`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "outbound", derive(sqlx::Type))]
-#[cfg_attr(
-    feature = "outbound",
-    sqlx(type_name = "account_notice_stage", rename_all = "snake_case")
-)]
 pub enum AccountNoticeStage {
     /// The sign-in expires soon.
     ExpiresSoon,
