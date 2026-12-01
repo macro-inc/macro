@@ -117,15 +117,21 @@ pub async fn list_database_access(
         return Ok(Vec::new());
     }
 
-    // The artifact arm joins every document grant the caller holds with every
-    // artifact that keeps a database; neither side has an index on the other's
-    // key. The fenced CTEs hash the two sets once and check the trash only for
-    // the artifacts that match, whatever the planner estimates for either set.
+    // The artifact arm reads every document grant the caller holds, so its
+    // cost follows how much is shared with them.
+    let mut tx = Box::pin(pool.begin()).await?;
+    sqlx::query!("SET LOCAL statement_timeout = '15s'")
+        .execute(&mut *tx)
+        .await?;
+    // The artifact arm starts from the document grants the caller holds and
+    // looks each one up in `artifacts`, then its database in
+    // `database_entities`, by primary key, so it reads only the caller's
+    // grants and never every artifact or database. The fences keep that order
+    // and check the trash only for the artifacts that match, whatever the
+    // planner estimates for either set.
     let rows = sqlx::query!(
         r#"
-        WITH artifact_databases AS MATERIALIZED (
-            SELECT document_id, database_id FROM artifacts WHERE database_id IS NOT NULL
-        ), document_grants AS MATERIALIZED (
+        WITH document_grants AS MATERIALIZED (
             SELECT entity_id::text AS document_id, access_level
             FROM entity_access
             WHERE entity_type = 'document'
@@ -133,7 +139,13 @@ pub async fn list_database_access(
         ), artifact_grants AS MATERIALIZED (
             SELECT a.document_id, a.database_id, g.access_level
             FROM document_grants g
-            JOIN artifact_databases a ON a.document_id = g.document_id
+            CROSS JOIN LATERAL (
+                SELECT art.document_id, art.database_id
+                FROM artifacts art
+                JOIN database_entities d ON d.database_id = art.database_id
+                WHERE art.document_id = g.document_id
+                OFFSET 0
+            ) a
         )
         SELECT entity_id AS "entity_id!", access_level AS "access_level!: AccessLevel"
         FROM entity_access
@@ -174,12 +186,12 @@ pub async fn list_database_access(
             WHERE doc.id = g.document_id AND doc."deletedAt" IS NULL
             OFFSET 0
         ) live
-        JOIN database_entities d ON d.database_id = g.database_id
         "#,
         &source_ids.0,
     )
-    .fetch_all(pool)
+    .fetch_all(&mut *tx)
     .await?;
+    tx.commit().await?;
 
     let mut highest: BTreeMap<Uuid, AccessLevel> = BTreeMap::new();
     for row in rows {
