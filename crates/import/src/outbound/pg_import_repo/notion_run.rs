@@ -16,7 +16,9 @@ use crate::domain::models::{
     AdoptedRun, ImportSource, NotionJob, NotionSharing, ReviewedRun, RunErrorKind, RunReview,
     RunStatus, WrittenKind, WrittenObject,
 };
-use crate::domain::ports::{ImportError, NotionRunRepo, Result, WrittenObjects};
+use crate::domain::ports::{
+    DriveCopy, ImportError, NotionRunRepo, Result, RunAttempt, WrittenObjects,
+};
 
 mod outage;
 
@@ -413,27 +415,220 @@ impl NotionRunRepo for PgImportRepo {
     }
 
     #[tracing::instrument(skip_all, err)]
+    async fn begin_plan_summary(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: ImportSource,
+        owner: Uuid,
+        plan: Uuid,
+    ) -> Result<bool> {
+        let updated = sqlx::query!(
+            r#"
+            UPDATE import_run SET plan_summary = jsonb_build_object('plan', $4::uuid)
+            WHERE user_id = $1 AND source = $2 AND status = 'running' AND lease_owner = $3
+            "#,
+            user.as_ref(),
+            source.as_ref(),
+            owner,
+            plan,
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(updated.rows_affected() == 1)
+    }
+
     async fn set_inventory_summary(
         &self,
         user: &MacroUserIdStr<'static>,
         source: ImportSource,
+        plan: Uuid,
         summary: serde_json::Value,
-    ) -> Result<()> {
+    ) -> Result<bool> {
         let updated = sqlx::query!(
             r#"
-            UPDATE import_run SET plan_summary = $3
-            WHERE user_id = $1 AND source = $2
+            UPDATE import_run
+            SET plan_summary = $4::jsonb || jsonb_build_object('plan', $3::uuid)
+            WHERE user_id = $1 AND source = $2 AND status = 'running'
+              AND plan_summary->>'plan' = $3::uuid::text
             "#,
             user.as_ref(),
             source.as_ref(),
+            plan,
             summary,
         )
         .execute(&self.pool)
         .await?;
-        if updated.rows_affected() != 1 {
-            return Err(anyhow::anyhow!("the plan's run is missing").into());
+        Ok(updated.rows_affected() == 1)
+    }
+
+    async fn run_attempt(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: ImportSource,
+        owner: Uuid,
+        status: RunStatus,
+    ) -> Result<Option<RunAttempt>> {
+        let adoptions = sqlx::query_scalar!(
+            r#"
+            SELECT adoptions FROM import_run
+            WHERE user_id = $1 AND source = $2 AND lease_owner = $3 AND status::text = $4
+            "#,
+            user.as_ref(),
+            source.as_ref(),
+            owner,
+            status.as_ref(),
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(adoptions.map(|adoptions| RunAttempt { owner, adoptions }))
+    }
+
+    #[tracing::instrument(skip_all, fields(import_id = %copy.row, document_id = %copy.document, publish = copy.publish, settled = tracing::field::Empty), err)]
+    async fn publish_drive_copy(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        attempt: RunAttempt,
+        copy: &DriveCopy,
+    ) -> Result<bool> {
+        let mut tx = self.pool.begin().await?;
+        // Lock order everywhere: the run, then the ledger row, then the
+        // document, so an adoption (which updates the run row) waits for an
+        // in-flight publish and the publish of a superseded attempt fails.
+        // "updatedAt" is left as created: it carries the Drive item's date.
+        if !lock_attempt(&mut tx, user, attempt).await? {
+            tracing::Span::current().record("settled", false);
+            return Ok(false);
         }
-        Ok(())
+        let current = sqlx::query_scalar!(
+            r#"
+            SELECT entity.id
+            FROM import_entity AS entity
+            WHERE entity.id = $2 AND entity.user_id = $1 AND entity.source = 'google_drive'
+              AND entity.status = 'importing'
+              AND (
+                  SELECT written.macro_id FROM import_entity_written AS written
+                  WHERE written.import_id = entity.id AND written.kind = 'document'
+                  ORDER BY CASE WHEN written.object = '' THEN 0
+                                ELSE substring(written.object FROM 12)::int END DESC
+                  LIMIT 1
+              ) = $3
+            FOR UPDATE OF entity
+            "#,
+            user.as_ref(),
+            copy.row,
+            copy.document,
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+        if current.is_none() {
+            tracing::Span::current().record("settled", false);
+            return Ok(false);
+        }
+        let document = copy.document.to_string();
+        let ready = if copy.publish {
+            sqlx::query!(
+                r#"
+                UPDATE "Document"
+                SET "uploaded" = TRUE, "contentState" = 'ready', "contentLocation" = $3
+                WHERE id = $1 AND owner = $2 AND "deletedAt" IS NULL
+                  AND "contentState" IS DISTINCT FROM 'ready'
+                "#,
+                document,
+                user.as_ref(),
+                copy.location,
+            )
+            .execute(&mut *tx)
+            .await?
+            .rows_affected()
+                == 1
+        } else {
+            sqlx::query_scalar!(
+                r#"
+                SELECT 1 AS "one!" FROM "Document"
+                WHERE id = $1 AND owner = $2 AND "deletedAt" IS NULL AND "contentState" = 'ready'
+                FOR SHARE
+                "#,
+                document,
+                user.as_ref(),
+            )
+            .fetch_optional(&mut *tx)
+            .await?
+            .is_some()
+        };
+        if !ready {
+            tracing::Span::current().record("settled", false);
+            return Ok(false);
+        }
+        sqlx::query!(
+            r#"
+            UPDATE import_entity
+            SET status = 'imported', entity_id = $3, entity_type = $4, waiting_on = NULL,
+                last_error = NULL, updated_at = NOW()
+            WHERE user_id = $1 AND id = $2 AND status = 'importing'
+            "#,
+            user.as_ref(),
+            copy.row,
+            document,
+            copy.entity_type,
+        )
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        tracing::Span::current().record("settled", true);
+        Ok(true)
+    }
+
+    #[tracing::instrument(skip_all, fields(import_id = %row, document_id = %document, removed = tracing::field::Empty), err)]
+    async fn remove_superseded_drive_copy(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        attempt: RunAttempt,
+        row: Uuid,
+        document: Uuid,
+    ) -> Result<bool> {
+        let mut tx = self.pool.begin().await?;
+        if !lock_attempt(&mut tx, user, attempt).await? {
+            return Ok(false);
+        }
+        sqlx::query!(
+            "SELECT id FROM import_entity WHERE id = $2 AND user_id = $1 FOR UPDATE",
+            user.as_ref(),
+            row,
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+        let document_key = document.to_string();
+        let removed = sqlx::query!(
+            r#"
+            DELETE FROM "Document" AS doc
+            WHERE doc.id = $1 AND doc.owner = $2 AND doc."deletedAt" IS NULL
+              AND doc."contentState" IS DISTINCT FROM 'ready'
+              AND NOT EXISTS (
+                  SELECT 1 FROM import_entity AS entity
+                  WHERE entity.user_id = $2 AND entity.entity_id = $1
+              )
+            "#,
+            document_key,
+            user.as_ref(),
+        )
+        .execute(&mut *tx)
+        .await?
+        .rows_affected()
+            == 1;
+        if removed {
+            entity_registry_db_utils::delete_entity(&mut tx, document)
+                .await
+                .map_err(|error| anyhow::anyhow!("{error:?}"))?;
+        }
+        let held = sqlx::query_scalar!(
+            r#"SELECT EXISTS (SELECT 1 FROM "Document" WHERE id = $1) AS "held!""#,
+            document_key,
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        tracing::Span::current().record("removed", removed);
+        Ok(!held)
     }
 
     async fn record_personal_relocation(
@@ -1016,4 +1211,27 @@ SELECT EXISTS (SELECT 1 FROM owned) AS "owned!"
         .await?;
         rows.into_iter().map(WrittenObject::try_from).collect()
     }
+}
+
+/// Lock `user`'s Google Drive run row while it is `importing` under
+/// `attempt`; `false` when another attempt holds it (superseded).
+async fn lock_attempt(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    user: &MacroUserIdStr<'static>,
+    attempt: RunAttempt,
+) -> Result<bool> {
+    let held = sqlx::query_scalar!(
+        r#"
+        SELECT 1 AS "one!" FROM import_run
+        WHERE user_id = $1 AND source = 'google_drive' AND status = 'importing'
+          AND lease_owner = $2 AND adoptions = $3
+        FOR UPDATE
+        "#,
+        user.as_ref(),
+        attempt.owner,
+        attempt.adoptions,
+    )
+    .fetch_optional(&mut **tx)
+    .await?;
+    Ok(held.is_some())
 }

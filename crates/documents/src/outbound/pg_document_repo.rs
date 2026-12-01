@@ -850,62 +850,6 @@ impl<B: BotFacts + 'static> DocumentRepo for PgDocumentRepo<B> {
         Ok(())
     }
 
-    #[tracing::instrument(err, skip(self, owner, content))]
-    async fn ready_owned_unfinished(
-        &self,
-        document_id: &str,
-        owner: &str,
-        content: DocumentContent,
-    ) -> Result<bool, Self::Err> {
-        let updated = sqlx::query!(
-            r#"
-            UPDATE "Document"
-            SET "uploaded" = TRUE,
-                "contentState" = $3,
-                "contentLocation" = $4,
-                "updatedAt" = NOW()
-            WHERE id = $1 AND owner = $2 AND "deletedAt" IS NULL
-              AND "contentState" IS DISTINCT FROM 'ready'
-            "#,
-            document_id,
-            owner,
-            content.state_db_value(),
-            content.location_db_value(),
-        )
-        .execute(&self.pool)
-        .await?;
-        Ok(updated.rows_affected() == 1)
-    }
-
-    #[tracing::instrument(err, skip(self, owner))]
-    async fn delete_owned_unfinished(
-        &self,
-        document_id: &str,
-        owner: &str,
-    ) -> Result<bool, Self::Err> {
-        let mut transaction = self.pool.begin().await?;
-        let deleted = sqlx::query!(
-            r#"
-            DELETE FROM "Document"
-            WHERE id = $1 AND owner = $2 AND "deletedAt" IS NULL
-              AND "contentState" IS DISTINCT FROM 'ready'
-            "#,
-            document_id,
-            owner,
-        )
-        .execute(&mut *transaction)
-        .await?
-        .rows_affected()
-            == 1;
-        if deleted && let Ok(id) = macro_uuid::string_to_uuid(document_id) {
-            entity_registry_db_utils::delete_entity(&mut transaction, id)
-                .await
-                .map_err(registry_protocol_error)?;
-        }
-        transaction.commit().await?;
-        Ok(deleted)
-    }
-
     #[tracing::instrument(err, skip(self))]
     #[allow(clippy::disallowed_methods, reason = "legacy code. fix later")]
     async fn mark_document_uploaded(&self, document_id: &str) -> Result<(), Self::Err> {

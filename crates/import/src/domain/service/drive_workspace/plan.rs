@@ -18,6 +18,17 @@ where
     ) -> Result<()> {
         self.check_rolled_out(user).await?;
         let drive = self.drive.clone().ok_or(NOT_AVAILABLE)?;
+        // This plan's attempt: its totals are written only while the run is
+        // still marked with it (a newer plan's start clears the mark).
+        let plan = Uuid::now_v7();
+        if !self
+            .repo
+            .begin_plan_summary(user, self.workspace_source, self.jobs.instance, plan)
+            .await?
+        {
+            control.superseded();
+            return Ok(());
+        }
         let (counts, scanned) = tokio::sync::watch::channel(ScanCounts::default());
         let walk = async {
             let found = drive
@@ -76,9 +87,21 @@ where
             outside_my_drive: u32::try_from(found.outside_my_drive).unwrap_or(u32::MAX),
             already_imported: u32::try_from(already).unwrap_or(u32::MAX),
         };
-        self.repo
-            .set_inventory_summary(user, self.workspace_source, serde_json::to_value(&summary)?)
-            .await?;
+        // Only while this plan still is the run's: a plan cancelled and
+        // replaced, or one another process took over, writes no totals.
+        if !self
+            .repo
+            .set_inventory_summary(
+                user,
+                self.workspace_source,
+                plan,
+                serde_json::to_value(&summary)?,
+            )
+            .await?
+        {
+            control.superseded();
+            return Ok(());
+        }
         self.notify(user).await;
         Ok(())
     }

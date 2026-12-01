@@ -234,23 +234,6 @@ pub trait DocumentRepo: Send + Sync + 'static {
         document_id: &str,
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
-    /// Mark document `document_id` ready with `content`, only while it is
-    /// `owner`'s, not trashed and not ready yet. Returns whether it changed.
-    fn ready_owned_unfinished(
-        &self,
-        document_id: &str,
-        owner: &str,
-        content: crate::domain::content::DocumentContent,
-    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
-
-    /// Delete document `document_id`, only while it is `owner`'s, not
-    /// trashed and not ready. Returns whether it was deleted.
-    fn delete_owned_unfinished(
-        &self,
-        document_id: &str,
-        owner: &str,
-    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
-
     /// Get all team IDs the user belongs to.
     fn get_team_ids_for_user(
         &self,

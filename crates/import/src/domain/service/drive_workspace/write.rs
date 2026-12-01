@@ -2,6 +2,8 @@
 //! resumable Docs and files, and settlement.
 
 use super::*;
+use crate::domain::models::RunStatus;
+use crate::domain::ports::{DriveCopy, RunAttempt};
 
 /// Kinds in write order: folders before what is filed in them.
 pub(super) const WRITE_ORDER: [ImportKind; 3] = [
@@ -47,6 +49,22 @@ where
         if todo.is_empty() && by_id.values().any(|row| unclaimed_copy(row, review)) {
             return Err(ImportError::WriteNeverStarted);
         }
+        // The attempt this write is: every copy it publishes or removes is
+        // fenced on it, so a writer whose run another process took over
+        // changes nothing.
+        let Some(attempt) = self
+            .repo
+            .run_attempt(
+                user,
+                self.workspace_source,
+                self.jobs.instance,
+                RunStatus::Importing,
+            )
+            .await?
+        else {
+            control.superseded();
+            return Ok(0);
+        };
         let todo = parent_first(todo, &by_id);
         let ids: Vec<Uuid> = todo.iter().map(|row| row.id).collect();
         let mut state = WriteState {
@@ -72,6 +90,8 @@ where
                 .collect(),
             failed: HashSet::new(),
             twins: HashMap::new(),
+            attempt,
+            control,
         };
         let mut failed = 0;
         let mut written = 0;
@@ -110,6 +130,11 @@ where
                         // the process that adopts the run.
                         Err(_) if control.handed_over() => return Ok(phase_failed),
                         Err(error) => {
+                            // A row of a run another process took over is
+                            // that process's to mark: stop, mark nothing.
+                            if self.superseded(user, &state).await {
+                                return Ok(phase_failed);
+                            }
                             phase_failed += 1;
                             state.failed.insert(row.id);
                             let reason = write_failure(&error, row);
@@ -166,12 +191,8 @@ where
         drive: &super::super::DriveImport,
     ) -> Result<Option<Uuid>> {
         let copy = if matches!(row.kind, ImportKind::DriveDocument | ImportKind::DriveFile) {
-            match self.copy_target(user, row, drive).await? {
-                CopyTarget::Done { id, superseded } => {
-                    let marked = self.settle(user, row, id).await?;
-                    remove_superseded(user, &superseded, drive).await;
-                    return Ok(marked.map(|_| id));
-                }
+            match self.copy_target(user, row, state, drive).await? {
+                CopyTarget::Settled(id) => return Ok(Some(id)),
                 CopyTarget::Write(copy) => Some(copy),
             }
         } else {
@@ -182,7 +203,7 @@ where
             Destination::Deferred => return Err(ImportError::NotReady(PARENT_FAILED)),
         };
         match self
-            .write_drive_item(user, row, folder, copy.as_ref(), &mut state.earlier, drive)
+            .write_drive_item(user, row, folder, copy.as_ref(), state, drive)
             .await
         {
             Err(error) if refused(&error) => {
@@ -191,15 +212,8 @@ where
                     return Err(error);
                 };
                 let folder = self.private_twin(user, parent, true, state, drive).await?;
-                self.write_drive_item(
-                    user,
-                    row,
-                    Some(folder),
-                    copy.as_ref(),
-                    &mut state.earlier,
-                    drive,
-                )
-                .await
+                self.write_drive_item(user, row, Some(folder), copy.as_ref(), state, drive)
+                    .await
             }
             written => written,
         }
@@ -207,13 +221,14 @@ where
 
     /// Where a Doc or file row's copy stands: the latest generation of its
     /// document (recorded as `WrittenKind::Document` markers) is settled when
-    /// it is whole, finished in place when only its ready mark is missing,
-    /// and otherwise a new generation is written, keeping the old one until
-    /// the row points at its replacement.
+    /// it is whole, published in place when its content is stored, and
+    /// otherwise a new generation is written, keeping the old one until the
+    /// row points at its replacement.
     async fn copy_target(
         &self,
         user: &MacroUserIdStr<'static>,
         row: &ImportEntity,
+        state: &WriteState<'_>,
         drive: &super::super::DriveImport,
     ) -> Result<CopyTarget> {
         let mut generations: Vec<(u32, Uuid)> = self
@@ -235,22 +250,21 @@ where
             .filter(|older| *older != id)
             .collect();
         let mut target = drive.writer.prepare_target(user, id).await?;
-        if target == DriveTarget::Stored {
-            target = if drive.writer.finish_stored(user, id).await? {
-                DriveTarget::Complete
-            } else {
-                // It changed meanwhile: look once more, never take it as done.
-                match drive.writer.prepare_target(user, id).await? {
-                    DriveTarget::Stored => DriveTarget::Unfinished,
-                    other => other,
-                }
+        if target == DriveTarget::Complete || target == DriveTarget::Stored {
+            let publish = target == DriveTarget::Stored;
+            if self
+                .publish_copy(user, row, id, publish, &older, state, drive)
+                .await?
+            {
+                return Ok(CopyTarget::Settled(id));
+            }
+            // It changed meanwhile: look once more, never take it as done.
+            target = match drive.writer.prepare_target(user, id).await? {
+                DriveTarget::Complete | DriveTarget::Stored => DriveTarget::Unfinished,
+                other => other,
             };
         }
         Ok(match target {
-            DriveTarget::Complete => CopyTarget::Done {
-                id,
-                superseded: older,
-            },
             DriveTarget::Trashed => return Err(ImportError::NotReady(IN_TRASH)),
             // Nothing at all is there: write it under this generation's id.
             DriveTarget::Free => CopyTarget::Write(Copy {
@@ -258,7 +272,7 @@ where
                 generation,
                 superseded: older,
             }),
-            DriveTarget::Stored | DriveTarget::Unfinished => {
+            DriveTarget::Complete | DriveTarget::Stored | DriveTarget::Unfinished => {
                 let next = generation + 1;
                 CopyTarget::Write(Copy {
                     id: generation_id(row.id, next),
@@ -267,6 +281,106 @@ where
                 })
             }
         })
+    }
+
+    /// Settle `row` on copy `id`, publishing it first when `publish` (it is
+    /// Pending), in one transaction fenced on this write's attempt
+    /// ([`NotionRunRepo::publish_drive_copy`]); then remove the copies it
+    /// replaced (`superseded`), fenced the same way. `false` when the copy
+    /// could not be settled as it stands. A superseded attempt stops the
+    /// write and changes nothing.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the write state and Drive handles travel with each copy"
+    )]
+    async fn publish_copy(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        row: &ImportEntity,
+        id: Uuid,
+        publish: bool,
+        superseded: &[Uuid],
+        state: &WriteState<'_>,
+        drive: &super::super::DriveImport,
+    ) -> Result<bool> {
+        let copy = DriveCopy {
+            row: row.id,
+            document: id,
+            entity_type: entity_type(row.kind),
+            publish,
+            location: match row.kind {
+                ImportKind::DriveDocument => "sync_service",
+                _ => "object_storage",
+            },
+        };
+        let settled = self
+            .repo
+            .publish_drive_copy(user, state.attempt, &copy)
+            .await;
+        let settled = match settled {
+            Ok(settled) => settled,
+            Err(error) => {
+                tracing::warn!(error = %error, "a Drive copy could not be recorded");
+                self.check_attempt(user, state).await?;
+                return Err(ImportError::CopyNotRecorded);
+            }
+        };
+        if !settled {
+            self.check_attempt(user, state).await?;
+            return Ok(false);
+        }
+        // Only now that the row points at this copy: what it replaced.
+        for old in superseded {
+            match self
+                .repo
+                .remove_superseded_drive_copy(user, state.attempt, row.id, *old)
+                .await
+            {
+                // No document holds the id now: content left under it is
+                // the removed copy's (a new generation never reuses an id).
+                Ok(true) => {
+                    if let Err(error) = drive.writer.delete_orphaned_content(*old).await {
+                        tracing::warn!(error = %error, document_id = %old, "a superseded Drive copy's content was left in place");
+                    }
+                }
+                Ok(false) => {}
+                Err(error) => {
+                    tracing::warn!(error = %error, document_id = %old, "a superseded Drive copy was left in place");
+                }
+            }
+        }
+        Ok(true)
+    }
+
+    /// Whether another attempt holds the write's run now (which stops the
+    /// write); `false` when that cannot be read.
+    async fn superseded(&self, user: &MacroUserIdStr<'static>, state: &WriteState<'_>) -> bool {
+        matches!(
+            self.check_attempt(user, state).await,
+            Err(ImportError::NotReady(SUPERSEDED))
+        )
+    }
+
+    /// Stop the write when another attempt holds its run now.
+    async fn check_attempt(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        state: &WriteState<'_>,
+    ) -> Result<()> {
+        let current = self
+            .repo
+            .run_attempt(
+                user,
+                self.workspace_source,
+                state.attempt.owner,
+                RunStatus::Importing,
+            )
+            .await?;
+        if current != Some(state.attempt) {
+            state.control.superseded();
+            return Err(ImportError::NotReady(SUPERSEDED));
+        }
+        Ok(())
     }
 
     /// Record, before creating it, the document `row` writes as `copy`'s
@@ -402,7 +516,7 @@ where
         row: &ImportEntity,
         folder: Option<Uuid>,
         copy: Option<&Copy>,
-        earlier: &mut HashMap<Uuid, Uuid>,
+        state: &mut WriteState<'_>,
         drive: &super::super::DriveImport,
     ) -> Result<Option<Uuid>> {
         let meta: DriveMeta = serde_json::from_value(row.metadata.clone())?;
@@ -416,7 +530,7 @@ where
         };
         let visibility = ImportVisibility::Personal;
         let id = match &meta.object {
-            DriveObject::Folder => match earlier.get(&row.id).copied() {
+            DriveObject::Folder => match state.earlier.get(&row.id).copied() {
                 // A folder made before a crash is reused, never made again.
                 Some(id) => id,
                 None => {
@@ -430,7 +544,7 @@ where
                             &[WrittenObject::own(row.id, WrittenKind::Folder, id)],
                         )
                         .await?;
-                    earlier.insert(row.id, id);
+                    state.earlier.insert(row.id, id);
                     id
                 }
             },
@@ -491,12 +605,23 @@ where
                 ));
             }
         };
-        let marked = self.settle(user, row, id).await?;
-        // Only now that the row points at the new copy: what it replaced.
-        if let Some(copy) = copy {
-            remove_superseded(user, &copy.superseded, drive).await;
+        match copy {
+            // A Doc or file is published and settled together, fenced.
+            Some(copy) => {
+                if self
+                    .publish_copy(user, row, id, true, &copy.superseded, state, drive)
+                    .await?
+                {
+                    Ok(Some(id))
+                } else {
+                    Err(ImportError::NotReady(COPY_CHANGED))
+                }
+            }
+            None => {
+                let marked = self.settle(user, row, id).await?;
+                Ok(marked.map(|_| id))
+            }
         }
-        Ok(marked.map(|_| id))
     }
 
     /// Mark `row` imported as `id`, whose copy is in Macro. A failure here is
@@ -531,6 +656,10 @@ pub(super) struct WriteState<'a> {
     failed: HashSet<Uuid>,
     /// Private twins resolved in this write, by folder row.
     twins: HashMap<Uuid, Uuid>,
+    /// The attempt this write is, which fences what it publishes or removes.
+    pub(super) attempt: RunAttempt,
+    /// The write's job, stopped when the attempt turns out superseded.
+    pub(super) control: &'a JobControl,
 }
 
 /// Where a row is filed.
@@ -614,8 +743,8 @@ pub(super) struct Copy {
 
 /// Where a Doc or file row's copy stands.
 pub(super) enum CopyTarget {
-    /// The copy `id` is whole: settle the row on it without reading Drive.
-    Done { id: Uuid, superseded: Vec<Uuid> },
+    /// The row is settled on copy `id`, without reading Drive.
+    Settled(Uuid),
     /// Read Drive and write this copy.
     Write(Copy),
 }
@@ -647,20 +776,12 @@ pub(super) fn copy_generation(key: &str) -> Option<u32> {
     key.strip_prefix("generation:")?.parse().ok()
 }
 
-/// Remove copies a row no longer points at. Best effort: a failure leaves an
-/// unreachable leftover, which is logged, never the row's copy.
-pub(super) async fn remove_superseded(
-    user: &MacroUserIdStr<'static>,
-    superseded: &[Uuid],
-    drive: &super::super::DriveImport,
-) {
-    for id in superseded {
-        if let Err(error) = drive.writer.remove_superseded(user, *id).await {
-            tracing::warn!(error = %error, document_id = %id, "a superseded Drive copy was left in place");
-        }
-    }
-}
-
+/// The reason a row whose copy changed while it was being settled waits.
+pub(super) const COPY_CHANGED: &str =
+    "Its copy in Macro changed while it was being saved; plan again to retry it.";
+/// A write that found another process holding its run; never shown, the
+/// job stops as handed over.
+pub(super) const SUPERSEDED: &str = "Another process is finishing this import.";
 /// A Doc or file row reached the write without a copy target.
 pub(super) const NO_TARGET: &str = "Macro could not save this item; plan again to retry it.";
 

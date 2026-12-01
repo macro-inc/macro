@@ -34,6 +34,7 @@ import_tracker = { path = "../import_tracker" }
 import_hubspot = { path = "../import_hubspot" }
 lazy-regex = { workspace = true }
 import_drive = { path = "../import_drive" }
+entity_registry_db_utils = { path = "../entity_registry/entity_registry_db_utils" }
 models_databases = { path = "../models_databases" }
 models_properties = { path = "../models_properties" }
 properties = { path = "../properties", default-features = false, features = [

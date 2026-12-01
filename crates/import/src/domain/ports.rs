@@ -1468,14 +1468,70 @@ pub trait NotionRunRepo: Send + Sync + 'static {
         folder: Uuid,
     ) -> impl Future<Output = Result<()>> + Send;
 
-    /// Set the inventory-wide totals of the plan `source`'s run made; a new
-    /// plan's start clears them (`start_run`).
+    /// Mark `source`'s run, `running` and held by `owner`, as planned by plan
+    /// attempt `plan` (in `plan_summary`, which a new plan's start clears).
+    /// Returns whether it was marked.
+    fn begin_plan_summary(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: crate::domain::models::ImportSource,
+        owner: Uuid,
+        plan: Uuid,
+    ) -> impl Future<Output = Result<bool>> + Send;
+
+    /// Set the inventory-wide totals plan attempt `plan` read, only while
+    /// the run is still `running` and marked as planned by it
+    /// ([`begin_plan_summary`](Self::begin_plan_summary)): a plan cancelled
+    /// and replaced, or one another process took over, writes nothing.
+    /// Returns whether they were set.
     fn set_inventory_summary(
         &self,
         user: &MacroUserIdStr<'static>,
         source: crate::domain::models::ImportSource,
+        plan: Uuid,
         summary: serde_json::Value,
-    ) -> impl Future<Output = Result<()>> + Send;
+    ) -> impl Future<Output = Result<bool>> + Send;
+
+    /// The attempt this process holds on `source`'s run in `status`: the
+    /// run's lease owner (`owner`, this process) and its adoption count,
+    /// which every takeover changes. `None` when the run is not held by
+    /// `owner` in that status.
+    fn run_attempt(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: crate::domain::models::ImportSource,
+        owner: Uuid,
+        status: crate::domain::models::RunStatus,
+    ) -> impl Future<Output = Result<Option<RunAttempt>>> + Send;
+
+    /// Publish a Drive copy and settle its row in one transaction, fenced on
+    /// `attempt`: locks the run row, then the ledger row, then the document,
+    /// and changes anything only while the run is `importing` under
+    /// `attempt`, the row is `importing`, and `copy.document` is the row's
+    /// latest `WrittenKind::Document` marker. With `copy.publish` the
+    /// document must be the user's, untrashed and not ready, and becomes
+    /// ready at `copy.location`; without it, it must already be ready.
+    /// Returns whether it settled; `false` changed nothing (superseded).
+    fn publish_drive_copy(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        attempt: RunAttempt,
+        copy: &DriveCopy,
+    ) -> impl Future<Output = Result<bool>> + Send;
+
+    /// Remove a Drive copy row `row` no longer points at, fenced like
+    /// [`publish_drive_copy`](Self::publish_drive_copy): only while the run
+    /// is `importing` under `attempt`, and only the user's own, untrashed,
+    /// not-ready document no ledger row points at. Returns whether the item
+    /// is still this attempt's and no document holds `document` now (so a
+    /// snapshot left under it may go); `false` touched nothing.
+    fn remove_superseded_drive_copy(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        attempt: RunAttempt,
+        row: Uuid,
+        document: Uuid,
+    ) -> impl Future<Output = Result<bool>> + Send;
 
     /// Record a destination relocation for the item's import report.
     fn record_personal_relocation(
@@ -1655,6 +1711,33 @@ impl ImportRollout for ImportsOff {
 #[error("the destination folder is shared, so a private import cannot be filed there")]
 pub struct PrivateFilingRefused;
 
+/// One attempt on a run: its lease owner and its adoption count, which
+/// every takeover changes (`take_run` sets the owner, `adopt_stalled_runs` a
+/// new owner and the next count).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RunAttempt {
+    /// The process holding the run's lease.
+    pub owner: Uuid,
+    /// How many times the run was adopted.
+    pub adoptions: i16,
+}
+
+/// A Drive copy to settle: the ledger row, its document, and whether this
+/// settlement also publishes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DriveCopy {
+    /// The ledger row.
+    pub row: Uuid,
+    /// The document the row's latest generation marker names.
+    pub document: Uuid,
+    /// `import_entity.entity_type` for the row.
+    pub entity_type: &'static str,
+    /// Mark the document ready (it is Pending), or require it ready.
+    pub publish: bool,
+    /// Where its content is (the documents table's `contentLocation`).
+    pub location: &'static str,
+}
+
 /// Where an earlier attempt left the document a Drive row writes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DriveTarget {
@@ -1667,15 +1750,14 @@ pub enum DriveTarget {
     /// so the row waits.
     Trashed,
     /// The user's document is there and its content is stored, but it was
-    /// never marked ready (an attempt stopped in between): finish it in
-    /// place with [`DriveImportWriter::finish_stored`], without reading Drive.
+    /// never published (an attempt stopped in between): publish it in place
+    /// with the row's settlement, without reading Drive.
     Stored,
     /// An attempt left something unfinished that is not known to be whole:
     /// the user's document whose content never became ready, or content
     /// stored for a document that was removed. It is kept: the item is
-    /// written again under a new id, and the old one removed with
-    /// [`DriveImportWriter::remove_superseded`] only once the row points at
-    /// the new copy.
+    /// written again under a new id, and the old one removed (fenced) only
+    /// once the row points at the new copy.
     Unfinished,
 }
 
@@ -1695,24 +1777,10 @@ pub trait DriveImportWriter: Send + Sync + 'static {
         id: Uuid,
     ) -> anyhow::Result<DriveTarget>;
 
-    /// Mark the user's document `id`, found [`DriveTarget::Stored`], ready
-    /// with the content already stored for it: one conditional transition,
-    /// only while it is the user's, untrashed and not ready. Returns whether
-    /// this call made it ready; `false` changes nothing, and the caller looks
-    /// again.
-    async fn finish_stored(&self, user: &MacroUserIdStr<'static>, id: Uuid)
-    -> anyhow::Result<bool>;
-
-    /// Remove a copy the row no longer points at (an earlier generation's):
-    /// the user's own, untrashed document only while it is not ready, and
-    /// content stored under `id` only when no document has it. Anything else
-    /// is left. Called only after the row settled on its replacement, so a
-    /// crash leaves at most an unreachable leftover, never a loss.
-    async fn remove_superseded(
-        &self,
-        user: &MacroUserIdStr<'static>,
-        id: Uuid,
-    ) -> anyhow::Result<()>;
+    /// Delete markdown content stored under `id` for a document that no
+    /// longer exists. Called only once the import's fenced cleanup confirmed
+    /// that no document holds `id` and the item is still this attempt's.
+    async fn delete_orphaned_content(&self, id: Uuid) -> anyhow::Result<()>;
 
     /// The Macro file type a Drive file with this name is stored as, or
     /// `None` when Macro cannot store it (markdown included: Docs are the
@@ -1749,8 +1817,11 @@ pub trait DriveImportWriter: Send + Sync + 'static {
     ) -> anyhow::Result<bool>;
 
     /// Create markdown document `id` in `folder` when given, keeping the
-    /// source's `dates` when known. Fails when `id` is taken: call
-    /// [`prepare_target`](Self::prepare_target) first.
+    /// source's `dates` when known, with its content stored and the document
+    /// left Pending: the import publishes it together with settling its row.
+    /// A failure leaves whatever was made for recovery, never removing it.
+    /// Fails when `id` is taken: call [`prepare_target`](Self::prepare_target)
+    /// first.
     #[allow(clippy::too_many_arguments)]
     async fn create_markdown(
         &self,
@@ -1764,9 +1835,9 @@ pub trait DriveImportWriter: Send + Sync + 'static {
     ) -> anyhow::Result<Uuid>;
 
     /// Create file document `id` of `file_type` (from [`Self::file_type`])
-    /// from `bytes`, in `folder` when given, keeping `dates` when known.
-    /// Fails when `id` is taken: call [`prepare_target`](Self::prepare_target)
-    /// first.
+    /// from `bytes`, in `folder` when given, keeping `dates` when known, left
+    /// Pending like [`create_markdown`](Self::create_markdown). Fails when
+    /// `id` is taken: call [`prepare_target`](Self::prepare_target) first.
     #[allow(clippy::too_many_arguments)]
     async fn create_file(
         &self,

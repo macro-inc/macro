@@ -88,6 +88,12 @@ impl JobControl {
         }
     }
 
+    /// Stop because another attempt holds the run now (a fenced write found
+    /// it superseded before the lease watcher did).
+    pub(in crate::domain::service) fn superseded(&self) {
+        self.stop(Stop::LeaseLost);
+    }
+
     /// Why the job must stop, once it must. Shutdown counts from the moment
     /// it is signalled, before the watcher notices.
     pub fn reason(&self) -> Option<Stop> {

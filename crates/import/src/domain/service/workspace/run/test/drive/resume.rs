@@ -12,6 +12,7 @@ async fn a_write_cut_short_by_shutdown_is_finished_by_the_next_process_without_d
     let shutdown = CancellationToken::new();
     *writer.stop_after_create.lock().unwrap() = Some(("Launch plan".into(), shutdown.clone()));
     let tracker = TaskTracker::new();
+    writer.attach(&pool);
     let first = service(&pool, Writer::default(), shutdown, tracker.clone())
         .with_drive(reader.clone(), writer.clone())
         .with_import_rollout(Rollout::on());
@@ -108,7 +109,9 @@ async fn a_doc_finished_before_the_stop_is_settled_without_reading_drive(pool: P
     let shutdown = CancellationToken::new();
     *writer.stop_after_create.lock().unwrap() = Some(("Launch plan".into(), shutdown.clone()));
     write_until_stopped(&pool, reader.clone(), writer.clone(), &owner, shutdown).await;
-    assert!(writer.made("Launch plan").ready);
+    // Its content is stored; only its publication waits for the settlement.
+    assert!(!writer.made("Launch plan").ready);
+    assert!(writer.made("Launch plan").stored);
     // Drive can no longer give the Doc.
     reader
         .failing
@@ -125,6 +128,7 @@ async fn a_doc_finished_before_the_stop_is_settled_without_reading_drive(pool: P
         !reader.fetched.lock().unwrap()[fetched_before..]
             .contains(&"1DocPlan00000000001".to_owned())
     );
+    assert!(writer.made("Launch plan").ready);
     assert_eq!(writer.documents.lock().unwrap().len(), 3);
 }
 
@@ -288,8 +292,7 @@ async fn an_unfinished_copy_is_kept_until_drive_gives_its_replacement(pool: PgPo
             .map(|(id, _)| *id)
             .unwrap();
         if orphaned {
-            writer.documents.lock().unwrap().remove(&id);
-            writer.orphans.lock().unwrap().insert(id);
+            writer.orphan(id).await;
         }
         reader
             .errors
@@ -353,8 +356,7 @@ async fn a_failed_replacement_never_costs_the_old_copy_and_a_retry_leaves_one(po
             .unwrap();
         if case == "orphan" {
             // The creator removed its row and left the stored content (409).
-            writer.documents.lock().unwrap().remove(&old);
-            writer.orphans.lock().unwrap().insert(old);
+            writer.orphan(old).await;
         }
         // The replacement fails after Drive gave the content.
         if case == "settle" {

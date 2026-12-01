@@ -3,6 +3,7 @@
 //! the tests of one behaviour.
 
 mod access;
+mod fence;
 mod order;
 mod privacy;
 mod resume;
@@ -285,18 +286,47 @@ struct Made {
     body: Vec<u8>,
     folder: Option<Uuid>,
     dates: Option<SourceDates>,
-    /// Whether its content was made ready; a process that dies after
-    /// creating the row and before that leaves it pending.
+    /// Whether it is published (ready), as the documents table says (the
+    /// import publishes it; read back by [`Macro::refresh`]).
     ready: bool,
-    /// Whether its content is stored (a pending copy can have it, when the
-    /// process died after storing and before marking it ready).
+    /// Whether its content is stored (a process that dies before the
+    /// content write leaves a row without it).
     stored: bool,
 }
 
+/// A create held mid-upload until the test releases it.
+#[derive(Default)]
+struct Pause {
+    reached: tokio::sync::Notify,
+    release: tokio::sync::Notify,
+    /// Whether the upload fails once released.
+    fails: std::sync::atomic::AtomicBool,
+}
+
+impl Pause {
+    /// Hold the next create of `name` on `writer`.
+    fn on(writer: &Macro, name: &str) -> Arc<Self> {
+        let pause = Arc::new(Self::default());
+        writer
+            .pauses
+            .lock()
+            .unwrap()
+            .entry(name.to_owned())
+            .or_default()
+            .push_back(pause.clone());
+        pause
+    }
+}
+
 /// The user's Macro in memory. Documents and files are keyed by id, and
-/// creating one under a taken id fails, as Macro's does.
+/// creating one under a taken id fails, as Macro's does. Each document also
+/// gets a row in the test database's documents table, created Pending, which
+/// the import's fenced repo statements publish or remove; [`Macro::refresh`]
+/// reads that back.
 #[derive(Default)]
 struct Macro {
+    /// The test database, set by [`Macro::attach`].
+    pool: std::sync::OnceLock<PgPool>,
     folders: Mutex<Vec<MadeFolder>>,
     documents: Mutex<HashMap<Uuid, Made>>,
     /// Items with these names are created, then the call fails, as a crash
@@ -315,8 +345,12 @@ struct Macro {
     stop_before_store: Mutex<Option<(String, CancellationToken)>>,
     /// Content stored under these ids for documents that were removed.
     orphans: Mutex<HashSet<Uuid>>,
-    /// Every id the import asked to remove as superseded, in order.
-    superseded: Mutex<Vec<Uuid>>,
+    /// Creating an item with this name pauses at each of these, in turn,
+    /// once its row is made and before its content is stored (an upload in
+    /// flight).
+    pauses: Mutex<HashMap<String, std::collections::VecDeque<Arc<Pause>>>>,
+    /// Ids whose stored content the import deleted.
+    content_deleted: Mutex<HashSet<Uuid>>,
     /// Creating the item with this name fails before anything is stored
     /// (an upload or validation failure), once each.
     failing_creates: Mutex<HashSet<String>>,
@@ -395,8 +429,68 @@ impl Macro {
             .clone()
     }
 
-    /// Store `made` under `id`, as the document service's create does.
-    fn create(&self, id: Uuid, mut made: Made) -> anyhow::Result<Uuid> {
+    /// Use `pool` as Macro's documents table.
+    fn attach(&self, pool: &PgPool) {
+        let _ = self.pool.set(pool.clone());
+    }
+
+    fn pool(&self) -> &PgPool {
+        self.pool
+            .get()
+            .expect("the fake Macro is attached to the test database")
+    }
+
+    /// Read back what the import's statements did to the documents table:
+    /// published copies are ready, removed ones gone (their stored content
+    /// an orphan unless the import deleted it).
+    async fn refresh(&self) {
+        let ids: Vec<Uuid> = self.documents.lock().unwrap().keys().copied().collect();
+        for id in ids {
+            let state = sqlx::query_scalar!(
+                r#"SELECT "contentState" AS "state?" FROM "Document" WHERE id = $1"#,
+                id.to_string()
+            )
+            .fetch_optional(self.pool())
+            .await
+            .unwrap();
+            let mut documents = self.documents.lock().unwrap();
+            match state {
+                Some(state) => {
+                    if let Some(made) = documents.get_mut(&id) {
+                        made.ready = state.as_deref() == Some("ready");
+                    }
+                }
+                None => {
+                    if let Some(made) = documents.remove(&id)
+                        && made.stored
+                        && made.file_type == "md"
+                        && !self.content_deleted.lock().unwrap().contains(&id)
+                    {
+                        self.orphans.lock().unwrap().insert(id);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Leave only the content of document `id`: its row is removed, as a
+    /// creator's cleanup after a failed create would.
+    async fn orphan(&self, id: Uuid) {
+        self.documents.lock().unwrap().remove(&id);
+        self.orphans.lock().unwrap().insert(id);
+        sqlx::query!(r#"DELETE FROM "Document" WHERE id = $1"#, id.to_string())
+            .execute(self.pool())
+            .await
+            .unwrap();
+    }
+
+    /// Store `made` under `id`, Pending, as the import's create does.
+    async fn create(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        id: Uuid,
+        mut made: Made,
+    ) -> anyhow::Result<Uuid> {
         let name = made.name.clone();
         self.file(&name, made.folder)?;
         if self.failing_creates.lock().unwrap().remove(&name) {
@@ -413,21 +507,48 @@ impl Macro {
             .unwrap()
             .take_if(|(stop, _)| *stop == name)
             .or(unstored.clone());
-        made.ready = stop.is_none();
-        made.stored = unstored.is_none();
+        let pause = self
+            .pauses
+            .lock()
+            .unwrap()
+            .get_mut(&name)
+            .and_then(std::collections::VecDeque::pop_front);
+        made.ready = false;
+        made.stored = unstored.is_none() && pause.is_none();
         if self.orphans.lock().unwrap().contains(&id) {
             anyhow::bail!("conflict: content is already stored under this id");
         }
-        {
-            let mut documents = self.documents.lock().unwrap();
-            if documents.contains_key(&id) {
-                anyhow::bail!("conflict: a document already has this id");
+        if self.documents.lock().unwrap().contains_key(&id) {
+            anyhow::bail!("conflict: a document already has this id");
+        }
+        sqlx::query!(
+            r#"INSERT INTO "Document" (id, name, owner, "fileType", "contentState") VALUES ($1, $2, $3, $4, 'pending')"#,
+            id.to_string(),
+            made.name,
+            user.as_ref(),
+            made.file_type,
+        )
+        .execute(self.pool())
+        .await?;
+        self.documents.lock().unwrap().insert(id, made);
+        if let Some(pause) = pause {
+            pause.reached.notify_one();
+            pause.release.notified().await;
+            // The upload lands now, whatever happened to the row meanwhile.
+            self.content_deleted.lock().unwrap().remove(&id);
+            if pause.fails.load(std::sync::atomic::Ordering::SeqCst) {
+                anyhow::bail!("the upload failed");
             }
-            documents.insert(id, made);
+            match self.documents.lock().unwrap().get_mut(&id) {
+                Some(made) => made.stored = true,
+                None => {
+                    self.orphans.lock().unwrap().insert(id);
+                }
+            }
         }
         if let Some((_, shutdown)) = stop {
             shutdown.cancel();
-            anyhow::bail!("the process died before the content was ready");
+            anyhow::bail!("the process died before the copy was published");
         }
         self.crash(&name)?;
         Ok(id)
@@ -448,38 +569,39 @@ impl Macro {
 impl DriveImportWriter for Macro {
     async fn prepare_target(
         &self,
-        _: &MacroUserIdStr<'static>,
+        user: &MacroUserIdStr<'static>,
         id: Uuid,
     ) -> anyhow::Result<DriveTarget> {
+        let row = sqlx::query!(
+            r#"SELECT owner, "deletedAt" IS NOT NULL AS "trashed!", "contentState" AS "state?" FROM "Document" WHERE id = $1"#,
+            id.to_string()
+        )
+        .fetch_optional(self.pool())
+        .await?;
+        let Some(row) = row else {
+            return Ok(if self.orphans.lock().unwrap().contains(&id) {
+                DriveTarget::Unfinished
+            } else {
+                DriveTarget::Free
+            });
+        };
+        anyhow::ensure!(row.owner == user.as_ref(), "another owner's document");
+        if row.trashed {
+            return Ok(DriveTarget::Trashed);
+        }
+        if row.state.as_deref() == Some("ready") {
+            return Ok(DriveTarget::Complete);
+        }
         let documents = self.documents.lock().unwrap();
-        match documents.get(&id) {
-            Some(made) if made.ready => Ok(DriveTarget::Complete),
-            // Only markdown has stored content to finish; a file is re-sent.
-            Some(made) if made.stored && made.file_type == "md" => Ok(DriveTarget::Stored),
-            Some(_) => Ok(DriveTarget::Unfinished),
-            None if self.orphans.lock().unwrap().contains(&id) => Ok(DriveTarget::Unfinished),
-            None => Ok(DriveTarget::Free),
-        }
+        // Only markdown has stored content to publish as it is.
+        Ok(match documents.get(&id) {
+            Some(made) if made.stored && made.file_type == "md" => DriveTarget::Stored,
+            _ => DriveTarget::Unfinished,
+        })
     }
-    async fn finish_stored(&self, _: &MacroUserIdStr<'static>, id: Uuid) -> anyhow::Result<bool> {
-        let mut documents = self.documents.lock().unwrap();
-        match documents.get_mut(&id) {
-            Some(made) if !made.ready && made.stored && made.file_type == "md" => {
-                made.ready = true;
-                Ok(true)
-            }
-            _ => Ok(false),
-        }
-    }
-    async fn remove_superseded(&self, _: &MacroUserIdStr<'static>, id: Uuid) -> anyhow::Result<()> {
-        self.superseded.lock().unwrap().push(id);
-        let mut documents = self.documents.lock().unwrap();
-        if documents.get(&id).is_some_and(|made| !made.ready) {
-            documents.remove(&id);
-        }
-        if !documents.contains_key(&id) {
-            self.orphans.lock().unwrap().remove(&id);
-        }
+    async fn delete_orphaned_content(&self, id: Uuid) -> anyhow::Result<()> {
+        self.orphans.lock().unwrap().remove(&id);
+        self.content_deleted.lock().unwrap().insert(id);
         Ok(())
     }
     async fn folder_is_shared(
@@ -537,7 +659,7 @@ impl DriveImportWriter for Macro {
     }
     async fn create_markdown(
         &self,
-        _: &MacroUserIdStr<'static>,
+        user: &MacroUserIdStr<'static>,
         id: Uuid,
         name: &str,
         markdown: &str,
@@ -547,6 +669,7 @@ impl DriveImportWriter for Macro {
     ) -> anyhow::Result<Uuid> {
         self.visibilities.lock().unwrap().push(visibility);
         self.create(
+            user,
             id,
             Made {
                 name: name.to_owned(),
@@ -554,14 +677,15 @@ impl DriveImportWriter for Macro {
                 body: markdown.as_bytes().to_vec(),
                 folder,
                 dates,
-                ready: true,
+                ready: false,
                 stored: true,
             },
         )
+        .await
     }
     async fn create_file(
         &self,
-        _: &MacroUserIdStr<'static>,
+        user: &MacroUserIdStr<'static>,
         id: Uuid,
         name: &str,
         file_type: FileType,
@@ -572,6 +696,7 @@ impl DriveImportWriter for Macro {
     ) -> anyhow::Result<Uuid> {
         self.visibilities.lock().unwrap().push(visibility);
         self.create(
+            user,
             id,
             Made {
                 name: name.to_owned(),
@@ -579,10 +704,11 @@ impl DriveImportWriter for Macro {
                 body: bytes,
                 folder,
                 dates,
-                ready: true,
+                ready: false,
                 stored: true,
             },
         )
+        .await
     }
 }
 
@@ -612,6 +738,7 @@ fn drive_service(
     writer: Arc<Macro>,
     tracker: TaskTracker,
 ) -> Service {
+    writer.attach(pool);
     service(pool, Writer::default(), CancellationToken::new(), tracker)
         .with_drive(reader, writer)
         .with_import_rollout(Rollout::on())
@@ -671,7 +798,7 @@ async fn import_leaving_out(
     left_out: &[&str],
 ) -> (NotionImportReport, std::result::Result<(), ImportError>) {
     let tracker = TaskTracker::new();
-    let service = drive_service(pool, reader, writer, tracker.clone());
+    let service = drive_service(pool, reader, writer.clone(), tracker.clone());
     let planned = service
         .prepare_workspace_import(
             owner,
@@ -714,6 +841,7 @@ async fn import_leaving_out(
         .workspace_import_report(owner, ImportSource::GoogleDrive)
         .await
         .unwrap();
+    writer.refresh().await;
     (report, started)
 }
 
@@ -727,8 +855,9 @@ async fn write_until_stopped(
     shutdown: CancellationToken,
 ) {
     let tracker = TaskTracker::new();
+    writer.attach(pool);
     let first = service(pool, Writer::default(), shutdown, tracker.clone())
-        .with_drive(reader, writer)
+        .with_drive(reader, writer.clone())
         .with_import_rollout(Rollout::on());
     first
         .prepare_workspace_import(
@@ -751,6 +880,7 @@ async fn write_until_stopped(
         .unwrap();
     tracker.close();
     tracker.wait().await;
+    writer.refresh().await;
 }
 
 /// The next process adopts the stopped run on a report read and finishes it.
@@ -761,12 +891,13 @@ async fn adopt(
     owner: &MacroUserIdStr<'static>,
 ) -> NotionImportReport {
     let tracker = TaskTracker::new();
-    let next = drive_service(pool, reader, writer, tracker.clone());
+    let next = drive_service(pool, reader, writer.clone(), tracker.clone());
     next.workspace_import_report(owner, ImportSource::GoogleDrive)
         .await
         .unwrap();
     tracker.close();
     tracker.wait().await;
+    writer.refresh().await;
     next.workspace_import_report(owner, ImportSource::GoogleDrive)
         .await
         .unwrap()

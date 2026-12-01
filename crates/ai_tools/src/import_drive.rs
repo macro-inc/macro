@@ -12,11 +12,12 @@
 use std::str::FromStr as _;
 use std::sync::Arc;
 
-use documents::domain::content::{DocumentContent, DocumentContentLocation, DocumentContentState};
-use documents::domain::create::{MarkdownSubtype, NewDocumentMetadata, NonMarkdownFileType};
+use documents::domain::content::DocumentContentState;
+use documents::domain::create::{
+    MarkdownSubtype, NewDocumentMetadata, NewMarkdownTextDocument, NonMarkdownFileType,
+};
 use documents::domain::models::DocumentError;
 use documents::domain::ports::DocumentService as _;
-use documents::domain::ports::create::InterruptedCopies as _;
 use import::domain::ports::{
     DriveImportWriter, DriveTarget, ImportVisibility, SourceDates, WorkspaceWriter,
 };
@@ -29,7 +30,7 @@ use import::domain::ports::PrivateFilingRefused;
 use sync_service_client::SyncServiceClient;
 
 use crate::ToolEntityCreator;
-use crate::tool_context::{ImportedContent, imported_link_share};
+use crate::tool_context::imported_link_share;
 
 /// [`DriveImportWriter`] over the entity creator the other imports use, with
 /// an awaited markdown creator in place of the tools' detached one.
@@ -59,6 +60,35 @@ impl DriveDocumentWriter {
 }
 
 impl DriveDocumentWriter {
+    /// A Drive item's document metadata: its id, name, dates, link sharing
+    /// and folder (which the user must be able to file into).
+    async fn metadata(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        name: &str,
+        id: Uuid,
+        folder: Option<Uuid>,
+        dates: Option<SourceDates>,
+        visibility: ImportVisibility,
+    ) -> anyhow::Result<NewDocumentMetadata> {
+        let mut metadata = NewDocumentMetadata::builder(name).id(id);
+        if let models_permissions::share_permission::InitialLinkShare::Exact(state) =
+            imported_link_share(visibility)
+        {
+            metadata = metadata.initial_link_share(state);
+        }
+        if let Some(dates) = dates {
+            metadata = metadata
+                .created_at(dates.created)
+                .updated_at(dates.last_edited);
+        }
+        if let Some(folder) = folder {
+            self.creator.authorize_folder(user, folder).await?;
+            metadata = metadata.project_id(folder);
+        }
+        Ok(metadata.build())
+    }
+
     /// What is under document `key`, read without changing anything;
     /// ownership and trash are decided before content is looked up.
     async fn earlier(&self, user: &MacroUserIdStr<'static>, key: &str) -> anyhow::Result<Earlier> {
@@ -186,47 +216,11 @@ impl DriveImportWriter for DriveDocumentWriter {
         })
     }
 
-    #[tracing::instrument(name = "import.drive.finish_stored", skip_all, fields(document_id = %id), err)]
-    async fn finish_stored(
-        &self,
-        user: &MacroUserIdStr<'static>,
-        id: Uuid,
-    ) -> anyhow::Result<bool> {
+    #[tracing::instrument(name = "import.drive.delete_orphaned_content", skip_all, fields(document_id = %id), err)]
+    async fn delete_orphaned_content(&self, id: Uuid) -> anyhow::Result<()> {
         let key = id.to_string();
-        // The snapshot is in place for this id, which is this import's alone.
-        if !self.sync.exists(&key).await? {
-            return Ok(false);
-        }
-        Ok(self
-            .creator
-            .document_service
-            .ready_if_unfinished(
-                &key,
-                user.as_ref(),
-                DocumentContent::ready(DocumentContentLocation::SyncService),
-            )
-            .await?)
-    }
-
-    #[tracing::instrument(name = "import.drive.remove_superseded", skip_all, fields(document_id = %id, removed = tracing::field::Empty), err)]
-    async fn remove_superseded(
-        &self,
-        user: &MacroUserIdStr<'static>,
-        id: Uuid,
-    ) -> anyhow::Result<()> {
-        let documents = &self.creator.document_service;
-        let key = id.to_string();
-        let removed = documents.remove_if_unfinished(&key, user.as_ref()).await?;
-        tracing::Span::current().record("removed", removed);
-        // A snapshot is removed only when no document has this id anymore.
-        match documents.internal_get_basic_document(&key).await {
-            Err(DocumentError::NotFound(_)) => {
-                if self.sync.exists(&key).await? {
-                    self.sync.delete(&key).await?;
-                }
-            }
-            Ok(_) => {}
-            Err(error) => return Err(error.into()),
+        if self.sync.exists(&key).await? {
+            self.sync.delete(&key).await?;
         }
         Ok(())
     }
@@ -309,16 +303,23 @@ impl DriveImportWriter for DriveDocumentWriter {
         dates: Option<SourceDates>,
         visibility: ImportVisibility,
     ) -> anyhow::Result<Uuid> {
-        let created = filed_privately(self.creator.create_doc(
-            user,
-            Some(id),
-            name,
-            ImportedContent::Markdown(markdown.to_owned()),
-            MarkdownSubtype::Note,
-            folder,
-            dates,
-            visibility,
-        ))
+        let metadata = self
+            .metadata(user, name, id, folder, dates, visibility)
+            .await?;
+        let created = filed_privately(async {
+            Ok(self
+                .creator
+                .document_creator
+                .create_markdown_text_pending(
+                    &ToolEntityCreator::creation_principal(user),
+                    NewMarkdownTextDocument {
+                        metadata,
+                        markdown: markdown.to_owned(),
+                        subtype: MarkdownSubtype::Note,
+                    },
+                )
+                .await?)
+        })
         .await?;
         Ok(created.document_id().parse()?)
     }
@@ -337,29 +338,23 @@ impl DriveImportWriter for DriveDocumentWriter {
     ) -> anyhow::Result<Uuid> {
         tracing::Span::current().record("file_type", file_type.as_str());
         let kind = NonMarkdownFileType::new(file_type)?;
-        let mut metadata =
-            NewDocumentMetadata::builder(without_extension(name, file_type.as_str())).id(id);
-        if let models_permissions::share_permission::InitialLinkShare::Exact(state) =
-            imported_link_share(visibility)
-        {
-            metadata = metadata.initial_link_share(state);
-        }
-        if let Some(dates) = dates {
-            metadata = metadata
-                .created_at(dates.created)
-                .updated_at(dates.last_edited);
-        }
-        if let Some(folder) = folder {
-            self.creator.authorize_folder(user, folder).await?;
-            metadata = metadata.project_id(folder);
-        }
+        let metadata = self
+            .metadata(
+                user,
+                without_extension(name, file_type.as_str()),
+                id,
+                folder,
+                dates,
+                visibility,
+            )
+            .await?;
         let created = filed_privately(async {
             Ok(self
                 .creator
                 .document_creator
-                .create_file(
+                .create_file_pending(
                     &ToolEntityCreator::creation_principal(user),
-                    metadata.build(),
+                    metadata,
                     kind,
                     bytes,
                 )

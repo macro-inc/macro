@@ -84,7 +84,10 @@ async fn a_write_approved_after_the_flag_went_off_reads_nothing_from_drive(pool:
         CancellationToken::new(),
         tracker.clone(),
     )
-    .with_drive(reader.clone(), writer.clone())
+    .with_drive(reader.clone(), {
+        writer.attach(&pool);
+        writer.clone()
+    })
     .with_import_rollout(rollout.clone());
     let planned = service
         .prepare_workspace_import(

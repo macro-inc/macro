@@ -301,7 +301,55 @@ async fn trash(pool: &PgPool, id: Uuid) -> anyhow::Result<()> {
 }
 
 #[sqlx::test(migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS")]
-async fn interrupted_copies_change_only_while_they_are_the_users_unfinished_ones(
+async fn inspecting_an_interrupted_copy_reads_only(pool: PgPool) -> anyhow::Result<()> {
+    on_a_deep_stack(&pool, |pool| async move {
+        let users = users(&pool).await?;
+        let host = host::host(&pool).await;
+        let creator = Arc::new(host.creator);
+        let writer = crate::DriveDocumentWriter::new(
+            creator.clone(),
+            creator.document_creator.clone(),
+            host.sync.clone(),
+        );
+        // Content stored, never published.
+        let stored_copy = pending_document(&creator, &users.owner).await?;
+        stored(&host.http, stored_copy).await;
+        assert_eq!(
+            writer.prepare_target(&users.owner, stored_copy).await?,
+            DriveTarget::Stored
+        );
+        assert!(host.sync.exists(&stored_copy.to_string()).await?);
+        // Nothing stored: unfinished, kept.
+        let unfinished = pending_document(&creator, &users.owner).await?;
+        assert_eq!(
+            writer.prepare_target(&users.owner, unfinished).await?,
+            DriveTarget::Unfinished
+        );
+        // A snapshot no document holds.
+        let orphan = Uuid::now_v7();
+        stored(&host.http, orphan).await;
+        assert_eq!(
+            writer.prepare_target(&users.owner, orphan).await?,
+            DriveTarget::Unfinished
+        );
+        // A trashed copy.
+        let trashed = pending_document(&creator, &users.owner).await?;
+        trash(&pool, trashed).await?;
+        assert_eq!(
+            writer.prepare_target(&users.owner, trashed).await?,
+            DriveTarget::Trashed
+        );
+        assert_eq!(deletes(&host.http).await, 0, "inspecting deletes nothing");
+        for id in [stored_copy, unfinished, trashed] {
+            assert!(content_ready(&creator, id).await?.is_some());
+        }
+        Ok(())
+    })
+    .await
+}
+
+#[sqlx::test(migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS")]
+async fn a_drive_copy_stays_pending_for_the_import_and_a_failed_one_is_never_cleaned_up(
     pool: PgPool,
 ) -> anyhow::Result<()> {
     on_a_deep_stack(&pool, |pool| async move {
@@ -313,62 +361,63 @@ async fn interrupted_copies_change_only_while_they_are_the_users_unfinished_ones
             creator.document_creator.clone(),
             host.sync.clone(),
         );
+        // A copy is stored but left Pending: only the import's fenced
+        // publish makes it Ready, together with its row.
+        let settled = Uuid::now_v7();
+        Box::pin(writer.create_markdown(
+            &users.owner,
+            settled,
+            "Launch plan",
+            "Body",
+            None,
+            None,
+            ImportVisibility::Personal,
+        ))
+        .await?;
+        assert_eq!(content_ready(&creator, settled).await?, Some(false));
+        // Another attempt's publish, as the adopter's settles it.
+        {
+            use documents::domain::content::{DocumentContent, DocumentContentLocation};
+            use documents::domain::ports::create::DocumentCreationService as _;
+            creator
+                .document_service
+                .set_document_content(
+                    &settled.to_string(),
+                    DocumentContent::ready(DocumentContentLocation::SyncService),
+                )
+                .await?;
+        }
+        stored(&host.http, settled).await;
 
-        // Content stored, never marked ready: finished in place, once.
-        let stored_copy = pending_document(&creator, &users.owner).await?;
-        stored(&host.http, stored_copy).await;
-        assert_eq!(
-            writer.prepare_target(&users.owner, stored_copy).await?,
-            DriveTarget::Stored
-        );
-        assert!(writer.finish_stored(&users.owner, stored_copy).await?);
-        assert_eq!(content_ready(&creator, stored_copy).await?, Some(true));
+        // A superseded attempt's create fails mid-way (its snapshot write is
+        // refused): it leaves its Pending row for recovery and removes
+        // nothing, neither its own row nor anything stored.
+        let failing = Uuid::now_v7();
+        wiremock::Mock::given(wiremock::matchers::method("POST"))
+            .and(wiremock::matchers::path(format!(
+                "/document/{failing}/initialize"
+            )))
+            .respond_with(wiremock::ResponseTemplate::new(500))
+            .with_priority(1)
+            .mount(&host.http)
+            .await;
         assert!(
-            !writer.finish_stored(&users.owner, stored_copy).await?,
-            "a copy already ready is not finished again"
+            Box::pin(writer.create_markdown(
+                &users.owner,
+                failing,
+                "Launch plan",
+                "Body",
+                None,
+                None,
+                ImportVisibility::Personal,
+            ))
+            .await
+            .is_err()
         );
-        // Someone else's pending copy and a trashed one are not finished.
-        assert!(!writer.finish_stored(&users.teammate, stored_copy).await?);
-        let trashed = pending_document(&creator, &users.owner).await?;
-        stored(&host.http, trashed).await;
-        trash(&pool, trashed).await?;
-        assert!(!writer.finish_stored(&users.owner, trashed).await?);
-
-        // Inspecting never removes: an unfinished copy and an orphaned
-        // snapshot stay until the row moved past them.
-        let unfinished = pending_document(&creator, &users.owner).await?;
-        assert_eq!(
-            writer.prepare_target(&users.owner, unfinished).await?,
-            DriveTarget::Unfinished
-        );
-        assert_eq!(content_ready(&creator, unfinished).await?, Some(false));
-        let orphan = Uuid::now_v7();
-        stored(&host.http, orphan).await;
-        assert_eq!(
-            writer.prepare_target(&users.owner, orphan).await?,
-            DriveTarget::Unfinished
-        );
-        assert_eq!(deletes(&host.http).await, 0, "inspecting deletes nothing");
-
-        // Removing a superseded copy touches only the user's own,
-        // untrashed, unfinished copy, and a snapshot no document holds.
-        writer
-            .remove_superseded(&users.teammate, unfinished)
-            .await?;
-        assert_eq!(content_ready(&creator, unfinished).await?, Some(false));
-        writer.remove_superseded(&users.owner, stored_copy).await?;
-        assert_eq!(content_ready(&creator, stored_copy).await?, Some(true));
-        writer.remove_superseded(&users.owner, trashed).await?;
-        assert!(content_ready(&creator, trashed).await?.is_some());
-        assert_eq!(
-            deletes(&host.http).await,
-            0,
-            "snapshots under live rows stay"
-        );
-        writer.remove_superseded(&users.owner, unfinished).await?;
-        assert_eq!(content_ready(&creator, unfinished).await?, None);
-        writer.remove_superseded(&users.owner, orphan).await?;
-        assert_eq!(deletes(&host.http).await, 1);
+        assert_eq!(content_ready(&creator, failing).await?, Some(false));
+        assert_eq!(deletes(&host.http).await, 0);
+        assert_eq!(content_ready(&creator, settled).await?, Some(true));
+        assert!(host.sync.exists(&settled.to_string()).await?);
         Ok(())
     })
     .await
