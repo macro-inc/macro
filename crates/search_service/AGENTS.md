@@ -392,7 +392,8 @@ per-entity-type search plus a unified search across them — mounted into
   since a name says nothing of a message's sender, mentions or date. Such a
   search runs in content mode whatever `search_on` asks, and each message
   hit carries its text's start as its content highlight (`no_match_size`),
-  since nothing matched to highlight.
+  since nothing matched to highlight; mail hits beside them drop that text
+  (`drop_unmatched_mail_text`), since a body's start would read as a match.
 - Channel message send dates (`created_after`, `created_before`) are a script
   over `created_at_millis` doc values (`utils::millis_between_query`), as the
   email sent range is. They are search only: Soup expansion refuses them.
