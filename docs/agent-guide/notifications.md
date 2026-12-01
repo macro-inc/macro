@@ -300,6 +300,14 @@ supported while the app process is running, not after quitting it. The isolated
 Linux WebKit/D-Bus regression is `bun run native:e2e:notifications`; compositor
 focus behavior still needs a real Wayland/X11 desktop check.
 
+On Windows builds with notification activation, clicking a toast, from the
+banner or from Action Center, brings Macro forward and opens that notification's
+target, also after Macro has quit. Dismissal must not navigate. Verify two
+toasts with different targets by clicking the older one, then repeat with Macro
+minimized, behind another window, and quit. Check the window comes to the front
+rather than only flashing in the taskbar. An older native build shows toasts
+that open nothing.
+
 On iOS builds with durable push navigation, a tapped channel push chooses the
 first route after verifying its recipient account. Cold launches open the
 channel in front of Home, retaining the header Back chevron and swipe-back
