@@ -37,8 +37,8 @@ export function useDraftReplySettingsQuery(enabled: Accessor<boolean>) {
 
 const SAVE_SETTINGS_KEY = ['email', 'draftReplySettings', 'save'] as const;
 
-/** Whether a save made after the one settling is still pending. */
-function laterSettingsSavePending() {
+/** Whether another settings save than the one at hand is pending. */
+function otherSettingsSavePending() {
   return queryClient.isMutating({ mutationKey: [...SAVE_SETTINGS_KEY] }) > 1;
 }
 
@@ -46,10 +46,13 @@ function laterSettingsSavePending() {
  * Replaces the settings optimistically. Saves run one at a time in the order
  * made, since each sends the whole settings, and only the last one pending
  * rolls back or reads the settings again: an earlier one doing so would show,
- * and let the next save send, a choice the person already changed.
+ * and let the next save send, a choice the person already changed. A failed
+ * save goes back to what the server last confirmed, never to an earlier
+ * save's choice it may not have stored.
  */
 export function useSaveDraftReplySettingsMutation() {
   const userId = useUserId();
+  let confirmed: DraftReplySettings | undefined;
   return useMutation(() => ({
     mutationKey: [...SAVE_SETTINGS_KEY],
     scope: { id: 'email-draft-reply-settings' },
@@ -58,16 +61,21 @@ export function useSaveDraftReplySettingsMutation() {
     onMutate: async (settings: DraftReplySettings) => {
       const key = emailKeys.draftReplySettings(userId()).queryKey;
       await queryClient.cancelQueries({ queryKey: key });
-      const previous = queryClient.getQueryData<DraftReplySettings>(key);
+      if (!otherSettingsSavePending())
+        confirmed = queryClient.getQueryData<DraftReplySettings>(key);
       queryClient.setQueryData<DraftReplySettings>(key, settings);
-      return { previous, key };
+      return { key };
+    },
+    onSuccess: (_data, settings: DraftReplySettings) => {
+      confirmed = settings;
     },
     onError: (_error, _settings, context) => {
-      if (context?.previous === undefined || laterSettingsSavePending()) return;
-      queryClient.setQueryData(context.key, context.previous);
+      if (!context || confirmed === undefined || otherSettingsSavePending())
+        return;
+      queryClient.setQueryData(context.key, confirmed);
     },
     onSettled: (_data, _error, _settings, context) => {
-      if (!context || laterSettingsSavePending()) return;
+      if (!context || otherSettingsSavePending()) return;
       queryClient.invalidateQueries({ queryKey: context.key });
     },
   }));

@@ -108,7 +108,8 @@ async fn lock_replied_message(
 /// Claim a replied-to message for one of Macro's reply writes, as
 /// `DraftReplyStore::claim_write` describes. A draft written ahead of time
 /// takes the person's cap lock first, then the message's lock: always in that
-/// order, and the save takes only the second.
+/// order. The save takes the message's lock, then (ahead of time) its
+/// thread's, and never the person's.
 #[tracing::instrument(name = "email.draft_reply.claim", skip(pool, user_id), err)]
 pub(crate) async fn claim_macro_reply_write(
     pool: &PgPool,
@@ -250,6 +251,19 @@ pub(crate) async fn insert_macro_reply_draft(
         return Ok(MacroDraftInsert::Existing(existing.db_id));
     }
     if origin.trigger == DraftReplyTrigger::Ahead {
+        // Two drafts written ahead of time for different messages of one
+        // thread check the thread one after the other: the message's lock,
+        // then the thread's, always in that order.
+        sqlx::query!(
+            r#"
+            SELECT pg_advisory_xact_lock(hashtextextended('email_macro_reply_thread:' || thread_id::text, 0))
+            FROM email_messages WHERE id = $1
+            "#,
+            origin.replying_to_id,
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(anyhow::Error::from)?;
         let thread_has_draft = sqlx::query_scalar!(
             r#"
             SELECT EXISTS (

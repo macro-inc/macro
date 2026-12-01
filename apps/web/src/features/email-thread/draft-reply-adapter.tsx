@@ -48,7 +48,7 @@ export function createDraftReplyAdapter(options: {
       {
         onSuccess: (result) => {
           const draftId = result.draft_id;
-          if (result.outcome === 'created' && draftId)
+          if (result.outcome !== 'skipped' && draftId)
             setSaved((ids) => [...ids, draftId]);
           if (result.outcome === 'existing')
             toast.alert(t('emailThread.draftReplyExists'));

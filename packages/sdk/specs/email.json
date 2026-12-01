@@ -6644,7 +6644,7 @@
           "draft_id": {
             "type": ["string", "null"],
             "format": "uuid",
-            "description": "The draft, unless nothing was written ahead of time."
+            "description": "The draft; none when nothing was written ahead of time, or another\nrequest is still writing it."
           },
           "outcome": {
             "$ref": "#/components/schemas/DraftReplyResult",

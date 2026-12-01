@@ -6,6 +6,7 @@
  */
 
 /**
- * The draft, unless nothing was written ahead of time.
+ * The draft; none when nothing was written ahead of time, or another
+request is still writing it.
  */
 export type DraftReplyResponseDraftId = string | null;

@@ -41,6 +41,7 @@ metering; the email service reads the thread and saves the draft
 - Never log a model error's text or the thread: both can quote the mail.
   The model call runs inside `genai_telemetry::withhold_content`, so its
   GenAI spans carry no prompt or reply either; keep any new model call in it.
-- The model has `MODEL_DEADLINE` (25 s), under the email service's 30 s wait,
+- A write, from the plan check through the model's reply, has
+  `MODEL_DEADLINE` (25 s), under the email service's 30 s wait,
   so a reply it gave up on is never written, and billed, afterwards. Change
   the two together.

@@ -307,3 +307,38 @@ async fn a_model_past_the_deadline_is_a_timeout() {
 
     assert!(matches!(error, WriteReplyError::Timeout), "{error:?}");
 }
+
+/// A plan that takes `delay` to read.
+struct SlowPlans(Duration);
+
+#[async_trait::async_trait]
+impl PaidPlans for SlowPlans {
+    async fn paid(&self, _: &MacroUserIdStr<'static>) -> Result<bool, rootcause::Report> {
+        tokio::time::sleep(self.0).await;
+        Ok(true)
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_deadline_counts_the_plan_check_too() {
+    let model = Arc::new(FakeModel {
+        delay: MODEL_DEADLINE - Duration::from_secs(5),
+        ..FakeModel::replying("Sounds good.")
+    });
+    let service = ReplyWriterService::new(
+        Arc::clone(&model),
+        CATALOG,
+        Arc::new(SlowPlans(Duration::from_secs(10))),
+        Arc::new(FakeAdmission {
+            deny: None,
+            asked: Mutex::new(Vec::new()),
+        }),
+    );
+
+    let error = service
+        .write(owner(), request(Some(PAID)))
+        .await
+        .unwrap_err();
+
+    assert!(matches!(error, WriteReplyError::Timeout), "{error:?}");
+}

@@ -23,8 +23,9 @@ pub const MAX_MESSAGE_CHARS: usize = 4_000;
 pub const MAX_LINE_CHARS: usize = 300;
 /// Longest reply kept; a model that runs on past this is cut at a line break.
 const MAX_REPLY_CHARS: usize = 6_000;
-/// How long the model may write. Under the email service's 30 s wait, so a
-/// reply it stopped waiting for is never written, and billed, afterwards.
+/// How long a write may take, from the plan check through the model's reply.
+/// Under the email service's 30 s wait, so a reply it stopped waiting for is
+/// never written, and billed, afterwards.
 pub const MODEL_DEADLINE: Duration = Duration::from_secs(25);
 
 /// Who asked for the draft: the person, or the Focus worker ahead of time.
@@ -93,7 +94,7 @@ pub enum WriteReplyError {
     /// The model call failed.
     #[error("the reply could not be written")]
     Model,
-    /// The model took longer than [`MODEL_DEADLINE`].
+    /// The write took longer than [`MODEL_DEADLINE`].
     #[error("the reply took too long")]
     Timeout,
 }
@@ -192,6 +193,17 @@ impl<M: ReplyModel> ReplyWriterService<M> {
         request: WriteReplyRequest,
     ) -> Result<WriteReplyResponse, WriteReplyError> {
         validate(&request)?;
+        tokio::time::timeout(MODEL_DEADLINE, self.write_in_time(owner, request))
+            .await
+            .map_err(|_| WriteReplyError::Timeout)?
+    }
+
+    /// The plan check, admission and completion that [`MODEL_DEADLINE`] bounds.
+    async fn write_in_time(
+        &self,
+        owner: MacroUserIdStr<'static>,
+        request: WriteReplyRequest,
+    ) -> Result<WriteReplyResponse, WriteReplyError> {
         let chosen = self.choose(&owner, request.model.as_deref()).await;
         let span = tracing::Span::current();
         span.record("gen_ai.request.model", chosen.model.as_str());
@@ -206,15 +218,13 @@ impl<M: ReplyModel> ReplyWriterService<M> {
         let usage = UsageContext::new(feature, owner).with_entity(Some(request.thread_id));
         let input = model_input(&request);
         // The call reads the person's mail: its spans carry no content.
-        let completion = genai_telemetry::withhold_content(self.model.complete(
+        let written = genai_telemetry::withhold_content(self.model.complete(
             &chosen.model,
             SYSTEM_PROMPT,
             &input,
             usage,
-        ));
-        let written = tokio::time::timeout(MODEL_DEADLINE, completion)
-            .await
-            .map_err(|_| WriteReplyError::Timeout)??;
+        ))
+        .await?;
         let text = clean_reply(&written).ok_or(WriteReplyError::Refused)?;
         span.record("reply_chars", text.chars().count());
         Ok(WriteReplyResponse {

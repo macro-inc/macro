@@ -12,7 +12,8 @@ import type { DraftReplyResult } from './draftReplyResult';
  * The draft a request saved or found.
  */
 export interface DraftReplyResponse {
-  /** The draft, unless nothing was written ahead of time. */
+  /** The draft; none when nothing was written ahead of time, or another
+request is still writing it. */
   draft_id?: DraftReplyResponseDraftId;
   /** What happened. */
   outcome: DraftReplyResult;

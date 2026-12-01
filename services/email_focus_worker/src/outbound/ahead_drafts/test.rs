@@ -128,4 +128,7 @@ async fn asks_only_for_owners_with_draft_reply() {
     );
     tracker.close();
     tracker.wait().await;
+
+    // Only Ada's: the owner without the flag sent nothing at all.
+    assert_eq!(server.received_requests().await.unwrap().len(), 1);
 }
