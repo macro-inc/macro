@@ -136,6 +136,21 @@ export type BillingInterval = 'month' | 'year';
 export type BillingStatus = 'purchasing' | 'active' | 'past_due' | 'ending' | 'ended' | 'comped';
 
 /**
+ * Buy a computer again for an agent whose last one's charge was refused.
+ */
+export type BuyAgentComputer = {
+    /**
+     * One key per attempt, reused when it is retried, so a retry never
+     * buys a second computer.
+     */
+    purchaseKey: string;
+    /**
+     * The computer to buy; the declined computer's size when absent.
+     */
+    size?: string | null;
+};
+
+/**
  * A card network.
  */
 export type CardBrand = 'amex' | 'diners' | 'discover' | 'eftpos_au' | 'jcb' | 'mastercard' | 'unionpay' | 'visa' | 'unknown';
@@ -2503,7 +2518,7 @@ export type TeamAgentErrorBody = {
 /**
  * Where an agent teammate is, from its computer.
  */
-export type TeamAgentStatus = 'provisioning' | 'starting' | 'running' | 'paused' | 'unhealthy' | 'failed' | 'released';
+export type TeamAgentStatus = 'provisioning' | 'starting' | 'running' | 'paused' | 'unhealthy' | 'failed' | 'released' | 'payment_declined';
 
 /**
  * A team's agents.
@@ -5427,6 +5442,42 @@ export type DeleteTeamAgentResponses = {
 };
 
 export type DeleteTeamAgentResponse = DeleteTeamAgentResponses[keyof DeleteTeamAgentResponses];
+
+export type BuyTeamAgentComputerData = {
+    body: BuyAgentComputer;
+    path: {
+        /**
+         * The agent's Macro user id.
+         */
+        agent_user_id: string;
+    };
+    query?: never;
+    url: '/team_agents/{agent_user_id}/computer';
+};
+
+export type BuyTeamAgentComputerErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    /**
+     * A retry of a purchase whose card was declined (`payment_declined`)
+     */
+    402: TeamAgentErrorBody;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    /**
+     * No room for the size (`no_room`, with `size`), or the agent already has a computer
+     */
+    409: TeamAgentErrorBody;
+    500: ErrorResponse;
+};
+
+export type BuyTeamAgentComputerError = BuyTeamAgentComputerErrors[keyof BuyTeamAgentComputerErrors];
+
+export type BuyTeamAgentComputerResponses = {
+    200: TeamAgent;
+};
+
+export type BuyTeamAgentComputerResponse = BuyTeamAgentComputerResponses[keyof BuyTeamAgentComputerResponses];
 
 export type GetTeamAgentVoiceData = {
     body?: never;
