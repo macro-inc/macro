@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   type SearchOperatorValues,
   searchOperatorCompletions,
+  searchOperatorTypedWhole,
 } from './search-operator-completions';
 
 const VALUES: SearchOperatorValues = {
@@ -119,5 +120,17 @@ describe('searchOperatorCompletions', () => {
   it('offers nothing once the operator is whole', () => {
     expect(inserts('type:task')).toEqual([]);
     expect(inserts('assignee:me')).toEqual([]);
+  });
+});
+
+describe('searchOperatorTypedWhole', () => {
+  it('knows an operator a row would write, quoted or not', () => {
+    expect(searchOperatorTypedWhole('budget in:#launch', VALUES)).toBe(true);
+    expect(searchOperatorTypedWhole('in:#"launch"', VALUES)).toBe(true);
+    expect(searchOperatorTypedWhole('in:#"Q3 launch"', VALUES)).toBe(true);
+    expect(searchOperatorTypedWhole('TYPE:Task', VALUES)).toBe(true);
+    expect(searchOperatorTypedWhole('in:#lau', VALUES)).toBe(false);
+    expect(searchOperatorTypedWhole('status:in', VALUES)).toBe(false);
+    expect(searchOperatorTypedWhole('assignee:ana', VALUES)).toBe(false);
   });
 });

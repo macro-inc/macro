@@ -99,8 +99,11 @@ marks its whole row seen. Each unfolded notification has its own **Mark done** o
 shown again re-aims it. A calendar event or join request opens the Calendar
 beside the list at the event, at `/app/notifications/calendar/<period>` with the
 event in `sN.calendar.*`, with the row in the same entry; the list keeps its place.
-Projects open in their own view instead. Shift-click or the alternate key opens a new
-split. Hover a row and choose **Mark done**, or press `e`, to complete that row
+A project shows beside the list as well, at the discussion message its
+notification names, as Home previews one; when another split already shows the
+project, that split comes forward instead, as for any open item. Shift-click or the
+alternate key opens a new split, a project's at that message, or moves a split
+already showing the project there. Hover a row and choose **Mark done**, or press `e`, to complete that row
 only: the channel thread stays when the channel's top-level row is done, and an
 open preview moves to the next row. A toast offers **Undo**, as does
 `⌘Z`/`Ctrl+Z`. A new notification in a done row brings it back. An empty inbox
@@ -204,7 +207,9 @@ read request completes. Home, Mail, Drive and Tasks share this behavior for
 Markdown/tasks, legacy AI chats, email, calendar events, agent sessions, CRM
 records and pull requests. Loaded call/project notifications use the same policy.
 Email clears both the mailbox unread state and reminder notifications, using the
-thread's owning inbox. A failed notification write restores its dot; failed REST
+thread's owning inbox; with **Mark as read when opened** off (Settings → Email →
+Behavior) it clears only the notifications, and the thread and its row stay
+unread. A failed notification write restores its dot; failed REST
 mailbox writes refresh the affected thread. Direct document/chat/PR/email links
 mark read when their content mounts, without an extra timer.
 

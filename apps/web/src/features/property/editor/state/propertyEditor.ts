@@ -22,11 +22,14 @@ export interface PropertyEditorState {
   mode: PropertyEditorMode;
   selectedEntities: PropertyEditorEntity[];
   targetProperty?: Property | PropertyDefinitionDomain;
+  /** Definitions the selector doesn't offer: rows the opener already shows. */
+  hiddenDefinitionIds?: string[];
 }
 
 type PropertyEditorOpenOptions = {
   restoreFocus?: () => void | Promise<void>;
   onPropertyAdded?: (addedDefinitionIds?: string[]) => void | Promise<void>;
+  hiddenDefinitionIds?: string[];
 };
 
 const [state, setState] = createStore<PropertyEditorState>({
@@ -55,6 +58,7 @@ export function openPropertyEditor(
       mode,
       selectedEntities: entities,
       targetProperty,
+      hiddenDefinitionIds: options?.hiddenDefinitionIds,
     })
   );
   setPropertyEditorOpen(true);
@@ -71,6 +75,7 @@ export function closePropertyEditor() {
       selectedEntities: [],
       targetProperty: undefined,
       targetPropertyDefinition: undefined,
+      hiddenDefinitionIds: undefined,
     })
   );
   fireAndForget(restoreFocus?.(), 'property-editor');

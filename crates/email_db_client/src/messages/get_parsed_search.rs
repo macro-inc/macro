@@ -1,6 +1,7 @@
 use crate::parse::db_to_service;
 use crate::{contacts, labels};
 
+use chrono::{DateTime, Utc};
 use futures::future::join_all;
 use models_email::db;
 use models_email::service::message;
@@ -165,17 +166,43 @@ pub async fn get_parsed_search_messages_by_thread_ids(
     Ok(result)
 }
 
-/// get a paginated number of messages for a given thread.
+/// Where a newest-first read of a thread's messages stands: the sort key of
+/// the last message it read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ThreadMessageKey {
+    /// The message's date, or when it was stored if it has none.
+    pub date: DateTime<Utc>,
+    pub id: Uuid,
+}
+
+/// One page of a thread's messages, newest first.
+#[derive(Debug)]
+pub struct ThreadMessagesPage {
+    pub messages: Vec<message::ParsedSearchMessage>,
+    /// The key of the page's last message, which the next page reads after.
+    pub last: Option<ThreadMessageKey>,
+}
+
+/// Up to `limit` messages of a thread, newest first, after `after` (from the
+/// newest when `None`). Pages follow each message's key, its date and then its
+/// id, a total order: a message deleted, added or moved between two pages never
+/// shifts another one past the page boundary, and equal dates never put a
+/// message on two pages or none.
 #[tracing::instrument(skip(pool), err)]
-pub async fn get_paginated_parsed_search_messages_by_thread_id(
+pub async fn get_parsed_search_messages_page_by_thread_id(
     pool: &PgPool,
     thread_id: Uuid,
-    offset: i64,
+    after: Option<ThreadMessageKey>,
     limit: i64,
-) -> anyhow::Result<Vec<message::ParsedSearchMessage>> {
-    let mut conn = pool.acquire().await?;
+) -> anyhow::Result<ThreadMessagesPage> {
+    let mut tx = pool.begin().await?;
+    sqlx::query!("SET LOCAL statement_timeout = '30s'")
+        .execute(&mut *tx)
+        .await?;
 
-    // Get messages for thread
+    // The order is `idx_email_messages_thread_id_effective_date_desc`'s, with
+    // the id breaking ties: the scan stops after the page, reading past it
+    // only the messages that share the last one's date.
     let db_messages: Vec<db::message::Message> = sqlx::query_as!(
         db::message::Message,
         r#"
@@ -209,30 +236,42 @@ pub async fn get_paginated_parsed_search_messages_by_thread_id(
             NULL::TEXT as body_macro
         FROM email_messages
         WHERE thread_id = $1
-        ORDER BY internal_date_ts DESC NULLS LAST
-        LIMIT $2 OFFSET $3
+          AND (COALESCE(internal_date_ts, created_at), id)
+              < (COALESCE($2::timestamptz, 'infinity'),
+                 COALESCE($3::uuid, 'ffffffff-ffff-ffff-ffff-ffffffffffff'))
+        ORDER BY COALESCE(internal_date_ts, created_at) DESC, id DESC
+        LIMIT $4
         "#,
         thread_id,
-        limit,
-        offset
+        after.map(|key| key.date),
+        after.map(|key| key.id),
+        limit
     )
-    .fetch_all(&mut *conn)
+    .fetch_all(&mut *tx)
     .await?;
 
+    let last = db_messages.last().map(|message| ThreadMessageKey {
+        date: message.internal_date_ts.unwrap_or(message.created_at),
+        id: message.id,
+    });
     if db_messages.is_empty() {
+        tx.commit().await?;
         tracing::trace!("no messages found");
-        return Ok(Vec::new());
+        return Ok(ThreadMessagesPage {
+            messages: Vec::new(),
+            last,
+        });
     }
 
     let message_ids: Vec<Uuid> = db_messages.iter().map(|m| m.id).collect();
 
-    let senders_map = contacts::get::get_senders_contacts_map(&mut *conn, &message_ids).await?;
+    let senders_map = contacts::get::get_senders_contacts_map(&mut *tx, &message_ids).await?;
 
-    let recipients_map =
-        contacts::get::fetch_db_recipients_in_bulk(&mut *conn, &message_ids).await?;
+    let recipients_map = contacts::get::fetch_db_recipients_in_bulk(&mut *tx, &message_ids).await?;
 
-    let labels_map = labels::get::fetch_message_labels_in_bulk(&mut *conn, &message_ids).await?;
-    let excluded = fetch_excluded_from_search(&mut *conn, &message_ids).await?;
+    let labels_map = labels::get::fetch_message_labels_in_bulk(&mut *tx, &message_ids).await?;
+    let excluded = fetch_excluded_from_search(&mut *tx, &message_ids).await?;
+    tx.commit().await?;
 
     let tasks: Vec<_> = db_messages
         .into_iter()
@@ -261,9 +300,10 @@ pub async fn get_paginated_parsed_search_messages_by_thread_id(
         })
         .collect();
 
-    let result = join_all(tasks).await;
-
-    Ok(result)
+    Ok(ThreadMessagesPage {
+        messages: join_all(tasks).await,
+        last,
+    })
 }
 
 /// Message ids search leaves out, by their mailbox facts: in Trash or Junk, or

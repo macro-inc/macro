@@ -42,28 +42,114 @@ fn reads_resume_without_duplicates_and_report_evicted_samples() {
     assert!(buffer.read(MAX_SAMPLES as u64 + 2).0.is_empty());
 }
 
-#[cfg(target_os = "macos")]
 #[test]
 fn only_known_webkit_executables_are_classified() {
+    let classify = |path: &str| process_roles::role_for_path(path, "Macro");
     assert_eq!(
-        macos::role_for_path("/System/Library/com.apple.WebKit.WebContent"),
+        classify("/System/Library/com.apple.WebKit.WebContent"),
         Some(ProcessRole::WebContent)
     );
     assert_eq!(
-        macos::role_for_path("/System/Library/com.apple.WebKit.WebContent.CaptivePortal"),
+        classify("/System/Library/com.apple.WebKit.WebContent.CaptivePortal"),
         Some(ProcessRole::WebContent)
     );
     assert_eq!(
-        macos::role_for_path("/System/Library/com.apple.WebKit.GPU"),
+        classify("/System/Library/com.apple.WebKit.GPU"),
         Some(ProcessRole::Gpu)
     );
     assert_eq!(
-        macos::role_for_path("/System/Library/com.apple.WebKit.Networking"),
+        classify("/System/Library/com.apple.WebKit.Networking"),
         Some(ProcessRole::Network)
     );
+    assert_eq!(classify("/tmp/not-com.apple.WebKit.WebContent"), None);
+}
+
+const CEF_FRAMEWORKS: &str = "/Applications/Macro.app/Contents/Frameworks";
+
+#[test]
+fn chromium_helpers_of_this_app_are_classified_by_process_type() {
+    let classify = |helper: &str| {
+        process_roles::role_for_path(
+            &format!("{CEF_FRAMEWORKS}/{helper}.app/Contents/MacOS/{helper}"),
+            "Macro",
+        )
+    };
     assert_eq!(
-        macos::role_for_path("/tmp/not-com.apple.WebKit.WebContent"),
+        classify("Macro Helper (Renderer)"),
+        Some(ProcessRole::WebContent)
+    );
+    assert_eq!(classify("Macro Helper (GPU)"), Some(ProcessRole::Gpu));
+    assert_eq!(classify("Macro Helper"), Some(ProcessRole::Utility));
+    assert_eq!(
+        classify("Macro Helper (Plugin)"),
+        Some(ProcessRole::Utility)
+    );
+    assert_eq!(
+        classify("Macro Helper (Alerts)"),
+        Some(ProcessRole::Utility)
+    );
+}
+
+#[test]
+fn other_apps_and_the_host_itself_are_not_helpers() {
+    let classify = |path: &str| process_roles::role_for_path(path, "Macro");
+    assert_eq!(
+        classify("/Applications/Macro.app/Contents/MacOS/Macro"),
         None
+    );
+    assert_eq!(
+        classify(
+            "/Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/131.0.6778.86/Helpers/Google Chrome Helper (Renderer).app/Contents/MacOS/Google Chrome Helper (Renderer)"
+        ),
+        None
+    );
+    assert_eq!(
+        classify(&format!(
+            "{CEF_FRAMEWORKS}/Macro Helper (Unknown).app/Contents/MacOS/Macro Helper (Unknown)"
+        )),
+        None
+    );
+    assert_eq!(
+        classify(
+            "/Applications/Macro Dev.app/Contents/Frameworks/Macro Dev Helper (Renderer).app/Contents/MacOS/Macro Dev Helper (Renderer)"
+        ),
+        None
+    );
+}
+
+fn process(pid: u32, role: ProcessRole) -> ProcessMemory {
+    ProcessMemory {
+        pid,
+        role,
+        resident_bytes: 1,
+        footprint_bytes: 1,
+    }
+}
+
+#[test]
+fn frontend_is_covered_by_a_measured_renderer_and_partial_when_a_helper_read_fails() {
+    let chromium = [
+        process(1, ProcessRole::Native),
+        process(2, ProcessRole::WebContent),
+        process(3, ProcessRole::Gpu),
+        process(4, ProcessRole::Utility),
+    ];
+    assert_eq!(
+        process_roles::frontend_status(&chromium, false),
+        FrontendStatus::Available
+    );
+    assert_eq!(
+        process_roles::frontend_status(&chromium, true),
+        FrontendStatus::Partial
+    );
+    let without_renderer = [
+        process(1, ProcessRole::Native),
+        process(3, ProcessRole::Gpu),
+        process(4, ProcessRole::Utility),
+    ];
+    assert_eq!(
+        process_roles::frontend_status(&without_renderer, false),
+        FrontendStatus::Unavailable
     );
 }
 
