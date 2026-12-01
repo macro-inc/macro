@@ -1,0 +1,3876 @@
+[
+ {
+  "id": "budget-vs-actual--gemini-4-hydrogen--chat",
+  "prompt": "Show budget vs actual by department for Q3.",
+  "model": "gemini-4-hydrogen",
+  "surface": "chat",
+  "view": {
+   "title": "Q3 Budget vs. Actual by Department",
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Q3 Spend: Budget vs. Actual ($)",
+     "labels": [
+      "Engineering",
+      "Sales",
+      "Marketing",
+      "Customer Success",
+      "G&A",
+      "People"
+     ],
+     "series": [
+      {
+       "name": "Budget",
+       "values": [
+        1250000,
+        640000,
+        420000,
+        310000,
+        280000,
+        150000
+       ]
+      },
+      {
+       "name": "Actual",
+       "values": [
+        1318400,
+        602150,
+        498700,
+        296800,
+        271300,
+        163900
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "budget-vs-actual--gemini-4-hydrogen--session",
+  "prompt": "Show budget vs actual by department for Q3.",
+  "model": "gemini-4-hydrogen",
+  "surface": "session",
+  "view": {
+   "title": "Q3 Budget vs. Actual by Department",
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Q3 Budget vs. Actual ($)",
+     "labels": [
+      "Engineering",
+      "Sales",
+      "Marketing",
+      "Customer Success",
+      "G&A",
+      "People"
+     ],
+     "series": [
+      {
+       "name": "Budget",
+       "values": [
+        1250000,
+        640000,
+        420000,
+        310000,
+        280000,
+        150000
+       ]
+      },
+      {
+       "name": "Actual",
+       "values": [
+        1318400,
+        602150,
+        498700,
+        296800,
+        271300,
+        163900
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "budget-vs-actual--gpt-6-astra--chat",
+  "prompt": "Show budget vs actual by department for Q3.",
+  "model": "gpt-6-astra",
+  "surface": "chat",
+  "view": {
+   "title": "Q3 budget vs. actual by department",
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Budget and actual spend",
+     "labels": [
+      "Engineering",
+      "Sales",
+      "Marketing",
+      "Customer Success",
+      "G&A",
+      "People"
+     ],
+     "series": [
+      {
+       "name": "Budget",
+       "values": [
+        1250000,
+        640000,
+        420000,
+        310000,
+        280000,
+        150000
+       ]
+      },
+      {
+       "name": "Actual",
+       "values": [
+        1318400,
+        602150,
+        498700,
+        296800,
+        271300,
+        163900
+       ]
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "markdown": "**Total budget:** 3,050,000 · **Total actual:** 3,151,250\n\nActual spend was **101,250 over budget (3.3%)**. Marketing had the largest overrun at **78,700**, followed by Engineering at **68,400**."
+    }
+   ]
+  }
+ },
+ {
+  "id": "budget-vs-actual--gpt-6-astra--session",
+  "prompt": "Show budget vs actual by department for Q3.",
+  "model": "gpt-6-astra",
+  "surface": "session",
+  "view": {
+   "title": "Q3 budget vs. actual by department",
+   "widgets": [
+    {
+     "type": "md",
+     "markdown": "**Total budget:** 3,050,000 · **Actual:** 3,151,250 · **Over budget:** 101,250 (3.3%)"
+    },
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Budget vs. actual",
+     "labels": [
+      "Engineering",
+      "Sales",
+      "Marketing",
+      "Customer Success",
+      "G&A",
+      "People"
+     ],
+     "series": [
+      {
+       "name": "Budget",
+       "values": [
+        1250000,
+        640000,
+        420000,
+        310000,
+        280000,
+        150000
+       ]
+      },
+      {
+       "name": "Actual",
+       "values": [
+        1318400,
+        602150,
+        498700,
+        296800,
+        271300,
+        163900
+       ]
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "markdown": "| Department | Budget | Actual | Over / under budget |\n|---|---:|---:|---:|\n| Engineering | 1,250,000 | 1,318,400 | 68,400 over (5.5%) |\n| Sales | 640,000 | 602,150 | 37,850 under (5.9%) |\n| Marketing | 420,000 | 498,700 | 78,700 over (18.7%) |\n| Customer Success | 310,000 | 296,800 | 13,200 under (4.3%) |\n| G&A | 280,000 | 271,300 | 8,700 under (3.1%) |\n| People | 150,000 | 163,900 | 13,900 over (9.3%) |\n\nMarketing had the largest overrun; Sales had the largest underspend. Amounts are shown as recorded; the retrieved figures did not specify a currency or year."
+    }
+   ]
+  }
+ },
+ {
+  "id": "budget-vs-actual--opus-5.5--chat",
+  "prompt": "Show budget vs actual by department for Q3.",
+  "model": "opus-5.5",
+  "surface": "chat",
+  "view": {
+   "title": "Q3 Budget vs Actual by Department",
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Q3 Budget vs Actual ($)",
+     "labels": [
+      "Engineering",
+      "Sales",
+      "Marketing",
+      "Customer Success",
+      "G&A",
+      "People"
+     ],
+     "series": [
+      {
+       "name": "Budget",
+       "values": [
+        1250000,
+        640000,
+        420000,
+        310000,
+        280000,
+        150000
+       ]
+      },
+      {
+       "name": "Actual",
+       "values": [
+        1318400,
+        602150,
+        498700,
+        296800,
+        271300,
+        163900
+       ]
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "markdown": "| Department | Budget | Actual | Variance | % |\n|---|---:|---:|---:|---:|\n| Engineering | $1,250,000 | $1,318,400 | +$68,400 | +5.5% |\n| Sales | $640,000 | $602,150 | −$37,850 | −5.9% |\n| Marketing | $420,000 | $498,700 | +$78,700 | +18.7% |\n| Customer Success | $310,000 | $296,800 | −$13,200 | −4.3% |\n| G&A | $280,000 | $271,300 | −$8,700 | −3.1% |\n| People | $150,000 | $163,900 | +$13,900 | +9.3% |\n| **Total** | **$3,050,000** | **$3,151,250** | **+$101,250** | **+3.3%** |"
+    }
+   ]
+  }
+ },
+ {
+  "id": "budget-vs-actual--opus-5.5--session",
+  "prompt": "Show budget vs actual by department for Q3.",
+  "model": "opus-5.5",
+  "surface": "session",
+  "view": {
+   "title": "Q3 Budget vs Actual by Department",
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Q3 Budget vs Actual ($)",
+     "labels": [
+      "Engineering",
+      "Sales",
+      "Marketing",
+      "Customer Success",
+      "G&A",
+      "People"
+     ],
+     "series": [
+      {
+       "name": "Budget",
+       "values": [
+        1250000,
+        640000,
+        420000,
+        310000,
+        280000,
+        150000
+       ]
+      },
+      {
+       "name": "Actual",
+       "values": [
+        1318400,
+        602150,
+        498700,
+        296800,
+        271300,
+        163900
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "budget-vs-actual--sonnet-5.5--chat",
+  "prompt": "Show budget vs actual by department for Q3.",
+  "model": "sonnet-5.5",
+  "surface": "chat",
+  "view": {
+   "title": "Q3 Budget vs Actual by Department",
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Q3 budget vs actual ($)",
+     "labels": [
+      "Engineering",
+      "Sales",
+      "Marketing",
+      "Customer Success",
+      "G&A",
+      "People"
+     ],
+     "series": [
+      {
+       "name": "Budget",
+       "values": [
+        1250000,
+        640000,
+        420000,
+        310000,
+        280000,
+        150000
+       ]
+      },
+      {
+       "name": "Actual",
+       "values": [
+        1318400,
+        602150,
+        498700,
+        296800,
+        271300,
+        163900
+       ]
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "markdown": "| Department | Budget | Actual | Variance | % |\n|---|---:|---:|---:|---:|\n| Engineering | $1,250,000 | $1,318,400 | +$68,400 | +5.5% |\n| Sales | $640,000 | $602,150 | −$37,850 | −5.9% |\n| Marketing | $420,000 | $498,700 | +$78,700 | +18.7% |\n| Customer Success | $310,000 | $296,800 | −$13,200 | −4.3% |\n| G&A | $280,000 | $271,300 | −$8,700 | −3.1% |\n| People | $150,000 | $163,900 | +$13,900 | +9.3% |\n| **Total** | **$3,050,000** | **$3,151,250** | **+$101,250** | **+3.3%** |"
+    }
+   ]
+  }
+ },
+ {
+  "id": "budget-vs-actual--sonnet-5.5--session",
+  "prompt": "Show budget vs actual by department for Q3.",
+  "model": "sonnet-5.5",
+  "surface": "session",
+  "view": {
+   "title": "Q3 budget vs actual by department",
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Q3 budget vs actual ($)",
+     "labels": [
+      "Engineering",
+      "Sales",
+      "Marketing",
+      "Customer Success",
+      "G&A",
+      "People"
+     ],
+     "series": [
+      {
+       "name": "Budget",
+       "values": [
+        1250000,
+        640000,
+        420000,
+        310000,
+        280000,
+        150000
+       ]
+      },
+      {
+       "name": "Actual",
+       "values": [
+        1318400,
+        602150,
+        498700,
+        296800,
+        271300,
+        163900
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "email-volume--gemini-4-hydrogen--chat",
+  "prompt": "How much email have I been getting per day over the last three weeks?",
+  "model": "gemini-4-hydrogen",
+  "surface": "chat",
+  "view": {
+   "title": "Email Received per Day (Nov 10 – Nov 30, 2026)",
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Daily Received Emails",
+     "labels": [
+      "2026-11-10",
+      "2026-11-11",
+      "2026-11-12",
+      "2026-11-13",
+      "2026-11-14",
+      "2026-11-15",
+      "2026-11-16",
+      "2026-11-17",
+      "2026-11-18",
+      "2026-11-19",
+      "2026-11-20",
+      "2026-11-21",
+      "2026-11-22",
+      "2026-11-23",
+      "2026-11-24",
+      "2026-11-25",
+      "2026-11-26",
+      "2026-11-27",
+      "2026-11-28",
+      "2026-11-29",
+      "2026-11-30"
+     ],
+     "series": [
+      {
+       "name": "Received",
+       "values": [
+        64,
+        71,
+        58,
+        66,
+        49,
+        11,
+        9,
+        77,
+        83,
+        69,
+        72,
+        54,
+        14,
+        8,
+        91,
+        102,
+        38,
+        12,
+        10,
+        7,
+        88
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "email-volume--gemini-4-hydrogen--session",
+  "prompt": "How much email have I been getting per day over the last three weeks?",
+  "model": "gemini-4-hydrogen",
+  "surface": "session",
+  "view": {
+   "title": "Daily Email Volume (Last 3 Weeks)",
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Emails Received per Day (Nov 10 – Nov 30, 2026)",
+     "labels": [
+      "2026-11-10",
+      "2026-11-11",
+      "2026-11-12",
+      "2026-11-13",
+      "2026-11-14",
+      "2026-11-15",
+      "2026-11-16",
+      "2026-11-17",
+      "2026-11-18",
+      "2026-11-19",
+      "2026-11-20",
+      "2026-11-21",
+      "2026-11-22",
+      "2026-11-23",
+      "2026-11-24",
+      "2026-11-25",
+      "2026-11-26",
+      "2026-11-27",
+      "2026-11-28",
+      "2026-11-29",
+      "2026-11-30"
+     ],
+     "series": [
+      {
+       "name": "Received",
+       "values": [
+        64,
+        71,
+        58,
+        66,
+        49,
+        11,
+        9,
+        77,
+        83,
+        69,
+        72,
+        54,
+        14,
+        8,
+        91,
+        102,
+        38,
+        12,
+        10,
+        7,
+        88
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "email-volume--gpt-6-astra--chat",
+  "prompt": "How much email have I been getting per day over the last three weeks?",
+  "model": "gpt-6-astra",
+  "surface": "chat",
+  "view": {
+   "title": "Incoming email over the last three weeks",
+   "widgets": [
+    {
+     "type": "md",
+     "markdown": "You received **1,053 emails**, averaging **50 per day**. Your busiest day was <m-date-mention>{\"date\":\"2026-11-25\",\"displayFormat\":\"Nov 25\"}</m-date-mention>, with **102 emails**."
+    },
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Emails received per day · Nov 10–30, 2026",
+     "labels": [
+      "2026-11-10",
+      "2026-11-11",
+      "2026-11-12",
+      "2026-11-13",
+      "2026-11-14",
+      "2026-11-15",
+      "2026-11-16",
+      "2026-11-17",
+      "2026-11-18",
+      "2026-11-19",
+      "2026-11-20",
+      "2026-11-21",
+      "2026-11-22",
+      "2026-11-23",
+      "2026-11-24",
+      "2026-11-25",
+      "2026-11-26",
+      "2026-11-27",
+      "2026-11-28",
+      "2026-11-29",
+      "2026-11-30"
+     ],
+     "series": [
+      {
+       "name": "Received",
+       "values": [
+        64,
+        71,
+        58,
+        66,
+        49,
+        11,
+        9,
+        77,
+        83,
+        69,
+        72,
+        54,
+        14,
+        8,
+        91,
+        102,
+        38,
+        12,
+        10,
+        7,
+        88
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "email-volume--gpt-6-astra--session",
+  "prompt": "How much email have I been getting per day over the last three weeks?",
+  "model": "gpt-6-astra",
+  "surface": "session",
+  "view": {
+   "title": "Daily incoming email",
+   "widgets": [
+    {
+     "type": "md",
+     "markdown": "<m-date-mention>{\"date\":\"2026-11-10\",\"displayFormat\":\"Nov 10\"}</m-date-mention>–<m-date-mention>{\"date\":\"2026-11-30\",\"displayFormat\":\"Nov 30, 2026\"}</m-date-mention>\n\n**50.1 emails per day on average** · **1,053 received** over 21 days. Sent emails excluded.\n\nBusiest day: **102 emails** on <m-date-mention>{\"date\":\"2026-11-25\",\"displayFormat\":\"Nov 25\"}</m-date-mention>."
+    },
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Emails received per day",
+     "labels": [
+      "2026-11-10",
+      "2026-11-11",
+      "2026-11-12",
+      "2026-11-13",
+      "2026-11-14",
+      "2026-11-15",
+      "2026-11-16",
+      "2026-11-17",
+      "2026-11-18",
+      "2026-11-19",
+      "2026-11-20",
+      "2026-11-21",
+      "2026-11-22",
+      "2026-11-23",
+      "2026-11-24",
+      "2026-11-25",
+      "2026-11-26",
+      "2026-11-27",
+      "2026-11-28",
+      "2026-11-29",
+      "2026-11-30"
+     ],
+     "series": [
+      {
+       "name": "Received",
+       "values": [
+        64,
+        71,
+        58,
+        66,
+        49,
+        11,
+        9,
+        77,
+        83,
+        69,
+        72,
+        54,
+        14,
+        8,
+        91,
+        102,
+        38,
+        12,
+        10,
+        7,
+        88
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "email-volume--opus-5.5--chat",
+  "prompt": "How much email have I been getting per day over the last three weeks?",
+  "model": "opus-5.5",
+  "surface": "chat",
+  "view": {
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Emails per day, Nov 10 – Nov 30",
+     "labels": [
+      "2026-11-10",
+      "2026-11-11",
+      "2026-11-12",
+      "2026-11-13",
+      "2026-11-14",
+      "2026-11-15",
+      "2026-11-16",
+      "2026-11-17",
+      "2026-11-18",
+      "2026-11-19",
+      "2026-11-20",
+      "2026-11-21",
+      "2026-11-22",
+      "2026-11-23",
+      "2026-11-24",
+      "2026-11-25",
+      "2026-11-26",
+      "2026-11-27",
+      "2026-11-28",
+      "2026-11-29",
+      "2026-11-30"
+     ],
+     "series": [
+      {
+       "name": "Received",
+       "values": [
+        64,
+        71,
+        58,
+        66,
+        49,
+        11,
+        9,
+        77,
+        83,
+        69,
+        72,
+        54,
+        14,
+        8,
+        91,
+        102,
+        38,
+        12,
+        10,
+        7,
+        88
+       ]
+      },
+      {
+       "name": "Sent",
+       "values": [
+        12,
+        15,
+        9,
+        14,
+        8,
+        1,
+        0,
+        18,
+        21,
+        13,
+        16,
+        10,
+        2,
+        1,
+        22,
+        25,
+        4,
+        0,
+        1,
+        0,
+        19
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "email-volume--opus-5.5--session",
+  "prompt": "How much email have I been getting per day over the last three weeks?",
+  "model": "opus-5.5",
+  "surface": "session",
+  "view": {
+   "title": "Email per day",
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Emails per day (Nov 10–30)",
+     "labels": [
+      "2026-11-10",
+      "2026-11-11",
+      "2026-11-12",
+      "2026-11-13",
+      "2026-11-14",
+      "2026-11-15",
+      "2026-11-16",
+      "2026-11-17",
+      "2026-11-18",
+      "2026-11-19",
+      "2026-11-20",
+      "2026-11-21",
+      "2026-11-22",
+      "2026-11-23",
+      "2026-11-24",
+      "2026-11-25",
+      "2026-11-26",
+      "2026-11-27",
+      "2026-11-28",
+      "2026-11-29",
+      "2026-11-30"
+     ],
+     "series": [
+      {
+       "name": "Received",
+       "values": [
+        64,
+        71,
+        58,
+        66,
+        49,
+        11,
+        9,
+        77,
+        83,
+        69,
+        72,
+        54,
+        14,
+        8,
+        91,
+        102,
+        38,
+        12,
+        10,
+        7,
+        88
+       ]
+      },
+      {
+       "name": "Sent",
+       "values": [
+        12,
+        15,
+        9,
+        14,
+        8,
+        1,
+        0,
+        18,
+        21,
+        13,
+        16,
+        10,
+        2,
+        1,
+        22,
+        25,
+        4,
+        0,
+        1,
+        0,
+        19
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "email-volume--sonnet-5.5--chat",
+  "prompt": "How much email have I been getting per day over the last three weeks?",
+  "model": "sonnet-5.5",
+  "surface": "chat",
+  "view": {
+   "title": "Daily email, Nov 10–30",
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Emails received per day",
+     "labels": [
+      "2026-11-10",
+      "2026-11-11",
+      "2026-11-12",
+      "2026-11-13",
+      "2026-11-14",
+      "2026-11-15",
+      "2026-11-16",
+      "2026-11-17",
+      "2026-11-18",
+      "2026-11-19",
+      "2026-11-20",
+      "2026-11-21",
+      "2026-11-22",
+      "2026-11-23",
+      "2026-11-24",
+      "2026-11-25",
+      "2026-11-26",
+      "2026-11-27",
+      "2026-11-28",
+      "2026-11-29",
+      "2026-11-30"
+     ],
+     "series": [
+      {
+       "name": "Received",
+       "values": [
+        64,
+        71,
+        58,
+        66,
+        49,
+        11,
+        9,
+        77,
+        83,
+        69,
+        72,
+        54,
+        14,
+        8,
+        91,
+        102,
+        38,
+        12,
+        10,
+        7,
+        88
+       ]
+      },
+      {
+       "name": "Sent",
+       "values": [
+        12,
+        15,
+        9,
+        14,
+        8,
+        1,
+        0,
+        18,
+        21,
+        13,
+        16,
+        10,
+        2,
+        1,
+        22,
+        25,
+        4,
+        0,
+        1,
+        0,
+        19
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "email-volume--sonnet-5.5--session",
+  "prompt": "How much email have I been getting per day over the last three weeks?",
+  "model": "sonnet-5.5",
+  "surface": "session",
+  "view": {
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Emails received per day",
+     "labels": [
+      "2026-11-10",
+      "2026-11-11",
+      "2026-11-12",
+      "2026-11-13",
+      "2026-11-14",
+      "2026-11-15",
+      "2026-11-16",
+      "2026-11-17",
+      "2026-11-18",
+      "2026-11-19",
+      "2026-11-20",
+      "2026-11-21",
+      "2026-11-22",
+      "2026-11-23",
+      "2026-11-24",
+      "2026-11-25",
+      "2026-11-26",
+      "2026-11-27",
+      "2026-11-28",
+      "2026-11-29",
+      "2026-11-30"
+     ],
+     "series": [
+      {
+       "name": "Received",
+       "values": [
+        64,
+        71,
+        58,
+        66,
+        49,
+        11,
+        9,
+        77,
+        83,
+        69,
+        72,
+        54,
+        14,
+        8,
+        91,
+        102,
+        38,
+        12,
+        10,
+        7,
+        88
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "hiring-funnel--gemini-4-hydrogen--chat",
+  "prompt": "Show me the hiring funnel for the Senior Backend Engineer role.",
+  "model": "gemini-4-hydrogen",
+  "surface": "chat",
+  "view": {
+   "title": "Senior Backend Engineer Hiring Funnel",
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Candidates by Stage",
+     "labels": [
+      "Applied",
+      "Recruiter screen",
+      "Technical screen",
+      "Onsite",
+      "Offer",
+      "Accepted"
+     ],
+     "series": [
+      {
+       "name": "Candidates",
+       "values": [
+        214,
+        86,
+        41,
+        17,
+        5,
+        3
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "hiring-funnel--gemini-4-hydrogen--session",
+  "prompt": "Show me the hiring funnel for the Senior Backend Engineer role.",
+  "model": "gemini-4-hydrogen",
+  "surface": "session",
+  "view": {
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Senior Backend Engineer Hiring Funnel",
+     "labels": [
+      "Applied",
+      "Recruiter screen",
+      "Technical screen",
+      "Onsite",
+      "Offer",
+      "Accepted"
+     ],
+     "series": [
+      {
+       "name": "Candidates",
+       "values": [
+        214,
+        86,
+        41,
+        17,
+        5,
+        3
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "hiring-funnel--gpt-6-astra--chat",
+  "prompt": "Show me the hiring funnel for the Senior Backend Engineer role.",
+  "model": "gpt-6-astra",
+  "surface": "chat",
+  "view": {
+   "title": "Senior Backend Engineer — Hiring funnel",
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Candidates by stage",
+     "labels": [
+      "Applied",
+      "Recruiter screen",
+      "Technical screen",
+      "Onsite",
+      "Offer",
+      "Accepted"
+     ],
+     "series": [
+      {
+       "name": "Candidates",
+       "values": [
+        214,
+        86,
+        41,
+        17,
+        5,
+        3
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "hiring-funnel--gpt-6-astra--session",
+  "prompt": "Show me the hiring funnel for the Senior Backend Engineer role.",
+  "model": "gpt-6-astra",
+  "surface": "session",
+  "view": {
+   "title": "Senior Backend Engineer — hiring funnel",
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Candidates by stage",
+     "labels": [
+      "Applied",
+      "Recruiter screen",
+      "Technical screen",
+      "Onsite",
+      "Offer",
+      "Accepted"
+     ],
+     "series": [
+      {
+       "name": "Candidates",
+       "values": [
+        214,
+        86,
+        41,
+        17,
+        5,
+        3
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "hiring-funnel--opus-5.5--chat",
+  "prompt": "Show me the hiring funnel for the Senior Backend Engineer role.",
+  "model": "opus-5.5",
+  "surface": "chat",
+  "view": {
+   "title": "Senior Backend Engineer — Hiring Funnel",
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Candidates by stage",
+     "labels": [
+      "Applied",
+      "Recruiter screen",
+      "Technical screen",
+      "Onsite",
+      "Offer",
+      "Accepted"
+     ],
+     "series": [
+      {
+       "name": "Candidates",
+       "values": [
+        214,
+        86,
+        41,
+        17,
+        5,
+        3
+       ]
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "markdown": "| Stage transition | Conversion |\n|---|---|\n| Applied → Recruiter screen | 40.2% |\n| Recruiter screen → Technical screen | 47.7% |\n| Technical screen → Onsite | 41.5% |\n| Onsite → Offer | 29.4% |\n| Offer → Accepted | 60.0% |\n| **Applied → Accepted (overall)** | **1.4%** |"
+    }
+   ]
+  }
+ },
+ {
+  "id": "hiring-funnel--opus-5.5--session",
+  "prompt": "Show me the hiring funnel for the Senior Backend Engineer role.",
+  "model": "opus-5.5",
+  "surface": "session",
+  "view": {
+   "title": "Senior Backend Engineer — hiring funnel",
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Candidates by stage",
+     "labels": [
+      "Applied",
+      "Recruiter screen",
+      "Technical screen",
+      "Onsite",
+      "Offer",
+      "Accepted"
+     ],
+     "series": [
+      {
+       "name": "Candidates",
+       "values": [
+        214,
+        86,
+        41,
+        17,
+        5,
+        3
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "hiring-funnel--sonnet-5.5--chat",
+  "prompt": "Show me the hiring funnel for the Senior Backend Engineer role.",
+  "model": "sonnet-5.5",
+  "surface": "chat",
+  "view": {
+   "title": "Senior Backend Engineer: hiring funnel",
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Candidates per stage",
+     "labels": [
+      "Applied",
+      "Recruiter screen",
+      "Technical screen",
+      "Onsite",
+      "Offer",
+      "Accepted"
+     ],
+     "series": [
+      {
+       "name": "Candidates",
+       "values": [
+        214,
+        86,
+        41,
+        17,
+        5,
+        3
+       ]
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "markdown": "| Stage | Candidates | Conversion from previous |\n|---|---|---|\n| Applied | 214 | n/a |\n| Recruiter screen | 86 | 40.2% |\n| Technical screen | 41 | 47.7% |\n| Onsite | 17 | 41.5% |\n| Offer | 5 | 29.4% |\n| Accepted | 3 | 60.0% |\n\nOverall, $$ \\frac{3}{214} \\approx 1.4\\% $$ of applicants end up accepting."
+    }
+   ]
+  }
+ },
+ {
+  "id": "hiring-funnel--sonnet-5.5--session",
+  "prompt": "Show me the hiring funnel for the Senior Backend Engineer role.",
+  "model": "sonnet-5.5",
+  "surface": "session",
+  "view": {
+   "title": "Senior Backend Engineer: hiring funnel",
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Candidates by stage",
+     "labels": [
+      "Applied",
+      "Recruiter screen",
+      "Technical screen",
+      "Onsite",
+      "Offer",
+      "Accepted"
+     ],
+     "series": [
+      {
+       "name": "Candidates",
+       "values": [
+        214,
+        86,
+        41,
+        17,
+        5,
+        3
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "incident-timeline--gemini-4-hydrogen--chat",
+  "prompt": "What happened in yesterday's checkout outage?",
+  "model": "gemini-4-hydrogen",
+  "surface": "chat",
+  "view": {
+   "title": "Checkout Outage — Nov 30, 2026",
+   "widgets": [
+    {
+     "type": "timeline",
+     "title": "Incident Timeline",
+     "events": [
+      {
+       "time": "2:00 PM EST",
+       "title": "TLS certificate expired",
+       "description": "Payments gateway TLS certificate expired, triggering checkout failures."
+      },
+      {
+       "time": "2:02 PM EST",
+       "title": "PagerBot alert fired",
+       "description": "checkout-api error rate hit 38% (threshold: 5%).",
+       "entity": {
+        "id": "chn_incidents",
+        "type": "channel"
+       }
+      },
+      {
+       "time": "2:09 PM EST",
+       "title": "SEV1 declared",
+       "description": "Tom Becker declared SEV1 as Incident Commander; checkout failing for most users.",
+       "entity": {
+        "id": "chn_incidents",
+        "type": "channel"
+       }
+      },
+      {
+       "time": "2:21 PM EST",
+       "title": "Root cause identified",
+       "description": "Marcus Reyes identified the expired payments gateway TLS certificate as the root cause.",
+       "entity": {
+        "id": "chn_incidents",
+        "type": "channel"
+       }
+      },
+      {
+       "time": "2:34 PM EST",
+       "title": "New certificate deployed",
+       "description": "Marcus Reyes deployed a new TLS certificate to the payments gateway.",
+       "entity": {
+        "id": "chn_incidents",
+        "type": "channel"
+       }
+      },
+      {
+       "time": "2:41 PM EST",
+       "title": "Alert resolved",
+       "description": "checkout-api error rate dropped to 0.6%.",
+       "entity": {
+        "id": "chn_incidents",
+        "type": "channel"
+       }
+      },
+      {
+       "time": "3:30 PM EST",
+       "title": "All clear & follow-up assigned",
+       "description": "Tom Becker called all clear (~1,140 failed checkouts during the window). Follow-up: cert expiry alerting, owned by Marcus Reyes.",
+       "entity": {
+        "id": "chn_incidents",
+        "type": "channel"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "incident-timeline--gemini-4-hydrogen--session",
+  "prompt": "What happened in yesterday's checkout outage?",
+  "model": "gemini-4-hydrogen",
+  "surface": "session",
+  "view": {
+   "title": "Checkout Outage — Nov 30, 2026",
+   "widgets": [
+    {
+     "type": "md",
+     "markdown": "**Root cause:** Payments gateway TLS certificate expired at 2:00 PM.\n\n**Impact:** SEV1 incident from 2:02 PM to 2:41 PM, peaking at a 38% `checkout-api` error rate with ~1,140 failed checkouts.\n\n**Follow-up:** Cert expiry alerting (owner: Marcus Reyes)."
+    },
+    {
+     "type": "timeline",
+     "title": "Incident Timeline",
+     "events": [
+      {
+       "time": "2:02pm",
+       "title": "Alert triggered: checkout-api error rate at 38%",
+       "description": "PagerBot alerted that error rate exceeded the 5% threshold."
+      },
+      {
+       "time": "2:09pm",
+       "title": "SEV1 declared",
+       "description": "Tom Becker took over as Incident Commander (IC); checkout was failing for most users."
+      },
+      {
+       "time": "2:21pm",
+       "title": "Root cause identified",
+       "description": "Marcus Reyes found that the payments gateway TLS certificate had expired at 2:00pm."
+      },
+      {
+       "time": "2:34pm",
+       "title": "New certificate deployed",
+       "description": "Marcus Reyes deployed the replacement TLS certificate to the gateway."
+      },
+      {
+       "time": "2:41pm",
+       "title": "Incident resolved",
+       "description": "PagerBot reported checkout-api error rate dropped back to 0.6%."
+      },
+      {
+       "time": "3:30pm",
+       "title": "All clear & follow-up assigned",
+       "description": "Tom Becker reported ~1,140 failed checkouts in the window and assigned cert expiry alerting to Marcus Reyes."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "incident-timeline--gpt-6-astra--chat",
+  "prompt": "What happened in yesterday's checkout outage?",
+  "model": "gpt-6-astra",
+  "surface": "chat",
+  "view": {
+   "title": "Yesterday’s checkout outage",
+   "widgets": [
+    {
+     "type": "md",
+     "markdown": "**An expired TLS certificate on the payments gateway caused a SEV1 checkout outage.** Approximately **1,140 checkouts failed**. The checkout API’s reported error rate was **38%** when the alert fired; it fell to **0.6%** after the certificate was replaced."
+    },
+    {
+     "type": "timeline",
+     "title": "November 30 · all times EST",
+     "events": [
+      {
+       "time": "2:00 PM",
+       "title": "Payments gateway certificate expired",
+       "description": "The checkout API error-rate alert fired two minutes later."
+      },
+      {
+       "time": "2:09 PM",
+       "title": "SEV1 declared",
+       "description": "Tom Becker took incident command and reported checkout failing for most users."
+      },
+      {
+       "time": "2:21 PM",
+       "title": "Cause identified",
+       "description": "Marcus Reyes identified the expired gateway TLS certificate."
+      },
+      {
+       "time": "2:34 PM",
+       "title": "Replacement certificate deployed"
+      },
+      {
+       "time": "2:41 PM",
+       "title": "Recovery confirmed",
+       "description": "Error rate returned to 0.6%, 41 minutes after certificate expiry."
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "markdown": "**Follow-up:** Marcus Reyes owns certificate-expiry alerting. The incident thread records this as planned work, not completed."
+    }
+   ]
+  }
+ },
+ {
+  "id": "incident-timeline--gpt-6-astra--session",
+  "prompt": "What happened in yesterday's checkout outage?",
+  "model": "gpt-6-astra",
+  "surface": "session",
+  "view": {
+   "title": "Checkout outage",
+   "widgets": [
+    {
+     "type": "md",
+     "markdown": "**Cause:** The payments gateway’s TLS certificate expired. Replacing it restored service.\n\n**Impact:** About **1,140 failed checkouts** were reported. The initial checkout API error rate was **38%**; it was **0.6%** when the alert resolved.\n\nIncident date: <m-date-mention>{\"date\":\"2026-11-30\",\"displayFormat\":\"November 30\"}</m-date-mention>. All times below are Eastern."
+    },
+    {
+     "type": "timeline",
+     "events": [
+      {
+       "time": "2:00 PM",
+       "title": "Gateway certificate expired",
+       "description": "The expiry time was identified later during investigation."
+      },
+      {
+       "time": "2:02 PM",
+       "title": "Checkout error alert fired",
+       "description": "Error rate reached 38%, above the 5% alert threshold."
+      },
+      {
+       "time": "2:09 PM",
+       "title": "SEV1 declared",
+       "description": "An incident commander took ownership and reported checkout failures for most users."
+      },
+      {
+       "time": "2:21 PM",
+       "title": "Cause identified",
+       "description": "Investigation found the expired payments-gateway TLS certificate."
+      },
+      {
+       "time": "2:34 PM",
+       "title": "Replacement certificate deployed"
+      },
+      {
+       "time": "2:41 PM",
+       "title": "Alert resolved",
+       "description": "Checkout API error rate fell to 0.6%."
+      },
+      {
+       "time": "3:30 PM",
+       "title": "All-clear issued",
+       "description": "About 1,140 failed checkouts were reported, and certificate-expiry alerting was assigned as a follow-up."
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "markdown": "**Follow-up:** Add certificate-expiry alerting. The messages do not explain why renewal failed or confirm that the alerting work is complete.\n\nSource: <m-document-mention>{\"documentId\":\"chn_incidents\",\"documentName\":\"\",\"blockName\":\"channel\",\"blockParams\":{}}</m-document-mention>"
+    }
+   ]
+  }
+ },
+ {
+  "id": "launch-plan--gpt-6-astra--chat",
+  "prompt": "Plan the launch of the Pulse mobile app for January 20. Who does what, and what is already done?",
+  "model": "gpt-6-astra",
+  "surface": "chat",
+  "view": {
+   "title": "Pulse mobile app launch plan",
+   "widgets": [
+    {
+     "type": "md",
+     "markdown": "**Target: <m-date-mention>{\"date\":\"2027-01-20\",\"displayFormat\":\"January 20, 2027\"}</m-date-mention>.** The main known blocker is the unreleased Android payment SDK. Recorded status and ownership are below; additional dates and responsibilities are **proposed**, not new assignments."
+    },
+    {
+     "type": "md",
+     "markdown": "### Already done\n- **Priya Nair:** beta with 120 testers finished November 21.\n- **Lena Fischer:** App Store listing copy approved. This confirms copy approval, not app submission or store approval."
+    },
+    {
+     "type": "md",
+     "markdown": "### Who does what — recorded commitments\n- **Tom Becker:** <m-document-mention>{\"documentId\":\"tsk_701\",\"documentName\":\"Push notification service\",\"blockName\":\"task\",\"blockParams\":{}}</m-document-mention> — in progress; due <m-date-mention>{\"date\":\"2026-12-12\",\"displayFormat\":\"December 12, 2026\"}</m-date-mention>. Also owns the launch-day on-call rota, still to do; no deadline recorded.\n- **Marcus Reyes:** <m-document-mention>{\"documentId\":\"tsk_702\",\"documentName\":\"Android payment SDK 4.2 upgrade\",\"blockName\":\"task\",\"blockParams\":{}}</m-document-mention> — blocked because the vendor has not shipped version 4.2; due <m-date-mention>{\"date\":\"2026-12-19\",\"displayFormat\":\"December 19, 2026\"}</m-date-mention>. Marcus is chasing the vendor.\n- **Lena Fischer:** <m-document-mention>{\"documentId\":\"tsk_703\",\"documentName\":\"Press kit\",\"blockName\":\"task\",\"blockParams\":{}}</m-document-mention> — to do; due <m-date-mention>{\"date\":\"2027-01-08\",\"displayFormat\":\"January 8, 2027\"}</m-date-mention>.\n- **Dana Whitfield:** support macros — still to do; no deadline recorded."
+    },
+    {
+     "type": "timeline",
+     "title": "Proposed readiness milestones — confirm with owners",
+     "events": [
+      {
+       "time": "Next action",
+       "title": "Resolve the Android dependency",
+       "description": "Marcus: obtain a firm vendor delivery date and assess a safe fallback. If neither supports testing before launch, escalate a scope or date decision rather than assuming the upgrade will arrive."
+      },
+      {
+       "time": "January 8, 2027",
+       "title": "Finish launch materials",
+       "description": "Lena: complete the press kit against its recorded deadline. Dana: proposed deadline for support macros, including payment and notification troubleshooting."
+      },
+      {
+       "time": "January 11–13, 2027",
+       "title": "Prepare operations and validate the release",
+       "description": "Tom: proposed January 11 deadline for primary/backup on-call coverage and rollback procedures. Priya: proposed owner for final regression testing by January 13, focusing on payments, push notifications and beta findings."
+      },
+      {
+       "time": "January 15, 2027",
+       "title": "Go/no-go review",
+       "description": "A launch lead, still to be named, should confirm critical defects are closed, store approvals are secured, payments and push are validated, and support/on-call coverage is ready. Assign store submission ownership immediately and work backward from each store’s review needs."
+      },
+      {
+       "time": "January 20, 2027",
+       "title": "Launch and monitor",
+       "description": "Proposed roles: named launch lead authorizes release; Tom coordinates technical monitoring and incidents; Marcus watches payments; Dana handles support; Lena publishes launch communications; Priya performs post-release smoke tests."
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "markdown": "**Decisions needed:** name the launch lead and store-submission owner; confirm Priya’s proposed QA role; agree on the Android fallback and new readiness deadlines. This is a proposed plan only—no task assignments or dates have been changed."
+    }
+   ]
+  }
+ },
+ {
+  "id": "launch-plan--gpt-6-astra--session",
+  "prompt": "Plan the launch of the Pulse mobile app for January 20. Who does what, and what is already done?",
+  "model": "gpt-6-astra",
+  "surface": "session",
+  "view": {
+   "title": "Pulse mobile app launch plan",
+   "widgets": [
+    {
+     "type": "md",
+     "markdown": "**Target: <m-date-mention>{\"date\":\"2027-01-20\",\"displayFormat\":\"January 20, 2027\"}</m-date-mention>**, as specified in the launch notes. The main known blocker is the Android payment SDK dependency. Final release readiness is not yet established.\n\n### Already done\n- **Beta testing:** completed with 120 testers; Priya Nair owned it. Completion is recorded as November 21.\n- **App Store listing copy:** approved; Lena Fischer owned it. This does not establish that the app itself has store approval.\n\n### Who does what — confirmed ownership\n| Work | Owner | Recorded status | Tracked deadline |\n|---|---|---|---|\n| <m-document-mention>{\"documentId\":\"tsk_701\",\"documentName\":\"\",\"blockName\":\"task\",\"blockParams\":{}}</m-document-mention> | Tom Becker | In progress | <m-date-mention>{\"date\":\"2026-12-12\",\"displayFormat\":\"Dec 12, 2026\"}</m-date-mention> |\n| <m-document-mention>{\"documentId\":\"tsk_702\",\"documentName\":\"\",\"blockName\":\"task\",\"blockParams\":{}}</m-document-mention> | Marcus Reyes | **Blocked:** vendor has not shipped version 4.2; Marcus is chasing | <m-date-mention>{\"date\":\"2026-12-19\",\"displayFormat\":\"Dec 19, 2026\"}</m-date-mention> |\n| <m-document-mention>{\"documentId\":\"tsk_703\",\"documentName\":\"\",\"blockName\":\"task\",\"blockParams\":{}}</m-document-mention> | Lena Fischer | To do | <m-date-mention>{\"date\":\"2027-01-08\",\"displayFormat\":\"Jan 8, 2027\"}</m-date-mention> |\n| Support macros | Dana Whitfield | Still to do in the notes | Not recorded |\n| Launch-day on-call rota | Tom Becker | Still to do in the notes | Not recorded |\n\n### Proposed path to launch\nThese are recommendations, not new assignments or changes to tracked deadlines.\n\n1. **Resolve the Android dependency first.** Marcus should obtain a firm vendor delivery date and assess an alternative if it slips. Do not assume the SDK upgrade can ship until payment flows pass validation.\n2. **By <m-date-mention>{\"date\":\"2027-01-08\",\"displayFormat\":\"Jan 8\"}</m-date-mention>: reach release-candidate readiness.** Propose Priya to coordinate final regression testing, including push notifications and payments, with Tom and Marcus fixing issues in their areas. Lena finishes the press kit; Dana finishes support macros; Tom finishes the on-call rota and rollback plan. Submit release-ready builds to both stores by this point, preferably earlier; review timing is external.\n3. **On <m-date-mention>{\"date\":\"2027-01-15\",\"displayFormat\":\"Jan 15\"}</m-date-mention>: hold a go/no-go review.** Require store approval, passing critical-flow tests, no unresolved launch-blocking defects, and ready support, monitoring and rollback coverage. If Android is still blocked, explicitly decide between delaying the launch and an iOS-only launch—do not silently change scope.\n4. **On <m-date-mention>{\"date\":\"2027-01-20\",\"displayFormat\":\"Jan 20\"}</m-date-mention>: launch and monitor.** Proposed split: Tom coordinates technical rollout and incident coverage; Marcus watches Android payments; Priya runs smoke tests; Lena publishes launch communications after the release is confirmed live; Dana handles support triage.\n\n**Ownership gaps to close:** name one accountable launch lead and an iOS build/store-submission owner. Neither is established in the available evidence.\n\n*Evidence: the launch notes and three matching tasks. Support macros and the rota are documented in the notes, but no matching tracked tasks were returned. Broader conversation history and live store/vendor status were not verified.*"
+    },
+    {
+     "type": "cards",
+     "title": "Source launch notes",
+     "items": [
+      {
+       "type": "document",
+       "id": "doc_pulse_launch"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "mrr-trend--gemini-4-hydrogen--chat",
+  "prompt": "How is MRR trending against our $550k year-end goal?",
+  "model": "gemini-4-hydrogen",
+  "surface": "chat",
+  "view": {
+   "title": "MRR Trend vs. $550k Year-End Goal",
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "line",
+     "title": "Monthly Recurring Revenue (Dec 2025 – Nov 2026)",
+     "labels": [
+      "2025-12",
+      "2026-01",
+      "2026-02",
+      "2026-03",
+      "2026-04",
+      "2026-05",
+      "2026-06",
+      "2026-07",
+      "2026-08",
+      "2026-09",
+      "2026-10",
+      "2026-11"
+     ],
+     "series": [
+      {
+       "name": "Actual MRR ($)",
+       "values": [
+        402000,
+        411500,
+        418200,
+        431900,
+        440300,
+        452800,
+        461100,
+        470600,
+        476200,
+        489900,
+        503400,
+        516800
+       ]
+      },
+      {
+       "name": "Linear Pace to $550k ($)",
+       "values": [
+        402000,
+        414333,
+        426667,
+        439000,
+        451333,
+        463667,
+        476000,
+        488333,
+        500667,
+        513000,
+        525333,
+        537667
+       ]
+      },
+      {
+       "name": "Year-End Goal ($)",
+       "values": [
+        550000,
+        550000,
+        550000,
+        550000,
+        550000,
+        550000,
+        550000,
+        550000,
+        550000,
+        550000,
+        550000,
+        550000
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "mrr-trend--gemini-4-hydrogen--session",
+  "prompt": "How is MRR trending against our $550k year-end goal?",
+  "model": "gemini-4-hydrogen",
+  "surface": "session",
+  "view": {
+   "title": "MRR Trend vs. $550k Year-End Goal",
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "line",
+     "title": "Monthly MRR vs. $550k Goal",
+     "labels": [
+      "Dec 2025",
+      "Jan 2026",
+      "Feb 2026",
+      "Mar 2026",
+      "Apr 2026",
+      "May 2026",
+      "Jun 2026",
+      "Jul 2026",
+      "Aug 2026",
+      "Sep 2026",
+      "Oct 2026",
+      "Nov 2026"
+     ],
+     "series": [
+      {
+       "name": "Actual MRR ($)",
+       "values": [
+        402000,
+        411500,
+        418200,
+        431900,
+        440300,
+        452800,
+        461100,
+        470600,
+        476200,
+        489900,
+        503400,
+        516800
+       ]
+      },
+      {
+       "name": "Year-End Goal ($)",
+       "values": [
+        550000,
+        550000,
+        550000,
+        550000,
+        550000,
+        550000,
+        550000,
+        550000,
+        550000,
+        550000,
+        550000,
+        550000
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "mrr-trend--gpt-6-astra--chat",
+  "prompt": "How is MRR trending against our $550k year-end goal?",
+  "model": "gpt-6-astra",
+  "surface": "chat",
+  "view": {
+   "title": "MRR vs. year-end goal",
+   "widgets": [
+    {
+     "type": "md",
+     "markdown": "**MRR is growing steadily, but the recent pace falls short of the year-end goal.** Latest reported month: November 2026.\n\n- **Current MRR:** $$\\$516.8\\text{k}$$ — approximately $$94\\%$$ of the goal.\n- **December needs:** $$\\$33.2\\text{k}$$ in net new MRR, a $$6.4\\%$$ increase.\n- **Recent pace:** The last three months averaged $$\\$13.5\\text{k}$$ in net new MRR per month. December needs roughly $$2.5\\times$$ that pace.\n- **Year-end outlook:** Repeating that three-month average would put MRR at approximately $$\\$530.3\\text{k}$$ — **short by** $$\\$19.7\\text{k}$$. This is a pace-based projection, not a forecast of booked deals or churn."
+    },
+    {
+     "type": "chart",
+     "kind": "line",
+     "title": "Monthly MRR and year-end goal ($k)",
+     "labels": [
+      "2025-12-01",
+      "2026-01-01",
+      "2026-02-01",
+      "2026-03-01",
+      "2026-04-01",
+      "2026-05-01",
+      "2026-06-01",
+      "2026-07-01",
+      "2026-08-01",
+      "2026-09-01",
+      "2026-10-01",
+      "2026-11-01"
+     ],
+     "series": [
+      {
+       "name": "Reported MRR",
+       "values": [
+        402,
+        411.5,
+        418.2,
+        431.9,
+        440.3,
+        452.8,
+        461.1,
+        470.6,
+        476.2,
+        489.9,
+        503.4,
+        516.8
+       ]
+      },
+      {
+       "name": "Year-end goal (not monthly targets)",
+       "values": [
+        550,
+        550,
+        550,
+        550,
+        550,
+        550,
+        550,
+        550,
+        550,
+        550,
+        550,
+        550
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "mrr-trend--gpt-6-astra--session",
+  "prompt": "How is MRR trending against our $550k year-end goal?",
+  "model": "gpt-6-astra",
+  "surface": "session",
+  "view": {
+   "title": "MRR against the $550k year-end goal",
+   "widgets": [
+    {
+     "type": "md",
+     "markdown": "**Latest MRR: $516.8k — 94.0% of goal.** Based on the monthly series through <m-date-mention>{\"date\":\"2026-11-01\",\"displayFormat\":\"November 2026\"}</m-date-mention>.\n\n- **Steady growth:** MRR increased every month in the series, up 28.6% since the prior year-end.\n- **Latest monthly gain:** $13.4k, or 2.7%.\n- **Still needed in December:** $33.2k in net new MRR, or 6.4% growth — about two and a half times November’s gain."
+    },
+    {
+     "type": "chart",
+     "kind": "line",
+     "title": "Monthly MRR and year-end goal ($k)",
+     "labels": [
+      "2025-12-01",
+      "2026-01-01",
+      "2026-02-01",
+      "2026-03-01",
+      "2026-04-01",
+      "2026-05-01",
+      "2026-06-01",
+      "2026-07-01",
+      "2026-08-01",
+      "2026-09-01",
+      "2026-10-01",
+      "2026-11-01"
+     ],
+     "series": [
+      {
+       "name": "Actual MRR",
+       "values": [
+        402,
+        411.5,
+        418.2,
+        431.9,
+        440.3,
+        452.8,
+        461.1,
+        470.6,
+        476.2,
+        489.9,
+        503.4,
+        516.8
+       ]
+      },
+      {
+       "name": "Year-end goal",
+       "values": [
+        550,
+        550,
+        550,
+        550,
+        550,
+        550,
+        550,
+        550,
+        550,
+        550,
+        550,
+        550
+       ]
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "markdown": "**Recent pace points to a miss.** The last three months averaged $13.5k of net new MRR per month. One more month at that pace would put year-end MRR at **$530.3k**, about **$19.7k short** of the goal.\n\nThis is a simple run-rate projection, not a pipeline forecast; reaching the goal requires a materially stronger December."
+    }
+   ]
+  }
+ },
+ {
+  "id": "mrr-trend--opus-5.5--chat",
+  "prompt": "How is MRR trending against our $550k year-end goal?",
+  "model": "opus-5.5",
+  "surface": "chat",
+  "view": {
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "line",
+     "title": "MRR vs. $550k year-end goal",
+     "labels": [
+      "2025-12-01",
+      "2026-01-01",
+      "2026-02-01",
+      "2026-03-01",
+      "2026-04-01",
+      "2026-05-01",
+      "2026-06-01",
+      "2026-07-01",
+      "2026-08-01",
+      "2026-09-01",
+      "2026-10-01",
+      "2026-11-01"
+     ],
+     "series": [
+      {
+       "name": "MRR",
+       "values": [
+        402000,
+        411500,
+        418200,
+        431900,
+        440300,
+        452800,
+        461100,
+        470600,
+        476200,
+        489900,
+        503400,
+        516800
+       ]
+      },
+      {
+       "name": "Goal",
+       "values": [
+        550000,
+        550000,
+        550000,
+        550000,
+        550000,
+        550000,
+        550000,
+        550000,
+        550000,
+        550000,
+        550000,
+        550000
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "mrr-trend--opus-5.5--session",
+  "prompt": "How is MRR trending against our $550k year-end goal?",
+  "model": "opus-5.5",
+  "surface": "session",
+  "view": {
+   "title": "MRR vs. $550k year-end goal",
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "line",
+     "title": "Monthly MRR ($)",
+     "labels": [
+      "2025-12",
+      "2026-01",
+      "2026-02",
+      "2026-03",
+      "2026-04",
+      "2026-05",
+      "2026-06",
+      "2026-07",
+      "2026-08",
+      "2026-09",
+      "2026-10",
+      "2026-11"
+     ],
+     "series": [
+      {
+       "name": "MRR",
+       "values": [
+        402000,
+        411500,
+        418200,
+        431900,
+        440300,
+        452800,
+        461100,
+        470600,
+        476200,
+        489900,
+        503400,
+        516800
+       ]
+      },
+      {
+       "name": "Goal",
+       "values": [
+        550000,
+        550000,
+        550000,
+        550000,
+        550000,
+        550000,
+        550000,
+        550000,
+        550000,
+        550000,
+        550000,
+        550000
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "mrr-trend--sonnet-5.5--chat",
+  "prompt": "How is MRR trending against our $550k year-end goal?",
+  "model": "sonnet-5.5",
+  "surface": "chat",
+  "view": {
+   "title": "MRR vs $550k goal",
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "line",
+     "title": "Monthly MRR vs. $550k goal ($)",
+     "labels": [
+      "2025-12",
+      "2026-01",
+      "2026-02",
+      "2026-03",
+      "2026-04",
+      "2026-05",
+      "2026-06",
+      "2026-07",
+      "2026-08",
+      "2026-09",
+      "2026-10",
+      "2026-11",
+      "2026-12 (proj.)"
+     ],
+     "series": [
+      {
+       "name": "MRR",
+       "values": [
+        402000,
+        411500,
+        418200,
+        431900,
+        440300,
+        452800,
+        461100,
+        470600,
+        476200,
+        489900,
+        503400,
+        516800,
+        530200
+       ]
+      },
+      {
+       "name": "Goal",
+       "values": [
+        550000,
+        550000,
+        550000,
+        550000,
+        550000,
+        550000,
+        550000,
+        550000,
+        550000,
+        550000,
+        550000,
+        550000,
+        550000
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "okr-progress--gemini-4-hydrogen--chat",
+  "prompt": "How is the team tracking on our Q4 OKRs?",
+  "model": "gemini-4-hydrogen",
+  "surface": "chat",
+  "view": {
+   "title": "Q4 OKRs — Progress Overview",
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Q4 Key Result Progress (%)",
+     "labels": [
+      "Self-serve MRR",
+      "Trial-to-paid conversion",
+      "Checkout launches (3 currencies)",
+      "p95 page load (ms)",
+      "Crash-free sessions",
+      "Hires made",
+      "eNPS"
+     ],
+     "series": [
+      {
+       "name": "% of Target Reached",
+       "values": [
+        70,
+        62.5,
+        33.3,
+        75,
+        110,
+        66.7,
+        23.5
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "okr-progress--gemini-4-hydrogen--session",
+  "prompt": "How is the team tracking on our Q4 OKRs?",
+  "model": "gemini-4-hydrogen",
+  "surface": "session",
+  "view": {
+   "title": "2026 Q4 OKR Progress",
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Progress toward Q4 Key Results (%)",
+     "labels": [
+      "Self-serve MRR",
+      "Trial-to-paid conversion",
+      "Checkout launches in 3 new currencies",
+      "p95 page load (ms)",
+      "Crash-free sessions",
+      "Hires made",
+      "eNPS"
+     ],
+     "series": [
+      {
+       "name": "Progress (%)",
+       "values": [
+        70,
+        62.5,
+        33.3,
+        75,
+        110,
+        66.7,
+        23.5
+       ]
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "markdown": "### Grow self-serve revenue (55.3% avg)\n| Key Result | Owner | Start | Current | Target | Progress |\n| --- | --- | --- | --- | --- | --- |\n| Self-serve MRR | Lena Fischer | $120,000 | $162,000 | $180,000 | 70% |\n| Trial-to-paid conversion | Priya Nair | 8% | 10.5% | 12% | 62.5% |\n| Checkout launches in 3 new currencies | Marcus Reyes | 0 | 1 | 3 | 33.3% |\n\n### Make the product faster (92.5% avg)\n| Key Result | Owner | Start | Current | Target | Progress |\n| --- | --- | --- | --- | --- | --- |\n| p95 page load (ms) | Tom Becker | 2400 ms | 1500 ms | 1200 ms | 75% |\n| Crash-free sessions | Tom Becker | 98.5% | 99.6% | 99.5% | 110% |\n\n### Build a world-class team (45.1% avg)\n| Key Result | Owner | Start | Current | Target | Progress |\n| --- | --- | --- | --- | --- | --- |\n| Hires made | Dana Whitfield | 0 | 4 | 6 | 66.7% |\n| eNPS | Dana Whitfield | 18 | 22 | 35 | 23.5% |\n"
+    }
+   ]
+  }
+ },
+ {
+  "id": "okr-progress--gpt-6-astra--session",
+  "prompt": "How is the team tracking on our Q4 OKRs?",
+  "model": "gpt-6-astra",
+  "surface": "session",
+  "view": {
+   "title": "Q4 OKR progress — available 2026 snapshot",
+   "widgets": [
+    {
+     "type": "md",
+     "markdown": "**Mixed progress: product performance is strongest; currency expansion and eNPS have the largest remaining gaps.** One of seven targets is met. Overall completion is approximately **62%**, weighting each key result equally and capping completed results at 100%.\n\nThis snapshot was retrieved for Q4 2026. Update dates and planned milestones are unavailable, so these are completion measures—not a verified on-track forecast."
+    },
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Progress from baseline toward target (%)",
+     "labels": [
+      "Self-serve MRR",
+      "Trial-to-paid conversion",
+      "New checkout currencies",
+      "p95 page load",
+      "Crash-free sessions",
+      "Hires made",
+      "eNPS"
+     ],
+     "series": [
+      {
+       "name": "Completion, capped at 100%",
+       "values": [
+        70,
+        62.5,
+        33.3,
+        75,
+        100,
+        66.7,
+        23.5
+       ]
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "markdown": "### Objective readout\n- **Grow self-serve revenue — 55% complete.** MRR is **$162k** against **$180k**; trial-to-paid conversion is **10.5%** against **12%**. Only **one of three** new checkout currencies has launched—the weakest revenue result.\n- **Make the product faster — 88% complete.** p95 page load has improved from **2,400 ms to 1,500 ms**, with a **1,200 ms** target. Crash-free sessions are **99.6%**, already above the **99.5%** target.\n- **Build a world-class team — 45% complete.** **Four of six** hires are made. eNPS is **22**, up from **18**, against a target of **35**—the least-complete key result.\n\n### Recommended focus\nConfirm delivery dates and blockers for the two remaining currency launches; review the drivers of eNPS and agree concrete actions; validate the close plans for the two remaining hires. Check the tracker’s update dates and milestone schedule before assigning on-track or at-risk labels."
+    }
+   ]
+  }
+ },
+ {
+  "id": "okr-progress--opus-5.5--chat",
+  "prompt": "How is the team tracking on our Q4 OKRs?",
+  "model": "opus-5.5",
+  "surface": "chat",
+  "view": {
+   "title": "Q4 OKR progress",
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Key result progress (% of start→target)",
+     "labels": [
+      "Self-serve MRR",
+      "Trial-to-paid",
+      "New currencies",
+      "p95 page load",
+      "Crash-free sessions",
+      "Hires made",
+      "eNPS"
+     ],
+     "series": [
+      {
+       "name": "Progress %",
+       "values": [
+        70,
+        62.5,
+        33,
+        75,
+        110,
+        67,
+        24
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "pipeline-by-stage--gemini-4-hydrogen--chat",
+  "prompt": "What's in my sales pipeline by stage?",
+  "model": "gemini-4-hydrogen",
+  "surface": "chat",
+  "view": {
+   "title": "Sales Pipeline by Stage",
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Pipeline Value by Stage",
+     "labels": [
+      "Discovery",
+      "Qualified",
+      "Proposal",
+      "Negotiation",
+      "Closed won"
+     ],
+     "series": [
+      {
+       "name": "Pipeline Value (USD)",
+       "values": [
+        56000,
+        144000,
+        336000,
+        182000,
+        130000
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "pipeline-by-stage--gemini-4-hydrogen--session",
+  "prompt": "What's in my sales pipeline by stage?",
+  "model": "gemini-4-hydrogen",
+  "surface": "session",
+  "view": {
+   "title": "Sales Pipeline by Stage",
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Pipeline Value by Stage ($)",
+     "labels": [
+      "Discovery",
+      "Qualified",
+      "Proposal",
+      "Negotiation",
+      "Closed won"
+     ],
+     "series": [
+      {
+       "name": "Total Value",
+       "values": [
+        56000,
+        144000,
+        336000,
+        182000,
+        130000
+       ]
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "markdown": "**Open pipeline:** 10 deals totaling $718,000 (12 total deals including Closed won at $848,000).\n\n### Discovery (3 deals · $56,000)\n- **Juniper Schools** — $26,000 (Lena Fischer)\n- **Copperline Retail** — $18,000 (Priya Nair)\n- **Northgate Media** — $12,000 (Tom Becker)\n\n### Qualified (3 deals · $144,000)\n- **Brightfield Energy** — $64,000 (Marcus Reyes)\n- **Tidewater Labs** — $42,000 (Priya Nair)\n- **Pinecrest Clinics** — $38,000 (Priya Nair)\n\n### Proposal (2 deals · $336,000)\n- **Saltmarsh Bank** — $210,000 (Marcus Reyes)\n- **Halcyon Health** — $126,000 (Tom Becker)\n\n### Negotiation (2 deals · $182,000)\n- **Vela Robotics** — $98,000 (Kim Alvarez)\n- **Orion Freight** — $84,000 (Kim Alvarez)\n\n### Closed won (2 deals · $130,000)\n- **Quarry & Co** — $73,000 (Kim Alvarez)\n- **Amberly Foods** — $57,000 (Lena Fischer)"
+    }
+   ]
+  }
+ },
+ {
+  "id": "pipeline-by-stage--gpt-6-astra--chat",
+  "prompt": "What's in my sales pipeline by stage?",
+  "model": "gpt-6-astra",
+  "surface": "chat",
+  "view": {
+   "title": "Sales pipeline by stage",
+   "widgets": [
+    {
+     "type": "md",
+     "markdown": "**10 open deals totaling 718,000**, plus **2 closed-won deals totaling 130,000**. Proposal holds the most open value. Currency wasn’t specified in the returned data."
+    },
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Deal value by stage",
+     "labels": [
+      "Discovery",
+      "Qualified",
+      "Proposal",
+      "Negotiation",
+      "Closed won"
+     ],
+     "series": [
+      {
+       "name": "Total amount",
+       "values": [
+        56000,
+        144000,
+        336000,
+        182000,
+        130000
+       ]
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "markdown": "### Deals in each stage\n- **Discovery · 3 deals:** Copperline Retail (18,000), Juniper Schools (26,000), Northgate Media (12,000).\n- **Qualified · 3 deals:** Tidewater Labs (42,000), Brightfield Energy (64,000), Pinecrest Clinics (38,000).\n- **Proposal · 2 deals:** Halcyon Health (126,000), Saltmarsh Bank (210,000).\n- **Negotiation · 2 deals:** Orion Freight (84,000), Vela Robotics (98,000).\n- **Closed won · 2 deals:** Amberly Foods (57,000), Quarry & Co (73,000)."
+    }
+   ]
+  }
+ },
+ {
+  "id": "pipeline-by-stage--gpt-6-astra--session",
+  "prompt": "What's in my sales pipeline by stage?",
+  "model": "gpt-6-astra",
+  "surface": "session",
+  "view": {
+   "title": "Sales pipeline by stage",
+   "widgets": [
+    {
+     "type": "md",
+     "markdown": "**Open pipeline:** 10 deals totaling **718,000**.\n\n**Closed won:** 2 deals totaling **130,000**, excluded from the open pipeline.\n\n*Currency was not specified in the retrieved records.*"
+    },
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Deal value by stage",
+     "labels": [
+      "Discovery (3 deals)",
+      "Qualified (3 deals)",
+      "Proposal (2 deals)",
+      "Negotiation (2 deals)",
+      "Closed won (2 deals)"
+     ],
+     "series": [
+      {
+       "name": "Value",
+       "values": [
+        56000,
+        144000,
+        336000,
+        182000,
+        130000
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "pipeline-by-stage--opus-5.5--chat",
+  "prompt": "What's in my sales pipeline by stage?",
+  "model": "opus-5.5",
+  "surface": "chat",
+  "view": {
+   "title": "Sales pipeline by stage",
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Pipeline value by stage ($)",
+     "labels": [
+      "Discovery",
+      "Qualified",
+      "Proposal",
+      "Negotiation",
+      "Closed won"
+     ],
+     "series": [
+      {
+       "name": "Total amount",
+       "values": [
+        56000,
+        144000,
+        336000,
+        182000,
+        130000
+       ]
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "markdown": "| Stage | Deals | Total | Companies (owner) |\n|---|---|---|---|\n| Discovery | 3 | $56,000 | Copperline Retail $18k (Priya Nair), Juniper Schools $26k (Lena Fischer), Northgate Media $12k (Tom Becker) |\n| Qualified | 3 | $144,000 | Tidewater Labs $42k (Priya Nair), Brightfield Energy $64k (Marcus Reyes), Pinecrest Clinics $38k (Priya Nair) |\n| Proposal | 2 | $336,000 | Saltmarsh Bank $210k (Marcus Reyes), Halcyon Health $126k (Tom Becker) |\n| Negotiation | 2 | $182,000 | Vela Robotics $98k (Kim Alvarez), Orion Freight $84k (Kim Alvarez) |\n| Closed won | 2 | $130,000 | Quarry & Co $73k (Kim Alvarez), Amberly Foods $57k (Lena Fischer) |"
+    }
+   ]
+  }
+ },
+ {
+  "id": "spend-by-month--gemini-4-hydrogen--chat",
+  "prompt": "Chart my card spend by month since June.",
+  "model": "gemini-4-hydrogen",
+  "surface": "chat",
+  "view": {
+   "title": "Card Spend by Month",
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Monthly Card Spend (June–November 2026)",
+     "labels": [
+      "Jun 2026",
+      "Jul 2026",
+      "Aug 2026",
+      "Sep 2026",
+      "Oct 2026",
+      "Nov 2026"
+     ],
+     "series": [
+      {
+       "name": "Spend (USD)",
+       "values": [
+        1364.53,
+        1898.35,
+        2472.85,
+        356,
+        3810.9,
+        1715.65
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "spend-by-month--gemini-4-hydrogen--session",
+  "prompt": "Chart my card spend by month since June.",
+  "model": "gemini-4-hydrogen",
+  "surface": "session",
+  "view": {
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Card Spend by Month (June – November 2026)",
+     "labels": [
+      "Jun 2026",
+      "Jul 2026",
+      "Aug 2026",
+      "Sep 2026",
+      "Oct 2026",
+      "Nov 2026"
+     ],
+     "series": [
+      {
+       "name": "Spend (USD)",
+       "values": [
+        1364.53,
+        1898.35,
+        2472.85,
+        356,
+        3810.9,
+        1715.65
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "spend-by-month--gpt-6-astra--chat",
+  "prompt": "Chart my card spend by month since June.",
+  "model": "gpt-6-astra",
+  "surface": "chat",
+  "view": {
+   "title": "Monthly card spend — 2026",
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Card spend by month",
+     "labels": [
+      "June",
+      "July",
+      "August",
+      "September",
+      "October",
+      "November"
+     ],
+     "series": [
+      {
+       "name": "Spend",
+       "values": [
+        1364.53,
+        1898.35,
+        2472.85,
+        356,
+        3810.9,
+        1715.65
+       ]
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "markdown": "Source: <m-document-mention>{\"documentId\":\"sht_card_2026\",\"documentName\":\"\",\"blockName\":\"md\",\"blockParams\":{}}</m-document-mention>. Available transactions run through <m-date-mention>{\"date\":\"2026-11-25\",\"displayFormat\":\"November 25, 2026\"}</m-date-mention>; currency was not specified."
+    }
+   ]
+  }
+ },
+ {
+  "id": "spend-by-month--gpt-6-astra--session",
+  "prompt": "Chart my card spend by month since June.",
+  "model": "gpt-6-astra",
+  "surface": "session",
+  "view": {
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Card spend by month",
+     "labels": [
+      "Jun 2026",
+      "Jul 2026",
+      "Aug 2026",
+      "Sep 2026",
+      "Oct 2026",
+      "Nov 2026"
+     ],
+     "series": [
+      {
+       "name": "Spend",
+       "values": [
+        1364.53,
+        1898.35,
+        2472.85,
+        356,
+        3810.9,
+        1715.65
+       ]
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "markdown": "Based on 30 available transactions. November includes records through <m-date-mention>{\"date\":\"2026-11-25\",\"displayFormat\":\"November 25, 2026\"}</m-date-mention>. Currency was not specified in the source."
+    }
+   ]
+  }
+ },
+ {
+  "id": "spend-by-month--opus-5.5--chat",
+  "prompt": "Chart my card spend by month since June.",
+  "model": "opus-5.5",
+  "surface": "chat",
+  "view": {
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Card spend by month (Jun–Nov 2026)",
+     "labels": [
+      "Jun",
+      "Jul",
+      "Aug",
+      "Sep",
+      "Oct",
+      "Nov"
+     ],
+     "series": [
+      {
+       "name": "Spend ($)",
+       "values": [
+        1364.53,
+        1898.35,
+        2472.85,
+        356,
+        3810.9,
+        1715.65
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "spend-by-month--opus-5.5--session",
+  "prompt": "Chart my card spend by month since June.",
+  "model": "opus-5.5",
+  "surface": "session",
+  "view": {
+   "title": "Card spend by month (Jun–Nov 2026)",
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Monthly card spend ($)",
+     "labels": [
+      "Jun",
+      "Jul",
+      "Aug",
+      "Sep",
+      "Oct",
+      "Nov"
+     ],
+     "series": [
+      {
+       "name": "Spend",
+       "values": [
+        1364.53,
+        1898.35,
+        2472.85,
+        356,
+        3810.9,
+        1715.65
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "spend-by-month--sonnet-5.5--chat",
+  "prompt": "Chart my card spend by month since June.",
+  "model": "sonnet-5.5",
+  "surface": "chat",
+  "view": {
+   "title": "Card spend by month",
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Card spend by month (Jun–Nov 2026)",
+     "labels": [
+      "Jun",
+      "Jul",
+      "Aug",
+      "Sep",
+      "Oct",
+      "Nov"
+     ],
+     "series": [
+      {
+       "name": "Spend ($)",
+       "values": [
+        1364.53,
+        1898.35,
+        2472.85,
+        356,
+        3810.9,
+        1715.65
+       ]
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "markdown": "Total since June: **$11,618.28**. October was the peak at $3,810.90, driven by a $2,100 contractor payment and $920 of travel. September was the low at $356.00."
+    }
+   ]
+  }
+ },
+ {
+  "id": "spend-by-month--sonnet-5.5--session",
+  "prompt": "Chart my card spend by month since June.",
+  "model": "sonnet-5.5",
+  "surface": "session",
+  "view": {
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Card spend by month (since June)",
+     "labels": [
+      "2026-06",
+      "2026-07",
+      "2026-08",
+      "2026-09",
+      "2026-10",
+      "2026-11"
+     ],
+     "series": [
+      {
+       "name": "Spend ($)",
+       "values": [
+        1364.53,
+        1898.35,
+        2472.85,
+        356,
+        3810.9,
+        1715.65
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "ticket-categories--gemini-4-hydrogen--chat",
+  "prompt": "What are customers writing in to support about this month?",
+  "model": "gemini-4-hydrogen",
+  "surface": "chat",
+  "view": {
+   "title": "Support Tickets — November 2026",
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Tickets by Category",
+     "labels": [
+      "Billing",
+      "Login & SSO",
+      "Integrations",
+      "Bugs",
+      "Feature requests",
+      "Other"
+     ],
+     "series": [
+      {
+       "name": "Tickets",
+       "values": [
+        142,
+        97,
+        81,
+        64,
+        38,
+        21
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "ticket-categories--gemini-4-hydrogen--session",
+  "prompt": "What are customers writing in to support about this month?",
+  "model": "gemini-4-hydrogen",
+  "surface": "session",
+  "view": {
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Support tickets by category (November 2026)",
+     "labels": [
+      "Billing",
+      "Login & SSO",
+      "Integrations",
+      "Bugs",
+      "Feature requests",
+      "Other"
+     ],
+     "series": [
+      {
+       "name": "Tickets",
+       "values": [
+        142,
+        97,
+        81,
+        64,
+        38,
+        21
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "ticket-categories--gpt-6-astra--chat",
+  "prompt": "What are customers writing in to support about this month?",
+  "model": "gpt-6-astra",
+  "surface": "chat",
+  "view": {
+   "title": "Customer support — November 2026",
+   "widgets": [
+    {
+     "type": "md",
+     "markdown": "Customers are writing in most about **billing**, followed by **login & SSO** and **integrations**. Those three categories account for **72% of the 443 tickets** this month."
+    },
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Support tickets by category",
+     "labels": [
+      "Billing",
+      "Login & SSO",
+      "Integrations",
+      "Bugs",
+      "Feature requests",
+      "Other"
+     ],
+     "series": [
+      {
+       "name": "Tickets",
+       "values": [
+        142,
+        97,
+        81,
+        64,
+        38,
+        21
+       ]
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "markdown": "These counts show the main topics, but don’t identify the specific problems or root causes within each category."
+    }
+   ]
+  }
+ },
+ {
+  "id": "ticket-categories--gpt-6-astra--session",
+  "prompt": "What are customers writing in to support about this month?",
+  "model": "gpt-6-astra",
+  "surface": "session",
+  "view": {
+   "title": "What customers are contacting support about",
+   "widgets": [
+    {
+     "type": "md",
+     "markdown": "**443 tickets** in the returned <m-date-mention>{\"date\":\"2026-11-01\",\"displayFormat\":\"November 2026\"}</m-date-mention> summary. **Billing** leads with 142 tickets (32%), followed by **Login & SSO** (22%) and **Integrations** (18%). Together, these account for 72% of tickets."
+    },
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Support tickets by category",
+     "labels": [
+      "Billing",
+      "Login & SSO",
+      "Integrations",
+      "Bugs",
+      "Feature requests",
+      "Other"
+     ],
+     "series": [
+      {
+       "name": "Tickets",
+       "values": [
+        142,
+        97,
+        81,
+        64,
+        38,
+        21
+       ]
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "markdown": "**Takeaway:** Billing and access issues account for over half of support volume. This is a category-level summary—not a review of individual customer messages—so it does not establish the specific problems within each category."
+    }
+   ]
+  }
+ },
+ {
+  "id": "ticket-categories--opus-5.5--chat",
+  "prompt": "What are customers writing in to support about this month?",
+  "model": "opus-5.5",
+  "surface": "chat",
+  "view": {
+   "title": "Support tickets by category — November 2026",
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Tickets by category (Nov 2026)",
+     "labels": [
+      "Billing",
+      "Login & SSO",
+      "Integrations",
+      "Bugs",
+      "Feature requests",
+      "Other"
+     ],
+     "series": [
+      {
+       "name": "Tickets",
+       "values": [
+        142,
+        97,
+        81,
+        64,
+        38,
+        21
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "ticket-categories--opus-5.5--session",
+  "prompt": "What are customers writing in to support about this month?",
+  "model": "opus-5.5",
+  "surface": "session",
+  "view": {
+   "title": "Support tickets this month (Nov 2026)",
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Tickets by category",
+     "labels": [
+      "Billing",
+      "Login & SSO",
+      "Integrations",
+      "Bugs",
+      "Feature requests",
+      "Other"
+     ],
+     "series": [
+      {
+       "name": "Tickets",
+       "values": [
+        142,
+        97,
+        81,
+        64,
+        38,
+        21
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "ticket-categories--sonnet-5.5--chat",
+  "prompt": "What are customers writing in to support about this month?",
+  "model": "sonnet-5.5",
+  "surface": "chat",
+  "view": {
+   "title": "Support tickets by category, November 2026",
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Tickets by category (Nov 2026)",
+     "labels": [
+      "Billing",
+      "Login & SSO",
+      "Integrations",
+      "Bugs",
+      "Feature requests",
+      "Other"
+     ],
+     "series": [
+      {
+       "name": "Tickets",
+       "values": [
+        142,
+        97,
+        81,
+        64,
+        38,
+        21
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "top-customers--gemini-4-hydrogen--chat",
+  "prompt": "Who are our top 10 customers by revenue this year?",
+  "model": "gemini-4-hydrogen",
+  "surface": "chat",
+  "view": {
+   "title": "Top 10 Customers by Revenue (2026)",
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "2026 Revenue by Customer",
+     "labels": [
+      "Saltmarsh Bank",
+      "Halcyon Health",
+      "Orion Freight",
+      "Vela Robotics",
+      "Quarry & Co",
+      "Amberly Foods",
+      "Brightfield Energy",
+      "Tidewater Labs",
+      "Pinecrest Clinics",
+      "Juniper Schools"
+     ],
+     "series": [
+      {
+       "name": "2026 Revenue ($)",
+       "values": [
+        412500,
+        388200,
+        301750,
+        244900,
+        198300,
+        176450,
+        152000,
+        131600,
+        98750,
+        87300
+       ]
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "markdown": "| Rank | Customer | Segment | 2026 Revenue |\n| --- | --- | --- | ---: |\n| 1 | Saltmarsh Bank | Enterprise | $412,500 |\n| 2 | Halcyon Health | Enterprise | $388,200 |\n| 3 | Orion Freight | Enterprise | $301,750 |\n| 4 | Vela Robotics | Mid-market | $244,900 |\n| 5 | Quarry & Co | Mid-market | $198,300 |\n| 6 | Amberly Foods | Mid-market | $176,450 |\n| 7 | Brightfield Energy | Mid-market | $152,000 |\n| 8 | Tidewater Labs | Mid-market | $131,600 |\n| 9 | Pinecrest Clinics | SMB | $98,750 |\n| 10 | Juniper Schools | SMB | $87,300 |"
+    }
+   ]
+  }
+ },
+ {
+  "id": "top-customers--gemini-4-hydrogen--session",
+  "prompt": "Who are our top 10 customers by revenue this year?",
+  "model": "gemini-4-hydrogen",
+  "surface": "session",
+  "view": {
+   "title": "Top 10 Customers by Revenue (2026)",
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "2026 Paid Invoice Revenue (USD)",
+     "labels": [
+      "Saltmarsh Bank",
+      "Halcyon Health",
+      "Orion Freight",
+      "Vela Robotics",
+      "Quarry & Co",
+      "Amberly Foods",
+      "Brightfield Energy",
+      "Tidewater Labs",
+      "Pinecrest Clinics",
+      "Juniper Schools"
+     ],
+     "series": [
+      {
+       "name": "Revenue ($)",
+       "values": [
+        412500,
+        388200,
+        301750,
+        244900,
+        198300,
+        176450,
+        152000,
+        131600,
+        98750,
+        87300
+       ]
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "markdown": "| Rank | Customer | Segment | 2026 Revenue |\n|---:|---|---|---:|\n| 1 | Saltmarsh Bank | Enterprise | $412,500 |\n| 2 | Halcyon Health | Enterprise | $388,200 |\n| 3 | Orion Freight | Enterprise | $301,750 |\n| 4 | Vela Robotics | Mid-market | $244,900 |\n| 5 | Quarry & Co | Mid-market | $198,300 |\n| 6 | Amberly Foods | Mid-market | $176,450 |\n| 7 | Brightfield Energy | Mid-market | $152,000 |\n| 8 | Tidewater Labs | Mid-market | $131,600 |\n| 9 | Pinecrest Clinics | SMB | $98,750 |\n| 10 | Juniper Schools | SMB | $87,300 |"
+    }
+   ]
+  }
+ },
+ {
+  "id": "top-customers--gpt-6-astra--chat",
+  "prompt": "Who are our top 10 customers by revenue this year?",
+  "model": "gpt-6-astra",
+  "surface": "chat",
+  "view": {
+   "title": "Top 10 customers by revenue — 2026",
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "2026 customer revenue",
+     "labels": [
+      "Saltmarsh Bank",
+      "Halcyon Health",
+      "Orion Freight",
+      "Vela Robotics",
+      "Quarry & Co",
+      "Amberly Foods",
+      "Brightfield Energy",
+      "Tidewater Labs",
+      "Pinecrest Clinics",
+      "Juniper Schools"
+     ],
+     "series": [
+      {
+       "name": "Revenue",
+       "values": [
+        412500,
+        388200,
+        301750,
+        244900,
+        198300,
+        176450,
+        152000,
+        131600,
+        98750,
+        87300
+       ]
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "markdown": "**Saltmarsh Bank leads**, followed by Halcyon Health and Orion Freight. Revenue is shown as recorded; the source does not specify a currency."
+    }
+   ]
+  }
+ },
+ {
+  "id": "top-customers--gpt-6-astra--session",
+  "prompt": "Who are our top 10 customers by revenue this year?",
+  "model": "gpt-6-astra",
+  "surface": "session",
+  "view": {
+   "title": "Top 10 customers by paid-invoice revenue",
+   "widgets": [
+    {
+     "type": "md",
+     "markdown": "| Rank | Customer | Revenue |\n|---:|---|---:|\n| 1 | Saltmarsh Bank | 412,500 |\n| 2 | Halcyon Health | 388,200 |\n| 3 | Orion Freight | 301,750 |\n| 4 | Vela Robotics | 244,900 |\n| 5 | Quarry & Co | 198,300 |\n| 6 | Amberly Foods | 176,450 |\n| 7 | Brightfield Energy | 152,000 |\n| 8 | Tidewater Labs | 131,600 |\n| 9 | Pinecrest Clinics | 98,750 |\n| 10 | Juniper Schools | 87,300 |\n\nBased on summed invoice amounts with a payment date on or after <m-date-mention>{\"date\":\"2026-01-01\",\"displayFormat\":\"January 1, 2026\"}</m-date-mention>. Currency was not specified in the results."
+    }
+   ]
+  }
+ },
+ {
+  "id": "vendor-compare--gemini-4-hydrogen--session",
+  "prompt": "Compare the three payroll vendor proposals we got and tell me which one to pick. We have 48 employees and need multi-state tax filing.",
+  "model": "gemini-4-hydrogen",
+  "surface": "session",
+  "view": {
+   "title": "Payroll Vendor Cost Comparison (48 Employees)",
+   "widgets": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "Total Cost by Term ($)",
+     "labels": [
+      "Ledgerly",
+      "PayHarbor",
+      "Brightwage"
+     ],
+     "series": [
+      {
+       "name": "12-Month Total ($)",
+       "values": [
+        6684,
+        6912,
+        9390
+       ]
+      },
+      {
+       "name": "24-Month Total ($)",
+       "values": [
+        11868,
+        13824,
+        18030
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "vendor-compare--gpt-6-astra--chat",
+  "prompt": "Compare the three payroll vendor proposals we got and tell me which one to pick. We have 48 employees and need multi-state tax filing.",
+  "model": "gpt-6-astra",
+  "surface": "chat",
+  "view": {
+   "title": "Payroll vendor comparison — 48 employees",
+   "widgets": [
+    {
+     "type": "md",
+     "markdown": "## Pick PayHarbor\nIt is the **only proposal that explicitly includes multi-state tax filing**. It also offers free setup, a shorter commitment than Ledgerly, and the strongest stated support. Its first-year cost is just **$228 more than Ledgerly**, which does not meet your tax-filing requirement today."
+    },
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "First-year quoted cost, including setup",
+     "labels": [
+      "Ledgerly",
+      "PayHarbor",
+      "Brightwage"
+     ],
+     "series": [
+      {
+       "name": "USD",
+       "values": [
+        6684,
+        6912,
+        9390
+       ]
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "markdown": "### How the proposals stack up\n- **PayHarbor — recommended:** $12 per employee/month, or **$576/month** for your team; no setup fee; **12-month contract**. Multi-state filing included. Support is 24/7 phone and chat with a named rep. Integrates with QuickBooks, NetSuite, Slack, and Okta.\n- **Ledgerly — rule out for your stated need:** $9 per employee/month, or **$432/month**, plus $1,500 setup; **24-month lock-in**. Multi-state filing is not available until Q3 2027 according to the proposal. Email support with a one-business-day response. Integrates with QuickBooks, Gusto import, and Slack.\n- **Brightwage — flexibility at a premium:** $15 per employee/month, or **$720/month**, plus $750 setup; **month-to-month**. Includes benefits administration, but **multi-state filing is not confirmed in the proposal details found**. Business-hours chat support. Integrates with NetSuite, Okta, and Rippling import. First-year cost is **$2,478 more than PayHarbor**.\n\n*Costs assume 48 employees for all 12 months and include only the stated per-employee charges and setup fees; any unlisted fees are excluded.*"
+    },
+    {
+     "type": "md",
+     "markdown": "**Before signing:** get PayHarbor to confirm in writing that it covers every state where your employees work, including applicable local filings; identify any extra charges for state registrations, year-end forms, or off-cycle payroll; and confirm migration timing and responsibility for tax-filing errors. Unless those checks reveal a gap, **choose PayHarbor**."
+    }
+   ]
+  }
+ },
+ {
+  "id": "vendor-compare--gpt-6-astra--session",
+  "prompt": "Compare the three payroll vendor proposals we got and tell me which one to pick. We have 48 employees and need multi-state tax filing.",
+  "model": "gpt-6-astra",
+  "surface": "session",
+  "view": {
+   "title": "Payroll vendor comparison — 48 employees",
+   "widgets": [
+    {
+     "type": "md",
+     "markdown": "## Pick PayHarbor\nIt is the only proposal that explicitly includes your required **multi-state tax filing**. It also has no setup fee, a shorter commitment than Ledgerly, and the strongest quoted support.\n\n| Vendor | Monthly payroll fee | Setup | First-year cost | Commitment | Multi-state filing |\n|---|---:|---:|---:|---|---|\n| Ledgerly | $$ \\$432 $$ | $$ \\$1,500 $$ | $$ \\$6,684 $$ | 24 months | Not currently available; planned for a future release |\n| PayHarbor | $$ \\$576 $$ | $$ \\$0 $$ | $$ \\$6,912 $$ | 12 months | Included |\n| Brightwage | $$ \\$720 $$ | $$ \\$750 $$ | $$ \\$9,390 $$ | Month-to-month | Not confirmed in the available proposal details |\n\n*Costs assume 48 employees for 12 months and include only the quoted per-employee charges and setup fees. Any unlisted charges are excluded.*"
+    },
+    {
+     "type": "md",
+     "markdown": "### Why the alternatives lose\n- **Ledgerly:** Lowest recurring price, but it does not meet the filing requirement in the current proposal. Its setup fee makes PayHarbor only $$ \\$228 $$ more expensive in year one. Ledgerly also requires a 24-month commitment and offers email support with a one-business-day response. Do not choose it based on a promised future filing feature.\n- **Brightwage:** Month-to-month flexibility and included benefits administration are useful, but it costs $$ \\$2,478 $$ more than PayHarbor in year one. Multi-state filing is unconfirmed, and support is limited to business-hours chat. It becomes worth reconsidering if its benefits administration replaces a substantial existing expense and it confirms filing coverage.\n\n### Integration fit\n**PayHarbor:** QuickBooks, NetSuite, Slack, Okta. **Ledgerly:** QuickBooks, Gusto import, Slack. **Brightwage:** NetSuite, Okta, Rippling import. Confirm the integration you actually need is included in the quote.\n\n### Before signing\nGet written confirmation that PayHarbor covers every state and locality where your employees work, including withholding and unemployment filings. Confirm charges for additional states, state registrations, year-end forms, off-cycle runs, and amendments; responsibility for filing errors and penalties; and renewal pricing and termination terms.\n\n**Bottom line:** Choose PayHarbor, subject to those coverage and fee checks. This recommendation uses the available proposal summaries; Brightwage’s filing coverage and any unlisted fees remain unverified."
+    }
+   ]
+  }
+ },
+ {
+  "id": "week-summary--gemini-4-hydrogen--chat",
+  "prompt": "Summarize my week.",
+  "model": "gemini-4-hydrogen",
+  "surface": "chat",
+  "view": {
+   "title": "Week of Nov 23, 2026",
+   "widgets": [
+    {
+     "type": "md",
+     "markdown": "**6** meetings (5.25 hrs) · **3** tasks completed · **3** emails awaiting reply · **3** open tasks due Dec 2–4"
+    },
+    {
+     "type": "timeline",
+     "title": "Activity Timeline",
+     "events": [
+      {
+       "time": "Mon Nov 23, 10:00 AM",
+       "title": "Weekly product sync",
+       "description": "9 attendees · 10:00–11:00 AM",
+       "entity": {
+        "id": "evt_9f1a",
+        "type": "calendar_event"
+       }
+      },
+      {
+       "time": "Mon Nov 23, 2:00 PM",
+       "title": "1:1 with Dana Whitfield",
+       "description": "2 attendees · 2:00–2:30 PM",
+       "entity": {
+        "id": "evt_9f1b",
+        "type": "calendar_event"
+       }
+      },
+      {
+       "time": "Mon Nov 23",
+       "title": "Send Q4 forecast to finance",
+       "description": "Task completed",
+       "entity": {
+        "id": "tsk_301",
+        "type": "document"
+       }
+      },
+      {
+       "time": "Mon Nov 23",
+       "title": "Board deck draft v2",
+       "description": "From Marcus Reyes · Needs reply",
+       "entity": {
+        "id": "thr_51",
+        "type": "email_thread"
+       }
+      },
+      {
+       "time": "Tue Nov 24, 11:00 AM",
+       "title": "Orion Freight renewal call",
+       "description": "4 attendees · 11:00–11:45 AM",
+       "entity": {
+        "id": "evt_9f1c",
+        "type": "calendar_event"
+       }
+      },
+      {
+       "time": "Tue Nov 24, 3:00 PM",
+       "title": "Design review: onboarding v3",
+       "description": "6 attendees · 3:00–4:00 PM",
+       "entity": {
+        "id": "evt_9f1d",
+        "type": "calendar_event"
+       }
+      },
+      {
+       "time": "Tue Nov 24",
+       "title": "Approve onboarding v3 designs",
+       "description": "Task completed",
+       "entity": {
+        "id": "tsk_302",
+        "type": "document"
+       }
+      },
+      {
+       "time": "Tue Nov 24",
+       "title": "Renewal terms: 3-year option",
+       "description": "From Kim Alvarez (Orion Freight) · Needs reply",
+       "entity": {
+        "id": "thr_52",
+        "type": "email_thread"
+       }
+      },
+      {
+       "time": "Tue Nov 24",
+       "title": "Onboarding v3 research findings",
+       "description": "From Priya Nair",
+       "entity": {
+        "id": "thr_53",
+        "type": "email_thread"
+       }
+      },
+      {
+       "time": "Wed Nov 25, 1:00 PM",
+       "title": "Hiring panel: backend engineer",
+       "description": "4 attendees · 1:00–2:00 PM",
+       "entity": {
+        "id": "evt_9f1e",
+        "type": "calendar_event"
+       }
+      },
+      {
+       "time": "Wed Nov 25, 4:00 PM",
+       "title": "Board prep with Marcus",
+       "description": "2 attendees · 4:00–5:00 PM",
+       "entity": {
+        "id": "evt_9f1f",
+        "type": "calendar_event"
+       }
+      },
+      {
+       "time": "Wed Nov 25",
+       "title": "Write backend engineer scorecard",
+       "description": "Task completed",
+       "entity": {
+        "id": "tsk_303",
+        "type": "document"
+       }
+      },
+      {
+       "time": "Wed Nov 25",
+       "title": "DPA redlines for Halcyon Health",
+       "description": "From Tom Becker (Legal) · Needs reply",
+       "entity": {
+        "id": "thr_54",
+        "type": "email_thread"
+       }
+      },
+      {
+       "time": "Wed Nov 25",
+       "title": "Offsite venue shortlist",
+       "description": "From Lena Fischer",
+       "entity": {
+        "id": "thr_55",
+        "type": "email_thread"
+       }
+      }
+     ]
+    },
+    {
+     "type": "list",
+     "title": "Emails Needing Reply",
+     "source": {
+      "kind": "items",
+      "entities": [
+       {
+        "id": "thr_51",
+        "type": "email_thread"
+       },
+       {
+        "id": "thr_52",
+        "type": "email_thread"
+       },
+       {
+        "id": "thr_54",
+        "type": "email_thread"
+       }
+      ]
+     }
+    },
+    {
+     "type": "list",
+     "title": "Open Tasks (Due Next Week)",
+     "source": {
+      "kind": "items",
+      "entities": [
+       {
+        "id": "tsk_305",
+        "type": "document"
+       },
+       {
+        "id": "tsk_304",
+        "type": "document"
+       },
+       {
+        "id": "tsk_306",
+        "type": "document"
+       }
+      ]
+     }
+    }
+   ]
+  }
+ },
+ {
+  "id": "week-summary--gemini-4-hydrogen--session",
+  "prompt": "Summarize my week.",
+  "model": "gemini-4-hydrogen",
+  "surface": "session",
+  "view": {
+   "title": "Your Week (Nov 23–28, 2026)",
+   "widgets": [
+    {
+     "type": "md",
+     "markdown": "You had **6 meetings**, completed **3 tasks**, have **3 open tasks** due next week, and received **5 important emails** (3 needing a reply)."
+    },
+    {
+     "type": "events",
+     "title": "Meetings",
+     "events": [
+      {
+       "eventId": "evt_9f1a"
+      },
+      {
+       "eventId": "evt_9f1b"
+      },
+      {
+       "eventId": "evt_9f1c"
+      },
+      {
+       "eventId": "evt_9f1d"
+      },
+      {
+       "eventId": "evt_9f1e"
+      },
+      {
+       "eventId": "evt_9f1f"
+      }
+     ]
+    },
+    {
+     "type": "list",
+     "title": "Completed tasks",
+     "source": {
+      "kind": "items",
+      "entities": [
+       {
+        "id": "tsk_301",
+        "type": "document"
+       },
+       {
+        "id": "tsk_302",
+        "type": "document"
+       },
+       {
+        "id": "tsk_303",
+        "type": "document"
+       }
+      ]
+     }
+    },
+    {
+     "type": "list",
+     "title": "Open tasks",
+     "source": {
+      "kind": "items",
+      "entities": [
+       {
+        "id": "tsk_304",
+        "type": "document"
+       },
+       {
+        "id": "tsk_305",
+        "type": "document"
+       },
+       {
+        "id": "tsk_306",
+        "type": "document"
+       }
+      ]
+     }
+    },
+    {
+     "type": "list",
+     "title": "Emails needing a reply",
+     "source": {
+      "kind": "items",
+      "entities": [
+       {
+        "id": "thr_51",
+        "type": "email_thread"
+       },
+       {
+        "id": "thr_52",
+        "type": "email_thread"
+       },
+       {
+        "id": "thr_54",
+        "type": "email_thread"
+       }
+      ]
+     }
+    },
+    {
+     "type": "list",
+     "title": "Other important emails",
+     "source": {
+      "kind": "items",
+      "entities": [
+       {
+        "id": "thr_53",
+        "type": "email_thread"
+       },
+       {
+        "id": "thr_55",
+        "type": "email_thread"
+       }
+      ]
+     }
+    }
+   ]
+  }
+ },
+ {
+  "id": "week-summary--gpt-6-astra--chat",
+  "prompt": "Summarize my week.",
+  "model": "gpt-6-astra",
+  "surface": "chat",
+  "view": {
+   "title": "Your weekly recap",
+   "widgets": [
+    {
+     "type": "md",
+     "markdown": "**You completed work across finance, onboarding, and hiring.** The main carryovers are board preparation, the Orion Freight renewal, and the Halcyon Health DPA review.\n\nThis recap covers the activity returned for <m-date-mention>{\"date\":\"2026-11-23\",\"displayFormat\":\"Nov 23\"}</m-date-mention>–<m-date-mention>{\"date\":\"2026-11-25\",\"displayFormat\":\"Nov 25, 2026\"}</m-date-mention>."
+    },
+    {
+     "type": "list",
+     "title": "Completed · 3 tasks",
+     "source": {
+      "kind": "items",
+      "entities": [
+       {
+        "id": "tsk_301",
+        "type": "document"
+       },
+       {
+        "id": "tsk_302",
+        "type": "document"
+       },
+       {
+        "id": "tsk_303",
+        "type": "document"
+       }
+      ]
+     }
+    },
+    {
+     "type": "md",
+     "markdown": "### Open follow-ups, in due-date order\n- <m-document-mention>{\"documentId\":\"tsk_305\",\"documentName\":\"Reply to Orion Freight renewal\",\"blockName\":\"task\",\"blockParams\":{}}</m-document-mention> — due <m-date-mention>{\"date\":\"2026-12-02\",\"displayFormat\":\"Dec 2\"}</m-date-mention>. The renewal email concerns a three-year option and is flagged for reply.\n- <m-document-mention>{\"documentId\":\"tsk_304\",\"documentName\":\"Finalize board deck\",\"blockName\":\"task\",\"blockParams\":{}}</m-document-mention> — due <m-date-mention>{\"date\":\"2026-12-03\",\"displayFormat\":\"Dec 3\"}</m-date-mention>. The draft-v2 email is also flagged for reply.\n- <m-document-mention>{\"documentId\":\"tsk_306\",\"documentName\":\"Review Halcyon DPA redlines\",\"blockName\":\"task\",\"blockParams\":{}}</m-document-mention> — due <m-date-mention>{\"date\":\"2026-12-04\",\"displayFormat\":\"Dec 4\"}</m-date-mention>. The legal email is flagged for reply."
+    },
+    {
+     "type": "events",
+     "title": "Calendar activity · scheduled sessions, not confirmed attendance",
+     "events": [
+      {
+       "eventId": "evt_9f1a"
+      },
+      {
+       "eventId": "evt_9f1b"
+      },
+      {
+       "eventId": "evt_9f1c"
+      },
+      {
+       "eventId": "evt_9f1d"
+      },
+      {
+       "eventId": "evt_9f1e"
+      },
+      {
+       "eventId": "evt_9f1f"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "week-summary--gpt-6-astra--session",
+  "prompt": "Summarize my week.",
+  "model": "gpt-6-astra",
+  "surface": "session",
+  "view": {
+   "title": "Your week in review",
+   "widgets": [
+    {
+     "type": "md",
+     "markdown": "<m-date-mention>{\"date\":\"2026-11-23\",\"displayFormat\":\"Nov 23\"}</m-date-mention>–<m-date-mention>{\"date\":\"2026-11-27\",\"displayFormat\":\"Nov 27, 2026\"}</m-date-mention>\n\nYour week centered on **onboarding, hiring, and financial planning**, alongside customer renewal and legal follow-ups. **Three tasks were marked done**; the board deck, renewal response, and DPA review remain open."
+    },
+    {
+     "type": "list",
+     "title": "Completed",
+     "source": {
+      "kind": "items",
+      "entities": [
+       {
+        "id": "tsk_301",
+        "type": "document"
+       },
+       {
+        "id": "tsk_302",
+        "type": "document"
+       },
+       {
+        "id": "tsk_303",
+        "type": "document"
+       }
+      ]
+     }
+    },
+    {
+     "type": "md",
+     "markdown": "### Carrying into next week\n- **Customer renewal:** <m-document-mention>{\"documentId\":\"tsk_305\",\"documentName\":\"\",\"blockName\":\"task\",\"blockParams\":{}}</m-document-mention> — due <m-date-mention>{\"date\":\"2026-12-02\",\"displayFormat\":\"Dec 2\"}</m-date-mention>. The three-year renewal proposal is flagged as needing a reply: <m-document-mention>{\"documentId\":\"thr_52\",\"documentName\":\"\",\"blockName\":\"email\",\"blockParams\":{}}</m-document-mention>.\n- **Board preparation:** <m-document-mention>{\"documentId\":\"tsk_304\",\"documentName\":\"\",\"blockName\":\"task\",\"blockParams\":{}}</m-document-mention> — due <m-date-mention>{\"date\":\"2026-12-03\",\"displayFormat\":\"Dec 3\"}</m-date-mention>. The deck draft thread is flagged as needing a reply: <m-document-mention>{\"documentId\":\"thr_51\",\"documentName\":\"\",\"blockName\":\"email\",\"blockParams\":{}}</m-document-mention>.\n- **Legal review:** <m-document-mention>{\"documentId\":\"tsk_306\",\"documentName\":\"\",\"blockName\":\"task\",\"blockParams\":{}}</m-document-mention> — due <m-date-mention>{\"date\":\"2026-12-04\",\"displayFormat\":\"Dec 4\"}</m-date-mention>. The DPA redlines thread is flagged as needing a reply: <m-document-mention>{\"documentId\":\"thr_54\",\"documentName\":\"\",\"blockName\":\"email\",\"blockParams\":{}}</m-document-mention>."
+    },
+    {
+     "type": "md",
+     "markdown": "### Calendar footprint\nSix scheduled meetings totaling **5 hours 15 minutes**, spanning product alignment, a one-to-one, customer renewal, design review, hiring, and board preparation."
+    },
+    {
+     "type": "events",
+     "title": "Meetings on your calendar",
+     "events": [
+      {
+       "eventId": "evt_9f1a"
+      },
+      {
+       "eventId": "evt_9f1b"
+      },
+      {
+       "eventId": "evt_9f1c"
+      },
+      {
+       "eventId": "evt_9f1d"
+      },
+      {
+       "eventId": "evt_9f1e"
+      },
+      {
+       "eventId": "evt_9f1f"
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "markdown": "*Based on the calendar entries, important emails, and updated tasks retrieved for this period. Calendar entries show scheduled time, not confirmed attendance; channel conversations, documents, and call transcripts are not included.*"
+    }
+   ]
+  }
+ },
+ {
+  "id": "week-summary--sonnet-5.5--session",
+  "prompt": "Summarize my week.",
+  "model": "sonnet-5.5",
+  "surface": "session",
+  "view": {
+   "title": "Your week",
+   "widgets": [
+    {
+     "type": "events",
+     "title": "Meetings",
+     "events": [
+      {
+       "eventId": "evt_9f1a"
+      },
+      {
+       "eventId": "evt_9f1b"
+      },
+      {
+       "eventId": "evt_9f1c"
+      },
+      {
+       "eventId": "evt_9f1d"
+      },
+      {
+       "eventId": "evt_9f1e"
+      },
+      {
+       "eventId": "evt_9f1f"
+      }
+     ]
+    },
+    {
+     "type": "list",
+     "title": "Emails needing attention",
+     "source": {
+      "kind": "items",
+      "entities": [
+       {
+        "id": "thr_51",
+        "type": "email_thread"
+       },
+       {
+        "id": "thr_52",
+        "type": "email_thread"
+       },
+       {
+        "id": "thr_54",
+        "type": "email_thread"
+       }
+      ]
+     }
+    },
+    {
+     "type": "list",
+     "title": "Tasks",
+     "source": {
+      "kind": "items",
+      "entities": [
+       {
+        "id": "tsk_301",
+        "type": "document"
+       },
+       {
+        "id": "tsk_302",
+        "type": "document"
+       },
+       {
+        "id": "tsk_303",
+        "type": "document"
+       },
+       {
+        "id": "tsk_304",
+        "type": "document"
+       },
+       {
+        "id": "tsk_305",
+        "type": "document"
+       },
+       {
+        "id": "tsk_306",
+        "type": "document"
+       }
+      ]
+     }
+    }
+   ]
+  }
+ }
+]

@@ -28,15 +28,15 @@ export function summary(round: string, meta: Record<string, unknown>, records: R
 
   lines.push('## Per model', '');
   lines.push(
-    '| model | surface | runs | presented a view | valid first try | valid after retries | expected widget | judge component / faithful / clarity | median prose words after view | median latency s | input tok (cached) / output tok |',
-    '|---|---|---|---|---|---|---|---|---|---|---|',
+    '| model | surface | runs | presented a view | valid first try | valid after retries | expected widget | session view read its data in the program | judge component / faithful / clarity | median prose words after view | median latency s | input tok (cached) / output tok |',
+    '|---|---|---|---|---|---|---|---|---|---|---|---|',
   );
   for (const [key, group] of [...groups].sort()) {
     const [model, surface] = key.split('|');
     const presented = group.filter((record) => record.metrics.presented);
     const judged = group.filter((record) => record.judge);
     lines.push(
-      `| ${model} | ${surface} | ${group.length} | ${presented.length} | ${presented.filter((r) => r.metrics.validFirstTry).length}/${presented.length} | ${presented.filter((r) => r.metrics.validAfterRetries).length}/${presented.length} | ${pct(group.filter((r) => r.metrics.expectedHit).length, group.length)} | ${fixed(mean(judged.map((r) => r.judge?.component ?? 0)))} / ${fixed(mean(judged.map((r) => r.judge?.faithfulness ?? 0)))} / ${fixed(mean(judged.map((r) => r.judge?.clarity ?? 0)))} | ${median(presented.map((r) => r.metrics.proseWords)) || 0} | ${fixed(median(group.map((r) => r.metrics.latencyMs / 1000)))} | ${Math.round(mean(group.map((r) => r.metrics.inputTokens)))} (${Math.round(mean(group.map((r) => r.metrics.cachedInputTokens)))}) / ${Math.round(mean(group.map((r) => r.metrics.outputTokens)))} |`,
+      `| ${model} | ${surface} | ${group.length} | ${presented.length} | ${presented.filter((r) => r.metrics.validFirstTry).length}/${presented.length} | ${presented.filter((r) => r.metrics.validAfterRetries).length}/${presented.length} | ${pct(group.filter((r) => r.metrics.expectedHit).length, group.length)} | ${surface === 'session' ? `${group.filter((r) => r.metrics.readInProgram).length}/${group.filter((r) => r.metrics.readInProgram !== null).length}` : '-'} | ${fixed(mean(judged.map((r) => r.judge?.component ?? 0)))} / ${fixed(mean(judged.map((r) => r.judge?.faithfulness ?? 0)))} / ${fixed(mean(judged.map((r) => r.judge?.clarity ?? 0)))} | ${median(presented.map((r) => r.metrics.proseWords)) || 0} | ${fixed(median(group.map((r) => r.metrics.latencyMs / 1000)))} | ${Math.round(mean(group.map((r) => r.metrics.inputTokens)))} (${Math.round(mean(group.map((r) => r.metrics.cachedInputTokens)))}) / ${Math.round(mean(group.map((r) => r.metrics.outputTokens)))} |`,
     );
   }
   lines.push('');

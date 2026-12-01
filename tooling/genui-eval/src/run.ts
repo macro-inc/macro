@@ -42,6 +42,8 @@ export interface RunMetrics {
   attempts: number;
   widgetTypes: string[];
   expectedHit: boolean;
+  /** The program that presented the final view read the data itself, rather than typing it in. */
+  readInProgram: boolean | null;
   proseWords: number;
   latencyMs: number;
   inputTokens: number;
@@ -120,6 +122,7 @@ export function metricsFor(record: Omit<RunRecord, 'metrics'>, expected: string[
   const expectedHit = finalView
     ? meaningful.some((type) => expected.includes(type))
     : expected.includes('none');
+  const presenter = record.programs.findLast((program) => program.outcome.presented.some((view) => view.decoded));
   const sum = (pick: (usage: Usage) => number) => record.modelCalls.reduce((total, call) => total + pick(call.usage), 0);
   return {
     presented: record.views.length > 0,
@@ -128,6 +131,7 @@ export function metricsFor(record: Omit<RunRecord, 'metrics'>, expected: string[
     attempts: record.views.length,
     widgetTypes: [...new Set(types)],
     expectedHit,
+    readInProgram: presenter ? presenter.outcome.activity.some((read) => read.status === 'succeeded') : null,
     proseWords: record.proseAfterView.trim() ? record.proseAfterView.trim().split(/\s+/).length : 0,
     latencyMs: record.modelCalls.reduce((total, call) => total + call.latencyMs, 0),
     inputTokens: sum((usage) => usage.inputTokens),

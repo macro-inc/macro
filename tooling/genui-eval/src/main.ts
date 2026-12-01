@@ -15,7 +15,7 @@ import { buildInterface, dumpInterface, headCommit } from './interface';
 import { JUDGE_MODEL, judge } from './judge';
 import { MODELS } from './providers';
 import { summary, viewsFixture } from './report';
-import { type RunRecord, runCase, type Surface } from './run';
+import { metricsFor, type RunRecord, runCase, type Surface } from './run';
 
 const { values } = parseArgs({
   options: {
@@ -92,7 +92,10 @@ if (!values['report-only']) {
 const records: RunRecord[] = [];
 for (const model of readdirSync(resultsDir, { withFileTypes: true }).filter((entry) => entry.isDirectory())) {
   for (const file of readdirSync(join(resultsDir, model.name)).filter((name) => name.endsWith('.json'))) {
-    records.push(JSON.parse(readFileSync(join(resultsDir, model.name, file), 'utf8')));
+    const record: RunRecord = JSON.parse(readFileSync(join(resultsDir, model.name, file), 'utf8'));
+    const scenario = scenarios.find((candidate) => candidate.id === record.caseId);
+    if (scenario) record.metrics = metricsFor(record, scenario.expected);
+    records.push(record);
   }
 }
 
