@@ -64,6 +64,8 @@ tasks itself.
 - Property definition/option lifecycle events are intentionally ignored; they
   don't identify every affected entity.
 - Channel threads use their containing channel as the access source.
+- Archive imports publish the channel for its current uncached roster through
+  the same recipient-targeted Soup stream.
 - Recipients come from current access when the event is processed, so an
   entity hard-deleted before then reaches no one by lookup. `channel.deleted`
   names the members it had (`participant_user_ids`), and its `Deleted` patch
@@ -94,10 +96,12 @@ tasks itself.
 - Every `macro.time_entries` event refreshes its task's document row, which
   carries the new Time logged property; the event itself is not a property
   event, so this is the only way a total reaches other viewers live.
-- Only `call.record_imported` patches calls; native call lifecycle events on
-  `macro.calls` are ignored. The web cache has no local call projection, so a
-  call patch makes mounted lists that can contain calls refetch
-  (`apps/web/src/lib/queries/soup/graphql/call-list-revalidation.ts`).
+- Call starts, archives, record edits and imports patch the
+  viewer's current row. Attendance patches go only to the viewer whose
+  attendance changed. Edits revisit prior viewers when a grant may have
+  changed, and deletion goes to prior viewers because current grants are gone.
+  Summary and recording-ready events leave list membership alone. Unmaintained
+  call lists still reconcile when a call patch arrives.
 
 ## Related
 

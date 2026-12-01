@@ -136,6 +136,7 @@
     "request_macos_notification_permission",
     "request_screen_capture_access",
     "restart_native_update",
+    "sample_desktop_memory",
     "send_linux_notification",
     "send_macos_notification",
     "set_bundle_reload_hold",

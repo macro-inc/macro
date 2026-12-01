@@ -66,7 +66,7 @@ const pageRecorder: CacheTelemetryRecorderLike = {
   },
   flush() {},
 };
-const workerChannel = new BroadcastChannel('macro:graphql-cache-telemetry:v2');
+const workerChannel = new BroadcastChannel('macro:graphql-cache-telemetry:v6');
 workerChannel.onmessage = (event: MessageEvent<CacheTelemetryObservation>) => {
   observations.push({ ...event.data, at: performance.now(), side: 'worker' });
 };
@@ -575,6 +575,7 @@ function telemetry() {
       count,
       at,
       queryFingerprint,
+      queryTemplate,
       operationCategory,
       aggregatedEventName,
     }) => ({
@@ -586,6 +587,7 @@ function telemetry() {
       count,
       outcome,
       queryFingerprint,
+      queryTemplate,
       at,
     })
   );

@@ -33,10 +33,18 @@ copy, and updating team/link/channel access on desktop and touch. Call-record
 permanent deletion and team sharing also use these mutations. A denied or failed
 GraphQL write must not retry through REST or report success; mixed bulk actions
 retain successful siblings. Chats can't be duplicated: the copy action skips them,
-and a bulk copy that includes one fails before any write. Restore immediately after trash and confirm the row
+and a bulk copy that includes one fails before any write. For a GraphQL delete,
+check that maintained lists stay hidden through the handoff from the optimistic
+overlay to the returned tombstone without issuing another list request. With the
+cache disabled, the write's post-commit list reads drive the same handoff.
+When a list still shows the deleted row after a minute, its overlay must stay
+until the list catches up or unmounts.
+Restore immediately after trash and confirm the row
 returns without waiting for retained deletion markers to expire, even if the
-trash's background refresh failed. A delete started after the restore request
-must still hide its row. Deletion and restore overlays distinguish entity type as
+trash's background refresh failed. Check the same restore from a sibling tab.
+A delete sent after the restore request must still hide its row, including
+when the restore arrived during the delete's access lookup. Deletion and
+restore overlays distinguish entity type as
 well as ID, so an unrelated conversation with the same ID remains visible.
 Deleting a non-owned item still only removes it from history. Forking a markdown
 history version still uses REST because GraphQL duplication copies current content.
@@ -52,7 +60,8 @@ Database rows open their database block, including Enter and Open in new split.
 Right-click (or long-press) a database for the same entity actions as other
 Drive rows: Open in new split, Rename (edit or owner), Favorite, Copy Link,
 Copy ID, Share, Move to folder and Remove from folder (owner), and Delete
-(owner). Duplicate stays omitted because databases have no duplicate API.
+(owner). **Duplicate** copies a database using its existing database
+route. Copy waits for connectivity in the current tab.
 The owner can also drag a database or form row onto a folder (a sidebar folder
 or a folder row), or pick **Move to folder** from the database page's ⋯ menu or
 the form's title menu. A filed database or form appears in that folder's
@@ -258,6 +267,9 @@ beside it (or at the top level without edit access to its parent), copying its
 subfolders, documents, tasks, and chats; email threads filed in it stay with the
 original. Folders with more than 100 subfolders, documents, and chats can't be
 duplicated, and a failed copy leaves nothing behind.
+On a device with the local cache, folder moves and removals for documents,
+chats, folders, and email can update while offline and sync on reconnect.
+Copies appear after the server assigns their IDs.
 A folder's Share dialog, when the owner belongs to a team, has Team access
 (None, View, Comment, or Edit) without a Link sharing card or Link tab.
 Favorites use the same open actions and **Remove from favorites** menu as Tasks.
@@ -301,8 +313,11 @@ On touch devices, the folder composer uses the same bottom drawer as Task, with
 the name and tags fields; the upload area and file/folder picker buttons are hidden.
 Expanding into a split keeps the draft. Creation preserves the current location
 and offers an **Open** toast action when finished. On failure, the toast’s **Retry**
-action restores the draft, retaining any created folder and only unsuccessful uploads. Close an unused draft
-without submitting when verifying against hosted dev data. In a folder
+action restores the draft, retaining any created folder and only unsuccessful
+uploads. Keep a relevant tag-filtered list open to verify that it reads again
+after the tags commit and shows the folder. A tag save queued after the folder
+is created finishes when connectivity returns.
+Close an unused draft without submitting when verifying against hosted dev data. In a folder
 opened in its own split or an inline preview, drop files from the computer onto
 the empty state or file list, then reopen the folder to verify membership.
 Check both one file and multiple files; the nested list drop target must retain

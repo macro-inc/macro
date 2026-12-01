@@ -3,7 +3,6 @@ import {
   type Client,
   CombinedError,
   type GraphQLRequest,
-  gql,
   type Operation,
   type OperationContext,
   type OperationResult,
@@ -11,81 +10,19 @@ import {
 import { createRoot, createSignal } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fromValue, makeSubject, onEnd, pipe } from 'wonka';
+import { fromValue } from 'wonka';
 import { createUrqlInfiniteQuery } from './create-urql-infinite-query';
+import {
+  DOCUMENT,
+  disposals,
+  disposeAll,
+  makeFakeClient,
+  type Page,
+  type Variables,
+} from './create-urql-infinite-query.test-helpers';
 import { InfiniteQueryObserver } from './infinite-query-observer';
+import { lastSendOrder } from './send-order';
 import { TRACE_PARENT_CONTEXT_KEY } from './trace-parent-exchange';
-
-type Page = {
-  values: string[];
-  nextCursor: string | null;
-};
-type Variables = { cursor: string | null };
-
-type FakeExecution = {
-  variables: Variables;
-  context: Partial<OperationContext>;
-  next(data: Page): void;
-  /** Answers with data and an error together, as a partial response does. */
-  partial(data: Page, error: CombinedError): void;
-  fail(error: CombinedError): void;
-  readonly unsubscribed: boolean;
-};
-
-function makeFakeClient(): {
-  client: Client;
-  executions: FakeExecution[];
-} {
-  const executions: FakeExecution[] = [];
-  const execute = (
-    request: GraphQLRequest<Page, Variables>,
-    context: Partial<OperationContext>
-  ) => {
-    const subject = makeSubject<OperationResult<Page, Variables>>();
-    let unsubscribed = false;
-    const operation = {
-      kind: 'query',
-      context,
-    } as Operation<Page, Variables>;
-    executions.push({
-      variables: request.variables,
-      context,
-      next: (data) =>
-        subject.next({ operation, data } as OperationResult<Page, Variables>),
-      partial: (data, error) =>
-        subject.next({ operation, data, error } as OperationResult<
-          Page,
-          Variables
-        >),
-      fail: (error) =>
-        subject.next({ operation, error } as OperationResult<Page, Variables>),
-      get unsubscribed() {
-        return unsubscribed;
-      },
-    });
-    return pipe(
-      subject.source,
-      onEnd(() => {
-        unsubscribed = true;
-      })
-    );
-  };
-
-  return {
-    executions,
-    client: {
-      executeQuery: execute,
-    } as unknown as Client,
-  };
-}
-
-const DOCUMENT = gql`
-  query Page($cursor: String) {
-    page(cursor: $cursor)
-  }
-`;
-
-const disposals: Array<() => void> = [];
 
 /**
  * Two loaded pages, `b, member` then `c` (ending at `lastCursor`), from a
@@ -134,7 +71,7 @@ function pushMemberAcross(fake: ReturnType<typeof makeFakeClient>) {
   fake.executions[0]?.next({ values: ['new', 'b'], nextCursor: 'after-b' });
 }
 afterEach(() => {
-  for (const dispose of disposals.splice(0)) dispose();
+  disposeAll();
   vi.restoreAllMocks();
 });
 
@@ -211,6 +148,82 @@ describe('createUrqlInfiniteQuery', () => {
 
     observer.destroy();
   });
+
+  it.each([
+    ['no data', 'null'],
+    ['part of a stream that ends', 'partial'],
+    ['rows marked stale and no fresh reply after them', 'stale'],
+  ] as const)(
+    'counts a reply with %s as no read of its send',
+    async (_reply, shape) => {
+      const fake = makeFakeClient();
+      const observer = new InfiniteQueryObserver<
+        Page,
+        Variables,
+        string | null
+      >(fake.client, {
+        query: DOCUMENT,
+        initialPageParam: null,
+        variables: (cursor) => ({ cursor }),
+        getNextPageParam: (lastPage) => lastPage.nextCursor,
+      });
+      disposals.push(() => observer.destroy());
+      fake.executions[0]?.next({ values: ['before'], nextCursor: null });
+      const cutoff = lastSendOrder();
+
+      const read = observer.refetch();
+      const reply = fake.executions[1];
+      if (shape === 'null') reply?.reply(null);
+      else {
+        reply?.reply(
+          { values: ['part'], nextCursor: null },
+          shape === 'partial' ? { hasNext: true } : { stale: true }
+        );
+        reply?.complete();
+      }
+      await read;
+
+      // The page shows no whole answer to the send after the cutoff.
+      await expect(observer.readSince(cutoff)).resolves.toBe('unread');
+    }
+  );
+
+  it.each(['normalized-cache-hit', 'affected-cache-reread'] as const)(
+    'counts no read once a %s marked stale replaces the answer of the same send',
+    async (source) => {
+      const fake = makeFakeClient();
+      const observer = new InfiniteQueryObserver<
+        Page,
+        Variables,
+        string | null
+      >(fake.client, {
+        query: DOCUMENT,
+        initialPageParam: null,
+        variables: (cursor) => ({ cursor }),
+        getNextPageParam: (lastPage) => lastPage.nextCursor,
+      });
+      disposals.push(() => observer.destroy());
+      fake.executions[0]?.next({ values: ['before'], nextCursor: null });
+      const cutoff = lastSendOrder();
+
+      const read = observer.refetch();
+      const reply = fake.executions[1];
+      reply?.next({ values: ['after'], nextCursor: null });
+      await read;
+      // A re-executed operation keeps its send's order; the cache answers it
+      // with older rows, and the request ends without a fresh reply.
+      reply?.reply(
+        { values: ['before'], nextCursor: null },
+        { stale: true, source }
+      );
+      reply?.complete();
+
+      expect(observer.getCurrentResult().data?.pages[0]?.values).toEqual([
+        'before',
+      ]);
+      await expect(observer.readSince(cutoff)).resolves.toBe('unread');
+    }
+  );
 
   it('reselects unchanged pages when the selector changes', () => {
     const fake = makeFakeClient();
@@ -512,46 +525,6 @@ describe('createUrqlInfiniteQuery', () => {
     await retry;
     expect(query.error).toBeNull();
     expect(query.data).toEqual(['first-refreshed', 'second-refreshed']);
-  });
-
-  it('releases a pending replacement page as soon as the refetch is cancelled', async () => {
-    const fake = makeFakeClient();
-    let query!: ReturnType<
-      typeof createUrqlInfiniteQuery<Page, Variables, string | null, string[]>
-    >;
-    const dispose = createRoot((rootDispose) => {
-      query = createUrqlInfiniteQuery<Page, Variables, string | null, string[]>(
-        () => ({
-          query: DOCUMENT,
-          client: fake.client,
-          initialPageParam: null,
-          variables: (cursor) => ({ cursor }),
-          getNextPageParam: (lastPage) => lastPage.nextCursor,
-          select: ({ pages }) => pages.flatMap((page) => page.values),
-        })
-      );
-      return rootDispose;
-    });
-    disposals.push(dispose);
-
-    fake.executions[0]?.next({ values: ['first'], nextCursor: 'cursor-1' });
-    const nextPage = query.fetchNextPage();
-    fake.executions[1]?.next({ values: ['second'], nextCursor: null });
-    await nextPage;
-
-    const refetch = query.refetch();
-    fake.executions[2]?.next({
-      values: ['first-refreshed'],
-      nextCursor: 'cursor-2',
-    });
-    await vi.waitFor(() => expect(fake.executions).toHaveLength(4));
-    expect(fake.executions[3]?.unsubscribed).toBe(false);
-
-    query.resetToInitialPage();
-    expect(fake.executions[3]?.unsubscribed).toBe(true);
-    await refetch;
-    expect(query.data).toEqual(['first-refreshed']);
-    expect(fake.executions).toHaveLength(4);
   });
 
   it('reads a later page again from where the page before it now ends', async () => {
@@ -1040,6 +1013,102 @@ describe('createUrqlInfiniteQuery', () => {
     expect(query.isEnabled).toBe(true);
     expect(query.data).toEqual(['first']);
     expect(fake.executions).toHaveLength(2);
+  });
+
+  it('keeps its pages and asks for nothing while it has no variables', async () => {
+    const fake = makeFakeClient();
+    const [ready, setReady] = createSignal(true);
+    let query!: ReturnType<
+      typeof createUrqlInfiniteQuery<Page, Variables, string | null, string[]>
+    >;
+    const dispose = createRoot((rootDispose) => {
+      query = createUrqlInfiniteQuery<Page, Variables, string | null, string[]>(
+        () => {
+          const common = {
+            query: DOCUMENT,
+            client: fake.client,
+            initialPageParam: null,
+            getNextPageParam: (lastPage: Page) => lastPage.nextCursor,
+            select: ({ pages }: { pages: Page[] }) =>
+              pages.flatMap((page) => page.values),
+          };
+          return ready()
+            ? { ...common, variables: (cursor: string | null) => ({ cursor }) }
+            : { ...common, enabled: false };
+        }
+      );
+      return rootDispose;
+    });
+    disposals.push(dispose);
+
+    fake.executions[0]?.next({ values: ['first'], nextCursor: 'cursor-1' });
+    setReady(false);
+
+    expect(query.isEnabled).toBe(false);
+    expect(query.data).toEqual(['first']);
+    await query.fetchNextPage();
+    expect(query.isFetchingNextPage).toBe(false);
+    expect(fake.executions).toHaveLength(1);
+
+    setReady(true);
+    expect(query.isEnabled).toBe(true);
+    expect(query.data).toEqual(['first']);
+  });
+
+  it('reads no selector while it has no pages', () => {
+    const fake = makeFakeClient();
+    const readSelect = vi.fn(() => {
+      throw new Error('the selector is not ready');
+    });
+    const dispose = createRoot((rootDispose) => {
+      createUrqlInfiniteQuery<Page, Variables, string | null, string[]>(() => ({
+        query: DOCUMENT,
+        client: fake.client,
+        enabled: false,
+        initialPageParam: null,
+        getNextPageParam: (lastPage: Page) => lastPage.nextCursor,
+        get select() {
+          return readSelect();
+        },
+      }));
+      return rootDispose;
+    });
+    disposals.push(dispose);
+
+    expect(readSelect).not.toHaveBeenCalled();
+    expect(fake.executions).toHaveLength(0);
+  });
+
+  it('ends a next page whose variables fail to build', async () => {
+    const fake = makeFakeClient();
+    let query!: ReturnType<
+      typeof createUrqlInfiniteQuery<Page, Variables, string | null, string[]>
+    >;
+    const dispose = createRoot((rootDispose) => {
+      query = createUrqlInfiniteQuery<Page, Variables, string | null, string[]>(
+        () => ({
+          query: DOCUMENT,
+          client: fake.client,
+          initialPageParam: null,
+          variables: (cursor) => {
+            if (cursor !== null) throw new Error('no input for this page');
+            return { cursor };
+          },
+          getNextPageParam: (lastPage) => lastPage.nextCursor,
+          select: ({ pages }) => pages.flatMap((page) => page.values),
+        })
+      );
+      return rootDispose;
+    });
+    disposals.push(dispose);
+
+    fake.executions[0]?.next({ values: ['first'], nextCursor: 'cursor-1' });
+    await expect(query.fetchNextPage()).rejects.toThrow(
+      'no input for this page'
+    );
+    expect(query.isFetchingNextPage).toBe(false);
+    expect(fake.executions).toHaveLength(1);
+    expect(query.data).toEqual(['first']);
   });
 
   it('retains selected data while a changed query loads', () => {

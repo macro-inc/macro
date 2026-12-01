@@ -733,10 +733,10 @@ dot. Channel/thread scoping happens before the witness limit; seen thread reason
 still affect that scoping. Reading or completing a witness refreshes the bounded
 edge so an older unread item can keep the dot lit. These witnesses must never be
 used as the complete mark-read/done input. The experimental notification-time
-sort is REST-only and does not move the dot: the dot keeps the updated-at
-`HomeUnreadPresence` page whatever Home's list sorts by, and never reads the REST
-list or the notification feed. Neither may construct an unsupported GraphQL
-input or blank the app shell.
+sort does not move the dot: the dot keeps the updated-at `HomeUnreadPresence`
+page whatever Home's list sorts by, and never reads the notified list or the
+notification feed. Neither may construct an unsupported GraphQL input or blank
+the app shell.
 Cold offline launch must retain navigation even while notification preferences
 or badge queries are pending. Unknown preferences use the default enabled
 behavior; loaded disabled preferences still suppress Email's dot, including
@@ -969,7 +969,8 @@ an unresolved one is written as typed (`from:Pat`) and holds the search, with
 “Choose a specific person or channel for Pat”, until **Search for** names
 someone (pick from its people suggestions or type an address). Editing **Search
 for** makes its text the search, operators included, and later predictions
-leave it as typed. A sender with no keyword (“search channels for messages from
+leave it as typed: an edited search asks for no extraction, so its results and
+submission never wait for one. A sender with no keyword (“search channels for messages from
 user@example.com”) waits for a word, since channel lists can't check senders;
 adding “about budget” searches for “budget” from them. Submitting opens Search
 on the same text.
@@ -977,8 +978,8 @@ on the same text.
 Sender-only message scopes and speaker-only call scopes keep their operators
 in **Search for** and request search text: channel/call browsing cannot enforce
 those message-level filters. No unfiltered browse results appear while keywords
-are required. **Search Macro** or **Cmd/Ctrl+Enter** opens Global Search on the
-same text, including when the Search view is already open. If extraction fails,
+are required. **Search Macro** or **Cmd/Ctrl+Enter** (in the main input or in
+**Search for**) opens Global Search on the same text, including when the Search view is already open. If extraction fails,
 results and submission pause until **Search for** is edited, so a provider
 failure cannot silently broaden the search.
 
@@ -1665,8 +1666,15 @@ routine's **Ask AI** step needs, on top of the agent's own. Each picked app
 shows **Connected**, or **Not connected** with a **Connect** button that opens
 Pipedream Connect, for the routine owner. Until every listed app is connected
 the composer names the rest (**Connect Notion, which this routine requires.**)
-and Overview does not save; the server rejects the save too, and a
-run whose app was disconnected later fails before a session opens. A routine
+and Overview does not save; the server rejects the save too. A run whose app
+was disconnected later fails before a session opens, and the failed run in
+**Runs** names the routine's apps ("This routine needs GitHub connected.
+Connect it under Connections on the routine's page, then run it again.").
+When the routine starts with its **Ask AI** step, **Run now**, the row menu's
+**Run** and a routine card's **Run now** say the same under **Failed to start
+run** (a card: **Could not run routine**); a routine whose code steps come
+first says **Run started**, and only **Runs** has the reason. A routine whose
+agent can't use apps is refused the same way, naming the apps to remove. A routine
 with apps needs an **Ask AI** step ("Apps are for an Ask AI step. Add one, or
 remove the apps."). Agents whose runtime opens its own sessions (macrod, other
 external runtimes) cannot take routine apps.

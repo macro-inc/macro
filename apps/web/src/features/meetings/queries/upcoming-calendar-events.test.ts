@@ -1,17 +1,23 @@
 import type { CacheHost } from '@graphql-cache/index';
+import { CACHE_READ_DEADLINE_MS } from '@queries/cache-read';
 import { mapCalendarOccurrence as restItem } from '@queries/calendar/graphql/map';
-import { CALENDAR_CACHE_READ_DEADLINE_MS } from '@queries/calendar/graphql/readiness';
 import { setActiveCalendarSyncController } from '@queries/calendar/graphql/sync-controller';
 import { fakeCalendarCache } from '@queries/calendar/graphql/tests/fake-calendar-cache';
 import {
   graphqlEvent,
   graphqlOccurrence,
+  graphqlOccurrencePage,
 } from '@queries/calendar/graphql/tests/fixtures';
 import { invalidateCalendarOccurrences } from '@queries/calendar/occurrences';
-import { storageServiceClient } from '@service-storage/client';
 import type { CalendarOccurrenceItem } from '@service-storage/generated/schemas/calendarOccurrenceItem';
+import type { EventTime } from '@service-storage/generated/schemas/eventTime';
+import type {
+  CalendarEventTimeFieldsFragment,
+  CalendarOccurrenceItemFieldsFragment,
+  CalendarRangeInput,
+} from '@service-storage/graphql/generated/graphql';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
-import { ok } from 'neverthrow';
+import { ok, type Result } from 'neverthrow';
 import {
   createComponent,
   createEffect,
@@ -27,8 +33,114 @@ import {
 } from '../../calendar/types';
 import { useUpcomingCalendarEventsSource } from './upcoming-calendar-events';
 
-vi.mock('@service-storage/client', () => ({
-  storageServiceClient: { listCalendarOccurrences: vi.fn() },
+type ServerPage = {
+  items: CalendarOccurrenceItem[];
+  hasMore: boolean;
+  syncStatus: 'ready' | 'syncing';
+};
+
+const list = vi.hoisted(() =>
+  vi.fn<(input: CalendarRangeInput) => Promise<Result<ServerPage, never>>>()
+);
+
+const graphqlTime = (time: EventTime): CalendarEventTimeFieldsFragment =>
+  time.kind === 'timed'
+    ? {
+        __typename: 'GraphqlTimedEventTime',
+        startsAt: time.startsAt,
+        endsAt: time.endsAt,
+        timeZone: time.timeZone ?? null,
+      }
+    : {
+        __typename: 'GraphqlAllDayEventTime',
+        startDate: time.startDate,
+        endDate: time.endDate,
+      };
+
+const graphqlEnum = <T extends string>(value: string) =>
+  value.toUpperCase() as T;
+
+/** The server's GraphQL spelling of an occurrence the meetings source reads. */
+function graphqlNode(
+  item: CalendarOccurrenceItem
+): CalendarOccurrenceItemFieldsFragment {
+  const { event, occurrence } = item;
+  return graphqlOccurrence({
+    id: `${occurrence.eventId}:${occurrence.occurrenceKey}`,
+    eventId: occurrence.eventId,
+    occurrenceKey: occurrence.occurrenceKey,
+    isCancelled: occurrence.isCancelled,
+    time: graphqlTime(occurrence.time),
+    event: graphqlEvent({
+      id: event.id,
+      ownerId: event.ownerId,
+      icalUid: event.icalUid,
+      calendarId: event.calendarId ?? null,
+      sources: (event.sources ?? []).map((copy) => ({
+        calendarId: copy.calendarId,
+        title: copy.title ?? null,
+        description: copy.description ?? null,
+        location: copy.location ?? null,
+        eventType: graphqlEnum(copy.eventType),
+        visibility: graphqlEnum(copy.visibility),
+        transparency: graphqlEnum(copy.transparency),
+        isReadOnly: copy.isReadOnly,
+        reminders: {
+          useDefault: copy.reminders.useDefault,
+          overrides: copy.reminders.overrides ?? [],
+        },
+        creatorEmail: null,
+        creatorName: null,
+      })),
+      title: event.title ?? null,
+      description: event.description ?? null,
+      location: event.location ?? null,
+      status: graphqlEnum(event.status),
+      visibility: graphqlEnum(event.visibility),
+      transparency: graphqlEnum(event.transparency),
+      eventType: graphqlEnum(event.eventType ?? 'default'),
+      time: graphqlTime(event.time),
+      recurrenceLines: event.recurrenceLines,
+      organizerEmail: null,
+      organizerName: null,
+      conferenceUrl: event.conferenceUrl ?? null,
+      conferenceProvider: null,
+      sequence: event.sequence,
+      isReadOnly: event.isReadOnly,
+      attendees: event.attendees.map((guest) => ({
+        email: guest.email,
+        displayName: guest.displayName ?? null,
+        responseStatus: graphqlEnum(guest.responseStatus),
+        isOrganizer: guest.isOrganizer,
+        isOptional: guest.isOptional,
+        isSelf: guest.isSelf,
+        comment: guest.comment ?? null,
+      })),
+      createdAt: event.createdAt,
+      updatedAt: event.updatedAt,
+    }),
+  });
+}
+
+vi.mock('@queries/calendar/graphql/network', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('@queries/calendar/graphql/network')
+  >()),
+  fetchUncached: async (
+    _document: unknown,
+    variables: { input: CalendarRangeInput }
+  ) => {
+    const page = (await list(variables.input))._unsafeUnwrap();
+    return {
+      user: {
+        id: 'user-1',
+        calendarOccurrences: graphqlOccurrencePage(
+          page.items.map(graphqlNode),
+          { syncStatus: graphqlEnum(page.syncStatus) }
+        ),
+      },
+    };
+  },
 }));
 
 let cacheHost: CacheHost | undefined;
@@ -52,7 +164,6 @@ const source: CalendarSource = {
   emailAddress: 'calendar@macro.com',
 };
 const sources = new Map([[source.id, source]]);
-const list = vi.mocked(storageServiceClient.listCalendarOccurrences);
 const disposers: (() => void)[] = [];
 
 function occurrence(
@@ -576,7 +687,7 @@ describe('upcoming calendar events from the calendar cache', () => {
 
     cache.delta.mode = 'hold';
     const poke = cancelBooking();
-    await vi.advanceTimersByTimeAsync(2 * CALENDAR_CACHE_READ_DEADLINE_MS);
+    await vi.advanceTimersByTimeAsync(2 * CACHE_READ_DEADLINE_MS);
 
     await vi.waitFor(() => expect(titles()).toEqual(['Standup']));
     cache.release();

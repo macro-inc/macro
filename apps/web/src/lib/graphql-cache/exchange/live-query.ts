@@ -15,6 +15,7 @@ import {
 } from './query-shape';
 
 const LIVE_DATA = Symbol('live-query-data');
+const KEPT_VIEW = Symbol('live-query-kept-view');
 const QUERY_SNAPSHOT = Symbol('query-snapshot');
 /**
  * Unwraps a Solid store proxy in O(1) without recursively walking plain
@@ -41,6 +42,24 @@ export function withLiveQueryData(
   data: unknown
 ): OperationResult {
   return Object.assign(result, { [LIVE_DATA]: data });
+}
+
+/**
+ * A failed network result that mounted readers do not apply: they keep the
+ * view they held, `data`, rather than the rows this result carries.
+ */
+export function withKeptLiveQueryData(
+  result: OperationResult,
+  data: unknown
+): OperationResult {
+  return Object.assign(result, { [LIVE_DATA]: data, [KEPT_VIEW]: true });
+}
+
+/** Whether readers keep the view they held through this result. */
+export function keepsLiveQueryView(result: OperationResult): boolean {
+  return (
+    (result as OperationResult & { [KEPT_VIEW]?: boolean })[KEPT_VIEW] === true
+  );
 }
 
 export function liveQueryData(result: OperationResult): unknown {

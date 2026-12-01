@@ -39,12 +39,18 @@ import type {
   ReadRecordsByKeysResult,
   ReadResult,
   RecordFieldChange,
+  RecordReadPriority,
   RollbackOptimisticWriteResult,
   SearchCacheArgs,
   SearchCachePage,
   WriteResult,
 } from '../protocol';
 import type { SyncHost } from '../sync-protocol';
+
+export type EntityFilterOptions = {
+  priority?: RecordReadPriority;
+  signal?: AbortSignal;
+};
 
 export interface CacheReadArgs {
   /** urql operation key; registers the op for re-execution when set. */
@@ -200,8 +206,14 @@ export interface CacheHost {
     args: SearchCacheArgs,
     options?: { signal?: AbortSignal }
   ): Promise<SearchCachePage>;
-  /** Evaluates an exact initial Soup filter page over complete local projections. */
-  entityFilter(args: EntityFilterCacheArgs): Promise<EntityFilterCacheResult>;
+  /** Evaluates an exact initial Soup filter page over complete local projections.
+   * `priority` ranks a read without `liveQuery` with the typed search whose
+   * rows it checks; only the browser engine orders by it. Aborting `signal`
+   * ends the caller's wait, and a read still held for an owner is never sent. */
+  entityFilter(
+    args: EntityFilterCacheArgs,
+    options?: EntityFilterOptions
+  ): Promise<EntityFilterCacheResult>;
   /** Answers a calendar viewport from the local range index. */
   calendarRange(
     args: CalendarRangeCacheArgs

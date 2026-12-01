@@ -86,7 +86,7 @@ export function parseStorageGeneration(value: unknown): string {
 /** Scheduling hint for latency-sensitive cache reads. */
 export type CacheReadPriority = 'user-visible';
 
-/** Ranks a record read with the typed search whose rows it loads. */
+/** Ranks a read with the typed search whose rows it loads or checks. */
 export type RecordReadPriority = 'typed-search';
 
 /** Recursive partial-variable object used to limit query inspection work. */
@@ -1055,6 +1055,8 @@ export type CacheRequest = {
   | {
       kind: 'entity-filter';
       request: EntityFilterCacheArgs;
+      /** As a row read's, for a read without `liveQuery`, which registers nothing. */
+      priority?: RecordReadPriority;
     }
   | {
       kind: 'calendar-range';
@@ -1139,10 +1141,13 @@ export function isTypedSearch(request: CacheRequest): boolean {
   return query.trim() !== '';
 }
 
-/** The rows a typed search named: the search is not answered until they load. */
+/** The rows a typed search named, or a filter over them (which of its cached
+ * threads are shared with the viewer): the search is not answered until they
+ * load. */
 export function isTypedSearchRowRead(request: CacheRequest): boolean {
   return (
-    request.kind === 'read-records-by-keys' &&
+    (request.kind === 'read-records-by-keys' ||
+      request.kind === 'entity-filter') &&
     request.priority === 'typed-search'
   );
 }

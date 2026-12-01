@@ -327,6 +327,39 @@ describe('coordinator runtime protocol', () => {
     );
   });
 
+  it("ranks only a filter read that registers nothing with a typed search's rows", () => {
+    const request = {
+      filters: {},
+      sortMethod: 'UPDATED_AT',
+      sortDirection: 'DESC',
+      limit: 20,
+    };
+    const valid = (value: unknown, priority: unknown) =>
+      isCacheRequest({
+        id: 1,
+        kind: 'entity-filter',
+        request: value,
+        priority,
+      });
+    expect(valid(request, undefined)).toBe(true);
+    expect(valid(request, 'typed-search')).toBe(true);
+    expect(valid(request, 'user-visible')).toBe(false);
+    expect(
+      valid(
+        {
+          ...request,
+          baseline: [],
+          liveQuery: {
+            id: 'view',
+            document: 'fragment Item on GraphqlSoupDocument { id }',
+            fragmentName: 'Item',
+          },
+        },
+        'typed-search'
+      )
+    ).toBe(false);
+  });
+
   it('accepts only the row shapes the engine knows', () => {
     const request = {
       filters: {},

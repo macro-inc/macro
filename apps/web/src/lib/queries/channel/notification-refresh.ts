@@ -8,7 +8,11 @@ import {
   isTransientRequestError,
 } from '@core/util/request-error';
 import type { QueryRevalidation } from '@graphql-cache/exchange/optimistic';
-import { type Span, Telemetry } from '@macro-inc/observability';
+import {
+  type Span,
+  Telemetry,
+  type TraceContext,
+} from '@macro-inc/observability';
 import type { GraphqlNotificationPatch } from '@service-storage/graphql-soup-websocket';
 import { type Client, createRequest } from '@urql/core';
 
@@ -54,6 +58,7 @@ type Job = {
   blocked: boolean;
   waiters: Waiter[];
   awaited: Map<string, AwaitedChannel>;
+  trace?: TraceContext;
 };
 
 /**
@@ -73,14 +78,19 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * The span for one attempt at a job a read again waits on: how long that read
  * has waited in the queue, how long its page has missed updates, and which of
  * its attempts this is (the job's failures before it was asked for are not
- * its own). Undefined for a job no read again waits on.
+ * its own). Undefined for a job no read again waits on. A recovery's
+ * `trace` that queued the job keeps the span in that trace.
  */
-function startReadAgainAttempt(job: Job): Span | undefined {
+function startReadAgainAttempt(
+  job: Job,
+  trace: TraceContext | undefined
+): Span | undefined {
   const readAgain = job.waiters.find((waiter) => waiter.readAgain)?.readAgain;
   if (!readAgain) return undefined;
   readAgain.attempts += 1;
   const now = Date.now();
-  const span = Telemetry.span('channel_list.read_again');
+  const start = () => Telemetry.span('channel_list.read_again');
+  const span = trace ? trace.run(start) : start();
   span.setAttr('channel_list.queued_ms', now - readAgain.queuedAt);
   span.setAttr('channel_list.missed_ms', now - readAgain.missedSince);
   span.setAttr('channel_list.read_attempt', readAgain.attempts);
@@ -127,9 +137,10 @@ export function disposeChannelNotificationRefresh(client: QueryClient) {
 /** Durable replay falls back to the exchange when no matching reader exists. */
 export function delegateChannelNotificationRefresh(
   client: QueryClient,
-  query: QueryRevalidation
+  query: QueryRevalidation,
+  trace?: TraceContext
 ): boolean {
-  return coordinators.get(client)?.invalidateQuery(query) ?? false;
+  return coordinators.get(client)?.invalidateQuery(query, trace) ?? false;
 }
 
 export class ChannelNotificationRefresh {
@@ -192,12 +203,13 @@ export class ChannelNotificationRefresh {
     this.schedule();
   };
 
-  invalidateQuery(query: QueryRevalidation): boolean {
+  invalidateQuery(query: QueryRevalidation, trace?: TraceContext): boolean {
     const job = this.jobs.get(
       createRequest(query.document, query.variables).key
     );
     // Decline work we cannot run so committed writes retain their network fallback.
     if (!job || !this.enabled(job) || job.blocked) return false;
+    job.trace ??= trace;
     this.invalidate(job);
     this.schedule();
     return true;
@@ -258,7 +270,10 @@ export class ChannelNotificationRefresh {
    * primary. Lists that show its type read their first page again until it is
    * there, since the page may come from a replica that has not seen it yet.
    */
-  expectChannel(channel: { id: string; channelType: string }) {
+  expectChannel(
+    channel: { id: string; channelType: string },
+    shouldRefresh?: (query: QueryRevalidation) => boolean
+  ) {
     const until = Date.now() + NEW_CHANNEL_WAIT_MS;
     for (const job of this.jobs.values()) {
       // Each message in a new conversation pushes it again; keep the first wait.
@@ -267,7 +282,7 @@ export class ChannelNotificationRefresh {
         (reader) =>
           reader.enabled && reader.channelTypes?.includes(channel.channelType)
       );
-      if (!shows) continue;
+      if (!shows || (shouldRefresh && !shouldRefresh(job.query))) continue;
       job.awaited.set(channel.id, { until, reads: 0 });
       this.invalidate(job);
     }
@@ -292,6 +307,7 @@ export class ChannelNotificationRefresh {
       job.retryAt = 0;
       job.blocked = false;
       job.awaited.clear();
+      job.trace = undefined;
     }
     this.reconnect();
   }
@@ -439,20 +455,23 @@ export class ChannelNotificationRefresh {
   private async run(key: number, job: Job) {
     const generation = job.generation;
     const epoch = this.epoch;
+    const trace = job.trace;
+    job.trace = undefined;
     job.running = true;
     this.active += 1;
     // A live update's read belongs to no flow; each attempt for a read again
     // is its own span, opened as it sends, so a read that waits on a hidden
     // or offline tab holds no span open.
-    const attempt = startReadAgainAttempt(job);
+    const attempt = startReadAgainAttempt(job, trace);
+    const parent = attempt ?? trace;
     let outcome: ReadAgainOutcome = 'dropped';
     try {
       const result = await this.client
         .query(job.query.document, job.query.variables, {
           requestPolicy: 'network-only',
-          ...(attempt && {
-            [TRACE_PARENT_CONTEXT_KEY]: firstRequestIn(attempt),
-          }),
+          ...(parent
+            ? { [TRACE_PARENT_CONTEXT_KEY]: firstRequestIn(parent) }
+            : {}),
         })
         .toPromise();
       if (this.disposed || epoch !== this.epoch || !job.readers.size) return;
@@ -473,6 +492,7 @@ export class ChannelNotificationRefresh {
         (isTransientRequestError(error) || isGraphqlServerFault(error))
       ) {
         outcome = 'retrying';
+        job.trace ??= trace;
         // Reads again wait for the retry; explicit refreshes report the failure.
         this.settle(job, generation, error, true);
         job.retryAt =

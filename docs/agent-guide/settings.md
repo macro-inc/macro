@@ -44,6 +44,9 @@ confirms access. Verify counters, errors and skip
 reasons at narrow widths, using synthetic exports and a test backend rather than
 importing customer data into hosted dev.
 
+Committed import changes reach joined channel lists in other connected browser
+sessions for current participants. Reconnect refreshes lists after missed updates.
+
 For a release check, inspect the actual create request and then reload the server
 receipt: both must contain exactly the selected Slack IDs and history option.
 Select two rows with the same display name, filter both out, and confirm the
@@ -448,8 +451,7 @@ other rail item; there is no separate back or fullscreen control.
 
 Settings cards use the email composer's raised surface (`SettingsSurface`) with
 subtle row separators: a fine beveled edge and small ambient shadow on desktop,
-the composer card on touch. Integrations uses the same content width and side
-padding as the other settings pages. Section headings sit above the cards, with
+the composer card on touch. Section headings sit above the cards, with
 more space between major sections and compact spacing within each group.
 Controls share rounded shapes. Nested rows share one surface instead of adding
 another box or shadow; never hand-build a flat card.
@@ -867,8 +869,11 @@ width. Rows are separated by faint dividers and have Name (icon, name, an
 Macro or which accounts are connected), Category (tag pills like email tags; several per row, e.g. Email,
 Calendar), Status, and the row's actions. There is one row per integration; custom MCP
 servers come first, then integrations in use (connected, off, or needing
-attention), then the rest, then the app catalog. Below a 640px list width Category and Status hide and a status
-dot sits beside the name.
+attention), then the rest, then the app catalog. The columns follow the list's
+width, so the name keeps room in a split: below an 860px list Category hides;
+below 640px Status hides too and its dot moves beside the name. A name's badges
+wrap under it whenever the name would otherwise show less than 6rem, or less
+than its whole width when it is shorter.
 
 - **Gmail** and **Outlook**: one row each; connected accounts appear as the
   description. **Connect** (or **Add account** with multi-inbox) starts that

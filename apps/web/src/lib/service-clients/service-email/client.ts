@@ -32,6 +32,7 @@ import type {
   ApiPaginatedThreadCursor,
   CreateDraftRequest,
   CreateDraftResponse,
+  EmailFilterDeletePushStatus,
   GetAttachmentDocumentIDResponse,
   GetAttachmentResponse,
   GetScheduledResponse,
@@ -418,16 +419,6 @@ export const emailClient = {
       body: JSON.stringify(input),
     });
   },
-  async updateThreadState(args: {
-    thread_id: string;
-    field: 'read' | 'starred' | 'trashed' | 'junk';
-    value: boolean;
-  }) {
-    return emailFetch(`/email/threads/${args.thread_id}/state`, {
-      method: 'PATCH',
-      body: JSON.stringify({ field: args.field, value: args.value }),
-    });
-  },
   async updateThreadLabel(
     args: { thread_id: string } & UpdateThreadLabelRequest
   ) {
@@ -803,10 +794,13 @@ export const emailClient = {
     ).map((result) => result);
   },
   async deleteEmailFilter(args: { id: string }, linkId?: string) {
-    return emailFetch(`/email/filters/${args.id}`, {
-      method: 'DELETE',
-      headers: emailLinkHeaders(linkId),
-    });
+    return emailFetch<EmailFilterDeletePushStatus>(
+      `/email/filters/${args.id}?include_push_status=true`,
+      {
+        method: 'DELETE',
+        headers: emailLinkHeaders(linkId),
+      }
+    );
   },
   async prepareCalendarReplacement(
     eventId: string,

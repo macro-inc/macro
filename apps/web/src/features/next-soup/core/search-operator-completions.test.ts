@@ -51,6 +51,25 @@ describe('searchOperatorCompletions', () => {
     expect(inserts('in:inbox')).toEqual([]);
   });
 
+  it('offers only the operators a scoped field applies', () => {
+    const scoped = (text: string) =>
+      searchOperatorCompletions(text, VALUES, {
+        kinds: ['channel'],
+        operators: ['from'],
+      }).map((row) => row.insert);
+    expect(scoped('fr')).toEqual(['from:']);
+    expect(scoped('launch from:')).toEqual(['from:me', 'from:ana@example.com']);
+    expect(inserts('ana')).toEqual([
+      'from:ana@example.com',
+      'assignee:ana@example.com',
+    ]);
+    expect(scoped('ana')).toEqual(['from:ana@example.com']);
+    expect(scoped('ty')).toEqual([]);
+    expect(scoped('tasks')).toEqual([]);
+    expect(scoped('tag:t')).toEqual([]);
+    expect(scoped('assignee:')).toEqual([]);
+  });
+
   it('writes a channel as it can be typed, quotes left out', () => {
     const values = { ...VALUES, channels: ['Launch "beta"'] };
     expect(

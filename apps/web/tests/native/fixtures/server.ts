@@ -272,8 +272,11 @@ export function startFixtureServer(port = 0, filterMatrix = false) {
                   channelType: null,
                   channelId: null,
                 })),
-            soup: ({ input }: { input: SoupInput }) =>
-              soupPage(input, operation),
+            // Fixture rows carry no notified or touched time.
+            soup: ({ input }: { input: SoupInput }) => ({
+              ...soupPage(input, operation),
+              stamps: [],
+            }),
           },
         },
       });

@@ -35,6 +35,9 @@ tools/HTTP/GraphQL surfaces over them.
   existing deal entry is found from its company's entries
   (`record_entries`, indexed by record), never by scanning the pipeline.
 - `src/inbound/axum_router.rs` (+ `axum_router/*.rs`): HTTP handlers.
+- `../graphql_crm/src/mutations.rs`: the web's GraphQL company and contact
+  creates, company rename, domain edits, and merge commits use these domain
+  services and return Soup effects. The SDK also uses the HTTP write routes.
 - `src/inbound/pipeline_workflows.rs`: HTTP routes over the pipeline workflows
   and CSV transfers (entries by record, fields by name, options by label),
   merged into `/crm` beside `src/inbound/pipelines.rs`; the SDK's pipeline
@@ -150,7 +153,9 @@ tools/HTTP/GraphQL surfaces over them.
   `enable-crm-merge` flag) are one use case for every record type: review
   (`POST /crm/merges/preview`, read-only, one snapshot), then commit with the
   review's revision and a request key (`POST /crm/merges`); `PreviewMerge` and
-  `MergeRecords` are the tools. Admins and owners only. The commit takes the
+  `MergeRecords` are the tools. Admins and owners only. A flag that couldn't
+  be read refuses with `merge_availability_unknown` (503: send the same
+  request again), never `merge_unavailable`. The commit takes the
   privacy lock first, then the request-key check, then the CRM locks in
   writer order, recomputes the review and refuses a changed one
   (`merge_preview_stale`). Every owner moves its own rows through a function
@@ -176,8 +181,9 @@ tools/HTTP/GraphQL surfaces over them.
 - A company merged away keeps answering to its old id through
   `crm_company_aliases`: the `/crm/companies/{company_id}` routes, the company and
   pipeline tools, a contact's company, record associations and `/crm/previews`.
-  The company extractor and `company_receipt` mint the receipt for the company
-  the id names now, so act on the receipt's id, never on the path or argument.
+  The company extractor and GraphQL contact create share
+  `CrmCompanyReceipt::for_user`. It mints the receipt for the company the id
+  names now, so act on the receipt's id. The tools use `company_receipt`.
   A contact merged away does the same through `crm_contact_aliases`: the
   `/crm/contacts/{contact_id}` routes (the contact extractor), pipeline entries,
   record associations, `/crm/previews`, and a contact's discussion and
@@ -391,6 +397,18 @@ tools/HTTP/GraphQL surfaces over them.
 - Keep team/visibility filters outside the per-history-ID `LIMIT` in
   `list_companies_for_soup.sql`, so stale team estimates cannot replace the
   `crm_companies_id_text_idx` lookup with a team scan for every viewed record.
+- `CrmCompanyListSort::Name` orders by the name a list shows, lower-cased in
+  ICU's root collation, unnamed last both ways, ties newest interaction then
+  id: a company's custom or directory name, else its primary domain
+  (`list_companies_by_name.sql`); a contact's name, else its primary address
+  (`contact_listing.rs`). Keep both keys identical to `SoupItem::name`, which
+  the next page's cursor carries. Most company names come from the primary
+  domain's directory entry, which no index orders, so a name page reads every
+  candidate's key under a 15-second timeout: about 25 ms for 4k companies and
+  110 ms for 20k on Postgres 14. Keep the directory probe a `LATERAL ... LIMIT
+  1` (joined plainly, a later page hash-joined a scan of the whole directory)
+  and the page's view times one `MATERIALIZED` read (a per-company seek sorted
+  the viewer's whole history for every company under a custom plan).
 
 - Company names/logos live in the global `crm_domain_directory`. Only the
   email pubsub workers carry a real `CompanyMetadataResolver`, using public

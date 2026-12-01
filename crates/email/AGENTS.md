@@ -133,6 +133,21 @@ tools — hexagonal, heavily feature-gated.
 
 ## Gotchas
 
+- Sender filter upsert and delete commit their rule and recomputed
+  `email_threads.is_signal` together. The service publishes changed thread IDs
+  after commit in batches of 50, up to 250 IDs per write. Both replies report
+  overflow. Request `include_push_status=true` on DELETE for the JSON reply.
+  The sender filter update touches only `is_signal`, so an updated-time
+  watermark cannot replay omitted changes.
+- Gmail and Outlook decide new-email notifications separately: Gmail in
+  `inbox_sync/upsert_message/notifications.rs` (`filter_notifiable_message`),
+  Outlook in `mailbox/projection.rs` (`should_notify`). Both ask
+  `mailbox/new_mail.rs` (`notifies_as_new_mail`) whether a stored message is
+  new mail: still unread when they decide, and dated no more than 7 days
+  before Macro stored it. Read mail was read in another app first; older
+  mail was imported or moved into the mailbox, or reached the live path
+  during a first sync or an import round. Neither notifies. Change the rule
+  in `new_mail.rs`, never in one caller.
 - Personal data stays off spans and logs (`.agents/rules/observability.md`);
   here that also means a `MacroUserIdStr` parse error, which quotes the
   address. `draft_save_and_delete_spans_record_no_personal_data` reads the
@@ -664,8 +679,9 @@ tools — hexagonal, heavily feature-gated.
   next message turn reads it instead of waiting for its folder's claim. A row
   already queued for the message takes the newer revision: one row per
   message. Nothing is queued while a folder of the mailbox is in its import
-  round (its pages queue import work, and a live read of an unstored old
-  message would notify as new mail), or while the mailbox has
+  round (its pages queue import work, and a live read of an unstored
+  message would notify as new mail unless it is read or a week old), or
+  while the mailbox has
   `NOTIFIED_READS_AHEAD` live rows due. The checks read
   `email_sync_streams_link_import_rounds` and
   `email_message_reconciliation_live_queued`; keep their predicates and the

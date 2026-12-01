@@ -114,12 +114,18 @@ import {
   canReopenCache,
   createCacheRecovery,
 } from './cache-recovery';
+import { channelListWitnessExchange } from './channel-list-witnesses';
 import { channelMembershipReceiptExchange } from './channel-membership';
 import {
   initializeCrmCacheOwner,
   installCrmCacheHost,
 } from './crm-access-cache';
+import { driveFoldersNetworkExchange } from './drive-folders-network';
 import { emailCacheDeletionKeys } from './email-cache-deletions';
+import {
+  createEmailMailboxEffectsExchange,
+  emailMailboxEffectsExchange,
+} from './email-mailbox-effects-exchange';
 import { emailThreadSortTs } from './email-thread-sort';
 import type { SoupApiItem } from './generated/schemas/soupApiItem';
 import type { SoupCalendarEventSoupPropertiesField } from './generated/schemas/soupCalendarEventSoupPropertiesField';
@@ -135,6 +141,7 @@ import {
   type GroupSoupQuery,
   GroupSoupDocument as GroupSoupQueryDocument,
   type GroupSoupQueryVariables,
+  type MailFolderSoupQuery,
   type SoupAgentSessionFieldsFragment,
   type SoupBackfillResult,
   type SoupInitialInput,
@@ -496,7 +503,9 @@ const graphqlSoupClient = createClient({
     cacheSessionExchange,
     captureTraceParentExchange,
     networkRevalidationExchange(),
+    emailMailboxEffectsExchange,
     traceParentExchange,
+    driveFoldersNetworkExchange,
     fetchExchange,
   ],
   fetch: dssGraphqlFetch,
@@ -530,6 +539,17 @@ export function graphqlSoupCacheUpdatesLiveSince(): number | undefined {
 }
 
 const reconnectListeners = new Set<() => void>();
+type SoupUpdateConnection = () => boolean;
+let captureCachedSoupConnection:
+  | (() => SoupUpdateConnection | undefined)
+  | undefined;
+
+/** Test whether the same cache-backed Soup subscription stayed connected through a write. */
+export function captureGraphqlSoupUpdateConnection():
+  | SoupUpdateConnection
+  | undefined {
+  return captureCachedSoupConnection?.();
+}
 
 /**
  * Hear every reconnect of the Soup GraphQL websocket after its first
@@ -643,7 +663,9 @@ function getUncachedRealtimeClient(): Client {
         websocketClient,
         stripGraphqlSoupClientDirectives
       ),
+      emailMailboxEffectsExchange,
       traceParentExchange,
+      driveFoldersNetworkExchange,
       fetchExchange,
     ],
     fetch: dssGraphqlFetch,
@@ -841,6 +863,7 @@ export function graphqlCacheEnabled(): boolean {
 }
 
 let cachedClient: Client | undefined;
+const channelPushReceivers = new WeakMap<Client, () => boolean>();
 let cachedCacheHost: CacheHost | undefined;
 let cachedCacheCleanup: (() => void) | undefined;
 let browserCacheClientActivated = false;
@@ -983,6 +1006,11 @@ export async function initializeGraphqlSoupCache(): Promise<void> {
 /** Cache writes reach readers of the normalized cache only while it runs. */
 export const hasGraphqlCacheHost = (): boolean =>
   graphqlCacheEnabled() && getGraphqlCacheHost() !== undefined;
+
+/** Whether this client's channel list can consume changes through the browser cache. */
+export function channelListPushesAvailable(client: Client): boolean {
+  return channelPushReceivers.get(client)?.() ?? false;
+}
 
 /**
  * Resolves the urql client, lazily assembling the cached client on first
@@ -1188,12 +1216,36 @@ export function getGraphqlSoupClient(): Client {
         );
       host = createHost(true);
       let websocketState: MutationQueueEnvironment['websocket'] = 'none';
+      let socketConnection: object | undefined;
       const graphqlWsClient = createGraphqlSoupWebSocketClient(
         subscriptionsLifecycle,
         (state) => {
           websocketState = state;
+          socketConnection = state === 'connected' ? {} : undefined;
         }
       );
+      captureCachedSoupConnection = () => {
+        const connection = socketConnection;
+        const subscription = subscriptionsLifecycle.soupSubscription();
+        // Updates must already reach the cache when the write starts and
+        // keep reaching it: a subscription the server may not have
+        // registered yet, or one whose update the cache failed to take,
+        // can miss the write's push.
+        const liveSince = subscriptionsLifecycle.updatesLiveSince();
+        if (
+          !connection ||
+          !subscription ||
+          liveSince === undefined ||
+          liveSince > Date.now() ||
+          lifetime.signal.aborted
+        )
+          return undefined;
+        return () =>
+          !lifetime.signal.aborted &&
+          socketConnection === connection &&
+          subscriptionsLifecycle.soupSubscription() === subscription &&
+          subscriptionsLifecycle.updatesLiveSince() === liveSince;
+      };
       websocketClient = graphqlWsClient;
       const mutationQueueTelemetry = createMutationQueueTelemetry({
         environment: () => ({
@@ -1254,18 +1306,28 @@ export function getGraphqlSoupClient(): Client {
               };
             },
           }),
+          ...(native ? [] : [channelListWitnessExchange]),
           notificationReceiptExchange(publishNotificationPatch),
           channelMembershipReceiptExchange(),
           sessionSubscriptionExchange(
             graphqlWsClient,
             stripGraphqlSoupClientDirectives
           ),
+          createEmailMailboxEffectsExchange(host, refetchMissed),
           traceParentExchange,
+          driveFoldersNetworkExchange,
           fetchExchange,
         ],
         fetch: (input, init) => dssGraphqlFetch(input, init, host),
       });
       // Publish both resources before observing the owner's baseline.
+      if (!native)
+        channelPushReceivers.set(
+          client,
+          () =>
+            websocketState === 'connected' &&
+            subscriptionsLifecycle.receivesSoupUpdates()
+        );
       cachedClient = client;
       cachedCacheHost = host;
       // A replacement stays blocked until its persisted queue is readable.
@@ -1324,6 +1386,9 @@ export type GraphqlGroupedSoupPage = {
 
 export type GraphqlSoupItem =
   | SoupQuery['user']['soup']['items'][number]
+  | (MailFolderSoupQuery['user']['soup']['items'][number] & {
+      notifications?: never;
+    })
   | (ChannelListItemFieldsFragment & { notifications?: never })
   | (SoupItemPreviewFieldsFragment & { notifications?: never });
 type GraphqlSoupEntity = GraphqlSoupItem;
@@ -1893,6 +1958,7 @@ function mapGraphqlNotificationMetadata(
             // A reason this build doesn't know still reads as a sharing change.
             reason: match(metadata.crmEmailSharingChangedReason)
               .with('COMPANIES_MERGED', () => 'companies_merged' as const)
+              .with('CONTACTS_MERGED', () => 'contacts_merged' as const)
               .exhaustive(() => 'companies_merged' as const),
           },
         }) satisfies NotifEventMember<'crm_email_sharing_changed'>
@@ -2516,73 +2582,84 @@ export function mapGraphqlSoupItem(
           },
         }) as SoupApiItem
     )
-    .with(
-      { __typename: 'GraphqlSoupEmailThread' },
-      (entity) =>
-        ({
-          tag: 'emailThread',
-          frecency_score: frecency,
-          is_favorited: entity.isFavorited,
-          // Native invitations can arrive as calendar parts without attachments.
-          hasCalendarInvite:
-            'mailDraftState' in entity &&
-            (entity.mailDraftState?.baseline.hasCalendarAttachment === true ||
-              entity.mailDraftState?.drafts.some(
-                (draft) => draft.facts.hasCalendarAttachment
-              ) === true),
-          data: {
-            id: entity.id,
-            providerId: entity.providerId ?? undefined,
-            ownerId: entity.ownerId,
-            inboxVisible: entity.inboxVisible,
-            hasReceivedMail: entity.hasReceivedMail,
-            name: entity.emailName ?? undefined,
-            snippet: entity.snippet ?? undefined,
-            senderEmail: entity.senderEmail ?? undefined,
-            senderName: entity.senderName ?? undefined,
-            senderPhotoUrl: entity.senderPhotoUrl ?? undefined,
-            isRead: entity.isRead,
+    .with({ __typename: 'GraphqlSoupEmailThread' }, (entity) => {
+      // Spam and Trash rows show the message and date their own page picked:
+      // opening the thread or reading another view rewrites the shared fields.
+      const page = 'pagePreview' in entity ? entity.pagePreview : undefined;
+      const preview = page
+        ? { ...page, emailName: page.subject }
+        : {
+            emailName: entity.emailName,
+            snippet: entity.snippet,
             isDraft: entity.isDraft,
-            isImportant: entity.isImportant,
-            isSignal: entity.isSignal,
-            projectId: entity.projectId ?? undefined,
+            senderEmail: entity.senderEmail,
+            senderName: entity.senderName,
+            senderPhotoUrl: entity.senderPhotoUrl,
             sortTs: emailThreadSortTs(entity, options?.emailView),
-            createdAt: entity.createdAt,
-            updatedAt: entity.updatedAt,
-            viewedAt: entity.viewedAt ?? undefined,
-            participants: entity.participants.map((participant) => ({
-              id: participant.contactId,
-              linkId: participant.linkId,
-              name: participant.name ?? undefined,
-              emailAddress: participant.email ?? undefined,
-              sfsPhotoUrl: participant.sfsPhotoUrl ?? undefined,
-            })),
-            attachments: entity.attachments.map((attachment) => ({
-              id: attachment.id,
-              messageId: attachment.messageId,
-              providerAttachmentId:
-                attachment.providerAttachmentId ?? undefined,
-              filename: attachment.filename ?? undefined,
-              mimeType: attachment.mimeType ?? undefined,
-              sizeBytes: attachment.sizeBytes ?? undefined,
-              contentId: attachment.contentId ?? undefined,
-              createdAt: attachment.createdAt,
-            })),
-            labels: entity.labels.map((label) => ({
-              id: label.id,
-              linkId: label.linkId,
-              providerLabelId: label.providerLabelId,
-              name: label.name,
-              createdAt: label.createdAt,
-              messageListVisibility: label.messageListVisibility,
-              labelListVisibility: label.labelListVisibility,
-              type: label.type,
-            })),
-            properties: mapGraphqlProperties(entity.properties),
-            notifications: mapGraphqlNotifications(entity.notifications),
-          },
-        }) as SoupItemWithCalendarInvite
-    )
+          };
+      return {
+        tag: 'emailThread',
+        frecency_score: frecency,
+        is_favorited: entity.isFavorited,
+        // Native invitations can arrive as calendar parts without attachments.
+        hasCalendarInvite:
+          'mailDraftState' in entity &&
+          (entity.mailDraftState?.baseline.hasCalendarAttachment === true ||
+            entity.mailDraftState?.drafts.some(
+              (draft) => draft.facts.hasCalendarAttachment
+            ) === true),
+        data: {
+          id: entity.id,
+          providerId: entity.providerId ?? undefined,
+          ownerId: entity.ownerId,
+          inboxVisible: entity.inboxVisible,
+          hasReceivedMail: entity.hasReceivedMail,
+          name: preview.emailName ?? undefined,
+          snippet: preview.snippet ?? undefined,
+          senderEmail: preview.senderEmail ?? undefined,
+          senderName: preview.senderName ?? undefined,
+          senderPhotoUrl: preview.senderPhotoUrl ?? undefined,
+          isRead: entity.isRead,
+          isDraft: preview.isDraft,
+          isImportant: entity.isImportant,
+          isSignal: entity.isSignal,
+          projectId: entity.projectId ?? undefined,
+          sortTs: preview.sortTs,
+          createdAt: entity.createdAt,
+          updatedAt: entity.updatedAt,
+          viewedAt: entity.viewedAt ?? undefined,
+          participants: entity.participants.map((participant) => ({
+            id: participant.contactId,
+            linkId: participant.linkId,
+            name: participant.name ?? undefined,
+            emailAddress: participant.email ?? undefined,
+            sfsPhotoUrl: participant.sfsPhotoUrl ?? undefined,
+          })),
+          attachments: entity.attachments.map((attachment) => ({
+            id: attachment.id,
+            messageId: attachment.messageId,
+            providerAttachmentId: attachment.providerAttachmentId ?? undefined,
+            filename: attachment.filename ?? undefined,
+            mimeType: attachment.mimeType ?? undefined,
+            sizeBytes: attachment.sizeBytes ?? undefined,
+            contentId: attachment.contentId ?? undefined,
+            createdAt: attachment.createdAt,
+          })),
+          labels: entity.labels.map((label) => ({
+            id: label.id,
+            linkId: label.linkId,
+            providerLabelId: label.providerLabelId,
+            name: label.name,
+            createdAt: label.createdAt,
+            messageListVisibility: label.messageListVisibility,
+            labelListVisibility: label.labelListVisibility,
+            type: label.type,
+          })),
+          properties: mapGraphqlProperties(entity.properties),
+          notifications: mapGraphqlNotifications(entity.notifications),
+        },
+      } as SoupItemWithCalendarInvite;
+    })
     .with(
       { __typename: 'GraphqlSoupChannel' },
       (entity) =>

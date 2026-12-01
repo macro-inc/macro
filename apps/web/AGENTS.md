@@ -213,6 +213,10 @@ Give browser fixtures the app's viewport metadata and assert the CSS viewport wi
 Desktop sidebar and list-header titles, saved-view icon alignment, unclipped
 switcher triggers, and scrolling list controls have a backend-free regression:
 `bunx playwright test --config src/components/view-shell/browser-test/playwright.config.ts sidebar-title.browser.e2e.ts`.
+The same suite's `title-bar.browser.e2e.ts` checks that every control in the
+macOS title bar (`DesktopTitleBar`: back, forward, tabs, New Tab, the split
+buttons) is centered on the traffic lights, 22px down; move it with
+`trafficLightPosition` in the Tauri macOS configs.
 The same suite's `list-search.browser.e2e.ts` drives the list header's search
 field, and the sidebar's (`?surface=sidebar`), over the real hotkey engine and
 list controller: ArrowDown and Enter move to the first result, and Escape keeps
@@ -259,7 +263,9 @@ list/board switches:
 `bunx playwright test --config src/features/reviews-view/browser-test/playwright.config.ts`.
 
 The universal input's search (operators written into **Search for**, unresolved
-people holding the search, typing in place) has a backend-free regression:
+people holding the search, typing in place, an edited **Search for** submitting
+at once with **Search Macro** or Cmd/Ctrl+Enter while extraction is slow) has a
+backend-free regression:
 `bunx playwright test --config src/features/universal-input/browser-test/playwright.config.ts global-search.browser.e2e.ts --project chromium`.
 
 Agent image attachments preserve external and inline image URLs; only configured
@@ -406,10 +412,10 @@ nested label by its own name, its whole name on hover, three items and then a
 count, none of Gmail's system or hidden labels) and none on narrow or phone
 rows; `ROW_LABELS_SCREENSHOT_DIR` saves its screenshots.
 `sidebar-labels.browser.e2e.ts` checks the sidebar's Labels section on desktop
-and phone (a row per inbox when all show, none for one picked inbox, a nested
-Gmail label under its parent, eight labels then `N more` holding the rest and
-Gmail's hidden ones, the open label marked); `SIDEBAR_LABELS_SCREENSHOT_DIR`
-saves its screenshots.
+and phone (a row per inbox when all show, with the inbox's own account photo,
+none for one picked inbox, a nested Gmail label under its parent, eight labels
+then `N more` holding the rest and Gmail's hidden ones, the open label marked);
+`SIDEBAR_LABELS_SCREENSHOT_DIR` saves its screenshots.
 
 A channel call's row and its call panel (the real `Channel` over synthetic service
 responses) have a backend-free desktop and phone regression: the collapsed row, the
@@ -1061,11 +1067,16 @@ not to account-wide paired machine count; a user can pair several computers.
 - All Mail previews exclude spam/junk and trash. Keep draft edits from restoring
   an excluded preview or timestamp, including synced Macro drafts; Drafts and
   Sent retain their own canonical membership.
-- Spam and Trash use scoped REST pages without shared preview normalization or
-  service search; restore through the provider-neutral thread-state mutation.
-  Refresh these isolated lists after read-state writes, provider sync events, and
-  settled Outlook operations; shared-cache updates cannot reach them. Preserve
-  newer selections when a pending folder restore finishes.
+- Spam and Trash are GraphQL server pages (`emailView: SPAM | TRASH`) with no
+  local predicate or service search. Their rows show the folder message and date
+  from `pagePreview(page: $page)`, keyed by the list (view, filters, sort),
+  because opening the thread or reading another view rewrites the shared
+  `name`, `snippet` and `sortTs`;
+  restore through the provider-neutral thread-state mutation. The cache cannot
+  keep their membership current, so read-state writes pass them as unmaintained
+  revalidations, and provider sync events, settled Outlook operations, inbox
+  backfill and inbox removal call `revalidateMailFolderLists`. Preserve newer selections when a
+  pending folder restore finishes.
 
 Agent split headers show live viewers through `BlockLiveIndicators` with the
 resolved session ID; keep the existing `AgentSessionProvider` subscription to
@@ -1177,6 +1188,9 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   Settings → Integrations: one searchable list row per integration, styled like
   the Drive/Tasks lists, custom MCP servers then connected ones first,
   described by what each does in Macro; preserve `agent-connections` and `team-connections` as aliases for existing links.
+  Its columns follow the list's width, not the window's; the backend-free
+  desktop/phone regression for names staying readable in a split is
+  `bunx playwright test --config src/features/settings/browser-test/integrations-list/playwright.config.ts`.
 - Keep Macro computers (`features/settings/computers`) team-only. Gate purchase
   and Claude account surfaces with `useMacroComputersRollout`
   (`@queries/computers/computers`: the backend's `enable-macro-computers` plus
@@ -1280,7 +1294,14 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   streamed compile that fails other than on an invalid binary is reported as a
   failed download and retried once from bytes.
 - Drain browser cache engines once their last visible consumer has been hidden
-  for a second, then park without retiring clients; end a drain that takes 15 s
+  for a second while another tab is visible, or for `HIDDEN_OWNER_IDLE_MS` (3 min)
+  while none is, except in WebKit and Gecko on Android, which may freeze a hidden
+  page unannounced;
+  an owner page that hears `freeze` leaves as for the back-forward cache. Then
+  park without retiring clients, unless a queue head one of
+  their pages claimed is still out: an engine of this build, hidden if need be,
+  keeps the lock until it settles or its lease ends, so a newer build asks for
+  the database rather than opening it under the head; end a drain that takes 15 s
   while a page is visible like a departed owner, keeping its files; queue
   background work until a visible owner reopens storage, retaining accepted
   mutation settlements even if their caller leaves.
@@ -1548,6 +1569,16 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   `V19_CONTRACTS`. Read and write a lane's checkpoint through
   `queries/soup/backfill-checkpoint.ts` with the lane itself, never a
   checkpoint id: the channel directory reads `CHANNEL_DIRECTORY_LANE`.
+- An engine replacement starts the sync again (`onCacheGenerationChanged`).
+  When it pages from the start (`runCacheSync` without the streamed sync or a
+  host that has one), a lane a pass of this tab completed is skipped while its
+  checkpoint is that completed pass in the current storage generation, and the
+  rest resume from their checkpoints. Only a page load, storage that was
+  reset, or a change that says `storage: 'reset'` (a page back from the
+  back-forward cache or a freeze) runs a completed lane's pass again; a lane
+  that restarts every run always runs. Paging after a stream that ran skips no
+  lane, since the stream stopped short of some, and what it completes counts
+  for no later run (a reset told meanwhile would not reach it).
 - Refresh the channel list's bounded unread and mention edges when opening a
   conversation, including an empty unread result after a read on another
   device. Include off-page favorites in unread presence without adding them to
@@ -1581,7 +1612,7 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   Animate section reorder with the shared layout animation engine; preserve unanimated measurement wrappers, reduced-motion preferences, and cancellation on scrolling. Show a card preview and subdued source while dragging.
   Name the team-channel section after the current team, falling back to Team channels while its name is unavailable.
   Keep every joined team channel in the team section regardless of custom-section assignments; use the same complete membership for bulk notification actions.
-  Keep available channel rows visible on desktop and phone during section hydration and refetches; show the channel directory's records and look up by ID only the rows on screen, with a few beyond each end, in open sections (desktop) or the selected section tab (phone), through `useChannelWindow` (`queries/channel/window`: at most 200 IDs in at most 16 chunks of at most 25, a sparse list's neighbouring blocks sharing one, a chunk's lookup kept while its IDs only shrink, its rows kept while it reloads and dropped on account resets), and key virtualized rows by stable IDs so updates cannot interrupt a click. Members no source holds are discovered from a forward cursor, 25 at a time, pausing for Load more after 100 misses (`features/channels-view/AGENTS.md`). Never pass a whole membership to the exact-set hooks in `queries/channel/by-ids` (ast-grep `ts-/tsx-channel-by-id-reads-windowed`, CI error); each chunk's single Soup owner selects cached rows and fetches missing records. Keep entity-ID hydration generic in Soup, with channel identities, batching, and unread refreshes in the channel query layer; append per-section skeletons only while unresolved members load.
+  Keep available channel rows visible on desktop and phone during section hydration and refetches; show the channel directory's records and look up by ID only the rows on screen, with a few beyond each end, in open sections (desktop) or the selected section tab (phone), through `useChannelWindow` (`queries/channel/window`: at most 200 IDs in at most 16 chunks of at most 25, a sparse list's neighbouring blocks sharing one, a chunk's lookup kept while its IDs only shrink, its rows kept while it reloads and dropped on account resets), and key virtualized rows by stable IDs so updates cannot interrupt a click. Members no source holds are discovered from a forward cursor, 25 at a time, pausing for Load more after 100 misses (`features/channels-view/AGENTS.md`). Never pass a whole membership to the exact-set hooks in `queries/channel/by-ids` (ast-grep `ts-/tsx-channel-by-id-reads-windowed`, CI error); each chunk's single Soup owner selects cached rows and fetches missing records; after a second of visible time without the cache's answer it reads the whole chunk from the server directly (`queries/cache-read-policy.ts`), until the cache's own answer replaces those rows whole; never show a mix of the two sources. Keep entity-ID hydration generic in Soup, with channel identities, batching, and unread refreshes in the channel query layer; append per-section skeletons only while unresolved members load.
   Compile each by-ID chunk's filter once per membership change and reuse it through loading and notification updates.
   Keep legacy `/channel-labels` and flagged `/channel-sections` queries in separate account-scoped caches; invalidate both after shared-storage writes and refetch authoritative memberships rather than patching explicit picks as effective membership.
   Show lock icons for private conversations and visible per-section options; keep empty sections usable as drop targets without an all-sections management menu.
@@ -1631,6 +1662,8 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   `useSoupAstItemsQuery` (backed by `createSoupLiveQuery`) for Soup lists; see
   [choosing a reactive read](docs/graphql-normalized-cache-plan.md#choosing-a-reactive-read).
   Keep predicate failure recovery generic: bound stale reads, retain same-scope rows, hydrate only missing identities, and preserve revision/generation fences; projection selection must not change recovery policy.
+  Call baselines sort by `startedAt` for creation and `endedAt` for recency,
+  falling back to `startedAt` when the server returns a null `endedAt`.
 - Reconcile cached Mail pages with same-query server membership; missing local
   previews are unknown, not proof that a fetched email left the inbox. Keep
   local pagination cursors independent of retained server rows. Preserve live
@@ -2171,7 +2204,7 @@ on mobile; retain power controls and polling while waiting.
 
 - Reuse `CreateMenuItem` for explanatory New menu entries (`CreateMenuRadioItem` when a create dialog picks a type in a `Dropdown.RadioGroup`): original icons, a title, and muted wrapping descriptions, preserving the existing `ViewCreateButton` trigger and each action's feature gates.
 - Keep transient toasts in their bounded stack and persistent prompts/reminders in separate regions; preserve keyboard dismissal, full mobile descriptions, and remaining-time pause on hover/focus. Mobile toasts dismiss by swiping left or right and have no corner close button. Phone prompts stay in their own stack under the modal layer, never on `z-toast-region`, and never hide with a document-wide `:has()` (#8840).
-- Notification sounds are off by default and saved per user per device; map each new notification event in `features/notification-sounds/core/categories.ts` and keep system alerts silent when Macro plays its own sound. Quiet hours on the same page silence those sounds and skip desktop alerts on a per-device weekly schedule; incoming calls still ring. See the [notification sounds walkthrough](../../docs/agent-guide/notifications.md#notification-sounds).
+- Notification sounds are off by default and saved per user per device; map each new notification event in `features/notification-sounds/core/categories.ts` and keep system alerts silent when Macro plays its own sound. Unlock audio only while sounds are wanted (notification sounds on, or a browser call running with Call sounds on) and let it suspend while the page is hidden (`createSoundUnlock`); never resume an `AudioContext` on every tap. Quiet hours on the same page silence those sounds and skip desktop alerts on a per-device weekly schedule; incoming calls still ring. See the [notification sounds walkthrough](../../docs/agent-guide/notifications.md#notification-sounds).
 - Keep browser-call join/leave cues on explicit visit announcements, never RTC roster diffs; recovery must stay silent. Deduplicate visits and coalesce cue bursts within 1.5 seconds without queueing suppressed cues. Their fixed two-note chimes use a default-on Call sounds toggle and share notification volume and quiet hours, not the default-off notification switch. Preserve incoming ring deadlines on duplicate starts, latch cross-tab silence on expiry or terminal resolutions, and reject late resolved-call alerts and ended-call cache writes. See [call sounds](../../docs/agent-guide/calls.md#join-and-leave-sounds).
 
 ### Agent result task lists

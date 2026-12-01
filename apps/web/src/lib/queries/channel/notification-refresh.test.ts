@@ -114,6 +114,53 @@ function deferred() {
 }
 
 describe('shared channel notification refresh', () => {
+  it.each([false, true])(
+    'retains the recovery trace through a delegated read retry (newer trace: %s)',
+    async (newerTrace) => {
+      const f = setup();
+      f.register();
+      const pending = Promise.withResolvers<{ error: CombinedError }>();
+      f.request.mockReturnValueOnce(pending.promise);
+      f.queue.onPatch(patch(), false);
+      const parents: string[] = [];
+      const parent = (name: string) => ({
+        run<T>(work: () => T): T {
+          parents.push(name);
+          return work();
+        },
+      });
+      const trace = parent('admission');
+      expect(
+        delegateChannelNotificationRefresh(f.client, descriptor(), trace)
+      ).toBe(true);
+      await tick();
+      const originalRead =
+        f.query.mock.calls[0]?.[2]?.[TRACE_PARENT_CONTEXT_KEY];
+      originalRead?.run(() => {});
+      originalRead?.run(() => {});
+      expect(parents).toEqual(['admission']);
+
+      const retryTrace = newerTrace ? parent('newer') : trace;
+      if (newerTrace)
+        expect(
+          delegateChannelNotificationRefresh(f.client, descriptor(), retryTrace)
+        ).toBe(true);
+      pending.resolve({
+        error: new CombinedError({ networkError: new Error('offline') }),
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(f.query).toHaveBeenCalledTimes(2);
+      const retryRead = f.query.mock.calls[1]?.[2]?.[TRACE_PARENT_CONTEXT_KEY];
+      retryRead?.run(() => {});
+      retryRead?.run(() => {});
+      expect(parents).toEqual([
+        'admission',
+        newerTrace ? 'newer' : 'admission',
+      ]);
+    }
+  );
+
   it('shares one operation across readers and batches websocket + committed mutations', async () => {
     const f = setup();
     f.register();

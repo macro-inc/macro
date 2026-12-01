@@ -130,6 +130,33 @@ describe('email thread sort keys', () => {
     }
   );
 
+  it("shows a folder page's own message and date, not the shared fields", () => {
+    const folderRow = {
+      ...thread,
+      emailName: 'Kept in the inbox',
+      snippet: 'Inbox reply',
+      senderName: 'Hal',
+      pagePreview: {
+        sortTs: '2026-09-27T10:00:00+00:00',
+        subject: 'Trashed',
+        snippet: 'Trashed original',
+        isDraft: false,
+        senderEmail: 'grace@example.com',
+        senderName: 'Grace',
+        senderPhotoUrl: null,
+      },
+    } as unknown as SoupItemFieldsFragment;
+    expect(
+      mapGraphqlSoupItem(folderRow, { emailView: 'TRASH' })?.data
+    ).toMatchObject({
+      name: 'Trashed',
+      snippet: 'Trashed original',
+      senderName: 'Grace',
+      senderEmail: 'grace@example.com',
+      sortTs: '2026-09-27T10:00:00+00:00',
+    });
+  });
+
   it('falls back to the thread update time when the view has no key', () => {
     const bare = {
       ...thread,
@@ -377,7 +404,7 @@ const mocks = vi.hoisted(() => {
     dispose: vi.fn(() => cleanupOrder.push('host')),
     enqueueOptimisticMutation: vi.fn(async () => {
       queuedMutationCount += 1;
-      return { transactionId: 'tx-1' };
+      return { transactionId: 'tx-1', initialClaim: { kind: 'not-runnable' } };
     }),
     commitOptimisticWrite: vi.fn(async () => {
       queuedMutationCount -= 1;
@@ -403,6 +430,7 @@ const mocks = vi.hoisted(() => {
   const socketConnected = vi.fn();
   const socketClosed = vi.fn();
   const updatesLiveSince = vi.fn((): number | undefined => undefined);
+  const soupSubscription = vi.fn((): object | undefined => undefined);
   // The `on` handlers of each graphql-ws client the page created.
   const websocketHandlers: Array<{
     connected?: (socket: unknown) => void;
@@ -459,6 +487,7 @@ const mocks = vi.hoisted(() => {
     socketConnected,
     socketClosed,
     updatesLiveSince,
+    soupSubscription,
     websocketHandlers,
     initializeCrmCacheOwner: vi.fn(async () => {}),
     cachedQuery: vi.fn(),
@@ -642,7 +671,8 @@ vi.mock('graphql-ws', () => ({
 vi.mock('../../queries/optimistic-resolvers', () => ({
   soupOptimisticResolvers: [],
 }));
-vi.mock('./graphql/generated/graphql', () => ({
+vi.mock('./graphql/generated/graphql', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./graphql/generated/graphql')>()),
   GroupSoupDocument: {},
   SoupDocument: {},
 }));
@@ -669,10 +699,12 @@ vi.mock('./graphql-soup-websocket', () => ({
     socketConnected: mocks.socketConnected,
     socketClosed: mocks.socketClosed,
     updatesLiveSince: mocks.updatesLiveSince,
+    soupSubscription: mocks.soupSubscription,
     dispose: vi.fn(() => mocks.recordSubscriptionDisposal()),
   }),
 }));
-vi.mock('@urql/core', () => ({
+vi.mock('@urql/core', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@urql/core')>()),
   fetchExchange: { kind: 'fetch' },
   subscriptionExchange: () => ({ kind: 'subscription' }),
   createClient: (options: {
@@ -2523,6 +2555,36 @@ describe('GraphQL Soup browser cache session gate', () => {
     mocks.updatesLiveSince.mockReturnValue(1_000);
     expect(soup.graphqlSoupCacheUpdatesLiveSince()).toBe(1_000);
     mocks.updatesLiveSince.mockReset();
+  });
+
+  it('trusts a write to the Soup push only while updates reach the cache throughout', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(10_000);
+    mocks.soupSubscription.mockReturnValue({});
+    try {
+      const soup = await import('./graphql-soup');
+      soup.getGraphqlSoupClient();
+      mocks.websocketHandlers.at(-1)?.connected?.({});
+
+      // Not live, or the server may not have registered the subscription.
+      mocks.updatesLiveSince.mockReturnValue(undefined);
+      expect(soup.captureGraphqlSoupUpdateConnection()).toBeUndefined();
+      mocks.updatesLiveSince.mockReturnValue(12_000);
+      expect(soup.captureGraphqlSoupUpdateConnection()).toBeUndefined();
+
+      mocks.updatesLiveSince.mockReturnValue(9_000);
+      const steady = soup.captureGraphqlSoupUpdateConnection();
+      expect(steady?.()).toBe(true);
+
+      // The cache failed to take an update during the write.
+      const missed = soup.captureGraphqlSoupUpdateConnection();
+      mocks.updatesLiveSince.mockReturnValue(15_000);
+      expect(missed?.()).toBe(false);
+    } finally {
+      mocks.soupSubscription.mockReset();
+      mocks.updatesLiveSince.mockReset();
+      vi.useRealTimers();
+    }
   });
 
   it('records a cache that stays off, once, and goes on trying', async () => {

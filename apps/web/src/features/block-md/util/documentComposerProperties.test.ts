@@ -61,7 +61,9 @@ describe('document composer tags', () => {
         expect(
           restored.composerTags.appliedTags().map((tag) => tag.label)
         ).toEqual(['Launch']);
-        expect(tags.createDefinitions().get('tags')?.id).toBe('tags');
+        expect(tags.createDefinitions().get('tags')).toEqual({
+          isMultiSelect: true,
+        });
         tags.clearComposerTags();
         expect(values()).toEqual({});
         expect(tags.composerTags.appliedTags()).toEqual([]);
