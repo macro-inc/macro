@@ -19,11 +19,11 @@ macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }
 rootcause = { workspace = true }
 routine_program = { workspace = true }
-scheduled_action = { workspace = true }
+scheduled_action_core = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 strum = { workspace = true }
-suggestions = { workspace = true }
+suggestions_core = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true }
 tokio-util = { workspace = true, features = ["rt"] }

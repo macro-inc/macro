@@ -10,11 +10,11 @@ use bot_id::BotId;
 use feature_flags::outbound::fake::FakeFeatureFlags;
 use feature_flags::{FlagSnapshot, FlagValue};
 use model_owner::CreationPrincipal;
-use scheduled_action::domain::suggestions::model::{
+use scheduled_action_core::suggestions::model::{
     RetireSuggestion, RoutineSuggestions, SuggestOutcome, SuggestRequest, SuggestionReview,
 };
-use scheduled_action::domain::suggestions::work::{Does, WorkStream};
-use suggestions::domain::model::{
+use scheduled_action_core::suggestions::work::{Does, WorkStream};
+use suggestions_core::model::{
     AttachDraft, NewSuggestion, RetireSuggestionRequest, RewriteSuggestion, SuggestionCaller,
     SuggestionError, SuggestionFeed, SuggestionWriteOutcome, SuggestionsReview,
 };
@@ -309,7 +309,7 @@ impl RoutineSuggestionApi for FakeRoutines {
         _: &MacroUserIdStr<'static>,
         _: &[Uuid],
         _: chrono_tz::Tz,
-    ) -> anyhow::Result<Vec<(Uuid, suggestions::domain::model::RoutineText)>> {
+    ) -> anyhow::Result<Vec<(Uuid, suggestions_core::model::RoutineText)>> {
         Ok(Vec::new())
     }
 
@@ -387,7 +387,7 @@ impl SuggestionApi for FakeSuggestions {
         _: &MacroUserIdStr<'static>,
         _: SuggestionCaller,
         _: Uuid,
-        _: suggestions::domain::model::Accept,
+        _: suggestions_core::model::Accept,
     ) -> Result<(), SuggestionError> {
         unused()
     }
@@ -414,7 +414,7 @@ impl SuggestionApi for FakeSuggestions {
         &self,
         _: &CreationPrincipal,
         _: Option<Uuid>,
-        _: suggestions::domain::model::RunReport,
+        _: suggestions_core::model::RunReport,
     ) -> Result<SuggestionWriteOutcome, SuggestionError> {
         unused()
     }
@@ -467,7 +467,7 @@ impl SuggestionApi for FakeSuggestions {
         &self,
         _: &CreationPrincipal,
         _: Option<Uuid>,
-        _: suggestions::domain::topic::NameTopic,
+        _: suggestions_core::topic::NameTopic,
     ) -> Result<SuggestionWriteOutcome, SuggestionError> {
         unused()
     }

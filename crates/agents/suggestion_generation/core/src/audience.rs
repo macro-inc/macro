@@ -7,7 +7,7 @@ use chrono::{DateTime, Utc};
 use chrono_tz::Tz;
 use macro_user_id::cowlike::CowLike as _;
 use macro_user_id::user_id::MacroUserIdStr;
-use suggestions::domain::ports::SuggestionAudience;
+use suggestions_core::ports::SuggestionAudience;
 
 use super::night;
 use super::ports::{GenerationRepo, Plans};

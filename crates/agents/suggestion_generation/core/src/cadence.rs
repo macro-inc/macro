@@ -4,7 +4,7 @@
 //! or suggested nothing leaves the next generation to try again.
 
 use chrono::{DateTime, TimeDelta, Utc};
-use suggestions::domain::model::GenerationTrigger;
+use suggestions_core::model::GenerationTrigger;
 
 use super::session::{SessionEnding, Work};
 

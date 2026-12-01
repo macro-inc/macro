@@ -36,13 +36,13 @@ use feature_flags::FeatureFlags;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 use routine_program::Surface;
-use scheduled_action::domain::suggestions::model::RoutineGenerationReport;
-use scheduled_action::domain::suggestions::ports::{BriefPart, RoutineSuggestionApi};
-use scheduled_action::domain::suggestions::work::WorkList;
-use scheduled_action::domain::suggestions::{ROUTINE_FIND_WORK_FLAG, ROUTINE_SUGGESTIONS_FLAG};
-use suggestions::domain::model::{GenerationTrigger, SessionKind};
-use suggestions::domain::ports::SuggestionApi;
-use suggestions::domain::service::SUGGESTIONS_FLAG;
+use scheduled_action_core::suggestions::model::RoutineGenerationReport;
+use scheduled_action_core::suggestions::ports::{BriefPart, RoutineSuggestionApi};
+use scheduled_action_core::suggestions::work::WorkList;
+use scheduled_action_core::suggestions::{ROUTINE_FIND_WORK_FLAG, ROUTINE_SUGGESTIONS_FLAG};
+use suggestions_core::model::{GenerationTrigger, SessionKind};
+use suggestions_core::ports::SuggestionApi;
+use suggestions_core::service::SUGGESTIONS_FLAG;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
@@ -746,7 +746,7 @@ where
     pub async fn routine_suggestions(
         &self,
         user: &MacroUserIdStr<'static>,
-    ) -> Result<scheduled_action::domain::suggestions::model::RoutineSuggestions, GenerationError>
+    ) -> Result<scheduled_action_core::suggestions::model::RoutineSuggestions, GenerationError>
     {
         self.runner
             .routines

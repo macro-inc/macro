@@ -15,7 +15,7 @@
 use chrono::{DateTime, TimeDelta, Utc};
 use serde::Serialize;
 use strum::IntoEnumIterator as _;
-use suggestions::domain::model::GenerationTrigger;
+use suggestions_core::model::GenerationTrigger;
 use utoipa::ToSchema;
 
 #[cfg(test)]
