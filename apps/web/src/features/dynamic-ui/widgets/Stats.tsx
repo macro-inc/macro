@@ -6,6 +6,7 @@ import { createUniqueId, For, Show } from 'solid-js';
 import { readableDate } from '../core/dates';
 import { formatNumber, formatValue } from '../core/format';
 import type { StatDelta, StatItem, WidgetOf } from '../view';
+import { InlineText } from './InlineText';
 import { WidgetFrame } from './WidgetFrame';
 
 export type StatsProps = Omit<WidgetOf<'stats'>, 'type'>;
@@ -71,37 +72,41 @@ function StatTile(props: { item: StatItem }) {
       offset={1}
       role="group"
       aria-labelledby={labelId}
-      class="gap-1.5 rounded-lg px-3 py-2.5"
+      // Four rows on its neighbours' rows (subgrid), so values line up when
+      // a label wraps.
+      class="row-span-4 grid grid-rows-subgrid gap-y-0 rounded-lg px-3 py-2.5"
     >
       <div
         id={labelId}
         class="line-clamp-2 text-xs font-medium leading-4 text-ink-muted wrap-break-word"
       >
-        {props.item.label}
+        <InlineText text={props.item.label} />
       </div>
-      <div class="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+      <div class="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 pt-1.5">
         <span class="min-w-0 text-xl font-semibold leading-7 tracking-tight text-ink wrap-break-word">
           {statText(props.item)}
         </span>
         <Show when={delta()}>{(change) => <Delta delta={change()} />}</Show>
       </div>
-      <Show when={trend().length >= 2}>
-        <Sparkline
-          values={trend()}
-          tone={delta() ? deltaTone(delta()!) : 'neutral'}
-        />
-      </Show>
-      <Show when={progress() !== undefined}>
-        <Meter
-          value={progress()!}
-          showValue={!sameShare(props.item.value, progress()!)}
-        />
-      </Show>
-      <Show when={props.item.caption}>
-        <div class="text-xs leading-4 text-ink-subtle wrap-break-word">
-          {readableDate(props.item.caption ?? '')}
-        </div>
-      </Show>
+      <div class="flex min-w-0 flex-col gap-1.5 [&:not(:empty)]:pt-1.5">
+        <Show when={trend().length >= 2}>
+          <Sparkline
+            values={trend()}
+            tone={delta() ? deltaTone(delta()!) : 'neutral'}
+          />
+        </Show>
+        <Show when={progress() !== undefined}>
+          <Meter
+            value={progress()!}
+            showValue={!sameShare(props.item.value, progress()!)}
+          />
+        </Show>
+      </div>
+      <div class="text-xs leading-4 text-ink-subtle wrap-break-word [&:not(:empty)]:pt-1.5">
+        <Show when={props.item.caption}>
+          <InlineText text={props.item.caption} />
+        </Show>
+      </div>
     </UiCard>
   );
 }
@@ -212,9 +217,23 @@ function Sparkline(props: { values: number[]; tone: Tone }) {
 /** How far along, as a filled track. */
 /** A tile's value as it reads: by its format, an ISO day as a date. */
 function statText(item: StatItem): string {
-  return typeof item.value === 'string'
-    ? readableDate(item.value)
-    : formatValue(item.value, item.format);
+  if (typeof item.value === 'string') return readableDate(item.value);
+  if (typeof item.value === 'number' && !item.format)
+    return formatNumber(item.value, undefined, {
+      fractionDigits: headlineDigits(item.value),
+    });
+  return formatValue(item.value, item.format);
+}
+
+/**
+ * Digits after the point a bare headline number keeps: as many as a reader
+ * takes in at a glance (5.25, 50.1, 1,053), never trailing zeros.
+ */
+function headlineDigits(value: number): number {
+  const size = Math.abs(value);
+  if (size >= 100) return 0;
+  if (size >= 10) return 1;
+  return 2;
 }
 
 /** The tile's value already says the share the meter shows. */

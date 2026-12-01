@@ -9,6 +9,7 @@ import { Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { match } from 'ts-pattern';
 import type { CalloutTone, WidgetOf } from '../view';
+import { InlineText } from './InlineText';
 import { Md } from './Md';
 
 export type CalloutProps = Omit<WidgetOf<'callout'>, 'type'>;
@@ -81,7 +82,9 @@ export function Callout(props: CalloutProps) {
       />
       <div class="flex min-w-0 flex-1 flex-col gap-0.5 text-sm leading-5 text-ink">
         <Show when={props.title}>
-          <p class="font-semibold text-ink wrap-break-word">{props.title}</p>
+          <p class="font-semibold text-ink wrap-break-word">
+            <InlineText text={props.title} />
+          </p>
         </Show>
         <div class="min-w-0 [&_p]:my-0 [&_ul]:my-1 [&_ol]:my-1">
           <Md markdown={props.markdown} />

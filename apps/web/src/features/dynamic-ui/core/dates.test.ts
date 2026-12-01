@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { monthLabels, readableDate } from './dates';
+import { monthLabels, readableDate, readableText } from './dates';
 
 const TODAY = new Date(2026, 11, 1);
 
@@ -25,5 +25,16 @@ describe('monthLabels', () => {
     expect(monthLabels(['2026-10-01', '2026-10-02'], TODAY)).toBeUndefined();
     expect(monthLabels(['2026-10', '2026-10-01'], TODAY)).toBeUndefined();
     expect(monthLabels(['2026-10'], TODAY)).toBeUndefined();
+  });
+});
+
+describe('readableText', () => {
+  it('reads the ISO days inside text', () => {
+    expect(readableText('2026-11-10 to 2026-11-30', TODAY)).toBe(
+      'Nov 10 to Nov 30'
+    );
+    expect(readableText('invoice CW-2026-11', TODAY)).toBe(
+      'invoice CW-2026-11'
+    );
   });
 });
