@@ -12,7 +12,13 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import teammatePackage from '../../package.json' with { type: 'json' };
 import history from '../starter-history.json' with { type: 'json' };
-import { blobId, migrate, readTemplate, standingOf } from '../thin.ts';
+import {
+  blobId,
+  manifestId,
+  migrate,
+  readTemplate,
+  standingOf,
+} from '../thin.ts';
 
 // Teammate repositories as the server seeded them from real template
 // versions, plus what a teammate adds while it works: its memory, an
@@ -298,11 +304,20 @@ test('a capability needing a package the runtime lacks is set aside, and an edit
   const repository = await seededAt('b368800bd4a', 'packages-and-charter');
   await write(
     join(repository, 'behavior/capabilities/charts/index.ts'),
-    `import type { Chart } from 'chart-types-not-installed';
-import { draw } from 'chart-lib-not-installed';
-import { z } from 'zod';
+    `import type { Chart } from 'chart-types-not-installed'
+import { draw } from 'chart-lib-not-installed'
+import { z } from 'zod'
 
-export const capability = { name: 'charts', draw, z } satisfies Chart;
+export const capability = { name: 'charts', draw, z } satisfies Chart
+`
+  );
+  // Strings and calls that read like imports are not.
+  await write(
+    join(repository, 'behavior/capabilities/notes/index.ts'),
+    `const greeting = Buffer.from('aGk=', 'base64');
+const footer = "sent from 'Macro'";
+
+export const capability = { name: 'notes', greeting, footer };
 `
   );
   const agent = await Bun.file(join(repository, 'AGENT.md')).text();
@@ -323,8 +338,12 @@ export const capability = { name: 'charts', draw, z } satisfies Chart;
   expect(applied.plan.charterEdited).toBe(true);
   expect(applied.plan.porting).toContainEqual({
     path: 'capabilities/charts',
-    reason: 'index.ts imports chart-lib-not-installed, which the runtime lacks',
+    reason:
+      'index.ts imports chart-lib-not-installed, chart-types-not-installed, which the runtime lacks',
   });
+  expect(applied.plan.porting.map((item) => item.path)).not.toContain(
+    'capabilities/notes'
+  );
   // Tides imports nothing the runtime lacks, so it moves.
   expect(
     await Bun.file(join(repository, 'capabilities/tides/index.ts')).exists()
@@ -350,6 +369,20 @@ test('a repository already moved is not changed by a later version', async () =>
   const later = await migrate({ repository, template, version: '0.9.0' });
   expect(later.plan.changed).toEqual([]);
   expect(later.blockers).toEqual([]);
+  // Moved by an older template too, whatever else its package.json held.
+  const older = await run(
+    monorepo,
+    'git',
+    'show',
+    '65483ad035f:packages/starter-agent/package.json'
+  );
+  expect(history.manifests).toContain(
+    manifestId(
+      new TextEncoder().encode(
+        `${JSON.stringify({ ...JSON.parse(older), teammate: '0.0.1' }, null, 2)}\n`
+      )
+    )
+  );
 }, 60_000);
 
 test('charter text an owner edited is reported, and only the standing instructions are kept', async () => {
@@ -390,4 +423,10 @@ test('the template history knows every file the current template seeds', async (
     .map((file) => file.path);
   // Fix: `bun migrate/starter-history.ts` from packages/teammate.
   expect(unknown).toEqual([]);
+  const manifest = (await readTemplate(template)).find(
+    (file) => file.path === 'package.json'
+  );
+  expect(history.manifests).toContain(
+    manifestId(manifest?.content ?? new Uint8Array())
+  );
 });

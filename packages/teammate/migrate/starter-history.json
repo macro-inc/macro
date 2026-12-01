@@ -795,5 +795,12 @@
     "screen",
     "secrets",
     "tools"
+  ],
+  "manifests": [
+    "0a6036b19b8be43e986d3f490c37b78e153b119d",
+    "2aecaaf5d7a35cf740a3cd1b341df17c3ee62cb9",
+    "6a4be000ab5dbaec772f14c2226e11ae27fede03",
+    "9d5166d52e92d1d81cebfaa22f9fc938ba7bbcd3",
+    "e58b5782fbaf59fe449b21343c9f7624f65969a6"
   ]
 }
