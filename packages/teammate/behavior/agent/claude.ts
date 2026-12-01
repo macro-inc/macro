@@ -26,7 +26,9 @@ import { type Guard, refusal } from './guard.ts';
 /** The name of the agent's own MCP server, which no server it is given may take. */
 export const capabilityServer = 'agent';
 
-const wakeSpan = 'agent.wake';
+/** A wake's span, and the attribute it (and each script's) keeps the wake's id in. */
+export const wakeSpan = 'agent.wake';
+export const wakeIdAttribute = 'agent.wake_id';
 
 /** What code inside a span may record on it: ids, counts and outcomes. */
 export type TraceSpan = {
@@ -47,6 +49,13 @@ export type Trace = <Value>(
   run: (span: TraceSpan) => Promise<Value>,
   parent?: string
 ) => Promise<Value>;
+
+/** How a wake that ran out of time fails. */
+const timedOutPrefix = 'timed out after ';
+
+/** Whether a wake's error is it running out of time. */
+export const wakeTimedOut = (error: string): boolean =>
+  error.startsWith(timedOutPrefix);
 
 /** A trace that records nothing. */
 export const passthrough: Trace = (_name, run) =>
@@ -337,7 +346,7 @@ export const agentClaude = ({
         result: 'timeout',
         ms: timeoutMs,
       });
-      return { kind: 'failed', error: `timed out after ${timeoutMs}ms` };
+      return { kind: 'failed', error: `${timedOutPrefix}${timeoutMs}ms` };
     } finally {
       cancel();
       await desktop.settle();
@@ -349,7 +358,7 @@ export const agentClaude = ({
         const id = wakeId();
         started?.(wake.event, id);
         span.set('agent.event', wake.event.name);
-        span.set('agent.wake_id', id);
+        span.set(wakeIdAttribute, id);
         const woke = await wakeOnce(wake, id, span);
         span.set('agent.outcome', woke.kind);
         return woke;

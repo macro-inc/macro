@@ -17,6 +17,7 @@ import type { Base } from '../../../context/index.ts';
 import { log as makeLog } from '../../../context/log.ts';
 import type { Ran, Shell } from '../../../context/shell.ts';
 import { state as makeState } from '../../../context/state.ts';
+import { watchedRing } from '../../../context/telemetry.ts';
 import { fixedClock, join, memoryDisk } from '../../../context/test/fakes.ts';
 import { heartbeatHandlers } from '../../../events/handlers/heartbeat.ts';
 import { logs, paths } from '../config.ts';
@@ -78,7 +79,7 @@ const setup = (trace: Trace = passthrough) => {
     disk,
     files: disk,
     clock,
-    ring: spanRing({ clock }),
+    ring: watchedRing(spanRing({ clock })),
     shell,
     credentials: memoryCredentials(),
     log: makeLog({ directory: state.log('agent'), join, disk, clock }),

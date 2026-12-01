@@ -29,7 +29,11 @@ import {
   fileLedger,
   recordSpend,
 } from './behavior/agent/budget.ts';
-import { agentClaude, capabilityServer } from './behavior/agent/claude.ts';
+import {
+  agentClaude,
+  capabilityServer,
+  wakeIdAttribute,
+} from './behavior/agent/claude.ts';
 import { processStops } from './behavior/agent/computer.ts';
 import { guards } from './behavior/agent/guards/index.ts';
 import { profile } from './behavior/agent/profile.ts';
@@ -38,6 +42,10 @@ import { wakes } from './behavior/agent/wakes.ts';
 import { browserPorts } from './behavior/capabilities/browser/context.ts';
 import { conversationsSource } from './behavior/capabilities/chat/entry.ts';
 import { restarter } from './behavior/capabilities/heartbeat/restart.ts';
+import {
+  scriptFailure,
+  scriptSpan,
+} from './behavior/capabilities/telemetry/failures.ts';
 import { childEnvironment, claude } from './behavior/context/children.ts';
 import { base as makeBase } from './behavior/context/index.ts';
 import { ownCapabilities } from './behavior/context/own.ts';
@@ -291,79 +299,92 @@ const precheck = async (
 // along). If this process can't check, the script's own process does. Each
 // script is written to the repository, so it can import its packages, under
 // a fresh name, and only for as long as it takes to import it.
+/** How a script's process ended, as its span says. */
+const outcomeOf = (code: number): 'timed_out' | 'exited' | 'failed' => {
+  if (code === timedOut) return 'timed_out';
+  return code === 0 ? 'exited' : 'failed';
+};
+
 export const scripts: Scripts = {
   script,
   load: loadScript(),
   signatures: async (file, names) =>
     (await check().checker).signatures(file, names),
-  run: inSubprocess({
-    timeoutMs: base.config.scriptTimeoutMs,
-    run: (source, { timeoutMs, wakeId }) =>
-      trace('agent.capability_script', async (span) => {
-        if (wakeId !== undefined) span.set('agent.wake_id', wakeId);
-        // One deadline for the check and the run: the run gets what the check left.
-        const startedAt = performance.now();
-        const checked = await precheck(
-          source,
-          Math.min(checkDeadlineMs, timeoutMs)
-        );
-        const left = Math.round(timeoutMs - (performance.now() - startedAt));
-        if (left <= 0) {
-          span.set('agent.script_outcome', 'timed_out');
-          return { kind: 'timedOut', stdout: '', stderr: '' };
-        }
-        if (checked.kind === 'checked' && checked.errors !== undefined) {
-          // As the script's process would have said it.
-          span.set('agent.script_outcome', 'failed');
-          span.set('agent.script_failure', 'type_errors');
-          return {
-            kind: 'exited',
-            code: 1,
-            stdout: resultLine(typeErrors(checked.errors)),
-            stderr: '',
-          };
-        }
-        const parent = span.traceparent();
-        const ran = await base.shell.run(
-          [
-            ...started.sandbox,
-            process.execPath,
-            base.config.cli,
-            'exec',
-            resultFlag,
-            '-',
-          ],
-          {
-            cwd: base.config.root,
-            stdin: source,
-            env: {
-              ...(await wiring.relayed()),
-              ...launcher,
-              ...(wakeId === undefined ? {} : { [wakeVariable]: wakeId }),
-              ...(parent === undefined
-                ? {}
-                : { [traceparentVariable]: parent }),
-              ...(checked.kind === 'checked'
-                ? { [checkedVariable]: sourceHash(source) }
-                : {}),
-              ...telemetryEnvironment(process.env),
-            },
-            timeoutMs: left,
+  run: (source, options = {}) =>
+    trace(scriptSpan, async (span) => {
+      if (options.wakeId !== undefined)
+        span.set(wakeIdAttribute, options.wakeId);
+      // Whether the script's process was stopped at its time limit.
+      let stopped = false;
+      const executed = await inSubprocess({
+        timeoutMs: base.config.scriptTimeoutMs,
+        run: async (source, { timeoutMs, wakeId }) => {
+          // One deadline for the check and the run: the run gets what the check left.
+          const startedAt = performance.now();
+          const checked = await precheck(
+            source,
+            Math.min(checkDeadlineMs, timeoutMs)
+          );
+          const left = Math.round(timeoutMs - (performance.now() - startedAt));
+          if (left <= 0) {
+            stopped = true;
+            span.set('agent.script_outcome', 'timed_out');
+            return { kind: 'timedOut', stdout: '', stderr: '' };
           }
-        );
-        span.set(
-          'agent.script_outcome',
-          ran.code === timedOut
-            ? 'timed_out'
-            : ran.code === 0
-              ? 'exited'
-              : 'failed'
-        );
-        return ran.code === timedOut
-          ? { kind: 'timedOut', stdout: ran.stdout, stderr: ran.stderr }
-          : { kind: 'exited', ...ran };
-      }),
-  }),
+          if (checked.kind === 'checked' && checked.errors !== undefined) {
+            // As the script's process would have said it.
+            span.set('agent.script_outcome', 'failed');
+            return {
+              kind: 'exited',
+              code: 1,
+              stdout: resultLine(typeErrors(checked.errors)),
+              stderr: '',
+            };
+          }
+          const parent = span.traceparent();
+          const ran = await base.shell.run(
+            [
+              ...started.sandbox,
+              process.execPath,
+              base.config.cli,
+              'exec',
+              resultFlag,
+              '-',
+            ],
+            {
+              cwd: base.config.root,
+              stdin: source,
+              env: {
+                ...(await wiring.relayed()),
+                ...launcher,
+                ...(wakeId === undefined ? {} : { [wakeVariable]: wakeId }),
+                ...(parent === undefined
+                  ? {}
+                  : { [traceparentVariable]: parent }),
+                ...(checked.kind === 'checked'
+                  ? { [checkedVariable]: sourceHash(source) }
+                  : {}),
+                ...telemetryEnvironment(process.env),
+              },
+              timeoutMs: left,
+            }
+          );
+          stopped = ran.code === timedOut;
+          span.set('agent.script_outcome', outcomeOf(ran.code));
+          return stopped
+            ? { kind: 'timedOut', stdout: ran.stdout, stderr: ran.stderr }
+            : { kind: 'exited', ...ran };
+        },
+      })(source, options);
+      // Why it failed, as a class, and the span failed with it: what the
+      // ring takes for a failure (`capabilities/telemetry/failures.ts`).
+      const failure = scriptFailure(executed, stopped);
+      if (failure !== undefined) {
+        span.set('agent.script_failure', failure);
+        span.fail?.(failure);
+      }
+      return executed;
+    }),
 };
 
 const ledger = fileLedger({

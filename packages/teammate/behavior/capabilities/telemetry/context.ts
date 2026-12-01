@@ -1,33 +1,85 @@
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
+import { channel } from '@macro-inc/muppet/core/event';
 import type { SpanReader } from '@macro-inc/muppet/utilities/telemetry';
 import type { Base } from '../../context/index.ts';
 import { keyHeader } from '../../context/relay.ts';
+import type { WatchedRing } from '../../context/telemetry.ts';
 import { routeName, telemetryClient, telemetryHandler } from './bridge.ts';
+import {
+  type CapabilityFailed,
+  failureOf,
+  failuresAt,
+  telemetryRecords,
+} from './failures.ts';
+
+/**
+ * Hands on each failure the ring's spans record, as each span ends. The
+ * watcher stays synchronous; a hand-off that fails goes to `lost`.
+ */
+export const watchFailures = (
+  ring: Pick<WatchedRing, 'watch'>,
+  push: (failed: CapabilityFailed) => Promise<void>,
+  lost: (error: unknown) => void
+): (() => void) =>
+  ring.watch((span) => {
+    const failed = failureOf(span);
+    if (failed !== undefined) void push(failed).catch(lost);
+  });
+
+type Made = {
+  readonly spans: SpanReader;
+  readonly failures: ReturnType<typeof channel<CapabilityFailed>>;
+};
 
 /**
  * The spans the agent reads: in its own process, its ring, which it also
- * serves its scripts; in a script's process, that ring over the relay.
+ * serves its scripts and watches for failures; in a script's process, that
+ * ring over the relay, and no failures (they are seen where the ring is).
  */
-const spansOf = (base: Base): SpanReader => {
+const make = (base: Base): Made => {
+  // Made by this process's own work as it runs: never replayed, and not to
+  // be held behind a fence that waits for that work.
+  const failures = channel<CapabilityFailed>('dependent');
   if (base.serve === undefined)
-    return telemetryClient({
-      relay: base.relay,
-      keyHeader,
-      send: (request) => fetch(request),
-    });
+    return {
+      spans: telemetryClient({
+        relay: base.relay,
+        keyHeader,
+        send: (request) => fetch(request),
+      }),
+      failures,
+    };
   base.serve(routeName, telemetryHandler(base.ring));
-  return base.ring;
+  watchFailures(base.ring, failures.push, (error) =>
+    base.log.event('failures', {
+      kind: 'telemetry',
+      error: error instanceof Error ? error.message : String(error),
+    })
+  );
+  return { spans: base.ring, failures };
 };
 
-/** One reader per context: the agent's process serves its ring once. */
-const made = new WeakMap<Base, SpanReader>();
+/** Made once per context: the agent's process serves and watches its ring once. */
+const made = new WeakMap<Base, Made>();
 
-/** What telemetry adds to the agent's context: where it reads its spans. */
+/**
+ * What telemetry adds to the agent's context: where it reads its spans, and
+ * its failure records (`state/memory/telemetry`). Its source is each
+ * failure, as its span ends.
+ */
 export const telemetryContext = (base: Base) => {
-  const known = made.get(base);
-  const spans = known ?? spansOf(base);
-  if (known === undefined) made.set(base, spans);
-  return behavior<Base>().decorate({ spans });
+  const known = made.get(base) ?? make(base);
+  made.set(base, known);
+  return behavior<Base>()
+    .decorate({
+      spans: known.spans,
+      telemetryRecords: telemetryRecords({
+        disk: base.disk,
+        join: base.join,
+        directory: failuresAt(base.state, base.join),
+      }),
+    })
+    .source({ capabilityFailures: known.failures.source });
 };
 
 export type TelemetryContext = ContextOf<ReturnType<typeof telemetryContext>>;

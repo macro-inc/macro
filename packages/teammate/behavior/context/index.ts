@@ -22,7 +22,7 @@ import {
   parseEnvFile,
   withheldCredentials,
 } from '@macro-inc/muppet/utilities/credentials';
-import { type SpanRing, spanRing } from '@macro-inc/muppet/utilities/telemetry';
+import { spanRing } from '@macro-inc/muppet/utilities/telemetry';
 import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { Macro } from '@macro-inc/sdk';
 import {
@@ -55,7 +55,7 @@ import { timedOut } from './shell.ts';
 import { sopsCredentials } from './sops.ts';
 import { type Configured, type Startup, variables } from './startup.ts';
 import { state as makeState, type State } from './state.ts';
-import { trace } from './telemetry.ts';
+import { trace, type WatchedRing, watchedRing } from './telemetry.ts';
 
 /** The credential holding the key of the agent's own Macro account. */
 export const macroKey = 'MACRO_API_KEY';
@@ -92,7 +92,7 @@ export type Base = {
   /** Spans around an area's operations. */
   readonly trace: Trace;
   /** This process's own recent spans (`startTelemetry` fills it): the agent reads its process's through `telemetry`. */
-  readonly ring: SpanRing;
+  readonly ring: WatchedRing;
   /** What a child is started under so it can't read the enrollment's secrets: `Startup.sandbox`. */
   readonly sandbox: readonly string[];
   /** The DevTools endpoint of the agent's browser (`Startup.browserEndpoint`). */
@@ -500,7 +500,7 @@ export const base = (
       relay: async () => given ?? (await ownRelay()),
       relayed,
       trace,
-      ring: spanRing({ clock }),
+      ring: watchedRing(spanRing({ clock })),
       sandbox: startup.sandbox,
       browserEndpoint: startup.browserEndpoint,
       ...(given === undefined

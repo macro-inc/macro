@@ -128,7 +128,12 @@ summary of each finished span (ids, timings, outcomes, an error's class,
 never its message) in a ring of the last 30 minutes, which the agent reads
 with the `telemetry` capability; a script reads the agent's ring over the
 relay. The ring holds the agent process's spans: a script's own (its exec,
-its calls) stay in the script's process for now. The start is an `agent.start`
+its calls) stay in the script's process for now. A failure the ring sees (a
+script's run that failed: its class on `agent.capability_script`), and a
+handler or wake that threw or ran out of time (a wake the budget refused
+isn't one), is recorded in a file a day under
+`state/memory/telemetry/failures/`: what failed, its class, our own fixed
+words for it, its trace and wake ids, never the error's text. The start is an `agent.start`
 span from the image's `start-agent` (its steps, which it times in
 `MACRO_LAUNCH_TIMINGS`, are `agent.launch.*`) to a healthy boot, with a
 child per step, in the computer's setup trace when the image passes
