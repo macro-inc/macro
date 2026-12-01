@@ -778,8 +778,9 @@ behind them share nothing. The bot never asks whether to share; it calls `ShareW
 share an existing item. Private and confidential calendar events stay unshared, and a
 calendar event can only be shared by someone who holds it on their own calendar.
 The bot's prompt carries the current date and time in the mentioning user's
-own time zone (their primary calendar's), so it resolves relative times ("tomorrow at 4",
-"EOD") without asking; when no calendar is connected the prompt falls back to UTC and the
+own time zone (the default time zone they set, else their primary
+calendar's; see `calendar_events`' `CalendarOccurrenceService::time_zone`), so it resolves relative times ("tomorrow at 4",
+"EOD") without asking; when neither names a zone the prompt falls back to UTC and the
 bot asks before scheduling a specific clock time. Within the rollout, `@Macro` — plus
 `@cursor` / `@codex` when available — opens
 an agent session; follow-up
