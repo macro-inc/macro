@@ -786,12 +786,19 @@ const openEntity = async (
 
   const content = getEntitySplitContent(entity);
 
-  // A row opens at its first hit, unless a pane already shows the result: an
-  // open with a location skips reusing that pane and would show it twice.
-  // Shift asks for a new pane either way.
+  // A row opens at its first hit. A hosted detail opened at a location may
+  // open a second copy (it goes to the router with `allowDuplicate`), so when
+  // a split already shows the result the row opens it without the hit and
+  // that split is reused. Other opens hand the hit to the split holding the
+  // result themselves. Shift asks for a new split either way.
   if (!location) {
     const fallback = getRowClickFallbackLocation(entity);
-    if (fallback && (openInNewSplit || !splitManager.findOpenView(content))) {
+    const hostedOpenElsewhere = () =>
+      (reviewsHostedContent(content) ??
+        callsHostedContent(content) ??
+        driveHostedContent(content, { allowDocuments: !isTouchDevice() })) !==
+        undefined && splitManager.findOpenView(content) !== undefined;
+    if (fallback && (openInNewSplit || !hostedOpenElsewhere())) {
       location = fallback;
     }
   }
