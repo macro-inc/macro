@@ -45,36 +45,32 @@ existing bounded age-based cleanup.
 
 ## Move identity
 
-Location rows store a checked 32-byte SHA-256 fingerprint in PostgreSQL, with a
-partial `(link_id, fingerprint)` index for `kind = 'location'`. The document has
-no duplicate fingerprint. One domain function hashes the existing concatenation
-of header bytes, UTC INTERNALDATE truncated to microseconds (PostgreSQL precision),
-and decimal RFC822.SIZE. Synchronization computes it only for new UIDs and resolves
-old locations through batches of at most 500 distinct digests. Each batch unnests
-its keys and performs equality probes through the partial index behind a LATERAL
-fence. This keeps both index keys in generic plans; a direct `ANY(bytea[])` lookup
-could instead scan every location of a hot link and filter fingerprints afterward.
-The sync span records requested digests, batches and the returned match count.
-Lookup failures abort synchronization before saving; they never mean no match.
-Recent-message hydration likewise uses distinct message-key equality probes on
-`(link_id, kind, message_id)` after its at-most-100-message page, so a generic
-plan cannot turn that bounded lookup into a full location walk.
+Locations are typed rows in `imap_message_locations`, keyed by
+`(link_id, folder_id, uid_validity, uid)`, with a checked 32-byte SHA-256
+fingerprint, the flags, MODSEQ and Gmail labels seen at the last comparison,
+`fresh_since`, `vanished_at` and an optional `unreadable_reason`. One domain
+function hashes header bytes, UTC INTERNALDATE truncated to microseconds and the
+decimal RFC822.SIZE, and only for UIDs the index does not know.
 
-Full synchronization still hydrates mailbox metadata for its other work. Its
-BTreeMap normalizes rows by `(kind, key)`, independently of database input order;
-the full-account query does not sort the mailbox. Move matching sorts only the
-bounded lookup's returned matches by the storage key, matching its explicit
-`ORDER BY key COLLATE "C"`, and pops the greatest key first. This makes the order
-consistent across indexed lookup results and pure inputs. One candidate pool
-spans the whole sync, so an old message is claimed at most once; a still-live old
-location is never merged into an incoming copy.
-
-Known `(folder, UIDVALIDITY, UID)` locations retain their stored fingerprint to
-avoid rehashing every message each round. A server that reuses a UID without
-changing UIDVALIDITY violates the protocol and can leave the retained digest
-stale; a subsequent move of that changed content may create another identity.
-A UIDVALIDITY change computes the incoming digest and resolves the prior identity
-through the indexed lookup.
+An arriving UID takes, in order: the draft id its Message-ID belongs to (the Sent
+copy of a Macro send), X-GM-MSGID or EMAILID, the id of a pending-vanish location
+or move reservation with the same fingerprint, or a fresh id. A MOVE without
+COPYUID records an `imap_move_reservations` row per destination and message.
+Pending-vanish evidence of a message live elsewhere is never claimed, so an
+identical independent delivery takes its own id. Macro's own
+MOVE with COPYUID writes the destination location directly, so it is never an
+arrival. A vanished location stays matchable for ten minutes (`VANISHED_WINDOW`);
+the folder journal records the removal at once, and the message row is deleted
+only when the window passes without a live location. When a vanish is seen after
+its destination (for example, an Inbox IDLE pass sees the arrival before the
+five-minute STATUS pass sees the source), the fresh-id arrival is relinked to the
+older id: its location takes the old id, the fresh message row goes, and both
+folders' journals record it. A message still live elsewhere is never relinked, so
+a copy keeps its own id. Within a pass, folders whose STATUS counters show an
+expunge are synchronized first. Candidates are read through batches of at most
+500 distinct digests on the fingerprint index, and a lookup failure fails the
+page instead of meaning no match. `sync_core::identity` holds this logic as pure
+functions with a property test over random move/copy orders.
 
 ## Mail transport and state
 
@@ -117,7 +113,7 @@ without submitting again. Folder preferences have their own revision so an
 edit can fence an outdated folder snapshot while a different command continues.
 Accepted drafts keep Sent-copy and Answered effects pending. The sync owner
 reconciles them within a separate budget after committing and notifying the
-snapshot. A durable cursor selects the next pending draft on each round,
+pass. A durable cursor selects the next pending draft on each round,
 including after a timeout or an unreadable record. A failure there leaves
 the settled submission and sync result intact.
 The engine stores frozen submission content and complete fallback Sent source in
@@ -320,7 +316,7 @@ Organization returns cached metadata for catalog enumeration. Mailbox command
 reconciliation uses LiveOrganization once per target immediately before Apply:
 it refreshes one nonzero UID through the bounded command-session pool and returns
 the live organization version without publishing an unfenced cache update. Apply
-retains its independent live precondition check. A pending MOVE locator (UID zero)
+retains its independent live precondition check. A pending MOVE (a move reservation)
 remains retryable until sync resolves it. The `imap.organization.read` span records
 `organization.live_snapshot_calls`; its fetch child measures the extra provider read.
 
@@ -360,18 +356,18 @@ sync. Unsolicited changes received before the IDLE continuation are consumed too
 closing both delivery windows around IDLE setup.
 
 Planned primary and extra-folder IDLE renewals re-arm the cheap SELECT/watch
-without a full scan. An actual change, configuration wake or thirty-minute
-periodic walk requests synchronization. Host interval learning observes only
-completed IDLE intervals and disconnects after the server arms IDLE. Connection
-setup failures leave it unchanged. Three completed intervals can relax a
-learned short interval. Watcher setup reads only the scoped
-catalog, without a command lease or a second discovery/login session. Without
-IDLE, SELECT comparison runs every thirty seconds and uses HIGHESTMODSEQ when
-CONDSTORE is advertised. UIDNEXT still detects new Spam and Trash arrivals.
-While polling without CONDSTORE, remote read/unread and flagged changes can wait
-for the periodic walk, up to thirty minutes. This applies when IDLE is unavailable
-or a saturated host has no watch slot; it is the trade-off for avoiding full
-scans on quiet accounts. New mail remains detectable through UIDNEXT and counts.
+without a scan. An IDLE change wakes only the IDLE'd folder's pass (Gmail: All
+Mail); a watched folder's change wakes only that folder. Configuration wakes,
+manual sync and a five-minute timer run a STATUS pass over every scanned folder;
+each folder's own jittered full-scan timer decides whether it is also compared in
+full. Host interval learning observes only completed IDLE intervals and
+disconnects after the server arms IDLE. Connection setup failures leave it
+unchanged. Three completed intervals can relax a learned short interval. Watcher
+setup reads only the scoped catalog, without a command lease or a second
+discovery/login session. Without IDLE, SELECT comparison runs every thirty seconds
+and uses HIGHESTMODSEQ when CONDSTORE is advertised. Without CONDSTORE, remote
+read/unread and flagged changes wait for that folder's full scan, 24 to 36 minutes
+after the last one; new mail and expunges are still seen through UIDNEXT and counts.
 
 Each replica owns at most 150 actors and admits at most 25 new actors per
 thirty-second scheduler tick, retaining its already-owned bindings. Per-host
@@ -443,60 +439,109 @@ record response bytes and lifetime connection read bytes as counts only.
 
 A synthetic TLS regression reads thirty 20 MiB sources over one pooled socket;
 separate stream tests reject a single oversized response, literal, or line.
-Lifetime accounting is not a daily transfer budget or resumable backfill. Those
-remain in the stacked synchronization follow-up.
+Lifetime accounting is not a daily transfer budget or recent-first backfill.
 
-### Snapshot safety and oversized folders
+### Incremental folder synchronization
 
-Fresh sync, IDLE and verification sockets retain the 512 MiB connection ceiling.
-Sync also shares a 512 MiB application-byte allowance across replacement sockets,
-including discarded oversized responses. Pooled command sockets use per-command
-limits instead. The snapshot retains at most 256 MiB of MIME/header and message
-metadata, and refuses a folder with more than 250,000 UIDs before fetching headers.
-The UID count is a defensive allocation bound, not a promised mailbox capacity or
-a value derived from average header size; the number remains subject to review.
-Header batches target 4 MiB using observed header sizes. An unexpectedly larger
-response discards its socket and halves the batch down to one header, preserving
-the cumulative sync budget. The literal and line limits remain independent.
+Synchronization is a port of EmailEngine 2.89.0's per-folder state machine
+([provenance](../../crates/imap_engine/PROVENANCE.md)). `domain/sync_core` is pure:
+`precheck` (syncOnce) decides from STATUS whether to SELECT, `plan` (onOpen) picks
+Skip, NewOnly, ChangedSince, FullScan, Resume or Rebuild from SELECT's counters,
+`get_fetch_range` sizes UID windows, and `reconcile_page` (syncFetchedChunk,
+gapDeletions, expungeTrailing) compares one page with the same UID range of the
+index. `service/folder_sync.rs` is the driver, split by responsibility under
+`service/folder_sync/` (catalog, maintenance, folder, scan, headers, arrivals,
+departures, changes, gmail_feeds, page_write), over two ports: `FolderReader`
+(STATUS, SELECT, UID FETCH, implemented by `outbound/protocol/folder_reader.rs`)
+and `FolderIndex` (range reads and fenced page writes, implemented by
+`outbound/postgres/folder_index.rs`).
 
-An oversized monitored folder aborts the complete account snapshot: publish
-nothing and retain the last complete index, including the previous inbox view.
-The visible issue is "Mailbox too large to sync yet"; new Inbox mail also waits
-when another monitored folder exceeds the bound. Gmail All Mail supplies derived
-feeds and is subject to the same limit. Gmail is offered its API integration
-first, while app-password access remains a user choice. The 250,000-UID cap is
-pending confirmation. A first import can therefore fail to finish for a very
-large mailbox even though its credentials are valid. The user-scoped
-`enable-imap-connections` flag defaults off; resumable paging, minimal header
-fields, incremental forward scans and folder parking are tracked in the stacked
-follow-up `mac-imap-smtp.23`. This PR does not implement that core sync rewrite.
+| Case | IMAP commands |
+| --- | --- |
+| Unchanged folder | one STATUS, no SELECT |
+| New mail only | SELECT, bounded `UID FETCH <stored UIDNEXT>:<UIDNEXT-1>` windows with headers (more than 50 new UIDs: metadata, then header sub-batches of at most 1,000) |
+| CONDSTORE change | SELECT, one `UID FETCH 1:<UIDNEXT-1> (...) (CHANGEDSINCE n)`; past the budget, the rest as bounded `CHANGEDSINCE n` windows in later rounds |
+| Owed repair (stale flags, pending or unreadable headers) | SELECT, a UID-set FETCH of just those UIDs |
+| Expunge, first sync, or full-scan timer | SELECT, UID windows of about 1,000 messages, header batches for unknown UIDs |
+| UIDVALIDITY change | that folder only: the old incarnation is queued for retirement and hidden from readers, then a full scan re-links its messages by fingerprint |
 
-Size failures persist a growing retry deadline: one, two, four, eight, sixteen,
-then twenty-four hours (capped there). Repeated sync wakeups, restarts and other
-replicas check that deadline before decrypting or opening a provider connection.
-Successful sync and manual reconnect reset it. A fenced folder-preference change
-clears only the deadline, allowing one immediate attempt while preserving the
-failure count if the new scope still exceeds the limit. Actors wait for the remaining
-window; ordinary requests may still read the last complete index. Folder parking
-is deferred to the stacked incremental-sync work: it must charge retained old
-indexes to an account-wide persisted-state budget and preserve progress when the
-shared wire allowance is exhausted. Resumable paging and backfill remain there.
+Counters are checkpointed in `imap_folder_state` as SELECT reported them, never
+as the pass ends, and a full scan stops at SELECT's UIDNEXT-1, so anything that
+arrives or changes during a pass is detected by the next one. A window is sized
+for about 1,000 rows and holds at most 2,000 (`WINDOW_ROW_LIMIT`) on either side:
+a server window past the limit is abandoned on a fresh session and narrowed to the
+rows already seen. Partial-sync FETCHes stream in 500-row chunks with a per-chunk
+response limit. Every page commits under the lease, revision and generation fence
+with its journal entries and the account's wake intent (`notification_pending`),
+so an interrupted pass keeps its progress and its notification. A folder may spend
+64 units of work (windows, abandoned window attempts, CHANGEDSINCE chunks, repair
+batches) and a pass the round budget less a minute, and bounded work starts only
+with 16 MiB of the session's transfer allowance left. Past any of them the plan's
+position, its kind and the SELECT counters it started from are stored in
+`imap_folder_state` with the selected UIDVALIDITY, the pass yields, and the actor
+runs the next round at once; the next SELECT of the same epoch resumes as the same
+plan, and a different epoch is a rebuild. Folders not attempted for ten minutes run
+first, then deletion-showing ones, then the least recently attempted; the attempt
+is stored before SELECT.
+Stored rows in a completed window the server no longer returns are vanished; a row
+without FLAGS is marked stale and refetched; a row without a UID disables deletions
+for its window and owes the folder a full rescan.
+Only UIDs are used, never sequence numbers. The full-scan timer is
+`FULL_SYNC_DELAY` (30 minutes) spread ±20 % per folder.
 
-Size health is independent of authentication. An optional typed issue is carried
-with its optional retry timestamp in the generation-fenced engine notification,
-projected to nullable email_links columns and an
-edge-triggered LinkChanged outbox event. Unknown future codes receive generic
-health guidance. Successful complete sync clears the account issue. The inbox list and selected empty-inbox view show account issues even when
-generic sync badges are disabled. Retry guidance uses the projected timestamp
-formatted in the interface locale; older notifications without one make no
-timing promise. Neither condition implies a rejected password.
+No folder size aborts a folder or the account, and there is no folder UID cap or
+retained-bytes cap. Per-response limits stay: a header batch whose response is too
+large is halved on a fresh socket, and a single header over 25 MiB, or one the
+server returns incomplete or unparsable, becomes an unreadable location. It is
+counted on the folder span and in account health (`unreadableMessages` on the
+engine notification) and retried by a repair ten minutes later (`unreadable_due`,
+set when the row is written). Pending headers and stale flags set `repair_due` and
+retry the next pass; a UID a header reply omitted is checked with a metadata FETCH
+and dropped when expunged. STATUS honours both due times, so an unchanged
+HIGHESTMODSEQ cannot strand them. Repairs read due rows from a UID cursor stored
+across rounds, so rows that stay owed never hide later ones, and rows still owed
+after a whole round wait a poll interval. Exact-UID FETCHes (header batches,
+their halves, a lone UID's metadata, presence and flag refetches) go out one
+command per attempt from their own budget, each granted and charged before it is
+sent and only with room in the session allowance for its worst-case response.
+Every read stops at the pass deadline; a CHANGEDSINCE stream stores its windowed
+restart before it is sent, and a narrowed window keeps its end across rounds.
+STATUS goes to the least recently checked folders first and takes at most half
+the pass; one the slice cut off goes first next pass with its full 30 seconds, and
+after a failed one the folders already checked run on a fresh session.
 
-Sync-health query plans were measured for exact projection/catalog/reconnect/preference statements against synthetic
-10-million-contact, 1.1-million-outbox and 110,000-link tables. Custom and generic
-plans with stale and analyzed statistics use selective indexes, including real
-conflict updates. The largest measured owned inbox set is 32; the fixture does
-not claim an unbounded inbox catalog is paginated. PostgreSQL 18 results do not
-replace compatibility checks on the production database version.
+A replaced epoch, removed folder or rebuilt Gmail label feed is queued in
+`imap_location_retirements` in the transaction that replaces it, and readers
+(Changes, recent and point reads, live checks) ignore rows of a replaced or queued
+incarnation at once. Every folder persists the mailbox its rows' UIDs came from
+(All Mail for a label feed); when the path a catalog change would publish leaves
+that mailbox while rows exist, or a feed's label changes, the folder is rebuilt: a
+new projection generation outdates its cursors, its old rows are deleted by
+maintenance, its scan state is cleared, and its scan or backfill starts once they
+are gone, with the reset and the progress committed together. Excluding or
+disabling a folder alone never retires its rows: it keeps reading the mailbox they
+came from while that mailbox is listed.
+Tracked Gmail-over-IMAP follow-ups are listed in the engine's `PROVENANCE.md`. Maintenance drains
+the queue in batches of 1,000 UIDs from the job's stored `after_uid`, expires pending vanishes and move reservations, and
+deletes the messages left without a location or reservation; every mutating round
+is fenced, and it runs before the provider is opened (so a failing login or LIST
+cannot postpone it) and after folder work. Identity, membership and feed decisions
+read exact keys; capped sets only feed fingerprint heuristics. A move reservation
+is claimed only by an arrival in its destination folder. Sync loads folders and accepted drafts with
+post-send effects pending (Message-IDs only); Sent copies are matched to drafts by
+Message-ID lookup, and flag changes read and write message metadata without the
+stored headers. Each pass still shares a
+512 MiB application-byte allowance across replacement sockets; exhausting it ends
+the pass with its committed pages kept, and the next round continues.
+
+Each folder pass is an `imap.sync.folder` span with `folder.decision`
+(skip/new_only/changedsince/full_scan/resume/rebuild), `folder.reason` and counts of
+rows fetched, fresh, changed, vanished, relinked, unreadable, pending, windows,
+overflows and the outcome (complete/yielded); a STATUS skip records its own folder
+span with `folder.decision=skip`. The pass
+span `imap.sync.pass` records the scope, folders checked and selected, expired
+pending vanishes and the unreadable total. QRESYNC/VANISHED, LIST-STATUS, NOTIFY
+and recent-first backfill are follow-ups.
 
 ### Saved credential recovery
 
@@ -564,7 +609,7 @@ transition costs and the preserved preview's migration-history limitation.
 
 ## Host catch-up after restart
 
-The engine's snapshot persists a pending host hint before delivery. A separate
+A committed pass persists a pending host hint before delivery. A separate
 account task retries one bounded callback at a time with five-second exponential
 backoff capped at sixty seconds, independently of provider scans and IDLE. It
 retains no command lease or database connection during HTTP. An ACK clears the
@@ -659,9 +704,9 @@ These are local measurements, not production timing claims. Inherited wide-link
 claim fallback and reimport costs are compared with the previous head in the
 report; the new floor lookup uses a bounded full-key lateral join.
 
-Unchanged full walks do not rewrite the durable mailbox state or create a host
-notification. Physical baseline-only changes (such as UIDNEXT and MODSEQ) are
-persisted without a callback; folder catalog, journal and health changes still
-publish. Quiet walks continue Sent reconciliation. Earlier pending hints retain
+Unchanged passes cost one STATUS per folder and write nothing. Baseline-only
+changes (such as UIDNEXT and MODSEQ) are checkpointed without a callback; folder
+catalog, journal and health changes still publish. Quiet passes continue Sent
+reconciliation. Earlier pending hints retain
 their revision and age and are delivered by the independent retry worker with
 its existing backoff, rather than retried early by a quiet walk.

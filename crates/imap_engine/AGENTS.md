@@ -21,10 +21,11 @@ accepts bearer access to a remote mail server.
 - SMTP reconnect tests generate ephemeral TLS identities with OpenSSL from the dev shell/CI.
 - `cargo test -p imap_engine` with SQLX_OFFLINE unset and a migrated local database.
 - `cargo check -p imap_engine`.
-- Run `cargo test -p imap_engine real_tls_initial_scan_of_one_hundred_thousand_remote_messages -- --ignored --nocapture`
-  for protocol-scale evidence against the docker/imap-lab Dovecot server. It seeds a new
-  unique 100,000-message mailbox over verified TLS with MULTIAPPEND, preserves it,
-  and reports scan timing, metadata bytes and process RSS; no engine index is seeded.
+- Run `cargo test -p imap_engine real_tls_incremental_sync -- --ignored --nocapture`
+  for scale evidence against the docker/imap-lab Dovecot server. Each test seeds a new
+  unique 1,000/100,000/300,000-message mailbox with MULTIAPPEND, preserves it, and
+  reports per-pass time, IMAP round trips and peak RSS for the initial, unchanged,
+  one-flag and one-expunge passes through the real driver and PostgreSQL index.
 - `domain/bounce/corpus.rs` exercises synthetic DSN, complaint and automated-reply MIME
   shapes offline. The per-host IDLE and folder-health tests run in the same crate.
 - Read the [port coverage ledger](../../docs/design/imap-smtp-port-ledger.md) when
@@ -50,31 +51,48 @@ accepts bearer access to a remote mail server.
 - Resolve, block private addresses, pin the numeric socket, then validate the
   original TLS hostname. Local endpoint maps are composition-only and forbidden
   outside the local environment.
-- Store mailbox metadata, locations and journals as link-scoped indexed rows in
-  `imap_state_entries`. Use `StateSelection` for message, draft, upload, recent and
-  cursor operations; reserve full metadata hydration for synchronization. Preserve
-  the loaded-row checkpoint when saving so unrelated mailbox rows are retained.
-  Use `save_health` when only account scalars changed; notification delivery must
-  not hash the full mailbox index again.
-- Persist each location's canonical SHA-256 in the checked `fingerprint` bytea column,
-  not its JSON document. Hash only new UIDs from header bytes, µs-truncated UTC
-  INTERNALDATE and decimal size; resolve moves with link-scoped batches of at most
-  500 digests through unnested-key equality probes on the fingerprint partial index;
-  keep both index keys in generic plans and record returned matches on the sync span.
-  Fail the sync on lookup failure.
-  Normalize full Sync hydration through its `(kind, key)` BTreeMap without a
-  full-mailbox SQL sort. Order the bounded lookup by `key COLLATE "C"` and sort
-  the shared per-sync pool by the same key before popping; never reuse a live
-  or already-claimed old message.
+- Keep locations in the typed `imap_message_locations` table and folder counters in
+  `imap_folder_state`; messages, threads, drafts and journals are link-scoped
+  `imap_state_entries` rows. Use `StateSelection` for message, draft, upload, recent
+  and cursor operations. Sync loads only folders and pending-effect draft Message-IDs and reads
+  mailbox rows page by page through `FolderIndex`; never load header documents for a
+  scan. Preserve the loaded-row checkpoint when saving so unrelated rows are retained.
+  Use `save_health` when only account scalars changed.
+- Keep sync decisions in the pure `sync_core` and port EmailEngine decision for
+  decision; cite `file:line` and list every deviation in PROVENANCE.md. Checkpoint
+  SELECT-time counters, bound full scans at SELECT's UIDNEXT-1, and use UIDs only.
+- Hash fingerprints only for new UIDs from header bytes, µs-truncated UTC INTERNALDATE
+  and decimal size; resolve them in batches of at most 500 digests and fail the page on
+  lookup failure. Match only pending vanishes and move reservations, never a live
+  location; a vanished location stays matchable for `VANISHED_WINDOW`.
 - Fetch recent-message locations through distinct-key equality probes on
-  `(link_id, kind, message_id)`; the preceding message page caps input at 100.
+  `imap_message_locations (link_id, message_id)`; the preceding message page caps input at 100.
   Keep the generic plan from scanning every location of a hot link.
 - Keep Organization cache-only for catalog enumeration; use LiveOrganization for
   one bounded provider snapshot immediately before conditional mailbox commands.
   Do not persist the read snapshot or weaken Apply's live version check.
-- Treat destination UID zero as pending MOVE reconciliation. Never issue a remote
-  command or MIME fetch for that placeholder; IDLE sync resolves it when COPYUID
-  was unavailable.
+- A MOVE without COPYUID records an `imap_move_reservations` row (one per folder and
+  message). Never issue a remote command or MIME fetch for it; the next sync of the
+  destination consumes it, and maintenance expires it after `MOVE_RESERVATION_TTL`.
+- Keep every pass bounded for every plan: windows of at most `WINDOW_ROW_LIMIT` rows,
+  a per-folder work budget (abandoned attempts included), a separate exact-attempt
+  budget, the round budget and a transfer reserve sized for the next response. Grant
+  and charge every wire command of an exact FETCH (halves, metadata fallbacks)
+  before it is sent, and bound every read by the pass deadline. Store each plan's
+  position with its kind, the selected epoch and any narrowed window end before the
+  command or any abandon or error, keep repair and STATUS cursors durable, commit
+  wake intent with each page, and retire replaced incarnations only through
+  `imap_location_retirements`, queued only on removal, epoch or feed-source
+  evidence. Decide rebuilds from the persisted indexed mailbox
+  (`projection.indexed_source`), never from monitored/physical/label flags: a
+  published path other than the indexed one while rows exist is a rebuild with a
+  new projection generation, and monitoring changes alone never retire rows.
+  Commit a reset with the progress it owes. The address-space property test in
+  `src/domain/service/test/folder_sync/address_space.rs` covers catalog
+  transitions; extend it when adding one. Readers treat only a folder's current, unqueued
+  incarnation as membership. Decide identity and membership from exact-key reads; capped sets
+  (`locations_of`, `candidates`) are heuristics only. Engine tests shrink budgets with
+  `Engine::with_sync_limits`.
 - Keep the bounded full folder catalog for filing and role ancestry. Preserve the
   separate physical scan state (`monitored`) and framework feed admission (`syncEnabled`):
   excluded Gmail All Mail still supplies fresh metadata to its derived Inbox feed.
@@ -87,8 +105,8 @@ accepts bearer access to a remote mail server.
   queued before the IDLE continuation. Use an absolute deadline independent of
   keepalives. Learn only from a completed IDLE interval or a disconnect
   after the server arms IDLE.
-  Re-arm quiet watches without a full scan; use the thirty-minute full walk for
-  unobserved changes. See the [watch cadence and fallback trade-offs](../../docs/architecture/imap-engine.md).
+  Re-arm quiet watches without a scan. An IDLE or watch change runs only that folder's
+  pass; a five-minute STATUS pass and each folder's jittered full-scan timer cover the rest. See the [watch cadence and fallback trade-offs](../../docs/architecture/imap-engine.md).
   Retry BaselineUnavailable with growing backoff under the owner heartbeat,
   before acquiring a command lease.
 - Spare IMAP and SMTP sockets belong to an exact link and both generations. Evict
