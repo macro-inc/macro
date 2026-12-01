@@ -2328,6 +2328,7 @@
       "crates/attachment",
       "crates/bot_id",
       "crates/bot_token",
+      "crates/code_mode_assets",
       "crates/cowlike",
       "crates/database_env_vars",
       "crates/document_sub_type",
@@ -2358,6 +2359,7 @@
       "crates/models_permissions",
       "crates/non_empty",
       "crates/prompt",
+      "crates/rate_limit",
       "crates/remote_env_var",
       "crates/single_flight",
       "crates/workspace-hack"

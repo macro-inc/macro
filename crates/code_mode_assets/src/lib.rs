@@ -5,6 +5,12 @@
 /// The public SDK bundled as one ES module for Deno.
 pub const SDK: &str = include_str!(concat!(env!("CODE_MODE_ASSETS"), "/sdk.mjs"));
 
+/// Artifact runtime 2: the public SDK bundled as a classic browser script that
+/// installs `window.macro` on an artifact page, over a transport to Macro's
+/// frame.
+pub const ARTIFACT_RUNTIME: &str =
+    include_str!(concat!(env!("CODE_MODE_ASSETS"), "/artifact-runtime.js"));
+
 /// Handlebars bundled as one ES module for Deno.
 pub const HANDLEBARS: &str = include_str!(concat!(env!("CODE_MODE_ASSETS"), "/handlebars.mjs"));
 
