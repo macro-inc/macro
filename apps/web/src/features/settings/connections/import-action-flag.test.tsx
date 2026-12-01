@@ -35,6 +35,9 @@ const posthog = vi.hoisted(() => {
 vi.mock('@app/lib/analytics/analytics-context', () => ({
   useAnalytics: () => ({ posthog }),
 }));
+vi.mock('@service-storage/crm-access-authority', () => ({
+  crmAccessAllowed: () => true,
+}));
 vi.mock('@core/util/lazyNamed', () => ({ lazyNamed: () => () => null }));
 vi.mock('@app/features/connector-import/connector-import-dialog', () => ({}));
 

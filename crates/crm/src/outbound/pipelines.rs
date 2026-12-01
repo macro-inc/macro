@@ -4,7 +4,7 @@ use crate::domain::pipeline_commercial::CommercialFields;
 use crate::domain::pipelines::requirements::StageRequirement;
 use crate::domain::pipelines::{
     Pipeline, PipelineBlueprint, PipelineRecordType, PipelineReference, PipelineRepo,
-    PipelineSharing,
+    PipelineSharing, records::PipelineRecord,
 };
 use chrono::{DateTime, Utc};
 use databases::domain::provisioning::DatabaseStorageProvisioner;
@@ -226,6 +226,95 @@ where
                 record_id: row.record_id,
             })
             .collect())
+    }
+
+    #[tracing::instrument(skip_all, err, fields(record_type = record_type.as_str(), records = span_count(records.len())))]
+    async fn record_names(
+        &self,
+        record_type: PipelineRecordType,
+        viewer: &str,
+        records: &[Uuid],
+    ) -> Result<Vec<PipelineRecord>, Self::Error> {
+        if records.is_empty() {
+            return Ok(Vec::new());
+        }
+        // The visibility of `companies_repo/previews.rs` without its CRM
+        // access flag: membership of the record's team, and no hidden record
+        // for a member. Each id is read by primary key behind an `OFFSET 0`
+        // fence before the team is checked, as the previews read does.
+        match record_type {
+            PipelineRecordType::Company => Ok(sqlx::query!(
+                r#"
+                SELECT
+                    c.id AS "id!",
+                    COALESCE(c.custom_name, dd.name) AS "name?",
+                    primary_domain.domain AS "domain?"
+                FROM (SELECT DISTINCT id FROM unnest($2::uuid[]) AS ids (id) OFFSET 0) requested
+                CROSS JOIN LATERAL (
+                    SELECT id, team_id, custom_name, hidden
+                    FROM crm_companies
+                    WHERE id = requested.id
+                    OFFSET 0
+                ) c
+                JOIN team_user tu
+                    ON tu.team_id = c.team_id
+                   AND tu.user_id = $1
+                LEFT JOIN LATERAL (
+                    SELECT d.domain
+                    FROM crm_domains d
+                    WHERE d.company_id = c.id
+                    ORDER BY d.created_at, d.id
+                    LIMIT 1
+                ) primary_domain ON TRUE
+                LEFT JOIN crm_domain_directory dd
+                    ON LOWER(dd.domain) = LOWER(primary_domain.domain)
+                WHERE NOT c.hidden OR tu.team_role <> 'member'
+                "#,
+                viewer,
+                records,
+            )
+            .fetch_all(&self.pool)
+            .await?
+            .into_iter()
+            .map(|row| PipelineRecord {
+                id: row.id,
+                name: row.name.or_else(|| row.domain.clone()),
+                detail: row.domain,
+            })
+            .collect()),
+            PipelineRecordType::Contact => Ok(sqlx::query!(
+                r#"
+                SELECT ct.id AS "id!", ct.name, ct.email
+                FROM (SELECT DISTINCT id FROM unnest($2::uuid[]) AS ids (id) OFFSET 0) requested
+                CROSS JOIN LATERAL (
+                    SELECT id, team_id, company_id, name, email, hidden
+                    FROM crm_contacts
+                    WHERE id = requested.id
+                    OFFSET 0
+                ) ct
+                JOIN team_user tu
+                    ON tu.team_id = ct.team_id
+                   AND tu.user_id = $1
+                LEFT JOIN crm_companies co
+                    ON co.id = ct.company_id
+                WHERE NOT (ct.hidden OR co.hidden IS TRUE) OR tu.team_role <> 'member'
+                "#,
+                viewer,
+                records,
+            )
+            .fetch_all(&self.pool)
+            .await?
+            .into_iter()
+            .map(|row| PipelineRecord {
+                id: row.id,
+                name: row
+                    .name
+                    .filter(|name| !name.trim().is_empty())
+                    .or_else(|| row.email.clone()),
+                detail: row.email,
+            })
+            .collect()),
+        }
     }
 
     type Guard = Transaction<'static, Postgres>;

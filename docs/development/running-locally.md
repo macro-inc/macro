@@ -765,14 +765,16 @@ drives none of them; `--fresh` removes them.
 
 `run_local --computers docker` builds the images with one `nix build
 .#macro-box-docker .#macro-box-agent-docker`, alongside the cargo build of the
-services, and loads them as `macro-box:latest` and `macro-box-agent:latest`.
-Nix caches the builds, and a
-load only runs again when the store path or the daemon's image changes
-(`infra/local/generated/.macro-box-image`, `.macro-box-agent-image`). macrod
-and harnessd (`.#macro-box-macrod`, `.#macro-box-harnessd`) build from a
-workspace pruned to their crate closure, so only a change to a crate they
-depend on rebuilds them, and their third-party deps rebuild only when a guest
-manifest or a package they lock changes; the first build is slow.
+services. Each output is a script that streams the uncompressed image into
+`docker load`, which tags it `macro-box:latest` (`macro-box-agent:latest`) and
+`macro-box:nix-<store hash>`. Nix caches the builds, and the daemon is shared,
+so a build any worktree on the machine has loaded is only retagged `latest`
+(loads take a machine-wide lock in `~/.local/state/macro-local`);
+loading a new build untags the older `nix-*` ones. macrod and harnessd
+(`.#macro-box-macrod`, `.#macro-box-harnessd`) build from a workspace pruned
+to their crate closure, so only a change to a crate they depend on rebuilds
+them, and their third-party deps rebuild only when a guest manifest or a
+package they lock changes; the first build is slow.
 
 Computers are privileged `macro-box` containers named `macro-computer-<id>`
 on the instance's `<project>_services` network, so macrod dials the agent
