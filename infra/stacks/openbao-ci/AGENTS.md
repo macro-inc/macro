@@ -21,8 +21,8 @@ OpenBao.
   workflow points the stack's `openbao:deployRoleArn` at that role for previews.
 - `openbao-passwords-jwt-sign`, an inline policy on each existing
   `cloud-storage-service-role-<env>` (managed here by role name; the role
-  stays `cloud-storage-service`'s): `kms:Sign` (ES256) and
-  `kms:GetPublicKey` on the key aliased `alias/passwords-jwt-<env>` in the
+  stays `cloud-storage-service`'s): `kms:Sign` (ES256), `kms:GetPublicKey`
+  and `kms:DescribeKey` on the key aliased `alias/passwords-jwt-<env>` in the
   OpenBao account. It is the identity half of the grant whose key policy the
   `openbao` stack owns, and it lives here so CI never writes to that role.
 - The OpenBao-account roles are created by hand (account bootstrap, "Deploy
@@ -54,6 +54,8 @@ From `infra/`: `bun test stacks/openbao-ci`, `bun run check`,
   removes it needs an administrator, by hand, until that code is gone.
 - `cloud-storage-service` must keep not managing its role's inline policies
   (no `inlinePolicies`, no `RolePoliciesExclusive`), or its next deploy
-  deletes `openbao-passwords-jwt-sign` and DSS loses signing.
+  deletes `openbao-passwords-jwt-sign` and DSS loses signing. The role name
+  `cloud-storage-service-role-<env>` is load-bearing here and in the
+  `openbao` stack's key policy; renaming or replacing the role breaks both.
 - The GitHub OIDC provider belongs to the prod `observability` stack; don't
   create a second one.
