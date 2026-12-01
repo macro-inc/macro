@@ -25,7 +25,7 @@ const kit: Kit = {
   page: async () => page,
   paste: async () => page,
   enter: async () => page,
-  vault: { find: async () => item, newLogin: async () => item },
+  vault: { usable: async () => true, newLogin: async () => item },
   mailbox: {
     address: async () => 'me@agents.example',
     code: async () => '123456',

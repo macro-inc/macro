@@ -66,7 +66,9 @@ export const traced = (kit: Kit, trace: Trace, counts: Tally): Kit => {
     paste: grant('paste', kit.paste, secretTouched),
     enter: grant('enter', kit.enter),
     vault: {
-      find: grant('vault.find', kit.vault.find, (name) => ({ item: name })),
+      usable: grant('vault.usable', kit.vault.usable, (item) => ({
+        item: item.name,
+      })),
       newLogin: grant('vault.newLogin', kit.vault.newLogin, ({ name }) => ({
         item: name,
       })),
