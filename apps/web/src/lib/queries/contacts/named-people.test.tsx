@@ -28,10 +28,13 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-function mount(names: Accessor<readonly string[]>) {
+function mount(
+  names: Accessor<readonly string[]>,
+  viewer: Accessor<string> = () => 'macro|viewer@example.com'
+) {
   let people: ((name: string) => readonly string[] | undefined) | undefined;
   const Probe = () => {
-    people = useNamedPeople(() => 'macro|viewer@example.com', names);
+    people = useNamedPeople(viewer, names);
     return null;
   };
   render(() => (
@@ -87,4 +90,19 @@ it('names nobody for a name whose read failed, or one a prototype holds', async 
   await settle();
   expect(people('zed')).toEqual([]);
   expect(people('constructor')).toEqual([]);
+});
+
+it('never answers for one viewer with another viewer’s people', async () => {
+  directory.people = { pine: ['macro|pine@example.com'] };
+  const [viewer, setViewer] = createSignal('macro|viewer@example.com');
+  const [names] = createSignal<readonly string[]>(['pine']);
+  const people = mount(names, viewer);
+  await settle();
+  expect(people('pine')).toEqual(['macro|pine@example.com']);
+
+  directory.people = { pine: ['macro|pinero@example.com'] };
+  setViewer('macro|other@example.com');
+  expect(people('pine'), 'the new viewer is still being asked').toBeUndefined();
+  await settle();
+  expect(people('pine')).toEqual(['macro|pinero@example.com']);
 });

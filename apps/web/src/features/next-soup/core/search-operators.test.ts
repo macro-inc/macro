@@ -662,4 +662,15 @@ describe('searchOperatorPersonNames', () => {
   it('asks about none beside a word, which the service resolves itself', () => {
     expect(searchOperatorPersonNames('assignee:ana budget')).toEqual([]);
   });
+
+  it('reads a tag named across words whole, as the filters do', () => {
+    const known = (operator: 'tag' | 'in', name: string) =>
+      operator === 'tag' && name.toLowerCase() === 'team offsite';
+    expect(
+      searchOperatorPersonNames('assignee:ana tag:team offsite', known)
+    ).toEqual(['ana']);
+    expect(searchOperatorPersonNames('assignee:ana tag:team offsite')).toEqual(
+      []
+    );
+  });
 });

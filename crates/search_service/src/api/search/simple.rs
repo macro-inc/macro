@@ -52,7 +52,7 @@ pub enum SearchError {
     #[error("a search names at most {0} channels with in:#")]
     TooManyChannelNames(usize),
     /// Too many people's names after `from:`, `assignee:` or `author:`
-    #[error("a search names at most {0} people by name with from:, assignee: or author:")]
+    #[error("a search holds at most {0} distinct names across from:, assignee: and author:")]
     TooManyPersonNames(usize),
     /// Two `from:` in a search of calls, which can't require two speakers
     #[error("a call search names one speaker with from:; join several with OR")]

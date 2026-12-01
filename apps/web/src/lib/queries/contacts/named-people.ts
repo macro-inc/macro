@@ -1,7 +1,6 @@
 import { debouncedDependent } from '@core/util/debounce';
 import { fetchContactNamedPeople } from '@service-storage/graphql-contacts';
 import {
-  keepPreviousData,
   type QueryClient,
   queryOptions,
   useQuery,
@@ -67,9 +66,15 @@ async function readNamedSet(
   );
 }
 
+/** Whether `key` is a set of names asked for `userId`. */
+function asksForViewer(key: readonly unknown[], userId: string): boolean {
+  const viewers = contactsKeys.namedSet(userId, []).queryKey.slice(0, -1);
+  return viewers.every((part, index) => key[index] === part);
+}
+
 /**
  * The people each of `names` names for `userId`, one query for the set that
- * keeps the last answers while a new set is asked.
+ * keeps the same viewer's last answers while a new set is asked.
  */
 export function namedPeopleSetQueryOptions(
   userId: string,
@@ -79,7 +84,10 @@ export function namedPeopleSetQueryOptions(
     queryKey: contactsKeys.namedSet(userId, names).queryKey,
     queryFn: ({ client }) => readNamedSet(client, userId, names),
     staleTime: NAMED_PEOPLE_STALE_MS,
-    placeholderData: keepPreviousData,
+    placeholderData: (previous, previousQuery) =>
+      previousQuery && asksForViewer(previousQuery.queryKey, userId)
+        ? previous
+        : undefined,
   });
 }
 

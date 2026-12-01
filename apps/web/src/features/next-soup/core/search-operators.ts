@@ -382,10 +382,14 @@ const MAX_PERSON_NAMES = 5;
  * The names of people `text` gives after `from:`, `assignee:` or `author:`,
  * lowercased, each once, at most `MAX_PERSON_NAMES`, for a lookup to resolve:
  * only for operators alone, which list through the client's feed. Beside a
- * word the search service resolves them itself.
+ * word the search service resolves them itself. `known` names the tags and
+ * channels read whole when typed across words, as the filters read them.
  */
-export function searchOperatorPersonNames(text: string): string[] {
-  const read = readSearchOperators(splitSearchTerms(text));
+export function searchOperatorPersonNames(
+  text: string,
+  known?: SearchOperatorKnownNames
+): string[] {
+  const { read } = searchQueryParts(text, [], undefined, known);
   if (read.terms.length > 0) return [];
   const names = read.groups.flatMap((group) =>
     group.values.flatMap((value) =>

@@ -113,8 +113,8 @@ pub struct UnifiedSearchRequest {
     /// alternatives. A value with a space is quoted (`tag:"team offsite"`).
     /// Two `from:` beside a `type:` naming calls, a file type beside a
     /// `type:` of tasks, snippets or skills without `type:doc` (which keeps
-    /// every document), and more than five people named by name are refused
-    /// with a 400. A minus before a word or
+    /// every document), and more than five distinct names across `from:`,
+    /// `assignee:` and `author:` are refused with a 400. A minus before a word or
     /// quoted phrase (`-draft`, `-"team lunch"`) leaves out every
     /// item that word would match as a search term, in each kind the search
     /// reaches (mail holding it in any part); a minus inside a word
