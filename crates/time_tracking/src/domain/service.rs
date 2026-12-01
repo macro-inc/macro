@@ -84,15 +84,17 @@ pub trait TimeTrackingService: Send + Sync + 'static {
     ) -> impl Future<Output = Result<TimerState, TimeTrackingError>> + Send;
 
     /// Start timing the task, stopping and saving the caller's running timer
-    /// on another task in the same transaction.
+    /// on another task in the same transaction, or dropping it when it ran
+    /// under half a minute.
     fn start_timer(
         &self,
         receipt: &TaskEditReceipt,
         start: StartTimer,
     ) -> impl Future<Output = Result<StartedTimer, TimeTrackingError>> + Send;
 
-    /// Stop the caller's timer and save its entry. Stopping a timer that
-    /// already stopped returns the entry it saved; one discarded returns none.
+    /// Stop the caller's timer and save its entry; one that ran under half a
+    /// minute saves none. Stopping a timer that already stopped returns the
+    /// entry it saved; one discarded returns none.
     fn stop_timer(
         &self,
         user_id: &MacroUserIdStr<'static>,
@@ -506,6 +508,7 @@ where
             task_id = %receipt.entity().entity_id,
             timer_id = Empty,
             stopped_previous = Empty,
+            dropped_previous = Empty,
             outcome = Empty,
         ),
         err(level = Level::INFO)
@@ -577,6 +580,10 @@ where
                 StartTimerOutcome::Started(stopped) => {
                     tracing::Span::current().record("outcome", "started");
                     tracing::Span::current().record("stopped_previous", stopped.is_some());
+                    tracing::Span::current().record(
+                        "dropped_previous",
+                        matches!(previous, Some(PreviousTimer::Drop(_))),
+                    );
                     if let Some(logged) = &stopped {
                         self.publish_logged(logged);
                     }
@@ -638,35 +645,43 @@ where
                         tracing::Span::current().record("outcome", "over_limit");
                     }
                 })?;
-            let Some(row) = finished else {
-                span.record("minutes", 0);
-                self.repo
-                    .discard_timer(user_id, timer.id)
-                    .await
-                    .map_err(repository)?;
-                span.record("outcome", "too_short");
-                self.timer_changed(user_id, None);
-                return Ok(StoppedTimer { logged: None });
-            };
-            span.record("minutes", i64::from(row.values.minutes));
-
-            let outcome = self.repo.stop_timer(&row).await.map_err(repository)?;
-            match outcome {
-                StopTimerOutcome::Stopped(logged) => {
-                    span.record("outcome", "stopped");
-                    self.publish_logged(&logged);
-                    self.timer_changed(user_id, Some(&logged));
-                    return Ok(StoppedTimer {
-                        logged: Some(logged),
-                    });
+            match finished {
+                // Too short to log: it goes as a discard would. A timer
+                // another device ended first falls through to its result.
+                None => {
+                    span.record("minutes", 0);
+                    let removed = self
+                        .repo
+                        .discard_timer(user_id, timer.id)
+                        .await
+                        .map_err(repository)?;
+                    if removed {
+                        span.record("outcome", "too_short");
+                        self.timer_changed(user_id, None);
+                        return Ok(StoppedTimer { logged: None });
+                    }
                 }
-                StopTimerOutcome::IdTaken => {
-                    span.record("outcome", "id_taken");
-                    return Err(TimeTrackingError::Conflict(
-                        "that timer id belongs to another entry",
-                    ));
+                Some(row) => {
+                    span.record("minutes", i64::from(row.values.minutes));
+                    let outcome = self.repo.stop_timer(&row).await.map_err(repository)?;
+                    match outcome {
+                        StopTimerOutcome::Stopped(logged) => {
+                            span.record("outcome", "stopped");
+                            self.publish_logged(&logged);
+                            self.timer_changed(user_id, Some(&logged));
+                            return Ok(StoppedTimer {
+                                logged: Some(logged),
+                            });
+                        }
+                        StopTimerOutcome::IdTaken => {
+                            span.record("outcome", "id_taken");
+                            return Err(TimeTrackingError::Conflict(
+                                "that timer id belongs to another entry",
+                            ));
+                        }
+                        StopTimerOutcome::TimerGone => {}
+                    }
                 }
-                StopTimerOutcome::TimerGone => {}
             }
         }
 

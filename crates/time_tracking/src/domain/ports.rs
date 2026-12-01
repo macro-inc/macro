@@ -228,12 +228,13 @@ pub trait TimeTrackingRepository: Send + Sync + 'static {
         row: &NewEntryRow,
     ) -> impl Future<Output = Result<StopTimerOutcome, Self::Err>> + Send;
 
-    /// Remove the person's timer `timer_id` without saving anything.
+    /// Remove the person's timer `timer_id` without saving anything; false
+    /// when it was no longer running.
     fn discard_timer(
         &self,
         user_id: &MacroUserIdStr<'_>,
         timer_id: Uuid,
-    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
 }
 
 /// Which copy of the data a report reads.

@@ -600,10 +600,11 @@ async fn discarding_saves_nothing_and_only_touches_ones_own_timer(
     let running = timer(0x71, TASK, at(9, 0));
     repo.start_timer(&user(AUTHOR), &running, None).await?;
 
-    repo.discard_timer(&user(EDITOR), running.id).await?;
+    assert!(!repo.discard_timer(&user(EDITOR), running.id).await?);
     assert_eq!(repo.timer(&user(AUTHOR)).await?, Some(running.clone()));
 
-    repo.discard_timer(&user(AUTHOR), running.id).await?;
+    assert!(repo.discard_timer(&user(AUTHOR), running.id).await?);
+    assert!(!repo.discard_timer(&user(AUTHOR), running.id).await?);
     assert_eq!(repo.timer(&user(AUTHOR)).await?, None);
     assert_eq!(repo.entry(running.id).await?, None);
     Ok(())

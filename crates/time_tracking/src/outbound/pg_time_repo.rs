@@ -673,16 +673,17 @@ impl TimeTrackingRepository for PgTimeTrackingRepository {
         &self,
         user_id: &MacroUserIdStr<'_>,
         timer_id: Uuid,
-    ) -> Result<(), Self::Err> {
+    ) -> Result<bool, Self::Err> {
         let mut tx = self.begin().await?;
-        sqlx::query!(
+        let removed = sqlx::query!(
             "DELETE FROM time_timer WHERE user_id = $1 AND id = $2",
             user_id.as_ref(),
             timer_id,
         )
         .execute(&mut *tx)
-        .await?;
+        .await?
+        .rows_affected();
         tx.commit().await?;
-        Ok(())
+        Ok(removed > 0)
     }
 }

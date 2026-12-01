@@ -402,7 +402,7 @@ pub struct StartTimer {
 pub struct StartedTimer {
     /// The timer now running.
     pub timer: RunningTimer,
-    /// The previous timer's saved entry, when starting stopped one.
+    /// The previous timer's saved entry, when starting stopped one that ran half a minute or more.
     pub stopped: Option<LoggedTime>,
 }
 

@@ -55,6 +55,7 @@ struct RepoState {
     live_tasks: HashSet<String>,
     timer_changes_before_start: u8,
     edit_before_next_update: Option<u16>,
+    stop_elsewhere_before_next_discard: Option<NewEntryRow>,
 }
 
 /// An in-memory repository that keeps each task's total as the sum of its entries.
@@ -92,6 +93,12 @@ impl FakeRepo {
     /// The next `count` starts find the person's timer changed.
     pub(crate) fn change_timer_before_next_starts(&self, count: u8) {
         self.0.lock().unwrap().timer_changes_before_start = count;
+    }
+
+    /// Another device stops the timer and saves `row` as its entry just
+    /// before the next discard reaches the store.
+    pub(crate) fn stop_elsewhere_before_next_discard(&self, row: NewEntryRow) {
+        self.0.lock().unwrap().stop_elsewhere_before_next_discard = Some(row);
     }
 
     pub(crate) fn stored_timer(&self, user_id: &str) -> Option<RunningTimer> {
@@ -304,16 +311,20 @@ impl TimeTrackingRepository for FakeRepo {
         &self,
         user_id: &MacroUserIdStr<'_>,
         timer_id: Uuid,
-    ) -> Result<(), Infallible> {
+    ) -> Result<bool, Infallible> {
         let mut state = self.0.lock().unwrap();
-        if state
+        if let Some(row) = state.stop_elsewhere_before_next_discard.take() {
+            state.timers.remove(row.user_id.as_ref());
+            store(&mut state, &row);
+        }
+        let running = state
             .timers
             .get(user_id.as_ref())
-            .is_some_and(|timer| timer.id == timer_id)
-        {
+            .is_some_and(|timer| timer.id == timer_id);
+        if running {
             state.timers.remove(user_id.as_ref());
         }
-        Ok(())
+        Ok(running)
     }
 }
 

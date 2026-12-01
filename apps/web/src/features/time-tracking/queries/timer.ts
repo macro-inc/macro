@@ -127,7 +127,8 @@ export async function readRunningTimer(
 
 /**
  * Start timing a task. A timer running on another task stops and saves its
- * entry in the same step (`stoppedEntry`). Not queued offline: the server's
+ * entry in the same step (`stoppedEntry`), or is dropped when it ran under
+ * half a minute. Not queued offline: the server's
  * clock decides the start. `startedAt` restores an earlier start (Undo).
  * The timer keeps `id`, so a caller can recognize it without the reply.
  */
