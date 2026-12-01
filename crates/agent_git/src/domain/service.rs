@@ -482,6 +482,9 @@ where
             .serve(
                 &AuthorizedRepo::new(repo.agent_user_id, access, max_input_size),
                 request,
+                // Fields drop in order: the repo's lock is released before
+                // `finished` says git is done, so the index pass that waits
+                // on it can take the lock.
                 GitHold::new((slot, lock, finished)),
             )
             .await
@@ -495,6 +498,15 @@ where
         &self,
         agent_user_id: &MacroUserIdStr<'_>,
     ) -> Result<IndexOutcome, AgentGitError> {
+        // Under the repo's lock, across replicas: passes never interleave,
+        // and none runs during a push, so each reads `main` as it is now and
+        // an older pass can't write over a newer one or delete what it added.
+        let _lock = self
+            .adapters
+            .repos
+            .lock_repo(agent_user_id)
+            .await
+            .map_err(internal)?;
         let Some(listing) = self
             .adapters
             .store

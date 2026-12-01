@@ -1619,6 +1619,19 @@ async fn the_job_index_follows_the_digests_on_main_reading_only_what_changed() {
     let writes = repos.job_writes.lock().unwrap().len();
     service.index_jobs(&agent).await.unwrap();
     assert_eq!(repos.job_writes.lock().unwrap().len(), writes);
+
+    // A pass waits while the repo's lock is held (a push, another pass).
+    let held = repos.lock_repo(&agent).await.unwrap();
+    put("state/jobs/c.json", job_digest("c", "queued"));
+    let waiting = service.index_jobs(&agent);
+    tokio::pin!(waiting);
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_millis(50), &mut waiting)
+            .await
+            .is_err()
+    );
+    drop(held);
+    assert_eq!(waiting.await.unwrap().changed, 1);
 }
 
 #[tokio::test]
