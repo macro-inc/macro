@@ -574,6 +574,12 @@ Each instance has its own resources:
 - env files
 - a proxy port, a frontend port, and backend ports
 
+On a machine shared by many stacks, set `MACRO_LOCAL_BUILD_WRAPPER` to a
+program that queues builds machine-wide. The service build then runs as
+`<wrapper> cargo -- cargo build …` and the computer image build as
+`<wrapper> nix -- nix build …`, so they wait for a free slot instead of
+competing with every other build on the disk. Unset, builds run directly.
+
 You don't pick ports or subnets. In its first second, before any build, a start
 reserves a free port window and a free `10.254.<n>.0/24` for its four Docker
 networks, under a machine-wide lock, so parallel starts can't collide. A name

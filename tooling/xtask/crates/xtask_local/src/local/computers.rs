@@ -290,7 +290,7 @@ fn nix_build_images(builds: &[GuestBuild]) -> Result<Vec<String>> {
         .iter()
         .map(|build| format!(".#{}", build.attribute))
         .collect();
-    let output = Command::new("nix")
+    let output = super::build_queue::command(super::build_queue::BuildKind::Nix, "nix")
         .args(["build", "--no-link", "--print-out-paths"])
         .args(&attributes)
         .current_dir(repo_root())
