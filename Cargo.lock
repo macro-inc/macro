@@ -740,6 +740,7 @@ dependencies = [
  "http-body-util",
  "image_generation",
  "import",
+ "import_clickup",
  "import_hubspot",
  "import_jira",
  "import_linear",
@@ -1356,6 +1357,7 @@ dependencies = [
  "hosted_runtimes",
  "image_generation",
  "import",
+ "import_clickup",
  "import_hubspot",
  "import_jira",
  "import_linear",
@@ -5487,8 +5489,10 @@ dependencies = [
  "tokio",
  "tower 0.5.3",
  "tracing",
+ "tracing-subscriber",
  "url",
  "utoipa",
+ "wiremock",
  "workspace-hack",
 ]
 
@@ -11606,6 +11610,7 @@ dependencies = [
  "connection_gateway_client",
  "connectors",
  "dateparser",
+ "feature_flags",
  "futures",
  "import_hubspot",
  "import_notion",
@@ -11634,6 +11639,24 @@ dependencies = [
  "tracing-subscriber",
  "utoipa",
  "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "import_clickup"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "connectors",
+ "http 1.4.0",
+ "import_tracker",
+ "lazy-regex",
+ "macro_user_id",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
  "workspace-hack",
 ]
 
@@ -11724,7 +11747,9 @@ name = "import_tracker"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "chrono",
  "connectors",
+ "futures",
  "http 1.4.0",
  "macro_user_id",
  "rootcause",

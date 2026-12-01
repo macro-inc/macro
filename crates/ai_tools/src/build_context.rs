@@ -698,6 +698,10 @@ pub async fn build_tool_service_context_from_env(
                     Arc::clone(&connections),
                 )),
             )
+            .with_clickup(Arc::new(
+                import_clickup::outbound::client::ClickupConnections::new(Arc::clone(&connections)),
+            ))
+            .with_import_rollout(import_rollout(side_effect_clients.feature_flags.clone()))
             .with_notion_connections(Arc::new(
                 import_notion::outbound::connected::ConnectedNotion::new(Arc::clone(&connections)),
             ))
@@ -809,6 +813,17 @@ pub async fn build_tool_service_context_from_env(
         recorder,
         usage_context: ai_usage::UsageContext::system(ai_usage::AiFeature::Chat),
     })
+}
+
+/// Which users may plan an import still being rolled out: its flag where the
+/// host has a flag client, off where it has none.
+pub fn import_rollout(
+    flags: Option<feature_flags::outbound::posthog::PostHogFeatureFlags>,
+) -> Arc<dyn import::domain::ports::ImportRollout> {
+    match flags {
+        Some(flags) => Arc::new(import::outbound::import_rollout::FlaggedImports(flags)),
+        None => Arc::new(import::domain::ports::ImportsOff),
+    }
 }
 
 /// The vendor behind `WebSearch` and `WebFetch`: Tavily, keyed by

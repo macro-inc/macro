@@ -22,7 +22,7 @@ use crate::domain::models::{
 use crate::domain::ports::{
     CanonicalImportRepo, EntityCreator, ImportError, ImportRepo, ImportVisibility,
     ImportedTaskProperties, NotionPlanRepo, NotionRunRepo, PlanRow, Result, SharedEntity,
-    SlackWorkspaceSource, TrackerTaskRelations, WorkspaceWriter, WrittenObjects,
+    SlackWorkspaceSource, SourceDates, TrackerTaskRelations, WorkspaceWriter, WrittenObjects,
 };
 
 pub(in crate::domain::service) mod claim;
@@ -74,6 +74,9 @@ where
         sharing: NotionSharing,
         control: &JobControl,
     ) -> Result<()> {
+        // Checked again here, so a run adopted after its flag went off reads
+        // nothing.
+        self.check_rolled_out(user).await?;
         let connection = self
             .trackers
             .get(&self.workspace_source)
@@ -156,12 +159,25 @@ where
         Ok(())
     }
 
+    /// Refuse a source whose import is not rolled out to the user, before
+    /// anything of it is read.
+    pub(super) async fn check_rolled_out(&self, user: &MacroUserIdStr<'static>) -> Result<()> {
+        if self.rollout.enabled_for(user, self.workspace_source).await {
+            Ok(())
+        } else {
+            Err(ImportError::NotRolledOut(self.workspace_source))
+        }
+    }
+
     pub(super) async fn start_tracker_write(
         &self,
         user: &MacroUserIdStr<'static>,
         review: Uuid,
         choices: NotionWriteChoices,
     ) -> Result<NotionImportReport> {
+        // The rollout flag is a write kill switch too: an approval after it
+        // went off changes nothing.
+        self.check_rolled_out(user).await?;
         let rows = self
             .repo
             .list(
@@ -248,6 +264,8 @@ where
         review: Uuid,
         control: &JobControl,
     ) -> Result<usize> {
+        // A write resumed or adopted after the flag went off writes nothing.
+        self.check_rolled_out(user).await?;
         let rows: Vec<_> = self
             .repo
             .list(user, Some(self.workspace_source), None)
@@ -536,6 +554,10 @@ where
                         &issue.title,
                         &values::task_body(issue),
                         &values::properties(issue),
+                        issue.dates.map(|dates| SourceDates {
+                            created: dates.created,
+                            last_edited: dates.updated,
+                        }),
                         visibility,
                     )
                     .await?;
