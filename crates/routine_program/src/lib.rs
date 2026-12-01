@@ -10,6 +10,10 @@
 //!   instructions. A routine has at most one.
 //!
 //! Apps the routine requires ([`RoutineProgram::mcp_servers`]) go to its agent.
+//!
+//! A program may define sub-routines ([`SubRoutineDefinition`]): routines its
+//! runs spawn, each running a copy of the definition's steps with the inputs
+//! the spawning step gave ([`RoutineProgram::inputs`]).
 #![deny(missing_docs)]
 
 mod catalog;
@@ -17,6 +21,7 @@ mod contract;
 mod knob;
 mod model;
 mod plan;
+mod sub_routine;
 mod validate;
 
 pub use catalog::{CATALOG, CatalogRoutine, NamedItemKind, Surface, catalog_routine};
@@ -27,4 +32,8 @@ pub use knob::{
 };
 pub use model::*;
 pub use plan::{CallRecord, CallStatus, StepPath, StepRecord, StepResult};
+pub use sub_routine::{
+    InputKind, InvalidSubRoutineId, RoutineInput, SpawnError, SubRoutineDefinition, SubRoutineId,
+    SubRoutineTrigger,
+};
 pub use validate::{ProgramError, limits};

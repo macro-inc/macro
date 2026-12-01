@@ -6,7 +6,10 @@ use std::{collections::HashSet, sync::LazyLock};
 
 use sha2::{Digest, Sha256};
 
-use crate::model::{CodeStep, RoutineProgram, SdkFingerprint, Step, StepId};
+use crate::{
+    model::{CodeStep, RoutineProgram, SdkFingerprint, Step, StepId},
+    sub_routine::{RoutineInput, SubRoutineDefinition, SubRoutineId},
+};
 
 #[cfg(test)]
 mod test;
@@ -24,7 +27,7 @@ pub const STEP_CONTEXT: &str = r#"import type { Macro } from '@macro-inc/sdk';
 
 declare global {
   /** What a routine code step's `main` receives. */
-  interface RoutineStepContext<Steps, Knobs> {
+  interface RoutineStepContext<Steps, Knobs, Inputs = {}, SubRoutines = {}> {
     /** Macro's SDK, acting as the routine's owner. */
     macro: Macro;
     /** This run. */
@@ -40,10 +43,36 @@ declare global {
      * code, such as a label, a priority or a question for AI.
      */
     knobs: Knobs;
+    /**
+     * The values the step that spawned this routine gave it, by name. Empty
+     * unless another routine's run spawned it from one of its sub-routines.
+     */
+    inputs: Inputs;
+    /**
+     * The sub-routines this routine defines, by id:
+     * `await subRoutines.check_replies.spawn({ inputs: { threadId }, at, key })`
+     * creates one, as this routine's sub-routine, running a copy of its steps
+     * with those inputs.
+     */
+    subRoutines: SubRoutines;
   }
 
+  /** One of a routine's sub-routines, to spawn. */
+  interface RoutineSubRoutine<Inputs> {
+    /** Create a routine from it, as this routine's sub-routine. */
+    spawn(options: RoutineSpawnOptions & Inputs): ReturnType<Macro['routines']['spawn']>;
+  }
+
+  /** What spawning a sub-routine takes besides its inputs. */
+  type RoutineSpawnOptions = Omit<NonNullable<Parameters<Macro['routines']['spawn']>[1]>, 'inputs'>;
+
   /** A code step's argument, when it is checked on its own. */
-  type StepContext = RoutineStepContext<Record<string, unknown>, Record<string, unknown>>;
+  type StepContext = RoutineStepContext<
+    Record<string, unknown>,
+    Record<string, unknown>,
+    Record<string, unknown>,
+    Record<string, RoutineSubRoutine<{ inputs?: Record<string, unknown> }>>
+  >;
 
   interface RoutineRunInfo {
     /** Unique to this run. */
@@ -149,11 +178,15 @@ pub fn code_version(sdk: &str) -> SdkFingerprint {
 /// One code step, as the type checker sees it with the rest of its routine.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CheckFile {
-    /// Which code step, counted in program order from zero.
+    /// The sub-routine the step belongs to; none for the routine's own.
+    pub sub_routine: Option<SubRoutineId>,
+    /// Which code step of its routine or sub-routine, counted in order from
+    /// zero.
     pub index: usize,
     /// The step's title.
     pub title: String,
-    /// The file name it is checked under, e.g. `step_0.ts`.
+    /// The file name it is checked under, e.g. `step_0.ts`, or
+    /// `sub_check_replies_0.ts` for a sub-routine's.
     pub name: String,
     /// Its source, with a module-scoped `StepContext` appended that types
     /// `steps`. Appended last, so diagnostics keep the source's lines.
@@ -164,19 +197,84 @@ impl RoutineProgram {
     /// Give every code step without an id one, from its title, unique in the
     /// routine, so its output reaches later
     /// steps. Existing ids stay.
+    /// Each sub-routine's steps are named the same way, unique in it.
     pub fn assign_step_ids(&mut self) {
         let mut taken: HashSet<String> = HashSet::new();
         collect_ids(&self.steps, &mut taken);
         assign(&mut self.steps, &mut taken);
+        for definition in &mut self.sub_routines {
+            let mut taken: HashSet<String> = HashSet::new();
+            collect_ids(&definition.steps, &mut taken);
+            assign(&mut definition.steps, &mut taken);
+        }
     }
 
-    /// Every code step's check file, in program order. Each declares
-    /// `steps` with the outputs of the steps before it.
+    /// Every code step's check file: the routine's own in program order,
+    /// then each sub-routine's. Each declares `steps` with the outputs of
+    /// the steps before it in its routine, `inputs` with its routine's
+    /// inputs, and the routine's own steps `subRoutines` with what each
+    /// sub-routine's spawn takes.
     pub fn check_files(&self) -> Vec<CheckFile> {
-        let mut walk = Walk::default();
+        let mut walk = Walk {
+            inputs: inputs_type(&self.inputs),
+            spawners: spawners_type(&self.sub_routines),
+            ..Walk::default()
+        };
         walk.steps(&self.steps);
+        for definition in &self.sub_routines {
+            let mut nested = Walk {
+                sub_routine: Some(definition.id.clone()),
+                inputs: inputs_type(&definition.inputs),
+                // A spawned routine holds no definitions, so its steps spawn
+                // siblings through `macro.routines.spawn`.
+                spawners: spawners_type(&[]),
+                ..Walk::default()
+            };
+            nested.steps(&definition.steps);
+            walk.files.append(&mut nested.files);
+        }
         walk.files
     }
+}
+
+/// The TypeScript object type of a routine's inputs, as its code reads
+/// them: every one set, its default when the spawn gave none.
+fn inputs_type(inputs: &[RoutineInput]) -> String {
+    let fields: Vec<String> = inputs
+        .iter()
+        .map(|input| format!("{}: {}", input.name.as_str(), input.kind.ts_type()))
+        .collect();
+    format!("{{ {} }}", fields.join("; "))
+}
+
+/// The TypeScript type of `subRoutines`: what spawning each takes. An input
+/// with a default may be left out, and `inputs` with it when every one has.
+fn spawners_type(definitions: &[SubRoutineDefinition]) -> String {
+    let fields: Vec<String> = definitions
+        .iter()
+        .map(|definition| {
+            let inputs: Vec<String> = definition
+                .inputs
+                .iter()
+                .map(|input| {
+                    let optional = if input.value.is_some() { "?" } else { "" };
+                    format!(
+                        "{}{optional}: {}",
+                        input.name.as_str(),
+                        input.kind.ts_type()
+                    )
+                })
+                .collect();
+            let required = definition.inputs.iter().any(|input| input.value.is_none());
+            let optional = if required { "" } else { "?" };
+            format!(
+                "{}: RoutineSubRoutine<{{ inputs{optional}: {{ {} }} }}>",
+                definition.id,
+                inputs.join("; ")
+            )
+        })
+        .collect();
+    format!("{{ {} }}", fields.join("; "))
 }
 
 fn collect_ids(steps: &[Step], taken: &mut HashSet<String>) {
@@ -254,6 +352,12 @@ fn unique(name: &str, taken: &mut HashSet<String>) -> StepId {
 
 #[derive(Default)]
 struct Walk {
+    /// The sub-routine walked; none for the routine's own steps.
+    sub_routine: Option<SubRoutineId>,
+    /// The TypeScript type of its `inputs`.
+    inputs: String,
+    /// The TypeScript type of its `subRoutines`.
+    spawners: String,
     files: Vec<CheckFile>,
     /// The code steps a step at the current position can read, by id and
     /// file, in order.
@@ -266,15 +370,20 @@ impl Walk {
             match step {
                 Step::Code(code) => {
                     let index = self.files.len();
-                    let name = format!("step_{index}.ts");
+                    let name = match &self.sub_routine {
+                        Some(id) => format!("sub_{id}_{index}.ts"),
+                        None => format!("step_{index}.ts"),
+                    };
                     let mut source = code.source.clone();
                     if !source.ends_with('\n') {
                         source.push('\n');
                     }
                     source.push_str(&format!(
-                        "type StepContext = RoutineStepContext<{}, {}>;\n",
+                        "type StepContext = RoutineStepContext<{}, {}, {}, {}>;\n",
                         self.outputs(),
-                        knobs(code)
+                        knobs(code),
+                        self.inputs,
+                        self.spawners,
                     ));
                     // The runner calls the module's `main` export with the
                     // context; a step without it, or one taking something
@@ -283,6 +392,7 @@ impl Walk {
                         "(undefined as unknown as typeof import('./{name}')['main']) satisfies (context: StepContext) => unknown;\n"
                     ));
                     self.files.push(CheckFile {
+                        sub_routine: self.sub_routine.clone(),
                         index,
                         title: code.title.trim().to_owned(),
                         name: name.clone(),
