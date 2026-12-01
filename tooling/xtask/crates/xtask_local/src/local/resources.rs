@@ -21,6 +21,10 @@ const ACCOUNT_ID: &str = "000000000000";
 pub const DOC_STORAGE_BUCKET: &str = "doc-storage";
 /// The bucket of email attachments: drafts' uploads and received files.
 pub const EMAIL_ATTACHMENTS_BUCKET: &str = "macro-email-attachments";
+/// The bucket of teammate runtime releases the harness's rollout reads and
+/// presigns bundles from; its LocalStack origin is the stack's
+/// `TeammateRuntimeBucketUrl`.
+pub const TEAMMATE_RUNTIME_BUCKET: &str = "local-teammate-runtime";
 
 /// The queue doc-storage ObjectCreated events publish to — referenced by the
 /// upload-finalizer wiring, so it is named.
