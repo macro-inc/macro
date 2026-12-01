@@ -212,6 +212,16 @@ fn a_kinds_detail_must_be_that_kinds() {
         .kind(),
         WorkLogKind::Captcha
     );
+    // A picture puzzle the model fallback took is a check met too.
+    assert_eq!(
+        WorkLogEvent::from_parts(
+            WorkLogKind::Captcha,
+            Some(serde_json::json!({ "challenge": "imageTiles", "outcome": "solverFailed" }))
+        )
+        .unwrap()
+        .kind(),
+        WorkLogKind::Captcha
+    );
     // A challenge or outcome the runtime never sends is refused.
     assert!(
         WorkLogEvent::from_parts(

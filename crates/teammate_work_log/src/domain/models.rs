@@ -203,8 +203,9 @@ pub struct CaptchaSeen {
     pub outcome: CaptchaOutcome,
 }
 
-/// A challenge the runtime solves as a token: `Challenge['kind']` in
-/// `packages/teammate/behavior/capabilities/captcha/detect.ts`.
+/// A check the runtime met: a challenge it solves as a token
+/// (`Challenge['kind']`) or a picture puzzle its model fallback takes
+/// (`Puzzle`), both in `packages/teammate/behavior/capabilities/captcha/detect.ts`.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, strum::Display, strum::EnumString,
 )]
@@ -217,6 +218,10 @@ pub enum CaptchaChallenge {
     RecaptchaV3,
     /// Cloudflare Turnstile.
     Turnstile,
+    /// A grid of pictures to pick from.
+    ImageTiles,
+    /// A slider to drag into place.
+    Slider,
 }
 
 /// How a CAPTCHA came out: `SolveCaptchaResult['outcome']` in
