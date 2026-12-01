@@ -123,6 +123,7 @@ fn every_tool_schema_is_one_gemini_accepts() {
     let mut schemas = Vec::new();
     for tools in [
         tools_for(AiHost::Chat),
+        crate::tools_for_chat(dynamic_ui::Offer::GenerativeUi),
         tools_for(AiHost::AgentSession),
         tools_for(AiHost::ChannelBot),
         tools_for(AiHost::Mcp),

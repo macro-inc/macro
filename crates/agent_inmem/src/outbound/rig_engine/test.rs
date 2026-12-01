@@ -74,6 +74,28 @@ fn cached_definitions_keep_client_capabilities_and_reviewable_tools() {
     }
 }
 
+/// An owner with generative UI reads the code-mode prompt whose line on
+/// views names each widget; everyone else reads today's prompt.
+#[test]
+fn only_generative_ui_owners_read_its_views_line() {
+    let tools = NativeTools::new();
+    for routed in [false, true] {
+        let views = tools.prompt(routed, ai_tools::Offer::Views);
+        let generative = tools.prompt(routed, ai_tools::Offer::GenerativeUi);
+        assert_eq!(
+            views,
+            if routed {
+                &tools.routed_prompt
+            } else {
+                &tools.prompt
+            }
+        );
+        assert!(!views.contains("a comparison"));
+        assert!(generative.contains("a comparison"));
+        assert_eq!(generative, prompt::code_mode::with_generative_ui(views));
+    }
+}
+
 #[test]
 fn reduced_definitions_keep_user_input_and_user_tool_review() {
     let tools = NativeTools::new();

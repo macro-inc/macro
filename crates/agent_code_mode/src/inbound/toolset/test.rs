@@ -367,3 +367,24 @@ async fn every_documented_example_type_checks() {
     assert_eq!(examples, 9);
     service.shutdown().await;
 }
+
+/// The tool's own description offers today's widgets; a session whose owner
+/// has generative UI is served the description that offers its widgets.
+#[test]
+fn only_the_generative_ui_description_offers_its_widgets() {
+    let tools = toolset();
+    let listed = &tools.tools["ExecuteCode"].description;
+    let views = execute_code_description(dynamic_ui::Offer::Views);
+    let generative = execute_code_description(dynamic_ui::Offer::GenerativeUi);
+    assert_eq!(listed, &views);
+    for name in [
+        r#""stats""#,
+        r#""comparison""#,
+        r#""choices""#,
+        r#""donut""#,
+        "which widget to use",
+    ] {
+        assert!(!views.contains(name), "{name}");
+        assert!(generative.contains(name), "{name}");
+    }
+}

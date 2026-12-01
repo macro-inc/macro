@@ -21,3 +21,20 @@ view without being asked, never telling the user it works in code.";
 
 /// The code-mode section, for hosts that offer `ExecuteCode`.
 pub static PROMPT: StaticPrompt<'static> = StaticPrompt::borrowed(TITLE, INSTRUCTIONS, INTENT);
+
+/// The line of [`INSTRUCTIONS`] on presenting views, as every model reads it
+/// unless its person has generative UI.
+const VIEWS: &str = "- When a turn made, changed or sent something the user will want to open, or the answer is a set of workspace items or a chart of numbers you worked out, present them with `execution.views.present` without being asked, and keep your reply to a one-line lead-in.";
+
+/// [`VIEWS`] for a model whose person has generative UI: when to reach for
+/// each kind of widget, with per-widget detail left to the view schema.
+const GENERATIVE_UI_VIEWS: &str = "- When a turn made, changed or sent something the user will want to open, or the answer is workspace items, numbers you worked out (a chart or headline stats), records (a table), options to weigh (a comparison), a plan (steps), a warning or takeaway not to miss (a callout), or a choice the user must make before you go on (choices), present it with `execution.views.present` without being asked. Compute every number in the program from data it read, never from memory, and keep your reply to a short lead-in with the takeaway, never restating what the view shows.";
+
+/// A prompt holding this section, as a model whose person has generative UI
+/// reads it: its line on views says when to reach for each widget.
+pub fn with_generative_ui(prompt: &str) -> String {
+    prompt.replacen(VIEWS, GENERATIVE_UI_VIEWS, 1)
+}
+
+#[cfg(test)]
+mod test;
