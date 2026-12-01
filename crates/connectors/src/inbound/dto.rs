@@ -59,6 +59,29 @@ pub struct ConnectorPath {
     id: String,
 }
 
+/// A connector of an account the caller manages, as it appears in a path:
+/// `/teammates/{account}/connectors/{kind}/{id}`.
+#[derive(Clone, Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Path)]
+pub struct ManagedConnectorPath {
+    /// The managed account's Macro user id.
+    pub(crate) account: String,
+    /// `app` or `server`.
+    kind: ConnectorKind,
+    /// The app's slug, or the server's URL in unpadded base64url.
+    id: String,
+}
+
+impl ManagedConnectorPath {
+    /// The connector part of the path.
+    pub(crate) fn connector(&self) -> ConnectorPath {
+        ConnectorPath {
+            kind: self.kind,
+            id: self.id.clone(),
+        }
+    }
+}
+
 /// A key string that names no app or server.
 #[derive(Debug, thiserror::Error)]
 pub enum InvalidKey {

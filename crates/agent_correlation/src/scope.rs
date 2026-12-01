@@ -136,6 +136,8 @@ const SENDS: &[(&str, &str)] = &[
     ("POST", "/teammates/me/connected-apps/{id}/{id}/calls"),
     ("PUT", "/teammates/me/stdio-servers"),
     ("PUT", "/teammates/{id}/stdio-servers/{id}"),
+    // A server added to a teammate's connections, which it then calls.
+    ("POST", "/teammates/{id}/connectors"),
     ("POST", "/call/{id}"),
     ("POST", "/call/meetings"),
     ("PATCH", "/call/meetings/{id}"),

@@ -21,8 +21,13 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   hands its `Connectors` to every consumer: chat tool loading, code mode,
   routines' required apps, the egress proxy and sandbox listing, imports,
   Granola sync, onboarding, agent app pins and the connector tools.
-  `cognition/api.rs` mounts the `/connectors` routes and the public
-  callbacks (MCP OAuth, Connect consent, Pipedream webhook). Nothing here
+  `cognition/api.rs` mounts the `/connectors` routes, their
+  `/teammates/{account}/connectors` twin for a teammate's owner
+  (`cognition/teammate_owners.rs`), and the public callbacks (MCP OAuth,
+  Connect consent, Pipedream webhook). `code_mode/teammate_apps.rs` serves a
+  teammate's own `/teammates/me/connected-apps…` through `agent_egress`'s
+  `AccountMcpExchange`, and the stdio-server routes over
+  `team_agent_stdio_servers`. Nothing here
   reads the `macro-connect` flag or picks a source.
 - `src/api.rs`: the full agent-session HTTP API (durable metadata/log reads
   plus live in-memory transport operations), composed from each domain

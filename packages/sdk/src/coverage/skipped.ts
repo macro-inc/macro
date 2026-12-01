@@ -210,6 +210,13 @@ export const cognitionExcluded = [
   'removeConnector',
   'startConnectorConnect',
   'updateConnector',
+  // The same, for an agent teammate's connections, by its owner.
+  'addManagedConnectorServer',
+  'completeManagedConnectorConnect',
+  'listManagedConnectors',
+  'removeManagedConnector',
+  'startManagedConnectorConnect',
+  'updateManagedConnector',
   'callTool',
   'getBatchPreview',
   'getChatHistoryBatchMessagesHandler',
