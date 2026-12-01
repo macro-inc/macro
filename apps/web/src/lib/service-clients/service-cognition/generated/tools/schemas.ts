@@ -1596,6 +1596,7 @@ export const SearchToolResponse = z.object({
                 message_id: z.string().uuid(),
                 thread_id: z.union([z.string().uuid(), z.null()]).optional(),
                 sender_id: z.string(),
+                mentioned_user_ids: z.array(z.string()).optional(),
                 created_at: z.string().datetime({ offset: true }),
                 updated_at: z.string().datetime({ offset: true }),
                 deleted_at: z
