@@ -1,7 +1,14 @@
 import type { DateTimeRangeValue } from '@app/components/date-time-range/time-range';
+import { shortTimeZoneLabel } from '@app/components/timezone-select/timezone-options';
+import {
+  isAwayFromDevice,
+  timeZonePlace,
+} from '@app/features/calendar-time-zone/core/time-zone';
+import { formatLocale, t } from '@app/lib/i18n';
 import { parseLocalDate } from '@core/util/local-date';
 import { TZDateMini } from '@date-fns/tz';
 import type { EventTime } from '@service-calendar/generated/schemas/eventTime';
+import { format } from 'date-fns';
 
 export function isValidComposerTimeZone(timeZone: string): boolean {
   try {
@@ -72,4 +79,45 @@ export function withComposerTimeZone(
   const isImportedPoint = Date.parse(time.startsAt) === Date.parse(time.endsAt);
   if (duration < 0 || (duration === 0 && !isImportedPoint)) return undefined;
   return { ...time, startsAt, endsAt, timeZone };
+}
+
+/** A device-zone clock time (`yyyy-MM-ddTHH:mm`) as the same instant's clock in `timeZone`. */
+function wallClockIn(value: string, timeZone: string): string {
+  if (!value.includes('T')) return value;
+  const instant = new Date(value);
+  if (Number.isNaN(instant.getTime())) return value;
+  return format(TZDateMini.tz(timeZone, instant), "yyyy-MM-dd'T'HH:mm");
+}
+
+/**
+ * Write a draft's clock times, which read in the device's zone, as the same
+ * instants in `timeZone`: a slot picked on the grid (always the device's zone)
+ * keeps its moment when the event's zone is another. All-day drafts have no
+ * instants and stay as they are.
+ */
+export function withWallClockIn<
+  T extends { allDay?: boolean; start?: string; end?: string },
+>(values: T, timeZone: string): T {
+  if (values.allDay || !isValidComposerTimeZone(timeZone)) return values;
+  return {
+    ...values,
+    ...(values.start ? { start: wallClockIn(values.start, timeZone) } : {}),
+    ...(values.end ? { end: wallClockIn(values.end, timeZone) } : {}),
+  };
+}
+
+/**
+ * The composer's zone as its control shows it: the abbreviation (EST), with
+ * the place named once the zone is not the device's and `namesPlace` is on.
+ */
+export function composerTimeZoneLabel(
+  timeZone: string,
+  namesPlace: boolean
+): string {
+  const short = shortTimeZoneLabel(timeZone, formatLocale());
+  if (!namesPlace || !isAwayFromDevice(timeZone)) return short;
+  return t('calendar.timeZoneAway', {
+    place: timeZonePlace(timeZone),
+    zone: short,
+  });
 }
