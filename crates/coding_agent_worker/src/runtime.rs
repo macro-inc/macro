@@ -138,7 +138,7 @@ async fn serve(
             adopted = start_ahead(&harness, &cwd);
         }
         let dialed = tokio::select! {
-            dialed = tokio::time::timeout(DIAL_TIMEOUT, link::dial(&gateway_url, &token)) => dialed,
+            dialed = tokio::time::timeout(DIAL_TIMEOUT, link::dial(&gateway_url, &token, !harness.launcher.is_empty())) => dialed,
             request = handoffs.next() => {
                 answer_between_bridges(request, adopted.take(), &turns);
                 return;

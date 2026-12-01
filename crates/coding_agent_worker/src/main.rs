@@ -335,12 +335,12 @@ async fn main() -> ExitCode {
                 profile,
                 agent,
                 workspace,
-                sessions: session_launcher.zip(session_workspace).map(
-                    |(launcher, workspace)| service::SessionsOverride {
+                sessions: session_launcher
+                    .zip(session_workspace)
+                    .map(|(launcher, workspace)| service::SessionsOverride {
                         launcher,
                         workspace,
-                    },
-                ),
+                    }),
             })
             .await
             {

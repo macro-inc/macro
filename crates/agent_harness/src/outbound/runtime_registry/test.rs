@@ -339,6 +339,7 @@ async fn a_close_waits_for_its_own_connected_write() {
         accepts: RuntimeAccepts {
             agents_changed: true,
             apply_agent: false,
+            isolated_sessions: false,
         },
     };
     registry
@@ -400,6 +401,7 @@ async fn a_dial_that_binds_an_agent_tells_its_runtime_its_agents_changed() {
         accepts: RuntimeAccepts {
             agents_changed: true,
             apply_agent: false,
+            isolated_sessions: false,
         },
     };
 
@@ -457,6 +459,7 @@ async fn a_dial_that_binds_nothing_sends_its_runtime_nothing() {
         accepts: RuntimeAccepts {
             agents_changed: true,
             apply_agent: false,
+            isolated_sessions: false,
         },
     };
 

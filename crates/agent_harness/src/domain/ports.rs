@@ -172,6 +172,9 @@ pub struct RuntimeAccepts {
     /// `ToRuntimeMessage::ApplyAgent`: without it the runtime can't run an
     /// agent teammate.
     pub apply_agent: bool,
+    /// The runtime starts sessions as a user that can't read its own user's
+    /// files: only then may an agent teammate's computer run a coding agent.
+    pub isolated_sessions: bool,
 }
 
 /// A harness and one of its runtime connections.
