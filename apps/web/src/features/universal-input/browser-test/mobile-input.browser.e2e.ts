@@ -216,7 +216,7 @@ test('writes the search filters into Search for on mobile and opens a filtered h
   ).not.toBeVisible();
   await results
     .getByRole('option')
-    .getByText('Unknown Filename', { exact: true })
+    .getByText('sales', { exact: true })
     .tap();
   await expect(page.getByTestId('opened-search-result')).toContainText(
     'sales-channel'
