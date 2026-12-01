@@ -330,7 +330,7 @@ This is why `AGENT.md` must hold only owner text: then it never conflicts.
 |---|---|---|
 | muppet `framework` prompt | muppet runtime option to take the full system prompt (old teammates keep today's default) | `muppet/runtimes/pieces.ts` + `apiLevel` bump |
 | Identity prose rendered in Rust | Create writes `config/persona.json` only | `crates/agent_git/src/domain/template.rs` |
-| Gateway-spliced screen notices | starter agent reads pending notices and renders `sections.ts` text; gateway stops rewriting | `anthropic_gateway/screen_notices.rs`, a notices endpoint (follow-up PR) |
+| Gateway-spliced screen notices | done: the runtime pulls take-over and hand-back as its own `computer.*` events (`GET /brain/computer/events`), and every running wake gets a note (`capabilities/computer/*.md`); it no longer marks its model requests `x-macro-agent-loop`, so the gateway stops rewriting them | `events/sources/computer.ts`, `events/handlers/computer.ts`; gateway removal: `anthropic_gateway/screen_notices.rs` (separate PR) |
 | Image-declared MCP servers | starter agent declares them; image provides the binaries | `nix/macro-box/_agent.nix`, `claude.ts` |
 
 ### Wording fixes (status after the wording PR)

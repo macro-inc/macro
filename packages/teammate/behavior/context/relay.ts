@@ -135,7 +135,14 @@ export const brainRoutes = [
   /^captcha\/runs$/,
   /^captcha\/runs\/[0-9a-f-]{36}\/end$/,
   /^captcha\/solve$/,
+  /^computer\/events\/ack$/,
 ] as const;
+
+/**
+ * The brain routes read with GET, query and all: the agent's own process
+ * pulls its computer events (take-over, hand-back) in a long poll.
+ */
+export const brainReadRoutes = [/^computer\/events$/] as const;
 
 const brainPrefix = 'brain';
 
@@ -160,12 +167,15 @@ const forwardBrain = async ({
   if (!equal(bearer(request), capability))
     return refuse(401, 'the relay needs its capability');
   const path = url.pathname.split('/').slice(2).join('/');
-  const route = brainRoutes.some((known) => known.test(path))
-    ? path
-    : undefined;
+  const read = brainReadRoutes.some((known) => known.test(path));
+  const route =
+    read || brainRoutes.some((known) => known.test(path)) ? path : undefined;
   if (route === undefined || brain === undefined)
     return refuse(404, 'the relay has no address for that path');
-  if (request.method !== 'POST') return refuse(405, 'a brain route takes POST');
+  if (read && request.method !== 'GET')
+    return refuse(405, 'that brain route takes GET');
+  if (!read && request.method !== 'POST')
+    return refuse(405, 'a brain route takes POST');
   const headers = new Headers();
   for (const [name, value] of request.headers)
     if (
@@ -177,12 +187,17 @@ const forwardBrain = async ({
   headers.set('authorization', `Bearer ${apiKey}`);
   try {
     return await send(
-      new Request(`${brain.replace(/\/+$/, '')}/${route}`, {
-        method: 'POST',
-        headers,
-        body: await request.arrayBuffer(),
-        redirect: 'manual',
-      })
+      new Request(
+        `${brain.replace(/\/+$/, '')}/${route}${read ? url.search : ''}`,
+        read
+          ? { method: 'GET', headers, redirect: 'manual' }
+          : {
+              method: 'POST',
+              headers,
+              body: await request.arrayBuffer(),
+              redirect: 'manual',
+            }
+      )
     );
   } catch {
     return refuse(502, "the relay couldn't reach the brain gateway");

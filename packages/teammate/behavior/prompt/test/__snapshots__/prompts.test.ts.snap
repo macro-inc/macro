@@ -458,6 +458,30 @@ exports[`notes for a running wake: posted in the task thread 1`] = `
 If it changes what to do, change course. If it asks something, answer it in that thread."
 `;
 
+exports[`computer events: notes 1`] = `
+"Owner took over your screen at 2026-11-30T12:00:00Z. Your browser and desktop were theirs until they handed it back: you were paused meanwhile.
+
+Owner handed your screen back at 2026-11-30T12:03:00Z. Anything on it may have changed while they drove: look again (read the page, take a screenshot) before you act on what you saw before.
+
+They said:
+I cleared the check: carry on.
+
+Owner handed your screen back at 2026-11-30T12:03:00Z (their turn ran out). Anything on it may have changed while they drove: look again (read the page, take a screenshot) before you act on what you saw before.
+
+The CAPTCHA solver has your browser from 2026-11-30T12:00:00Z: browser steps wait until it is done. Do something else meanwhile, or wait.
+
+The CAPTCHA solver gave your browser back at 2026-11-30T12:01:00Z (solved). Look at the page again before you go on."
+`;
+
+exports[`computer events: hand-back wake 1`] = `
+"Your owner took over your screen and has handed it back, with a note for you. Nothing else is running now: decide what it asks of you and do it, or hand it to yourself with \`doLater\` if it is long. Look at your screen again before you act: it may have changed.
+
+Owner handed your screen back at 2026-11-30T12:03:00Z. Anything on it may have changed while they drove: look again (read the page, take a screenshot) before you act on what you saw before.
+
+They said:
+I cleared the check: carry on."
+`;
+
 exports[`charter: new teammate 1`] = `
 "# Your charter
 

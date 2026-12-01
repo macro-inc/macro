@@ -12,6 +12,7 @@ import {
   replyPrompt,
   rescueTask,
 } from '../../capabilities/chat/prompt.ts';
+import { renderEvent } from '../../capabilities/computer/events.ts';
 import { tickRequest } from '../../capabilities/heartbeat/prompt.ts';
 import {
   introduce,
@@ -31,6 +32,7 @@ import {
   orphanedWork,
   steeredNote,
 } from '../../capabilities/steer/index.ts';
+import { handedBackRequest } from '../../events/handlers/computer.ts';
 import { charter } from '../charter.ts';
 import { fill } from '../fill.ts';
 
@@ -293,6 +295,40 @@ test('notes for a running wake', () => {
     ])
   ).toMatchSnapshot('messages its run never read');
   expect(passedOnNote(message)).toMatchSnapshot('posted in the task thread');
+});
+
+test('computer events', () => {
+  const handBack = {
+    name: 'computer.screen.handBack' as const,
+    driverName: 'Owner',
+    startedAt: '2026-11-30T12:00:00Z',
+    endedAt: '2026-11-30T12:03:00Z',
+    note: 'I cleared the check: carry on.',
+    reason: 'handBack' as const,
+  };
+  expect(
+    [
+      renderEvent({
+        name: 'computer.screen.takeOver',
+        driverName: 'Owner',
+        startedAt: '2026-11-30T12:00:00Z',
+      }),
+      renderEvent(handBack),
+      renderEvent({ ...handBack, note: null, reason: 'lapsed' }),
+      renderEvent({
+        name: 'computer.solver.started',
+        solveId: 's1',
+        at: '2026-11-30T12:00:00Z',
+      }),
+      renderEvent({
+        name: 'computer.solver.ended',
+        solveId: 's1',
+        at: '2026-11-30T12:01:00Z',
+        outcome: 'solved',
+      }),
+    ].join('\n\n')
+  ).toMatchSnapshot('notes');
+  expect(handedBackRequest(handBack)).toMatchSnapshot('hand-back wake');
 });
 
 test('charter', () => {
