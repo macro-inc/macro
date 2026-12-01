@@ -184,7 +184,9 @@ expression: schema
           "type": "string"
         },
         "reply": {
-          "description": "The message sent as the user's reply when they pick it, in their\nvoice, such as \"Go with the annual plan\".",
+          "description": "The message sent as the user's reply when they pick it, in their\nvoice, such as \"Go with the annual plan\": one line, shown on the\nbutton, and different for every option.",
+          "maxLength": 300,
+          "minLength": 1,
           "type": "string"
         }
       },
@@ -1982,6 +1984,7 @@ expression: schema
             },
             "summary": {
               "description": "One sentence under 15 words naming what this shows, read by screen readers and shown where the widget cannot be drawn. Write it last.",
+              "maxLength": 200,
               "type": [
                 "string",
                 "null"
@@ -2044,6 +2047,7 @@ expression: schema
             },
             "summary": {
               "description": "One sentence under 15 words naming what this shows, read by screen readers and shown where the widget cannot be drawn. Write it last.",
+              "maxLength": 200,
               "type": [
                 "string",
                 "null"
@@ -2080,6 +2084,7 @@ expression: schema
             },
             "summary": {
               "description": "One sentence under 15 words naming what this shows, read by screen readers and shown where the widget cannot be drawn. Write it last.",
+              "maxLength": 200,
               "type": [
                 "string",
                 "null"
@@ -2115,6 +2120,7 @@ expression: schema
             },
             "summary": {
               "description": "One sentence under 15 words naming what this shows, read by screen readers and shown where the widget cannot be drawn. Write it last.",
+              "maxLength": 200,
               "type": [
                 "string",
                 "null"
@@ -2168,6 +2174,7 @@ expression: schema
             },
             "summary": {
               "description": "One sentence under 15 words naming what this shows, read by screen readers and shown where the widget cannot be drawn. Write it last.",
+              "maxLength": 200,
               "type": [
                 "string",
                 "null"
@@ -2194,6 +2201,7 @@ expression: schema
             },
             "summary": {
               "description": "One sentence under 15 words naming what this shows, read by screen readers and shown where the widget cannot be drawn. Write it last.",
+              "maxLength": 200,
               "type": [
                 "string",
                 "null"
@@ -2234,6 +2242,7 @@ expression: schema
             },
             "summary": {
               "description": "One sentence under 15 words naming what this shows, read by screen readers and shown where the widget cannot be drawn. Write it last.",
+              "maxLength": 200,
               "type": [
                 "string",
                 "null"

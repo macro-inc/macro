@@ -2081,11 +2081,12 @@ and steps (a plan or checklist with each step's status). Charts gain area and
 donut kinds, stacking, horizontal bars, number formats (currency, percent,
 unit, decimals) and a goal line, and every new widget and chart takes a
 one-sentence `summary` for screen readers and surfaces that cannot draw it.
-The flag decides only what the model reads: its owner's `DisplayResults`
-schema in chat, ExecuteCode's view schema and the code-mode prompt's line on
-views in a session; every widget decodes for everyone, and a problem names
-only the widgets that model was offered. With the flag off the model reads
-exactly what it read before. The web renders the new widgets only with the
+The flag decides what the model reads and what it may present: its owner's
+`DisplayResults` schema in chat, ExecuteCode's view schema and the code-mode
+prompt's line on views in a session. With the flag off the model reads
+exactly what it read before, and a view using a new widget or chart kind is
+refused with the problem it got before generative UI (the chart's newer
+fields are ignored); stored views read back whatever they hold. The web renders the new widgets only with the
 flag on. `cargo run -q -p dynamic_ui --features cli --bin decode_view` checks
 a view from stdin as a host would.
 

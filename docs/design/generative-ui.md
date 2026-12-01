@@ -151,7 +151,7 @@ Every new widget, and the chart, has an optional **`summary`**: one sentence und
 
 **Flag: `enable-generative-ui`.**
 - *Backend.* The flag picks the `Offer` for the person the model works for. With the flag off, the model reads today's schema and descriptions word for word: no new widgets, and bar and line charts only. With the flag on, it reads the full catalog.
-- *Decode is ungated.* A view that uses a new widget still decodes, so stored views keep working if the flag flips.
+- *Decode follows the offer.* A model offered only today's widgets that guesses a new one (`stats`, `callout`, a donut) is refused with the problem it got before generative UI, listing today's widgets, so it retries with one the web draws for it; the chart's newer fields are ignored for it. A view already decoded and stored reads back through serde, which takes every widget, so stored views keep working if the flag flips.
 - *Web.* New widgets render only with the flag on. With it off a new widget shows its `summary` as muted text, or nothing when it has none; charts keep today's drawing and there is no skeleton. While the flag is loading, new widgets render nothing. The pattern follows the `Offer` gate in the dashboards PR (#10666).
 
 **Streaming: a skeleton, then the decoded render.** While a view call is in flight, the transcript shows a skeleton card (the arguments are not read, so it can't know the widget type). The view renders once the call returns its decoded result, with a subtle entrance animation that respects reduced motion. We deliberately don't render from partial arguments:

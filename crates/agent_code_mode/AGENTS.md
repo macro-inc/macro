@@ -58,8 +58,8 @@ stacks. Process isolation belongs to
 - `src/domain/reviews/views.rs`: a view is a review with nothing saved.
   `POST /agent-sessions/{id}/views` (`execution.views.present`) shares the
   review's authorization, decodes the view with
-  `dynamic_ui::decode_offered_view` (its problems name only the widgets the
-  owner's model was offered, per `ReviewService::with_generative_ui`), and
+  `dynamic_ui::decode_offered_view` (only the widgets the owner's model was
+  offered decode, per `ReviewService::with_generative_ui`), and
   streams it as a completed `PresentView` call (`view_<id>`) through
   `ReviewActions::present_view`. There is no `PresentView` tool: ExecuteCode's
   description carries the view schema and when to present one. The tool's

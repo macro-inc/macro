@@ -455,7 +455,7 @@ fn searchable_text_leaves_out_the_agent_context_a_prompt_hides() {
 /// Generative UI's widgets show their words, never their numbers.
 #[test]
 fn searchable_text_keeps_the_words_generative_widgets_show() {
-    let view = dynamic_ui::decode_view(&json!({
+    let view = dynamic_ui::decode_offered_view(&json!({
         "widgets": [
             {
                 "type": "table",
@@ -476,7 +476,7 @@ fn searchable_text_keeps_the_words_generative_widgets_show() {
             { "type": "callout", "tone": "tip", "markdown": "Renew early." },
             { "type": "steps", "items": [{ "title": "Ship", "status": "done" }] }
         ]
-    }))
+    }), dynamic_ui::Offer::GenerativeUi)
     .expect("a view of generative widgets");
     let message = message(vec![MessagePart::ToolUse {
         id: ToolUseId("tool-1".to_owned()),

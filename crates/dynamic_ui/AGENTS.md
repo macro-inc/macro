@@ -36,9 +36,14 @@ web's TypeScript through specta.
   `deserialize_view`/`deserialize_generative_view`. A field the types do not
   name is ignored. After decoding, `widgets_problem` checks what crosses
   fields: a chart's labels, series and kind, a table's rows against its
-  columns, counts the schema bounds, and formats. Every widget decodes
-  whatever the offer; a problem names only the widgets the offer names, and a
-  view wrapped as `{ view }` is refused with how to pass it.
+  columns, counts the schema bounds, and formats. `Offer::Views` refuses
+  generative UI's widgets (in containers too) and chart kinds with the
+  problem serde gave before them (`CLASSIC_WIDGETS`), ignores the chart's
+  newer fields, and keeps the old series-name problem; `Offer::GenerativeUi`
+  checks everything, including summaries and choices' replies (one line,
+  bounded, distinct: each is sent as the user's own words). Serde on `View`
+  takes every widget, for views already decoded and stored. A view wrapped
+  as `{ view }` or sent as JSON text is refused with how to pass it.
 - `src/bin/decode_view.rs`: decode a view from stdin (`--features cli`,
   `--offer views|generative-ui`), printing `ok` or the problem.
 
@@ -53,7 +58,8 @@ web's TypeScript through specta.
 ## Recipes
 
 - Add a generative UI widget: also list its tag in `GENERATIVE_WIDGETS` and
-  the definitions only it uses in `GENERATIVE_DEFINITIONS` (`src/offer.rs`);
+  the definitions only it uses in `GENERATIVE_DEFINITIONS` (`src/offer.rs`),
+  and refuse it in `decode.rs`'s `not_offered`;
   `the_present_view_schema_is_pinned` fails while one leaks to `Offer::Views`.
   A doc comment says when to use the widget, when not, and that the widget
   shows the data so prose does not restate it.
@@ -72,7 +78,10 @@ web's TypeScript through specta.
 - `cargo test -p dynamic_ui`; `the_present_view_schema_is_pinned` and
   `the_generative_ui_schema_is_pinned` snapshot both model-facing schemas
   with insta. The first must not change while generative UI is behind its
-  flag: a model without it reads that schema.
+  flag: a model without it reads that schema. `ai_tools`'
+  `flag_off_texts_are_what_they_were_before_generative_ui` pins it, and
+  chat's `DisplayResults` schema, as compact text against files generated
+  on main (`display_results/main/`).
 - `just gen-dynamic-ui-types` and `just gen-agent-fold-types` (agent_fold's
   activity cards carry the view) in `apps/web`, then commit
   `src/features/dynamic-ui/generated`, `packages/lexical-core/generated`,

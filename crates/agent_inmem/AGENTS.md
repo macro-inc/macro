@@ -132,7 +132,10 @@ MCP catalog lacks any `mcp__macro_internal__` code tool fails
   (`enable-generative-ui`) read the code-mode prompt whose line on views names
   each widget (`NativeTools::prompt`, built once with
   `prompt::code_mode::with_generative_ui`); the system prompt stays the same
-  for every turn of one owner, so the cache holds.
+  for every turn of one owner, so the cache holds. ExecuteCode's description
+  comes from the session's pooled MCP listing instead, so if the flag flips
+  mid-session the prompt and the view schema disagree until the session
+  ends.
 - `auto` is a picker entry, not a routable id: `RigTurnEngine` asks its
   `AutoModelSelector` (Jev through cognition's named decisions, 1 s budget) per turn and runs
   Opus 5.5 (hard), GPT-6.2 Sol (mid) or Gemini 4 Hydrogen (simple, and

@@ -29,6 +29,10 @@ pub const MIN_CHOICES: usize = 2;
 pub const MAX_CHOICES: usize = 6;
 /// Most steps a plan lists.
 pub const MAX_STEPS: usize = 30;
+/// Longest reply a choice sends, in characters: a sentence or two.
+pub const MAX_REPLY_CHARS: usize = 300;
+/// Longest summary a widget carries, in characters: one short sentence.
+pub const MAX_SUMMARY_CHARS: usize = 200;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
 pub struct TableColumn {
@@ -186,7 +190,9 @@ pub struct ChoiceOption {
     #[specta(optional, type = String)]
     pub description: Option<String>,
     /// The message sent as the user's reply when they pick it, in their
-    /// voice, such as "Go with the annual plan".
+    /// voice, such as "Go with the annual plan": one line, shown on the
+    /// button, and different for every option.
+    #[schemars(length(min = 1, max = MAX_REPLY_CHARS))]
     pub reply: String,
 }
 
@@ -260,6 +266,14 @@ pub(crate) enum WidgetProblem {
     ChoiceLabel,
     #[error("should give options[{option}] a reply")]
     Reply { option: usize },
+    #[error(
+        "should give options[{option}] a reply of one line, at most {MAX_REPLY_CHARS} characters"
+    )]
+    ReplyShape { option: usize },
+    #[error("should give every option its own reply")]
+    RepeatedReply,
+    #[error("should keep its summary to one sentence of at most {MAX_SUMMARY_CHARS} characters")]
+    Summary,
     #[error("should have one to {MAX_STEPS} items")]
     Steps,
 }
@@ -332,10 +346,30 @@ pub(crate) fn choices_problem(options: &[ChoiceOption]) -> Option<WidgetProblem>
     if !distinct(options.iter().map(|option| option.label.as_str())) {
         return Some(WidgetProblem::ChoiceLabel);
     }
-    options
+    if let Some(option) = options
         .iter()
         .position(|option| option.reply.trim().is_empty())
-        .map(|option| WidgetProblem::Reply { option })
+    {
+        return Some(WidgetProblem::Reply { option });
+    }
+    // A reply is sent as the user's own message and shown on its button: one
+    // line each, and never two options that send the same words.
+    if let Some(option) = options.iter().position(|option| {
+        option.reply.contains(['\n', '\r']) || option.reply.chars().count() > MAX_REPLY_CHARS
+    }) {
+        return Some(WidgetProblem::ReplyShape { option });
+    }
+    (!distinct(options.iter().map(|option| option.reply.as_str())))
+        .then_some(WidgetProblem::RepeatedReply)
+}
+
+/// Why a widget's summary cannot be used, if it cannot.
+pub(crate) fn summary_problem(summary: Option<&String>) -> Option<WidgetProblem> {
+    summary
+        .is_some_and(|summary| {
+            summary.contains(['\n', '\r']) || summary.chars().count() > MAX_SUMMARY_CHARS
+        })
+        .then_some(WidgetProblem::Summary)
 }
 
 /// Why this plan cannot be drawn, if it cannot.

@@ -160,6 +160,43 @@ fn only_generative_ui_chats_offer_its_widgets() {
     assert!(generative_description.contains("comparison"));
 
     let stats = json!({ "view": { "widgets": [{ "type": "stats", "items": [{ "label": "Signups", "value": 4 }] }] } });
-    serde_json::from_value::<DisplayResults>(stats.clone()).expect("decoding is not gated");
+    // A model never told about stats is refused it as before generative UI,
+    // and retries with today's widgets.
+    let refused = serde_json::from_value::<DisplayResults>(stats.clone())
+        .expect_err("only generative UI decodes stats");
+    assert!(
+        refused
+            .to_string()
+            .starts_with("view.widgets[0].type should be one of `md`"),
+        "{refused}"
+    );
+    assert!(!refused.to_string().contains("`stats`"), "{refused}");
     serde_json::from_value::<super::GenerativeDisplayResults>(stats).expect("stats decode");
+}
+
+/// What a model without generative UI reads, as compact text with its key
+/// order, must stay what it was before generative UI. The `main/` files were
+/// generated on main before it: never regenerate them; delete them with the
+/// flag.
+#[test]
+fn flag_off_texts_are_what_they_were_before_generative_ui() {
+    let display = tools_for(AiHost::Chat)
+        .toolset
+        .request_schemas()
+        .expect("request schemas")
+        .into_iter()
+        .find(|tool| tool.name == "DisplayResults")
+        .expect("DisplayResults available");
+    assert_eq!(
+        display.description,
+        include_str!("main/display_results_description.txt")
+    );
+    assert_eq!(
+        serde_json::to_string(display.schema.as_value()).unwrap(),
+        include_str!("main/display_results_schema.txt").trim_end()
+    );
+    assert_eq!(
+        dynamic_ui::present_view_schema(dynamic_ui::Offer::Views),
+        include_str!("main/present_view_schema.txt").trim_end()
+    );
 }

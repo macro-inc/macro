@@ -172,7 +172,8 @@ fn a_view_of_every_widget_decodes() {
             }
         ]
     });
-    let decoded = decode_view(&view).expect("every widget decodes");
+    let decoded =
+        crate::decode_offered_view(&view, Offer::GenerativeUi).expect("every widget decodes");
     assert_eq!(serde_json::to_value(&decoded).unwrap(), view);
 }
 
@@ -361,11 +362,11 @@ fn a_chart_that_cannot_be_drawn_says_what_to_change() {
                 json!(["Mon"]),
                 json!([{ "name": "Trials", "values": [1] }, { "name": " Trials ", "values": [2] }]),
             ),
-            "view.widgets[1] should give series[1] a name of its own, neither blank nor another series' name",
+            "view.widgets[1] should give every series its own name",
         ),
         (
             chart(json!(["Mon"]), json!([{ "name": " ", "values": [1] }])),
-            "view.widgets[1] should give series[0] a name of its own, neither blank nor another series' name",
+            "view.widgets[1] should give every series its own name",
         ),
         (
             chart(
@@ -429,11 +430,18 @@ fn a_problem_never_repeats_what_the_view_holds() {
         json!("private view"),
     ];
     for view in cases {
-        let problem = decode_view(&view).expect_err("turned back");
+        let problem =
+            crate::decode_offered_view(&view, Offer::GenerativeUi).expect_err("turned back");
         assert!(
             !problem.contains("private") && !problem.contains("4242"),
             "{problem}"
         );
+        if let Err(problem) = decode_view(&view) {
+            assert!(
+                !problem.contains("private") && !problem.contains("4242"),
+                "{problem}"
+            );
+        }
     }
 }
 
@@ -637,7 +645,7 @@ fn a_generative_widget_that_cannot_be_drawn_says_what_to_change() {
     ];
     for (view, problem) in cases {
         assert_eq!(
-            decode_view(&view),
+            crate::decode_offered_view(&view, Offer::GenerativeUi),
             Err(format!("view.widgets[1] {problem}")),
             "{view}"
         );
@@ -721,4 +729,95 @@ fn a_view_sent_as_text_says_to_pass_the_object() {
         decode_view(&text),
         Err("view should be the view object itself, not a JSON string: pass the object, without JSON.stringify".to_owned())
     );
+}
+
+/// A model offered only today's widgets gets the problem it got before
+/// generative UI for one of its widgets or chart kinds, wherever it sits, and
+/// a model offered generative UI gets the view.
+#[test]
+fn only_generative_ui_decodes_its_widgets() {
+    let classic = "`md`, `timeline`, `list`, `channelMessage`, `events`, `cards`, `tags`, `agentUpdates`, `botCredential`, `chart`, `container`";
+    let stats =
+        json!({ "widgets": [{ "type": "stats", "items": [{ "label": "A", "value": 1 }] }] });
+    let nested = json!({ "widgets": [
+        { "type": "md", "markdown": "Hi" },
+        { "type": "container", "children": [{ "type": "callout", "tone": "info", "markdown": "Note" }] }
+    ] });
+    let donut = json!({ "widgets": [{
+        "type": "chart", "kind": "donut", "title": "Share", "labels": ["A", "B"],
+        "series": [{ "name": "Share", "values": [1, 2] }]
+    }] });
+    for (view, problem) in [
+        (
+            &stats,
+            format!("view.widgets[0].type should be one of {classic}"),
+        ),
+        (
+            &nested,
+            format!("view.widgets[1].children[0].type should be one of {classic}"),
+        ),
+        (
+            &donut,
+            "view.widgets[0] should be `bar` or `line`".to_owned(),
+        ),
+    ] {
+        assert_eq!(decode_view(view), Err(problem), "{view}");
+        assert!(
+            crate::decode_offered_view(view, Offer::GenerativeUi).is_ok(),
+            "{view}"
+        );
+        // A view decoded under generative UI reads back from storage.
+        let stored =
+            serde_json::to_value(crate::decode_offered_view(view, Offer::GenerativeUi).unwrap())
+                .unwrap();
+        assert!(serde_json::from_value::<View>(stored).is_ok());
+    }
+    // The chart's newer fields mean nothing to a model never told of them:
+    // ignored, not checked.
+    let stacked_line = json!({ "widgets": [{
+        "type": "chart", "kind": "line", "title": "T", "labels": ["A"],
+        "series": [{ "name": "s", "values": [1] }],
+        "stacked": true, "format": { "style": "number", "currency": "usd" }
+    }] });
+    assert!(decode_view(&stacked_line).is_ok());
+    assert!(crate::decode_offered_view(&stacked_line, Offer::GenerativeUi).is_err());
+}
+
+/// A choice's reply is sent as the user's own words: one line, bounded, and
+/// different for every option. A summary is one bounded line.
+#[test]
+fn choices_send_distinct_one_line_replies() {
+    let choices = |options: serde_json::Value| {
+        widget(json!({ "type": "choices", "prompt": "Which?", "options": options }))
+    };
+    let long = "x".repeat(crate::MAX_REPLY_CHARS + 1);
+    let cases = [
+        (
+            choices(json!([{ "label": "A", "reply": "Yes" }, { "label": "B", "reply": " Yes " }])),
+            "should give every option its own reply",
+        ),
+        (
+            choices(
+                json!([{ "label": "A", "reply": "Yes\nand share it" }, { "label": "B", "reply": "No" }]),
+            ),
+            "should give options[0] a reply of one line, at most 300 characters",
+        ),
+        (
+            choices(json!([{ "label": "A", "reply": "Yes" }, { "label": "B", "reply": long }])),
+            "should give options[1] a reply of one line, at most 300 characters",
+        ),
+        (
+            widget(
+                json!({ "type": "callout", "tone": "info", "markdown": "M", "summary": "s".repeat(crate::MAX_SUMMARY_CHARS + 1) }),
+            ),
+            "should keep its summary to one sentence of at most 200 characters",
+        ),
+    ];
+    for (view, problem) in cases {
+        assert_eq!(
+            crate::decode_offered_view(&view, Offer::GenerativeUi),
+            Err(format!("view.widgets[1] {problem}")),
+            "{view}"
+        );
+    }
 }

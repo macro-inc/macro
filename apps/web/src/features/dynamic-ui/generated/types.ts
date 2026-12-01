@@ -98,7 +98,8 @@ export type ChoiceOption_Deserialize = {
   description?: string;
   /**
    *  The message sent as the user's reply when they pick it, in their
-   *  voice, such as "Go with the annual plan".
+   *  voice, such as "Go with the annual plan": one line, shown on the
+   *  button, and different for every option.
    */
   reply: string;
 };
@@ -111,7 +112,8 @@ export type ChoiceOption_Serialize = {
   description?: string;
   /**
    *  The message sent as the user's reply when they pick it, in their
-   *  voice, such as "Go with the annual plan".
+   *  voice, such as "Go with the annual plan": one line, shown on the
+   *  button, and different for every option.
    */
   reply: string;
 };

@@ -6,8 +6,8 @@ use crate::format::NumberFormat;
 use crate::query::Query;
 use crate::widgets::{
     CalloutTone, ChoiceOption, ComparisonOption, MAX_CHOICES, MAX_COMPARISON_OPTIONS, MAX_STATS,
-    MAX_STEPS, MAX_TABLE_COLUMNS, MAX_TABLE_ROWS, MIN_CHOICES, MIN_COMPARISON_OPTIONS, StatItem,
-    Step, TableColumn, TableValue,
+    MAX_STEPS, MAX_SUMMARY_CHARS, MAX_TABLE_COLUMNS, MAX_TABLE_ROWS, MIN_CHOICES,
+    MIN_COMPARISON_OPTIONS, StatItem, Step, TableColumn, TableValue,
 };
 use nutype::nutype;
 use schemars::JsonSchema;
@@ -168,7 +168,7 @@ pub enum Widget {
         #[schemars(with = "Option<f64>")]
         #[specta(optional, type = f64)]
         goal: Option<ChartValue>,
-        #[schemars(description = SUMMARY)]
+        #[schemars(description = SUMMARY, length(max = MAX_SUMMARY_CHARS))]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[specta(optional, type = String)]
         summary: Option<String>,
@@ -196,7 +196,7 @@ pub enum Widget {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[specta(optional, type = String)]
         caption: Option<String>,
-        #[schemars(description = SUMMARY)]
+        #[schemars(description = SUMMARY, length(max = MAX_SUMMARY_CHARS))]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[specta(optional, type = String)]
         summary: Option<String>,
@@ -213,7 +213,7 @@ pub enum Widget {
         title: Option<String>,
         #[schemars(length(min = 1, max = MAX_STATS))]
         items: Vec<StatItem>,
-        #[schemars(description = SUMMARY)]
+        #[schemars(description = SUMMARY, length(max = MAX_SUMMARY_CHARS))]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[specta(optional, type = String)]
         summary: Option<String>,
@@ -231,7 +231,7 @@ pub enum Widget {
         title: Option<String>,
         #[schemars(length(min = MIN_COMPARISON_OPTIONS, max = MAX_COMPARISON_OPTIONS))]
         options: Vec<ComparisonOption>,
-        #[schemars(description = SUMMARY)]
+        #[schemars(description = SUMMARY, length(max = MAX_SUMMARY_CHARS))]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[specta(optional, type = String)]
         summary: Option<String>,
@@ -257,7 +257,7 @@ pub enum Widget {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[specta(optional, type = bool)]
         multiple: Option<bool>,
-        #[schemars(description = SUMMARY)]
+        #[schemars(description = SUMMARY, length(max = MAX_SUMMARY_CHARS))]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[specta(optional, type = String)]
         summary: Option<String>,
@@ -277,7 +277,7 @@ pub enum Widget {
         /// The note: a sentence or two of plain markdown, with no inline code
         /// around numbers or names.
         markdown: String,
-        #[schemars(description = SUMMARY)]
+        #[schemars(description = SUMMARY, length(max = MAX_SUMMARY_CHARS))]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[specta(optional, type = String)]
         summary: Option<String>,
@@ -293,7 +293,7 @@ pub enum Widget {
         title: Option<String>,
         #[schemars(length(min = 1, max = MAX_STEPS))]
         items: Vec<Step>,
-        #[schemars(description = SUMMARY)]
+        #[schemars(description = SUMMARY, length(max = MAX_SUMMARY_CHARS))]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[specta(optional, type = String)]
         summary: Option<String>,

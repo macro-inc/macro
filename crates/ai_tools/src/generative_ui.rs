@@ -1,7 +1,7 @@
 //! Whether a model is told about generative UI's widgets: per person, from
-//! [`dynamic_ui::GENERATIVE_UI_FLAG`]. Every widget decodes either way; what
-//! the model reads (`DisplayResults`, ExecuteCode's view schema, the
-//! code-mode prompt, a failed view's problem) follows the answer.
+//! [`dynamic_ui::GENERATIVE_UI_FLAG`]. What the model reads (`DisplayResults`,
+//! ExecuteCode's view schema, the code-mode prompt) and what it may present
+//! follow the answer.
 
 use agent_code_mode::domain::GenerativeUiPolicy;
 use dynamic_ui::{GENERATIVE_UI_FLAG, Offer};

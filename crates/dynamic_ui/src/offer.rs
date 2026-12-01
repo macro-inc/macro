@@ -24,6 +24,23 @@ pub enum Offer {
     GenerativeUi,
 }
 
+/// The widget types every model is told about, in the order serde listed
+/// them before generative UI: the problem a widget only generative UI offers
+/// gets under [`Offer::Views`].
+pub(crate) const CLASSIC_WIDGETS: [&str; 11] = [
+    "md",
+    "timeline",
+    "list",
+    "channelMessage",
+    "events",
+    "cards",
+    "tags",
+    "agentUpdates",
+    "botCredential",
+    "chart",
+    "container",
+];
+
 /// The widget types only [`Offer::GenerativeUi`] tells a model about.
 pub(crate) const GENERATIVE_WIDGETS: [&str; 6] = [
     "table",

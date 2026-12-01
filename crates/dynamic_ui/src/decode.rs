@@ -2,25 +2,29 @@
 //! belongs there, never what the view holds, since it is logged with the
 //! failed call.
 
-use crate::chart::{ChartParts, chart_problem};
+use crate::chart::{ChartKind, ChartParts, ChartProblem, chart_problem};
 use crate::format::{NumberFormat, format_problem};
-use crate::offer::{GENERATIVE_CHART_KINDS, GENERATIVE_WIDGETS};
+use crate::offer::{CLASSIC_WIDGETS, GENERATIVE_CHART_KINDS, GENERATIVE_WIDGETS};
 use crate::widgets::{
-    choices_problem, comparison_problem, stats_problem, steps_problem, table_problem,
+    choices_problem, comparison_problem, stats_problem, steps_problem, summary_problem,
+    table_problem,
 };
 use crate::{Offer, View, Widget};
 use lazy_regex::{regex_captures, regex_is_match};
 use serde_json::Value;
 
 /// The view, or what the renderer would reject in it, with its place in the
-/// view. A problem names only the widgets [`Offer::Views`] tells a model
-/// about.
+/// view, for a model told only about [`Offer::Views`]: generative UI's
+/// widgets and chart kinds are refused as before them, and its chart fields
+/// ignored.
 pub fn decode_view(view: &Value) -> Result<View, String> {
     decode_offered_view(view, Offer::Views)
 }
 
-/// [`decode_view`] for a model told about the widgets `offer` names: a
-/// problem suggests only those. Every widget decodes either way.
+/// [`decode_view`] for a model told about the widgets `offer` names: only
+/// those decode, and a problem suggests only those. A view already decoded
+/// and stored (a transcript, an activity card) reads back through serde,
+/// which takes every widget.
 pub fn decode_offered_view(view: &Value, offer: Offer) -> Result<View, String> {
     if view.is_string() {
         return Err(
@@ -44,7 +48,43 @@ pub fn decode_offered_view(view: &Value, offer: Offer) -> Result<View, String> {
             without_content(&error.into_inner().to_string(), offer)
         )
     })?;
-    widgets_problem(&decoded.widgets, "view.widgets").map_or(Ok(decoded), Err)
+    if offer == Offer::Views
+        && let Some(problem) = not_offered(&decoded.widgets, "view.widgets")
+    {
+        return Err(problem);
+    }
+    widgets_problem(&decoded.widgets, "view.widgets", offer).map_or(Ok(decoded), Err)
+}
+
+/// A widget or chart kind only generative UI offers, refused with the
+/// problem serde gave before generative UI.
+fn not_offered(widgets: &[Widget], place: &str) -> Option<String> {
+    widgets.iter().enumerate().find_map(|(index, widget)| {
+        let place = format!("{place}[{index}]");
+        match widget {
+            Widget::Container { children, .. } => {
+                not_offered(children, &format!("{place}.children"))
+            }
+            Widget::Chart {
+                kind: ChartKind::Area | ChartKind::Donut,
+                ..
+            } => Some(format!("{place} should be `bar` or `line`")),
+            Widget::Table { .. }
+            | Widget::Stats { .. }
+            | Widget::Comparison { .. }
+            | Widget::Choices { .. }
+            | Widget::Callout { .. }
+            | Widget::Steps { .. } => Some(format!(
+                "{place}.type should be one of {}",
+                CLASSIC_WIDGETS
+                    .iter()
+                    .map(|name| format!("`{name}`"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )),
+            _ => None,
+        }
+    })
 }
 
 /// Whether a view came wrapped as `{ view: { widgets } }`, the arguments'
@@ -56,18 +96,21 @@ fn is_wrapped(view: &Value) -> bool {
 /// What the renderer would reject in widgets whose parts each decode: a
 /// chart's labels and series checked against each other and its kind, a
 /// table's rows against its columns, counts the schema bounds, and formats.
-fn widgets_problem(widgets: &[Widget], place: &str) -> Option<String> {
+fn widgets_problem(widgets: &[Widget], place: &str, offer: Offer) -> Option<String> {
     widgets.iter().enumerate().find_map(|(index, widget)| {
         let place = format!("{place}[{index}]");
         if let Widget::Container { children, .. } = widget {
-            return widgets_problem(children, &format!("{place}.children"));
+            return widgets_problem(children, &format!("{place}.children"), offer);
         }
-        widget_problem(widget).map(|problem| format!("{place} {problem}"))
+        widget_problem(widget, offer).map(|problem| format!("{place} {problem}"))
     })
 }
 
-/// What the renderer would reject in one widget, after its place.
-fn widget_problem(widget: &Widget) -> Option<String> {
+/// What the renderer would reject in one widget, after its place. A model
+/// offered only [`Offer::Views`] never read about the chart's newer fields,
+/// so they are not checked for it, and its problems read as before them.
+fn widget_problem(widget: &Widget, offer: Offer) -> Option<String> {
+    let generative = offer == Offer::GenerativeUi;
     let problem = match widget {
         Widget::Chart {
             kind,
@@ -81,11 +124,16 @@ fn widget_problem(widget: &Widget) -> Option<String> {
             kind: *kind,
             labels,
             series,
-            stacked: *stacked == Some(true),
-            horizontal: *horizontal == Some(true),
-            goal: goal.is_some(),
+            stacked: generative && *stacked == Some(true),
+            horizontal: generative && *horizontal == Some(true),
+            goal: generative && goal.is_some(),
         })
-        .map(|problem| problem.to_string()),
+        .map(|problem| match problem {
+            ChartProblem::SeriesName { .. } if !generative => {
+                "should give every series its own name".to_owned()
+            }
+            problem => problem.to_string(),
+        }),
         Widget::Table { columns, rows, .. } => {
             table_problem(columns, rows).map(|problem| problem.to_string())
         }
@@ -99,12 +147,31 @@ fn widget_problem(widget: &Widget) -> Option<String> {
         Widget::Steps { items, .. } => steps_problem(items).map(|problem| problem.to_string()),
         _ => None,
     };
-    problem.or_else(|| {
-        formats(widget)
-            .into_iter()
-            .find_map(format_problem)
-            .map(|problem| problem.to_string())
-    })
+    if !generative {
+        return problem;
+    }
+    problem
+        .or_else(|| summary_problem(summary(widget)).map(|problem| problem.to_string()))
+        .or_else(|| {
+            formats(widget)
+                .into_iter()
+                .find_map(format_problem)
+                .map(|problem| problem.to_string())
+        })
+}
+
+/// A widget's summary, on the widgets that take one.
+fn summary(widget: &Widget) -> Option<&String> {
+    match widget {
+        Widget::Chart { summary, .. }
+        | Widget::Table { summary, .. }
+        | Widget::Stats { summary, .. }
+        | Widget::Comparison { summary, .. }
+        | Widget::Choices { summary, .. }
+        | Widget::Callout { summary, .. }
+        | Widget::Steps { summary, .. } => summary.as_ref(),
+        _ => None,
+    }
 }
 
 /// Every number format a widget holds.
