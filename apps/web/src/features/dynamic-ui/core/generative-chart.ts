@@ -36,6 +36,7 @@ export function generativeChartData(
       data.formatValue ?? axisFormatter([...values, chart.goal ?? null]),
     orientation: orientation(chart, data, width),
     thinDates: true,
+    wrapLabels: true,
     ...(chart.kind === 'bar' &&
     single &&
     data.categories.length <= MAX_LABELLED_BARS

@@ -1,4 +1,7 @@
-import { plotChart } from '@app/features/database-query/core/query-chart-plot';
+import {
+  plotChart,
+  twoLines,
+} from '@app/features/database-query/core/query-chart-plot';
 import { describe, expect, it } from 'vitest';
 import type { WidgetOf } from '../view';
 import { chartData } from './chart';
@@ -255,5 +258,31 @@ describe('a generative chart', () => {
       })
     );
     expect(data.points[0].x).toEqual(new Date(2026, 10, 20));
+  });
+});
+
+describe('crowded labels', () => {
+  it('wrap a long row name onto two lines before cutting it', () => {
+    expect(twoLines('Checkout launches in 3 new currencies', 16)).toBe(
+      'Checkout\nlaunches in 3 ne…'
+    );
+    expect(twoLines('eNPS', 16)).toBe('eNPS');
+  });
+
+  it('label dated columns at a calendar step', () => {
+    const days = Array.from(
+      { length: 21 },
+      (_, index) => `2026-11-${String(index + 10).padStart(2, '0')}`
+    );
+    const data = {
+      ...chartData(
+        chart('bar', days, [{ name: 'Received', values: days.map(() => 5) }])
+      ),
+      orientation: 'columns' as const,
+      thinDates: true,
+    };
+    const plot = plotChart(data, { width: 340, palette: ['blue'] });
+    const ticks = (plot.x as { ticks?: string[] }).ticks;
+    expect(ticks).toEqual(['Nov 10', 'Nov 17', 'Nov 24']);
   });
 });

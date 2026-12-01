@@ -63,7 +63,8 @@ function item(id: string) {
 
 /**
  * Answers the reads item mentions, cards and lists make for the items a
- * view names, as a workspace where the viewer can open all of them.
+ * view names (documents, channels, email threads), as a workspace where the
+ * viewer can open all of them.
  */
 async function fakeWorkspace(page: Page) {
   const ids = (body: string | null, key: string): string[] =>
@@ -84,6 +85,24 @@ async function fakeWorkspace(page: Page) {
       }),
     })
   );
+  await page.route('**/email/threads/*', (route) => {
+    const id = new URL(route.request().url()).pathname.split('/').at(-1) ?? '';
+    return route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({
+        thread: {
+          updated_at: '2026-11-30T15:00:00Z',
+          messages: [
+            {
+              subject: item(id).name,
+              is_draft: false,
+              from: { email: 'someone@example.com', name: 'Someone' },
+            },
+          ],
+        },
+      }),
+    });
+  });
   await page.route('**/channels/preview', (route) =>
     route.fulfill({
       contentType: 'application/json',
