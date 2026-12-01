@@ -8,7 +8,8 @@ Each wake uses the agent's saved identity (`state/memory/identity/identity.md`)
 when present. With a name-only invite, the agent already knows its name from
 `agent.json` and DMs its owner to ask what to take on first.
 
-- `AGENT.md` is its charter: how it works. It says nothing about who it is.
+- `AGENT.md` is its owner's standing instructions, inside the charter
+  (`behavior/prompt/`): how it works. It says nothing about who it is.
 - `ARCHITECTURE.md` is how the code is laid out and the rules it keeps.
 - `ENGINEERING.md` is how a change or a bug fix is made.
 - `CLAUDE.md` is where a Claude Code session in this repository starts.
@@ -41,6 +42,7 @@ how it learns its purpose and how to talk. It writes what you tell it to
 | `secrets`   | The team's vault: search, copy a field or TOTP code to the clipboard, create and update, request access; never a value | the `enable-agent-vault` flag on the team; `xclip` and `timeout` on the computer |
 | `calls`     | Join, place and leave Macro calls with a voice; post in a call's chat   | nothing (speech is Macro's gateway) |
 | `browser`   | Its own browser on its screen: open, read, click, type, paste a vault secret into a login form, screenshot | `chromium` on the computer, `DISPLAY` |
+| `mailbox`   | Its own email address: read its mailbox, send and reply from it | nothing (Macro makes the mailbox on first use) |
 
 An area whose credentials are missing stays quiet: nothing fails, and the
 agent says which credential to add when asked to use it. "Credentials" below
@@ -87,7 +89,7 @@ default: a missing or invalid one exits 78, which the service retries (and
 rolls back only when the code changed since the last good boot). It runs Claude Code as the `claude` on PATH. It builds
 the behavior in `behavior/`, shows the agent online in Macro, and waits on its
 event sources. A handler decides cheaply what each event needs, and wakes the
-agent (Claude Code, with `AGENT.md` and who it is as its system prompt) only
+agent (Claude Code, with its charter and who it is as its system prompt) only
 when it is needed.
 
 A run that answers a message only talks. Anything longer the agent hands to
@@ -117,7 +119,7 @@ the same messages.
 ## Layout
 
     index.ts, cli.ts, bin/agent    build the behavior; run the agent, or call any function
-    AGENT.md                       the charter: every run's system prompt
+    AGENT.md                       the owner's standing instructions, part of every run's charter
     agent.json                     who it is in Macro, who owns it, the name it commits under
     secrets.enc.json, .sops.yaml   credentials, encrypted with SOPS (age)
     behavior/
@@ -126,7 +128,8 @@ the same messages.
       agent/                       the agent as Claude Code, its limits per event, its guards
       events/sources/<area>.ts     where events come from
       events/handlers/<area>.ts    what happens when one fires
-      capabilities/<area>/         what it can do, its prompts, and all of the area's logic
+      prompt/                      the charter and how prompt files are filled in
+      capabilities/<area>/         what it can do, its prompts (`*.md`), and all of the area's logic
     state/
       memory/<owner>/              committed: what it knows
       private/<owner>/             committed: people, their messages

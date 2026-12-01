@@ -130,6 +130,7 @@ import type {
   TeamWithMembers,
   ToggleAutoJoinDomainResponse,
   ToggleNonAdminInvitesResponse,
+  TooManyPendingLinksResponse,
   TrialEligibility,
   UpdateAutoReloadRequest,
   UpdateOverageRequest,
@@ -3010,7 +3011,7 @@ export type initGmailLinkResponse402 = {
 };
 
 export type initGmailLinkResponse429 = {
-  data: ErrorResponse;
+  data: TooManyPendingLinksResponse;
   status: 429;
 };
 
@@ -3169,7 +3170,7 @@ export type initOutlookLinkResponse404 = {
 };
 
 export type initOutlookLinkResponse429 = {
-  data: ErrorResponse;
+  data: TooManyPendingLinksResponse;
   status: 429;
 };
 

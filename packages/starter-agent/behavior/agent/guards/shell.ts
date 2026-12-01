@@ -19,6 +19,8 @@ export type Command = {
   readonly cwd?: string;
   /** The command on the left of a `|`. */
   readonly pipedFrom?: Command;
+  /** Ended by a lone `&`: left running in the background. */
+  readonly background?: true;
 };
 
 const keywords: ReadonlySet<string> = new Set([
@@ -235,12 +237,15 @@ function scan(source: string, state: State): void {
     } else line.words.push(line.word);
     line.word = undefined;
   };
+  /** The last command ended: what a `&` after `( … )` or `{ …; }` sends to the background. */
+  let ended: Command | undefined;
   const endCommand = (): Command | undefined => {
     endWord();
     const command = finish(line.words, line.redirects, line.pipedFrom, state);
     line.words = [];
     line.redirects = [];
     line.pipedFrom = undefined;
+    if (command !== undefined) ended = command;
     return command;
   };
   const add = (text: string): void => {
@@ -333,8 +338,15 @@ function scan(source: string, state: State): void {
         line.toRedirect = true;
         index += source.charAt(index + 2) === '>' ? 3 : 2;
       } else {
-        endCommand();
-        index += source.charAt(index + 1) === '&' ? 2 : 1;
+        const command = endCommand() ?? ended;
+        const lone = source.charAt(index + 1) !== '&';
+        const at = command === undefined ? -1 : state.out.indexOf(command);
+        if (lone && command !== undefined && at !== -1) {
+          const background: Command = { ...command, background: true };
+          state.out[at] = background;
+          ended = background;
+        }
+        index += lone ? 1 : 2;
       }
     } else if (character === '|') {
       const isOr = source.charAt(index + 1) === '|';

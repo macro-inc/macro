@@ -22,7 +22,6 @@ interface ImportMetaEnv {
   readonly VITE_ENABLE_BROWSER_OTEL?: string;
   /** `true` logs each `perfMark` as a `[perf]` console line. */
   readonly VITE_PERF_LOG?: string;
-  readonly VITE_ENABLE_REMINDERS?: string;
   readonly VITE_ENABLE_TASK_TEMPLATES?: string;
   readonly VITE_ENABLE_TASK_START_DATE?: string;
   readonly VITE_ENABLE_TIME_TRACKING?: string;

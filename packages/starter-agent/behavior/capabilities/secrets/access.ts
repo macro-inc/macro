@@ -6,7 +6,10 @@
  */
 import { z } from 'zod';
 import type { Base } from '../../context/index.ts';
+import { fill } from '../../prompt/fill.ts';
 import { logStream, owner, pendingFile } from './config.ts';
+import decidedNoteText from './decided-note.md' with { type: 'text' };
+import decidedWakeText from './decided-wake.md' with { type: 'text' };
 import type { SecretsPorts } from './ports.ts';
 import type { Answer } from './vault.ts';
 import type { AccessRequestState } from './wire.ts';
@@ -120,15 +123,11 @@ const lines = (resolved: readonly Resolved[]): string =>
 
 /** The request a decision wakes the agent with. */
 export const decidedWake = (resolved: readonly Resolved[]): string =>
-  [
-    'Your owner decided on secrets you asked for:',
-    lines(resolved),
-    'Pick up whatever you needed them for, and tell whoever was waiting on it.',
-  ].join('\n\n');
+  fill(decidedWakeText, { decisions: lines(resolved) });
 
 /** What a wake is told about decisions it came across. */
 export const decidedNote = (resolved: readonly Resolved[]): string =>
-  `## Secrets you asked for\n\n${lines(resolved)}`;
+  fill(decidedNoteText, { decisions: lines(resolved) });
 
 /**
  * Asks the vault about every pending request, keeps the ones still waiting,

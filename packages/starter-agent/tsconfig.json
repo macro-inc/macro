@@ -5,7 +5,7 @@
     "moduleResolution": "bundler",
     "moduleDetection": "force",
     "lib": ["ESNext"],
-    "types": ["bun"],
+    "types": ["bun", "./behavior/prompt/markdown.d.ts"],
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,
     "isolatedModules": true,

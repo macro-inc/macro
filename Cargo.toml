@@ -17,6 +17,8 @@ members = [
   "crates/agent_credentials",
   "crates/agent_git",
   "crates/team_agents",
+  "crates/agent_mailbox",
+  "crates/agent_mailbox_fake_vendor",
   "crates/routines",
   "crates/routine_program",
   "crates/shown_text",
@@ -402,7 +404,7 @@ livekit-protocol = "0.7.2"
 log = "0.4.26"
 logos = "0.16"
 lol_html = "2.4.0"
-loro = "=1.17.1"
+loro = "=1.19.1"
 lru = "0.16"
 md-5 = "0.10.6"
 merge = "0.2.0"
@@ -593,6 +595,7 @@ html5ever = "0.26"
 serde_urlencoded = "0.7.1"
 strum_macros = "0.27.1"
 unicode-segmentation = "1.9.0"
+unicode-normalization = "0.1.25"
 url = "2.5.0"
 zip = { version = "9.0.5", default-features = false, features = [
   "aes-crypto",

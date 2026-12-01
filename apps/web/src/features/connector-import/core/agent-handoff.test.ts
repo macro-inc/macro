@@ -62,6 +62,16 @@ describe('agent import handoff', () => {
       'ImportFromJira'
     );
   });
+
+  it('uses the ClickUp connector to select and create tasks', () => {
+    const tasks = IMPORT_CATEGORIES.tasks;
+    const clickup = tasks.providers.find((p) => p.appSlug === 'clickup')!;
+    const { instructions } = agentImportHandoff(tasks, clickup);
+    expect(instructions).toContain('Use the ClickUp connector tools');
+    expect(instructions).toContain('ask which ones to bring over');
+    expect(instructions).toContain('CreateDocument and isTask true');
+    expect(instructions).not.toContain('ListImportEntities');
+  });
 });
 
 describe('import catalog', () => {

@@ -11,9 +11,9 @@ tasks**, or **Import customers**. Customers shows it only to team members.
 [Dismissing cards](#dismissing-cards).
 
 The button opens a dialog listing that category's apps (Files: Notion, Google
-Drive, Dropbox, OneDrive, Box, Confluence; Tasks: Linear, Jira, Asana, GitHub,
-Trello, monday.com; Customers: HubSpot, Attio, Salesforce, Close, Airtable). A
-disconnected row offers **Connect** (`Connect <App>`). Connecting follows the
+Drive, Dropbox, OneDrive, Box, Confluence; Tasks: Linear, Jira, Asana, ClickUp,
+GitHub, Trello, monday.com; Customers: HubSpot, Attio, Salesforce, Close,
+Airtable). A disconnected row offers **Connect** (`Connect <App>`). Connecting follows the
 server's answer: a consent page in a new tab (the row flips to connected when
 the app regains focus) or the embedded connect dialog inside the import dialog.
 GitHub links the Macro GitHub account. A connected row shows a check and, when
