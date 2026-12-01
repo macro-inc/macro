@@ -792,8 +792,8 @@ service_url! {
     /// TypeSafe API base, which serves the Jev decision models. TypeSafe's
     /// host in every environment; override it to run against the model
     /// stand-in of `crates/email_e2e`, or a local stack's. Read by
-    /// `email_focus_worker` and `agent_harness_service`; the other services
-    /// still use `jev`'s own constant.
+    /// `email_focus_worker`, `agent_harness_service` and `ai_tools`'s memory
+    /// privacy judge; the other services still use `jev`'s own constant.
     pub struct TypesafeApiUrl {
         local: "https://api.typesafe.ai",
         dev: "https://api.typesafe.ai",

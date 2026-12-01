@@ -251,10 +251,12 @@ const DEFAULT_POSTHOG_HOST: &str = "https://us.i.posthog.com";
 /// can point it at a stand-in with `OVERRIDE_TYPESAFE_API_URL`.
 fn typesafe_jev(api_key: &str) -> anyhow::Result<jev::outbound::SystemOneJev> {
     let url = macro_service_urls::TypesafeApiUrl::new()?;
-    Ok(jev::outbound::SystemOneJev::typesafe_at(
-        api_key,
-        url.as_ref(),
-    )?)
+    jev::outbound::SystemOneJev::typesafe_at(api_key, url.as_ref()).with_context(|| {
+        format!(
+            "TypeSafe's API base {url} is unusable; check {}",
+            url.override_env_var_name()
+        )
+    })
 }
 
 fn macro_mcp_endpoint(base_url: &McpServiceUrl) -> Result<url::Url, url::ParseError> {
