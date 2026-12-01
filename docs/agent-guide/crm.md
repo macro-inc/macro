@@ -121,7 +121,13 @@ Companies lists every visible company, grouped by Stage by default, with Owner,
 Revenue and Last Interaction columns. A Stage column is off by default; turn it
 on, or hide Owner or Revenue, under **Display options**. The Customer and Last
 Interaction column headers sort: the first click sorts by name A to Z or by
-newest interaction, the next click reverses it, and the arrow turns up. Names
+newest interaction, the next click reverses it, and the arrow turns up. Only
+the sorted column shows its arrow; another sortable header shows it on hover
+or keyboard focus. Enter on a header reached by keyboard sorts like Space
+instead of opening the list's highlighted row; after a mouse click focus
+returns to the list. Companies, People and lists share one sort, kept when one
+of them is picked in the sidebar (even the open one); applying a saved or
+default view sets its own. Names
 are ordered on the server (case-insensitive, accents with their letter): a
 company's name, else its primary domain; one with neither comes last both
 ways. Reversing Last Interaction reorders only the rows already loaded. On
