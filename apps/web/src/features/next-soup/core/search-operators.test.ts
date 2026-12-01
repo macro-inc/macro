@@ -441,7 +441,14 @@ describe('searchOperatorSpans', () => {
   });
 
   it('leaves words, invalid values and half-typed operators plain', () => {
-    expect(drawn('type:tasks status: assignee:ana@ launch')).toEqual([]);
+    expect(drawn('type:tsk status: assignee:ana@ launch')).toEqual([]);
+  });
+
+  it('draws the names type: takes beside its kinds, and file types', () => {
+    expect(drawn('type:tasks type:PDFs launch')).toEqual([
+      'type:tasks',
+      'type:PDFs',
+    ]);
   });
 });
 

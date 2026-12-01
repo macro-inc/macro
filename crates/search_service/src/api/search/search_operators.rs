@@ -18,10 +18,11 @@
 //! to the kinds it applies to. `assignee:`, `author:` and `from:` take `me`
 //! or an address.
 
+use item_filters::ast::document::resolve_file_types;
 use item_filters::{CallFilters, CallStatus};
 use macro_user_id::user_id::MacroUserId;
 use models_search::MatchType;
-use models_search::unified::SearchEntityFilters;
+use models_search::unified::{SearchEntityFilters, is_searchable_file_type};
 use nom::{
     IResult, Parser, bytes::complete::take_while1, character::complete::char,
     combinator::all_consuming,
@@ -79,18 +80,83 @@ impl Kinds {
         self.0 & kinds.0 != 0
     }
 
+    /// The kind a lowercased `name` names: its name, its plural, or the
+    /// Search view's name for it (`documents`, `mail`).
     fn named(name: &str) -> Option<Self> {
         Some(match name {
-            "doc" => Self::DOCUMENTS,
-            "task" => Self::TASKS,
-            "email" => Self::EMAIL,
-            "channel" => Self::CHANNELS,
-            "call" => Self::CALLS,
-            "folder" => Self::FOLDERS,
-            "agent" => Self::AGENTS,
+            "doc" | "docs" | "document" | "documents" => Self::DOCUMENTS,
+            "task" | "tasks" => Self::TASKS,
+            "email" | "emails" | "mail" => Self::EMAIL,
+            "channel" | "channels" => Self::CHANNELS,
+            "call" | "calls" => Self::CALLS,
+            "folder" | "folders" => Self::FOLDERS,
+            "agent" | "agents" => Self::AGENTS,
             "calendar" => Self::CALENDAR,
             _ => return None,
         })
+    }
+}
+
+/// The file types `type:` names, as Drive's file type filter groups them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FileKind {
+    Markdown,
+    Canvas,
+    Spreadsheet,
+    Code,
+    Image,
+    Pdf,
+    Docx,
+    Video,
+    Snippet,
+    Skill,
+    Other,
+}
+
+impl FileKind {
+    /// The file type a lowercased `name` names, by Drive's name for it, its
+    /// plural, or its extension.
+    fn named(name: &str) -> Option<Self> {
+        Some(match name {
+            "markdown" | "md" => Self::Markdown,
+            "canvas" | "canvases" => Self::Canvas,
+            "spreadsheet" | "spreadsheets" => Self::Spreadsheet,
+            "code" => Self::Code,
+            "image" | "images" => Self::Image,
+            "pdf" | "pdfs" => Self::Pdf,
+            "docx" => Self::Docx,
+            "video" | "videos" => Self::Video,
+            "snippet" | "snippets" => Self::Snippet,
+            "skill" | "skills" => Self::Skill,
+            "other" => Self::Other,
+            _ => return None,
+        })
+    }
+
+    /// The file types it covers as the document filters take them: an
+    /// extension or an `assoc:` group.
+    fn file_types(self) -> &'static [&'static str] {
+        match self {
+            Self::Markdown | Self::Snippet | Self::Skill => &["md"],
+            Self::Canvas => &["canvas"],
+            Self::Spreadsheet => &["spreadsheet"],
+            Self::Code => &["assoc:code"],
+            Self::Image => &["assoc:image"],
+            Self::Pdf => &["pdf"],
+            Self::Docx => &["docx"],
+            Self::Video => &["assoc:video"],
+            Self::Other => &["assoc:other"],
+        }
+    }
+
+    /// The document sub type it is: a snippet or a skill is a Markdown
+    /// document of that sub type.
+    fn sub_type(self) -> Option<&'static str> {
+        match self {
+            Self::Snippet => Some("snippet"),
+            Self::Skill => Some("skill"),
+            _ => None,
+        }
     }
 }
 
@@ -117,6 +183,8 @@ enum Person {
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Value {
     Kind(Kinds),
+    /// Documents of a file type.
+    FileKind(FileKind),
     TaskStatus(StatusOption),
     CallStatus(CallStatus),
     Priority(PriorityOption),
@@ -146,6 +214,7 @@ impl Group {
         let kinds = self.values.iter().fold(Kinds::NONE, |kinds, value| {
             kinds.or(match (self.name, value) {
                 (_, Value::Kind(kinds)) => *kinds,
+                (_, Value::FileKind(_)) => Kinds::DOCUMENTS,
                 (_, Value::CallStatus(_)) => Kinds::CALLS,
                 (Name::Author, _) => Kinds::DOCUMENTS.or(Kinds::TASKS),
                 (Name::Status | Name::Priority | Name::Assignee, _) => Kinds::TASKS,
@@ -331,7 +400,10 @@ fn operator(term: &str) -> Option<(Name, Vec<Value>)> {
         return Some((name, statuses(&lowered)?));
     }
     let value = match name {
-        Name::Type => Value::Kind(Kinds::named(&lowered)?),
+        Name::Type => match Kinds::named(&lowered) {
+            Some(kinds) => Value::Kind(kinds),
+            None => Value::FileKind(FileKind::named(&lowered)?),
+        },
         Name::Status => return None,
         Name::Priority => Value::Priority(priority(&lowered)?),
         Name::Assignee | Name::Author | Name::From => Value::Person(person(&lowered)?),
@@ -751,10 +823,93 @@ pub(in crate::api::search) fn apply_search_operators(
                     });
                 }
             }
-            Name::Type | Name::Tag | Name::Inbox => {}
+            Name::Type => apply_file_kinds(group, filters, &mut conditions)?,
+            Name::Tag | Name::Inbox => {}
         }
     }
     Ok((read, conditions))
+}
+
+/// Narrows the documents searched to the file types `type:` names, by Drive's
+/// file type filter: a file type by its file types, a snippet or a skill by
+/// its sub type. `doc` beside them keeps every document. A file type and a
+/// sub type (a task's too) can't be alternatives in one document filter, so
+/// those are refused.
+fn apply_file_kinds(
+    group: &Group,
+    filters: &mut SearchEntityFilters,
+    conditions: &mut TypedConditions,
+) -> Result<(), SearchError> {
+    let file_kinds: Vec<FileKind> = group
+        .values
+        .iter()
+        .filter_map(|value| match value {
+            Value::FileKind(kind) => Some(*kind),
+            _ => None,
+        })
+        .collect();
+    let names = |kinds: Kinds| {
+        group
+            .values
+            .iter()
+            .any(|value| matches!(value, Value::Kind(named) if named.has(kinds)))
+    };
+    if file_kinds.is_empty() || names(Kinds::DOCUMENTS) {
+        return Ok(());
+    }
+    let (sub_typed, plain): (Vec<FileKind>, Vec<FileKind>) = file_kinds
+        .into_iter()
+        .partition(|kind| kind.sub_type().is_some());
+    let mut sub_types: Vec<String> = sub_typed
+        .iter()
+        .filter_map(|kind| kind.sub_type())
+        .map(str::to_string)
+        .collect();
+    if names(Kinds::TASKS) {
+        sub_types.push(TASK_SUB_TYPE.to_string());
+    }
+    match (plain.is_empty(), sub_types.is_empty()) {
+        (false, false) => Err(SearchError::TypesDontCombine),
+        (false, true) => {
+            let file_types = searchable_file_types(&plain);
+            if !narrow_ids(&mut filters.document_filters.file_types, &file_types) {
+                filters.should_include_documents = false;
+            }
+            // Drive's Markdown leaves out the documents it names by sub type.
+            if plain.contains(&FileKind::Markdown) {
+                for sub_type in [FileKind::Snippet, FileKind::Skill].map(FileKind::sub_type) {
+                    conditions
+                        .excluded_sub_types
+                        .extend(sub_type.map(str::to_string));
+                }
+            }
+            Ok(())
+        }
+        (true, _) => {
+            if !narrow_ids(&mut filters.document_filters.sub_types, &sub_types) {
+                filters.should_include_documents = false;
+            }
+            Ok(())
+        }
+    }
+}
+
+/// The file types `kinds` cover that search indexes, each `assoc:` group
+/// expanded to its extensions.
+fn searchable_file_types(kinds: &[FileKind]) -> Vec<String> {
+    let mut file_types: Vec<String> = Vec::new();
+    for file_type in kinds
+        .iter()
+        .flat_map(|kind| kind.file_types())
+        .flat_map(|name| resolve_file_types(name))
+        .filter(is_searchable_file_type)
+    {
+        let file_type = file_type.as_str().to_string();
+        if !file_types.contains(&file_type) {
+            file_types.push(file_type);
+        }
+    }
+    file_types
 }
 
 /// The mail a `from:` of one person reaches: from that address, as Mail's

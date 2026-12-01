@@ -35,6 +35,72 @@ export const SEARCH_OPERATOR_TYPES = [
 
 export type SearchOperatorType = (typeof SEARCH_OPERATOR_TYPES)[number];
 
+/** The kind each name `type:` takes names: its name, its plural, or the
+ * Search view's name for it. */
+const TYPE_NAMES = new Map<string, SearchOperatorType>([
+  ['task', 'task'],
+  ['tasks', 'task'],
+  ['doc', 'doc'],
+  ['docs', 'doc'],
+  ['document', 'doc'],
+  ['documents', 'doc'],
+  ['email', 'email'],
+  ['emails', 'email'],
+  ['mail', 'email'],
+  ['channel', 'channel'],
+  ['channels', 'channel'],
+  ['call', 'call'],
+  ['calls', 'call'],
+  ['folder', 'folder'],
+  ['folders', 'folder'],
+  ['agent', 'agent'],
+  ['agents', 'agent'],
+  ['calendar', 'calendar'],
+]);
+
+/**
+ * The file types `type:` names, as Drive's file type filter groups them, in
+ * its order; each narrows a search to documents of that file type.
+ */
+export const SEARCH_OPERATOR_FILE_TYPES = [
+  'markdown',
+  'canvas',
+  'spreadsheet',
+  'code',
+  'image',
+  'pdf',
+  'docx',
+  'video',
+  'snippet',
+  'skill',
+  'other',
+] as const;
+
+export type SearchOperatorFileType =
+  (typeof SEARCH_OPERATOR_FILE_TYPES)[number];
+
+/** The file type each name `type:` takes names: Drive's, plural or
+ * extension. */
+const FILE_TYPE_NAMES = new Map<string, SearchOperatorFileType>([
+  ...SEARCH_OPERATOR_FILE_TYPES.map(
+    (type): [string, SearchOperatorFileType] => [type, type]
+  ),
+  ['md', 'markdown'],
+  ['canvases', 'canvas'],
+  ['spreadsheets', 'spreadsheet'],
+  ['images', 'image'],
+  ['pdfs', 'pdf'],
+  ['videos', 'video'],
+  ['snippets', 'snippet'],
+  ['skills', 'skill'],
+]);
+
+/** The file types a document is by its sub type, as a task is. */
+const SUB_TYPED_FILE_TYPES: readonly SearchOperatorFileType[] = [
+  'snippet',
+  'skill',
+];
+
 /** A task's statuses as `status:` names them. */
 export const SEARCH_OPERATOR_TASK_STATUSES = [
   'not_started',
@@ -109,6 +175,8 @@ export type SearchOperatorBinding =
 
 export type SearchOperatorValue =
   | { kind: 'type'; type: SearchOperatorType }
+  /** Documents of a file type. */
+  | { kind: 'file-type'; fileType: SearchOperatorFileType }
   | { kind: 'task-status'; status: SearchOperatorTaskStatus }
   | { kind: 'call-status'; status: SearchOperatorCallStatus }
   | { kind: 'priority'; priority: SearchOperatorPriority }
@@ -348,12 +416,12 @@ function operator(
     return values && { name, values };
   }
   const read = match(name)
-    .with('type', (): SearchOperatorValue | undefined =>
-      isOneOf(SEARCH_OPERATOR_TYPES, lowered)
-        ? { kind: 'type', type: lowered }
-        : undefined
-    )
-    .with('status', () => undefined)
+    .with('type', (): SearchOperatorValue | undefined => {
+      const type = TYPE_NAMES.get(lowered);
+      if (type) return { kind: 'type', type };
+      const fileType = FILE_TYPE_NAMES.get(lowered);
+      return fileType && { kind: 'file-type', fileType };
+    })
     .with('priority', (): SearchOperatorValue | undefined =>
       isOneOf(SEARCH_OPERATOR_PRIORITIES, lowered)
         ? { kind: 'priority', priority: lowered }
@@ -479,6 +547,7 @@ const NAME_KINDS: Record<SearchOperatorName, number> = {
 function applies(group: SearchOperatorGroup): number {
   const kinds = group.values.reduce((kinds, value) => {
     if (value.kind === 'type') return kinds | KINDS[value.type];
+    if (value.kind === 'file-type') return kinds | KINDS.doc;
     if (value.kind === 'call-status') return kinds | KINDS.call;
     return kinds | NAME_KINDS[group.name];
   }, 0);
@@ -616,9 +685,33 @@ export function searchOperatorIndexes(read: SearchOperators): SearchIndexId[] {
   ).map((type) => KIND_INDEX[type]);
 }
 
+/**
+ * Whether a `type:` names a file type with a kind of document named by its
+ * sub type (a task, a snippet or a skill), which one document filter can't
+ * join: the service refuses it, so the field sends none.
+ */
+export function searchOperatorTypesConflict(read: SearchOperators): boolean {
+  return read.groups.some((group) => {
+    if (group.name !== 'type') return false;
+    const kinds = group.values.flatMap((value) =>
+      value.kind === 'type' ? [value.type] : []
+    );
+    if (kinds.includes('doc')) return false;
+    const fileTypes = group.values.flatMap((value) =>
+      value.kind === 'file-type' ? [value.fileType] : []
+    );
+    const subTyped = (type: SearchOperatorFileType) =>
+      SUB_TYPED_FILE_TYPES.includes(type);
+    return (
+      fileTypes.some((type) => !subTyped(type)) &&
+      (kinds.includes('task') || fileTypes.some(subTyped))
+    );
+  });
+}
+
 /** The values an operator with a short list of them takes. */
 const LISTED_VALUES: Partial<Record<SearchOperatorName, readonly string[]>> = {
-  type: SEARCH_OPERATOR_TYPES,
+  type: [...SEARCH_OPERATOR_TYPES, ...SEARCH_OPERATOR_FILE_TYPES],
   status: [...SEARCH_OPERATOR_TASK_STATUSES, ...SEARCH_OPERATOR_CALL_STATUSES],
   priority: SEARCH_OPERATOR_PRIORITIES,
 };
@@ -680,6 +773,11 @@ export type SearchQueryParts = {
    * for, as it does while an operator is still being typed.
    */
   waitsForWord: boolean;
+  /**
+   * `type:` names a file type with a task, a snippet or a skill, which the
+   * service refuses to join, so nothing is sent.
+   */
+  typesConflict: boolean;
   read: SearchOperators;
   /** The operators holding a bound token, which the request carries by id. */
   bound: SearchOperators;
@@ -870,9 +968,11 @@ export function searchQueryParts(
   const searchesEmailAlone =
     (searchesEmail && words.length < read.terms.length) ||
     (indexes.length === 1 && indexes[0] === 'email');
+  const typesConflict = searchOperatorTypesConflict(read);
   return {
+    typesConflict,
     serviceText:
-      read.terms.length > 0 || mailAlone
+      (read.terms.length > 0 || mailAlone) && !typesConflict
         ? tokens
             .filter((token) => !boundTokens.has(token))
             .map(({ token }) => token)

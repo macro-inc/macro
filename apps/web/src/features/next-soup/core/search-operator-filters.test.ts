@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PROPERTY_OPTION_IDS } from '../../property/identifiers';
+import { buildDocumentTypeQuery } from '../filters/configs/document-type-query';
 import {
   bothTargetAsts,
   compileToAst,
@@ -255,6 +256,28 @@ describe('in: without a #', () => {
       searchServiceText(searchQueryParts('in:launch lunch'), LOOKUP),
       'beside a word the service searches both'
     ).toBe('in:launch lunch');
+  });
+});
+
+describe('type: file types', () => {
+  it('lists documents of the file types named, by Drive’s file type filters', () => {
+    const filters = compile('type:pdf OR type:md');
+    expect(filters.indexes).toEqual(['document-or-file']);
+    expect(filters.documentTypes).toEqual(['file-pdf', 'doc-markdown']);
+    const query = searchOperatorQuery(filters);
+    expect(query.documentWhere).toEqual(
+      buildDocumentTypeQuery(['file-pdf', 'doc-markdown'])?.documentWhere
+    );
+    expect(compile('type:doc type:pdf').documentTypes).toEqual([]);
+  });
+
+  it('lists nothing and sends nothing for a file type with a task, snippet or skill', () => {
+    expect(compile('type:task type:pdf').matchesNothing).toBe(true);
+    expect(compile('type:snippet OR type:md').matchesNothing).toBe(true);
+    expect(compile('type:task OR type:snippet').matchesNothing).toBe(false);
+    const parts = searchQueryParts('type:task OR type:pdf budget');
+    expect(parts.typesConflict).toBe(true);
+    expect(parts.serviceText).toBe('');
   });
 });
 

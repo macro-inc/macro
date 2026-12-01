@@ -164,6 +164,14 @@ describe('searchOperatorCompletions', () => {
     expect(rows('in:#macronaught', false)).toEqual([]);
   });
 
+  it('offers the file types type: takes after its kinds', () => {
+    expect(inserts('type:p')).toEqual(['type:pdf']);
+    expect(inserts('type:sk')).toEqual(['type:skill']);
+    expect(inserts('type:pdf status:'), 'a file type is a document').toEqual(
+      []
+    );
+  });
+
   it('offers the statuses and priorities of the kinds type: narrows to', () => {
     expect(inserts('type:task status:')).toEqual([
       'status:not_started',
@@ -189,7 +197,11 @@ describe('searchOperatorCompletions', () => {
   it('offers nothing once the operator is whole, whatever its case', () => {
     expect(inserts('type:task')).toEqual([]);
     expect(inserts('assignee:me')).toEqual([]);
-    expect(inserts('TYPE:DOC')).toEqual([]);
+    expect(inserts('TYPE:EMAIL')).toEqual([]);
+    expect(
+      inserts('TYPE:DOC'),
+      'a longer value it starts stays offered, as a longer tag does'
+    ).toEqual(['type:docx']);
     expect(inserts('priority:High')).toEqual([]);
     expect(inserts('status:In_Progress')).toEqual([]);
   });

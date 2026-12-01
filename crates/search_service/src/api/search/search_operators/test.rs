@@ -187,6 +187,80 @@ fn statuses_repeated_without_or_are_alternatives() {
     );
 }
 
+/// A file type `type:` names narrows the documents searched to it, by the file
+/// types Drive's file type filter groups under it.
+#[test]
+fn a_file_type_narrows_documents_to_it() {
+    let (filters, _, conditions) = apply("type:pdf launch");
+    assert_eq!(kinds(&filters), ["documents"]);
+    assert_eq!(filters.document_filters.file_types, ["pdf"]);
+    assert_eq!(conditions.excluded_sub_types, ["task"]);
+
+    // A group stands for its extensions that search indexes.
+    let (filters, _, _) = apply("type:code launch");
+    assert!(filters.document_filters.file_types.len() > 1);
+    assert!(
+        filters
+            .document_filters
+            .file_types
+            .contains(&"rs".to_string())
+    );
+
+    // Search indexes no image, so images reach no document.
+    let (filters, _, _) = apply("type:images launch");
+    assert!(kinds(&filters).is_empty(), "{:?}", kinds(&filters));
+
+    let (filters, _, _) = apply("type:pdf OR type:docx type:email launch");
+    assert_eq!(kinds(&filters), ["documents", "emails"]);
+    assert_eq!(filters.document_filters.file_types, ["pdf", "docx"]);
+}
+
+/// Markdown is Drive's: Markdown documents that are not tasks, snippets or
+/// skills, which `type:snippet` and `type:skill` name by their sub type.
+#[test]
+fn markdown_leaves_out_what_its_sub_types_name() {
+    let (filters, _, conditions) = apply("type:md launch");
+    assert_eq!(filters.document_filters.file_types, ["md"]);
+    assert_eq!(conditions.excluded_sub_types, ["task", "snippet", "skill"]);
+
+    let (filters, _, _) = apply("type:snippet OR type:skill launch");
+    assert_eq!(kinds(&filters), ["documents"]);
+    assert_eq!(filters.document_filters.sub_types, ["snippet", "skill"]);
+    assert!(filters.document_filters.file_types.is_empty());
+}
+
+/// `doc` beside a file type keeps every document.
+#[test]
+fn doc_beside_a_file_type_keeps_every_document() {
+    let (filters, _, _) = apply("type:doc type:pdf launch");
+    assert!(filters.document_filters.file_types.is_empty());
+}
+
+/// A file type and a kind named by its sub type can't be alternatives in one
+/// document filter, so the search is refused rather than answered wrong.
+#[test]
+fn a_file_type_and_a_sub_type_are_refused_together() {
+    for query in [
+        "type:task OR type:pdf launch",
+        "type:task type:md launch",
+        "type:snippet type:pdf launch",
+    ] {
+        let mut filters = every_kind();
+        let refused = apply_search_operators(
+            &mut filters,
+            terms(query),
+            MatchType::Partial,
+            "macro|me@example.com",
+        );
+        assert!(
+            matches!(refused, Err(SearchError::TypesDontCombine)),
+            "{query}: {refused:?}"
+        );
+    }
+    let (filters, _, _) = apply("type:task OR type:snippet launch");
+    assert_eq!(filters.document_filters.sub_types, ["snippet", "task"]);
+}
+
 /// `open` names every status a task is still worked on in.
 #[test]
 fn open_names_the_statuses_still_worked_on() {

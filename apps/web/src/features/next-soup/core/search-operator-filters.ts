@@ -1,6 +1,7 @@
 import { nameAsTyped } from '@app/components/view-shell/search-terms';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { PROPERTY_OPTION_IDS } from '../../property/identifiers';
+import { buildDocumentTypeQuery } from '../filters/configs/document-type-query';
 import {
   bothTargetAsts,
   compileToAst,
@@ -9,6 +10,7 @@ import {
   type QueryState,
   queryStateFrom,
 } from '../filters/filter-store';
+import { normalizeDocumentWhere } from '../filters/filter-store/compile';
 import {
   DEFAULT_SECTIONS,
   type SearchFiltersState,
@@ -18,6 +20,7 @@ import {
   SEARCH_OPERATOR_TYPES,
   type SearchOperatorBinding,
   type SearchOperatorCallStatus,
+  type SearchOperatorFileType,
   type SearchOperatorGroup,
   type SearchOperatorName,
   type SearchOperatorPriority,
@@ -26,6 +29,7 @@ import {
   type SearchOperatorTaskStatus,
   type SearchQueryParts,
   searchOperatorIndexes,
+  searchOperatorTypesConflict,
 } from './search-operators';
 import {
   compileSearchQuery,
@@ -101,7 +105,42 @@ export type SearchOperatorFilters = {
    * tags, which every item must also meet (`searchOperatorTagAst`).
    */
   moreTagGroups: SearchFiltersState['tags'][];
+  /**
+   * Drive's file type filters for the file types `type:` names, any of
+   * which a document listed must meet; none when `doc` keeps them all.
+   */
+  documentTypes: string[];
 };
+
+/** Drive's file type filter for each file type `type:` names. */
+const DOCUMENT_TYPE_IDS: Record<SearchOperatorFileType, string> = {
+  markdown: 'doc-markdown',
+  canvas: 'doc-canvas',
+  spreadsheet: 'doc-spreadsheet',
+  code: 'file-code',
+  image: 'file-image',
+  pdf: 'file-pdf',
+  docx: 'file-docx',
+  video: 'file-video',
+  snippet: 'doc-snippet',
+  skill: 'doc-skill',
+  other: 'file-other',
+};
+
+/** Drive's file type filters for the file types a `type:` names. */
+function documentTypes(groups: SearchOperatorGroup[]): string[] {
+  return groups.flatMap((group) => {
+    if (
+      group.values.some(
+        (value) => value.kind === 'type' && value.type === 'doc'
+      )
+    )
+      return [];
+    return group.values.flatMap((value) =>
+      value.kind === 'file-type' ? [DOCUMENT_TYPE_IDS[value.fileType]] : []
+    );
+  });
+}
 
 type TargetAstMap = ReturnType<typeof compileToAst>;
 
@@ -234,6 +273,9 @@ export function searchOperatorFilters(
     (index) => !namesNoChannel || (index !== 'channels' && index !== 'calls')
   );
   if (indexes.length === 0) matchesNothing = true;
+  // A file type and a task, snippet or skill can't be alternatives in one
+  // document filter, so nothing lists them.
+  if (searchOperatorTypesConflict(read)) matchesNothing = true;
   const allIndexes = indexes.length === SEARCH_OPERATOR_TYPES.length;
 
   const state: SearchFiltersState = {
@@ -255,6 +297,7 @@ export function searchOperatorFilters(
     matchesNothing,
     labelsMail,
     moreTagGroups: oneList ? [] : otherGroups.map(tagFilters),
+    documentTypes: documentTypes(groupsOf('type')),
   };
 }
 
@@ -314,6 +357,7 @@ export function searchOperatorQuery({
   indexes: searched,
   matchesNothing,
   labelsMail,
+  documentTypes,
 }: SearchOperatorFilters): Query {
   // The feed can't check a Mail label, so an `in:` name lists no mail here.
   const indexes = labelsMail
@@ -364,7 +408,11 @@ export function searchOperatorQuery({
     })),
   ];
   if (properties.length) include.properties = properties;
-  return { include, exclude: query.exclude };
+  return {
+    include,
+    exclude: query.exclude,
+    ...(documentTypes.length > 0 ? buildDocumentTypeQuery(documentTypes) : {}),
+  };
 }
 
 /**
@@ -385,10 +433,16 @@ export function withSearchOperatorQuery(
         : values
     ) as never;
   }
+  // Every document expression holds, the view's and the operators' file types.
+  const documentWhere = [
+    ...(state.documentWhere ?? []),
+    ...(normalizeDocumentWhere(operators.documentWhere) ?? []),
+  ];
   return {
     ...state,
     include: { ...state.include, ...operators.include },
     exclude,
+    documentWhere: documentWhere.length > 0 ? documentWhere : undefined,
   };
 }
 
