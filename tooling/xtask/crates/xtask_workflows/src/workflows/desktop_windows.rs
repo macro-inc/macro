@@ -169,9 +169,14 @@ pub(crate) fn frontend_job(ref_expr: Expr<Str>, purpose: Purpose) -> Job {
             .add_env(("REQUIRE_POSTHOG_API_KEY", "true")),
         Purpose::Smoke => build.add_env(("DEVTOOLS_PORT", DEVTOOLS_PORT)),
     };
+    let runner = runners::Runner::Mid.with_cache_tag("desktop-windows-frontend");
+    let runner = match purpose {
+        Purpose::Release => runner.with_priority(runners::JobPriority::Production),
+        Purpose::Smoke => runner,
+    };
     Job::default()
         .name("Build Windows frontend")
-        .runs_on(runners::Runner::Mid.with_cache_tag("desktop-windows-frontend"))
+        .runs_on(runner)
         .timeout_minutes(45u32)
         .add_step(steps::checkout_ref(ref_expr.clone()))
         .add_step(steps::mount_nix_cache_volume())

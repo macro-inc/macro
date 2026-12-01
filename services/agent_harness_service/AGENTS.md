@@ -89,7 +89,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   or the JSON body) goes to the process's settling recorder, which charges
   only under `ENABLE_AI_USAGE_BILLING`. A caller that hangs up mid-stream does
   not stop the read: the rest is drained (up to ten minutes) so its usage is
-  still recorded. Span: `anthropic_gateway.messages`.
+  still recorded. Span: `anthropic_gateway.messages`, a child of the caller's
+  `traceparent` when it sends one (an agent teammate's wake does); the header
+  is never forwarded upstream.
   `/brain/anthropic/*` serves agent teammates' brains the same way, but
   authenticates the agent's own Macro API key (`anthropic_gateway/brain.rs`)
   and counts usage against the agent account, with no session entity. It
@@ -174,9 +176,10 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   409 `solve_id_taken`; refusals are not recorded; an unfinished solve older
   than 3 minutes died with its process and replays `vendorError`), the
   per-agent caps counted from the solve rows (1 concurrent, 20 an hour, 100 a
-  day: `budgetExceeded`) and polling (every 2 s, 120 s in all; a rate limit
-  or outage while polling is waited out). The solve runs on its own task, so
-  a caller that hangs up neither cancels it nor skips its usage. `capsolver.rs`
+  day: `budgetExceeded`) and polling (every 1 s, 120 s in all, so at most
+  119 polls, under CapSolver's 120 results per task; a rate limit or outage
+  while polling is waited out). The solve runs on its own task, so a caller
+  that hangs up neither cancels it nor skips its usage. `capsolver.rs`
   is the only adapter (`CapsolverApiUrl`, `OVERRIDE_CAPSOLVER_API_URL` for
   `crates/capsolver_emulator`); a `keyBlocked` answer stops tasks from this
   process for five minutes. `CAPSOLVER_API_KEY` and `FIREWORK_API_KEY` are
@@ -191,8 +194,12 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   It is off: CapSolver's terms forbid reselling without written approval, so
   Macro absorbs the cost until then. Span `captcha_gateway.solve` /
   `captcha_gateway.start_run` / `captcha_gateway.end_run` (with
-  `captcha.observed_outcome` and `captcha.observed_evidence`); never record the token, site key, page path or
-  query, or vendor error text. No traceparent goes to CapSolver.
+  `captcha.observed_outcome` and `captcha.observed_evidence`), with a child
+  span per vendor call, `capsolver.create_task` / `capsolver.get_task_result`
+  (`captcha.task_id`, `capsolver.status`, `capsolver.error_id`,
+  `capsolver.error_code`, `http.response.status_code`); never record the
+  token, key, site key, page path or query, or vendor error text. No
+  traceparent goes to CapSolver.
   `POST /brain/captcha/recognize` (`recognitions.rs`) serves the agent's
   fallback solver, which clicks or drags on the page itself: one image read
   per `recognizeId` (`recaptchaTiles` → `ReCaptchaV2Classification`,
@@ -230,13 +237,16 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   traceparent goes to Fireworks.
 - `src/brain_gateways.rs`: hosts `crates/brain_gateway`'s
   `/brain/openai/v1/responses` (OpenAI Responses on `OPENAI_API_KEY`,
-  required) for agent teammates' brains. Agents go through the same
+  required) and `/brain/google/v1beta/models/{model}:generateContent` /
+  `:streamGenerateContent` (Gemini 4 Hydrogen on
+  `GOOGLE_GENERATIVE_AI_API_KEY`, required; Gemini 4 Neon only where
+  `gemini_4_api_key` is set) for agent teammates' brains. Agents go through the same
   `BrainAccess` (key, `enable-agent-teammates`, admission, `HeldBrains`) as
   every `/brain/*` route, and a request marked `x-macro-agent-loop: main`
   that offers tools takes the agent's screen notices (framed by
   `anthropic_gateway/screen_notices.rs`) as one more user message. Policy,
   metering and the error shapes live in the crate (its `AGENTS.md`).
-  Spans `brain.openai.responses`.
+  Spans `brain.openai.responses`, `brain.google.generate_content`.
 - `src/brain_bench.rs` (feature `brain-bench`, bin `brain_bench`): a dev
   server with just those brain routes, built by their real router
   constructors: one bearer key `BRAIN_BENCH_KEY` mapped to `--agent` (a
@@ -244,8 +254,10 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   solver runs in the migrated MacroDB at `--database-url` (required), usage
   printed as JSON lines and served at `GET /_bench/usage`. `FIREWORK_API_KEY`
   and `CAPSOLVER_API_KEY` required (`OVERRIDE_CAPSOLVER_API_URL` for the
-  emulator); `OPENAI_API_KEY` optional, mounting `/brain/openai` (no screen
-  notices); `--listen` defaults to loopback `127.0.0.1:8490`, since it
+  emulator); `OPENAI_API_KEY` optional, mounting `/brain/openai`, and
+  `GOOGLE_GENERATIVE_AI_API_KEY` (plus `GOOGLE_GEMINI_FRONTIER_API_KEY` for
+  Neon) optional, mounting `/brain/google` (no screen notices); `--listen`
+  defaults to loopback `127.0.0.1:8490`, since it
   holds real keys behind one bench key. Never deployed.
   `capsolver_live_contract` (ignored) solves the Turnstile and reCAPTCHA v2
   test keys once each through the real adapter, and fails when

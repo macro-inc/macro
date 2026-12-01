@@ -121,6 +121,9 @@ export const startTelemetryAs = async ({
         sampling
       ),
   });
+  // A span hands on its trace context only once enablement settles: a wake
+  // that started before then would send no traceparent to its model calls.
+  await Telemetry.flush();
 };
 
 /** The agent's `Trace` port over the facade. */
