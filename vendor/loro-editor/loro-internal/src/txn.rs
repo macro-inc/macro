@@ -921,6 +921,7 @@ impl Transaction {
             }
         };
 
+        #[cfg(not(feature = "native-editor"))]
         let local_inverse = match std::mem::take(&mut self.local_inverse) {
             LocalInverseRecorder::SingleCompact {
                 container,
@@ -941,6 +942,35 @@ impl Transaction {
             }
             _ => None,
         };
+        // A commit whose event recording is suspended still records its
+        // inverse; the state keeps it for UndoManager::record_projected_checkpoint.
+        #[cfg(feature = "native-editor")]
+        let local_inverse = match std::mem::take(&mut self.local_inverse) {
+            LocalInverseRecorder::SingleCompact {
+                container,
+                pos,
+                len,
+            } if diff.is_some() || state.is_recording_suspended() => {
+                build_compact_local_inverse(
+                    container,
+                    pos,
+                    len,
+                    self.id_span(),
+                    change_deps.unwrap(),
+                    &state.arena,
+                )
+                .map(Arc::new)
+            }
+            LocalInverseRecorder::Recording { ops, .. }
+                if diff.is_some() || state.is_recording_suspended() =>
+            {
+                build_local_inverse(ops, self.id_span(), change_deps.unwrap(), &mut state)
+                    .map(Arc::new)
+            }
+            _ => None,
+        };
+        #[cfg(feature = "native-editor")]
+        state.note_unrecorded_local_commit(oplog.frontiers(), &local_inverse);
         state.commit_txn(
             Frontiers::from_id(last_id),
             diff.map(|arr| InternalDocDiff {

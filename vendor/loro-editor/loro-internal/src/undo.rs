@@ -25,6 +25,10 @@ mod atomicity_tests;
 pub(crate) mod movable_list;
 #[cfg(test)]
 mod split_span_tests;
+#[cfg(all(test, feature = "native-editor"))]
+mod clock_tests;
+#[cfg(all(test, feature = "native-editor"))]
+mod projected_checkpoint_tests;
 
 /// A batch of diffs.
 ///
@@ -380,6 +384,11 @@ pub(crate) struct UndoManagerInner {
     processing_inverses: Option<Vec<Arc<LocalInverse>>>,
     paused: bool,
     last_undo_time: i64,
+    #[cfg(feature = "native-editor")]
+    time_source: Option<Arc<dyn Fn() -> i64 + Send + Sync>>,
+    /// The recorded inverse of the commit a projected checkpoint covers.
+    #[cfg(feature = "native-editor")]
+    projected_inverse: Option<Arc<LocalInverse>>,
     merge_interval_in_ms: i64,
     max_stack_size: usize,
     max_undo_bytes: usize,
@@ -1502,6 +1511,10 @@ impl UndoManagerInner {
             paused: false,
             merge_interval_in_ms: 0,
             last_undo_time: 0,
+            #[cfg(feature = "native-editor")]
+            time_source: None,
+            #[cfg(feature = "native-editor")]
+            projected_inverse: None,
             max_stack_size: usize::MAX,
             max_undo_bytes: usize::MAX,
             exclude_origin_prefixes: vec![],
@@ -1522,8 +1535,16 @@ impl UndoManagerInner {
         diff.iter().all(|d| !group.affected_cids.contains(&d.id))
     }
 
+    #[cfg(not(feature = "native-editor"))]
     fn record_checkpoint(this: &RefCell<Self>, latest_counter: Counter, event: Option<DiffEvent>) {
         Self::record_checkpoint_at(this, latest_counter, event, None);
+    }
+
+    /// Sample the host clock, when one is set, outside any history borrow.
+    #[cfg(feature = "native-editor")]
+    fn record_checkpoint(this: &RefCell<Self>, latest_counter: Counter, event: Option<DiffEvent>) {
+        let time_source = this.borrow().time_source.clone();
+        Self::record_checkpoint_at(this, latest_counter, event, time_source.map(|source| source()));
     }
 
     fn record_checkpoint_at(
@@ -1545,9 +1566,20 @@ impl UndoManagerInner {
 
         let span = CounterSpan::new(previous, latest_counter);
         // Usable only if it covers exactly the ops of this checkpoint.
+        #[cfg(not(feature = "native-editor"))]
         let inverse = event
             .as_ref()
             .and_then(|e| e.event_meta.local_inverse.clone())
+            .filter(|inv| inv.span.counter == span);
+        // A projected checkpoint has no event; its commit's inverse was handed
+        // over by record_projected_checkpoint.
+        #[cfg(feature = "native-editor")]
+        let projected = this.borrow_mut().projected_inverse.take();
+        #[cfg(feature = "native-editor")]
+        let inverse = event
+            .as_ref()
+            .and_then(|e| e.event_meta.local_inverse.clone())
+            .or(projected)
             .filter(|inv| inv.span.counter == span);
 
         if let (Some(group), Some(ev)) = (&mut this.borrow_mut().group, event.as_ref()) {
@@ -1599,8 +1631,14 @@ impl UndoManagerInner {
         let mut this = this.borrow_mut();
         let this: &mut Self = &mut this;
         // A backwards wall clock must not merge otherwise separate undo items.
+        #[cfg(not(feature = "native-editor"))]
         let elapsed = now - this.last_undo_time;
+        #[cfg(not(feature = "native-editor"))]
         let in_merge_interval = (0..this.merge_interval_in_ms).contains(&elapsed);
+        // A host clock may return any i64, so the difference cannot overflow.
+        #[cfg(feature = "native-editor")]
+        let in_merge_interval = (0..i128::from(this.merge_interval_in_ms))
+            .contains(&(i128::from(now) - i128::from(this.last_undo_time)));
 
         // If group is active, but there is nothing in the group, don't merge
         // If the group is active and it's not the first push in the group, merge
@@ -1945,6 +1983,21 @@ impl UndoManager {
         self.peer.load(std::sync::atomic::Ordering::Relaxed)
     }
 
+    /// Set the clock used by the undo merge interval, in milliseconds.
+    ///
+    /// `None` uses the system timestamp. Replacing the source does not rebase
+    /// previously recorded timestamps. The callback runs without an inner
+    /// history borrow and must return time in the same domain as prior records.
+    #[cfg(feature = "native-editor")]
+    pub fn set_time_source(&self, source: Option<Arc<dyn Fn() -> i64 + Send + Sync>>) {
+        let previous = {
+            let lock = self.lock_inner();
+            let mut inner = lock.borrow_mut();
+            std::mem::replace(&mut inner.time_source, source)
+        };
+        drop(previous);
+    }
+
     pub fn set_merge_interval(&self, interval: i64) {
         self.lock_inner().borrow_mut().merge_interval_in_ms = interval;
     }
@@ -1962,6 +2015,61 @@ impl UndoManager {
             .borrow_mut()
             .exclude_origin_prefixes
             .push(prefix.into());
+    }
+
+    /// Whether a known local projection may provide a metadata-only checkpoint.
+    /// Its on_push callback must accept None, as with record_new_checkpoint.
+    /// Paused, excluded and undo-generated edits still require their full diffs.
+    #[cfg(feature = "native-editor")]
+    pub fn accepts_projected_checkpoint(&self, origin: &str) -> bool {
+        let lock = self.lock_inner();
+        let inner = lock.borrow();
+        !inner.paused
+            && !inner.processing_undo
+            && !inner
+                .exclude_origin_prefixes
+                .iter()
+                .any(|prefix| origin.starts_with(&**prefix))
+    }
+
+    /// Record a committed local projection without constructing document diffs.
+    /// Derive the group's touched containers from only the new local op span so
+    /// remote changes retain the same group-boundary and cursor semantics, and
+    /// keep the inverse the commit recorded so undo does not check out.
+    #[cfg(feature = "native-editor")]
+    pub fn record_projected_checkpoint(&self) -> LoroResult<()> {
+        let peer = self.peer();
+        let counter = get_counter_end(&self.doc, peer);
+        let inverse = self.doc.state.lock().take_unrecorded_local_inverse();
+        let lock = self.lock_inner();
+        let (start, grouped) = {
+            let inner = lock.borrow();
+            (inner.next_counter.unwrap_or(counter), inner.group.is_some())
+        };
+        if counter > start && grouped {
+            let affected = {
+                let oplog = self.doc.oplog().lock();
+                let mut affected = FxHashSet::default();
+                for op in oplog.iter_ops(IdSpan::new(peer, start, counter)) {
+                    let id = self
+                        .doc
+                        .arena()
+                        .get_container_id(op.container())
+                        .ok_or_else(|| {
+                            LoroError::internal("projected checkpoint container missing")
+                        })?;
+                    affected.insert(id);
+                }
+                affected
+            };
+            if let Some(group) = &mut lock.borrow_mut().group {
+                group.affected_cids.extend(affected);
+            }
+        }
+        lock.borrow_mut().projected_inverse = inverse;
+        UndoManagerInner::record_checkpoint(&lock, counter, None);
+        lock.borrow_mut().projected_inverse = None;
+        Ok(())
     }
 
     pub fn record_new_checkpoint(&self) -> LoroResult<()> {

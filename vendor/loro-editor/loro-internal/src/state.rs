@@ -1,4 +1,6 @@
 pub mod container_tree;
+#[cfg(all(test, feature = "native-editor"))]
+mod event_recording_test;
 
 use crate::sync::{AtomicU64, Mutex, RwLock};
 #[cfg(test)]
@@ -741,6 +743,7 @@ impl DocState {
         }))
     }
 
+    #[cfg(not(feature = "native-editor"))]
     pub fn start_recording(&mut self) {
         if self.is_recording() {
             return;
@@ -748,6 +751,69 @@ impl DocState {
 
         self.event_recorder.recording_diff = true;
         self.event_recorder.diff_start_version = Some(self.frontiers.clone());
+    }
+
+    /// Resuming after suspend_recording_for_local_commit keeps the start
+    /// version upstream would have: note_unrecorded_local_commit moved it to
+    /// the committed version if the commit wrote a change; an empty commit
+    /// leaves the unreported start from before the suspension.
+    #[cfg(feature = "native-editor")]
+    pub fn start_recording(&mut self) {
+        if self.is_recording() {
+            return;
+        }
+
+        self.event_recorder.recording_diff = true;
+        if !std::mem::take(&mut self.event_recorder.suspended) {
+            self.event_recorder.diff_start_version = Some(self.frontiers.clone());
+        }
+    }
+
+    /// A local change committed while recording is suspended for it. Upstream
+    /// would have converted its diff into an event, so the next event starts
+    /// at the version it reached.
+    /// Without an event, its recorded undo inverse waits here for the undo
+    /// manager's projected checkpoint.
+    #[cfg(feature = "native-editor")]
+    pub(crate) fn note_unrecorded_local_commit(
+        &mut self,
+        new_version: &Frontiers,
+        inverse: &Option<Arc<crate::undo::LocalInverse>>,
+    ) {
+        if self.event_recorder.suspended {
+            self.event_recorder.diff_start_version = Some(new_version.clone());
+            self.event_recorder.unrecorded_inverse = inverse.clone();
+        }
+    }
+
+    /// Whether recording is suspended for the local commit in progress.
+    #[cfg(feature = "native-editor")]
+    pub(crate) fn is_recording_suspended(&self) -> bool {
+        self.event_recorder.suspended
+    }
+
+    /// The undo inverse of the last commit made with recording suspended.
+    #[cfg(feature = "native-editor")]
+    pub(crate) fn take_unrecorded_local_inverse(
+        &mut self,
+    ) -> Option<Arc<crate::undo::LocalInverse>> {
+        self.event_recorder.unrecorded_inverse.take()
+    }
+
+    /// Suspend event materialization for one known local commit only when no
+    /// earlier events are pending. Resume with start_recording after commit.
+    /// The caller owns observer delivery and undo checkpoint bookkeeping.
+    #[cfg(feature = "native-editor")]
+    pub fn suspend_recording_for_local_commit(&mut self) -> bool {
+        if !self.is_recording()
+            || !self.event_recorder.diffs.is_empty()
+            || !self.event_recorder.events.is_empty()
+        {
+            return false;
+        }
+        self.event_recorder.recording_diff = false;
+        self.event_recorder.suspended = true;
+        true
     }
 
     #[inline(always)]
@@ -3260,6 +3326,12 @@ pub(crate) struct EventRecorder {
     diffs: Vec<InternalDocDiff<'static>>,
     events: Vec<DocDiff>,
     diff_start_version: Option<Frontiers>,
+    /// Suspended by suspend_recording_for_local_commit until recording resumes.
+    #[cfg(feature = "native-editor")]
+    suspended: bool,
+    /// See note_unrecorded_local_commit.
+    #[cfg(feature = "native-editor")]
+    unrecorded_inverse: Option<Arc<crate::undo::LocalInverse>>,
 }
 
 impl EventRecorder {
