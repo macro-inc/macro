@@ -20,6 +20,7 @@ mod poll_schedule;
 mod projection_retries;
 mod reauthorization;
 mod retries;
+mod tls_front;
 mod unstorable_values;
 
 pub(super) async fn fixture(db: &PgPool) -> (PgMailboxSync, Uuid) {

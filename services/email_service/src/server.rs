@@ -136,9 +136,13 @@ async fn run_server() -> anyhow::Result<()> {
     // `enable-outlook-notified-message-reads` is on; without a PostHog key
     // it stays off.
     let notified_message_reads = email::domain::mailbox::watches::NotifiedMessageReads::default();
-    let flag_cancellation = tokio_util::sync::CancellationToken::new();
-    let flag_tracker = TaskTracker::new();
-    flag_tracker.spawn(crate::outlook_flags::run(
+    let background_cancellation = tokio_util::sync::CancellationToken::new();
+    let background_tracker = TaskTracker::new();
+    background_tracker.spawn(crate::db_pool_usage::report(
+        db.clone(),
+        background_cancellation.clone(),
+    ));
+    background_tracker.spawn(crate::outlook_flags::run(
         crate::outlook_flags::posthog(&config)?,
         crate::outlook_flags::OutlookFlag {
             key: crate::outlook_flags::NOTIFIED_MESSAGE_READS_FLAG,
@@ -148,7 +152,7 @@ async fn run_server() -> anyhow::Result<()> {
                 move |on| switch.set(on)
             },
         },
-        flag_cancellation.clone(),
+        background_cancellation.clone(),
     ));
     let state = api_context(ApiDependencies {
         read_receipts,
@@ -171,9 +175,9 @@ async fn run_server() -> anyhow::Result<()> {
     })
     .await?;
     let api_result = api::setup_and_serve(state).await;
-    flag_cancellation.cancel();
-    flag_tracker.close();
-    flag_tracker.wait().await;
+    background_cancellation.cancel();
+    background_tracker.close();
+    background_tracker.wait().await;
 
     tracing::info!("waiting for event broker publishes to drain");
     event_broker_tracker.close();
