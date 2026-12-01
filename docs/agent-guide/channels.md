@@ -988,7 +988,12 @@ thread past the chat's right edge.
 ## Find in a channel
 
 `Cmd+F` in a channel (its message list or composer) opens the find bar at the
-top right of the messages. Its field is the Search field's editor
+top right of the messages. **Find in channel** in the channel's menu opens it
+too: the title menu's `...` dropdown on desktop, the title sheet on touch
+(tap the name), and the channel block's file menu. From another tab it
+switches to Messages first (`useChannelFind`, `ChannelSurface`). On touch the
+menu is the only way in: touch attaches no hotkeys (`useHotKeyRoot`), even
+with a hardware keyboard. Its field is the Search field's editor
 (`ChannelFindField` over `SearchbarInput`, `variant="inline"`), read in a
 channel scope (`CHANNEL_FIND_SCOPE`): operators read as they do beside
 `type:channel` in the Search view, so `from:me` and `from:<address>` are drawn
