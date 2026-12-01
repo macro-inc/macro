@@ -567,6 +567,17 @@ the shimmer.
   rows to Conversations. All sections follow the selected sort. Pinned rows do
   not stop pagination from filling Conversations, even when Open PRs is collapsed.
   The section stays hidden when empty.
+  With `enable-personified-agents` (a prototype, off by default), an **Agents**
+  section leads the desktop sidebar, above Waiting on you: one row per saved
+  agent (the viewer's own and the team's; Macro and Cursor are not listed) with
+  its picture, name, and one line from its newest conversation. The badge on the
+  picture sums that agent's loaded conversations: Waiting on you, then Working,
+  then Unread, else Idle. Clicking a row opens the agent's newest conversation;
+  an agent with none opens its direct conversation, or the new-conversation
+  composer with it selected where agent direct conversations are off. The
+  header's **+** opens the agent editor. Five agents show before an **N more**
+  row; sidebar search filters agents by name and hides the section when none
+  match. Phone and tablet lists do not show it.
   Desktop rows are one line: a status glyph, the title, and a PR or branch icon.
   The working glyph is the transcript's rotating five-dot plus; idle is an outline
   ring, unread is blue, and failed is a red five-dot ×. Session titles keep normal

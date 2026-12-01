@@ -90,6 +90,7 @@ import { createPersistedComposerDraft } from '../primitives/composer-draft';
 import { createConversationListView } from '../primitives/conversation-list-view';
 import { useWorkspaceDrawerEntry } from '../primitives/drawer-navigation';
 import { mobileAgentRequest } from '../primitives/mobile-agent-request';
+import { createOpenAgent } from '../primitives/open-agent';
 import { createWorkspaceMode } from '../primitives/workspace-mode';
 import { agentConversationsSoupInput } from '../queries/agent-conversations-query';
 import { createAgentRosterSource } from '../queries/agent-roster-source';
@@ -260,6 +261,10 @@ function AgentsWorkspace(props: { route?: AgentsRoute }) {
   );
   const allArchived = createMemo(
     () => partitionArchived(allConversations()).archived
+  );
+  // The agents section sums every loaded conversation, whatever the search.
+  const allUnarchived = createMemo(
+    () => partitionArchived(allConversations()).conversations
   );
   const partitioned = createMemo(() => partitionArchived(conversations()));
   const updateSessions = () =>
@@ -515,6 +520,14 @@ function AgentsWorkspace(props: { route?: AgentsRoute }) {
       modeForConversation(conversation)
     );
   };
+  const openAgent = createOpenAgent({
+    openConversation: openListedConversation,
+    startConversationWith: (agent) => {
+      workspace.setMode(modeForKind(agent.kind));
+      setRequestedAgent({ agentId: agent.id, request: crypto.randomUUID() });
+      showComposer();
+    },
+  });
   const actions: ConversationActions = {
     openPullRequest: (pr, event) => {
       if (pr.id) {
@@ -600,6 +613,14 @@ function AgentsWorkspace(props: { route?: AgentsRoute }) {
       }
       onLoadMore={() => fireAndForget(query.fetchNextPage(), 'agents-view')}
       actions={actions}
+      agents={{
+        roster: rosterSource.roster(),
+        loading: rosterSource.loading(),
+        availabilityLoading: rosterSource.availabilityLoading(),
+        error: rosterSource.error(),
+        conversations: allUnarchived(),
+        onOpenAgent: openAgent,
+      }}
     />
   );
 

@@ -6,8 +6,10 @@ import {
 } from '@app/components/view-shell';
 import { toEntityActionListState } from '@app/features/next-soup/actions';
 import { MaybeSoupEntityActionDrawerManager } from '@app/features/soup';
+import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
+import { enablePersonifiedAgents } from '@core/constant/featureFlags';
 import { unreadFilterFn } from '@entity/utils/filter';
 import { Key } from '@solid-primitives/keyed';
 import { Button, cn } from '@ui';
@@ -37,6 +39,10 @@ import type { AgentConversationEntity } from '../../core/recent-conversations';
 import { createConversationList } from '../../primitives/conversation-list';
 import { ConversationContextMenu } from '../shared/conversation-context-menu/conversation-context-menu';
 import { ConversationRow } from '../shared/conversation-row/conversation-row';
+import {
+  PersonifiedAgentsSection,
+  type PersonifiedAgentsSectionProps,
+} from './personified-agents-section';
 
 export type DesktopAgentsSidebarProps = ConversationFiltersProps & {
   ownerId?: string;
@@ -64,10 +70,16 @@ export type DesktopAgentsSidebarProps = ConversationFiltersProps & {
   onRetry: () => void;
   onLoadMore: () => void;
   actions: ConversationActions;
+  /** The agents section's data; it renders only behind its flag. */
+  agents: Omit<
+    PersonifiedAgentsSectionProps,
+    'search' | 'activeConversationId' | 'onCreateAgent'
+  >;
 };
 
 export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
   const panel = useSplitPanelOrThrow();
+  const personifiedAgents = useFeatureFlag(enablePersonifiedAgents);
   const [searchOpen, setSearchOpen] = createSignal(false);
   const [conversationsOpen, setConversationsOpen] = createSignal(true);
   const [openPullRequestsOpen, setOpenPullRequestsOpen] = createSignal(true);
@@ -178,6 +190,19 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
           />
         </ViewSidebar.Primary>
         <ViewSidebar.Content class="gap-2 overflow-hidden pt-2">
+          <Show when={personifiedAgents().enabled}>
+            <PersonifiedAgentsSection
+              roster={props.agents.roster}
+              loading={props.agents.loading}
+              availabilityLoading={props.agents.availabilityLoading}
+              error={props.agents.error}
+              conversations={props.agents.conversations}
+              onOpenAgent={props.agents.onOpenAgent}
+              search={props.search}
+              activeConversationId={props.activeConversationId}
+              onCreateAgent={() => props.onCreateAgent('agent')}
+            />
+          </Show>
           <Show when={listState.waiting().length > 0}>
             <section
               class="flex min-h-0 max-h-[40%] shrink-0 flex-col"
