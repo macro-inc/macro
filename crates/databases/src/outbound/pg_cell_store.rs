@@ -211,11 +211,20 @@ where
     ) -> Result<WritesOutcome, Self::Error> {
         let mut transaction = self.pool.begin().await?;
 
-        if !rows::lock_live_database(&mut transaction, writes.database_id).await? {
+        if !rows::lock_live_database(&mut transaction, writes.database_id).await?
+            || !schema::lock_database(
+                &mut transaction,
+                writes.database_id,
+                writes.changes_tables(),
+            )
+            .await?
+        {
             return Ok(missing_database(writes));
         }
         // The sync's row stays locked until this transaction ends, so its
         // delete or takeover waits for these writes to commit or roll back.
+        // It is locked after the database's own lock, as a table delete
+        // cascading to the sync takes them, so the two never deadlock.
         let held = sqlx::query_scalar!(
             r#"SELECT database_sync_fenced_write($1, $2, $3) AS "held!""#,
             fence.sync_id,
