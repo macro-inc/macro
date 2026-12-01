@@ -19,9 +19,12 @@ pub const BACK_ONLINE_WINDOW: Duration = Duration::minutes(30);
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct RuntimeBundle {
-    pub(crate) version: String,
-    pub(crate) digest: String,
-    pub(crate) url: String,
+    /// The runtime version the bundle installs.
+    pub version: String,
+    /// The bundle's SHA-256 digest.
+    pub digest: String,
+    /// The presigned download URL.
+    pub url: String,
 }
 
 impl RuntimeBundle {

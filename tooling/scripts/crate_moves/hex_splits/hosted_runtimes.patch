@@ -1,16 +1,30 @@
 diff --git a/crates/agents/hosted_runtimes/core/Cargo.toml b/crates/agents/hosted_runtimes/core/Cargo.toml
-index 432f4ddc2fe..d7389024c16 100644
+index 432f4ddc2fe..c66f28d3330 100644
 --- a/crates/agents/hosted_runtimes/core/Cargo.toml
 +++ b/crates/agents/hosted_runtimes/core/Cargo.toml
-@@ -17,7 +17,6 @@ inbound = [
+@@ -15,13 +15,8 @@ inbound = [
+   "ports",
+ ]
  outbound = [
-   "dep:firecracker_host_api",
+-  "dep:firecracker_host_api",
    "dep:macro_env",
 -  "dep:sqlx",
    "ports",
-   "tokio/fs",
-   "tokio/net",
-@@ -48,7 +47,6 @@ pairing_id = { workspace = true }
+-  "tokio/fs",
+-  "tokio/net",
+-  "tokio/process",
+   "tokio/time",
+ ]
+ ports = []
+@@ -37,7 +32,6 @@ chrono = { workspace = true, features = ["serde"] }
+ computer_id = { workspace = true }
+ computer_types = { workspace = true }
+ feature_flags = { workspace = true }
+-firecracker_host_api = { workspace = true, optional = true, features = ["client"] }
+ futures = { workspace = true }
+ harness_id = { workspace = true }
+ macro_env = { workspace = true, optional = true }
+@@ -48,7 +42,6 @@ pairing_id = { workspace = true }
  rootcause = { workspace = true }
  serde = { workspace = true }
  serde_json = { workspace = true }
@@ -18,6 +32,14 @@ index 432f4ddc2fe..d7389024c16 100644
  strum = { workspace = true }
  thiserror = { workspace = true }
  tokio = { workspace = true, features = ["io-util", "rt", "sync"] }
+@@ -61,7 +54,6 @@ uuid = { workspace = true, features = ["serde", "v7"] }
+ zeroize = { workspace = true }
+ 
+ [dev-dependencies]
+-firecracker_host_api = { workspace = true, features = ["client", "test-support"] }
+ opentelemetry_sdk = { workspace = true, features = ["metrics", "testing", "trace"] }
+ proptest = { workspace = true }
+ tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 diff --git a/crates/agents/hosted_runtimes/core/src/image_upgrade.rs b/crates/agents/hosted_runtimes/core/src/image_upgrade.rs
 index 1119f2feba4..6baad6ec198 100644
 --- a/crates/agents/hosted_runtimes/core/src/image_upgrade.rs
@@ -78,6 +100,26 @@ index 77d73e80d25..bd17217cfa9 100644
  #[serde(rename_all = "snake_case")]
  #[strum(serialize_all = "snake_case")]
  pub enum MoveStage {
+diff --git a/crates/agents/hosted_runtimes/core/src/runtime_update.rs b/crates/agents/hosted_runtimes/core/src/runtime_update.rs
+index 8df34024f22..622473c57ef 100644
+--- a/crates/agents/hosted_runtimes/core/src/runtime_update.rs
++++ b/crates/agents/hosted_runtimes/core/src/runtime_update.rs
+@@ -19,9 +19,12 @@ pub const BACK_ONLINE_WINDOW: Duration = Duration::minutes(30);
+ #[derive(Clone, Deserialize, Serialize)]
+ #[serde(deny_unknown_fields)]
+ pub struct RuntimeBundle {
+-    pub(crate) version: String,
+-    pub(crate) digest: String,
+-    pub(crate) url: String,
++    /// The runtime version the bundle installs.
++    pub version: String,
++    /// The bundle's SHA-256 digest.
++    pub digest: String,
++    /// The presigned download URL.
++    pub url: String,
+ }
+ 
+ impl RuntimeBundle {
 diff --git a/crates/agents/hosted_runtimes/core/src/size.rs b/crates/agents/hosted_runtimes/core/src/size.rs
 index 22f96ecb63b..db3975f44e7 100644
 --- a/crates/agents/hosted_runtimes/core/src/size.rs
@@ -94,6 +136,19 @@ index 22f96ecb63b..db3975f44e7 100644
  #[serde(rename_all = "snake_case")]
  #[strum(serialize_all = "snake_case")]
  pub enum ComputerSize {
+diff --git a/crates/agents/hosted_runtimes/core/src/telemetry.rs b/crates/agents/hosted_runtimes/core/src/telemetry.rs
+index 4a4ff951c63..0364cb93428 100644
+--- a/crates/agents/hosted_runtimes/core/src/telemetry.rs
++++ b/crates/agents/hosted_runtimes/core/src/telemetry.rs
+@@ -10,7 +10,7 @@ use crate::models::HostAllocation;
+ use crate::setup::{PhaseTiming, SetupTimeline};
+ 
+ /// Time a purchase phase for a teammate purchase. Record only its result class.
+-pub(crate) async fn invite_purchase_phase<T, E>(
++pub async fn invite_purchase_phase<T, E>(
+     for_agent: bool,
+     phase: &'static str,
+     operation: impl Future<Output = Result<T, E>>,
 diff --git a/crates/agents/hosted_runtimes/outbound/src/pg.rs b/crates/agents/hosted_runtimes/outbound/src/pg.rs
 index dc3318bb939..ad5f39df697 100644
 --- a/crates/agents/hosted_runtimes/outbound/src/pg.rs

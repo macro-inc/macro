@@ -10,7 +10,7 @@ use crate::models::HostAllocation;
 use crate::setup::{PhaseTiming, SetupTimeline};
 
 /// Time a purchase phase for a teammate purchase. Record only its result class.
-pub(crate) async fn invite_purchase_phase<T, E>(
+pub async fn invite_purchase_phase<T, E>(
     for_agent: bool,
     phase: &'static str,
     operation: impl Future<Output = Result<T, E>>,
