@@ -137,19 +137,8 @@ impl AsanaRead {
         }
     }
 
-    /// Whether this read lists what is under one task, which may have been
-    /// deleted since it was listed.
-    fn under_task(&self) -> bool {
-        match self {
-            Self::Subtasks { .. } | Self::Stories { .. } => true,
-            Self::Workspaces { .. }
-            | Self::Users { .. }
-            | Self::Projects { .. }
-            | Self::Tasks { .. } => false,
-        }
-    }
-
-    /// The task this read lists what is under, if it does.
+    /// The task this read lists what is under, if it does: that task may
+    /// have been deleted since it was listed.
     fn task(&self) -> Option<&ObjectId> {
         match self {
             Self::Subtasks { task, .. } | Self::Stories { task, .. } => Some(task),
@@ -426,9 +415,8 @@ struct Found {
 }
 
 impl Found {
-    /// Record `task` as listed under `project` or as a subtask of `parent`;
-    /// `true` when it was new.
-    fn add(&mut self, task: Task, project: Option<&ObjectId>, parent: Option<&ObjectId>) -> bool {
+    /// Record `task` as listed under `project` or as a subtask of `parent`.
+    fn add(&mut self, task: Task, project: Option<&ObjectId>, parent: Option<&ObjectId>) {
         if let Some(&at) = self.index.get(&task.gid) {
             let listed = &mut self.tasks[at];
             if let Some(project) = project
@@ -457,7 +445,7 @@ impl Found {
                     missing => *missing = Field::Present(more),
                 }
             }
-            return false;
+            return;
         }
         self.index.insert(task.gid.clone(), self.tasks.len());
         self.tasks.push(Listed {
@@ -467,7 +455,6 @@ impl Found {
             projects: project.into_iter().cloned().collect(),
             parent: parent.cloned(),
         });
-        true
     }
 
     /// Queue `gid`'s subtasks for reading once, if any copy says it may
@@ -513,10 +500,8 @@ impl<S: ApiConnectionsService> Client<S> {
             let value = match self.0.read(Method::GET, &read.url(), None).await {
                 // A task deleted after it was listed is that task's loss,
                 // not the workspace's; what was read of it is kept.
-                Err(TrackerError::Upstream { status: 404, .. }) if read.under_task() => {
-                    if let Some(task) = read.task() {
-                        losses.vanished.insert(task.clone());
-                    }
+                Err(TrackerError::Upstream { status: 404, .. }) if read.task().is_some() => {
+                    losses.vanished.extend(read.task().cloned());
                     return Ok(items);
                 }
                 value => value?,

@@ -718,20 +718,6 @@ async fn a_team_without_its_name_keeps_its_projects() {
     );
 }
 
-/// A listed task in project `project` with `num_subtasks` and `memberships`.
-fn listed_task(
-    gid: &str,
-    num_subtasks: usize,
-    memberships: serde_json::Value,
-    notes: &str,
-) -> serde_json::Value {
-    json!({
-        "gid": gid, "name": gid, "completed": false, "notes": notes, "due_on": null,
-        "due_at": null, "assignee": null, "parent": null, "memberships": memberships,
-        "tags": [], "custom_fields": [], "dependencies": [], "num_subtasks": num_subtasks,
-    })
-}
-
 fn empty_page() -> ApiResponse {
     support::ok(json!({"data": [], "next_page": null}))
 }
@@ -754,9 +740,12 @@ async fn a_vanished_task_is_counted_once() {
             support::ok(
                 json!({"data": [{"gid": "1201", "name": "P", "team": null}], "next_page": null}),
             ),
-            support::ok(
-                json!({"data": [listed_task("1301", 1, json!([]), "")], "next_page": null}),
-            ),
+            support::ok(json!({"data": [json!({
+                    "gid": "1301", "name": "1301", "completed": false, "notes": "",
+                    "due_on": null, "due_at": null, "assignee": null, "parent": null,
+                    "memberships": [], "tags": [], "custom_fields": [],
+                    "dependencies": [], "num_subtasks": 1,
+                })], "next_page": null})),
             gone(),
             gone(),
         ],
@@ -788,15 +777,24 @@ async fn any_copy_with_subtasks_has_them_read() {
                 {"gid": "1201", "name": "P", "team": null},
                 {"gid": "1202", "name": "Q", "team": null},
             ], "next_page": null})),
-            support::ok(
-                json!({"data": [listed_task("1301", 0, json!([]), "")], "next_page": null}),
-            ),
-            support::ok(
-                json!({"data": [listed_task("1301", 1, json!([]), "")], "next_page": null}),
-            ),
-            support::ok(
-                json!({"data": [listed_task("1302", 0, json!([]), "")], "next_page": null}),
-            ),
+            support::ok(json!({"data": [json!({
+                    "gid": "1301", "name": "1301", "completed": false, "notes": "",
+                    "due_on": null, "due_at": null, "assignee": null, "parent": null,
+                    "memberships": [], "tags": [], "custom_fields": [],
+                    "dependencies": [], "num_subtasks": 0,
+                })], "next_page": null})),
+            support::ok(json!({"data": [json!({
+                    "gid": "1301", "name": "1301", "completed": false, "notes": "",
+                    "due_on": null, "due_at": null, "assignee": null, "parent": null,
+                    "memberships": [], "tags": [], "custom_fields": [],
+                    "dependencies": [], "num_subtasks": 1,
+                })], "next_page": null})),
+            support::ok(json!({"data": [json!({
+                    "gid": "1302", "name": "1302", "completed": false, "notes": "",
+                    "due_on": null, "due_at": null, "assignee": null, "parent": null,
+                    "memberships": [], "tags": [], "custom_fields": [],
+                    "dependencies": [], "num_subtasks": 0,
+                })], "next_page": null})),
             empty_page(),
             empty_page(),
         ],
@@ -833,18 +831,18 @@ async fn a_multi_homed_task_merges_every_copys_memberships() {
                 {"gid": "1202", "name": "Q", "team": null},
             ], "next_page": null})),
             empty_page(),
-            support::ok(
-                json!({"data": [listed_task("1301", 0, json!([]), "")], "next_page": null}),
-            ),
-            support::ok(json!({"data": [listed_task(
-                "1301",
-                0,
-                json!([
-                    {"project": {"gid": "1200"}, "section": null},
-                    {"project": {"gid": "1202"}, "section": null},
-                ]),
-                "",
-            )], "next_page": null})),
+            support::ok(json!({"data": [json!({
+                    "gid": "1301", "name": "1301", "completed": false, "notes": "",
+                    "due_on": null, "due_at": null, "assignee": null, "parent": null,
+                    "memberships": [], "tags": [], "custom_fields": [],
+                    "dependencies": [], "num_subtasks": 0,
+                })], "next_page": null})),
+            support::ok(json!({"data": [json!({
+                    "gid": "1301", "name": "1301", "completed": false, "notes": "",
+                    "due_on": null, "due_at": null, "assignee": null, "parent": null,
+                    "memberships": [ {"project": {"gid": "1200"}, "section": null}, {"project": {"gid": "1202"}, "section": null}, ], "tags": [], "custom_fields": [],
+                    "dependencies": [], "num_subtasks": 0,
+                })], "next_page": null})),
             empty_page(),
         ],
     );
