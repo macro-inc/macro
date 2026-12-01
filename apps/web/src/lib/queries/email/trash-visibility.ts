@@ -1,3 +1,4 @@
+import { onEmailTrashAcknowledged } from '@service-storage/email-mailbox-effects-exchange';
 import { getGraphqlCacheHost } from '@service-storage/graphql-soup';
 import { ReactiveMap } from '@solid-primitives/map';
 import { queryAccountSession } from '../auth/account-scope';
@@ -56,6 +57,7 @@ export function holdEmailTrash(
     released = true;
     unsubscribeSettlement?.();
     unsubscribeGeneration?.();
+    unsubscribeAcknowledged();
     clearTimeout(expiry);
     holds.delete(uuid);
   };
@@ -85,6 +87,10 @@ export function holdEmailTrash(
   });
   const unsubscribeGeneration = host?.onCacheGenerationChanged((change) => {
     if (change.queue === 'reset') release();
+  });
+  // A replayed Trash learns its per-thread answer here, not from settlement.
+  const unsubscribeAcknowledged = onEmailTrashAcknowledged((answer) => {
+    if (answer.mutationUuid === uuid) settle(answer.threadIds);
   });
   return { settle, release };
 }

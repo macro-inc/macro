@@ -110,6 +110,7 @@ import type {
   CacheRevision,
   MutationSettlement,
 } from '../../../graphql-cache/protocol';
+import { publishEmailTrashAcknowledgement } from '../../../service-clients/service-storage/email-mailbox-effects-exchange';
 import { authKeys } from '../../auth/keys';
 import {
   delegateChannelNotificationRefresh,
@@ -7773,6 +7774,27 @@ describe('email trash holds', () => {
       expect(f.ids()).toEqual(['one', 'two']);
       expect(pendingEmailTrashKeys().size).toBe(0);
     } finally {
+      f.dispose();
+    }
+  });
+
+  it('shows a thread the server refused in a replayed Trash as soon as the answer arrives', async () => {
+    const f = fixture();
+    try {
+      f.first('one', 'two');
+      await vi.waitFor(() => expect(f.ids()).toEqual(['one', 'two']));
+      holdEmailTrash('queued', ['one', 'two']);
+      // A replay settles the whole write, then its answer accepts one thread.
+      f.committed('queued');
+      expect(f.ids()).toEqual([]);
+      publishEmailTrashAcknowledgement({
+        mutationUuid: 'queued',
+        threadIds: ['one'],
+      });
+      expect(f.ids()).toEqual(['two']);
+      expect(pendingEmailTrashKeys()).toEqual(new Set([THREAD_ONE]));
+    } finally {
+      releaseEmailTrashHolds(['one']);
       f.dispose();
     }
   });
