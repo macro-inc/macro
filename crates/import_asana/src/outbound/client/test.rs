@@ -852,3 +852,46 @@ async fn a_multi_homed_task_merges_every_copys_memberships() {
         .unwrap();
     assert_eq!(inventory.issues[0].group, Some(id("1200")));
 }
+
+/// Copies of a task that agree on its project but not on how much they say
+/// about its section merge to the most complete section, in either order: a
+/// copy that omits the section never hides one that names it.
+#[tokio::test(start_paused = true)]
+async fn a_named_section_survives_whichever_copy_comes_first() {
+    let omitted = json!({
+        "gid": "1301", "name": "1301", "completed": false, "notes": "",
+        "due_on": null, "due_at": null, "assignee": null, "parent": null,
+        "memberships": [{"project": {"gid": "1201"}}],
+        "tags": [], "custom_fields": [], "dependencies": [], "num_subtasks": 0,
+    });
+    let named = json!({
+        "gid": "1301", "name": "1301", "completed": false, "notes": "",
+        "due_on": null, "due_at": null, "assignee": null, "parent": null,
+        "memberships": [
+            {"project": {"gid": "1201"}, "section": {"gid": "1501", "name": "In review"}},
+        ],
+        "tags": [], "custom_fields": [], "dependencies": [], "num_subtasks": 0,
+    });
+    for (first, second) in [(omitted.clone(), named.clone()), (named, omitted)] {
+        let (_, service) = support::connected(
+            "asana",
+            vec![
+                support::ok(json!({"data": [{"gid": "1100", "name": "Acme"}], "next_page": null})),
+                empty_page(),
+                support::ok(json!({"data": [
+                    {"gid": "1201", "name": "P", "team": null},
+                    {"gid": "1202", "name": "Q", "team": null},
+                ], "next_page": null})),
+                support::ok(json!({"data": [first], "next_page": null})),
+                support::ok(json!({"data": [second], "next_page": null})),
+                empty_page(),
+            ],
+        );
+        let inventory = AsanaConnections::new(service)
+            .inventory(&support::user(), &|_, _| {})
+            .await
+            .unwrap();
+        assert_eq!(inventory.issues[0].status, "In review");
+        assert_eq!(inventory.issues[0].group, Some(id("1201")));
+    }
+}

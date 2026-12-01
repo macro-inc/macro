@@ -402,6 +402,24 @@ struct Listed {
     queued: bool,
 }
 
+/// How much a membership's section says, so merging copies keeps the most:
+/// omitted, then explicitly no section, then a section without its name,
+/// then a named section. Between two that say as much, the smaller gid and
+/// name win, so the merge does not depend on copy order.
+fn section_rank(section: &Field<Option<Named>>) -> (u8, std::cmp::Reverse<Option<(&str, &str)>>) {
+    match section {
+        Field::Missing => (0, std::cmp::Reverse(None)),
+        Field::Present(None) => (1, std::cmp::Reverse(None)),
+        Field::Present(Some(named)) => match &named.name {
+            Field::Missing => (2, std::cmp::Reverse(Some((named.gid.as_str(), "")))),
+            Field::Present(name) => (
+                3,
+                std::cmp::Reverse(Some((named.gid.as_str(), name.as_str()))),
+            ),
+        },
+    }
+}
+
 /// Whether `task` may have subtasks: its count is positive or missing.
 fn may_have_subtasks(task: &Task) -> bool {
     !matches!(task.num_subtasks, Field::Present(0))
@@ -428,17 +446,24 @@ impl Found {
                 listed.parent = parent.cloned();
             }
             listed.may_have_subtasks |= may_have_subtasks(&task);
-            // Every copy's memberships count, so the task's home does not
-            // depend on which copy came first.
+            // Every copy's memberships count, so the task's home and its
+            // section do not depend on which copy came first.
             if let Field::Present(more) = task.memberships {
                 match &mut listed.task.memberships {
                     Field::Present(memberships) => {
                         for membership in more {
                             let project = membership.project.as_ref().map(|project| &project.gid);
-                            if !memberships.iter().any(|known| {
+                            match memberships.iter_mut().find(|known| {
                                 known.project.as_ref().map(|project| &project.gid) == project
                             }) {
-                                memberships.push(membership);
+                                Some(known) => {
+                                    if section_rank(&membership.section)
+                                        > section_rank(&known.section)
+                                    {
+                                        known.section = membership.section;
+                                    }
+                                }
+                                None => memberships.push(membership),
                             }
                         }
                     }
