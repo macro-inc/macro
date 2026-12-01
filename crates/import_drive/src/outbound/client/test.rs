@@ -35,6 +35,7 @@ fn bytes(body: &[u8]) -> ApiBytesResponse {
         status: StatusCode::OK,
         headers: HeaderMap::new(),
         body: body.to_vec(),
+        over_limit: false,
     }
 }
 
@@ -168,12 +169,26 @@ async fn an_unreadable_item_is_skipped_with_a_warning_that_names_nothing() {
     assert!(!inventory.warnings[0].contains("Secret"));
 }
 
+/// `files/{id}?fields=size,capabilities/canDownload` as Drive answers it.
+fn now(size: Option<u64>, can_download: bool) -> ApiBytesResponse {
+    let size = size.map_or(String::new(), |size| format!(r#""size":"{size}","#));
+    answer(
+        StatusCode::OK,
+        &format!(r#"{{{size}"capabilities":{{"canDownload":{can_download}}}}}"#),
+    )
+}
+
 #[tokio::test]
-async fn export_asks_drive_for_the_format_and_keeps_the_bytes() {
-    let (fake, service) = connected(vec![bytes(b"# Launch plan\n\nShip it.\n")]);
+async fn export_checks_the_doc_can_be_downloaded_then_keeps_the_bytes() {
+    let (fake, service) = connected(vec![now(None, true), bytes(b"# Launch plan\n\nShip it.\n")]);
 
     let markdown = connections(service)
-        .export(&user(), &id("1DocPlan00000000001"), ExportFormat::Markdown)
+        .export(
+            &user(),
+            &id("1DocPlan00000000001"),
+            ExportFormat::Markdown,
+            1024,
+        )
         .await
         .unwrap();
 
@@ -181,15 +196,19 @@ async fn export_asks_drive_for_the_format_and_keeps_the_bytes() {
     let calls = fake.api_calls();
     assert_eq!(
         calls[0].url,
+        "https://www.googleapis.com/drive/v3/files/1DocPlan00000000001?fields=size%2Ccapabilities%2FcanDownload"
+    );
+    assert_eq!(
+        calls[1].url,
         "https://www.googleapis.com/drive/v3/files/1DocPlan00000000001/export?mimeType=text%2Fmarkdown"
     );
-    assert_eq!(calls[0].headers[http::header::ACCEPT], "text/markdown");
+    assert_eq!(calls[1].headers[http::header::ACCEPT], "text/markdown");
 }
 
 #[tokio::test]
 async fn download_keeps_a_binary_byte_for_byte() {
     let pdf = b"%PDF-1.7\n\xff\xfe\x00\x80".to_vec();
-    let (fake, service) = connected(vec![bytes(&pdf)]);
+    let (fake, service) = connected(vec![now(Some(pdf.len() as u64), true), bytes(&pdf)]);
 
     let downloaded = connections(service)
         .download(&user(), &id("1PdfBrief0000000001"), 1024)
@@ -198,14 +217,14 @@ async fn download_keeps_a_binary_byte_for_byte() {
 
     assert_eq!(downloaded, pdf);
     assert_eq!(
-        urls(&fake),
-        ["https://www.googleapis.com/drive/v3/files/1PdfBrief0000000001?alt=media"]
+        urls(&fake)[1],
+        "https://www.googleapis.com/drive/v3/files/1PdfBrief0000000001?alt=media"
     );
 }
 
 #[tokio::test]
-async fn download_refuses_a_body_over_the_limit() {
-    let (_, service) = connected(vec![bytes(&[0_u8; 11])]);
+async fn a_file_that_grew_past_the_limit_since_planning_is_not_downloaded() {
+    let (fake, service) = connected(vec![now(Some(11), true)]);
 
     let downloaded = connections(service)
         .download(&user(), &id("1PdfBrief0000000001"), 10)
@@ -213,15 +232,63 @@ async fn download_refuses_a_body_over_the_limit() {
 
     assert!(matches!(
         downloaded,
-        Err(DriveError::TooLarge {
-            bytes: 11,
-            limit: 10
-        })
+        Err(DriveError::TooLarge { limit: 10 })
+    ));
+    // Only its metadata was read.
+    assert_eq!(fake.api_calls().len(), 1);
+}
+
+#[tokio::test]
+async fn a_file_without_a_size_is_not_downloaded() {
+    let (fake, service) = connected(vec![now(None, true)]);
+
+    let downloaded = connections(service)
+        .download(&user(), &id("1PdfBrief0000000001"), 10)
+        .await;
+
+    assert!(matches!(downloaded, Err(DriveError::SizeUnknown)));
+    assert_eq!(fake.api_calls().len(), 1);
+}
+
+#[tokio::test]
+async fn a_body_longer_than_the_size_drive_listed_is_dropped_at_the_limit() {
+    // Drive lists 10 bytes; the body that arrives is longer.
+    let (_, service) = connected(vec![now(Some(10), true), bytes(&[0_u8; 11])]);
+
+    let downloaded = connections(service)
+        .download(&user(), &id("1PdfBrief0000000001"), 10)
+        .await;
+
+    assert!(matches!(
+        downloaded,
+        Err(DriveError::TooLarge { limit: 10 })
     ));
 }
 
 #[tokio::test]
-async fn refusals_map_to_typed_drive_errors() {
+async fn an_item_whose_owner_turned_off_downloads_is_never_read() {
+    let (fake, service) = connected(vec![now(Some(5), false), now(None, false)]);
+    let drive = connections(service);
+
+    let file = drive
+        .download(&user(), &id("1PdfBrief0000000001"), 10)
+        .await;
+    let doc = drive
+        .export(
+            &user(),
+            &id("1DocPlan00000000001"),
+            ExportFormat::Markdown,
+            10,
+        )
+        .await;
+
+    assert!(matches!(file, Err(DriveError::Restricted)));
+    assert!(matches!(doc, Err(DriveError::Restricted)));
+    assert_eq!(fake.api_calls().len(), 2);
+}
+
+#[tokio::test]
+async fn refusals_map_to_typed_drive_errors_that_carry_no_google_text() {
     let scope = answer(
         StatusCode::FORBIDDEN,
         r#"{"error":{"code":403,"errors":[{"reason":"insufficientPermissions"}]}}"#,
@@ -230,27 +297,167 @@ async fn refusals_map_to_typed_drive_errors() {
         StatusCode::FORBIDDEN,
         r#"{"error":{"code":403,"errors":[{"reason":"exportSizeLimitExceeded"}]}}"#,
     );
+    let item_denied = answer(
+        StatusCode::FORBIDDEN,
+        r#"{"error":{"code":403,"message":"The user does not have sufficient permissions for file Secret plan.docx.","errors":[{"reason":"insufficientFilePermissions"}]}}"#,
+    );
     let expired = answer(StatusCode::UNAUTHORIZED, r#"{"error":{"code":401}}"#);
     let gone = answer(
         StatusCode::NOT_FOUND,
         r#"{"error":{"code":404,"message":"File not found: 1DocPlan00000000001."}}"#,
     );
-    let (_, service) = connected(vec![scope, too_large, expired, gone]);
+    let (_, service) = connected(vec![
+        scope,
+        now(None, true),
+        too_large,
+        now(None, true),
+        item_denied,
+        expired,
+        gone,
+    ]);
     let drive = connections(service);
     let doc = id("1DocPlan00000000001");
 
     let scope = drive.inventory(&user(), &|_| {}).await;
-    let too_large = drive.export(&user(), &doc, ExportFormat::Markdown).await;
-    let expired = drive.export(&user(), &doc, ExportFormat::Markdown).await;
-    let gone = drive.export(&user(), &doc, ExportFormat::Markdown).await;
+    let too_large = drive
+        .export(&user(), &doc, ExportFormat::Markdown, 1024)
+        .await;
+    let item_denied = drive
+        .export(&user(), &doc, ExportFormat::Markdown, 1024)
+        .await;
+    let expired = drive
+        .export(&user(), &doc, ExportFormat::Markdown, 1024)
+        .await;
+    let gone = drive
+        .export(&user(), &doc, ExportFormat::Markdown, 1024)
+        .await;
 
     assert!(matches!(scope, Err(DriveError::MissingScope)));
     assert!(matches!(too_large, Err(DriveError::ExportTooLarge)));
+    assert!(matches!(item_denied, Err(DriveError::AccessDenied)));
     assert!(matches!(expired, Err(DriveError::NotConnected)));
-    assert!(matches!(
-        gone,
-        Err(DriveError::Upstream { status: 404, .. })
-    ));
+    assert!(matches!(gone, Err(DriveError::NotFound)));
+    for error in [item_denied, gone] {
+        let error = error.unwrap_err();
+        let shown = format!("{error} {error:?}");
+        assert!(!shown.contains("Secret"), "{shown}");
+        assert!(!shown.contains("1DocPlan00000000001"), "{shown}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn quota_and_outages_that_outlast_every_retry_keep_their_kind() {
+    let quota = answer(
+        StatusCode::FORBIDDEN,
+        r#"{"error":{"code":403,"errors":[{"domain":"usageLimits","reason":"userRateLimitExceeded"}]}}"#,
+    );
+    let busy = answer(StatusCode::TOO_MANY_REQUESTS, r#"{"error":{"code":429}}"#);
+    let down = answer(StatusCode::SERVICE_UNAVAILABLE, r#"{"error":{"code":503}}"#);
+    let (_, service) = connected(
+        std::iter::repeat_n(quota, 5)
+            .chain(std::iter::repeat_n(busy, 5))
+            .chain(std::iter::repeat_n(down, 5))
+            .collect(),
+    );
+    let drive = connections(service);
+
+    for expected in ["quota", "busy", "down"] {
+        let read = drive.inventory(&user(), &|_| {}).await;
+        match expected {
+            "quota" | "busy" => assert!(matches!(read, Err(DriveError::RateLimited)), "{read:?}"),
+            _ => assert!(matches!(read, Err(DriveError::Unavailable)), "{read:?}"),
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_rejected_page_token_starts_the_listing_over() {
+    let rejected = answer(
+        StatusCode::BAD_REQUEST,
+        r#"{"error":{"code":400,"message":"Invalid Value","errors":[{"reason":"invalid","location":"pageToken"}]}}"#,
+    );
+    let (fake, service) = connected(vec![
+        fixture("root"),
+        fixture("files_page1"),
+        rejected,
+        fixture("files_page1"),
+        fixture("files_page2"),
+    ]);
+
+    let inventory = connections(service)
+        .inventory(&user(), &|_| {})
+        .await
+        .unwrap();
+
+    // What the first pass gave is dropped; nothing is listed twice.
+    assert_eq!(inventory.items.len(), 11);
+    let urls = urls(&fake);
+    assert!(!urls[3].contains("pageToken"));
+    assert!(urls[4].ends_with("&pageToken=page-2-token"));
+}
+
+#[tokio::test]
+async fn an_empty_page_in_the_middle_is_followed_to_the_next() {
+    let empty = answer(
+        StatusCode::OK,
+        r#"{"incompleteSearch":false,"nextPageToken":"page-2-token","files":[]}"#,
+    );
+    let (_, service) = connected(vec![fixture("root"), empty, fixture("files_page2")]);
+
+    let inventory = connections(service)
+        .inventory(&user(), &|_| {})
+        .await
+        .unwrap();
+
+    // Page 2 alone reaches only its top-level deck from the root.
+    assert_eq!(inventory.items.len(), 1);
+    assert_eq!(inventory.outside_my_drive, 4);
+}
+
+#[tokio::test]
+async fn a_listing_google_keeps_marking_incomplete_fails_as_unavailable() {
+    let partial = answer(StatusCode::OK, r#"{"incompleteSearch":true,"files":[]}"#);
+    let (fake, service) = connected(vec![
+        fixture("root"),
+        partial.clone(),
+        partial.clone(),
+        partial,
+    ]);
+
+    let read = connections(service).inventory(&user(), &|_| {}).await;
+
+    assert!(matches!(read, Err(DriveError::Unavailable)), "{read:?}");
+    // The first page and two fresh starts.
+    assert_eq!(fake.api_calls().len(), 4);
+}
+
+#[tokio::test]
+async fn an_item_without_download_capability_is_listed_as_such() {
+    let (_, service) = connected(
+        ["root", "files_page1", "files_page2"]
+            .into_iter()
+            .map(fixture)
+            .collect(),
+    );
+
+    let inventory = connections(service)
+        .inventory(&user(), &|_| {})
+        .await
+        .unwrap();
+
+    let cover = inventory
+        .items
+        .iter()
+        .find(|item| item.id == id("1ImageCover000001"))
+        .unwrap();
+    assert!(!cover.can_download);
+    assert!(
+        inventory
+            .items
+            .iter()
+            .filter(|item| item.id != id("1ImageCover000001"))
+            .all(|item| item.can_download)
+    );
 }
 
 #[tokio::test]

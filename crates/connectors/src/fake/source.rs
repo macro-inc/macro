@@ -482,6 +482,7 @@ impl FakeApi {
             status: self.response.0,
             headers: http::HeaderMap::new(),
             body: self.response.1.clone().into_bytes(),
+            over_limit: false,
         })
     }
 }
@@ -493,6 +494,7 @@ impl ApiConnection for FakeApi {
             status,
             headers,
             body,
+            ..
         } = self.answer(request);
         let body = String::from_utf8(body)
             .map_err(|_| rootcause::report!("a text call was answered with non-UTF-8 bytes"))?;
@@ -503,7 +505,16 @@ impl ApiConnection for FakeApi {
         })
     }
 
-    async fn call_bytes(&self, request: ApiRequest) -> Result<ApiBytesResponse, rootcause::Report> {
-        Ok(self.answer(request))
+    async fn call_bytes(
+        &self,
+        request: ApiRequest,
+        limit: u64,
+    ) -> Result<ApiBytesResponse, rootcause::Report> {
+        let mut answer = self.answer(request);
+        if answer.body.len() as u64 > limit {
+            answer.body.clear();
+            answer.over_limit = true;
+        }
+        Ok(answer)
     }
 }

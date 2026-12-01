@@ -199,6 +199,9 @@ pub enum ForbiddenReason {
     /// The resource is too large for the provider to serve this way
     /// (Google's `exportSizeLimitExceeded`).
     TooLarge,
+    /// The account's quota was still exhausted after every retry (Google's
+    /// 403 `userRateLimitExceeded` and `rateLimitExceeded`).
+    RateLimited,
     /// Any other refusal.
     Other,
 }

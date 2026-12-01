@@ -460,25 +460,45 @@ impl PipedreamClient {
     }
 
     /// [`proxy`](Self::proxy), keeping the app's body byte for byte (file
-    /// downloads and binary exports).
-    #[tracing::instrument(skip_all, err, fields(app = %connection.app_slug, user_id = %connection.user_id, method = ?request.method))]
+    /// downloads and binary exports). Reads the body as it arrives and stops
+    /// once it is longer than `limit`, so an oversized file is never held.
+    #[tracing::instrument(skip_all, err, fields(app = %connection.app_slug, method = ?request.method, bytes = tracing::field::Empty, over_limit = tracing::field::Empty))]
     pub(crate) async fn proxy_bytes(
         &self,
         connection: &PipedreamConnection,
         request: ApiRequest,
+        limit: u64,
     ) -> anyhow::Result<ApiBytesResponse> {
-        let response = self.send_proxied(connection, request).await?;
+        let mut response = self.send_proxied(connection, request).await?;
         let status = response.status();
         let headers = response.headers().clone();
-        let body = response
-            .bytes()
-            .await
-            .context("reading the Pipedream Connect proxy response")?
-            .to_vec();
+        let mut body = Vec::new();
+        let mut over_limit = response
+            .content_length()
+            .is_some_and(|length| length > limit);
+        while !over_limit
+            && let Some(chunk) = response
+                .chunk()
+                .await
+                .context("reading the Pipedream Connect proxy response")?
+        {
+            if (body.len() + chunk.len()) as u64 > limit {
+                over_limit = true;
+            } else {
+                body.extend_from_slice(&chunk);
+            }
+        }
+        if over_limit {
+            body = Vec::new();
+        }
+        let span = tracing::Span::current();
+        span.record("bytes", body.len());
+        span.record("over_limit", over_limit);
         Ok(ApiBytesResponse {
             status,
             headers,
             body,
+            over_limit,
         })
     }
 

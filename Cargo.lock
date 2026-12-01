@@ -11551,10 +11551,12 @@ dependencies = [
  "macro_db_migrator",
  "macro_user_id",
  "model-entity",
+ "model_file_type",
  "model_user",
  "models_databases",
  "models_properties",
  "properties",
+ "pulldown-cmark",
  "regex",
  "rootcause",
  "schemars 1.2.1",
@@ -11569,6 +11571,7 @@ dependencies = [
  "tower 0.5.3",
  "tracing",
  "tracing-subscriber",
+ "unicode-segmentation",
  "utoipa",
  "uuid",
  "workspace-hack",
@@ -11684,6 +11687,7 @@ dependencies = [
  "connectors",
  "http 1.4.0",
  "macro_user_id",
+ "rand 0.9.4",
  "rootcause",
  "serde",
  "serde_json",
@@ -17122,6 +17126,17 @@ name = "psl-types"
 version = "2.0.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "33cb294fe86a74cbcf50d4445b37da762029549ebeea341421c7c70370f86cac"
+
+[[package]]
+name = "pulldown-cmark"
+version = "0.13.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3db2be46835f013dd3f4fa7f5f7402c537787b54ebb6fe2b94bbdd7e2669bb7b"
+dependencies = [
+ "bitflags 2.11.1",
+ "memchr",
+ "unicase",
+]
 
 [[package]]
 name = "pxfm"

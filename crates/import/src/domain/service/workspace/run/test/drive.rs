@@ -12,8 +12,9 @@ use import_drive::domain::{
 
 use super::*;
 use crate::domain::models::{DriveLoss, DriveLossCount, NotionImportReport};
-use crate::domain::ports::{DriveImportWriter, ImportError, ImportVisibility};
+use crate::domain::ports::{DriveImportWriter, DriveTarget, ImportError, ImportVisibility};
 use crate::domain::service::WorkspaceImporter;
+use model_file_type::FileType;
 
 const ROOT: &str = "0AFakeRootFolder01Uk9PVA";
 
@@ -29,6 +30,7 @@ fn item(file: &str, name: &str, kind: ItemKind, mime: &str, parent: Option<&str>
         mime_type: mime.to_owned(),
         parent: parent.map(id),
         size: None,
+        can_download: true,
         created: Some("2026-01-02T10:00:00Z".to_owned()),
         modified: Some("2026-03-04T10:00:00Z".to_owned()),
     }
@@ -202,6 +204,7 @@ impl DriveConnections for Reader {
         _: &MacroUserIdStr<'static>,
         file: &FileId,
         format: ExportFormat,
+        _limit: u64,
     ) -> std::result::Result<Vec<u8>, DriveError> {
         self.fetch(file)?;
         if self.too_large.contains(file.as_str()) {
@@ -238,10 +241,13 @@ struct Made {
     body: Vec<u8>,
     folder: Option<Uuid>,
     dates: Option<SourceDates>,
+    /// Whether its content was made ready; a process that dies after
+    /// creating the row and before that leaves it pending.
+    ready: bool,
 }
 
-/// The user's Macro in memory. Documents and files are keyed by id, so a
-/// repeat with the same id finds the earlier one, as Macro's would.
+/// The user's Macro in memory. Documents and files are keyed by id, and
+/// creating one under a taken id fails, as Macro's does.
 #[derive(Default)]
 struct Macro {
     folders: Mutex<Vec<MadeFolder>>,
@@ -252,8 +258,16 @@ struct Macro {
     /// Creating the item with this name signals shutdown after it is made,
     /// then fails, as a process stopping mid-call would.
     stop_after_create: Mutex<Option<(String, CancellationToken)>>,
+    /// Creating the item with this name leaves it pending (its row made,
+    /// its content not ready), signals shutdown and fails, as a process
+    /// dying mid-create would.
+    stop_before_ready: Mutex<Option<(String, CancellationToken)>>,
     /// Every visibility asked for.
     visibilities: Mutex<Vec<ImportVisibility>>,
+    /// Folders the owner shared with someone; what is inside is reachable.
+    shared: Mutex<HashSet<Uuid>>,
+    /// Folders with these names fail to be created, once each.
+    failing_folders: Mutex<HashSet<String>>,
 }
 
 impl Macro {
@@ -283,6 +297,30 @@ impl Macro {
             .clone()
     }
 
+    /// Store `made` under `id`, as the document service's create does.
+    fn create(&self, id: Uuid, mut made: Made) -> anyhow::Result<Uuid> {
+        let name = made.name.clone();
+        let stop = self
+            .stop_before_ready
+            .lock()
+            .unwrap()
+            .take_if(|(stop, _)| *stop == name);
+        made.ready = stop.is_none();
+        {
+            let mut documents = self.documents.lock().unwrap();
+            if documents.contains_key(&id) {
+                anyhow::bail!("conflict: a document already has this id");
+            }
+            documents.insert(id, made);
+        }
+        if let Some((_, shutdown)) = stop {
+            shutdown.cancel();
+            anyhow::bail!("the process died before the content was ready");
+        }
+        self.crash(&name)?;
+        Ok(id)
+    }
+
     fn made(&self, name: &str) -> Made {
         self.documents
             .lock()
@@ -296,11 +334,57 @@ impl Macro {
 
 #[async_trait]
 impl DriveImportWriter for Macro {
-    fn file_type(&self, name: &str, _mime_type: &str) -> Option<String> {
+    async fn prepare_target(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        id: Uuid,
+    ) -> anyhow::Result<DriveTarget> {
+        let mut documents = self.documents.lock().unwrap();
+        match documents.get(&id) {
+            Some(made) if made.ready => Ok(DriveTarget::Complete),
+            Some(_) => {
+                documents.remove(&id);
+                Ok(DriveTarget::Free)
+            }
+            None => Ok(DriveTarget::Free),
+        }
+    }
+    async fn folder_has_explicit_grant(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        folder: Uuid,
+    ) -> anyhow::Result<bool> {
+        let folders = self.folders.lock().unwrap();
+        let shared = self.shared.lock().unwrap();
+        let mut current = Some(folder);
+        while let Some(id) = current {
+            if shared.contains(&id) {
+                return Ok(true);
+            }
+            current = folders
+                .iter()
+                .find(|folder| folder.id == id)
+                .and_then(|folder| folder.parent);
+        }
+        Ok(false)
+    }
+    async fn folder_exists(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        folder: Uuid,
+    ) -> anyhow::Result<bool> {
+        Ok(self
+            .folders
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|made| made.id == folder))
+    }
+    fn file_type(&self, name: &str) -> Option<FileType> {
         let extension = name.rsplit_once('.')?.1.to_lowercase();
         ["pdf", "png", "xlsx", "pptx", "docx", "mp4"]
             .contains(&extension.as_str())
-            .then_some(extension)
+            .then(|| extension.parse().unwrap())
     }
     async fn create_folder(
         &self,
@@ -310,6 +394,9 @@ impl DriveImportWriter for Macro {
         visibility: ImportVisibility,
     ) -> anyhow::Result<Uuid> {
         self.visibilities.lock().unwrap().push(visibility);
+        if self.failing_folders.lock().unwrap().remove(name) {
+            anyhow::bail!("the project service is unavailable");
+        }
         let id = Uuid::now_v7();
         self.folders.lock().unwrap().push(MadeFolder {
             id,
@@ -330,45 +417,41 @@ impl DriveImportWriter for Macro {
         visibility: ImportVisibility,
     ) -> anyhow::Result<Uuid> {
         self.visibilities.lock().unwrap().push(visibility);
-        self.documents
-            .lock()
-            .unwrap()
-            .entry(id)
-            .or_insert_with(|| Made {
+        self.create(
+            id,
+            Made {
                 name: name.to_owned(),
                 file_type: "md".to_owned(),
                 body: markdown.as_bytes().to_vec(),
                 folder,
                 dates,
-            });
-        self.crash(name)?;
-        Ok(id)
+                ready: true,
+            },
+        )
     }
     async fn create_file(
         &self,
         _: &MacroUserIdStr<'static>,
         id: Uuid,
         name: &str,
-        file_type: &str,
+        file_type: FileType,
         bytes: Vec<u8>,
         folder: Option<Uuid>,
         dates: Option<SourceDates>,
         visibility: ImportVisibility,
     ) -> anyhow::Result<Uuid> {
         self.visibilities.lock().unwrap().push(visibility);
-        self.documents
-            .lock()
-            .unwrap()
-            .entry(id)
-            .or_insert_with(|| Made {
+        self.create(
+            id,
+            Made {
                 name: name.to_owned(),
-                file_type: file_type.to_owned(),
+                file_type: file_type.as_str().to_owned(),
                 body: bytes,
                 folder,
                 dates,
-            });
-        self.crash(name)?;
-        Ok(id)
+                ready: true,
+            },
+        )
     }
 }
 
@@ -442,6 +525,20 @@ async fn import(
     writer: Arc<Macro>,
     owner: &MacroUserIdStr<'static>,
 ) -> NotionImportReport {
+    let (report, started) = import_leaving_out(pool, reader, writer, owner, &[]).await;
+    started.unwrap();
+    report
+}
+
+/// Plan, present and approve, with the owner leaving the rows of these Drive
+/// ids out; the report after the write, and how starting it went.
+async fn import_leaving_out(
+    pool: &PgPool,
+    reader: Arc<Reader>,
+    writer: Arc<Macro>,
+    owner: &MacroUserIdStr<'static>,
+    left_out: &[&str],
+) -> (NotionImportReport, std::result::Result<(), ImportError>) {
     let tracker = TaskTracker::new();
     let service = drive_service(pool, reader, writer, tracker.clone());
     let planned = service
@@ -455,26 +552,38 @@ async fn import(
         .unwrap();
     assert_eq!(planned.status, Some(RunStatus::Ready), "{planned:?}");
     let review = present(pool, &service, owner).await;
-    match service
+    let mut excluded = Vec::new();
+    for file in left_out {
+        excluded.push(
+            sqlx::query_scalar!(
+                "SELECT id FROM import_entity WHERE user_id = $1 AND source = 'google_drive' AND foreign_id = $2",
+                owner.as_ref(),
+                file
+            )
+            .fetch_one(pool)
+            .await
+            .unwrap(),
+        );
+    }
+    let started = service
         .start_workspace_write(
             owner,
             ImportSource::GoogleDrive,
             review,
-            NotionWriteChoices::default(),
+            NotionWriteChoices {
+                excluded,
+                ..NotionWriteChoices::default()
+            },
         )
         .await
-    {
-        Ok(_) => {}
-        // A re-run whose plan holds nothing new.
-        Err(ImportError::NotReady(_)) => {}
-        Err(error) => panic!("{error:?}"),
-    }
+        .map(|_| ());
     tracker.close();
     tracker.wait().await;
-    service
+    let report = service
         .workspace_import_report(owner, ImportSource::GoogleDrive)
         .await
-        .unwrap()
+        .unwrap();
+    (report, started)
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -560,8 +669,14 @@ async fn writes_my_drive_into_folders_documents_and_files_and_reruns_add_nothing
         ]
     );
 
-    // A second run of the same Drive makes nothing new.
-    import(&pool, reader.clone(), writer.clone(), &owner).await;
+    // A second run of the same Drive completes and makes nothing new.
+    let fetched = reader.fetched.lock().unwrap().len();
+    let report = import(&pool, reader.clone(), writer.clone(), &owner).await;
+    assert_eq!(report.status, Some(RunStatus::Completed), "{report:?}");
+    assert!(report.failures.is_empty(), "{report:?}");
+    // Projects, 2025, the Doc, the PDF and the Sheet.
+    assert_eq!(report.drive.unwrap().already_imported, 5);
+    assert_eq!(reader.fetched.lock().unwrap().len(), fetched);
     assert_eq!(writer.folders.lock().unwrap().len(), 3);
     assert_eq!(writer.documents.lock().unwrap().len(), 3);
 }
@@ -791,4 +906,364 @@ async fn a_write_approved_after_the_flag_went_off_reads_nothing_from_drive(pool:
     );
     assert!(reader.fetched.lock().unwrap().is_empty());
     assert!(writer.documents.lock().unwrap().is_empty());
+}
+
+/// Plan and approve `owner`'s Drive on a process that stops through
+/// `shutdown`, and run its write until it does.
+async fn write_until_stopped(
+    pool: &PgPool,
+    reader: Arc<Reader>,
+    writer: Arc<Macro>,
+    owner: &MacroUserIdStr<'static>,
+    shutdown: CancellationToken,
+) {
+    let tracker = TaskTracker::new();
+    let first = service(pool, Writer::default(), shutdown, tracker.clone())
+        .with_drive(reader, writer)
+        .with_import_rollout(Rollout::on());
+    first
+        .prepare_workspace_import(
+            owner,
+            ImportSource::GoogleDrive,
+            None,
+            Duration::from_secs(60),
+        )
+        .await
+        .unwrap();
+    let review = present(pool, &first, owner).await;
+    first
+        .start_workspace_write(
+            owner,
+            ImportSource::GoogleDrive,
+            review,
+            NotionWriteChoices::default(),
+        )
+        .await
+        .unwrap();
+    tracker.close();
+    tracker.wait().await;
+}
+
+/// The next process adopts the stopped run on a report read and finishes it.
+async fn adopt(
+    pool: &PgPool,
+    reader: Arc<Reader>,
+    writer: Arc<Macro>,
+    owner: &MacroUserIdStr<'static>,
+) -> NotionImportReport {
+    let tracker = TaskTracker::new();
+    let next = drive_service(pool, reader, writer, tracker.clone());
+    next.workspace_import_report(owner, ImportSource::GoogleDrive)
+        .await
+        .unwrap();
+    tracker.close();
+    tracker.wait().await;
+    next.workspace_import_report(owner, ImportSource::GoogleDrive)
+        .await
+        .unwrap()
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_doc_whose_content_was_never_ready_is_written_again_on_resume(pool: PgPool) {
+    let owner = teammate(&pool, "drive-doc-pending", Uuid::now_v7()).await;
+    let reader = Arc::new(reader());
+    let writer = Arc::new(Macro::default());
+    let shutdown = CancellationToken::new();
+    *writer.stop_before_ready.lock().unwrap() = Some(("Launch plan".into(), shutdown.clone()));
+    write_until_stopped(&pool, reader.clone(), writer.clone(), &owner, shutdown).await;
+    assert!(!writer.made("Launch plan").ready);
+
+    let report = adopt(&pool, reader.clone(), writer.clone(), &owner).await;
+
+    assert_eq!(report.status, Some(RunStatus::Completed), "{report:?}");
+    assert!(report.failures.is_empty(), "{report:?}");
+    let doc = writer.made("Launch plan");
+    assert!(doc.ready);
+    assert!(doc.body.starts_with(b"# Launch plan"));
+    assert_eq!(writer.documents.lock().unwrap().len(), 3);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_file_whose_upload_never_finished_is_written_again_on_resume(pool: PgPool) {
+    let owner = teammate(&pool, "drive-file-pending", Uuid::now_v7()).await;
+    let reader = Arc::new(reader());
+    let writer = Arc::new(Macro::default());
+    let shutdown = CancellationToken::new();
+    *writer.stop_before_ready.lock().unwrap() = Some(("Brief.pdf".into(), shutdown.clone()));
+    write_until_stopped(&pool, reader.clone(), writer.clone(), &owner, shutdown).await;
+    assert!(!writer.made("Brief.pdf").ready);
+
+    let report = adopt(&pool, reader.clone(), writer.clone(), &owner).await;
+
+    assert_eq!(report.status, Some(RunStatus::Completed), "{report:?}");
+    let file = writer.made("Brief.pdf");
+    assert!(file.ready);
+    assert_eq!(file.body, b"%PDF\xff\x00");
+    assert_eq!(writer.documents.lock().unwrap().len(), 3);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_doc_finished_before_the_stop_is_settled_without_reading_drive(pool: PgPool) {
+    let owner = teammate(&pool, "drive-doc-done", Uuid::now_v7()).await;
+    let reader = Arc::new(reader());
+    let writer = Arc::new(Macro::default());
+    let shutdown = CancellationToken::new();
+    *writer.stop_after_create.lock().unwrap() = Some(("Launch plan".into(), shutdown.clone()));
+    write_until_stopped(&pool, reader.clone(), writer.clone(), &owner, shutdown).await;
+    assert!(writer.made("Launch plan").ready);
+    // Drive can no longer give the Doc.
+    reader
+        .failing
+        .lock()
+        .unwrap()
+        .insert("1DocPlan00000000001".to_owned());
+    let fetched_before = reader.fetched.lock().unwrap().len();
+
+    let report = adopt(&pool, reader.clone(), writer.clone(), &owner).await;
+
+    assert_eq!(report.status, Some(RunStatus::Completed), "{report:?}");
+    assert!(report.failures.is_empty(), "{report:?}");
+    assert!(
+        !reader.fetched.lock().unwrap()[fetched_before..]
+            .contains(&"1DocPlan00000000001".to_owned())
+    );
+    assert_eq!(writer.documents.lock().unwrap().len(), 3);
+}
+
+/// Whether anyone but the owner can reach what is filed in `folder`.
+async fn reachable_by_others(writer: &Macro, folder: Option<Uuid>) -> bool {
+    match folder {
+        Some(folder) => writer
+            .folder_has_explicit_grant(&owner_of_nothing(), folder)
+            .await
+            .unwrap(),
+        None => false,
+    }
+}
+
+fn owner_of_nothing() -> MacroUserIdStr<'static> {
+    MacroUserIdStr::parse_from_str("macro|nobody@example.com").unwrap()
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_rerun_never_files_new_items_into_a_folder_the_owner_shared(pool: PgPool) {
+    let owner = teammate(&pool, "drive-shared-rerun", Uuid::now_v7()).await;
+    let writer = Arc::new(Macro::default());
+    import(&pool, Arc::new(reader()), writer.clone(), &owner).await;
+    let projects = writer.folder("Projects");
+    writer.shared.lock().unwrap().insert(projects.id);
+
+    let mut grown = reader();
+    grown.inventory.items.push(item(
+        "1DocNotes000000001",
+        "Kickoff notes",
+        ItemKind::Document,
+        "application/vnd.google-apps.document",
+        Some("1FolderProjects0001"),
+    ));
+    grown.exports.insert(
+        ("1DocNotes000000001".to_owned(), ExportFormat::Markdown),
+        b"# Kickoff notes\n".to_vec(),
+    );
+    let report = import(&pool, Arc::new(grown), writer.clone(), &owner).await;
+
+    assert_eq!(report.status, Some(RunStatus::Completed), "{report:?}");
+    let notes = writer.made("Kickoff notes");
+    assert_ne!(notes.folder, Some(projects.id));
+    assert!(!reachable_by_others(&writer, notes.folder).await);
+    // Filed in a private folder of the same name; the shared one is untouched.
+    let twin = writer
+        .folders
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|folder| Some(folder.id) == notes.folder)
+        .cloned()
+        .unwrap();
+    assert_eq!(twin.name, "Projects");
+    assert_eq!(writer.made("Launch plan").folder, Some(projects.id));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_adopted_write_never_files_into_a_folder_shared_after_it_stopped(pool: PgPool) {
+    let owner = teammate(&pool, "drive-shared-adopt", Uuid::now_v7()).await;
+    let reader = Arc::new(reader());
+    let writer = Arc::new(Macro::default());
+    let shutdown = CancellationToken::new();
+    *writer.stop_after_create.lock().unwrap() = Some(("Launch plan".into(), shutdown.clone()));
+    write_until_stopped(&pool, reader.clone(), writer.clone(), &owner, shutdown).await;
+    // The whole import's root folder is shared while no process runs.
+    let root = writer.folder("Google Drive");
+    writer.shared.lock().unwrap().insert(root.id);
+
+    let report = adopt(&pool, reader, writer.clone(), &owner).await;
+
+    assert_eq!(report.status, Some(RunStatus::Completed), "{report:?}");
+    for name in ["Brief.pdf", "Budget"] {
+        let made = writer.made(name);
+        assert!(made.folder.is_some(), "{name}");
+        assert!(!reachable_by_others(&writer, made.folder).await, "{name}");
+    }
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_folder_left_out_earlier_is_written_before_a_new_subfolder_in_it(pool: PgPool) {
+    let owner = teammate(&pool, "drive-replan-order", Uuid::now_v7()).await;
+    let writer = Arc::new(Macro::default());
+    // The first review leaves Projects out; what is in it goes to the top.
+    import_leaving_out(
+        &pool,
+        Arc::new(reader()),
+        writer.clone(),
+        &owner,
+        &["1FolderProjects0001"],
+    )
+    .await
+    .1
+    .unwrap();
+    assert_eq!(writer.folder("2025").parent, None);
+    assert!(
+        writer
+            .folders
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|f| f.name != "Projects")
+    );
+
+    // Drive gains a subfolder of Projects; the next review keeps Projects.
+    let mut grown = reader();
+    grown.inventory.items.push(item(
+        "1FolderQ3000000001",
+        "Q3",
+        ItemKind::Folder,
+        "application/vnd.google-apps.folder",
+        Some("1FolderProjects0001"),
+    ));
+    grown.inventory.items.push(item(
+        "1DocQ3Plan00000001",
+        "Q3 plan",
+        ItemKind::Document,
+        "application/vnd.google-apps.document",
+        Some("1FolderQ3000000001"),
+    ));
+    grown.exports.insert(
+        ("1DocQ3Plan00000001".to_owned(), ExportFormat::Markdown),
+        b"# Q3 plan\n".to_vec(),
+    );
+    let report = import(&pool, Arc::new(grown), writer.clone(), &owner).await;
+
+    assert_eq!(report.status, Some(RunStatus::Completed), "{report:?}");
+    let projects = writer.folder("Projects");
+    let q3 = writer.folder("Q3");
+    assert_eq!(q3.parent, Some(projects.id));
+    assert_eq!(writer.made("Q3 plan").folder, Some(q3.id));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn items_in_a_folder_that_failed_wait_for_the_next_run(pool: PgPool) {
+    let owner = teammate(&pool, "drive-parent-failed", Uuid::now_v7()).await;
+    let writer = Arc::new(Macro::default());
+    writer
+        .failing_folders
+        .lock()
+        .unwrap()
+        .insert("Projects".to_owned());
+
+    let report = import(&pool, Arc::new(reader()), writer.clone(), &owner).await;
+
+    // Projects failed; nothing in it was filed at the top in its place.
+    assert!(
+        writer
+            .folders
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|f| f.name != "Projects")
+    );
+    assert!(writer.documents.lock().unwrap().is_empty(), "{report:?}");
+    let failed: Vec<&str> = report.failures.iter().map(|f| f.title.as_str()).collect();
+    assert!(failed.contains(&"Projects"), "{report:?}");
+    assert!(failed.contains(&"Launch plan"), "{report:?}");
+
+    let report = import(&pool, Arc::new(reader()), writer.clone(), &owner).await;
+    assert!(report.failures.is_empty(), "{report:?}");
+    let projects = writer.folder("Projects");
+    assert_eq!(writer.made("Launch plan").folder, Some(projects.id));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn what_drive_will_not_let_the_user_download_or_size_is_skipped_with_its_loss(pool: PgPool) {
+    let owner = teammate(&pool, "drive-restricted", Uuid::now_v7()).await;
+    let mut reader = reader();
+    for item in &mut reader.inventory.items {
+        match item.name.as_str() {
+            // Its owner turned off downloads.
+            "Launch plan" => item.can_download = false,
+            // Drive lists no size.
+            "Brief.pdf" => item.size = None,
+            _ => {}
+        }
+    }
+    let reader = Arc::new(reader);
+    let writer = Arc::new(Macro::default());
+
+    let report = import(&pool, reader.clone(), writer.clone(), &owner).await;
+
+    assert_eq!(report.status, Some(RunStatus::Completed), "{report:?}");
+    let losses = report.drive.unwrap().losses;
+    assert!(
+        losses.contains(&DriveLossCount {
+            loss: DriveLoss::Restricted,
+            count: 1
+        }),
+        "{losses:?}"
+    );
+    assert!(
+        losses.contains(&DriveLossCount {
+            loss: DriveLoss::UnknownSize,
+            count: 1
+        }),
+        "{losses:?}"
+    );
+    let fetched = reader.fetched.lock().unwrap().clone();
+    assert!(!fetched.contains(&"1DocPlan00000000001".to_owned()));
+    assert!(!fetched.contains(&"1PdfBrief0000000001".to_owned()));
+    assert_eq!(writer.documents.lock().unwrap().len(), 1);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_resumed_write_that_never_claimed_its_rows_fails_instead_of_completing(pool: PgPool) {
+    let owner = teammate(&pool, "drive-unclaimed", Uuid::now_v7()).await;
+    let service = drive_service(
+        &pool,
+        Arc::new(reader()),
+        Arc::new(Macro::default()),
+        TaskTracker::new(),
+    );
+    service
+        .prepare_workspace_import(
+            &owner,
+            ImportSource::GoogleDrive,
+            None,
+            Duration::from_secs(60),
+        )
+        .await
+        .unwrap();
+    let review = present(&pool, &service, &owner).await;
+
+    // The write was admitted, then its process died before claiming a row.
+    let written = service
+        .scoped(ImportSource::GoogleDrive)
+        .write_drive(
+            &owner,
+            review,
+            &crate::domain::service::workspace::run::JobControl::new(CancellationToken::new()),
+        )
+        .await;
+
+    assert!(
+        matches!(written, Err(ImportError::NotReady(reason)) if reason.contains("never started")),
+        "{written:?}"
+    );
 }

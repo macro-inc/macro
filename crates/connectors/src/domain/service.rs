@@ -79,12 +79,15 @@ pub trait ApiConnectionsService: Send + Sync + 'static {
 
     /// Call the app's API through a connection and keep the answer's body
     /// byte for byte: file downloads and binary exports, which
-    /// [`call`](Self::call) would decode as text. A connection whose source
-    /// cannot carry raw bodies fails.
+    /// [`call`](Self::call) would decode as text. No more than `limit` bytes
+    /// of the body are read; a longer one is
+    /// [`over_limit`](ApiBytesResponse::over_limit). A connection whose
+    /// source cannot carry raw bodies fails.
     fn call_bytes(
         &self,
         connection: &ApiHandle,
         request: ApiRequest,
+        limit: u64,
     ) -> impl Future<Output = Result<ApiBytesResponse>> + Send;
 }
 
@@ -704,10 +707,11 @@ impl ApiConnectionsService for Connectors {
         &self,
         connection: &ApiHandle,
         request: ApiRequest,
+        limit: u64,
     ) -> Result<ApiBytesResponse> {
         let response = connection
             .connection()
-            .call_bytes(request)
+            .call_bytes(request, limit)
             .await
             .map_err(refusal_error)?;
         tracing::Span::current().record("bytes", response.body.len());

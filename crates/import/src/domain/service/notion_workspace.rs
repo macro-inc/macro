@@ -1053,17 +1053,20 @@ fn drive_failure_kind(error: &import_drive::domain::DriveError) -> RunErrorKind 
     use import_drive::domain::DriveError;
     match error {
         DriveError::NotConnected => RunErrorKind::NotConnected,
-        DriveError::MissingScope => RunErrorKind::Forbidden,
-        DriveError::Upstream { status: 401, .. } => RunErrorKind::AccessLost,
-        DriveError::Upstream { status: 403, .. } => RunErrorKind::Forbidden,
-        DriveError::Upstream { status: 404, .. } => RunErrorKind::NotFound,
-        DriveError::Upstream { status: 429, .. } => RunErrorKind::RateLimited,
+        DriveError::MissingScope | DriveError::AccessDenied | DriveError::Restricted => {
+            RunErrorKind::Forbidden
+        }
+        DriveError::Upstream { status: 401 } => RunErrorKind::AccessLost,
+        DriveError::Upstream { status: 403 } => RunErrorKind::Forbidden,
+        DriveError::NotFound | DriveError::Upstream { status: 404 } => RunErrorKind::NotFound,
+        DriveError::RateLimited | DriveError::Upstream { status: 429 } => RunErrorKind::RateLimited,
         DriveError::Unavailable | DriveError::Upstream { .. } | DriveError::Transport(_) => {
             RunErrorKind::Unreachable
         }
-        DriveError::ExportTooLarge | DriveError::TooLarge { .. } | DriveError::Decode(_) => {
-            RunErrorKind::Internal
-        }
+        DriveError::ExportTooLarge
+        | DriveError::TooLarge { .. }
+        | DriveError::SizeUnknown
+        | DriveError::Decode(_) => RunErrorKind::Internal,
     }
 }
 

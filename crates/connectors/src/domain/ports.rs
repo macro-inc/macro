@@ -204,10 +204,13 @@ pub(crate) trait ApiConnection: Send + Sync {
     async fn call(&self, request: ApiRequest) -> Result<ApiResponse, rootcause::Report>;
 
     /// Send `request` and keep the answer's body byte for byte, for file
-    /// downloads. Sources that cannot carry raw bodies refuse.
+    /// downloads, reading no more than `limit` bytes of it (a longer body is
+    /// [`ApiBytesResponse::over_limit`]). Sources that cannot carry raw
+    /// bodies refuse.
     async fn call_bytes(
         &self,
         _request: ApiRequest,
+        _limit: u64,
     ) -> Result<ApiBytesResponse, rootcause::Report> {
         Err(rootcause::report!(
             "this connection cannot download file contents"

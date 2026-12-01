@@ -11,9 +11,11 @@ use connectors::McpConnectionsService;
 use import_drive::domain::{DriveError, ExportFormat, Inventory, Item, ItemKind};
 use import_notion::domain::ports::NotionConnections;
 use macro_user_id::user_id::MacroUserIdStr;
+use model_file_type::FileType;
 use serde::{Deserialize, Serialize};
 use strum::IntoEnumIterator;
 use tracing::Instrument;
+use unicode_segmentation::UnicodeSegmentation as _;
 use uuid::Uuid;
 
 use super::ImportServiceImpl;
@@ -23,7 +25,7 @@ use crate::domain::models::{
     NotionDecision, NotionPlanItem, ScanCounts, WrittenKind, WrittenObject,
 };
 use crate::domain::ports::{
-    CanonicalImportRepo, DriveImportWriter, EntityCreator, ImportError, ImportRepo,
+    CanonicalImportRepo, DriveImportWriter, DriveTarget, EntityCreator, ImportError, ImportRepo,
     ImportVisibility, NotionPlanRepo, NotionRunRepo, PlanRow, Result, SlackWorkspaceSource,
     SourceDates, WorkspaceWriter, WrittenObjects,
 };
@@ -35,8 +37,9 @@ mod test;
 /// Pipedream's proxy answers within 30 seconds, and a download is held in
 /// memory while it is stored.
 pub(in crate::domain::service) const FILE_LIMIT: u64 = 50 * 1024 * 1024;
-/// Longest title kept for a row.
-const TITLE_CHARS: usize = 255;
+/// Longest name Macro's documents and folders take, in graphemes (the
+/// document service's `MAX_DOCUMENT_NAME_GRAPHEMES`).
+const TITLE_GRAPHEMES: usize = 200;
 /// The folder My Drive's top-level items are filed under.
 const ROOT_TITLE: &str = "Google Drive";
 /// Said once per plan: what a Drive import never brings over.
@@ -53,12 +56,13 @@ pub(in crate::domain::service) enum DriveObject {
     /// A file document of `file_type`: an upload downloaded as it is, or a
     /// Sheet or Slides deck exported.
     File {
-        /// The Macro file type (an extension).
-        file_type: String,
+        /// The Macro file type.
+        file_type: FileType,
         /// The export, for Sheets and Slides.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         export: Option<ExportFormat>,
-        /// Bytes, as Drive lists them (uploads only).
+        /// Bytes, as Drive lists them (uploads only; an export's size is
+        /// known only once it is made).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         size: Option<u64>,
     },
@@ -66,12 +70,16 @@ pub(in crate::domain::service) enum DriveObject {
     Skipped,
 }
 
-/// Facts about the whole plan, kept on its first row.
+/// Facts about the whole inventory, kept on every row a plan stages, so the
+/// current review always has them however many earlier rows are finished.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(in crate::domain::service) struct PlanSummary {
     /// Items the account sees outside My Drive.
     pub outside_my_drive: u32,
+    /// Items of this inventory already in Macro from an earlier import.
+    #[serde(default)]
+    pub already_imported: u32,
 }
 
 /// A Drive ledger row's metadata. `title`, `url`, `plan` and `warnings` are
@@ -81,7 +89,11 @@ pub(in crate::domain::service) struct PlanSummary {
 pub(in crate::domain::service) struct DriveMeta {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<String>,
+    /// The Macro name, cut to what Macro takes.
     pub title: String,
+    /// Drive's own name, when the Macro name had to be cut.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_title: Option<String>,
     pub url: Option<String>,
     pub plan: NotionPlanItem,
     pub object: DriveObject,
@@ -192,7 +204,20 @@ where
         if control.reason().is_some() {
             return Ok(());
         }
-        let rows = rows(&found, drive.writer.as_ref())?;
+        let imported: HashSet<String> = self
+            .repo
+            .list(user, Some(self.workspace_source), None)
+            .await?
+            .into_iter()
+            .filter(|row| row.user_id == user.as_ref() && row.status == ImportStatus::Imported)
+            .map(|row| row.foreign_id)
+            .collect();
+        let already = found
+            .items
+            .iter()
+            .filter(|item| imported.contains(item.id.as_str()))
+            .count();
+        let rows = rows(&found, already, drive.writer.as_ref())?;
         let span = tracing::Span::current();
         span.record("items", found.items.len());
         span.record("rows", rows.len());
@@ -223,47 +248,47 @@ where
             .repo
             .list(user, Some(self.workspace_source), None)
             .await?;
-        let todo: Vec<&ImportEntity> = rows
+        let by_id: HashMap<Uuid, &ImportEntity> = rows
             .iter()
-            .filter(|row| {
-                row.user_id == user.as_ref()
-                    && row.review_id == Some(review)
-                    && row.status == ImportStatus::Importing
-            })
+            .filter(|row| row.user_id == user.as_ref())
+            .map(|row| (row.id, row))
             .collect();
+        let todo: Vec<&ImportEntity> = by_id
+            .values()
+            .copied()
+            .filter(|row| row.review_id == Some(review) && row.status == ImportStatus::Importing)
+            .collect();
+        // A resumed write whose approved rows were never claimed (its
+        // process died between admitting the write and claiming them) has
+        // nothing to do; it must not read as a finished import.
+        if todo.is_empty() && by_id.values().any(|row| unclaimed_copy(row, review)) {
+            return Err(ImportError::NotReady(NOTHING_CLAIMED));
+        }
+        let todo = parent_first(todo, &by_id);
         let ids: Vec<Uuid> = todo.iter().map(|row| row.id).collect();
-        // Folders a stopped write already made, read once for the whole write.
-        let mut earlier: HashMap<Uuid, Uuid> = self
-            .repo
-            .written(user, &ids)
-            .await?
-            .into_iter()
-            .filter(|object| object.kind == WrittenKind::Folder)
-            .map(|object| (object.import_id, object.macro_id))
-            .collect();
-        // Folders already in Macro, by Drive id; each phase adds its own.
-        let mut folders: HashMap<String, Uuid> = rows
-            .iter()
-            .filter(|row| {
-                row.user_id == user.as_ref()
-                    && row.kind == ImportKind::DriveFolder
-                    && row.status == ImportStatus::Imported
-            })
-            .filter_map(|row| {
-                Some((
-                    row.foreign_id.clone(),
-                    row.entity_id.as_deref()?.parse().ok()?,
-                ))
-            })
-            .collect();
-        let parents: HashMap<Uuid, String> = rows
-            .iter()
-            .filter_map(|row| {
-                let parent = row.parent_id?;
-                let parent = rows.iter().find(|other| other.id == parent)?;
-                Some((row.id, parent.foreign_id.clone()))
-            })
-            .collect();
+        let mut state = WriteState {
+            by_id,
+            // Folders already in Macro, by ledger row; each write adds its own.
+            folders: rows
+                .iter()
+                .filter(|row| {
+                    row.user_id == user.as_ref()
+                        && row.kind == ImportKind::DriveFolder
+                        && row.status == ImportStatus::Imported
+                })
+                .filter_map(|row| Some((row.id, row.entity_id.as_deref()?.parse().ok()?)))
+                .collect(),
+            // Folders a stopped write already made, read once for the whole write.
+            earlier: self
+                .repo
+                .written(user, &ids)
+                .await?
+                .into_iter()
+                .filter(|object| object.kind == WrittenKind::Folder && object.object.is_empty())
+                .map(|object| (object.import_id, object.macro_id))
+                .collect(),
+            failed: HashSet::new(),
+        };
         let mut failed = 0;
         let mut written = 0;
         for kind in WRITE_ORDER {
@@ -287,21 +312,20 @@ where
                     if control.reason().is_some() {
                         return Ok::<_, ImportError>(phase_failed);
                     }
-                    // Filed in its folder when that folder is in Macro; at
-                    // the top otherwise (the owner left the folder out).
-                    let folder = parents
-                        .get(&row.id)
-                        .and_then(|parent| folders.get(parent))
-                        .copied();
-                    let result = self
-                        .write_drive_item(user, row, folder, &mut earlier, &drive)
-                        .await;
+                    let result = match self.destination(user, row, &mut state, &drive).await {
+                        Ok(Destination::Folder(folder)) => {
+                            self.write_drive_item(user, row, folder, &mut state.earlier, &drive)
+                                .await
+                        }
+                        Ok(Destination::Deferred) => Err(ImportError::NotReady(PARENT_FAILED)),
+                        Err(error) => Err(error),
+                    };
                     match result {
                         Ok(Some(id)) => {
                             written += 1;
                             phase_written += 1;
                             if row.kind == ImportKind::DriveFolder {
-                                folders.insert(row.foreign_id.clone(), id);
+                                state.folders.insert(row.id, id);
                             }
                         }
                         Ok(None) => {}
@@ -310,9 +334,13 @@ where
                         Err(_) if control.handed_over() => return Ok(phase_failed),
                         Err(error) => {
                             phase_failed += 1;
-                            self.repo
-                                .mark_import_failed(user, row.id, &write_failure(&error))
-                                .await?;
+                            state.failed.insert(row.id);
+                            let reason = write_failure(&error, row);
+                            if !matches!(error, ImportError::Drive(_) | ImportError::NotReady(_)) {
+                                // Macro's own failure; Drive's are typed and textless.
+                                tracing::warn!(error = %error, "a Drive item could not be written");
+                            }
+                            self.repo.mark_import_failed(user, row.id, reason).await?;
                         }
                     }
                     self.notify(user).await;
@@ -330,6 +358,91 @@ where
         span.record("written", written);
         span.record("failed", failed);
         Ok(failed)
+    }
+
+    /// Where `row` is filed. Its folder when that folder is in Macro, kept
+    /// owner-only; at the top when the owner left the folder out (or it is
+    /// the import's root); deferred when its folder failed in this write.
+    async fn destination(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        row: &ImportEntity,
+        state: &mut WriteState<'_>,
+        drive: &super::DriveImport,
+    ) -> Result<Destination> {
+        let Some(parent) = row.parent_id.and_then(|id| state.by_id.get(&id).copied()) else {
+            return Ok(Destination::Folder(None));
+        };
+        if state.failed.contains(&parent.id) {
+            return Ok(Destination::Deferred);
+        }
+        match state.folders.get(&parent.id).copied() {
+            Some(folder) => {
+                let folder = self.owner_only(user, parent, folder, state, drive).await?;
+                Ok(Destination::Folder(Some(folder)))
+            }
+            // Written parents come first, so an importing one was cut short.
+            None if parent.status == ImportStatus::Importing => Ok(Destination::Deferred),
+            None => Ok(Destination::Folder(None)),
+        }
+    }
+
+    /// `folder` (Drive folder row `row`'s Macro folder) when no one but the
+    /// owner can reach it, else its private twin: a personal folder of the
+    /// same name, made once and kept on the row, so an import never adds to
+    /// a folder the owner shared. Checked at every filing.
+    async fn owner_only(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        row: &ImportEntity,
+        folder: Uuid,
+        state: &mut WriteState<'_>,
+        drive: &super::DriveImport,
+    ) -> Result<Uuid> {
+        let mut folder = folder;
+        for _ in 0..MAX_TWINS {
+            if !drive.writer.folder_has_explicit_grant(user, folder).await? {
+                return Ok(folder);
+            }
+            let key = twin_key(folder);
+            let recorded = self
+                .repo
+                .written(user, &[row.id])
+                .await?
+                .into_iter()
+                .find(|object| object.kind == WrittenKind::Folder && object.object == key)
+                .map(|object| object.macro_id);
+            folder = match recorded {
+                Some(twin) if drive.writer.folder_exists(user, twin).await? => twin,
+                _ => {
+                    let parent = match Box::pin(self.destination(user, row, state, drive)).await? {
+                        Destination::Folder(parent) => parent,
+                        Destination::Deferred => None,
+                    };
+                    let meta: DriveMeta = serde_json::from_value(row.metadata.clone())?;
+                    let twin = drive
+                        .writer
+                        .create_folder(user, &meta.title, parent, ImportVisibility::Personal)
+                        .await?;
+                    let recorded = self
+                        .repo
+                        .record_written(
+                            user,
+                            &[WrittenObject {
+                                import_id: row.id,
+                                kind: WrittenKind::Folder,
+                                object: key,
+                                macro_id: twin,
+                            }],
+                        )
+                        .await?;
+                    recorded.first().map_or(twin, |object| object.macro_id)
+                }
+            };
+        }
+        Err(ImportError::NotReady(
+            "Every private copy of this folder was shared; plan again.",
+        ))
     }
 
     /// Write one item and mark its row imported. `None` when its row left
@@ -371,12 +484,20 @@ where
                     id
                 }
             },
+            // An interrupted attempt finished it; Drive is not read again.
+            DriveObject::Document | DriveObject::File { .. }
+                if finished_earlier(user, row, drive).await? =>
+            {
+                document_id(row.id)
+            }
             DriveObject::Document => {
                 let exported = drive
                     .reader
-                    .export(user, &file, ExportFormat::Markdown)
+                    .export(user, &file, ExportFormat::Markdown, FILE_LIMIT)
                     .await?;
-                let markdown = without_embedded_images(&String::from_utf8_lossy(&exported));
+                let exported = String::from_utf8(exported)
+                    .map_err(|_| DriveError::Decode("a Doc's markdown export is not UTF-8"))?;
+                let markdown = without_embedded_images(&exported);
                 drive
                     .writer
                     .create_markdown(
@@ -394,7 +515,12 @@ where
                 file_type, export, ..
             } => {
                 let bytes = match export {
-                    Some(format) => drive.reader.export(user, &file, *format).await?,
+                    Some(format) => {
+                        drive
+                            .reader
+                            .export(user, &file, *format, FILE_LIMIT)
+                            .await?
+                    }
                     None => drive.reader.download(user, &file, FILE_LIMIT).await?,
                 };
                 drive
@@ -403,7 +529,7 @@ where
                         user,
                         document_id(row.id),
                         &meta.title,
-                        file_type,
+                        *file_type,
                         bytes,
                         folder,
                         dates,
@@ -425,24 +551,148 @@ where
     }
 }
 
-/// What a failed row shows: Drive's typed refusals read as they are, any
-/// other failure as the import's error.
-fn write_failure(error: &ImportError) -> String {
-    match error {
-        ImportError::Drive(DriveError::ExportTooLarge) => {
-            "Google Drive would not export this Doc because it is too large.".to_owned()
+/// What a write knows about the user's Drive ledger.
+struct WriteState<'a> {
+    /// Every row of the user's Drive ledger, by id.
+    by_id: HashMap<Uuid, &'a ImportEntity>,
+    /// Macro folders of folder rows, imported before or in this write.
+    folders: HashMap<Uuid, Uuid>,
+    /// Folders a stopped write made before its row was marked.
+    earlier: HashMap<Uuid, Uuid>,
+    /// Rows that failed in this write.
+    failed: HashSet<Uuid>,
+}
+
+/// Where a row is filed.
+enum Destination {
+    /// In this Macro folder, or at the top.
+    Folder(Option<Uuid>),
+    /// Not now: its folder failed in this write.
+    Deferred,
+}
+
+/// Why a write with no claimed rows fails.
+const NOTHING_CLAIMED: &str =
+    "The approved Google Drive plan was never started; plan again to import it.";
+/// The reason a row waits for its folder.
+const PARENT_FAILED: &str = "Its folder could not be imported; plan again to retry it.";
+/// How many private twins one folder may go through in one filing.
+const MAX_TWINS: usize = 4;
+
+/// The written-object key of the private twin replacing `folder`.
+fn twin_key(folder: Uuid) -> String {
+    format!("private_twin:{folder}")
+}
+
+/// Whether `row` is one of `review`'s items to copy that its write never
+/// claimed: still staged, neither importing, imported nor left out.
+fn unclaimed_copy(row: &ImportEntity, review: Uuid) -> bool {
+    row.review_id == Some(review)
+        && row.status == ImportStatus::Staged
+        && serde_json::from_value::<DriveMeta>(row.metadata.clone())
+            .is_ok_and(|meta| meta.plan.decision == Some(NotionDecision::Copy))
+}
+
+/// `rows` with every folder after its ancestors among them, then the rest;
+/// ties keep ledger order. Built from parent links, never from row order.
+fn parent_first<'a>(
+    mut rows: Vec<&'a ImportEntity>,
+    by_id: &HashMap<Uuid, &'a ImportEntity>,
+) -> Vec<&'a ImportEntity> {
+    let depth = |row: &ImportEntity| {
+        let mut depth = 0usize;
+        let mut current = row.parent_id;
+        while let Some(parent) = current.and_then(|id| by_id.get(&id)) {
+            depth += 1;
+            // A malformed cycle stops here instead of looping.
+            if depth > by_id.len() {
+                break;
+            }
+            current = parent.parent_id;
         }
-        other => other.to_string(),
+        depth
+    };
+    rows.sort_by_cached_key(|row| (depth(row), row.created_at, row.id));
+    rows
+}
+
+/// Whether an earlier attempt left the row's document complete. An
+/// incomplete one is cleared by the writer, so the row is written again under
+/// the same id.
+async fn finished_earlier(
+    user: &MacroUserIdStr<'static>,
+    row: &ImportEntity,
+    drive: &super::DriveImport,
+) -> Result<bool> {
+    let target = drive
+        .writer
+        .prepare_target(user, document_id(row.id))
+        .await?;
+    Ok(target == DriveTarget::Complete)
+}
+
+/// What a failed row shows: Macro's own words for each kind of failure,
+/// never Drive's text or a file's name.
+fn write_failure(error: &ImportError, row: &ImportEntity) -> &'static str {
+    let ImportError::Drive(error) = error else {
+        return match error {
+            ImportError::NotReady(reason) => reason,
+            ImportError::NotRolledOut(_) => {
+                "The Google Drive import is not turned on for this account."
+            }
+            _ => "Macro could not save this item; plan again to retry it.",
+        };
+    };
+    let export = serde_json::from_value::<DriveMeta>(row.metadata.clone())
+        .ok()
+        .and_then(|meta| match meta.object {
+            DriveObject::Document => Some(ExportFormat::Markdown),
+            DriveObject::File { export, .. } => export,
+            DriveObject::Folder | DriveObject::Skipped => None,
+        });
+    match error {
+        DriveError::ExportTooLarge => match export {
+            Some(ExportFormat::Markdown) | None => {
+                "Google Drive would not export this Doc because it is too large."
+            }
+            Some(ExportFormat::Xlsx) => {
+                "Google Drive would not export this Sheet because it is too large."
+            }
+            Some(ExportFormat::Pptx) => {
+                "Google Drive would not export this Slides deck because it is too large."
+            }
+        },
+        DriveError::TooLarge { .. } => "Larger than the 50 MB import limit.",
+        DriveError::SizeUnknown => "Google Drive does not say how large this file is.",
+        DriveError::Restricted => "Its owner does not allow downloading it.",
+        DriveError::AccessDenied => "Google Drive no longer lets you read it.",
+        DriveError::NotFound => "It is no longer in Google Drive.",
+        DriveError::NotConnected => "Google Drive is not connected; reconnect it and plan again.",
+        DriveError::MissingScope => {
+            "The Google Drive connection may not read files; reconnect it and plan again."
+        }
+        DriveError::RateLimited => {
+            "Google Drive's quota for your account ran out; try again later."
+        }
+        DriveError::Unavailable | DriveError::Transport(_) => {
+            "Google Drive could not be reached; try again later."
+        }
+        DriveError::Upstream { .. } | DriveError::Decode(_) => {
+            "Google Drive could not give this item; plan again to retry it."
+        }
     }
 }
 
-fn title(value: &str) -> String {
-    let value: String = value.trim().chars().take(TITLE_CHARS).collect();
+/// `value` as a Macro name: trimmed, cut to Macro's limit, never empty.
+/// Returns Drive's name too when it had to be cut.
+fn title(value: &str) -> (String, Option<String>) {
+    let value = value.trim();
     if value.is_empty() {
-        "Untitled".to_owned()
-    } else {
-        value
+        return ("Untitled".to_owned(), None);
     }
+    let cut: String = value.graphemes(true).take(TITLE_GRAPHEMES).collect();
+    let source = (cut.len() < value.len()).then(|| value.to_owned());
+    (cut, source)
 }
 
 fn date(value: Option<&str>) -> Option<chrono::DateTime<chrono::Utc>> {
@@ -488,85 +738,94 @@ fn plan_object(
     item: &Item,
     writer: &dyn DriveImportWriter,
 ) -> (ImportKind, DriveObject, Option<DriveLoss>) {
-    let file = |file_type: Option<String>, export: Option<ExportFormat>| match file_type {
+    let skipped = |kind, loss| (kind, DriveObject::Skipped, Some(loss));
+    let file = |file_type: Option<FileType>, export: Option<ExportFormat>| match file_type {
         Some(file_type) => (
             ImportKind::DriveFile,
             DriveObject::File {
                 file_type,
                 export,
-                size: item.size,
+                // A Sheet's or deck's listed size is not its export's.
+                size: if export.is_some() { None } else { item.size },
             },
             None,
         ),
-        None => (
-            ImportKind::DriveFile,
-            DriveObject::Skipped,
-            Some(DriveLoss::UnsupportedFileType),
-        ),
+        None => skipped(ImportKind::DriveFile, DriveLoss::UnsupportedFileType),
     };
+    let restricted = !item.can_download;
     match item.kind {
         ItemKind::Folder => (ImportKind::DriveFolder, DriveObject::Folder, None),
+        ItemKind::Document if restricted => {
+            skipped(ImportKind::DriveDocument, DriveLoss::Restricted)
+        }
         ItemKind::Document => (ImportKind::DriveDocument, DriveObject::Document, None),
+        ItemKind::Spreadsheet | ItemKind::Presentation | ItemKind::File if restricted => {
+            skipped(ImportKind::DriveFile, DriveLoss::Restricted)
+        }
         ItemKind::Spreadsheet => file(
-            writer.file_type(
-                &format!("{}.xlsx", item.name),
-                ExportFormat::Xlsx.mime_type(),
-            ),
+            writer.file_type(&format!("{}.xlsx", item.name)),
             Some(ExportFormat::Xlsx),
         ),
         ItemKind::Presentation => file(
-            writer.file_type(
-                &format!("{}.pptx", item.name),
-                ExportFormat::Pptx.mime_type(),
-            ),
+            writer.file_type(&format!("{}.pptx", item.name)),
             Some(ExportFormat::Pptx),
         ),
-        ItemKind::Shortcut => (
-            ImportKind::DriveFile,
-            DriveObject::Skipped,
-            Some(DriveLoss::Shortcut),
-        ),
-        ItemKind::OtherGoogle => (
-            ImportKind::DriveFile,
-            DriveObject::Skipped,
-            Some(DriveLoss::UnsupportedGoogleType),
-        ),
-        ItemKind::File if item.size.is_some_and(|size| size > FILE_LIMIT) => (
-            ImportKind::DriveFile,
-            DriveObject::Skipped,
-            Some(DriveLoss::TooLarge),
-        ),
-        ItemKind::File => file(writer.file_type(&item.name, &item.mime_type), None),
+        ItemKind::Shortcut => skipped(ImportKind::DriveFile, DriveLoss::Shortcut),
+        ItemKind::OtherGoogle => skipped(ImportKind::DriveFile, DriveLoss::UnsupportedGoogleType),
+        ItemKind::File => match item.size {
+            None => skipped(ImportKind::DriveFile, DriveLoss::UnknownSize),
+            Some(size) if size > FILE_LIMIT => skipped(ImportKind::DriveFile, DriveLoss::TooLarge),
+            Some(_) => file(writer.file_type(&item.name), None),
+        },
     }
 }
 
+/// What the whole inventory says, once per plan: what a Drive import never
+/// brings over, and items Drive described too incompletely to plan.
+fn inventory_notices(inventory: &Inventory) -> Vec<String> {
+    let mut notices = vec![NOT_IMPORTED.to_owned()];
+    match inventory.warnings.len() {
+        0 => {}
+        1 => notices.push("An item Drive described incompletely was skipped.".to_owned()),
+        skipped => notices.push(format!(
+            "{skipped} items Drive described incompletely were skipped."
+        )),
+    }
+    notices
+}
+
 /// Every planned row, parents first: a root folder for My Drive, then the
-/// tree breadth first as the reader listed it.
+/// tree breadth first as the reader listed it. Every row carries the
+/// inventory's notices and summary; `already_imported` items of it are in
+/// Macro from an earlier import.
 pub(in crate::domain::service) fn rows(
     inventory: &Inventory,
+    already_imported: usize,
     writer: &dyn DriveImportWriter,
 ) -> Result<Vec<PlanRow>> {
     let root = inventory.root.to_string();
     let mut paths: HashMap<&str, Vec<String>> = HashMap::from([(root.as_str(), Vec::new())]);
     let mut planned: HashSet<&str> = HashSet::from([root.as_str()]);
-    let mut warnings = inventory.warnings.clone();
-    warnings.push(NOT_IMPORTED.to_owned());
+    let notices = inventory_notices(inventory);
+    let summary = PlanSummary {
+        outside_my_drive: u32::try_from(inventory.outside_my_drive).unwrap_or(u32::MAX),
+        already_imported: u32::try_from(already_imported).unwrap_or(u32::MAX),
+    };
     let mut rows = vec![PlanRow {
         kind: ImportKind::DriveFolder,
         foreign_id: root.clone(),
         parent_foreign_id: None,
         metadata: serde_json::to_value(DriveMeta {
-            warnings,
+            warnings: notices.clone(),
             title: ROOT_TITLE.to_owned(),
+            source_title: None,
             url: Some("https://drive.google.com/drive/my-drive".to_owned()),
             plan: plan_item(NotionDecision::Copy, None, Vec::new()),
             object: DriveObject::Folder,
             created: None,
             modified: None,
             losses: Vec::new(),
-            summary: Some(PlanSummary {
-                outside_my_drive: u32::try_from(inventory.outside_my_drive).unwrap_or(u32::MAX),
-            }),
+            summary: Some(summary.clone()),
         })?,
     }];
     for item in &inventory.items {
@@ -581,9 +840,10 @@ pub(in crate::domain::service) fn rows(
         }
         let path = paths.get(parent).cloned().unwrap_or_default();
         let (kind, object, loss) = plan_object(item, writer);
+        let (name, source_title) = title(&item.name);
         if kind == ImportKind::DriveFolder {
             let mut inner = path.clone();
-            inner.push(title(&item.name));
+            inner.push(name.clone());
             paths.insert(item.id.as_str(), inner);
             planned.insert(item.id.as_str());
         }
@@ -596,15 +856,16 @@ pub(in crate::domain::service) fn rows(
             foreign_id: item.id.to_string(),
             parent_foreign_id: Some(parent.to_owned()),
             metadata: serde_json::to_value(DriveMeta {
-                warnings: Vec::new(),
-                title: title(&item.name),
+                warnings: notices.clone(),
+                title: name,
+                source_title,
                 url: Some(item_url(item)),
                 plan,
                 object,
                 created: date(item.created.as_deref()),
                 modified: date(item.modified.as_deref()),
                 losses: loss.into_iter().collect(),
-                summary: None,
+                summary: Some(summary.clone()),
             })?,
         });
     }
@@ -614,6 +875,8 @@ pub(in crate::domain::service) fn rows(
 fn skip_reason(loss: DriveLoss) -> &'static str {
     match loss {
         DriveLoss::TooLarge => "Larger than the 50 MB import limit.",
+        DriveLoss::UnknownSize => "Google Drive does not say how large this file is.",
+        DriveLoss::Restricted => "Its owner does not allow downloading it.",
         DriveLoss::UnsupportedFileType => "Macro cannot store this file type.",
         DriveLoss::UnsupportedGoogleType => "This Google file type has nothing to import.",
         DriveLoss::Shortcut => "A shortcut; what it points to is imported where it lives.",
@@ -621,61 +884,46 @@ fn skip_reason(loss: DriveLoss) -> &'static str {
 }
 
 /// Markdown without the images Drive's export embeds as `data:` URIs, which
-/// would make each document as large as its pictures.
+/// would make each document as large as its pictures: inline images and
+/// reference images whose destination is a `data:` URI, and the `data:`
+/// reference definitions. Code, links and images hosted elsewhere stay
+/// exactly as written. The plan's notice says Docs' images stay in Drive.
 pub(in crate::domain::service) fn without_embedded_images(markdown: &str) -> String {
-    let mut kept = Vec::new();
-    for line in markdown.lines() {
-        let trimmed = line.trim_start();
-        // Reference definitions: `[image1]: <data:image/png;base64,...>`.
-        if trimmed.starts_with('[')
-            && let Some((_, target)) = trimmed.split_once("]:")
-            && target
-                .trim_start()
-                .trim_start_matches('<')
-                .starts_with("data:")
-        {
-            continue;
-        }
-        kept.push(strip_inline_data_images(line));
-    }
-    let mut out = kept.join("\n");
-    if markdown.ends_with('\n') {
-        out.push('\n');
-    }
-    out
-}
+    use pulldown_cmark::{Event, Options, Parser, Tag};
 
-/// Drop `![alt](data:...)` and the reference uses `![][image1]` of images
-/// whose data was dropped.
-fn strip_inline_data_images(line: &str) -> String {
-    let mut out = String::with_capacity(line.len());
-    let mut rest = line;
-    while let Some(start) = rest.find("![") {
-        out.push_str(&rest[..start]);
-        let after = &rest[start..];
-        let Some(close) = after.find(']') else {
-            out.push_str(after);
-            return out;
-        };
-        let tail = &after[close + 1..];
-        if let Some(target) = tail.strip_prefix('(')
-            && target.trim_start().starts_with("data:")
-            && let Some(end) = target.find(')')
-        {
-            rest = &target[end + 1..];
+    let embedded = |destination: &str| destination.trim_start().starts_with("data:");
+    let parser = Parser::new_ext(markdown, Options::empty()).into_offset_iter();
+    let mut cut: Vec<std::ops::Range<usize>> = parser
+        .reference_definitions()
+        .iter()
+        .filter(|(_, definition)| embedded(&definition.dest))
+        // The definition's line goes with it.
+        .map(|(_, definition)| {
+            let end = definition.span.end;
+            let end = if markdown[end..].starts_with('\n') {
+                end + 1
+            } else {
+                end
+            };
+            definition.span.start..end
+        })
+        .collect();
+    cut.extend(parser.filter_map(|(event, range)| match event {
+        Event::Start(Tag::Image { dest_url, .. }) if embedded(&dest_url) => Some(range),
+        _ => None,
+    }));
+    cut.sort_by_key(|range| range.start);
+    let mut out = String::with_capacity(markdown.len());
+    let mut at = 0;
+    for range in cut {
+        // An image inside a removed one is already gone.
+        if range.start < at {
             continue;
         }
-        if let Some(reference) = tail.strip_prefix('[')
-            && let Some(end) = reference.find(']')
-            && reference[..end].starts_with("image")
-        {
-            rest = &reference[end + 1..];
-            continue;
-        }
-        out.push_str(&after[..close + 1]);
-        rest = tail;
+        out.push_str(&markdown[at..range.start]);
+        at = range.end;
     }
-    out.push_str(rest);
+    out.push_str(&markdown[at..]);
     out
 }
 
@@ -696,6 +944,7 @@ pub(in crate::domain::service) fn report<'a>(
         any = true;
         if let Some(summary) = &meta.summary {
             report.outside_my_drive = summary.outside_my_drive;
+            report.already_imported = summary.already_imported;
         }
         for loss in &meta.losses {
             *losses.entry(*loss).or_default() += 1;
@@ -706,14 +955,14 @@ pub(in crate::domain::service) fn report<'a>(
         match &meta.object {
             DriveObject::Folder => report.folders += 1,
             DriveObject::Document => report.documents += 1,
-            DriveObject::File { size, .. } => {
+            DriveObject::File { size, export, .. } => {
                 report.files += 1;
-                report.bytes = report.bytes.saturating_add(size.unwrap_or(0));
+                match (export, size) {
+                    (Some(_), _) => report.exports += 1,
+                    (None, size) => report.bytes = report.bytes.saturating_add(size.unwrap_or(0)),
+                }
             }
             DriveObject::Skipped => {}
-        }
-        if meta.plan.already_imported.is_some() {
-            report.already_imported += 1;
         }
     }
     report.losses = DriveLoss::iter()

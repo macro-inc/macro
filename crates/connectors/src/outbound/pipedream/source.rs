@@ -60,11 +60,13 @@ pub(crate) trait PipedreamVendor: RevokeGrant {
         request: ApiRequest,
     ) -> Result<ApiResponse, Report>;
 
-    /// [`proxy`](Self::proxy), keeping the body byte for byte.
+    /// [`proxy`](Self::proxy), keeping the body byte for byte and reading
+    /// no more than `limit` bytes of it.
     async fn proxy_bytes(
         &self,
         record: &PipedreamConnection,
         request: ApiRequest,
+        limit: u64,
     ) -> Result<ApiBytesResponse, Report>;
 }
 
@@ -123,8 +125,9 @@ impl PipedreamVendor for PipedreamClient {
         &self,
         record: &PipedreamConnection,
         request: ApiRequest,
+        limit: u64,
     ) -> Result<ApiBytesResponse, Report> {
-        PipedreamClient::proxy_bytes(self, record, request)
+        PipedreamClient::proxy_bytes(self, record, request, limit)
             .await
             .into_rootcause()
     }
@@ -433,7 +436,11 @@ impl ApiConnection for PipedreamApp {
         self.vendor.proxy(&self.record, request).await
     }
 
-    async fn call_bytes(&self, request: ApiRequest) -> Result<ApiBytesResponse, Report> {
-        self.vendor.proxy_bytes(&self.record, request).await
+    async fn call_bytes(
+        &self,
+        request: ApiRequest,
+        limit: u64,
+    ) -> Result<ApiBytesResponse, Report> {
+        self.vendor.proxy_bytes(&self.record, request, limit).await
     }
 }

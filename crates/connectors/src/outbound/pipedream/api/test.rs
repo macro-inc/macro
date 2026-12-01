@@ -90,13 +90,28 @@ async fn bytes_proxy_keeps_a_binary_body_byte_for_byte() {
     let (client, server) = serve().await;
 
     let response = client
-        .proxy_bytes(&connection(), download("f1"))
+        .proxy_bytes(&connection(), download("f1"), 1024)
         .await
         .unwrap();
 
     assert_eq!(response.status, http::StatusCode::OK);
     assert_eq!(response.headers["content-type"], "application/pdf");
     assert_eq!(response.body, FILE);
+    server.abort();
+}
+
+#[tokio::test]
+async fn bytes_proxy_stops_reading_a_body_longer_than_its_limit() {
+    let (client, server) = serve().await;
+
+    let response = client
+        .proxy_bytes(&connection(), download("f1"), FILE.len() as u64 - 1)
+        .await
+        .unwrap();
+
+    assert_eq!(response.status, http::StatusCode::OK);
+    assert!(response.over_limit);
+    assert!(response.body.is_empty());
     server.abort();
 }
 
@@ -117,7 +132,7 @@ async fn bytes_proxy_returns_an_app_error_as_a_response() {
     let (client, server) = serve().await;
 
     let response = client
-        .proxy_bytes(&connection(), download("gone"))
+        .proxy_bytes(&connection(), download("gone"), 1024)
         .await
         .unwrap();
 

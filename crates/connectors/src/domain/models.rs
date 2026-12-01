@@ -678,8 +678,11 @@ pub struct ApiBytesResponse {
     pub status: http::StatusCode,
     /// The app's response headers.
     pub headers: http::HeaderMap,
-    /// The response body, byte for byte.
+    /// The response body, byte for byte. Empty when `over_limit`.
     pub body: Vec<u8>,
+    /// The body was longer than the caller's limit, so it was not read to
+    /// the end and is dropped.
+    pub over_limit: bool,
 }
 
 impl ApiBytesResponse {
@@ -696,6 +699,7 @@ impl From<ApiResponse> for ApiBytesResponse {
             status: response.status,
             headers: response.headers,
             body: response.body.into_bytes(),
+            over_limit: false,
         }
     }
 }

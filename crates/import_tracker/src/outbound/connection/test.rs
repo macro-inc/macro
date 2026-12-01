@@ -192,6 +192,7 @@ fn bytes(status: StatusCode, body: &[u8], content_type: &str) -> connectors::Api
         status,
         headers,
         body: body.to_vec(),
+        over_limit: false,
     }
 }
 
@@ -215,6 +216,7 @@ async fn a_download_keeps_the_body_byte_for_byte_with_its_type() {
         .read_bytes(
             "https://www.googleapis.com/drive/v3/files/f1?alt=media",
             "*/*",
+            1024,
         )
         .await
         .unwrap();
@@ -224,6 +226,36 @@ async fn a_download_keeps_the_body_byte_for_byte_with_its_type() {
     let calls = fake.api_calls();
     assert_eq!(calls.len(), 1);
     assert_eq!(calls[0].headers[http::header::ACCEPT], "*/*");
+}
+
+#[tokio::test]
+async fn a_download_longer_than_its_limit_is_dropped_unread() {
+    let fake = FakeConnectors::new()
+        .with_catalog_app("google_drive")
+        .with_connection(
+            &support::user(),
+            FakeConnection::app("google_drive").answering_in_turn([bytes(
+                StatusCode::OK,
+                &[7; 11],
+                "application/octet-stream",
+            )]),
+        );
+    let connections = Connections::new(Arc::new(fake.build()), "google_drive", Duration::ZERO);
+    let session = connections.open(&support::user()).await.unwrap();
+
+    let download = session
+        .read_bytes(
+            "https://www.googleapis.com/drive/v3/files/f1?alt=media",
+            "*/*",
+            10,
+        )
+        .await
+        .unwrap();
+
+    assert!(download.over_limit);
+    assert!(download.bytes.is_empty());
+    // Over the limit is a size, not a failure worth retrying.
+    assert_eq!(fake.api_calls().len(), 1);
 }
 
 #[tokio::test(start_paused = true)]
@@ -251,6 +283,7 @@ async fn a_google_403_rate_limit_is_held_and_retried() {
         .read_bytes(
             "https://www.googleapis.com/drive/v3/files/d1/export",
             "text/markdown",
+            1024,
         )
         .await
         .unwrap();
@@ -309,6 +342,7 @@ async fn a_google_export_size_refusal_is_typed_as_too_large() {
         .read_bytes(
             "https://www.googleapis.com/drive/v3/files/d1/export",
             "text/markdown",
+            1024,
         )
         .await;
 
@@ -319,4 +353,91 @@ async fn a_google_export_size_refusal_is_typed_as_too_large() {
             reason: ForbiddenReason::TooLarge,
         })
     ));
+}
+
+#[tokio::test(start_paused = true)]
+async fn google_quota_still_exhausted_after_every_retry_is_typed_rate_limited() {
+    let limited = bytes(
+        StatusCode::FORBIDDEN,
+        br#"{"error":{"code":403,"message":"Quota exceeded for Secret plan.docx","errors":[{"domain":"usageLimits","reason":"userRateLimitExceeded"}]}}"#,
+        "application/json",
+    );
+    let fake = FakeConnectors::new()
+        .with_catalog_app("google_drive")
+        .with_connection(
+            &support::user(),
+            FakeConnection::app("google_drive").answering_in_turn(std::iter::repeat_n(limited, 5)),
+        );
+    let connections = Connections::google(Arc::new(fake.build()), "google_drive", Duration::ZERO);
+    let session = connections.open(&support::user()).await.unwrap();
+    let started = Instant::now();
+
+    let refused = session
+        .read_bytes(
+            "https://www.googleapis.com/drive/v3/files/d1/export",
+            "text/markdown",
+            1024,
+        )
+        .await;
+
+    assert!(matches!(
+        refused,
+        Err(TrackerError::Forbidden {
+            status: 403,
+            reason: ForbiddenReason::RateLimited,
+        })
+    ));
+    // Holds of 1, 2, 4 and 8 s, each with under a second of jitter.
+    let held = Instant::now() - started;
+    assert!(
+        held >= Duration::from_secs(15) && held < Duration::from_secs(19),
+        "{held:?}"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_google_failure_keeps_none_of_googles_text() {
+    let failing = bytes(
+        StatusCode::NOT_FOUND,
+        br#"{"error":{"code":404,"message":"File not found: 1SecretFileId00001 (Secret plan.docx)"}}"#,
+        "application/json",
+    );
+    let fake = FakeConnectors::new()
+        .with_catalog_app("google_drive")
+        .with_connection(
+            &support::user(),
+            FakeConnection::app("google_drive").answering_in_turn([
+                failing,
+                bytes(
+                    StatusCode::OK,
+                    br#"{"files": "Secret plan.docx"#,
+                    "application/json",
+                ),
+            ]),
+        );
+    let connections = Connections::google(Arc::new(fake.build()), "google_drive", Duration::ZERO);
+    let session = connections.open(&support::user()).await.unwrap();
+
+    let not_found = session
+        .read_bytes(
+            "https://www.googleapis.com/drive/v3/files/1SecretFileId00001?alt=media",
+            "*/*",
+            1024,
+        )
+        .await
+        .unwrap_err();
+    let malformed = session
+        .read(
+            Method::GET,
+            "https://www.googleapis.com/drive/v3/files",
+            None,
+        )
+        .await
+        .unwrap_err();
+
+    for error in [not_found, malformed] {
+        let shown = format!("{error} {error:?}");
+        assert!(!shown.contains("Secret"), "{shown}");
+        assert!(!shown.contains("1SecretFileId00001"), "{shown}");
+    }
 }

@@ -33,11 +33,23 @@ belong to `connectors`.
   rebuilt from `parents`: only items reachable from My Drive's root are
   imported; the rest (shared with the user but not added, other people's
   folders) is only counted (`outside_my_drive`).
-- Paging is complete or an error: a repeated `pageToken` fails the read.
-  Unreadable items are skipped with a warning that names nothing.
-- Drive answers rate limits with 403 as well as 429; the transport retries
-  both. `insufficientPermissions` is `MissingScope`, `exportSizeLimitExceeded`
-  is `ExportTooLarge`, 401 is `NotConnected`.
-- `download` refuses a body over its limit; callers also skip files whose
-  listed `size` is over it, so the proxy is never asked for them.
-- Spans carry counts and bytes only, never file names or ids.
+- Paging is complete or an error: a repeated `pageToken` fails the read; a
+  token Google rejects (400/404), or a page marked `incompleteSearch`, starts
+  the listing over from page one, at most `LISTING_RESTARTS` times (then
+  `Unavailable`). Unreadable items are skipped with a warning that names
+  nothing.
+- Listed items carry `capabilities.canDownload` (`Item::can_download`, false
+  when unsaid). `export` and `download` read the item's current size and
+  capability first (`DriveRead::Current`): `Restricted`, `SizeUnknown` and
+  `TooLarge` are refused before any bytes, and the body itself is read only up
+  to the limit (`call_bytes` with a limit), so a file that grew is never held.
+- The transport is `Connections::google`: Google's text is never kept in an
+  error, and holds without `Retry-After` are jittered. Drive answers rate
+  limits with 403 as well as 429; the transport retries both and, once
+  retries run out, a quota 403 or a 429 is `RateLimited` and a 5xx
+  `Unavailable`. `insufficientPermissions` is `MissingScope`,
+  `exportSizeLimitExceeded` is `ExportTooLarge`, any other 403 `AccessDenied`,
+  404 `NotFound`, 401 `NotConnected`.
+- `DriveError` carries no provider text, file name or id (its `Decode`
+  messages are static), so it is safe in rows, spans and logs. Spans carry
+  counts and bytes only.

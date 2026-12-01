@@ -33,6 +33,7 @@ async fn text_and_byte_answers_share_one_queue_in_order() {
                     status: http::StatusCode::OK,
                     headers: http::HeaderMap::new(),
                     body: pdf.clone(),
+                    over_limit: false,
                 },
             ]),
         );
@@ -48,7 +49,7 @@ async fn text_and_byte_answers_share_one_queue_in_order() {
         .await
         .unwrap();
     let download = connectors
-        .call_bytes(&handle, get("https://example.test/download"))
+        .call_bytes(&handle, get("https://example.test/download"), 1024)
         .await
         .unwrap();
 
@@ -72,6 +73,7 @@ async fn a_text_call_refuses_a_non_utf8_answer() {
                 status: http::StatusCode::OK,
                 headers: http::HeaderMap::new(),
                 body: vec![0xff, 0xfe],
+                over_limit: false,
             }]),
         );
     let connectors = fake.build();

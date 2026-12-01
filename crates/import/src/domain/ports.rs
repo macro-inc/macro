@@ -1593,16 +1593,38 @@ pub trait WrittenObjects: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Vec<WrittenObject>>> + Send;
 }
 
+/// Where an earlier attempt left the document a Drive row writes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DriveTarget {
+    /// Nothing is there: read the item from Drive and create it.
+    Free,
+    /// The user's own document is there with its content ready: the row is
+    /// done without reading Drive again.
+    Complete,
+}
+
 /// Writes a Google Drive import into the user's own Macro through the
 /// project and document services, with the importing user's permissions.
 /// Object-safe so the import service holds it without a type parameter.
-/// Documents and files take the ledger-derived `id`, so a repeat after an
-/// interrupted attempt returns the existing one instead of a copy.
+/// Documents and files take the ledger-derived `id`; before reading Drive
+/// for one, the import asks [`prepare_target`](Self::prepare_target) what an
+/// interrupted attempt left under it.
 #[async_trait::async_trait]
 pub trait DriveImportWriter: Send + Sync + 'static {
-    /// The Macro file type a Drive file with this name and MIME type is
-    /// stored as, or `None` when Macro cannot store it.
-    fn file_type(&self, name: &str, mime_type: &str) -> Option<String>;
+    /// What is under document `id` now. A document the user owns whose
+    /// content never became ready (an attempt that died between creating
+    /// its row and finishing its content) is removed and reported
+    /// [`DriveTarget::Free`]; a document anyone else owns is an error.
+    async fn prepare_target(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        id: Uuid,
+    ) -> anyhow::Result<DriveTarget>;
+
+    /// The Macro file type a Drive file with this name is stored as, or
+    /// `None` when Macro cannot store it (markdown included: Docs are the
+    /// only markdown an import makes).
+    fn file_type(&self, name: &str) -> Option<model_file_type::FileType>;
 
     /// Create a folder, inside `parent` when given. Returns its id.
     async fn create_folder(
@@ -1613,8 +1635,24 @@ pub trait DriveImportWriter: Send + Sync + 'static {
         visibility: ImportVisibility,
     ) -> anyhow::Result<Uuid>;
 
+    /// Whether `folder` or an ancestor is granted to anyone but its owner,
+    /// so a document filed there would be reachable by them.
+    async fn folder_has_explicit_grant(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        folder: Uuid,
+    ) -> anyhow::Result<bool>;
+
+    /// Whether `folder` still exists for the user.
+    async fn folder_exists(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        folder: Uuid,
+    ) -> anyhow::Result<bool>;
+
     /// Create markdown document `id` in `folder` when given, keeping the
-    /// source's `dates` when known. Safe to repeat.
+    /// source's `dates` when known. Fails when `id` is taken: call
+    /// [`prepare_target`](Self::prepare_target) first.
     #[allow(clippy::too_many_arguments)]
     async fn create_markdown(
         &self,
@@ -1629,14 +1667,15 @@ pub trait DriveImportWriter: Send + Sync + 'static {
 
     /// Create file document `id` of `file_type` (from [`Self::file_type`])
     /// from `bytes`, in `folder` when given, keeping `dates` when known.
-    /// Safe to repeat.
+    /// Fails when `id` is taken: call [`prepare_target`](Self::prepare_target)
+    /// first.
     #[allow(clippy::too_many_arguments)]
     async fn create_file(
         &self,
         user: &MacroUserIdStr<'static>,
         id: Uuid,
         name: &str,
-        file_type: &str,
+        file_type: model_file_type::FileType,
         bytes: Vec<u8>,
         folder: Option<Uuid>,
         dates: Option<SourceDates>,

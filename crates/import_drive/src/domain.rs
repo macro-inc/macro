@@ -27,7 +27,7 @@ impl TryFrom<String> for FileId {
         {
             Ok(Self(value))
         } else {
-            Err(DriveError::Decode("a Drive file id is malformed".into()))
+            Err(DriveError::Decode("a Drive file id is malformed"))
         }
     }
 }
@@ -96,8 +96,12 @@ pub struct Item {
     pub mime_type: String,
     /// The folder it is in; `None` for an item directly in My Drive.
     pub parent: Option<FileId>,
-    /// Size in bytes, for uploaded files only (Google-native items have none).
+    /// Size in bytes as Drive lists it; uploaded files have one,
+    /// Google-native items may.
     pub size: Option<u64>,
+    /// Whether Google lets the user download or export it
+    /// (`capabilities.canDownload`); `false` when Drive does not say.
+    pub can_download: bool,
     /// Created, RFC 3339.
     pub created: Option<String>,
     /// Last modified, RFC 3339.
@@ -149,19 +153,11 @@ impl ExportFormat {
             }
         }
     }
-
-    /// The format an item of `kind` is exported to, if it is exported.
-    pub fn for_kind(kind: ItemKind) -> Option<Self> {
-        match kind {
-            ItemKind::Document => Some(Self::Markdown),
-            ItemKind::Spreadsheet => Some(Self::Xlsx),
-            ItemKind::Presentation => Some(Self::Pptx),
-            ItemKind::Folder | ItemKind::Shortcut | ItemKind::OtherGoogle | ItemKind::File => None,
-        }
-    }
 }
 
-/// Reading a Drive failed. Nothing partial is returned.
+/// Reading a Drive failed. Nothing partial is returned. Every variant's text
+/// is Macro's own: no file name, id or Google message is ever carried, so the
+/// error is safe in rows, spans and logs.
 #[derive(Debug, thiserror::Error)]
 pub enum DriveError {
     /// The user has no enabled Google Drive connection, or it needs reconnecting.
@@ -170,33 +166,47 @@ pub enum DriveError {
     /// The connection's grant does not cover reading the Drive.
     #[error("The Google Drive connection may not read files; reconnect it with Drive access")]
     MissingScope,
+    /// Google refuses this item to the user (403 without a quota or scope
+    /// reason).
+    #[error("Google Drive does not let this account read the file")]
+    AccessDenied,
+    /// The item is gone or no longer visible to the user.
+    #[error("The file is no longer in Google Drive")]
+    NotFound,
+    /// The owner turned off downloading and copying for the file
+    /// (`capabilities.canDownload` is false).
+    #[error("The file's owner does not allow downloading it")]
+    Restricted,
     /// Google would not export the item because it is too large.
     #[error("Google Drive would not export this file because it is too large")]
     ExportTooLarge,
     /// The item is larger than the import allows.
-    #[error("The file is {bytes} bytes, over the {limit}-byte import limit")]
+    #[error("The file is over the {limit}-byte import limit")]
     TooLarge {
-        /// Its size.
-        bytes: u64,
         /// The limit it broke.
         limit: u64,
     },
-    /// Drive kept answering 429, 403 rate limits or 5xx after every retry.
-    #[error("Google Drive is unavailable or rate limited; try again later")]
+    /// Drive does not say how large the file is, so it is not downloaded.
+    #[error("Google Drive does not say how large the file is")]
+    SizeUnknown,
+    /// The account's Drive quota stayed exhausted after every retry.
+    #[error("Google Drive's quota for this account is used up; try again later")]
+    RateLimited,
+    /// Drive kept failing (5xx) or could not be reached after every retry,
+    /// or kept giving partial listings.
+    #[error("Google Drive is unavailable; try again later")]
     Unavailable,
-    /// Drive rejected a fixed read.
-    #[error("Google Drive request failed ({status}): {message}")]
+    /// Drive rejected a fixed read with another status.
+    #[error("Google Drive request failed ({status})")]
     Upstream {
         /// HTTP status.
         status: u16,
-        /// Bounded provider explanation.
-        message: String,
     },
     /// A malformed response or a repeating cursor.
     #[error("Invalid Google Drive response: {0}")]
-    Decode(String),
-    /// The connection lookup or the call through it failed.
-    #[error("Google Drive transport failed: {0}")]
+    Decode(&'static str),
+    /// The connection lookup failed. Its report is kept for debugging only.
+    #[error("Google Drive could not be reached")]
     Transport(rootcause::Report),
 }
 
@@ -215,15 +225,22 @@ pub trait DriveConnections: Send + Sync + 'static {
         progress: &(dyn Fn(ReadProgress) + Send + Sync),
     ) -> Result<Inventory, DriveError>;
 
-    /// Export a Google-native item.
+    /// Export a Google-native item, after checking with Drive that the user
+    /// may still download it ([`DriveError::Restricted`] otherwise). An
+    /// export longer than `limit` bytes is never held
+    /// ([`DriveError::ExportTooLarge`]).
     async fn export(
         &self,
         user: &MacroUserIdStr<'static>,
         file: &FileId,
         format: ExportFormat,
+        limit: u64,
     ) -> Result<Vec<u8>, DriveError>;
 
-    /// Download an uploaded file's bytes, refusing more than `limit` bytes.
+    /// Download an uploaded file's bytes, after checking with Drive that the
+    /// user may still download it and that its current size is known and at
+    /// most `limit`. The body is read only up to `limit` bytes, so a file that
+    /// grows past it is refused ([`DriveError::TooLarge`]) without being held.
     async fn download(
         &self,
         user: &MacroUserIdStr<'static>,

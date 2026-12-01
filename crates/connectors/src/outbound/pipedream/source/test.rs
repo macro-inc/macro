@@ -100,6 +100,7 @@ impl PipedreamVendor for FakePipedream {
         &self,
         _record: &PipedreamConnection,
         _request: ApiRequest,
+        _limit: u64,
     ) -> Result<ApiBytesResponse, Report> {
         Err(rootcause::report!("not called in source tests"))
     }

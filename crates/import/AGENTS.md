@@ -586,17 +586,39 @@ object index); the card offers no sharing choice.
 Rows are keyed by the Drive file id. The plan stages one synthetic root folder
 row ("Google Drive", keyed by My Drive's root id), then the tree breadth first:
 folders are `drive_folder`, Docs `drive_document` (exported to markdown,
-embedded `data:` images dropped), Sheets and Slides `drive_file` exported to
-xlsx/pptx, uploads `drive_file` byte for byte. Files over `FILE_LIMIT` (50 MB),
-shortcuts, other Google types and file types `DriveImportWriter::file_type`
-refuses are `skip` with a typed `DriveLoss`, counted into the report's `drive`
-section with the `outside_my_drive` count kept on the root row
-(`driveSummary`). Writes go folders, documents, files; an item goes into its
-folder when that folder is in Macro, at the top otherwise. Documents and files
-take `Uuid::new_v5(ledger row, "drive-document")`, so a repeat after a crash
-returns the one already made; folders resume through a `WrittenKind::Folder`
-marker. Left open: a crash between creating a folder and recording its marker
-duplicates that one folder, and an item whose create succeeded but answered
-an error is failed, so the next plan (a new ledger row, a new id) writes it
-again. Drive runs are swept with the other workspace
-sources when the host registered Drive.
+embedded `data:` images dropped with a Markdown parser, so code and hosted
+images stay; a non-UTF-8 export is a typed failure), Sheets and Slides
+`drive_file` exported to xlsx/pptx, uploads `drive_file` byte for byte.
+Titles are cut to the document service's 200 graphemes (Drive's name kept as
+`sourceTitle`). Files over `FILE_LIMIT` (50 MB) or without a listed size,
+items whose owner turned off downloads (`canDownload`), shortcuts, other
+Google types and file types `DriveImportWriter::file_type` refuses are `skip`
+with a typed `DriveLoss`, counted into the report's `drive` section. Every
+staged row carries the inventory's notices and `driveSummary`
+(`outside_my_drive`, `already_imported`), so a rerun's review has them even
+though the root row is finished. The report's `bytes` sums uploads only;
+`exports` counts the Sheets and Slides sized only when exported.
+
+Writes walk the ledger's parent links (`parent_first`), folders, then
+documents, then files: an item goes into its folder when that folder is in
+Macro, at the top when the owner left it out, and waits for the next run
+(failed, "Its folder could not be imported") when it failed in this write.
+Filing is owner-only, checked at every filing: a destination folder that is
+(or is inside) a folder granted to anyone else is replaced by a private twin
+of the same name, kept on the folder's row as a `private_twin:<folder>`
+written object, so an import never adds to what the owner shared. Documents
+and files take `Uuid::new_v5(ledger row, "drive-document")`; before reading
+Drive for one, `DriveImportWriter::prepare_target` reports a ready document
+the user owns as done (Drive is not read again) and removes one whose content
+never became ready, so it is written again under the same id; a create under
+a taken id fails. Folders resume through a `WrittenKind::Folder` marker; a
+crash between creating a folder and recording its marker still duplicates
+that one folder. A resumed write with no claimed and no imported rows for its
+review fails ("never started") instead of completing. Left open (shared with
+every reviewed importer): approval claims rows after admitting the write, and
+settles are not fenced on a lease generation, so a stale worker that outlives
+its lease can still settle a row the adopter is writing; Drive's deterministic
+ids and `prepare_target` make Docs and files converge, a folder can be made
+twice. Failed rows record
+Macro's own reason per failure kind, never Drive's text or a name. Drive runs
+are swept with the other workspace sources when the host registered Drive.

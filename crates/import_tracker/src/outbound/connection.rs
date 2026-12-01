@@ -43,6 +43,16 @@ impl RequestPacer {
     }
 }
 
+/// How a provider's answers are handled beyond the shared retries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Provider {
+    /// Keep a bounded upstream explanation; exponential holds.
+    Default,
+    /// Google: keep none of Google's text (it names files and ids) and add
+    /// jitter to the exponential holds, as Google's backoff guide asks.
+    Google,
+}
+
 /// Opens a user's API access to one app and shares one request budget per
 /// user and app across every client.
 pub struct Connections<S> {
@@ -50,6 +60,7 @@ pub struct Connections<S> {
     pacers: Mutex<HashMap<MacroUserIdStr<'static>, Arc<RequestPacer>>>,
     app: &'static str,
     interval: Duration,
+    provider: Provider,
 }
 
 impl<S: ApiConnectionsService> Connections<S> {
@@ -61,6 +72,16 @@ impl<S: ApiConnectionsService> Connections<S> {
             pacers: Mutex::new(HashMap::new()),
             app,
             interval,
+            provider: Provider::Default,
+        }
+    }
+
+    /// [`new`](Self::new) for a Google API: no provider text is kept in any
+    /// error, and holds without `Retry-After` are jittered.
+    pub fn google(service: Arc<S>, app: &'static str, interval: Duration) -> Self {
+        Self {
+            provider: Provider::Google,
+            ..Self::new(service, app, interval)
         }
     }
 
@@ -87,6 +108,7 @@ impl<S: ApiConnectionsService> Connections<S> {
             service: self.service.clone(),
             handle,
             pacer,
+            provider: self.provider,
         })
     }
 }
@@ -98,6 +120,7 @@ pub struct Session<S> {
     handle: ApiHandle,
     /// Shared account budget, including GraphQL complexity exhaustion.
     pub pacer: Arc<RequestPacer>,
+    provider: Provider,
 }
 
 impl<S: ApiConnectionsService> Session<S> {
@@ -153,15 +176,24 @@ impl<S: ApiConnectionsService> Session<S> {
             if rate_limited(response.status, response.body.as_bytes()) || graphql_limited {
                 if attempt < ATTEMPTS - 1 {
                     self.pacer
-                        .hold(retry_delay(&response.headers, attempt))
+                        .hold(retry_delay(&response.headers, attempt, self.provider))
                         .await;
                     continue;
                 }
             } else if response.status.is_success() {
-                return serde_json::from_str(&response.body)
-                    .map_err(|error| TrackerError::Decode(error.to_string()));
+                return serde_json::from_str(&response.body).map_err(|error| {
+                    TrackerError::Decode(match self.provider {
+                        Provider::Default => error.to_string(),
+                        // serde quotes the input it could not read.
+                        Provider::Google => "the response is not the expected JSON".into(),
+                    })
+                });
             }
-            return Err(refusal(response.status, response.body.as_bytes()));
+            return Err(refusal(
+                response.status,
+                response.body.as_bytes(),
+                self.provider,
+            ));
         }
         Err(TrackerError::Decode(
             "request retry budget exhausted".into(),
@@ -171,12 +203,14 @@ impl<S: ApiConnectionsService> Session<S> {
     /// Download a fixed provider resource (a file's contents or an export)
     /// byte for byte, with the same pacing and retries as [`read`](Self::read).
     /// `accept` is the media type asked for. Returns the body and the
-    /// provider's `Content-Type`, if any.
+    /// provider's `Content-Type`, if any. A body longer than `limit` bytes is
+    /// not read to the end: the download is [`Download::over_limit`].
     #[tracing::instrument(skip_all, fields(attempts, status, bytes), err)]
     pub async fn read_bytes(
         &self,
         url: &str,
         accept: &'static str,
+        limit: u64,
     ) -> Result<Download, TrackerError> {
         for attempt in 0..ATTEMPTS {
             self.pacer.wait().await;
@@ -193,6 +227,7 @@ impl<S: ApiConnectionsService> Session<S> {
                         )]),
                         body: None,
                     },
+                    limit,
                 )
                 .await;
             tracing::Span::current().record("attempts", attempt + 1);
@@ -201,10 +236,17 @@ impl<S: ApiConnectionsService> Session<S> {
                 None => continue,
             };
             tracing::Span::current().record("status", response.status.as_u16());
+            if response.status.is_success() && response.over_limit {
+                return Ok(Download {
+                    bytes: Vec::new(),
+                    content_type: None,
+                    over_limit: true,
+                });
+            }
             if rate_limited(response.status, &response.body) {
                 if attempt < ATTEMPTS - 1 {
                     self.pacer
-                        .hold(retry_delay(&response.headers, attempt))
+                        .hold(retry_delay(&response.headers, attempt, self.provider))
                         .await;
                     continue;
                 }
@@ -218,9 +260,10 @@ impl<S: ApiConnectionsService> Session<S> {
                 return Ok(Download {
                     bytes: response.body,
                     content_type,
+                    over_limit: false,
                 });
             }
-            return Err(refusal(response.status, &response.body));
+            return Err(refusal(response.status, &response.body, self.provider));
         }
         Err(TrackerError::Decode(
             "request retry budget exhausted".into(),
@@ -256,6 +299,8 @@ pub struct Download {
     pub bytes: Vec<u8>,
     /// The provider's `Content-Type`, if it sent one.
     pub content_type: Option<String>,
+    /// The body was longer than the caller's limit; `bytes` is empty.
+    pub over_limit: bool,
 }
 
 /// Requests per read before giving up.
@@ -273,8 +318,9 @@ fn rate_limited(status: StatusCode, body: &[u8]) -> bool {
 }
 
 /// How long to hold the account before retrying: `Retry-After`, else the
-/// latest Linear reset, else exponential.
-fn retry_delay(headers: &HeaderMap, attempt: u32) -> Duration {
+/// latest Linear reset, else exponential (jittered by up to a second for
+/// Google).
+fn retry_delay(headers: &HeaderMap, attempt: u32, provider: Provider) -> Duration {
     let retry_after = headers
         .get(http::header::RETRY_AFTER)
         .and_then(|value| value.to_str().ok())
@@ -292,21 +338,29 @@ fn retry_delay(headers: &HeaderMap, attempt: u32) -> Duration {
                 .ok()
         })
         .max();
-    retry_after
-        .or(reset)
-        .unwrap_or(Duration::from_secs(1 << attempt))
+    retry_after.or(reset).unwrap_or_else(|| {
+        let exponential = Duration::from_secs(1 << attempt);
+        match provider {
+            Provider::Default => exponential,
+            Provider::Google => exponential + Duration::from_millis(rand::random_range(0..1000)),
+        }
+    })
 }
 
 /// The error for a final non-success answer. The provider's text is kept
-/// only for an upstream failure, bounded; refusals are classified here so no
-/// caller ever holds text that can name people or projects.
-fn refusal(status: StatusCode, body: &[u8]) -> TrackerError {
+/// only for an upstream failure, bounded, and never for Google; refusals are
+/// classified here so no caller ever holds text that can name people or
+/// projects.
+fn refusal(status: StatusCode, body: &[u8], provider: Provider) -> TrackerError {
     if matches!(status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN) {
         return TrackerError::Forbidden {
             status: status.as_u16(),
             // HubSpot says MISSING_SCOPES; Google says insufficientPermissions
             // or ACCESS_TOKEN_SCOPE_INSUFFICIENT.
-            reason: if contains(body, b"MISSING_SCOPES")
+            reason: if rate_limited(status, body) {
+                // Still limited after every retry.
+                ForbiddenReason::RateLimited
+            } else if contains(body, b"MISSING_SCOPES")
                 || contains(body, b"ACCESS_TOKEN_SCOPE_INSUFFICIENT")
                 || contains(body, b"\"insufficientPermissions\"")
             {
@@ -320,7 +374,10 @@ fn refusal(status: StatusCode, body: &[u8]) -> TrackerError {
     }
     TrackerError::Upstream {
         status: status.as_u16(),
-        message: String::from_utf8_lossy(body).chars().take(500).collect(),
+        message: match provider {
+            Provider::Default => String::from_utf8_lossy(body).chars().take(500).collect(),
+            Provider::Google => String::new(),
+        },
     }
 }
 
