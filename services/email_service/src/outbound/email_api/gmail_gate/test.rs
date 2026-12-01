@@ -291,7 +291,7 @@ async fn a_concurrency_429_lowers_the_mailbox_cap_until_it_recovers() {
     let mut backfill = RedisGmailRequestGate::new(connection.clone(), RateBudget::Backfill);
     backfill.wait = Duration::ZERO;
     let link_id = Uuid::now_v7();
-    let [_, _, cooldown, _, backfill_cooldown, limit] = keys(link_id);
+    let [_, _, cooldown, _, backfill_cooldown, limit, _] = keys(link_id);
     let concurrency_429 = EmailApiError::RateLimited {
         retry_after: None,
         origin: RateLimitOrigin::Provider { concurrency: true },
@@ -549,4 +549,107 @@ fn contacts_use_a_one_unit_shared_budget_proxy() {
 fn composite_blocklist_operations_use_the_dominant_filter_write_cost() {
     assert_eq!(gmail_operation(ApiOperationKind::BlockSender).cost(), 5);
     assert_eq!(gmail_operation(ApiOperationKind::UnblockSender).cost(), 5);
+}
+
+#[tokio::test]
+#[ignore = "requires local Redis on port 6379; uses only unique mailbox keys"]
+async fn a_queued_live_request_waits_for_room_in_its_own_line() {
+    let connection = connection().await;
+    let live = RedisGmailRequestGate::new(connection.clone(), RateBudget::Live);
+    let queued = RedisGmailRequestGate::new(connection.clone(), RateBudget::LiveQueued);
+    let backfill = RedisGmailRequestGate::new(connection.clone(), RateBudget::Backfill);
+    let link_id = Uuid::now_v7();
+    let mut permits = Vec::new();
+    for _ in 0..5 {
+        permits.push(
+            live.acquire(link_id, ApiOperationKind::GetAttachment)
+                .await
+                .unwrap(),
+        );
+    }
+    for _ in 0..12 {
+        assert_eq!(
+            backfill
+                .admit(link_id, Uuid::now_v7(), 5, BACKFILL_WAIT)
+                .await
+                .unwrap(),
+            Admission::Wait(Duration::from_millis(50))
+        );
+    }
+
+    assert_eq!(
+        refusal_delay(live.acquire(link_id, ApiOperationKind::GetAttachment).await),
+        Duration::from_secs(1),
+        "a plain live request is still refused at once"
+    );
+    let mut waiting = tokio::spawn({
+        let queued = queued.clone();
+        async move {
+            queued
+                .acquire(link_id, ApiOperationKind::GetAttachment)
+                .await
+        }
+    });
+    assert!(
+        tokio::time::timeout(Duration::from_millis(300), &mut waiting)
+            .await
+            .is_err(),
+        "a full mailbox with backfill's line full still holds a queued request"
+    );
+    live.finish(permits.remove(0), None).await;
+    assert!(
+        tokio::time::timeout(Duration::from_millis(300), &mut waiting)
+            .await
+            .is_err(),
+        "the last slot is left to live work"
+    );
+    live.finish(permits.remove(0), None).await;
+    let admitted = tokio::time::timeout(Duration::from_secs(5), waiting)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(admitted.is_ok());
+    cleanup(&connection, link_id).await;
+}
+
+#[tokio::test]
+#[ignore = "requires local Redis on port 6379; uses only unique mailbox keys"]
+async fn queued_live_requests_leave_the_last_slot_to_live_work() {
+    let connection = connection().await;
+    let live = RedisGmailRequestGate::new(connection.clone(), RateBudget::Live);
+    let queued = RedisGmailRequestGate::new(connection.clone(), RateBudget::LiveQueued);
+    let link_id = Uuid::now_v7();
+    let mut permits = Vec::new();
+    for _ in 0..4 {
+        permits.push(
+            queued
+                .acquire(link_id, ApiOperationKind::GetAttachment)
+                .await
+                .unwrap(),
+        );
+    }
+
+    let mut waiting = tokio::spawn({
+        let queued = queued.clone();
+        async move {
+            queued
+                .acquire(link_id, ApiOperationKind::GetAttachment)
+                .await
+        }
+    });
+    assert!(
+        tokio::time::timeout(Duration::from_millis(300), &mut waiting)
+            .await
+            .is_err(),
+        "a fifth queued request waits"
+    );
+    assert!(
+        live.acquire(link_id, ApiOperationKind::GetAttachment)
+            .await
+            .is_ok(),
+        "a plain live request still finds the slot the queued ones leave"
+    );
+    waiting.abort();
+    drop(permits);
+    cleanup(&connection, link_id).await;
 }
