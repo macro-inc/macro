@@ -1,7 +1,7 @@
 //! Durable mailbox enumeration independent from provider-specific notifications.
 
 use crate::domain::backfill_jobs::worker::is_unstorable_sqlstate;
-use claim::{ClaimTurns, StreamClaim};
+use claim::{ClaimTurns, MessageClaim, StreamClaim};
 use email_api_client::domain::models::{
     EmailApiError, FolderRole, MailFolder, MailFolderCatalog, MailboxChangePage, MailboxMessage,
     ProviderId, RoundStart, StreamPosition, StreamToken,
@@ -245,6 +245,8 @@ pub struct MessageLease {
     /// A change notification queued this message by the id it names, not a
     /// folder page.
     pub from_notification: bool,
+    /// Which line the claim took the message from.
+    pub claim: MessageClaim,
 }
 
 #[derive(Debug)]
@@ -792,6 +794,7 @@ impl<R: MailboxSyncRepository, P: MailboxGateway, I: MailboxIngest> MailboxSyncS
             mailbox.link_id = %lease.mailbox.link_id,
             mailbox.sync_generation = lease.mailbox.sync_generation,
             outlook.is_import = lease.is_import,
+            outlook.claim = lease.claim.as_str(),
             outlook.from_notification = lease.from_notification,
             outlook.attempts = lease.attempts,
             outlook.graph_calls = tracing::field::Empty,
