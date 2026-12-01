@@ -1,4 +1,7 @@
-import { useGlobalBlockOrchestrator } from '@components/app/GlobalAppState';
+import {
+  databaseDetailSearch,
+  databaseDetailSearchCodec,
+} from '@app/features/block-database/database-route';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Telemetry } from '@macro-inc/observability';
@@ -13,26 +16,27 @@ import type { ProjectReference } from './core/project-reference';
  */
 export function createProjectReferenceNavigation() {
   const { openWithSplit } = useSplitLayout();
-  const orchestrator = useGlobalBlockOrchestrator();
   async function open(reference: ProjectReference, newSplit: boolean) {
     await Telemetry.span('project.reference.open', async (span) => {
       span.setAttr('project_reference.kind', reference.kind);
       span.setAttr('project_reference.row_id', reference.rowId);
       if (reference.kind === 'database_row') {
+        // Through the router, so the database shows the row wherever it opens:
+        // in place, in a new split, or in a split already showing it.
         openWithSplit(
           { type: 'database', id: reference.databaseId },
-          { preferNewSplit: newSplit }
+          {
+            preferNewSplit: newSplit,
+            search: {
+              [databaseDetailSearch.namespace]:
+                databaseDetailSearchCodec.serialize({
+                  tableId: reference.tableId,
+                  viewId: '',
+                  rowId: reference.rowId,
+                }),
+            },
+          }
         );
-        // The split takes no row; the database opens it once it has mounted.
-        const handle = await orchestrator.getBlockHandle(
-          reference.databaseId,
-          'database'
-        );
-        span.setAttr('project_reference.row_opened', handle !== undefined);
-        await handle?.goToLocationFromParams({
-          tableId: reference.tableId,
-          rowId: reference.rowId,
-        });
         return;
       }
       const { crmPipelineContent, crmRecordContent } = await import(
