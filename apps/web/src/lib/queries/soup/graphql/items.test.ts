@@ -1827,6 +1827,48 @@ describe('createGraphqlSoupAstItemsQuery', () => {
     }
   });
 
+  it('reports a stopped first-page read though an earlier refresh read a later page meanwhile', async () => {
+    const fake = makeFakeClient();
+    getGraphqlSoupClientMock.mockReturnValue(fake.client);
+    const { query, dispose } = createRoot((dispose) => ({
+      dispose,
+      query: createSoupLiveQuery(() => ({
+        sortMethod: 'UPDATED_AT',
+        sortDirection: 'DESC',
+        emailView: 'ALL',
+        limit: 2,
+      })),
+    }));
+    try {
+      fake.executions[0].next(
+        graphqlSoupPage({ items: [{ id: 'one' }], next_cursor: 'next' })
+      );
+      const more = query.fetchNextPage();
+      fake.executions[1].next(
+        graphqlSoupPage({ items: [{ id: 'two' }], next_cursor: null })
+      );
+      await more;
+      fireAndForget(query.refresh(), 'items-test');
+      await vi.waitFor(() => expect(fake.executions).toHaveLength(3));
+      const trace = { run: <T>(operation: () => T): T => operation() };
+      const firstPage = query.refreshFirstPage(trace);
+      const outcome = expect(firstPage).rejects.toThrow(
+        'first page read stopped before it was sent'
+      );
+
+      // The refresh's first page still ends where it did, so it reads the
+      // second page again before the reset stops the read waiting on it.
+      fake.executions[2].next(
+        graphqlSoupPage({ items: [{ id: 'one' }], next_cursor: 'next' })
+      );
+      await vi.waitFor(() => expect(fake.executions).toHaveLength(4));
+      query.resetToInitialPage();
+      await outcome;
+    } finally {
+      dispose();
+    }
+  });
+
   it('owns fetching, continuation arguments, refresh and reset from a Soup declaration', async () => {
     const fake = makeFakeClient();
     getGraphqlSoupClientMock.mockReturnValue(fake.client);

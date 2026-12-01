@@ -1767,7 +1767,10 @@ export function createSoupLiveQuery(
       } finally {
         reread.end();
       }
-      if (query.lastSendOrder <= before)
+      // Every refetch reads the first page first, so one that started after
+      // this call read it; a Load More or an earlier refetch's later page
+      // says nothing about it.
+      if (query.refetchFrom < before)
         throw new Error('first page read stopped before it was sent');
       return true;
     },
