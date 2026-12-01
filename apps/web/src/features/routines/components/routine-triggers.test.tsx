@@ -16,6 +16,10 @@ vi.mock('@core/component/DatePicker/DatePickerUI', () => ({
   DatePickerUI: () => null,
 }));
 vi.mock('@core/mobile/isMobile', () => ({ isMobile: () => phone.value }));
+// The person's own zone, which differs from the test machine's.
+vi.mock('@app/features/calendar-time-zone/calendar-time-zone', () => ({
+  useDefaultTimeZone: () => () => 'Asia/Tokyo',
+}));
 
 const email: RoutineTriggerDraft = {
   id: 'email',
@@ -300,7 +304,12 @@ describe('routine triggers on the routine page', () => {
     ).toBe('9:00 AM');
     fireEvent.click(within(panel).getByRole('button', { name: 'Add trigger' }));
     expect(triggers()).toMatchObject([
-      { kind: 'schedule', frequency: 'week', time: '09:00' },
+      {
+        kind: 'schedule',
+        frequency: 'week',
+        time: '09:00',
+        timezone: 'Asia/Tokyo',
+      },
     ]);
   });
 

@@ -1,6 +1,6 @@
 import type { createTaskWithProperties } from '@block-md/util/taskComposerProperties';
 import type { Property, PropertyApiValues } from '@property/types';
-import type { Accessor, ParentProps } from 'solid-js';
+import type { Accessor, JSX, ParentProps } from 'solid-js';
 import { createContext, useContext } from 'solid-js';
 import type { ProjectAssignmentResult } from '../core/assignment';
 import type {
@@ -9,6 +9,10 @@ import type {
   ProjectFilters,
   ProjectIdentity,
 } from '../core/project';
+import type {
+  PipelineRecord,
+  ProjectReference,
+} from '../core/project-reference';
 
 export type ProjectRow = {
   project: Project;
@@ -52,6 +56,24 @@ export type ProjectCreationInput = {
 };
 
 /** Capabilities supplied by the production entry point or by a test. */
+/** The rows naming a project, and how one opens where it lives. */
+export type ProjectReferencesSource = {
+  references: Accessor<ProjectReference[]>;
+  /** The list could not be read and holds nothing to show. */
+  failed: Accessor<boolean>;
+  retry(): void;
+  open(reference: ProjectReference, newSplit: boolean): void;
+  /**
+   * The name and icon of the company or person a deal is for, named through
+   * its pipeline when the viewer can't open the record; the name is undefined
+   * while that read is pending.
+   */
+  recordDisplay(
+    pipelineId: Accessor<string>,
+    record: Accessor<PipelineRecord>
+  ): { name: Accessor<string | undefined>; icon: Accessor<JSX.Element> };
+};
+
 export type ProjectsContext = {
   userId: Accessor<string | undefined>;
   /**
@@ -75,6 +97,8 @@ export type ProjectsContext = {
   ): ProjectsSource;
   createProjectSource(id: Accessor<string>): ProjectSource;
   createProjectIdentitySource(id: Accessor<string>): ProjectIdentitySource;
+  /** The project's Referenced by; a host without it lists none. */
+  createReferencesSource?(id: Accessor<string>): ProjectReferencesSource;
   createPropertyDefinitionsSource(): {
     properties: Accessor<readonly Property[]>;
     loading: Accessor<boolean>;

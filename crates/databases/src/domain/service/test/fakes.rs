@@ -6,6 +6,7 @@ use models_databases::position::key_between;
 use properties::TagColor;
 
 use super::*;
+use crate::domain::models::ReferencingRow;
 use apply_writes::apply_in_world;
 
 #[derive(Debug, thiserror::Error)]
@@ -60,6 +61,8 @@ pub(super) struct World {
     pub(super) journal: Vec<JournaledChange>,
     /// Shared definitions nobody may bind into a database.
     pub(super) unbindable: Vec<PropertyDefinitionId>,
+    /// What the reference index answers, in its order, before access.
+    pub(super) references: Vec<ReferencingRow>,
 }
 
 /// One change the fake cell store journaled.
@@ -300,6 +303,26 @@ impl DatabasesRepo for FakeRepo {
             .cloned()
             .unwrap_or_default())
     }
+    async fn rows_referencing(
+        &self,
+        _kind: models_databases::EntityKind,
+        entity_ids: &[String],
+        limit: u16,
+    ) -> Result<Vec<ReferencingRow>, FakeError> {
+        let world = self.0.lock().unwrap();
+        Ok(entity_ids
+            .iter()
+            .flat_map(|id| {
+                world
+                    .references
+                    .iter()
+                    .filter(move |row| &row.referenced_id == id)
+                    .take(usize::from(limit))
+                    .cloned()
+            })
+            .collect())
+    }
+
     async fn rows_in_tables(
         &self,
         table_ids: &[TableId],
