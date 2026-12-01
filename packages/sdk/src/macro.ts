@@ -649,13 +649,21 @@ export type { TimelineOptions } from './entities/messages/thread';
 export { type MessageParent, MessageThread } from './entities/messages/thread';
 export type {
   AgentAccessRequest,
+  AgentAttribution,
+  AgentRun,
   AgentWake,
+  CredentialUse,
   DisclosedSecret,
+  FetchedCredential,
   SecretSelector,
   VerificationCode,
 } from './entities/passwords/item';
 export { PasswordItem } from './entities/passwords/item';
-export { AgentVault, PasswordNamespace } from './entities/passwords/namespace';
+export {
+  type AgentRunVault,
+  AgentVault,
+  PasswordNamespace,
+} from './entities/passwords/namespace';
 export type { EntityReference } from './entities/reference';
 export type { ReferralLink } from './entities/referrals/namespace';
 export type {

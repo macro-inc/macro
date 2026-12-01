@@ -1,14 +1,16 @@
 import { v7 as uuidv7 } from 'uuid';
 import type {
   PasswordAgentAccessRequestState,
+  PasswordAgentCredential,
   PasswordAgentItemAccess,
   PasswordAgentSearchHit,
   PasswordAgentSecretPatch,
   PasswordAgentSecretSelector,
+  PasswordCredentialUse,
   PasswordItemKind,
   PasswordPermission,
 } from '../../../generated/storage/types.gen';
-import { unwrap } from '../../utils';
+import { MacroError, unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import type { Team } from '../teams/team';
 
@@ -21,6 +23,29 @@ export interface AgentWake {
   /** The wake's UUIDv7. */
   wake: string;
 }
+
+/**
+ * The agent process a credential fetch is attributed to, between wakes: a
+ * UUIDv7 the agent's runtime mints once per process start. The vault accepts
+ * it on the credential fetch only, for up to 30 days.
+ */
+export interface AgentRun {
+  /** The process's UUIDv7. */
+  runId: string;
+}
+
+/** What an agent vault call is attributed to: a wake, or the agent process. */
+export type AgentAttribution = AgentWake | AgentRun;
+
+/**
+ * Where and how an item's value may be sent when the agent's runtime uses it
+ * as a credential: one to five https hosts, and bearer or one named header.
+ * Pinned once per item; an agent cannot change it.
+ */
+export type CredentialUse = PasswordCredentialUse;
+
+/** A credential value for the agent runtime's in-memory cache; never for model context, logs or disk. */
+export type FetchedCredential = PasswordAgentCredential;
 
 /** One field of a login or API credential an agent may copy. */
 export type SecretSelector = PasswordAgentSecretSelector;
@@ -64,17 +89,51 @@ export interface AgentAccessRequest {
   updatedAt?: string;
 }
 
+/** The wake of an attribution, for the routes only a wake can attribute. */
+export function wakeOf(attribution: AgentAttribution): string {
+  if ('wake' in attribution) return attribution.wake;
+  throw new MacroError(
+    'this vault call needs a wake: a run id attributes only credential fetches',
+  );
+}
+
 /** The wire headers of every agent vault call; mutations also carry the CSRF header. */
-export function vaultHeaders(wake: AgentWake): {
+export function vaultHeaders(attribution: AgentAttribution): {
   'X-Macro-Agent-Session-Id': string;
   'X-Macro-Passwords': string;
 } {
-  return { 'X-Macro-Agent-Session-Id': wake.wake, 'X-Macro-Passwords': '1' };
+  return {
+    'X-Macro-Agent-Session-Id': wakeOf(attribution),
+    'X-Macro-Passwords': '1',
+  };
 }
 
 /**
- * A team vault item as seen by the authenticated agent, for one wake. Search
- * hits carry metadata only; values are disclosed one field at a time.
+ * The wire headers of a credential fetch: the delivery header, which the
+ * agent's relay strips so that no script can send it, and either the wake or
+ * the run it belongs to.
+ */
+export function credentialHeaders(attribution: AgentAttribution): {
+  'X-Macro-Credential-Delivery': string;
+  'X-Macro-Passwords': string;
+  'X-Macro-Agent-Session-Id'?: string;
+  'X-Macro-Agent-Run-Id'?: string;
+} {
+  const attributed =
+    'wake' in attribution
+      ? { 'X-Macro-Agent-Session-Id': attribution.wake }
+      : { 'X-Macro-Agent-Run-Id': attribution.runId };
+  return {
+    'X-Macro-Credential-Delivery': '1',
+    'X-Macro-Passwords': '1',
+    ...attributed,
+  };
+}
+
+/**
+ * A team vault item as seen by the authenticated agent, for one wake (or, for
+ * a credential fetch only, one agent process). Search hits carry metadata
+ * only; values are disclosed one field at a time.
  *
  * @mcp-exclude Agent vault values must reach only the agent's secrets capability, never model context.
  */
@@ -83,7 +142,7 @@ export class PasswordItem {
     private readonly client: MacroClient,
     /** The team that owns the item. */
     readonly team: Team,
-    private readonly wake: AgentWake,
+    private readonly attribution: AgentAttribution,
     /** The item's id. */
     readonly id: string,
     private hit?: PasswordAgentSearchHit,
@@ -93,20 +152,23 @@ export class PasswordItem {
   static fromHit(
     client: MacroClient,
     team: Team,
-    wake: AgentWake,
+    attribution: AgentAttribution,
     hit: PasswordAgentSearchHit,
   ): PasswordItem {
-    return new PasswordItem(client, team, wake, hit.id, hit);
+    return new PasswordItem(client, team, attribution, hit.id, hit);
   }
 
-  /** A handle to an item by id, without metadata until a write returns it. */
+  /**
+   * A handle to an item by id, without metadata until a write returns it. A
+   * handle attributed to a run can only be given to `fetchCredential`.
+   */
   static byId(
     client: MacroClient,
     team: Team,
-    wake: AgentWake,
+    attribution: AgentAttribution,
     id: string,
   ): PasswordItem {
-    return new PasswordItem(client, team, wake, id);
+    return new PasswordItem(client, team, attribution, id);
   }
 
   /** Display name, when this handle came from a search or write. */
@@ -134,6 +196,16 @@ export class PasswordItem {
     return this.hit?.access;
   }
 
+  /**
+   * The item's pinned credential use when this handle was read: `null` while
+   * it is unpinned, `undefined` when not known.
+   */
+  get credentialUse(): CredentialUse | null | undefined {
+    return this.hit === undefined
+      ? undefined
+      : (this.hit.credentialUse ?? null);
+  }
+
   private path(): { team: string; item: string } {
     return { team: this.team.id, item: this.id };
   }
@@ -149,7 +221,7 @@ export class PasswordItem {
     return unwrap(
       await this.client.storage.passwordsAgentDisclose({
         path: this.path(),
-        headers: vaultHeaders(this.wake),
+        headers: vaultHeaders(this.attribution),
         body: {
           selector,
           purpose: 'copy',
@@ -164,7 +236,7 @@ export class PasswordItem {
     return unwrap(
       await this.client.storage.passwordsAgentTotpCode({
         path: this.path(),
-        headers: vaultHeaders(this.wake),
+        headers: vaultHeaders(this.attribution),
         body: { purpose: 'copy' },
       }),
     );
@@ -181,6 +253,12 @@ export class PasswordItem {
     name?: string;
     /** `null` clears the URL. */
     url?: string | null;
+    /**
+     * Pins where and how the item may be used as a credential. Refused with
+     * `forbidden` when the item is pinned to a different use; the same use is
+     * a no-op.
+     */
+    use?: CredentialUse;
     /** UUIDv7 stable across retries of this update; generated when omitted. */
     operationId?: string;
   }): Promise<PasswordItem> {
@@ -191,12 +269,13 @@ export class PasswordItem {
     const result = unwrap(
       await this.client.storage.passwordsAgentUpdate({
         path: this.path(),
-        headers: vaultHeaders(this.wake),
+        headers: vaultHeaders(this.attribution),
         body: {
           operationId: opts.operationId ?? uuidv7(),
           expectedVersion: opts.expectedVersion,
           secretPatch: opts.secret ?? null,
           metadataPatch: metadata,
+          use: opts.use ?? null,
         },
       }),
     );
@@ -214,7 +293,7 @@ export class PasswordItem {
     unwrap(
       await this.client.storage.passwordsAgentSetTotp({
         path: this.path(),
-        headers: vaultHeaders(this.wake),
+        headers: vaultHeaders(this.attribution),
         body: {
           operationId: opts.operationId ?? uuidv7(),
           expectedVersion: opts.expectedVersion,
@@ -232,7 +311,7 @@ export class PasswordItem {
       unwrap(
         await this.client.storage.passwordsAgentRequestAccess({
           path: this.path(),
-          headers: vaultHeaders(this.wake),
+          headers: vaultHeaders(this.attribution),
           body: { permission },
         }),
       ),
@@ -245,7 +324,7 @@ export class PasswordItem {
       unwrap(
         await this.client.storage.passwordsAgentMyRequest({
           path: this.path(),
-          headers: { 'X-Macro-Agent-Session-Id': this.wake.wake },
+          headers: { 'X-Macro-Agent-Session-Id': wakeOf(this.attribution) },
         }),
       ),
     );
