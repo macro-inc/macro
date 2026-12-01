@@ -2,8 +2,8 @@
  * `bin/agent eval`: runs the evaluation set on the arms, grades each run, and
  * writes the results doc.
  *
- *   bin/agent eval [--fixtures id,kind,...] [--arms A,B,C,D] [--runs 3]
- *                  [--out dir] [--judge model] [--concurrency 2]
+ *   bin/agent eval [--fixtures id,kind,...|core] [--arms A,B,C,D] [--runs 3]
+ *                  [--out dir] [--judge model] [--concurrency 2] [--principles file]
  *
  * It needs no teammate environment: the brains reach their models the way a
  * developer's machine does (Claude Code's own login for arm A), and the
@@ -14,6 +14,7 @@ import { appendFile, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { type Arm, arms } from './arms.ts';
+import { coreFixtures } from './core.ts';
 import type { Fixture } from './fixture.ts';
 import { fixtures } from './fixtures/index.ts';
 import { judge } from './judge.ts';
@@ -22,7 +23,7 @@ import { runOnce } from './run.ts';
 import { FAKED } from './world/index.ts';
 
 const usage =
-  'usage: bin/agent eval [--fixtures id,kind,...] [--arms A,B,C,D] [--runs 3] [--out dir] [--judge model] [--concurrency 2]\n       bin/agent eval --report results.jsonl[,more.jsonl] --out dir';
+  'usage: bin/agent eval [--fixtures id,kind,...|core] [--arms A,B,C,D] [--runs 3] [--out dir] [--judge model] [--concurrency 2] [--principles PRINCIPLES.md]\n       bin/agent eval --report results.jsonl[,more.jsonl] --out dir';
 
 const flags = (argv: readonly string[]): Readonly<Record<string, string>> => {
   const found: Record<string, string> = {};
@@ -44,6 +45,7 @@ const known = new Set([
   'runs',
   'out',
   'concurrency',
+  'principles',
 ]);
 
 const chosen = <Item>(
@@ -136,12 +138,21 @@ export const evaluate = async (argv: readonly string[]): Promise<void> => {
   const stray = Object.keys(given).filter((name) => !known.has(name));
   if (stray.length > 0) throw new Error(`unknown flag --${stray[0]}\n${usage}`);
   if (given.report !== undefined) return rereport(given);
-  const picked: readonly Fixture[] = chosen(
-    fixtures,
-    given.fixtures,
-    (fixture, name) => fixture.id === name || fixture.kind === name,
-    'fixture'
-  );
+  // `core` is the set a change to the teammate's own layer is gated on.
+  const picked: readonly Fixture[] =
+    given.fixtures === 'core'
+      ? coreFixtures(fixtures)
+      : chosen(
+          fixtures,
+          given.fixtures,
+          (fixture, name) => fixture.id === name || fixture.kind === name,
+          'fixture'
+        );
+  // A candidate PRINCIPLES.md: every run's charter has it instead of the starter set.
+  const principles =
+    given.principles === undefined
+      ? undefined
+      : await Bun.file(given.principles).text();
   const onArms: readonly Arm[] = chosen(
     arms,
     given.arms,
@@ -178,6 +189,7 @@ export const evaluate = async (argv: readonly string[]): Promise<void> => {
       out,
       chromium: program,
       scriptTimeoutMs,
+      ...(principles === undefined ? {} : { principles }),
     });
     // A judge that fails leaves the run ungraded, and the rest go on.
     const { verdict, costUsd } =
