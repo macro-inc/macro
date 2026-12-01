@@ -1,9 +1,23 @@
 import { createElementSize } from '@solid-primitives/resize-observer';
 import { cn } from '@ui';
 import { createSignal, For, Index, Show } from 'solid-js';
+import { readableDate } from '../core/dates';
 import { formatValue } from '../core/format';
-import type { TableColumn, WidgetOf } from '../view';
+import type { NumberFormat, TableColumn, WidgetOf } from '../view';
 import { WidgetFrame } from './WidgetFrame';
+
+/** Text this short never wraps in its cell. */
+const SHORT_TEXT = 24;
+
+/** A cell as it reads: numbers by the column's format, ISO days as dates. */
+function cellText(
+  cell: string | number | null | undefined,
+  format: NumberFormat | undefined
+): string {
+  return typeof cell === 'string'
+    ? readableDate(cell)
+    : formatValue(cell, format);
+}
 
 export type TableProps = Omit<WidgetOf<'table'>, 'type'>;
 
@@ -33,6 +47,15 @@ export function Table(props: TableProps) {
         props.rows.map((row) => row[index])
       )
     );
+  // Short text stays on one line, so a column is as wide as its words;
+  // long text wraps in a column wide enough to read.
+  const short = () =>
+    props.columns.map((column, index) =>
+      [
+        column.label,
+        ...props.rows.map((row) => cellText(row[index], column.format)),
+      ].every((text) => text.length <= SHORT_TEXT)
+    );
   const [scroller, setScroller] = createSignal<HTMLElement>();
   const size = createElementSize(scroller);
   const [scrolled, setScrolled] = createSignal(0);
@@ -51,7 +74,7 @@ export function Table(props: TableProps) {
         class={cn(
           'max-w-full overflow-x-auto overscroll-x-contain [scrollbar-width:thin]',
           more() &&
-            '[mask-image:linear-gradient(to_right,#000_calc(100%-32px),transparent)]'
+            '[mask-image:linear-gradient(to_right,#000_calc(100%-48px),transparent)]'
         )}
         role="region"
         aria-label={props.title || props.summary || undefined}
@@ -71,7 +94,10 @@ export function Table(props: TableProps) {
                     class={cn(
                       'border-b border-edge-muted px-3 pb-2 text-xs font-medium whitespace-nowrap text-ink-muted first:pl-4 last:pr-4',
                       aligns()[index()] === 'end' ? 'text-right' : 'text-left',
-                      index() === 0 && 'sticky left-0 z-[1] bg-surface'
+                      index() === 0 && 'sticky left-0 z-[1] bg-surface',
+                      index() === 0 &&
+                        scrolled() > 0 &&
+                        'shadow-[1px_0_0_var(--color-edge-muted)]'
                     )}
                   >
                     {column.label}
@@ -92,16 +118,19 @@ export function Table(props: TableProps) {
                           aligns()[index] === 'end'
                             ? 'text-right tabular-nums whitespace-nowrap'
                             : 'text-left',
+                          short()[index]
+                            ? 'whitespace-nowrap'
+                            : 'min-w-48 wrap-break-word',
                           index === 0 &&
-                            'sticky left-0 z-[1] min-w-28 bg-surface font-medium wrap-break-word',
-                          index > 0 &&
-                            aligns()[index] === 'start' &&
-                            'min-w-32 wrap-break-word',
+                            'sticky left-0 z-[1] bg-surface font-medium',
+                          index === 0 &&
+                            scrolled() > 0 &&
+                            'shadow-[1px_0_0_var(--color-edge-muted)]',
                           (row[index] === null || row[index] === undefined) &&
                             'text-ink-extra-muted'
                         )}
                       >
-                        {formatValue(row[index], column().format)}
+                        {cellText(row[index], column().format)}
                       </td>
                     )}
                   </Index>

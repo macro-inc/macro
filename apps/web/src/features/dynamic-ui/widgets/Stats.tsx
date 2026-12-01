@@ -3,6 +3,7 @@ import ArrowDownRight from '@icon/system/fill/arrow-down-right-fill.svg';
 import ArrowUpRight from '@icon/system/fill/arrow-up-right-fill.svg';
 import { cn, Card as UiCard } from '@ui';
 import { createUniqueId, For, Show } from 'solid-js';
+import { readableDate } from '../core/dates';
 import { formatNumber, formatValue } from '../core/format';
 import type { StatDelta, StatItem, WidgetOf } from '../view';
 import { WidgetFrame } from './WidgetFrame';
@@ -33,7 +34,8 @@ export function Stats(props: StatsProps) {
         <div
           class={cn(
             'grid min-w-0 gap-2',
-            count() === 1 && 'grid-cols-1',
+            // One number is a tile, not a banner.
+            count() === 1 && 'max-w-xs grid-cols-1',
             count() === 2 && 'grid-cols-2',
             count() === 3 && 'grid-cols-2 @lg/stats:grid-cols-3',
             count() === 4 && 'grid-cols-2 @2xl/stats:grid-cols-4',
@@ -79,7 +81,7 @@ function StatTile(props: { item: StatItem }) {
       </div>
       <div class="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
         <span class="min-w-0 text-xl font-semibold leading-7 tracking-tight text-ink wrap-break-word">
-          {formatValue(props.item.value, props.item.format)}
+          {statText(props.item)}
         </span>
         <Show when={delta()}>{(change) => <Delta delta={change()} />}</Show>
       </div>
@@ -90,11 +92,14 @@ function StatTile(props: { item: StatItem }) {
         />
       </Show>
       <Show when={progress() !== undefined}>
-        <Meter value={progress()!} />
+        <Meter
+          value={progress()!}
+          showValue={!sameShare(props.item.value, progress()!)}
+        />
       </Show>
       <Show when={props.item.caption}>
         <div class="text-xs leading-4 text-ink-subtle wrap-break-word">
-          {props.item.caption}
+          {readableDate(props.item.caption ?? '')}
         </div>
       </Show>
     </UiCard>
@@ -205,7 +210,27 @@ function Sparkline(props: { values: number[]; tone: Tone }) {
 }
 
 /** How far along, as a filled track. */
-function Meter(props: { value: number }) {
+/** A tile's value as it reads: by its format, an ISO day as a date. */
+function statText(item: StatItem): string {
+  return typeof item.value === 'string'
+    ? readableDate(item.value)
+    : formatValue(item.value, item.format);
+}
+
+/** The tile's value already says the share the meter shows. */
+function sameShare(value: StatItem['value'], progress: number): boolean {
+  return Math.abs(shareOf(value) - progress) < 0.01;
+}
+
+/** A value as a fraction: a number as it is, "62%" as 0.62. */
+function shareOf(value: StatItem['value']): number {
+  if (typeof value === 'number') return value;
+  if (typeof value === 'string' && value.trim().endsWith('%'))
+    return Number.parseFloat(value) / 100;
+  return Number.NaN;
+}
+
+function Meter(props: { value: number; showValue: boolean }) {
   const percent = () =>
     formatNumber(props.value, { style: 'percent', decimals: 0 });
   return (
@@ -223,9 +248,11 @@ function Meter(props: { value: number }) {
           style={{ width: `${props.value * 100}%` }}
         />
       </div>
-      <span class="shrink-0 text-xs font-medium tabular-nums text-ink-muted">
-        {percent()}
-      </span>
+      <Show when={props.showValue}>
+        <span class="shrink-0 text-xs font-medium tabular-nums text-ink-muted">
+          {percent()}
+        </span>
+      </Show>
     </div>
   );
 }

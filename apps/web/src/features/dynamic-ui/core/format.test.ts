@@ -48,4 +48,18 @@ describe('axisFormatter', () => {
     const small = axisFormatter([12, 48], { style: 'currency' });
     expect(small(20)).toBe('$20');
   });
+
+  it('gives ticks the digits that tell them apart', () => {
+    const millions = axisFormatter([1_318_400, 250_000], {
+      style: 'currency',
+      currency: 'USD',
+    });
+    expect([1_000_000, 1_200_000, 1_400_000].map(millions)).toEqual([
+      '$1M',
+      '$1.2M',
+      '$1.4M',
+    ]);
+    const share = axisFormatter([0.012, 0.031], { style: 'percent' });
+    expect(new Set([0.01, 0.015, 0.02].map(share)).size).toBe(3);
+  });
 });

@@ -6,6 +6,7 @@ import UserIcon from '@icon/system/regular/user.svg';
 import { cn } from '@ui';
 import { For, Match, Show, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
+import { readableDate } from '../core/dates';
 import type { StepItem, StepStatus, WidgetOf } from '../view';
 import { WidgetFrame } from './WidgetFrame';
 
@@ -117,7 +118,9 @@ function Step(props: { item: StepItem; last: boolean }) {
             <Show when={props.item.due}>
               <span class="inline-flex min-w-0 items-center gap-1">
                 <CalendarIcon class="size-3.5 shrink-0" aria-hidden="true" />
-                <span class="truncate">{props.item.due}</span>
+                <span class="truncate">
+                  {readableDate(props.item.due ?? '')}
+                </span>
               </span>
             </Show>
           </div>

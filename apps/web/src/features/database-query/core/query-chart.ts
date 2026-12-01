@@ -56,6 +56,13 @@ export type QueryChartData = {
   formatValue?: (value: number) => string;
   /** A target drawn across the value axis as a labelled line. */
   goal?: { value: number; label: string };
+  /**
+   * Prints each bar's value at its end, as this writes it: for a few bars of
+   * one series, where reading the axis is work.
+   */
+  barLabel?: (value: number) => string;
+  /** Column dates too many to print side by side skip some, never turn. */
+  thinDates?: boolean;
 };
 
 export function chartModeLabel(mode: DatabaseQueryChartMode): string {
