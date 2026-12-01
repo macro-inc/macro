@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, database_id, table_id, created_by, source, source_config, columns,\n                detached_columns, last_synced_at, last_failure, last_skipped_rows, created_at\n            FROM database_syncs\n            WHERE id = $1\n            ",
+  "query": "\n            UPDATE database_syncs\n            SET lease_id = $1,\n                lease_expires_at = now() + make_interval(secs => $2),\n                due_at = 'infinity'\n            WHERE id = (\n                SELECT id FROM database_syncs\n                WHERE (lease_expires_at IS NULL AND due_at <= now())\n                    OR lease_expires_at < now()\n                ORDER BY due_at\n                LIMIT 1\n                FOR UPDATE SKIP LOCKED\n            )\n            RETURNING id, database_id, table_id, created_by, source, source_config, columns,\n                detached_columns, last_synced_at, last_failure, last_skipped_rows,\n                last_read_complete, created_at, read_cursor, due_traceparent\n            ",
   "describe": {
     "columns": [
       {
@@ -60,13 +60,29 @@
       },
       {
         "ordinal": 11,
+        "name": "last_read_complete",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 12,
         "name": "created_at",
         "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 13,
+        "name": "read_cursor",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 14,
+        "name": "due_traceparent",
+        "type_info": "Text"
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Uuid",
+        "Float8"
       ]
     },
     "nullable": [
@@ -81,8 +97,11 @@
       true,
       true,
       false,
-      false
+      false,
+      false,
+      true,
+      true
     ]
   },
-  "hash": "f4e3bcfe80a2daa65c297facfe1f5172b1feee95e38bfe71d82d88de4c4256a6"
+  "hash": "301a0d2f21720239ea6a5a9d6cc1ac59151d056934c240eb6d943fdf6af9d6ec"
 }

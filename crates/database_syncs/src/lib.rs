@@ -8,6 +8,8 @@
 
 pub mod domain;
 
+pub(crate) mod trace_context;
+
 #[cfg(feature = "inbound")]
 pub mod inbound;
 

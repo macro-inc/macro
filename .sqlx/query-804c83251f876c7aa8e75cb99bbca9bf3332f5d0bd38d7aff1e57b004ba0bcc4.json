@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, database_id, table_id, created_by, source, source_config, columns,\n                detached_columns, last_synced_at, last_failure, last_skipped_rows, created_at\n            FROM database_syncs\n            WHERE database_id = $1\n            ORDER BY created_at, id\n            ",
+  "query": "\n            SELECT id, database_id, table_id, created_by, source, source_config, columns,\n                detached_columns, last_synced_at, last_failure, last_skipped_rows,\n                last_read_complete, created_at\n            FROM database_syncs\n            WHERE database_id = $1\n            ORDER BY created_at, id\n            ",
   "describe": {
     "columns": [
       {
@@ -60,6 +60,11 @@
       },
       {
         "ordinal": 11,
+        "name": "last_read_complete",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 12,
         "name": "created_at",
         "type_info": "Timestamptz"
       }
@@ -81,8 +86,9 @@
       true,
       true,
       false,
+      false,
       false
     ]
   },
-  "hash": "f5a2b5d9f1412c38df964da1027fc403f5615ac4b193cfcacc261a214aeae8fa"
+  "hash": "804c83251f876c7aa8e75cb99bbca9bf3332f5d0bd38d7aff1e57b004ba0bcc4"
 }

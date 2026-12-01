@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT external_id, row_id, fingerprint, refused\n            FROM database_sync_rows\n            WHERE sync_id = $1\n            ",
+  "query": "\n            SELECT external_id, row_id, fingerprint, refused_at\n            FROM database_sync_rows\n            WHERE sync_id = $1\n            ",
   "describe": {
     "columns": [
       {
@@ -20,8 +20,8 @@
       },
       {
         "ordinal": 3,
-        "name": "refused",
-        "type_info": "Bool"
+        "name": "refused_at",
+        "type_info": "Timestamptz"
       }
     ],
     "parameters": {
@@ -33,8 +33,8 @@
       false,
       false,
       true,
-      false
+      true
     ]
   },
-  "hash": "00cdec6a5f024a346d965f8c9d3bd19dab8259d2eed359c36a0b8cdbdf0b821e"
+  "hash": "97b968289f4f0cd3bbe7f79b147e5431a6d8c5db7578a3fa664bc8df9f20ca79"
 }

@@ -6,6 +6,7 @@ mod test;
 
 use std::collections::{HashMap, HashSet};
 
+use chrono::{DateTime, Utc};
 use models_databases::{CellWrite, RowId};
 use sha2::{Digest, Sha256};
 
@@ -22,9 +23,10 @@ pub struct RowMapping {
     /// What the row's cells were when last written; `None` while its insert
     /// is in flight, whose row may or may not exist.
     pub fingerprint: Option<Fingerprint>,
-    /// Whether the table refused the row's last write. Such rows are
-    /// written after the others, so they never hold the others back.
-    pub refused: bool,
+    /// When the table last refused the row's write; `None` once written.
+    /// Such rows are retried after the others, least recently refused
+    /// first, so they never hold the others back and none waits forever.
+    pub refused_at: Option<DateTime<Utc>>,
 }
 
 /// A row as the source holds it now: every synced column's cell, cleared
@@ -48,8 +50,6 @@ pub struct RowInsert {
     pub cells: Vec<CellWrite>,
     /// Their fingerprint.
     pub fingerprint: Fingerprint,
-    /// Whether the table refused the row's last write.
-    pub refused: bool,
 }
 
 /// A table row whose source row changed.
@@ -63,8 +63,15 @@ pub struct RowUpdate {
     pub cells: Vec<CellWrite>,
     /// Their fingerprint.
     pub fingerprint: Fingerprint,
-    /// Whether the table refused the row's last write.
-    pub refused: bool,
+}
+
+/// A row the table refused before, tried again.
+#[derive(Debug, Clone, PartialEq)]
+pub enum RowRetry {
+    /// Its insert.
+    Insert(RowInsert),
+    /// Its update.
+    Update(RowUpdate),
 }
 
 /// A source row that is gone.
@@ -85,6 +92,9 @@ pub struct SyncPlan {
     pub updates: Vec<RowUpdate>,
     /// Rows to remove.
     pub deletes: Vec<RowDelete>,
+    /// Rows the table refused before, least recently refused first; a run
+    /// tries them after everything else, and only some of them.
+    pub retries: Vec<RowRetry>,
 }
 
 /// The fingerprint of a row's cells.
@@ -112,9 +122,7 @@ pub fn plan(
         .collect();
     let mut seen: HashSet<String> = HashSet::new();
     let mut planned = SyncPlan::default();
-    // Rows the table refused last time go after the rest, so however many
-    // it keeps refusing, the other rows are written first.
-    let mut refused = SyncPlan::default();
+    let mut retries: Vec<(DateTime<Utc>, RowRetry)> = Vec::new();
 
     for row in rows {
         if !seen.insert(row.external_id.clone()) {
@@ -128,42 +136,44 @@ pub fn plan(
                 row_id: None,
                 cells: row.cells,
                 fingerprint: row_fingerprint,
-                refused: false,
             });
             continue;
         };
-        let queue = if mapping.refused {
-            &mut refused
-        } else {
-            &mut planned
-        };
 
-        if present.contains(&mapping.row_id) {
-            if mapping.fingerprint != Some(row_fingerprint) {
-                queue.updates.push(RowUpdate {
-                    external_id: row.external_id,
-                    row_id: mapping.row_id,
-                    cells: row.cells,
-                    fingerprint: row_fingerprint,
-                    refused: mapping.refused,
-                });
+        let write = if present.contains(&mapping.row_id) {
+            if mapping.fingerprint == Some(row_fingerprint) {
+                continue;
             }
-            continue;
+            RowRetry::Update(RowUpdate {
+                external_id: row.external_id,
+                row_id: mapping.row_id,
+                cells: row.cells,
+                fingerprint: row_fingerprint,
+            })
+        } else {
+            // An unfinished insert retries under the id it reserved; a row
+            // someone deleted comes back under a new one.
+            RowRetry::Insert(RowInsert {
+                external_id: row.external_id,
+                row_id: mapping.fingerprint.is_none().then_some(mapping.row_id),
+                cells: row.cells,
+                fingerprint: row_fingerprint,
+            })
+        };
+        match (mapping.refused_at, write) {
+            (Some(refused_at), write) => retries.push((refused_at, write)),
+            (None, RowRetry::Insert(insert)) => planned.inserts.push(insert),
+            (None, RowRetry::Update(update)) => planned.updates.push(update),
         }
-
-        // An unfinished insert retries under the id it reserved; a row
-        // someone deleted comes back under a new one.
-        let reserved = mapping.fingerprint.is_none().then_some(mapping.row_id);
-        queue.inserts.push(RowInsert {
-            external_id: row.external_id,
-            row_id: reserved,
-            cells: row.cells,
-            fingerprint: row_fingerprint,
-            refused: mapping.refused,
-        });
     }
-    planned.inserts.append(&mut refused.inserts);
-    planned.updates.append(&mut refused.updates);
+    // Least recently refused first, so a run that tries only some of them
+    // reaches the others on later runs.
+    retries.sort_by(|(left_at, left), (right_at, right)| {
+        left_at
+            .cmp(right_at)
+            .then_with(|| retry_external_id(left).cmp(retry_external_id(right)))
+    });
+    planned.retries = retries.into_iter().map(|(_, retry)| retry).collect();
 
     if complete {
         planned.deletes = mappings
@@ -177,4 +187,11 @@ pub fn plan(
     }
 
     planned
+}
+
+fn retry_external_id(retry: &RowRetry) -> &str {
+    match retry {
+        RowRetry::Insert(insert) => &insert.external_id,
+        RowRetry::Update(update) => &update.external_id,
+    }
 }

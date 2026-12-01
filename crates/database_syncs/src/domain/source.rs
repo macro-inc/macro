@@ -112,6 +112,9 @@ pub struct NotionColumns {
     properties: Vec<(String, PlannedColumn)>,
     /// Every column, as the table wants it.
     wanted: Vec<WantedColumn>,
+    /// The fields of people properties, whose values need Notion's user
+    /// directory.
+    people: Vec<SyncField>,
 }
 
 impl NotionColumns {
@@ -121,6 +124,7 @@ impl NotionColumns {
         let mut title = None;
         let mut properties = Vec::new();
         let mut wanted = Vec::new();
+        let mut people = Vec::new();
 
         for property in &source.properties {
             let field = SyncField::Notion {
@@ -148,6 +152,9 @@ impl NotionColumns {
             let Some(planned) = planned_column(property, &names, sync_id) else {
                 continue;
             };
+            if property.kind == NotionPropertyKind::People {
+                people.push(field.clone());
+            }
             wanted.push(WantedColumn {
                 field,
                 id: planned.id,
@@ -162,7 +169,13 @@ impl NotionColumns {
             title,
             properties,
             wanted,
+            people,
         }
+    }
+
+    /// The fields of people properties.
+    pub fn people_fields(&self) -> &[SyncField] {
+        &self.people
     }
 
     /// The columns, title first.

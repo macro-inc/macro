@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM database_sync_creates WHERE sync_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b86569fa81eeb7fad4bb60f408de5201463bd1ba4320b9f4c6ffef7f0ac4932a"
+}

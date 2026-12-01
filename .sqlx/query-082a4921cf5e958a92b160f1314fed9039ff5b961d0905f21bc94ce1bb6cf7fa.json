@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO database_sync_creates (sync_id, created_by, source, source_config)\n            VALUES ($1, $2, $3, $4)\n            ON CONFLICT (sync_id) DO NOTHING\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "082a4921cf5e958a92b160f1314fed9039ff5b961d0905f21bc94ce1bb6cf7fa"
+}

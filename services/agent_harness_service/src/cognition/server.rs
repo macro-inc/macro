@@ -658,6 +658,10 @@ pub async fn build(
         ),
         ai_tools::MaybeToolEventBroker::Real(macro_event_broker.clone()),
     );
+    // One Notion connection registry for the process, so synced tables and
+    // imports from one workspace share its pacing and Notion's holds.
+    let notion_connections =
+        import_notion::outbound::connected::ConnectedNotion::new(Arc::clone(&connections));
     // Synced tables: Granola meetings and Notion data sources kept in sync
     // with database tables by the worker below. Granola imports mark their
     // owner's syncs due, so the call import granola_sync uses is wrapped.
@@ -666,13 +670,6 @@ pub async fn build(
             call::outbound::pg_imported_call_repo::PgImportedCallRepository::new(db.clone()),
             macro_event_broker.clone(),
         ));
-    // One instance for the syncs and this service's import, so those two
-    // pace each user's Notion connection together and a `Retry-After` holds
-    // both. Imports started from sessions or MCP build their own instance in
-    // ai_tools and are paced apart.
-    let notion_connections = Arc::new(import_notion::outbound::connected::ConnectedNotion::new(
-        Arc::clone(&connections),
-    ));
     let database_syncs_service = Arc::new(database_syncs::wiring::build_service(
         db.clone(),
         databases_tool_context.service.clone(),
@@ -777,7 +774,7 @@ pub async fn build(
                 Arc::clone(&connections),
             )),
         )
-        .with_notion_connections(notion_connections.clone())
+        .with_notion_connections(Arc::new(notion_connections.clone()))
         .with_hubspot(
             Arc::new(import_hubspot::outbound::client::HubspotApi::new(
                 Arc::clone(&connections),

@@ -11,7 +11,7 @@ use models_databases::{DatabaseId, DatabaseOp, OpResult, RowId, TableId};
 use crate::domain::columns::TableColumn;
 use crate::domain::models::{
     AvailableSources, ClaimedSync, DatabaseSync, DatabaseSyncError, FinishedRun, NewSync,
-    NewSyncRecord, SourceKind, SyncId,
+    NewSyncRecord, SourceKind, SyncId, SyncSource,
 };
 use crate::domain::plan::{Fingerprint, RowMapping};
 
@@ -125,34 +125,73 @@ pub trait DatabaseSyncsRepo: Send + Sync + 'static {
         sync_id: SyncId,
     ) -> impl Future<Output = Result<Vec<RowMapping>, rootcause::Report>> + Send;
 
+    /// Whether a run still holds the sync's lease: the sync exists and no
+    /// other worker took it over.
+    fn holds_lease(
+        &self,
+        sync_id: SyncId,
+        lease: uuid::Uuid,
+    ) -> impl Future<Output = Result<bool, rootcause::Report>> + Send;
+
     /// Reserve row ids for inserts about to be sent, so a run cut short
-    /// retries them under the same ids.
+    /// retries them under the same ids. Like every row write here, it
+    /// changes nothing and answers `false` unless the run holds `lease`.
     fn reserve_rows(
         &self,
         sync_id: SyncId,
+        lease: uuid::Uuid,
         rows: &[(String, RowId)],
-    ) -> impl Future<Output = Result<(), rootcause::Report>> + Send;
+    ) -> impl Future<Output = Result<bool, rootcause::Report>> + Send;
 
     /// Record rows as written with these cells.
     fn record_rows(
         &self,
         sync_id: SyncId,
+        lease: uuid::Uuid,
         rows: &[(String, RowId, Fingerprint)],
-    ) -> impl Future<Output = Result<(), rootcause::Report>> + Send;
+    ) -> impl Future<Output = Result<bool, rootcause::Report>> + Send;
 
-    /// Mark source rows as refused by the table, so later runs write them
-    /// after the others. Recording a row clears the mark.
+    /// Mark source rows as refused by the table now, so later runs retry
+    /// them after the others, least recently refused first. Recording a row
+    /// clears the mark.
     fn park_rows(
         &self,
         sync_id: SyncId,
+        lease: uuid::Uuid,
         external_ids: &[String],
-    ) -> impl Future<Output = Result<(), rootcause::Report>> + Send;
+    ) -> impl Future<Output = Result<bool, rootcause::Report>> + Send;
 
     /// Forget source rows.
     fn forget_rows(
         &self,
         sync_id: SyncId,
+        lease: uuid::Uuid,
         external_ids: &[String],
+    ) -> impl Future<Output = Result<bool, rootcause::Report>> + Send;
+
+    /// Claim a synced database's create under its sync id, before its
+    /// database exists: the claim stored under the id, this one or an
+    /// earlier attempt's.
+    fn claim_create(
+        &self,
+        sync_id: SyncId,
+        created_by: &MacroUserIdStr<'static>,
+        source: &SyncSource,
+    ) -> impl Future<Output = Result<CreateClaim, rootcause::Report>> + Send;
+
+    /// Give a claim the database its attempt made, unless another attempt
+    /// gave it one first: the database the claim holds afterwards.
+    fn claim_database(
+        &self,
+        sync_id: SyncId,
+        database_id: DatabaseId,
+        starter_table: TableId,
+    ) -> impl Future<Output = Result<Option<(DatabaseId, TableId)>, rootcause::Report>> + Send;
+
+    /// Remove a claim once its sync is stored.
+    fn drop_claim(
+        &self,
+        sync_id: SyncId,
     ) -> impl Future<Output = Result<(), rootcause::Report>> + Send;
 
     /// End a run that holds `lease`; whether it still held it.
@@ -162,6 +201,18 @@ pub trait DatabaseSyncsRepo: Send + Sync + 'static {
         lease: uuid::Uuid,
         run: FinishedRun,
     ) -> impl Future<Output = Result<bool, rootcause::Report>> + Send;
+}
+
+/// A synced database's create, claimed under its sync id.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CreateClaim {
+    /// Who claimed it.
+    pub created_by: MacroUserIdStr<'static>,
+    /// What it syncs.
+    pub source: SyncSource,
+    /// The database an attempt made for it, and that database's starter
+    /// table.
+    pub database: Option<(DatabaseId, TableId)>,
 }
 
 /// A database and its tables, as the syncs service reads them.

@@ -179,13 +179,18 @@ pub enum SyncStatus {
     Pending,
     /// Its last run wrote every row.
     Synced,
-    /// Its last run finished, but the table refused some rows, such as a
-    /// value a column does not allow. Every run tries them again, after the
-    /// rest.
+    /// Its last run finished without everything: the table refused some
+    /// rows, such as a value a column does not allow, or the run stopped
+    /// reading the source early. Every run tries refused rows again, after
+    /// the rest, and resumes a read where the last one stopped.
     #[serde(rename_all = "camelCase")]
     Partial {
         /// The source rows the table does not hold as the source has them.
         skipped_rows: u32,
+        /// Whether the run read the whole source. When it did not, rows
+        /// past where it stopped wait for later runs, and no row was
+        /// deleted.
+        read_complete: bool,
     },
     /// Its last run failed; it tries again on its schedule.
     Failed {
@@ -306,6 +311,10 @@ pub struct ClaimedSync {
     pub sync: DatabaseSync,
     /// The lease; finishing the run takes it.
     pub lease: Uuid,
+    /// Where to resume reading the source, when the last run stopped early.
+    pub read_cursor: Option<String>,
+    /// The W3C traceparent of the request that last made the sync due.
+    pub traceparent: Option<String>,
 }
 
 /// What a run leaves behind.
@@ -320,6 +329,10 @@ pub struct FinishedRun {
     /// The source rows a successful run left unwritten because the table
     /// refused them.
     pub skipped_rows: u32,
+    /// Whether a successful run read the whole source.
+    pub read_complete: bool,
+    /// Where the next run resumes reading; `None` starts from the beginning.
+    pub read_cursor: Option<String>,
     /// When it runs next, unless something marks it due sooner.
     pub next_run_in: std::time::Duration,
 }
@@ -345,6 +358,12 @@ pub enum DatabaseSyncError {
     /// The source could not be read.
     #[error("the source could not be read: {0}")]
     SourceUnavailable(rootcause::Report),
+    /// The source asked Macro to slow down, and retries ran out.
+    #[error("the source is rate limited; retry after {retry_after:?}")]
+    RateLimited {
+        /// How long the source asked to wait, when it said.
+        retry_after: Option<std::time::Duration>,
+    },
     /// The databases service refused or failed.
     #[error("{0}")]
     Database(DatabaseError),

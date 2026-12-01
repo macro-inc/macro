@@ -151,6 +151,24 @@ impl IntoResponse for DatabaseSyncError {
                     "the source could not be read; try again".to_string(),
                 )
             }
+            DatabaseSyncError::RateLimited { retry_after } => {
+                let mut response = (
+                    StatusCode::TOO_MANY_REQUESTS,
+                    Json(ErrorResponse {
+                        message: "the source is busy; try again shortly".into(),
+                    }),
+                )
+                    .into_response();
+                if let Some(value) = retry_after
+                    .map(|delay| delay.as_secs().max(1).to_string())
+                    .and_then(|seconds| axum::http::HeaderValue::from_str(&seconds).ok())
+                {
+                    response
+                        .headers_mut()
+                        .insert(axum::http::header::RETRY_AFTER, value);
+                }
+                return response;
+            }
             DatabaseSyncError::Repository(ref report) => {
                 tracing::error!(error = ?report, "database syncs internal server error");
                 (
@@ -179,6 +197,7 @@ impl IntoResponse for DatabaseSyncError {
     responses(
         (status = 200, body = AvailableSources),
         (status = 401, description = "Missing or invalid credentials", body = ErrorResponse),
+        (status = 429, description = "Notion is rate limiting the connection; retry after `Retry-After`", body = ErrorResponse),
         (status = 502, description = "Notion could not be read", body = ErrorResponse),
         (status = 500, body = ErrorResponse),
     )
@@ -212,6 +231,7 @@ where
         (status = 401, description = "Missing or invalid credentials", body = ErrorResponse),
         (status = 404, description = "The source was not found, or the connection may not read it", body = ErrorResponse),
         (status = 409, description = "The source is not connected, or the id names another sync", body = ErrorResponse),
+        (status = 429, description = "The source is rate limiting the connection; retry after `Retry-After`", body = ErrorResponse),
         (status = 502, description = "The source could not be read", body = ErrorResponse),
         (status = 500, body = ErrorResponse),
     )
@@ -249,6 +269,7 @@ where
         (status = 403, description = "No edit access to the database", body = ErrorResponse),
         (status = 404, description = "The source was not found, or the connection may not read it", body = ErrorResponse),
         (status = 409, description = "The source is not connected, or the id names another sync", body = ErrorResponse),
+        (status = 429, description = "The source is rate limiting the connection; retry after `Retry-After`", body = ErrorResponse),
         (status = 502, description = "The source could not be read", body = ErrorResponse),
         (status = 500, body = ErrorResponse),
     )
