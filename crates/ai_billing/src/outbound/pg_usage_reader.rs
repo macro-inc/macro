@@ -36,6 +36,57 @@ impl PgUsageReader {
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
     }
+
+    /// Each agent teammate's counted usage in `period`, in cents at provider
+    /// cost, priced as [`UsageReader::usage_cost_cents_by_user`] prices it.
+    /// An agent's calls are its creator's usage (`user_id`); this sums them
+    /// per agent (`agent_user_id`) for its Costs and spending limits. Agents
+    /// with no counted usage are left out.
+    pub async fn usage_cost_cents_by_agent(
+        &self,
+        agents: &[MacroUserIdStr<'static>],
+        period: BillingPeriod,
+    ) -> Result<Vec<(MacroUserIdStr<'static>, i64)>> {
+        if agents.is_empty() {
+            return Ok(Vec::new());
+        }
+        let ids: Vec<String> = agents.iter().map(|a| a.as_ref().to_string()).collect();
+        let rows = sqlx::query!(
+            r#"
+            SELECT agent_user_id AS "agent_user_id!",
+                   COALESCE(SUM(COALESCE(
+                       total::float8,
+                       input_tokens::float8 / 1000000.0 * $4
+                           + output_tokens::float8 / 1000000.0 * $5
+                           + cache_read_input_tokens::float8 / 1000000.0 * $6
+                           + cache_write_input_tokens::float8 / 1000000.0 * $7
+                   )), 0)::float8 AS "usd!"
+            FROM ai_usage
+            WHERE agent_user_id = ANY($1)
+              AND created_at >= $2 AND created_at < $3
+              AND count_usage = TRUE
+            GROUP BY agent_user_id
+            "#,
+            &ids,
+            period.start,
+            period.end,
+            FALLBACK_PRICE_PER_MILLION_IN,
+            FALLBACK_PRICE_PER_MILLION_OUT,
+            FALLBACK_PRICE_PER_MILLION_CACHE_READ,
+            FALLBACK_PRICE_PER_MILLION_CACHE_WRITE,
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| BillingError::Storage(e.into()))?;
+        rows.into_iter()
+            .map(|row| {
+                let agent = MacroUserIdStr::try_from(row.agent_user_id)
+                    .map_err(|e| BillingError::Storage(e.into()))?;
+                Ok((agent, crate::domain::pricing::cost_cents(row.usd)))
+            })
+            .filter(|row| !matches!(row, Ok((_, 0))))
+            .collect()
+    }
 }
 
 impl UsageReader for PgUsageReader {

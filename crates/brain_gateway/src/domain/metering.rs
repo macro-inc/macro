@@ -52,7 +52,8 @@ impl UsageMeter {
         Self {
             usage: PassthroughUsage::new(model.provider().protocol(), None),
             recorder,
-            context: UsageContext::new(AiFeature::AgentSession, caller.agent.clone()),
+            context: UsageContext::new(AiFeature::AgentSession, caller.payer.clone())
+                .with_agent_user(caller.agent.clone()),
             model,
             tracked,
             tasks,

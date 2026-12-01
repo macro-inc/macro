@@ -25,6 +25,10 @@ pub(crate) struct BrainCaller {
     pub(crate) user_id: MacroUserIdStr<'static>,
     /// The agent's team.
     pub(crate) team_id: Uuid,
+    /// Who its model calls are billed to, as their own AI usage: its creator,
+    /// or its team's owner when the creator's account is gone (as the
+    /// rollout follows, `agent_credentials::rollout`).
+    pub(crate) payer: MacroUserIdStr<'static>,
 }
 
 /// Why a brain could not be let through.
@@ -231,7 +235,7 @@ impl BrainAccess {
         }
 
         self.admission
-            .admit(&brain.user_id, AiFeature::AgentSession)
+            .admit(&brain.payer, AiFeature::AgentSession)
             .await
             .map_err(|error| match error {
                 AiAdmissionError::Denied(_) => BrainRefusal::Forbidden,
@@ -267,14 +271,30 @@ impl BrainAuthenticator for PgBrainAuthenticator {
             else {
                 return Ok(None);
             };
-            let team_id = sqlx::query_scalar!(
-                "SELECT team_id FROM team_agents WHERE user_id = $1",
+            // A deleted creator clears `created_by`; the team's owner pays.
+            let Some(row) = sqlx::query!(
+                r#"
+                SELECT ta.team_id, COALESCE(ta.created_by, t.owner_id) AS "payer!"
+                FROM team_agents ta
+                JOIN team t ON t.id = ta.team_id
+                WHERE ta.user_id = $1
+                "#,
                 user_id.as_ref(),
             )
             .fetch_optional(&self.pool)
             .await
-            .map_err(|error| rootcause::Report::new(error).into_dynamic())?;
-            Ok(team_id.map(|team_id| BrainCaller { user_id, team_id }))
+            .map_err(|error| rootcause::Report::new(error).into_dynamic())?
+            else {
+                return Ok(None);
+            };
+            let payer = MacroUserIdStr::try_from(row.payer).map_err(|error| {
+                rootcause::report!("an agent's payer id: {error}").into_dynamic()
+            })?;
+            Ok(Some(BrainCaller {
+                user_id,
+                team_id: row.team_id,
+                payer,
+            }))
         })
     }
 }

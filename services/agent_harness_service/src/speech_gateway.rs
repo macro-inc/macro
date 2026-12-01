@@ -291,7 +291,8 @@ async fn open(
 
     let meter = Meter {
         recorder: gateway.recorder.clone(),
-        context: UsageContext::new(AiFeature::AgentSession, brain.user_id),
+        context: UsageContext::new(AiFeature::AgentSession, brain.payer)
+            .with_agent_user(brain.user_id),
         operation,
         audio_bytes: 0,
         characters: 0,

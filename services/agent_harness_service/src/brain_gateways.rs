@@ -32,6 +32,7 @@ impl BrainCallers for AccessCallers {
             telemetry_id: agent_credentials::telemetry_id(brain.user_id.as_ref()),
             agent: brain.user_id,
             team_id: brain.team_id,
+            payer: brain.payer,
         })
     }
 }

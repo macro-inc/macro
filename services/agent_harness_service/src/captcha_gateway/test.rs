@@ -42,6 +42,7 @@ impl BrainAuthenticator for TwoAgents {
             Ok(Some(BrainCaller {
                 user_id: MacroUserIdStr::parse_from_str(agent).unwrap().into_owned(),
                 team_id: TEAM,
+                payer: MacroUserIdStr::parse_from_str(agent).unwrap().into_owned(),
             }))
         })
     }

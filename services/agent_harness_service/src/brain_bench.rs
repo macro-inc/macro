@@ -90,6 +90,7 @@ impl BrainAuthenticator for BenchAuthenticator {
             Ok(known.then(|| BrainCaller {
                 user_id: self.agent.clone(),
                 team_id: BENCH_TEAM,
+                payer: self.agent.clone(),
             }))
         })
     }

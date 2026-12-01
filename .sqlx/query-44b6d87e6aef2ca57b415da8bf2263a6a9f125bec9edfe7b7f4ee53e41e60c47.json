@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT agent_user_id AS \"agent_user_id!\",\n                   COALESCE(SUM(COALESCE(\n                       total::float8,\n                       input_tokens::float8 / 1000000.0 * $4\n                           + output_tokens::float8 / 1000000.0 * $5\n                           + cache_read_input_tokens::float8 / 1000000.0 * $6\n                           + cache_write_input_tokens::float8 / 1000000.0 * $7\n                   )), 0)::float8 AS \"usd!\"\n            FROM ai_usage\n            WHERE agent_user_id = ANY($1)\n              AND created_at >= $2 AND created_at < $3\n              AND count_usage = TRUE\n            GROUP BY agent_user_id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "agent_user_id!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "usd!",
+        "type_info": "Float8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "Timestamptz",
+        "Timestamptz",
+        "Float8",
+        "Float8",
+        "Float8",
+        "Float8"
+      ]
+    },
+    "nullable": [
+      true,
+      null
+    ]
+  },
+  "hash": "44b6d87e6aef2ca57b415da8bf2263a6a9f125bec9edfe7b7f4ee53e41e60c47"
+}

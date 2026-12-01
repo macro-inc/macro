@@ -228,7 +228,8 @@ async fn forward(
     // meter gives back when the response is finished.
     let mut meter = UsageMeter {
         recorder: gateway.recorder.clone(),
-        context: UsageContext::new(AiFeature::AgentSession, brain.user_id.clone()),
+        context: UsageContext::new(AiFeature::AgentSession, brain.payer.clone())
+            .with_agent_user(brain.user_id.clone()),
         tracked: None,
         runs: gateway.runs.clone(),
         tasks: gateway.tasks.clone(),

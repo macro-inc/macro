@@ -64,6 +64,10 @@ flexible admin query API.
   `for_agent_session`, which stamps the session on any event that names
   none. A service that keeps the recorder it was built with (image
   generation) gets no stamp and must carry the session in its request.
+- `UsageContext::with_agent_user` keeps the agent teammate that made a call
+  billed to its creator (`user_id`) in `agent_user_id`, so an agent's spend
+  is summed per agent (`ai_billing`'s `PgUsageReader::usage_cost_cents_by_agent`)
+  while its creator's allowance, credits and overage pay for it.
 
 ## Related
 
