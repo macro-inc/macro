@@ -13,7 +13,8 @@ export type WorkspaceSource =
   | 'linear'
   | 'jira'
   | 'hubspot'
-  | 'attio';
+  | 'attio'
+  | 'clickup';
 
 /** Where one import job stands, as the tray shows it. */
 export type ImportJobPhase =
@@ -74,7 +75,8 @@ export function isWorkspaceSource(
     source === 'linear' ||
     source === 'jira' ||
     source === 'hubspot' ||
-    source === 'attio'
+    source === 'attio' ||
+    source === 'clickup'
   );
 }
 

@@ -3,6 +3,7 @@ import {
   appConnectorKey,
   connectConnector,
   useConnectors,
+  useImportEligibility,
 } from '@queries/connectors';
 import { createMemo, type JSX } from 'solid-js';
 import { ConnectorImportProvider } from './context/connector-import-context';
@@ -13,11 +14,21 @@ import {
   type ImportAlternative,
 } from './views/import-dialog';
 
+/** Apps either answer lists, so neither a stale list hides the other's. */
+const union = (
+  a: ReadonlySet<string>,
+  b: ReadonlySet<string>
+): ReadonlySet<string> => new Set([...a, ...b]);
+
 const PRODUCTION_CONTEXT: ConnectorImportContext = {
-  createConnections() {
-    // Refetches on focus, so returning from a consent tab shows the result.
+  createConnections(offered) {
+    // Read for exactly the offered apps: a rollout flag that adds one starts
+    // a fresh read, never joins one from before it (see useImportEligibility).
+    const eligibility = useImportEligibility(offered);
+    // The shared list carries a connection the dialog just made (and refetches
+    // on focus, so returning from a consent tab shows the result).
     const connectors = useConnectors();
-    const importable = createMemo<ReadonlySet<string>>(
+    const sharedImportable = createMemo<ReadonlySet<string>>(
       () =>
         new Set(
           connectors
@@ -32,9 +43,10 @@ const PRODUCTION_CONTEXT: ConnectorImportContext = {
         )
     );
     return {
-      connected: connectors.connectedApps,
-      importable,
-      ready: connectors.ready,
+      connected: () =>
+        union(eligibility.connected(), connectors.connectedApps()),
+      importable: () => union(eligibility.importable(), sharedImportable()),
+      ready: eligibility.ready,
     };
   },
   connect: async (app, container) =>

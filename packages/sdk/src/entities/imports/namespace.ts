@@ -60,7 +60,7 @@ export interface NotionPageImport {
  * with the team's imports. Check it before copying an item into Macro, so
  * nothing is imported twice.
  *
- * @routing Use when tracking one external item being copied into Macro, checking whether it was already imported, or importing one Notion page; not a whole Notion, Linear or Jira workspace, which goes through a reviewed import.
+ * @routing Use when tracking one external item being copied into Macro, checking whether it was already imported, or importing one Notion page; not a whole Notion, Linear, Jira or ClickUp workspace, which goes through a reviewed import.
  *
  * @agent
  * Stage an item with `track` before creating anything for it, and stop when
@@ -107,9 +107,10 @@ export class ImportNamespace {
    * not imported again. The ledger stores each source's kind of item: a task
    * for Linear and Jira, a document for Notion and a channel for Slack, and
    * any other handle is refused. HubSpot and Attio records are written only
-   * by their reviewed CRM import, so they are refused here. An earlier
-   * mapping wins: the outcome is then `already_imported` and `entry.item()`
-   * is the item recorded first.
+   * by their reviewed CRM import and ClickUp items only by the reviewed
+   * ClickUp import, so they are refused here. An earlier mapping wins: the
+   * outcome is then `already_imported` and `entry.item()` is the item
+   * recorded first.
    *
    * @write
    * @idempotent
@@ -139,6 +140,11 @@ export class ImportNamespace {
       .with('attio', () => {
         throw new MacroError(
           'An attio import is recorded only by the reviewed Attio import',
+        );
+      })
+      .with('clickup', () => {
+        throw new MacroError(
+          'A clickup import is recorded only by the reviewed ClickUp import',
         );
       })
       .exhaustive();

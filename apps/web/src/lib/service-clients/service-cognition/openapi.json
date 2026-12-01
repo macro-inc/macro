@@ -5648,7 +5648,12 @@
           "attio_pipeline",
           "attio_company",
           "attio_person",
-          "attio_deal"
+          "attio_deal",
+          "clickup_workspace",
+          "clickup_space",
+          "clickup_folder",
+          "clickup_list",
+          "clickup_task"
         ]
       },
       "ImportNotionPageRequest": {
@@ -5747,7 +5752,15 @@
       "ImportSource": {
         "type": "string",
         "description": "External systems items can be imported from.",
-        "enum": ["linear", "jira", "notion", "slack", "hubspot", "attio"]
+        "enum": [
+          "linear",
+          "jira",
+          "notion",
+          "slack",
+          "hubspot",
+          "attio",
+          "clickup"
+        ]
       },
       "ImportState": {
         "type": "object",

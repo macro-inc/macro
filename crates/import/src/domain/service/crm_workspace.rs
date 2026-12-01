@@ -29,6 +29,8 @@ use crate::domain::ports::{
 };
 
 pub(in crate::domain::service) mod plan;
+#[cfg(test)]
+mod test;
 
 /// The ledger kinds one CRM source stages, by role.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,19 +63,6 @@ impl CrmKinds {
     fn write_order(self) -> [ImportKind; 4] {
         [self.pipeline, self.company, self.contact, self.deal]
     }
-
-    /// The Macro entity type each kind becomes, as the ledger records it.
-    fn entity_type(self, kind: ImportKind) -> &'static str {
-        if kind == self.pipeline {
-            "crm_pipeline"
-        } else if kind == self.contact {
-            "crm_contact"
-        } else if kind == self.deal {
-            "database_row"
-        } else {
-            "crm_company"
-        }
-    }
 }
 
 /// What one planned CRM object becomes. Writing never reads the source
@@ -100,6 +89,18 @@ pub(in crate::domain::service) enum CrmObject {
     },
     /// A deal, an entry of its pipeline.
     Deal(Box<DealPlan>),
+}
+
+impl CrmObject {
+    /// The Macro entity type the object becomes, as the ledger records it.
+    fn entity_type(&self) -> &'static str {
+        match self {
+            Self::Pipeline { .. } => "crm_pipeline",
+            Self::Company { .. } => "crm_company",
+            Self::Contact { .. } => "crm_contact",
+            Self::Deal(_) => "database_row",
+        }
+    }
 }
 
 /// A deal's entry, as planned.
@@ -166,11 +167,13 @@ struct Known {
     targets: HashMap<String, Uuid>,
     /// Records a stopped write made, by ledger row.
     earlier: HashMap<Uuid, Uuid>,
-    /// Each company's entries per pipeline, by the path of their deal link,
-    /// read once per write.
-    deal_entries: HashMap<(Uuid, Uuid), HashMap<String, Uuid>>,
+    /// Each company's entries per pipeline, by their deal link, read once
+    /// per write.
+    deal_entries: HashMap<(Uuid, Uuid), HashMap<DealLink, Uuid>>,
     /// Plan keys of objects the owner left out of this review.
     left_out: HashSet<String>,
+    /// The source being written, which decides how deal links compare.
+    kinds: CrmKinds,
 }
 
 /// The CRM writer, for hosts that wired one.
@@ -203,18 +206,8 @@ where
             ImportSource::Linear
             | ImportSource::Jira
             | ImportSource::Notion
-            | ImportSource::Slack => Err(NOT_AVAILABLE),
-        }
-    }
-
-    /// Refuse a source whose import is not rolled out to the user. Checked
-    /// before a run starts and again before planning reads the source, so a
-    /// run adopted after its flag went off reads nothing.
-    async fn check_rolled_out(&self, user: &MacroUserIdStr<'static>) -> Result<()> {
-        if self.rollout.enabled_for(user, self.workspace_source).await {
-            Ok(())
-        } else {
-            Err(ImportError::NotRolledOut(self.workspace_source))
+            | ImportSource::Slack
+            | ImportSource::Clickup => Err(NOT_AVAILABLE),
         }
     }
 
@@ -330,6 +323,7 @@ where
                 })
                 .map(|row| row.foreign_id.clone())
                 .collect(),
+            kinds,
         };
         let mut failed = 0;
         let mut written = 0;
@@ -355,15 +349,7 @@ where
                         return Ok::<_, ImportError>(phase_failed);
                     }
                     let result = self
-                        .write_crm_object(
-                            user,
-                            row,
-                            team,
-                            &mut known,
-                            writer.as_ref(),
-                            control,
-                            kinds,
-                        )
+                        .write_crm_object(user, row, team, &mut known, writer.as_ref(), control)
                         .await;
                     match result {
                         Ok(Some(id)) => {
@@ -399,10 +385,6 @@ where
         Ok(failed)
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "one object's write needs the whole write's state"
-    )]
     async fn write_crm_object(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -411,7 +393,6 @@ where
         known: &mut Known,
         writer: &dyn CrmImportWriter,
         control: &JobControl,
-        kinds: CrmKinds,
     ) -> Result<Option<Uuid>> {
         let meta: CrmMeta = serde_json::from_value(row.metadata.clone())?;
         let team = team.ok_or(ImportError::CrmAccessRequired)?;
@@ -475,7 +456,7 @@ where
                 user,
                 row.id,
                 &id.to_string(),
-                kinds.entity_type(row.kind),
+                meta.object.entity_type(),
                 Some(team),
             )
             .await?;
@@ -525,6 +506,7 @@ where
             targets,
             left_out,
             deal_entries,
+            kinds,
             ..
         } = known;
         match &meta.object {
@@ -598,11 +580,11 @@ where
                             .deal_entries(user, pipeline, company)
                             .await?
                             .into_iter()
-                            .map(|(link, entry)| (record_path(&link).to_owned(), entry))
+                            .map(|(link, entry)| (kinds.deal_link(&link), entry))
                             .collect(),
                     ),
                 };
-                if let Some(existing) = entries.get(record_path(link)) {
+                if let Some(existing) = entries.get(&kinds.deal_link(link)) {
                     return Ok((*existing, false));
                 }
                 let entry = NewDealEntry {
@@ -617,7 +599,7 @@ where
                     link: link.to_owned(),
                 };
                 let added = writer.add_deal_entry(user, pipeline, &entry).await?;
-                entries.insert(record_path(link).to_owned(), added);
+                entries.insert(kinds.deal_link(link), added);
                 Ok((added, true))
             }
         }
@@ -629,13 +611,48 @@ fn link(row: &ImportEntity, meta: &CrmMeta) -> String {
     meta.url.clone().unwrap_or_else(|| row.foreign_id.clone())
 }
 
-/// What identifies a deal entry's link: its path, which names the portal or
-/// workspace and the record. The host differs by region and can change
-/// between plans.
-fn record_path(link: &str) -> &str {
-    link.split_once("://")
-        .and_then(|(_, rest)| rest.find('/').map(|slash| &rest[slash..]))
-        .unwrap_or(link)
+/// What identifies a deal entry by its source link, for one CRM source.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+enum DealLink {
+    /// A HubSpot record page, by path: HubSpot serves a portal from regional
+    /// HTTPS hosts (`app.hubspot.com`, `app-eu1.hubspot.com`) and a plan may
+    /// name either, while the path names the portal and the record.
+    HubspotRecord(String),
+    /// Any other link, exactly as the source gave it.
+    Source(String),
+}
+
+impl CrmKinds {
+    /// The identity of a deal entry's `link` for this source. Only a HubSpot
+    /// import treats a record page on another regional host as the same
+    /// deal, and only for an HTTPS record URL on the default port; every other
+    /// link, including an opaque key, is kept whole.
+    fn deal_link(self, link: &str) -> DealLink {
+        if self.source == ImportSource::Hubspot
+            && let Some(path) = hubspot_record_path(link)
+        {
+            return DealLink::HubspotRecord(path);
+        }
+        DealLink::Source(link.to_owned())
+    }
+}
+
+/// The path of a HubSpot record page on one of its regional app hosts.
+fn hubspot_record_path(link: &str) -> Option<String> {
+    let url = url::Url::parse(link).ok()?;
+    let host = url.host_str()?;
+    let recognized = url.scheme() == "https"
+        && url.port().is_none()
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.query().is_none()
+        && url.fragment().is_none()
+        && lazy_regex::regex_is_match!(r"^app(-[a-z0-9]+)?\.hubspot\.com$", host)
+        && lazy_regex::regex_is_match!(
+            r"^/contacts/[0-9]+/record/[0-9]+-[0-9]+/[0-9]+$",
+            url.path()
+        );
+    recognized.then(|| url.path().to_owned())
 }
 
 /// The review card's section for one CRM source, from the current plan's
@@ -713,12 +730,15 @@ fn left_out<'a>(
 }
 
 /// Whether a selected contact is planned without its company because the
-/// owner left the company out.
+/// owner left the company out. A contact whose write failed was not created,
+/// so it is a failure, not a contact without its company.
 fn without_company(row: &ImportEntity, meta: &CrmMeta, left_out: &HashSet<&str>) -> bool {
+    let failed = row.status == ImportStatus::Staged && row.last_error.is_some();
     matches!(
         &meta.object,
         CrmObject::Contact { company: Some(company), .. } if left_out.contains(company.as_str())
     ) && row.status != ImportStatus::Discarded
+        && !failed
 }
 
 /// Withdraws the planned [`CrmLoss::ContactWithoutCompany`] of each contact of

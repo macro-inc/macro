@@ -4,7 +4,7 @@ export const importKeys = createQueryKeys('import', {
   /** Discovery runs plus visible ledger rows. */
   state: null,
   /** Report for one reviewed workspace source. */
-  workspace: (source: 'notion' | 'linear' | 'jira' | 'hubspot' | 'attio') => [
+  workspace: (source: 'notion' | 'linear' | 'jira' | 'hubspot' | 'attio' | 'clickup') => [
     source,
   ],
   /** The Notion workspace import report. */

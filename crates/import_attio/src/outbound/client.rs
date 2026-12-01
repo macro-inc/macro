@@ -9,7 +9,7 @@ use async_trait::async_trait;
 use chrono::{DateTime, SecondsFormat, Utc};
 use connectors::ApiConnectionsService;
 use http::{Method, StatusCode};
-use import_tracker::domain::model::TrackerError;
+use import_tracker::domain::model::{ForbiddenReason, TrackerError};
 use import_tracker::outbound::connection::{Connections, Session};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::de::DeserializeOwned;
@@ -199,13 +199,15 @@ fn map_error(read: AttioRead, error: TrackerError, granted: Option<&Granted>) ->
     match error {
         TrackerError::NotConnected => AttioError::NotConnected,
         TrackerError::Forbidden { status: 401, .. } => AttioError::NeedsReauth,
-        TrackerError::Forbidden { code, .. } => {
-            let code: Option<AttioCode> = code.and_then(|code| code.parse().ok());
-            // A plan refusal says why itself; the scope inference never
-            // replaces it.
-            if code == Some(AttioCode::BillingError) {
-                return AttioError::Forbidden { code };
-            }
+        // A plan refusal says why itself; the scope inference never replaces
+        // it.
+        TrackerError::Forbidden {
+            reason: ForbiddenReason::Billing,
+            ..
+        } => AttioError::Forbidden {
+            code: Some(AttioCode::BillingError),
+        },
+        TrackerError::Forbidden { .. } => {
             let missing = granted.and_then(|granted| {
                 read.scopes()
                     .iter()
@@ -214,7 +216,7 @@ fn map_error(read: AttioRead, error: TrackerError, granted: Option<&Granted>) ->
             });
             match missing {
                 Some(scope) => AttioError::MissingScope(scope),
-                None => AttioError::Forbidden { code },
+                None => AttioError::Forbidden { code: None },
             }
         }
         TrackerError::Upstream { status, .. }
@@ -231,6 +233,16 @@ fn map_error(read: AttioRead, error: TrackerError, granted: Option<&Granted>) ->
             AttioError::Decode(format!("Attio's {} answer is not JSON", read.name()))
         }
         TrackerError::Transport(_) => AttioError::Transport,
+    }
+}
+
+/// Why Attio refused a read, from its error answer's documented `code`: only
+/// `billing_error` says more than a refusal (Attio's 403 codes say nothing
+/// about scopes). Nothing of the body is kept.
+fn attio_refusal(body: &str) -> ForbiddenReason {
+    match attio_code(body) {
+        Some(AttioCode::BillingError) => ForbiddenReason::Billing,
+        _ => ForbiddenReason::Other,
     }
 }
 
@@ -259,7 +271,10 @@ impl<S: ApiConnectionsService> AttioApi<S> {
     }
 
     fn with_interval(service: Arc<S>, interval: Duration) -> Self {
-        Self(Connections::new(service, ATTIO_APP, interval))
+        Self(
+            Connections::new(service, ATTIO_APP, interval)
+                .with_forbidden_classifier(attio_refusal),
+        )
     }
 }
 

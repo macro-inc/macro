@@ -228,6 +228,7 @@ fn workspace(source: ImportSource) -> Option<ImportWorkspace> {
         ImportSource::Jira => Some(ImportWorkspace::Jira),
         ImportSource::Hubspot => Some(ImportWorkspace::Hubspot),
         ImportSource::Attio => Some(ImportWorkspace::Attio),
+        ImportSource::Clickup => Some(ImportWorkspace::Clickup),
         ImportSource::Slack => None,
     }
 }

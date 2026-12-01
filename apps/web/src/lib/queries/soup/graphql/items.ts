@@ -19,7 +19,10 @@ import {
   mapApiSoupItemToEntity,
   mapSoupPageToEntityList,
 } from '../transform-utils';
-import type { GraphqlSoupInsertAnswer } from './active-queries';
+import type {
+  GraphqlSoupInsertAnswer,
+  GraphqlSoupRefreshOutcome,
+} from './active-queries';
 import { makeGraphqlSoupInput } from './ast';
 import type { GroupedSoupPaging } from './create-grouped-soup-live-query';
 import type { PredicateQueryStatus } from './create-predicate-query';
@@ -82,8 +85,11 @@ export type GraphqlSoupAstItemsQuery = {
   fetchNextPage: () => Promise<void>;
   /** Discards loaded continuation pages while retaining the initial page. */
   resetToInitialPage: () => void;
-  /** Refetches the currently loaded page chain from the network. */
-  refresh: (trace?: TraceContext) => Promise<void>;
+  /**
+   * Refetches the currently loaded page chain from the network. A read that
+   * says it went `unanswered` stopped reading before the server answered.
+   */
+  refresh: (trace?: TraceContext) => Promise<GraphqlSoupRefreshOutcome | void>;
   /** Whether the list has the row with this `soupItemKey` key. */
   holds?: (key: string) => boolean;
   /** The identity this list takes feed inserts under, while it takes them. */

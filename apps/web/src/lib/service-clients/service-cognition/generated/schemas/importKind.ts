@@ -33,4 +33,9 @@ export const ImportKind = {
   attio_company: 'attio_company',
   attio_person: 'attio_person',
   attio_deal: 'attio_deal',
+  clickup_workspace: 'clickup_workspace',
+  clickup_space: 'clickup_space',
+  clickup_folder: 'clickup_folder',
+  clickup_list: 'clickup_list',
+  clickup_task: 'clickup_task',
 } as const;

@@ -92,7 +92,7 @@ async fn server_errors_that_never_stop_are_an_outage_not_a_rate_limit() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_refusal_with_every_scope_granted_is_forbidden_with_attios_code() {
+async fn a_refusal_with_every_scope_granted_is_forbidden() {
     let (_, service) = connected(vec![
         ok(SELF),
         ok(OBJECTS),
@@ -106,9 +106,7 @@ async fn a_refusal_with_every_scope_granted_is_forbidden_with_attios_code() {
     assert!(
         matches!(
             error,
-            AttioError::Forbidden {
-                code: Some(AttioCode::Unauthorized)
-            }
+            AttioError::Forbidden { code: None }
         ),
         "{error:?}"
     );
@@ -206,9 +204,23 @@ fn an_error_keeps_no_provider_text_or_proxy_url() {
             )),
             None,
         ),
+        map_error(read, TrackerError::Decode("expected value"), None),
+        // A refusal whose code is an identifier-shaped provider value: only
+        // Attio's classifier sees the body, and it keeps a typed reason.
         map_error(
             read,
-            TrackerError::Decode(format!("expected value at line 1: {BODY_SENTINEL}")),
+            TrackerError::Forbidden {
+                status: 403,
+                reason: attio_refusal(
+                    &serde_json::json!({
+                        "status_code": 403,
+                        "type": "auth_error",
+                        "code": "sentinel_code_ada",
+                        "message": BODY_SENTINEL,
+                    })
+                    .to_string(),
+                ),
+            },
             None,
         ),
     ];

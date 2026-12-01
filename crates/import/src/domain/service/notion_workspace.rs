@@ -1068,9 +1068,18 @@ fn attio_failure_kind(error: &import_attio::domain::AttioError) -> RunErrorKind 
 
 /// The kind of an issue tracker failure.
 fn tracker_failure_kind(error: &import_tracker::domain::model::TrackerError) -> RunErrorKind {
-    use import_tracker::domain::model::TrackerError;
+    use import_tracker::domain::model::{ForbiddenReason, TrackerError};
     match error {
         TrackerError::NotConnected => RunErrorKind::NotConnected,
+        TrackerError::Forbidden {
+            reason: ForbiddenReason::AccessRevoked,
+            ..
+        } => RunErrorKind::AccessLost,
+        // The user must sign in again and authorize the Workspace.
+        TrackerError::Forbidden {
+            reason: ForbiddenReason::WorkspaceNotAuthorized,
+            ..
+        } => RunErrorKind::Forbidden,
         TrackerError::Forbidden { status: 401, .. } => RunErrorKind::AccessLost,
         TrackerError::Forbidden { .. } => RunErrorKind::Forbidden,
         TrackerError::Upstream { status: 401, .. } => RunErrorKind::AccessLost,

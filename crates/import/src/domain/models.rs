@@ -66,8 +66,11 @@ pub enum ImportSource {
     Slack,
     /// HubSpot CRM companies, contacts, deals and deal pipelines.
     Hubspot,
-    /// Attio CRM companies, people and deals, read through Attio's MCP server.
+    /// Attio CRM companies, people and deals, read through Attio's REST API.
     Attio,
+    /// ClickUp tasks, and the Workspaces, Spaces, Folders and Lists they sit
+    /// in.
+    Clickup,
 }
 
 impl ImportSource {
@@ -80,11 +83,12 @@ impl ImportSource {
             Self::Slack => "Slack",
             Self::Hubspot => "HubSpot",
             Self::Attio => "Attio",
+            Self::Clickup => "ClickUp",
         }
     }
 
     /// All import sources.
-    pub fn all() -> [ImportSource; 6] {
+    pub fn all() -> [ImportSource; 7] {
         [
             ImportSource::Linear,
             ImportSource::Jira,
@@ -92,6 +96,7 @@ impl ImportSource {
             ImportSource::Slack,
             ImportSource::Hubspot,
             ImportSource::Attio,
+            ImportSource::Clickup,
         ]
     }
 
@@ -106,8 +111,9 @@ impl ImportSource {
             | ImportSource::Notion
             | ImportSource::Slack
             | ImportSource::Hubspot => None,
-            // Its reader runs on ASSUMED output shapes until a real capture.
+            // Off until proved against a real Attio workspace.
             ImportSource::Attio => Some("enable-attio-import"),
+            ImportSource::Clickup => Some("enable-clickup-import"),
         }
     }
 
@@ -122,6 +128,7 @@ impl ImportSource {
             ImportSource::Slack => "slack",
             ImportSource::Hubspot => "hubspot",
             ImportSource::Attio => "attio",
+            ImportSource::Clickup => "clickup",
         })
     }
 
@@ -135,6 +142,7 @@ impl ImportSource {
             ImportSource::Slack => ImportKind::Channel,
             ImportSource::Hubspot => ImportKind::HubspotCompany,
             ImportSource::Attio => ImportKind::AttioCompany,
+            ImportSource::Clickup => ImportKind::ClickupTask,
         }
     }
 
@@ -142,7 +150,7 @@ impl ImportSource {
     /// fixed — importers have latitude on content, never on shape.
     pub fn entity_type(self) -> &'static str {
         match self {
-            ImportSource::Linear | ImportSource::Jira => "task",
+            ImportSource::Linear | ImportSource::Jira | ImportSource::Clickup => "task",
             ImportSource::Notion => "md",
             ImportSource::Slack => "channel",
             // Companies are the bulk of a CRM import; each written row records
@@ -164,7 +172,8 @@ impl ImportSource {
             ImportSource::Linear
             | ImportSource::Jira
             | ImportSource::Hubspot
-            | ImportSource::Attio => raw.to_string(),
+            | ImportSource::Attio
+            | ImportSource::Clickup => raw.to_string(),
             // Page ids survive renames; URLs don't. Accept either and store
             // the id whenever one is present.
             ImportSource::Notion => notion_page_id(raw).unwrap_or_else(|| raw.to_string()),
@@ -242,6 +251,16 @@ pub enum ImportKind {
     AttioPerson,
     /// An Attio deal.
     AttioDeal,
+    /// A ClickUp Workspace.
+    ClickupWorkspace,
+    /// A ClickUp Space.
+    ClickupSpace,
+    /// A ClickUp Folder or subfolder.
+    ClickupFolder,
+    /// A ClickUp List.
+    ClickupList,
+    /// A ClickUp task or subtask.
+    ClickupTask,
 }
 
 impl ImportKind {
@@ -264,6 +283,11 @@ impl ImportKind {
             | ImportKind::AttioCompany
             | ImportKind::AttioPerson
             | ImportKind::AttioDeal => ImportSource::Attio,
+            ImportKind::ClickupWorkspace
+            | ImportKind::ClickupSpace
+            | ImportKind::ClickupFolder
+            | ImportKind::ClickupList
+            | ImportKind::ClickupTask => ImportSource::Clickup,
         }
     }
 }
@@ -889,6 +913,10 @@ pub fn validate_metadata(
         ImportSource::Hubspot | ImportSource::Attio => Err(serde::de::Error::custom(
             "CRM rows are staged only by their reviewed importer",
         )),
+        // Only the reviewed workspace importer stages ClickUp rows.
+        ImportSource::Clickup => Err(serde::de::Error::custom(
+            "ClickUp rows are staged only by the ClickUp importer",
+        )),
     }
 }
 
@@ -900,7 +928,8 @@ pub fn metadata_label(source: ImportSource, metadata: &serde_json::Value) -> Str
         | ImportSource::Jira
         | ImportSource::Notion
         | ImportSource::Hubspot
-        | ImportSource::Attio => "title",
+        | ImportSource::Attio
+        | ImportSource::Clickup => "title",
         ImportSource::Slack => "name",
     };
     metadata

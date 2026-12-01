@@ -65,6 +65,7 @@ function importLabel(source: ImportWorkspace = 'notion') {
     .with('jira', () => 'Jira import')
     .with('hubspot', () => 'HubSpot import')
     .with('attio', () => 'Attio import')
+    .with('clickup', () => 'ClickUp import')
     .exhaustive();
 }
 
@@ -77,7 +78,7 @@ function importPlanSummary(plan: ImportPlan) {
         notion += ` · ${countLabel(plan.taskLists, 'task list', 'task lists')}`;
       return notion;
     })
-    .with('linear', 'jira', () =>
+    .with('linear', 'jira', 'clickup', () =>
       [
         countLabel(plan.taskLists, 'task', 'tasks'),
         ...(plan.copy ? [countLabel(plan.copy, 'project', 'projects')] : []),

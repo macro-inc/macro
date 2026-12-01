@@ -10,6 +10,7 @@ import {
   searchOperatorFilters,
   searchOperatorQuery,
   searchOperatorTagAst,
+  searchServiceText,
   withSearchOperatorQuery,
 } from '../core/search-operator-filters';
 import {
@@ -51,10 +52,12 @@ export function createEmbeddedSearchSource(options: {
       ? searchOperatorFilters(parts().read, options.operatorLookup())
       : undefined
   );
+  const serviceText = () =>
+    searchServiceText(parts(), options.operatorLookup());
   // The feed can't tell messages or calls by sender, so a sender alone, with
   // no word for the service, waits for one.
   const needsKeywords = () =>
-    !parts().serviceText.trim() &&
+    !serviceText().trim() &&
     parts().read.groups.some((group) => group.name === 'from');
   const enabled = () => options.enabled() && !needsKeywords();
   const browseBody = createMemo(() => {
@@ -101,7 +104,7 @@ export function createEmbeddedSearchSource(options: {
   );
   const search = createSearchState({
     surface: () => 'universal-input',
-    text: () => parts().serviceText,
+    text: serviceText,
     nameText: () => parts().nameText,
     enabled,
     disableLocalSearch: filtered,
@@ -112,7 +115,7 @@ export function createEmbeddedSearchSource(options: {
       return { ...request, params: { page_size: 25 } };
     },
   });
-  const browsing = () => parts().serviceText.trim().length === 0;
+  const browsing = () => serviceText().trim().length === 0;
   const browse = useSoupAstItemsQuery(
     () => ({
       params: { limit: 25, sort_method: 'updated_at' },

@@ -8,6 +8,7 @@ import {
   nameWordsAtEnd,
   peopleNamedBy,
 } from '@app/components/view-shell/trailing-name';
+import { namesMailView } from '@app/features/email-view/search/email-search-operators';
 import { match } from 'ts-pattern';
 import {
   readSearchOperators,
@@ -368,10 +369,22 @@ function offeredRows(
           )
       )
       .with('in', () => {
-        if (value !== '' && !value.startsWith('#')) return [];
-        const typedName = value.slice(1);
+        // A channel is offered by its name typed with or without the `#`;
+        // a whole name without it already names the channel, unless it is
+        // also one of Mail's views, which `in:` names first.
+        const hashed = value.startsWith('#');
+        const typedName = hashed ? value.slice(1) : value;
+        const whole = (channel: string) =>
+          asValue(nameAsTyped(channel)).toLowerCase() ===
+          typedName.toLowerCase();
         return values.channels
           .filter((channel) => startsWith(nameAsTyped(channel.name), typedName))
+          .filter(
+            (channel) =>
+              hashed ||
+              !whole(channel.name) ||
+              namesMailView(typedName.toLowerCase())
+          )
           .map(
             (channel): SearchOperatorCompletion => ({
               kind: 'channel',
@@ -397,6 +410,19 @@ export function searchOperatorTypedWhole(
   const unquoted = (token: string) =>
     [...token.toLowerCase()].filter((char) => !isPhraseQuote(char)).join('');
   const token = unquoted(searchTokenAtEnd(text) ?? '');
+  // A name after `in:` without a `#` that is one of Mail's views or a
+  // channel's whole name names it already, though no row writes it.
+  const name =
+    token.startsWith('in:') && !token.startsWith('in:#') && token.slice(3);
+  if (
+    name &&
+    (namesMailView(name) ||
+      values.channels.some(
+        (channel) => unquoted(asValue(nameAsTyped(channel.name))) === name
+      ))
+  ) {
+    return true;
+  }
   return offeredRows(text, values).some(
     (row) => unquoted(row.insert) === token
   );

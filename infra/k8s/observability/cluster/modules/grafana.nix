@@ -814,6 +814,11 @@ in
             from = [ (workload.pods { "app.kubernetes.io/name" = "edge"; }) ];
             ports = workload.tcpPorts [ 3000 ];
           }
+          # The node Alloy scrapes /metrics (backends/default.nix).
+          {
+            from = [ { namespaceSelector.matchLabels."kubernetes.io/metadata.name" = "alloy"; } ];
+            ports = workload.tcpPorts [ 3000 ];
+          }
           {
             from = [ (workload.pods selector) ];
             ports = [

@@ -53,7 +53,19 @@ describe('searchOperatorCompletions', () => {
     expect(inserts('launch tag:“Team off')).toEqual(['tag:"Team offsite"']);
     expect(inserts('inbox:te')).toEqual(['inbox:team@example.com']);
     expect(inserts('in:#q')).toEqual(['in:#"Q3 launch"']);
+    expect(inserts('in:q'), 'without the #').toEqual(['in:#"Q3 launch"']);
+    expect(
+      inserts('in:Launch'),
+      'a whole name without the # already names the channel'
+    ).toEqual(['in:#"Q3 launch"'].filter(() => false));
     expect(inserts('in:inbox')).toEqual([]);
+    expect(
+      searchOperatorCompletions('in:inbox', {
+        ...VALUES,
+        channels: [{ id: 'c-inbox', name: 'Inbox' }],
+      }).map((row) => row.insert),
+      'in:inbox is Mail’s view, so the channel of that name stays offered'
+    ).toEqual(['in:#Inbox']);
   });
 
   it('offers only the operators a scoped field applies', () => {
@@ -256,5 +268,27 @@ describe('searchOperatorTypedWhole', () => {
     expect(searchOperatorTypedWhole('in:#lau', VALUES)).toBe(false);
     expect(searchOperatorTypedWhole('status:in', VALUES)).toBe(false);
     expect(searchOperatorTypedWhole('assignee:ana', VALUES)).toBe(false);
+  });
+
+  it('knows a channel’s whole name or a Mail view after in: without a #', () => {
+    const values = {
+      ...VALUES,
+      channels: [
+        { id: 'c1', name: 'launch' },
+        { id: 'c4', name: 'launch plan' },
+        { id: 'c-inbox', name: 'Inbox' },
+      ],
+    };
+    expect(
+      searchOperatorTypedWhole('in:launch', values),
+      'Enter searches it rather than taking `in:#"launch plan"`'
+    ).toBe(true);
+    expect(searchOperatorTypedWhole('in:"Q3 launch"', VALUES)).toBe(true);
+    expect(
+      searchOperatorTypedWhole('in:inbox', values),
+      'Mail’s view, though the Inbox channel is offered'
+    ).toBe(true);
+    expect(searchOperatorTypedWhole('in:sent', VALUES)).toBe(true);
+    expect(searchOperatorTypedWhole('in:lau', values)).toBe(false);
   });
 });

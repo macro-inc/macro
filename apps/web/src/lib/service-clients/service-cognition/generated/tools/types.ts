@@ -1050,7 +1050,8 @@ export type ImportSource =
   | 'notion'
   | 'slack'
   | 'hubspot'
-  | 'attio';
+  | 'attio'
+  | 'clickup';
 /**
  * Status values accepted by [`CreateImportEntity`].
  */
@@ -3760,7 +3761,12 @@ export type ImportKind =
   | 'attio_pipeline'
   | 'attio_company'
   | 'attio_person'
-  | 'attio_deal';
+  | 'attio_deal'
+  | 'clickup_workspace'
+  | 'clickup_space'
+  | 'clickup_folder'
+  | 'clickup_list'
+  | 'clickup_task';
 /**
  * The kind and severity of a user-visible change to a saved view.
  */
@@ -11748,6 +11754,26 @@ export interface CrmLossCount {
   count: number;
 }
 /**
+ * Import ClickUp into Macro: tasks and subtasks become tasks, and Workspaces, Spaces, Folders and Lists become Macro projects. Works only where the ClickUp import is turned on for the user (early access). Plan reads every Workspace visible through the user's connected ClickUp account; no source writes are possible. First plan without sharing unless the user already chose. If sharing is required, ask team, personal, or AI; users without a team get a personal import. Present the plan immediately with PresentReview kind import, drafts [{source: clickup}], even while it is running. Do not poll status or recreate plan items with other tools. Nothing is written until approval. Once the plan is ready, ask Should I kick it off? If the user says yes, approve it with DecideReview (a submit decision) using the review id. While it is still being planned, do not ask or approve: the user approves it on the card once it is ready. Status reports progress; cancel stops this import and keeps completed copies.
+ */
+export interface ImportFromClickup {
+  action: NotionImportAction;
+  /**
+   * The user's visibility choice: team, personal or AI. Ask if required.
+   */
+  sharing?: NotionSharing | null;
+}
+/**
+ * Where a reviewed tracker import stands and what the agent should do next.
+ */
+export interface TrackerImportResponse {
+  report: NotionImportReport;
+  /**
+   * Guidance on presenting or approving the current plan.
+   */
+  message: string;
+}
+/**
  * Import a connected HubSpot portal into the team's Macro CRM: deal pipelines become Sales pipelines with their stages, companies and contacts become CRM records, and deals become pipeline entries with stage, outcome, amount, close date and owner. Plan reads every company, contact and deal through the user's connected HubSpot account; nothing is written to HubSpot. Records belong to the team, so there is no sharing question. Present the plan immediately with PresentReview kind import, drafts [{source: hubspot}], even while it is running. Do not poll status or recreate records with other tools. Nothing is written until approval. Once the plan is ready, ask Should I kick it off? If the user says yes, approve it with DecideReview (a submit decision) using the review id. While it is still being planned, do not ask or approve: the user approves it on the card once it is ready. Status reports progress; cancel stops this import and keeps records already written.
  */
 export interface ImportFromHubspot {
@@ -11772,16 +11798,6 @@ export interface ImportFromJira {
    * The user's visibility choice: team, personal or AI. Ask if required.
    */
   sharing?: NotionSharing | null;
-}
-/**
- * Where a reviewed tracker import stands and what the agent should do next.
- */
-export interface TrackerImportResponse {
-  report: NotionImportReport;
-  /**
-   * Guidance on presenting or approving the current plan.
-   */
-  message: string;
 }
 /**
  * Import a Linear workspace into Macro: issues become tasks, and teams, projects and initiatives become Macro projects. Plan reads only through the user's connected Linear account; no source writes are possible. First plan without sharing unless the user already chose. If sharing is required, ask team, personal, or AI; users without a team get a personal import. Present the plan immediately with PresentReview kind import, drafts [{source: linear}], even while it is running. Do not poll status or recreate plan items with other tools. Nothing is written until approval. Once the plan is ready, ask Should I kick it off? If the user says yes, approve it with DecideReview (a submit decision) using the review id. While it is still being planned, do not ask or approve: the user approves it on the card once it is ready. Status reports progress; cancel stops this import and keeps completed copies.

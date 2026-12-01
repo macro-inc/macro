@@ -247,6 +247,10 @@ type ToolParserMap = {
     call: types.ImportFromAttio;
     response: types.AttioImportResponse;
   };
+  ImportFromClickup: {
+    call: types.ImportFromClickup;
+    response: types.TrackerImportResponse;
+  };
   ImportFromHubspot: {
     call: types.ImportFromHubspot;
     response: types.HubspotImportResponse;
@@ -842,6 +846,10 @@ const toolParserMap = {
   ImportFromAttio: {
     call: schemas.ImportFromAttio,
     response: schemas.AttioImportResponse,
+  },
+  ImportFromClickup: {
+    call: schemas.ImportFromClickup,
+    response: schemas.TrackerImportResponse,
   },
   ImportFromHubspot: {
     call: schemas.ImportFromHubspot,
@@ -1482,6 +1490,10 @@ type ToolDataMap = {
   ImportFromAttio: {
     call: types.ImportFromAttio;
     response: types.AttioImportResponse;
+  };
+  ImportFromClickup: {
+    call: types.ImportFromClickup;
+    response: types.TrackerImportResponse;
   };
   ImportFromHubspot: {
     call: types.ImportFromHubspot;

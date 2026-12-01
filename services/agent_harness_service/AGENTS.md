@@ -37,8 +37,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   A process started before the cutoff needs a restart afterward to offer
   Carbon. Keep both models gated until persisted signature replay,
   entitlement, and effective Developer API billing are verified in that
-  environment. The frontier runtime keeps native signatures outside the ACP
-  log and refuses inference while `rig::streaming` TRACE would log requests.
+  environment. Neon and Carbon refuse inference while `rig::streaming` TRACE
+  would log requests. Every Gemini model keeps native signatures outside the
+  ACP log, in the replay store the service always wires.
 - Gemini 4 uses the existing per-attempt `ai_usage_observation` journal and
   session-level `ai_usage` recorder. The offline authorization fixture
   injects activated mode for its test run. The pricing
@@ -190,14 +191,18 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   `FIREWORK_API_KEY` (Doppler `shared_ai`, required). Same brain check; each call takes
   one model call from its solver run (refusals in the OpenAI shape with
   `error.code`); only `accounts/fireworks/models/kimi-k3`, output cap at most
-  2048 (also when unset or null), and a stream gets `stream_options.include_usage`.
+  2048 (also when unset or null), reasoning always off
+  (`reasoning_effort: none`, whatever the caller sends: with reasoning on,
+  Fireworks took 7-38 s to the first byte against ~1 s), and a stream gets
+  `stream_options.include_usage`.
   Usage (cached prompt tokens as `cache_read`) is billed against the agent at
   `kimi-k3` pricing on the legacy recorder, draining a stream whose caller
   hung up (the shared `anthropic_gateway::pump`), and observed in the
   tracking journal under the run with Fireworks' response id as
   `provider_request_id` (the journal never bills, so each call bills once).
   No local double: `model_emulator` speaks only Gemini. Span
-  `brain_fireworks.chat` (`gen_ai.response.id` is Fireworks' id). No
+  `brain_fireworks.chat` (`gen_ai.response.id` is Fireworks' id,
+  `brain_fireworks.reasoning_effort` the effort sent). No
   traceparent goes to Fireworks.
 - `src/brain_bench.rs` (feature `brain-bench`, bin `brain_bench`): a dev
   server with just those brain routes, built by their real router

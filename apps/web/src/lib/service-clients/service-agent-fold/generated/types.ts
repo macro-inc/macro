@@ -1402,7 +1402,9 @@ export type ImportWorkspace =
   /**  HubSpot deal pipelines, companies, contacts and deals. */
   | 'hubspot'
   /**  Attio companies, people and deals. */
-  | 'attio';
+  | 'attio'
+  /**  ClickUp Workspaces, Spaces, Folders, Lists and tasks. */
+  | 'clickup';
 
 /**  Review item state, shared with notification consumers. */
 export type ItemStatus =

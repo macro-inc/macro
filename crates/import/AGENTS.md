@@ -3,7 +3,7 @@
 ## What it is
 
 Belongs to AI chat and Settings: the import pipeline tracking external items
-(Linear and Jira issues, Notion pages, Slack channels) as they're discovered,
+(Linear, Jira and ClickUp issues, Notion pages, Slack channels) as they're discovered,
 accepted, and copied into Macro entities. Host-agnostic — chat tools,
 Settings → Slack discovery, and the Slack archive import drive the same
 primitives, distinguished only by the `initiator` recorded on each row.
@@ -234,7 +234,7 @@ from this import's other databases into it are not linked.
   and shared as `alreadyImported` (no decision-model call, not counted as
   copies); the write links them. `service/lifecycle.rs` checks finished targets
   through `ImportedTargetReader` during planning and immediately before linking.
-  Reviewed Notion, Linear and Jira all use that policy, including tracker tasks
+  Reviewed Notion, Linear, Jira and ClickUp all use that policy, including tracker tasks
   and initiative project identities. `ImportedTarget` maps ledger types once.
   Inventory reads run with at most eight concurrent requests; generation
   renewals stay sequential so parent and child locks keep a stable order.
@@ -335,9 +335,44 @@ tuple; stale statistics must not turn a small batch into a user-wide ledger scan
 
 ## Issue tracker workspace imports
 
-`ImportFromLinear` and `ImportFromJira` use the same reviewed lifecycle as Notion.
-Hosts register their read-only `import_linear`/`import_jira` connections with
-`with_tracker_connections`. `WorkspaceImporter` scopes every operation to the
+An import still being rolled out waits on a feature flag: `ImportSource::rollout_flag`
+(an exhaustive match, `None` for an import on for everyone; ClickUp's is
+`enable-clickup-import`) names it, the host's `ImportRollout`
+(`with_import_rollout`: `outbound/import_rollout.rs` `FlaggedImports` over its
+flag client, `ImportsOff` without one, where a failed flag load is off) decides
+per user. `prepare_workspace_import` refuses with
+`ImportError::NotRolledOut(source)` before a run starts, `plan_tracker` again
+before reading, `start_tracker_write` before an approval changes anything, and
+`write_tracker` before a resumed or adopted write. The flag blocks starts,
+approvals and resumptions; it does not stop a plan or write already running,
+which ends under its own cancellation and lease. An adopted write it refuses
+fails its run like any failed write, which puts its rows back to staged. The
+host maps an approval it refuses to `NotApprovable`, so the review item goes
+back to pending. The tracker tools answer it with
+`not_rolled_out_message`, calm and without a retry. The same key gates the web
+catalog row (`ImportProvider.flag`).
+
+ClickUp Workspaces, Spaces, Folders and Lists are groups (`clickup_workspace`,
+`clickup_space`, `clickup_folder`, `clickup_list`) and become Macro projects;
+tasks and subtasks are `clickup_task`. A ClickUp status's type maps the task
+status (`open` Not Started, `custom` In Progress, `done`/`closed` Completed).
+Tracker tasks are created with their source `IssueDates` as `SourceDates` where
+the reader has them (ClickUp does; Linear and Jira pass none yet).
+
+Builds tolerate sources they do not know: `get`, `get_own_by_foreign_id` and
+`list_runs` skip such rows and runs (`known_source`), and stale-row repair
+(`fail_stale_importing`, `fail_stale_runs`) touches only the sources this
+build manages (`managed_sources`). Builds from before ClickUp have neither:
+they fail to list a ClickUp run and their reapers restage or fail ClickUp
+rows. So turn a new source's rollout flag (`enable-clickup-import`) on only
+once the rollback baseline is a build that has both. Until the flag has ever
+been on there are no rows of that source for an older build to trip on;
+turning it off later does not remove rows already written.
+
+`ImportFromLinear`, `ImportFromJira` and `ImportFromClickup` use the same
+reviewed lifecycle as Notion. Hosts register their read-only
+`import_linear`/`import_jira` connections with `with_tracker_connections` and
+`import_clickup` with `with_clickup`. `WorkspaceImporter` scopes every operation to the
 selected source; `/import/workspaces/{source}` and its `/cancel` route back the
 review card. The legacy Notion method and repository names remain for callers.
 
@@ -567,12 +602,9 @@ through the ledger and the source's team index:
 Reads of runs and rows (`list`, `list_runs`, `get`) skip a source this build
 does not know, so a newer binary's rows never fail an older one mid-rollout.
 
-An import still being rolled out waits on a feature flag: `ImportSource::rollout_flag`
-(an exhaustive match, `None` for an import on for everyone) names it, the
-host's `ImportRollout` (`with_import_rollout`: `outbound/import_rollout.rs`
-`FlaggedImports` over its flag client, `ImportsOff` without one, where a
-failed flag load is off) decides per user, and `check_crm_access` and
-`plan_crm` refuse with `ImportError::NotRolledOut(source)` before reading
+A CRM import still being rolled out waits on the same per-source flag gate
+as the trackers (see "Issue tracker workspace imports"): `check_crm_access`
+and `plan_crm` refuse with `ImportError::NotRolledOut(source)` before reading
 the source, so a run adopted after its flag went off reads nothing. The CRM
 tools answer it with `not_rolled_out_message`, calm and without a retry. The
 same key gates the web catalog row (`ImportProvider.flag`) and the
@@ -587,17 +619,24 @@ which the shared report reads as text). Writes go pipelines, companies,
 contacts, deals. Each object is claimed for the team, then reuses a
 `WrittenKind::CrmRecord` marker from a stopped write, then a natural key
 (company domain, the contact's primary address, the deal's source URL in
-the `Source link` of its company's entries in that pipeline, matched by its
-path since the host follows the portal's region, read once per company and
-pipeline per write), and only then
-creates. Stage labels are shortened to fit a select option, suffix included,
+the `Source link` of its company's entries in that pipeline, read once per
+company and pipeline per write), and only then creates. A deal's source URL
+is compared whole, query included, and an opaque key verbatim; only a HubSpot
+import treats an HTTPS record page (`/contacts/{portal}/record/{type}/{id}`,
+default port, no query) on any HubSpot app host (`app.hubspot.com`,
+`app-<region>.hubspot.com`) as the same deal by its path, since that host
+follows the portal's region (`CrmKinds::deal_link`). Stage labels are shortened to fit a select option, suffix included,
 and told apart without case. A company or pipeline a teammate links during
 the write is read again before its contacts and deals are refused. A shutdown leaves the
 object it cut short importing for the adopting process, and only a row the
 write marked imported becomes a link target.
 A contact or deal whose company is not imported yet fails and retries;
 only a company the owner left out leaves its contacts without one
-(`ContactWithoutCompany`, counted for this review only, and withdrawn once
-written for a contact matched to an existing one, which keeps its company). Left open: a crash between creating a name-only company, an
+(`ContactWithoutCompany`, counted for this review only). The plan counts
+every selected contact of a left-out company; once written, a contact whose
+create failed is a failure instead, and one imported without its own
+`CrmRecord` marker (matched to an existing contact or linked to a teammate's,
+which keeps its company) is withdrawn. A contact still parked on a teammate's
+claim is still counted (a known overcount). Left open: a crash between creating a name-only company, an
 address-less contact or a pipeline and recording its marker duplicates that
 one record. Deleted CRM copies are not re-imported (their targets read as live).
