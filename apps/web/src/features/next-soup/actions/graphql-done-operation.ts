@@ -258,7 +258,10 @@ export function createGraphqlDoneOperation(args: Args) {
           if (outcome.result.status === 'rejected') fail(attempt);
           else {
             attempt.state = done ? 'done' : 'undone';
-            attempt.optimistic.settle(attempt.receipt?.notificationIds);
+            // A late Redo acknowledgement must not settle the newer Undo
+            // display intent of an Undo pressed while it was in flight.
+            if (attempt.displayDone === done)
+              attempt.optimistic.settle(attempt.receipt?.notificationIds);
           }
         }
       });
@@ -292,10 +295,15 @@ export function createGraphqlDoneOperation(args: Args) {
       attempts.some(
         ({ state, rowIds }) => state === 'noop' && rowIds.length > 0
       ),
+    // A Redo in flight counts the rows it is completing.
     completedCount: () =>
       new Set(
         attempts
-          .filter(({ state }) => state === 'done')
+          .filter(
+            ({ state, receipt, displayDone }) =>
+              state === 'done' ||
+              (state === 'undone' && receipt !== undefined && displayDone)
+          )
           .flatMap(({ rowIds }) => rowIds)
       ).size,
     execute: async () => {
@@ -329,10 +337,12 @@ export function createGraphqlDoneOperation(args: Args) {
     redo: () => run(true),
     applyUndone: () =>
       batch(() => {
+        // An undone row with a receipt shows as done while its Redo is in flight.
         for (const attempt of attempts)
           if (
             attempt.state === 'pending' ||
-            (attempt.state === 'done' && attempt.receipt)
+            ((attempt.state === 'done' || attempt.state === 'undone') &&
+              attempt.receipt)
           )
             apply(attempt, false);
       }),

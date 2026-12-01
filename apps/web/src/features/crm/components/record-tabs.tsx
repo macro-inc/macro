@@ -21,6 +21,7 @@ const SECTION_ICONS: Record<
   emails: getIconConfig('email').icon,
   files: getIconConfig('files').icon,
   tasks: getIconConfig('task').icon,
+  projects: getIconConfig('initiative').icon,
   calls: getIconConfig('call').icon,
 };
 

@@ -1,4 +1,5 @@
 import { EntityActivitySectionConditional } from '@app/features/activity/views/entity-activity-section';
+import { CRM_RECORD_PROPERTY_ORDER } from '@app/features/crm/crm-record-properties';
 import {
   EntityPropertiesSection,
   EntityTagsSection,
@@ -23,10 +24,6 @@ import type { Entity } from '@core/types';
 import type { DateValue } from '@core/util/date';
 import { openExternalUrl } from '@core/util/url';
 import { useSplitNavigationHandler } from '@core/util/useSplitNavigationHandler';
-import {
-  buildStartDateDefaultProperty,
-  buildTaskProjectDefaultProperty,
-} from '@entity/extractors-property';
 import { useOpenEntityNotifications } from '@notifications';
 import {
   getBuiltinPropertyIds,
@@ -49,6 +46,7 @@ import { useMarkdownDocument } from '../../context/markdown-document-context';
 import { createPinnedProperties } from '../../primitives/create-pinned-properties';
 import { useMarkdownName } from '../MarkdownNameProvider';
 import { TaskDuplicateMatchesSidePanelSection } from '../TaskDuplicateMatches';
+import { useTaskDefaultProperties } from './task-default-properties';
 
 /** Registers markdown panel sections and shared metadata. */
 export function MarkdownSidePanelSections() {
@@ -186,6 +184,14 @@ function PropertiesSectionContent(props: {
   const entityType: PropertiesEntityType = props.isTask ? 'TASK' : 'DOCUMENT';
   const startDateEnabled = useStartDateEnabled();
   const pairsStartAndDue = () => props.isTask && startDateEnabled();
+  const taskDefaultProperties = useTaskDefaultProperties(pairsStartAndDue);
+  const propertyOrder = () => {
+    if (!props.isTask) return PINNED_ORDER;
+    return pairsStartAndDue() ? TASK_ORDER_WITH_DATES : TASK_ORDER;
+  };
+
+  // A task joins a project through its Project property, edited like the others.
+  const defaultProperties = () => (props.isTask ? taskDefaultProperties() : []);
 
   const defaultTitlePropertyDefinitionIds = () =>
     props.isTask
@@ -212,22 +218,16 @@ function PropertiesSectionContent(props: {
       }
       pinnedPropertyIds={pins.ids}
       defaultTitlePropertyDefinitionIds={defaultTitlePropertyDefinitionIds}
-      pinnedPropertyDefinitionOrder={
-        pairsStartAndDue() ? PINNED_ORDER_WITH_DATES : PINNED_ORDER
-      }
+      pinnedPropertyDefinitionOrder={propertyOrder()}
       pairStartAndDue={pairsStartAndDue}
       onPropertyPinned={mdData.editor ? pins.pin : undefined}
       onPropertyUnpinned={pins.unpin}
       showTags={false}
       renderSection={props.renderSection}
-      // A task joins a project through its Project property, edited like the others.
-      defaultProperties={() => {
-        if (!props.isTask) return [];
-        const project = buildTaskProjectDefaultProperty();
-        return pairsStartAndDue()
-          ? [project, buildStartDateDefaultProperty()]
-          : [project];
-      }}
+      defaultProperties={defaultProperties}
+      addPropertyHiddenDefinitionIds={() =>
+        defaultProperties().map((property) => property.propertyDefinitionId)
+      }
     />
   );
 }
@@ -247,6 +247,16 @@ const PINNED_ORDER_WITH_DATES: readonly string[] = [
   ...PINNED_ORDER,
   SYSTEM_PROPERTY_IDS.START_DATE,
   SYSTEM_PROPERTY_IDS.DUE_DATE,
+];
+
+const TASK_ORDER: readonly string[] = [
+  ...PINNED_ORDER,
+  ...CRM_RECORD_PROPERTY_ORDER,
+];
+
+const TASK_ORDER_WITH_DATES: readonly string[] = [
+  ...PINNED_ORDER_WITH_DATES,
+  ...CRM_RECORD_PROPERTY_ORDER,
 ];
 
 // ─────────────────────────────────────────────────────────────────────────────

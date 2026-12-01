@@ -309,6 +309,24 @@ emulator, not by a model provider. Image generation does not go through it.
 
 With a real Gemini key in the environment the emulator does not start.
 
+### CAPTCHA solving without CapSolver
+
+A stack whose environment names no real CapSolver key (`CAPSOLVER_API_KEY`
+absent, blank, or the `BootStubEnv` placeholder) starts the CapSolver emulator
+(`crates/capsolver_emulator`) as the `capsolver_emulator` service, and
+`OVERRIDE_CAPSOLVER_API_URL` points the agent harness's CAPTCHA gateway at it
+(`xtask_local`'s `capsolver_emulator.rs`). No task reaches CapSolver.
+
+- Every task is answered `ready` with an `emulated-token-<taskId>` token
+  until an outcome is scripted for its site key:
+  `PUT /_emulator/outcomes/{siteKey}` with `{"outcome": "..."}`.
+- The control API is at the `capsolver_emulator` port, `http://localhost:8484`
+  on the default instance and the window's port on a named one
+  (`docker compose port capsolver_emulator 8080`). `GET /_emulator/tasks`
+  lists what the harness sent. See the crate's `AGENTS.md`.
+
+With a real CapSolver key in the environment the emulator does not start.
+
 ### Recover an existing instance without resetting data
 
 `just run_local --detach --instance <name>` brings an existing instance back up over
@@ -738,21 +756,23 @@ Select a fleet with:
 | none, `--no-computers`, `--computers off` | off | nowhere; no control plane |
 
 Computers are off by default for `run_local` and `stack up`: with them on,
-every start builds two Nix images first. `stack update` keeps the fleet `up`
+every start also builds two Nix images. `stack update` keeps the fleet `up`
 recorded. `run_dev` never runs computers. A stack resumed without
 `--computers docker` keeps any `macro-computer-*` containers it ran before but
 drives none of them; `--fresh` removes them.
 
 ### Docker
 
-`run_local --computers docker` builds the images with `nix build
-.#macro-box-docker` and `.#macro-box-agent-docker` and loads them as
-`macro-box:latest` and `macro-box-agent:latest`. Nix caches the builds, and a
+`run_local --computers docker` builds the images with one `nix build
+.#macro-box-docker .#macro-box-agent-docker`, alongside the cargo build of the
+services, and loads them as `macro-box:latest` and `macro-box-agent:latest`.
+Nix caches the builds, and a
 load only runs again when the store path or the daemon's image changes
 (`infra/local/generated/.macro-box-image`, `.macro-box-agent-image`). macrod
-and harnessd build from their own crate closures (`.#macro-box-macrod`,
-`.#macro-box-harnessd`), so only a change to a crate they depend on rebuilds
-them; the first build is slow.
+and harnessd (`.#macro-box-macrod`, `.#macro-box-harnessd`) build from a
+workspace pruned to their crate closure, so only a change to a crate they
+depend on rebuilds them, and their third-party deps rebuild only when a guest
+manifest or a package they lock changes; the first build is slow.
 
 Computers are privileged `macro-box` containers named `macro-computer-<id>`
 on the instance's `<project>_services` network, so macrod dials the agent
