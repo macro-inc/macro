@@ -51,6 +51,7 @@ import splitMenu from './en/split-menu';
 import subRoutines from './en/sub-routines';
 import suggestions from './en/suggestions';
 import tabs from './en/tabs';
+import taskDates from './en/task-dates';
 import teamAgents from './en/team-agents';
 import teamMembers from './en/team-members';
 import timeTracking from './en/time-tracking';
@@ -116,6 +117,7 @@ export default {
   splitMenu,
   subRoutines,
   tabs,
+  taskDates,
   teamAgents,
   teamMembers,
   timeTracking,

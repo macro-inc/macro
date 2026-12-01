@@ -14,4 +14,5 @@ export type CrmEmailSharingChangeReason =
 // eslint-disable-next-line @typescript-eslint/no-redeclare
 export const CrmEmailSharingChangeReason = {
   companies_merged: 'companies_merged',
+  contacts_merged: 'contacts_merged',
 } as const;

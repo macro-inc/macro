@@ -1,6 +1,6 @@
 use std::{collections::HashSet, sync::LazyLock};
 
-use ::notification::domain::models::UserNotificationRow;
+use ::notification::domain::models::{MobilePushPreference, UserNotificationRow};
 use axum::extract::State;
 use chrono::{DateTime, Utc};
 use email_formatting::EmailDigestNotification;
@@ -33,6 +33,7 @@ use crate::api::context::AuthorizationService;
 pub(crate) static BLOCKABLE_NOTIFICATIONS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
     HashSet::from([
         EmailDigestNotification::TYPE_NAME,
+        MobilePushPreference::WhatsappMobileNotification.type_name(),
         model_notifications::ColleagueJoinedMacro::TYPE_NAME,
         NewEmailMetadata::TYPE_NAME,
         AiResponseMetadata::TYPE_NAME,
