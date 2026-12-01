@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { modelChoice } from '../agent/pi/models.ts';
+import { modelChoice, thinkingLevels } from '../agent/pi/models.ts';
 
 /**
  * What makes this agent this agent and no other, apart from its secrets: who
@@ -24,6 +24,8 @@ export const Settings = z.object({
     context.addIssue({ code: 'custom', message: chosen.reason });
     return z.NEVER;
   }),
+  /** How hard each wake's model reasons (`thinkingLevels`); low unless this teammate says otherwise. */
+  thinking: z.enum(thinkingLevels).default('low'),
   /** The most one run may spend, in USD; 5 if unset (`behavior/agent/budget.ts`). */
   budgetUsdPerRun: z.number().positive().optional(),
   /** The most the owner's day may spend, in USD; no wake starts past it until the next day. 50 if unset. */

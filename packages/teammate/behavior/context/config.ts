@@ -1,5 +1,5 @@
 import { type Caps, capsOf } from '../agent/budget.ts';
-import type { ModelChoice } from '../agent/pi/models.ts';
+import type { ModelChoice, Thinking } from '../agent/pi/models.ts';
 import type { Settings } from './settings.ts';
 
 /**
@@ -30,6 +30,8 @@ export type Config = {
   readonly home: string;
   /** The model every wake runs on. */
   readonly model: ModelChoice;
+  /** How hard that model reasons on a wake. */
+  readonly thinking: Thinking;
   /** What one run, and one day of the owner's, may spend. */
   readonly budget: Caps;
   /** Who the agent is in Macro, and who its owner is: the one `agent.json` names while they are on the team, else the team's owner (`agent/authority.ts`). Only the owner's id gives orders. */
@@ -86,6 +88,7 @@ export const config = ({
   settings: join(root, settingsFile),
   home,
   model: settings.model,
+  thinking: settings.thinking,
   budget: capsOf(settings),
   me: settings.me,
   get owner() {

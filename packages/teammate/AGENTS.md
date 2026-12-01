@@ -54,7 +54,8 @@ in `packages/sdk`:
   `behavior/context/pi.ts` (runtime and sessions; nothing discovered, only the packaged skills, `behavior/agent/skills.ts`),
   `behavior/context/tool-host/` (`bash`/`read`/`write`/`edit` in a sandboxed
   child) and `behavior/context/sessions.ts` (the live session files, one
-  writer each). `agent.json`'s `model` is `<provider>/<model>`. A call's
+  writer each). `agent.json`'s `model` is `<provider>/<model>`, and its
+  `thinking` (Pi's reasoning level for a wake) is `low` unless set. A call's
   brain and the side questions still run Claude Code. `offline.test.ts` needs
   `unshare` and `strace` and is skipped without them.
 - Its third-party packages are locked by `bun.lock` here

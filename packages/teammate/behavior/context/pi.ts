@@ -61,7 +61,15 @@ export const piSessions = ({
   readonly skills: readonly string[];
 }): OpenSession => {
   let made: Promise<ModelRuntime> | undefined;
-  return async ({ cwd, systemPrompt, model, sessionManager, tools, hooks }) => {
+  return async ({
+    cwd,
+    systemPrompt,
+    model,
+    thinking,
+    sessionManager,
+    tools,
+    hooks,
+  }) => {
     const missing = skills.filter((directory) => !existsSync(directory));
     if (missing.length > 0)
       throw new Error(`skills_missing: ${missing.join(', ')}`);
@@ -102,6 +110,7 @@ export const piSessions = ({
       agentDir: agentDirectory,
       modelRuntime,
       model: found,
+      thinkingLevel: thinking,
       resourceLoader,
       sessionManager,
       settingsManager,

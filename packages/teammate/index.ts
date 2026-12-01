@@ -277,6 +277,7 @@ const toolEnvironment = async () =>
 
 const piAgent = agentPi({
   model: base.config.model,
+  thinking: base.config.thinking,
   openSession: piSessions({
     runtime: async () => relayedRuntime(await base.relay()),
     agentDirectory: base.join(base.state.run(piOwner), piAgentDirectory),
