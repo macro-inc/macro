@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            UPDATE agent_runtime_update item SET back_online_at = $2\n            FROM (\n                SELECT id FROM agent_runtime_update\n                WHERE computer_id = $1 ORDER BY id DESC LIMIT 1\n            ) newest\n            WHERE item.id = newest.id AND item.restarted_at <= $2\n              AND item.back_online_at IS NULL\n            RETURNING item.id, item.version, item.from_version, item.outcome,\n                      item.fenced_at, item.restarted_at AS \"restarted_at!\",\n                      item.back_online_at AS \"back_online_at!\"\n            ",
+  "query": "\n            UPDATE agent_runtime_update item SET back_online_at = $2\n            FROM (\n                SELECT id FROM agent_runtime_update\n                WHERE computer_id = $1 ORDER BY id DESC LIMIT 1\n            ) newest\n            WHERE item.id = newest.id AND item.restarted_at <= $2\n              AND item.restarted_at > $3\n              AND item.back_online_at IS NULL\n            RETURNING item.id, item.version, item.from_version, item.outcome,\n                      item.fenced_at, item.restarted_at AS \"restarted_at!\",\n                      item.back_online_at AS \"back_online_at!\"\n            ",
   "describe": {
     "columns": [
       {
@@ -42,6 +42,7 @@
     "parameters": {
       "Left": [
         "Uuid",
+        "Timestamptz",
         "Timestamptz"
       ]
     },
@@ -55,5 +56,5 @@
       true
     ]
   },
-  "hash": "dc76747244027320a4034ea9cce5145e98e793ffeb9f5958bff32171e2a44e76"
+  "hash": "72624226e432c67fb9fc86cbff658498431be65c9ea05ffc0fa89f99f97e3159"
 }

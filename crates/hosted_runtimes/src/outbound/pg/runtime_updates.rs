@@ -3,7 +3,7 @@
 use super::{PgComputerError, PgComputerRepo, Tx};
 use crate::domain::ids::{ComputerId, HostId};
 use crate::domain::runtime_update::{
-    RuntimeBundle, RuntimeUpdate, RuntimeUpdateDowntime, RuntimeUpdateOutcome,
+    BACK_ONLINE_WINDOW, RuntimeBundle, RuntimeUpdate, RuntimeUpdateDowntime, RuntimeUpdateOutcome,
     RuntimeUpdateProgress, RuntimeUpdates,
 };
 use chrono::{DateTime, Duration, Utc};
@@ -242,6 +242,7 @@ impl RuntimeUpdates for PgComputerRepo {
                 WHERE computer_id = $1 ORDER BY id DESC LIMIT 1
             ) newest
             WHERE item.id = newest.id AND item.restarted_at <= $2
+              AND item.restarted_at > $3
               AND item.back_online_at IS NULL
             RETURNING item.id, item.version, item.from_version, item.outcome,
                       item.fenced_at, item.restarted_at AS "restarted_at!",
@@ -249,6 +250,7 @@ impl RuntimeUpdates for PgComputerRepo {
             "#,
             computer.as_uuid(),
             at,
+            at - BACK_ONLINE_WINDOW,
         )
         .fetch_optional(&self.pool)
         .await?;

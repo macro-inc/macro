@@ -15,7 +15,7 @@ image_marker=$bundles/image-system
 fail() { echo "agent runtime update: $*" >&2; exit 1; }
 # The controller opens a trace span per phase from these stdout lines. A phase
 # that never ends (a failure) closes when the next one starts or output ends.
-phase() { printf 'macro-agent-runtime-phase=%s:%s\n' "$1" "$2"; }
+phase() { printf 'macro-agent-runtime-phase=%s:%s\n' "$1" "$2" || true; }
 property() { systemctl show -P "$1" "$unit"; }
 active_invocation() {
   [[ $(property ActiveState) == active ]] || return 1
@@ -287,7 +287,7 @@ identity="$version:$digest"
 
 [[ ! -f $journal ]] || exit 4
 previous=$(selected)
-printf 'macro-agent-runtime-from=%s\n' "$previous"
+printf 'macro-agent-runtime-from=%s\n' "$previous" || true
 previous_identity=$(runtime_identity "$previous")
 invocation=$(active_invocation) || fail 'baseline agent is inactive'
 head=$(head_revision) || fail 'could not resolve the live revision'

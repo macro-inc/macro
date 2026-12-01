@@ -7,7 +7,7 @@ use uuid::Uuid;
 use super::{FakeError, FakeRepo, now};
 use crate::domain::ids::{ComputerId, HostId};
 use crate::domain::runtime_update::{
-    RuntimeBundle, RuntimeUpdate, RuntimeUpdateDowntime, RuntimeUpdateOutcome,
+    BACK_ONLINE_WINDOW, RuntimeBundle, RuntimeUpdate, RuntimeUpdateDowntime, RuntimeUpdateOutcome,
     RuntimeUpdateProgress, RuntimeUpdates,
 };
 
@@ -186,7 +186,10 @@ impl RuntimeUpdates for FakeRepo {
         else {
             return Ok(None);
         };
-        let Some(restarted_at) = newest.restarted_at.filter(|restarted| *restarted <= at) else {
+        let Some(restarted_at) = newest
+            .restarted_at
+            .filter(|restarted| *restarted <= at && *restarted > at - BACK_ONLINE_WINDOW)
+        else {
             return Ok(None);
         };
         if newest.back_online_at.is_some() {

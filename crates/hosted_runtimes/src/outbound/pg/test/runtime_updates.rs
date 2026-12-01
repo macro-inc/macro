@@ -172,3 +172,43 @@ async fn a_newer_update_that_has_not_restarted_keeps_an_older_one_from_pairing(p
         None
     );
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_online_report_long_after_a_restart_is_not_its_return(pool: PgPool) {
+    let repo = PgComputerRepo::new(pool.clone(), policy());
+    let (computer, microvm) = running_agent_computer(&pool, &repo).await;
+    let update = repo
+        .request_runtime_update(computer, &bundle(&"e".repeat(40)))
+        .await
+        .unwrap()
+        .unwrap();
+    let holder = Uuid::now_v7();
+    repo.claim_runtime_update(holder, Duration::minutes(15), &[microvm])
+        .await
+        .unwrap()
+        .unwrap();
+    let restarted_at = now();
+    assert!(
+        repo.record_runtime_update_progress(
+            holder,
+            update,
+            &RuntimeUpdateProgress::Restarted,
+            restarted_at
+        )
+        .await
+        .unwrap()
+    );
+    assert!(
+        repo.finish_runtime_update(holder, update, RuntimeUpdateOutcome::RollbackFailed)
+            .await
+            .unwrap()
+    );
+
+    // A reboot days later is an unrelated start, not the end of this downtime.
+    assert_eq!(
+        repo.runtime_update_back_online(computer, restarted_at + Duration::days(2))
+            .await
+            .unwrap(),
+        None
+    );
+}

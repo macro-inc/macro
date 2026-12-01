@@ -9,6 +9,12 @@ use uuid::Uuid;
 
 use crate::domain::ids::{ComputerId, HostId};
 
+/// How long after an update's restart an online report still ends its
+/// downtime. The guest transaction ends within its `RuntimeMaxSec` (800 s),
+/// so a later report is an unrelated start, such as a reboot days after a
+/// failed rollback, and would record a false multi-day downtime.
+pub const BACK_ONLINE_WINDOW: Duration = Duration::minutes(30);
+
 /// The request and its presigned, short-lived download URL.
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -179,7 +185,7 @@ pub trait RuntimeUpdates: Send + Sync {
 
     /// Stamp `at` as when the agent came back online on the computer's
     /// newest update, when that update restarted the agent at or before
-    /// `at` and has no online report yet.
+    /// `at`, within [`BACK_ONLINE_WINDOW`] of it, and has no online report yet.
     fn runtime_update_back_online(
         &self,
         computer: ComputerId,
