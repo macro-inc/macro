@@ -69,11 +69,6 @@ impl UsageMeter {
     pub(crate) fn usage(&mut self) -> &mut PassthroughUsage {
         &mut self.usage
     }
-
-    /// Whether the provider finished the answer.
-    pub(crate) fn finished(&self) -> bool {
-        self.usage.finished()
-    }
 }
 
 impl Drop for UsageMeter {

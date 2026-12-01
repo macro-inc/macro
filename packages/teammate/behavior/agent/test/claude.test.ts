@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-import { agentClaude, capabilityServer, mainLoop } from '../claude.ts';
+import { agentClaude, capabilityServer, traced } from '../claude.ts';
 import { packagedPlugin } from '../skills.ts';
 
 const wake = {
@@ -100,7 +100,6 @@ test('every wake has its capability tools beside the MCP servers it was given, a
   expect(options?.env).toEqual({
     PATH: '/bin',
     ANTHROPIC_BASE_URL: 'https://egress/brain/anthropic',
-    ANTHROPIC_CUSTOM_HEADERS: 'x-macro-agent-loop: main',
   });
   expect(options?.env?.CLAUDE_CODE_OAUTH_TOKEN).toBeUndefined();
 });
@@ -216,17 +215,19 @@ test('a wake has one id, which its scripts carry, and one span that records how 
   ]);
 });
 
-test('the main loop keeps headers it was given and adds its own mark', () => {
-  expect(
-    mainLoop({ ANTHROPIC_CUSTOM_HEADERS: 'x-one: 1' }).ANTHROPIC_CUSTOM_HEADERS
-  ).toBe('x-one: 1\nx-macro-agent-loop: main');
-});
-
-test("the main loop sends the wake's trace context with each model request", () => {
+test('a wake sends its trace context with each model request, after the headers it was given', () => {
   const traceparent = '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01';
-  expect(mainLoop({}, traceparent).ANTHROPIC_CUSTOM_HEADERS).toBe(
-    `x-macro-agent-loop: main\ntraceparent: ${traceparent}`
+  expect(
+    traced({ ANTHROPIC_CUSTOM_HEADERS: 'x-one: 1' }, traceparent)
+      .ANTHROPIC_CUSTOM_HEADERS
+  ).toBe(`x-one: 1\ntraceparent: ${traceparent}`);
+  expect(traced({}, traceparent).ANTHROPIC_CUSTOM_HEADERS).toBe(
+    `traceparent: ${traceparent}`
   );
+  // Without a trace, the headers it was given go as they are.
+  expect(traced({ ANTHROPIC_CUSTOM_HEADERS: 'x-one: 1' })).toEqual({
+    ANTHROPIC_CUSTOM_HEADERS: 'x-one: 1',
+  });
 });
 
 test("a request that already shows its event's data isn't sent it twice", async () => {

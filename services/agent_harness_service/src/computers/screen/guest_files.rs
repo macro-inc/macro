@@ -8,8 +8,7 @@
 //! before the take-over starts, keeps it frozen on each renewal (the guest
 //! thaws it on its own otherwise), and thaws it for that drive after; the
 //! guest fences every request by drive, so a late thaw never undoes a newer
-//! freeze. The driver file never names the person: who drives reaches the
-//! agent by name, in its runtime notices.
+//! freeze. The driver file never names the person.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};

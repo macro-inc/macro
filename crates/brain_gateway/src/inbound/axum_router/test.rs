@@ -12,7 +12,7 @@ use tower::ServiceExt;
 
 use super::*;
 use crate::domain::models::BrainCaller;
-use crate::domain::ports::{CallerRefusal, ClaimedNotice};
+use crate::domain::ports::CallerRefusal;
 use crate::outbound::openai::OpenaiWire;
 
 const AGENT: &str = "macro|sam-rivera-abc123@agents.macro.invalid";
@@ -55,52 +55,6 @@ impl BrainCallers for Callers {
             team_id: TEAM,
             telemetry_id: "agent-telemetry".to_owned(),
         })
-    }
-}
-
-/// Where each claim's settling is reported: delivered, and the claims.
-type Settled = tokio::sync::mpsc::UnboundedSender<(bool, Vec<u32>)>;
-
-/// Hands out its pending notices once and says how each claim settled.
-#[derive(Default)]
-struct Notices {
-    pending: Mutex<Vec<u32>>,
-    claimed: Mutex<u32>,
-    settled: Mutex<Option<Settled>>,
-}
-
-impl ScreenNotices for Notices {
-    type Claim = u32;
-
-    async fn claim(
-        &self,
-        _agent: &MacroUserIdStr<'static>,
-    ) -> Result<Vec<ClaimedNotice<u32>>, rootcause::Report> {
-        *self.claimed.lock().unwrap() += 1;
-        Ok(std::mem::take(&mut *self.pending.lock().unwrap())
-            .into_iter()
-            .map(|id| ClaimedNotice {
-                claim: id,
-                frame: format!("<macro-runtime-notice>{{\"id\":{id}}}</macro-runtime-notice>"),
-            })
-            .collect())
-    }
-
-    async fn delivered(&self, claims: Vec<u32>) {
-        self.send(true, claims);
-    }
-
-    async fn returned(&self, claims: Vec<u32>) {
-        self.pending.lock().unwrap().extend(claims.iter().copied());
-        self.send(false, claims);
-    }
-}
-
-impl Notices {
-    fn send(&self, delivered: bool, claims: Vec<u32>) {
-        if let Some(settled) = self.settled.lock().unwrap().as_ref() {
-            settled.send((delivered, claims)).unwrap();
-        }
     }
 }
 
@@ -303,11 +257,9 @@ struct Rig {
     usage: tokio::sync::mpsc::UnboundedReceiver<UsageEvent>,
     finals: tokio::sync::mpsc::UnboundedReceiver<FinalizeInvocation>,
     tracking: Arc<Tracking>,
-    notices: Arc<Notices>,
-    settled: tokio::sync::mpsc::UnboundedReceiver<(bool, Vec<u32>)>,
 }
 
-async fn rig(answer: Answer, refusal: Option<CallerRefusal>, pending: Vec<u32>) -> Rig {
+async fn rig(answer: Answer, refusal: Option<CallerRefusal>) -> Rig {
     let (url, seen) = fake_openai(answer).await;
     let (events, usage) = tokio::sync::mpsc::unbounded_channel();
     let (finals_sender, finals) = tokio::sync::mpsc::unbounded_channel();
@@ -315,16 +267,9 @@ async fn rig(answer: Answer, refusal: Option<CallerRefusal>, pending: Vec<u32>) 
         begins: Mutex::default(),
         finals: finals_sender,
     });
-    let (settled_sender, settled) = tokio::sync::mpsc::unbounded_channel();
-    let notices = Arc::new(Notices {
-        pending: Mutex::new(pending),
-        claimed: Mutex::new(0),
-        settled: Mutex::new(Some(settled_sender)),
-    });
     let gateway = BrainGateway::new(
         OpenaiWire::new(&url, MACRO_KEY).unwrap(),
         Callers { refusal },
-        notices.clone(),
         Arc::new(Recorder {
             events,
             tracking: tracking.clone(),
@@ -337,8 +282,6 @@ async fn rig(answer: Answer, refusal: Option<CallerRefusal>, pending: Vec<u32>) 
         usage,
         finals,
         tracking,
-        notices,
-        settled,
     }
 }
 
@@ -352,9 +295,8 @@ fn request(body: Value) -> Request {
     post().body(Body::from(body.to_string())).unwrap()
 }
 
-fn main_loop_request(body: Value) -> Request {
+fn invoked_request(body: Value) -> Request {
     post()
-        .header(MAIN_LOOP_HEADER, "main")
         .header(INVOCATION_HEADER, INVOCATION)
         .body(Body::from(body.to_string()))
         .unwrap()
@@ -383,7 +325,7 @@ async fn error_of(response: Response) -> (StatusCode, Value) {
 
 #[tokio::test]
 async fn a_stream_passes_through_unchanged_and_bills_its_usage_against_the_agent() {
-    let mut rig = rig(Answer::Normal, None, Vec::new()).await;
+    let mut rig = rig(Answer::Normal, None).await;
 
     let response = rig
         .router
@@ -435,13 +377,13 @@ async fn a_stream_passes_through_unchanged_and_bills_its_usage_against_the_agent
 
 #[tokio::test]
 async fn a_whole_answer_bills_its_usage_and_journals_under_the_invocation() {
-    let mut rig = rig(Answer::Normal, None, Vec::new()).await;
+    let mut rig = rig(Answer::Normal, None).await;
     let body = json!({ "model": "gpt-6-luna", "input": "hi" });
 
     let response = rig
         .router
         .clone()
-        .oneshot(main_loop_request(body))
+        .oneshot(invoked_request(body))
         .await
         .unwrap();
     let (status, _, body) = read(response).await;
@@ -465,72 +407,22 @@ async fn a_whole_answer_bills_its_usage_and_journals_under_the_invocation() {
         begun.run_id,
         ai_usage::financial::RunId::try_from(uuid::Uuid::parse_str(INVOCATION).unwrap()).unwrap()
     );
-    // No tools offered: not the main loop, so no notices were claimed.
-    assert_eq!(*rig.notices.claimed.lock().unwrap(), 0);
 }
 
 #[tokio::test]
-async fn the_main_loop_carries_the_agents_notices_and_they_are_delivered_once_it_finished() {
-    let mut rig = rig(Answer::Normal, None, vec![7, 8]).await;
+async fn a_failed_answer_is_passed_on_and_journaled_as_failed() {
+    let mut rig = rig(Answer::Failing, None).await;
 
     let response = rig
         .router
         .clone()
-        .oneshot(main_loop_request(streaming_body()))
-        .await
-        .unwrap();
-    let (status, _, _) = read(response).await;
-
-    assert_eq!(status, StatusCode::OK);
-    let sent = rig.seen.lock().unwrap()[0].body.clone();
-    assert_eq!(
-        sent["input"][1],
-        json!({
-            "type": "message",
-            "role": "user",
-            "content": [
-                { "type": "input_text", "text": "<macro-runtime-notice>{\"id\":7}</macro-runtime-notice>" },
-                { "type": "input_text", "text": "<macro-runtime-notice>{\"id\":8}</macro-runtime-notice>" },
-            ],
-        })
-    );
-    assert_eq!(rig.settled.recv().await.unwrap(), (true, vec![7, 8]));
-    assert!(rig.notices.pending.lock().unwrap().is_empty());
-}
-
-#[tokio::test]
-async fn a_request_not_marked_main_takes_no_notices() {
-    let rig = rig(Answer::Normal, None, vec![7]).await;
-
-    let response = rig
-        .router
-        .clone()
-        .oneshot(request(streaming_body()))
-        .await
-        .unwrap();
-    read(response).await;
-
-    assert_eq!(*rig.notices.claimed.lock().unwrap(), 0);
-    let sent = rig.seen.lock().unwrap()[0].body.clone();
-    assert_eq!(sent["input"].as_array().unwrap().len(), 1);
-}
-
-#[tokio::test]
-async fn a_failed_answer_gives_its_notices_back() {
-    let mut rig = rig(Answer::Failing, None, vec![7]).await;
-
-    let response = rig
-        .router
-        .clone()
-        .oneshot(main_loop_request(streaming_body()))
+        .oneshot(invoked_request(streaming_body()))
         .await
         .unwrap();
     let (status, body) = error_of(response).await;
 
     assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
     assert_eq!(body["error"]["type"], "server_error");
-    assert_eq!(rig.settled.recv().await.unwrap(), (false, vec![7]));
-    assert_eq!(*rig.notices.pending.lock().unwrap(), vec![7]);
     let observed = rig.finals.recv().await.unwrap();
     assert_eq!(observed.outcome, ProviderOutcome::Failed);
     assert!(rig.usage.try_recv().is_err());
@@ -539,12 +431,12 @@ async fn a_failed_answer_gives_its_notices_back() {
 #[tokio::test]
 async fn a_caller_that_hangs_up_mid_stream_still_pays_for_the_whole_answer() {
     let release = Arc::new(tokio::sync::Notify::new());
-    let mut rig = rig(Answer::Held(release.clone()), None, vec![7]).await;
+    let mut rig = rig(Answer::Held(release.clone()), None).await;
 
     let response = rig
         .router
         .clone()
-        .oneshot(main_loop_request(streaming_body()))
+        .oneshot(invoked_request(streaming_body()))
         .await
         .unwrap();
     let mut body = response.into_body().into_data_stream();
@@ -552,9 +444,7 @@ async fn a_caller_that_hangs_up_mid_stream_still_pays_for_the_whole_answer() {
     assert!(!first.is_empty());
     drop(body);
 
-    // The notices go back while the provider is still quiet, and the rest
-    // is drained for its usage.
-    assert_eq!(rig.settled.recv().await.unwrap(), (false, vec![7]));
+    // The rest is drained for its usage.
     release.notify_one();
     let event = rig.usage.recv().await.unwrap();
     assert_eq!(event.model, "gpt-6.2-sol");
@@ -572,7 +462,6 @@ async fn a_caller_that_hangs_up_before_a_whole_answer_came_still_pays_for_it() {
             release: release.clone(),
         },
         None,
-        Vec::new(),
     )
     .await;
 
@@ -613,7 +502,7 @@ async fn a_refused_agent_gets_the_openai_error_shape_and_nothing_is_forwarded() 
             "unavailable",
         ),
     ] {
-        let rig = rig(Answer::Normal, refusal, Vec::new()).await;
+        let rig = rig(Answer::Normal, refusal).await;
         let response = rig
             .router
             .clone()
@@ -635,7 +524,6 @@ async fn a_held_agent_is_told_when_to_retry() {
         Some(CallerRefusal::Held {
             retry_after: Duration::from_secs(10),
         }),
-        Vec::new(),
     )
     .await;
     let response = rig
@@ -652,7 +540,7 @@ async fn a_held_agent_is_told_when_to_retry() {
 
 #[tokio::test]
 async fn no_key_and_a_wrong_key_are_unauthenticated() {
-    let rig = rig(Answer::Normal, None, Vec::new()).await;
+    let rig = rig(Answer::Normal, None).await;
     for authorization in [None, Some("Bearer mak_other")] {
         let mut builder = axum::http::Request::post("/brain/openai/v1/responses");
         if let Some(authorization) = authorization {
@@ -675,11 +563,11 @@ async fn no_key_and_a_wrong_key_are_unauthenticated() {
 
 #[tokio::test]
 async fn a_model_off_the_list_is_refused_before_anything_is_spent() {
-    let rig = rig(Answer::Normal, None, vec![7]).await;
+    let rig = rig(Answer::Normal, None).await;
     let response = rig
         .router
         .clone()
-        .oneshot(main_loop_request(json!({
+        .oneshot(invoked_request(json!({
             "model": "gpt-4o",
             "input": "hi",
             "tools": [{ "type": "function", "name": "bash" }],
@@ -690,13 +578,12 @@ async fn a_model_off_the_list_is_refused_before_anything_is_spent() {
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(body["error"]["code"], "model_not_allowed");
     assert!(rig.seen.lock().unwrap().is_empty());
-    assert_eq!(*rig.notices.claimed.lock().unwrap(), 0);
     assert!(rig.tracking.begins.lock().unwrap().is_empty());
 }
 
 #[tokio::test]
 async fn other_openai_paths_are_not_served() {
-    let rig = rig(Answer::Normal, None, Vec::new()).await;
+    let rig = rig(Answer::Normal, None).await;
     for (method, path) in [
         ("POST", "/brain/openai/v1/chat/completions"),
         ("GET", "/brain/openai/v1/responses/resp_1"),
@@ -795,14 +682,12 @@ struct GeminiRig {
     router: Router,
     seen: Arc<Mutex<Vec<SeenGemini>>>,
     usage: tokio::sync::mpsc::UnboundedReceiver<UsageEvent>,
-    settled: tokio::sync::mpsc::UnboundedReceiver<(bool, Vec<u32>)>,
 }
 
-async fn gemini_rig(gemini_4_key: Option<&str>, pending: Vec<u32>) -> GeminiRig {
+async fn gemini_rig(gemini_4_key: Option<&str>) -> GeminiRig {
     let (url, seen) = fake_gemini().await;
     let (events, usage) = tokio::sync::mpsc::unbounded_channel();
     let (finals, _) = tokio::sync::mpsc::unbounded_channel();
-    let (settled_sender, settled) = tokio::sync::mpsc::unbounded_channel();
     let gateway = BrainGateway::new(
         crate::outbound::google::GoogleWire::new(
             &url,
@@ -811,11 +696,6 @@ async fn gemini_rig(gemini_4_key: Option<&str>, pending: Vec<u32>) -> GeminiRig 
         )
         .unwrap(),
         Callers { refusal: None },
-        Arc::new(Notices {
-            pending: Mutex::new(pending),
-            claimed: Mutex::new(0),
-            settled: Mutex::new(Some(settled_sender)),
-        }),
         Arc::new(Recorder {
             events,
             tracking: Arc::new(Tracking {
@@ -829,7 +709,6 @@ async fn gemini_rig(gemini_4_key: Option<&str>, pending: Vec<u32>) -> GeminiRig 
         router: google_router(gateway),
         seen,
         usage,
-        settled,
     }
 }
 
@@ -847,14 +726,13 @@ fn gemini_body() -> Value {
 fn gemini_request(path: &str, body: &Value) -> Request {
     axum::http::Request::post(path)
         .header("authorization", format!("Bearer {KEY}"))
-        .header(MAIN_LOOP_HEADER, "main")
         .body(Body::from(body.to_string()))
         .unwrap()
 }
 
 #[tokio::test]
 async fn a_gemini_stream_runs_on_macros_key_keeps_its_signatures_and_bills_thoughts_as_output() {
-    let mut rig = gemini_rig(Some("gemini-4-key"), vec![3]).await;
+    let mut rig = gemini_rig(Some("gemini-4-key")).await;
 
     let response = rig
         .router
@@ -877,14 +755,8 @@ async fn a_gemini_stream_runs_on_macros_key_keeps_its_signatures_and_bills_thoug
     assert_eq!(seen.query.as_deref(), Some("alt=sse"));
     assert_eq!(seen.key.as_deref(), Some("gemini-4-key"));
     assert_eq!(seen.authorization, None);
-    // The history goes as it came, signatures and all, with the notice last
-    // in the user's function-response turn.
-    let mut expected = gemini_body();
-    expected["contents"][2]["parts"]
-        .as_array_mut()
-        .unwrap()
-        .push(json!({ "text": "<macro-runtime-notice>{\"id\":3}</macro-runtime-notice>" }));
-    assert_eq!(seen.body, expected);
+    // The history goes as it came, signatures and all.
+    assert_eq!(seen.body, gemini_body());
 
     let event = rig.usage.recv().await.unwrap();
     assert_eq!(event.model, "gemini-4-neon");
@@ -897,12 +769,11 @@ async fn a_gemini_stream_runs_on_macros_key_keeps_its_signatures_and_bills_thoug
             cache_write: 0,
         }
     );
-    assert_eq!(rig.settled.recv().await.unwrap(), (true, vec![3]));
 }
 
 #[tokio::test]
 async fn hydrogen_runs_on_the_shared_key_and_neon_needs_the_gemini_4_catalog() {
-    let rig = gemini_rig(None, Vec::new()).await;
+    let rig = gemini_rig(None).await;
 
     let hydrogen = rig
         .router
@@ -942,7 +813,7 @@ async fn hydrogen_runs_on_the_shared_key_and_neon_needs_the_gemini_4_catalog() {
 
 #[tokio::test]
 async fn a_key_in_the_url_and_other_gemini_paths_are_refused() {
-    let rig = gemini_rig(Some("gemini-4-key"), Vec::new()).await;
+    let rig = gemini_rig(Some("gemini-4-key")).await;
     for (path, status) in [
         (
             "/brain/google/v1beta/models/gemini-4-neon:streamGenerateContent?alt=sse&key=free-tier",
@@ -974,21 +845,20 @@ async fn a_key_in_the_url_and_other_gemini_paths_are_refused() {
 }
 
 #[tokio::test]
-async fn a_stream_that_breaks_gives_its_notices_back_and_journals_the_interruption() {
+async fn a_stream_that_breaks_journals_the_interruption() {
     let release = Arc::new(tokio::sync::Notify::new());
-    let mut rig = rig(Answer::BrokenStream(release.clone()), None, vec![7]).await;
+    let mut rig = rig(Answer::BrokenStream(release.clone()), None).await;
 
     let response = rig
         .router
         .clone()
-        .oneshot(main_loop_request(streaming_body()))
+        .oneshot(invoked_request(streaming_body()))
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     release.notify_one();
     assert!(to_bytes(response.into_body(), usize::MAX).await.is_err());
 
-    assert_eq!(rig.settled.recv().await.unwrap(), (false, vec![7]));
     let observed = rig.finals.recv().await.unwrap();
     assert_eq!(observed.outcome, ProviderOutcome::Unknown);
     assert_eq!(
@@ -999,13 +869,13 @@ async fn a_stream_that_breaks_gives_its_notices_back_and_journals_the_interrupti
 }
 
 #[tokio::test]
-async fn a_whole_answer_that_breaks_is_a_503_and_its_notices_go_back() {
-    let mut rig = rig(Answer::BrokenBody, None, vec![7]).await;
+async fn a_whole_answer_that_breaks_is_a_503() {
+    let mut rig = rig(Answer::BrokenBody, None).await;
 
     let response = rig
         .router
         .clone()
-        .oneshot(main_loop_request(json!({
+        .oneshot(invoked_request(json!({
             "model": "gpt-6-luna",
             "input": "hi",
             "tools": [{ "type": "function", "name": "bash" }],
@@ -1016,14 +886,13 @@ async fn a_whole_answer_that_breaks_is_a_503_and_its_notices_go_back() {
 
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(body["error"]["code"], "upstream_unreachable");
-    assert_eq!(rig.settled.recv().await.unwrap(), (false, vec![7]));
     let observed = rig.finals.recv().await.unwrap();
     assert_eq!(observed.outcome, ProviderOutcome::Unknown);
 }
 
 #[tokio::test]
 async fn usage_at_a_tier_with_no_price_is_journaled_but_never_billed_at_a_guess() {
-    let mut rig = rig(Answer::Flex, None, Vec::new()).await;
+    let mut rig = rig(Answer::Flex, None).await;
 
     let response = rig
         .router
@@ -1041,7 +910,7 @@ async fn usage_at_a_tier_with_no_price_is_journaled_but_never_billed_at_a_guess(
 
 #[tokio::test]
 async fn neons_refusals_keep_googles_words_inside_macro() {
-    let rig = gemini_rig(Some("gemini-4-key"), Vec::new()).await;
+    let rig = gemini_rig(Some("gemini-4-key")).await;
     let mut body = gemini_body();
     body["refuse"] = json!(true);
 

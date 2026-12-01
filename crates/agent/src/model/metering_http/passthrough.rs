@@ -50,12 +50,6 @@ impl PassthroughUsage {
         self.broken = true;
     }
 
-    /// Whether the provider finished the answer: its terminal event (or a
-    /// whole JSON body) came, it was not a failure, and nothing broke.
-    pub fn finished(&self) -> bool {
-        self.facts.terminal && !self.broken && self.facts.outcome == ProviderOutcome::Succeeded
-    }
-
     /// How the call ended, as far as the answer shows.
     pub fn outcome(&self) -> ProviderOutcome {
         if self.facts.terminal && !self.broken {

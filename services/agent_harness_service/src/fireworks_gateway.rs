@@ -282,7 +282,6 @@ async fn forward(
             pump(
                 Box::pin(upstream.bytes_stream()),
                 move |chunk| observe(&mut meter, &mut parser, chunk),
-                None,
                 caller,
             )
             .instrument(span.clone()),
@@ -421,13 +420,12 @@ async fn read_limited(upstream: reqwest::Response) -> Result<Bytes, Rejection> {
     Ok(body.into())
 }
 
-/// Meters one streamed `chunk`. Fireworks answers carry no screen notices,
-/// so whether the answer stopped never matters: always `false`.
+/// Meters one streamed `chunk`.
 fn observe(
     meter: &mut UsageMeter,
     parser: &mut SseUsage,
     chunk: &reqwest::Result<axum::body::Bytes>,
-) -> bool {
+) {
     match chunk {
         Ok(bytes) => {
             parser.observe(bytes);
@@ -440,7 +438,6 @@ fn observe(
             meter.span.record("otel.status_code", "ERROR");
         }
     }
-    false
 }
 
 /// Records a response's usage once it is finished: when a stream ends or its

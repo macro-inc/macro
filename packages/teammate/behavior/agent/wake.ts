@@ -31,16 +31,6 @@ export type Profile = {
 };
 
 /**
- * The header that marks a model request as the agent's main loop, so the
- * harness gives it, and no side call, the notices of a person taking over
- * its screen.
- */
-export const mainLoopHeader = {
-  name: 'x-macro-agent-loop',
-  value: 'main',
-} as const;
-
-/**
  * The user message of a wake: what it is asked, and the event that led to
  * it. A request that already shows its event's data (`shownInRequest`) gets
  * only the event's name, so the model reads each message once.

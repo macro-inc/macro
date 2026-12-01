@@ -14,7 +14,7 @@
 //! - `CAPSOLVER_API_KEY` (required); `OVERRIDE_CAPSOLVER_API_URL` points it
 //!   at `capsolver_emulator`.
 //! - `OPENAI_API_KEY` (optional): forwarded to OpenAI; unset leaves
-//!   `/brain/openai` unmounted. The bench has no screens, so no notices.
+//!   `/brain/openai` unmounted.
 //! - `GOOGLE_GENERATIVE_AI_API_KEY` (optional): Gemini 4 Hydrogen; unset
 //!   leaves `/brain/google` unmounted. `GOOGLE_GEMINI_FRONTIER_API_KEY`
 //!   (optional) adds Gemini 4 Neon, always on Google's own host.
@@ -216,7 +216,6 @@ async fn serve() -> anyhow::Result<()> {
                         key,
                     )?,
                     crate::brain_gateways::AccessCallers(access.clone()),
-                    Arc::new(brain_gateway::domain::ports::NoScreenNotices),
                     recorder.clone(),
                     tokio_util::task::TaskTracker::new(),
                 ),
@@ -252,7 +251,6 @@ async fn serve() -> anyhow::Result<()> {
                         gemini_4_key.map(|key| (gemini_4_host.as_str(), key)),
                     )?,
                     crate::brain_gateways::AccessCallers(access.clone()),
-                    Arc::new(brain_gateway::domain::ports::NoScreenNotices),
                     recorder.clone(),
                     tokio_util::task::TaskTracker::new(),
                 ),

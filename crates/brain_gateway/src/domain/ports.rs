@@ -1,12 +1,11 @@
-//! What the gateway needs from its host: who is calling, the agent's screen
-//! notices, and a provider to forward to.
+//! What the gateway needs from its host: who is calling, and a provider to
+//! forward to.
 
 use std::future::Future;
 use std::time::Duration;
 
 use bytes::Bytes;
 use futures::stream::BoxStream;
-use macro_user_id::user_id::MacroUserIdStr;
 
 use super::models::{BrainCaller, BrainModel, Provider};
 use super::request::Operation;
@@ -37,54 +36,6 @@ pub trait BrainCallers: Send + Sync + 'static {
         &self,
         key: &str,
     ) -> impl Future<Output = Result<BrainCaller, CallerRefusal>> + Send;
-}
-
-/// One pending screen notice, claimed for one request.
-pub struct ClaimedNotice<Claim> {
-    /// What to settle once the answer finished or didn't.
-    pub claim: Claim,
-    /// The notice as the agent reads it: a `<macro-runtime-notice>` frame.
-    pub frame: String,
-}
-
-/// Screen take-over and hand-back notices waiting for an agent's next main
-/// loop request. Each is claimed by one request at a time, delivered once a
-/// finished answer was handed whole to the caller's connection, and given
-/// back otherwise.
-pub trait ScreenNotices: Send + Sync + 'static {
-    /// What a claim holds until it is settled.
-    type Claim: Send + 'static;
-
-    /// Claim the agent's pending notices.
-    fn claim(
-        &self,
-        agent: &MacroUserIdStr<'static>,
-    ) -> impl Future<Output = Result<Vec<ClaimedNotice<Self::Claim>>, rootcause::Report>> + Send;
-
-    /// The answer that carried `claims` finished: delete them.
-    fn delivered(&self, claims: Vec<Self::Claim>) -> impl Future<Output = ()> + Send;
-
-    /// The answer that carried `claims` did not finish: give them to the
-    /// next request.
-    fn returned(&self, claims: Vec<Self::Claim>) -> impl Future<Output = ()> + Send;
-}
-
-/// A host with no screens: never any notices.
-pub struct NoScreenNotices;
-
-impl ScreenNotices for NoScreenNotices {
-    type Claim = ();
-
-    async fn claim(
-        &self,
-        _agent: &MacroUserIdStr<'static>,
-    ) -> Result<Vec<ClaimedNotice<()>>, rootcause::Report> {
-        Ok(Vec::new())
-    }
-
-    async fn delivered(&self, _claims: Vec<()>) {}
-
-    async fn returned(&self, _claims: Vec<()>) {}
 }
 
 /// A request as it goes to the provider.

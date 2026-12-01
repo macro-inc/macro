@@ -74,8 +74,7 @@ agent's brain waiting while a person drives.
   drive, off the caller's path; the guest fences thaws by drive, so a late
   one never undoes a newer freeze.
 - Notices (`computer.screen.takeOver`/`handBack`) name the driver by name
-  only and go to the agent's main loop alone (the gateway decides which
-  requests those are). `claim_notices` claims them for one request for
+  only. Nothing reads them since no gateway carries them. `claim_notices` claims them for one request for
   `NOTICE_CLAIMED_FOR` (`FOR UPDATE SKIP LOCKED`), so two concurrent
   requests never carry the same one; the request's success deletes them
   (`notices_delivered`) and its failure gives them back (`notices_returned`),
